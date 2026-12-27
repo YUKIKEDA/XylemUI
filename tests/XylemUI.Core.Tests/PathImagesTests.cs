@@ -87,11 +87,11 @@ public sealed class PathImagesTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A star; the shaders are ready.
+    /// - A triangle built into a path that may be built again; the shaders are ready.
     ///
     /// Steps:
-    /// - Prepare in one list the star filled; at twice the size; stroked by 1 and by 2; and with aliased edges. Build other points into the
-    ///   same path, and prepare the list once more after a frame without it.
+    /// - Prepare in one list the triangle filled; at twice the size; stroked by 1 and by 2; and with aliased edges. Build other points into
+    ///   the same path, and prepare the list once more after a frame without it.
     ///
     /// Expected:
     /// - 5 images are painted, and then 5 more.
@@ -100,7 +100,8 @@ public sealed class PathImagesTests
     public void Prepare_OfOtherPixels_PaintsAnotherImage()
     {
         using var scene = new Scene();
-        PathGeometry path = PathGeometry.Parse(Star);
+        var path = new PathGeometry();
+        new PathBuilder().MoveTo(1, 1).LineTo(12, 4).LineTo(3, 11).Close().BuildInto(path);
         void Write(DisplayList list)
         {
             list.FillPath(path, Black);
