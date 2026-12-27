@@ -661,7 +661,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     {
         _overlay = node;
         ref UiNode n = ref _tree.Nodes.GetRef(node);
-        _tree.SetStyle(node, n.Layout.Style with { Position = Position.Absolute, Hidden = true });
+        _tree.SetStyle(node, _tree.WrittenStyleOf(node) with { Position = Position.Absolute, Hidden = true });
 
         // Before the box's pinned children, where Relink puts it, so that the order of drawing and of hits is the same before the
         // first relink and after it: the bars over the overlay.
@@ -686,7 +686,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return;
         }
 
-        LayoutStyle style = _tree.Nodes.GetRef(_overlay).Layout.Style;
+        LayoutStyle style = _tree.WrittenStyleOf(_overlay);
         LayoutStyle placed;
         if (rect is not { } r)
         {
@@ -953,6 +953,10 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         try
         {
             Reconcile(items);
+            if (TriedStyles.IsActive)
+            {
+                _tree.TellItemsChanged(_box, key => key is TKey wanted && _indexOf.ContainsKey(wanted));
+            }
         }
         finally
         {
@@ -1282,6 +1286,11 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             {
                 Invalidation.MarkMaterialized(_tree, _box);
             }
+
+            if (TriedStyles.IsActive)
+            {
+                _tree.TellItemsChanged(_box, key => key is TKey wanted && _list!.IndexOf(wanted) >= 0);
+            }
         }
         finally
         {
@@ -1563,7 +1572,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         }
 
         // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
-        if (KeptSignals.IsActive)
+        if (HotReloadPlaces.KeepsRows)
         {
             HotReloadPlaces.MarkRow(_tree, element.Node, _key(item), 0);
         }

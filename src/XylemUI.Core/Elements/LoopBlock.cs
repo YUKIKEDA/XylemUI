@@ -278,7 +278,7 @@ internal sealed class LoopBlock : IVirtualHost
         {
             _sized = true;
             float length = (_viewportRows * Stride) - _gap + _paddingStart + _paddingEnd;
-            LayoutStyle style = _tree.Nodes.GetRef(_box).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(_box);
             _tree.SetStyle(_box, _horizontal ? style with { Width = Length.Px(length) } : style with { Height = Length.Px(length) });
             Invalidation.MarkMaterialized(_tree, _box);
             return true;
@@ -597,6 +597,10 @@ internal sealed class LoopBlock : IVirtualHost
         {
             source.Take(items);
             Updated(items.Count);
+            if (TriedStyles.IsActive)
+            {
+                _tree.TellItemsChanged(_box, HasKey);
+            }
         }
         finally
         {
@@ -624,6 +628,19 @@ internal sealed class LoopBlock : IVirtualHost
         {
             Invalidation.MarkMaterialized(_tree, _box);
         }
+    }
+
+    private bool HasKey(object key)
+    {
+        for (int i = 0; i < _count; i++)
+        {
+            if (key.Equals(_items.KeyOf(i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A new row for a slot, in a scope of its own under the rows' owner, with the tree as the current one; a render that throws, or
@@ -669,7 +686,7 @@ internal sealed class LoopBlock : IVirtualHost
         }
 
         // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
-        if (KeptSignals.IsActive)
+        if (HotReloadPlaces.KeepsRows)
         {
             HotReloadPlaces.MarkRow(_tree, element.Node, _items.KeyOf(item), slot / _count);
         }

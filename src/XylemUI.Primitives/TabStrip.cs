@@ -855,7 +855,7 @@ public static partial class Primitive
             _ = Effect.Create(() =>
             {
                 bool shown = overflows.Get();
-                LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
+                LayoutStyle style = tree.WrittenStyleOf(node);
                 if (style.Hidden == shown)
                 {
                     tree.SetStyle(node, style with { Hidden = !shown });
