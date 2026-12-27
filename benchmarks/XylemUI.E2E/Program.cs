@@ -72,6 +72,8 @@
 //                              images it puts in the atlas (row T19, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
+//   text-shadow-move           no window: the frames in which the shadow of 100 texts, or of one of them, moves its color or its blur
+//                              (row T14)
 //   text-spacing [noto|meiryo] [plain|punct|sentence]  no window: resize-text's tree in a font with or without halt, of a text
 //                              without punctuation, with a trimmed pair, or with marks that do not pair: the first layout, the
 //                              resizes, their bytes, and reshapes (row T22, TextSpacingCost.cs)
@@ -694,6 +696,7 @@ return SceneErrors.Finish(
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
+        "text-shadow-move" => TextShadowMoveCost.Run(),
         "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
