@@ -69,6 +69,7 @@ public static partial class Primitive
 
         // The layer the lines are drawn on, which stays over the field while it scrolls.
         private NodeHandle _layer;
+        private IClipboard? _clipboard;
         private CaretTimer _blink = null!;
 
         // The lines on the screen in their order, from _first, and one line apart, for what asks of a line that is not on the screen.
@@ -142,16 +143,17 @@ public static partial class Primitive
         {
             Element ruler = Elements.Text(string.Empty);
             _tree = ruler.Tree!;
+            _ = Clipboard.Current.TryUseInside(out _clipboard);
             _ruler = ruler.Node;
             Element content = Column(ruler);
             _content = content.Node;
-            _tree.SetStyle(_content, _tree.Nodes.GetRef(_content).Layout.Style with { FlexShrink = 0, MinWidth = Length.Percent(1) });
+            _tree.SetStyle(_content, _tree.WrittenStyleOf(_content) with { FlexShrink = 0, MinWidth = Length.Percent(1) });
             Element above = Elements.Text(string.Empty);
             _above = above.Node;
             Element view = Box();
             _view = view.Node;
             Element tail = Column(above, view).Absolute(left: 0, top: 0).HitTestVisible(false);
-            _tree.SetStyle(tail.Node, _tree.Nodes.GetRef(tail.Node).Layout.Style with { Height = Length.Percent(1) });
+            _tree.SetStyle(tail.Node, _tree.WrittenStyleOf(tail.Node) with { Height = Length.Percent(1) });
             Element layer = Box().Draw(Draw).Pinned(0, 0, 0, 0);
             _layer = layer.Node;
             _blink = new CaretTimer(_tree, _layer);
@@ -160,7 +162,7 @@ public static partial class Primitive
             _tree.SetUnselectable(_field);
             foreach (NodeHandle leaf in (ReadOnlySpan<NodeHandle>)[_ruler, _above])
             {
-                _tree.SetStyle(leaf, _tree.Nodes.GetRef(leaf).Layout.Style with { FlexShrink = 0 });
+                _tree.SetStyle(leaf, _tree.WrittenStyleOf(leaf) with { FlexShrink = 0 });
             }
 
             FitView();
@@ -200,7 +202,7 @@ public static partial class Primitive
         // The field in a box with its bar over its top right, which is there while it is open.
         private Element WithBar(Element field, Func<GoToLineLook, Element> bar)
         {
-            LayoutStyle style = _tree.Nodes.GetRef(_field).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(_field);
             _tree.SetStyle(_field, style with { FlexGrow = 1, FlexShrink = 1, MinHeight = Length.Px(0) });
             NodeHandle shown = default;
             Element part = Show(_goTo, () =>
@@ -258,7 +260,7 @@ public static partial class Primitive
             _tree.SetTextLineLimits(_above, count - 1, 0);
 
             // A leaf of no lines is one line high.
-            _tree.SetStyle(_above, _tree.Nodes.GetRef(_above).Layout.Style with { Hidden = count == 1 });
+            _tree.SetStyle(_above, _tree.WrittenStyleOf(_above) with { Hidden = count == 1 });
         }
 
         // Gives the layout the width of the widest line seen, with the room of the caret after it.
@@ -271,7 +273,7 @@ public static partial class Primitive
                 _laidWidth = width;
                 _tree.SetStyle(
                     _view,
-                    _tree.Nodes.GetRef(_view).Layout.Style with
+                    _tree.WrittenStyleOf(_view) with
                     {
                         FlexShrink = 0,
                         Width = Length.Px(width),
@@ -813,7 +815,7 @@ public static partial class Primitive
             TextSelection selection = _editor.Selection;
             return action.Command switch
             {
-                TextCommand.Paste => !_options.ReadOnly && _tree.Clipboard?.HasText() == true,
+                TextCommand.Paste => !_options.ReadOnly && _clipboard?.HasText() == true,
                 TextCommand.SelectAll => selection.Length < _buffer.Length,
                 TextCommand.Undo => !_options.ReadOnly && _editor.CanUndo,
                 TextCommand.Redo => !_options.ReadOnly && _editor.CanRedo,
@@ -848,12 +850,12 @@ public static partial class Primitive
                     return !_options.ReadOnly && Edit(_editor.Delete(forward, word: action.Command == TextCommand.DeleteWord, now));
                 case TextCommand.Cut:
                     // The text leaves only when the clipboard took it, as in the text field.
-                    return !_options.ReadOnly && (_tree.Clipboard?.SetText(_editor.Copied()) != true || Edit(_editor.Cut(now)));
+                    return !_options.ReadOnly && (_clipboard?.SetText(_editor.Copied()) != true || Edit(_editor.Cut(now)));
                 case TextCommand.Copy:
-                    _ = _tree.Clipboard?.SetText(_editor.Copied());
+                    _ = _clipboard?.SetText(_editor.Copied());
                     return true;
                 case TextCommand.Paste:
-                    return !_options.ReadOnly && (_tree.Clipboard?.GetText() is not { Length: > 0 } pasted || Edit(_editor.Paste(pasted, now)));
+                    return !_options.ReadOnly && (_clipboard?.GetText() is not { Length: > 0 } pasted || Edit(_editor.Paste(pasted, now)));
                 case TextCommand.SelectAll:
                     _editor.Select(new TextSelection(0, _buffer.Length));
                     Moved(reveal: false);

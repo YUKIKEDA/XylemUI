@@ -202,6 +202,52 @@ public sealed unsafe class Win32FrameSchedulerPresentTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A new clock (a swap chain that replaced the one before, or a device that was lost) drops a frame that waits for its present,
+    /// and the frame asked for meanwhile waits on the new clock.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scheduler whose clock is an event, a GPU event that is not set, and another event for the new clock.
+    ///
+    /// Steps:
+    /// - Run a frame that asks for its present and for the next frame; give the scheduler the other clock. Set the GPU's event, and
+    ///   give the scheduler the new clock's signal.
+    ///
+    /// Expected:
+    /// - The present waits before the change and not after it; the loop waits on the new clock with its 50 ms timeout.
+    /// - After the signal, the next frame ran and presented; the dropped present never ran.
+    /// </remarks>
+    [Fact]
+    public void NewClock_DropsTheWaitingPresent() => Run(gpuSet: false, (scheduler, clock, gpu, frame) =>
+        {
+            HANDLE next = CreateEventW(null, BOOL.TRUE, BOOL.TRUE, null);
+            Assert.NotEqual(HANDLE.NULL, next);
+            try
+            {
+                frame.AsksNext = true;
+                scheduler.RequestFrame(frame.Run);
+                scheduler.RunFrame();
+                Assert.True(scheduler.IsPresentWaiting);
+
+                scheduler.SetFrameClock(next);
+                Assert.False(scheduler.IsPresentWaiting);
+                Assert.Equal(
+                    (next, Win32FrameScheduler.SwapChainWaitTimeoutMilliseconds),
+                    (scheduler.WaitHandle, Win32FrameSchedulerTests.Timeout(scheduler))
+                );
+
+                _ = SetEvent(gpu);
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal((2, 1), (frame.Runs, frame.Presents));
+            }
+            finally
+            {
+                scheduler.SetFrameClock(default);
+                _ = CloseHandle(next);
+            }
+        });
+
+    /// <summary>
     /// The frame after a present that waited for the GPU runs on its signal at once, where the same frame after a present that did
     /// not wait starts late: a late start would send the GPU its commands later.
     /// </summary>
