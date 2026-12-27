@@ -588,6 +588,9 @@ internal sealed partial class WindowFrames
             {
                 _tree.Text?.FontChanges.Drew(this);
             }
+
+            // Fonts that were not used close after a frame, not inside it (design §4.5, "使っていないフォントを閉じる").
+            _tree.Text?.FontChanges.Framed();
         }
 
         // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").

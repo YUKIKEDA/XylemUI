@@ -379,13 +379,41 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
     /// <inheritdoc/>
     void IRetiringFontProvider.CloseRetired()
     {
+        // An app may still hold one: it becomes a font without glyphs, not one that throws (design §4.5, "アプリが直に持つ Font").
         foreach (Font font in _retiredFonts)
         {
-            font.Dispose();
+            font.Retire();
         }
 
         _retired.Clear();
         _retiredFonts.Clear();
+    }
+
+    /// <inheritdoc/>
+    bool IRetiringFontProvider.CloseUnused(List<Font> closed, int most)
+    {
+        long before = Time.GetTimestamp() - (long)(Time.TimestampFrequency * FontCloser.Unused.TotalSeconds);
+        bool open = false;
+        foreach ((_, _, Font font) in _fonts)
+        {
+            if (font.IsClosed)
+            {
+                continue;
+            }
+
+            if (most > 0 && font.LastRead < before)
+            {
+                font.CloseContents();
+                closed.Add(font);
+                most--;
+            }
+            else
+            {
+                open = true;
+            }
+        }
+
+        return open;
     }
 
     // Waits once for the next change, on the thread pool's wait thread, which waits on many handles and uses no CPU meanwhile.
@@ -773,6 +801,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
             }
 
             var opened = Font.FromFile(path, (int)index);
+            opened.MakeClosable(Time);
             _fonts.Add((keyBytes.ToArray(), index, opened));
             return opened;
         }

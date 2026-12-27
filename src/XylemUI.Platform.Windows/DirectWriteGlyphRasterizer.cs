@@ -117,6 +117,12 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
     /// <inheritdoc />
     public GlyphBox Measure(in GlyphKey glyph)
     {
+        // A font without glyphs (design §4.5, "アプリが直に持つ Font") draws nothing, and its file is not opened.
+        if (glyph.Font.IsEmpty)
+        {
+            return default;
+        }
+
         if (glyph.Coverage == GlyphCoverage.Color)
         {
             DrawColor(glyph);
@@ -135,6 +141,11 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
     /// <inheritdoc />
     public void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride)
     {
+        if (glyph.Font.IsEmpty)
+        {
+            return;
+        }
+
         if (glyph.Coverage == GlyphCoverage.Color)
         {
             DrawColor(glyph);
@@ -794,12 +805,13 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
         }
     }
 
-    // A disposed font's face reads bytes that are gone; it is never asked for again, so its reference goes.
+    // A disposed font's face reads bytes that are gone, and a font without glyphs draws nothing; neither is asked for again, so
+    // its reference goes.
     private void ReleaseFacesOfDisposedFonts()
     {
         foreach ((Font font, nint face) in _faces)
         {
-            if (font.IsDisposed)
+            if (font.IsDisposed || font.IsEmpty)
             {
                 _ = ((IDWriteFontFace3*)face)->Release();
                 _ = _faces.Remove(font);

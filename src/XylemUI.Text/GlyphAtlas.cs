@@ -550,6 +550,25 @@ public sealed partial class GlyphAtlas : IDisposable
     internal GlyphWorkers? RunningWorkers => _batch.Running;
 
     /// <summary>
+    /// Makes the rasterizers forget their faces of fonts whose contents were closed (design §4.5, "アトラスのグリフと下線の輪郭"):
+    /// the glyphs stay, since the font and its file are the same when it opens again.
+    /// </summary>
+    /// <param name="fonts">The fonts whose contents were closed.</param>
+    internal void ForgetFaces(IReadOnlyCollection<Font> fonts)
+    {
+        ArgumentNullException.ThrowIfNull(fonts);
+        if (fonts.Count == 0)
+        {
+            return;
+        }
+
+        foreach (IGlyphRasterizer rasterizer in _batch.Rasterizers)
+        {
+            (rasterizer as IFontForgettingRasterizer)?.Forget(fonts);
+        }
+    }
+
+    /// <summary>
     /// Forgets the glyphs of fonts that are about to be closed, and has the rasterizers, the workers' too, let go of what they keep
     /// for them (design §4.5, "退いたフォント"). The room of a forgotten glyph is taken until its plot is evicted. Called between frames,
     /// when no worker runs.
