@@ -91,9 +91,9 @@ internal sealed partial class UiTree
         _arrivals++;
         _places.Add(box, content);
         Invalidation.MarkChildrenChanged(this, box);
-        if (AccessibilityActive)
+        if (WindowOf(box).MadeAccessibility is { IsActive: true } accessibility)
         {
-            Accessibility.ContentPlaced();
+            accessibility.ContentPlaced();
         }
 
         NoteMoved(content);
@@ -170,7 +170,7 @@ internal sealed partial class UiTree
             _movedContents.Add(content);
         }
 
-        NoteWork();
+        WindowOf(content.Box.IsNone ? content.Root : content.Box).NoteWork();
     }
 
     /// <summary>
@@ -275,7 +275,7 @@ internal sealed partial class UiTree
                 content.DisabledChanged = true;
             }
 
-            Actions.LinkChanged(root);
+            WindowOf(root).Actions.LinkChanged(root);
             ItemsChanged(box);
             NoteAttached(root);
         }
@@ -322,7 +322,7 @@ internal sealed partial class UiTree
     {
         if ((Nodes.GetRef(root).Pseudo & PseudoState.Disabled) != 0)
         {
-            Focus.LoseIfDisabled(root);
+            WindowOf(root).Focus.LoseIfDisabled(root);
         }
 
         if (_watchers.Map.Count > 0)
@@ -332,7 +332,7 @@ internal sealed partial class UiTree
 
         if (FocusableWhenDisabledNodes > 0)
         {
-            Focus.SyncTextInput();
+            WindowOf(root).Focus.SyncTextInput();
         }
     }
 }
