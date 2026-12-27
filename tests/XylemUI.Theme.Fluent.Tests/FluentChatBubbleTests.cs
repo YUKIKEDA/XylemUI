@@ -71,7 +71,8 @@ public sealed class FluentChatBubbleTests
         Assert.Equal(textBox.Height + 16 + 2, bubbleBox.Height, 0.01f);
         Assert.Equal(c.ColorNeutralBackground3, Pixel(app, (int)bubbleBox.X + 8, (int)bubbleBox.Y + 4));
         TextStyle style = app.Tree.TextStyleOf(text);
-        Assert.Equal((14f, 20f), (style.Size, style.LineHeight));
+        Assert.Equal(14f, style.Size);
+        Assert.Equal(20f, style.Size * style.LineHeight, 0.01f);
     }
 
     /// <summary>
@@ -114,6 +115,198 @@ public sealed class FluentChatBubbleTests
         Assert.Equal(width * 0.8f, bubbleBox.Width, 0.01f);
         Assert.Equal(width, bubbleBox.X + bubbleBox.Width, 0.01f);
         Assert.True(app.Frames.WindowBox(text).Height > 20);
+    }
+
+    /// <summary>
+    /// Content that cannot break where the row allows, a word of 300 letters or a URL, still leaves the bubble at four fifths of the
+    /// row and inside it: the bubble shrinks below its content's least width, and the text breaks inside the word, as Copilot's
+    /// <c>overflow-wrap: anywhere</c> does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 400 with a bubble of the text, in the light theme.
+    ///
+    /// Steps:
+    /// - Read the boxes of the row, the bubble, and the text.
+    ///
+    /// Expected:
+    /// - The bubble is 320 wide and ends at the row's end; the text is no wider than the bubble's inside (320 less 34) and takes
+    ///   more than one line.
+    /// </remarks>
+    /// <param name="kind">The content: a word of 300 letters, or a URL.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("word")]
+    [InlineData("url")]
+    public async Task UnbreakableText_BreaksInsideTheBubble(string kind)
+    {
+        string text =
+            kind == "word"
+                ? new string('w', 300)
+                : "https://example.com/trips/2027/summer/the-coast/beaches/the-long-beach-by-the-old-harbour/photos/morning.png";
+        Element row = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(row = Fluent.ChatBubble(Elements.Text(text))).Width(400),
+            Options(Light) with
+            {
+                Width = 400,
+                Height = 400,
+            }
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle node = app.Find(text).Node;
+        Rect rowBox = app.Frames.WindowBox(row.Node);
+        Rect bubbleBox = app.Frames.WindowBox(app.Tree.Nodes.GetRef(node).Parent);
+        Rect textBox = app.Frames.WindowBox(node);
+
+        Assert.Equal(320f, bubbleBox.Width, 0.01f);
+        Assert.Equal(rowBox.X + rowBox.Width, bubbleBox.X + bubbleBox.Width, 0.01f);
+        Assert.True(textBox.Width <= 320 - 34 + 0.01f, $"The text is {textBox.Width} wide.");
+        Assert.True(textBox.Height > 20, $"The text is {textBox.Height} high.");
+    }
+
+    /// <summary>
+    /// An attachment of a fixed width wider than the row leaves the bubble at four fifths of the row and inside it; the bubble
+    /// clips what goes past its inside, and the text under it wraps in the bubble.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 440 with a column of 400 and in it a bubble of a column: a red box of 600 by 40, and the short text; in the
+    ///   light theme.
+    ///
+    /// Steps:
+    /// - Read the boxes of the row and the bubble; read the pixel 8 past the row's end at the box's height.
+    ///
+    /// Expected:
+    /// - The bubble is 320 wide and ends at the row's end; the pixel past it is the window's white, not the box's red.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WideAttachment_IsClippedByTheBubble()
+    {
+        Element row = default;
+        Element wide = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        row = Fluent.ChatBubble(
+                            Column(wide = Box().Width(600).Height(40).Background(new Paint(Color.FromRgb(0xFF0000))), Elements.Text(Short))
+                        )
+                    )
+                    .Width(400),
+            Options(Light) with
+            {
+                Width = 440,
+                Height = 200,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Rect rowBox = app.Frames.WindowBox(row.Node);
+        Rect bubbleBox = app.Frames.WindowBox(app.Tree.Nodes.GetRef(row.Node).LastChild);
+        Rect wideBox = app.Frames.WindowBox(wide.Node);
+
+        Assert.Equal(320f, bubbleBox.Width, 0.01f);
+        Assert.Equal(rowBox.X + rowBox.Width, bubbleBox.X + bubbleBox.Width, 0.01f);
+        Assert.Equal(Color.FromRgb(0xFFFFFF), Pixel(app, (int)(rowBox.X + rowBox.Width) + 8, (int)wideBox.Y + 20));
+    }
+
+    /// <summary>
+    /// The bubble's clip leaves the focus ring of a button inside it whole, also when the button is as wide as the bubble's
+    /// content: a focus ring is drawn inside its node (<see cref="InnerRing"/>), and the clip is the bubble's padding box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 400 with a column of 400 and in it a bubble of a white button as wide as the bubble's content (286) and 40
+    ///   high, whose focus shows a ring of 2 of <see cref="FluentColors.ColorStrokeFocus2"/>; in the light theme.
+    ///
+    /// Steps:
+    /// - Read the pixels at the button's left and right edges and its top, halfway; press Tab; read them again.
+    ///
+    /// Expected:
+    /// - White before; the ring's color after, at all three.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusRing_OfAButtonInTheBubble_IsWhole()
+    {
+        Element button = default;
+        Color ring = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors.ColorStrokeFocus2;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        Fluent.ChatBubble(
+                            button = Primitive
+                                .Button(Box().Width(286).Height(40), () => { })
+                                .Background(new Paint(Color.FromRgb(0xFFFFFF)))
+                                .FocusVisible(new PaintStyle { InnerRing = new InnerRing(ring, 2) })
+                        )
+                    )
+                    .Width(400),
+            Options(Light) with
+            {
+                Width = 400,
+                Height = 200,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Rect box = app.Frames.WindowBox(button.Node);
+        (int X, int Y)[] edges =
+        [
+            ((int)box.X, (int)(box.Y + 20)),
+            ((int)(box.X + box.Width) - 1, (int)(box.Y + 20)),
+            ((int)(box.X + 143), (int)box.Y),
+        ];
+        Color[] before = Array.ConvertAll(edges, e => Pixel(app, e.X, e.Y));
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        Color[] after = Array.ConvertAll(edges, e => Pixel(app, e.X, e.Y));
+
+        Assert.Equal(286f, box.Width, 0.01f);
+        Assert.All(before, c => Assert.Equal(Color.FromRgb(0xFFFFFF), c));
+        Assert.All(after, c => Assert.Equal(ring, c));
+    }
+
+    /// <summary>
+    /// A bubble of a word wider than the row and one of an attachment of a fixed width wider than the row match their golden: the
+    /// word breaks inside the bubble, and the attachment is cut at the bubble's padding box and round corners (WARP).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, 400 x 320, WARP, of a column 360 wide (so that the cut shows before the window's edge) with a bubble of a word of 120 letters and a bubble of a column of a
+    ///   brand-colored box of 600 x 60 and the short text.
+    ///
+    /// Steps:
+    /// - Pump; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-chat-bubble-overflow-light.png.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Overflow_MatchesItsGolden()
+    {
+        Color brand = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors.ColorBrandBackground;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        Fluent.ChatBubble(Elements.Text(new string('w', 120))),
+                        Fluent.ChatBubble(Column(Box().Width(600).Height(60).Background(new Paint(brand)), Elements.Text(Short)).Gap(8))
+                    )
+                    .Width(360)
+                    .Padding(0, 16)
+                    .Gap(16),
+            Options(Light) with
+            {
+                Width = 400,
+                Height = 320,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync("fluent-chat-bubble-overflow-light.png");
     }
 
     /// <summary>
