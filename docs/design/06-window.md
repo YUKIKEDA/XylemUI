@@ -423,6 +423,7 @@ public interface IClipboard
   - `Private`: Windows では履歴と同期から外れ、3 つ目の形は、名前のとおりクリップボードを見張るアプリに処理しないよう頼む。macOS では、ほかの Apple の機器へ送らず、`TransientType` で管理ソフトに記録も表示もしないよう頼む。Linux では、`x-kde-passwordManagerHint` を読む管理ソフトが記録しない
   - `Secret`: `Private` の全部に加え、macOS では `ConcealedType` で、それでも記録する管理ソフトに、画面で中身を伏せ、平文のままファイルに残さないよう頼む（nspasteboard.org）。Linux では、中クリックで貼る PRIMARY の選択に写さない。Windows では `Private` と同じである
   - 管理ソフトが印を読むかは、それぞれのソフトによる。XylemUI が約束するのは、印を置くことまでである
+- **種類でない値:** `ClipboardPrivacy` の値でない数（`(ClipboardPrivacy)3` など）は、クリップボードを開く前に `ArgumentOutOfRangeException` を投げる。`FontSlant` などを受ける要素の拡張メソッドと同じく、`Enum.IsDefined` でなく範囲で確かめる（作り手の選択。今ある要素の拡張メソッドの決まりに合わせた）
 - **`Normal` の書き方:** 置く形は行 PL4 と同じで、印を足さない
 - **Windows の形:** `Private` と `Secret` は、`CanIncludeInClipboardHistory`・`CanUploadToCloudClipboard`・`ExcludeClipboardContentFromMonitorProcessing`（どれも登録した形）に、それぞれ 0 の DWORD を置く。Microsoft の「Clipboard Formats」の「Cloud Clipboard and Clipboard History Formats」は、1 つ目の 0 で履歴から、2 つ目の 0 で同期から外れ、3 つ目はどんな値でも両方から外れると書く。Firefox も 3 つを 0 で書く（`widget/windows/nsClipboard.cpp` 526〜541 行目）。Chromium は 1 つ目と 2 つ目だけを書く（`ui/base/clipboard/clipboard_win.cc` 1222〜1245 行目）
   - `Private` も 3 つ目を書く（導いた）。3 つ目の意味は「履歴にも同期にも入れない」で、`Private` の意味と同じだからである
@@ -432,10 +433,45 @@ public interface IClipboard
 - **Linux（行 P04）:** `Private` と `Secret` は、MIME の `x-kde-passwordManagerHint` に `secret` を置く（Chromium の `clipboard_ozone.cc` 774〜788 行目、Firefox の `widget/gtk/nsClipboard.cpp` 334〜339 行目）。Chromium のコメントでは、KDE の Klipper、CopyQ、GPaste、cliphist が読む。`Secret` の文字は、中クリックで貼る PRIMARY の選択に写さない（Chromium の `clipboard_ozone.cc` 747〜753 行目）
 - **ヘッドレス:** `HeadlessClipboard.Privacy`（`ClipboardPrivacy`、初めは `Normal`）に、最後に書いた種類を持つ。アプリは、パスワードのコピーが `Secret` で書かれたことをテストできる。`Fails` の時は書かないので、前の値が残る
 - **XylemUI のパスワードの欄:** 変えない。伏せ字の欄は、見せている間もコピーと切り取りをしない（§13「PasswordField」、Issue #1151 の 12 巡目）
-- **時間で消す機能:** 含まない。消す前に「まだ自分が書いた中身か」を確かめる口と合わせて、行 PL6 で決める
+- **時間で消す機能:** 含まない。行 PL6 の下の「時間で消す」で決めた
 - **比べた物:** Chromium は `ScopedClipboardWriter` の `MarkAsConfidential`（3 つの印。パスワードの管理画面が使う）と `MarkAsOffTheRecord`（シークレット窓。2 つの印）を持つ（`ui/base/clipboard/scoped_clipboard_writer.cc`）。WinRT は `ClipboardContentOptions` の `IsAllowedInHistory` と `IsRoamable` を `Clipboard.SetContentWithOptions` に渡す。Avalonia 12（`IClipboard.SetDataAsync`）、GPUI（`ClipboardItem`）、Flutter（`Clipboard.setData`）は、この指定を持たない。Avalonia では、アプリが OS の形を名前で書けば作れる（`DataFormat.CreateBytesPlatformFormat`、`DataFormat.cs` 174 行目。試していない）
 - **テスト:** 3 つの種類で、置いた形と値（3 つの印が 0 の DWORD であること）、`Normal` で印が無いこと、印を置く途中で失敗した時に空になって `false` であること、`HeadlessClipboard.Privacy` を確かめる。本物のクリップボードの往復は、行 PL4 と同じくホストのテストにする
 - **測ること（実装の PR）:** 実行ファイルの大きさ（NativeAOT、main と比べる）。フレームの道は変えない
+
+**時間で消す（行 PL6）:** パスワードなどをコピーしたアプリが、しばらくしたらクリップボードから消せるようにする。利用者が後から別の物をコピーしていたら、それは消さない。頼み方、アプリを終える時、時間の既定は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2240#issuecomment-8116982759)した。
+
+```csharp
+public interface IClipboard
+{
+    // 行 PL6。直前に書いた物を、delay の後に消すよう頼む
+    [UiThreadOnly] bool ClearAfter(TimeSpan delay);
+}
+
+// 使い方: パスワードを、履歴に残さずに書き、30 秒の後に消す
+if (clipboard.SetText(password, ClipboardPrivacy.Secret))
+{
+    clipboard.ClearAfter(TimeSpan.FromSeconds(30));
+}
+```
+
+- **頼み方（決定）:** 書いた後に `ClearAfter(delay)` を呼ぶ。待つことと、まだ自分の中身かの確かめは XylemUI が持つ。アプリはタイマーを持たない。時間の既定は無く、アプリが必ず渡す（KeePass は 12 秒、1Password は 90 秒、Bitwarden は利用者が選び、既定は消さない）
+- **何を消すか（導いた）:** そのクリップボードで最後に書き終えた物（`SetText` か `SetImage` が `true` を返した物）である。頼みは 1 つだけ持つ。もう一度 `ClearAfter` を呼ぶと、前の頼みの時間を、新しい時間で置き換える。同じアプリが後から書き終えると（`true` を返すと）、前の頼みは取り消す（新しく書いた物は、`ClearAfter` を呼ばない限り消さない）
+  - **後の書き込みが失敗した時（導いた）:** 頼みを置き換えるのは、書き終えた書き込みだけである。失敗した後は、クリップボードに残った物で決まる。`OpenClipboard` そのものが失敗した時（ほかのプログラムが開いていた）と、最初の `EmptyClipboard` が失敗した時は、クリップボードは前のままで、前に書いた物（パスワードなど）が残っている。番号も変わらないので、頼みは前の時間のまま残り、時間が来たら消す。失敗した書き込みで頼みを取り消すと、パスワードが残ってしまう。前の中身を消した後に途中で書けなくなった時は、行 PL4 の決まりのとおりクリップボードを空にするので、自分の物はもう無い。この時は、自分の `EmptyClipboard` で番号が増え、時間が来た時の確かめが「自分の物ではない」と答え、頼みは何もせずに終わる。番号が増えたのが自分の空にしたことでも、ほかのプログラムの書き込みでも、空か他人の物なので、消す物は無く、扱いは同じになる。失敗した後の `ClearAfter` は、新しく頼む物が無いので `false` を返し、残っている前の頼みは変えない
+- **戻り値（導いた）:** 頼みを持った時に `true` を返す。まだ何も書いていない時と、最後に書いた物がもうクリップボードに無い時（ほかのプログラムが書いたか、空にした）は、頼みを持たずに `false` を返し、持っていた頼みも捨てる。書くのに失敗した後は、新しく頼む物が無いので `false` を返し、前の頼みは上のとおりそのままにする。書くメソッドと同じく、アプリは頼みが効かなかったことを知れる。`ClearAfter` そのものは、クリップボードを開かず、消さない。消すのは、時間が来た後の UI スレッドである
+- **時間（導いた）:** `delay` は 0 以上で、`Task.Delay` と同じく 4,294,967,294 ms（約 49.7 日）までである。負の時間（`Timeout.InfiniteTimeSpan` を含む）と、それより長い時間は `ArgumentOutOfRangeException` を投げ、前の頼みは変えない。0 は、UI の待ち行列の次の 1 件で消す。呼んだその場では消さない（呼んだ中で消すと、下の「開けない時」の待ちを、呼び出しの中で扱うことになる）
+- **まだ自分の中身か（導いた）:** 行 PL6 の工程表の行が決めたとおり、Windows では `GetClipboardSequenceNumber` で確かめる。この番号は、ウィンドウステーションごとに 1 つあり、中身が変わるか空にするたびに増える（Microsoft Learn の `GetClipboardSequenceNumber`）。書く時は、最後の形を置いた後、`CloseClipboard` の前に番号を読んで覚える。開いている間は、ほかのプログラムは中身を変えられないので、ほかの物の番号を覚えることは無い。中身の文字は比べない。そのため、利用者が同じ文字をコピーし直した時も、利用者の物として残す
+  - macOS（行 P06）は `NSPasteboard` の `changeCount`、Linux（行 P04）は選択の持ち主を失ったことで、同じことを確かめる
+- **消す時の確かめ（導いた）:** 時間が来たら、UI スレッドで、クリップボードを開き、番号が覚えた物と同じ時だけ `EmptyClipboard` し、閉じる。確かめと消すことを 1 回の `OpenClipboard` の中で行うので、確かめた後にほかのプログラムが書いた物を消すことは無い。開く前に番号を読み、もう違えば、開かずに頼みを捨てる
+- **開けない時（導いた）:** 時間が来た時に、ほかのプログラムがクリップボードを開いていたら、100 ms ごとに開き直す。番号が変わったら、やめる。消すまで続けるのは、目的がパスワードを残さないことだからである。UI スレッドは待たない。開き直しは、次の時間を待つ頼みとして積む（行 PL4 の「待たない」は、アプリが呼ぶメソッドの決まりで、ここでもアプリの呼び出しは待たない）
+- **PC が眠っている間（導いた）:** 時間は、眠っている間も進む。目的が「しばらくしたら残さない」なので、夜に眠らせて朝に起こしたら、起きた時に消す。.NET のタイマーは、Windows 8 からは眠っている間を数えない `QueryUnbiasedInterruptTime` で進む（dotnet/runtime v10.0.0 の `TimerQueue.Windows.cs` のコメント）。そこで、期限はアプリの `TimeProvider` の `GetTimestamp` で覚える。Windows のこの値は `QueryPerformanceCounter` で、眠っている間も進む（Learn の「Acquiring high-resolution time stamps」は、standby、hibernate、connected standby の間も数えると書く）。テストの偽の時計もそのまま使える。期限は、タイマーが鳴った時と、起きた知らせ（`WM_POWERBROADCAST` の `PBT_APMRESUMEAUTOMATIC`）で比べる。期限を過ぎていれば、すぐに消す
+- **アプリを終える時（決定）:** 時間が来る前にアプリが終わる時（`Quit` か、最後の窓を閉じてループが終わった後）、頼みがあれば、まだ自分の中身の時だけ消す。ほかのプログラムが開いていたら、100 ms ごとに、終わりを 1 秒まで待って開き直す（作り手の選択。終わるアプリを長く止めないため）。異常終了と強制終了では消せない
+  - **サインアウトとシャットダウン（導いた）:** `WM_ENDSESSION` の `wParam` が `TRUE` の時も、同じく消す。§6.0.3 の「終わる時」の手順（窓を閉じ、トレイのアイコンを消し、アプリの根を破棄する）の後、0 を返す前に、同じ確かめで消す。開き直しも同じく 1 秒までである。Learn の「Shutdown Changes for Windows Vista」は、`WM_ENDSESSION` に 5 秒まで待つと書くので、その中に収まる。この後 OS がプロセスを終えるので、`Run` が戻らなくても消える。`FALSE`（ほかのアプリが終了を止めた）なら、アプリは続くので、頼みはそのまま残す。アプリから見ると、どの終わり方でも、時間が来る前に終わったら、まだ自分の中身なら消える
+- **履歴には残る:** 消すのはクリップボードの今の中身だけである。`Normal` で書いた物は、Windows の履歴（Win+V）やほかの機器への同期に残ったままになる。履歴に残したくない物は、`Private` か `Secret` で書く（行 PL5）。XML の文書にもこう書く
+- **ヘッドレス:** `HeadlessClipboard` も同じ決まりで消す。時間はアプリの `TimeProvider`（`HeadlessApp.Time`）で進むので、テストは `Pump` で時間を進めて確かめる。ほかのプログラムが書いたことは、テストが `Text` などを書き換えることで表す（書き換えると、番号に当たる物が変わる）。公開の名前は足さない。頼みがあるかは、`ClearAfter` の戻り値と、時間を進めた後の中身で確かめる
+- **使わないアプリ:** `ClearAfter` を呼ばないアプリは、タイマーも、起きた知らせの扱いも持たない。番号を覚えるのは、書くたびに 1 回 `GetClipboardSequenceNumber` を呼ぶことだけである
+- **比べた物:** KeePass 2（設定 `ClipboardClearAfterSeconds` が 12、`ClipboardClearOnExit` が既定で有効）、1Password 8（90 秒で消す。終える時にも消す。コミュニティでの社員の説明）、Bitwarden（「Clear clipboard」。既定は消さない）は、どれもアプリ自身がタイマーを持つ。iOS は `UIPasteboard` の `setItems(_:options:)` に期限（`expirationDate`）を渡す。Android 13 からは、OS が一定の時間の後に消す（Android Developers の「Secure clipboard handling」）。Chromium は macOS でだけ、履歴に残さない中身に、非公開の呼び出しで 5 分の期限を付ける。Avalonia 12 はすぐに空にする `ClearAsync` だけを持ち、Flutter と GPUI は持たない
+- **テスト:** 偽の時計で、時間が来ると消えること、来る前は消えないこと。後からほかの物が書かれると消さないこと。同じ文字を書き直されると消さないこと。同じアプリが後から書くと前の頼みが消えること。二度の `ClearAfter` で後の時間になること。0 で次の 1 件で消えること。負と長すぎる時間で投げること。書く前と失敗の後に `false` であること。終える時に消えること。Windows では、本物のクリップボードで、番号の確かめと、開けない時の開き直し（テストが開いたまま持つ）を確かめる。眠りは、期限の比べを、時計を差し替えて確かめる
+- **測ること（実装の PR）:** 呼ばないアプリの実行ファイルの大きさ（NativeAOT、main と比べる）。フレームの道は変えない
 
 **作る順（`XylemApp.Run`）:** 行 PL1 の前の `XylemApp.Run` と `DesktopWindow` のコンストラクタの順を保つ。ただし窓を見せるのは、最初のフレームを Present した後である（Issue #907 でオーナーが決定）。手順 4〜7 は `XylemApp.OpenWindow` で、本物の窓のテストも通る（4a）。§2.13「ウィンドウ」はここを指す。
 
@@ -795,7 +831,7 @@ sequenceDiagram
 - **ポインタ:** ドラッグ元の窓はポインタをキャプチャしたままである。Microsoft の `SetCapture` の頁は、キャプチャした窓の上でボタンを押し、押したままなら、マウスの入力をその窓に送ると書く。タッチとペンは、触れている間 OS がキャプチャする（行 I1a、PR #389）。ドラッグ元の窓の核は、アプリに窓が 2 つ以上ある時、ポインタが動くたびに画面の座標（物理画素）で `IPlatformApp.WindowAt` を引く。クライアント領域の外へ出た時だけでは足りない。窓 B が窓 A の上に重なっていれば、A の領域の中の点でも、見えているのは B だからである（導いた）。返った窓の座標に直し、その窓の木でドロップ先を探す（§7「ドロップ先」と同じ規則）。どの窓の上でもなければ、今どおり、ドラッグ元の `External` が中身を返せば OS のドラッグに渡す。ほかのアプリの窓がドラッグ元の窓を覆う所は、今どおりドラッグ元の窓の中として扱う。渡す中身が無い時は、どの窓の上でもない間、ドラッグは最後にいた窓に残る。その窓の一覧は、縁の外でもスクロールを続ける（1 つの窓の中のドラッグと同じ。導いた）。窓が 1 つのアプリは `WindowAt` を呼ばない
 - **値を戻す（オーナーが決定。#603 の決まりを変える）:** OS のドラッグに渡した物が、ドラッグ元の窓を含む同じアプリのどれかの窓に入ったら、`DroppedFiles`・`DroppedText` ではなく、元の型付きの値のアプリ内のドラッグに戻す。効果もアプリ内の規則（修飾キー無しは Move）で選ぶ。窓を出れば、また OS のドラッグとして続く。`Ended` は、OS のドラッグが終わった時に 1 回だけ呼ぶ。Win32 は、渡すデータオブジェクトに、登録した形式 `XylemUI.Drag`（プロセスの番号と、渡した回の番号）を入れ、`DragEnter` でその形式を読んで、自分が今渡しているドラッグかを見分ける。ほかのプロセスの XylemUI のアプリから来た物は、番号が違うので、OS からのドロップとして受ける。Avalonia は、自分のデータオブジェクトなら包みを外して元のデータを返す（12.1.4 の `Windows/Avalonia.Win32/OleDropTarget.cs` 220〜230 行目）。GPUI は、ドラッグ元の窓に戻った時だけ元に戻す（`crates/gpui/src/app.rs` 2914〜2942 行目）
 - **窓を前に出さない（オーナーが決定）:** 落とした後、ドロップ先の窓を活性にしない。アプリは `Drop` の中で `WindowHandle.Activate()` を呼べる。Avalonia の落とす処理にも、窓を活性にする呼び出しは無い（`OleDropTarget.cs`・`InProcessDragSource.cs`・`DragDropDevice.cs`）。エクスプローラーの動きは確かめていない
-- **落とせない所（オーナーが決定）:** ドロップ先が無い間、カーソルを `NotAllowed` にする。1 つの窓の中のドラッグも同じで、どの窓の外でも同じである（§7「ドロップ先」）
+- **落とせない所（オーナーが決定）:** ドロップ先が無い間、カーソルを `NotAllowed` にする。1 つの窓の中のドラッグも、窓が 1 つのアプリも同じで（[記録](https://github.com/YUKIKEDA/XylemUI/pull/2144#issuecomment-8112330864)）、どの窓の外でも同じである（§7「ドロップ先」）
 - **使えない窓（オーナーが決定）:** モーダルの窓かファイルのダイアログが開いていて使えない窓は、ドロップ先を持たない。点がその窓の上にある間は、その後ろの別の窓にも落ちず、OS のドラッグにも渡さない。OS から来たドラッグも同じである。`WindowFromPoint` は使えない窓を飛ばす（Microsoft の `WindowFromPoint` の頁: 隠れた窓と使えない窓のハンドルは返さない）ので、下の `WindowAt` は自分で見つける
 - **像:** 像（`DragSourceOptions.Preview`）は、ポインタの下の窓の木に、ドラッグの像の根（§7.3「ドラッグの像の根」）として作る。窓を移るたびに、前の窓の像の根を外し、新しい窓の木で `Preview` を呼び直す。像の Scope は `DragSource` を宣言した Scope の子で、木は窓ごとである（Scope の木と `UiTree` は別、§2.13「部品の関数が木を見つける方法」）。論理画素の大きさと、押した点からの差は窓によらず同じで、描く拡大率はその窓のものになる。像は窓の中にだけ出る。像を窓の外にも描く形（別ウィンドウの像）は、行 P10 の別ウィンドウのポップアップと同じ仕組みになるので、P10 で決める
 - **端の自動スクロール:** ポインタのある窓の、最後に当たったスクロールの箱だけが動く（§7「端の自動スクロール」）。窓 B に入ったら、窓 A の箱は止まる

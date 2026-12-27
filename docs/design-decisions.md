@@ -49,6 +49,21 @@ Rejected:
 
 ---
 
+## ネイティブの DLL の C ランタイム（Issue #2204）
+
+Decision（AccessKit の DLL は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2204#issuecomment-8114702037)。設計書 §9 と §4.4.1）:
+  JIT のアプリの隣に置く DLL は、Visual C++ のランタイムを中に持ち、UCRT だけを Windows から使う。`accesskit.dll` は、同じ release の zip の静的ライブラリからリンクする。
+
+Reason:
+  Visual C++ のランタイムは Windows の部品ではなく、入れたばかりの Windows には無い。JIT の発行も配れる形（§12.6）なので、DLL も Windows の部品だけで動かす。.NET の NativeAOT も、exe をこの形でリンクする。SkiaSharp・HarfBuzzSharp・Avalonia の ANGLE の DLL も、このランタイムを読まない。
+
+Rejected:
+  - DLL を動的な CRT（`/MD`）で作る（S8a から Issue #2204 までの形）。`VCRUNTIME140.dll` の無い PC では、`harfbuzz.dll` を読み込めず、文字が出ない。S8a は、静的ライブラリを `/MT` にする理由（`LNK2038`）だけを確かめ、DLL を `/MD` にする理由は残していなかった
+  - AccessKit の zip の DLL をそのまま使い、`vcruntime140.dll` をアプリの隣に置く。配るファイルが増え、Microsoft の再頒布の条件が付く
+  - AccessKit の zip の DLL をそのまま使い、何も足さない。ランタイムの無い PC では、JIT のアプリが読み上げソフトとつながらない
+
+---
+
 ## Reactive
 
 Decision:
@@ -1891,6 +1906,22 @@ Rejected:
   - 安定でない並べ替え（.NET の `Array.Sort` と `List<T>.Sort` は安定でない）（同じ値の行が、見出しを押すたびに並びを変える。元の位置で順を決める。同じ Grill）
   - 表示した文字で比べる（zed v1.25.3 は、セルの表示の文字をバイトの順で比べる（`crates/tabular_data_preview/src/table_data_engine/sorting_by_column.rs` 38〜41 行目））（数の列で「10」が「9」より前に来る。列の型の比べ方で比べる。同じ Grill）
 
+
+Decision（行 DG1i、オーナーが 2026-12-27 に決めた。[Issue #1822 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8116220848)）:
+  見出しで列を動かす間は、つかんだ見出しがポインタについて動き、ほかの見出しが 200 ms でずれて場所を空ける（TV の形）。ドラッグが端を越えたら表を横にスクロールする。行の詳細には、窓の背景より一段濃い面を敷き、選択とポインタの色はセルの所だけに付ける。詳細を開け閉めする UI は表に持たない（§13.1「追加の機能」）。
+
+Reason:
+  TV は WinUI のいちばん新しい表で、ListBox の並べ替え（`MoveTransition`）とも同じ見え方になる。端のスクロールが無いと、列の多い表で遠くへ動かせない。詳細の面は、どこまでが詳細かを見分けるためで、WCT と Av も同じ面を敷く。
+
+Rejected:
+  - ドラッグ中に、見出しの写しと落とす位置の幅 2 の線を出し、ほかの見出しを動かさない（WCT の `DataGridColumnHeader.cs` 909〜940 行目と Av）（XylemUI の一覧の並べ替えと見え方がそろわない）
+  - TabStrip の形の、写しと drag-over の印（列の間のどこに落ちるかが見えない）
+  - 見出しがスクロールしたらドラッグをやめる（TV の `TableView_ColumnReorder.cpp` 452 行目）（列の多い表で、遠くの位置へ動かせない）
+  - 動かす要求を ListBox の `OnMove(keys, MoveTarget)` の形にする（列は 1 つずつ動くので、一覧と行き先の型が要らない）
+  - WCT と Av の `CanUserReorderColumns` と動いた後の event（表が自分で並べ替える形で、順をアプリの一覧が持つ決定と合わない）
+  - `TableColumn` にも `CanMove` を持たせる（読むだけの表は列を動かさないので、使わない設定になる）
+  - 詳細に面を敷かない、または選んだ行の色を詳細にも掛ける（どこまでが詳細か見分けにくい）
+  - 詳細の読み上げの節に名前を付けない（WCT の形）（中に入った時に、何のまとまりかが読まれない）
 ---
 
 ## 並びの一部の差し替え（行 P02e3）
@@ -6014,6 +6045,7 @@ Rejected:
   - ← と → を、いつも画面の見た目どおりに動かす（境目では 1 つの位置が画面に 2 か所ある）
   - ← と → を、いつも文字の順に動かす（右から左の文では、キーと逆に動く。Flutter の形）
   - 文言に差し込む値を囲わず、アプリに任せる（囲い忘れると、隣の数字や記号の位置が入れ替わる。Flutter と .NET の形）
+  - 文言に差し込む値を、いつも全部囲う（並びが変わらない値にも見えない文字が入り、日本語や英語だけのアプリでも、文字列を比べるテストや検索が合わなくなる。Mozilla の Fluent の形。2026-12-27 にオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8113085855)）
   - タイ語などの折り返しを行 P03a に含める、または対応しない
   - 画面の配置の反転（行 P03b）を先に作る
 
@@ -6139,3 +6171,19 @@ Rejected:
   - Windows で 2 つの形だけを書く（Chromium の形）。3 つ目の `ExcludeClipboardContentFromMonitorProcessing` は、Microsoft の文書で、それだけでも履歴と同期の両方から外れる。Firefox は 3 つを書く（`widget/windows/nsClipboard.cpp`）。ほかの会社の履歴ソフトが 3 つ目を読むかは、調べていない
   - 時間で消す機能を、この行で一緒に作る。消す前に、まだ自分が書いた中身かを確かめる口と、後から利用者がコピーした中身を消さない決まりが要るので、行 PL6 で決める
   - 名前の別案: `ClipboardSensitivity`、`Default`、`NoHistory`（Chromium の `MarkAsOffTheRecord`、nspasteboard.org の `TransientType` に当たる）、`Confidential`（Chromium の `MarkAsConfidential`）、`HeadlessClipboard.LastPrivacy`
+
+## コピーした中身を時間で消す（行 PL6、Issue #2240）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2240#issuecomment-8116982759)。設計書 §6.0「時間で消す（行 PL6）」）:
+  書いた後に `IClipboard.ClearAfter(TimeSpan)` を呼ぶ。待つことと、まだ自分の中身かの確かめは XylemUI が持つ。時間が来る前にアプリが終わる時は、まだ自分の中身なら消す。時間の既定は持たず、アプリが必ず渡す。まだ自分の中身かは、Windows では `GetClipboardSequenceNumber` で確かめる（工程表の行が決めた）。
+
+Reason:
+  確かめは、クリップボードを開いたまま番号を比べて消す所にしか置けない。アプリがタイマーを持つ形では、どのアプリも同じ確かめを書くことになる。KeePass・1Password・Bitwarden はアプリの中でタイマーを持つが、XylemUI ではそれがフレームワークの側になる。
+
+Rejected:
+  - 書く時に期限を引数で渡す（iOS の `expirationDate` の形）。`SetText` と `SetImage` の形がさらに増える。Windows には期限の仕組みが無いので、どちらにしても XylemUI がタイマーを持つ
+  - 「まだ自分の中身なら消す」口だけを足し、タイマーはアプリが持つ。どのアプリも、眠りの間の時間や、開けない時の開き直しを自分で書くことになる
+  - 終える時に消さずに残す。KeePass（既定）と 1Password は消す
+  - 既定の時間（たとえば 30 秒）を持つ。製品ごとに 10 秒から 90 秒まで違い、決める根拠が無い
+  - 中身の文字を比べて確かめる。利用者が同じ文字をコピーし直した時に、利用者の物を消す
+  - 眠っている間は時間を止める（.NET のタイマーのまま）。夜に眠らせると、朝まで残る
