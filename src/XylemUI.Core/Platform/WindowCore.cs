@@ -26,6 +26,7 @@ internal sealed class WindowCore : IDisposable
     private readonly IReadOnlyList<LocaleData>? _supportedLocales;
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
     private readonly ILauncher? _launcher;
+    private readonly IClipboard? _clipboard;
     private IPlatformWindow? _window;
     private IRenderTarget? _target;
     private FileDialogQueue? _fileDialogs;
@@ -58,7 +59,8 @@ internal sealed class WindowCore : IDisposable
     /// </summary>
     /// <param name="text">The text tools of the UI thread; <see langword="null"/> for a tree that holds no text.</param>
     /// <param name="settings">The OS's settings of the app tier.</param>
-    /// <param name="clipboard">The clipboard the text fields copy to and paste from; <see langword="null"/> for none.</param>
+    /// <param name="clipboard">The clipboard the root provides under <see cref="Clipboard.Current"/> (design §6.0, "アプリから使うクリップボード");
+    /// <see langword="null"/> for a tree that provides none, where the text fields copy and paste nothing.</param>
     /// <param name="launcher">The launcher the root provides under <see cref="Launcher.Current"/> (design §6.0, "URI を開く口");
     /// <see langword="null"/> for a tree that provides none, as the benchmarks' trees.</param>
     /// <param name="supportedLocales">The tables of the locales the app supports; <see langword="null"/> for none.</param>
@@ -67,7 +69,7 @@ internal sealed class WindowCore : IDisposable
     public WindowCore(
         TextContext? text,
         IPlatformSettings settings,
-        IClipboardBackend? clipboard,
+        IClipboard? clipboard,
         ILauncher? launcher,
         IReadOnlyList<LocaleData>? supportedLocales,
         Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolveLocale
@@ -82,7 +84,8 @@ internal sealed class WindowCore : IDisposable
         _resolveLocale = resolveLocale;
         _launcher = launcher;
         Announcer = new WindowAnnouncer(this);
-        Tree = new UiTree(text) { Clipboard = clipboard, Window = this };
+        _clipboard = clipboard;
+        Tree = new UiTree(text) { Window = this };
         RootNode = Tree.CreateNode(new LayoutStyle());
         Tree.WindowRoot = RootNode;
     }
@@ -113,6 +116,12 @@ internal sealed class WindowCore : IDisposable
     /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
     /// </summary>
     public bool IsClosed { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window takes the pointer and the keyboard: not while a modal window that it owns or its file
+    /// dialog is open.
+    /// </summary>
+    public bool TakesInput => _modals == 0;
 
     /// <summary>
     /// Gets a value indicating whether a request to close the window came while it opened (<see cref="CloseRequested"/>): the app asks
@@ -301,6 +310,9 @@ internal sealed class WindowCore : IDisposable
 
         appearance = WindowAppearance.Check(appearance, nameof(appearance));
         _wrapper = wrapper;
+
+        // For an owned window too, which provides no appearance of its own: its frames draw its text.
+        Frames.HighContrast = appearance.HighContrast;
         _scopeName = scopeName;
         _body = Owned is null ? ProvideForApp(Guard(root), appearance) : BodyOf(root);
 
@@ -515,6 +527,10 @@ internal sealed class WindowCore : IDisposable
         // Checked before Mount too, where nothing else reads it: `_appearance?.Update(...)` would not evaluate its argument.
         SystemAppearance checkedValue = WindowAppearance.Check(value, nameof(value));
         _appearance?.Update(checkedValue);
+        if (_body is not null)
+        {
+            Frames.HighContrast = checkedValue.HighContrast;
+        }
     }
 
     /// <summary>
@@ -568,7 +584,9 @@ internal sealed class WindowCore : IDisposable
     public void DisposeRoot()
     {
         Tree.FrameNeeded = null;
+        Input?.LeaveDrag();
         Input?.StopTimers();
+        Frames?.StopTimers();
 
         // A window that closed is not waited for: its lists are never drawn again (design §4.5, "退いたフォント").
         if (Frames is not null)
@@ -672,7 +690,9 @@ internal sealed class WindowCore : IDisposable
         Signal<bool> motion = Signal.Create(_settings.ReducesMotion);
         _motion = motion;
         ILauncher? launcher = _launcher;
-        Func<Element> body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+        Func<Element> launched = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
+        IClipboard? clipboard = _clipboard;
+        Func<Element> body = clipboard is null ? launched : () => Clipboard.Current.Provide(clipboard, launched);
         return () => locale.Provide(Tree, () => windowAppearance.Provide(() => ProvideWindow(() => SystemMotion.IsReduced.Provide(motion, body))));
     }
 

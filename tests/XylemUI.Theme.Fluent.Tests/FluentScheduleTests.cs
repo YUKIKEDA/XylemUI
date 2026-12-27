@@ -210,10 +210,12 @@ public sealed class FluentScheduleTests
     ///
     /// Steps:
     /// - List the nodes that are live, by a setting of their own or one from the nodes above, with the number of their children;
-    ///   move the date a week on, then show one day, and list them after each.
+    ///   move the date a week on, then show one day, then the month, and
+    ///   list them after each.
     ///
     /// Expected:
-    /// - With the bar, one text without children each time: January 2 to 8, January 9 to 15, and January 10; without it, none. The
+    /// - With the bar, one text without children each time: January 2 to 8, January 9 to 15, January 10, and January;
+    ///   without it, none. The
     ///   grid is named by the days all the same.
     /// </remarks>
     /// <param name="bar">Whether the bar shows.</param>
@@ -238,20 +240,21 @@ public sealed class FluentScheduleTests
             ),
         ];
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Fluent.Schedule(_ => appointments, options, new ScheduleStyle { ShowBar = bar }).Width(800).Height(500),
+            () => Fluent.Schedule(_ => appointments, options, new ScheduleStyle { ShowBar = bar }).Width(800).Height(800),
             Options(Light) with
             {
+                Height = 800,
                 SupportedLocales = [CldrLocales.En],
             }
         );
         List<(SemanticsRole, string?, int)> live = [];
         List<string?> grids = [];
-        void Read()
+        void Read(int items = 3)
         {
             _ = app.PumpAndSettle();
             AddLive(app.AccessibilityTree().Root!, SemanticsLive.Off, live);
             grids.Add(app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Grid))).Name);
-            Assert.Equal(3, app.FindByRole(SemanticsRole.ListItem).Count);
+            Assert.Equal(items, app.FindByRole(SemanticsRole.ListItem).Count);
         }
 
         Read();
@@ -259,14 +262,16 @@ public sealed class FluentScheduleTests
         Read();
         view.Set(ScheduleView.Days(1));
         Read();
+        view.Set(ScheduleView.Month);
+        Read(items: 6);
 
         string[] weeks = ["January 2\u2009\u2013\u20098, 2000", "January 9\u2009\u2013\u200915, 2000"];
         (SemanticsRole, string?, int)[] headings =
         [
-            .. weeks.Append("January 10, 2000").Select(static name => (SemanticsRole.Text, (string?)name, 0)),
+            .. weeks.Append("January 10, 2000").Append("January 2000").Select(static name => (SemanticsRole.Text, (string?)name, 0)),
         ];
         Assert.Equal(bar ? headings : [], live);
-        Assert.Equal([.. weeks, "Monday, January 10, 2000"], grids);
+        Assert.Equal([.. weeks, "Monday, January 10, 2000", "January 2000"], grids);
 
         static void AddLive(AccessibilityNode node, SemanticsLive above, List<(SemanticsRole, string?, int)> live)
         {
@@ -367,6 +372,75 @@ public sealed class FluentScheduleTests
         _ = app.PumpAndSettle();
 
         await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
+    /// A week that takes the boxes of another one looks like a week made anew (Issue #2074).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; the schedule of <see cref="Schedule_EachVariant_MatchesItsGolden"/>, light, at the week after, whose appointments have
+    ///   other titles, times an hour later, other categories, and repeat where those of the golden's week do not.
+    ///
+    /// Steps:
+    /// - Show the golden's week, and select the review of Wednesday; settle.
+    ///
+    /// Expected:
+    /// - The frame matches the golden of the week made anew.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OtherWeek_InTheBoxesOfTheOneBefore_MatchesTheGolden()
+    {
+        IReadOnlyList<Appointment<string>> data = Week();
+        AppointmentCategory?[] categories = [.. data.Select(static item => item.Category)];
+        Appointment<string>[] others =
+        [
+            .. data.Select(
+                (item, i) =>
+                    new Appointment<string>(
+                        "other " + item.Key,
+                        "Another appointment " + i,
+                        item.Start.AddDays(7).AddHours(item.AllDay ? 0 : 1),
+                        item.End.AddDays(7).AddHours(item.AllDay ? 0 : 1)
+                    )
+                    {
+                        AllDay = item.AllDay,
+                        Repeats = !item.Repeats,
+                        Category = categories[(i + 1) % categories.Length],
+                    }
+            ),
+        ];
+        var shownFirst = new DateOnly(2000, 1, 12);
+        Signal<DateOnly> date = Signal.Create(shownFirst);
+        Signal<Appointment<string>?> selected = Signal.Create<Appointment<string>?>(null);
+        Signal<bool> shown = Signal.Create(false);
+        var options = new ScheduleOptions<string> { Date = date, Selected = selected };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Elements.Show(shown, () => Fluent.Schedule(range => range.Start < Monday.AddDays(6) ? data : others, options).Width(960).Height(640)),
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        app.Time.Advance(new DateTimeOffset(2000, 1, 5, 10, 20, 0, TimeSpan.Zero) - app.Time.GetUtcNow());
+        shown.Set(true);
+        selected.Set(others[0]);
+        _ = app.PumpAndSettle();
+        Element before = Assert.Single(app.FindByRole(SemanticsRole.ListItem), item =>
+            app.AccessibilityOf(item).Name!.StartsWith("Another appointment 2,", StringComparison.Ordinal)
+        );
+
+        date.Set(shownFirst.AddDays(-7));
+        selected.Set(data[0]);
+        _ = app.PumpAndSettle();
+
+        Assert.Contains(app.FindByRole(SemanticsRole.ListItem), item => item.Node == before.Node);
+        await app.MatchesGoldenAsync("fluent-schedule-light.png");
     }
 
     /// <summary>

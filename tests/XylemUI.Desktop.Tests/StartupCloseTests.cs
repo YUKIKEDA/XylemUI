@@ -283,7 +283,7 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IPlatformSettings Settings { get; } = new HeadlessSettings(new HeadlessOptions());
 
-        public IClipboardBackend Clipboard { get; } = new NoClipboard();
+        public IClipboard Clipboard { get; } = new NoClipboard();
 
         public System.Text.Rune KeyCharacter(Key key) => default;
 
@@ -297,6 +297,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null) =>
             Window = new ClosingWindow(core, spec.Title, at, Log, OnWindowGone);
+
+        public WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => null;
 
         public int Run()
         {
@@ -404,6 +406,10 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void SetState(WindowState state) { }
 
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
+
         public void SetEnabled(bool enabled) { }
 
         public void RequestClose() { }
@@ -422,7 +428,7 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         }
     }
 
-    private sealed class NoClipboard : IClipboardBackend
+    private sealed class NoClipboard : IClipboard
     {
         public string? GetText() => null;
 
@@ -437,5 +443,7 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public bool SetText(string text) => false;
 
         public bool SetText(string text, string? html) => false;
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null) => false;
     }
 }

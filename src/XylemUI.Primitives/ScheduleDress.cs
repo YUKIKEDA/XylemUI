@@ -9,18 +9,30 @@ namespace XylemUI.Primitives;
 /// <param name="more">Makes the content of the button that opens the appointments the all-day row has no room for, from its text;
 /// <see langword="null"/> for the text alone.</param>
 /// <param name="popup">Makes the surface of the popup of those appointments around its content; <see langword="null"/> for none.</param>
+/// <param name="monthDay">Makes the number of a day of a month from the day, whether it is today, and whether it is outside the
+/// month; <see langword="null"/> for the number alone.</param>
+/// <param name="dayHeight">The height of a day's number in a month, over its lines.</param>
+/// <param name="lineHeight">The height of a line of a day of a month.</param>
+/// <param name="weekWidth">The width of the column of the weeks' numbers of a month.</param>
 /// <param name="target">Takes the box that shows where a dragged appointment would go, and whether the app refuses that place;
 /// <see langword="null"/> for none.</param>
 /// <param name="timesFrom">The height from which the look of an appointment shows its times, in logical pixels: a drag's target of
 /// less has them next to it.</param>
+/// <param name="reusesLooks">Whether the look of an appointment is the theme's own, which holds nothing of the appointment it was made
+/// for: its box may then show another one.</param>
 internal sealed class ScheduleDress(
     Action<Element, SchedulePart>? part = null,
     float axisWidth = 64,
     float allDayHeight = 24,
     Func<Element, Element>? more = null,
     Func<Element, Element>? popup = null,
+    Func<IReadOnlySignal<DateOnly>, IReadOnlySignal<bool>, IReadOnlySignal<bool>, Element>? monthDay = null,
+    float dayHeight = 24,
+    float lineHeight = 20,
+    float weekWidth = 40,
     Action<Element, IReadOnlySignal<bool>>? target = null,
-    float timesFrom = float.PositiveInfinity
+    float timesFrom = float.PositiveInfinity,
+    bool reusesLooks = false
 )
 {
     /// <summary>
@@ -49,6 +61,26 @@ internal sealed class ScheduleDress(
     public Func<Element, Element>? Popup { get; } = popup;
 
     /// <summary>
+    /// Gets what makes the number of a day of a month.
+    /// </summary>
+    public Func<IReadOnlySignal<DateOnly>, IReadOnlySignal<bool>, IReadOnlySignal<bool>, Element>? MonthDay { get; } = monthDay;
+
+    /// <summary>
+    /// Gets the height of a day's number in a month.
+    /// </summary>
+    public float DayHeight { get; } = dayHeight;
+
+    /// <summary>
+    /// Gets the height of a line of a day of a month.
+    /// </summary>
+    public float LineHeight { get; } = lineHeight;
+
+    /// <summary>
+    /// Gets the width of the column of the weeks' numbers.
+    /// </summary>
+    public float WeekWidth { get; } = weekWidth;
+
+    /// <summary>
     /// Gets what takes the box of a drag's target.
     /// </summary>
     public Action<Element, IReadOnlySignal<bool>>? Target { get; } = target;
@@ -57,4 +89,9 @@ internal sealed class ScheduleDress(
     /// Gets the height from which the look of an appointment shows its times.
     /// </summary>
     public float TimesFrom { get; } = timesFrom;
+
+    /// <summary>
+    /// Gets a value indicating whether the look of an appointment may show another one.
+    /// </summary>
+    public bool ReusesLooks { get; } = reusesLooks;
 }
