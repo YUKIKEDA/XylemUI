@@ -162,6 +162,7 @@ internal sealed class WindowInput
 - **最後の移動と違う位置で離した時（Issue #2279）:** Up の位置が、そのポインタの最後の位置と違う時は、Up の前に、その位置への Move を 1 回配る。Move の `Buttons` は、離す前に押していたボタンである。部品は最後の Move の結果でドラッグを終えるので、移動が 1 つ抜けると、離した所の手前で終わるためである。結果は、OS がその Move を送ってきた時と同じになる（閾値を超えていればドラッグが始まり、タッチは 18 論理画素を超えれば Click を配らない）。ただし、離した時の Move では、アプリ内のドラッグを OS のドラッグへ渡さない（ボタンはもう上がっている）
   - Flutter も Up の前に Move を作る（flutter/flutter `6407ed4a` の `engine/src/flutter/lib/ui/window/pointer_data_packet_converter.cc` 253〜262 行目）
   - Avalonia は作らない（AvaloniaUI/Avalonia `8fda205b` の `Avalonia.Base/Input/MouseDevice.cs` 235〜264 行目。`Avalonia.Controls/Slider.cs` 358〜361 行目の `TrackReleased` は、離した位置を読まずにドラッグを終える）
+  - GPUI も作らない（zed-industries/gpui `ae352876` の `crates/gpui/src/window.rs` 6605〜6609 行目。離した位置を今の位置として覚え、MouseUp だけを配る）
 - **Click:** 左ボタンの Down を配ったとき、その元のノードを覚える。左ボタンの Up を配った後、離した点のヒットテストが覚えたノードかその子孫に当たれば、覚えたノードを元に Click を bubble で配る。当たらなければ配らない。動いた距離では取り消さない
   - Avalonia の `Button` は、離した点のヒットテストが自分か子孫を含むときだけ Click にする（`Avalonia.Controls/Button.cs` 439〜454 行目）
   - GPUI は、Up のときに押した要素のヒットボックスが hover でなければ取り消す（`gpui/src/elements/div.rs` 3087〜3103 行目）
