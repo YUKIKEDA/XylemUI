@@ -753,6 +753,128 @@ public sealed class FluentScheduleEditorTests
     }
 
     /// <summary>
+    /// In a month, Enter and a second press on a free day open the editor of a new appointment of that whole day (row SC3's
+    /// "開く時と消す時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The month of January 2000, with A on Monday the 3rd, whose box gives the places: Tuesday is one column to its right.
+    ///
+    /// Steps:
+    /// - Press Tuesday, then Enter; or press it twice. Press Enter in the title.
+    ///
+    /// Expected:
+    /// - A dialog named New appointment, whose switch All day is on.
+    /// - Create gets the whole of Tuesday with an empty title; the dialog is gone, and Tuesday has the focus.
+    /// </remarks>
+    /// <param name="opening">What opens the editor.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(Opening.Enter)]
+    [InlineData(Opening.SecondPress)]
+    public async Task Month_NewDay_IsSaved(Opening opening)
+    {
+        await using Scene scene = await Scene.StartAsync([At("A", 9, 10)], Month);
+        (int x, int y) = scene.TuesdayNine();
+        if (opening == Opening.Enter)
+        {
+            scene.App.Pointer.Click(x, y);
+            scene.Press(Key.Enter);
+        }
+        else
+        {
+            scene.PressTwice(x, y);
+        }
+
+        Assert.Equal("New appointment", scene.Dialog);
+        Assert.Equal((SemanticsRole.Edit, "Title"), scene.Focused);
+        Assert.True(
+            scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Switch, "All day"))).States.HasFlag(SemanticsStates.Checked)
+        );
+        scene.Press(Key.Enter);
+
+        Assert.Equal([new AppointmentDraft(string.Empty, Monday.AddDays(1), Monday.AddDays(2), true, null)], scene.Created);
+        Assert.Null(scene.Dialog);
+        Assert.Equal(SemanticsRole.GridCell, scene.Focused.Role);
+        Assert.Contains("January 4", scene.Focused.Name!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// In a month, the editor of an appointment moves it to another day, where the focus goes with it, and deletes it, after which
+    /// the next one of its day has the focus.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The month of January 2000, with A and B on Monday the 3rd.
+    ///
+    /// Steps:
+    /// - Press Enter on A; type the 5th as the start's day and press Save, or press Delete.
+    ///
+    /// Expected:
+    /// - One change to the 5th at the same times, with the focus on A; or one deletion, with the focus on B.
+    /// </remarks>
+    /// <param name="deletes">Whether the button that deletes is pressed.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Month_Appointment_IsMovedOrDeleted(bool deletes)
+    {
+        await using Scene scene = await Scene.StartAsync([At("A", 9, 10), At("B", 11, 12)], Month);
+        scene.OpenByKey("A");
+        Assert.Equal("Edit appointment", scene.Dialog);
+        if (deletes)
+        {
+            scene.PressButton("Delete");
+        }
+        else
+        {
+            scene.PressSegment("Day", 0);
+            scene.Type("5");
+            scene.PressButton("Save");
+        }
+
+        Assert.Null(scene.Dialog);
+        Assert.Equal<Appointment<string>>(deletes ? [] : [At("A", 9, 10, day: 2)], scene.Changes.Select(static change => change.After));
+        Assert.Equal<Appointment<string>>(deletes ? [At("A", 9, 10)] : [], scene.Deleted);
+        Assert.Equal(SemanticsRole.ListItem, scene.Focused.Role);
+        Assert.StartsWith(deletes ? "B" : "A", scene.Focused.Name!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An appointment in the list of all of a month's day opens in the editor, and Escape gives the focus back to the day's button.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The month of January 2000, with twelve appointments on Monday the 3rd, more than its lines.
+    ///
+    /// Steps:
+    /// - Press the day's button of the others; press the last appointment of the list twice; press Escape.
+    ///
+    /// Expected:
+    /// - The editor has the title of that appointment. After Escape no dialog is open, and the button has the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Month_ListOfADay_OpensTheEditor()
+    {
+        await using Scene scene = await Scene.StartAsync([.. Enumerable.Range(0, 12).Select(static i => At($"T{i:00}", 8 + i, 9 + i))], Month);
+        Element more = scene
+            .App.FindByRole(SemanticsRole.Button)
+            .Single(e => scene.App.AccessibilityOf(e).Name!.Contains("January 3", StringComparison.Ordinal));
+        string name = scene.App.AccessibilityOf(more).Name!;
+        scene.App.Pointer.Click(more);
+        scene.Settle();
+        scene.OpenBox("T11");
+
+        Assert.Equal("Edit appointment", scene.Dialog);
+        Assert.Equal("T11", scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Edit, "Title"))).Value);
+        scene.Press(Key.Escape);
+        Assert.Null(scene.Dialog);
+        Assert.Equal((SemanticsRole.Button, name), scene.Focused);
+    }
+
+    /// <summary>
     /// The editor in each variant, with whole days, with an error of the times, and with what the app refused.
     /// </summary>
     /// <remarks>
@@ -806,6 +928,8 @@ public sealed class FluentScheduleEditorTests
 
         await scene.App.MatchesGoldenAsync(golden);
     }
+
+    private static ScheduleOptions<string> Month(ScheduleOptions<string> options) => options with { View = Signal.Create(ScheduleView.Month) };
 
     private static Appointment<string> At(string key, double from, double to, int day = 0) =>
         new(key, key, Monday.AddDays(day).AddHours(from), Monday.AddDays(day).AddHours(to));

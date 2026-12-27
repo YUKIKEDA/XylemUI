@@ -280,6 +280,7 @@
   "scheduleDeleteLabel": "削除",
   "scheduleEditLabel": "予定の編集",
   "scheduleEndLabel": "終了",
+  "scheduleMonthLabel": "月",
   "scheduleMoreLabel": "他 {count} 件",
   "scheduleNewLabel": "新しい予定",
   "scheduleNextLabel": "次へ",

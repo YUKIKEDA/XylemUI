@@ -173,6 +173,13 @@ public static partial class Primitive
             }
         }
 
+        // A new appointment of a whole day, from the day of a month.
+        private void RequestDay(DateOnly date)
+        {
+            var cell = new ScheduleCell(date, -1);
+            Request(ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes));
+        }
+
         private void Request(in ScheduleRange range)
         {
             _ = ClearStretch();
@@ -307,6 +314,12 @@ public static partial class Primitive
         // Opens the slot, with the times stretched from it, or the appointment that has the focus. Returns whether the action was its.
         private bool Open(NodeHandle target)
         {
+            if (target == _slot && OpensNew && _view.Peek().IsMonth)
+            {
+                RequestDay(_dates.Get()[MonthSlotDay(_dates.Get())]);
+                return true;
+            }
+
             if (target == _slot && OpensNew)
             {
                 ScheduleCell cell = SlotCell();
@@ -346,9 +359,9 @@ public static partial class Primitive
         // The appointment that takes the focus once another is deleted: the next one of the day, else the one before (ListBox's).
         private Appointment<TKey>? NextOf(ScheduleSegment<TKey> at)
         {
-            ScheduleLayout<TKey> layout = _layout.Get();
-            List<ScheduleSegment<TKey>> order = OrderOf(layout, Math.Max(IndexOf(layout.Dates, _activeDate), 0));
-            int place = order.IndexOf(at);
+            int day = Math.Max(IndexOf(_dates.Get(), _activeDate), 0);
+            List<ScheduleSegment<TKey>> order = _view.Peek().IsMonth ? ShownInMonth(day) : OrderOf(_layout.Get(), day);
+            int place = order.FindIndex(one => Keys.Equals(one.Appointment.Key, at.Appointment.Key));
             return place >= 0 && place + 1 < order.Count ? order[place + 1].Appointment
                 : place > 0 ? order[place - 1].Appointment
                 : null;
@@ -357,7 +370,7 @@ public static partial class Primitive
         // Once the app's data has no more of the appointment deleted: the focus its box had goes to the next, or to the slot at its time.
         private void LeaveDeleted()
         {
-            if (_deleted is not { } deleted || InLayout(_layout.Get(), deleted.Key) is not null)
+            if (_deleted is not { } deleted || Given(deleted.Key) is not null)
             {
                 return;
             }
