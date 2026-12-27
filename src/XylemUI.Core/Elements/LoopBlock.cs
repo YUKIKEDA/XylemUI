@@ -94,6 +94,15 @@ internal sealed class LoopBlock : IVirtualHost
     public float? FixedExtent => float.IsNaN(_extent) ? null : _extent;
 
     /// <inheritdoc/>
+    public bool GivesExtents => false;
+
+    /// <inheritdoc/>
+    public void InvalidateExtent(int index) => throw VirtualExtents.NoneGiven();
+
+    /// <inheritdoc/>
+    public void InvalidateExtents() => throw VirtualExtents.NoneGiven();
+
+    /// <inheritdoc/>
     public bool Horizontal => _horizontal;
 
     /// <inheritdoc/>
