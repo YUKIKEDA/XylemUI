@@ -5923,6 +5923,17 @@ Rejected:
 
 ---
 
+## 文書の範囲の色・大きさ・書体の持ち方（行 DV4、Issue #1999）
+
+Decision（2026-12-26 にオーナーが推奨の案を選んで決定、[PR #2016 のコメント 8088126330](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8088126330)。設計書 §13.1「文書の形」）:
+  - `InlineRun` に `InlineStyle? Style` を 1 つ足し、範囲の色・地の色・大きさ・書体を `InlineStyle(Color, Background, Size, FontFamily)` にまとめる。どの値も null なら周りの見た目のまま。
+Reason:
+  - 行 RT1 の書式付きの欄（Issue #2026）が、色・地の色・大きさ・書体を付けると決まった。書式の無い範囲は参照 1 つの分しか大きくならない。名前は `SpanStyle` の `Color`・`Background`・`Size` と `.FontFamily` にそろえた。
+Rejected:
+  - 4 つの値を `InlineRun` に直に並べる（`Color? Color`、`Color? Background`、`float? Size`、`string? FontFamily`）。書式の無い範囲も、毎回 4 つの分だけ大きくなる
+
+---
+
 ## 2 ms の判定の GPU の時間の読み方（行 R2）
 
 Decision（作り手の選択。設計書 §2.11 の「待たない場合」が、2 ms の判定を行 R2 で GPU の時間で決め直すと決めていた。判定の境い目は余裕の半分の 2 ms のまま、測る長さをコールバックの始まりから GPU の仕事の終わりまでにする）:

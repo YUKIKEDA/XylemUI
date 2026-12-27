@@ -89,6 +89,7 @@
   "dateTimeYearLabel": "年",
   "dialogLabel": "ダイアログ",
   "@dialogLabel": {"x-xylem-flutter": "material"},
+  "documentQuoteLabel": "引用",
   "drawerLabel": "ナビゲーション メニュー",
   "@drawerLabel": {"x-xylem-flutter": "material"},
   "emojiPickerRecentLabel": "最近使ったもの",

@@ -2724,6 +2724,66 @@ public sealed class SampleSpeechTests
         }
     }
 
+    /// <summary>
+    /// What NVDA's object navigation reads across a quote in a document (design §13.1, "文書の表示", a11y; §4.4.1, the role
+    /// Blockquote): the document, its heading, the paragraph before the quote, the quote by its name and role, once, its text
+    /// inside it, the quote again from its text and from the paragraph after it. The quote is named (the owner's decision on Issue
+    /// #1999), since NVDA's default simple review passes over a group that has no name; a paragraph, which has none, is read as its
+    /// text alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Documents: the button "Start", and after it a document of the heading "Notes", the paragraph "Before the quote.", a
+    ///   quote of the paragraph "Quoted words.", and the paragraph "After the quote.".
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab, to Start; with NVDA's object navigation, the next object (the document), its first child (the heading), the next object
+    ///   twice (the paragraph, then the quote), the first child of the quote, its parent, the next object, and the previous object.
+    ///
+    /// Expected:
+    /// - The document is read as a document; the heading as "Notes" of level 1; the paragraph as "Before the quote."; the quote as
+    ///   "引用 グループ" or "Quote grouping", its name said once; its child as "Quoted words."; the parent as the quote again; the
+    ///   next object as "After the quote."; the previous one as the quote again.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Documents_ObjectNavigationAcrossAQuote_ReadsItsNameAndText(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int document = keys.Add("nvda+shift+right");
+        int heading = keys.Add("nvda+shift+down");
+        int before = keys.Add("nvda+shift+right");
+        int quote = keys.Add("nvda+shift+right");
+        int inside = keys.Add("nvda+shift+down");
+        int parent = keys.Add("nvda+shift+up");
+        int after = keys.Add("nvda+shift+right");
+        int back = keys.Add("nvda+shift+left");
+
+        SpeechLog log = NvdaRun.Run("Documents", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(document, "ドキュメント", "document");
+        log.AssertSaid(heading, "Notes レベル1", "Notes level 1");
+        log.AssertSaid(before, "Before the quote.");
+        log.AssertSaid(quote, "引用 グループ", "Quote grouping");
+        log.AssertSaid(inside, "Quoted words.");
+        log.AssertSaid(parent, "引用 グループ", "Quote grouping");
+        log.AssertSaid(after, "After the quote.");
+        log.AssertSaid(back, "引用 グループ", "Quote grouping");
+
+        // The name as a word, so that "Quoted words." does not count.
+        string name = locale == "ja" ? "引用" : "Quote";
+        int times = log[quote].Sum(said => said.Split(' ').Count(word => word == name));
+        if (times != 1)
+        {
+            log.Fail($"NVDA said the quote's name \"{name}\" {times} times on reaching it, not once.");
+        }
+    }
+
     // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one
     // utterance, and the states between them (フォーカス, focused, on NVDA+Tab) depend on the key.
     private static void AssertSaidWith(SpeechLog log, int step, string first, string second)
