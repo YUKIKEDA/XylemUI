@@ -31,8 +31,9 @@ namespace XylemUI.Text;
 /// <para>
 /// The regions changed since the last <see cref="ClearDirtyRegions"/> are listed in <see cref="DirtyRegions"/>, for the GPU upload
 /// after the display list is built (design §5.0.3). Each page is a pinned array: the rasterizer writes the coverage straight in,
-/// and the upload reads it in place. One atlas belongs to one thread, and its changes go to one renderer: the renderer clears the dirty
-/// regions after uploading them, so a second renderer of the same atlas would miss them (sharing is decided in roadmap row P10).
+/// and the upload reads it in place. One atlas belongs to one thread, and serves every window of it (design §6.0.1, "グリフアトラス").
+/// Its changes go to one set of textures: the upload clears the dirty regions, so the renderers that draw from one atlas share its
+/// textures.
 /// </para>
 /// <para>
 /// <see cref="GetMany"/> rasterizes the new glyphs of a frame together: on worker threads when the atlas was made with a function
@@ -199,6 +200,12 @@ public sealed partial class GlyphAtlas : IDisposable
     internal bool RefusedInFrame => _batch.RefusedFrame == Frame;
 
     /// <summary>
+    /// Gets a value indicating whether a glyph was refused in the current frame for want of room (<see cref="RefusedCount"/>): the
+    /// next frame, in which plots of this one may be evicted, may have the glyph.
+    /// </summary>
+    internal bool FullInFrame => _batch.FullFrame == Frame;
+
+    /// <summary>
     /// The most glyphs with no plot (no ink, or a key that stands for a color glyph) the atlas keeps from one frame to the next: over
     /// it, <see cref="BeginFrame"/> forgets them all, and a frame measures again the ones it asks for. A frame of text asks for few
     /// (a space, a tab, each color glyph once a size); a zoom asks for new sizes each frame, and they would add up without it.
@@ -315,7 +322,8 @@ public sealed partial class GlyphAtlas : IDisposable
 
     /// <summary>
     /// Starts a new frame: glyphs asked for from now on protect their plots from eviction until the next call. Pages beyond
-    /// the kind's maximum that the frame just ended did not use are dropped, last first.
+    /// the kind's maximum that the frame just ended did not use are dropped, last first. Windows that share the atlas draw in one
+    /// frame of it until one of them draws again.
     /// </summary>
     public void BeginFrame()
     {
@@ -488,7 +496,7 @@ public sealed partial class GlyphAtlas : IDisposable
         }
 
         GlyphWorkers? workers = _batch.ItemCount >= _batch.ParallelFrom ? Workers() : null;
-        _batch.ActiveThreads = workers?.Count ?? 1;
+        Share(workers?.Count ?? 1);
         Run(workers, _batch.MeasureStep);
         bool rasterize = false;
         for (int i = 0; i < _batch.ItemCount; i++)
@@ -747,14 +755,45 @@ public sealed partial class GlyphAtlas : IDisposable
         }
     }
 
-    // Step 1 on one thread: the boxes of the items with index worker, worker + threads, and so on. A color glyph asked for as
-    // grayscale or ClearType is measured again as its color key.
+    // Gives each item its thread. A thread makes a font's face the first time it draws from the font, which takes about 0.6 ms, so a
+    // font's glyphs stay on one thread, the same in every frame, and a frame that opens many fonts makes each face once (roadmap row
+    // T23). A font with more than one thread's part of the items is split over all of them: it alone would hold the frame up (one
+    // font with 431 glyphs, row T5).
+    private void Share(int threads)
+    {
+        Span<Item> items = _batch.Items.AsSpan(0, _batch.ItemCount);
+        _batch.OfFont.Clear();
+        if (threads > 1)
+        {
+            foreach (ref Item item in items)
+            {
+                CollectionsMarshal.GetValueRefOrAddDefault(_batch.OfFont, item.Key.Font.Id, out _)++;
+            }
+        }
+
+        int next = 0;
+        foreach (ref Item item in items)
+        {
+            int font = item.Key.Font.Id;
+            item.Thread =
+                threads == 1 ? 0
+                : (long)_batch.OfFont[font] * threads > items.Length ? next++ % threads
+                : font % threads;
+        }
+    }
+
+    // Step 1 on one thread: the boxes of its items. A color glyph asked for as grayscale or ClearType is measured again as its color
+    // key.
     private void MeasureWork(int worker)
     {
         IGlyphRasterizer rasterizer = _batch.Rasterizers[worker];
-        for (int i = worker; i < _batch.ItemCount; i += _batch.ActiveThreads)
+        foreach (ref Item item in _batch.Items.AsSpan(0, _batch.ItemCount))
         {
-            ref Item item = ref _batch.Items[i];
+            if (item.Thread != worker)
+            {
+                continue;
+            }
+
             GlyphBox box = rasterizer.Measure(item.Key);
             if (box.IsColor && item.Key.Coverage != GlyphCoverage.Color)
             {
@@ -771,14 +810,13 @@ public sealed partial class GlyphAtlas : IDisposable
         }
     }
 
-    // Step 3 on one thread: the items of step 1's partition that took a region are rasterized into it.
+    // Step 3 on one thread: its items that took a region are rasterized into it.
     private void RasterizeWork(int worker)
     {
         IGlyphRasterizer rasterizer = _batch.Rasterizers[worker];
-        for (int i = worker; i < _batch.ItemCount; i += _batch.ActiveThreads)
+        foreach (ref Item item in _batch.Items.AsSpan(0, _batch.ItemCount))
         {
-            ref Item item = ref _batch.Items[i];
-            if (item.Page is not null)
+            if (item.Thread == worker && item.Page is not null)
             {
                 rasterizer.Rasterize(item.Final, item.Page.AsSpan(item.Start, item.Length), item.Stride);
             }
@@ -842,6 +880,7 @@ public sealed partial class GlyphAtlas : IDisposable
         if (plotIndex < 0)
         {
             RefusedCount++;
+            _batch.FullFrame = Frame;
             Refuse(key);
             glyph = default;
             found = false;
@@ -973,6 +1012,7 @@ public sealed partial class GlyphAtlas : IDisposable
         if (plotIndex < 0)
         {
             RefusedCount++;
+            _batch.FullFrame = Frame;
             Refuse(key);
             glyph = default;
             return false;
@@ -996,13 +1036,15 @@ public sealed partial class GlyphAtlas : IDisposable
     }
 
     // The rasterizers (the first is the atlas's own; the others are made with the workers), the worker threads, the refusals of
-    // frame RefusedFrame, and the new glyphs of the current GetMany call, partitioned over ActiveThreads by index.
+    // frame RefusedFrame, and the new glyphs of the current GetMany call, with the number of them of each font, by its id.
     private sealed class Batch(IGlyphRasterizer rasterizer, Func<IGlyphRasterizer>? createRasterizer, int threads)
     {
         public readonly Func<IGlyphRasterizer>? CreateRasterizer = createRasterizer;
         public readonly int Threads = threads;
         public readonly HashSet<GlyphKey> Refused = [];
+        public readonly Dictionary<int, int> OfFont = [];
         public long RefusedFrame;
+        public long FullFrame;
         public int ParallelFrom = ParallelThreshold;
         public Func<int, GlyphWorkers?> StartWorkers = TryStartWorkers;
         public Action<int> MeasureStep = static _ => { };
@@ -1013,13 +1055,14 @@ public sealed partial class GlyphAtlas : IDisposable
         public bool Disposed;
         public Item[] Items = new Item[64];
         public int ItemCount;
-        public int ActiveThreads;
     }
 
-    // A new glyph of a GetMany call: its request, its key and the color key it stands for, its box, and the region step 2 took.
+    // A new glyph of a GetMany call: its request, the thread that draws it, its key and the color key it stands for, its box, and the
+    // region step 2 took.
     private struct Item
     {
         public int Request;
+        public int Thread;
         public GlyphKey Key;
         public uint TextColor;
         public GlyphKey Final;

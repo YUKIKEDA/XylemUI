@@ -189,7 +189,7 @@ internal sealed partial class UiTree
         // when the window stopped being active, which keeps the focused node (design §7, "The window's activation").
         if (invisible && !TabsWhileHidden(node))
         {
-            Focus.Lose(node);
+            WindowOf(node).Focus.Lose(node);
         }
     }
 
@@ -198,7 +198,7 @@ internal sealed partial class UiTree
     {
         input.Invisible = invisible;
         Invalidation.Invalidate(this, node, ChangeKind.Color);
-        Actions.OrderChanged();
+        WindowOf(node).Actions.OrderChanged();
         ItemsChanged(Nodes.GetRef(node).Parent);
         MarkAccessibility(node);
     }

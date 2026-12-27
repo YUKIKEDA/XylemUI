@@ -268,10 +268,12 @@ public sealed partial class Win32PlatformWindowTests
         private readonly NodeHandle _box;
         private readonly int _first;
         private readonly Action _frame;
+        private readonly GlyphAtlas _atlas;
         private int _last;
 
         public AnimatedWindow(Win32PlatformApp app, string title)
         {
+            _atlas = new GlyphAtlas(app.CreateRasterizer, threads: 1);
             Core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             try
             {
@@ -282,7 +284,7 @@ public sealed partial class Win32PlatformWindowTests
                     Height = 100,
                 };
                 Window = (Win32PlatformWindow)app.OpenWindow(Core, spec);
-                Core.Connect(Window, new GlyphAtlas(app.CreateRasterizer, threads: 1), Color.FromRgb(0xFFFFFF));
+                Core.Connect(Window, _atlas, Color.FromRgb(0xFFFFFF));
                 Window.Attach();
                 (int width, int height) = Window.ClientSize;
                 float scale = Window.ScaleFactor;
@@ -290,7 +292,7 @@ public sealed partial class Win32PlatformWindowTests
             }
             catch
             {
-                Core.Dispose();
+                Dispose();
                 throw;
             }
 
@@ -311,7 +313,11 @@ public sealed partial class Win32PlatformWindowTests
             Window.Frames.RequestFrame(_frame);
         }
 
-        public void Dispose() => Core.Dispose();
+        public void Dispose()
+        {
+            Core.Dispose();
+            _atlas.Dispose();
+        }
 
         private void Frame()
         {
