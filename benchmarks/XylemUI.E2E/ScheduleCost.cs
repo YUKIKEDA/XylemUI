@@ -431,11 +431,11 @@ internal static partial class ScheduleCost
                 }
             }
 
-            double Median(Func<Stage, double> read)
+            double Median(Func<Stage, double> read, bool quiet = false)
             {
-                double[] sorted = [.. stages.Select(read)];
+                double[] sorted = [.. stages.Where(s => !quiet || s.Collections == 0).Select(read)];
                 Array.Sort(sorted);
-                return sorted[sorted.Length / 2];
+                return sorted.Length == 0 ? 0 : sorted[sorted.Length / 2];
             }
 
             static double Whole(Stage s) => s.InputUs + s.LayoutUs + s.A11yUs + s.DrawUs;
@@ -445,6 +445,12 @@ internal static partial class ScheduleCost
             report.Number(prefix + "draw_stage_us_p50", Median(static s => s.DrawUs));
             report.Number(prefix + "frame_us_p50", Median(Whole));
             report.Number(prefix + "frame_us_max", stages.Max(Whole));
+
+            // Where about half the frames have a collection, the median of all of them tells little.
+            report.Number(prefix + "quiet_frame_us_p50", Median(Whole, quiet: true));
+            report.Number(prefix + "frames", stages.Length);
+            report.Number(prefix + "collecting_frames", stages.Count(static s => s.Collections > 0));
+            report.Number(prefix + "bytes_p50", Median(static s => s.InputBytes + s.LayoutBytes + s.A11yBytes + s.DrawBytes));
             report.Number(prefix + "frame_cycles_p50", Median(static s => s.Cycles));
             int slowest = Array.IndexOf(stages, stages.MaxBy(Whole));
             report.Number(prefix + "slowest_number", slowest);
