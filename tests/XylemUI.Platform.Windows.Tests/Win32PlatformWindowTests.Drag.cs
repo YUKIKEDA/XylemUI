@@ -200,11 +200,11 @@ public sealed unsafe partial class Win32PlatformWindowTests
     private static void PutBehind(Win32Window window, Win32Window front)
     {
         Assert.True(SetWindowPos(window.Hwnd, front.Hwnd, 0, 0, 0, 0, SWP.SWP_NOMOVE | SWP.SWP_NOSIZE | SWP.SWP_NOACTIVATE));
-        HWND behind = front.Hwnd;
-        do
+        HWND behind = GetWindow(front.Hwnd, GW_HWNDNEXT);
+        while (behind != HWND.NULL && behind != window.Hwnd)
         {
             behind = GetWindow(behind, GW_HWNDNEXT);
-        } while (behind != HWND.NULL && behind != window.Hwnd);
+        }
 
         var stack = new StringBuilder();
         AppendStack(stack, front.ToScreen(new Vector2(50, 50)));
