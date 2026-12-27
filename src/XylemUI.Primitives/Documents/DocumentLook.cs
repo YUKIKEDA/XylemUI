@@ -1,3 +1,4 @@
+using XylemUI.RecordTextSwitches.Primitives;
 using XylemUI.Text;
 using static XylemUI.Elements;
 
@@ -56,4 +57,16 @@ public sealed record DocumentLook
     /// Gets the style of a table's header cells.
     /// </summary>
     public SpanStyle HeaderCell { get; init; } = Bold;
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "DocumentLook";
+        }
+
+        var text = RecordText.Begin("DocumentLook");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }

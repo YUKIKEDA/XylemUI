@@ -51,8 +51,8 @@ public sealed class DocumentViewTests
     /// <summary>
     /// Each kind of block shows with its role in the accessibility tree (design §13.1, "文書の表示", a11y): the view is a document, a
     /// heading has its level, a list and its items have their places and count, an item's box is a check box that cannot change,
-    /// the marks of a list's items are left out, code is code, a table is a table of rows, header cells, and cells with their places
-    /// and counts, and a rule is a separator.
+    /// the marks of a list's items are left out, a quote is a blockquote over its blocks, code is code, a table is a table of rows,
+    /// header cells, and cells with their places and counts, and a rule is a separator.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -67,7 +67,7 @@ public sealed class DocumentViewTests
     /// - One Document; a Heading "Title" of level 2; Paragraphs, each a node over its own Text, "Plain bold", "three", "four",
     ///   "done", "todo", and "quoted", the Texts "Plain bold" and "quoted" among them; two Lists, whose ListItems, the only ones of
     ///   the tree (the view's rows are none), are at 1 and 2 of 2; no Text "3." or "4."; a CheckBox checked and one unchecked, both
-    ///   read-only; a Code; a Table of 2 rows and 2 columns, its Rows at 1 and 2, ColumnHeaders "A" and "B" at columns 1 and 2,
+    ///   read-only; one Blockquote, over the Paragraph "quoted"; a Code; a Table of 2 rows and 2 columns, its Rows at 1 and 2, ColumnHeaders "A" and "B" at columns 1 and 2,
     ///   Cells "1" and "2"; a Separator.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -114,6 +114,8 @@ public sealed class DocumentViewTests
             [SemanticsStates.Checkable | SemanticsStates.Checked | SemanticsStates.ReadOnly, SemanticsStates.Checkable | SemanticsStates.ReadOnly],
             boxes
         );
+        Element quote = Assert.Single(app.FindByRole(SemanticsRole.Blockquote));
+        Assert.Equal("quoted", TextUnder(app, Assert.Single(app.FindByRole(SemanticsRole.Paragraph), p => Holds(app, quote.Node, p.Node))));
         _ = Assert.Single(app.FindByRole(SemanticsRole.Code));
         AccessibilityNodeInfo table = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Table)));
         Assert.Equal((2, 2), (table.RowCount, table.ColumnCount));
@@ -349,7 +351,8 @@ public sealed class DocumentViewTests
 
     /// <summary>
     /// The runs of a block's text must be non-empty, inside the text, in its order, and apart, and an image's run must be one
-    /// U+FFFC (design §13.1, "文書の形": "平らで重ならない印の並び", "画像は 1 文字の空き（U+FFFC）"); a heading's level is from 1 to
+    /// U+FFFC whose image's width and height, when given, are finite and above 0 (design §13.1, "文書の形": "平らで重ならない印の並び",
+    /// "画像は 1 文字の空き（U+FFFC）"; the owner's decision on Issue #2076, comment 8092631445); a heading's level is from 1 to
     /// 6; a table's row has at most as many cells as the table has columns.
     /// </summary>
     /// <remarks>
@@ -358,12 +361,13 @@ public sealed class DocumentViewTests
     ///
     /// Steps:
     /// - Make text "abcd" with runs that overlap, an empty run, a run past the end, runs out of order, an image's run over "a", and
-    ///   runs whose own style has a size of 0, a size that is not a number, and an empty font family;
+    ///   runs whose own style has a size of 0, a size that is not a number, and an empty font family; image runs over "￼" whose
+    ///   image has a width of 0 and a height that is not a number;
     ///   make headings of level 0 and 7; make a table of 1 column with a row of 2 cells. Make text "a￼b" with an image's run at 1 and
     ///   a strong run at 2.
     ///
     /// Expected:
-    /// - Each of the first throws; the last holds its two runs.
+    /// - Each of the first throws; the last holds its two runs, its image 200 × 100.
     /// </remarks>
     [Fact]
     public void Runs_AreFlatAndApart_AndAnImageIsOneObjectCharacter()
@@ -386,11 +390,19 @@ public sealed class DocumentViewTests
         _ = Assert.Throws<ArgumentException>(() =>
             new InlineText("abcd", new InlineRun(0, 1, InlineMarks.None, Style: new InlineStyle(FontFamily: string.Empty)))
         );
+        _ = Assert.Throws<ArgumentException>(() =>
+            new InlineText("\uFFFC", new InlineRun(0, 1, InlineMarks.None, Image: new InlineImage("cat.png", "a cat", Width: 0)))
+        );
+        _ = Assert.Throws<ArgumentException>(() =>
+            new InlineText("\uFFFC", new InlineRun(0, 1, InlineMarks.None, Image: new InlineImage("cat.png", "a cat", Height: float.NaN)))
+        );
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new HeadingBlock(0, new InlineText("h")));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new HeadingBlock(7, new InlineText("h")));
         _ = Assert.Throws<ArgumentException>(() => new TableBlock([TextAlignment.Start], new TableBlockRow(Cell("1"), Cell("2"))));
-        var text = new InlineText("a\uFFFCb", new InlineRun(1, 1, InlineMarks.None, Image: image), new InlineRun(2, 1, InlineMarks.Strong));
+        var sized = new InlineImage("cat.png", "a cat", 200, 100);
+        var text = new InlineText("a\uFFFCb", new InlineRun(1, 1, InlineMarks.None, Image: sized), new InlineRun(2, 1, InlineMarks.Strong));
         Assert.Equal(2, text.Runs.Count);
+        Assert.Equal((200f, 100f), (text.Runs[0].Image!.Width, text.Runs[0].Image!.Height));
     }
 
     /// <summary>
@@ -462,6 +474,19 @@ public sealed class DocumentViewTests
 
     // The text of the first text leaf under a node, the node itself included, in the tree's order.
     private static string TextUnder(HeadlessApp app, Element element) => FirstLeaf(app, element.Node)?.Text.ToString() ?? string.Empty;
+
+    private static bool Holds(HeadlessApp app, NodeHandle node, NodeHandle inner)
+    {
+        for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (child == inner || Holds(app, child, inner))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static TextLeaf? FirstLeaf(HeadlessApp app, NodeHandle node)
     {
