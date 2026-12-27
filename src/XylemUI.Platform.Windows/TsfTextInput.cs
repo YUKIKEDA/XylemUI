@@ -87,7 +87,10 @@ internal sealed unsafe class TsfTextInput : ITextInputPlatform, IDisposable
             return;
         }
 
-        var document = new TsfDocument(client, ToScreen, Screen, FromScreen, new TsfAttributes.TsfManagers(_categories, _displayAttributes));
+        var document = new TsfDocument(client, ToScreen, Screen, FromScreen, new TsfAttributes.TsfManagers(_categories, _displayAttributes))
+        {
+            IsTool = _window.IsTool,
+        };
         nint id = NativeHandleTable.Register(document);
         ITextStoreACP2* store = TsfTextStore.Create(id);
         ITfTextEditSink* editSink = TsfEditSink.Create(id);
