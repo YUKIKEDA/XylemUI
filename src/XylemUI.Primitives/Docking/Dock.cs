@@ -221,9 +221,8 @@ public static partial class Primitive
         // The names of the tools folded to an edge; nothing while there is none.
         private Element Strip(Area edge) =>
             Show(Computed.Create(() => edge.Folded.Get().Count > 0), () =>
-                    (edge.IsAcross ? Column() : Row()).For(edge.Folded, static id => id, id => FoldedButton(edge, id.Get()))
-                )
-                .FlexShrink(0);
+                (edge.IsAcross ? Column() : Row()).For(edge.Folded, static id => id, id => FoldedButton(edge, id.Get())).FlexShrink(0)
+            );
 
         // The button of a folded tool, which slides it out and back in.
         private Element FoldedButton(Area edge, string id)

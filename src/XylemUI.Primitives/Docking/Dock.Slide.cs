@@ -17,18 +17,7 @@ public static partial class Primitive
         private Element Slide(Area edge)
         {
             Computed<bool> open = Computed.Create(() => _slid.Get() is { } id && edge.Folded.Get().Contains(id));
-            Element place = Show(open, () => SlidOut(edge));
-            _ = edge.Side switch
-            {
-                DockSide.Left => place.Absolute(left: 0, top: 0, bottom: 0),
-                DockSide.Top => place.Absolute(left: 0, top: 0, right: 0),
-                DockSide.Right => place.Absolute(top: 0, right: 0, bottom: 0),
-                _ => place.Absolute(left: 0, right: 0, bottom: 0),
-            };
-            LayoutStyle style = _tree.WrittenStyleOf(place.Node);
-            var most = Length.Percent(1);
-            _tree.SetStyle(place.Node, edge.IsAcross ? style with { MaxWidth = most } : style with { MaxHeight = most });
-            return place;
+            return Show(open, () => SlidOut(edge));
         }
 
         // The tool slid out at an edge, of the edge's size, with the band that changes it at its inner side. A press anywhere else in the
@@ -37,6 +26,16 @@ public static partial class Primitive
         {
             Computed<IReadOnlyList<string>> shown = Computed.Create<IReadOnlyList<string>>(() => _slid.Get() is { } id ? [id] : []);
             Element box = Row().BlocksPointer();
+            _ = edge.Side switch
+            {
+                DockSide.Left => box.Absolute(left: 0, top: 0, bottom: 0),
+                DockSide.Top => box.Absolute(left: 0, top: 0, right: 0),
+                DockSide.Right => box.Absolute(top: 0, right: 0, bottom: 0),
+                _ => box.Absolute(left: 0, right: 0, bottom: 0),
+            };
+            LayoutStyle style = _tree.WrittenStyleOf(box.Node);
+            var most = Length.Percent(1);
+            _tree.SetStyle(box.Node, edge.IsAcross ? style with { MaxWidth = most } : style with { MaxHeight = most });
             _ = box.For(shown, static id => id, id => SlidPanel(id.Get()));
             _ = Effect.Create(() =>
             {
@@ -222,8 +221,7 @@ public static partial class Primitive
                 Size least =
                     _dock._slid.Peek() is { } id && _dock._panels.TryGetValue(id, out Panel? panel) ? panel.Definition.Peek().MinimumSize : default;
                 UiTree tree = _dock._tree;
-                NodeHandle place = tree.Nodes.GetRef(_edge.Slide).Parent;
-                Rect room = tree.Nodes.GetRef(tree.Nodes.GetRef(place).Parent).Layout.Rect;
+                Rect room = tree.Nodes.GetRef(tree.Nodes.GetRef(_edge.Slide).Parent).Layout.Rect;
                 (double low, double high) = _edge.IsAcross ? (least.Width, room.Width) : (least.Height, room.Height);
                 return (low, Math.Max(low, high));
             }

@@ -673,15 +673,15 @@ public sealed class DockTests
     {
         await using Scene scene = await Scene.StartAsync(l => l.Open("d1").Open("t1", DockTarget.Edge(DockSide.Left)).AutoHide("t1", true));
         Element button = scene.Folded["t1"];
-        SemanticsStates folded = scene.StatesOf(button);
+        bool? folded = scene.IsExpanded(button);
 
         scene.App.Pointer.Click(button);
         _ = scene.App.PumpAndSettle();
-        (Rect Tool, Rect Document, string Focused, SemanticsStates States) @out = (
+        (Rect Tool, Rect Document, string Focused, bool? Expanded) @out = (
             scene.SlidBox("t1"),
             scene.GroupBox("d1"),
             scene.Focused(),
-            scene.StatesOf(button)
+            scene.IsExpanded(button)
         );
         scene.App.Pointer.Move(200, 300);
         _ = scene.App.PumpAndSettle();
@@ -700,11 +700,10 @@ public sealed class DockTests
         scene.App.Pointer.Click(scene.X["d2"]);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(SemanticsStates.Expandable, folded & (SemanticsStates.Expandable | SemanticsStates.Expanded));
         Assert.Equal(new Rect(30, 0, 300, 600), @out.Tool);
         Assert.Equal(new Rect(30, 0, 770, 600), @out.Document);
         Assert.Equal("t1.x", @out.Focused);
-        Assert.True((@out.States & SemanticsStates.Expanded) != 0);
+        Assert.Equal((false, true), (folded, @out.Expanded));
         Assert.True(stays);
         Assert.Equal((false, "fold t1"), pressed);
         Assert.Equal((false, "d2.x"), (scene.IsShown("t1"), scene.Focused()));
@@ -1246,7 +1245,7 @@ public sealed class DockTests
         // Whether a panel's content can take the focus: it is made, placed, and not hidden.
         public bool IsShown(string id) => X.TryGetValue(id, out Element x) && App.Tree.Nodes.IsAlive(x.Node) && App.Tree.Focus.CanFocus(x.Node);
 
-        public SemanticsStates StatesOf(Element look) => App.AccessibilityOf(new Element(App.Tree, App.Tree.Nodes.GetRef(look.Node).Parent)).States;
+        public bool? IsExpanded(Element look) => App.AccessibilityOf(new Element(App.Tree, App.Tree.Nodes.GetRef(look.Node).Parent)).IsExpanded;
 
         public string?[] Regions() => [.. App.FindByRole(SemanticsRole.Region).Select(r => App.AccessibilityOf(r).Name).Order()];
 
