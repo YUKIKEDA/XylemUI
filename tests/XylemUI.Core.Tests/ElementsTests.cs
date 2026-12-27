@@ -155,15 +155,15 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - On a row: width 40, height 30, padding 4 and 2, gap 6, a border of 1 in red, the blue background, corner radius 3, opacity
-    ///   0.5, the hand cursor, and the pointer blocked. Then call gap and language on a box, and the nine text style setters on it:
+    ///   0.5, the hand cursor, and the pointer blocked. Then call gap and language on a box, and the ten text style setters on it:
     ///   size 12, weight 600, italic, condensed, the family "Serif", a line height of 18, the alignment End, the trimming End on
-    ///   2 lines, and the spacing that trims punctuation.
+    ///   2 lines, the spacing that trims punctuation, and the layout's reading order.
     ///
     /// Expected:
     /// - The chain returns the row each time; the style has the sizes, the padding, the gap, and the border; the look has the
     ///   background, the border's paint, the radii, and the opacity; the input has the cursor and blocks the pointer. Gap and
     ///   language on the box throw <see cref="InvalidOperationException"/>. The text style setters return the box, and the box
-    ///   holds the nine fields with those values (a line height in pixels); its layout style is the one it had.
+    ///   holds the ten fields with those values (a line height in pixels); its layout style is the one it had.
     /// </remarks>
     [Fact]
     public void Chain_WritesTheNode_AndReturnsTheSameElement() =>
