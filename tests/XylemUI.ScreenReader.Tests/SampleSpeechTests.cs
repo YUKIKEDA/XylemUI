@@ -1668,6 +1668,51 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC7's recurrence field reads its name and its rule when the focus comes into it, its weekdays by their full names, the
+    /// error, and the start its rule moved (design §13.1, "予定表の繰り返し", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Recurrence: a field that repeats weekly on Monday from Monday 2027-01-04. NVDA runs in the case's language.
+    ///
+    /// Steps:
+    /// - Tab to the list, to the box of the interval, and to the weekdays; Right to Monday; Space. Right twice to Wednesday; Space.
+    ///
+    /// Expected:
+    /// - The field's group with the sentence and the list at "Weekly"; the box "Every" at 1; the button "Sunday" that is off, in the
+    ///   group of the weekdays; "Monday" that is on; the error, once no weekday is chosen; "Wednesday" that is off, and the new
+    ///   start, 2027-01-06, once it is chosen.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Recurrence_WalkedWithTheKeys_ReadsTheRuleTheErrorAndTheStart(string locale)
+    {
+        var keys = new KeySteps();
+        int kind = keys.Add("tab");
+        int interval = keys.Add("tab");
+        int sunday = keys.Add("tab");
+        int monday = keys.Add("right");
+        int none = keys.Add("space");
+        _ = keys.Add("right");
+        int wednesday = keys.Add("right");
+        int moved = keys.Add("space");
+
+        SpeechLog log = NvdaRun.Run("Recurrence", locale, keys.Text);
+
+        log.AssertSaid(kind, "繰り返し グループ 毎週月曜", "Repeat grouping Every week on Monday");
+        log.AssertSaid(kind, "繰り返し コンボボックス 毎週 折りたたみ", "Repeat combo box Weekly collapsed");
+        log.AssertSaid(interval, "間隔 スピンボタン 1", "Every spin button 1");
+        log.AssertSaid(sunday, "曜日 グループ", "On grouping");
+        log.AssertSaid(sunday, "日曜日 トグルボタン 押されていません", "Sunday toggle button not pressed");
+        log.AssertSaid(monday, "月曜日 トグルボタン 押されています", "Monday toggle button pressed");
+        log.AssertSaid(none, "曜日を 1 つ以上選んでください。", "Choose at least one day.");
+        log.AssertSaid(wednesday, "水曜日 トグルボタン 押されていません", "Wednesday toggle button not pressed");
+        log.AssertSaid(moved, "始まりを 2027年1月6日 に変えました", "The start moved to Jan 6, 2027");
+    }
+
+    /// <summary>
     /// Row SC4's schedule reads an appointment with its new times once a drag has moved it, and nothing of the target during the drag
     /// (design §13.1, "予定表", "ドラッグ").
     /// </summary>
