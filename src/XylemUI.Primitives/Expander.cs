@@ -169,7 +169,7 @@ public static partial class Primitive
             (_tree, _content, _motion, _part, _parts) = (tree, content, motion, part, parts);
             _maker = Scope.NameOf(Scope.CurrentRef);
             Clip = Column();
-            ref readonly LayoutStyle style = ref tree.Nodes.GetRef(Clip.Node).Layout.Style;
+            ref readonly LayoutStyle style = ref tree.WrittenStyleOf(Clip.Node);
             tree.SetStyle(
                 Clip.Node,
                 style with
@@ -313,7 +313,7 @@ public static partial class Primitive
 
                         Element panel = Box(element);
                         NodeHandle node = panel.Node;
-                        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
+                        ref readonly LayoutStyle style = ref _tree.WrittenStyleOf(node);
                         _tree.SetStyle(node, style with { FlexShrink = 0 });
                         _panel = node;
                         UiTree tree = _tree;
@@ -342,7 +342,7 @@ public static partial class Primitive
 
         private void SetHidden(bool hidden)
         {
-            LayoutStyle style = _tree.Nodes.GetRef(Clip.Node).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(Clip.Node);
             if (style.Hidden != hidden)
             {
                 _tree.SetStyle(Clip.Node, style with { Hidden = hidden });

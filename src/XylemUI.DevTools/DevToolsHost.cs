@@ -182,5 +182,6 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
         UiWork.Current = _work = null;
         ChangeLog.Current = null;
         CreationPlaces.SetActive(false);
+        TriedStyles.SetActive(false);
     }
 }

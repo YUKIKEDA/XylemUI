@@ -41,6 +41,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     private readonly Signal<int> _readings = Signal.Create(0);
 
     private WindowCore? _core;
+    private IClipboard? _clipboard;
     private Element _tree;
     private TimeProvider _time = TimeProvider.System;
     private ITimer? _timer;
@@ -196,7 +197,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
         }
 
         string where = string.Create(CultureInfo.InvariantCulture, $"{file}:{place.Line}");
-        bool copied = _core?.Tree.Clipboard?.SetText(where) ?? false;
+        bool copied = _clipboard?.SetText(where) ?? false;
         _message.Set(reason + (copied ? " Copied " : " The clipboard did not take ") + where + ".");
     }
 
@@ -325,6 +326,8 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
 
         if (row.IsAlive)
         {
+            // Where it is now: the siblings before it may have gone since.
+            _path = row.Window.Core.Tree.PathOf(row.Node) ?? _path;
             if (_parts.Nearest(row.Window, row.Node) is { } shown && shown != row)
             {
                 Select(shown.Window, shown.Node);
@@ -333,7 +336,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
             return;
         }
 
-        if (!row.Window.Core.IsClosed && _path!.Find(row.Window.Core.Tree) is { IsNone: false } node)
+        if (!row.Window.Core.IsClosed && _path is { } path && row.Window.Core.Tree.Find(path) is { IsNone: false } node)
         {
             Select(row.Window, node);
         }
@@ -355,7 +358,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     private void Take(PartRow row)
     {
         _selected = row;
-        _path = new PartPath(row.Window.Core.Tree, row.Node);
+        _path = row.Window.Core.Tree.PathOf(row.Node);
         _message.Set(string.Empty);
         ReactiveRuntime.Batch(ShowSelected);
     }
@@ -410,6 +413,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     private Element Root()
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
+        _ = Clipboard.Current.TryUse(out _clipboard);
         IReadOnlySignal<Color> quiet = Computed.Create(() => theme.Get().Colors.ColorNeutralForeground3);
         _tree = Fluent
             .Tree(
