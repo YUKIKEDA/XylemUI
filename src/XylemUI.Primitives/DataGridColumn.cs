@@ -145,8 +145,9 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
 
     // The check box of a cell of bool, which shows the row's value: assistive technology reads its state in the cell, and it takes
     // neither the presses, which are the grid's, nor a stop of Tab. Assistive technology's click still reaches the box and turns
-    // it: a column that edits commits the turned value, as a press does; then the box shows the app's value again, so that a column
-    // that only shows, or one that refuses the value, keeps the screen and the app's value the same.
+    // it: a column that edits commits the turned value on a row its CanEdit allows, as a press does; then the box shows the app's
+    // value again, so that a column that only shows, a row it refuses, or a value it refuses keeps the screen and the app's value the
+    // same.
     private Element CheckCell(IReadOnlySignal<T> item)
     {
         Func<Signal<bool?>, CheckboxOptions, Element>? make = DataGridDefaults.CheckCell.Use();
@@ -168,7 +169,7 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
                     return;
                 }
 
-                if (Commit is { } commit)
+                if (Commit is { } commit && (CanEdit?.Invoke(now) ?? true))
                 {
                     _ = commit(now, DataGridDefaults.Turned(Value(now)));
                 }
