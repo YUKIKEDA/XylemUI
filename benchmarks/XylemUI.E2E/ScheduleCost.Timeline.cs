@@ -8,10 +8,11 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.E2E;
 
 // The timeline of a schedule (row SC8, design §13.1, "予定表のタイムライン", "測ること"): the week of 2000-01-02 of 300 resources in groups
-// of ten, with 60 appointments each and three columns beside their names, in the same window. First the layout of the rows alone
-// and the app's own making of the appointments, for which the frames of the opening and of another week wait; then the frames that open it, show the week after or before, scroll it 48
-// across and down, give it another width of the time, and fold and open a group. A pair differs in one thing: "lines_" from "plain_" by
-// the lines of the times, and "filled_" from "plain_" by a look of the app's that fills the box, whose title does not stay in view.
+// of ten, with 60 appointments each and three columns beside their names, in the same window. First the layout of the rows alone, and
+// the app's own making of the appointments, for which the frames of the opening and of another week wait; then the frames that open
+// it, show the week after or before, scroll it 48 across and down, give it another width of the time, and fold and open a group. A
+// pair differs in one thing: "lines_" from "plain_" by the lines of the times, and "filled_" from "plain_" by a look of the app's
+// that fills the box, whose title does not stay in view.
 internal static partial class ScheduleCost
 {
     private const int Rows = 300;
