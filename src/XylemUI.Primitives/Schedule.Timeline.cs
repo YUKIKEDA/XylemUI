@@ -78,6 +78,9 @@ public static partial class Primitive
         {
             private const int DayMinutes = 24 * 60;
 
+            // The width of a button from which it says "+2 more"; a narrower one, as that of a day of a month, says "+2".
+            private const float LeastMore = 72;
+
             private static readonly ScheduleTimelineRow<TKey> Head = new() { Kind = ScheduleTimelineRowKind.Header };
 
             private readonly ScheduleState<TKey> _s;
@@ -96,6 +99,9 @@ public static partial class Primitive
             private readonly IReadOnlySignal<IReadOnlyList<int>> _columns;
             private readonly float _beside;
             private readonly Computed<float> _dayWidth;
+
+            // The first time in view, in pixels from the first shown: where a title stays whose appointment started before it.
+            private readonly Computed<float> _inView;
 
             // The list's rows, and by their index the top of each and its place in its group, or, for one in none, among those in none.
             private readonly Computed<ScheduleTimelineRow<TKey>[]> _entries;
@@ -129,6 +135,7 @@ public static partial class Primitive
                 _cells = new VirtualColumns(_list) { FrozenCount = _besides };
                 _cells.SetWidths(widths);
                 _ = Effect.Create(() => _cells.SetWidth(_besides, _s._dates.Get().Count * _dayWidth.Get()));
+                _inView = Computed.Create(() => -StartOfTime());
                 _entries = Computed.Create(Entries);
                 _syncStop = SyncStop;
                 _slotRow = Signal.Create<(ScheduleTimelineRowKind Kind, string Name)>(default);
@@ -504,8 +511,14 @@ public static partial class Primitive
                 Computed<bool> isSelected = Computed.Create(() => _s._selected.Get() is { } chosen && Keys.Equals(chosen.Key, appointment.Get().Key));
                 Element box = Row().Focusable().TabStop(false);
                 NodeHandle node = box.Node;
-                _tree.AppendChild(node, Look(box, mark, row, appointment, isSelected).Node);
+                Element content = Look(box, mark, row, appointment, isSelected);
+                _tree.AppendChild(node, content.Node);
                 _s.Tell(box, SchedulePart.Appointment);
+                if (_options.Appointment is null || _dress.ReusesLooks)
+                {
+                    StayInView(content, box, mark);
+                }
+
                 (ScheduleTimelineRowKind Kind, string Name) key = KeyOf(row.Get());
                 Scope.OnCleanup(() =>
                 {
@@ -557,7 +570,7 @@ public static partial class Primitive
             {
                 if (_options.Appointment is not { } look)
                 {
-                    return Elements.Text(() => _s.TitleOf(appointment.Get())).PinToSpanStart();
+                    return Elements.Text(() => _s.TitleOf(appointment.Get())).TextTrimming(TextTrimming.End);
                 }
 
                 Element content = look(
@@ -573,7 +586,33 @@ public static partial class Primitive
                         Band = _dress.ReusesLooks ? box : null,
                     }
                 );
-                return _dress.ReusesLooks ? content.PinToSpanStart() : content.FlexGrow(1).MinWidth(0);
+                return _dress.ReusesLooks ? content : content.FlexGrow(1).MinWidth(0);
+            }
+
+            // Keeps the text of a box at the first time in view, and no wider than what is in view of the box: a pinned child wider than
+            // that would be moved out at the start, with the first letters of the text.
+            private void StayInView(Element text, Element box, IReadOnlySignal<TimelineMark> mark)
+            {
+                NodeHandle node = text.PinToSpanStart().Node;
+                TimelineMark? placed = null;
+                _ = Effect.Create(() =>
+                {
+                    TimelineMark now = mark.Get();
+                    SpanPlace place = PlaceOf(now);
+                    LayoutStyle style = _tree.WrittenStyleOf(box.Node);
+                    float edges = style.Border.Left.Value + style.Border.Right.Value + style.Padding.Left.Value + style.Padding.Right.Value;
+                    float room = place.Length - _dress.LaneGap - edges - Math.Max(0, _inView.Get() - place.Start);
+                    float width = _tree.Nodes.GetRef(node).Layout.Rect.Width;
+
+                    // A text that takes far less than the room, also when a selected one gets heavier, is not laid out at each step.
+                    if (width > 0 && placed is { } last && last.Equals(now) && room > (width * 1.25f) + 8)
+                    {
+                        return;
+                    }
+
+                    placed = now;
+                    _ = text.MaxWidth(Math.Max(0, room));
+                });
             }
 
             private void PlaceInRow(Element element, int lane) =>
@@ -585,9 +624,16 @@ public static partial class Primitive
                 Signal<bool> open = Signal.Create(false);
                 DateOnly Day() => _s._dates.Get()[Math.Min((int)(mark.Get().Start / DayMinutes), _s._dates.Get().Count - 1)];
                 Element text = Elements
-                    .Text(() => _s._strings.Get().ScheduleMoreLabel(mark.Get().More.Appointments.Count))
+                    .Text(() =>
+                    {
+                        PrimitiveStrings strings = _s._strings.Get();
+                        TimelineMark now = mark.Get();
+                        int count = now.More.Appointments.Count;
+                        return PlaceOf(now).Length < LeastMore ? strings.AvatarGroupCountLabel(count) : strings.ScheduleMoreLabel(count);
+                    })
                     .TextTrimming(TextTrimming.End);
                 Element button = (_dress.More?.Invoke(text) ?? Box(text)).Focusable().TabStop(false);
+                StayInView(text, button, mark);
                 NodeHandle node = button.Node;
                 (ScheduleTimelineRowKind Kind, string Name) key = KeyOf(row.Get());
                 Scope.OnCleanup(() =>

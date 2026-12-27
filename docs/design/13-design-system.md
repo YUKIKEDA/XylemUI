@@ -6812,7 +6812,7 @@ public IReadOnlyList<string> Resources { get; init; } = [];        // 予定が�
 // ScheduleOptions<TKey> に足す
 public Func<IReadOnlyList<ScheduleResource>>? Resources { get; init; }         // 渡した順に並べる。読んだシグナルが変わると呼び直す
 public IReadOnlyList<ScheduleResourceColumn> ResourceColumns { get; init; } = [];   // 名前の列の後に並ぶ
-public float ResourceNameWidth { get; init; } = 160;               // 名前の列の幅。欄の名前は提案（#2041 で問う）
+public float ResourceNameWidth { get; init; } = 160;               // 名前の列の幅
 public Signal<IReadOnlySet<string>>? CollapsedGroups { get; init; }            // 畳んだまとまり。null は部品が持ち、全部を開いて始める
 public float TimelineHourWidth { get; init; } = 60;                // 日と週の、1 時間の幅の下限
 public float TimelineDayWidth { get; init; } = 40;                 // 月の、1 日の幅の下限
@@ -6843,7 +6843,7 @@ public sealed class PageUp; public sealed class PageDown;
 
 - **1 つの予定を 2 つ以上の行に出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088253995)）:** `Appointment.Resources` に `Key` を並べると、その行の全部に箱を出す。予定は 1 つなので、時刻を変えると、全部の行の箱が同じ時刻へ動く。同じ `Key` が 2 度あっても、箱は 1 つである（導いた）。日・週・月の今の表示は `Resources` を見ず、予定を 1 度だけ出す（導いた）
 - **行の ID（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473864)）:** `string` である。`Resources` の関数が同じ `Key` の行を 2 つ返したら `ArgumentException` にする（導いた。予定の `Key` と同じ決まり）。Syncfusion は `Object`（`resource_view/calendar_resource.dart` 162 行目）で、FullCalendar は渡した値を文字に変える（[resource parsing](https://fullcalendar.io/docs/resource-parsing)）
-- **左の欄（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256568)）:** 名前の列の後に、`ResourceColumns` の列（定員や階）を並べる。初めの幅は、名前の列が 160、ほかの列が 80 で、どちらもアプリが変えられる。ほかの列は `Width` で変える。名前の列は `ResourceNameWidth` で変える（欄の名前は提案で、#2041 でオーナーに問う）。名前の列の見出しは空にする（内部の選択。部屋か担当者かを、部品は知らない）。使う人は、境を引いて変えられない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604196)）。引いて変える形は、FullCalendar の [resourceColumns](https://fullcalendar.io/docs/resourceColumns) と [resourceAreaWidth](https://fullcalendar.io/docs/resourceAreaWidth) の文書と、Syncfusion の `settings/resource_view_settings.dart` に見つからなかった。左の欄の列の全部を、行 V2D の `FrozenCount` で固定する。左の欄だけで幅が埋まる狭い窓では、固定をやめて全体を横に動かす（[行 V2D の決定](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）
+- **左の欄（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256568)）:** 名前の列の後に、`ResourceColumns` の列（定員や階）を並べる。初めの幅は、名前の列が 160、ほかの列が 80 で、どちらもアプリが変えられる。ほかの列は `Width` で変える。名前の列は `ResourceNameWidth` で変える（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8114764494)）。名前の列の見出しは空にする（同じ決定。部屋か担当者かを、部品は知らない）。使う人も、境を引いて幅を変えられるようにする（同じ決定。前の「変えられない」（[2030 の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604196)）を置き換える）。作るのは行 SC13 で、行 SC8 の間は引けない。FullCalendar は、使う人が幅を変えた後の決まりを、[v7 の変更点](https://fullcalendar.io/docs/upgrading-from-v6)に書いている。Syncfusion の `settings/resource_view_settings.dart` には見つからなかった。左の欄の列の全部を、行 V2D の `FrozenCount` で固定する。左の欄だけで幅が埋まる狭い窓では、固定をやめて全体を横に動かす（[行 V2D の決定](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）
 - **まとまり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088255854)）:** `Group` が同じ行を 1 つにまとめ、見出しの行を付ける。使う人は、見出しを押して畳み、もう 1 度押して開く。中の行が見えている間は、見出しを時間の見出しの下に残す（導いた。ListBox の「グループの見出し」の決定と同じ）。`CollapsedGroups` に、並びに無い名前があっても投げない（導いた。行の一覧が後から届くことがある）
 - **まとまりの順（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088603641)）:** まとまりは、アプリが渡した一覧で初めて出た順に並べる。まとまりに入らない行は、まとまりより上に置く
 - **畳んだ行（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352406)）:** まとまりの名前と行の数を出し、時間の側には、中の予定のどれかがある時間を細い帯で描く。帯は、重なる予定と隣り合う予定をつないだ区間である。帯は押せず、a11y の木に載せない（導いた。どの予定かを言えない。中の予定は、開くと届く）。見出しの a11y の名前は、まとまりの名前、行の数、予定の件数にする（導いた）
@@ -6856,9 +6856,9 @@ public sealed class PageUp; public sealed class PageDown;
 - **終日の予定（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407032)）:** 行のいつも一番上の段に置き、時刻のある予定はその下の段から積む。段は、見えている期間の終日の予定で数えるので、横にスクロールしても変わらない（導いた）
 - **日をまたぐ予定（導いた）:** 始まりから終わりまでの 1 本の帯にする。24 時間以上でも、終日の段へは移さない。時間が横に続くので、日ごとに分ける必要が無い。平日だけの週では、土日の幅を 0 とし、金曜から月曜までの予定は 1 本でつながる
 - **短い予定（導いた。[PR #1940 の決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085804374)と同じ）:** 日と週では、15 分（1 マスがそれより短ければ 1 マス）より短い予定を、その幅で描き、重なりもその幅で数える
-- **上限（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473208)）:** 初めは付けない。`TimelineMaxStack` を渡すと、そこまでの段を描き、超えた予定は、その時間の所の「他 N 件」にまとめる。押すと、月の格子と同じ吹き出しで見せる。「他 N 件」の段は、超えた予定のある行にだけ足す（導いた）。1 より小さい値は `ArgumentOutOfRangeException` にする。FullCalendar も、初めは上限が無い（[eventMaxStack](https://fullcalendar.io/docs/eventMaxStack)）
+- **上限（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473208)）:** 初めは付けない。`TimelineMaxStack` を渡すと、そこまでの段を描き、超えた予定は、その時間の所の「他 N 件」にまとめる。押すと、月の格子と同じ吹き出しで見せる。「他 N 件」の段は、超えた予定のある行にだけ足す（導いた）。箱の幅が 72 より狭い時（月の 1 日など）は、「+N」とだけ描く。a11y の名前は「他 N 件」のままである（内部の選択）。1 より小さい値は `ArgumentOutOfRangeException` にする。FullCalendar も、初めは上限が無い（[eventMaxStack](https://fullcalendar.io/docs/eventMaxStack)）
 - **行の高さ:** 段の数と段の高さから、行を作る前に計算し、`VirtualOptions.ExtentOf`（§3.4）で渡す。予定の無い行は 1 段の高さである。予定か期間が変わった時だけ計算し直す（内部の選択）
-- **題名（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407429)）:** 長い予定の始まりが左へ出たら、題名を、見えている左の端に留める。予定の終わりが近づくと、題名は予定と一緒に外へ出る。描画の段で動かすだけで、layout は走らない（§3.4「項目の中の子を、見えている始まりの端に留める」）。アプリが `Appointment` で箱の中身を作る時は、その中身が箱の全部を占めるので、題名は留まらない（導いた。部品は、中身のどれが題名かを知らない）
+- **題名（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407429)）:** 長い予定の始まりが左へ出たら、題名を、見えている左の端に留める。予定の終わりが近づき、題名が見えている部分より長くなると、見えている部分の幅に切り詰めて「…」を付ける。題名の始めの字は、いつも見えている（#2041 の画像の指摘で直した）。動かすのは描画の段で（§3.4「項目の中の子を、見えている始まりの端に留める」）、layout が走るのは、切り詰めた題名の幅が変わる箱だけである。「他 N 件」の文字も同じである。アプリが `Appointment` で箱の中身を作る時は、その中身が箱の全部を占めるので、題名は留まらない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8114764494)。部品は、中身のどれが題名かを知らない）
 
 **選択とドラッグ:**
 
@@ -6897,7 +6897,7 @@ public sealed class PageUp; public sealed class PageDown;
 - 縦と横のスクロール、ドラッグの間のフレームのうち、作る物が変わらないフレームは、割り当て 0 にする
 - 上の予定表の「費用」が言う「2 軸の仮想化は使わない」は、日・週・月の格子だけの決まりである
 
-**Fluent の見た目と文言:** 予定の箱、選んだ予定、今の時刻の線は、上の `Fluent.Schedule` と同じである。1 段は 28（箱の高さ 26 と、下のすき間 2）、行の上と下の余白は 4 ずつ、畳んだ帯は太さ 6 で、色は `colorNeutralStrokeAccessible` である（どれも提案。#2041 で、ライト・ダーク・ハイコントラストの画像を見せて問う）。`ScheduleStyle.Views` で、タイムラインの 4 つも選ばせられる。初めの並びには入れない（導いた。`Resources` を渡さないアプリには要らない）。足す文言は「割り当てなし」「タイムライン（日）」「タイムライン（週）」「タイムライン（平日）」「タイムライン（月）」「{0} 行」である（言い回しは作り手の選択。初めの画像と一緒にオーナーに見せる。「割り当てなし」の英語は「Unassigned」である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8099357443)））。
+**Fluent の見た目と文言:** 予定の箱、選んだ予定、今の時刻の線は、上の `Fluent.Schedule` と同じである。1 段は 28（箱の高さ 26 と、下のすき間 2）、行の上と下の余白は 4 ずつ、畳んだ帯は太さ 6 で、色は `colorNeutralStrokeAccessible` である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8114764494)）。30 分の予定や月の 1 日のような狭い箱では、繰り返しの印を出さず、a11y の名前だけで伝える。月では、日付の見出しの左の余白を 8 から 4 にし、「Mon」を折り返さない（どちらも同じ決定）。`ScheduleStyle.Views` で、タイムラインの 4 つも選ばせられる。初めの並びには入れない（導いた。`Resources` を渡さないアプリには要らない）。足す文言は「割り当てなし」「タイムライン（日）」「タイムライン（週）」「タイムライン（平日）」「タイムライン（月）」「{0} 行」である（同じ決定。「割り当てなし」の英語は「Unassigned」である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8099357443)））。
 
 **実装の分け方:** 行 SC8（4 つの表示、行、左の欄、まとまり、積み方、選択、キー、a11y、Fluent の見た目。Alt+PageDown と Alt+PageUp は、どの表示にも足す）→ 行 SC9（移動、長さ、なぞる作成、標準の入力の画面の行の欄）。どちらも、行 V2D の固定の列、`VirtualSpans`、§3.4 の行 SC6 の 2 つの口が入った後に始める。時間が縦の日の表示に担当者を横に並べる形（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088257589)）は、行 SC10 にする（下の「予定表の列の表示」）。
 

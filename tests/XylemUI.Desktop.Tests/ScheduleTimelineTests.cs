@@ -612,6 +612,78 @@ public sealed class ScheduleTimelineTests
     }
 
     /// <summary>
+    /// A title starts with its first letter in view as long as something of its box is, and ends in it, cut where it does not fit.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An appointment of 3 hours whose title takes more than half of them, in a timeline of a day that opens at 6:00, where it starts.
+    ///
+    /// Steps:
+    /// - Scroll across by 7, frame by frame, until 20 of the box are in view; then back.
+    ///
+    /// Expected:
+    /// - At every step the title starts at the box's start or the names' end, the later of the two, and ends in the box. It is cut at
+    ///   the last step, and whole again at the first.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Scroll_ToTheEndOfABox_CutsItsTitleAtTheEnd()
+    {
+        const string Name = "Maintenance over night";
+        await using Scene scene = await Scene.StartAsync(_ => [At(Name, 6, 9, "a")], Options(ScheduleView.TimelineDay));
+        float whole = scene.TextOf(Name).Width;
+        float start = scene.Offset.X;
+        float cut = 0;
+        int[] steps = [.. Enumerable.Range(0, 23), .. Enumerable.Range(0, 23).Reverse()];
+        foreach (int step in steps)
+        {
+            scene.Scroll.ScrollTo(new Vector2(start + (step * 7), 0));
+            scene.App.Pump(TimeSpan.Zero);
+            Rect title = scene.TextOf(Name);
+            float end = Beside + 180 - (step * 7);
+
+            Assert.Equal(Beside, title.X, 0.01f);
+            Assert.True(title.X + title.Width <= end, $"The title ends at {title.X + title.Width}, after {end}, at step {step}.");
+            cut = step == 22 ? title.Width : cut;
+        }
+
+        Assert.InRange(whole, 90, 170);
+        Assert.InRange(cut, 1, 26);
+        Assert.Equal(whole, scene.TextOf(Name).Width, 0.01f);
+    }
+
+    /// <summary>
+    /// The button of the appointments over the limit says their number alone where there is no room for the words.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A limit of 1, and three appointments of Ann from 7:00 to 10:00, in a timeline of a day and in one of a month.
+    ///
+    /// Steps:
+    /// - Read the button's text and its name for assistive technology.
+    ///
+    /// Expected:
+    /// - "+2 more" in the 180 of the day, and "+2" in the 40 of the month. Both names have "+2 more".
+    /// </remarks>
+    /// <param name="month">Whether it is the month.</param>
+    /// <param name="text">The text expected.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false, "+2 more")]
+    [InlineData(true, "+2")]
+    public async Task More_InANarrowBox_SaysTheNumberAlone(bool month, string text)
+    {
+        Appointment<string>[] data = [At("one", 7, 10, "a"), At("two", 7, 10, "a"), At("three", 7, 10, "a")];
+        ScheduleView view = month ? ScheduleView.TimelineMonth : ScheduleView.TimelineDay;
+        await using Scene scene = await Scene.StartAsync(_ => data, Options(view) with { TimelineMaxStack = 1 });
+        Element button = Assert.Single(scene.App.FindByRole(SemanticsRole.Button), one =>
+            scene.App.AccessibilityOf(one).Name!.StartsWith("+2 more", StringComparison.Ordinal)
+        );
+
+        Assert.Equal(text, scene.App.Tree.Nodes.GetRef(scene.App.Tree.Nodes.GetRef(button.Node).FirstChild).Text!.Text.ToString());
+    }
+
+    /// <summary>
     /// An appointment opens and is deleted from a timeline, whose focus then goes to the next of the row; the timeline asks for no new
     /// one yet.
     /// </summary>
@@ -710,7 +782,7 @@ public sealed class ScheduleTimelineTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A timeline of a week of 30 people with an appointment an hour, whose slot and line of now show.
+    /// - A timeline of a week of 30 people with an appointment an hour, whose slot and line of now show, and whose titles are cut.
     ///
     /// Steps:
     /// - Scroll 10 both ways, off the hours and the rows; then 1 across, and 1 down, 8 frames each, after as many to warm up.
@@ -723,7 +795,7 @@ public sealed class ScheduleTimelineTests
     public async Task Scroll_ThatMakesNothing_AllocatesNothing()
     {
         await using Scene scene = await Scene.StartAsync(
-            _ => [.. Enumerable.Range(0, 30 * 20).Select(static i => At($"{i}", i % 20, (i % 20) + 1, 0, $"{i / 20}"))],
+            _ => [.. Enumerable.Range(0, 30 * 20).Select(static i => At($"Appointment {i}", i % 20, (i % 20) + 1, 0, $"{i / 20}"))],
             Options(ScheduleView.TimelineWeek) with
             {
                 Resources = static () => Many,
