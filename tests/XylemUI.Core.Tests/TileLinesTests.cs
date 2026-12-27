@@ -257,7 +257,10 @@ public sealed class TileLinesTests
     private static void Compare(TileLines lines, Model model)
     {
         Assert.Null(lines.Violation());
-        model.Walk(out float[] starts, out List<(float Start, int First)> lineStarts);
+
+        // Taken once: it reads every item, and the lengths of all of them are asked for.
+        float estimate = model.MeanEstimate();
+        model.Walk(estimate, out float[] starts, out List<(float Start, int First)> lineStarts);
         int count = model.Full.Count;
         for (int i = 0; i <= count; i++)
         {
@@ -269,9 +272,10 @@ public sealed class TileLinesTests
         {
             bool full = model.Full[i];
             Assert.Equal(full, lines.IsFull(i));
-            Near(model.LengthOf(i), lines.LengthOf(i));
-            Assert.Equal(model.LineOf(i), lines.LineOf(i));
-            Assert.Equal(full ? -1 : i - model.LineOf(i).Start, lines.ColumnOf(i));
+            Near(model.LengthOf(i, estimate), lines.LengthOf(i));
+            IndexRange line = model.LineOf(i);
+            Assert.Equal(line, lines.LineOf(i));
+            Assert.Equal(full ? -1 : i - line.Start, lines.ColumnOf(i));
         }
 
         Assert.Equal(0, lines.IndexAt(-5));
@@ -310,14 +314,14 @@ public sealed class TileLinesTests
 
         public float? Estimate { get; set; }
 
-        public float LengthOf(int index)
+        public float LengthOf(int index, float estimate)
         {
             if (!Full[index])
             {
                 return 7;
             }
 
-            return float.IsNaN(Lengths[index]) ? MeanEstimate() : Lengths[index];
+            return float.IsNaN(Lengths[index]) ? estimate : Lengths[index];
         }
 
         public IndexRange LineOf(int index)
@@ -344,7 +348,7 @@ public sealed class TileLinesTests
         }
 
         // The start of each item's line and of the end, and the start and the first item of each line.
-        public void Walk(out float[] starts, out List<(float Start, int First)> lines)
+        public void Walk(float estimate, out float[] starts, out List<(float Start, int First)> lines)
         {
             int count = Full.Count;
             starts = new float[count + 1];
@@ -363,7 +367,7 @@ public sealed class TileLinesTests
 
                     starts[i] = (float)position;
                     lines.Add(((float)position, i));
-                    position += LengthOf(i) + 3;
+                    position += LengthOf(i, estimate) + 3;
                     continue;
                 }
 
@@ -388,7 +392,8 @@ public sealed class TileLinesTests
             starts[count] = (float)position;
         }
 
-        private float MeanEstimate()
+        // The length of an item not measured yet: the given one, or the mean of the measured ones.
+        public float MeanEstimate()
         {
             if (Estimate is { } estimate)
             {
