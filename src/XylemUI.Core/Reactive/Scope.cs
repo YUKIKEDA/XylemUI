@@ -237,7 +237,8 @@ public static class Scope
 
     /// <summary>
     /// Disposes a scope: its children in LIFO order (each with what it owns), then its cleanups in LIFO order. A scope that
-    /// was already disposed is left alone.
+    /// was already disposed is left alone. The disposal is one batch (<see cref="ReactiveRuntime.Batch(Action)"/>): the effects of a
+    /// signal that a cleanup sets run after it, and those of the scope never.
     /// </summary>
     /// <param name="scope">The scope, from <see cref="Create"/>.</param>
     /// <exception cref="InvalidOperationException">
@@ -651,7 +652,7 @@ public static class Scope
     internal static void DisposeAfterBodyThrew(ScopeRef scope, Exception bodyError)
     {
         List<Exception>? errors = null;
-        DisposeScope(scope, ref errors);
+        DisposeInBatch(scope, ref errors);
         if (errors is not null)
         {
             errors.Insert(0, bodyError);
@@ -735,10 +736,25 @@ public static class Scope
     private static void DisposeAndThrow(ScopeRef scope)
     {
         List<Exception>? errors = null;
-        DisposeScope(scope, ref errors);
+        DisposeInBatch(scope, ref errors);
         if (errors is not null)
         {
             throw new AggregateException(errors);
+        }
+    }
+
+    // As one batch (Issue #2116): a signal that a cleanup sets would otherwise run, at once, an effect of the scope that is not
+    // disposed yet, over nodes that are gone.
+    private static void DisposeInBatch(ScopeRef scope, ref List<Exception>? errors)
+    {
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            DisposeScope(scope, ref errors);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
         }
     }
 

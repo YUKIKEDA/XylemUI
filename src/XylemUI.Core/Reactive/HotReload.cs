@@ -152,6 +152,10 @@ internal static class HotReload
             for (int i = 0; i < saved.Length; i++)
             {
                 saved[i] = Made[i].Window.SavePlaces();
+                if (!Made[i].Window.IsClosed)
+                {
+                    Made[i].Window.Tree.PartWatcher?.Rebuilding();
+                }
             }
 
             foreach ((_, _, _, OwnedWindow? owned) in Made)
@@ -190,6 +194,7 @@ internal static class HotReload
                 if (!Made[i].Window.IsClosed)
                 {
                     Made[i].Window.RestorePlaces(saved[i]);
+                    Made[i].Window.Tree.PartWatcher?.Rebuilt();
                 }
             }
         }
