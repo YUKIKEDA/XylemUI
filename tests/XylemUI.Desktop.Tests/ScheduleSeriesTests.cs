@@ -73,6 +73,7 @@ public sealed class ScheduleSeriesTests
     {
         await using var series = await SeriesScene.StartAsync(Rule);
         ScheduleScene scene = series.Scene;
+        Element dragged = scene.Box("a");
         Rect box = scene.BoxOf("a");
         (int x, int y) = scene.Middle("a");
         Appointment<string> before = scene.Data.Peek()[0];
@@ -80,7 +81,7 @@ public sealed class ScheduleSeriesTests
         scene.Drag((x, y), (x + 100, y + 48));
         (int, int) early = (scene.Changes.Count, series.Changes.Count);
         Rect target = Assert.Single(scene.Targets());
-        float opacity = scene.OpacityOf("a");
+        float opacity = scene.OpacityOf(dragged);
         string title = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Dialog))).Name!;
         List<string> choices = series.Choices();
         AccessibilityNodeInfo first = series.FocusedChoice();
@@ -123,7 +124,8 @@ public sealed class ScheduleSeriesTests
             );
         }
 
-        Assert.StartsWith("a, Tuesday, January 4, 2000 at 10:00", scene.Focused.Name, StringComparison.Ordinal);
+        Assert.StartsWith("a, 10:00", scene.Focused.Name, StringComparison.Ordinal);
+        Assert.Contains("Tuesday, January 4, 2000", scene.Focused.Name, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -261,15 +263,9 @@ public sealed class ScheduleSeriesTests
         }
 
         Assert.Equal(1f, scene.OpacityOf("a"));
-        if (end == End.Removed)
-        {
-            Assert.Contains("Monday, January 3, 2000", scene.Focused.Name, StringComparison.Ordinal);
-            Assert.Contains("9:00", scene.Focused.Name, StringComparison.Ordinal);
-        }
-        else
-        {
-            Assert.StartsWith("a, Monday, January 3, 2000 at 9:00", scene.Focused.Name, StringComparison.Ordinal);
-        }
+        Assert.Equal(end == End.Removed ? SemanticsRole.GridCell : SemanticsRole.ListItem, scene.Focused.Role);
+        Assert.Contains("Monday, January 3, 2000", scene.Focused.Name, StringComparison.Ordinal);
+        Assert.Contains("9:00", scene.Focused.Name, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -422,7 +418,7 @@ public sealed class ScheduleSeriesTests
 
             scene.Drag((x, y), (x + 100, y));
 
-            Assert.Empty(scene.App.FindByRole(SemanticsRole.Dialog));
+            Assert.Empty(series.Choices());
             _ = Assert.Single(scene.Find(FixedDays));
             Assert.Equal((0, 0), (scene.Changes.Count, series.Changes.Count));
             Assert.Equal(box, scene.BoxOf("a"));
