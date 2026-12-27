@@ -6,12 +6,18 @@ namespace XylemUI.DevToolsTests;
 // The tools' pipe on a headless app, under a name of its own, so that tests of two processes do not meet.
 internal sealed class Tools : IDisposable
 {
+    // On the system's clock, so that a reply does not become "in time or not" on a machine under load. A test of the limit itself gives
+    // its own clock, on which the limit is the app's.
+    private static readonly TimeSpan Patience = 20 * DevToolsServer.FrameLimit;
+
+    private readonly HeadlessApp _app;
     private readonly DevToolsServer _server;
 
     // The windows open now, numbered from 1 in the order they opened, until they close. With a clock of the frames, their frames and the
     // app's work are timed on it, as in an app that enabled the tools.
     public Tools(HeadlessApp app, Func<NamedPipeServerStream, bool>? isLocal = null, TimeProvider? time = null, TimeProvider? frames = null)
     {
+        _app = app;
         if (frames is not null)
         {
             var work = new UiWork(frames);
@@ -29,7 +35,8 @@ internal sealed class Tools : IDisposable
             HeadlessSession.Dispatcher,
             () => Array.FindAll(windows, window => !window.Core.IsClosed),
             isLocal,
-            time ?? new PatientClock()
+            time,
+            time is null ? Patience : null
         );
         _server.Start();
     }
@@ -49,21 +56,39 @@ internal sealed class Tools : IDisposable
         return await reply;
     }
 
+    // A program that is connected, with the app's first line read.
+    public async Task<PipeClient> ConnectAsync()
+    {
+        PipeClient client = await PipeClient.ConnectAsync(Name);
+        _ = await client.ReadAsync();
+        return client;
+    }
+
+    // A request that tries a value on the node with a test ID.
+    public string SetRequest(string testId, string name, string value, bool isForAll = false) =>
+        "{\"id\":1,\"command\":\"set_style\",\"node\":\""
+        + NodeWriter.IdOf(_app.Find(testId).Node)
+        + "\",\"name\":\""
+        + name
+        + "\",\"value\":\""
+        + value
+        + "\""
+        + (isForAll ? ",\"all\":true}" : "}");
+
+    public async Task<JsonElement> SetAsync(PipeClient client, string testId, string name, string value, bool isForAll = false) =>
+        (await AskAsync(_app, client, SetRequest(testId, name, value, isForAll))).GetProperty("result");
+
+    // Takes away what is tried on the node with a test ID.
+    public async Task<JsonElement> UnsetAsync(PipeClient client, string testId) =>
+        (
+            await AskAsync(_app, client, "{\"id\":1,\"command\":\"unset_style\",\"node\":\"" + NodeWriter.IdOf(_app.Find(testId).Node) + "\"}")
+        ).GetProperty("result");
+
     public void Dispose()
     {
         _server.Dispose();
         UiWork.Current = null;
-    }
-
-    // The system's clock with its limits 20 times as long, so that a reply does not become "in time or not" on a machine under load. The
-    // waits between two looks, a few milliseconds, stay.
-    private sealed class PatientClock : TimeProvider
-    {
-        private const int Times = 20;
-
-        public override long GetTimestamp() => base.GetTimestamp() / Times;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
-            base.CreateTimer(callback, state, dueTime >= TimeSpan.FromSeconds(1) ? dueTime * Times : dueTime, period);
+        ChangeLog.Current = null;
+        TriedStyles.SetActive(false);
     }
 }

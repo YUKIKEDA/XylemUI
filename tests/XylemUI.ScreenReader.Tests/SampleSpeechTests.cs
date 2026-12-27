@@ -574,6 +574,57 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Messages the screen does not show (row AX5, design §4.4.1, "命令で読ませる口") are read: one said twice in the same words, and
+    /// two at once in the order they were announced, with an important one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Status, whose button "Copy link" after "Show files" announces "Link copied", and whose "Save all" announces "Notes
+    ///   saved", "Pictures saved", and, as important, "The disk is almost full" after a wait of 100 ms.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab 17 times to Copy link; press Space and wait a second, twice; Tab to Save all, press Space, and wait 2.5 seconds; wait 5
+    ///   seconds more, in which the messages leave the tree.
+    ///
+    /// Expected:
+    /// - "Link copied" is read once after each Space.
+    /// - "Notes saved" is read once and "Pictures saved" once after it, and "The disk is almost full" once.
+    /// - Nothing is read while the messages leave.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Announcements_AreReadInOrder_AndAgainInTheSameWords(string locale)
+    {
+        var keys = new KeySteps();
+        int copy = keys.Add("tab", 17);
+        int first = keys.Add("space");
+        int firstEnd = keys.Add("wait:1000");
+        int second = keys.Add("space");
+        int secondEnd = keys.Add("wait:1000");
+        int save = keys.Add("tab");
+        int saved = keys.Add("space");
+        int savedEnd = keys.Add("wait:2500");
+        int gone = keys.Add("wait:5000");
+
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        string[] Said(int from, int to) =>
+            [.. Enumerable.Range(from, to - from + 1).SelectMany(step => log[step]).Where(static said => said.Length > 0)];
+
+        log.AssertSaid(copy, "Copy link ボタン", "Copy link button");
+        log.AssertSaid(save, "Save all ボタン", "Save all button");
+        Assert.Equal(["Link copied"], Said(first, firstEnd));
+        Assert.Equal(["Link copied"], Said(second, secondEnd));
+        string[] all = Said(saved, savedEnd);
+        Assert.Equal(["Notes saved", "Pictures saved"], all.Where(static said => said != "The disk is almost full"));
+        Assert.Equal(3, all.Length);
+        Assert.Empty(Said(gone, gone));
+    }
+
+    /// <summary>
     /// A toast shown while a modal dialog is open is announced behind it, and not again when the dialog closes, which brings back
     /// the toast's buttons (design §4.4.1, "Behind a modal popup"; Issue #1747).
     /// </summary>
@@ -1442,6 +1493,51 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The width a held key gives a table's column is read as it starts and as it stops, and not in between (row AX5, design §4.4.1,
+    /// "命令で読ませる口", the table of the parts' scenes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Table: a Fluent table whose columns are 140 wide, and whose keyboard step is 10.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the header Name; hold Alt+Right for 12 downs, one each 33 ms, and wait 1.5 seconds; press Alt+Right and wait 1.5
+    ///   seconds.
+    ///
+    /// Expected:
+    /// - The widths read for the held key are 150 and 260, in that order; for the one press, 270 alone.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Table_WidthOfAHeldKey_IsReadAtItsStartAndItsEnd(string locale)
+    {
+        var keys = new KeySteps();
+        int header = keys.Add("tab");
+        int held = keys.Add("hold:12:alt+right");
+        int stopped = keys.Add("wait:1500");
+        int pressed = keys.Add("alt+right");
+        int end = keys.Add("wait:1500");
+
+        SpeechLog log = NvdaRun.Run("Table", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        string Width(int width) => log.InLocale($"列 Name の幅: {width} ピクセル", $"Column Name width: {width} pixels.");
+        string[] Widths(int from, int to) =>
+            [
+                .. Enumerable
+                    .Range(from, to - from + 1)
+                    .SelectMany(step => log[step])
+                    .Where(said => said.Contains(log.InLocale("の幅", "width"), StringComparison.Ordinal)),
+            ];
+
+        log.AssertSaid(header, "Name データ項目", "Name data item");
+        Assert.Equal([Width(150), Width(260)], Widths(held, stopped));
+        Assert.Equal([Width(270)], Widths(pressed, end));
+    }
+
+    /// <summary>
     /// Row B4's table, in the Fluent look (13c), reads each row the focus moves to by its cells' text, joined by the locale's
     /// separator (the ideographic comma in ja, ", " in en), the empty cell left out, and no nameless data item for the header row
     /// (design §13.1, "Table", Issue #1460 and the owner's decision on PR #1475): the theme's looks of the rows, the cells, and the
@@ -1523,6 +1619,190 @@ public sealed class SampleSpeechTests
         log.AssertSaid(right, "Text データ項目", "Text data item");
         log.AssertSaid(end, "4 KB データ項目", "4 KB data item");
         log.AssertSaid(down, "2 MB データ項目", "2 MB data item");
+    }
+
+    /// <summary>
+    /// Row SC2's schedule reads an appointment's title, times, category, and repetition, and the slot's time and date (design §13.1,
+    /// "予定表", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule: the week of Sunday 2000-01-02 with Review, 9:00 to 10:00 of the category Work, that repeats, and Dentist,
+    ///   14:00 to 15:00 of the category Home, on Monday; the slot at 6:00 of Sunday.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab past the bar's three buttons and its choice of the view to the appointments; Down; Tab to the slot; Down.
+    ///
+    /// Expected:
+    /// - Review with its times, its date, its category, and that it repeats; Dentist with its times, its date, and its category;
+    ///   6:00 and 6:30 of Sunday the 2nd as data items.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 4);
+        int review = keys.Add("tab");
+        int dentist = keys.Add("down");
+        int slot = keys.Add("tab");
+        int next = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(
+            review,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+        log.AssertSaid(
+            dentist,
+            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
+        );
+        log.AssertSaid(slot, "6:00、2000年1月2日日曜日 データ項目", "6:00\u202fAM, Sunday, January 2, 2000 data item");
+        log.AssertSaid(next, "6:30、2000年1月2日日曜日 データ項目", "6:30\u202fAM, Sunday, January 2, 2000 data item");
+    }
+
+    /// <summary>
+    /// Row SC3's month reads an appointment as the days' grid does, with its place in its day, and the day the keys are on with how
+    /// many appointments it has (design §13.1, "予定表", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, whose Monday 2000-01-03 has Review and Dentist and whose Tuesday has Lunch, 12:00 to 13:00, and Design,
+    ///   12:30 to 14:00 of the category Work; the week is chosen in the bar.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the choice of the view and Right to the month; Tab to the appointments; Down; Right; Tab to the day; Down; Page Down.
+    ///
+    /// Expected:
+    /// - Review with its date, the first of two; Dentist; Design, the nearest to its time of Tuesday. January 1, a week later, and February 8, each
+    ///   with no appointments, as data items.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void ScheduleMonth_WalkedWithTheKeys_ReadsTheAppointmentsAndTheDays(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 4);
+        _ = keys.Add("right");
+        _ = keys.Add("wait:400");
+        int review = keys.Add("tab");
+        int dentist = keys.Add("down");
+        int design = keys.Add("right");
+        int day = keys.Add("tab");
+        int week = keys.Add("down");
+        int month = keys.Add("pagedown");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(
+            review,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+        log.AssertSaid(
+            dentist,
+            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
+        );
+        log.AssertSaid(
+            design,
+            "Design、12時30分～14時00分、2000年1月4日火曜日、Work 2の2",
+            "Design, 12:30\u2009–\u20092:00\u202fPM, Tuesday, January 4, 2000, Work 2 of 2"
+        );
+        log.AssertSaid(day, "2000年1月1日土曜日、予定なし データ項目", "Saturday, January 1, 2000, No appointments data item");
+        log.AssertSaid(week, "2000年1月8日土曜日、予定なし データ項目", "Saturday, January 8, 2000, No appointments data item");
+        log.AssertSaid(month, "2000年2月8日火曜日、予定なし データ項目", "Tuesday, February 8, 2000, No appointments data item");
+    }
+
+    /// <summary>
+    /// Row SC7's recurrence field reads its name and its rule when the focus comes into it, its weekdays by their full names, the
+    /// error, and the start its rule moved (design §13.1, "予定表の繰り返し", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Recurrence: a field that repeats weekly on Monday from Monday 2027-01-04. NVDA runs in the case's language.
+    ///
+    /// Steps:
+    /// - Tab to the list, to the box of the interval, and to the weekdays; Right to Monday; Space. Right twice to Wednesday; Space.
+    ///
+    /// Expected:
+    /// - The field's group with the sentence and the list at "Weekly"; the box "Every" at 1; the button "Sunday" that is off, in the
+    ///   group of the weekdays; "Monday" that is on; the error, once no weekday is chosen; "Wednesday" that is off, and the new
+    ///   start, 2027-01-06, once it is chosen.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Recurrence_WalkedWithTheKeys_ReadsTheRuleTheErrorAndTheStart(string locale)
+    {
+        var keys = new KeySteps();
+        int kind = keys.Add("tab");
+        int interval = keys.Add("tab");
+        int sunday = keys.Add("tab");
+        int monday = keys.Add("right");
+        int none = keys.Add("space");
+        _ = keys.Add("right");
+        int wednesday = keys.Add("right");
+        int moved = keys.Add("space");
+
+        SpeechLog log = NvdaRun.Run("Recurrence", locale, keys.Text);
+
+        log.AssertSaid(kind, "繰り返し グループ 毎週月曜", "Repeat grouping Every week on Monday");
+        log.AssertSaid(kind, "繰り返し コンボボックス 毎週 折りたたみ", "Repeat combo box Weekly collapsed");
+        log.AssertSaid(interval, "間隔 スピンボタン 1", "Every spin button 1");
+        log.AssertSaid(sunday, "曜日 グループ", "On grouping");
+        log.AssertSaid(sunday, "日曜日 トグルボタン 押されていません", "Sunday toggle button not pressed");
+        log.AssertSaid(monday, "月曜日 トグルボタン 押されています", "Monday toggle button pressed");
+        log.AssertSaid(none, "曜日を 1 つ以上選んでください。", "Choose at least one day.");
+        log.AssertSaid(wednesday, "水曜日 トグルボタン 押されていません", "Wednesday toggle button not pressed");
+        log.AssertSaid(moved, "始まりを 2027年1月6日 に変えました", "The start moved to Jan 6, 2027");
+    }
+
+    /// <summary>
+    /// Row SC4's schedule reads an appointment with its new times once a drag has moved it, and nothing of the target during the drag
+    /// (design §13.1, "予定表", "ドラッグ").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, as in <see cref="Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot"/>, in a window of 960 by 640:
+    ///   Review's box is of Monday's column, from 193 to 320 across and 267 to 315 down.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Drag Review an hour down with the mouse; wait 400 ms.
+    ///
+    /// Expected:
+    /// - Review with 10:00 to 11:00, and never with 9:30 to 10:30, which the target passed.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_AppointmentDragged_ReadsItsNewTimes(string locale)
+    {
+        var keys = new KeySteps();
+        int drag = keys.Add("drag:256:285:256:333");
+        int wait = keys.Add("wait:400");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(
+            drag,
+            wait,
+            "Review、10時00分～11時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 10:00\u2009–\u200911:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+        log.AssertNotSaid(drag, log.InLocale("9時30分～", "9:30\u2009–"));
     }
 
     /// <summary>
@@ -1766,6 +2046,36 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The button of row B12's time picker that opens its columns is read with its name and its state (Issue #2091).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: the time picker of 13:05 in 24 hours in a form field named Time, the stop of Tab before the last. Tab has
+    ///   stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab twice, to the time picker's last segment; read the object after it (NVDA+Shift+Right).
+    ///
+    /// Expected:
+    /// - The button "時間の選択を開く" ("Open time picker"), collapsed. NVDA+Enter does not press it: AccessKit gives a node that
+    ///   expands no Invoke pattern (accesskit_consumer/src/node.rs, is_invocable); NVDA's user opens the columns with Alt+Down.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_TimePickersButton_IsReadWithItsState(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab", 2);
+        int button = keys.Add("nvda+shift+right");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(button, "時間の選択を開く ボタン 折りたたみ", "Open time picker button collapsed");
+    }
+
+    /// <summary>
     /// Row B9's number boxes and password field (PR #1403's checklist) are read with their values, their problem, and the button
     /// that shows the password, whose state Alt+F8 turns, and the password itself is never read.
     /// </summary>
@@ -1974,6 +2284,113 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row DV3's code field is read as an edit with the keys that leave it, then by lines, characters, and words, also at the end of a
+    /// text of which only the lines around the screen are given.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Code: the code field "Source" of 20,003 lines, from "first line" and "second line" to "final line", and the text field
+    ///   "Notes" after it.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Source; Down; Right; Ctrl+Right; Ctrl+End, which goes 20,001 lines down, and Home; Ctrl+M twice and once more, and Tab.
+    ///
+    /// Expected:
+    /// - Source is read with the description of the keys that leave it and its first line; then "second line", "e", "second", whose end
+    ///   the caret goes to, "final line", the first character of "final line", what Tab does after each Ctrl+M, and Notes.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Code_WalkedWithTheKeys_ReadsLinesCharactersAndTheWayOut(string locale)
+    {
+        var keys = new KeySteps();
+        int source = keys.Add("tab");
+        int second = keys.Add("down");
+        int character = keys.Add("right");
+        int word = keys.Add("ctrl+right");
+        int end = keys.Add("ctrl+end");
+        _ = keys.Add("wait:400");
+        int last = keys.Add("home");
+        int leaves = keys.Add("ctrl+m");
+
+        // A press less than half a second after the last is told of only when no other follows.
+        _ = keys.Add("wait:600");
+        int indents = keys.Add("ctrl+m");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("ctrl+m");
+        int notes = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Code", locale, keys.Text);
+
+        string edit = log.InLocale("エディット", "edit");
+        string leave = log.InLocale("Tab で次へ移るには、先に Ctrl+M を押します", "To leave with Tab, press Ctrl+M first");
+        AssertSaidWith(log, source, $"Source {edit}", leave);
+        if (!log[source].Any(said => said.Contains("first line", StringComparison.Ordinal)))
+        {
+            log.Fail("NVDA did not read the line of the caret with the field.");
+        }
+
+        log.AssertSaid(second, "second line", "second line");
+        log.AssertSaid(character, "e", "e");
+        log.AssertSaid(word, "second", "second");
+        log.AssertSaid(end, "final line", "final line");
+        log.AssertSaid(last, "f", "f");
+        log.AssertSaid(leaves, "Tab で次の部品へ移ります", "Tab moves to the next control");
+        log.AssertSaid(indents, "Tab で字下げします", "Tab indents");
+        AssertSaidWith(log, notes, $"Notes {edit}", "notes");
+    }
+
+    /// <summary>
+    /// While the code field is scrolled away from the caret, NVDA reads the caret's line as the current one. Reading on from there with
+    /// the review cursor, which moves nothing, passes the line that stands for those left out and goes on with those around the screen.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Code: the code field "Source" of 20,003 lines, more than 100,000 characters: "first line", "second line", five lines of
+    ///   6,000 characters, of which the 25,000 characters read after the caret hold four, and "// middle" after them.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA, in NVDA's laptop layout.
+    /// - NVDA's silent synthesizer never tells that a line was spoken, so NVDA stops after the 10 lines it reads ahead
+    ///   (<c>sayAll.py</c>, <c>MAX_BUFFERED_LINES</c>): the sample has the line for those left out among them, and reading on with the
+    ///   caret is checked with no window (<c>CodeFieldReadingTests</c>).
+    ///
+    /// Steps:
+    /// - Tab to Source; turn the wheel down over it by thousands of lines; read the current line (NVDA+L); read all from the review
+    ///   cursor (NVDA+Shift+A).
+    ///
+    /// Expected:
+    /// - The current line is "first line". The reading says "…" and then "// middle".
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Code_ScrolledAwayFromTheCaret_ReadsTheCaretsLine(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("wheel:200:200:200", 5);
+        _ = keys.Add("wait:400");
+        int current = keys.Add("nvda+l");
+        int review = keys.Add("nvda+shift+a");
+        int reviewEnd = keys.Add("wait:1000");
+
+        SpeechLog log = NvdaRun.Run("Code", locale, keys.Text);
+
+        log.AssertSaid(current, "first line", "first line");
+
+        // NVDA speaks the lines it reads ahead as one utterance.
+        string reviewed = string.Join('\n', Enumerable.Range(review, reviewEnd - review + 1).SelectMany(step => log[step]));
+        int gap = reviewed.IndexOf('…', StringComparison.Ordinal);
+        if (gap < 0 || !reviewed[gap..].Contains("// middle", StringComparison.Ordinal))
+        {
+            log.Fail("The reading does not pass the line that stands for those left out.");
+        }
+    }
+
+    /// <summary>
     /// Row B9's one-time code field (PR #1507's question 76) is one edit named by its label, whose description is the count of the
     /// characters left to type, read when the focus comes and again after typing.
     /// </summary>
@@ -2126,6 +2543,76 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// A search field with no label, named and described only by the app's accessibility information on the box the part returns, is
+    /// read with that name and description (Issue #1952, design §4.4.1, "枠に付けた情報"): the box has no role, and its field takes
+    /// them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the auto-complete field "Search", the empty search field the app names "Fruit search" and describes
+    ///   "Type the start of a fruit" with <c>Accessible</c> on the box <c>SearchField</c> returns, which holds the field and its
+    ///   clear button.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab twelve times, past Search, to the search field.
+    ///
+    /// Expected:
+    /// - One utterance holds both "Fruit search" and "Type the start of a fruit": NVDA reads an edit's name and its description
+    ///   together when the focus comes to it.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ASearchFieldNamedOnItsBox_IsReadWithTheNameAndTheDescription(string locale)
+    {
+        var keys = new KeySteps();
+        int search = keys.Add("tab", 12);
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, search, "Fruit search", "Type the start of a fruit");
+    }
+
+    /// <summary>
+    /// A range of dates with no label, named and described only by the app's accessibility information on the box the part returns,
+    /// is read with that name when the focus enters its start field: the name goes to the group of its two fields, not to the start
+    /// field (Issue #1952, design §4.4.1, "枠に付けた情報", the owner's decision on PR #2045).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after the search field "Fruit search", the empty range of dates the app names "Trip dates" and describes
+    ///   "The first and the last day" with <c>Accessible</c> on the box <c>CalendarDatePicker</c> returns, which holds the two fields
+    ///   and the button that opens the calendar.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab thirteen times, past the search field, to the start field of the range.
+    ///
+    /// Expected:
+    /// - An utterance after the step holds "Trip dates": NVDA reads the name of a group the focus enters.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_ARangeOfDatesNamedOnItsBox_IsReadWithTheGroupsName(string locale)
+    {
+        var keys = new KeySteps();
+        int start = keys.Add("tab", 13);
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        if (!log[start].Any(said => said.Contains("Trip dates", StringComparison.Ordinal)))
+        {
+            log.Fail($"After step {start}, NVDA said nothing with \"Trip dates\".");
+        }
+    }
+
+    /// <summary>
     /// Row B2b's color picker is read part by part: the area with the color's name and its numbers, each slider with its name and its
     /// number, the select of the color model, the hex field, and the number fields.
     /// </summary>
@@ -2190,6 +2677,51 @@ public sealed class SampleSpeechTests
         log.AssertSaid(green, "緑 スピンボタン 0", "Green spin button 0");
         log.AssertSaid(blue, "青 スピンボタン 255", "Blue spin button 255");
         log.AssertSaid(alpha, "不透明度 スピンボタン 100", "Opacity spin button 100");
+    }
+
+    /// <summary>
+    /// An auto-complete field that selects no first candidate has no active descendant while it selects none: the candidates are not
+    /// read as the list opens, the one Down selects is read, and Up on the first, which selects none again, reads no candidate (Issue
+    /// #1975, design §13.1, "先頭を選ばない一覧", "読み上げ"; §7.3, "種類 2", a11y).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput: after "Food", the auto-complete field "Search" of Apple, Banana, and Cherry filtered by their start,
+    ///   which selects no first candidate.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab eleven times, to Search; type "a" and wait; press Down and wait; press Up and wait.
+    ///
+    /// Expected:
+    /// - Search is read as a combo box. No utterance holds "Apple" after the a, one does after Down, and none does after Up.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_AutoCompleteWithNoFirstChoice_ReadsACandidateOnlyOnceSelected(string locale)
+    {
+        var keys = new KeySteps();
+        int search = keys.Add("tab", 11);
+        int typed = keys.Add("a");
+        int typedEnd = keys.Add("wait:1500");
+        int down = keys.Add("down");
+        int downEnd = keys.Add("wait:1500");
+        int up = keys.Add("up");
+        int upEnd = keys.Add("wait:1500");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        AssertSaidWith(log, search, "Search", log.InLocale("コンボボックス", "combo box"));
+        int Said(int first, int last) =>
+            Enumerable.Range(first, last - first + 1).Sum(step => log[step].Count(said => said.Contains("Apple", StringComparison.Ordinal)));
+        (int, int, int) said = (Said(typed, typedEnd), Said(down, downEnd), Said(up, upEnd));
+        if (said != (0, 1, 0))
+        {
+            log.Fail($"NVDA spoke Apple after Search's a, Down, and Up {said} times, not (0, 1, 0).");
+        }
     }
 
     // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one

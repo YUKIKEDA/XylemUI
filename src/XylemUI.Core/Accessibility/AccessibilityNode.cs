@@ -182,14 +182,15 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
 
     // The node's name (design §4.4.1, "The buffer of a name"): a string, the one the app or a part gave or a built name made a string
     // when it was read; or a char[], a name the tree built from text (the content's, the labels', the children's), its length in the
-    // first two chars and its text after them. The buffer is reused and grows only when a name needs more, so that a name that
-    // changes makes no string. One field, so that the node is no larger for the buffer, and a built name takes what its string took.
+    // first two chars and its text after them, or, kept by Renew, none (the length -1). The buffer is reused and grows only when a
+    // name needs more, so that a name that changes makes no string. One field, so that the node is no larger for the buffer, and a
+    // built name takes what its string took.
     private object? _name;
 
     /// <summary>
     /// Gets the node's id.
     /// </summary>
-    public AccessibilityNodeId Id { get; } = id;
+    public AccessibilityNodeId Id { get; private set; } = id;
 
     /// <summary>
     /// Gets the node of the UI tree it stands for.
@@ -212,14 +213,14 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     /// </summary>
     public string? Name
     {
-        get => _name is char[] built ? (string)(_name = new string(built, 2, LengthOf(built))) : (string?)_name;
+        get => _name is char[] built ? BuiltName(built) : (string?)_name;
         set => _name = value;
     }
 
     /// <summary>
     /// Gets a value indicating whether the node has a name, an empty one included.
     /// </summary>
-    internal bool HasName => _name is not null;
+    internal bool HasName => _name is string || (_name is char[] built && LengthOf(built) >= 0);
 
     /// <summary>
     /// Gets the node's name when it is a string, given or made when it was read; <see langword="null"/> for a name in the buffer and
@@ -230,7 +231,8 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     /// <summary>
     /// Gets the node's name with no string made; empty when it has none (<see cref="HasName"/> tells the two apart).
     /// </summary>
-    internal ReadOnlySpan<char> NameText => _name is char[] built ? built.AsSpan(2, LengthOf(built)) : (string?)_name;
+    internal ReadOnlySpan<char> NameText =>
+        _name is char[] built ? (LengthOf(built) < 0 ? default : built.AsSpan(2, LengthOf(built))) : (string?)_name;
 
     /// <summary>
     /// Returns whether the node's name is <paramref name="name"/>: both none, or the same text.
@@ -264,8 +266,73 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
         _name = built;
     }
 
-    // The length of a built name, in the first two chars of its buffer.
+    /// <summary>
+    /// Makes the node a new node for the same node of the UI tree, under <paramref name="id"/>: it holds nothing it held, as when it
+    /// was made, but keeps its lists of children and links, emptied, its name's buffer, holding no name, its side object, at its
+    /// defaults with its lists emptied, and a field's text runs, whose nodes the tree names again (design §4.4.1, "A hidden node"),
+    /// so that a node shown again after it was hidden makes nothing.
+    /// </summary>
+    /// <param name="id">The new id.</param>
+    internal void Renew(AccessibilityNodeId id)
+    {
+        Rename(id);
+        Clear();
+    }
+
+    /// <summary>
+    /// Gives the node a new id, and keeps all it holds: a run of a field's text kept while the field was hidden, whose values stay
+    /// right for the text.
+    /// </summary>
+    /// <param name="id">The new id.</param>
+    internal void Rename(AccessibilityNodeId id) => Id = id;
+
+    // The values of a node as made, but the lists and the side object, which are emptied for the next use.
+    private void Clear()
+    {
+        _range = null;
+        if (_name is char[] built)
+        {
+            (built[0], built[1]) = (char.MaxValue, char.MaxValue);
+        }
+        else
+        {
+            _name = null;
+        }
+
+        Parent = null;
+        Role = default;
+        Description = null;
+        Value = null;
+        Placeholder = null;
+        Url = null;
+        States = default;
+        Bounds = default;
+        ChildOffset = default;
+        ScrollRange = default;
+        PositionInSet = -1;
+        SizeOfSet = -1;
+        LinkIndex = -1;
+        Links.Clear();
+        AutomationId = null;
+        Children.Clear();
+        More?.Reset();
+        RowIndex = -1;
+        InOutline = false;
+        PlaceFromList = false;
+        CountFromList = false;
+        Stamp = 0;
+        Depth = 0;
+        QueuedWhole = false;
+        PartHead = -1;
+        JoinsNames = false;
+        JoinQueued = false;
+    }
+
+    // The length of a built name, in the first two chars of its buffer: -1 for a buffer kept by Renew that holds no name.
     private static int LengthOf(char[] built) => built[0] | (built[1] << 16);
+
+    // A built name made a string, which the node then holds in place of the buffer; none for a buffer that holds no name.
+    private string? BuiltName(char[] built) => LengthOf(built) < 0 ? null : (string)(_name = new string(built, 2, LengthOf(built)));
 
     /// <summary>
     /// Gets or sets the node's description.
@@ -311,6 +378,28 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     /// Gets or sets how far the node moves its children: minus its scroll position, for a box that scrolls.
     /// </summary>
     public Vector2 ChildOffset { get; set; }
+
+    /// <summary>
+    /// Gets or sets how a box that zooms scales its children (design §7, "Gestures"): 1 for any other node. It is on the side object,
+    /// as few boxes zoom.
+    /// </summary>
+    public float ChildScale
+    {
+        get => More?.ChildScale ?? 1;
+        set => SetChildScale(value);
+    }
+
+    /// <summary>
+    /// Gets or sets how far a box that zooms moves its children besides its scroll position: the start of its padding box times one
+    /// less the factor, plus the room the smaller content leaves. A child's point p is at p × <see cref="ChildScale"/> +
+    /// <see cref="ChildShift"/> + <see cref="ChildOffset"/> in the node's border box; zero for a node that does not zoom. It is on the
+    /// side object, as <see cref="ChildScale"/>.
+    /// </summary>
+    public Vector2 ChildShift
+    {
+        get => More?.ChildShift ?? default;
+        set => SetChildShift(value);
+    }
 
     /// <summary>
     /// Gets or sets the largest scroll position of a box that scrolls, or zero for a node that does not.
@@ -722,12 +811,16 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     /// Gets the number of the nodes under this one in an update for the platform (<see cref="SentAt"/>).
     /// </summary>
     internal int SentCount =>
-        TextPart == TextRunPart.Container && Parent?.TextRuns is { } runs
-            ? runs.Nodes.Count
-            : Children.Count + Links.Count + SyntheticCount + OutlineCount + (TextRuns is null ? 0 : 1);
+        TextPart switch
+        {
+            TextRunPart.Container when Parent?.TextRuns is { } runs => runs.Groups.Count > 0 ? runs.Groups.Count : runs.Nodes.Count,
+            TextRunPart.Group when Parent?.Parent?.TextRuns is { } runs => runs.EndOf(runs.GroupOf(TextRunIndex)) - TextRunIndex,
+            _ => Children.Count + Links.Count + SyntheticCount + OutlineCount + (TextRuns is null ? 0 : 1),
+        };
 
     /// <summary>
-    /// Gets or sets which part of a field's text runs the node is: its container, or a run of it (<see cref="TextRunIndex"/>).
+    /// Gets or sets which part of a field's text runs the node is: its container, a group of its runs, or a run of it
+    /// (<see cref="TextRunIndex"/>).
     /// </summary>
     internal TextRunPart TextPart
     {
@@ -736,7 +829,12 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     }
 
     /// <summary>
-    /// Gets or sets the index of a run's node in its field's runs (<see cref="AccessibilityTextRuns.Nodes"/>).
+    /// Gets the text runs of the field a run's node belongs to: the run is under their container, or under a group in it.
+    /// </summary>
+    internal AccessibilityTextRuns? RunsOfField => (Parent?.TextPart == TextRunPart.Group ? Parent.Parent : Parent)?.Parent?.TextRuns;
+
+    /// <summary>
+    /// Gets or sets the index of a run's node, or of a group's first run, in its field's runs (<see cref="AccessibilityTextRuns.Nodes"/>).
     /// </summary>
     internal int TextRunIndex
     {
@@ -797,7 +895,12 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     {
         if (TextPart == TextRunPart.Container && Parent?.TextRuns is { } runs)
         {
-            return runs.Nodes[index];
+            return runs.Groups.Count > 0 ? runs.Groups[index] : runs.Nodes[index];
+        }
+
+        if (TextPart == TextRunPart.Group && Parent?.Parent?.TextRuns is { } held)
+        {
+            return held.Nodes[TextRunIndex + index];
         }
 
         if (index < Children.Count)
@@ -851,6 +954,22 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
         if (More is not null || value != -1)
         {
             MoreOf().Level = value;
+        }
+    }
+
+    private void SetChildScale(float value)
+    {
+        if (More is not null || value != 1)
+        {
+            MoreOf().ChildScale = value;
+        }
+    }
+
+    private void SetChildShift(Vector2 value)
+    {
+        if (More is not null || value != default)
+        {
+            MoreOf().ChildShift = value;
         }
     }
 
@@ -960,8 +1079,8 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
 }
 
 /// <summary>
-/// The values row AX1 added to a node of the accessibility tree (design §4.4.1, "The shape AX1 adds"), apart from the node, so that a
-/// node that takes none of them is the size it was before: see <see cref="AccessibilityNode.More"/>. Each value's default is "none".
+/// The values row AX1 added to a node of the accessibility tree (design §4.4.1, "The shape AX1 adds"), and the zoom's of row I2, apart
+/// from the node, so that a node that takes none of them is the size it was before: see <see cref="AccessibilityNode.More"/>. Each value's default is "none".
 /// </summary>
 internal sealed class AccessibilityNodeMore
 {
@@ -969,6 +1088,16 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the level, from 0; -1 for none.
     /// </summary>
     public int Level { get; set; } = -1;
+
+    /// <summary>
+    /// Gets or sets how a box that zooms scales its children; 1 for none.
+    /// </summary>
+    public float ChildScale { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets how far a box that zooms moves its children besides its scroll position; zero for none.
+    /// </summary>
+    public Vector2 ChildShift { get; set; }
 
     /// <summary>
     /// Gets or sets the live setting written; <see cref="SemanticsLive.Inherit"/> for none.
@@ -1046,7 +1175,7 @@ internal sealed class AccessibilityNodeMore
     public TextRunPart TextPart { get; set; }
 
     /// <summary>
-    /// Gets or sets a run's index in its field's runs.
+    /// Gets or sets a run's index in its field's runs, or that of a group's first run.
     /// </summary>
     public int TextRunIndex { get; set; }
 
@@ -1109,6 +1238,41 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the character that, with Alt, acts on the node; <see langword="null"/> for none.
     /// </summary>
     public char? AccessKey { get; set; }
+
+    /// <summary>
+    /// Sets the values back to their defaults, as when the object was made, but for the text runs, which the node keeps: the lists
+    /// are emptied and kept (an empty list of relations is as none).
+    /// </summary>
+    public void Reset()
+    {
+        Level = -1;
+        Live = default;
+        Orientation = default;
+        Current = default;
+        Popup = default;
+        RoleDescription = null;
+        Step = 0;
+        LargeStep = 0;
+        LabelledBy?.Clear();
+        DescribedBy?.Clear();
+        Controls?.Clear();
+        ErrorMessage = default;
+        ActiveDescendant = default;
+        Synthetic?.Clear();
+        TextPart = default;
+        TextRunIndex = 0;
+        ChildKey = null;
+        Outline?.Clear();
+        SyntheticIndex = 0;
+        ColumnIndex = -1;
+        RowCount = 0;
+        ColumnCount = 0;
+        RowSpan = 0;
+        ColumnSpan = 0;
+        SortDirection = default;
+        KeyboardShortcut = null;
+        AccessKey = null;
+    }
 }
 
 /// <summary>

@@ -42,6 +42,37 @@ public sealed record VirtualOptions
     public bool Loop { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the list keeps to the bottom of its box, as a chat does (design §3.4, "下にそろえる一覧"): rows
+    /// shorter than the box take its bottom, with the space over them; the list shows its last row first; and Tab enters it at its
+    /// last item, or, once a row had the focus, at that row while its item is in the list. The order of the rows, of Tab, and of
+    /// the accessibility tree stays the items'. Only a list of rows that go down takes it, with neither <see cref="Loop"/> nor
+    /// <see cref="Tiles"/>.
+    /// </summary>
+    public bool BottomAligned { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the list follows its end (design §3.4, "下にそろえる一覧"): while it is at the end, it stays there
+    /// when an item comes, when the last row grows, and when the box changes its size. Assistive technology reads each item that comes
+    /// after the last one, once: its row's name, or for an item with no row the name <see cref="AccessibleItem"/> gives. It does not
+    /// read what comes while the window is hidden or minimized. The rows are
+    /// then no live regions unless they say so (<see cref="AccessibilityInfo.Live"/>). The least scroll up stops it, and a scroll
+    /// back to within 1 logical pixel of the end makes it follow again; so does <see cref="VirtualListState.ScrollToEnd"/>. While it
+    /// is stopped, the rows that show stay where they are, whatever comes over or under them. Only a list of rows that go down takes
+    /// it, with neither <see cref="Loop"/> nor <see cref="Tiles"/>.
+    /// </summary>
+    public bool FollowEnd { get; init; }
+
+    /// <summary>
+    /// Gets the function that tells whether an item is still being written, as an answer that streams in; with
+    /// <see langword="null"/>, the default, none is. A list with <see cref="FollowEnd"/> has assistive technology read each item that
+    /// comes after the last one, once (design §3.4, "下にそろえる一覧"); it reads an item this function returns <see langword="true"/>
+    /// for when the function returns <see langword="false"/>, and the items after it do not wait for it. The function takes the item's
+    /// index and is called for the items that wait only, in an effect: read a signal in it, so that the list learns of the change. Only
+    /// a list of rows that go down takes it, with neither <see cref="Loop"/> nor <see cref="Tiles"/>.
+    /// </summary>
+    public Func<int, bool>? Growing { get; init; }
+
+    /// <summary>
     /// Gets the axis the list virtualizes in a box that scrolls along both axes (design §3.4, "行 B4 で広げること"): the rows go along
     /// it, and the other axis scrolls without virtualization, each row as long across as the box's content box or as its content
     /// asks, whichever is longer. With <see langword="null"/>, the default, the list virtualizes the one axis its box scrolls along,
@@ -102,6 +133,20 @@ public sealed record VirtualOptions
         get;
         init => field = value is not { } v || (float.IsFinite(v) && v > 0) ? value : throw OutOfRange(nameof(FixedExtent), value, "above 0");
     }
+
+    /// <summary>
+    /// Gets the function that gives, for an item's index, the length of its row along the axis that scrolls, margins included, when
+    /// the app knows each row's length before the row is made (design §3.4, "予定表のタイムラインが足す 2 つの口"): the per-row form
+    /// of <see cref="FixedExtent"/>, as Flutter's <c>itemExtentBuilder</c>. The rows are given it and are not measured, so that the
+    /// content's length and every position are exact from the first frame, and content longer than its row does not stretch the row.
+    /// With <see langword="null"/>, the default, no row's length is given. The list keeps the lengths: it calls the function once for
+    /// each item when the items change, for a <see cref="ListSignal{T, TKey}"/> only for the items put in, and never while it scrolls;
+    /// <see cref="VirtualListState.InvalidateExtent"/> and <see cref="VirtualListState.InvalidateExtents"/> tell it that a length
+    /// changed. A signal the function reads is not tracked. A length that is not a finite number above 0 throws
+    /// <see cref="InvalidOperationException"/>. A list with it takes neither <see cref="FixedExtent"/>, <see cref="EstimatedExtent"/>,
+    /// <see cref="Tiles"/>, nor <see cref="Loop"/>.
+    /// </summary>
+    public Func<int, float>? ExtentOf { get; init; }
 
     /// <summary>
     /// Gets the length taken for a row not measured yet; with <see langword="null"/>, the default, the mean of the rows measured.
@@ -209,6 +254,12 @@ public sealed class VirtualListState
     private readonly Signal<IndexRange> _visibleRange = Signal.Create(default(IndexRange));
     private readonly Signal<float> _cacheExtent = Signal.Create(250f);
 
+    // Where the list is to its end; the signals are made when they are first read, as few lists follow their end.
+    private Signal<bool>? _isFollowing;
+    private Signal<int>? _addedBelow;
+    private bool _following;
+    private int _below;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="VirtualListState"/> class, with a scroll state of its own.
     /// </summary>
@@ -231,6 +282,36 @@ public sealed class VirtualListState
     /// Gets the indices of the rows that show in the viewport, written after the layout pass and when the position changes.
     /// </summary>
     public IReadOnlySignal<IndexRange> VisibleRange => _visibleRange;
+
+    /// <summary>
+    /// Gets whether the list follows its end now (<see cref="VirtualOptions.FollowEnd"/>); always <see langword="false"/> for a list
+    /// without the option.
+    /// </summary>
+    public IReadOnlySignal<bool> IsFollowing => _isFollowing ??= Signal.Create(_following);
+
+    /// <summary>
+    /// Gets the number of the items that came below the last one while the list does not follow its end, and are still in it: the
+    /// number of new messages a button of the app's shows (design §3.4, "下にそろえる一覧"). An item put in over one that was there
+    /// already is not counted, and the number is 0 again when the list follows.
+    /// </summary>
+    public IReadOnlySignal<int> AddedBelow => _addedBelow ??= Signal.Create(_below);
+
+    /// <summary>
+    /// Scrolls the list to the end of its last row; a list with <see cref="VirtualOptions.FollowEnd"/> follows its end again. A
+    /// position that changes drops a pending reveal of a focused node inside the list, as <see cref="ScrollToIndex"/> does.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away, or the list's rows
+    /// loop (<see cref="VirtualOptions.Loop"/>), which have no end.</exception>
+    [UiThreadOnly]
+    public void ScrollToEnd()
+    {
+        Vector2 before = Scroll.OffsetValue;
+        HostOrThrow().ScrollToEnd();
+        if (Scroll.OffsetValue != before)
+        {
+            Scroll.YieldReveal();
+        }
+    }
 
     /// <summary>
     /// Scrolls the list so that the row of an item shows (design §3.4, "Moving by index"): its position is found from the lengths of
@@ -271,8 +352,9 @@ public sealed class VirtualListState
 
     /// <summary>
     /// Returns the position of an item's row along the axis that scrolls, in the coordinates of <see cref="Scroll"/>'s offset: the
-    /// lengths of the rows before it, measured or estimated as the list estimates them, and the gaps between them. A key that moves
-    /// by a page (PageUp, PageDown) reads it for rows not made yet.
+    /// lengths of the rows before it, measured or estimated as the list estimates them, and the gaps between them, after the space
+    /// that <see cref="VirtualOptions.BottomAligned"/> leaves over the first. A key that moves by a page (PageUp, PageDown) reads it
+    /// for rows not made yet.
     /// </summary>
     /// <param name="index">The item's index, from 0 to the number of items; the number gives the end of the last row.</param>
     /// <returns>The position.</returns>
@@ -310,9 +392,44 @@ public sealed class VirtualListState
     }
 
     /// <summary>
+    /// Tells the list that the length <see cref="VirtualOptions.ExtentOf"/> gives for an item's row changed: the list reads it again,
+    /// and the next frame moves the rows after it by the difference. The row at the top of the viewport stays where it is.
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an index of the items.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away; or the list has no
+    /// <see cref="VirtualOptions.ExtentOf"/>, or it gave a length that is not a finite number above 0.</exception>
+    [UiThreadOnly]
+    public void InvalidateExtent(int index)
+    {
+        UiThread.VerifyAccess();
+        HostOrThrow().InvalidateExtent(index);
+    }
+
+    /// <summary>
+    /// Tells the list that the lengths <see cref="VirtualOptions.ExtentOf"/> gives changed: the list reads every row's again, and
+    /// the next frame lays the rows out with them. The row at the top of the viewport stays where it is.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list, or its list went away; or the list has no
+    /// <see cref="VirtualOptions.ExtentOf"/>, or it gave a length that is not a finite number above 0; the list then keeps the
+    /// lengths before.</exception>
+    [UiThreadOnly]
+    public void InvalidateExtents()
+    {
+        UiThread.VerifyAccess();
+        HostOrThrow().InvalidateExtents();
+    }
+
+    /// <summary>
     /// Gets or sets the list the state belongs to.
     /// </summary>
     internal IVirtualHost? Host { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the state's last list left of its end, which a list of the same keys made with the state goes on from (design
+    /// §3.4, "下にそろえる一覧"); its type is the block's own.
+    /// </summary>
+    internal object? Left { get; set; }
 
     /// <summary>
     /// Notes, while a hot reload's rebuild makes new trees, that a new list takes the state from a list of an old tree, which takes it
@@ -320,7 +437,17 @@ public sealed class VirtualListState
     /// </summary>
     /// <param name="state">The state.</param>
     /// <param name="held">The list that has it.</param>
-    internal static void NoteMove(VirtualListState state, IVirtualHost held) => HotReloadKeys.NoteMove(() => state.Host ??= held);
+    /// <param name="left">What that list left of its end (<see cref="Left"/>).</param>
+    internal static void NoteMove(VirtualListState state, IVirtualHost held, object? left) =>
+        HotReloadKeys.NoteMove(() =>
+        {
+            if (state.Host is null)
+            {
+                state.Host = held;
+                state.Left = null;
+                held.TakeBack(left);
+            }
+        });
 
     /// <summary>
     /// Gets or sets a value indicating whether columns follow the state (<see cref="VirtualColumns"/>), which a grid of tiles does not
@@ -344,6 +471,32 @@ public sealed class VirtualListState
         if (length != _cacheExtent.Peek())
         {
             _cacheExtent.Set(length);
+        }
+    }
+
+    /// <summary>
+    /// Writes whether the list follows its end, and how many items came below while it does not, when they changed: both at once for
+    /// an effect that reads both.
+    /// </summary>
+    /// <param name="following">Whether it follows.</param>
+    /// <param name="below">The number of items.</param>
+    internal void SetEnd(bool following, int below)
+    {
+        if (_following == following && _below == below)
+        {
+            return;
+        }
+
+        (_following, _below) = (following, below);
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            _isFollowing?.Set(following);
+            _addedBelow?.Set(below);
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
         }
     }
 

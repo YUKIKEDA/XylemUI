@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using XylemUI.Text;
@@ -194,6 +195,19 @@ public static class XylemApp
     public static bool Quit(int exitCode = 0) => AppCore.Require(nameof(Quit)).Quit(exitCode);
 
     /// <summary>
+    /// Adds an icon of the app to the OS's notification area (design §6.0.3, "トレイ"). It belongs to the app, not to a window: it
+    /// stays while no window is open, and goes with <see cref="TrayIcon.Remove"/> or when the app ends.
+    /// </summary>
+    /// <param name="options">The icon: its picture, its tooltip, its menu, and what choosing it does.</param>
+    /// <returns>The icon, which changes it and removes it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/>, its picture, or its tooltip is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No app runs, or it has ended; or the calling thread is not the UI
+    /// thread.</exception>
+    [UiThreadOnly]
+    public static TrayIcon AddTrayIcon(TrayIconOptions options) => AppCore.Require(nameof(AddTrayIcon)).AddTrayIcon(options);
+
+    /// <summary>
     /// Gives a value to every window of the app: <see cref="Context{T}.Use"/> finds it in each window's tree, behind a value the
     /// window provides itself.
     /// </summary>
@@ -237,20 +251,31 @@ public static class XylemApp
     /// <param name="root">The root function.</param>
     /// <param name="options">The window.</param>
     /// <param name="show"><see langword="true"/> to show the window after its first frame; the tests keep it hidden.</param>
+    /// <param name="owned">What declared the window, for one that another window owns.</param>
     /// <returns>The window core, which owns the window; the caller disposes it.</returns>
     /// <exception cref="ArgumentException">The options' size is not a positive number, their supported locales hold a
     /// <see langword="null"/>, their title bar is none of the values of <see cref="TitleBarKind"/>, or their backdrop is none of
     /// the values of <see cref="WindowBackdrop"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window, its renderer, or the root
     /// wrapper failed.</exception>
-    internal static WindowCore OpenWindow(IPlatformApp app, TextContext text, Func<Element> root, WindowOptions options, bool show)
+    internal static WindowCore OpenWindow(
+        IPlatformApp app,
+        TextContext text,
+        Func<Element> root,
+        WindowOptions options,
+        bool show,
+        OwnedWindow? owned = null
+    )
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(options);
         options.Verify(nameof(options));
         UiThread.VerifyAccess();
-        var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale);
+        var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale)
+        {
+            Owned = owned,
+        };
         try
         {
             IPlatformWindow window = app.OpenWindow(
@@ -264,7 +289,8 @@ public static class XylemApp
                     Position = options.Position,
                     State = options.State,
                     Backdrop = options.Backdrop,
-                }
+                },
+                owned?.Owner.Window
             );
             GlyphAtlas atlas;
             try
@@ -289,7 +315,7 @@ public static class XylemApp
             (int width, int height) = window.ClientSize;
             float scale = window.ScaleFactor;
             var size = new Size(width / scale, height / scale);
-            core.Mount(root, WindowRoot.ReadWrapper(), app.Settings.Appearance, "XylemApp.Run", size, scale);
+            core.Mount(root, WindowRoot.ReadWrapper(), app.Settings.Appearance, owned is null ? "XylemApp.Run" : "Elements.Window", size, scale);
 
             // The tree has its root now: assistive technology that asked before then gets the tree.
             // The first frame was presented in Mount, with the title bar and the backdrop the wrapper told: the window shows with
@@ -331,9 +357,9 @@ public static class XylemApp
     {
         private bool _loopRuns;
 
-        public WindowCore OpenWindow(Func<Element> root, WindowOptions? options)
+        public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned)
         {
-            WindowCore core = XylemApp.OpenWindow(platform, text, root, options ?? new WindowOptions(), show: true);
+            WindowCore core = XylemApp.OpenWindow(platform, text, root, options ?? new WindowOptions(), show: true, owned);
 
             // The developer tools list every window of the app; they are not told of one that closed while it opened.
             if (DevToolsSupport.IsSupported && !core.IsClosed)
@@ -353,6 +379,10 @@ public static class XylemApp
                 platform.Quit(exitCode);
             }
         }
+
+        public WindowCore? WindowAt(Vector2 screenPoint) => platform.WindowAt(screenPoint);
+
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => platform.AddTrayIcon(icon);
 
         public void Post(Action callback) => platform.Dispatcher.PostCallback(static state => ((Action)state!)(), callback, batched: false);
 

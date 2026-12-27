@@ -31,6 +31,11 @@ internal sealed class DevToolsServer : IDisposable
     /// </summary>
     internal static readonly TimeSpan FrameLimit = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// How long a recording of the reasons goes on that nobody stops, although the program stays connected.
+    /// </summary>
+    internal static readonly TimeSpan RecordingLimit = TimeSpan.FromMinutes(5);
+
     // How often the wait looks: shorter than a frame at 120 Hz.
     private static readonly TimeSpan FramePoll = TimeSpan.FromMilliseconds(5);
 
@@ -52,12 +57,13 @@ internal sealed class DevToolsServer : IDisposable
     private readonly Func<IReadOnlyList<InspectedWindow>> _windows;
     private readonly Func<NamedPipeServerStream, bool> _isLocal;
     private readonly TimeProvider _time;
+    private readonly TimeSpan _frameLimit;
     private readonly DevToolsCommands _commands;
     private readonly CancellationTokenSource _stop = new();
 
     // Ends the writes, which go on after _stop so that the command that ended the app gets its reply.
     private readonly CancellationTokenSource _cut = new();
-    private Task _accepting = Task.CompletedTask;
+    private Thread? _accepting;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DevToolsServer"/> class.
@@ -67,12 +73,14 @@ internal sealed class DevToolsServer : IDisposable
     /// <param name="windows">Returns the app's open windows; called on any thread.</param>
     /// <param name="isLocal">Tells whether a client runs on this machine; <see langword="null"/> for <see cref="PipePeer.IsLocal"/>.</param>
     /// <param name="time">The clock of the waits for a frame; the system's when not given.</param>
+    /// <param name="frameLimit">How long a command waits for the window's frames; <see cref="FrameLimit"/> when not given.</param>
     public DevToolsServer(
         string name,
         UiDispatcher dispatcher,
         Func<IReadOnlyList<InspectedWindow>> windows,
         Func<NamedPipeServerStream, bool>? isLocal = null,
-        TimeProvider? time = null
+        TimeProvider? time = null,
+        TimeSpan? frameLimit = null
     )
     {
         _name = name;
@@ -80,6 +88,7 @@ internal sealed class DevToolsServer : IDisposable
         _windows = windows;
         _isLocal = isLocal ?? PipePeer.IsLocal;
         _time = time ?? TimeProvider.System;
+        _frameLimit = frameLimit ?? FrameLimit;
         _commands = new DevToolsCommands(windows);
     }
 
@@ -90,12 +99,11 @@ internal sealed class DevToolsServer : IDisposable
     /// <exception cref="UnauthorizedAccessException">Another program has a pipe of this name.</exception>
     public void Start()
     {
-        // The first instance's rights are those of the pipe: joined to a pipe that another program opened, this one would be open to
-        // whom that program let in.
-        NamedPipeServerStream first = Open(first: true);
+        var listener = new PipeListener(_name);
 
-        // Task.Run: the loop's continuations must not come back to the UI thread.
-        _accepting = Task.Run(() => AcceptAsync(first));
+        // A thread of its own, not one of the pool: an app that keeps the pool busy is still found.
+        _accepting = new Thread(() => Accept(listener)) { IsBackground = true, Name = "XylemUI.DevTools" };
+        _accepting.Start();
     }
 
     /// <summary>
@@ -106,71 +114,48 @@ internal sealed class DevToolsServer : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
-        if (!_accepting.Wait(ReplyLimit))
+        if (_accepting?.Join(ReplyLimit) == false)
         {
             _cut.Cancel();
-            _ = _accepting.Wait(CloseLimit);
+            _ = _accepting.Join(CloseLimit);
         }
     }
 
-    private NamedPipeServerStream Open(bool first = false) =>
-        OperatingSystem.IsWindows()
-            ? WindowsPipe.Open(_name, first)
-            : new(
-                _name,
-                PipeDirection.InOut,
-                NamedPipeServerStream.MaxAllowedServerInstances,
-                PipeTransmissionMode.Byte,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None)
-            );
-
-    private async Task AcceptAsync(NamedPipeServerStream first)
+    // The connections themselves go on in the thread pool, as their readers' continuations do.
+    private void Accept(PipeListener listener)
     {
-        NamedPipeServerStream pipe = first;
         var serving = new List<Task>();
-        try
+        using (listener)
         {
-            while (true)
+            try
             {
-                bool connected = true;
-                try
+                while (true)
                 {
-                    await pipe.WaitForConnectionAsync(_stop.Token);
+                    if (listener.Accept(_stop.Token) is { } pipe)
+                    {
+                        _ = serving.RemoveAll(static connection => connection.IsCompleted);
+                        serving.Add(ServeAsync(pipe));
+                    }
                 }
-                catch (IOException)
-                {
-                    // The program left before the app took its connection.
-                    connected = false;
-                }
-
-                if (connected)
-                {
-                    _ = serving.RemoveAll(static connection => connection.IsCompleted);
-                    serving.Add(ServeAsync(pipe));
-                }
-                else
-                {
-                    await pipe.DisposeAsync();
-                }
-
-                pipe = Open();
+            }
+            catch (OperationCanceledException)
+            {
+                // The app ends.
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // No further instance of the pipe can be opened: those connected stay, and the app is told.
+                Report(exception);
             }
         }
-        catch (OperationCanceledException)
-        {
-            await pipe.DisposeAsync();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // No further instance of the pipe can be opened: those connected stay, and the app is told.
-            Report(exception);
-        }
 
-        await Task.WhenAll(serving);
+        Task.WaitAll(serving);
     }
 
     private async Task ServeAsync(NamedPipeServerStream pipe)
     {
+        // What a program records ends with its connection, however that ends.
+        var connection = new Connection();
         await using (pipe)
         {
             try
@@ -201,7 +186,7 @@ internal sealed class DevToolsServer : IDisposable
                         return;
                     }
 
-                    await pipe.WriteAsync(await AnswerAsync(line, stop), _cut.Token);
+                    await pipe.WriteAsync(await AnswerAsync(line, connection, stop), _cut.Token);
                 }
             }
             catch (Exception exception) when (exception is IOException or OperationCanceledException)
@@ -212,14 +197,24 @@ internal sealed class DevToolsServer : IDisposable
             {
                 Report(exception);
             }
+            finally
+            {
+                if (connection.Recording is { } recording)
+                {
+                    StopLater(recording, atLimit: false);
+                }
+            }
         }
     }
+
+    // Without waiting for the UI thread, which may run no more items when the app ends.
+    private void StopLater(ChangeRecording recording, bool atLimit) => _dispatcher.PostCallback(_ => recording.Stop(atLimit), null, fromTools: true);
 
     private void Report(Exception exception) =>
         _dispatcher.PostCallback(static error => ErrorReporting.Report((Exception)error!, ExceptionSource.Dispatch, "DevTools"), exception);
 
     // Whatever a command throws is the program's answer, not an error of the app.
-    private async Task<ReadOnlyMemory<byte>> AnswerAsync(ReadOnlyMemory<byte> line, CancellationToken stop)
+    private async Task<ReadOnlyMemory<byte>> AnswerAsync(ReadOnlyMemory<byte> line, Connection connection, CancellationToken stop)
     {
         var request = new DevToolsRequest();
         try
@@ -227,8 +222,11 @@ internal sealed class DevToolsServer : IDisposable
             request.Read(line.Span);
             DevToolsCommands.Check(request);
             return DevToolsInput.Has(request.Command) ? await InputAsync(request, stop)
+                : TriedValues.Changes(request.Command) ? await ChangeStyleAsync(request, stop)
                 : request.Command == "screenshot" ? await ScreenshotAsync(request, stop)
                 : request.Command == "frames" ? await FramesAsync(request, stop)
+                : request.Command == "invalidations_start" ? await StartRecordingAsync(request, connection, stop)
+                : request.Command == "invalidations_stop" ? await StopRecordingAsync(request, connection, stop)
                 : await OnUiAsync(() => Result(request, json => _commands.Run(request, json)), stop);
         }
         catch (DevToolsException error)
@@ -288,6 +286,28 @@ internal sealed class DevToolsServer : IDisposable
         });
     }
 
+    // Changes a value, then waits as an input does, so that a picture taken next shows it.
+    private async Task<ReadOnlyMemory<byte>> ChangeStyleAsync(DevToolsRequest request, CancellationToken stop)
+    {
+        (InspectedWindow window, Action<Utf8JsonWriter> fields) = await OnUiAsync(
+            () =>
+            {
+                InspectedWindow found = _commands.WindowOf(request);
+                return (found, _commands.Tried.Change(found, request));
+            },
+            stop
+        );
+        bool settled = await SettleAsync(window, stop);
+        return Result(request, json =>
+        {
+            json.WriteStartObject();
+            json.WriteNumber("window", window.Id);
+            fields(json);
+            json.WriteBoolean("settled", settled);
+            json.WriteEndObject();
+        });
+    }
+
     // Whether the window came to rest: false when it still asks for frames at the limit, as with an animation that does not end, and for
     // a hidden window, whose frames wait until it shows. A window that the input closed has no frame to wait for.
     private async Task<bool> SettleAsync(InspectedWindow window, CancellationToken stop)
@@ -304,7 +324,7 @@ internal sealed class DevToolsServer : IDisposable
                 return true;
             }
 
-            if (!visible || _time.GetElapsedTime(start) >= FrameLimit)
+            if (!visible || _time.GetElapsedTime(start) >= _frameLimit)
             {
                 return false;
             }
@@ -330,7 +350,7 @@ internal sealed class DevToolsServer : IDisposable
                         }
                         else
                         {
-                            taken.SetResult(new Screenshot(window.Id, pixels, width, height));
+                            taken.SetResult(new Screenshot(window.Id, pixels, width, height, _commands.Tried.CountIn(window)));
                         }
                     }
                 );
@@ -342,7 +362,7 @@ internal sealed class DevToolsServer : IDisposable
         Screenshot screenshot;
         try
         {
-            screenshot = await taken.Task.WaitAsync(FrameLimit, _time, stop);
+            screenshot = await taken.Task.WaitAsync(_frameLimit, _time, stop);
         }
         catch (TimeoutException)
         {
@@ -356,6 +376,7 @@ internal sealed class DevToolsServer : IDisposable
             json.WriteNumber("window", screenshot.Window);
             json.WriteNumber("width", screenshot.Width);
             json.WriteNumber("height", screenshot.Height);
+            DevToolsCommands.WriteTried(screenshot.Tried, json);
             json.WriteBase64String("png", png);
             json.WriteEndObject();
         });
@@ -397,6 +418,51 @@ internal sealed class DevToolsServer : IDisposable
         }
 
         return await OnUiAsync(() => Result(request, json => DevToolsFrames.Write(window, request, log.StopDetails(), before, json)), stop);
+    }
+
+    private async Task<ReadOnlyMemory<byte>> StartRecordingAsync(DevToolsRequest request, Connection connection, CancellationToken stop)
+    {
+        ChangeRecording recording = await OnUiAsync(
+            () =>
+            {
+                var made = new ChangeRecording(_commands.WindowOf(request), _time);
+                made.Start();
+
+                // Here and not after the wait: when the app ends during it, the connection still ends the recording.
+                connection.Recording = made;
+                return made;
+            },
+            stop
+        );
+        _ = StopAtLimitAsync(recording, stop);
+        return Result(request, json =>
+        {
+            json.WriteStartObject();
+            json.WriteNumber("window", recording.Window.Id);
+            json.WriteNumber("limit", RecordingLimit.TotalSeconds);
+            json.WriteEndObject();
+        });
+    }
+
+    private async Task StopAtLimitAsync(ChangeRecording recording, CancellationToken stop)
+    {
+        await Task.Delay(RecordingLimit, _time, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        StopLater(recording, atLimit: !stop.IsCancellationRequested);
+    }
+
+    private async Task<ReadOnlyMemory<byte>> StopRecordingAsync(DevToolsRequest request, Connection connection, CancellationToken stop)
+    {
+        ChangeRecording recording = connection.Recording
+            ?? throw new DevToolsException(DevToolsError.Failed, "This connection started no recording.");
+        connection.Recording = null;
+        return await OnUiAsync(
+            () =>
+            {
+                recording.Stop();
+                return Result(request, json => DevToolsInvalidations.Write(recording, json));
+            },
+            stop
+        );
     }
 
     // Runs work on the UI thread, between two frames, and gives its result or its exception back, also when the work ended the app.
@@ -500,5 +566,11 @@ internal sealed class DevToolsServer : IDisposable
 
         bytes.Write("\n"u8);
         return bytes.WrittenMemory;
+    }
+
+    // What lives as long as a program is connected.
+    private sealed class Connection
+    {
+        public ChangeRecording? Recording { get; set; }
     }
 }

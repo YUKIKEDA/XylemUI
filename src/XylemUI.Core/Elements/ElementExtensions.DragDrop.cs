@@ -11,7 +11,9 @@ public static partial class ElementExtensions
     /// the press its own. A mouse that then moves past the OS's drag size, or a touch or a pen held still for 500 ms within 18 logical
     /// pixels, starts the drag: the value is read, the node takes the pointer's capture, the press gives no click, and the preview, if
     /// any, follows the pointer. The drag ends when the button is released over a drop target that takes the value, which gets it,
-    /// or elsewhere; Esc, the window's deactivation, and a lost capture cancel it. The end runs once in every case.
+    /// or elsewhere; Esc, a lost capture, and the app having no active window any more cancel it. The end runs once in every case. The
+    /// pointer may take the value into another window of the app, where the preview is made again. While nothing takes the value where
+    /// the pointer is, the cursor is <see cref="CursorKind.NotAllowed"/>.
     /// </summary>
     /// <typeparam name="T">The type of the values.</typeparam>
     /// <param name="source">The node.</param>
@@ -28,17 +30,11 @@ public static partial class ElementExtensions
         NodeHandle node = source.Node;
         DragSourceOptions chosen = options ?? new DragSourceOptions();
         var entry = new DragSourceEntry<T>(value, chosen, Scope.CurrentRef);
-        if (chosen.Preview is { } preview)
+        if (chosen.Preview is not null)
         {
-            // The preview is hit by nothing, so that the drag's hit tests find the targets under it (design §7.3).
+            entry.PreviewTree = tree;
             entry.PreviewOpen = Signal.Create(false);
-            entry.Preview = PopupBlock.Create(
-                tree,
-                node,
-                entry.PreviewOpen,
-                () => preview().HitTestVisible(false),
-                new PopupOptions { IsDragImage = true }
-            );
+            entry.Preview = entry.CreatePreview(tree, node, entry.PreviewOpen);
         }
 
         return source.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => e.Input.ArmDrag(e, node, entry));
@@ -85,7 +81,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while a drag it takes is over it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element DragOver(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetDragOverStyle(element.Node, style);

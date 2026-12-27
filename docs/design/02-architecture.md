@@ -39,7 +39,7 @@ WPF/Avalonia 方式は .NET で最も実績のある方式だが、`DependencyPr
   public sealed class UiThreadOnlyAttribute : Attribute;
   ```
 
-  付ける先は、コンストラクター・メソッド・プロパティと、プロパティかイベントの accessor である。アナライザーは、呼んだメンバーそのものに付いた属性を読む（総称のメンバーは元の定義。プロパティの accessor は、accessor かプロパティに付いたもの。片方の accessor だけが確かめるプロパティは、その accessor に付ける。イベントは、`+=` か `-=` が呼ぶ accessor に付いたもの。分解代入の左のプロパティは、`set` を呼ぶと数える（Issue #1708））。`Inherited = false` で、派生型や上書きしたメンバーには引き継がない。インターフェースを通した呼び出しは、インターフェースのメンバーに付いていれば知らせる。Platform・Rendering・Testing の公開 API も、Core のこの属性を付ける。新しい公開 API が入口で UI スレッドを確かめるなら、この属性も付ける（§2.12）。今ある公開 API で付けるのは、入口で、または private や internal の補助を通して、`UiThread.VerifyAccess` を呼ぶものである。**属性の付いた API を呼ぶだけの公開 API にも付けてよい**（A1 の実装の Grill でオーナーが決定、Issue #850）。下の一覧の `Animation.Set` がその形で、自分では確かめず、属性の付いた `Stop` を呼ぶ。付いていれば、アプリの側で早く誤りに気づける。**一覧とコードが揃っていることは、テストで保つ**（同じ決定。ロードマップが実装の PR に残していた点）。テストは、Core・Platform.Windows・Rendering.D3D11・Testing のソースをコンパイラの API で読み、「`VerifyAccess` に、直接か、同じアセンブリの公開でないメンバーを通して届く公開メンバー」が属性を持つこと、属性を持つメンバーが `VerifyAccess` に届くか、属性の付いたメンバーを呼ぶことを確かめる。インターフェースのメンバーは本体が無いので、後者の検査から外す。このテストの「届く」は、呼び出しを名前で結び付ける粗い判定で、候補が 1 つの時だけ採る。届くのにテストが見つけない公開 API が残りうるので、テストが保つのは「見つけた分は揃っている」ことまでである。このテストは、下の一覧に無かった公開 API を見つけた。要素の拡張メソッドのうち `Width`・`Height`・`Padding`・`Gap`・`GridColumn`・`GridRow`・`AutoFlow`・`AutoColumns`・`AutoRows`・`Border`・`Overflow`・`ScrollState`・`Focusable`・`Disabled`・`Focus`・`VirtualFor` と、`PointerEvent.Capture`、`ScrollState.ScrollTo`、Testing の `HeadlessApp.SaveScreenshotAsync`・`MatchesGoldenAsync`、`HeadlessIme` と `HeadlessPointer` と `HeadlessKeyboard` の操作である。どれにも付ける。**付けないもの（同じ決定）:** `XylemApp.Run` は、呼んだスレッドを UI スレッドにする API で、「UI スレッドからだけ呼べる」とは意味が違う。Fluent のアイコンのプロパティ（`FluentIcons.*`）は、最初の読み取りで確かめに届くが、属性を付ける層（Core・Platform・Rendering・Testing）の外にあり、付けるにはアイコンを生成するツールを変える必要があるので、ロードマップの行 A2 に分ける。`Keymap.BindByName` は、属性の付いた `Bind` を呼ぶだけの API で、`Animation.Set` と同じ形なので、同じく付ける（PR #858 のレビュー）。
+  付ける先は、コンストラクター・メソッド・プロパティと、プロパティかイベントの accessor である。アナライザーは、呼んだメンバーそのものに付いた属性を読む（総称のメンバーは元の定義。プロパティの accessor は、accessor かプロパティに付いたもの。片方の accessor だけが確かめるプロパティは、その accessor に付ける。イベントは、`+=` か `-=` が呼ぶ accessor に付いたもの。分解代入の左のプロパティは、`set` を呼ぶと数える（Issue #1708））。`Inherited = false` で、派生型や上書きしたメンバーには引き継がない。インターフェースを通した呼び出しは、インターフェースのメンバーに付いていれば知らせる。Platform・Rendering・Testing の公開 API も、Core のこの属性を付ける。新しい公開 API が入口で UI スレッドを確かめるなら、この属性も付ける（§2.12）。今ある公開 API で付けるのは、入口で、または private や internal の補助を通して、`UiThread.VerifyAccess` を呼ぶものである。**属性の付いた API を呼ぶだけの公開 API にも付けてよい**（A1 の実装の Grill でオーナーが決定、Issue #850）。下の一覧の `Animation.Set` がその形で、自分では確かめず、属性の付いた `Stop` を呼ぶ。付いていれば、アプリの側で早く誤りに気づける。**一覧とコードが揃っていることは、テストで保つ**（同じ決定。ロードマップが実装の PR に残していた点）。テストは、Core・Platform.Windows・Rendering.D3D11・Testing のソースをコンパイラの API で読み、「`VerifyAccess` に、直接か、同じアセンブリの公開でないメンバーを通して届く公開メンバー」が属性を持つこと、属性を持つメンバーが `VerifyAccess` に届くか、属性の付いたメンバーを呼ぶことを確かめる。インターフェースのメンバーは本体が無いので、後者の検査から外す。このテストの「届く」は、呼び出しを名前で結び付ける粗い判定で、候補が 1 つの時だけ採る。届くのにテストが見つけない公開 API が残りうるので、テストが保つのは「見つけた分は揃っている」ことまでである。このテストは、下の一覧に無かった公開 API を見つけた。要素の拡張メソッドのうち `Width`・`Height`・`Padding`・`Gap`・`GridColumn`・`GridRow`・`AutoFlow`・`AutoColumns`・`AutoRows`・`Border`・`Overflow`・`ScrollState`・`Focusable`・`Disabled`・`Focus`・`VirtualFor` と、`PointerEvent.Capture`、`ScrollState.ScrollTo`、Testing の `HeadlessApp.SaveScreenshotAsync`・`MatchesGoldenAsync`、`HeadlessIme` と `HeadlessPointer` と `HeadlessKeyboard` の操作である。どれにも付ける。**付けないもの（同じ決定）:** `XylemApp.Run` は、呼んだスレッドを UI スレッドにする API で、「UI スレッドからだけ呼べる」とは意味が違う。Fluent のアイコンのプロパティ（`FluentIcons.*`）は、属性を付ける層（Core・Platform・Rendering・Testing）の外にあるが、最初の読み取りで確かめに届くので、例外として付ける。アイコンを生成するツール（`tools/FluentIconsTool`）が、すべてのプロパティに書く（行 A2、Issue #2093）。属性と確かめが合うことは、同じテストが `FluentIcons` の型だけについて見る。付けても、NativeAOT の exe の大きさは 1 バイトも変わらなかった（アイコンを使う Buttons と、使わない Counter。PR の本文に数字）。Theme.Fluent だけのビルドは、中央値で 8.2 秒から 10.1 秒に延びた（交互に 3 回ずつ）。`Keymap.BindByName` は、属性の付いた `Bind` を呼ぶだけの API で、`Animation.Set` と同じ形なので、同じく付ける（PR #858 のレビュー）。
   - Core: `Signal.Create`・`CreateList`、`Signal<T>.Get`・`Set`、`ListSignal<T, TKey>.Get`・`Count`・インデクサー・`IndexOf`・`Splice`・`Set`（行 P02e3、§3.4「並びの一部の差し替え」）、`Computed.Create`、`Computed<T>.Get`・`Dispose`、`IReadOnlySignal<T>.Get`（実装の 2 つが確かめるので、インターフェースを通した読みにも付ける）、`Effect.Create`・`Dispose`、`ReactiveRuntime.Batch`（2 つ）、`Scope.Create`・`Run`・`OnCleanup`・`Dispose`、`ScopeTracker.ForEachActiveScope`、`SynchronousRenderGuard.Enter`・`RunOrDefer`、`UiDispatcher.Drain`、`AppFonts.Add`、`ImageCache.MaximumCount`・`MaximumBytes`・`Evict`・`Clear`、`Keymap.Bind`・`Remove`、`Animation.Forward`・`Reverse`・`AnimateTo`・`Set`・`Fling`・`SpringTo`・`Stop`、`ElementExtensions.KeyBindingFor`・`Dispatch`・`CanDispatch`（それぞれ 2 つ）
   - Platform.Windows: `Win32MessageLoop.Run`・`Quit`・`FrameScheduler`・`SetFrameClock`（2 つ）、`Win32Window` のコンストラクター・`ClientSize`・`Show`・`RequestClose`・`Dispose`・`StartExternalDrag`。`Win32MessageLoop.Dispatcher` は、行 PL1 で `UiDispatcher.Current` に替えて公開から外し、internal にした（§2.12）
   - Rendering.D3D11: `D3D11Renderer.Create`・`TextRendering` の `set`・`Render`・`Draw`（2 つ）・`Resize`・`Present`
@@ -79,6 +79,8 @@ public static void Batch(Action f) { ... }  // 戻り値なし版
 ```
 
 イベントディスパッチ（§7）は各ハンドラ呼び出しを自動的に`Batch`で包む。開発者が明示的に`Batch`を呼ぶのは、タイマーコールバックや非同期I/O完了時など、イベントハンドラの外で複数のSignalをまとめて更新したい場合に限る。UI スレッドのキュー（§2.12）から取り出した1件、つまり `SynchronizationContext` 経由で再開した `await` の継続1回分と `UiMessage` 1件も、暗黙の `Batch` で包む（S6a）。
+
+**破棄もいつも 1 つの `Batch` である**（`Scope.Dispose` と `Effect.Dispose`。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2116#issuecomment-8097344149)、2026-12-26、[Issue #2116](https://github.com/YUKIKEDA/XylemUI/issues/2116)）。後始末が `Set` しても、読み手の Effect はその場では走らない。捨てる Scope の中の Effect はもう走らず、外の Effect は、子と後始末がすべて片付いてから 1 回走る。破棄がバッチか flush の途中なら、外側のバッチの終わりか、その flush の次の周で走る。後始末が例外を投げても `Batch` は閉じ、外の Effect が走ってから、例外が呼び出し元に出る。包まないと、`Batch` の外の破棄（ポップアップが閉じる動きの終わりなど、アニメーションの刻みから来る物）で、後始末の `Set` が、まだ捨てていない兄弟の Effect をその場で走らせ、もう木から外れたノードを読ませる。Preact Signals も Effect の片付けをまとまりで包む（`packages/core/src/index.ts` の `cleanupEffect`）。SolidJS の `createRoot` の破棄は包まない（`packages/solid/src/reactive/signal.ts` 172 行目）。
 
 ウィンドウの根の関数も、根の包みと合わせて 1 つの `Batch` で走る（`WindowCore.Mount`。[Issue #1614](https://github.com/YUKIKEDA/XylemUI/issues/1614) でオーナーが決定、2026-12-23）。包まないと、根の関数がシグナルを 1 回書くたびに、先に作った部品の Effect がその場ですべて走り、回数が部品の数の 2 乗で増える。SolidJS の `createRoot` も、関数を更新のまとまりの中で走らせる（`packages/solid/src/reactive/signal.ts` 150〜185 行目）。
 
@@ -1208,6 +1210,112 @@ public sealed class MovableContent : IDisposable
   - 比べた実装: Flutter 3.50.4 は、1 つの widget の木に、窓に当たる `View` を並べられる（`widgets/view.dart` 650〜667 行目の `ViewCollection`）。GPUI は、状態を持つ `entities` を、窓ごとではなくアプリに 1 つ持つ（`gpui/src/app.rs` 830 行目）。Avalonia 12.1.4 の部品は窓に縛られない物で、付いた時に描画の相手を取り直す（`Avalonia.Base/Visual.cs` 537 行目）
 - **誤り（.NET の例外の使い分けから導いた。今の状態でできない操作は `InvalidOperationException`、捨てた後の操作は `ObjectDisposedException`）:** 中身を自分の中に置いたら `InvalidOperationException`、`Dispose` の後の `Place` は `ObjectDisposedException` を投げる。置いてあった中身を `Dispose` したら、その所の箱は空になり、場所を取らない
 
+#### アプリで 1 つの木（行 RP1 の PR 2、Issue #1897）
+
+「窓をまたぐ移動」の決定（アプリ全体で 1 つの `UiTree` を持ち、窓はその木の根の 1 つにする）を、どう作るかを書く。アプリの作り手に見える動きは、この節では変わらない。下はどれも、決定と今のコードから導いた。
+
+**誰が何を持つか:**
+
+| 物 | 持つ所 |
+| --- | --- |
+| ノードのアリーナ、計測の cache、文字の道具、ノードに 1 つずつ付く値（テスト ID、a11y の情報など） | 木（`UiTree`）。アプリに 1 つ |
+| 文字の編集の設定、キーの繰り返し、通知の長さ、スクロールバーを隠すか、パスワードを見せるか | 木。OS の設定はアプリに 1 組なので、`AppCore` が 1 回だけ渡す |
+| 根、列、フォーカス、ポップアップ、アニメーションの時計、画像の cache、読み上げの木、題、倍率、IME の相手 | 窓（`UiWindow`）。PR 1 で分けた |
+| 並べた後に回す物（下の「並べた後の処理」） | 窓。この PR で木から移す |
+| 部分木が捕まえたポインターを手放す口（`UiTree.LosePointer`）、開発者向けの道具が 1 つの窓のフレームで測るノードごとの時間（`NodeTimes`） | 窓。PR 1 は木に残した。1 つの木のままでは、最後に開いた窓の口が前の窓の口を上書きし、測っている間にほかの窓のノードも数える |
+| 開発者向けの道具が値を試している部品の見張り（`UiTree.PartWatcher`） | 窓。見張りは窓に 1 つで、木には最初の 1 つしか付かないので、2 枚目の窓で試した値が付け直されない。知らせる所は、動いたノードの窓から引く。試した値そのもの（`UiTree` の `_tried`）はノードから引くだけなので、木に残す |
+
+- `AppCore` が木を作り、窓の核（`WindowCore`）は、その木に `UiWindow` を 1 つ足す。`HeadlessApp` も同じ形にする
+- 言語、OS の見た目、「動きを減らす」は、今までどおり窓の根の値として渡す
+
+**木を鍵にした表の持ち主:** 部品の側は、`ConditionalWeakTable<UiTree, …>` で「窓ごとの物」を持っている。1 つの木では、そのままだと全部の窓で共有になる。たとえば、窓 A の通知が、窓 B の通知が消えるのを待つ。`src` と `tools` の、木を鍵にした静的な表を全部（13 個。main の e2c946c9）調べ、次の決まりで持ち主を決めた。
+
+- 窓に 1 つの値（今出ている物、待ち行列、開いている物の一覧、時計に載る物）は、窓が持つ。表の鍵を `UiWindow` に替える
+- ノードごとの行を、ノードから引くだけの表は、木が持つ。ノードの番号は窓をまたいで重ならず、部分木が窓を移っても、行を移さなくてよい
+
+| 表 | 中身 | 持ち主 |
+| --- | --- | --- |
+| `ToastQueue.Queues` | 出ている通知と待ち行列 | 窓 |
+| `Tooltip.Tooltips` | 出ているツールチップ、最後に閉じた時刻 | 窓 |
+| 同じ表の `Anchors` | ツールチップを持つノード | 木 |
+| `HoverCard.HoverCards` | 出ているカード | 窓 |
+| `DialogButtons.DialogTablesOf` | 開いているダイアログの背景の重なり | 窓 |
+| 同じ表の `EnterButtons` | Enter を自分で受けるボタンのノード | 木 |
+| `MotionLoop.Shared` | 分け合う、終わらない動き。窓のフレームで進む | 窓 |
+| `AccessText.AccessKeys` の `Bars` | メニューバー。選ばれている間、窓のアクセスキーを止める | 窓 |
+| 同じ表の `Texts`・`Items`・`Hosts`・`Targets` | ノードごとのアクセスキー。押した時は、その窓の根とポップアップからたどって引く | 木 |
+| `HoldButton.HoldButtons` | 長押しのボタンのノード | 木 |
+| `Icon.IconsOf` | アイコンのノード、色を付ける部品のノード | 木 |
+| `StackPages.Tables` | `Stack` のノード。探す時は、渡された根の下にある物だけを選ぶ | 木 |
+| `HotReloadPlaces` の `Rows`・`States`（開発用。NativeAOT には入らない） | 一覧の行の項目のキー、自分の状態を持つノード。作り直しの前後に、窓の根からたどって引くか、窓の根の下にある物だけを選ぶ | 木 |
+| `ButtonDress._joinable`、`Fluent.Card._cardParts`（鍵は `Primitive.TreeKey`） | つなげるボタンのノード、カードの部分のノード | 木 |
+
+- `ConditionalWeakTable` のうち、鍵がテーマ（`FluentTheme`）とシグナルの物は、木と関わらない
+- `AppFonts` は、文字を測る木を弱い参照の一覧で持つ。1 つの木では 1 件になる。フォントが変わった時は、全部の窓にフレームを頼む
+- 木が持つテスト ID の表は、ノードから引くだけである。`HeadlessWindow` は、今と同じく自分の窓の根とポップアップの下だけを探す
+- PR 2 を始める時に、同じ検索をもう 1 度行い、増えた表に持ち主を決める
+
+**今の窓:** 部品の関数、Effect、ハンドラは「今の木」（`UiTree.Current`）を見て、ノードを作る。木が 1 つになると、木からは窓が決まらない。そこで「今の窓」に替える。置く所は今の木と同じで、Effect とハンドラでは、そのノードの窓を置く。
+
+- 新しいノードは、今の窓の番号を持って生まれる
+- 別の窓で作った要素を子にすると、今は木が違うので例外になる。これからは窓の番号を比べて、同じ例外にする。要素の Scope は作った窓の物で、その窓と一緒に消えるので、黙って受けると、後で中身が消える。窓をまたげるのは `MovableContent` だけである。`AppendChild` と `InsertAfter` も、番号が違えば例外にし、`MovableContent` の置き場所だけを通す
+- 2 つの要素の木を比べる所は、どれも窓の番号の比べに替える。替えないと、ほかの窓の要素を黙って受け入れる。main の e2c946c9 で調べた所は次のとおりである。PR 2 を始める時に、同じ検索をもう 1 度行う
+  - 例外にする所: 子（`Elements` の `Children`、`Show` などの部分、画像の代わりの要素）、窓の根、文の中の要素（`AddInline`）、ポインターを捕まえるノード、a11y の関係の相手、`Field` の相手、`VirtualColumns` のセル、テストの `HeadlessWindow` に渡すノード
+  - 無い物として扱う所: a11y の `ActiveElement` と読み上げの持ち主
+  - 替えなくてよい所: `Form` の欄の並び（`FormState`）。持ち主のある窓の中の欄も、同じ `Form` に入ることがある。根が違う 2 つの欄は登録の順にするので、1 つの木でも結果は変わらない
+  - 開発者向けの道具の変更の記録（`ChangeLog`）は、見ている窓のノードだけを残す
+
+**窓を閉じる時:** 今は木ごと GC に任せている。1 つの木では、窓が残した物を自分で返す。
+
+1. 根の Scope を破棄する（今と同じ）
+2. 窓の根とポップアップの根のノードを、木から外して解放する
+3. 窓の時計、画像の cache、読み上げの木、列を空にする
+4. 窓の番号は、その窓のノードがすべて解放されてから返す
+
+- 置き場所の変わった `MovableContent` の一覧（`UiTree` の `_movedContents` と `_arrivals`）も窓に移す。フレームの終わりと窓を閉じる時（`UiTree.SettleContents`）に、置き場所の無い中身を止めるか捨てる。木に残すと、窓 B のフレームや、窓 B を閉じる時が、窓 A で置き直す前の中身まで始末する。ノードから引くだけの表（`_places`・`_emptyPlaces`）は木に残す
+
+- 番号に世代は付けない。生きたノードがある間は返さないので、古い番号が別の窓を指すことは無い。そのために、窓はノードの数を数える（作る、窓を移る、解放する、の 3 か所）
+- 根の Scope の外で作られて残ったノード（アプリの根の Scope が持つ要素など）があれば、番号は残る。その窓は閉じた印を持ち、フレームを頼まれても何もしない
+- 残るメモリは、同時に生きたノードの数の最大で決まる。閉じた窓のスロットは、次に作るノードが使う（上の「弱い所」）
+
+**持ち主のある窓（行 MW1、PR #1943）:** `Window` の要素が開く窓も、1 つの木の、番号の違う窓である。#1943 のコードと比べて、次を確かめた。
+
+- `Window` は、今の木から持ち主の窓の核を引く（`UiTree.Window`）。これは今の窓から引く。言語の Scope（`UiTree.LocaleScope`）と同じく、窓が持つ
+- 開いた窓の根を作る時と、その窓の Effect とハンドラでは、開いた窓を今の窓にし、終わったら前の窓に戻す。`Window` を呼んだ所は持ち主の窓のままである
+- 窓の根の Scope は、持ち主の側の `Window` の Scope の子である。Scope の親子は窓をまたぐが、ノードはまたがない。持ち主の側で作った要素を、開いた窓の中で子にすると、今と同じく例外になる
+- 持ち主を閉じる時は、持ち主のある窓を先に閉じる（`AppCore.CloseNow`）。上の 1〜4 は、窓ごとにこの順で行う
+- ホットリロードは、前の根を残したまま、同じ窓に新しい根を作る。新しい根のノードも同じ番号を持ち、窓のノードの数は両方を数える。持ち主の作り直しの途中で、開いたままの窓の根も作るので（`OwnedWindow.TakeOver`）、その間だけ今の窓を替える
+
+**並べた後の処理:** 仮想の一覧、スクロールの範囲、大きさの Signal、切り詰めの印、表の列、並べた後に呼ぶ見張り、アプリが GPU で描いた絵の部品（`UiTree.Surfaces`、§5.0.5）は、今は木の表を全部回る。1 つの木のままでは、窓 A のフレームが窓 B の一覧まで回し、B の行を A のフレームで作ることがある。
+
+- これらの表を `UiWindow` に移す。1 つの窓のフレームは、自分の窓の分だけを回る
+- 下に付いていく一覧（§3.4「下にそろえる一覧」）のうち、新しい項目の読み上げを待つ物の列も、窓が持つ。読むのは、その窓の読み上げの木を新しくした後である。最小化している間に来た項目を読まない決まりも、一覧のある窓の値で決める
+- 絵の部品の表は、並べた後に大きさを読む時のほか、フレームの中で新しい絵を出す時（`WindowFrames` が `ExternalSurface.ShowNewest` を呼ぶ 2 か所）と、窓が見えるかを伝える時（`UiTree.SetWindowVisible`）にも回る。木の表のままでは、窓 A のフレームが、窓 B の部品の絵まで「出した」と数える。窓が見えるかの値（`IsWindowVisible`）も窓に 1 つなので、窓に移す
+- 表に載るノードには印を 1 ビット付ける。部分木が窓を移る時（`UiWindow.TakeNode`）は、印のあるノードだけ、表の行を移す
+- 比べて選ばなかった形: 木の表のまま、回る時に窓で絞る。窓 1 枚の時間は変わらないが、窓が増えるほど、どの窓のフレームも、ほかの窓の行の数だけ長くなる
+
+**部分木が窓を移る時（PR 4 で作る。形だけ、ここで決める）:**
+
+- **動いている途中の物:** 時計は窓ごとに残す。窓ごとに更新の間隔が違い、隠れた窓は止まるからである。時計に載る物（`Ticking`）は、自分の窓を答える。ノードを持つ物（遷移、`Show` とポップアップの出入りなど）は、ノードの窓を答える。ノードを持たない物（`Animation`、`FrameCallback`）は、作った所の窓を指す中継の値を持つ。中身（`MovableContent`）の中で作った物の中継は、中身を置いた窓を指す
+  - 中身が窓を移ったら、前の窓の時計を 1 回だけ回り、窓の変わった物を新しい窓の時計へ移す。費用は、動いている物の数で決まる
+  - 2 つの窓のフレームの時刻は、前後することがある。移った物の時刻は、前に進めた時刻より戻さない
+  - 比べた実装: Flutter 3.50.4 の `Ticker` は、アプリに 1 つの `SchedulerBinding` に載る（`scheduler/ticker.dart` 299 行目）。Avalonia 12.1.4 の時計も `MediaContext` に 1 つである（`Media/MediaContext.Clock.cs` 11〜12 行目）。どちらも移す必要が無いが、窓ごとの間隔で進める XylemUI の決まり（§2.11）には合わない。GPUI は、次のフレームの呼び出しを窓ごとに持つ（`gpui/src/window.rs` 2710〜2716 行目）
+- **元の窓が先に閉じる時:** 中身が別の窓に置かれていれば、時計の物は、もう移っている。どこにも置かれていなければ、中継は窓を指さない。その間に動かし始めた物は中継に溜め、次に置いた窓の時計に載せる
+- **画像:** 画像の cache は窓ごとに残す。画像のテクスチャは窓の物で、動く画像はその窓のフレームで進むからである（§5.0.4）。移った画像の部品は、前の窓の cache から外れ、新しい窓の cache に入り直す。読み込みが済むまでの間に何を見せるかは、PR 4 の前に確かめる
+- **フォーカス、キャプチャ、IME:** 元の窓の `Focus` から外してから移す。移した先でどうするかは、PR 4 の設計で決める
+
+**確かめること:**
+
+- 10,001 ノードの描き直しと並べ直しの中央値が、窓 1 枚で main の幅に入る（`docs/benchmarks/rp1-window-trees.md` と同じ場面）
+- 窓を 100 回開いて閉じ、2 回目から後は、アリーナの大きさ、生きたノードの数、どの表の行の数も増えない。GC の後のヒープも増え続けない
+- 窓 A のフレームで、窓 B の仮想の一覧、スクロールの範囲、見張りが 1 度も動かない
+- 窓 A のフレームで、窓 B だけに出ている絵が「出した」に数えられない。窓 A を最小化しても、窓 B の絵は見えているままである
+- 窓 A で作った要素を、窓 B の部品の子にすると例外になる
+- 開発者向けの道具で、窓 A と B の部品の値を試したまま、B の部品を作り直しても、B の試した値が付け直される。A の値を外しても、B の見張りは残る
+- 窓 A と B で同時に、通知、ツールチップ、カードが 1 つずつ出る。A のダイアログの背景、A の選ばれたメニューバー、A のアクセスキーは、B の動きを変えない
+- 窓 A を閉じた後も、窓 B の入力、フォーカス、アニメーション、読み上げの木が動く。A の番号を使い回した窓 C でも同じである
+- 持ち主のある窓を開いたまま持ち主を閉じると、2 つの窓のノードがすべて解放され、番号が 2 つとも返る。開いたままホットリロードしても、2 つの窓のノードの数は増えない
+
 ### 2.8 Reactive graphとScope（所有権木）の関係
 
 **Signalの依存関係グラフ（Reactive graph）とScopeによる所有権管理（§2.3）は別物であり、混同しない。** Reactive graphはComputationが複数のSignalに依存し、複数のComputationが同じSignalに依存しうる有向グラフ（ダイヤモンド依存を持ちうる）であり、木構造ではない。一方Scopeは「いつ購読解除・リソース解放すべきか」というライフサイクルの所有関係であり、これは木構造として成立する（親スコープの破棄が子スコープの破棄を含意する）。Signal/Computation/Effectを保持するのはReactive graph側の責務、Timer・Animationハンドル・イベントリスナー等の外部リソースの解放タイミングを管理するのはScope側の責務、と明確に分離する。
@@ -1313,7 +1421,7 @@ src/
   XylemUI.Testing/             # ヘッドレスホスト・仮想クロック・入力注入・PNG（§12）。製品バイナリには含めない
   XylemUI.Testing.XUnit/       # xUnit v3 の [UiFact] / [UiTheory]（§12.5「スレッド」）
   XylemUI.Testing.D3D11/       # ヘッドレスのアプリに差し込む WARP の描画（§12.3「差し込み」、Windows）
-  XylemUI.DevTools/            # 動いているアプリを調べる道具（§12.6、行 DT1〜DT4）。普通の発行には残らない
+  XylemUI.DevTools/            # 動いているアプリを調べる道具（§12.6、行 DT1〜DT6）。普通の発行には残らない
   XylemUI.DevTools.Cli/        # 端末と AI から使う .NET tool `xylemui-devtools`（§12.6、行 DT1。名前は提案）。アプリには入らない
   XylemUI.Rendering.D3D11/     # GPU バックエンド（Windows）
   XylemUI.Rendering.Metal/     # GPU バックエンド（macOS）
@@ -1348,6 +1456,7 @@ vendor/
 - `XylemUI.Core` は `XylemUI.Platform.*` / `XylemUI.Rendering.*` を参照しない（MoonBit 版 C0 の「Core は win32 を import しない」と同じ規則）。OS のホストが Core の契約（`IPlatformApp`・`IPlatformWindow`、§6.0）を実装し、レンダラは描き先の `IRenderTarget` を実装する。
 - OS のホストは、窓とレンダラを組にするので、その OS のレンダラを参照する。Windows では `XylemUI.Platform.Windows` が `XylemUI.Rendering.D3D11` を参照する（行 PL1、Issue #877 の Grill でオーナーが決定）。逆向き（Rendering が Platform を参照する）は無い。V1d までは、Platform は Rendering を参照せず、つなぐ所を `XylemUI.Desktop` に置いていた（§2.13「ウィンドウ」）。
 - 部品の依存方向は `XylemUI.Core` ← `XylemUI.Primitives` ← `XylemUI.Theme.Fluent` の一方向。Core はボタン等の部品を一切持たず、特定のデザイン（色・フォント・アイコン・アセット）も持たない。OS の見た目（明暗、ハイコントラストの色、アクセントの色。`SystemAppearance`、§13.2）は OS から読む値で、デザインではないので Core に置く（行 TH1）。アプリは使うテーマだけを参照し、NativeAOT のトリミングで使った部品だけがバイナリに残る。
+- `XylemUI.DevTools` は、道具の画面（§12.6「画面」、行 DT4）を作るので、`XylemUI.Theme.Fluent` を参照する。逆向きの参照は無い
 - 名前空間はアセンブリ名と同じ `XylemUI.*` とする（`XylemUI.Core` の公開型は名前空間 `XylemUI` に置く）。
 - `XylemUI.Generators`・`XylemUI.Analyzers`・`XylemUI.Analyzers.CodeFixes` は、単独のパッケージにせず、`XylemUI.Core` のパッケージの `analyzers/dotnet/cs` に入れて配る（§2.2「アナライザー」）。
 - Core の型（`UiTree`・`UiNode` 等）は `internal` とし、Platform / Rendering には `InternalsVisibleTo` ではなく公開されたメッセージ / スナップショット型だけを渡す（§11.6 Invariant 9/10）。**今の形（V1d の Grill）:** V1b（`IRenderTarget`）と V1c（`IPointerPlatform`、`PointerInput`）は、Core の internal の型を `InternalsVisibleTo` で Rendering.D3D11 と Platform.Windows に見せ、`XylemUI.Desktop` も同じ形でつなぐ。K1b で `XylemUI.Primitives` にも見せた。ボタンのキーが、キーから Click を配る `WindowInput.ClickFromKey` と、押下の状態を書く `UiTree.SetPseudoState` を使うためである（オーナーの決定、PR #360）。行 B1 では、`XylemUI.Primitives` の internal を `InternalsVisibleTo` で `XylemUI.Theme.Fluent` に見せた。テーマが、SplitButton・ToggleSplitButton の 2 つの部分と SegmentedButton の区画のノードを受ける internal の多重定義を呼び、部分ごとの見た目を書くためである（行 B1 の 5 本目の問い 4、オーナーが決定、2026-12-05）。部分を渡す公開の口は、Core→Primitives と同じく行 C0 で決める（採らなかった案は `docs/design-decisions.md`「ボタン（行 B1）」）。公開の境界は、行 C0（Core の抽出）で決め、そこでこの形をやめる。行 PL1 の契約（`IPlatformApp`・`IPlatformWindow`・`IPlatformSettings`、§6.0）も同じ形で、internal のまま見せる（Grill の 5 巡目でオーナーが決定、Issue #872）。
@@ -1446,7 +1555,7 @@ public interface IFrameScheduler
 **Present しないフレーム（S7 のレビューで決定、I1c の Grill で改めた、Issue #400）:** 待機オブジェクトはセマフォのように数える。待つと 1 つ減り、Present で 1 つ戻る。フレームのコールバックが Present せずに戻ると（何も変わっていない、窓を隠しているか最小化している（下の「隠した窓と最小化した窓のフレーム」）、エラー）、待機オブジェクトは鳴らないままになる。そこで、`WindowFrames` は Present したら、同じコールバックの中で `IFrameScheduler.FramePresented` を呼ぶ。Windows のスケジューラは、最後のコールバックが Present したかを状態として持つ。Present しなかったら、次のフレームがいつ、どこから頼まれても（そのコールバックの中でも、後のマウスのホバーの変化や Effect が付けた印からでも）、待機オブジェクトの代わりに S3 の高分解能の waitable timer（16 ms）を待つ。待機オブジェクトは、Present しなかったコールバックの後は、次のフレームがいつ頼まれても鳴らないためである。Present したコールバックで、待機オブジェクトに戻す。待機オブジェクトを待つときの 50 ms（60 Hz の 3 フレーム）のタイムアウトは残し、Present したのに鳴らない場合もループを止めない。普段の間隔（16.7 ms）は変わらない
   - I1c で改めた理由: 指をタッチパッドに置いて止めている間は描くものがなく Present しないが、DirectManipulation の `Update` は 1 フレームごとに要る（§7「タッチとペン」の I1c）。50 ms のタイムアウトのままでは、指が動き出した最初の量が最大 50 ms 遅れる。Flutter は 14 ms のタイマーで、GPUI と Chromium は vsync ごとに `Update` を呼ぶ
   - S7 は、Present したかをレンダラから Platform に知らせる形を、「レンダラと Platform の間に新しい連絡が要る」として却下した。それは作りの手間で、遅れの元を残す理由にならないので、採り直した
-  - 知らせは Core（`WindowFrames`）から出し、`IRenderTarget.Present` は何も返さない。隠れていて出さなかった Present（`DXGI_STATUS_OCCLUDED`）も出したと数える。`Present` が状態（出した・隠れていた・失った）を返す形は、行 R2 で描くことと出すことを分けるときに入れる（D3 の Grill、Issue #441。下の「GPU を待つ間も UI スレッドを止めない」）
+  - 知らせは Core（`WindowFrames`）から出す。`IRenderTarget.Present` は、行 R2 の PR #1979 から状態（`PresentResult` の `Shown`・`Occluded`・`Lost`）を返し、隠れていて出さなかった Present（`DXGI_STATUS_OCCLUDED`）を出したと数えない。それまでは何も返さず、隠れた Present も出したと数えていた（D3 の Grill、Issue #441。下の「GPU を待つ間も UI スレッドを止めない」）
   - 却下した案は、「割り当てたフレームは必ず Present する」と契約に書くだけにする（守らないと黙って描画が止まる）、DirectManipulation の接触の間だけタイマーに切り替える（ほかの、頼んだのに描かなかったフレームに、同じ遅れが残る）、別のスレッドで vblank を待って UI スレッドに知らせる（`IDXGIOutput::WaitForVBlank`。スレッドが 1 つ増え、描かないフレームを表示に揃えても得るものが無い）
 
 **待たずに出した Present（R3 で測定、R3 の Grill でオーナーが決定、Issue #675）:** 待機オブジェクトを待たずに Present するフレームがある。同期のリサイズの経路（§2.11.1）の `RunFrame` と、50 ms のタイムアウトで回したフレームである。上の数え方では、待たずに Present すると合図が 1 つ余る。次に待機オブジェクトを待つと、余った合図ですぐに戻るので、そのフレームは前のフレームがまだ表示を待っている間に Present され、以後のフレームはずっと 1 つ先に Present される。表示までが 1 リフレッシュ長いままになる。E2E の `frames --tree` は、作るときの同期のリサイズの経路で 1 回待たずに Present していて、Present から表示まで 32.6〜32.7 ms だった。測り始める前に 1 回余計に待つと 16.0〜16.1 ms になり、直に Present する `frames`（16.5 ms）と並んだ（2 回ずつ、`docs/benchmarks/r3-latency.md`）。実際のアプリも、最初の表示とリサイズで同じ経路を通る。
@@ -1475,7 +1584,12 @@ public interface IFrameScheduler
 - **余裕:** 4 ms で固定する。この場面の描く時間（CPU 0.2 ms、GPU 0.1 ms）に、DWM とドライバの分を足した値である。2 ms では入力から表示の p95 が 43.1 ms に悪化した。6 ms では中央値が 15.8 ms で、4 ms（14.4 ms）より長かった（#687 の Result）
 - **待ち方:** 高分解能の waitable timer（S3 と同じ種類）に待つ時間を入れ、待機オブジェクトの代わりにそれを `MsgWaitForMultipleObjectsEx` で待つ。待つ時間が 0.5 ms 以下なら待たずに描く。タイマーが鳴ったら、待機オブジェクトを待たずにフレームを回す（合図はもう受け取っている）。「待たずに出した Present」の数え方は変えない。待つ間に、コールバックの外で Present があったら（`WM_SIZE` の同期のリサイズの経路、OS のループの中のウィンドウのタイマー）、待ちをやめる。受け取った合図はその Present が使い、保留のフレームは待機オブジェクトを待ち直す（PR #695 のレビュー）
 - **待たない場合:** 次のどれかに当たるフレームは、鳴ったらすぐに描く
-  - 前のフレームのコールバックが、余裕の半分（2 ms）より長かった。測るのは `Present` を含むコールバック全体の時間で、スケジューラが `RunFrame` の前後で `Stopwatch` を読む。GPU が重いと、UI スレッドが `Present` の中で止まり（下の「GPU が重いときの Present」、S8b では 66.6 ms）、コールバックが長くなる。待つと描く時間がさらに減るので、待たない。描くのと出すのを分ける行 R2 で、この判定を GPU の時間で決め直す
+  - 前のフレームが、余裕の半分（2 ms）より長かった。測るのは、コールバックの始まりから、そのフレームの GPU の仕事が終わるまでである（行 R2 で決め直した）。GPU が重いと、描き始めを余裕の分だけ遅らせたフレームは、GPU の仕事がリフレッシュの後に終わり、間に合わない。たとえば 60 Hz で GPU の仕事が 10 ms のフレームは、次の合図の前に終わっていても、コールバックだけを測れば 0.5 ms で、遅く描き始めて取りこぼす。行 R2 より前は、測るのは `Present` を含むコールバック全体の時間だった。GPU が重いと UI スレッドが `Present` の中で止まり（下の「GPU が重いときの Present」、S8b では 66.6 ms）、コールバックが長くなったので、それで足りていた。行 R2 からは `Present` の中で止まらないので、GPU の時間を別に読む
+    - 読み方: スケジューラが `RunFrame` の前後で `Stopwatch` を読む。コールバックの中でその場で Present したフレームは、コールバックの終わりに、窓の完了のイベント（下の「完了の印」）を待たずに読む。もう鳴っていれば、そのフレームの時間はコールバックの時間である。軽い GPU（#687 の場面は GPU 0.1 ms）では、ほとんどのフレームがここで終わる。鳴っていない時だけ、スレッドプールの待ち（`SetThreadpoolWait`）をイベントにかけ、鳴った時の `QueryPerformanceCounter` を、フレームの番号と一緒に 1 回の interlocked の書き込みで残す。次の合図の時に、番号の合う値を読む。まだ値が無ければ（GPU がまだ終わっていない）、長いフレームとする
+    - 待ちをかけないのは、遅く描き始めることが後に続かない時である。遅く描き始めるのが切ってある、フレーム統計を読む口が無い（スワップチェーンの前）、次のフレームが頼まれていない、静止の画面のキー（コールバックの外で頼まれた）、コールバックだけで 2 ms を超えた、のどれかに当たる時
+    - 費用（手元の console、20,000 回）: イベントの状態を読むのは 1 回約 0.26 µs である。スレッドプールの待ちは、イベントが鳴ってから呼ばれるまでが中央値 5.2 µs、p99 12.7 µs で、CPU は 1 回 9.4 µs だった（待たない形は 0.8 µs）。差には、確かめるために待った側のスレッドが起きる分も入っているので、待ちをかけたフレームの費用は 4〜9 µs と見る。軽い場面で待ちをかけたフレームの数は、`frames` の `gpu_end_checks` と `gpu_end_watches` で数える
+    - 片付け: 窓を閉じる時は、レンダラーがイベントを閉じる前に、スケジューラが待ちを外し（`SetThreadpoolWait` に null）、走っている呼び出しの終わりを待ち（`WaitForThreadpoolWaitCallbacks`）、待ちを閉じる。デバイスを失った時と、スワップチェーンを差し替えた時（`SetFrameClock`）も、待ちを外す。呼び出しは値を書くだけで何も待たないので、UI スレッドから終わりを待っても止まらない。スレッドプールのスレッドで最初に呼ばれた時に、ランタイムがそのスレッドの `Thread` を 1 回だけ作る。ほかには何も確保しない
+    - 選ばなかった読み方は `docs/design-decisions.md`「2 ms の判定の GPU の時間の読み方（行 R2）」にある
   - 待機オブジェクトがタイムアウトした（50 ms）、タイマーを待った（「Present しないフレーム」の後）、同期のリサイズの経路のフレーム
   - フレーム統計を読めない（スワップチェーンができる前、`GetFrameStatistics` が失敗した、時刻が 0）
   - フレームが 1 つも保留されておらず、コールバックの外で頼まれた（静止の画面のキー。下の「静止の画面」、Issue #694）
@@ -1500,7 +1614,7 @@ public interface IFrameScheduler
 - **結果（スパイク #687、60 Hz、余裕 4 ms）:** `frames 600` で Present から表示までが 16.5 ms から 3.65〜3.66 ms に縮み、取りこぼしは 4 回で 0 回だった。統計から周期を求める前の版では、4 回 2,356 フレームで 2 回（0.085 %）だった。`--resizes 100` でも取りこぼしとタイムアウトは 0 回だった。アニメーション中のキーから表示までは、3 回の中央値が 26.5〜26.8 ms から 13.8〜14.6 ms に、p95 は 33.6〜34.4 ms から 20.9〜21.4 ms になった。表示の形は、どの回も MPO（Independent Flip）だった
 - 実装の結果（Issue #694、`docs/benchmarks/r3-late-start.md`）: アニメーション中のキーから表示までは、3 回の中央値が 14.2〜14.3 ms、p95 が 21.3〜21.4 ms になった。`frames 600` の取りこぼしは、最後の版の 4 回で 0 回、それまでの版を合わせて 0.096 % で、遅く描き始めない形（0 回）より多い。取りこぼした回は、待ちのタイマーが狙いより最大 3.95 ms 遅れて起きた回と重なっていた
 - 取りこぼしの原因（スパイク #698）: 交互に 20 回ずつ流した 11,780 フレームで、遅く描き始める形は 10 回取りこぼした。5 回は待ちのタイマーが 3.45〜5.52 ms 遅れて起きたもの、4 回はタイマーが時刻どおりで Present も vblank の 2.78〜3.86 ms 前に終えたのに表示が 1 リフレッシュ遅れたもの（DWM かドライバの側と考える）、1 回はタイマーが 2.47 ms 遅れたものだった。前のフレームのコールバックは、どれも 0.09〜0.78 ms だった。`main` のビルドで同じく流すと、取りこぼしは 6 回（0.051 %）で、§11.3 の 0.1 % を下回った
-- 直前のフレームの描く時間から余裕を決める形は、試さない（R3 の Grill でオーナーが決定、Issue #698）。取りこぼしの原因は描く時間ではない。比べた 4 つのうち、わざと遅く描き始めるものは無く、描く時間を測って使うのは Chromium だけで、直近 60 フレームの 90 パーセンタイルを、描き始めを遅らせるのではなく締め切りの計算に使う（`cc/metrics/compositor_timing_history.cc`、`cc/scheduler/scheduler.cc`）。描く時間が余裕に近い重い場面は、「コールバックが 2 ms より長ければ待たない」で守り、行 R2 で GPU の時間を測るときに判定を決め直す
+- 直前のフレームの描く時間から余裕を決める形は、試さない（R3 の Grill でオーナーが決定、Issue #698）。取りこぼしの原因は描く時間ではない。比べた 4 つのうち、わざと遅く描き始めるものは無く、描く時間を測って使うのは Chromium だけで、直近 60 フレームの 90 パーセンタイルを、描き始めを遅らせるのではなく締め切りの計算に使う（`cc/metrics/compositor_timing_history.cc`、`cc/scheduler/scheduler.cc`）。描く時間が余裕に近い重い場面は、「前のフレームが 2 ms より長ければ待たない」で守る。行 R2 で、長さをコールバックの始まりから GPU の仕事の終わりまでで測るように決め直した（上の「待たない場合」）
 - タイマーの遅れへの手当て（UI スレッドの優先度を上げる、待ちの終わりをスピンで待つ）は、入れない（同じ Grill）。優先度を上げた測定では取りこぼしがばらつきの中で変わらず（PR #695）、スピンは CPU を使い続ける。Chromium は vsync を待つスレッドを `ABOVE_NORMAL` にするが、GPUI・Flutter・Avalonia は優先度を変えず、4 つのどれもスピンで待たない固定の 4 ms で目標に届いたので、先に固定の形を出す
 - macOS（行 P06）と Linux のフレームの時計も、同じ考え方（次の表示の時刻から余裕だけ前に描き始める）で作る。`CADisplayLink` は次の表示の時刻（`targetTimestamp`）を渡すので、統計から求める手間は要らない
 
@@ -1525,7 +1639,7 @@ public interface IFrameScheduler
   - 上流: Flutter は、組み立てるスレッドと描くスレッドの間に 2 フレームまで溜め、満ちていれば組み立てない（`shell/common/animator.cc` 37〜41・119〜127 行目、`shell/common/pipeline.h` 131〜145 行目、3.50.4）。Avalonia は、描くスレッドが前のまとまりを受け取るまで、次の変更を 1 つのまとまりに足し続ける（`src/Avalonia.Base/Rendering/Composition/Compositor.cs` 90〜107・179〜196 行目、`src/Avalonia.Base/Media/MediaContext.Compositor.cs` 65〜83 行目、12.2.2）。
   - 案 (B)（前のフレームの GPU の完了を待ってから描く）は、毎フレームに最新の状態が入るが、CPU が描く間 GPU が休むので、GPU が重い時の間隔が 67 ms より長くなる。#1955 の終わりの条件に反する。
 - **完了の印:** `ID3D11Fence` を、共有のデバイス（§6.0「行 MW1」、PR #1652）に 1 つ持つ。値はデバイスで 1 つの数で、`Draw` のたびに 1 つ進めて `ID3D11DeviceContext4::Signal` で置く。窓は、自分の前のフレームの値を覚える。
-  - 終わったかは `GetCompletedValue` で読み、待たない。待つ時は、窓ごとのイベントに `SetEventOnCompletion(値, イベント)` をかける。
+  - Present のたびに、窓ごとのイベントに `SetEventOnCompletion(値, イベント)` をかける。終わったかは、そのイベントの状態を `WaitForSingleObject(イベント, 0)` で読み、待たない。スケジューラが見るのはイベントだけで、フェンスの値は見ない（上の「待たない場合」の 2 ms の判定も、同じイベントを読む）。待つ時は、そのイベントを待つ。
   - 値はデバイスで 1 つの列なので、ほかの窓の GPU の仕事は、自分の値の前にある分だけ待ちに入る。ほかの窓の待ちには入らない。
 - **フェンスの無いデバイス:** Windows 11（§1）では `ID3D11Device5` は必ずあるが、ドライバや機能レベル 10 のデバイスで `CreateFence` が失敗することがある。その時は `IDXGIDevice2::EnqueueSetEvent` を、`Draw` の後に窓のイベントにかける。前に出した命令がすべて終わると鳴る。待ち方は同じで、終わったかは `WaitForSingleObject(イベント, 0)` で読む。どちらも作れなければ、今と同じく待たずに Present する（Present の中で止まる）。
   - 上流: Chromium は、最初の Present の前の GPU の待ちに `EnqueueSetEvent` を使う（`gpu/command_buffer/service/shared_image/dxgi_swap_chain_image_backing.cc` 275〜294 行目、main の be9dbdaa）。CPU から `ID3D11Fence` を待つ上流は無い。`GLFenceWin` は GPU の側でだけ待つ（`ui/gl/gl_fence_win.cc` 138〜167 行目）。
@@ -1535,8 +1649,7 @@ public interface IFrameScheduler
   internal interface IRenderTarget
   {
       void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images);  // 最後に完了の印を置く
-      bool LastFrameDone { get; }      // 前に Present したフレームの GPU が終わったか。待たない。描かない的（テストの物）は true
-      nint LastFrameDoneEvent { get; } // それが終わると鳴るイベント。0 は待てない的
+      nint LastFrameDoneEvent { get; } // 前に Present したフレームの GPU が終わると鳴るイベント。0 は待てない的（テストの物）
       PresentResult Present();         // 下の「Present が返す状態」
   }
 
@@ -1559,6 +1672,8 @@ public interface IFrameScheduler
   - 上流: Flutter は、新しい大きさのフレームを最大 100 ms 待つ（`shell/platform/windows/flutter_windows_view.cc` 29・248〜257 行目）。
 - **待ちの上限（500 ms。2026-12-26 にオーナーが決定、[コメント 8083320587](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083320587)）:** 前のフレームの完了のイベントは、500 ms 待っても鳴らなければ、そのまま Present する。デバイスを失った時は、行 R1 のイベントがループの待ちに入っているので、そちらが先に鳴る。
 - **DirectComposition の窓（行 NV1、PR #1948）:** 主の木とポップアップの層の 2 つのスワップチェーンを、同じ完了の印の後に続けて Present し、それから `Commit` する。待つのは主のスワップチェーンの待機オブジェクトと、1 つの完了のイベントである。
+  - 窓を DirectComposition に移して、スワップチェーンが別の物になった時も、待っているフレームを捨てる。前のスワップチェーンに描いた絵だからである。時計を新しい待機オブジェクトに替え、次のフレームで全部を描き直す（`Win32PlatformWindow.SwapChainReplaced`）。
+  - 移す最初のフレームが GPU を待つ間に `WM_SIZE` が来た時は、上の「同期のリサイズ」のとおりにそのフレームを捨てる。新しい大きさのフレームを出した所で、窓が移る。
 - **開発者ツールの写し（§12.6）:** `ReadBack` はもともと GPU を待つので、変えない。
 - **比べたもの:**
 
@@ -1571,10 +1686,10 @@ public interface IFrameScheduler
 
   どれも、UI スレッドが Present で止まらないのは、Present を別のスレッドか別のプロセスに出しているためである。XylemUI は、描くスレッドを分けない S8b の決定のまま、待つ物を 1 つ足して同じ効き目を得る。
 
-- **測ること（実装の PR）:**
-  - 回帰のテスト: WARP の隠した窓で、1 フレームの GPU が 100 ms を超える表示リストを描き、その間に投げたメッセージが 10 ms 以内に処理されることを確かめる。完了の待ちを外すと落ちることも確かめる。CI の窓のジョブで走らせる。
-  - 窓の要らない測り（WARP と、本物の GPU の画面外の的）: `CreateFence` が作れるか、`Draw` から完了のイベントが鳴るまでの時間、フェンスと `EnqueueSetEvent` の起き方の差、割り当て（0 であること）。
-  - 窓の要る測り（約束した窓の時間）: `frames-heavy 20000` の Present の時間、フレームの間隔（67 ms より悪くしない）、待つ間のメッセージの遅れ。`frames`（1,000 矩形）のフレームの時間、入力から表示まで、割り当てが、ばらつきの幅に収まること。
+- **測ったこと（実装の PR #1979。数字は PR の本文の「Measurements」）:**
+  - 回帰のテスト: WARP の隠した窓で、GPU に 1 フレーム 100 ms かかる状態を作り、その間に投げたメッセージが 10 ms 以内に処理されることを確かめる。完了の待ちを外すと落ちることも確かめる。CI の窓のジョブで走らせる。CI の PC では、フレームと関係なく UI スレッドが止まり、遅れが 10 ms を超えることがある（実行 51977213901 で 21.1 ms。その間に Present は止まっていなかった。Issue #2124）。そのため待つ側は 3 回まで測り、1 回でも 10 ms 未満なら通す。毎回、Present が包みの中で止まらなかったことも確かめる。待ちを外すと、どの回も Present の中で止まるので落ちる。遅い GPU は、テストが作る。レンダラーを包み、完了のイベントを Present の 100 ms 後に鳴らし、その前の Present はそれを待たせる（GPU が前のフレームを終えていない間、DXGI の Present が止まるのと同じ）。WARP で重い表示リストを描く形は、実装の PR #1979 の最初の CI で、5 秒の中で 100 ms を超えるリストを見つけられなかった。WARP は UI スレッドと同じ CPU で動くので、リストの GPU の時間が機械によって動く。
+  - 窓の要らない測り（WARP と、本物の GPU の画面外の的）: `CreateFence` が作れるか、`Draw` から完了のイベントが鳴るまでの時間、フェンスと `EnqueueSetEvent` の起き方の差、割り当て（0 であること）。結果: 本物の GPU でも WARP でも作れ、本物の GPU では 2 つのイベントの道が、回して読む道とほぼ同じ時刻に起きた。割り当ては 0 B だった。
+  - 窓の要る測り（約束した窓の時間）: `frames-heavy 20000` の Present の時間、フレームの間隔（直す前より悪くしない）、待つ間のメッセージの遅れ。`frames`（1,000 矩形）のフレームの時間、入力から表示まで、割り当てが、ばらつきの幅に収まること。結果: 待つ間のメッセージの遅れは p50 で 82.8 ms から 0.04 ms になった。間隔は両側とも 83.3 ms だった。測った日は GPU が 1 フレーム 75 ms かかり、S8b の 67 ms は出なかったので、同じ exe の待たない側と比べた。軽い場面の値は、両側のばらつきの中に入った。
 
 **隠した窓と最小化した窓のフレーム（IM1 の Grill の Q44・Q45、Issue #765。行 IM1 の 3b で実装した、Issue #780）:** 隠した窓と最小化した窓は、フレームを回さない。アニメーションの一覧を進めず、layout も描画も Present もしない。フレームを頼まないので、ループがこの窓のためにフレームの時計を待つこともない。繰り返し続けるアニメーションの画像（§5.0.4）には終わりが無いので、止めなければ、見えない窓のフレームが、窓を閉じるまで回り続ける。ほかの窓に覆われて見えない窓は止めない。Windows は、窓がほかの窓に完全に覆われたことを知らせない（GPUI の `crates/gpui_windows/src/window.rs` 257〜259 行目のコメント）。
 
@@ -2221,9 +2336,9 @@ public readonly record struct PaintStyle  // レイアウトに影響するプ�
 public readonly record struct InnerRing(Color Color, float Width, Color? Inside = null, float? InsideWidth = null);   // 行 B1。Inside は行 B1 の 5 本目、InsideWidth は行 B3 の 7a
 ```
 
-- **内側の輪（行 B1、PR #997 の問い 19 で決定）:** `InnerRing` は、枠の内側（内容と余白の箱の縁）に沿って、枠の内側の角丸で、幅 `Width` の線を描く。Fluent の focus-visible の inset の 1 px の影に当たる。子の後に、子の切り抜きの外で、ノードの変換と不透明度の中で描く。子が箱いっぱいに背景を塗る部品（SplitButton の 2 つの部分）でも、根のフォーカスの輪が見えるようにするためである。重ね方は他の欄と同じで、値のある状態の輪が下の輪を置き換える。疑似状態の見た目を持つノードだけが輪を探すので、持たないノードの描く段の費用は変わらない。`Inside` に色があれば、同じ幅の 2 本目の輪を 1 本目のすぐ内側に、1 本目の角丸から幅を引いた角丸で描く（行 B1 の 5 本目の問い 8。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）。WinUI のフォーカスの表示の 2 つのブラシ（`FocusVisualPrimaryBrush` と `FocusVisualSecondaryBrush`）と同じく、どの面の上でもどちらかの色が見えるようにするためである。`PaintStyle` は欄の並びの余りに 2 つ目の色を入れ、96 バイトのまま（上限 104）
-  - 2 本目の輪の幅（行 B3 の 7a。オーナーが D2 で決定、[Issue #1089 のコメント 7669766915](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7669766915)）: `InsideWidth` に値があれば、2 本目の輪をその幅で描き、角丸は 1 本目の角丸から 1 本目の幅を引いたものにする。`null` は 1 本目と同じ幅である。Fluent の円の形のタブは、外に 2 の輪、内に 1 の輪を描く（react-tabs の `useTabStyles.styles.ts` 327〜341 行目）。`PaintStyle` は幅を `Half` の欄と印 1 つで持ち、基本の型の欄は 21 バイトで 24 にそろったままなので、大きさは変わらない
-- **`PaintStyle` の詰め方（行 B1）:** 欄を足すと `PaintStyle` は 104 バイトに、`PseudoStyles` は上限 344 を超える 368 バイトになった。文字の色と輪の色を `uint` に、不透明度を `float` に、輪の幅を `Half` にして、値があるかを 1 バイトの印に持つ形にし、`PaintStyle` を 96 バイトに戻した（`PseudoStyles` は 344 のまま。測った値は `docs/benchmarks/b1-fluent.md`）。公開のプロパティの型は変わらない。輪の幅は `Half` で持つので、2048 までの整数と、1 より小さい値の 11 ビットの精度で丸める。行 B1 の 5 本目で輪の 2 つ目の色（`uint`）を足すと、また 104 バイトになった。実行時は値の型の欄より先に基本の型の欄を並べ、8 バイトにそろえる。基本の型の欄が 19 バイトになって 24 にそろい、`Matrix3x2?`（28 バイト）と合わせて 104 になった。変換も `Matrix3x2`（24 バイト）と印の 1 ビットで持つ形にし、96 バイトに戻した
+- **内側の輪（行 B1、PR #997 の問い 19 で決定）:** `InnerRing` は、枠の内側（内容と余白の箱の縁）に沿って、枠の内側の角丸で、幅 `Width` の線を描く。Fluent の focus-visible の inset の 1 px の影に当たる。子の後に、子の切り抜きの外で、ノードの変換と不透明度の中で描く。子が箱いっぱいに背景を塗る部品（SplitButton の 2 つの部分）でも、根のフォーカスの輪が見えるようにするためである。重ね方は他の欄と同じで、値のある状態の輪が下の輪を置き換える。疑似状態の見た目を持つノードだけが輪を探すので、持たないノードの描く段の費用は変わらない。`Inside` に色があれば、同じ幅の 2 本目の輪を 1 本目のすぐ内側に、1 本目の角丸から幅を引いた角丸で描く（行 B1 の 5 本目の問い 8。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）。WinUI のフォーカスの表示の 2 つのブラシ（`FocusVisualPrimaryBrush` と `FocusVisualSecondaryBrush`）と同じく、どの面の上でもどちらかの色が見えるようにするためである。`PaintStyle` は欄の並びの余りに 2 つ目の色を入れ、96 バイトのままだった（上限 104。今の大きさは下の「`PaintStyle` の詰め方」）
+  - 2 本目の輪の幅（行 B3 の 7a。オーナーが D2 で決定、[Issue #1089 のコメント 7669766915](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7669766915)）: `InsideWidth` に値があれば、2 本目の輪をその幅で描き、角丸は 1 本目の角丸から 1 本目の幅を引いたものにする。`null` は 1 本目と同じ幅である。Fluent の円の形のタブは、外に 2 の輪、内に 1 の輪を描く（react-tabs の `useTabStyles.styles.ts` 327〜341 行目）。`PaintStyle` は幅を `Half` の欄と印 1 つで持ち、基本の型の欄は 21 バイトで 24 にそろったままなので、大きさは変わらなかった
+- **`PaintStyle` の詰め方（行 B1）:** 欄を足すと `PaintStyle` は 104 バイトに、`PseudoStyles` は上限 344 を超える 368 バイトになった。文字の色と輪の色を `uint` に、不透明度を `float` に、輪の幅を `Half` にして、値があるかを 1 バイトの印に持つ形にし、`PaintStyle` を 96 バイトに戻した（`PseudoStyles` は 344 のまま。測った値は `docs/benchmarks/b1-fluent.md`）。公開のプロパティの型は変わらない。輪の幅は `Half` で持つので、2048 までの整数と、1 より小さい値の 11 ビットの精度で丸める。行 B1 の 5 本目で輪の 2 つ目の色（`uint`）を足すと、また 104 バイトになった。実行時は値の型の欄より先に基本の型の欄を並べ、8 バイトにそろえる。基本の型の欄が 19 バイトになって 24 にそろい、`Matrix3x2?`（28 バイト）と合わせて 104 になった。変換も `Matrix3x2`（24 バイト）と印の 1 ビットで持つ形にし、96 バイトに戻した。行 T14 で、文字の影の参照（`TextShadows`）を足した。背景と枠線の `Paint?` は、ブラシの参照と色と印がそれぞれ 8 バイトにそろい、1 つ 24 バイトだったので、ブラシの参照、`uint` の色、印の 1 ビットに分けた。印の 1 バイトは 8 ビットとも使うので、行 G1 の `Visibility` は自分のバイトに、無しを 0、有る時を値に 1 を足した数で持つ。参照が 3 つ（24 バイト）、基本の型の欄が 30 バイトで 32 にそろい、変換の 24 バイトと合わせて 80 バイトになった（`PseudoStyles` は 344 から 296）
 
 フラグの更新はポインタの入力の処理（§7「ポインタの入力」）が、直近に完成した表示リストのヒット領域を元に行い、その状態の `PaintStyle` を持つノードだけを Paint dirty にする。Hovered は当たったノードとその祖先に、Pressed は左ボタンで押したノードとその祖先に立つ。DisplayList 構築時に、基本のスタイルに Hovered、その上に Pressed の `PaintStyle` を重ねて解決する。その上に P02d4 の Open、DD1 の DragOver の順に重ね、K1 の 4 つは、さらにその上に FocusWithin、Focused、FocusVisible、Disabled の順で重ねる（後ほど強い。Disabled のノードは押せもフォーカスもしないので、Disabled の見た目が最後に勝つ）。Open を Pressed の上、フォーカスの 3 つの下に置くのは、開いている見た目の上に、フォーカスの輪がまだ出るようにするためである（P02d4 の Grill、Issue #588）。フラグの立て方は §7「キーの入力とフォーカス」に書く。値のある欄は下の値を置き換え、`null` の欄は下の値のまま残す（§5.0「不透明度・変換・擬似状態」、V1c の Grill）。V1c の前は `Background` と `BorderColor` が `Color?` だったが、`NodeVisual` の背景と枠線（`Paint?`）にグラデーションも重ねられるように同じ型にした。
 
@@ -2270,6 +2385,7 @@ public static Element GroupFocusVisible(this Element e, StateGroup group, PaintS
   - フレームの経路: 見た目の `Visibility` は、描く段では読まない。状態が替わって重ねる見た目の `Visibility` の結果が替わった時に、`SetVisibility` と同じ道（`src/XylemUI.Core/Layout/UiTree.cs` 3680〜3708 行目。`NodeInput.Invisible` を書き、Paint に印し、フォーカスの順を作り直し、a11y の木に印する）を通す。グループの見た目の `Visibility` を持つ子は、印の数（上の「フレームの経路」の数）と同じく数え、0 の間は状態の変化で何も歩かない。ノードの元の `Visibility` は別に持ち、見た目が外れた時に戻す
   - 割り当て: 状態が替わるフレームは割り当てない。§11.3 の Zero-Alloc の場面 2「ホバーの出入り」に、グループの見た目で見せるボタンを入れる
   - 測ること（実装の PR）: 1,000 行の一覧で行のホバーが替わる 1 回の時間と、そのフレームの割り当て。a11y の木の更新を含む
+  - 実装の 1 つ目が置いた形: 見た目が `Visibility` を持つかは、`PseudoStyles` の 2 つの印（自分の見た目の `OwnShows` と、グループの見た目の `GroupShows`）に持つ。どちらも詰め物に入り、`PseudoStyles` は 344 バイトのままである。`PaintStyle` も、値と印が詰め物に入り、96 バイトのままである（行 T14 で 80 バイトになった。上の「`PaintStyle` の詰め方」）。印の数は、`NodeInput.GroupShowDependents`（`int`）に持つ。`NodeInput` は 128 バイトちょうどで空きが 1 バイトだったので、まれに使う 6 つの `bool`（`Unselectable`・`SelectsText`・`IsItemSet`・`HitTestInvisible`・`Invisible`・`Swipes`）と、ノードの元の `Visibility`（`OwnInvisible`）を 1 バイトのビットにまとめ、空いた所に数を入れた。128 バイトのままである。状態の変化は、自分の見た目が `Visibility` を持つノードと、数が 0 でない印でだけ、解き直しに入る（`UiTree.ShowOnStateChange`）。解き直しは、描く段と同じ順（`WindowFrames.LookOrder`）で、立っている状態の見た目のうち、`Visibility` を持つ一番強いものを取る。Tab の順に残すのは、自分の `Visibility` で見えないノード（祖先やレイアウトで見えないノードは残さない）で、自分の `Focused` の見た目か、`GroupFocusWithin` の見た目が `Visible` を書き、後者では同じ鍵の印の祖先がある時である。印の祖先が無いと、フォーカスが来ても見えないためである（上の「残しても、見えないボタンにフォーカスが留まることは無い」）。テストは `XylemUI.Desktop.Tests` の `StateVisibilityTests` と `TodoTests`、割り当て 0 は `WindowInputTests.SteadyState_HoverPressAndRehit_AllocateNothing` と `StateVisibilityTests.SteadyState_HoverOfTheRows_AllocatesNothing` で、どちらも a11y の木を作らない。a11y の木を作ると、見せ直したノードごとに a11y のノード 1 つ（288 バイト）を作る。`.Visibility` で見せ直した時と同じで、まだ決めていない（PR の問い）。時間は E2E の場面 `group-show` で測る
 - **使う所（問い 9・10・13・19）:** Fluent のテーマ（§13.1「タブの組」の 7a の D3、§13.1 の PR #1143 の問い 4）。
   - 選ばれた下線のタブのアイコン: タブの箱に鍵を 1 つ付け、自分の色を持たないアイコンに、グループの Hovered と Pressed の `Foreground` を `colorCompoundBrandForeground1Hover`・`Pressed` で書く（`useTabStyles.styles.ts` 158〜167 行目）。円の形のタブは、アイコンが色を受け継ぐ（同 184〜186 行目）ので書かない
   - ハイコントラストの文書のタブの閉じるボタン: グループの Hovered と Pressed を、背景が透明、字が `HighlightText` で書く（`TabView.xaml` 320〜321・330〜331 行目、`controls/dev/TabView/TabView_themeresources.xaml` 206〜207・213〜214 行目）。明と暗では、WinUI の値がホバーと押下で休みの時と同じ（同 47〜60・125〜138 行目）なので書かない
@@ -2381,9 +2497,10 @@ static Element Preview()
   2. 開いている窓ごとに、その窓の木を今の木にした 1 つの batch の中で（窓を開く時の `Mount` と同じ。batch の終わりに走る Effect も、その窓の木を今の木として見る）、同じ窓の通し番号で新しい根の Scope を作る。前の根は、まだ木に残す。すべての窓の新しい根ができてから（行 H1e。下の「作り直しで例外が出た時」）、窓ごとに 1 つの batch の中で、新しい根の節を前の根の節と入れ替え、前の根の Scope を破棄する。新しい根を先に作るので、前の木の後始末は、新しい木が受け取った Signal を消さない。前の木の Effect は、入れ替えの batch が終わる前に止まる。新しい根を作る batch の中で根の関数が Signal に書くと、前の木の Effect がその値で走る（行 H1e の実装で決めた。実装者の選択。根の関数は、ふつう作る時に Signal へ書かない）。作りかけの Scope に後始末を足すことは無い（破棄の途中の Scope への `OnCleanup` は投げる、Issue #1757）。
   3. 作り直した窓ごとに 1 フレームを走らせて並べる。見える行だけを作る一覧は、行を並べる時に作るので、このフレームの中で前の行の Signal を受け取る。隠れている窓はフレームを走らせないので、その一覧の行は、見えた時に新しい Signal で作る。
   4. 誰も受け取らなかった前の木の Signal を捨てる。
+- **持ち主のある窓（行 MW1 で足した。§6.0.1 の `Window` の要素から導いた）:** 持ち主のある窓は、持ち主の新しい根が同じ場所で `Window` を呼んだ時に、開いたまま根を作り直す。場所は、上の Scope のキーで比べる。前の木の `Window` は、OS の窓を新しい木の `Window` に渡す。OS の窓を閉じて開き直さないので、ユーザーが動かした位置と大きさ、持ち主の入力を止めている状態、その窓が持つ窓も残る。窓の題名などの作る時の値は、ふつうの窓と同じで、作り直しでは変わらない。持ち主のある窓の新しい根も、ほかの窓と同じで、すべての窓の新しい根ができてから入れ替える。持ち主のある窓の根の関数が投げた時も、どの窓も前の画面のまま残る（下の「作り直しで例外が出た時」）。入れ替える順は、持ち主のある窓が先、持ち主が後である。持ち主の前の木を先に破棄すると、その中の `Window` が、開いたまま残す窓を閉じるからである。新しい木に初めて出た `Window` は、作り直しが終わってから開く。新しい木に同じ場所の `Window` が無ければ、窓は問わずに閉じる。
 - **窓の外でアプリが持つ物（行 H1b の実装で決めた。実装者の選択）:** 1 つの欄にだけ渡せる `FieldValidation` と `TextEditing` を、アプリが根の外で持つことがある。作り直しは新しい根を先に作るので、新しい木の欄が受け取る時、前の木の欄がまだ持っている。そこで、作り直しの間に限って、前の木の欄から新しい木の欄へ移す。同じ木の 2 つの欄に渡した時は、今までどおり投げる。木は、作り直すたびに 1 つ増える番号で見分ける。`ScrollState`、`LayoutSizeState`、`VirtualListState` などの状態は、付ける時に前の節から外して移すので、作り直しでもそのまま移る。`TextEditing` は、欄が破棄される時に外れる（#1903）。
 - **Effect と Computed（内部の選択）:** 作り直しでは、前の木の Effect と Computed の後始末をして、新しいコードで作り直す。理由は 2 つある。書き換えた所がその中身かもしれないこと。もう 1 つは、書き換えたラムダが新しいメソッドに替わることがあり、その時は前のデリゲートを呼べなくなること（スパイクの #2 で `<Child>b__0#2` と `HotReloadException` が届いた）。値を持つのは Signal なので、作り直しても見える状態は変わらない。前の Effect を残す形は、書き換えた本体を走らせないことがあるので、使える 2 つ目の形にならない。
-- **フォーカス、キャレット、スクロール（問い 6）:** 残す。作り直す前に、フォーカスのあるノード、文字の欄のキャレットと選択の範囲、スクロールの位置を、木の中の場所で覚える。作り直した後、同じ場所に同じ種類のノードがあれば、その値を戻す（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810103)）。場所は、Scope のキーと、その Scope の中のノードの子の順の道筋である。一覧の行（`For` の行）は項目のキーで探し（上の Scope のキーの表）、ほかは並びの順で探す。そのため、前に部品を足すと、戻らないことがある。Flutter も、同じ場所の部品を、種類とキーが同じなら同じ物とみなす（`Widget.canUpdate`、Flutter 3.47.8 の `framework.dart` 382〜384 行目）。ポインタを乗せている・押しているは、Signal でなくノードの印（`src/XylemUI.Core/Input/PseudoState.cs` 18・23 行目）なので、作り直すと消える。乗せている印は、作り直した後に最後のポインタの位置で当たり判定をやり直して、すぐに戻し、押している途中の押下は取り消す（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810773)）。押下は、押した時のノードが作り直しで無くなるので続けられない。Flutter も、描いた後に `updateAllDevices` でポインタの下を調べ直す（Flutter 3.47.8 の `packages/flutter/lib/src/rendering/binding.dart` 559〜575 行目）。開いているポップアップは、その開閉の Signal が残るので、何もしなくても開いたまま残る。
+- **フォーカス、キャレット、スクロール（問い 6）:** 残す。作り直す前に、フォーカスのあるノード、文字の欄のキャレットと選択の範囲、スクロールの位置を、木の中の場所で覚える。作り直した後、同じ場所に同じ種類のノードがあれば、その値を戻す（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810103)）。場所は、Scope のキーと、その Scope の中のノードの子の順の道筋である。一覧の行（`For` の行）は項目のキーで探し（上の Scope のキーの表）、ほかは並びの順で探す。そのため、前に部品を足すと、戻らないことがある。Flutter も、同じ場所の部品を、種類とキーが同じなら同じ物とみなす（`Widget.canUpdate`、Flutter 3.47.8 の `framework.dart` 382〜384 行目）。ポインタを乗せている・押しているは、Signal でなくノードの印（`src/XylemUI.Core/Input/PseudoState.cs` 18・23 行目）なので、作り直すと消える。乗せている印は、作り直した後に最後のポインタの位置で当たり判定をやり直して、すぐに戻し、押している途中の押下は取り消す（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810773)）。押下は、押した時のノードが作り直しで無くなるので続けられない。Flutter も、描いた後に `updateAllDevices` でポインタの下を調べ直す（Flutter 3.47.8 の `packages/flutter/lib/src/rendering/binding.dart` 559〜575 行目）。開いているポップアップは、その開閉の Signal が残るので、何もしなくても開いたまま残る。開いたまま作り直す持ち主のある窓（上の項）も、窓ごとに、同じように覚えて戻す。
   - **作り（行 H1c）:** 上の 2 つの決定のとおり、すべての窓の新しい根ができ、どれも投げなかった後、前の根と入れ替える前に、窓ごとに、押している途中の押下を取り消し、フォーカスのあるノード、スクロールの位置、文字の欄のキャレットと選択の範囲を覚え、作り直して並べた後に、同じ場所の同じ種類のノードへ戻す。最後に 1 フレームを走らせ、ポインタを最後の位置で当たり判定し直す（`WindowInput.Rehit`）。行の印と状態の表は `KeptSignals.IsActive` の時だけ作り、NativeAOT の exe には残らない（内部の選択）。
     - 項目のキーで探す行は、`For` の行に加えて、`VirtualFor` と `Loop` の行も含める。`Loop` の行は、項目のキーと、輪の何周目かで探す（「同じ場所に戻す」の決定から導いた。これらの行も項目のキーで Scope を持つので、並びの順で探すと、並べ替えた時に同じ場所に戻らない。[Issue #1752 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1752#issuecomment-7996810103)）。
     - 覚えるのは、新しい根を作り終えた後にする（行 H1e と合わせて導いた。根が投げた時は、すべての窓を前のまま残すので、その前に押下を取り消すと、前のままの窓で押下だけが消える）。
@@ -2420,20 +2537,22 @@ static Element Preview()
 
 **動かせるプロパティ:** 遷移は描画の値だけを動かす（不透明度・変換・背景と枠の色・文字の色・角丸・影）。疑似状態は描画の値しか変えず、layout を無効にしない（§2.13、Invariant 14）ので、それと同じ範囲である。外から動かすアニメーションの値はただのシグナルなので、`Width` などの layout のプロパティにも結べる。そのときは毎フレーム layout をやり直す。3 つの比べた相手も、layout のプロパティを動かせ、費用は layout をやり直すかどうかで決まる。Flutter の `RenderConstrainedBox` は `markNeedsLayout`、不透明度は層だけを直す（`packages/flutter/lib/src/rendering/proxy_box.dart` 226〜233 行目、1052〜1066 行目）。Avalonia は `AffectsMeasure` と `AffectsRender` で分ける（`src/Avalonia.Base/Layout/Layoutable.cs` 146〜158 行目）。GPUI は毎フレーム要素を作り直す。layout を動かす費用は AN1 で測った（1,000 個の箱の列で、1 つの幅を動かすと layout の pass が 66〜70 µs、`docs/benchmarks/an1-animations.md`）。混ぜない値は、長さの半分で切り替える（AN1 の実装で決めた）: 片方が無い影、内側と外側の影、片方が無い文字の色（無い文字の色は親から受け継ぐという意味で、透明ではない）。Avalonia の `BrushTransition` も、片方が無いブラシなど混ぜられないものは半分で切り替える（12.1.4 の `src/Avalonia.Base/Animation/Transitions/BrushTransition.cs` 21〜24 行目、63〜65 行目）。グラデーションは混ぜる（行 AN2、下の「グラデーションの混ぜ方」）。無いペイントは、もう片方の色の透明度 0 として混ぜるので、背景は浮かび上がり、消えていく。Flutter の `Color.lerp` も、片方が無ければ透明度だけを動かす（`engine/src/flutter/lib/ui/painting.dart` 424〜436 行目）。遷移の途中でノードが描かれなくなる（そのノードか祖先が `Hidden` になる）と、遷移は目標の値で終わり、一覧から外れる。行き過ぎるカーブ（値が 1 を超えるか 0 を下回る 3 次ベジェ）で動かしても、値はその範囲に収める。不透明度は 0〜1、色の各チャンネルは 0〜255、角丸と影のぼかしは 0 以上である。`Show` の部分の出入りも、カーブが 0 を下回るところでは不透明度 0 として描く（大きさとずれは、カーブのとおりに行き過ぎる）。Flutter の `Color.lerp` も各チャンネルを範囲に収める（3.47.8 の `engine/src/flutter/lib/ui/painting.dart` 449〜455 行目）。収めないと、色が 255 を超えたところで 0 付近に戻って光り、負の角丸やぼかしを描く（Issue #1165）。
 
-**グラデーションの混ぜ方（行 AN2、Issue #478。オーナーの決定は 2026-12-24 の [種類](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997949095)・[点の色](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7998082410)・[色の点](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997950757)・[色空間](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997952971)・[角度](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997954090)）:** 背景と枠のペイントの遷移は、片方か両方がグラデーションでも、途中を混ぜる。比べた版は Flutter 3.47.8（`packages/flutter/lib/src/painting/gradient.dart`）、Avalonia 12.1.4（`src/Avalonia.Base/Animation/`）、CSS（w3c/csswg-drafts `78b72f4b` の `css-images-4/Overview.bs`、2759〜2790 行目）である。WinUI の `BrushTransition` は単色だけを動かす（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/components/brushes/WUCBrushManager.cpp` 538〜552 行目）。
+**グラデーションの混ぜ方（行 AN2、Issue #478。オーナーの決定は 2026-12-23（UTC）の [種類](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997949095)・[点の色](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7998082410)・[色の点](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997950757)・[色空間](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997952971)・[角度](https://github.com/YUKIKEDA/XylemUI/issues/478#issuecomment-7997954090)）:** 背景と枠のペイントの遷移は、片方か両方がグラデーションでも、途中を混ぜる。比べた版は Flutter 3.47.8（`packages/flutter/lib/src/painting/gradient.dart`）、Avalonia 12.1.4（`src/Avalonia.Base/Animation/`）、CSS（w3c/csswg-drafts `78b72f4b` の `css-images-4/Overview.bs`、2759〜2790 行目）である。WinUI の `BrushTransition` は単色だけを動かす（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/components/brushes/WUCBrushManager.cpp` 538〜552 行目）。
 
 - **単色とグラデーション:** 単色を、相手と同じ種類・位置・色の点を持ち、どの点もその色のグラデーションとして混ぜる（Avalonia の `Transitions/BrushTransition.cs` 32〜41 行目、`Animators/GradientBrushAnimator.cs` 123〜161 行目）。無いペイントは、相手のグラデーションの、どの点もアルファ 0 の形として混ぜる
 - **同じ種類と色空間の 2 つ:** 角度・中心・半径を混ぜる。角度は書いた数のとおりに動く。350 度から 10 度へは 340 度戻り、近い方へ進めるには 370 度と書く。Avalonia の円錐の角度（`GradientBrushAnimator.cs` 52 行目）と Flutter の `SweepGradient`（1173〜1174 行目）も、数のまま混ぜる
 - **色の点:** 数が同じなら、順番どおりに組にして、位置と色を混ぜる（Avalonia の `GradientBrushAnimator.cs` 98〜121 行目、CSS）。数が違えば、両方の位置を合わせた並びを作り、それぞれのグラデーションのその位置の色を混ぜる（Flutter の 45〜66 行目）。位置の等しい 2 つの点（硬い境目）は 2 つのまま残す。Flutter は位置を集合に入れるので 1 つになる
+- **点の数の上限:** アプリのグラデーションの点の数に、上限は無い（§5.0）。上限があるのは、遷移の途中の絵だけである。位置を合わせると点が増えるので、動きが終わる前に目標が何度も変わると、増え続ける。そこで、目標の点を合わせる前に、今の絵から要らない点を取り除く。まず、取り除いても色が 1/4,096 より変わらない点を除く。残りが、32 と、層に来たブラシの点の最大の 2 倍との大きい方を超えていれば、色の変化が最も小さい点から除く。2 つのグラデーションを行き来するだけなら、見える点は除かない（作り手の選択）
 - **点の色:** そのグラデーションの色空間で、アルファを掛けた値を混ぜる。グラデーションの中の補間（§5.0「グラデーションの細部」）と同じ形である。単色どうしの遷移は、今のまま sRGB でアルファを掛けずに混ぜる
 - **種類か色空間が違う 2 つ:** 重ねて入れ替える。画素ごとに 2 つの色を求め、アルファを掛けた sRGB の値を、進み具合の割合で足す。始まりと終わりは元の絵と同じで、途中で後ろが余分に透けない。CSS も、種類の違うグラデーションを `cross-fade()` で混ぜる。塗りの命令を 2 回重ねる形にはしない。半透明の色で、途中の濃さがずれるためである
 - **行き過ぎるカーブ:** `Curve.CubicBezier` は、進み具合が 0〜1 を出るカーブも作れる。角度と中心は、そのまま行き過ぎて戻る。半径、点の位置と色、重ねる割合には、0〜1 に収めた進み具合を使う。位置の順や半径の正の値が崩れず、割合も負にならない
 - **途中で目標が変わった時:** 今の絵から新しい目標へ、長さを初めからにして進む（下の「途中で目標が変わったとき」）。重ねている間の絵は、割合を持つ層の並びである。層は、種類と色空間の組ごとに 1 つだけ持つ。新しい目標は、同じ組の層があればその層を目標へ動かし、割合を 1 へ増やす。無ければ、割合 0 の層を足す。ほかの層の割合は 0 へ減らす。目標が単色か無いペイントなら、割合は変えずに、どの層の点の色もその色へ動かす。層は多くても 6 つ（3 種類と 2 つの色空間）で、捨てる層が無いので、色は飛ばない（この持ち方は、作り手の選択）
 - **持ち方:** 遷移の枠（背景と枠）ごとに、内部の書き換えられるブラシを持つ。ブラシは枠に 1 つで、層の並びを指す。層は、出発点・目標・今の絵の点を持つ。初めてその層が要る時に作り、以後は使い回す。色の点の配列は、足りない時だけ伸ばす。動きの初めを除き、フレームは確保しない。アプリの `GradientBrush` は書き換えない
-- **最も重い時の費用（数えた値。時間は実装の PR で測る）:** 6 層になるのは、1 つの遷移が終わる前に、6 つの組すべてへ次々に変えた時だけである。種類か色空間の違う 2 つの間を 1 回変えるだけなら 2 層、同じ組の中なら 1 層で済む。遷移が終われば、アプリのブラシ 1 つに戻る
+- **最も重い時の費用（数えた値）:** 6 層になるのは、1 つの遷移が終わる前に、6 つの組すべてへ次々に変えた時だけである。種類か色空間の違う 2 つの間を 1 回変えるだけなら 2 層、同じ組の中なら 1 層で済む。遷移が終われば、アプリのブラシ 1 つに戻る
   - メモリ: 点 1 つは 20 バイト（色 16、位置 4）で、層は点の並びを 3 つ（組にした出発点と目標、今の絵）持ち、ほかに枠ごとに、目標の色を直しておく並びが 1 つある。どれも点が 4 つなら、1 層で 320 バイト、6 層で 1,520 バイトである（配列とオブジェクトの頭は別）。枠ごとに持ち、ノードが消えるまで残す
   - GPU に送る行: 点が n 個の層は 2 + 2n 行、重ねる時の頭は 1 + 層の数の行で、1 行は 16 バイトである。4 点の 6 層で 67 行、1,072 バイトになる
-  - シェーダ: 点が n 個のグラデーションは、1 画素で多くて 3 + 2n 行を読む（4 点で 11 行）。重ねる時は、頭の 1 行と、層ごとに 1 + (3 + 2n) 行である。4 点の 2 層で 25 行、6 層で 73 行になり、6 層は 1 つのグラデーションの約 6.6 倍を読む。かかるのは、動いている間の、その形の画素だけである
+  - 時間（記録 `docs/benchmarks/an2-gradient-transitions.md`）: 重ねる層は、図形のシェーダの中のループで足す（§5.0）。動いていない箱の GPU の時間は、枠のある箱で 15〜59 % 短く、枠の無いグラデーションで 1.6〜2.3 % 長く、塗りも枠もグラデーションの箱で 5.1 % 長い。6 層の時間は測っていない
+  - シェーダ: 点が n 個のグラデーションは、1 画素で多くて 3 + 2n 行を読む（4 点で 11 行）。重ねる時は、層ごとに 3 + 2n 行である。4 点の 2 層で 22 行、6 層で 66 行になり、6 層は 1 つのグラデーションの 6 倍を読む。かかるのは、動いている間の、その形の画素だけである
 
 **スレッド:** アニメーションは UI スレッドだけで動かす。Flutter はアニメーションを UI の isolate で進め（`docs/about/The-Engine-architecture.md` 149〜180 行目）、GPUI も UI スレッドで動かす。Avalonia の Composition アニメーションは描画スレッドで動くが、描画スレッドの側にビジュアルの木を持つ別の層の仕組みである。XylemUI は木を 1 つだけ持って毎フレーム描き直す（§5.0.1）ので、描画スレッドに写しを持たない。
 
@@ -2452,7 +2571,7 @@ static Element Preview()
 
 **動きを減らす設定:** OS の「動きを減らす」設定がオンのときは、新しく始まる動きを終わりの値まで飛ばし、フレームを予約しない。動いている途中で設定が変わっても、その動きは終わりまで進む（設定はめったに変わらない）。アニメーションの画像は扱いが違う。設定がオンの間は最初のフレームを出して止まり、再生の途中でオンになれば、出しているフレームで止まる。オフに戻れば続ける。無限に繰り返す画像には終わりが無く、「終わりまで進む」では止まらないためである（§5.0.4「アニメーション」の「止めるとき」、行 IM1 の 3c）。行 B6 の不定の進み具合も終わりの無い動きなので、この画像の決まりに合わせる（Grill の 11 巡目でオーナーが決定、Issue #918。§13.1「状態と知らせの組」）。Windows は `SPI_GETCLIENTAREAANIMATION` を、アプリの段の OS の設定（§6.0「OS の設定」の `IPlatformSettings`）を作るときと、ホストのトップレベルの窓が `WM_SETTINGCHANGE` を受けるたびに読む。値はアプリの段に 1 つ持ち、変わったときだけ 1 回知らせる（Windows はトップレベルの窓ごとにこのメッセージを送るので、2 つ目からの窓が読み直しても値は変わらない）。行 PL1 の 5 つ目の実装の PR（Issue #945）までは、値を窓ごとに持っていた。GPUI の `reduce_motion`（`crates/gpui/src/app.rs` 1293〜1304 行目）、Fluent 2 の「no motion」の推奨（https://fluent2.microsoft.design/motion）、WCAG 2.3.3 に合わせる。
 
-**アプリがフレームに合わせて呼ばれる口（行 XS1、[オーナーの決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7992584463)）:** 公開の型 `FrameCallback` は、上の一覧に入り、フレームの初めにアプリの関数をフレームの時刻で呼ぶ。`Start` から `Stop` までずっと呼ぶ形と、`RequestNext` で次の 1 回だけ呼ぶ形を持つ。動きを減らす設定がオンでも止めない。そのため、アプリがこの設定を読める公開の口 `SystemMotion.IsReduced` も、同じ行で足す（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998163725)）。`SystemAppearance` に足さないのは、テーマが色を選ぶために読む値なので、動きの設定が変わっただけで色を読む側にも変化が伝わるためである。今は、設定を読むのは Core の中（`AnimationClock.ReduceMotion`）だけである。（提案）形は `Localization.Use24HourFormat` と同じく、窓が根で渡す `Context<IReadOnlySignal<bool>>` にする。全体の形は §5.0.5「公開の形」。
+**アプリがフレームに合わせて呼ばれる口（行 XS1、[オーナーの決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7992584463)）:** 公開の型 `FrameCallback` は、上の一覧に入り、フレームの初めにアプリの関数をフレームの時刻で呼ぶ。`Start` から `Stop` までずっと呼ぶ形と、`RequestNext` で次の 1 回だけ呼ぶ形を持つ。動きを減らす設定がオンでも止めない。そのため、アプリがこの設定を読める公開の口 `SystemMotion.IsReduced` も、同じ行で足す（[2026-12-23 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1754#issuecomment-7998163725)）。`SystemAppearance` に足さないのは、テーマが色を選ぶために読む値なので、動きの設定が変わっただけで色を読む側にも変化が伝わるためである。Core の中のアニメーションは `AnimationClock.ReduceMotion` を読む。形は、窓が根で渡す `Context<IReadOnlySignal<bool>>` である（導いた。OS の設定を窓が渡す `SystemAppearance.Current` と `Localization.Use24HourFormat` が同じ形で、Flutter も `MediaQuery.disableAnimationsOf(context)` で読む）。全体の形は §5.0.5「公開の形」。
 
 **`Show` の登場と退場:** `Show(when, render, motion: ShowMotion.Fade(duration, curve))` のように動きを渡す。`Show` は、部分の根のノードの「出ている度合い」（0〜1）を動かす。描画は、その度合いを根のノードの不透明度に掛け、`ShowMotion` のずれに (1 − 度合い) を掛けた分だけ位置を動かす。度合いは、使う人がそのノードに付けた不透明度や変換とは別に持つ。AN1 の実装で、D7 の「子の木を包むノード」から改めた。V3 で `Show` は包む箱を木に足さないと決めた（layout の親の直接の子にする、§2.7）ので、箱を足すと layout が変わるためである。プリセットは `ShowMotion.Fade` と `ShowMotion.FadeSlide(dx, dy)` で、呼ぶ人が長さとカーブを選ぶ。Fluent React の presence 部品（`Fade`・`Slide`、`visible` と `unmountOnExit`）と、Flutter の `AnimatedSwitcher`（既定はフェード、`packages/flutter/lib/src/widgets/animated_switcher.dart` 299〜359 行目）と同じ考え方である。退場の間は、§2.7 の決まりのとおり、子の木の購読を切って描画の状態を止める（`Exiting`、§11.5.1）。実装では部分の Scope を止める（`Scope.Pause`）。止めた Scope の下の Effect は、ソースが変わってもキューの中で溜められて走らず、Scope を再開すると（条件が true に戻ったとき）溜めた Effect のうちソースの変わったものが走る（§2.7「復帰時の初期同期プロトコル」）。止めた Scope が 1 つも無いときの費用は、Effect を走らせるたびの整数の比較 1 回である。度合いは `Show` 自身が動かすので、子の Effect は要らない。退場が終わってから、次の部分（`fallback`、無ければ空のノード）と差し替え、次の部分は度合い 0 から登場する。退場の途中で条件が true に戻れば、同じノードのまま、そのときの度合いから登場へ戻る（§2.7 の復帰の表）。登場はカーブを前へ、退場はカーブを後ろへ走らせる（Flutter の曲線つきアニメーションの reverse と同じ。EaseOut の退場は、ゆっくり始まって速く終わる）。動く長さは、`ShowMotion` の長さに残りの距離を掛けたものである。最初に作るときは登場を動かさない（Fluent の `appear` と同じく、既定は false）。
 

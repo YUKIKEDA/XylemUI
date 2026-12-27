@@ -193,8 +193,8 @@ public static partial class Primitive
             Element host = Column(child);
             _tree = host.Tree!;
             _host = host.Node;
-            _tree.SetStyle(_host, _tree.Nodes.GetRef(_host).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0), MinHeight = Length.Px(0) });
-            Element root = Column(host, Elements.Show(isOpen, Open));
+            _tree.SetStyle(_host, _tree.WrittenStyleOf(_host) with { FlexGrow = 1, MinWidth = Length.Px(0), MinHeight = Length.Px(0) });
+            Element root = Column(host, Elements.Show(isOpen, Open)).MinHeight(0);
 
             // After the effect of Show: the cards are made before the focus goes to one, and gone before it comes back.
             _ = Effect.Create(() =>
@@ -348,7 +348,7 @@ public static partial class Primitive
             };
             Element button = dress?.Create(click) ?? Button(options.CreateTabIcon?.Invoke() ?? Box(), click);
             NodeHandle node = button.Node;
-            _tree.SetStyle(node, _tree.Nodes.GetRef(node).Layout.Style with { AlignSelf = new ItemAlignment(AlignItemsKeyword.Center) });
+            _tree.SetStyle(node, _tree.WrittenStyleOf(node) with { AlignSelf = new ItemAlignment(AlignItemsKeyword.Center) });
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, Roles.Button with { Name = strings.Get().NewTabButtonLabel }));
             _ = Effect.Create(() => SetHidden(_tree, node, _query.Get().Length > 0));
             return button;
@@ -357,7 +357,7 @@ public static partial class Primitive
         private void GrowDown(Element element) =>
             _tree.SetStyle(
                 element.Node,
-                _tree.Nodes.GetRef(element.Node).Layout.Style with
+                _tree.WrittenStyleOf(element.Node) with
                 {
                     FlexGrow = 1,
                     FlexBasis = Length.Px(0),
@@ -442,7 +442,7 @@ public static partial class Primitive
         }
 
         private void SetWidth(NodeHandle node, float width) =>
-            _tree.SetStyle(node, _tree.Nodes.GetRef(node).Layout.Style with { Width = Length.Px(width), FlexShrink = 0 });
+            _tree.SetStyle(node, _tree.WrittenStyleOf(node) with { Width = Length.Px(width), FlexShrink = 0 });
 
         private Element MakeCard(IReadOnlySignal<T> item, IReadOnlySignal<int> place)
         {
@@ -856,7 +856,7 @@ public static partial class Primitive
             _ = Effect.Create(() =>
             {
                 float ratio = _ratio.Get();
-                tree.SetStyle(node, tree.Nodes.GetRef(node).Layout.Style with { AspectRatio = ratio });
+                tree.SetStyle(node, tree.WrittenStyleOf(node) with { AspectRatio = ratio });
             });
             return element;
         }

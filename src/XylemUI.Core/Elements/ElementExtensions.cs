@@ -494,7 +494,7 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         LayoutAlgorithm algorithm = style.Algorithm.WithReversedDirection()
             ?? throw new InvalidOperationException("Reverse works on a row or a column only.");
         if (!ReferenceEquals(algorithm, style.Algorithm))
@@ -798,7 +798,8 @@ public static partial class ElementExtensions
     /// Sets where each line of text is placed in its node's content box (design §4.12): a text node's own, or, on another node, the
     /// alignment the text nodes below it take where neither they nor a nearer node set one; <see cref="TextAlignment.Start"/> where
     /// none does. Start and End change places in text that runs right to left. A text node's size does not change; its lines move
-    /// in the room its box has past them. The same value again changes nothing.
+    /// in the room its box has past them, or, with <see cref="TextAlignment.Justify"/>, its wrapped lines widen to fill it. The
+    /// same value again changes nothing.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="value">The alignment.</param>
@@ -812,12 +813,36 @@ public static partial class ElementExtensions
         UiThread.VerifyAccess();
 
         // A range check, not Enum.IsDefined (FontSlant above).
-        if ((uint)value > (uint)global::XylemUI.TextAlignment.End)
+        if ((uint)value > (uint)global::XylemUI.TextAlignment.Justify)
         {
             throw new ArgumentOutOfRangeException(nameof(value), value, "The alignment is a value of TextAlignment.");
         }
 
         return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.Alignment, Alignment = value });
+    }
+
+    /// <summary>
+    /// Sets how the spaces around Japanese punctuation are set (design §4.14): a text node's own, or, on another node, the spacing
+    /// the text nodes below it take where neither they nor a nearer node set one; <see cref="global::XylemUI.TextSpacing.Default"/>
+    /// where none does. The value is one whole: <see cref="global::XylemUI.TextSpacing.None"/> turns every adjustment off. A new
+    /// value shapes the text nodes again; the same value again changes nothing.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">The adjustments that are on.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> has a bit that is not a value of
+    /// <see cref="global::XylemUI.TextSpacing"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element TextSpacing(this Element element, global::XylemUI.TextSpacing value)
+    {
+        UiThread.VerifyAccess();
+        if ((value & ~global::XylemUI.TextSpacing.TrimPunctuation) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The spacing is a combination of the values of TextSpacing.");
+        }
+
+        return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.Spacing, Spacing = value });
     }
 
     /// <summary>
@@ -978,6 +1003,31 @@ public static partial class ElementExtensions
     public static Element Foreground(this Element element, IReadOnlySignal<Color> color) => Bind(element, NodeProperties.Foreground, color);
 
     /// <summary>
+    /// Sets the shadows of text: a text node's own, or, for another node, those the text nodes below it take when they have none of their
+    /// own (design §4.8). They replace the ones around them and are not added to them.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shadows">
+    /// The shadows, <see cref="XylemUI.TextShadows.None"/> for no shadow, or <see langword="null"/> to take the ones around the node.
+    /// </param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    public static Element TextShadows(this Element element, TextShadows? shadows)
+    {
+        element.TreeOrThrow().SetTextShadows(element.Node, shadows);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets the shadows of text from a signal, written again whenever it changes.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shadows">The signal.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope to own the effect.</exception>
+    public static Element TextShadows(this Element element, IReadOnlySignal<TextShadows?> shadows) =>
+        Bind(element, NodeProperties.TextShadows, shadows);
+
+    /// <summary>
     /// Sets the opacity of the node and its subtree.
     /// </summary>
     /// <param name="element">The node.</param>
@@ -1059,7 +1109,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while the pointer is over it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element Hovered(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetHoveredStyle(element.Node, style);
@@ -1072,7 +1123,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while the left button is down on it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element Pressed(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetPressedStyle(element.Node, style);
@@ -1087,7 +1139,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while it is checked.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element Checked(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetCheckedStyle(element.Node, style);
@@ -1102,7 +1155,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while it is selected.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element Selected(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetSelectedStyle(element.Node, style);
@@ -1117,7 +1171,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while a popup is open against it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element Open(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetOpenStyle(element.Node, style);
@@ -1130,7 +1185,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while the focus is in its subtree.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element FocusWithin(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetFocusWithinStyle(element.Node, style);
@@ -1143,7 +1199,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while it has the focus.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element Focused(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetFocusedStyle(element.Node, style);
@@ -1157,7 +1214,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while its focus shows.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element FocusVisible(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetFocusVisibleStyle(element.Node, style);
@@ -1173,6 +1231,7 @@ public static partial class ElementExtensions
     /// <param name="group">The key; one for each kind of part, shared by its instances.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
+    [UiThreadOnly]
     public static Element StateGroup(this Element element, StateGroup group)
     {
         ArgumentNullException.ThrowIfNull(group);
@@ -1190,7 +1249,8 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is hovered: while the pointer is over it or one of its descendants.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element GroupHovered(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Hovered, style);
@@ -1207,7 +1267,8 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is pressed: while the left button is down on it or one of its descendants.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element GroupPressed(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Pressed, style);
@@ -1224,7 +1285,8 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is checked: while it is checked.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element GroupChecked(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Checked, style);
@@ -1241,7 +1303,8 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is selected: while it is a selected row.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element GroupSelected(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Selected, style);
@@ -1258,7 +1321,8 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is open: while a popup is open against it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element GroupOpen(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Open, style);
@@ -1275,7 +1339,8 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is drag-over: while a drag is over it.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element GroupDragOver(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.DragOver, style);
@@ -1292,7 +1357,8 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is focus-within: while the focus is in its subtree.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element GroupFocusWithin(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.FocusWithin, style);
@@ -1309,7 +1375,8 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is focused: while it has the focus.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element GroupFocused(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.Focused, style);
@@ -1326,7 +1393,8 @@ public static partial class ElementExtensions
     /// <param name="style">The values that replace the node's while the marked ancestor is focus-visible: while its focus shows.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="group"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element GroupFocusVisible(this Element element, StateGroup group, PaintStyle style)
     {
         element.TreeOrThrow().SetGroupStyle(element.Node, group, PseudoState.FocusVisible, style);
@@ -1351,7 +1419,7 @@ public static partial class ElementExtensions
     /// Makes one of the node's paint values follow its changes over a duration (design §2.14, "Transitions"): when the value the
     /// node draws with changes, from a binding or from a pseudo-state's look, it moves there from the value on the screen along the
     /// curve, with the duration started again. The values are the background, the border's paint, the color of the text, the
-    /// opacity, the transform, the corner radii, and the shadow; a layout value moves with an <see cref="Animation"/> bound to it.
+    /// opacity, the transform, the corner radii, the shadow, and the shadows of the text; a layout value moves with an <see cref="Animation"/> bound to it.
     /// </summary>
     /// <typeparam name="T">The value's type.</typeparam>
     /// <param name="element">The node.</param>
@@ -1374,6 +1442,7 @@ public static partial class ElementExtensions
             _ when ReferenceEquals(property, NodeProperties.Transform) => NodeTransitions.Kind.Transform,
             _ when ReferenceEquals(property, NodeProperties.CornerRadius) => NodeTransitions.Kind.CornerRadius,
             _ when ReferenceEquals(property, NodeProperties.Shadow) => NodeTransitions.Kind.Shadow,
+            _ when ReferenceEquals(property, NodeProperties.TextShadows) => NodeTransitions.Kind.TextShadows,
             _ => throw new ArgumentException(
                 $"A transition moves a paint value; {property.Name} is not one (bind an Animation to it instead).",
                 nameof(property)
@@ -1690,7 +1759,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while it is disabled.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity, transform, or visibility is out of its range.</exception>
+    [UiThreadOnly]
     public static Element Disabled(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetDisabledStyle(element.Node, style);
@@ -2155,9 +2225,13 @@ public static partial class ElementExtensions
     /// <see cref="VirtualOptions.ViewportRows"/>, with a gap on the box, or with a state that has <see cref="VirtualColumns"/>; or the
     /// tiles set both or neither of <see cref="TileLayout.Columns"/> and <see cref="TileLayout.MinTileExtent"/>, both or neither of
     /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
-    /// <see cref="TileStretch.None"/>.</exception>
+    /// <see cref="TileStretch.None"/>; or the options give the rows' lengths (<see cref="VirtualOptions.ExtentOf"/>) with
+    /// <see cref="VirtualOptions.FixedExtent"/>, <see cref="VirtualOptions.EstimatedExtent"/>, <see cref="VirtualOptions.Tiles"/>, or
+    /// <see cref="VirtualOptions.Loop"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
     /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
+    /// <exception cref="NotSupportedException">The box zooms (<see cref="Zoom"/>): the rows are made for the viewport at a factor of
+    /// 1.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
         this Element container,
@@ -2213,8 +2287,12 @@ public static partial class ElementExtensions
     /// <see cref="VirtualOptions.ViewportRows"/>, with a gap on the box, or with a state that has <see cref="VirtualColumns"/>; or the
     /// tiles set both or neither of <see cref="TileLayout.Columns"/> and <see cref="TileLayout.MinTileExtent"/>, both or neither of
     /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
-    /// <see cref="TileStretch.None"/>.</exception>
+    /// <see cref="TileStretch.None"/>; or the options give the rows' lengths (<see cref="VirtualOptions.ExtentOf"/>) with
+    /// <see cref="VirtualOptions.FixedExtent"/>, <see cref="VirtualOptions.EstimatedExtent"/>, <see cref="VirtualOptions.Tiles"/>, or
+    /// <see cref="VirtualOptions.Loop"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    /// <exception cref="NotSupportedException">The box zooms (<see cref="Zoom"/>): the rows are made for the viewport at a factor of
+    /// 1.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
         this Element container,
@@ -2245,7 +2323,9 @@ public static partial class ElementExtensions
     /// <summary>
     /// Fills an empty row of a table with a cell for each column in the columns' range (<see cref="VirtualColumns.Range"/>), and keeps
     /// only those (design §13.1, "列の仮想化"): a cell is found again by its column's key, as <c>For</c> finds a row, and is made in a
-    /// scope of its own, so that a scroll across keeps the cells of the columns that stay. Each cell stands at its column's start, as
+    /// scope of its own, so that a scroll across keeps the cells of the columns that stay. A cell whose column leaves the range stays
+    /// while it holds the focus, the pointer's capture, or a drag's source, or while its <see cref="KeepAlive"/> signal is true, as a
+    /// row of a list does; it is neither laid out nor drawn there, and keeps its state (design §3.4, "2 軸の仮想化の残り"). Each cell stands at its column's start, as
     /// wide as the column and as tall as the row; the row is as wide as all the columns and as tall as its tallest cell. A header row
     /// outside the list's box takes the same columns, and makes the cells of the same range.
     /// </summary>
@@ -2277,8 +2357,8 @@ public static partial class ElementExtensions
         var host = new CellsHost(tree, row.Node, columns);
         columns.Add(host);
         Scope.OnCleanup(() => columns.Remove(host));
-        tree.SetStyle(row.Node, tree.Nodes.GetRef(row.Node).Layout.Style with { Algorithm = new LayoutAlgorithm.Cells(host) });
-        Computed<IReadOnlyList<TColumn>> window = Computed.Create(() => host.Window(items.Get(), columns.Range.Get()));
+        tree.SetStyle(row.Node, tree.WrittenStyleOf(row.Node) with { Algorithm = new LayoutAlgorithm.Cells(host) });
+        Computed<IReadOnlyList<TColumn>> window = Computed.Create(() => host.Window(items.Get(), columns.Range.Get(), key));
         ForBlock<TColumn, TColumnKey>.Create(tree, row.Node, window, key, render, null);
         return row;
     }
@@ -2294,7 +2374,7 @@ public static partial class ElementExtensions
     )
     {
         UiTree tree = container.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(container.Node);
         bool scrollsX = style.OverflowX >= XylemUI.Overflow.Hidden;
         bool scrollsY = style.OverflowY >= XylemUI.Overflow.Hidden;
         if (!scrollsX && !scrollsY)
@@ -2319,6 +2399,30 @@ public static partial class ElementExtensions
         if (options is { Loop: true } && (options.StickyParent is not null || options.AccessibleParent is not null))
         {
             throw new ArgumentException("A virtualized list whose rows loop has no StickyParent or AccessibleParent.", nameof(options));
+        }
+
+        if (
+            options.ExtentOf is not null
+            && (
+                options.FixedExtent is not null
+                || options.EstimatedExtent is not null
+                || options.Tiles is not null
+                || options.Loop
+                || options.FillsViewport
+                || options.ViewportRows > 0
+            )
+        )
+        {
+            throw new ArgumentException(
+                "A virtualized list whose ExtentOf gives the rows' lengths takes no FixedExtent, EstimatedExtent, Tiles, Loop, "
+                    + "FillsViewport, or ViewportRows.",
+                nameof(options)
+            );
+        }
+
+        if (options.BottomAligned || options.FollowEnd || options.Growing is not null)
+        {
+            CheckEnd(options, alongX);
         }
 
         LengthPercentage gap = style.Algorithm switch
@@ -2356,6 +2460,28 @@ public static partial class ElementExtensions
         state.SetCacheExtent(options.CacheExtent);
         horizontal = alongX;
         return tree;
+    }
+
+    // A list that keeps to its end is one of rows that go down and do not loop (design §3.4, "下にそろえる一覧").
+    private static void CheckEnd(VirtualOptions options, bool alongX)
+    {
+        string? other =
+            options.Loop ? nameof(VirtualOptions.Loop)
+            : options.Tiles is not null ? nameof(VirtualOptions.Tiles)
+            : alongX ? nameof(VirtualOptions.Axis)
+            : null;
+        if (other is not null)
+        {
+            string given =
+                options.BottomAligned ? nameof(VirtualOptions.BottomAligned)
+                : options.FollowEnd ? nameof(VirtualOptions.FollowEnd)
+                : nameof(VirtualOptions.Growing);
+            throw new ArgumentException(
+                $"VirtualOptions.{given} is for a list of rows that go down; it does not go with VirtualOptions.{other}"
+                    + (alongX && other == nameof(VirtualOptions.Axis) ? " along the horizontal axis." : "."),
+                nameof(options)
+            );
+        }
     }
 
     // The combinations a grid of tiles does not take (design §3.4, "タイルの格子", PR #1505's proposal 3): each length and space has one
@@ -2402,9 +2528,10 @@ public static partial class ElementExtensions
     /// <summary>
     /// Keeps a row of a virtualized list after it leaves the list's range while a signal is true (design §3.4, "The rows that leave
     /// the range"), as Flutter's <c>AutomaticKeepAlive</c> keeps one: the row is neither laid out nor drawn there, and keeps its
-    /// state. When the signal turns false, the next frame disposes the row if it is still outside the range.
+    /// state. When the signal turns false, the next frame disposes the row if it is still outside the range. A cell of a table's row
+    /// (<see cref="VirtualCells"/>) is kept the same way after its column leaves the columns' range (design §3.4, "2 軸の仮想化の残り").
     /// </summary>
-    /// <param name="row">The node a row's render returns.</param>
+    /// <param name="row">The node a row's render returns, or a cell's render.</param>
     /// <param name="keep">Whether to keep the row.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
@@ -2843,7 +2970,7 @@ public static partial class ElementExtensions
     private static ref readonly LayoutStyle StyleOf(Element element, out UiTree tree)
     {
         tree = element.TreeOrThrow();
-        return ref tree.Nodes.GetRef(element.Node).Layout.Style;
+        return ref tree.WrittenStyleOf(element.Node);
     }
 
     // Writes a style that differs from the node's through the tree's one setter, which checks it and marks the layout.

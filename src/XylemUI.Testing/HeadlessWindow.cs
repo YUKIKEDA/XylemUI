@@ -1,12 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI.Testing;
 
 /// <summary>
 /// A window of a headless app (design §6.0.1, "ヘッドレス"): the one <see cref="HeadlessApp.StartAsync"/> opened, one a test opens with
-/// <see cref="HeadlessApp.OpenWindow"/>, or one the app's code opens with <c>XylemApp.OpenWindow</c>. It has its own mouse, keyboard,
+/// <see cref="HeadlessApp.OpenWindow"/>, or one the app's code opens with <c>XylemApp.OpenWindow</c> or <see cref="Elements.Window"/>. It has its own mouse, keyboard,
 /// and input method, finds the nodes of its own tree, and stands in for what the user does with the window.
 /// </summary>
 /// <remarks>
@@ -39,9 +40,11 @@ public sealed class HeadlessWindow
     /// <param name="app">The app.</param>
     /// <param name="options">The window.</param>
     /// <param name="active">Whether the window is active from the start, as the app's first one is.</param>
-    internal HeadlessWindow(HeadlessApp app, WindowOptions options, bool active)
+    /// <param name="owned">What declared the window, for one that another window owns.</param>
+    internal HeadlessWindow(HeadlessApp app, WindowOptions options, bool active, OwnedWindow? owned)
     {
         _app = app;
+        Owner = owned is null ? null : app.WindowOf(owned.Owner);
         _renderer = app.Options.Renderer?.Invoke();
         bool connected = false;
 
@@ -54,7 +57,10 @@ public sealed class HeadlessWindow
             _target = new HeadlessTarget(_renderer);
             _rasterizer = _renderer?.CreateRasterizer() ?? new HeadlessGlyphs();
             _atlas = new GlyphAtlas(_rasterizer);
-            _core = new WindowCore(app.Text, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale);
+            _core = new WindowCore(app.Text, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale)
+            {
+                Owned = owned,
+            };
             Tree.AnimatesImages = app.Options.ImageAnimation;
             Tree.WatchesMidnight = app.Options.TodayTimer;
             Tree.Keymap = app.Keymap;
@@ -72,7 +78,8 @@ public sealed class HeadlessWindow
                 options,
                 scale,
                 app.Options.Screen,
-                active
+                active,
+                Owner?._window
             );
             _renderer?.Resize(_window.ClientSize.Width, _window.ClientSize.Height);
 
@@ -101,10 +108,17 @@ public sealed class HeadlessWindow
     }
 
     /// <summary>
-    /// Gets the handle the app holds of the window.
+    /// Gets the handle the app holds of the window; <see langword="null"/> for a window that another one owns, whose signal and options
+    /// stand for it (<see cref="Elements.Window"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">The window is still opening: its root function runs.</exception>
-    public WindowHandle Handle => _core.Handle ?? throw new InvalidOperationException("The window has not opened yet: its root function runs.");
+    public WindowHandle? Handle =>
+        Owner is not null ? null : _core.Handle ?? throw new InvalidOperationException("The window has not opened yet: its root function runs.");
+
+    /// <summary>
+    /// Gets the window that owns this one (<see cref="Elements.Window"/>); <see langword="null"/> for a top-level window.
+    /// </summary>
+    public HeadlessWindow? Owner { get; }
 
     /// <summary>
     /// Gets a value indicating whether the window is the active one, which has the keyboard. The first window is active from the start,
@@ -210,6 +224,11 @@ public sealed class HeadlessWindow
     /// tested with it).
     /// </summary>
     internal bool FramePending => _scheduler.Pending;
+
+    /// <summary>
+    /// Gets the window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
+    /// </summary>
+    internal GlyphAtlas Atlas => _atlas;
 
     /// <summary>
     /// Gets the input.
@@ -392,13 +411,30 @@ public sealed class HeadlessWindow
 
     /// <summary>
     /// Gets where the window is and how it is shown, by the rules of <see cref="WindowHandle.Placement"/>. The headless screen has
-    /// one monitor (<see cref="HeadlessOptions.Screen"/>); a window with no <see cref="WindowOptions.Position"/> opens at its corner.
+    /// one monitor (<see cref="HeadlessOptions.Screen"/>); a window with no <see cref="WindowOptions.Position"/> opens at its corner, and
+    /// one that another window owns opens centered on its owner's placement.
     /// </summary>
     public WindowPlacement Placement => _window.Placement;
 
     /// <summary>
-    /// Moves the window, or changes its size or its state, as the user does: <see cref="WindowHandle.PlacementChanged"/> is raised
-    /// once, as at the end of the user's operation. The position does not change where the pointer's input goes: its coordinates are
+    /// Gets the messages the app had assistive technology read for the window, in order (<see cref="IAnnouncer.Announce"/>,
+    /// <see cref="WindowHandle.Announce"/>). A headless window takes them as if assistive technology listened; nothing is read.
+    /// </summary>
+    public IReadOnlyList<HeadlessAnnouncement> Announcements => _window.Announcements;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the window tells its parts that assistive technology listens; one that does not is a
+    /// window nobody reads.
+    /// </summary>
+    internal bool HearsAnnouncements
+    {
+        get => _window.HearsAnnouncements;
+        set => _window.HearsAnnouncements = value;
+    }
+
+    /// <summary>
+    /// Moves the window, or changes its size or its state, as the user does: <see cref="WindowHandle.PlacementChanged"/> or
+    /// <see cref="OwnedWindowOptions.PlacementChanged"/> is raised once, as at the end of the user's operation. The position does not change where the pointer's input goes: its coordinates are
     /// the window's.
     /// </summary>
     /// <param name="placement">The placement; its size is the one the window returns to when it is not normal.</param>
@@ -416,8 +452,9 @@ public sealed class HeadlessWindow
     }
 
     /// <summary>
-    /// Asks the window to close, as the user does with its close button: <see cref="WindowHandle.Closing"/> is raised with
-    /// <see cref="WindowCloseReason.User"/>, and a handler can keep the window open.
+    /// Asks the window to close, as the user does with its close button: <see cref="WindowHandle.Closing"/> or
+    /// <see cref="OwnedWindowOptions.Closing"/> is asked with <see cref="WindowCloseReason.User"/>, and a handler can keep the window
+    /// open.
     /// </summary>
     /// <exception cref="InvalidOperationException">The window closed, or the calling thread is not the UI thread.</exception>
     /// <exception cref="ObjectDisposedException">The app was disposed.</exception>
@@ -575,6 +612,43 @@ public sealed class HeadlessWindow
             _window.RootMounted();
             _window.Show();
         });
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the window takes input: the owner of an open modal window does not.
+    /// </summary>
+    internal bool TakesInput => _window.IsEnabled;
+
+    /// <summary>
+    /// Gets a value indicating whether the window is minimized, or hidden with a minimized owner.
+    /// </summary>
+    internal bool IsHidden => _window.IsHidden;
+
+    /// <summary>
+    /// Returns whether the window is on the screen at a point.
+    /// </summary>
+    /// <param name="screenPoint">The point, in physical pixels of the screen.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool Covers(Vector2 screenPoint) => _window.Covers(screenPoint);
+
+    /// <summary>
+    /// Puts the window in front of the others, as the OS does with a window that is pressed.
+    /// </summary>
+    internal void Raise() => _app.Raise(this);
+
+    /// <summary>
+    /// Runs or stops the frames of the window and of the windows it owns, after one was minimized or came back.
+    /// </summary>
+    internal void UpdateVisible()
+    {
+        _window.UpdateVisible();
+        foreach (HeadlessWindow owned in _app.Windows)
+        {
+            if (owned.Owner == this)
+            {
+                owned.UpdateVisible();
+            }
+        }
     }
 
     /// <summary>

@@ -29,6 +29,9 @@ internal sealed class Scene : IDisposable
     private readonly Font _font;
     private readonly TextShaper _shaper = new();
     private readonly TextLanguage _japanese = TextLanguage.FromTag("ja");
+
+    // The text scales between frames of the "pinch-steps" scene (row R13).
+    private readonly ScaleMotion _motion = new();
     private readonly TextContext? _text;
     private readonly Win32PlatformApp? _app;
     private readonly bool _ownsApp;
@@ -110,6 +113,7 @@ internal sealed class Scene : IDisposable
                 };
             }
 
+            MoveIfAsked();
             return;
         }
 
@@ -123,6 +127,46 @@ internal sealed class Scene : IDisposable
         Window.TextRenderingChanged += (_, _) => Renderer.TextRendering = TextRenderingOf(Window, gray);
         _font = ReadFont();
         Atlas = new GlyphAtlas(() => new DirectWriteGlyphRasterizer());
+        MoveIfAsked();
+    }
+
+    // How long the two frames of XYLEMUI_E2E_MOVED took, in milliseconds; 0 without it.
+    public double MoveMilliseconds { get; private set; }
+
+    // The measurement of a window that a native view moved to DirectComposition (design §5.0.6, row NV1): XYLEMUI_E2E_MOVED=1 draws one
+    // frame with a view that shows nothing and one without it, and the scene then draws in the window that stays moved. The app under
+    // `input-latency` takes the variable from it.
+    private void MoveIfAsked()
+    {
+        if (Environment.GetEnvironmentVariable("XYLEMUI_E2E_MOVED") != "1")
+        {
+            return;
+        }
+
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var list = new DisplayList();
+        list.NativeView(new EmptyView(), 0, 0, 1, 1);
+        Renderer.Render(list, Clear);
+        list.Reset();
+        Renderer.Render(list, Clear);
+        MoveMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        if (HostWindow is not null)
+        {
+            // Two presents that did not wait on the new swap chain's object.
+            Frames.FramePresented();
+            Frames.FramePresented();
+        }
+    }
+
+    private sealed class EmptyView : INativeView
+    {
+        public void Attached(nint layer) { }
+
+        public void Resized(int width, int height) { }
+
+        public void Detached() { }
+
+        public void Refused() => throw new InvalidOperationException("The window could not move to DirectComposition.");
     }
 
     public Win32Window Window { get; }
@@ -177,6 +221,12 @@ internal sealed class Scene : IDisposable
         [new(0, Color.FromRgb(0xCC3333)), new(1, Color.FromRgb(0x3366CC))]
     );
 
+    // The picture halfway from the shapes scene's gradient to a radial one, both drawn (row AN2, design §2.14, "グラデーションの混ぜ方").
+    private static readonly GradientBrush CrossFade = Halfway(
+        ShapeGradient,
+        GradientBrush.Radial(new System.Numerics.Vector2(0.5f), 1, [new(0, Color.FromRgb(0xFFC080)), new(1, Color.FromRgb(0x33AA66))])
+    );
+
     // A gradient for the curves scene, and the glyphs it draws with it, shaped once (row R4b).
     private static readonly GradientBrush CurveGradient = GradientBrush.Linear(
         90,
@@ -188,9 +238,17 @@ internal sealed class Scene : IDisposable
     private DisplayList[]? _lists;
     private ImageHandle[] _imageHandles = [];
 
+    private static GradientBrush Halfway(GradientBrush from, GradientBrush to)
+    {
+        var mix = new GradientMix();
+        mix.Start(from, to);
+        mix.Move(0.5f);
+        return mix.Brush;
+    }
+
     // The rectangles move with the frame number, so that every frame draws something new. The scene is in logical pixels, drawn at
     // the window's scale (row W1). With `shapes`, each rectangle is a rounded one with a gradient and a border over a shadow (row
-    // R4): two instances where the plain scene has one. With `curves`, each is a dashed line with round caps, the outline of an
+    // R4): two instances where the plain scene has one; with `crossFade` too, the gradient is one on its way to another (row AN2). With `curves`, each is a dashed line with round caps, the outline of an
     // ellipse, and an arc with a gradient (row R4b), and 125 runs of 8 glyphs (1,000 glyphs) are drawn with a gradient. With
     // `groups`, the rectangles are 100 cards of 10, each a group of opacity 0.8; the first `layers` of the odd cards (at most 50)
     // have an 11th rectangle over their first, so that they are layers and the other cards give their alpha to their children
@@ -212,12 +270,19 @@ internal sealed class Scene : IDisposable
         string scopes = "",
         int nested = 0,
         bool noText = false,
-        bool images = false
+        bool images = false,
+        bool crossFade = false
     )
     {
         if (scopes.StartsWith("avatars", StringComparison.Ordinal))
         {
             BuildAvatars(frame, scopes, nested);
+            return;
+        }
+
+        if (scopes is "pinch" or "pinch-steps")
+        {
+            BuildPinch(frame, scopes == "pinch-steps");
             return;
         }
 
@@ -286,7 +351,7 @@ internal sealed class Scene : IDisposable
             {
                 var radii = new CornerRadii(4);
                 List.DrawShadow(x, y, 16, 16, radii, new BoxShadow(new Color(0, 0, 0, 90), new System.Numerics.Vector2(0, 2), 6));
-                List.FillRect(x, y, 16, 16, ShapeGradient, radii, new Border(new BorderWidths(1), Color.FromRgb(0xE8E8E8)));
+                List.FillRect(x, y, 16, 16, crossFade ? CrossFade : ShapeGradient, radii, new Border(new BorderWidths(1), Color.FromRgb(0xE8E8E8)));
                 continue;
             }
 
@@ -403,6 +468,34 @@ internal sealed class Scene : IDisposable
         List.ResolveGlyphs(Atlas);
     }
 
+    // 40 lines of the line repeated three times, at 16 px, in a scale about the top left that goes from 1 to 4 in 60 frames and
+    // back in 60, a new scale each frame, as a pinch moves (row R13, design §5.0.3, "拡大が動く文字"). With `steps`, the list has the
+    // window's motion, which draws the moving text at the steps of 2^(1/4) above the scale; without, at the scale.
+    private void BuildPinch(int frame, bool steps)
+    {
+        Atlas.BeginFrame();
+        List.Reset(Window.ScaleFactor);
+        List.Motion = steps ? _motion : null;
+        _motion.Begin(TimeSpan.FromSeconds(frame / 60.0));
+        List.DrawingNode(default);
+        List.FillRect(0, 0, 40, 40, MarkerNow);
+        int phase = frame % 120;
+        float zoom = 1 + (3f * (phase < 60 ? phase : 120 - phase) / 60);
+        List.PushTransform(System.Numerics.Matrix3x2.CreateScale(zoom, new System.Numerics.Vector2(60, 60)));
+        for (int line = 0; line < 40; line++)
+        {
+            float x = 60;
+            for (int k = 0; k < 3; k++)
+            {
+                x += List.DrawText(_shaper.Shape(_font, Line, _japanese), _font, 16, Atlas, x, 80 + (line * 20), Color.FromRgb(0xE8E8E8));
+            }
+        }
+
+        List.Pop();
+        List.ResolveGlyphs(Atlas);
+        _motion.EndWindowBuild();
+    }
+
     // A list of `count` avatars of Fluent v9's size 32 (row R11, docs/benchmarks/r11-clip-out.md): each a filled circle of radius 16
     // with the initials "AB" at 12 px, or an image of 64 x 64 drawn at 32 x 32 in a circle (`-image` scopes), and a presence badge,
     // a circle of radius 5 at the bottom right. "avatars" draws the badge over the avatar; "avatars-cutout" cuts a circle of radius 6
@@ -506,7 +599,7 @@ internal sealed class Scene : IDisposable
         gray ? window.TextRendering with { Coverage = GlyphCoverage.Gray, IsAliased = false } : window.TextRendering;
 
     // The test font, inside the executable.
-    private static Font ReadFont()
+    internal static Font ReadFont()
     {
         using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("XylemUITestSans.ttf")!;
         byte[] bytes = new byte[stream.Length];
