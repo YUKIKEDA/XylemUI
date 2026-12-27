@@ -11,17 +11,32 @@ namespace XylemUI.Text;
 /// <param name="Scale">The factor to multiply the size asked for by when the run is shaped and drawn.</param>
 public readonly record struct FontRun(Font Font, int Start, int Length, float Scale)
 {
+    private const int LevelShift = 20;
+    private const uint ScriptMask = (1u << LevelShift) - 1;
+
+    // The script's four letters in the low 20 bits, 5 bits a letter, and Bidi above them. A field for the level alone would make
+    // every run 8 bytes larger, those of a text that runs left to right as a whole too (design §3.2).
+    private readonly uint _scriptAndLevel;
+
     /// <summary>
     /// Gets the script the run is shaped in, its ISO 15924 tag as HarfBuzz keeps it (design §4.1, step D); 0 for the script of its
     /// first character that has one.
     /// </summary>
-    internal uint Script { get; init; }
+    internal uint Script
+    {
+        get => Unpack(_scriptAndLevel & ScriptMask);
+        init => _scriptAndLevel = (_scriptAndLevel & ~ScriptMask) | Pack(value);
+    }
 
     /// <summary>
     /// Gets the embedding level of the run in the low seven bits and the level of its paragraph in the high one (design §4.2,
     /// "組む流れ"); 0 in a text with nothing right to left.
     /// </summary>
-    internal byte Bidi { get; init; }
+    internal byte Bidi
+    {
+        get => (byte)(_scriptAndLevel >> LevelShift);
+        init => _scriptAndLevel = (_scriptAndLevel & ScriptMask) | ((uint)value << LevelShift);
+    }
 
     /// <summary>
     /// Gets the embedding level of the run (UAX #9): an odd one is shaped and drawn right to left.
@@ -66,4 +81,10 @@ public readonly record struct FontRun(Font Font, int Start, int Length, float Sc
 
         return RecordText.End(text, true);
     }
+
+    // A tag is an upper case letter and three lower case ones (ISO 15924), so the low 5 bits of each tell it.
+    private static uint Pack(uint tag) => ((tag >> 9) & 0xF8000) | ((tag >> 6) & 0x7C00) | ((tag >> 3) & 0x3E0) | (tag & 0x1F);
+
+    private static uint Unpack(uint packed) =>
+        packed == 0 ? 0 : 0x40606060 | ((packed & 0xF8000) << 9) | ((packed & 0x7C00) << 6) | ((packed & 0x3E0) << 3) | (packed & 0x1F);
 }
