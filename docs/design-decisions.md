@@ -5903,4 +5903,3 @@ Rejected:
   - B: 使っている数（または借りている印）を数え、0 の物だけを閉じる。整形の結果は `Font` を数えずに持つので、結果を捨てるすべての所で数を減らす必要があり、1 か所でも漏れると、使っているフォントを閉じるか、ずっと閉じない。Qt はこの形で、参照の数と時間で片付ける（`src/gui/text/qfont.cpp` 3355〜3356、3360、3549 行目、自分で読んだ）。Skia は、キャッシュだけが持つ面（`unique()`）だけを捨てる（`fae1d2bdc4` の `src/core/SkTypefaceCache.cpp` 43〜57 行目、上限は `src/core/SkGraphics.cpp` 90 行目の 1,024、自分で読んだ）。DirectWrite の `IDWriteFontFace` も COM の参照の数で生きる（文書による。ソースは無い）
   - C: アプリに渡した `Font` は閉じない。`TextLayout` やアプリが持つ物は閉じず、木の中だけで使われていた物を閉じる。アプリがフォントの一覧から `Font` を受け取って持つと、そのフォントは戻らない。Flutter は、フォントを登録した時にだけキャッシュを空にする（skparagraph の `FontCollection.cpp` 288〜291 行目の `clearCaches`、自分で読んだ）。面は `sk_sp` の参照で生き、キャッシュが持つ間は閉じない（`FontCollection.cpp` 50、181 行目、手伝いのエージェントの読み。私は読んでいない）。Avalonia は、`GlyphTypeface` をフォントの集まりを捨てるまで持つ（`FontCollectionBase.cs` 21〜22、1281〜1292 行目、同じく手伝いのエージェントの読み）。Blink は最近の 64 個を強い参照で残し、ほかは GC に任せる（`font_data_cache.cc` 43 行目、自分で読んだ）
   - 閉じた物をアプリに見えない所で開き直す上流は、調べた中には無い。A はこの点で上流と違う
-
