@@ -10,6 +10,13 @@ namespace XylemUI.Platform.Windows;
 /// WinRT's vtables (作り手の選択: no WinRT projection, as <see cref="Win32UISettings"/>), the keys under HKCU that let a press start
 /// the app (<see cref="NotificationRegistration"/>), and the activator that takes the presses (<see cref="NotificationActivator"/>).
 /// The process's AppUserModelID is not set (Issue #164, comment 8089521992), so the taskbar groups the app's buttons as before.
+/// <para>
+/// <see cref="Start"/> prepares the parts of a toast on a thread-pool thread (決定, PR #2059, comment 8111982721): the first
+/// WinRT activation of the toast classes and the notifier of the app's ID took 310 to 423 ms on the UI thread of a new process,
+/// and about 5 ms after they were made once on another thread. <see cref="Show"/> keeps its meaning: it waits for a preparation
+/// that has not ended, uses the parts it made, and makes them itself when the preparation failed, so its own failure is what it
+/// reports.
+/// </para>
 /// </summary>
 /// <param name="registration">Where the keys are written: <see cref="NotificationRegistration.User"/>, or a test's own root.</param>
 internal sealed unsafe class Win32Notifications(NotificationRegistration registration) : IPlatformNotifications
@@ -20,6 +27,16 @@ internal sealed unsafe class Win32Notifications(NotificationRegistration registr
 
     private readonly HashSet<string> _registered = [];
     private bool? _elevated;
+
+    // The preparation Start began, and the parts it made once the UI thread took them.
+    private Task<ToastParts>? _preparing;
+    private ToastParts? _parts;
+
+    /// <summary>
+    /// Gets what makes the parts of a toast for an app ID, on the preparation's thread: <see cref="ToastParts.Make"/> unless a test
+    /// gives its own.
+    /// </summary>
+    internal Func<string, ToastParts> MakeParts { get; init; } = ToastParts.Make;
 
     /// <inheritdoc/>
     [UiThreadOnly]
@@ -47,7 +64,7 @@ internal sealed unsafe class Win32Notifications(NotificationRegistration registr
             _ = _registered.Add(appId);
         }
 
-        ShowToast(appId, xml, notification.Tag);
+        ShowToast(appId, xml, notification.Tag, TakeParts(appId));
         return true;
     }
 
@@ -78,43 +95,120 @@ internal sealed unsafe class Win32Notifications(NotificationRegistration registr
         NotificationActivator.Register(NotificationClsid.Of(appId), started, (arguments, first) =>
             activated(new NotificationActivation(arguments, first))
         );
+
+        // An elevated process shows nothing, so it prepares nothing.
+        if (!(_elevated ??= IsElevated()))
+        {
+            Prepare(appId);
+        }
     }
 
     /// <inheritdoc/>
     [UiThreadOnly]
-    public void Stop() => NotificationActivator.Revoke();
-
-    private static void ShowToast(string appId, string xml, string? tag)
+    public void Stop()
     {
-        IToastNotificationManagerStatics* manager = null;
+        NotificationActivator.Revoke();
+        _ = TakeParts(null);
+        _parts?.Dispose();
+        _parts = null;
+    }
+
+    /// <summary>
+    /// Begins to make the parts of a toast for <paramref name="appId"/> on a thread-pool thread; <see cref="Start"/> does it for a
+    /// process that is not elevated. A preparation already begun is replaced once it ends.
+    /// </summary>
+    /// <param name="appId">The app's ID.</param>
+    [UiThreadOnly]
+    internal void Prepare(string appId)
+    {
+        UiThread.VerifyAccess();
+        _ = TakeParts(null);
+        Func<string, ToastParts> make = MakeParts;
+        _preparing = Task.Run(() => make(appId));
+    }
+
+    /// <summary>
+    /// Gets the prepared parts for an app ID, once the preparation ended: the UI thread waits for one that has not, which needs
+    /// nothing of the UI thread, so the wait ends. A preparation that failed, or that made the parts of another ID, gives none:
+    /// the show makes them itself and reports its own failure.
+    /// </summary>
+    /// <param name="appId">The app's ID; <see langword="null"/> to end the preparation and keep what it made.</param>
+    /// <returns>The parts, or <see langword="null"/>.</returns>
+    internal ToastParts? TakeParts(string? appId)
+    {
+        if (_preparing is { } preparing)
+        {
+            _preparing = null;
+            ToastParts? made = null;
+            try
+            {
+                made = preparing.GetAwaiter().GetResult();
+            }
+            catch (InvalidOperationException)
+            {
+                // The show makes the parts itself, and its failure is the one the app sees.
+            }
+
+            if (made is not null)
+            {
+                _parts?.Dispose();
+                _parts = made;
+            }
+        }
+
+        return appId is not null && _parts?.AppId == appId ? _parts : null;
+    }
+
+    // Shows a toast with the prepared parts where there are some, and makes the others here.
+    private static void ShowToast(string appId, string xml, string? tag, ToastParts? parts)
+    {
         IToastNotifier* notifier = null;
         IXmlDocument* document = null;
         IToastNotificationFactory* factory = null;
         IToastNotification* toast = null;
+        bool ownFactory = parts is not { ToastFactory: not 0 };
+        bool ownNotifier = parts is not { Notifier: not 0 };
         try
         {
-            manager = Factory<IToastNotificationManagerStatics>(ManagerClass);
             document = ReadXml(xml);
-            factory = Factory<IToastNotificationFactory>(ToastClass);
+            factory = ownFactory ? Factory<IToastNotificationFactory>(ToastClass) : (IToastNotificationFactory*)parts!.ToastFactory;
             Com.ThrowIfFailed(factory->CreateToastNotification(document, &toast), "IToastNotificationFactory::CreateToastNotification");
             if (tag is not null)
             {
                 SetTag(toast, tag);
             }
 
-            using (var id = new WinRTString(appId))
-            {
-                Com.ThrowIfFailed(manager->CreateToastNotifierWithId(id.Value, &notifier), "CreateToastNotifierWithId");
-            }
-
+            notifier = ownNotifier ? Notifier(appId) : (IToastNotifier*)parts!.Notifier;
             Com.ThrowIfFailed(notifier->Show(toast), "IToastNotifier::Show");
         }
         finally
         {
             Release(toast);
-            Release(factory);
+            if (ownFactory)
+            {
+                Release(factory);
+            }
+
             Release(document);
-            Release(notifier);
+            if (ownNotifier)
+            {
+                Release(notifier);
+            }
+        }
+    }
+
+    private static IToastNotifier* Notifier(string appId)
+    {
+        IToastNotificationManagerStatics* manager = Factory<IToastNotificationManagerStatics>(ManagerClass);
+        try
+        {
+            IToastNotifier* notifier;
+            using var id = new WinRTString(appId);
+            Com.ThrowIfFailed(manager->CreateToastNotifierWithId(id.Value, &notifier), "CreateToastNotifierWithId");
+            return notifier;
+        }
+        finally
+        {
             Release(manager);
         }
     }
@@ -225,6 +319,81 @@ internal sealed unsafe class Win32Notifications(NotificationRegistration registr
         finally
         {
             _ = CloseHandle(token);
+        }
+    }
+
+    /// <summary>
+    /// The parts of a toast made ahead on a thread-pool thread: the toast factory and the notifier of an app ID, each kept only when
+    /// it is agile (<c>IAgileObject</c>), so that the UI thread's apartment may call it; making them also loads what the first
+    /// XML document needs.
+    /// </summary>
+    internal sealed class ToastParts : IDisposable
+    {
+        private ToastParts(string appId, nint toastFactory, nint notifier)
+        {
+            AppId = appId;
+            ToastFactory = toastFactory;
+            Notifier = notifier;
+        }
+
+        /// <summary>Gets the app ID of the notifier.</summary>
+        public string AppId { get; }
+
+        /// <summary>Gets the kept <c>IToastNotificationFactory</c>; 0 when it was not agile.</summary>
+        public nint ToastFactory { get; private set; }
+
+        /// <summary>Gets the kept <c>IToastNotifier</c> of the app ID; 0 when it was not agile.</summary>
+        public nint Notifier { get; private set; }
+
+        /// <summary>
+        /// Makes the parts for an app ID, on the calling thread.
+        /// </summary>
+        /// <param name="appId">The app's ID.</param>
+        /// <returns>The parts.</returns>
+        /// <exception cref="InvalidOperationException">WinRT could not make one of them.</exception>
+        public static ToastParts Make(string appId)
+        {
+            IToastNotificationFactory* factory = null;
+            IToastNotifier* notifier = null;
+            try
+            {
+                Release(ReadXml("<toast/>"));
+                factory = Factory<IToastNotificationFactory>(ToastClass);
+                notifier = Win32Notifications.Notifier(appId);
+                var parts = new ToastParts(appId, Agile(ref factory), Agile(ref notifier));
+                return parts;
+            }
+            finally
+            {
+                Release(notifier);
+                Release(factory);
+            }
+        }
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            Release((IUnknown*)ToastFactory);
+            Release((IUnknown*)Notifier);
+            ToastFactory = 0;
+            Notifier = 0;
+        }
+
+        // The object when it is agile, which the caller no longer releases; 0, and the caller releases it, when it is not.
+        private static nint Agile<T>(ref T* pointer)
+            where T : unmanaged
+        {
+            IUnknown* agile = null;
+            Guid iid = IID.IID_IAgileObject;
+            if (((IUnknown*)pointer)->QueryInterface(&iid, (void**)&agile) < 0)
+            {
+                return 0;
+            }
+
+            _ = agile->Release();
+            nint kept = (nint)pointer;
+            pointer = null;
+            return kept;
         }
     }
 
