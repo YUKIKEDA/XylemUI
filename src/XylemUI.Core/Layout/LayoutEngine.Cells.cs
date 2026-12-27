@@ -57,6 +57,7 @@ internal static partial class LayoutEngine
         }
 
         float innerWidth = width - inset.Width;
+        host.ContentLeft = paddingBorder.Left;
         float innerHeight = height - inset.Height;
 
         // The k-th cell's measure is noted at k, as the k-th cell is the column ColumnAt(k). A hidden cell measures 0, as a hidden

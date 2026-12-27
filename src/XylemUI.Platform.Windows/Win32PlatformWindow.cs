@@ -59,6 +59,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// <param name="position">The window's corner, in physical pixels of the virtual screen; <see langword="null"/> for where
     /// Windows puts it.</param>
     /// <param name="state">How the window is shown at first.</param>
+    /// <param name="owner">The window that owns the window; <see langword="null"/> for a top-level one.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the renderer could not be
     /// made.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither <see cref="TitleBarKind.System"/> nor
@@ -76,7 +77,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         WindowBackdrop backdrop = WindowBackdrop.Solid,
         Win32Graphics? graphics = null,
         ScreenPoint? position = null,
-        WindowState state = WindowState.Normal
+        WindowState state = WindowState.Normal,
+        Win32Window? owner = null
     )
     {
         ArgumentNullException.ThrowIfNull(core);
@@ -105,7 +107,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, width, height, titleBar, mica, position, state);
+            Window = new Win32Window(title, width, height, titleBar, mica, position, state, owner);
             Window.SettingsMessageReceived = settings.ReadAgain;
             var fileDialogs = new Win32FileDialogs(Window);
             FileDialogs = fileDialogs;
@@ -135,7 +137,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             // The frames are paced by the swap chain, and each starts late (design §2.11, "Frames that start late").
             _frames = Win32MessageLoop.AddFrameScheduler();
             Window.Frames = _frames;
-            _frames.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+            UseSwapChainClock();
+            Renderer.SwapChainReplaced = SwapChainReplaced;
 
             // The OS's input method through TSF (design §4.7); without it, the fields take WM_CHAR's committed text (§4.9).
             _textInput = TsfTextInput.TryCreate(Window);
@@ -299,6 +302,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public void SetState(WindowState state) => Window.SetState(state);
 
     /// <inheritdoc/>
+    public void SetEnabled(bool enabled) => Window.SetEnabled(enabled);
+
+    /// <inheritdoc/>
     public void RequestClose() => Window.RequestClose();
 
     /// <inheritdoc/>
@@ -369,7 +375,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// </summary>
     internal void DeviceRecreated()
     {
-        _frames?.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+        UseSwapChainClock();
         bool mica = UsesMica;
         UsesMica = Renderer.IsComposed;
         if (mica && !UsesMica)
@@ -379,6 +385,21 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         }
 
         _core.Frames.TargetRecreated();
+    }
+
+    private void UseSwapChainClock() =>
+        _frames?.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+
+    // A native view moved the window to another swap chain (design §5.0.6). A frame that still waited for its present was drawn for
+    // the one before: the clock drops it, and the next frame draws everything again.
+    private void SwapChainReplaced()
+    {
+        bool waiting = Frames.IsPresentWaiting;
+        UseSwapChainClock();
+        if (waiting)
+        {
+            _core.Frames.PresentDropped();
+        }
     }
 
     private static bool IsMicaBuild() => OperatingSystem.IsWindowsVersionAtLeast(10, 0, MicaBuild);
