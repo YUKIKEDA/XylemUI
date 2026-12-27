@@ -825,6 +825,48 @@ public sealed class NavigationViewTests
     }
 
     /// <summary>
+    /// A content wider than the view does not press the pane: the open pane of the left form keeps its width, and the compact strip
+    /// its own, after a press of the pane's button and after a change of form, with or without the splitter (Issue #2098).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view at 1,100, with or without Resizable (its pane length 260), whose contents are 2,000 wide; home is selected.
+    ///
+    /// Steps:
+    /// - Read the pane's width. Press the pane's button and read; press it again and read. Set the view to 800 and read; set it to
+    ///   1,100 and read.
+    ///
+    /// Expected:
+    /// - 260, 48, 260, 48, 260.
+    /// </remarks>
+    /// <param name="resizable">Whether the view has the splitter.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WideContent_DoesNotPressThePane(bool resizable)
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new NavigationViewOptions<string, string> { Resizable = resizable, PaneLength = resizable ? Signal.Create(260d) : null }
+        );
+        scene.ContentWidth = 2000;
+        scene.Selected.Set("home");
+        _ = scene.App.PumpAndSettle();
+        var seen = new List<int> { scene.PaneWidth() };
+
+        scene.PressToggle();
+        seen.Add(scene.PaneWidth());
+        scene.PressToggle();
+        seen.Add(scene.PaneWidth());
+        scene.Resize(800);
+        seen.Add(scene.PaneWidth());
+        scene.Resize(1100);
+        seen.Add(scene.PaneWidth());
+
+        Assert.Equal([260, 48, 260, 48, 260], seen);
+    }
+
+    /// <summary>
     /// The options refuse a form that is not one and a width or threshold that is negative or not finite.
     /// </summary>
     /// <remarks>
@@ -1188,6 +1230,9 @@ public sealed class NavigationViewTests
 
         public Dictionary<string, int> ContentMade { get; } = [];
 
+        // The width of each content made from now on.
+        public float ContentWidth { get; set; } = 10;
+
         public Element Before { get; private set; }
 
         public NavigationViewMode Mode => _mode!.Get();
@@ -1380,7 +1425,7 @@ public sealed class NavigationViewTests
         {
             string key = item.Get();
             ContentMade[key] = ContentMade.GetValueOrDefault(key) + 1;
-            Element node = Box().Width(10).Height(10);
+            Element node = Box().Width(ContentWidth).Height(10);
             _contents.Add((key, node));
             return node;
         }
