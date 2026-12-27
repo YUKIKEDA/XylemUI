@@ -13,7 +13,7 @@ namespace XylemUI;
 /// <param name="time">The app's clock.</param>
 /// <param name="queue">The UI thread's queue, where the check runs.</param>
 /// <param name="owner">Checks and clears the clipboard.</param>
-internal sealed class ClipboardClear(TimeProvider time, SynchronizationContext queue, ClipboardClear.IOwner owner)
+internal sealed class ClipboardClear(TimeProvider time, SynchronizationContext queue, ClipboardClear.IOwner owner) : IClipboardClear
 {
     /// <summary>The longest time, as for <c>Task.Delay</c>: 4,294,967,294 ms.</summary>
     internal static readonly TimeSpan MaxDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
@@ -61,10 +61,14 @@ internal sealed class ClipboardClear(TimeProvider time, SynchronizationContext q
         /// <param name="mark">The mark the write took.</param>
         /// <returns>What it did.</returns>
         Outcome TryClear(ulong mark);
+
+        /// <summary>Waits between two tries at the app's end (<see cref="End"/>): the one wait of the UI thread.</summary>
+        /// <param name="interval">How long: <see cref="RetryInterval"/>.</param>
+        void Wait(TimeSpan interval);
     }
 
-    /// <summary>Gets a value indicating whether a request is held.</summary>
-    internal bool IsPending => _pending;
+    /// <inheritdoc/>
+    public bool IsPending => _pending;
 
     /// <summary>Throws when <paramref name="delay"/> is not a time a request can wait.</summary>
     /// <param name="delay">The time.</param>
@@ -85,7 +89,7 @@ internal sealed class ClipboardClear(TimeProvider time, SynchronizationContext q
     /// <param name="delay">The time, checked with <see cref="VerifyDelay"/> by the caller.</param>
     /// <param name="mark">The mark of the clipboard's last successful write.</param>
     /// <returns>Whether a request is held.</returns>
-    internal bool Request(TimeSpan delay, ulong mark)
+    public bool Request(TimeSpan delay, ulong mark)
     {
         if (!owner.Holds(mark))
         {
@@ -102,7 +106,7 @@ internal sealed class ClipboardClear(TimeProvider time, SynchronizationContext q
     }
 
     /// <summary>Drops the request held, if any: the clipboard wrote again.</summary>
-    internal void Cancel()
+    public void Cancel()
     {
         _pending = false;
         _arming++;
@@ -110,7 +114,7 @@ internal sealed class ClipboardClear(TimeProvider time, SynchronizationContext q
     }
 
     /// <summary>Checks the deadline again: the PC woke from sleep, when the timer may be late.</summary>
-    internal void Resumed()
+    public void Resumed()
     {
         if (_pending)
         {
@@ -120,10 +124,9 @@ internal sealed class ClipboardClear(TimeProvider time, SynchronizationContext q
 
     /// <summary>
     /// Clears at the app's end what the request holds, if the clipboard still holds it, trying to open a clipboard another program
-    /// holds open for <see cref="EndLimit"/>; the request goes.
+    /// holds open for <see cref="EndLimit"/>, with <see cref="IOwner.Wait"/> between two tries; the request goes.
     /// </summary>
-    /// <param name="wait">Waits <see cref="RetryInterval"/> between two tries.</param>
-    internal void End(Action<TimeSpan> wait)
+    public void End()
     {
         if (!_pending)
         {
@@ -138,7 +141,7 @@ internal sealed class ClipboardClear(TimeProvider time, SynchronizationContext q
         // Counted, not timed: the clock of a test does not go on while the app ends.
         for (int tries = 1; owner.TryClear(mark) == Outcome.Busy && tries * RetryInterval <= EndLimit; tries++)
         {
-            wait(RetryInterval);
+            owner.Wait(RetryInterval);
         }
     }
 
@@ -194,4 +197,27 @@ internal sealed class ClipboardClear(TimeProvider time, SynchronizationContext q
                 break;
         }
     }
+}
+
+/// <summary>
+/// What a clipboard calls on its <see cref="ClipboardClear"/>. The clipboard holds the request as this interface, and makes the
+/// request only in <see cref="IClipboard.ClearAfter"/>: an app that never calls it leaves the request's code out of its executable
+/// (design §6.0, "使わないアプリ").
+/// </summary>
+internal interface IClipboardClear
+{
+    /// <summary>Gets a value indicating whether a request is held.</summary>
+    bool IsPending { get; }
+
+    /// <inheritdoc cref="ClipboardClear.Request"/>
+    bool Request(TimeSpan delay, ulong mark);
+
+    /// <inheritdoc cref="ClipboardClear.Cancel"/>
+    void Cancel();
+
+    /// <inheritdoc cref="ClipboardClear.Resumed"/>
+    void Resumed();
+
+    /// <inheritdoc cref="ClipboardClear.End"/>
+    void End();
 }

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
@@ -53,13 +54,18 @@ internal sealed unsafe class Win32Clipboard : IClipboard, ClipboardClear.IOwner
     private uint? _written;
 
     // Made at the first ClearAfter: an app that never calls it has no timer.
-    private ClipboardClear? _clear;
+    [SuppressMessage(
+        "Performance",
+        "CA1859:Use concrete types when possible for improved performance",
+        Justification = "The interface keeps the request's code out of an app that never calls ClearAfter (design §6.0, \"使わないアプリ\")."
+    )]
+    private IClipboardClear? _clear;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Win32Clipboard"/> class, whose owner window is the process's (<see cref="Owner"/>).
     /// </summary>
     public Win32Clipboard()
-        : this(static () => Owner) { }
+        : this(static () => Owner, PrivacyFormats, TimeProvider.System, null) { }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Win32Clipboard"/> class, whose owner window is the one <paramref name="owner"/>
@@ -337,19 +343,18 @@ internal sealed unsafe class Win32Clipboard : IClipboard, ClipboardClear.IOwner
     /// the host is disposed, and when the session ends.
     /// </summary>
     [UiThreadOnly]
-    internal void End()
-    {
-        // The one wait of the UI thread, at its end and for 1 second at most (作り手の選択).
-#pragma warning disable RS0030
-        _clear?.End(static interval => Thread.Sleep(interval));
-#pragma warning restore RS0030
-    }
+    internal void End() => _clear?.End();
 
     /// <summary>Checks the time of what <see cref="ClearAfter"/> asked for again: the PC woke from sleep (<c>PBT_APMRESUMEAUTOMATIC</c>).</summary>
     [UiThreadOnly]
     internal void Resumed() => _clear?.Resumed();
 
     bool ClipboardClear.IOwner.Holds(ulong mark) => GetClipboardSequenceNumber() == mark;
+
+    // The one wait of the UI thread, at the app's end and for 1 second at most (design §6.0, "アプリを終える時", 作り手の選択).
+#pragma warning disable RS0030
+    void ClipboardClear.IOwner.Wait(TimeSpan interval) => Thread.Sleep(interval);
+#pragma warning restore RS0030
 
     // The check and the clear in one opening of the clipboard, so that what another program writes after the check stays.
     ClipboardClear.Outcome ClipboardClear.IOwner.TryClear(ulong mark)

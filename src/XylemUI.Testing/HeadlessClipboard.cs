@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace XylemUI.Testing;
 
 /// <summary>
@@ -17,7 +19,12 @@ public sealed class HeadlessClipboard : IClipboard, ClipboardClear.IOwner
 
     // The count after the last successful write; null after a write that failed, or before any.
     private ulong? _written;
-    private ClipboardClear? _clear;
+    [SuppressMessage(
+        "Performance",
+        "CA1859:Use concrete types when possible for improved performance",
+        Justification = "The interface keeps the request's code out of an app that never calls ClearAfter (design §6.0, \"使わないアプリ\")."
+    )]
+    private IClipboardClear? _clear;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HeadlessClipboard"/> class, whose <see cref="ClearAfter"/> waits on the system's
@@ -189,9 +196,12 @@ public sealed class HeadlessClipboard : IClipboard, ClipboardClear.IOwner
     /// calls it when it is disposed. While <see cref="Fails"/> is set, it tries 11 times with no wait.
     /// </summary>
     [UiThreadOnly]
-    internal void End() => _clear?.End(static _ => { });
+    internal void End() => _clear?.End();
 
     bool ClipboardClear.IOwner.Holds(ulong mark) => _changes == mark;
+
+    // No wait: the clock of a test does not go on while the app ends.
+    void ClipboardClear.IOwner.Wait(TimeSpan interval) { }
 
     ClipboardClear.Outcome ClipboardClear.IOwner.TryClear(ulong mark)
     {

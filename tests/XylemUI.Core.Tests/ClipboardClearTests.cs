@@ -191,18 +191,17 @@ public sealed class ClipboardClearTests
     {
         var (clock, queue, owner) = (new SleepClock(), new ManualQueue(), new Owner());
         var clear = new ClipboardClear(clock, queue, owner);
-        var waits = new List<TimeSpan>();
         Assert.True(clear.Request(TimeSpan.FromHours(1), owner.Mark));
-        clear.End(waits.Add);
-        Assert.Equal((1, 0), (owner.Clears, waits.Count));
+        clear.End();
+        Assert.Equal((1, 0), (owner.Clears, owner.Waits.Count));
 
         owner.Busy = true;
         Assert.True(clear.Request(TimeSpan.FromHours(1), owner.Mark));
-        clear.End(waits.Add);
+        clear.End();
         Assert.Equal((12, 1), (owner.Tries, owner.Clears));
-        Assert.Equal(Enumerable.Repeat(TimeSpan.FromMilliseconds(100), 10), waits);
+        Assert.Equal(Enumerable.Repeat(TimeSpan.FromMilliseconds(100), 10), owner.Waits);
 
-        clear.End(waits.Add);
+        clear.End();
         Assert.Equal(12, owner.Tries);
     }
 
@@ -216,6 +215,10 @@ public sealed class ClipboardClearTests
         public int Tries { get; private set; }
 
         public int Clears { get; private set; }
+
+        public List<TimeSpan> Waits { get; } = [];
+
+        public void Wait(TimeSpan interval) => Waits.Add(interval);
 
         public bool Holds(ulong mark) => mark == Mark;
 
