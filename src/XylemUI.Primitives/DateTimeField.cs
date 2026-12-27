@@ -520,7 +520,7 @@ public static partial class Primitive
 
         private void StepSegment(Side side, int segment, bool up)
         {
-            side.Segments!.Step(segment, up, _tree.WindowOf(_root).Time.GetLocalNow().DateTime);
+            side.Segments!.Step(segment, up, _tree.WindowOfPart(_root).Time.GetLocalNow().DateTime);
             Changed(side, segment);
         }
 
@@ -573,7 +573,7 @@ public static partial class Primitive
             }
 
             Activate(side, to);
-            _ = _tree.WindowOf(_root).Focus.Focus(side.Nodes[to]);
+            _ = _tree.WindowOfPart(_root).Focus.Focus(side.Nodes[to]);
         }
 
         private static void Activate(Side side, int segment)
@@ -719,7 +719,7 @@ public static partial class Primitive
         // The first and the last date the field takes: the options', or 100 years around today.
         private (DateOnly Min, DateOnly Max) Range()
         {
-            DateOnly today = DateOnly.FromDateTime(_tree.WindowOf(_root).Time.GetLocalNow().DateTime);
+            DateOnly today = DateOnly.FromDateTime(_tree.WindowOfPart(_root).Time.GetLocalNow().DateTime);
             return (_options.Min ?? YearsAway(today, -100), _options.Max ?? YearsAway(today, 100));
         }
 
@@ -830,7 +830,7 @@ public static partial class Primitive
 
             for (NodeHandle node = e.TargetNode; !node.IsNone && node != box; node = _tree.Nodes.GetRef(node).Parent)
             {
-                if (node == _sides[0].Button || _tree.WindowOf(_root).Focus.CanFocus(node))
+                if (node == _sides[0].Button || _tree.WindowOfPart(_root).Focus.CanFocus(node))
                 {
                     return;
                 }
@@ -843,19 +843,19 @@ public static partial class Primitive
                 side = _sides[1];
             }
 
-            if (_tree.WindowOf(_root).Focus.Focused == side.Nodes[0])
+            if (_tree.WindowOfPart(_root).Focus.Focused == side.Nodes[0])
             {
                 Activate(side, 0);
                 return;
             }
 
-            _ = _tree.WindowOf(_root).Focus.Focus(side.Nodes[0]);
+            _ = _tree.WindowOfPart(_root).Focus.Focus(side.Nodes[0]);
         }
 
         // The focus leaving the fields for a node outside them reads them.
         private void FocusOut(in FocusEvent e)
         {
-            NodeHandle focused = _tree.WindowOf(_root).Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             if (_options.MovesEnd && !Within(focused, _sides[0].Root))
             {
                 MoveEnd();
@@ -878,7 +878,7 @@ public static partial class Primitive
         // outside, the first and the last segment, so that Tab comes in at the first and Shift+Tab at the last.
         private void SyncTabStops()
         {
-            NodeHandle focused = _tree.WindowOf(_root).Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             foreach (Side side in _sides)
             {
                 if (side.Segments is null)

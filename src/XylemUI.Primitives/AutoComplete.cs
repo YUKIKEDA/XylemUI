@@ -263,9 +263,9 @@ public static partial class Primitive
                 return;
             }
 
-            if (_tree.WindowOf(_field).Focus.Focused != _field)
+            if (_tree.WindowOfPart(_field).Focus.Focused != _field)
             {
-                _ = _tree.WindowOf(_field).Focus.Focus(_field);
+                _ = _tree.WindowOfPart(_field).Focus.Focus(_field);
             }
 
             _editing.OpenAll?.Invoke();

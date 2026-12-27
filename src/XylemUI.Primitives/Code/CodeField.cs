@@ -236,7 +236,7 @@ public static partial class Primitive
             {
                 if (_goTo.Get() && _tree.Nodes.IsAlive(shown))
                 {
-                    _ = _tree.WindowOf(_field).Focus.FocusFirstIn(shown);
+                    _ = _tree.WindowOfPart(_field).Focus.FocusFirstIn(shown);
                 }
             });
             _ = Effect.Create(() => ShowLineTyped(_goToText.Get()));
@@ -326,7 +326,7 @@ public static partial class Primitive
 
             if (!_fromInputMethod && Focused)
             {
-                _tree.WindowOf(_field).TextInput?.TextChanged(change.Start, change.OldEnd, change.NewEnd);
+                _tree.WindowOfPart(_field).TextInput?.TextChanged(change.Start, change.OldEnd, change.NewEnd);
             }
 
             if (!_editor.Writing)
@@ -362,7 +362,7 @@ public static partial class Primitive
             TextSelection selection = _editor.Selection;
             if (!_fromInputMethod && Focused && selection != _knownSelection)
             {
-                _tree.WindowOf(_field).TextInput?.SelectionChanged();
+                _tree.WindowOfPart(_field).TextInput?.SelectionChanged();
             }
 
             _knownSelection = selection;
@@ -766,7 +766,7 @@ public static partial class Primitive
                 _goTo.Set(false);
 
                 // The window becoming active again is no entry: the field stays where the user left it.
-                Moved(reveal: !e.IsWindowReturn && _tree.WindowOf(_field).Focus.LastInputWasKeyboard);
+                Moved(reveal: !e.IsWindowReturn && _tree.WindowOfPart(_field).Focus.LastInputWasKeyboard);
             }
         }
 
@@ -777,7 +777,7 @@ public static partial class Primitive
                 return;
             }
 
-            if (_editor.Composition is not null && _tree.WindowOf(_field).Focus.Focused != _field)
+            if (_editor.Composition is not null && _tree.WindowOfPart(_field).Focus.Focused != _field)
             {
                 ((ITextInputClient)this).EndComposition();
             }
@@ -990,7 +990,7 @@ public static partial class Primitive
         private void LeaveBar()
         {
             _goToLine = -1;
-            _ = _tree.WindowOf(_field).Focus.Focus(_field);
+            _ = _tree.WindowOfPart(_field).Focus.Focus(_field);
             _goTo.Set(false);
         }
 
@@ -1133,7 +1133,7 @@ public static partial class Primitive
                 return;
             }
 
-            _tree.WindowOf(_field).TextInput?.CommitComposition();
+            _tree.WindowOfPart(_field).TextInput?.CommitComposition();
             if (_editor.Composition is not null)
             {
                 ((ITextInputClient)this).EndComposition();
@@ -1143,7 +1143,7 @@ public static partial class Primitive
         // Tells the input method that the text moved on the screen, or that the layout it asked for is there (design §4.7).
         private void TellLayout()
         {
-            if (!Focused || _tree.WindowOf(_field).TextInput is not { } platform)
+            if (!Focused || _tree.WindowOfPart(_field).TextInput is not { } platform)
             {
                 _knownOrigin = new Vector2(float.NaN);
                 return;
@@ -1278,7 +1278,7 @@ public static partial class Primitive
         // (TextEditor.KeepPairs).
         private void TellGrown((int Start, int End) given, (int Start, int End) grown, int length)
         {
-            if (given != grown && Focused && _tree.WindowOf(_field).TextInput is { } platform)
+            if (given != grown && Focused && _tree.WindowOfPart(_field).TextInput is { } platform)
             {
                 int start = Math.Min(given.Start, grown.Start);
                 int end = Math.Max(given.End, grown.End);
@@ -1304,6 +1304,6 @@ public static partial class Primitive
             }
         }
 
-        private TimeSpan Now() => _tree.WindowOf(_field).Time.GetElapsedTime(0);
+        private TimeSpan Now() => _tree.WindowOfPart(_field).Time.GetElapsedTime(0);
     }
 }

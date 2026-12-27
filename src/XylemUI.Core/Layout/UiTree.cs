@@ -77,13 +77,20 @@ internal sealed partial class UiTree
     /// <returns>The window, whose queues, focus, and popups a change of the node goes to.</returns>
     internal UiWindow WindowOf(in UiNode node) => _windows[node.Dirty.Window];
 
+    /// <inheritdoc cref="WindowOf(in UiNode)"/>
+    /// <remarks>
+    /// For a node that lives. It has no branch for one that does not (<see cref="WindowOfPart"/>, <see cref="WindowOfElement"/>): with
+    /// one, NativeAOT calls it instead of inlining it, once for each node a layout moves (PR 1 of row RP1, Issue #1897).
+    /// </remarks>
+    internal UiWindow WindowOf(NodeHandle node) => _windows[Nodes.GetRef(node).Dirty.Window];
+
     /// <summary>
-    /// Returns the window a node is in, as <see cref="WindowOf(in UiNode)"/> does; for no node, <see cref="MainWindow"/>: a control's
-    /// effects run while its parts are made, before its own node is.
+    /// Returns the window of a control's part, as <see cref="WindowOf(NodeHandle)"/> does; for no node, <see cref="MainWindow"/>: a
+    /// control's effects run while its parts are made, before its own node is.
     /// </summary>
     /// <param name="node">The node, which lives; or none.</param>
     /// <returns>The window.</returns>
-    internal UiWindow WindowOf(NodeHandle node) => node.IsNone ? MainWindow : _windows[Nodes.GetRef(node).Dirty.Window];
+    internal UiWindow WindowOfPart(NodeHandle node) => node.IsNone ? MainWindow : WindowOf(node);
 
     /// <summary>
     /// Returns the window of an element that an app holds, which may be gone: a handler that awaited dispatches an action from a

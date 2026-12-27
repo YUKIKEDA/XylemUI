@@ -301,7 +301,7 @@ public static partial class Primitive
 
         private void FocusOut(in FocusEvent e)
         {
-            if (e.TargetNode == _node && _tree.WindowOf(_node).Focus.Focused != _node)
+            if (e.TargetNode == _node && _tree.WindowOfPart(_node).Focus.Focused != _node)
             {
                 Read();
             }
@@ -409,7 +409,7 @@ public static partial class Primitive
         private void Wheel(in PointerEvent e)
         {
             float delta = e.WheelDelta.Y;
-            if (delta == 0 || _tree.WindowOf(_node).Focus.Focused != _node)
+            if (delta == 0 || _tree.WindowOfPart(_node).Focus.Focused != _node)
             {
                 return;
             }

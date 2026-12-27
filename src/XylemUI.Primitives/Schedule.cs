@@ -558,7 +558,7 @@ public static partial class Primitive
         // Whether the user holds a box: it has the focus, a press, the mouse, a drag, the standard editor, or a question about its
         // appointment. Such a box goes with its appointment.
         private bool IsHeld(NodeHandle node) =>
-            node == _tree.WindowOf(_root).Focus.Focused
+            node == _tree.WindowOfPart(_root).Focus.Focused
             || node == _edged
             || (_tree.Nodes.GetRef(node).Pseudo & PseudoState.Pressed) != 0
             || (_before is { } dragged && Keys.Equals(_boxes[node].Appointment.Key, dragged.Key))
@@ -705,7 +705,7 @@ public static partial class Primitive
             return box.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
             {
                 e.StopPropagation();
-                _ = _tree.WindowOf(_root).Focus.Focus(node);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(node);
                 _selected.Set(segment.Get().Appointment);
                 if (e.ClickCount == 2)
                 {
@@ -978,8 +978,8 @@ public static partial class Primitive
             _slotDate.Set(date);
             _slotIndex.Set(slot);
             Choose(date);
-            _ = _tree.WindowOf(_root).Focus.Focus(_slot);
-            _tree.WindowOf(_root).Focus.BringIntoView(_slot);
+            _ = _tree.WindowOfPart(_root).Focus.Focus(_slot);
+            _tree.WindowOfPart(_root).Focus.BringIntoView(_slot);
         }
 
         private void FocusIn(in FocusEvent e)
@@ -1001,7 +1001,7 @@ public static partial class Primitive
             _ = _taken.Get();
             ScheduleLayout<TKey> layout = _layout.Get();
             Appointment<TKey>? selected = _selected.Get();
-            NodeHandle focused = _tree.WindowOf(_root).Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             if (_boxes.ContainsKey(focused))
             {
                 SetStop(focused);
@@ -1202,7 +1202,7 @@ public static partial class Primitive
             _activeDate = date;
             if (BoxOf(segment) is { IsNone: false } box)
             {
-                _ = _tree.WindowOf(_root).Focus.Focus(box);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(box);
             }
             else
             {
@@ -1223,7 +1223,7 @@ public static partial class Primitive
             if (_tree.WatchesMidnight && _ui is not null)
             {
                 _clock = _tree
-                    .WindowOf(_root)
+                    .WindowOfPart(_root)
                     .Time.CreateTimer(static state => ((ScheduleState<TKey>)state!).Tick(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 _ = Effect.Create(() =>
                 {
@@ -1266,7 +1266,7 @@ public static partial class Primitive
                 return;
             }
 
-            TimeProvider time = _tree.WindowOf(_root).Time;
+            TimeProvider time = _tree.WindowOfPart(_root).Time;
             DateTime now = time.GetLocalNow().DateTime;
             var today = DateOnly.FromDateTime(now);
             _today.Set(today);

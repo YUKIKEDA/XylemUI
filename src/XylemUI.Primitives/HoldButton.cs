@@ -250,10 +250,10 @@ public static partial class Primitive
         {
             Holding = true;
             _activated = false;
-            _start = _tree.WindowOf(_node).Time.GetElapsedTime(0);
+            _start = _tree.WindowOfPart(_node).Time.GetElapsedTime(0);
             _progress?.Set(0);
             HideTooltipOf(_tree, _node);
-            _tree.WindowOf(_node).Animations.Add(this);
+            _tree.WindowOfPart(_node).Animations.Add(this);
         }
 
         private bool Pressed() => _tree.Nodes.IsAlive(_node) && (_tree.WrittenStatesOf(_node) & PseudoState.Pressed) != 0;

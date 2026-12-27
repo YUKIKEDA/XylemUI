@@ -117,7 +117,7 @@ public static partial class Primitive
             }
             else if (
                 !_tabMovesFocus
-                && KeymapLookup.BindingFor(_tree.WindowOf(_field), _field, typeof(CodeFieldActions.ToggleTabMovesFocus)) is { } binding
+                && KeymapLookup.BindingFor(_tree.WindowOfPart(_field), _field, typeof(CodeFieldActions.ToggleTabMovesFocus)) is { } binding
             )
             {
                 edit = edit with { Description = strings.CodeFieldLeaveHint(binding.ToDisplayString(strings)) };

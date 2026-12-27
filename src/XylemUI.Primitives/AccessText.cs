@@ -278,7 +278,7 @@ public static partial class Primitive
                 return host.TargetOf(tree, at);
             }
 
-            if (tree.WindowOf(at).Focus.CanFocus(at))
+            if (tree.WindowOfPart(at).Focus.CanFocus(at))
             {
                 return new AccessKeyTarget(at, at, null);
             }
@@ -297,7 +297,7 @@ public static partial class Primitive
         }
 
         char key = char.ToUpperInvariant(letter);
-        NodeHandle focused = tree.WindowOf(panel).Focus.Focused;
+        NodeHandle focused = tree.WindowOfPart(panel).Focus.Focused;
         int count = 0;
         NodeHandle first = default;
         NodeHandle afterFocused = default;
@@ -312,7 +312,7 @@ public static partial class Primitive
 
             if (
                 !registry.Items.TryGetValue(node, out Action? item)
-                || !tree.WindowOf(panel).Focus.CanFocus(node)
+                || !tree.WindowOfPart(panel).Focus.CanFocus(node)
                 || KeyOf(tree, registry, node) != key
             )
             {
@@ -343,7 +343,7 @@ public static partial class Primitive
         }
         else
         {
-            _ = tree.WindowOf(panel).Focus.Focus(afterFocused.IsNone ? first : afterFocused);
+            _ = tree.WindowOfPart(panel).Focus.Focus(afterFocused.IsNone ? first : afterFocused);
         }
 
         return true;
@@ -417,7 +417,7 @@ public static partial class Primitive
         public static ButtonHost Instance { get; } = new();
 
         public override AccessKeyTarget? TargetOf(UiTree tree, NodeHandle node) =>
-            tree.WindowOf(node).Focus.CanFocus(node) ? new AccessKeyTarget(node, node, static (input, n, t) => input.ClickFromKey(n, t)) : null;
+            tree.WindowOfPart(node).Focus.CanFocus(node) ? new AccessKeyTarget(node, node, static (input, n, t) => input.ClickFromKey(n, t)) : null;
     }
 
     // A label focuses its target (Avalonia's Label.cs lines 44 to 47 and 74 to 80), while the label shows and the target can take the
@@ -425,7 +425,7 @@ public static partial class Primitive
     private sealed class LabelHost(NodeHandle target) : AccessKeyHost
     {
         public override AccessKeyTarget? TargetOf(UiTree tree, NodeHandle node) =>
-            Shows(tree, node) && tree.WindowOf(node).Focus.CanFocus(target) ? new AccessKeyTarget(node, target, null) : null;
+            Shows(tree, node) && tree.WindowOfPart(node).Focus.CanFocus(target) ? new AccessKeyTarget(node, target, null) : null;
 
         public override NodeHandle NodeOf(NodeHandle node) => target;
     }

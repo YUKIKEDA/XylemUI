@@ -280,7 +280,7 @@ internal sealed class ShowBlock
         // long back as it went. Less motion, a part already there, or an exit the motion does not move arrives at once.
         public void Run(float to)
         {
-            if (!_course.Begin(to, block._motion, block._tree.WindowOf(block.Node).Animations.ReduceMotion))
+            if (!_course.Begin(to, block._motion, block._tree.WindowOfPart(block.Node).Animations.ReduceMotion))
             {
                 Stop();
                 Write();
@@ -289,7 +289,7 @@ internal sealed class ShowBlock
             }
 
             _started = false;
-            block._tree.WindowOf(block.Node).Animations.Add(this);
+            block._tree.WindowOfPart(block.Node).Animations.Add(this);
         }
 
         public void Stop() => LeaveClock();

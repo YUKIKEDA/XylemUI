@@ -21,7 +21,7 @@ public static partial class Primitive
         }
 
         var blink = new Blinker(tree, caret.Node, ui);
-        ITimer timer = tree.WindowOf(caret.Node).Time.CreateTimer(static state => ((Blinker)state!).Tick(), blink, interval, interval);
+        ITimer timer = tree.WindowOfPart(caret.Node).Time.CreateTimer(static state => ((Blinker)state!).Tick(), blink, interval, interval);
         blink.Timer = timer;
         Scope.OnCleanup(blink.Stop);
         return caret;

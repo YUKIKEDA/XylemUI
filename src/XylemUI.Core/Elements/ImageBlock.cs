@@ -149,7 +149,7 @@ internal sealed class ImageBlock
         _source = source;
         LetGo();
         var key = new ImageKey(source, _options.DecodeWidth ?? 0, _options.DecodeHeight ?? 0);
-        _cache = _tree.WindowOf(Node).CachedImages;
+        _cache = _tree.WindowOfPart(Node).CachedImages;
         ImageEntry entry = _cache.Acquire(key, this, _context);
         switch (entry.State)
         {

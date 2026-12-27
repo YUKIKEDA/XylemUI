@@ -111,9 +111,9 @@ public static partial class Primitive
             // (design §4.10).
             if (e.Button == PointerButton.Right && _menu is not null)
             {
-                if (_tree.WindowOf(_area).Focus.Focused != _area && !KeepsFocus(e.TargetNode))
+                if (_tree.WindowOfPart(_area).Focus.Focused != _area && !KeepsFocus(e.TargetNode))
                 {
-                    _ = _tree.WindowOf(_area).Focus.Focus(_area);
+                    _ = _tree.WindowOfPart(_area).Focus.Focus(_area);
                 }
 
                 return;
@@ -122,7 +122,7 @@ public static partial class Primitive
             // A press that a focusable descendant took the focus for (a button, a text field), or that kept it elsewhere
             // (.KeepsFocusOnPress()), starts no selection (design §4.10, "Pressable parts"); a part that keeps the focus does not
             // move it from the area either, so the press is looked up from its node to the area (PR #503's review).
-            if (e.Button != PointerButton.Left || _tree.WindowOf(_area).Focus.Focused != _area || KeepsFocus(e.TargetNode))
+            if (e.Button != PointerButton.Left || _tree.WindowOfPart(_area).Focus.Focused != _area || KeepsFocus(e.TargetNode))
             {
                 return;
             }
@@ -312,7 +312,7 @@ public static partial class Primitive
         // 526 to 542).
         private void FocusOut(in FocusEvent e)
         {
-            if (e.TargetNode != _area || !_tree.WindowOf(_area).Focus.IsWindowActive || InOwnPopup(_tree.WindowOf(_area).Focus.Focused))
+            if (e.TargetNode != _area || !_tree.WindowOfPart(_area).Focus.IsWindowActive || InOwnPopup(_tree.WindowOfPart(_area).Focus.Focused))
             {
                 return;
             }
@@ -327,7 +327,7 @@ public static partial class Primitive
         // Whether a node is in a popup opened from the area: its context menu, whose keys go on to the area.
         private bool InOwnPopup(NodeHandle node)
         {
-            if (!_tree.Nodes.IsAlive(node) || _tree.WindowOf(_area).Popups.PopupContaining(node) is null)
+            if (!_tree.Nodes.IsAlive(node) || _tree.WindowOfPart(_area).Popups.PopupContaining(node) is null)
             {
                 return false;
             }
@@ -604,7 +604,7 @@ public static partial class Primitive
             _scroller.Container = container;
             if (Past(container) != Vector2.Zero)
             {
-                _tree.WindowOf(_area).Animations.Add(_scroller);
+                _tree.WindowOfPart(_area).Animations.Add(_scroller);
             }
             else
             {

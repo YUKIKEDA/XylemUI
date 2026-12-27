@@ -353,7 +353,7 @@ internal sealed class PopupBlock
             return;
         }
 
-        _window = _tree.WindowOf(anchor);
+        _window = _tree.WindowOfPart(anchor);
         _presences.Clear();
         _flip = Vector2.One;
         _ = _placedSide?.Write(PopupSide.None, 0);

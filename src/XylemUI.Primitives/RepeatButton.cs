@@ -243,9 +243,9 @@ public static partial class Primitive
         // The frames from now: the first repeat is due after the delay.
         private void Start(TimeSpan delay)
         {
-            _last = _tree.WindowOf(_node).Time.GetElapsedTime(0);
+            _last = _tree.WindowOfPart(_node).Time.GetElapsedTime(0);
             _due = _last + delay;
-            _tree.WindowOf(_node).Animations.Add(this);
+            _tree.WindowOfPart(_node).Animations.Add(this);
         }
 
         private void Release()

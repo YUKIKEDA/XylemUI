@@ -537,7 +537,7 @@ public static partial class Primitive
 
             if (Many || Find(Value!.Peek()) is not (true, T item) || !_state!.MoveToKey(key(item)))
             {
-                _ = _tree.WindowOf(_box).Focus.FocusFirstIn(_list);
+                _ = _tree.WindowOfPart(_box).Focus.FocusFirstIn(_list);
             }
         }
 
@@ -606,7 +606,7 @@ public static partial class Primitive
         // searching select open at a press on its box).
         private void PressBox()
         {
-            _ = _tree.WindowOf(_box).Focus.Focus(_field);
+            _ = _tree.WindowOfPart(_box).Focus.Focus(_field);
             if (!IsOpen)
             {
                 Open();
@@ -616,7 +616,7 @@ public static partial class Primitive
         // A user's edit of the search opens the tree while the field holds the focus.
         private void SearchEdited()
         {
-            if (!IsOpen && _tree.WindowOf(_box).Focus.Focused == _field)
+            if (!IsOpen && _tree.WindowOfPart(_box).Focus.Focused == _field)
             {
                 Open();
             }
@@ -635,7 +635,7 @@ public static partial class Primitive
             {
                 _block.Dismiss();
                 IAction move = step == SelectStep.CloseAndFocusNext ? new FocusActions.Next() : new FocusActions.Previous();
-                _ = _tree.WindowOf(_box).Actions.Dispatch(_tree.WindowOf(_box).Focus.KeyTarget, move);
+                _ = _tree.WindowOfPart(_box).Actions.Dispatch(_tree.WindowOfPart(_box).Focus.KeyTarget, move);
             }
             else if (!IsOpen && e.TargetNode == (Searches ? _field : _box) && step is SelectStep.Open or SelectStep.Previous or SelectStep.Next)
             {

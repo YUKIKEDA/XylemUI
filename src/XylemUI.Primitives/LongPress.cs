@@ -54,7 +54,7 @@ internal sealed class LongPress
         (_waiting, _target, _pressedAt) = (true, e.TargetNode, e.Position);
         if (_timer is null)
         {
-            _timer = _tree.WindowOf(_node).Time.CreateTimer(static state => ((LongPress)state!).Tick(), this, Delay, Timeout.InfiniteTimeSpan);
+            _timer = _tree.WindowOfPart(_node).Time.CreateTimer(static state => ((LongPress)state!).Tick(), this, Delay, Timeout.InfiniteTimeSpan);
         }
         else
         {

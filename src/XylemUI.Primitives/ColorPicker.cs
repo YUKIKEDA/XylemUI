@@ -525,9 +525,9 @@ public static partial class Primitive
 
             e.Capture(new Element(_tree, _root));
             (_dragging, _input, _pointerId) = (true, e.Input, e.PointerId);
-            if (_tree.WindowOf(_root).Focus.Focused != _root && _tree.WindowOf(_root).Focus.CanFocus(_root))
+            if (_tree.WindowOfPart(_root).Focus.Focused != _root && _tree.WindowOfPart(_root).Focus.CanFocus(_root))
             {
-                _ = _tree.WindowOf(_root).Focus.Focus(_root);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(_root);
             }
 
             SetAt(e);

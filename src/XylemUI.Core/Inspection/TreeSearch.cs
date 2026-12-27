@@ -63,7 +63,7 @@ internal static class TreeSearch
     private static void CollectAll(UiTree tree, NodeHandle root, string key, bool byText, List<Element> found)
     {
         Collect(tree, root, key, byText, found);
-        IReadOnlyList<PopupHandle> open = tree.WindowOf(root).Popups.Opened;
+        IReadOnlyList<PopupHandle> open = tree.WindowOfPart(root).Popups.Opened;
         for (int i = 0; i < open.Count; i++)
         {
             Collect(tree, open[i].Root, key, byText, found);

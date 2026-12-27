@@ -220,7 +220,7 @@ public static partial class Primitive
                 return;
             }
 
-            if (!_tree.WindowOf(_anchor).Focus.LastInputWasKeyboard)
+            if (!_tree.WindowOfPart(_anchor).Focus.LastInputWasKeyboard)
             {
                 return;
             }
@@ -234,7 +234,7 @@ public static partial class Primitive
 
         public void AnchorFocusOut(in FocusEvent e)
         {
-            _focusLeftWithWindow = _focusOnAnchor && !_tree.WindowOf(_anchor).Focus.IsWindowActive;
+            _focusLeftWithWindow = _focusOnAnchor && !_tree.WindowOfPart(_anchor).Focus.IsWindowActive;
             _focusOnAnchor = false;
             _closedNearFocus = false;
             LeftBoth();
@@ -361,7 +361,7 @@ public static partial class Primitive
             if (_timer is null)
             {
                 _timer = _tree
-                    .WindowOf(_anchor)
+                    .WindowOfPart(_anchor)
                     .Time.CreateTimer(static state => ((HoverCardState)state!).Tick(), this, delay, Timeout.InfiniteTimeSpan);
             }
             else
@@ -379,7 +379,7 @@ public static partial class Primitive
             }
         }
 
-        private TimeSpan Now => _tree.WindowOf(_anchor).Time.GetElapsedTime(0);
+        private TimeSpan Now => _tree.WindowOfPart(_anchor).Time.GetElapsedTime(0);
 
         // The timer may fire on another thread: its work runs on the UI thread.
         private void Tick()

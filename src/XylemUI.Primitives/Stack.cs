@@ -386,7 +386,7 @@ public static partial class Primitive
                     if (
                         _hasLeavingFocus
                         && Keys.Equals(child.Key, _leavingFocus)
-                        && _tree.IsInSubtree(_tree.WindowOf(Element.Node).Focus.Focused, child.Panel)
+                        && _tree.IsInSubtree(_tree.WindowOfPart(Element.Node).Focus.Focused, child.Panel)
                     )
                     {
                         _focusOnShow = true;
@@ -621,12 +621,12 @@ public static partial class Primitive
         // A panel hides: it gives up the focus, which goes to the child shown next when the focus follows the selection.
         private void Hiding(NodeHandle panel)
         {
-            if (FocusFollowsSelection && _tree.IsInSubtree(_tree.WindowOf(Element.Node).Focus.Focused, panel))
+            if (FocusFollowsSelection && _tree.IsInSubtree(_tree.WindowOfPart(Element.Node).Focus.Focused, panel))
             {
                 _focusOnShow = true;
             }
 
-            _tree.WindowOf(Element.Node).Focus.Lose(panel);
+            _tree.WindowOfPart(Element.Node).Focus.Lose(panel);
         }
 
         // The child that left gives way to the child waiting.
@@ -646,7 +646,7 @@ public static partial class Primitive
             }
 
             _focusOnShow = false;
-            FocusManager focus = _tree.WindowOf(Element.Node).Focus;
+            FocusManager focus = _tree.WindowOfPart(Element.Node).Focus;
             NodeHandle last = child.LastFocused;
             if (!last.IsNone && _tree.Nodes.IsAlive(last) && _tree.IsInSubtree(last, child.Panel) && focus.CanFocus(last) && focus.Focus(last))
             {
@@ -706,7 +706,7 @@ public static partial class Primitive
                         {
                             if (tree.Nodes.IsAlive(child.Panel))
                             {
-                                tree.WindowOf(child.Panel).Focus.Lose(child.Panel);
+                                tree.WindowOfPart(child.Panel).Focus.Lose(child.Panel);
                                 tree.DetachChildren(child.Panel);
                             }
                         });
@@ -866,7 +866,7 @@ public static partial class Primitive
 
                 // The page that came in is the one shown, and takes the focus when the page that left had it; then the key moved to
                 // is written, which shows the same page.
-                if (stack._tree.IsInSubtree(stack._tree.WindowOf(stack.Element.Node).Focus.Focused, from.Panel))
+                if (stack._tree.IsInSubtree(stack._tree.WindowOfPart(stack.Element.Node).Focus.Focused, from.Panel))
                 {
                     stack._focusOnShow = true;
                 }
@@ -954,7 +954,7 @@ public static partial class Primitive
             public void Run(float to, TimeSpan delay = default)
             {
                 _delay = delay;
-                if (!_course.Begin(to, stack._motion, stack._tree.WindowOf(stack.Element.Node).Animations.ReduceMotion))
+                if (!_course.Begin(to, stack._motion, stack._tree.WindowOfPart(stack.Element.Node).Animations.ReduceMotion))
                 {
                     Stop();
                     Write();
@@ -964,7 +964,7 @@ public static partial class Primitive
 
                 _started = false;
                 Moving = true;
-                stack._tree.WindowOf(stack.Element.Node).Animations.Add(this);
+                stack._tree.WindowOfPart(stack.Element.Node).Animations.Add(this);
             }
 
             public void Stop()

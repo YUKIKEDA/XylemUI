@@ -291,7 +291,7 @@ public static partial class Primitive
 
         private void FocusOut(in FocusEvent e)
         {
-            if (e.TargetNode == _node && _tree.WindowOf(_node).Focus.Focused != _node)
+            if (e.TargetNode == _node && _tree.WindowOfPart(_node).Focus.Focused != _node)
             {
                 _focused.Set(false);
             }
@@ -308,7 +308,7 @@ public static partial class Primitive
             }
 
             e.StopPropagation();
-            if (!_tree.WindowOf(_node).Focus.Focus(_node))
+            if (!_tree.WindowOfPart(_node).Focus.Focus(_node))
             {
                 return;
             }

@@ -247,9 +247,9 @@ public static partial class Primitive
                 return;
             }
 
-            if (!open && IsWithin(_tree, _tree.WindowOf(_bar).Focus.Focused, flyout.ListNode))
+            if (!open && IsWithin(_tree, _tree.WindowOfPart(_bar).Focus.Focused, flyout.ListNode))
             {
-                _ = _tree.WindowOf(_bar).Focus.Focus(_more);
+                _ = _tree.WindowOfPart(_bar).Focus.Focus(_more);
             }
 
             SetHidden(_tree, flyout.ListNode, !open);
@@ -280,7 +280,7 @@ public static partial class Primitive
         // CommandBarFlyoutCommandBar.cpp lines 1172 to 1188).
         private bool TabToList()
         {
-            if (_flyout!.Expanded.Peek() || !IsWithin(_tree, _tree.WindowOf(_bar).Focus.Focused, _bar) || !HasListStop())
+            if (_flyout!.Expanded.Peek() || !IsWithin(_tree, _tree.WindowOfPart(_bar).Focus.Focused, _bar) || !HasListStop())
             {
                 return false;
             }
@@ -319,9 +319,9 @@ public static partial class Primitive
             for (int k = 0; k < stops.Count; k++)
             {
                 NodeHandle stop = stops[last ? stops.Count - 1 - k : k];
-                if (_tree.WindowOf(_bar).Focus.CanFocus(stop))
+                if (_tree.WindowOfPart(_bar).Focus.CanFocus(stop))
                 {
-                    return _tree.WindowOf(_bar).Focus.Focus(stop);
+                    return _tree.WindowOfPart(_bar).Focus.Focus(stop);
                 }
             }
 
@@ -399,9 +399,9 @@ public static partial class Primitive
                     SetExpanded(true);
                 }
 
-                if (_tree.WindowOf(_bar).Focus.CanFocus(next))
+                if (_tree.WindowOfPart(_bar).Focus.CanFocus(next))
                 {
-                    _ = _tree.WindowOf(_bar).Focus.Focus(next);
+                    _ = _tree.WindowOfPart(_bar).Focus.Focus(next);
                     return true;
                 }
             }

@@ -239,7 +239,7 @@ public static partial class Primitive
             isOpen,
             () =>
             {
-                cues = new MenuCues(tree.WindowOf(anchor));
+                cues = new MenuCues(tree.WindowOfPart(anchor));
                 Scope.OnCleanup(cues.Release);
                 Element menuPanel = MenuContext.Provide(
                     inherits ? inherited
@@ -270,7 +270,7 @@ public static partial class Primitive
     // A context menu whose node the focus is not in has that node.
     private static NodeHandle ContextNode(UiTree tree, NodeHandle anchor, bool contextMenu)
     {
-        NodeHandle before = BarItemOf(tree, anchor) is { Bar: { Selected: true } bar } ? bar.Restore : tree.WindowOf(anchor).Focus.Focused;
+        NodeHandle before = BarItemOf(tree, anchor) is { Bar: { Selected: true } bar } ? bar.Restore : tree.WindowOfPart(anchor).Focus.Focused;
         if (!contextMenu)
         {
             return before;
@@ -295,7 +295,7 @@ public static partial class Primitive
     // and none goes to a node behind it (Issue #1191).
     private static void FocusMenu(UiTree tree, NodeHandle panel, bool last)
     {
-        if (!tree.WindowOf(panel).Focus.MoveToTabEnd(last))
+        if (!tree.WindowOfPart(panel).Focus.MoveToTabEnd(last))
         {
             FocusSurface(tree, panel);
         }
@@ -306,7 +306,7 @@ public static partial class Primitive
     private static void FocusSurface(UiTree tree, NodeHandle surface)
     {
         _ = new Element(tree, surface).Focusable().TabStop(false);
-        _ = tree.WindowOf(surface).Focus.Focus(surface);
+        _ = tree.WindowOfPart(surface).Focus.Focus(surface);
     }
 
     // The access keys of a panel's items (design §13.1, "Access keys"); the other keys of a panel are rows of the keymap.
@@ -334,16 +334,16 @@ public static partial class Primitive
     private static void PanelAction(in ActionEvent<MenuAction> e)
     {
         UiTree tree = e.CurrentTarget.Tree!;
-        PopupHandle? popup = tree.WindowOf(e.CurrentNode).Popups.PopupContaining(e.CurrentNode);
+        PopupHandle? popup = tree.WindowOfPart(e.CurrentNode).Popups.PopupContaining(e.CurrentNode);
         switch (e.Action.Step)
         {
             case MenuStep.SelectPrevious or MenuStep.SelectNext:
                 CloseSubmenus(tree, popup, except: default);
-                _ = tree.WindowOf(e.CurrentNode).Focus.MoveInTabOrder(backward: e.Action.Step == MenuStep.SelectPrevious);
+                _ = tree.WindowOfPart(e.CurrentNode).Focus.MoveInTabOrder(backward: e.Action.Step == MenuStep.SelectPrevious);
                 break;
             case MenuStep.SelectFirst or MenuStep.SelectLast:
                 CloseSubmenus(tree, popup, except: default);
-                _ = tree.WindowOf(e.CurrentNode).Focus.MoveToTabEnd(last: e.Action.Step == MenuStep.SelectLast);
+                _ = tree.WindowOfPart(e.CurrentNode).Focus.MoveToTabEnd(last: e.Action.Step == MenuStep.SelectLast);
                 break;
             case MenuStep.Confirm:
                 // Enter and Space on an item do what its access key does: a submenu opens with its first item focused; an item
@@ -394,7 +394,7 @@ public static partial class Primitive
             return;
         }
 
-        IReadOnlyList<PopupHandle> open = tree.WindowOf(popup.Root).Popups.Opened;
+        IReadOnlyList<PopupHandle> open = tree.WindowOfPart(popup.Root).Popups.Opened;
         for (int i = open.Count - 1; i >= 0; i--)
         {
             if (
@@ -416,7 +416,7 @@ public static partial class Primitive
     private static void CloseMenus(UiTree tree, NodeHandle item)
     {
         PopupHandle? outer = null;
-        for (PopupHandle? popup = tree.WindowOf(item).Popups.PopupContaining(item); popup is not null && IsMenu(popup); popup = popup.Parent)
+        for (PopupHandle? popup = tree.WindowOfPart(item).Popups.PopupContaining(item); popup is not null && IsMenu(popup); popup = popup.Parent)
         {
             outer = popup;
         }
@@ -481,7 +481,7 @@ public static partial class Primitive
         {
             if (submenu is not null)
             {
-                _ = tree.WindowOf(node).Focus.Focus(node);
+                _ = tree.WindowOfPart(node).Focus.Focus(node);
                 submenu.Open(focusFirst: true);
                 return;
             }
@@ -518,13 +518,13 @@ public static partial class Primitive
         // The pointer over the item gives it the focus, closes the submenu of another item beside it, and opens its own.
         private void Enter(in PointerEvent e)
         {
-            if (!tree.WindowOf(node).Focus.CanFocus(node))
+            if (!tree.WindowOfPart(node).Focus.CanFocus(node))
             {
                 return;
             }
 
-            CloseSubmenus(tree, tree.WindowOf(node).Popups.PopupContaining(node), except: node);
-            _ = tree.WindowOf(node).Focus.Focus(node);
+            CloseSubmenus(tree, tree.WindowOfPart(node).Popups.PopupContaining(node), except: node);
+            _ = tree.WindowOfPart(node).Focus.Focus(node);
             submenu?.Open(focusFirst: false);
         }
     }

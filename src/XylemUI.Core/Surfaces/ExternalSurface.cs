@@ -598,7 +598,7 @@ public sealed class ExternalSurface : IDisposable
     {
         foreach (ExternalSurfaceBlock view in _views)
         {
-            view.Tree.WindowOf(view.Node).NoteWork();
+            view.Tree.WindowOfPart(view.Node).NoteWork();
         }
     }
 

@@ -268,7 +268,7 @@ public static partial class Primitive
             if (_headerOf.TryGetValue(list[index].Key, out HeaderCell? header))
             {
                 _hasFocusLater = false;
-                _ = Tree.WindowOf(_header).Focus.Focus(header.Node);
+                _ = Tree.WindowOfPart(_header).Focus.Focus(header.Node);
             }
             else
             {
@@ -287,7 +287,7 @@ public static partial class Primitive
             _hasFocusLater = false;
             if (_headerOf.TryGetValue(_focusLater, out HeaderCell? header))
             {
-                _ = Tree.WindowOf(_header).Focus.Focus(header.Node);
+                _ = Tree.WindowOfPart(_header).Focus.Focus(header.Node);
             }
 
             _focusLater = default!;
@@ -417,7 +417,7 @@ public static partial class Primitive
 
         // The header's name and the width in whole pixels, as WinUI's TableView reads them (TableView_Keyboard.cpp lines 179 to 204).
         private string WidthText(PrimitiveStrings strings) =>
-            strings.ColumnWidthMessage(Tree.WindowOf(_header).AccessibleTextOf(_toldHeader!.Node), (int)MathF.Round(_toldWidth));
+            strings.ColumnWidthMessage(Tree.WindowOfPart(_header).AccessibleTextOf(_toldHeader!.Node), (int)MathF.Round(_toldWidth));
 
         // Starts changing a column's width from the keys: the header's row takes the keys of the change until Enter, Esc, or the
         // focus leaving the header.
@@ -437,9 +437,9 @@ public static partial class Primitive
             (_resizing, _beforeList) = (header, list);
             _widthBefore = _cells.WidthOf(IndexOfColumn(header.Key, list));
             Tree.SetKeyContext(_header, PrimitiveKeyBindings.TableHeaderContext + " " + PrimitiveKeyBindings.ResizingContext, part: true);
-            if (Tree.WindowOf(_header).Focus.Focused != header.Node)
+            if (Tree.WindowOfPart(_header).Focus.Focused != header.Node)
             {
-                _ = Tree.WindowOf(_header).Focus.Focus(header.Node);
+                _ = Tree.WindowOfPart(_header).Focus.Focus(header.Node);
             }
         }
 

@@ -272,9 +272,9 @@ public static partial class Primitive
             _startSignal = _value.Peek();
             _pressedAt = e.LocalPosition;
             _positionAtPress = PositionOf(Shown());
-            if (_tree.WindowOf(_root).Focus.Focused != _root && _tree.WindowOf(_root).Focus.CanFocus(_root))
+            if (_tree.WindowOfPart(_root).Focus.Focused != _root && _tree.WindowOfPart(_root).Focus.CanFocus(_root))
             {
-                _ = _tree.WindowOf(_root).Focus.Focus(_root);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(_root);
             }
 
             if (_options.InputMode == DialInputMode.Circular)

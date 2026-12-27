@@ -311,7 +311,7 @@ public sealed class ScrollState : IScrollable
             return false;
         }
 
-        target = snap.Step(_offset.Peek(), delta, _maxOffset.Peek(), _viewport.Peek(), SnapPoints.SlackFor(Tree.WindowOf(Node).Scale));
+        target = snap.Step(_offset.Peek(), delta, _maxOffset.Peek(), _viewport.Peek(), SnapPoints.SlackFor(Tree.WindowOfPart(Node).Scale));
         return true;
     }
 

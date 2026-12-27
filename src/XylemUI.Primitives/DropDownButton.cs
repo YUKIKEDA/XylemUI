@@ -325,7 +325,7 @@ public static partial class Primitive
     private sealed class PrimaryPartHost(NodeHandle split) : AccessKeyHost
     {
         public override AccessKeyTarget? TargetOf(UiTree tree, NodeHandle node) =>
-            tree.WindowOf(node).Focus.CanFocus(split) ? new AccessKeyTarget(node, split, static (input, n, t) => input.ClickFromKey(n, t)) : null;
+            tree.WindowOfPart(node).Focus.CanFocus(split) ? new AccessKeyTarget(node, split, static (input, n, t) => input.ClickFromKey(n, t)) : null;
 
         public override NodeHandle NodeOf(NodeHandle node) => split;
     }
@@ -419,7 +419,7 @@ public static partial class Primitive
         {
             if (focus != OpenFocus.None)
             {
-                _ = _tree.WindowOf(_node).Focus.MoveToTabEnd(last: focus == OpenFocus.Last);
+                _ = _tree.WindowOfPart(_node).Focus.MoveToTabEnd(last: focus == OpenFocus.Last);
             }
         }
     }
