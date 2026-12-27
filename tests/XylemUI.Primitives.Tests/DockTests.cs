@@ -146,7 +146,7 @@ public sealed class DockTests
         _ = scene.Press(Key.F4, KeyModifiers.Control);
 
         Assert.Equal(["d2", "d1"], asked);
-        Assert.Equal(["d1", "d2", "n1"], [.. Assert.IsType<DockGroup>(scene.Now.Documents).Panels.Order()]);
+        Assert.Equal(["d1", "d2", "n1"], Assert.IsType<DockGroup>(scene.Now.Documents).Panels.Order());
         Assert.Equal("t1", Assert.Single(scene.Now.Hidden).Id);
         Assert.Equal(2, scene.PassedOn);
     }
@@ -431,7 +431,7 @@ public sealed class DockTests
         tool.FocusIn("b1");
         _ = tool.Press(Key.Left, Both);
 
-        Assert.Equal(["d2", "d1"], [.. split.Children.Select(c => Assert.IsType<DockGroup>(c).Selected)]);
+        Assert.Equal(["d2", "d1"], split.Children.Select(c => Assert.IsType<DockGroup>(c).Selected));
         Assert.Equal(["d2", "t1"], scene.GroupOf("t1").Panels);
         Assert.Null(scene.Now.Left.Content);
         Assert.Equal(["b1"], tool.GroupOf("b1").Panels);
@@ -782,7 +782,7 @@ public sealed class DockTests
         await using Scene scene = await Scene.StartAsync(l => l.Open("d1").Open("t1", DockTarget.Edge(DockSide.Left)).AutoHide("t1", true));
         scene.App.Pointer.Click(scene.Folded["t1"]);
         _ = scene.App.PumpAndSettle();
-        void Drag(float from, float to, bool release = true)
+        void Drag(int from, int to, bool release = true)
         {
             scene.App.Pointer.Move(from, 300);
             scene.App.Pointer.Down();
@@ -1200,7 +1200,7 @@ public sealed class DockTests
             _ = App.PumpAndSettle();
         }
 
-        public void Drag(float from, float to)
+        public void Drag(int from, int to)
         {
             App.Pointer.Move(from, 300);
             App.Pointer.Down();
@@ -1224,7 +1224,7 @@ public sealed class DockTests
         public NodeHandle GroupNode(string id)
         {
             NodeHandle node = Tabs[id].Node;
-            while (App.Tree.Nodes.GetRef(node).Input is not { KeyContext: PrimitiveKeyBindings.TabsContext })
+            while (App.Tree.Nodes.GetRef(node).Input?.KeyContext?.Has(PrimitiveKeyBindings.TabsContext) != true)
             {
                 node = App.Tree.Nodes.GetRef(node).Parent;
             }

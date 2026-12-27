@@ -207,7 +207,7 @@ public static partial class Primitive
 
             public string? ValueText => null;
 
-            public string? Name => _dock._slid.Peek() is { } id && _dock._panels.TryGetValue(id, out Panel? panel) ? panel.Title.Peek() : null;
+            public string? Name => _dock._slid.Peek() is { } id && _dock._panels.TryGetValue(id, out Panel? panel) ? panel.Title.Get() : null;
 
             private bool Grows => _edge.Side is DockSide.Left or DockSide.Top;
 
