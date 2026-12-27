@@ -74,13 +74,15 @@ internal sealed class DevToolsServer : IDisposable
     /// <param name="isLocal">Tells whether a client runs on this machine; <see langword="null"/> for <see cref="PipePeer.IsLocal"/>.</param>
     /// <param name="time">The clock of the waits for a frame; the system's when not given.</param>
     /// <param name="frameLimit">How long a command waits for the window's frames; <see cref="FrameLimit"/> when not given.</param>
+    /// <param name="tried">The values that are tried on the app, which the tools' window changes too; its own when not given.</param>
     public DevToolsServer(
         string name,
         UiDispatcher dispatcher,
         Func<IReadOnlyList<InspectedWindow>> windows,
         Func<NamedPipeServerStream, bool>? isLocal = null,
         TimeProvider? time = null,
-        TimeSpan? frameLimit = null
+        TimeSpan? frameLimit = null,
+        TriedParts? tried = null
     )
     {
         _name = name;
@@ -89,7 +91,7 @@ internal sealed class DevToolsServer : IDisposable
         _isLocal = isLocal ?? PipePeer.IsLocal;
         _time = time ?? TimeProvider.System;
         _frameLimit = frameLimit ?? FrameLimit;
-        _commands = new DevToolsCommands(windows);
+        _commands = new DevToolsCommands(windows, tried);
     }
 
     /// <summary>

@@ -8,7 +8,9 @@ namespace XylemUI;
 /// command has. They run on the UI thread, between frames. <see cref="DevToolsInput"/> has those that press and type.
 /// </summary>
 /// <param name="windows">Returns the app's open windows.</param>
-internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> windows)
+/// <param name="tried">The values that are tried on the app, which the tools' window changes too; <see langword="null"/> for the commands
+/// alone.</param>
+internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> windows, TriedParts? tried = null)
 {
     /// <summary>
     /// The commands with their fields; "window" chooses the window in all of them. The tool xylemui-devtools states the same.
@@ -40,7 +42,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
     /// <summary>
     /// Gets the values that are tried on the app.
     /// </summary>
-    public TriedValues Tried { get; } = new(windows);
+    public TriedValues Tried { get; } = new(tried ?? new TriedParts(windows));
 
     /// <summary>
     /// Checks that the app has a request's command, and the command its fields: a field written wrongly would otherwise give the answer
