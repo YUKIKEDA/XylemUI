@@ -96,6 +96,107 @@ public sealed class TabStopLeafTests(UiThreadFixture ui) : IDisposable
             Assert.Equal(3 * Stop, StartOf(middleLeaf, 26), 3);
         });
 
+    /// <summary>
+    /// A line trimmed at its end, its start, or its middle decides what fits by the widths its tabs take to their stops, with a tab
+    /// hidden by the cut and with one kept: no line is wider than its box, each has its ellipsis, and the text after a kept tab
+    /// starts at a stop.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "n\tn" 60 wide, at End, Start, and Middle: 64.54 wide with its tab at the stop, about 20 with the tab a space (PR #2234's
+    ///   review: Start and Middle took it as fitting, and drew it past the box with no ellipsis). The tab is hidden by each cut.
+    /// - "\t" and 12 "n" 100 wide at End, whose tab stays before the cut; 10 "n", "\t", and "n" 100 wide at Start, whose tab stays
+    ///   after it; "n\t" and 20 "n" 150 wide at Middle, whose tab stays before the ellipsis (a tab after it is in
+    ///   Trimmed_KeepsTheStopsOfTheLine).
+    ///
+    /// Steps:
+    /// - Lay each out.
+    ///
+    /// Expected:
+    /// - Each line ends with or holds the ellipsis, is no wider than its box, and the glyph after each tab it keeps starts at a
+    ///   multiple of 56 from the line's start.
+    /// </remarks>
+    [Fact]
+    public void Trimmed_FitsByTheStops() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            (string Text, float Width, TextTrimming Trimming)[] cases =
+            [
+                ("n\tn", 60, TextTrimming.End),
+                ("n\tn", 60, TextTrimming.Start),
+                ("n\tn", 60, TextTrimming.Middle),
+                ("\t" + new string('n', 12), 100, TextTrimming.End),
+                (new string('n', 10) + "\tn", 100, TextTrimming.Start),
+                ("n\t" + new string('n', 20), 150, TextTrimming.Middle),
+            ];
+            var elements = new Element[cases.Length];
+            scene.Mount(() => Column([.. cases.Select((c, i) => elements[i] = Elements.Text(c.Text).Width(c.Width).TextTrimming(c.Trimming))]));
+            scene.Draw();
+
+            for (int i = 0; i < cases.Length; i++)
+            {
+                TextLeaf leaf = scene.Leaf(elements[i]);
+                ShapingResult result = leaf.Shaped!.Result!;
+                LineLayoutResult layout = Committed(leaf).Layout;
+                bool ellipsis = false;
+                bool afterTab = false;
+                float x = 0;
+                foreach (LaidGlyph glyph in layout.Glyphs)
+                {
+                    bool isEllipsis = result.IsEllipsis(glyph);
+                    if (afterTab && !isEllipsis)
+                    {
+                        Assert.Equal(MathF.Round(x / Stop) * Stop, x, 2);
+                    }
+
+                    afterTab = !isEllipsis && cases[i].Text[glyph.Cluster] == '\t';
+                    ellipsis |= isEllipsis;
+                    x += glyph.Advance;
+                }
+
+                Assert.True(ellipsis, $"case {i}: no ellipsis");
+                Assert.InRange(layout.Lines[0].Width, 0, cases[i].Width + 0.01f);
+            }
+        });
+
+    /// <summary>
+    /// The width a trimmed text wants, its min-content and max-content width, takes its tabs to their stops: the joined line of Start
+    /// and Middle, and End's first line before its ellipsis.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "n\tn" at Start and at Middle, and "n\tn\nn" at End, each alone in a row, which gives it the width it wants.
+    ///
+    /// Steps:
+    /// - Lay out and read each width.
+    ///
+    /// Expected:
+    /// - Start and Middle: 56 and an "n", 64.54. End: the same and the 14 of the ellipsis that stands for the hidden line, 78.54
+    ///   (PR #2234's review: both took the tab as a space).
+    /// </remarks>
+    [Fact]
+    public void TrimmedContentWidth_TakesTheStops() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element start = default;
+            Element middle = default;
+            Element end = default;
+            scene.Mount(() =>
+                Column(
+                    Row(start = Elements.Text("n\tn").TextTrimming(TextTrimming.Start)),
+                    Row(middle = Elements.Text("n\tn").TextTrimming(TextTrimming.Middle)),
+                    Row(end = Elements.Text("n\tn\nn").TextTrimming(TextTrimming.End))
+                )
+            );
+            scene.Draw();
+
+            Assert.InRange(scene.Tree.GetRect(start.Node).Width, Stop + 8.54f - 1, Stop + 8.54f + 1);
+            Assert.InRange(scene.Tree.GetRect(middle.Node).Width, Stop + 8.54f - 1, Stop + 8.54f + 1);
+            Assert.InRange(scene.Tree.GetRect(end.Node).Width, Stop + 8.54f + 14 - 1, Stop + 8.54f + 14 + 1);
+        });
+
     private static LineBreakEntry Committed(TextLeaf leaf) => leaf.LineBreaks![leaf.LineBreaks.Committed];
 
     /// <summary>

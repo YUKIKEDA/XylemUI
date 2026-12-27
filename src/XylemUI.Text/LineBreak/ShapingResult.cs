@@ -60,6 +60,12 @@ internal sealed partial class ShapingResult
     // no advance (Hidden), and the tab goes to its stop once.
     private int _lineTab;
 
+    // What Width took to the stops last: the line's start, the end of its last tab, the width to there, and the next tab.
+    private int _widthStart = -1;
+    private int _widthFrom;
+    private float _widthX;
+    private int _widthTab;
+
     // The runs of the ellipses after the text's runs (design §4.13, "The ellipsis"): a run of a font and a style the lines of a
     // trimmed text draw U+2026 in, which no character of the text has. Shaping the text again forgets them.
     private int _ellipsisRunCount;
@@ -598,21 +604,22 @@ internal sealed partial class ShapingResult
             );
         }
 
-        // The middle, as shaped once: in two loops, so that a line without a tab tests nothing more for each glyph.
+        // The middle, as shaped once. A line with a tab tests its glyphs up to its last tab, and lays the rest in the loop of a line
+        // without one, which tests nothing more for each glyph.
         int from = Math.Max(headEnd, line.Start);
+        int g = FirstGlyphAt(from);
         if (T.Any && _lineTabs)
         {
-            for (int g = FirstGlyphAt(from); g < _glyphCount && _glyphs[g].Cluster < tailStart; g++)
+            int lastTab = _tabs[FirstTab(line.End) - 1];
+            for (; g < _glyphCount && _glyphs[g].Cluster < tailStart && _glyphs[g].Cluster <= lastTab; g++)
             {
                 AppendTab(_glyphs[g], result, trimmed, ref width, ref withSpaces);
             }
         }
-        else
+
+        for (; g < _glyphCount && _glyphs[g].Cluster < tailStart; g++)
         {
-            for (int g = FirstGlyphAt(from); g < _glyphCount && _glyphs[g].Cluster < tailStart; g++)
-            {
-                Append(in _glyphs[g], result, trimmed, ref width, ref withSpaces);
-            }
+            Append(in _glyphs[g], result, trimmed, ref width, ref withSpaces);
         }
 
         // The tail: shaped up to the line's end, with no text after it as context.
@@ -797,16 +804,21 @@ internal sealed partial class ShapingResult
         where T : struct, ITabStops => T.Any ? Width(start, TrimSpacesAndTabs(start, end)) : _x[TrimSpaces(start, end)] - _x[start];
 
     // The width of a line's text from its start: the difference of the running sums, and with tabs, each tab taken to its stop.
+    // Wrap asks it for each break opportunity of a line, from the same start and with a later end: the tabs it has taken to their
+    // stops are kept (_widthStart to _widthFrom, _widthX wide, the next tab _widthTab), and a call takes only the tabs after them.
     private float Width(int start, int end)
     {
-        int t = FirstTab(start);
-        if (t == _tabCount || _tabs[t] >= end)
+        if (start != _widthStart || end < _widthFrom)
         {
-            return _x[end] - _x[start];
+            _widthStart = start;
+            _widthFrom = start;
+            _widthX = 0;
+            _widthTab = FirstTab(start);
         }
 
-        float x = 0;
-        int from = start;
+        int t = _widthTab;
+        float x = _widthX;
+        int from = _widthFrom;
         for (; t < _tabCount && _tabs[t] < end; t++)
         {
             int tab = _tabs[t];
@@ -815,6 +827,7 @@ internal sealed partial class ShapingResult
             from = tab + 1;
         }
 
+        (_widthTab, _widthX, _widthFrom) = (t, x, from);
         return x + (_x[end] - _x[from]);
     }
 
@@ -1066,6 +1079,7 @@ internal sealed partial class ShapingResult
     // after it, so the width of a range between clusters is one subtraction.
     private void SumAdvances()
     {
+        _widthStart = -1;
         Array.Fill(_x, 0, 0, Length + 1);
         for (int g = 0; g < _glyphCount; g++)
         {
