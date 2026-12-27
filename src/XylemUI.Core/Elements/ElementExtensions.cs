@@ -494,7 +494,7 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         LayoutAlgorithm algorithm = style.Algorithm.WithReversedDirection()
             ?? throw new InvalidOperationException("Reverse works on a row or a column only.");
         if (!ReferenceEquals(algorithm, style.Algorithm))
@@ -822,6 +822,30 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets how the spaces around Japanese punctuation are set (design §4.14): a text node's own, or, on another node, the spacing
+    /// the text nodes below it take where neither they nor a nearer node set one; <see cref="global::XylemUI.TextSpacing.Default"/>
+    /// where none does. The value is one whole: <see cref="global::XylemUI.TextSpacing.None"/> turns every adjustment off. A new
+    /// value shapes the text nodes again; the same value again changes nothing.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">The adjustments that are on.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> has a bit that is not a value of
+    /// <see cref="global::XylemUI.TextSpacing"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element TextSpacing(this Element element, global::XylemUI.TextSpacing value)
+    {
+        UiThread.VerifyAccess();
+        if ((value & ~global::XylemUI.TextSpacing.TrimPunctuation) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The spacing is a combination of the values of TextSpacing.");
+        }
+
+        return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.Spacing, Spacing = value });
+    }
+
+    /// <summary>
     /// Sets how a text node that does not fit its content box is cut with an ellipsis, "…" (design §4.13): a text node's own, or, on
     /// another node, the trimming the text nodes below it take where neither they nor a nearer node set one; none, on one line, where
     /// none does. The trimming and the most lines are one value, which is inherited whole. A trimmed text node shows at most
@@ -977,6 +1001,31 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope to own the effect.</exception>
     public static Element Foreground(this Element element, IReadOnlySignal<Color> color) => Bind(element, NodeProperties.Foreground, color);
+
+    /// <summary>
+    /// Sets the shadows of text: a text node's own, or, for another node, those the text nodes below it take when they have none of their
+    /// own (design §4.8). They replace the ones around them and are not added to them.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shadows">
+    /// The shadows, <see cref="XylemUI.TextShadows.None"/> for no shadow, or <see langword="null"/> to take the ones around the node.
+    /// </param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    public static Element TextShadows(this Element element, TextShadows? shadows)
+    {
+        element.TreeOrThrow().SetTextShadows(element.Node, shadows);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets the shadows of text from a signal, written again whenever it changes.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shadows">The signal.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope to own the effect.</exception>
+    public static Element TextShadows(this Element element, IReadOnlySignal<TextShadows?> shadows) =>
+        Bind(element, NodeProperties.TextShadows, shadows);
 
     /// <summary>
     /// Sets the opacity of the node and its subtree.
@@ -2124,7 +2173,9 @@ public static partial class ElementExtensions
     /// <see cref="VirtualOptions.ViewportRows"/>, with a gap on the box, or with a state that has <see cref="VirtualColumns"/>; or the
     /// tiles set both or neither of <see cref="TileLayout.Columns"/> and <see cref="TileLayout.MinTileExtent"/>, both or neither of
     /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
-    /// <see cref="TileStretch.None"/>.</exception>
+    /// <see cref="TileStretch.None"/>; or the options give the rows' lengths (<see cref="VirtualOptions.ExtentOf"/>) with
+    /// <see cref="VirtualOptions.FixedExtent"/>, <see cref="VirtualOptions.EstimatedExtent"/>, <see cref="VirtualOptions.Tiles"/>, or
+    /// <see cref="VirtualOptions.Loop"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
     /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
     [UiThreadOnly]
@@ -2182,7 +2233,9 @@ public static partial class ElementExtensions
     /// <see cref="VirtualOptions.ViewportRows"/>, with a gap on the box, or with a state that has <see cref="VirtualColumns"/>; or the
     /// tiles set both or neither of <see cref="TileLayout.Columns"/> and <see cref="TileLayout.MinTileExtent"/>, both or neither of
     /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
-    /// <see cref="TileStretch.None"/>.</exception>
+    /// <see cref="TileStretch.None"/>; or the options give the rows' lengths (<see cref="VirtualOptions.ExtentOf"/>) with
+    /// <see cref="VirtualOptions.FixedExtent"/>, <see cref="VirtualOptions.EstimatedExtent"/>, <see cref="VirtualOptions.Tiles"/>, or
+    /// <see cref="VirtualOptions.Loop"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
@@ -2214,7 +2267,9 @@ public static partial class ElementExtensions
     /// <summary>
     /// Fills an empty row of a table with a cell for each column in the columns' range (<see cref="VirtualColumns.Range"/>), and keeps
     /// only those (design §13.1, "列の仮想化"): a cell is found again by its column's key, as <c>For</c> finds a row, and is made in a
-    /// scope of its own, so that a scroll across keeps the cells of the columns that stay. Each cell stands at its column's start, as
+    /// scope of its own, so that a scroll across keeps the cells of the columns that stay. A cell whose column leaves the range stays
+    /// while it holds the focus, the pointer's capture, or a drag's source, or while its <see cref="KeepAlive"/> signal is true, as a
+    /// row of a list does; it is neither laid out nor drawn there, and keeps its state (design §3.4, "2 軸の仮想化の残り"). Each cell stands at its column's start, as
     /// wide as the column and as tall as the row; the row is as wide as all the columns and as tall as its tallest cell. A header row
     /// outside the list's box takes the same columns, and makes the cells of the same range.
     /// </summary>
@@ -2246,8 +2301,8 @@ public static partial class ElementExtensions
         var host = new CellsHost(tree, row.Node, columns);
         columns.Add(host);
         Scope.OnCleanup(() => columns.Remove(host));
-        tree.SetStyle(row.Node, tree.Nodes.GetRef(row.Node).Layout.Style with { Algorithm = new LayoutAlgorithm.Cells(host) });
-        Computed<IReadOnlyList<TColumn>> window = Computed.Create(() => host.Window(items.Get(), columns.Range.Get()));
+        tree.SetStyle(row.Node, tree.WrittenStyleOf(row.Node) with { Algorithm = new LayoutAlgorithm.Cells(host) });
+        Computed<IReadOnlyList<TColumn>> window = Computed.Create(() => host.Window(items.Get(), columns.Range.Get(), key));
         ForBlock<TColumn, TColumnKey>.Create(tree, row.Node, window, key, render, null);
         return row;
     }
@@ -2263,7 +2318,7 @@ public static partial class ElementExtensions
     )
     {
         UiTree tree = container.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(container.Node);
         bool scrollsX = style.OverflowX >= XylemUI.Overflow.Hidden;
         bool scrollsY = style.OverflowY >= XylemUI.Overflow.Hidden;
         if (!scrollsX && !scrollsY)
@@ -2288,6 +2343,30 @@ public static partial class ElementExtensions
         if (options is { Loop: true } && (options.StickyParent is not null || options.AccessibleParent is not null))
         {
             throw new ArgumentException("A virtualized list whose rows loop has no StickyParent or AccessibleParent.", nameof(options));
+        }
+
+        if (
+            options.ExtentOf is not null
+            && (
+                options.FixedExtent is not null
+                || options.EstimatedExtent is not null
+                || options.Tiles is not null
+                || options.Loop
+                || options.FillsViewport
+                || options.ViewportRows > 0
+            )
+        )
+        {
+            throw new ArgumentException(
+                "A virtualized list whose ExtentOf gives the rows' lengths takes no FixedExtent, EstimatedExtent, Tiles, Loop, "
+                    + "FillsViewport, or ViewportRows.",
+                nameof(options)
+            );
+        }
+
+        if (options.BottomAligned || options.FollowEnd)
+        {
+            CheckEnd(options, alongX);
         }
 
         LengthPercentage gap = style.Algorithm switch
@@ -2325,6 +2404,25 @@ public static partial class ElementExtensions
         state.SetCacheExtent(options.CacheExtent);
         horizontal = alongX;
         return tree;
+    }
+
+    // A list that keeps to its end is one of rows that go down and do not loop (design §3.4, "下にそろえる一覧").
+    private static void CheckEnd(VirtualOptions options, bool alongX)
+    {
+        string? other =
+            options.Loop ? nameof(VirtualOptions.Loop)
+            : options.Tiles is not null ? nameof(VirtualOptions.Tiles)
+            : alongX ? nameof(VirtualOptions.Axis)
+            : null;
+        if (other is not null)
+        {
+            string given = options.BottomAligned ? nameof(VirtualOptions.BottomAligned) : nameof(VirtualOptions.FollowEnd);
+            throw new ArgumentException(
+                $"VirtualOptions.{given} is for a list of rows that go down; it does not go with VirtualOptions.{other}"
+                    + (alongX && other == nameof(VirtualOptions.Axis) ? " along the horizontal axis." : "."),
+                nameof(options)
+            );
+        }
     }
 
     // The combinations a grid of tiles does not take (design §3.4, "タイルの格子", PR #1505's proposal 3): each length and space has one
@@ -2371,9 +2469,10 @@ public static partial class ElementExtensions
     /// <summary>
     /// Keeps a row of a virtualized list after it leaves the list's range while a signal is true (design §3.4, "The rows that leave
     /// the range"), as Flutter's <c>AutomaticKeepAlive</c> keeps one: the row is neither laid out nor drawn there, and keeps its
-    /// state. When the signal turns false, the next frame disposes the row if it is still outside the range.
+    /// state. When the signal turns false, the next frame disposes the row if it is still outside the range. A cell of a table's row
+    /// (<see cref="VirtualCells"/>) is kept the same way after its column leaves the columns' range (design §3.4, "2 軸の仮想化の残り").
     /// </summary>
-    /// <param name="row">The node a row's render returns.</param>
+    /// <param name="row">The node a row's render returns, or a cell's render.</param>
     /// <param name="keep">Whether to keep the row.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
@@ -2812,7 +2911,7 @@ public static partial class ElementExtensions
     private static ref readonly LayoutStyle StyleOf(Element element, out UiTree tree)
     {
         tree = element.TreeOrThrow();
-        return ref tree.Nodes.GetRef(element.Node).Layout.Style;
+        return ref tree.WrittenStyleOf(element.Node);
     }
 
     // Writes a style that differs from the node's through the tree's one setter, which checks it and marks the layout.

@@ -24,12 +24,23 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         ("type", ["window", "text"]),
         ("screenshot", ["window"]),
         ("frames", ["window", "last", "details", "seconds", "top"]),
+        ("invalidations_start", ["window"]),
+        ("invalidations_stop", []),
+        ("styles", ["window", "node", "state"]),
+        ("set_style", ["window", "node", "name", "value", "state", "all"]),
+        ("unset_style", ["window", "node", "name", "state"]),
+        ("style_changes", []),
     ];
 
     /// <summary>
     /// Gets the names of the commands, which the app tells a program that connects.
     /// </summary>
     public static IReadOnlyList<string> Names { get; } = [.. Table.Select(command => command.Name)];
+
+    /// <summary>
+    /// Gets the values that are tried on the app.
+    /// </summary>
+    public TriedValues Tried { get; } = new(windows);
 
     /// <summary>
     /// Checks that the app has a request's command, and the command its fields: a field written wrongly would otherwise give the answer
@@ -88,9 +99,28 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
             case "find_all":
                 WriteNodes(WindowOf(request), window => FindAll(window, request), json);
                 break;
+            case "styles":
+                Tried.WriteStyles(WindowOf(request), request, json);
+                break;
+            case "style_changes":
+                Tried.WriteChanges(json);
+                break;
             default:
                 WriteNodes(WindowOf(request), window => FindByRole(window, request), json);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Writes how many values are tried in a window, so that they are not taken for the app's; nothing when there are none.
+    /// </summary>
+    /// <param name="count">The number.</param>
+    /// <param name="json">Where it goes.</param>
+    public static void WriteTried(int count, Utf8JsonWriter json)
+    {
+        if (count > 0)
+        {
+            json.WriteNumber("triedValues", count);
         }
     }
 
@@ -206,6 +236,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         int depth = request.Depth ?? int.MaxValue;
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
+        WriteTried(Tried.CountIn(window), json);
         json.WriteStartArray("nodes");
         nodes.WriteSubtree(start, depth, details: request.Node is not null);
         if (request.Node is null)

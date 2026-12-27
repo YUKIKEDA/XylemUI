@@ -19,6 +19,8 @@
     <InternalsVisibleTo Include="XylemUI.Testing.XUnit" />
     <!-- The developer tools' tests hand the headless app's window to the tools (design §12.6, row DT1). -->
     <InternalsVisibleTo Include="XylemUI.DevTools.Tests" />
+    <!-- The app of the hot reload tests reads its window's tree (design §12.6, row DT3). -->
+    <InternalsVisibleTo Include="XylemUI.HotReload.WatchedApp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\XylemUI.Core\XylemUI.Core.csproj" />
