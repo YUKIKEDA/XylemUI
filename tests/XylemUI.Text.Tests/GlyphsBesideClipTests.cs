@@ -221,6 +221,124 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
             }
         });
 
+    /// <summary>
+    /// What the clip leaves whole: a line that is not long, a line of a font that tells no box, and a line in a rounded clip.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A line drawn from x = -500 in a clip 100 px wide: 255 characters; 2,000 characters in the test font with the box of its
+    ///   head table emptied; and 2,000 characters in a clip with round corners.
+    ///
+    /// Steps:
+    /// - Draw the line without the clip and with it.
+    ///
+    /// Expected:
+    /// - The same glyphs both times.
+    /// </remarks>
+    /// <param name="length">The line's characters.</param>
+    /// <param name="boxed">Whether the font tells its box.</param>
+    /// <param name="radius">The clip's corner radius.</param>
+    [Theory]
+    [InlineData(255, true, 0)]
+    [InlineData(2_000, false, 0)]
+    [InlineData(2_000, true, 8)]
+    public void LineNotCut_IsWrittenWhole(int length, bool boxed, float radius) =>
+        ui.Invoke(() =>
+        {
+            using Font font = boxed ? TestFont.Open() : TestFont.OpenWithoutBox();
+            Assert.Equal(boxed, float.IsFinite(font.ReachLeft) && float.IsFinite(font.ReachRight));
+            bool clipped = false;
+            using var scene = new TextScene(font);
+            Mount(scene, context =>
+            {
+                var layout = new TextLayout(Long[..length], Style);
+                _ = context.LayoutText(layout, float.PositiveInfinity);
+                using DrawingScope scope = clipped ? context.PushClip(50, 0, 100, 300, new CornerRadii(radius)) : context.PushOpacity(1);
+                context.DrawText(layout, -500, 10, Ink);
+            });
+            Redraw(scene);
+            GlyphInstance[] whole = scene.Window.List.Glyphs.ToArray();
+            clipped = true;
+            Redraw(scene);
+
+            Assert.True(whole.Length > length / 2);
+            Assert.Equal(whole, scene.Window.List.Glyphs.ToArray());
+        });
+
+    /// <summary>
+    /// The shadow of a long line is drawn whole, while its text is cut at the clip.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A line of 2,000 characters in one range with a red shadow, not blurred, drawn from x = -5,000 in a clip 200 px wide.
+    ///
+    /// Steps:
+    /// - Draw the line in a clip wider than it and in the narrow one, and read the glyphs of the shadow and of the text.
+    ///
+    /// Expected:
+    /// - The same glyphs of the shadow both times. Those of the text are at most 256 in the narrow clip, and more than 1,000 in the wide one.
+    /// </remarks>
+    [Fact]
+    public void ShadowOfALongLine_IsWrittenWhole() =>
+        ui.Invoke(() =>
+        {
+            var layout = new TextLayout(Long, Style);
+            var writer = new TextRangeWriter();
+            writer.Reset();
+            writer.Open(0, new SpanStyle(Shadows: [new TextShadow(Color.FromRgb(0xFF0000), new Vector2(3, 4), 0)]), -1);
+            writer.Close(Long.Length);
+            writer.Finish(Long.Length);
+            _ = layout.Leaf.TakeRanges(writer, out _);
+            bool clipped = false;
+            using var scene = new TextScene(_font);
+            Mount(scene, context =>
+            {
+                _ = context.LayoutText(layout, float.PositiveInfinity);
+                using DrawingScope scope = context.PushClip(clipped ? 0 : -10_000, 0, clipped ? 200 : 60_000, 300, default);
+                context.DrawText(layout, -5_000, 10, Ink);
+            });
+            Redraw(scene);
+            (StretchedGlyph[] whole, int wholeText) = ReadShadow(scene);
+            clipped = true;
+            Redraw(scene);
+            (StretchedGlyph[] cut, int cutText) = ReadShadow(scene);
+
+            Assert.True(whole.Length > 1_000);
+            Assert.Equal(whole, cut);
+            Assert.True(wholeText > 1_000);
+            Assert.InRange(cutText, 1, 256);
+        });
+
+    // The glyphs of the shadow in the last frame, and how many the text has.
+    private static (StretchedGlyph[] Shadow, int Text) ReadShadow(TextScene scene)
+    {
+        StretchedGlyph[] shadow = [];
+        int text = 0;
+        DisplayListReader reader = scene.Window.List.GetReader();
+        while (reader.TryNext(out CommandTag tag))
+        {
+            if (tag == CommandTag.StretchedGlyphs)
+            {
+                shadow = [.. shadow, .. reader.ReadStretchedGlyphs(out _)];
+            }
+            else if (tag == CommandTag.GlyphRun)
+            {
+                text += reader.ReadGlyphRun().Glyphs.Length;
+            }
+            else if (tag == CommandTag.PushState)
+            {
+                _ = reader.ReadState(out _);
+            }
+            else
+            {
+                Assert.Equal(CommandTag.Pop, tag);
+                reader.ReadPop();
+            }
+        }
+
+        return (shadow, text);
+    }
+
     // The glyphs of the last frame with their colors, and its rectangles and lines cut to the first 200 px.
     private static ((GlyphInstance Glyph, Color Color)[] Glyphs, List<TextScene.Drawn> Shapes) Read(TextScene scene)
     {
