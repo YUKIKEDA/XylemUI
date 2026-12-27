@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using XylemUI.Text;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -13,8 +14,9 @@ namespace XylemUI.E2E;
 // - add_us and add_bytes: an item added at the end, and the frame after it, which moves "follow" to the new end.
 // - grow_us and grow_bytes: the last row grown by a line of 20, and the frame after it, with both lists at their end before; the
 //   last row is new for each list and ends 4,460 high.
+// - scroll_us and scroll_bytes: the position moved down by 40 from the middle, and the frame after it, which makes one row.
 //
-// The last two are the medians of 201 samples, after 20 that are not counted.
+// The last three are the medians of 201 samples, after 20 that are not counted.
 internal static class ChatListCost
 {
     private const int Scenes = 21;
@@ -46,6 +48,8 @@ internal static class ChatListCost
             Measure(report, "add", name, steady.Add);
             steady.ToEnd();
             Measure(report, "grow", name, steady.Grow);
+            steady.ToMiddle(items);
+            Measure(report, "scroll", name, steady.Scroll);
         }
 
         return 0;
@@ -140,6 +144,19 @@ internal static class ChatListCost
         public void Grow()
         {
             _lastHeight.Set(_lastHeight.Peek() + 20);
+            _scheduler.Run();
+        }
+
+        public void ToMiddle(int items)
+        {
+            _state.Scroll.ScrollTo(new Vector2(0, items / 2 * 40));
+            _scheduler.Run();
+        }
+
+        // Moves by the height of a row.
+        public void Scroll()
+        {
+            _state.Scroll.ScrollTo(new Vector2(0, _state.Scroll.OffsetValue.Y + 40));
             _scheduler.Run();
         }
 
