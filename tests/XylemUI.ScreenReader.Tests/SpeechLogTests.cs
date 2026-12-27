@@ -101,8 +101,7 @@ public sealed class SpeechLogTests
 
     /// <summary>
     /// A character the review cursor spells is kept as the word NVDA's symbol table gave it, so a no-break space that the table did
-    /// not read as a space would differ from a space; the names of two texts that differ only in a space at their end would not
-    /// (the NVDA test of the date and time field, Issue #1538).
+    /// not read as a space would differ from a space; the names of two texts that differ only in a space at their end would not.
     /// </summary>
     /// <remarks>
     /// Preconditions:
