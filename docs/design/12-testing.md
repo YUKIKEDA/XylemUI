@@ -321,7 +321,8 @@ src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
 - **`frames` の中身（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7998929391)）:** 何も指定しない時は、まとめと、遅かった 5 枚を出す。まとめは、段ごと、フレームの合計、フレームの外の処理の、中央の値・95 % の値・最大と、割り当ての最大、更新間隔を超えた枚数である。5 枚は、「遅い」の印と同じ時間で、長い順に並べる。全部の表は `--last <数>` で出し、新しい物を後に置く
   - 描かなかったフレーム（layout だけで終わったもの）も記録には残すが、まとめの値には入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000770465)）。すぐ終わる物が多く混ざると、中央の値が下がり、描く時の遅さが見えなくなるからである。除いた枚数を書く
   - 更新間隔を超えたフレームの外の処理は、始まりの時刻、種類、長さを、長い順に 5 件まで出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000772737)）
-- **`frames` の答えの形:** 項目の名前は短い物にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014298394)）。時間はミリ秒の数で、名前に単位を付けない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001261168)）。単位は説明に書く。無い値は欄ごと書かない。`window`、`interval`（画面の更新間隔）、`summary`（段の名前ごとの `p50`・`p95`・`max`、`frames`、`slow`、`notDrawn`、`detailed`、`captured`）、`frames`（1 枚ごとの `number`、`start`、`total`、段の名前ごとの時間、`outside` の `total`・`longest`・`kind`、`allocated`、`layouts`、`gpu`、`slow`）、`work`（フレームの外の長い処理の `start`・`kind`・`duration`）を持つ。`details` では `nodes`（ノードの番号、テスト ID、`self`、`total`、`count`、`max`、`share`）が加わる
+- **`frames` の答えの形:** 項目の名前は短い物にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014298394)）。時間はミリ秒の数で、名前に単位を付けない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001261168)）。単位は説明に書く。無い値は欄ごと書かない。`window`、`interval`（画面の更新間隔）、`summary`（段の名前ごとの `p50`・`p95`・`max`、`frames`、`slow`、`notDrawn`、`detailed`、`captured`、`toolsOnly`）、`frames`（1 枚ごとの `number`、`start`、`total`、段の名前ごとの時間、`outside` の `total`・`longest`・`kind`、`allocated`、`layouts`、`gpu`、`slow`）、`work`（フレームの外の長い処理の `start`・`kind`・`duration`）を持つ。`details` では `nodes`（ノードの番号、テスト ID、`self`、`total`、`count`、`max`、`share`）が加わる
+  - 重ねる物を描く段の名前は `tools`、そのためだけのフレームの印は `toolsOnly` で、まとめに入れない（名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8112605015)。行 DT4b）
 - **ノードごとの時間:** `--for` の秒だけ記録し（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999128781)）、自分だけの時間が長い順に 20 個を出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999131608)）。`--top <数>` で変えられる。端末は 1 回ごとに口を閉じるので、始めと終わりを別の命令に分けると、記録を止める物が無くなる
   - 自分だけの時間は、そのノードの layout と描画の時間から、子の分を引いた物である。1 つのノードに、測った間の合計、回数、最大の 1 回を出し、全体に占める割合も付ける
   - 記録の間は、ノードごとに時計を読むので、フレームが遅くなる。その間のフレームには印を付け、まとめに入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001257865)）。`--for` は 60 秒まで（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001258683)）で、1 秒からの整数だけを受け、ほかは断る（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014297832)）
@@ -452,15 +453,24 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
   - 重ねる物は、自分の表示リストを持つ。アプリの表示リストには足さず、作り直しも頼まない。部品がポップアップの中なら、そのポップアップの表示リストの後に描く（作り手の選択）
   - 枠は、選ぶ物を変えた時と、消す時に、フレームを 1 つ頼む。そのフレームは、`screenshot` のフレームと同じに、印を付けてまとめに入れない（作り手の選択）。スクロールやアニメーションで部品が動いた時は、アプリが描くそのフレームで付いていく
 - **枠（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221735)）:** 外の余白（`Margin`）、内の余白（`Padding`）、中身を、薄い色で塗り分ける。部品の変換（回転や拡大）に付いていく。スクロールの箱に切られた所も、切らずに出す（作り手の選択）
+  - 一部が隠れた部品にも出し、見えない部品と大きさ 0 の部品には出さない。色はどのテーマでも同じである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。窓とポップアップの根は、全体を覆うので、選んでも枠を出さない（作り手の選択）
+  - 枠線（`Border`）の所は塗らず、アプリの線が見えるままにする。`auto` の余白は、決まった幅が無いので塗らない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8112605015)）
+  - `screenshot` の絵には、枠も名前も入れない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。絵を取るフレームは、重ねる物なしで 1 度描いて読み、画面へは重ねた物をもう 1 度描いて出す
 - **グラフ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222136)）:** 初めは出さない。道具の窓のボタンで出し入れする。道具の窓の中のグラフは、いつもある。道具の窓を閉じると、枠もグラフも消える
 
 **画面で選ぶ**
 
-- この間は、ポインタの下の部品に枠を出し、押すと選ぶ。この間のポインタの入力は、アプリに届かない
-- 道具の窓のボタンか、アプリの窓での Ctrl+Shift+C で始まる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221387)）。キーが効くのは、道具の窓が開いている間だけで、アプリが同じキーに付けた動作より先に取る。閉じている間は、アプリの動作が働く
-- 1 つ選ぶと終わる。Alt を押しながら選ぶと続く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221052)）。Esc、同じキー、同じボタンで、選ばずに終わる（作り手の選択）
-- 選ぶのは、クリックと同じ当たり判定（§7）で見つけたノードから、木に出している一番近い先祖である。中の部品を出していれば、中の部品を選ぶ。押した時だけでなく、離した時の入力も、アプリに渡さない（作り手の選択）
+- この間は、ポインタの下の部品に枠を出し、押すと選ぶ。枠のそばに、部品の名前と大きさを出す（例: `Button "Save" 96×32`。[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）
+- 選ぶのは、左ボタン、タッチ、ペンである。この間、クリックもホイールもアプリに届かず、マウスの形は矢印のままである。キーは、終わらせる物のほかはアプリに届く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。始めた時にアプリで続いていた押下は、取り消す（作り手の選択）
+- 道具の窓のボタンか、アプリの窓での Ctrl+Shift+C で始まる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221387)）。このキーは、道具の窓でも効く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。キーが効くのは、道具の窓が開いている間だけで、アプリが同じキーに付けた動作より先に取る。閉じている間は、アプリの動作が働く
+- 1 つ選ぶと終わる。Alt を押しながら選ぶと続く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221052)）。Esc、同じキー、同じボタンで、選ばずに終わり、前の枠に戻る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）
+- 選んだ後は、道具の窓を前に出すだけで、フォーカスはアプリに残す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。フォーカスを移すと、選んだ部品のあるメニューが閉じるからである。Alt で続ける間は、道具の窓を動かさない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）
+- 選べるのは、見えている部品である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。クリックの当たり判定（§7）は使わない。押せない文字や箱はそれに入らないので、後ろの物が選ばれるからである。フレームが描いた全部のノードの領域を、別の表示リストに書いて探す。ダイアログの後ろの部品と、アプリが描いたタイトルバーの部品も選べる
+  - その点で何かを描いているノードのうち一番手前の物を探し、その中で一番深いノードから、木に出している一番近い先祖を選ぶ。中の部品を出していれば、中の部品を選ぶ（作り手の選択）
+  - 選んだ押下の、離した時の入力も、アプリに渡さない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8112605015)）
 - **開いた物を閉じない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088319631)）:** 道具の窓に切り替えを置く。入れている間は、窓が前でなくなっても、外を押しても、メニューなどのポップアップを閉じない（§7.3「閉じ方」）。項目を選んだ時、Esc、アプリのコードが閉じる時は、普段のとおりに閉じる。切るか、道具の窓を閉じると、普段の決まりに戻る
+  - ツールチップにも効く。道具の窓を開くたびに、切から始まる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）
+  - 切った時に開いている物は、その場では閉じず、次に普段のきっかけが来た時に閉じる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8112605015)）
 
 **アプリの数字に混ぜない**
 
@@ -556,7 +566,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - **画面、木（DT4a）:** Fluent のボタンを含む木で、初めはボタンが 1 行で出て、切り替えると中のノードが出る。隠したノードの下の、アプリの部品が出る。1 つの行が自分を呼ぶ関数で入れ子になっても、全部の部品が出る。行の無いビルドでは全部が出る。窓を 2 つ開くと両方が並び、閉じた窓は消える。木を 1 秒に何回変えても、新しくするのは 5 回までで、変わらなければ 0 回である。検索の結果が `find_all` と同じで、中の部品に当たると、中も出る。値の欄が、`tree` に番号を付けて頼んだ答えと同じ
 - **画面、作った場所（DT4a）:** 環境変数のプログラムに、ファイルと行が渡る。空白と `&` を含むパスが、1 つの引数のまま届く。無い時は、動いているエディターを使い、どれも無ければクリップボードに入る。プログラムの起動は、テスト用の口に差し替えて確かめる
 - **画面、重ねる物（DT4b、グラフは DT4c）:** 枠とグラフがポインタを受けない。枠の 3 色の箱が、`Margin` と `Padding` の値と合い、回した部品にも合う（golden）。スクロールすると、同じフレームで付いていく。枠を出しても、アプリの表示リストは作り直されない。グラフは初めは出ず、ボタンで出る。止まっているアプリで、グラフを出したままフレームの数が増えない。枠のためのフレームが、まとめに入らない。道具の窓を閉じると両方が消える
-- **画面、選ぶ（DT4b）:** 押した部品が選ばれ、アプリのクリックも、押下と離した知らせも届かない。1 つで終わり、Alt では続く。Esc では選ばずに終わる。Ctrl+Shift+C は、道具の窓が開いている間だけ効き、閉じるとアプリの動作が働く。メニューの項目も選べる。「開いた物を閉じない」を入れると、窓が前でなくなっても、外を押してもメニューが残り、Esc では閉じ、切ると普段に戻る
+- **画面、選ぶ（DT4b）:** 押した部品が、押せない文字でも選ばれ、アプリのクリックも、押下と離した知らせも、ホイールも届かない。ダイアログの後ろの部品も選べる。道具の窓は前に出るが、アプリの窓が前面のままである。1 つで終わり、Alt では続く。Esc では選ばずに終わる。Ctrl+Shift+C は、道具の窓が開いている間だけ効き、閉じるとアプリの動作が働く。メニューの項目も選べる。「開いた物を閉じない」を入れると、窓が前でなくなっても、外を押してもメニューが残り、Esc では閉じ、切ると普段に戻る
 - **画面、数字と理由（グラフは DT4c、理由は DT4d）:** グラフの数が `frames` と同じで、選んだ部品の窓の物に変わる。道具の窓への 30 ms かかる入力が、アプリの「外」に出ない。「記録」を押すまでスタックを取らず、押して止めると、`invalidations` と同じ結果が出る。端末の記録の間は始められない。5 分で止まる。道具の窓を閉じると止まる
 - **画面で値を試す（DT6）:** 値の欄に打つと、`set_style` と同じ画素になり、一覧が `style_changes` と同じになる。合わない値では、理由が出て、アプリは変わらない。取り消すと元に戻る
 - **値を試す（DT5）:** 表の名前ごとに、値を変え、同じ値をコードに書いた時と、箱も、描画が読むノードの値も同じになり、取り消すと元に戻る。試した後にアプリが Signal で同じ値を書いても画面は変わらず、取り消すとアプリの新しい値になる。`Padding` を試した後に、アプリが `Margin` だけを書いても、試した `Padding` がアプリの値にならない。範囲の外の値は書かずに断る

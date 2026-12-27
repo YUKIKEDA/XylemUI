@@ -1129,8 +1129,8 @@ public sealed class SampleSpeechTests
     ///   text beside it; go back to the search field, type save, and press Enter; press F12.
     ///
     /// Expected:
-    /// - The search field, "Show library parts", the button's row in the tree "Parts", the link to InspectedApp.cs, and the group
-    ///   "Values" are read; then the name of the first value, "id", and its text, a number.
+    /// - The search field, "Select in app", "Keep popups open", "Show library parts", the button's row in the tree "Parts", the link
+    ///   to InspectedApp.cs, and the group "Values" are read; then the name of the first value, "id", and its text, a number.
     /// - Enter reads the search's result with the row of the part it found.
     /// - F12 gives the focus back to the button.
     /// </remarks>
@@ -1145,13 +1145,15 @@ public sealed class SampleSpeechTests
         _ = keys.Add("f12");
         _ = keys.Add("wait:2000");
         int search = keys.Add("tab");
+        int select = keys.Add("tab");
+        int keepOpen = keys.Add("tab");
         int library = keys.Add("tab");
         int row = keys.Add("tab");
         int place = keys.Add("tab");
         int values = keys.Add("tab");
         int name = keys.Add("nvda+shift+down");
         int text = keys.Add("nvda+shift+right");
-        _ = keys.Add("shift+tab", 4);
+        _ = keys.Add("shift+tab", 6);
         foreach (char letter in "save")
         {
             _ = keys.Add(letter.ToString());
@@ -1165,6 +1167,8 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("Inspected", locale, keys.Text);
 
         AssertSaidWith(log, search, "Search", log.InLocale("エディット", "edit"));
+        log.AssertSaid(select, "Select in app トグルボタン 押されていません", "Select in app toggle button not pressed");
+        log.AssertSaid(keepOpen, "Keep popups open トグルボタン 押されていません", "Keep popups open toggle button not pressed");
         log.AssertSaid(library, "Show library parts トグルボタン 押されていません", "Show library parts toggle button not pressed");
         AssertSaidWith(log, row, "Parts", log.InLocale("ツリービュー", "tree view"));
         AssertSaidWith(log, row, "Save", "save");
