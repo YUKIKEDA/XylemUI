@@ -26,7 +26,7 @@ public sealed partial class DisplayList
             : TryDrawPlaced<Outside>(line, atlas, x, baseline, color, coverage, aliased);
 
     /// <summary>
-    /// Appends a line as <see cref="DrawLine(ReadOnlySpan{LaidGlyph}, ReadOnlySpan{FontRun}, ReadOnlySpan{RunStyle}, GlyphAtlas, float, float, Color, GlyphCoverage, bool)"/>
+    /// Appends a line as <see cref="DrawLine(ReadOnlySpan{LaidGlyph}, ReadOnlySpan{FontRun}, ReadOnlySpan{RunStyle}, GlyphAtlas, float, float, Color, GlyphCoverage, bool, float)"/>
     /// does, and keeps its quads for <see cref="TryDrawPlaced(PlacedLine, GlyphAtlas, float, float, Color, GlyphCoverage, bool)"/>.
     /// It keeps nothing while a glyph waits for <see cref="ResolveGlyphs"/> or was refused, or when the line mixes kinds of coverage.
     /// </summary>
