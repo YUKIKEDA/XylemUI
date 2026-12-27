@@ -52,6 +52,7 @@ internal sealed partial class ToolScreen(
 
     private WindowCore? _core;
     private PartPicker? _picker;
+    private IClipboard? _clipboard;
     private Element _tree;
     private TimeProvider _time = TimeProvider.System;
     private ITimer? _timer;
@@ -231,7 +232,7 @@ internal sealed partial class ToolScreen(
         }
 
         string where = string.Create(CultureInfo.InvariantCulture, $"{file}:{place.Line}");
-        bool copied = _core?.Tree.Clipboard?.SetText(where) ?? false;
+        bool copied = _clipboard?.SetText(where) ?? false;
         _message.Set(reason + (copied ? " Copied " : " The clipboard did not take ") + where + ".");
     }
 
@@ -481,6 +482,7 @@ internal sealed partial class ToolScreen(
     private Element Root()
     {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
+        _ = Clipboard.Current.TryUse(out _clipboard);
         IReadOnlySignal<Color> quiet = Computed.Create(() => theme.Get().Colors.ColorNeutralForeground3);
         _tree = Fluent
             .Tree(

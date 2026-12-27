@@ -63,7 +63,7 @@ internal sealed partial class ToolScreen
 
     private void Copy(string code)
     {
-        bool copied = _core?.Tree.Clipboard?.SetText(code) ?? false;
+        bool copied = _clipboard?.SetText(code) ?? false;
         _core?.Announcer.Announce(copied ? "Copied." : "The clipboard did not take the code.");
     }
 

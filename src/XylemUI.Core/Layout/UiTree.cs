@@ -183,12 +183,6 @@ internal sealed partial class UiTree
     internal AnimationClock Animations { get; }
 
     /// <summary>
-    /// Gets or sets the clipboard a text field copies to and pastes from (design §4.9, "The clipboard"); <see langword="null"/> for a
-    /// tree no host gave one, where copying and pasting do nothing.
-    /// </summary>
-    internal IClipboardBackend? Clipboard { get; set; }
-
-    /// <summary>
     /// Gets the OS's input method (design §4.7); <see langword="null"/> for a tree no host gave one (<see cref="SetTextInput"/>),
     /// where a text field takes the committed text of <see cref="TextInputEvent"/> alone (§4.9, "Before the IME").
     /// </summary>
@@ -1870,7 +1864,11 @@ internal sealed partial class UiTree
         TextStyle.Validate(in textStyle, nameof(textStyle));
         NodeHandle handle = CreateNode(style);
         ref UiNode created = ref Nodes.GetRef(handle);
-        created.Text = new TextLeaf(in textStyle) { OwnAlignment = (own & TextStyleFields.Alignment) != 0 };
+        created.Text = new TextLeaf(in textStyle)
+        {
+            OwnAlignment = (own & TextStyleFields.Alignment) != 0,
+            OwnSpacing = (own & TextStyleFields.Spacing) != 0,
+        };
         created.TextOwnFields = own;
         return handle;
     }

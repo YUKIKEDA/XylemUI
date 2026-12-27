@@ -60,6 +60,11 @@ internal struct InheritedTextStyle
     public int TrimLines;
 
     /// <summary>
+    /// The spacing of punctuation (design §4.14): one value with <see cref="TextStyleFields.Spacing"/>.
+    /// </summary>
+    public TextSpacing Spacing;
+
+    /// <summary>
     /// Sets the fields a nearer style sets to its values: the nearer container wins.
     /// </summary>
     /// <param name="nearer">The nearer style.</param>
@@ -88,7 +93,8 @@ internal struct InheritedTextStyle
             && ((fields & TextStyleFields.Size) == 0 || Size == other.Size)
             && ((fields & TextStyleFields.LineHeight) == 0 || LineHeight == other.LineHeight)
             && ((fields & TextStyleFields.Alignment) == 0 || Alignment == other.Alignment)
-            && ((fields & TextStyleFields.Trimming) == 0 || (Trimming == other.Trimming && TrimLines == other.TrimLines));
+            && ((fields & TextStyleFields.Trimming) == 0 || (Trimming == other.Trimming && TrimLines == other.TrimLines))
+            && ((fields & TextStyleFields.Spacing) == 0 || Spacing == other.Spacing);
     }
 
     /// <summary>
@@ -168,6 +174,19 @@ internal struct InheritedTextStyle
         : (Fields & TextStyleFields.Trimming) != 0 ? (Trimming, TrimLines)
         : (TextTrimming.None, 1);
 
+    /// <summary>
+    /// Returns the spacing of punctuation a text leaf takes (design §4.14): its own when it set one, else this style's when it sets
+    /// one, else <see cref="TextSpacing.Default"/>.
+    /// </summary>
+    /// <param name="own">The fields the leaf set itself.</param>
+    /// <param name="current">The leaf's spacing, which is its own when <paramref name="own"/> has
+    /// <see cref="TextStyleFields.Spacing"/>.</param>
+    /// <returns>The spacing.</returns>
+    public readonly TextSpacing ResolveSpacing(TextStyleFields own, TextSpacing current) =>
+        (own & TextStyleFields.Spacing) != 0 ? current
+        : (Fields & TextStyleFields.Spacing) != 0 ? Spacing
+        : TextSpacing.Default;
+
     // Copies the given fields of another style.
     private void Take(in InheritedTextStyle other, TextStyleFields fields)
     {
@@ -210,6 +229,11 @@ internal struct InheritedTextStyle
         {
             Trimming = other.Trimming;
             TrimLines = other.TrimLines;
+        }
+
+        if ((fields & TextStyleFields.Spacing) != 0)
+        {
+            Spacing = other.Spacing;
         }
 
         Fields |= fields;
