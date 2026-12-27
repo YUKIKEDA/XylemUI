@@ -31,7 +31,7 @@ public sealed partial class MessagesGeneratorTests
     ///   <c>public virtual void PageOf(ref global::XylemUI.NodeTextWriter writer, global::XylemUI.Element page, long count)</c>,
     ///   whose docs say what page is in each form and name the exceptions of Inline in the writer form. The writer form of en writes
     ///   "Page ", places page, writes " of " and count; that of ja places page, writes " / ", count, and " ページ". The string forms
-    ///   append the string page at the same places.
+    ///   append the string page at the same places. The values go through MessageValues, and the element does not.
     /// </remarks>
     [Fact]
     public void Element_WriterFormPlacesIt_AndTheStringFormWritesTheString()
@@ -79,13 +79,17 @@ public sealed partial class MessagesGeneratorTests
         Assert.Contains("/// <exception cref=\"global::System.ArgumentException\">", source, StringComparison.Ordinal);
         Assert.Contains("/// <exception cref=\"global::System.InvalidOperationException\">", source, StringComparison.Ordinal);
         const string Inline = "global::XylemUI.NodeTextWriterExtensions.Inline(ref writer, page);";
+        const string Open = "global::XylemUI.MessageValues.Open(ref writer, this.Tables);";
+        const string Close = "global::XylemUI.MessageValues.Close(ref writer, this.Tables);";
         const string Count = "global::XylemUI.NodeTextWriterExtensions.Write(ref writer, this.Tables.DecimalFormat.Of(count));";
         Assert.Equal(
             [
                 "global::XylemUI.NodeTextWriterExtensions.Write(ref writer, \"Page \");",
                 Inline,
                 "global::XylemUI.NodeTextWriterExtensions.Write(ref writer, \" of \");",
+                Open,
                 Count,
+                Close,
             ],
             Body(source, writer)
         );
@@ -93,9 +97,11 @@ public sealed partial class MessagesGeneratorTests
             [
                 "var text = new global::System.Runtime.CompilerServices.DefaultInterpolatedStringHandler(9, 2);",
                 "text.AppendLiteral(\"Page \");",
-                "text.AppendFormatted(page);",
+                "global::XylemUI.MessageValues.Write(ref text, this.Tables, page);",
                 "text.AppendLiteral(\" of \");",
+                "global::XylemUI.MessageValues.Open(ref text, this.Tables);",
                 "text.AppendFormatted(this.Tables.DecimalFormat.Of(count));",
+                "global::XylemUI.MessageValues.Close(ref text, this.Tables);",
                 "return text.ToStringAndClear();",
             ],
             Body(source, "public virtual string PageOf(string page, long count)")
@@ -105,7 +111,9 @@ public sealed partial class MessagesGeneratorTests
             [
                 Inline,
                 "global::XylemUI.NodeTextWriterExtensions.Write(ref writer, \" / \");",
+                Open,
                 Count,
+                Close,
                 "global::XylemUI.NodeTextWriterExtensions.Write(ref writer, \" ページ\");",
             ],
             Body(ja, writer.Replace("virtual", "override"))
@@ -113,9 +121,11 @@ public sealed partial class MessagesGeneratorTests
         Assert.Equal(
             [
                 "var text = new global::System.Runtime.CompilerServices.DefaultInterpolatedStringHandler(7, 2);",
-                "text.AppendFormatted(page);",
+                "global::XylemUI.MessageValues.Write(ref text, this.Tables, page);",
                 "text.AppendLiteral(\" / \");",
+                "global::XylemUI.MessageValues.Open(ref text, this.Tables);",
                 "text.AppendFormatted(this.Tables.DecimalFormat.Of(count));",
+                "global::XylemUI.MessageValues.Close(ref text, this.Tables);",
                 "text.AppendLiteral(\" ページ\");",
                 "return text.ToStringAndClear();",
             ],
@@ -129,6 +139,68 @@ public sealed partial class MessagesGeneratorTests
             ],
             Body(result.Sources["Demo.AppStrings.Zh.g.cs"], writer.Replace("virtual", "override"))
         );
+    }
+
+    /// <summary>
+    /// A value with no text of the message around it is written as it is, as there is nothing its direction could move, and one beside text
+    /// written right to left is always isolated (design §4.2, "文言に差し込む名前や数").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A dictionary of en with "{name}", with "{name} ש" (a Hebrew letter), and with a plural whose =0 is "{name}", whose one has no value, and whose other is "# of {name}".
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result; read the lines of the string forms that write a value.
+    ///
+    /// Expected:
+    /// - The first writes the name with AppendFormatted alone. "{name} ש" writes it between U+2068 and U+2069, whatever the name is, as
+    ///   the message's own text is written right to left. The plural writes it alone in its =0, and writes both values of its other with
+    ///   MessageValues.
+    /// </remarks>
+    [Fact]
+    public void Value_IsIsolatedByTheTextAroundIt()
+    {
+        const string template = """
+            {
+              "only": "{name}",
+              "beside": "{name} \u05E9",
+              "@beside": { "placeholders": { "name": { "type": "String" } } },
+              "@only": { "placeholders": { "name": { "type": "String" } } },
+              "some": "{count, plural, =0 {{name}} one {one of} other {# of {name}}}",
+              "@some": { "placeholders": { "count": { "type": "int" }, "name": { "type": "String" } } }
+            }
+            """;
+
+        Result result = Run("[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\", Directory = \"l10n\")]", ("app_en.arb", template));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources.Single(static s => s.Key.EndsWith("AppStrings.g.cs", StringComparison.Ordinal)).Value;
+        string[] values = ["AppendFormatted", "MessageValues"];
+        Assert.Equal(["text.AppendFormatted(name);"], Values("public virtual string Only(string name)"));
+        Assert.Contains(
+            "text.AppendLiteral(\"\\u2068\");\n        text.AppendFormatted(name);\n        text.AppendLiteral(\"\\u2069\");",
+            source,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(
+            [
+                "text.AppendFormatted(name);",
+                "global::XylemUI.MessageValues.Open(ref text, this.Tables);",
+                "text.AppendFormatted(this.Tables.DecimalFormat.Of(count));",
+                "global::XylemUI.MessageValues.Close(ref text, this.Tables);",
+                "global::XylemUI.MessageValues.Write(ref text, this.Tables, name);",
+            ],
+            Values("public virtual string Some(long count, string name)")
+        );
+
+        // The lines of the member that write a value, those of its blocks too.
+        string[] Values(string member)
+        {
+            int start = source.IndexOf(member, StringComparison.Ordinal);
+            string body = source[start..source.IndexOf("ToStringAndClear", start, StringComparison.Ordinal)];
+            return [.. body.Split('\n').Select(static l => l.Trim()).Where(l => values.Any(v => l.Contains(v, StringComparison.Ordinal)))];
+        }
     }
 
     /// <summary>

@@ -298,6 +298,36 @@ public sealed class DataGridTypedColumnTests
         Assert.Equal([true, null, false], maybe);
     }
 
+    /// <summary>
+    /// Assistive technology's click on a check box's cell does what a press does: in a column that edits it turns the value and
+    /// commits it; in a column that only shows, it changes neither the app's value nor the state the box shows and reads.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - r0's Done is false; the column ReadDone shows Done with no commit function.
+    ///
+    /// Steps:
+    /// - Assistive technology's click on the box of (r0, ReadDone); read Done and whether that box reads as checked. The same on the
+    ///   box of (r0, Done).
+    ///
+    /// Expected:
+    /// - False and no; true and yes.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CheckBoxCell_ClickOfAssistiveTechnology_TurnsOnlyAColumnThatEdits()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        scene.ClickOfAssistiveTechnology(scene.CheckBoxOf("r0", (int)Column.ReadDone));
+        (bool, bool) readOnly = (scene.Rows["r0"].Done, scene.Checked(scene.CheckBoxOf("r0", (int)Column.ReadDone)));
+        scene.ClickOfAssistiveTechnology(scene.CheckBoxOf("r0", (int)Column.Done));
+        (bool, bool) edits = (scene.Rows["r0"].Done, scene.Checked(scene.CheckBoxOf("r0", (int)Column.Done)));
+
+        Assert.Equal((false, false), readOnly);
+        Assert.Equal((true, true), edits);
+    }
+
     private enum Column
     {
         Count = 0,
@@ -308,6 +338,7 @@ public sealed class DataGridTypedColumnTests
         At = 5,
         Done = 6,
         Maybe = 7,
+        ReadDone = 8,
     }
 
     private sealed class Values
@@ -372,6 +403,7 @@ public sealed class DataGridTypedColumnTests
                 Typed(Column.At, scene, v => v.At, (v, x) => v.At = x),
                 Typed(Column.Done, scene, v => v.Done, (v, x) => v.Done = x),
                 Typed(Column.Maybe, scene, v => v.Maybe, (v, x) => v.Maybe = x),
+                new DataGridColumn<string, int, bool>((int)Column.ReadDone, () => Box().Height(20), row => scene.Rows[row].Done, Width()),
             ];
             var options = new DataGridOptions<string, string, int>
             {
@@ -457,6 +489,36 @@ public sealed class DataGridTypedColumnTests
             }
 
             throw new InvalidOperationException($"No cell ({row}, {column}) is made.");
+        }
+
+        // The check box in a row's cell: the node under the cell with the role CheckBox.
+        public NodeHandle CheckBoxOf(string row, int column)
+        {
+            AccessibilityTree tree = App.AccessibilityTree();
+            var pending = new Stack<NodeHandle>([Cell(row, column).Node]);
+            while (pending.TryPop(out NodeHandle node))
+            {
+                if (tree.Find(node) is { Role: SemanticsRole.CheckBox })
+                {
+                    return node;
+                }
+
+                for (NodeHandle child = App.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = App.Tree.Nodes.GetRef(child).NextSibling)
+                {
+                    pending.Push(child);
+                }
+            }
+
+            throw new InvalidOperationException($"No check box in ({row}, {column}).");
+        }
+
+        // Whether a check box reads as checked to assistive technology.
+        public bool Checked(NodeHandle box) => App.AccessibilityOf(new Element(App.Tree, box)).States.HasFlag(SemanticsStates.Checked);
+
+        public void ClickOfAssistiveTechnology(NodeHandle node)
+        {
+            App.Input.ClickFromKey(node, TimeSpan.Zero);
+            _ = App.PumpAndSettle();
         }
 
         // The text of a row's cell: the name of the cell, which takes it from its content.

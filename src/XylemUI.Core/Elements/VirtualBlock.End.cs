@@ -409,7 +409,7 @@ internal sealed partial class VirtualBlock<T, TKey>
 
         if (_growingChanges is null)
         {
-            _tree.NoteUnread(this);
+            _tree.WindowOf(_box).NoteUnread(this);
         }
     }
 
@@ -456,7 +456,7 @@ internal sealed partial class VirtualBlock<T, TKey>
 
         if (written)
         {
-            _tree.NoteUnread(this);
+            _tree.WindowOf(_box).NoteUnread(this);
         }
     }
 
@@ -494,7 +494,7 @@ internal sealed partial class VirtualBlock<T, TKey>
         foreach (int index in reading)
         {
             NodeHandle row = RowOf(index);
-            string? name = row.IsNone ? null : _tree.AccessibleNameOf(row);
+            string? name = row.IsNone ? null : _tree.WindowOf(row).AccessibleNameOf(row);
             if (string.IsNullOrEmpty(name))
             {
                 name = OutlineItem(index)?.Name;
