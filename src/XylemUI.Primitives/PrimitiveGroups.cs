@@ -59,6 +59,7 @@ internal static class PrimitiveGroups
     private const int ShortcutInputRows = 39;
     private const int DataGridRows = 40;
     private const int ScheduleRows = 41;
+    private const int CodeFieldRows = 42;
 
     private static readonly Lock Gate = new();
 
@@ -100,6 +101,7 @@ internal static class PrimitiveGroups
     private static bool _shortcutInput;
     private static bool _dataGrid;
     private static bool _schedule;
+    private static bool _codeField;
 
     private static bool _breadcrumbBarActions;
     private static bool _calendarActions;
@@ -109,6 +111,7 @@ internal static class PrimitiveGroups
     private static bool _commandBarActions;
     private static bool _commandBarFlyoutActions;
     private static bool _dataGridActions;
+    private static bool _codeFieldActions;
     private static bool _dialogActions;
     private static bool _dropDownButtonActions;
     private static bool _editableLabelActions;
@@ -184,6 +187,7 @@ internal static class PrimitiveGroups
         ShortcutInput();
         DataGrid();
         Schedule();
+        CodeField();
     }
 
     /// <summary>
@@ -237,6 +241,7 @@ internal static class PrimitiveGroups
             (ShortcutInputRows, PrimitiveKeyBindings.AddShortcutInput),
             (DataGridRows, PrimitiveKeyBindings.AddDataGrid),
             (ScheduleRows, PrimitiveKeyBindings.AddSchedule),
+            (CodeFieldRows, PrimitiveKeyBindings.AddCodeField),
         ];
         if (reverse)
         {
@@ -683,6 +688,22 @@ internal static class PrimitiveGroups
     }
 
     /// <summary>
+    /// Registers the group of the actions of <c>CodeField</c> once a process: its rows come after the text field's, whose keys it takes
+    /// too.
+    /// </summary>
+    internal static void CodeField()
+    {
+        if (!Volatile.Read(ref _codeField))
+        {
+            Register(ref _codeField, static () =>
+            {
+                CodeFieldActions();
+                Rows(CodeFieldRows, PrimitiveKeyBindings.AddCodeField);
+            });
+        }
+    }
+
+    /// <summary>
     /// Registers the group of the actions of <c>TabStrip</c> once a process.
     /// </summary>
     internal static void TabStrip()
@@ -887,6 +908,8 @@ internal static class PrimitiveGroups
     private static void ColumnViewActions() => Table(ref _columnViewActions, XylemUI_PrimitivesActions.RegisterColumnViewActions);
 
     private static void ColorAreaActions() => Table(ref _colorAreaActions, XylemUI_PrimitivesActions.RegisterColorAreaActions);
+
+    private static void CodeFieldActions() => Table(ref _codeFieldActions, XylemUI_PrimitivesActions.RegisterCodeFieldActions);
 
     private static void DataGridActions() => Table(ref _dataGridActions, XylemUI_PrimitivesActions.RegisterDataGridActions);
 

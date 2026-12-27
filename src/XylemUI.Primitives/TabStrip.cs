@@ -375,22 +375,22 @@ public static partial class Primitive
             move(_items[from], to);
         }
 
+        // A point of the strip's border box in a node's box below it: from the top down, each box's parent's scroll and zoom taken
+        // back, then the box's origin taken off.
+        private Vector2 IntoBox(NodeHandle node, NodeHandle strip, Vector2 point)
+        {
+            NodeHandle parent = _tree.Nodes.GetRef(node).Parent;
+            Vector2 at = parent.IsNone || parent == strip ? point : IntoBox(parent, strip, point);
+            Rect box = _tree.Nodes.GetRef(node).Layout.Rect;
+            return _tree.FromParent(node, at) - (new Vector2(box.X, box.Y) + _tree.StuckShiftOf(node));
+        }
+
         // The place of the tab under a point of the strip, else the last place.
         private int PlaceAt(NodeHandle strip, Vector2 point)
         {
-            // The point in the coordinates of the node that holds the tabs: less the origin of each box on the way down, as the
-            // frame draws it (UiTree.StuckShiftOf), plus the scroll of the viewport.
-            Vector2 at = point;
-            for (NodeHandle node = List; !node.IsNone && node != strip; node = _tree.Nodes.GetRef(node).Parent)
-            {
-                Rect box = _tree.Nodes.GetRef(node).Layout.Rect;
-                at -= new Vector2(box.X, box.Y) + _tree.StuckShiftOf(node);
-                NodeHandle parent = _tree.Nodes.GetRef(node).Parent;
-                if (!parent.IsNone)
-                {
-                    at += _tree.ScrollOffsetOf(parent);
-                }
-            }
+            // The point in the coordinates of the node that holds the tabs: the scroll and the zoom of each box on the way down taken
+            // back, and its origin taken off, as the frame draws it (UiTree.FromParent, UiTree.StuckShiftOf).
+            Vector2 at = IntoBox(List, strip, point);
 
             for (int i = 0; i < _items.Count; i++)
             {

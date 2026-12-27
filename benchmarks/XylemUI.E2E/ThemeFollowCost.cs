@@ -868,6 +868,10 @@ internal static class ThemeFollowCost
 
         public void Activate() { }
 
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
+
         public void SetEnabled(bool enabled) { }
 
         public void Announce(string message, AnnouncePriority priority) { }

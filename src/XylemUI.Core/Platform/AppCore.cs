@@ -54,6 +54,7 @@ internal sealed class AppCore : IDisposable
         ArgumentNullException.ThrowIfNull(scopeName);
         UiThread.VerifyAccess();
         _host = host;
+        Drag = new AppDrag(this);
         _quitsWithLastWindow = mode == QuitMode.LastWindowClosed || (mode == QuitMode.Default && !OperatingSystem.IsMacOS());
         RootScope = Scope.CreateUnder(default, static () => { }, scopeName);
         _previous = Current;
@@ -75,6 +76,21 @@ internal sealed class AppCore : IDisposable
     /// Gets the top-level windows that are open, in the order they opened.
     /// </summary>
     public IReadOnlyList<WindowHandle> Windows => _windows;
+
+    /// <summary>
+    /// Gets the app's one drag (design §6.0.1, "窓をまたぐドラッグ").
+    /// </summary>
+    public AppDrag Drag { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether more than one window is open, an owned one counted.
+    /// </summary>
+    public bool HasSeveralWindows => _windows.Count > 1 || (_windows.Count == 1 && _windows[0].Owns.Count > 0);
+
+    /// <summary>
+    /// Gets a value indicating whether one of the app's windows is active, an owned one counted.
+    /// </summary>
+    public bool IsActive => AnyActive(_windows);
 
     /// <summary>
     /// Gets a value indicating whether a window opens now: the app has no handle of it yet.
@@ -104,6 +120,14 @@ internal sealed class AppCore : IDisposable
     /// <param name="callback">The callback.</param>
     [UiThreadOnly]
     internal void Post(Action callback) => _host!.Post(callback);
+
+    /// <summary>
+    /// Returns the app's window in front at a point of the screen (<see cref="IAppHost.WindowAt"/>).
+    /// </summary>
+    /// <param name="screenPoint">The point, in physical pixels of the screen.</param>
+    /// <returns>The window, a disabled one too; <see langword="null"/> when none of the app's is in front there.</returns>
+    [UiThreadOnly]
+    internal WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => _host?.WindowAt(screenPoint);
 
     /// <summary>
     /// Returns the app that runs.
@@ -925,6 +949,19 @@ internal sealed class AppCore : IDisposable
 
             FindFront(window.Owns, ref front);
         }
+    }
+
+    private static bool AnyActive(List<WindowHandle> windows)
+    {
+        foreach (WindowHandle window in windows)
+        {
+            if (window.Core.Window.IsActive || AnyActive(window.Owns))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Where a route of the window starts: its focused node, or its root.

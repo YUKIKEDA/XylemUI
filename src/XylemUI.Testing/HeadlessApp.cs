@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using XylemUI.Text;
 
@@ -35,6 +36,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
     // The developer tools' open windows, whose frames run with the app's.
     private readonly List<HeadlessWindow> _tools = [];
+
+    // The windows that were shown, from the back to the front: as the OS does, one that is activated or pressed comes to the front.
+    private readonly List<HeadlessWindow> _stacked = [];
 
     // The window StartAsync opened.
     private readonly HeadlessWindow _main = null!;
@@ -280,6 +284,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         _made.Add(window);
         if (first)
         {
+            _stacked.Add(window);
             _activated.Add(window);
         }
 
@@ -290,6 +295,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         catch
         {
             _made.Remove(window);
+            _stacked.Remove(window);
             _activated.Remove(window);
             window.Core.Dispose();
             window.FreeRenderer();
@@ -383,6 +389,45 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal IReadOnlyList<HeadlessWindow> ToolWindows => _tools;
 
     /// <summary>
+    /// Puts a window in front of the others.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    internal void Raise(HeadlessWindow window)
+    {
+        _stacked.Remove(window);
+        _stacked.Add(window);
+    }
+
+    /// <inheritdoc/>
+    WindowCore? IAppHost.WindowAt(Vector2 screenPoint)
+    {
+        HeadlessWindow? front = FrontAt(screenPoint, owner: null);
+
+        // A window that another one owns stays in front of it, however they were activated.
+        while (front is not null && FrontAt(screenPoint, front) is { } owned)
+        {
+            front = owned;
+        }
+
+        return front?.Core;
+    }
+
+    // The window in front at a point, among all of them or those one window owns. With no delegate: a drag asks at each move.
+    private HeadlessWindow? FrontAt(Vector2 screenPoint, HeadlessWindow? owner)
+    {
+        for (int i = _stacked.Count - 1; i >= 0; i--)
+        {
+            HeadlessWindow window = _stacked[i];
+            if ((owner is null || window.Owner == owner) && window.Covers(screenPoint))
+            {
+                return window;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Activates a window as the OS does: the one that was active becomes inactive first. A window that goes away while it is active
     /// leaves the activation to the open window that had it last.
     /// </summary>
@@ -393,6 +438,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         HeadlessWindow? before = _activated.Find(other => other.IsActive && other != window);
         if (active)
         {
+            Raise(window);
             _activated.Remove(window);
             _activated.Add(window);
             before?.TellActive(false);
@@ -430,6 +476,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal void WindowGone(HeadlessWindow window)
     {
         _activated.Remove(window);
+        _stacked.Remove(window);
         if (window.IsActive && !_disposed && _activated.Count > 0)
         {
             SetActiveWindow(_activated[^1], active: true);
@@ -443,6 +490,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
     /// <inheritdoc cref="HeadlessWindow.Tree"/>
     internal UiTree Tree => _main.Tree;
+
+    /// <summary>
+    /// Gets the main window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
+    /// </summary>
+    internal GlyphAtlas Atlas => _main.Atlas;
 
     /// <summary>
     /// Gets the app's font provider, which a test of a change of the OS's fonts raises the change on: the test provider, unless
