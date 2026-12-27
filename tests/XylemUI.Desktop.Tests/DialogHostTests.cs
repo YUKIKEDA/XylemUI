@@ -884,6 +884,7 @@ public sealed class DialogHostTests
         seen.Add(Now());
         string? after = FocusedName(app);
         _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
 
         Assert.Equal([(true, true), (true, true), (false, false)], seen);
         Assert.Equal(("OK", "OK"), (after, FocusedName(app)));
