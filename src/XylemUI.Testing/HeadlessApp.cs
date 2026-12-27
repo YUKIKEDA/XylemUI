@@ -104,8 +104,8 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     public Keymap Keymap { get; }
 
     /// <summary>
-    /// Gets the clipboard the app's text fields copy to and paste from: one in memory, empty at the start (design §4.9, "The
-    /// clipboard").
+    /// Gets the clipboard the windows provide at their roots under <see cref="XylemUI.Clipboard.Current"/>, which the text fields use
+    /// too: one in memory, empty at the start (design §4.9, "The clipboard"; §6.0, "アプリから使うクリップボード").
     /// </summary>
     public HeadlessClipboard Clipboard { get; } = new();
 
@@ -404,6 +404,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
     /// <inheritdoc cref="HeadlessWindow.Tree"/>
     internal UiTree Tree => _main.Tree;
+
+    /// <summary>
+    /// Gets the main window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
+    /// </summary>
+    internal GlyphAtlas Atlas => _main.Atlas;
 
     /// <summary>
     /// Gets the app's font provider, which a test of a change of the OS's fonts raises the change on: the test provider, unless

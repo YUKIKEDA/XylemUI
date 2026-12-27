@@ -44,7 +44,8 @@ public static class FontFallback
 
     /// <summary>
     /// Splits <paramref name="text"/> into the runs of the fonts that render it, in order, and writes them into
-    /// <paramref name="runs"/>, which is cleared first. Neighbouring matches of the same font and scale join one run. A run never
+    /// <paramref name="runs"/>, which is cleared first. Neighbouring matches of the same font and scale join one run, cut where the
+    /// script changes (UAX #24, <see cref="Unicode.ScriptRuns"/>): HarfBuzz shapes a run by the rules of one script. A run never
     /// ends inside a grapheme cluster (UAX #29): a match that does is taken on to the end of the cluster, so the font of the
     /// cluster's base character draws the whole cluster (design §4.1, "Line breaking and grapheme clusters"). The provider sees one
     /// paragraph at a time, each ended by a line feed, so that the runs of a paragraph do not depend on the others
@@ -103,7 +104,44 @@ public static class FontFallback
         Take(known, 0, start, 0, runs);
         SplitParagraphs(provider, text, start, end, language, request, runs);
         int moved = text.Length - was.Length;
+
+        // Paragraphs with no script of their own take that of the text before them: when it is another one now, so is theirs.
+        if (ScriptBefore(known, end - moved) != (runs.Count > 0 ? runs[^1].Script : 0))
+        {
+            int from = end;
+            while (end < text.Length)
+            {
+                feed = text[end..].IndexOf('\n');
+                int next = feed < 0 ? text.Length : end + feed + 1;
+                if (Unicode.ScriptRuns.HasScript(text[end..next]))
+                {
+                    break;
+                }
+
+                end = next;
+            }
+
+            SplitParagraphs(provider, text, from, end, language, request, runs);
+        }
+
         Take(known, end - moved, was.Length, moved, runs);
+    }
+
+    // The script of the run that ends at a place or goes over it; 0 at the start.
+    private static uint ScriptBefore(ReadOnlySpan<FontRun> known, int place)
+    {
+        uint script = 0;
+        foreach (FontRun run in known)
+        {
+            if (run.Start >= place)
+            {
+                break;
+            }
+
+            script = run.Script;
+        }
+
+        return script;
     }
 
     // Adds the parts of the known runs from a place to another, moved by the change of the text's length.
@@ -115,7 +153,7 @@ public static class FontFallback
             int to = Math.Min(run.Start + run.Length, end);
             if (from < to)
             {
-                Add(runs, 0, new FontRun(run.Font, from + moved, to - from, run.Scale));
+                Add(runs, 0, run with { Start = from + moved, Length = to - from });
             }
         }
     }
@@ -140,10 +178,16 @@ public static class FontFallback
         }
     }
 
-    // Adds a run to the list, or joins it to the last one, when that is at `first` or after it and has the same font and scale.
+    // Adds a run to the list, or joins it to the last one, when that is at `first` or after it and has the same font, scale, and script.
     private static void Add(List<FontRun> runs, int first, FontRun run)
     {
-        if (runs.Count > first && runs[^1] is var last && ReferenceEquals(last.Font, run.Font) && last.Scale == run.Scale)
+        if (
+            runs.Count > first
+            && runs[^1] is var last
+            && ReferenceEquals(last.Font, run.Font)
+            && last.Scale == run.Scale
+            && last.Script == run.Script
+        )
         {
             runs[^1] = last with { Length = last.Length + run.Length };
         }
@@ -195,6 +239,7 @@ public static class FontFallback
         int first
     )
     {
+        Unicode.ScriptRuns scripts = ScriptsOf(text, start, end, runs);
         while (start < end)
         {
             FontMatch match = ResolveWithFallback(provider, text, start, language, request);
@@ -212,9 +257,27 @@ public static class FontFallback
                 stop = Math.Min(end, Unicode.Graphemes.NextBoundary(text, Unicode.Graphemes.PreviousBoundary(text, stop)));
             }
 
-            Add(runs, first, new FontRun(match.Font!, offset + start, stop - start, match.Scale));
-            start = stop;
+            while (start < stop)
+            {
+                if (scripts.End <= start && !scripts.MoveNext())
+                {
+                    // A part of a text with styles can go on in the next paragraph.
+                    scripts = ScriptsOf(text, start, end, runs);
+                    _ = scripts.MoveNext();
+                }
+
+                int cut = Math.Min(stop, scripts.End);
+                Add(runs, first, new FontRun(match.Font!, offset + start, cut - start, match.Scale) { Script = scripts.Script });
+                start = cut;
+            }
         }
+    }
+
+    // The scripts of the paragraph a place is in, from the place on, as far as the part goes.
+    private static Unicode.ScriptRuns ScriptsOf(ReadOnlySpan<char> text, int start, int end, List<FontRun> runs)
+    {
+        int feed = text[start..end].IndexOf('\n');
+        return new Unicode.ScriptRuns(text, start, feed < 0 ? end : start + feed + 1, runs.Count > 0 ? runs[^1].Script : 0);
     }
 
     private static Font OpenBundled()
