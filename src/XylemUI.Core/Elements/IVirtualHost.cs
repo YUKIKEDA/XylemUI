@@ -210,6 +210,18 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     void ScrollMoved(Vector2 from, Vector2 to);
 
     /// <summary>
+    /// Gets a value indicating whether the list has assistive technology read its new last items itself
+    /// (<see cref="VirtualOptions.FollowEnd"/>), so that its rows are no live regions of its role.
+    /// </summary>
+    bool ReadsNewItems { get; }
+
+    /// <summary>
+    /// Has assistive technology read the items that wait to be read (<see cref="UiWindow.NoteUnread"/>), after the frame's layout and
+    /// its accessibility stage.
+    /// </summary>
+    void ReadNewItems();
+
+    /// <summary>
     /// Gets a value indicating whether Tab enters the list at its last item, or at the one that had the focus before
     /// (<see cref="VirtualOptions.BottomAligned"/>).
     /// </summary>
