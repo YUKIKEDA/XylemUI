@@ -139,6 +139,11 @@ internal sealed class LoopBlock : IVirtualHost
         var source = new LoopItems<T, TKey>(key, render);
         var block = new LoopBlock(tree, box, source, state, options, horizontal);
         tree.SetVirtualHost(box, block);
+        if (KeptSignals.IsActive && state.Host is { } held)
+        {
+            VirtualListState.NoteMove(state, held, null);
+        }
+
         state.Host = block;
         block._maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
@@ -351,6 +356,37 @@ internal sealed class LoopBlock : IVirtualHost
 
         return changed;
     }
+
+    /// <inheritdoc/>
+    public void ScrollToEnd() => throw new InvalidOperationException("A list whose rows loop has no end to scroll to.");
+
+    /// <inheritdoc/>
+    public void ScrollMoved(Vector2 from, Vector2 to) { }
+
+    /// <inheritdoc/>
+    public void Leave() { }
+
+    /// <inheritdoc/>
+    public void TakeBack(object? left) { }
+
+    /// <inheritdoc/>
+    public bool EntersAtEnd => false;
+
+    /// <inheritdoc/>
+    public void NoteFocus(NodeHandle row) { }
+
+    /// <inheritdoc/>
+    public NodeHandle MakeEntryRow(out bool made)
+    {
+        made = false;
+        return default;
+    }
+
+    /// <inheritdoc/>
+    public void DropRow(NodeHandle row) { }
+
+    /// <inheritdoc/>
+    public void SetContent(float content) { }
 
     /// <inheritdoc/>
     public void AfterLayout() { }
@@ -629,6 +665,12 @@ internal sealed class LoopBlock : IVirtualHost
         {
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
+        }
+
+        // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
+        if (KeptSignals.IsActive)
+        {
+            HotReloadPlaces.MarkRow(_tree, element.Node, _items.KeyOf(item), slot / _count);
         }
 
         _items.Keep();

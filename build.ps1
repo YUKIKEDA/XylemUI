@@ -230,16 +230,9 @@ foreach ($config in @("Release", "Debug") | Where-Object { $Configuration -eq "A
             continue
         }
 
-        if ($project.BaseName -eq $screenReaderProject) {
-            if ($config -eq "Debug") {
-                Write-Host "==> Skip $($project.BaseName) (Debug: it runs in Release only)"
-                continue
-            }
-
-            if ($Parallel) {
-                $alone += $project
-                continue
-            }
+        if ($project.BaseName -eq $screenReaderProject -and $config -eq "Debug") {
+            Write-Host "==> Skip $($project.BaseName) (Debug: it runs in Release only)"
+            continue
         }
 
         # Each test's name as it ends, so that a run that hangs shows which test never ended (PR #410: the Desktop tests stopped
@@ -247,15 +240,22 @@ foreach ($config in @("Release", "Debug") | Where-Object { $Configuration -eq "A
         # reach this output. The text tests, 21,000 and more, stay quiet.
         [string[]]$output = $project.BaseName -eq 'XylemUI.Text.Tests' ? @() : @('--output', 'Detailed')
 
-        # The Desktop tests stopped on the Windows runner until the job's 30-minute limit, four times by PR #426, with no stack
-        # (row Q5). A run that passes takes well under a minute; after 5 minutes the hang dump names the tests still running, writes
-        # a full dump of the process, and ends the run. The CI uploads the dump. A dump of the heap alone held no metadata of the
-        # modules, so dotnet-dump named no method of the stuck thread (PR #432's run, #415).
-        if ($project.BaseName -eq 'XylemUI.Desktop.Tests') {
-            $output += @('--hangdump', '--hangdump-timeout', '5m', '--hangdump-type', 'Full', '--results-directory', (Join-Path $PSScriptRoot 'artifacts' 'hangdump'))
-        }
+        # After 5 minutes in which no test started or ended, the hang dump names the tests still running, writes a full dump of the
+        # process, and ends the run; the CI uploads the dump. The Desktop tests stopped on the Windows runner until the job's
+        # 30-minute limit, four times by PR #426, with no stack (row Q5), and the gate on macOS until its 45-minute limit, which did
+        # not end it either (Issue #2001). A dump of the heap alone held no metadata of the modules, so dotnet-dump named no method
+        # of the stuck thread (PR #432's run, #415). An NVDA test whose keys all wait for their limit takes 7 minutes and then says
+        # what each key waited for (NvdaRun, StepWatch.Limit), so that project has 10.
+        $limit = $project.BaseName -eq $screenReaderProject ? '10m' : '5m'
+        $output += @('--hangdump', '--hangdump-timeout', $limit, '--hangdump-type', 'Full', '--results-directory', (Join-Path $PSScriptRoot 'artifacts' 'hangdump'))
         if ($Parallel) {
-            $runs += , @($project, $output)
+            if ($project.BaseName -eq $screenReaderProject) {
+                $alone += , @($project, $output)
+            }
+            else {
+                $runs += , @($project, $output)
+            }
+
             continue
         }
 
@@ -296,8 +296,9 @@ foreach ($config in @("Release", "Debug") | Where-Object { $Configuration -eq "A
         }
     }
 
-    foreach ($project in $alone) {
-        Invoke-Step "Test $($project.BaseName) ($config, alone)" { dotnet test --project $project.FullName --no-build -c $config --output Detailed }
+    foreach ($run in $alone) {
+        $output = $run[1]
+        Invoke-Step "Test $($run[0].BaseName) ($config, alone)" { dotnet test --project $run[0].FullName --no-build -c $config @output }
     }
 }
 

@@ -206,7 +206,7 @@ public sealed class FluentFieldFocusTests
         Assert.Equal(SemanticsRole.Edit, after);
     }
 
-    private static Element Make(string name) =>
+    internal static Element Make(string name) =>
         name switch
         {
             "TextField" => Fluent.TextField(Signal.Create("text")),

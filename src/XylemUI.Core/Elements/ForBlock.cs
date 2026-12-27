@@ -453,6 +453,12 @@ internal sealed class ForBlock<T, TKey>
             Scope.Exit(previousScope);
         }
 
+        // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
+        if (KeptSignals.IsActive)
+        {
+            HotReloadPlaces.MarkRow(_tree, element.Node, _key(item), 0);
+        }
+
         _next.Nodes[place] = element.Node;
         _next.Scopes[place] = scope;
         _next.Values[place] = value;

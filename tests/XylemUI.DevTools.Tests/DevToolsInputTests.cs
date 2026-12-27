@@ -56,6 +56,104 @@ public sealed class DevToolsInputTests
     }
 
     /// <summary>
+    /// A click that ends the app, as one on the Close button of its last window does, still gets its reply before the connection closes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button "close" whose click has the tools end right after the command, as the app's message loop ends.
+    ///
+    /// Steps:
+    /// - Click "close"; read again.
+    ///
+    /// Expected:
+    /// - The reply names the window and is settled; then the end of the connection.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_ThatEndsTheApp_IsAnswered()
+    {
+        Tools? tools = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box().Width(40).Height(20).TestId("close").OnClick(() => HeadlessSession.Dispatcher.PostCallback(_ => tools!.Dispose(), null))
+        );
+        using var running = tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        // Off the UI thread, as the tool in its own process is: the end of the app holds that thread until the reply is read.
+        JsonElement reply = await Task.Run(() => client.AskAsync("""{"id":1,"command":"click","key":"close"}"""));
+
+        JsonElement result = reply.GetProperty("result");
+        Assert.Equal(1, result.GetProperty("window").GetInt32());
+        Assert.True(result.GetProperty("settled").GetBoolean());
+        Assert.Null(await client.ReadLineAsync());
+    }
+
+    /// <summary>
+    /// Each command acts on the window it names and says which it was; one that names none is for the first that is open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of two windows, each a box "target" that counts its clicks: 40 wide in the first, and 60 in the second.
+    ///
+    /// Steps:
+    /// - Ask each command of window 2. Click with no window; close the first window; click with no window, and find in window 1.
+    ///
+    /// Expected:
+    /// - Window 2 in each reply, the node 60 wide, and one click of the second. Then a click of the first; then
+    ///   one more of the second, and an error for the window that closed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Commands_ActOnTheWindowTheyName()
+    {
+        (int first, int second) = (0, 0);
+        var options = new HeadlessOptions { Renderer = () => new FakeRenderer([]) };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(40).Height(20).TestId("target").OnClick(() => first++), options);
+        _ = app.OpenWindow(() => Box().Width(60).Height(20).TestId("target").OnClick(() => second++));
+        _ = app.PumpAndSettle();
+        using var tools = new Tools(app, frames: new ManualClock());
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+
+        string[] commands =
+        [
+            "\"tree\"",
+            "\"find\",\"key\":\"target\"",
+            "\"find_all\",\"key\":\"target\"",
+            "\"find_by_role\",\"role\":\"button\"",
+            "\"click\",\"key\":\"target\"",
+            "\"press\",\"stroke\":\"f5\"",
+            "\"type\",\"text\":\"a\"",
+            "\"screenshot\"",
+            "\"frames\"",
+        ];
+        foreach (string command in commands)
+        {
+            JsonElement reply = await Tools.AskAsync(app, client, "{\"id\":1,\"window\":2,\"command\":" + command + "}");
+            Assert.True(reply.TryGetProperty("result", out JsonElement result), command + ": " + reply);
+            Assert.Equal(2, result.GetProperty("window").GetInt32());
+        }
+
+        Assert.Equal((0, 1), (first, second));
+        Assert.Equal(60, await WidthAsync());
+        _ = await Tools.AskAsync(app, client, """{"id":2,"command":"click","key":"target"}""");
+        Assert.Equal((1, 1), (first, second));
+
+        app.Windows[0].Handle!.Close();
+        _ = app.PumpAndSettle();
+        _ = await Tools.AskAsync(app, client, """{"id":3,"command":"click","key":"target"}""");
+        Assert.Equal((1, 2), (first, second));
+        Assert.Equal("not_found", await client.ErrorOfAsync("""{"id":4,"command":"find","window":1,"key":"target"}"""));
+
+        async Task<float> WidthAsync()
+        {
+            JsonElement found = await client.AskAsync("""{"id":5,"command":"find","window":2,"key":"target"}""");
+            return found.GetProperty("result").GetProperty("node").GetProperty("box").GetProperty("width").GetSingle();
+        }
+    }
+
+    /// <summary>
     /// After a click, the next command sees what the click changed: its reply waits for the frame.
     /// </summary>
     /// <remarks>
@@ -436,6 +534,63 @@ public sealed class DevToolsInputTests
         app.SetVisible(true);
         _ = app.PumpAndSettle();
         Assert.Equal(["draw", "present"], log);
+    }
+
+    /// <summary>
+    /// A screenshot whose frame finds the GPU device lost, in its draw or as it is read back, waits for the device to be made again and
+    /// gives the picture of the frame after it, of a hidden window too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app on a renderer that loses its device in the next draw, or in the next read.
+    ///
+    /// Steps:
+    /// - Ask for a screenshot; when the device is lost, make it again.
+    ///
+    /// Expected:
+    /// - No reply while the device is lost; then the picture, drawn once more and read from that draw.
+    /// </remarks>
+    /// <param name="call">The call that finds the loss.</param>
+    /// <param name="visible">Whether the window shows.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("draw", true)]
+    [InlineData("read", true)]
+    [InlineData("draw", false)]
+    [InlineData("read", false)]
+    public async Task Screenshot_WhileTheDeviceIsLost_WaitsForTheNewOne(string call, bool visible)
+    {
+        var log = new List<string>();
+        var renderer = new FakeRenderer(log);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box(), new HeadlessOptions { Renderer = () => renderer });
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        _ = await client.ReadAsync();
+        app.SetVisible(visible);
+        log.Clear();
+        renderer.LosesAt = call;
+
+        Task<JsonElement> reply = client.AskAsync("""{"id":1,"command":"screenshot"}""");
+        while (renderer.LosesAt is not null)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.False(reply.IsCompleted);
+        Assert.Equal(call == "draw" ? ["draw"] : ["draw", "read"], log.Where(static made => made != "present"));
+        log.Clear();
+        renderer.MakeAgain();
+        while (!reply.IsCompleted)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal(2, (await reply).GetProperty("result").GetProperty("width").GetInt32());
+        Assert.Equal(["draw", "read"], log.Where(static made => made != "present"));
+        app.SetVisible(true);
+        _ = app.PumpAndSettle();
     }
 
     /// <summary>

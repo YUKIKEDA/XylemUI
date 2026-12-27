@@ -238,6 +238,16 @@ internal delegate IntrinsicWidths IntrinsicWidthsFunc(float knownHeight);
 - **計測のキャッシュ:** 数を 9 から 4 にする（オーナー決定、L4 で決め直した）。内容の幅で、葉の幅の計測がキャッシュを通らなくなったので、4 で計算の回数が変わらない（L1a の 4 つの場面とも同じ回数）。1 ノードが 760 から 360 バイト、10,101 ノードの木で 12.5 から 5.9 MB（基準の大きさの引き継ぎを足して 456 バイト、7.5 MB）。2 では幅の変更が 3 倍遅くなった。初めて保存するときに確保する案（Chromium の `measure_cache_`）は、この場面で測られるノードが 10,100 あり 7.8 MB にしか減らず、間接参照と layout の中での確保で最初の layout が 15〜48 % 遅くなったので採らない。測られないノードが多い木を測る場面ができたら決め直す
 - **受け入れ:** 指標（最初の layout・1か所の変更・幅の変更、L1a の 3 つの場面と wrap の場面）ごとに、Flutter・Avalonia・GPUI のうち最も速いものと、ばらつきの中で同等を目標にする。届かない指標は、CSS の手順で避けられない計算の回数と 1 回の費用で説明できるときだけ受け入れる（オーナー決定）。Flutter の `Row` は自動の最小サイズも shrink も持たないので、同じ計算をしていない。L1a と L1b の受け入れ（GPUI より遅くない、幅の変更が 2.0 ms の内側、定常状態のアロケーション 0）は保つ
 
+**containment（行 L11。2026-12-26 にオーナーが問いのフォームで決定、Issue #2009）:** CSS Containment Module Level 2 の size・inline-size・layout の containment を入れる。手で置く layout の境界は、これだけにする（§2.4「境界判定は開発者が手動でセットするフラグではなく」）。中身を無いものとして測るので、印を付けても結果は CSS のとおりで、宣言が結果を狂わせない。
+
+- **API（決定（問い 1））:** `.Contain(Containment.Size | Containment.Layout)` のように、組み合わせる印で書く。印は `Size`（両軸）・`InlineSize`（幅だけ）・`Layout` の 3 つで、既定は `Containment.None`。`Size` と `InlineSize` を両方書くと `Size` と同じになる。`style` と `paint` の containment は入れない（問い 1 の決定から導いた）。`style` は数える値（CSS のカウンター）だけに効き、XylemUI はそれを持たない。`paint` の切り取りは `Overflow.Clip` が持つ。退けた案は、size と layout をまとめた 1 つの `.Contain()` で、layout だけや幅だけの containment を書けなくなる。CSS と Taffy は、種類ごとの印を持つ（Taffy の `style/mod.rs` 540〜597 行目の `Contain(u8)`、Blink の `layout_object.h` 695〜710 行目）
+- **中身の代わりの大きさ（決定（問い 2））:** `.ContainIntrinsicSize(width, height)` で、size の containment を持つ軸の、中身の大きさの代わりを決まった長さで書く（CSS の `contain-intrinsic-size`）。引数は論理ピクセルの長さか、null（CSS の `none`、中身の大きさは 0）である（決定、2026-12-26、[Issue #2009 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2009#issuecomment-8086979412)。退けた案は、長さだけを書く形。CSS の `contain-intrinsic-size` は軸ごとに `none` を書ける（`contain-intrinsic-width` と `contain-intrinsic-height`））。size の containment を持たない軸では効かない。`auto <長さ>`（前に並べた大きさを覚える形）は入れない。Blink がそれを使うのは、描くのを飛ばしている時（content-visibility の表示の鍵か view transition）だけで（`layout_box.cc` の `OverrideIntrinsicContentInlineSize`、1182〜1213 行目、1194〜1196 行目）、XylemUI にはその形が無いので、長さと同じになる
+- **size の containment:** 箱の中身の大きさ（min-content・max-content と、自動の大きさが中身で決まる時の大きさ）を、子も文字も測る関数も無いものとして求める。値は、中身の代わりの大きさ（無ければ 0）に padding と枠を足したものである。親はこの値を読み、子を測らない。flex の項目の自動の最小の大きさも、この値から決まる。Grid の容器は、項目が無いものとしてトラックを求める。決まった大きさの明示したトラックは残る。箱の大きさが決まった後は、子をその中で普通に並べる。はみ出した子は、はみ出したままである。`InlineSize` は、幅にだけこれを使う。高さは、決まった幅で中身を並べた高さになる
+- **layout の containment:** 箱は baseline を持たない。親が baseline で揃える時は、baseline の無い箱として扱う（Taffy の `suppresses_baseline`。`compute/flexbox.rs` 342 行目、`compute/grid/mod.rs` 903 行目、`compute/block.rs` 470 行目）。箱の中のはみ出しは、祖先のスクロールの範囲に入れない。祖先には箱の枠の箱だけを寄与する（同 `compute/common/scrollable_overflow.rs` 34 行目の `contains_scrollable_overflow`）。独立した formatting context を作る効き目と、絶対配置の基準になる効き目は、XylemUI ではもう成り立っている（マージンの相殺と float を持たず、絶対配置の基準はいつも親）
+- **境界:** `Size` と `Layout` の両方を持つ箱は、いつも構造の境界になる（§2.4.1）。中の変更は、その箱を前の入力で並べ直すだけで止まる。親が箱の中身を読んでいても、読んだのは中身の代わりの大きさなので、変わらない。Blink も、layout と size の containment を両方持つ箱を再 layout の境界にする（`layout_object.cc` の `ObjectIsRelayoutBoundary`、1548〜1551 行目）。ただし Blink は、flex と Grid の項目を、containment があっても境界にしない（同 1530〜1540 行目。項目の大きさを容器が上書きして持つため）。XylemUI は、項目の大きさを入力として持つので、項目も境界にする。L11 の目的が、親が中身を読む決まった大きさの flex の子を境界にすることだからである。`InlineSize` だけ、または `Layout` だけの箱は、境界にしない（高さが中身で変わる）
+- **確かめ方:** 期待値は Chrome for Testing 160 で作る（L3 と同じ）。XML の fixture の道具（`GenerateHeadless.ps1`）が `contain` と `contain-intrinsic-size` を読み、テストの読み手もこれを読む。境界は、中を変えた時に並べ直すノードの数で確かめる
+- **測ること:** 親が中身を読む、決まった大きさの flex の子の中の 1 か所の変更を、`contain` の有無で比べる（NativeAOT）
+
 テキストノードは4章の`MeasureText`をBlock/Flexの葉ノードとして利用する。スクロールする箱は、CSS の `overflow` の意味で扱う（§3.4.1「スクロールする箱」、V2 の Grill）。
 
 **Width-for-Height問題とテキスト計測キャッシュ**: Flexboxのmin-content/max-content計算では、幅が確定する前に複数回サイズ計測が走りうる。テキストは「幅が決まるまで高さが確定しない」強い非線形性を持つため、`MeasureText`（§4.3、BiDi解析+HarfBuzzシェーピングを含む）が同一フレーム内で複数回呼ばれるとボトルネックになる。これを避けるため、シェーピング結果と改行位置計算を分離した2段階キャッシュにする。
@@ -506,7 +516,7 @@ public sealed class VirtualListState
 
 public enum ScrollAlign : byte { Nearest, Top, Center, Bottom }
 
-public static Element KeepAlive(this Element row, IReadOnlySignal<bool> keep);  // 範囲の外でも行を捨てない
+public static Element KeepAlive(this Element row, IReadOnlySignal<bool> keep);  // 範囲の外でも行を捨てない（表の行の中のセルと、列をまたぐ項目も同じ。行 V2D）
 ```
 
 **identityをindexではなくItemKeyで管理する**: リストの先頭に要素が挿入されると全アイテムのindexがずれるため、`index`はviewport範囲計算（「今何番目から何番目が見えているか」）専用の値として扱い、ノードの同一性（どのUiNodeがどの論理アイテムに対応するか）は常にItemKey（`TKey`）で管理する。これにより`For`（§2.7）のkey reconciliationと`Materialized`の管理方式が一貫する。
@@ -525,12 +535,13 @@ Materialization はノードを生成するのでアリーナ配列の再確保�
 
 - **API と同一性:** `.VirtualFor(items, key, render, state, options)` は、`For`（§2.7）と同じく、項目の Signal とキーと `render` を受ける。行の同一性はキーで持つので、上に項目が足されても、行の状態とフォーカスが残る。比べた 3 つは、どれも番号で持つ。Flutter は `findChildIndexCallback` を渡さないと番号で行を合わせ、挿入で状態がずれる（`widgets/scroll_delegate.dart` 208〜211 行目）。Avalonia は移動を外して入れることとして扱い、入れ物を使い回す（`VirtualizingStackPanel.cs` 365〜380 行目、`Utils/RealizedStackElements.cs` 14〜17 行目）。GPUI の `ListState::splice` は番号の範囲を入れ替える（`gpui/src/elements/list.rs` 503〜549 行目）。キーは項目ごとに違う。`For` は同じキーを順に対応させるが、仮想化した並びはキーから番号を引く表を持つので、同じキーが 2 度来る項目の変化は `InvalidOperationException` として報告し、前の項目のままにする（#610 の実装）
 - **付ける箱:** スクロールする軸（`Overflow.Hidden` か `Scroll`）がちょうど 1 つで、子の無い箱に付ける。縦でも横でもよい。Flutter と Avalonia は同じコードで両方の軸を扱う（`rendering/sliver_multi_box_adaptor.dart` 701〜725 行目、`VirtualizingStackPanel.cs` 213〜215 行目）。GPUI の `list` は縦だけで、ホイールの量の縦だけを使う（`list.rs` 916〜918 行目）。P02e では格子の仮想化を入れなかった。同じ大きさのタイルの格子は、行 P02e2 で `VirtualFor` の並べ方の 1 つとして足した（下の「タイルの格子」）
-  - **行 B4 で広げること（行 B4 の Grill、Issue #1095。§13.1「一覧とデータの組」）:** 箱は、仮想化する軸のほかに交差軸もスクロールできる（1 巡目の 15）。交差軸は仮想化せず、行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方にする。表の行では、行の中のセルを見えている列と前後の `CacheExtent` の列だけ作る列の仮想化を足す（2 巡目の 7）。ほかに、作る範囲の外でも作って上に重ねる行（グループの見出しとツリーの祖先、2 巡目の 9・10）、ページの境目に止まるスナップ（1 巡目の 18、§3.4.1）、`VirtualListState` の 2 つの口（10 巡目、§3.4.2）を足す。両方の軸がスクロールする箱で仮想化する軸の決め方（`VirtualOptions.Axis`）、上に残す行の口（`VirtualOptions.StickyParent`）、スナップの口、`VirtualListState` の口の名前と形は、行 B4 の 3 巡目の 10・12・13・19 で決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。列の仮想化の形は 3 巡目の 11 で決定（表が持つ列の範囲を各行のセルの入れ物が読む）。交差軸のスクロールと列の仮想化は、行 B4 の実装の 2 つ目（PR #1393）で入れた
+  - **行 B4 で広げること（行 B4 の Grill、Issue #1095。§13.1「一覧とデータの組」）:** 箱は、仮想化する軸のほかに交差軸もスクロールできる（1 巡目の 15）。交差軸は仮想化せず、行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方にする。表の行では、行の中のセルを見えている列と前後の `CacheExtent` の列だけ作る列の仮想化を足す（2 巡目の 7。範囲の外で持つセルと固定した列は、下の「2 軸の仮想化の残り」）。ほかに、作る範囲の外でも作って上に重ねる行（グループの見出しとツリーの祖先、2 巡目の 9・10）、ページの境目に止まるスナップ（1 巡目の 18、§3.4.1）、`VirtualListState` の 2 つの口（10 巡目、§3.4.2）を足す。両方の軸がスクロールする箱で仮想化する軸の決め方（`VirtualOptions.Axis`）、上に残す行の口（`VirtualOptions.StickyParent`）、スナップの口、`VirtualListState` の口の名前と形は、行 B4 の 3 巡目の 10・12・13・19 で決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。列の仮想化の形は 3 巡目の 11 で決定（表が持つ列の範囲を各行のセルの入れ物が読む）。交差軸のスクロールと列の仮想化は、行 B4 の実装の 2 つ目（PR #1393）で入れた
     - **交差軸のスクロール（PR #1393）:** 両方の軸がスクロールする箱は、`VirtualOptions.Axis` が仮想化する軸を選ぶ。Axis が無いと `ArgumentException` で、箱がスクロールしない軸を選んでも同じである。Axis が null の時、片方の軸だけがスクロールする箱は今のままである。行の交差軸の大きさは、箱の内容の箱の大きさか、行を内容の大きさで測った値の大きい方である（測る値は layout のキャッシュが持つので、変わらない行は測り直さない）。箱の交差軸のスクロールの範囲は、layout した行（Active と Cached）のうち最も大きい行に、交差軸の padding を足した値である。範囲は作った行で変わるので、行の大きさが違う一覧では、縦にスクロールすると、行の出入りで横の範囲が動く。これは決めたとおりの振る舞いである。範囲を一覧の全部の行から出すには、作っていない行まで測ることになり、仮想化の意味が無くなる。横のスクロールは変換だけで、layout は走らない
     - **列の仮想化（PR #1393）:** `VirtualColumns` と `VirtualCells` で入れた。形は §13.1「一覧とデータの組」の「列の仮想化の Core の形」にある
 - **行の並べ方（`LayoutAlgorithm.Virtual`）:** 箱は Block と Flex のほかの、新しい並べ方を持つ。行の交差軸の大きさは、箱の内容の箱の幅（横の並びなら高さ）にする。スクロールの軸の大きさは、行の内容で決まる。行が自分に書いた最小と最大は、両方の軸で効かせ、最小が最大に勝つ（2026-12-23 にオーナーが決定。記録は下の PR）。CSS のブロックの子が、伸ばした幅を自分の min と max に収めるのと同じである。% は、交差軸では内容の箱の幅を元にし、スクロールの軸では元が無いので効かない。`min-content` などの言葉は、ブロックの子と同じく行を測って解く。内容の箱より狭い行は、始まりの端に置く（margin の `auto` は、今のとおり 0 として読む）。固定の長さ（`FixedExtent`）の一覧では、行の位置は長さのとおりのままで、行はその場所の始まりに、自分の min と max に収めた高さで置く。最小が長さより大きい行は、次の行に重なってはみ出す。CSS のグリッドの、固定の高さのトラックの項目と同じである。決める前は、Box と縦の Flex の行は自分の幅の min と max を効かせ、横の Flex の行は効かせず、固定の長さの一覧は高さの min と max をどの行でも効かせなかった。行の margin は、その行の大きさに含める。行と行の間は、箱の `.Gap()` のその軸の値、箱の padding は並びの前後の余白である。スクロールできる範囲は、padding と、行の大きさの和と、間の和である。grow・shrink・wrap・justify は使わない。Flutter の `SliverList` は、交差軸を固定した制約で子を layout する（`rendering/sliver_list.dart` 56 行目、`rendering/sliver.dart` 492〜500 行目）。Avalonia は交差軸に伸ばし（`VirtualizingStackPanel.cs` 268〜270 行目）、GPUI は一覧の幅で layout する（`list.rs` 1268〜1270 行目）
 - **大きさのキャッシュ:** 行を layout したら、その大きさをキーごとに覚え、番号の順の累積の和（Fenwick 木）を作り直す。累積の和は、位置から番号を引くのと、番号から位置を引くのに使う。まだ測っていない行は、`EstimatedExtent` か、null なら測った行の大きさの平均で見積もる。Flutter は、作った行の平均に残りの数を掛ける（`widgets/sliver.dart` 1129〜1143 行目）。Avalonia も実測の平均を使い、最初の値は 25 画素である（`VirtualizingStackPanel.cs` 73 行目、806〜833 行目）。`FixedExtent` を渡した箱は、行を測らずに、位置を割り算で求める。Flutter の `itemExtent`（`rendering/sliver_fixed_extent_list.dart` 114〜123 行目）と GPUI の `uniform_list`（`gpui/src/elements/uniform_list.rs` 473〜483 行目）と同じである。項目が変わったときは、残ったキーの大きさを使い、消えたキーの大きさを捨てて、累積の和を作り直す。`ListSignal` で渡した並び（下の「並びの一部の差し替え」、行 P02e3）では、累積の和を要約を持つ B+ 木に持ち、差し替えた範囲だけを直す
 - **スクロールの基準:** 位置は（最初に見える行のキー, その行の始めからのずれ）で持つ。上の行の大きさが見積もりから実測に変わっても、基準の行は画面の同じ位置に残る。`ScrollState.Offset`（画素）は、基準の行の累積の位置にずれを足した値で、layout の後の batch で書く（§3.4.1「layout が出す値を Signal に書く時」）。基準の行より上に見積もりの行が残っているうちは、この値も見積もりを含む。ホイールと `ScrollTo` が位置を画素で変えたときは、累積の和から基準を引き直す。GPUI は位置を（項目の番号, 項目の中のずれ）で持つ（`list.rs` 1430〜1438 行目）。Avalonia は、配置の後に基準の項目が動いた分だけ `Offset` を足す（`Presenters/ScrollContentPresenter.cs` 467〜525 行目）。Flutter には基準が無く、上の項目の見積もりの誤差は、`scrollOffsetCorrection` で位置を直して吸収する（`rendering/sliver_list.dart` 145〜162 行目）
+  - **行の長さが 1 つも分からない間の位置（最初の layout の前。`EstimatedExtent` も `FixedExtent` も無い一覧）:** `ScrollToIndex` は、その行を最初に作って測り、測った後の長さで置き直す。`ScrollTo` の位置は、先頭の行を測るまで画素のまま持ち、測った後の長さでその位置の行を基準にする。見積もりを 0 として位置から行を引くと、どの位置も最後の行になる（[PR #1875](https://github.com/YUKIKEDA/XylemUI/pull/1875) のレビューの B2 で見つけた）
 - **基準の行が消えたとき:** 項目の変化で基準の行のキーが消えたら、消える前の番号に今ある行を、ずれ 0 で基準にする。番号が末尾を越えたら、最後の行にする。項目を全部入れ替えて、残るキーが 1 つも無いときも同じである。GPUI は、基準が入れ替えた範囲の中なら、範囲の始めにずれ 0 で移す（`list.rs` 537〜548 行目）
 - **作る範囲:** 見える範囲と、その前後の `CacheExtent`（既定 250 論理画素）の中の行を作る。範囲の中で見えない行（Cached）は、layout して測るが、描かず、ヒットさせない。Flutter の既定は 250 画素で（`rendering/viewport.dart` 289 行目）、範囲の中の行を layout し、描かない（`rendering/sliver_multi_box_adaptor.dart` 738〜743 行目）。Avalonia の `CacheLength` は見える長さの倍数で、既定は 0 である（`VirtualizingStackPanel.cs` 58〜60 行目）。GPUI の overdraw は画素で、測るだけで描かない。zed は 1000 画素をよく使う（`list.rs` 1066〜1114 行目、zed の `picker.rs` 668 行目）
 - **フレームの中の段:** Materialization の段（§2.10）は、layout の前に、今の基準と大きさのキャッシュから作る範囲を決め、足りない行を作り、範囲の外の行を外す。作った行は、見積もりの大きさで並べる。layout の pass が大きさを測った後、次の 2 つのどちらかなら、同じフレームの中で Materialization と layout を繰り返す。2 回目以降は、作る範囲を伸ばす長さを前の回の 2 倍にする。見積もりが実測よりずっと大きくても、繰り返しの回数は足りない長さの対数で収まる（PR #607 のレビュー）。
@@ -857,29 +868,35 @@ public sealed class VirtualListState
 
 - **付いていく（決定（[Issue #1853 のコメント 8014682893](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014682893)））:** `FollowEnd` の一覧は、いちばん下にいる間、新しい行が下に来ても、見える大きさが変わっても、いちばん下を見せ続ける。使う人が上へ少しでも動かすと止まる（ホイール、スクロールバーのつまみ、キー、タッチとタッチパッド）。どの方法でも、いちばん下から 1 論理画素以内に戻ると、また付いていく。GPUI も、上へ動かすとすぐ止め（`list.rs` 938〜940 行目）、下から 1 px 以内に戻ると再開する（同 1209〜1217 行目）。WinUI の `KeepLastItemInView` も、端から 0.5 px 以内の時だけ付いていく（`dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_ViewportManagement_Partial.cpp` 75〜79 行目）
   - 導いた（上の決定「上へ少しでも動かすと止まる」から。アプリの動かしも、使う人の動かしと同じく下から離す）: アプリが `ScrollToIndex` か `ScrollState.ScrollTo` で、いちばん下でない所へ動かした時も止まる。GPUI の `scroll_to` も、最後より前の項目へ動かすと止める（`list.rs` 669 行目）。止めないと、次の layout が位置を下へ戻し、アプリの動かしが効かない
+  - 初めて出した時（決定（[Issue #1864 のコメント 8017137731](https://github.com/YUKIKEDA/XylemUI/issues/1864#issuecomment-8017137731)、2026-12-24））: いちばん下を見せ、付いていく。別の会話に丸ごと替えた時（前の項目が 1 つも残らない時）も同じで、`AddedBelow` は 0 に戻る。GPUI も、付いていく形にした時から付いていく（`list.rs` 617〜625 行目）。アプリが最初の layout の前に `ScrollState.ScrollTo` か `ScrollToIndex` で位置を決めていれば、その位置から始め、いちばん下でなければ付いていかない（導いた。上の「アプリの動かしも、下から離す」から）。位置の値が変わらない時（先頭を指した時や、行の長さがまだ分からない時）も同じである
+  - 同じ `VirtualListState` で一覧を作り直した時（導いた。位置は state が持つので、作り直しても続きから始まる）: 前の一覧が付いていっていれば、付いていく。止まっていれば、同じ位置に止まる。項目は、前の一覧の最後の並びと、「読む物」と同じ基準で比べる。`AddedBelow` は、一覧が無い間に来た項目も数え、並びから消えた項目は数えない。前の項目が 1 つも残らなければ、別の会話として、いちばん下から始める。Tab で入る行の「前にフォーカスがあった行」も引き継ぐ。最初の layout の前にアプリが位置を決めたら、それを使う
+  - 1 論理画素より小さい動き（導いた。「上へ少しでも動かすと止まる」と「1 論理画素以内に戻ると」から）: 上への動きは、1 論理画素より小さくても止める。再開するのは、下への動きが 1 論理画素以内に入った時だけである。上への小さな動きを再開と見ると、流れて伸びる一覧から、タッチパッドのゆっくりした動きで離れられない
+  - 端の方が来た時（導いた。「いちばん下にいる間」から）: 行が減るか箱が高くなって、見えている所がいちばん下になったら、また付いていく。全部の行が箱に収まる一覧には、下へ動かす余地が無く、使う人が再開できないからである
   - 一度に動く: 付いていく時の位置は、layout の後に一度に端へ置く。§3.4.1「滑らかなスクロール」のとおり、XylemUI のスクロールはなめらかに動かさない。GPUI も、付いていく間は layout のたびに位置を端に置き直すだけである（`list.rs` 1043〜1049 行目）
   - 決めた所: 付いていくかの判定は layout の後（`AfterLayout`）に行う。付いていく間は、上の「スクロールの基準」の基準の行を使わず、内容の長さから位置を決める。止まっている間は、今までどおり基準の行で位置を保つ。そのため、上に古い行を足しても、下に新しい行を足しても、見えている行は動かない
 - **伸びる最後の行（決定（[コメント 8014686636](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014686636)））:** 付いていく間に最後の行が伸びる時（流れて増える AI の答え）、行が画面より高くなっても、最後の行の下の端を見せ続ける。GPUI の `scroll_to_end` も、伸びている最後の行の下の端を見せる（`list.rs` 597〜602 行目）。行の長さの変化は、今の「大きさのキャッシュ」が layout で拾うので、新しい知らせは要らない
 - **短い一覧（決定（[コメント 8014688666](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014688666)））:** `BottomAligned` の一覧は、行が見える大きさより短い時、上に空きを作って下に寄せる。GPUI の下向きの一覧（`ListAlignment::Bottom`）も、足りない分を上に空ける（`list.rs` 1158〜1173 行目）。Flutter の逆向きの一覧（`reverse`）も、下から並べる（`packages/flutter/lib/src/widgets/scroll_view.dart` 159〜173 行目）
-  - 決めた所: 空きは箱の始めの側の余白として layout が足す。行の順、Tab の順、a11y の順は変えない。ヒットテストは空きに何も当てない
-- **Tab で入る行（決定（[コメント 8014690336](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014690336)））:** `BottomAligned` の一覧に、外から Tab で初めて入った時は、いちばん新しい（最後の）項目の行にフォーカスする。行が作る範囲の外なら、`FocusIndex` と同じく、その行まで動かしてから移す。一覧の中の Tab と Shift+Tab は今の順のままである。WinUI も、`KeepLastItemInView` の一覧に初めてフォーカスが来た時、最後の項目を選ぶ（`dxaml/xcp/dxaml/lib/ListViewBase_Partial.cpp` 2097〜2115 行目）
+  - 画面より長い時（決定（[Issue #1864 のコメント 8017144946](https://github.com/YUKIKEDA/XylemUI/issues/1864#issuecomment-8017144946)、2026-12-24））: `BottomAligned` だけの一覧も、初めはいちばん下を見せる。その後は付いていかない。GPUI の下寄せの一覧も、位置を決めていない間は下を見せる（`list.rs` 784 行目）
+  - 決めた所: 空きは箱の始めの側の余白として layout が足す。行の順、Tab の順、a11y の順は変えない。ヒットテストは空きに何も当てない。`VirtualListState.PositionOf` と `IndexAt` は空きを数える（`Scroll` の位置の座標で答える口なので、空きを数えないと、ListBox の範囲選択などが別の行を選ぶ）
+- **Tab で入る行（決定（[コメント 8014690336](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014690336)））:** `BottomAligned` の一覧に、外から Tab で初めて入った時は、いちばん新しい（最後の）項目の行にフォーカスする。行が作る範囲の外なら、`FocusIndex` と同じく、その行まで動かしてから移す。一覧の中の Tab と Shift+Tab は今の順のままである。2 回目からは、前にフォーカスがあった行に入り、その項目が並びに無ければ最後の行に入る（決定（[Issue #1864 のコメント 8017142365](https://github.com/YUKIKEDA/XylemUI/issues/1864#issuecomment-8017142365)、2026-12-24））。その行にフォーカスを受ける物が無ければ、作ってある行のうち、いちばん下の受ける行に入る（導いた。上の決定の「いちばん新しい行」から）。WinUI も、`KeepLastItemInView` の一覧に初めてフォーカスが来た時、最後の項目を選ぶ（`dxaml/xcp/dxaml/lib/ListViewBase_Partial.cpp` 2097〜2115 行目）
 - **新しいメッセージのボタン（決定（[コメント 8014716032](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014716032)））:** 一覧は、付いていっているか（`IsFollowing`）と、付いていかない間に下に足された数（`AddedBelow`）を知らせ、下へ戻る命令（`ScrollToEnd`）を持つ。ボタンはアプリが作る。GPUI の一覧も状態だけを出す（`list.rs` 652 行目の `is_following_tail`、183 行目のスクロールの知らせの `is_following_tail`）
-  - 導いた（上の「読む物」と同じ基準。上に足した古い項目まで数えると、古い履歴を読み込むたびに数が増え、新しいメッセージの数にならない）: `AddedBelow` が数えるのは、「読む物」の基準（変わる前の並びを後ろから見て、変わった後も残る最初の項目）より後ろに来た項目である。上に足した古い項目と、基準より前の差し替えは数えない。付いていく時に 0 に戻す
+  - 導いた（上の「読む物」と同じ基準。上に足した古い項目まで数えると、古い履歴を読み込むたびに数が増え、新しいメッセージの数にならない）: `AddedBelow` が数えるのは、「読む物」の基準（変わった後の並びを後ろから見て、前からあった最初の項目）より後ろに来た項目である。上に足した古い項目と、基準より前の差し替えは数えない。付いていく時に 0 に戻す
+  - 数えるのは、今も並びにある項目だけである（決定（[Issue #1864 のコメント 8017139729](https://github.com/YUKIKEDA/XylemUI/issues/1864#issuecomment-8017139729)、2026-12-24））。離れている間に来た「入力中」の行が答えの行に替わったら、数は 1 である
 - **読み上げ（決定（[コメント 8014713891](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8014713891)）。読ませる道は導いた）:** 新しいメッセージの本文を、今の読み上げを遮らずに 1 回読む。行の読み上げ領域（`Live`）ではなく、行 AX5 の通知の口（§4.4.1「命令で読ませる口」、`Announcer`）の普通の重さで読ませる。理由は 3 つある
   - 作り直した行を読み直さない: AccessKit は `Live` を親から受け継ぎ（`accesskit_consumer/src/node.rs` 906〜910 行目）、Windows の adapter は、名前と `Live` を持つ節が足されるたびに LiveRegionChanged を出す（`adapters/windows/src/adapter.rs` 254〜262 行目）。仮想化した一覧では、スクロールで作り直した古い行も「足された節」なので、`Live` の行は古いメッセージを読み直す。役 Log の既定は Polite である（§4.4.1 の役の表）
   - 流れる間に読まない: 名前が変わるたびにも LiveRegionChanged が出る（同じファイルの 310〜321 行目）。流れて伸びる行を `Live` にすると、増えるたびに読み直す
   - 作る範囲の外でも読める: 下から離れている間に来たメッセージには、行の節が無い。通知の口は節によらずに読ませられる
 - **読む項目（導いた。オーナーの決定「自動で 1 回読む」から）:** アプリが何も呼ばなくても、`FollowEnd` の一覧は、新しく最後に来た項目を 1 回読む。`FollowEnd` の無い一覧は、何も読まない（ほかの一覧が、項目を足すたびに話さないため）
-  - 読む物: 項目の並びが変わった時、変わる前の並びを後ろから見て、変わった後も並びにある最初の項目を基準にし、基準より後ろに来た項目だけを読む。上に読み足した古い項目と、途中に足した項目は、基準より前なので読まない。最初に並びを埋めた時（前に項目が無い）と、別の会話に替えた時（前の項目が 1 つも残らない）は、何も読まない
+  - 読む物: 項目の並びが変わった時、変わった後の並びを後ろから見て、変わる前の並びにもあった最初の項目を基準にし、基準より後ろに来た項目だけを読む。上に読み足した古い項目と、途中に足した項目は、基準より前なので読まない。最初に並びを埋めた時（前に項目が無い）と、別の会話に替えた時（前の項目が 1 つも残らない）は、何も読まない
     - 最後の項目が同じ変化で消えても、別の会話には替わらない: 「入力中」の行を答えの本文に差し替えた時や、送った物の仮の鍵を本当の鍵に替えた時は、前の最後の項目は無くなるが、その前の項目が残るので、それが基準になり、差し替えた項目を読む。仮の鍵を替えた項目は、来た時と替えた時の 2 回読まれる（決定（[コメント 8016211777](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8016211777)）。読ませたくないアプリは、鍵を替えずに項目の中身を替える）
-    - 基準を探すのは、変わる前の並びの後ろから、変わった後の鍵の索引を引くだけである。差し替えた項目の数だけ見るので、並びの長さによらない
+    - 基準を探すのは、変わった後の並びの後ろから、変わる前の鍵の索引を引くだけである。後ろに来た項目の数だけ見るので、並びの長さによらない。差し替え（`ListSignal`）では、並びの一部しか届かず、消えた項目の前の順が残らないので、変わった後の並びから見る。並べ替えが無ければ、変わる前の並びの後ろから見ても同じ項目になる
   - 順: 一度に何件も来た時は、並びの順に全部読む。行 AX5 の決定のとおり、普通の知らせは順に全部読まれる（UIA の All）
   - 読み上げの途中に来た行: 上の決まりのとおり、後ろに来た項目だけが知らせになり、行を作ること自体は何も読ませない。一覧が行に書く `Live` は Off にする。一覧の役が Log（既定 Polite）でも、行は受け継がない。行が自分の `Accessible` で `Live` を書けば、その値が勝つ
   - 読む時: 変わったフレームの layout の後に読む。行の節がもうあれば、そのたたんだ名前を読む。作る範囲の外で節が無ければ（下から離れている時）、`VirtualOptions.AccessibleItem(index)` の名前を読む。どちらも無ければ読まない（決定（[コメント 8016207578](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8016207578)）。チャットの見本は `AccessibleItem` を渡す）
 - **伸びている項目（導いた。オーナーの決定「自動で 1 回読む」から。伸びるたびに読むと 1 回にならず、来た時に読むと最初の切れ端しか読まれない）:** 流れて伸びる答えのように、まだ書き終わっていない項目は、アプリが `VirtualOptions.Growing` で印を付ける。一覧は、印のある項目を読まずに覚えておき、印が外れた時に 1 回読む。`Growing` は待っている項目についてだけ、Signal を読む Effect の中で呼ぶので、アプリは項目の伸びの印をシグナルで持てばよい。待っている項目が並びから消えたら、読まずに忘れる
   - 印を外し忘れた時: その 1 件だけが読まれない。待つのはその項目だけで、後ろに来た項目は今までどおり来た時に読む。一覧は、外れるのを待つ項目を、読む順の列の先頭に置かないからである
   - 印を付け忘れた時: 来た時の最初の切れ端だけを 1 回読み、後の伸びは読まない。印の無い項目は、来た時に書き終わったものとして読むからである。見ている人と同じく、何かが来たことは分かる
-- **ほかの欄との組み合わせ（導いた。子のある箱への `For` と同じく、使えない組み合わせは作る時に `ArgumentException` で知らせる、§2 の XYLEM130 と上の `For` の決まり）:** `BottomAligned`・`FollowEnd`・`Growing` は、縦に並ぶ行の一覧（`Axis` が縦で、`Tiles` も `Loop` も無い一覧）だけが持つ。`Loop` の一覧は端が無く、付いていく下も寄せる下も無い。横の一覧とタイルの一覧には、チャットの使い道が無く、GPUI の `list` も縦だけである（`list.rs` 164〜169 行目の `ListAlignment` は Top と Bottom だけ）。そのため、ほかの一覧にこの 3 つを付けると、`VirtualFor` は作る時に `ArgumentException` を投げ、付けた欄と合わない欄の名前を伝える。黙って無視すると、付いていかない理由がアプリから見えないためである
+- **ほかの欄との組み合わせ（導いた。子のある箱への `For` と同じく、使えない組み合わせは作る時に `ArgumentException` で知らせる、§2 の XYLEM130 と上の `For` の決まり）:** `BottomAligned`・`FollowEnd`・`Growing` は、縦に並ぶ行の一覧（`Axis` が縦で、`Tiles` も `Loop` も無い一覧）だけが持つ。`Loop` の一覧は端が無く、付いていく下も寄せる下も無い。横の一覧とタイルの一覧には、チャットの使い道が無く、GPUI の `list` も縦だけである（`list.rs` 164〜169 行目の `ListAlignment` は Top と Bottom だけ）。そのため、ほかの一覧にこの 3 つを付けると、`VirtualFor` は作る時に `ArgumentException` を投げ、付けた欄と合わない欄の名前を伝える。黙って無視すると、付いていかない理由がアプリから見えないためである。`Loop` の一覧で `ScrollToEnd` を呼ぶと、`InvalidOperationException` を投げる（決定（[Issue #1864 のコメント 8017538893](https://github.com/YUKIKEDA/XylemUI/issues/1864#issuecomment-8017538893)、2026-12-24））
 - **添付（導いた。チャットだけの部品を作らない決定、Issue #868 から）:** 画像やファイルの添付は、アプリが吹き出しの中に置く要素である（画像、ファイルの名前のチップ）。新しい部品は足さない
 - **割り当て:** 付いていくフレーム、伸びる最後の行のフレーム、`IsFollowing` と `AddedBelow` の変化は割り当てない。読み上げは、聞いている client がいない時は名前を読まず、何も割り当てない（AX5 の提案のとおり）。伸びている項目を待つ列は、項目が来たフレームだけ使い、使い回す
 - **確かめ方:**
@@ -887,6 +904,80 @@ public sealed class VirtualListState
   - 割り当て: 付いていくフレームと、最後の行が伸びるフレームの割り当てが 0 であること（Zero-Alloc のゲート）
 - **測ること:** `XylemUI.E2E` に場面 `chatlist` を足す。窓も GPU も使わない（場面 `tilegrid` と同じ）。1 万と 10 万項目で、付いていく間に 1 フレームに 1 行足すフレームと、最後の行が 1 フレームに 1 行ずつ伸びるフレームの時間と割り当てを、今の一覧（`FollowEnd` 無し）と比べる
 - **実装の分け方:** 行 CT1a（Core の欄と口、読み上げ、上の確かめ方と測ること）と、行 CT1b（Fluent の吹き出しの見た目と、見本 `samples/Chat`）に分ける（ロードマップ）
+
+**2 軸の仮想化の残り（行 V2D。Grill の 1 巡目と 2 巡目で、2026-12-26 にオーナーがすべて推奨のとおりに決定、Issue #2021）:** 行 B4 の実装の 2 つ目（PR #1393）は、縦の一覧の横のスクロールと、列の仮想化（`VirtualColumns` と `VirtualCells`、§13.1「列の仮想化の Core の形」）を入れた。この行は、その上に、編集できる表（行 DG1）と予定表のタイムライン（行 SC6）に要る 3 つを足す。範囲の外で持つセル、先頭の列の固定、列をまたぐ項目の仮想化である。上流は次の版で読んだ。
+
+- Windows Community Toolkit `rel/7.1.2` の DataGrid（以下 WCT。パスは `Microsoft.Toolkit.Uwp.UI.Controls.DataGrid/DataGrid/` から）
+- Avalonia の DataGrid `12.1.2`（`src/Avalonia.Controls.DataGrid/` から）と、TreeDataGrid `914572f49a`（`src/Avalonia.Controls.TreeDataGrid/` から）
+- Flutter `3.50.4`（`packages/flutter/lib/src/` から）と、two_dimensional_scrollables `0.5.9` の TableView（`packages/two_dimensional_scrollables/lib/src/table_view/` から）
+- zed v1.25.3（`crates/` から。GPL なので、見える動きだけを使う）
+
+今の形の費用は、試しの場面で測った（NativeAOT、窓と GPU を使わない、3 回。PC がほかの計測で混んでいたので幅で書く）。
+
+- 10 万行 × 50 列の表（セルは文字）: 作るノードは 1,082 個である。横と縦のスクロールは 1 フレーム 0.17〜0.30 ms で、割り当ては 1.4〜2.6 KB である。40 列離れた所へ飛ぶフレームは、見えるセルを全部作り直すので、3.6〜6.5 ms で約 1 MB を割り当てる。表の形は、今のままで足りる
+- タイムライン（300 行、1 週間、1 行に 60 件の予定）: 作った行が自分の予定を全部作る形では、ノードは 2,906 個、横のスクロールは 1 フレーム 0.49〜0.81 ms である。見える所の前後 500 px の予定だけをアプリが選んで作る形では、ノードは 498 個、0.08〜0.20 ms である。ただし、選び直すたびに約 0.4 KB を割り当てる。この差を Core に入れるのが、下の「列をまたぐ項目」である
+
+- **範囲の外で持つセル（決定、[Issue #2021 のコメント 8087788586](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788586)）:** 列が横の範囲（`VirtualColumns.Range`）の外へ出ても、次のセルは捨てずに持つ。今は、範囲の外の列のセルは、どれも捨てる（`CellsHost.Window` が範囲の列だけを渡す）。
+  - 持つセルは、上の「範囲の外へ出た行」と同じ 3 つである。フォーカスを持つノードを含むセル、ポインタのキャプチャか D&D の元を含むセル、`.KeepAlive(keep)` の Signal が true のセルである（導いた。行の決まりを列に当てる）。`KeepAlive` は、`VirtualCells` の `render` が返したセルの根に付ける。新しい口は足さない
+  - 持ったセルは、layout も描画もヒットもさせない。状態（打った文字、変換の途中の文字、カーソル）はそのまま残る。列が範囲へ戻ると、同じノードを置き直す。行の決まりと同じである
+  - 編集できる表は、今のセルに `.KeepAlive` を付ける。今のセルが編集中でなくても持つ。持ったセルは a11y の木に残し、行の今のセル（`ActiveDescendant`）は、見える所から出た後もそのセルを指す（導いた。答えの「読み上げも今のセルを読み続ける」）。今は、作っていない列の今のセルでは `ActiveDescendant` が空になる（`DataGrid.cs` の `ShowActive`）
+  - セルの入れ物が `For` に渡す並びは、範囲の列に、範囲の外で持つセルの列を足した、列の番号の順の並びである。行の layout（`LayoutAlgorithm.Cells`）は、k 番目のセルを、範囲の始めから k 番目の列でなく、そのセル自身の列の位置に置く。持ったセルは、置くだけで layout しない（内部の選択）
+  - WCT は、今のセルを範囲の外でも残し、空の矩形で切り抜く（`DataGridCellsPresenter.cs` 134〜155 行目の `EnsureCellDisplay`）。TreeDataGrid は、フォーカスを含む要素を使い回さずに持つ（`Primitives/TreeDataGridPresenterBase.cs` 682〜688 行目の `RecycleElement`）。Flutter は、keep-alive の印のある子を捨てずに取っておく（`widgets/two_dimensional_viewport.dart` 1354〜1367 行目の `_cacheKeepAlives`）。スクロールで編集を確定する上流は無い
+- **先頭の列の固定（決定、[Issue #2021 のコメント 8087788939](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087788939)・[8087789248](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087789248)・[8087840075](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）:** アプリは、表の列の設定に「先頭から何列」と書く。見出しの行と本体の行は、同じ `VirtualColumns` を読むので、同じ列が固定される。
+  - 決定（[Issue #2021 のコメント 8087951431](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951431)）: 口は `VirtualColumns.FrozenCount`（`int`、既定は 0）である。WCT は `FrozenColumnCount`（`DataGrid.cs` 965 行目）、Flutter は `pinnedColumnCount`（`table.dart` 174 行目）である。`Table` と `DataGrid` の設定は、同じ名前の欄を持つ
+  - 固定した列のセルは、範囲によらず、いつも作る。`Range` は、固定しない列の範囲だけを持ち、その始めは `FrozenCount` 以上である。範囲を引く見える幅は、箱の見える幅から、固定した列の幅の和を引いた値である
+  - 固定した列のセルは、描画とヒットの段で、箱の横のスクロールの分だけ平行移動して、同じ所に留める。layout は走らせない（§13.1 の「上に残す行のノード」と同じ形。横のスクロールに layout が走らないことは、今の表と同じである）。固定した列のセルは、同じ行の動く列のセルの後に描く。動く列のセルは、固定した列の右の端で切る（内部の選択）。a11y の木の枠は、描く位置にする
+  - 境には専用の線を引かない。境は、ほかの列の境と同じ見た目で、動く列のセルが境の下へ入って切れて見える。WCT と Avalonia の DataGrid は、固定の幅だけ横のスクロールバーをずらし（WCT の `DataGrid.cs` 8434〜8440 行目の `_frozenColumnScrollBarSpacer`）、線を持たない。Flutter の TableView は、区画ごとに切り抜いて描き（`table.dart` 1787〜1912 行目の `pushClipRect`）、境の線も列の飾り（`TableSpanDecoration`）で描く。zed は、列の幅を変える区切りを、固定した所では動かない形で描くだけである（`crates/ui/src/components/data_table.rs`）
+  - **固定した列が見える幅以上の時:** 固定した列の幅の和が、箱の見える幅以上の間は、固定をやめ、行全体を横にスクロールする。どの列にも届くためである。見える幅のほうが大きくなると、固定に戻る。ちょうど同じ幅は固定しない。WCT は固定を続け、固定の幅が見える幅以上だと横のスクロールバーを出さない（`DataGrid.cs` 5114〜5141 行目）。Flutter は、debug のビルドで書き出すだけである（`table.dart` 734〜745 行目）
+    - 切り替わる時、横のスクロールの位置の値は変えない（導いた）。どちらの形でも、位置の上限は「全部の列の幅の和 − 箱の見える幅」で同じなので、値もスクロールバーのつまみもそのままでよい。固定に戻ると、固定した列の右に、その位置からの動く列が見える
+  - 今のセルを見える所まで動かす時（`RevealColumn`）、固定した列は動かさない。動く列は、固定した列の右の端から見える所まで動かす（導いた）。WCT も、固定した列ではスクロールせず、動く列を固定の右の最初の列まで動かす（`DataGridColumns.cs` 1758〜1800 行目の `ScrollColumnIntoView`）
+  - 固定した列のセルも、上の「範囲の外で持つセル」の決まりを受ける。固定した列はいつも作るので、持つ決まりが効くのは、固定をやめた間だけである
+- **列をまたぐ項目（決定、[Issue #2021 のコメント 8087789595](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087789595)）:** 行の中に、横の始まりと長さを持つ項目を並べ、見える範囲と前後の `CacheExtent` に掛かる項目だけを作る。タイムラインの予定が使う。
+  - 決定（[Issue #2021 のコメント 8087951735](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087951735)）: 口は次のとおりで、項目ごとに始まりと長さを 1 つの組（`SpanPlace`）で受ける。比べた上流に、画素の位置で並べる同じ口は無い
+
+    ```csharp
+    public readonly record struct SpanPlace(float Start, float Length);   // 入れ物の中の横の位置と長さ（画素）
+    public static Element VirtualSpans<T, TKey>(this Element strip, VirtualListState list,
+        IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Func<T, SpanPlace> place,
+        Func<IReadOnlySignal<T>, Element> render) where TKey : notnull;
+    ```
+
+  - 位置は画素で受け、列の番号では受けない（導いた）。予定は、9:10 のように、時間の目盛りの間でも始まるので、列の番号では書けない。Flutter の TableView は、またがるセルを列の番号で書く（`table_cell.dart` 94〜111 行目）
+  - 作る範囲は、箱の横の見える範囲に前後の `CacheExtent` を足し、入れ物（`strip`）の座標に移した区間である。固定した列がある時は、見える範囲から固定した列の分を除く。範囲は、layout の後の batch で引く（`VirtualColumns` と同じ）
+  - 項目の並びが変わった時に、始まりの順の番号の並びと、そこまでの終わりの最大（単調に増える）を作り直す。区間に掛かる項目は、終わりの最大の二分探索で最初の候補を、始まりの二分探索で最後の候補を引き、その間を調べる（内部の選択。上の「メイソンリー」の「そこまでの一番下」と同じ形）。並びの数が変わらない時は、配列を使い回す
+  - 行ごとに、作る項目の組が変わらない位置の区間を持つ。横のスクロールがその区間の中にある間は、何も書かない。作る組が変わらないスクロールのフレームは、割り当て 0 である（内部の選択）
+  - 項目は、横に `Start` の位置と `Length` の幅で置く。縦の位置と高さは、項目自身の layout（margin と高さ）で決める。重なる予定の段の分け方は、行 SC6 が決める
+  - 範囲の外で持つ項目は、上の「範囲の外で持つセル」と同じ 3 つである（導いた）。端の自動スクロールで、つかんだ予定が範囲の外へ出ても、キャプチャを持つので残る
+  - a11y の木には、作った項目だけを載せる。今の一覧と同じである（下の §3.4.2「v1 a11yとの契約」）
+  - Flutter の TableView だけが、またがるセルを仮想化する。またがる範囲のどのマスも同じセルを返し、最初に見えたマスがそのセルを作る（`table.dart` 1724〜1740 行目の `_mergedVicinities`）。WCT のセルの a11y は、行と列の広がりをいつも 1 と答え（`Automation/DataGridCellAutomationPeer.cs` 229〜257 行目）、Avalonia の DataGrid と TreeDataGrid と zed の表には、またがるセルが無い。時刻の範囲から項目を引く仕組みは、どの上流にも無い
+- **予定表のタイムラインが足す 2 つの口（行 SC6、[Issue #2030](https://github.com/YUKIKEDA/XylemUI/issues/2030)）:** タイムライン（§13.1「予定表」）は、行ごとに高さが違い、長い予定の題名を見えている左端に残す。上の形だけでは、どちらも書けない。
+  - **行ごとの長さを、作る前に渡す口（名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088620812)）:** `VirtualOptions` に、行の番号から長さを返す関数を足す。`FixedExtent` の行ごとの形で、行を測らない。
+
+    ```csharp
+    public Func<int, float>? ExtentOf { get; init; }              // VirtualOptions。行の番号から長さ（論理画素、0 より大きい）
+    public void InvalidateExtent(int index);                     // VirtualListState。1 行の長さが変わった
+    public void InvalidateExtents();                             // VirtualListState。全部の行の長さを読み直す
+    ```
+
+    - 理由: タイムラインの行の高さは、重なる予定の数で決まり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088254644)）、予定から計算できる。見積もりは全部の行で 1 つの値なので、スクロールで行を測るたびに、つまみの大きさと位置がずれる
+    - 並びが変わった時に、関数を全部の行に 1 回ずつ呼び、番号ごとの長さと累積の和を作り直す（O(n)）。`InvalidateExtent` は、差を累積の和に足す（O(log n)）。スクロールのフレームでは呼ばない（内部の選択）
+    - 行の箱の長さは、渡した値にする。layout が測った値で書き換えない。中身が渡した長さを越えても、行は伸びない。`FixedExtent` の行と同じである（導いた）
+    - 基準の行は、上の行の長さが変わっても画面の同じ位置に残る（導いた。上の「スクロールの基準」）
+    - 0 以下か、有限でない値を返したら `InvalidOperationException` にする。`FixedExtent`・`EstimatedExtent`・`FillsViewport`・`Tiles` と一緒に渡したら `ArgumentException` にする（内部の選択）
+    - Flutter の `SliverVariedExtentList` も、番号から長さを返す `itemExtentBuilder` を受け、子をその長さに固定する（3.50.4 の `packages/flutter/lib/src/widgets/sliver.dart` 603〜674 行目、`rendering/sliver_fixed_extent_list.dart` 49〜50 行目）。累積の和は持たず、位置を求めるたびに始めから足す（同 74〜96 行目）
+  - **項目の中の子を、見えている始まりの端に留める（内部の口）:** `VirtualSpans` の項目の中の 1 つの子に印を付けると、描画とヒットの段で、その子を横へ平行移動する。項目の始まりが見えている端より前にある時、ずらす量は min(見えている端 − 項目の始まり, 項目の長さ − 子の長さ) で、0 より小さくしない
+    - 理由: 題名は、見えている部分の左端に留まる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407429)）
+    - 見えている端は、固定した列がある時は、その右の端である（導いた）
+    - 上の「先頭の列の固定」と同じ平行移動の口に載せ、ずらす量の計算だけを別に持つ。横のスクロールに layout は走らず、割り当ては 0 である（内部の選択）
+    - a11y の木の枠は、描く位置にする（導いた。固定した列と同じ）
+- **確かめ方:**
+  - Core（ヘッドレス）: 範囲の外で持つセル（フォーカス、キャプチャ、`KeepAlive`）が、横のスクロールで残り、戻ると同じノードであること。`KeepAlive` が false になった次のフレームに捨てること。固定した列のセルが、横のスクロールで同じ画面の位置に留まり、そのフレームに layout が走らないこと。固定した列の幅の和が見える幅と同じ時は固定せず、1 画素広い時は固定すること。切り替わりの前後で横の位置の値が同じであること。またがる項目は、区間に掛かる物だけを作り、10 万項目の行でも作る数が見える数の分だけであること
+  - Desktop: 編集できる表で、編集中のセルを横のスクロールで見える所から出して戻しても、打った文字とカーソルが残ること。今のセルが見える所から出た後も、行の `ActiveDescendant` がそのセルを指すこと
+  - NVDA: 今のセルが見える所から出た後も、そのセルが読まれること（Issue #2021 の終わりの条件）
+  - Core（行 SC6 の 2 つの口）: 長さの違う 1 万行で、作る前と作った後の内容の長さが同じであること。`ScrollToIndex` が、作っていない行へ 1 フレームで正しい位置に着くこと。中身が渡した長さを越えても行が伸びないこと。`InvalidateExtent` の後に後ろの行の位置が差の分だけ動き、基準の行が画面の同じ位置に残ること。関数の悪い値と、ほかの長さの設定と一緒に渡した時に投げること。留める子が、項目の始まりが見えている間は動かず、端を越えると端に留まり、項目の終わりでは項目と一緒に外へ出ること。固定した列がある時は、その右の端に留まること。ヒットと a11y の枠が描く位置にあること
+  - 割り当て 0: 固定した列のある表の横のスクロールのフレームと、作る組が変わらないタイムラインの横のスクロールのフレーム。留める子のあるタイムラインの横のスクロールのフレーム
+- **測ること:** `XylemUI.E2E` の場面 `table-scroll` に、10 万行 × 50 列で先頭の 2 列を固定する形を足す。場面 `timeline` を足し、300 行 × 1 週間（1 行 60 件）を `VirtualSpans` で作る形と、全部を作る形を、縦と横のスクロールのフレームの段ごとの時間と割り当てで並べる
+- **実装の分け方:** 実装の 1 つ目は、範囲の外で持つセルと、編集できる表の今のセルである。2 つ目は、先頭の列の固定で、`Table` と `DataGrid` の設定と `table-scroll` の計測を含む。3 つ目は、列をまたぐ項目と、場面 `timeline` の計測である
 
 ### 3.4.1 スクロール座標系
 
@@ -977,7 +1068,7 @@ Released （CacheExtentの外まで離れた場合）: §2.3のScope機構でDis
 
 **v1 a11yとの契約**: a11y の木は、ノードの上の `AccessibilityInfo`（§4.4.1、§11.4）から作る別の木である（D3 の Grill、行 P02g）。仮想化リストでは、**a11yツリーに現れるノードは`Active`なアイテムに対応するmaterialize済みUiNodeだけ**とする。`Cached`と`Released`はノードとして載せず、仮想化した容器は項目の数と位置を報告する（Flutter の `scrollChildCount`、`packages/flutter/lib/src/semantics/semantics.dart` 5838 行目）。
 
-**フォーカスとの契約:** フォーカスを持つ行は、viewport が離れても Released にせず、捨てずに持つ。持った行は layout も描画もヒットもさせず、ホイールで離れた位置を勝手に戻さない（Flutter・Avalonia と同じ。§3.4「P02e で入れる形」の「範囲の外へ出た行」）。フォーカスの移動がその行を見える所まで動かすことを求めたときだけ、その行の番号へスクロールする。持った行のうちフォーカスのある行は、フォーカスを持つので、並びの箱の `clips_children` の外でも a11y の木に残る。AccessKit は IsOffscreen を出さない（§4.4.1「仮想化した並び」、Issue #637）。フォーカスが a11y の木に無いノードに残る状態は作らない（P02e の Grill、Issue #606）。
+**フォーカスとの契約:** フォーカスを持つ行は、viewport が離れても Released にせず、捨てずに持つ。持った行は layout も描画もヒットもさせず、ホイールで離れた位置を勝手に戻さない（Flutter・Avalonia と同じ。§3.4「P02e で入れる形」の「範囲の外へ出た行」）。フォーカスの移動がその行を見える所まで動かすことを求めたときだけ、その行の番号へスクロールする。持った行のうちフォーカスのある行は、フォーカスを持つので、並びの箱の `clips_children` の外でも a11y の木に残る。表の行の中で範囲の外に持つセルのうち、編集できる表の今のセルも、行の今のセル（`ActiveDescendant`）が指すので a11y の木に残る（§3.4「2 軸の仮想化の残り」）。AccessKit は IsOffscreen を出さない（§4.4.1「仮想化した並び」、Issue #637）。フォーカスが a11y の木に無いノードに残る状態は作らない（P02e の Grill、Issue #606）。
 
 **仮想化境界のキーボード移動:** `FocusManager` は仮想化コンテナ境界を検知する。可視末尾（または先頭）のフォーカス可能ノードから次（前）へ進もうとしたとき、UI ツリー走査を打ち切り、コンテナへ「次の論理インデックスを materialize し scroll-into-view せよ」と要求する。
 

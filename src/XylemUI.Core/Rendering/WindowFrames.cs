@@ -38,18 +38,24 @@ internal sealed partial class WindowFrames
     private readonly IFrameScheduler _scheduler;
     private readonly Action _runFrame;
 
+    // The present of a frame drawn, made once (RequestPresent).
+    private readonly Action _presentDrawn;
+
     // The frames that run now, of every window of the UI thread.
     private static int _running;
     private readonly TimeProvider _time;
     private static readonly Color RootText = Color.FromRgb(0x000000);
 
-    // The states whose looks lie over a node's values, the later the stronger (design §2.13), each just over the look of the same
-    // state of its group's mark: checked first, under the hovered and the pressed looks, so that a checked button still shows them
-    // (design §13.1); selected over checked and under hovered, so that a selected row still shows the pointer over it; open and drag
-    // over after pressed and under the focus states, so that a focus ring still shows over them; the focus states; and disabled
-    // last, so that its look wins: a disabled node is never pressed, and it is focused only when it takes the focus while disabled
-    // (design §13.1), when its look lies over the focus looks too. The inner ring takes the strongest that sets one, in this order.
-    private static readonly PseudoState[] LookOrder =
+    /// <summary>
+    /// The states whose looks lie over a node's values, the later the stronger (design §2.13), each just over the look of the same state of
+    /// its group's mark: checked first, under the hovered and the pressed looks, so that a checked button still shows them (design §13.1);
+    /// selected over checked and under hovered, so that a selected row still shows the pointer over it; open and drag over after pressed
+    /// and under the focus states, so that a focus ring still shows over them; the focus states; and disabled last, so that its look wins:
+    /// a disabled node is never pressed, and it is focused only when it takes the focus while disabled (design §13.1), when its look lies
+    /// over the focus looks too. The inner ring takes the strongest that sets one, in this order.
+    /// The tree reads them in this order too, for the visibility the looks set (design §2.13, "状態の間だけ見せる").
+    /// </summary>
+    internal static readonly PseudoState[] LookOrder =
     [
         PseudoState.Checked,
         PseudoState.Selected,
@@ -88,6 +94,10 @@ internal sealed partial class WindowFrames
     private TextRenderingParameters _textRendering;
     private bool _resizing;
 
+    // Whether a frame is drawn and not presented yet (design §2.11, "描いて出していないフレーム"), and whether the frame's stages run now.
+    private bool _unpresented;
+    private bool _inStages;
+
     // The color the text of the popups' roots starts from: the theme's (WindowSurface.SetForeground), black until it is told.
     private Color _popupText = RootText;
 
@@ -102,6 +112,9 @@ internal sealed partial class WindowFrames
 
     // What takes the picture of the next frame that draws (CaptureNextFrame); null but for the developer tools' screenshot.
     private FrameCaptured? _capture;
+
+    // The times of the last frames; null but for the developer tools.
+    private FrameLog? _log;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WindowFrames"/> class, and asks the scheduler for a frame whenever the tree
@@ -141,6 +154,7 @@ internal sealed partial class WindowFrames
         _time = time ?? TimeProvider.System;
         tree.Time = _time;
         _runFrame = RunFrame;
+        _presentDrawn = PresentDrawn;
         _building = _list;
         tree.FrameNeeded = RequestFrame;
     }
@@ -210,6 +224,26 @@ internal sealed partial class WindowFrames
     /// window shows is what its tree says (design §12.6, the wait after an input). A window that is hidden keeps it until it shows.
     /// </summary>
     internal bool IsFrameRequested { get; private set; }
+
+    /// <summary>
+    /// Gets or sets where the frames write their times (design §12.6): the developer tools set it, and <see langword="null"/>
+    /// writes none.
+    /// </summary>
+    internal FrameLog? Log
+    {
+        get => _log;
+        set => _log = value;
+    }
+
+    /// <summary>
+    /// Gets the time between two refreshes of the window's screen (<see cref="IFrameScheduler.RefreshInterval"/>).
+    /// </summary>
+    internal TimeSpan? RefreshInterval => _scheduler.RefreshInterval;
+
+    /// <summary>
+    /// Gets what the frames draw on, whose GPU time the developer tools measure.
+    /// </summary>
+    internal IRenderTarget Target => _target;
 
     /// <summary>
     /// Gets the window's scale, from logical to physical pixels, that the last <see cref="Resize"/> gave.
@@ -312,12 +346,21 @@ internal sealed partial class WindowFrames
         }
 
         _running++;
+        _inStages = true;
         try
         {
-            RunStages();
+            if (_log is not null && DevToolsSupport.IsSupported)
+            {
+                RunLogged(_log);
+            }
+            else
+            {
+                RunStages();
+            }
         }
         finally
         {
+            _inStages = false;
             _running--;
         }
 
@@ -329,6 +372,24 @@ internal sealed partial class WindowFrames
         }
     }
 
+    // A frame with its times written to the log, one that throws too.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void RunLogged(FrameLog log)
+    {
+        int presents = PresentCount;
+        log.Begin();
+        try
+        {
+            RunStages();
+        }
+        finally
+        {
+            // A frame whose present waits for the GPU drew too.
+            log.End(PresentCount != presents || _unpresented, LayoutPasses);
+        }
+    }
+
+    // The frame of a window that shows, or of a picture that the developer tools asked for.
     private void RunStages()
     {
         IsFrameRequested = false;
@@ -342,6 +403,10 @@ internal sealed partial class WindowFrames
 
         // The animations first, at the frame's time: what they set is laid out and drawn in this frame (design §2.14).
         _tree.Animations.Tick(FrameTime);
+        ExternalSurface.SendHeldBack();
+
+        // The pictures of apps that are copied by now, before the layout: one of another size marks its node in this frame.
+        bool pictures = _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
 
         // Before the layout pass: a touchpad's pan scrolls with this frame's time, and its changes are this frame's (row I1c). The
         // next frame it needs is asked for once a resize's frame no longer holds the requests back.
@@ -376,7 +441,9 @@ internal sealed partial class WindowFrames
         // fit (design §13.1, "Overflow"), after each pass, so that the frame ends with the last pass's. A scroll with no layout still
         // moves the rows that show. An effect that reads them and changes the tree is laid out again in this frame, up to MaxLayoutPasses passes;
         // the requests after the last, and any other work an effect asks for, ask for the next frame.
+        SkipToMark();
         layout |= Settle(layout, popups, ref mainLayout);
+        Mark(FrameStage.AfterLayout);
 
         // An effect of this frame closed the window. A hidden window's frame goes on: it is a picture's (CaptureNextFrame).
         if (_closed)
@@ -411,16 +478,27 @@ internal sealed partial class WindowFrames
         }
 
         // The accessibility tree, once made, takes this frame's changes after the layout and the popups' frames (design §2.10).
+        SkipToMark();
         _tree.UpdateAccessibility();
+        Mark(FrameStage.Accessibility);
 
+        // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
+        pictures |= _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
         bool rootsChanged = _tree.TakePopupsChanged();
-        if (!layout && _tree.PaintUpdates.Count == 0 && !rootsChanged && !captured)
+        bool changed = layout || _tree.PaintUpdates.Count > 0 || rootsChanged || captured;
+        if (!changed && !pictures)
         {
             return;
         }
 
-        // The marks go before the list is built, so that one made while it is built asks for the next frame.
-        bool main = mainLayout || rootsChanged || captured || _tree.Popups.Count == 0;
+        // The marks go before the list is built, so that one made while it is built asks for the next frame. With another picture of
+        // an app alone, no list is built: the commands of the last frame draw it.
+        bool main = mainLayout || rootsChanged || captured || (changed && _tree.Popups.Count == 0);
+        if (_log is not null && DevToolsSupport.IsSupported)
+        {
+            _log.Taken();
+        }
+
         foreach (NodeHandle node in _tree.TakePaintUpdates())
         {
             if (_tree.Nodes.IsAlive(node))
@@ -433,7 +511,7 @@ internal sealed partial class WindowFrames
             }
         }
 
-        if (!Build(main))
+        if (!Build(main, pictures))
         {
             return;
         }
@@ -445,26 +523,82 @@ internal sealed partial class WindowFrames
         }
 
         // A frame the target could not hold (a GPU buffer over its limit) is not presented: the window keeps its last picture, and
-        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限").
+        // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限"). The
+        // frame is presented at once when the GPU has finished the one presented before; otherwise the scheduler presents it when
+        // the GPU has, handling the window's messages meanwhile (design §2.11, "待つ順"). The scheduler reads the event either way,
+        // and after the present it tells when the GPU finishes this frame (row R2's 2 ms rule).
         if (!_target.DroppedLastDraw)
         {
-            _target.Present();
-            _scheduler.FramePresented();
-            PresentCount++;
-
-            // The first frame after a change of the OS's fonts drew every list again, with no font the change retired (design §4.5,
-            // "退いたフォント"). A frame not presented counts for nothing: the next one draws again.
-            if (FontsPending)
+            _unpresented = true;
+            nint gpuDone = _target.LastFrameDoneEvent;
+            if (gpuDone == 0)
             {
-                _tree.Text?.FontChanges.Drew(this);
+                PresentDrawn();
             }
-
-            // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
-            _tree.CachedImages.FrameEnded();
+            else
+            {
+                _scheduler.RequestPresent(gpuDone, _presentDrawn);
+            }
         }
 
         // The hit regions changed: a pointer that did not move may be over other nodes now (design §7, "Pointer input").
         Input?.Rehit();
+    }
+
+    /// <summary>
+    /// Tells the frames that the frame drawn last will not be presented: the synchronous resize path waited for the GPU as long as
+    /// it may and gave up (design §2.11, "同期のリサイズ"). The next frame, which this asks for, builds and draws every list again.
+    /// </summary>
+    internal void PresentDropped()
+    {
+        _unpresented = false;
+        _tree.MarkRootsToBuild();
+        RequestFrame();
+    }
+
+    // The present of the frame drawn last, at once or when the GPU finished the frame before (the scheduler's RequestPresent). Only
+    // a frame that is shown is counted, so that the frame clock goes to its timer after one that was hidden by other windows
+    // (design §2.11, "Present が返す状態"); a loss went to the recovery inside the target.
+    private void PresentDrawn()
+    {
+        // A frame given up (PresentDropped), or one of a window that closed or lost its target since it was drawn.
+        if (!_unpresented || _closed || _targetLost)
+        {
+            _unpresented = false;
+            return;
+        }
+
+        _unpresented = false;
+
+        // The present's time is a stage of the frame when it runs inside it; one that waited for the GPU runs after the frame's
+        // log ended, and the wait is not a stage (design §12.6).
+        bool logged = _inStages;
+        if (logged)
+        {
+            SkipToMark();
+        }
+
+        PresentResult result = _target.Present();
+        if (logged)
+        {
+            Mark(FrameStage.Present);
+        }
+
+        if (result == PresentResult.Shown)
+        {
+            _scheduler.FramePresented();
+            PresentCount++;
+
+            // The first frame after a change of the OS's fonts drew every list again, with no font the change retired (design §4.5,
+            // "退いたフォント"). A frame not shown counts for nothing: the next one draws again.
+            if (FontsPending)
+            {
+                _tree.Text?.FontChanges.Drew(this);
+            }
+        }
+
+        // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
+        _tree.CachedImages.FrameEnded();
     }
 
     /// <summary>
@@ -510,6 +644,7 @@ internal sealed partial class WindowFrames
     public void SetVisible(bool visible)
     {
         _visible = visible;
+        _tree.SetWindowVisible(visible);
 
         // A window hidden before it drew after a change of the OS's fonts is not waited for (design §4.5, "退いたフォント").
         if (!visible && FontsPending)
@@ -593,6 +728,7 @@ internal sealed partial class WindowFrames
             // (the request was there, so the mark added none and asked for nothing): a later pass always runs with the next frame
             // asked for, so that what its watchers write joins that request (design §3.4.1).
             _tree.NoteWork();
+            Mark(FrameStage.AfterLayout);
             laidOut = LayOut(popups, ref mainLayout);
             layout |= laidOut;
             LayoutPasses++;
@@ -606,6 +742,7 @@ internal sealed partial class WindowFrames
     // Returns whether there was a request to lay out after the materialization stage, and notes the display lists its roots are in.
     private bool LayOut(bool popups, ref bool mainLayout)
     {
+        SkipToMark();
         _tree.ArriveContents();
         _ = _tree.Materialize(0);
         bool layout = _tree.LayoutRoots.Count > 0;
@@ -630,13 +767,15 @@ internal sealed partial class WindowFrames
             _tree.TellWatchersAfterLayout();
         }
 
+        Mark(FrameStage.Layout);
         return layout;
     }
 
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
-    // with stay in it (design §7.3, "Display lists"). Returns whether a list was built and drawn.
-    private bool Build(bool main)
+    // with stay in it (design §7.3, "Display lists"). With `redraw`, they are drawn also when none changed. Returns whether they were
+    // drawn.
+    private bool Build(bool main, bool redraw)
     {
         IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
         int count = 1 + open.Count;
@@ -670,7 +809,7 @@ internal sealed partial class WindowFrames
             _drawn[i + 1] = popup.List;
         }
 
-        if (!built)
+        if (!built && !redraw)
         {
             return false;
         }
@@ -687,10 +826,12 @@ internal sealed partial class WindowFrames
         // #552's review).
         if (!main && _atlas.RefusedCount != refused)
         {
-            _tree.MarkRootsToBuild();
+            _tree.RebuildWindow();
         }
 
+        SkipToMark();
         _target.Draw(_drawn.AsSpan(0, count), ClearColor, _atlas, _tree.Images);
+        Mark(FrameStage.Submit);
         _drawn.AsSpan(0, count).Clear();
         return true;
     }
@@ -702,6 +843,7 @@ internal sealed partial class WindowFrames
         list.Motion = _motion;
         _building = list;
         IsBuilding = true;
+        SkipToMark();
         try
         {
             DrawNode(root, 0, 0, text, hitsOnly: false);
@@ -714,7 +856,27 @@ internal sealed partial class WindowFrames
             IsBuilding = false;
         }
 
+        Mark(FrameStage.DisplayList);
         list.ResolveGlyphs(_atlas);
+        Mark(FrameStage.Glyphs);
+    }
+
+    // The two marks of the developer tools' log (design §12.6): the time since the last one goes to no stage, or to the stage that
+    // ends. A publish without the tools has neither.
+    private void SkipToMark()
+    {
+        if (_log is not null && DevToolsSupport.IsSupported)
+        {
+            _log.Skip();
+        }
+    }
+
+    private void Mark(FrameStage stage)
+    {
+        if (_log is not null && DevToolsSupport.IsSupported)
+        {
+            _log.Mark(stage);
+        }
     }
 
     // Before the layout pass, while popups are open: marks the popups whose roots have a layout request to be built, and returns
@@ -1002,7 +1164,7 @@ internal sealed partial class WindowFrames
     /// <returns>Whether the window draws, and so is waited for before the fonts the change retired are closed.</returns>
     internal bool NoteFontsChanged()
     {
-        _tree.MarkRootsToBuild();
+        _tree.RebuildWindow();
         if (!_visible)
         {
             DropLists();
@@ -1026,14 +1188,30 @@ internal sealed partial class WindowFrames
     {
         _targetLost = false;
         _frameWanted = false;
-        _tree.CachedImages.TargetRecreated();
-        foreach (ISubtreePictures pictures in _tree.Pictures)
+        ChangeLog? log = DevToolsSupport.IsSupported ? ChangeLog.Current : null;
+        ChangeSource before = log?.Enter(ChangeSource.Device) ?? ChangeSource.None;
+        try
         {
-            pictures.PicturesLost();
+            _tree.CachedImages.TargetRecreated();
+            foreach (ISubtreePictures pictures in _tree.Pictures)
+            {
+                pictures.PicturesLost();
+            }
+
+            _tree.RebuildWindow();
+        }
+        finally
+        {
+            log?.Leave(before);
         }
 
-        _tree.MarkRootsToBuild();
         RequestFrame();
+
+        // A picture asked for while the target was lost: a hidden window runs no other frame (CaptureNextFrame).
+        if (DevToolsSupport.IsSupported && !_visible && _capture is not null)
+        {
+            RunFrame();
+        }
     }
 
     /// <summary>
@@ -1066,7 +1244,20 @@ internal sealed partial class WindowFrames
         }
         else
         {
-            Color[]? pixels = _target.ReadBack(out int width, out int height);
+            (Color[]? pixels, int width, int height) = (null, 0, 0);
+            if (!_targetLost)
+            {
+                pixels = _target.ReadBack(out width, out height);
+            }
+
+            if (_targetLost)
+            {
+                // The draw or the read found the GPU device lost: the first frame of the target made again gives the picture.
+                _capture = captured;
+                return _visible;
+            }
+
+            _log?.NoteCapture();
             captured(pixels, width, height);
         }
 
@@ -1113,7 +1304,35 @@ internal sealed partial class WindowFrames
     // node's pseudo-states, the transform, the cut-out, and the opacity around the subtree, then the shadow, the background and
     // border, the hit region, the draw function, the text, and the children. Under an opacity of 0 only the hit regions are written.
     // The refs are taken again after each call that can run the user's code (design §2.5).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void DrawNode(NodeHandle handle, float parentX, float parentY, Color inheritedText, bool hitsOnly)
+    {
+        // The field first: AppContext looks the switch's name up at every read.
+        if (_tree.NodeTimes is { } times && DevToolsSupport.IsSupported)
+        {
+            DrawTimed(times, handle, parentX, parentY, inheritedText, hitsOnly);
+        }
+        else
+        {
+            DrawNodeNow(handle, parentX, parentY, inheritedText, hitsOnly);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawTimed(NodeTimes times, NodeHandle handle, float parentX, float parentY, Color inheritedText, bool hitsOnly)
+    {
+        times.Enter(handle);
+        try
+        {
+            DrawNodeNow(handle, parentX, parentY, inheritedText, hitsOnly);
+        }
+        finally
+        {
+            times.Exit();
+        }
+    }
+
+    private void DrawNodeNow(NodeHandle handle, float parentX, float parentY, Color inheritedText, bool hitsOnly)
     {
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
 
@@ -1233,6 +1452,10 @@ internal sealed partial class WindowFrames
         {
             rest = DrawScrolled(handle, child, list, box, text, hitsOnly, rest);
         }
+        else if (container.Layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
+        {
+            DrawFrozenRow(cells, child, box, text, hitsOnly);
+        }
         else
         {
             // The inline objects a trimmed text hid are neither drawn nor hit (design §4.13, "Inline objects").
@@ -1272,6 +1495,40 @@ internal sealed partial class WindowFrames
         if ((rest & 1) != 0)
         {
             _noHitDepth--;
+        }
+    }
+
+    // A table's row with frozen columns (design §3.4, "先頭の列の固定"): the other cells first, cut at the frozen cells' end where they
+    // stay, then the frozen cells, its first ones, moved by the scroll across to their place at the position 0 and over the others;
+    // out of DrawNode, which every node calls.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawFrozenRow(CellsHost cells, NodeHandle first, Rect box, Color text, bool hitsOnly)
+    {
+        VirtualColumns columns = cells.Columns;
+        float shift = columns.FrozenShift;
+        int frozen = cells.FrozenCells;
+        float edge = box.X + cells.ContentLeft + columns.PositionValue(frozen) + shift;
+        _building.PushClip(
+            edge,
+            box.Y - UnclippedReach,
+            Math.Max(0, box.X + box.Width + UnclippedReach - edge),
+            box.Height + (2 * UnclippedReach),
+            default
+        );
+        NodeHandle child = first;
+        for (int k = 0; !child.IsNone; k++, child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (k >= frozen)
+            {
+                DrawNode(child, box.X, box.Y, text, hitsOnly);
+            }
+        }
+
+        _building.Pop();
+        child = first;
+        for (int k = 0; k < frozen && !child.IsNone; k++, child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            DrawNode(child, box.X + shift, box.Y, text, hitsOnly);
         }
     }
 

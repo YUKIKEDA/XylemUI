@@ -34,6 +34,10 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     private readonly Dictionary<NodeHandle, AccessibilityNode> _nodes = [];
     private readonly Dictionary<ulong, AccessibilityNode> _byId = [];
+
+    // The nodes taken out of the tree while their nodes of the UI tree live on, hidden (design §4.4.1, "A hidden node"): each is made
+    // again in its place when its node is shown, under a new id, and is dropped when its node is freed (ForgetHidden).
+    private readonly Dictionary<NodeHandle, AccessibilityNode> _hidden = [];
     private readonly HashSet<NodeHandle> _marked = [];
     private readonly HashSet<NodeHandle> _markedChildren = [];
     private readonly HashSet<NodeHandle> _markedSelf = [];
@@ -335,6 +339,18 @@ internal sealed class AccessibilityTree(UiTree tree)
             _listPool.Push(holders);
         }
     }
+
+    /// <summary>
+    /// Gets the number of nodes kept for nodes of the UI tree that are hidden, for the tests and for the UI tree, which tells the tree
+    /// of a freed node only when it keeps some.
+    /// </summary>
+    internal int HiddenCount => _hidden.Count;
+
+    /// <summary>
+    /// Drops the node kept for a node of the UI tree that is freed while it is hidden.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    public void ForgetHidden(NodeHandle node) => _ = _hidden.Remove(node);
 
     /// <summary>
     /// Stops the watches of a node of the UI tree that is freed, so that no signal keeps them though no update comes to take its node
@@ -1076,7 +1092,24 @@ internal sealed class AccessibilityTree(UiTree tree)
     // its box is written by the list's update (SyncOutline).
     private AccessibilityNode Make(NodeHandle handle, AccessibilityNode? parent, bool outline = false)
     {
-        var node = new AccessibilityNode(new AccessibilityNodeId(_nextId++), handle) { Parent = parent, InOutline = outline };
+        var id = new AccessibilityNodeId(_nextId++);
+        AccessibilityNode node;
+        if (_hidden.Count > 0 && _hidden.Remove(handle, out AccessibilityNode? kept))
+        {
+            kept.Renew(id);
+            node = kept;
+            node.Parent = parent;
+            node.InOutline = outline;
+            if (node.TextRuns is { } runs)
+            {
+                RenewTextRuns(runs);
+            }
+        }
+        else
+        {
+            node = new AccessibilityNode(id, handle) { Parent = parent, InOutline = outline };
+        }
+
         _nodes[handle] = node;
         _byId[node.Id.Value] = node;
         _ = Write(node);
@@ -1796,10 +1829,16 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
+        bool keeps = !node.InOutline && tree.Nodes.IsAlive(node.Node) && _nodes.TryGetValue(node.Node, out AccessibilityNode? own) && own == node;
         if (node.TextRuns is { } runs)
         {
             RemoveTextRuns(runs);
-            node.TextRuns = null;
+
+            // A node kept while hidden keeps its runs, whose nodes are named again when it is shown (RenewTextRuns).
+            if (!keeps)
+            {
+                node.TextRuns = null;
+            }
         }
 
         if (node.OutlineCount > 0)
@@ -1844,6 +1883,10 @@ internal sealed class AccessibilityTree(UiTree tree)
             StopWatch(_childWatches, node.Node);
             StopWatch(_descendantWatches, node.Node);
             QueueHolders(node.Node);
+            if (keeps)
+            {
+                _hidden[node.Node] = node;
+            }
         }
 
         // A node written for an item gives its number back to the list, and is not found for the item again.
@@ -2277,6 +2320,25 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
     }
 
+    // Names again the nodes of the runs of a field shown again after it was hidden, as nodes added: what they hold is still the
+    // text's, and the field's update matches the runs to the text as it is now (SyncTextRuns).
+    private void RenewTextRuns(AccessibilityTextRuns runs)
+    {
+        Renamed(runs.Container);
+        foreach (AccessibilityNode run in runs.Nodes)
+        {
+            Renamed(run);
+        }
+
+        void Renamed(AccessibilityNode node)
+        {
+            node.Rename(new AccessibilityNodeId(_nextId++));
+            node.Stamp = _stamp;
+            _byId[node.Id.Value] = node;
+            _changes.Add(new AccessibilityChange(node.Id, AccessibilityChangeKind.Added));
+        }
+    }
+
     private void RemoveTextRuns(AccessibilityTextRuns runs)
     {
         foreach (AccessibilityNode run in runs.Nodes)
@@ -2533,6 +2595,44 @@ internal sealed class AccessibilityTree(UiTree tree)
         {
             parts++;
             wholeNode = named;
+        }
+    }
+
+    /// <summary>
+    /// Returns the text a node gives where it is named: its name when it is a node of the tree, or the text of its leaves; for a node
+    /// with neither, the names given to the nodes under it, as an icon's. Unlike the tree's nodes it needs no update, so a part can
+    /// read it with no assistive technology.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text; empty for a node with none.</returns>
+    internal string TextOf(NodeHandle node)
+    {
+        var text = new StringBuilder();
+        if (!AppendTargetText(text, node, out _) && !node.IsNone && tree.Nodes.IsAlive(node))
+        {
+            AppendGivenNames(text, node);
+        }
+
+        return text.ToString();
+    }
+
+    // The names the app and the parts gave to the nodes of the tree under a node, in preorder; a named node's own are left out.
+    private void AppendGivenNames(StringBuilder text, NodeHandle handle)
+    {
+        for (NodeHandle child = tree.Nodes.GetRef(handle).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (tree.Nodes.GetRef(child).HidesSubtree || IsExcluded(child))
+            {
+                continue;
+            }
+
+            if (RoleOf(child, folding: true) != SemanticsRole.None && tree.AccessibilityInfoOf(child)?.Name is { Length: > 0 } name)
+            {
+                Append(text, name);
+                continue;
+            }
+
+            AppendGivenNames(text, child);
         }
     }
 
@@ -4857,7 +4957,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         for (int i = 0; i < now.Length; i++)
         {
-            if (before[i].Node != now[i].Node || before[i].Bounds != now[i].Bounds)
+            if (before[i].Id != now[i].Id || before[i].Bounds != now[i].Bounds)
             {
                 return false;
             }
@@ -4978,6 +5078,12 @@ internal sealed class AccessibilityTree(UiTree tree)
         /// Gets its box, in the coordinates of the window's node.
         /// </summary>
         public Rect Bounds { get; } = bounds;
+
+        /// <summary>
+        /// Gets the button's id when it was taken: a node made again in its place after it was hidden is the same object under a new
+        /// id.
+        /// </summary>
+        public AccessibilityNodeId Id { get; } = node.Id;
     }
 
     // What taking a part again did: nothing in the list, a change of the list, or nothing because the node is to be made whole.

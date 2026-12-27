@@ -27,6 +27,10 @@ internal sealed class TextEditor(bool multiline)
     private int? _maxLength;
     private TextFormatter? _limit;
 
+    // The text the kept runs of the rules looking back were found on, and the runs (Issue #1772).
+    private string? _runsText;
+    private Graphemes.Runs _runs;
+
     /// <summary>
     /// Gets the text.
     /// </summary>
@@ -51,6 +55,11 @@ internal sealed class TextEditor(bool multiline)
     /// Gets or sets the formatters each edit but undo passes, in order, before the text is written; <see langword="null"/> for none.
     /// </summary>
     public IReadOnlyList<TextFormatter>? Formatters { get; set; }
+
+    /// <summary>
+    /// Gets or sets what runs when <see cref="MaxLength"/> dropped a part of the text an edit put in, before the edit is written.
+    /// </summary>
+    public Action? OverLimit { get; set; }
 
     /// <summary>
     /// Gets or sets the atomic ranges the edits move, in order of their starts, none overlapping; <see langword="null"/> for a field
@@ -170,7 +179,7 @@ internal sealed class TextEditor(bool multiline)
     public int Character(int offset, bool forward) =>
         forward ? (offset >= Text.Length ? Text.Length : Graphemes.NextBoundary(Text, offset))
         : offset <= 0 ? 0
-        : Graphemes.PreviousBoundary(Text, offset);
+        : PreviousCluster(offset);
 
     /// <summary>
     /// Returns the position one word before or after a position: the next boundary of UAX #29 whose word is not spaces and
@@ -189,8 +198,9 @@ internal sealed class TextEditor(bool multiline)
 
         if (forward)
         {
-            // From the text's start: NextBoundary starts at a boundary.
-            for (int start = 0; start < Text.Length; )
+            // From the boundary at or before the offset: NextBoundary starts at a boundary, and the words before it end before the
+            // offset, so a held Control+Right reads each word about once (Issue #2061).
+            for (int start = Words.AtOrBefore(Text, offset); start < Text.Length; )
             {
                 int end = Words.NextBoundary(Text, start);
                 if (end > offset && !IsSpaceOrPunctuation(start, end))
@@ -534,6 +544,29 @@ internal sealed class TextEditor(bool multiline)
         return -1;
     }
 
+    // The boundary before a position, with the runs the last call on the same text found: a walk back (Left held down, Backspace
+    // repeated) over a long run of flags reads the run once, not once a step (Issue #1772).
+    private int PreviousCluster(int offset) => Graphemes.PreviousBoundary(Text, offset, ref RunsOfText());
+
+    // Whether a position is a boundary of clusters, with the same runs: Snap asks it at each caret a walk puts, back or forward.
+    private bool IsCluster(int offset) => Graphemes.IsBoundary(Text, offset, ref RunsOfText());
+
+    // The runs the calls on the text found. Every edit path (typing, Backspace and Delete by cluster or by word, a paste, the input
+    // method's composition, undo, the app's write) makes a new text, and leaves the text before its start as it was: the runs are
+    // cut at the first change, so a held Backspace over flags reads the run once (Issue #1772). The comparison is vectorized and
+    // reads no more than the edit's copy of the text.
+    private ref Graphemes.Runs RunsOfText()
+    {
+        if (!ReferenceEquals(_runsText, Text))
+        {
+            int same = _runsText is null ? 0 : _runsText.AsSpan().CommonPrefixLength(Text);
+            _runs.Cut(Text, same);
+            _runsText = Text;
+        }
+
+        return ref _runs;
+    }
+
     private void SetMaxLength(int? value)
     {
         _maxLength = value;
@@ -544,9 +577,9 @@ internal sealed class TextEditor(bool multiline)
     private int Snap(int offset, int side)
     {
         offset = Math.Clamp(offset, 0, Text.Length);
-        if (offset != 0 && offset != Text.Length && !Graphemes.IsBoundary(Text, offset))
+        if (offset != 0 && offset != Text.Length && !IsCluster(offset))
         {
-            offset = Graphemes.PreviousBoundary(Text, offset);
+            offset = PreviousCluster(offset);
         }
 
         if (Ranges is not { Count: > 0 } ranges)
@@ -716,7 +749,12 @@ internal sealed class TextEditor(bool multiline)
 
         if (_limit is { } limit)
         {
+            int length = after.Text.Length;
             after = Checked(limit(in before, in after));
+            if (after.Text.Length < length)
+            {
+                OverLimit?.Invoke();
+            }
         }
 
         return after;

@@ -194,7 +194,7 @@ public static partial class Primitive
             _tree = host.Tree!;
             _host = host.Node;
             _tree.SetStyle(_host, _tree.Nodes.GetRef(_host).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0), MinHeight = Length.Px(0) });
-            Element root = Column(host, Elements.Show(isOpen, Open));
+            Element root = Column(host, Elements.Show(isOpen, Open)).MinHeight(0);
 
             // After the effect of Show: the cards are made before the focus goes to one, and gone before it comes back.
             _ = Effect.Create(() =>

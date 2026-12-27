@@ -50,6 +50,104 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// Text and HTML put on the clipboard at once both come back, and text put alone takes the HTML away (row RT1, design §13.1,
+    /// "書式のある文字を編集する欄").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The clipboard of the app tier; the text the clipboard holds is kept and put back after the test.
+    ///
+    /// Steps:
+    /// - Set "太字" with the HTML "&lt;b&gt;太字&lt;/b&gt;"; get both. Set "plain"; get both.
+    ///
+    /// Expected:
+    /// - Both come back, the HTML inside a document. After the second set there is the text "plain" and no HTML.
+    /// </remarks>
+    [Fact]
+    public void Clipboard_SetWithHtml_GivesBothUntilTheNextSet() =>
+        ui.Invoke(() =>
+        {
+            var clipboard = new Win32Clipboard();
+            string? before = Before(clipboard);
+            try
+            {
+                Assert.True(Eventually(() => clipboard.SetText("太字", "<b>太字</b>")));
+                Assert.Equal("太字", Read(clipboard));
+                string? html = null;
+                Assert.True(Eventually(() => (html = clipboard.GetHtml()) is not null));
+                Assert.Contains("<!--StartFragment--><b>太字</b><!--EndFragment-->", html, StringComparison.Ordinal);
+
+                Assert.True(Eventually(() => clipboard.SetText("plain")));
+                Assert.Equal("plain", Read(clipboard));
+                Assert.Null(clipboard.GetHtml());
+            }
+            finally
+            {
+                if (before is not null)
+                {
+                    _ = Eventually(() => clipboard.SetText(before));
+                }
+            }
+        });
+
+    /// <summary>
+    /// A bitmap another program put on the clipboard comes back as a BMP file, and one with a PNG beside it as the PNG (row RT1, design
+    /// §13.1, "書式のある文字を編集する欄").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The clipboard of the app tier; the text the clipboard holds is kept and put back after the test.
+    ///
+    /// Steps:
+    /// - Put a <c>CF_DIB</c> of 1 × 1 on the clipboard with <c>SetClipboardData</c>; ask for the image. Put the same with a <c>PNG</c> of
+    ///   four bytes; ask again. Set text; ask again.
+    ///
+    /// Expected:
+    /// - There is an image the first two times and none the third: an <c>image/bmp</c> that begins with "BM", the four bytes as an
+    ///   <c>image/png</c>, and <see langword="null"/>.
+    /// </remarks>
+    [Fact]
+    public void Clipboard_GetImage_GivesThePngOrTheBitmap() =>
+        ui.Invoke(() =>
+        {
+            byte[] dib = new byte[44];
+            dib[0] = 40;
+            dib[4] = 1;
+            dib[8] = 1;
+            dib[12] = 1;
+            dib[14] = 32;
+            byte[] png = [0x89, 0x50, 0x4E, 0x47];
+            var clipboard = new Win32Clipboard();
+            string? before = Before(clipboard);
+            try
+            {
+                Assert.True(Eventually(() => PutAll((CF.CF_DIB, dib))));
+                ClipboardImage? image = null;
+                Assert.True(clipboard.HasImage());
+                Assert.True(Eventually(() => (image = clipboard.GetImage()) is not null));
+                Assert.Equal("image/bmp", image!.MediaType);
+                Assert.Equal("BM"u8.ToArray(), image.Data[..2].ToArray());
+
+                Assert.True(Eventually(() => PutAll((CF.CF_DIB, dib), (PngFormat(), png))));
+                Assert.True(clipboard.HasImage());
+                Assert.True(Eventually(() => (image = clipboard.GetImage()) is { MediaType: "image/png" }));
+                Assert.Equal(png, image!.Data[..4].ToArray());
+
+                Assert.True(Eventually(() => clipboard.SetText("text")));
+                Assert.Equal("text", Read(clipboard));
+                Assert.False(clipboard.HasImage());
+                Assert.Null(clipboard.GetImage());
+            }
+            finally
+            {
+                if (before is not null)
+                {
+                    _ = Eventually(() => clipboard.SetText(before));
+                }
+            }
+        });
+
+    /// <summary>
     /// The clipboard holds text after text is put on it, and none after it is emptied (row P02d, design §4.9, "The clipboard").
     /// </summary>
     /// <remarks>
@@ -383,6 +481,45 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
         }
 
         return HWND.NULL;
+    }
+
+    private static int PngFormat()
+    {
+        fixed (char* name = "PNG")
+        {
+            return (int)RegisterClipboardFormatW(name);
+        }
+    }
+
+    // Puts blocks on the clipboard in place of what it held, as another program does.
+    private static bool PutAll(params (int Format, byte[] Bytes)[] blocks)
+    {
+        if (OpenClipboard(Win32Clipboard.Owner) == BOOL.FALSE)
+        {
+            return false;
+        }
+
+        try
+        {
+            _ = EmptyClipboard();
+            foreach ((int format, byte[] bytes) in blocks)
+            {
+                HGLOBAL memory = GlobalAlloc(GMEM.GMEM_MOVEABLE, (nuint)bytes.Length);
+                bytes.CopyTo(new Span<byte>(GlobalLock(memory), bytes.Length));
+                _ = GlobalUnlock(memory);
+                if (SetClipboardData((uint)format, (HANDLE)memory.Value) == HANDLE.NULL)
+                {
+                    _ = GlobalFree(memory);
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            _ = CloseClipboard();
+        }
     }
 
     // The text on the clipboard, read again while it cannot be opened (the read then gives none).
