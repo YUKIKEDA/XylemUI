@@ -192,4 +192,39 @@ public sealed class ClipboardFormatsTests
 
         return dib;
     }
+
+    /// <summary>
+    /// The <c>CF_DIBV5</c> of an image holds its colors with their alpha, the bottom row first (row PL4, design §6.0,
+    /// "アプリから使うクリップボード").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An image 1 wide and 2 high: an opaque color above a half clear one.
+    ///
+    /// Steps:
+    /// - Write it into a block full of 0xCC. Read the block as another program's bitmap.
+    ///
+    /// Expected:
+    /// - The header is 124 bytes: the size, 32 bits, the masks, sRGB, and zeros where nothing is named. The pixels are blue, green, red,
+    ///   and alpha, not premultiplied, the lower first. The block is read as a bitmap file.
+    /// </remarks>
+    [Fact]
+    public void WriteBitmap_HasTheColorsFromTheBottom()
+    {
+        var image = ClipboardImage.FromPixels([new Color(1, 2, 3), new Color(200, 100, 50, 128)], 1, 2);
+        byte[] block = new byte[ClipboardFormats.BitmapBytes(image)];
+        block.AsSpan().Fill(0xCC);
+
+        ClipboardFormats.WriteBitmap(block, image);
+
+        int[] words = new int[31];
+        Buffer.BlockCopy(block, 0, words, 0, 124);
+        int[] expected = new int[31];
+        (expected[0], expected[1], expected[2], expected[3], expected[4], expected[5]) = (124, 1, 2, 1 | (32 << 16), 3, 8);
+        (expected[10], expected[11], expected[12], expected[13]) = (0xFF0000, 0xFF00, 0xFF, unchecked((int)0xFF000000));
+        (expected[14], expected[27]) = (0x73524742, 4);
+        Assert.Equal(expected, words);
+        Assert.Equal([50, 100, 200, 128, 3, 2, 1, 255], block[124..]);
+        Assert.NotNull(ClipboardFormats.ToBitmapFile(block));
+    }
 }

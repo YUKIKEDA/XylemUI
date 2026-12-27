@@ -393,6 +393,50 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - **手で確かめること（実装の PR）:** 書いた画像を、ペイント・Word・Excel・ブラウザーに貼る。透けた所の見え方も見る
 - **測ること（実装の PR）:** 実行ファイルの大きさ（main と比べる）と、3,840 × 2,160 の画像の `FromPixels` と `SetImage` の時間。フレームの道は変えない
 
+**履歴に残さない書き方（行 PL5）:** パスワードなどをコピーするアプリが、Windows のクリップボードの履歴（Win+V）と、ほかの機器への同期に残さずに書く。行 PL4 の口で書いた中身は、どちらにも残る。形は 3 段から選ぶ種類で、文字・HTML・画像のどれにも付けられる。Windows では 3 つの印をすべて書く。時間で消す機能は、行 PL6 に分けた（どれも[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114480066)）。名前（`ClipboardPrivacy` とその 3 つ、`privacy` の引数、`HeadlessClipboard.Privacy`）も決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114553873)）。
+
+```csharp
+// XylemUI.Core（公開）
+public enum ClipboardPrivacy
+{
+    Normal,    // 今までの書き方。印を足さない。OS の履歴と同期に入り、管理ソフトも記録できる
+    Private,   // 履歴と同期に残さず、管理ソフトにも記録しないよう印で頼む（Chromium の MarkAsOffTheRecord）
+    Secret,    // Private に加え、中身が秘密だと印で知らせる（Chromium の MarkAsConfidential）
+}
+
+public interface IClipboard
+{
+    // 行 PL4 の 3 つは、そのまま残す（Normal で書く）
+    [UiThreadOnly] bool SetText(string text);
+    [UiThreadOnly] bool SetText(string text, string? html);
+    [UiThreadOnly] bool SetText(string text, ClipboardPrivacy privacy);                  // 行 PL5
+    [UiThreadOnly] bool SetText(string text, string? html, ClipboardPrivacy privacy);    // 行 PL5
+    [UiThreadOnly] bool SetImage(ClipboardImage image, string? text = null, string? html = null,
+        ClipboardPrivacy privacy = ClipboardPrivacy.Normal);                             // 行 PL5 で引数を足す
+}
+```
+
+- **使い方:** パスワード管理の「パスワードをコピー」は `clipboard.SetText(password, ClipboardPrivacy.Secret)`、プライベートな画面からのコピーは `Private` で書く。画像は `SetImage(image, privacy: ClipboardPrivacy.Secret)` である
+- **呼び出しが曖昧にならないこと:** 今ある `SetText(text, null)` は、`null` を列挙型に変えられないので、HTML を取る形のままである。`SetText(text, default)` だけは 2 つに当てはまり、コンパイルの誤り CS0121 になる（`default` は `string?` にも列挙型にもなる）。4 つの形を写した小さなプロジェクトをビルドして確かめた。数の `0` は列挙型にしか変えられないので、`ClipboardPrivacy.Normal` を取る形になる
+- **種類ごとに起きること:** 下の各 OS の形から決まる。「管理ソフト」は、Windows の履歴（Win+V）のほかに、クリップボードを記録するアプリである
+  - `Normal`: どの OS でも印を足さない。OS の履歴と同期に入り、管理ソフトも記録できる
+  - `Private`: Windows では履歴と同期から外れ、3 つ目の形は、名前のとおりクリップボードを見張るアプリに処理しないよう頼む。macOS では、ほかの Apple の機器へ送らず、`TransientType` で管理ソフトに記録も表示もしないよう頼む。Linux では、`x-kde-passwordManagerHint` を読む管理ソフトが記録しない
+  - `Secret`: `Private` の全部に加え、macOS では `ConcealedType` で、それでも記録する管理ソフトに、画面で中身を伏せ、平文のままファイルに残さないよう頼む（nspasteboard.org）。Linux では、中クリックで貼る PRIMARY の選択に写さない。Windows では `Private` と同じである
+  - 管理ソフトが印を読むかは、それぞれのソフトによる。XylemUI が約束するのは、印を置くことまでである
+- **`Normal` の書き方:** 置く形は行 PL4 と同じで、印を足さない
+- **Windows の形:** `Private` と `Secret` は、`CanIncludeInClipboardHistory`・`CanUploadToCloudClipboard`・`ExcludeClipboardContentFromMonitorProcessing`（どれも登録した形）に、それぞれ 0 の DWORD を置く。Microsoft の「Clipboard Formats」の「Cloud Clipboard and Clipboard History Formats」は、1 つ目の 0 で履歴から、2 つ目の 0 で同期から外れ、3 つ目はどんな値でも両方から外れると書く。Firefox も 3 つを 0 で書く（`widget/windows/nsClipboard.cpp` 526〜541 行目）。Chromium は 1 つ目と 2 つ目だけを書く（`ui/base/clipboard/clipboard_win.cc` 1222〜1245 行目）
+  - `Private` も 3 つ目を書く（導いた）。3 つ目の意味は「履歴にも同期にも入れない」で、`Private` の意味と同じだからである
+  - Windows では、`Private` と `Secret` は同じ形を置く。Windows には中身を伏せさせる形が無い（Chromium の `clipboard_win.cc` 1059 行目のコメント。Microsoft の同じページにも無い）。違いは macOS と Linux に出る
+  - 印は中身の形の後に、同じ 1 回の `OpenClipboard` の中で置く。途中で 1 つでも置けなければ、行 PL4 の決まりのとおり、クリップボードを空にして `false` を返す。中身だけが残って履歴に入ることはない
+- **macOS（行 P06）:** 案は、`Private` が、ほかの Apple の機器へ送らない `NSPasteboardContentsCurrentHostOnly` と、管理ソフトに記録させない `org.nspasteboard.TransientType` を置き、`Secret` はさらに `org.nspasteboard.ConcealedType` を置く（印の意味は nspasteboard.org）。Chromium は、履歴に残さない時に非公開の呼び出し（`_setExpirationDate:` で 5 分の期限、`clipboard_mac.mm` 537〜555 行目）も使う。非公開の呼び出しを使うかは、行 P06 の Grill で決める
+- **Linux（行 P04）:** `Private` と `Secret` は、MIME の `x-kde-passwordManagerHint` に `secret` を置く（Chromium の `clipboard_ozone.cc` 774〜788 行目、Firefox の `widget/gtk/nsClipboard.cpp` 334〜339 行目）。Chromium のコメントでは、KDE の Klipper、CopyQ、GPaste、cliphist が読む。`Secret` の文字は、中クリックで貼る PRIMARY の選択に写さない（Chromium の `clipboard_ozone.cc` 747〜753 行目）
+- **ヘッドレス:** `HeadlessClipboard.Privacy`（`ClipboardPrivacy`、初めは `Normal`）に、最後に書いた種類を持つ。アプリは、パスワードのコピーが `Secret` で書かれたことをテストできる。`Fails` の時は書かないので、前の値が残る
+- **XylemUI のパスワードの欄:** 変えない。伏せ字の欄は、見せている間もコピーと切り取りをしない（§13「PasswordField」、Issue #1151 の 12 巡目）
+- **時間で消す機能:** 含まない。消す前に「まだ自分が書いた中身か」を確かめる口と合わせて、行 PL6 で決める
+- **比べた物:** Chromium は `ScopedClipboardWriter` の `MarkAsConfidential`（3 つの印。パスワードの管理画面が使う）と `MarkAsOffTheRecord`（シークレット窓。2 つの印）を持つ（`ui/base/clipboard/scoped_clipboard_writer.cc`）。WinRT は `ClipboardContentOptions` の `IsAllowedInHistory` と `IsRoamable` を `Clipboard.SetContentWithOptions` に渡す。Avalonia 12（`IClipboard.SetDataAsync`）、GPUI（`ClipboardItem`）、Flutter（`Clipboard.setData`）は、この指定を持たない。Avalonia では、アプリが OS の形を名前で書けば作れる（`DataFormat.CreateBytesPlatformFormat`、`DataFormat.cs` 174 行目。試していない）
+- **テスト:** 3 つの種類で、置いた形と値（3 つの印が 0 の DWORD であること）、`Normal` で印が無いこと、印を置く途中で失敗した時に空になって `false` であること、`HeadlessClipboard.Privacy` を確かめる。本物のクリップボードの往復は、行 PL4 と同じくホストのテストにする
+- **測ること（実装の PR）:** 実行ファイルの大きさ（NativeAOT、main と比べる）。フレームの道は変えない
+
 **作る順（`XylemApp.Run`）:** 行 PL1 の前の `XylemApp.Run` と `DesktopWindow` のコンストラクタの順を保つ。ただし窓を見せるのは、最初のフレームを Present した後である（Issue #907 でオーナーが決定）。手順 4〜7 は `XylemApp.OpenWindow` で、本物の窓のテストも通る（4a）。§2.13「ウィンドウ」はここを指す。
 
 1. 既定のキーの行を確かめ（§7「既定のキーと動作」）、呼んだスレッドを UI スレッドにする
@@ -745,20 +789,28 @@ sequenceDiagram
 
 #### 窓をまたぐドラッグ
 
-- **持ち場所:** ドラッグの状態（運ぶ値、ドラッグ元、像、ドロップ先、効果）を、窓の `WindowInput` から `AppCore` へ移す。アプリに同時に 1 つのドラッグだけを持つ。GPUI の `active_drag` もアプリの段に 1 つである（`crates/gpui/src/app.rs` 822 行目）。§7「ドラッグ＆ドロップ」の「窓ごとに、同時に 1 つのドラッグだけを持つ」は、行 MW1 から「アプリに 1 つ」になる
-- **ポインタ:** ドラッグ元の窓はポインタをキャプチャしたままである。Microsoft の `SetCapture` の頁は、キャプチャした窓の上でボタンを押し、押したままなら、マウスの入力をその窓に送ると書く。タッチとペンは、触れている間 OS がキャプチャする（行 I1a、PR #389）。ドラッグ元の窓の核は、ポインタがクライアント領域の外へ出るたびに、画面の座標（物理画素）で `IPlatformApp.WindowAt` を引く。アプリのほかの窓（一番上の窓か持ち主のある窓）の上なら、その窓の座標に直し、その窓の木でドロップ先を探す（§7「ドロップ先」と同じ規則）。どの窓の上でもなければ、今どおり、ドラッグ元の `External` が中身を返せば OS のドラッグに渡す
-- **像:** 像（`DragSourceOptions.Preview`）は、ポインタの下の窓の木に、ドラッグの像の根（§7.3「ドラッグの像の根」）として作る。窓を移るたびに、前の窓の像の根を外し、新しい窓の木で `Preview` を呼び直す。像の Scope はドラッグの Scope の子で、木は窓ごとである（Scope の木と `UiTree` は別、§2.13「部品の関数が木を見つける方法」）。像を窓の外にも描く形（別ウィンドウの像）は、行 P10 の別ウィンドウのポップアップと同じ仕組みになるので、P10 で決める
-- **取り消し:** §7 の取り消しの 4 つのうち「窓が非アクティブになったとき」は、アプリのどの窓も活性でなくなった時に読み替える。ドラッグの間は、OS の活性化は変わらない（キャプチャしたまま、ほかの窓を押していない）
-- **窓を閉じる:** ドラッグ元の窓が閉じたら、取り消す（`Ended(None)`）。ドロップ先の窓が閉じたら、次の移動でドロップ先を探し直す（§7「ドロップ先のノードが外れたら」と同じ）
+2026-12-26 にオーナーが、下の「値を戻す」「窓を前に出さない」「落とせない所」と細かい点を決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8096056090)）。
+
+- **持ち場所:** ドラッグの状態（運ぶ値、ドラッグ元、像、ドロップ先、効果）を、窓の `WindowInput` から `AppCore` へ移す（`AppDrag`）。アプリに同時に 1 つのドラッグだけを持つ。GPUI の `active_drag` もアプリの段に 1 つである（`crates/gpui/src/app.rs` 822 行目）。§7「ドラッグ＆ドロップ」の「窓ごとに、同時に 1 つのドラッグだけを持つ」は、行 MW1 から「アプリに 1 つ」になる
+- **ポインタ:** ドラッグ元の窓はポインタをキャプチャしたままである。Microsoft の `SetCapture` の頁は、キャプチャした窓の上でボタンを押し、押したままなら、マウスの入力をその窓に送ると書く。タッチとペンは、触れている間 OS がキャプチャする（行 I1a、PR #389）。ドラッグ元の窓の核は、アプリに窓が 2 つ以上ある時、ポインタが動くたびに画面の座標（物理画素）で `IPlatformApp.WindowAt` を引く。クライアント領域の外へ出た時だけでは足りない。窓 B が窓 A の上に重なっていれば、A の領域の中の点でも、見えているのは B だからである（導いた）。返った窓の座標に直し、その窓の木でドロップ先を探す（§7「ドロップ先」と同じ規則）。どの窓の上でもなければ、今どおり、ドラッグ元の `External` が中身を返せば OS のドラッグに渡す。ほかのアプリの窓がドラッグ元の窓を覆う所は、今どおりドラッグ元の窓の中として扱う。渡す中身が無い時は、どの窓の上でもない間、ドラッグは最後にいた窓に残る。その窓の一覧は、縁の外でもスクロールを続ける（1 つの窓の中のドラッグと同じ。導いた）。窓が 1 つのアプリは `WindowAt` を呼ばない
+- **値を戻す（オーナーが決定。#603 の決まりを変える）:** OS のドラッグに渡した物が、ドラッグ元の窓を含む同じアプリのどれかの窓に入ったら、`DroppedFiles`・`DroppedText` ではなく、元の型付きの値のアプリ内のドラッグに戻す。効果もアプリ内の規則（修飾キー無しは Move）で選ぶ。窓を出れば、また OS のドラッグとして続く。`Ended` は、OS のドラッグが終わった時に 1 回だけ呼ぶ。Win32 は、渡すデータオブジェクトに、登録した形式 `XylemUI.Drag`（プロセスの番号と、渡した回の番号）を入れ、`DragEnter` でその形式を読んで、自分が今渡しているドラッグかを見分ける。ほかのプロセスの XylemUI のアプリから来た物は、番号が違うので、OS からのドロップとして受ける。Avalonia は、自分のデータオブジェクトなら包みを外して元のデータを返す（12.1.4 の `Windows/Avalonia.Win32/OleDropTarget.cs` 220〜230 行目）。GPUI は、ドラッグ元の窓に戻った時だけ元に戻す（`crates/gpui/src/app.rs` 2914〜2942 行目）
+- **窓を前に出さない（オーナーが決定）:** 落とした後、ドロップ先の窓を活性にしない。アプリは `Drop` の中で `WindowHandle.Activate()` を呼べる。Avalonia の落とす処理にも、窓を活性にする呼び出しは無い（`OleDropTarget.cs`・`InProcessDragSource.cs`・`DragDropDevice.cs`）。エクスプローラーの動きは確かめていない
+- **落とせない所（オーナーが決定）:** ドロップ先が無い間、カーソルを `NotAllowed` にする。1 つの窓の中のドラッグも、窓が 1 つのアプリも同じで（[記録](https://github.com/YUKIKEDA/XylemUI/pull/2144#issuecomment-8112330864)）、どの窓の外でも同じである（§7「ドロップ先」）
+- **使えない窓（オーナーが決定）:** モーダルの窓かファイルのダイアログが開いていて使えない窓は、ドロップ先を持たない。点がその窓の上にある間は、その後ろの別の窓にも落ちず、OS のドラッグにも渡さない。OS から来たドラッグも同じである。`WindowFromPoint` は使えない窓を飛ばす（Microsoft の `WindowFromPoint` の頁: 隠れた窓と使えない窓のハンドルは返さない）ので、下の `WindowAt` は自分で見つける
+- **像:** 像（`DragSourceOptions.Preview`）は、ポインタの下の窓の木に、ドラッグの像の根（§7.3「ドラッグの像の根」）として作る。窓を移るたびに、前の窓の像の根を外し、新しい窓の木で `Preview` を呼び直す。像の Scope は `DragSource` を宣言した Scope の子で、木は窓ごとである（Scope の木と `UiTree` は別、§2.13「部品の関数が木を見つける方法」）。論理画素の大きさと、押した点からの差は窓によらず同じで、描く拡大率はその窓のものになる。像は窓の中にだけ出る。像を窓の外にも描く形（別ウィンドウの像）は、行 P10 の別ウィンドウのポップアップと同じ仕組みになるので、P10 で決める
+- **端の自動スクロール:** ポインタのある窓の、最後に当たったスクロールの箱だけが動く（§7「端の自動スクロール」）。窓 B に入ったら、窓 A の箱は止まる
+- **読み上げ:** 自動では何も知らせない。1 つの窓の中のドラッグと同じである。知らせたい部品は `Announcer` を使う
+- **取り消し:** アプリのどの窓も活性でなくなった時に取り消す。1 つの窓が非活性になっただけでは取り消さない。OS は、非活性になる窓に先に知らせるので、窓が 2 つ以上ある時は、その場では決めず、メッセージの後で活性な窓があるかを見る。Esc は、アプリのどの窓に届いてもドラッグが受ける
+- **窓を閉じる:** ドラッグ元の窓が閉じたら、取り消す（`Ended(None)`）。ポインタの下の窓が閉じたら、ドロップ先に Leave を配り、次の移動でドロップ先を探し直す（§7「ドロップ先のノードが外れたら」と同じ）
 - **入れないもの:** パネルを窓の外へ出して浮いた窓にする操作（窓の外へのドロップで新しい窓を作る）は、行 DK1 で決める
-- **比べたもの:** GPUI の Windows で、ドラッグ中にポインタの下の窓をどう見つけるかは読んでいない。GPUI はドラッグを OS に渡し、戻ったら戻す口を持つ（`crates/gpui/src/app.rs` 2914〜2970 行目の `hand_active_drag_to_platform`・`restore_platform_drag`・`end_platform_drag`）
+- **比べたもの:** Avalonia のアプリ内のドラッグは、窓が変わるたびに前の窓に Leave、次の窓に Enter を配り、落とせない所では `StandardCursorType.No` を出す（12.1.4 の `InProcessDragSource.cs` 99〜107・200〜204 行目）。Flutter 3.47.8 は、始めた時のビューの中だけで当たり判定をする（`widgets/drag_target.dart` の `hitTestInView`）。GPUI は OS のドラッグに渡し、戻す口を持つ（上の「値を戻す」）
 
 #### 変わる契約（§6.0）
 
 行 MW1 の実装の PR が、行 PL1 で入れた契約（§6.0 のコード）を次のように変える。どれも internal で、行 PL1 の 7 つの PR の後に入れる。行 PL1 の PR は変えない（PL1 は Windows の振る舞いを変えない約束で、2 つ目の `OpenWindow` を投げるまま終える）。
 
 - `IPlatformApp.OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner)`: 窓が開いている間の 2 つ目を投げるのをやめる。窓は今どおり隠して作り、`IPlatformWindow.Show` で見せる（Issue #907 で `show` の引数を外した）。`WindowSpec` は題・論理画素の大きさ・位置（null なら一番上の窓は OS の既定、持ち主のある窓は持ち主の中央）・状態と、行 TB1 のタイトルバーと背景（§6.0.2、PR #1012 の問い 1・2 で決定。行 TB1 が先に入るので（問い 24）、その時の `OpenWindow` の 2 つの引数）を持つ internal の値で、`WindowOptions` と `OwnedWindowOptions` から作る。`owner` が null でなければ、持ち主のある窓として作る（Win32 は持ち主の HWND を親に渡す）。行 MW1 の 1 つ目の PR。1 つ目の PR の `WindowSpec` は題・大きさ・タイトルバー・背景だけを持ち、引数の `owner` も無い。位置と状態は、それを使う 2 つ目の PR が、`owner` は 3 つ目の PR が足す（使われない口を先に置かない）
-- `IPlatformApp.WindowAt(Vector2 screenPoint)`（物理画素の画面の座標）: その点の一番上のアプリの窓の核を返し、無ければ null。Win32 は `WindowFromPoint` と `GetAncestor(GA_ROOT)` で引き、自分の窓の表で窓の核に直す。4 つ目の PR
+- `IPlatformApp.WindowAt(Vector2 screenPoint)`（物理画素の画面の座標）: その点で一番手前にあるのがアプリの窓ならその核を返し、ほかのアプリの窓か、何も無ければ null。使えない窓も返す。`IAppHost` にも同じ口を置き、`AppCore` はそれを呼ぶ。Win32 は `WindowFromPoint` と `GetAncestor(GA_ROOT)` で引く。`WindowFromPoint` は使えない窓を飛ばすので、アプリに使えない窓がある時だけ、`EnumWindows` で手前から順にたどり、その点を含む使えない自分の窓が、見つけた窓より手前にあれば、それを返す。`WindowFromPoint` の頁が勧める `ChildWindowFromPoint` は、画面に出ていない（DWM が隠した）ほかのアプリの窓も返しうるので使わない。4 つ目の PR
 - `IPlatformWindow` に `Activate()`、`Detach()`、`Placement`、`SetState(WindowState)`、`ClientToScreen(Vector2)`・`ScreenToClient(Vector2)`（物理画素）を足す。`RequestClose()` は、今どおり利用者の閉じる操作と同じ要求（`WM_CLOSE`）を出す。座標の 2 つは 4 つ目の PR、ほかは 2 つ目の PR。窓を壊す口は、新しい `Destroy()` でなく今の `Dispose()` のままにした（2 つ目の PR、内部の選択）。窓を壊すこととレンダラと時計を片付けることの間に、ほかの仕事が無いためである。`Detach()` は、窓の核が閉じた時に入力と知らせを止める。OS の窓は、反応の流れの中で閉じた時、流れの後の `Dispose()` まで残る
 - `WindowCore` に `CloseRequested()`（ホストが `WM_CLOSE` で呼ぶ）を足し、`AppCore` に窓を登録する入口を足す。2 つ目の PR
 - Windows のホストの中: `Win32FrameScheduler` を窓ごとの項目にし、時計は窓のスケジューラの `SetFrameClock` で渡し、`Win32FrameClocks` がループの待つ物を窓ごとに集め、窓ごとの期限の最も早いものをタイムアウトにする。シェーダと状態を `D3D11DeviceResources` に移し、`D3D11Renderer.Create` にそれを渡す（上の「デバイスの共有の物」）。1 つ目の PR
@@ -844,12 +896,12 @@ public sealed class HeadlessWindow
 
 #### 実装の PR
 
-行 MW1 の実装は次の 5 つに分け、この順に入れる。行 PL1 の 7 つの PR の後で、1 つ目から 3 つ目は今、4 つ目と 5 つ目は行 G1 の後に始める（オーナーが決定、Issue #1630。行 D6 の OS の終了・トレイ・通知が、2 つ目の PR を待つため。3 つ目を今にしたのは[Issue #1630 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8069139101)）。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
+行 MW1 の実装は次の 5 つに分け、この順に入れる。行 PL1 の 7 つの PR の後で、1 つ目から 3 つ目は今、4 つ目は行 RP1 の 1a（PR #1960）のすぐ後（[2026-12-26 にオーナーが変更](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8096056090)。前は行 G1 の後）、5 つ目は行 G1 の後に始める（オーナーが決定、Issue #1630。行 D6 の OS の終了・トレイ・通知が、2 つ目の PR を待つため。3 つ目を今にしたのは[Issue #1630 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8069139101)）。どの PR も単独で入れられ、公開の機能を半分だけ出さない。
 
 1. **ループの中の窓ごとのフレームと、プロセスに 1 つのデバイス（公開の API は変えない）:** `Win32FrameScheduler` の窓ごとの項目と、ループが待つ物を集めること、窓ごとのタイマーと期限、`Win32PlatformApp` のデバイスと `D3D11DeviceResources` をレンダラが借りること、`AppCore` とアプリの根の Scope（`AppCore.Current` の置き換えと戻し）、`IPlatformApp.OpenWindow` の 2 つ目を投げるのをやめること。テスト: 本物の窓（`XylemUI.Platform.Windows.Tests`、テストから internal の口で窓を 2 つ開く）で、2 つの窓が両方フレームを受けること、片方を閉じてももう片方の時計が動き続けること、2 つのレンダラが 1 つのデバイスを使い、2 つ目が 1 つ目と同じシェーダを使うこと、Present しない窓の 50 ms の期限が、ほかの窓が動いていても期限どおりに回ること。スケジューラの層のテストで、62 の窓が頼んでいても 2 回の待ちのうちに全部が回ること（窓に使える待つ物は 61、行 R1 の 2 つのイベントの後）。層 2 で、`AppCore` のアプリの根と窓の根の親子。測る: 1 つの窓が main と変わらないこと、2 つ目の窓を開く時間、2 つの窓のフレームの間隔、アトラスの測定（決定はオーナー）
 2. **一番上の窓の公開の API とヘッドレス:** `XylemApp.OpenWindow`・`Windows`・`Run` の 2 つ目の形・`Quit`・`Provide`・`OnAction`、`WindowHandle`、`WindowOptions` の Core への移動と位置・状態（全画面の入り方と出方、`WindowHandle.Placement` と `PlacementChanged`、`HeadlessWindow.Placement` と `MoveTo`、`HeadlessOptions.Screen`、`WindowHandle.SetState`）、`AppOptions` と `QuitMode`、`WM_CLOSE` から `Closing` への道、`Activate`、`HeadlessApp.Windows`・`OpenWindow`・`ExitCode`・`HeadlessWindow`。テスト: 上の「ヘッドレス」のうち持ち主のある窓とドラッグを除くもの、本物の窓で `WM_CLOSE` の取り消し、2 つの窓の IME の確かめ。サンプル: Todo に「新しい窓」の動作を足す
 3. **持ち主のある窓:** `Window` の要素、`OwnedWindowOptions`、Win32 の持ち主の HWND、聞く順と閉じる順、持ち主のある窓のロケールとテーマ、持ち主の中央に出すこと、`OwnedWindowOptions.PlacementChanged`、両方向の `OwnedWindowOptions.State`、`OwnedWindowOptions.IsModal`。テスト: 持ち主を閉じると持ち主のある窓が消えること、部分木のロケールから開いた窓がそのロケールで出ること、取り消しの連鎖、Signal で閉じる時に `Closing` を聞かないこと、本物の窓で持ち主の最小化と z の順
-4. **窓をまたぐドラッグ:** ドラッグの状態をアプリの段へ移すこと、`IPlatformApp.WindowAt`、座標の変換、像を窓ごとに作り直すこと。テスト: 窓 A から窓 B へのドロップ、窓を移る時の Leave と Enter、どの窓の上でもない時の OS への持ち出し、ドラッグ元の窓を閉じた時の取り消し。測る: 窓をまたいで動くフレームの割り当て 0
+4. **窓をまたぐドラッグ:** ドラッグの状態をアプリの段へ移すこと、`IPlatformApp.WindowAt`、座標の変換、像を窓ごとに作り直すこと、OS へ渡したドラッグの値を戻すこと、落とせない所のカーソル。テスト（ヘッドレス）: 窓 A から窓 B へのドロップ、窓を移る時の Leave と Enter、重なった窓の手前だけに落ちること、使えない窓とその後ろに落ちないこと、どの窓の上でもない時の OS への持ち出しと、戻った時の元の値、像が窓を移ること、B の一覧の端の自動スクロール、カーソル、Esc と非活性、それぞれの窓を閉じた時。本物の窓（CI の窓のテスト）: `WindowAt` が重なりと使えない窓を見分けること、`XylemUI.Drag` を持つデータオブジェクトが元の値で届くこと、OS のドラッグの 2 つの窓の間の動き。測る: 窓 B の上で動くフレームの割り当て 0（窓を移る時の像の作り直しは、窓を移った 1 回だけ割り当てる）
 5. **全部の窓で 1 つのグリフアトラス（決定は上の「デバイス、アトラス、資源」）:** アトラスと GPU のテクスチャを 1 つにし、レンダラが借りる。テスト: 2 つの窓が同じ字を 1 度だけラスタライズすること、片方の窓が追い出した字を使う窓が作り直した一覧で正しく描くこと。測る: 1 つ目の PR と同じ場面と、追い出しの後に動かない窓を描き直す費用
 
 #### 残っていること

@@ -299,6 +299,10 @@ internal static partial class TextsMarkerCost
 
         public void Show() { }
 
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
+
         public void SetEnabled(bool enabled) { }
 
         public void RequestClose() { }
@@ -308,6 +312,8 @@ internal static partial class TextsMarkerCost
         public void ToggleMaximize() { }
 
         public void SetDarkTitleBar(bool dark) { }
+
+        public bool HearsAnnouncements => false;
 
         public void Announce(string message, AnnouncePriority priority) { }
 

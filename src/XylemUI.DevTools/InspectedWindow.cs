@@ -8,6 +8,9 @@ namespace XylemUI;
 /// <param name="core">Its core, which only the UI thread touches.</param>
 internal sealed class InspectedWindow(int id, string title, WindowCore core)
 {
+    private int _readers;
+    private bool _madeAccessibility;
+
     /// <summary>
     /// Gets the number that names the window to the tools.
     /// </summary>
@@ -22,4 +25,28 @@ internal sealed class InspectedWindow(int id, string title, WindowCore core)
     /// Gets the window's core.
     /// </summary>
     public WindowCore Core { get; } = core;
+
+    /// <summary>
+    /// Makes the window's accessibility tree when there is none, and keeps it for one more of the tools that reads it
+    /// (<see cref="AccessibilityReader"/>).
+    /// </summary>
+    public void HoldAccessibility()
+    {
+        if (_readers++ == 0)
+        {
+            _madeAccessibility = !Core.Tree.AccessibilityActive;
+            Core.Tree.Accessibility.Start();
+        }
+    }
+
+    /// <summary>
+    /// Ends what <see cref="HoldAccessibility"/> began: the last one drops the tree when the tools made it.
+    /// </summary>
+    public void ReleaseAccessibility()
+    {
+        if (--_readers == 0 && _madeAccessibility)
+        {
+            Core.Tree.DropAccessibility();
+        }
+    }
 }
