@@ -79,6 +79,7 @@ internal sealed partial class WindowInput
         _tree = tree;
         _frames = frames;
         _platform = platform;
+        _appDrag = AppCore.Current?.Drag ?? new AppDrag(null);
         frames.Input = this;
         tree.Popups.ModalOpened = ReleaseCapturesBehind;
         tree.HoldsPointer = HoldsPointerIn;
@@ -239,10 +240,10 @@ internal sealed partial class WindowInput
     /// <param name="active">Whether the window is active.</param>
     public void SetActive(bool active)
     {
-        // A drag ends with the window's activation (design §7, "Drag and drop").
+        // A drag ends with the app's activation (design §7, "Drag and drop").
         if (!active)
         {
-            CancelDrag(pointerId: -1);
+            DragWindowDeactivated();
         }
 
         // A popup that is not modal closes when the window stops being active (design §7.3, "Closing").
@@ -436,7 +437,7 @@ internal sealed partial class WindowInput
         FocusManager focus = _tree.Focus;
 
         // While a drag runs, Esc cancels it and a change of the modifiers chooses its effect again (design §7, "Drag and drop").
-        if (Dragging && DragKey(input))
+        if (DragKey(input))
         {
             return true;
         }
@@ -629,6 +630,7 @@ internal sealed partial class WindowInput
             pointer.Pressing = false;
             pointer.PastSlop = false;
             pointer.Drag = null;
+            pointer.InPinch = false;
             pointer.LinkLeaf = default;
             pointer.Link = -1;
             pointer.LinkLeave = null;
@@ -708,6 +710,7 @@ internal sealed partial class WindowInput
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
         ArmLongPress(pointer, input, target);
+        PinchDown(pointer, input);
     }
 
     private void Up(PointerState pointer, in PointerInput input)
@@ -718,6 +721,7 @@ internal sealed partial class WindowInput
         DragUp(input);
         Route(PointerEventKind.Up, Target(pointer), input, bubbleOnly: false);
         LongPressUp(pointer, input);
+        PinchLift(pointer, input);
         if (input.Button == PointerButton.Left)
         {
             ClearPressed(pointer);
@@ -803,6 +807,8 @@ internal sealed partial class WindowInput
             EndDrag(pointer, input, fling: false);
         }
 
+        PinchLift(pointer, input);
+
         NodeHandle captured = CapturedNode(pointer);
         pointer.Capture = default;
         _tree.NotePointerLetGo();
@@ -836,7 +842,7 @@ internal sealed partial class WindowInput
             }
         }
 
-        return _dragSession is { } drag && _tree.Nodes.IsAlive(drag.Source) && _tree.IsInSubtree(drag.Source, node);
+        return SourceDrag is { } drag && _tree.Nodes.IsAlive(drag.Source) && _tree.IsInSubtree(drag.Source, node);
     }
 
     // A press on the node or in its subtree shows no more and makes no click at its release; the pointer keeps its capture.
@@ -1123,14 +1129,20 @@ internal sealed partial class WindowInput
     }
 
     // The cursor of the first node from the capture's node, or the node hit, of the pointer that chooses it (the mouse, or the pen
-    // that moved last) up to the root that sets one; the arrow when none does.
+    // that moved last) up to the root that sets one; the arrow when none does. While that pointer drags a value that nothing takes where it
+    // is, in whichever window of the app, the "not allowed" one (design §7, "Drag and drop").
     private void UpdateCursor()
     {
         PointerState pointer = _pointers[_cursorPointer < _pointers.Length && _pointers[_cursorPointer].Live ? _cursorPointer : 0];
 
+        bool refused = SourceDrag is { TargetEntry: null } drag && _pointers[drag.PointerId] == pointer;
+
         // Over a link, the hand, before the cursors of its leaf and the leaf's ancestors (design §4.8, as Flutter's TextSpan).
-        CursorKind cursor = pointer.Link >= 0 ? CursorKind.Hand : CursorKind.Arrow;
-        for (NodeHandle node = pointer.Link >= 0 ? default : Target(pointer); !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
+        CursorKind cursor =
+            refused ? CursorKind.NotAllowed
+            : pointer.Link >= 0 ? CursorKind.Hand
+            : CursorKind.Arrow;
+        for (NodeHandle node = refused || pointer.Link >= 0 ? default : Target(pointer); !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
         {
             if (_tree.Nodes.GetRef(node).Input?.Cursor is { } set)
             {
@@ -1331,6 +1343,13 @@ internal sealed partial class WindowInput
             Invoke(PointerEventKind.Wheel, EventPhase.Bubble, target, _route[i], input);
             if (_stopped)
             {
+                return;
+            }
+
+            // The wheel with Ctrl zooms a box that zooms, and goes no further (decision 6).
+            if (WheelZoom(_route[i], input))
+            {
+                _stopped = true;
                 return;
             }
 
@@ -1626,9 +1645,7 @@ internal sealed partial class WindowInput
             return delta;
         }
 
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
-        bool horizontal = style.OverflowX == Overflow.Scroll;
-        bool vertical = style.OverflowY == Overflow.Scroll;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         if (!horizontal && !vertical)
         {
             return delta;
@@ -1792,9 +1809,7 @@ internal sealed partial class WindowInput
             return false;
         }
 
-        ref readonly LayoutStyle style = ref n.Layout.Style;
-        bool horizontal = style.OverflowX == Overflow.Scroll;
-        bool vertical = style.OverflowY == Overflow.Scroll;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         if (!horizontal && !vertical)
         {
             return false;
@@ -1833,12 +1848,9 @@ internal sealed partial class WindowInput
             return false;
         }
 
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
+        (bool horizontal, bool vertical) = _tree.ScrollAxesOf(node);
         Vector2 current = _tree.ScrollOffsetOf(node);
-        Vector2 delta = new(
-            style.OverflowX == Overflow.Scroll ? offset.X - current.X : 0,
-            style.OverflowY == Overflow.Scroll ? offset.Y - current.Y : 0
-        );
+        Vector2 delta = new(horizontal ? offset.X - current.X : 0, vertical ? offset.Y - current.Y : 0);
         StopFling(node);
         return delta != default && ScrollBy(node, delta, ScrollSource.App);
     }
@@ -2049,6 +2061,9 @@ internal sealed partial class WindowInput
 
         // A touchpad's pan since its start, in logical pixels (row I1c).
         public Vector2 PanTotal;
+
+        // Whether the touch is one of those a pinch is counted from (row I2).
+        public bool InPinch;
 
         // The link the pointer is over (its leaf, and its index in the leaf's ranges or -1) and that link's leave; and the link the
         // left button was pressed over (row T12).

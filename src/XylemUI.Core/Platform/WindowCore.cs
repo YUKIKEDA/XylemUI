@@ -128,6 +128,12 @@ internal sealed class WindowCore : IDisposable
     public bool IsClosed { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether the window takes the pointer and the keyboard: not while a modal window that it owns or its file
+    /// dialog is open.
+    /// </summary>
+    public bool TakesInput => _modals == 0;
+
+    /// <summary>
     /// Gets a value indicating whether a request to close the window came while it opened (<see cref="CloseRequested"/>): the app asks
     /// its handle once it has one.
     /// </summary>
@@ -314,6 +320,9 @@ internal sealed class WindowCore : IDisposable
 
         appearance = WindowAppearance.Check(appearance, nameof(appearance));
         _wrapper = wrapper;
+
+        // For an owned window too, which provides no appearance of its own: its frames draw its text.
+        Frames.HighContrast = appearance.HighContrast;
         _scopeName = scopeName;
         _body = Owned is null ? ProvideForApp(Guard(root), appearance) : BodyOf(root);
 
@@ -530,6 +539,10 @@ internal sealed class WindowCore : IDisposable
         // Checked before Mount too, where nothing else reads it: `_appearance?.Update(...)` would not evaluate its argument.
         SystemAppearance checkedValue = WindowAppearance.Check(value, nameof(value));
         _appearance?.Update(checkedValue);
+        if (_body is not null)
+        {
+            Frames.HighContrast = checkedValue.HighContrast;
+        }
     }
 
     /// <summary>
@@ -589,7 +602,9 @@ internal sealed class WindowCore : IDisposable
     public void DisposeRoot()
     {
         Tree.FrameNeeded = null;
+        Input?.LeaveDrag();
         Input?.StopTimers();
+        Frames?.StopTimers();
 
         // A window that closed is not waited for: its lists are never drawn again (design §4.5, "退いたフォント").
         if (Frames is not null)

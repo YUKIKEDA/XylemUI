@@ -127,6 +127,12 @@ public static partial class Primitive
                 }
             }
 
+            // The month makes all of its boxes, and does not ask the app for the days of the other views.
+            if (_view.Peek().IsMonth)
+            {
+                return default;
+            }
+
             foreach (ScheduleSegment<TKey>[] day in _layout.Get().Timed)
             {
                 foreach (ScheduleSegment<TKey> segment in day)

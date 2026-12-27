@@ -508,6 +508,50 @@ public sealed class ToolPickTests
     }
 
     /// <summary>
+    /// The frame goes with a zoom of the app's scroll view, and stays on a part that is pinned in it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll view of 100 that zooms, higher inside, with a text and with a pinned box at 5 and 7.
+    ///
+    /// Steps:
+    /// - Zoom to 2, and scroll by 30.
+    ///
+    /// Expected:
+    /// - The place of each part is its box in the window, moved by the zoom and the scroll for the text, and by neither for the pinned box.
+    /// - The text is drawn at twice its size, and the pinned box at its own.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Frame_GoesWithAZoom_AndStaysOnAPinnedPart()
+    {
+        var state = new ScrollState();
+        await using ScreenApp app = await ScreenApp.StartAsync(() =>
+            Column(
+                    Column(Box().Height(60), Elements.Text("Row").TestId("row"), Box().Height(400)),
+                    Box().Width(10).Height(10).Pinned(left: 5, top: 7).TestId("pinned")
+                )
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .ScrollState(state)
+                .Zoom(1, 4)
+                .Height(100)
+        );
+        WindowFrames frames = app.App.Windows[0].Core.Frames;
+        state.ZoomTo(2);
+        _ = app.App.PumpAndSettle();
+        state.ScrollTo(new Vector2(0, 30));
+        _ = app.App.PumpAndSettle();
+
+        NodeHandle row = app.App.Find("row").Node;
+        NodeHandle pinned = app.App.Find("pinned").Node;
+        Rect rowBox = app.App.Tree.WindowBoxOf(row);
+        Matrix3x2 rowAt = frames.DrawnMatrixOf(row);
+        Matrix3x2 pinnedAt = frames.DrawnMatrixOf(pinned);
+        Assert.Equal((2, rowBox.X, rowBox.Y), (rowAt.M11, rowAt.M31, rowAt.M32));
+        Assert.Equal((1, 5, 7), (pinnedAt.M11, pinnedAt.M31, pinnedAt.M32));
+    }
+
+    /// <summary>
     /// With "Keep popups open" a tooltip stays after the pointer leaves its anchor and at a press, and goes as usual when the button is off.
     /// </summary>
     /// <remarks>

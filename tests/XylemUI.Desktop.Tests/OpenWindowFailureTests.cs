@@ -225,6 +225,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public WindowCore OpenToolWindow(ToolWindow tool) => throw new NotSupportedException();
 
+        public WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => null;
+
         public void Quit(int exitCode) { }
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
@@ -284,6 +286,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             Windows.Add(window);
             return window;
         }
+
+        public WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => null;
 
         public int Run() => throw new NotSupportedException();
 
@@ -357,6 +361,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public void Activate() { }
 
         public bool IsEnabled { get; private set; } = true;
+
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
 
         public void SetEnabled(bool enabled) => IsEnabled = enabled;
 

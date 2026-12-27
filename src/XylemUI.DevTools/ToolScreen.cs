@@ -40,6 +40,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     // Raised by each reading: the rows that the tree shows read their texts again.
     private readonly Signal<int> _readings = Signal.Create(0);
 
+    private readonly AccessibilityReader _accessibility = new();
     private readonly Signal<bool> _picks = Signal.Create(false);
     private readonly Signal<bool> _keeps = Signal.Create(false);
 
@@ -301,6 +302,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
             }
         }
 
+        _accessibility.Stop();
         Closed?.Invoke();
         Closed = null;
     }
@@ -359,8 +361,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
         IReadOnlyList<InspectedWindow> open = windows();
         foreach (InspectedWindow window in open)
         {
-            window.Core.Tree.Accessibility.Start();
-            window.Core.Tree.Accessibility.Update();
+            _accessibility.Read(window);
         }
 
         ReactiveRuntime.Batch(() =>

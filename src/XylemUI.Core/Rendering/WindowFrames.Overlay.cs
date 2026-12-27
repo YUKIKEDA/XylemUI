@@ -78,9 +78,9 @@ internal sealed partial class WindowFrames
             }
 
             NodeHandle parent = _tree.Nodes.GetRef(at).Parent;
-            if (!parent.IsNone && _tree.Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
+            if (!parent.IsNone && !_tree.Nodes.GetRef(at).Layout.Style.Pinned && _tree.Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
             {
-                matrix *= Matrix3x2.CreateTranslation(-_tree.ScrollOffsetOf(parent));
+                matrix *= _tree.ContentTransformOf(parent, Vector2.Zero);
             }
         }
 
@@ -247,6 +247,7 @@ internal sealed partial class WindowFrames
             _building = building;
             _noHitDepth = 0;
             _ringCount = 0;
+            ResetShadows();
             _tree.NodeTimes = times;
         }
     }
