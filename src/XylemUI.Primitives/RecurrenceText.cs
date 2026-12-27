@@ -131,9 +131,8 @@ public static partial class Primitive
             return strings.RecurrenceEveryYearsText(rule.Interval);
         }
 
-        // A day of a leap year, so that February 29 has a name.
-        var first = new DateOnly(2000, rule.Month ?? 1, 1);
-        string month = DateFormatter.FromSkeleton(locale, "MMMM", use24HourFormat: false).Of(first).ToString();
+        int number = rule.Month.GetValueOrDefault();
+        string month = DateFormatter.FromSkeleton(locale, "MMMM", use24HourFormat: false).Of(new DateOnly(2000, number, 1)).ToString();
         return (rule.Week, rule.DayOfMonth) switch
         {
             ({ } week, _) => strings.RecurrenceYearlyWeekText(
@@ -143,12 +142,11 @@ public static partial class Primitive
                 month
             ),
             (_, -1) => strings.RecurrenceYearlyLastDayText(rule.Interval, month),
+
+            // The rule's own day, which its month may never have, such as February 30.
             _ => strings.RecurrenceYearlyDayText(
                 rule.Interval,
-                DateFormatter
-                    .FromSkeleton(locale, "MMMMd", use24HourFormat: false)
-                    .Of(first.AddDays(rule.DayOfMonth.GetValueOrDefault() - 1))
-                    .ToString()
+                DateFormatter.FromSkeleton(locale, "MMMMd", use24HourFormat: false).FormatMonthDay(number, rule.DayOfMonth.GetValueOrDefault())
             ),
         };
     }

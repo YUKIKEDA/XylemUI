@@ -17,7 +17,7 @@ public sealed class RecurrenceTextTests
     /// Expected:
     /// - The sentence of the design: the number of units from two on, the weekdays joined, "Every weekday" for Monday to Friday at
     ///   interval 1 only, the date, the week, or the last day, the month for a year, and the end after a comma; one sentence for a
-    ///   rule the fields cannot show; no day for a rule that leaves it to the start.
+    ///   rule the fields cannot show; no day for a rule that leaves it to the start. A day its month never has is the rule's own.
     /// </remarks>
     /// <param name="rrule">The rule's text.</param>
     /// <param name="expected">The sentence.</param>
@@ -41,6 +41,8 @@ public sealed class RecurrenceTextTests
     [InlineData("FREQ=MONTHLY", "Every month")]
     [InlineData("FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=15", "Every year on January 15")]
     [InlineData("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29", "Every year on February 29")]
+    [InlineData("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30", "Every year on February 30")]
+    [InlineData("FREQ=YEARLY;BYMONTH=4;BYMONTHDAY=31", "Every year on April 31")]
     [InlineData("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1", "Every year on the last day of February")]
     [InlineData("FREQ=YEARLY;INTERVAL=4;BYMONTH=1;BYDAY=2MO", "Every 4 years on the second Monday of January")]
     [InlineData("FREQ=YEARLY", "Every year")]
