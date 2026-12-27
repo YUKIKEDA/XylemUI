@@ -253,12 +253,12 @@ public sealed class ClipboardClearTests
         }
     }
 
-    // A clock with one timer, which fires when Advance passes its time and not while the clock sleeps, as .NET's timer on Windows.
+    // A clock with the timer it made last, which fires when Advance passes its time and not while the clock sleeps, as .NET's timer on Windows.
     private sealed class SleepClock : TimeProvider
     {
         private long _now;
 
-        public Timer? Timer { get; private set; }
+        public FakeTimer? Timer { get; private set; }
 
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
@@ -266,8 +266,8 @@ public sealed class ClipboardClearTests
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            Assert.Null(Timer);
-            Timer = new Timer(callback, state);
+            // The latest: the clear makes a new one after the app's end disposed the last.
+            Timer = new FakeTimer(callback, state);
             _ = Timer.Change(dueTime, period);
             return Timer;
         }
@@ -290,7 +290,7 @@ public sealed class ClipboardClearTests
 
         public void Sleep(TimeSpan by) => _now += by.Ticks;
 
-        public sealed class Timer(TimerCallback callback, object? state) : ITimer
+        public sealed class FakeTimer(TimerCallback callback, object? state) : ITimer
         {
             public TimeSpan Due { get; private set; } = Timeout.InfiniteTimeSpan;
 

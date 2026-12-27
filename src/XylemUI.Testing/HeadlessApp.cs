@@ -931,7 +931,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <summary>
     /// Closes the window and frees what the app holds. A report the test did not take (<see cref="TakeExceptions"/>), and a frame
     /// or a timer that is still due, and a file dialog the test did not answer, fail the test (design §12.2, "The check at the end";
-    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock.
+    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock. What the app asked the clipboard to clear
+    /// (<see cref="IClipboard.ClearAfter"/>) is cleared first, as a desktop app's end clears it (§6.0, "アプリを終える時"), so its timer
+    /// is not one that is due.
     /// </summary>
     /// <returns>A task that has completed.</returns>
     /// <exception cref="AggregateException">Reports were left; what the app held is freed first.</exception>
@@ -944,6 +946,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             return ValueTask.CompletedTask;
         }
 
+        Clipboard.End();
         bool frame = AnyFramePending();
         int timers = Time.PendingTimers;
         int dialogs = FileDialogs.Requests.Count;
@@ -1063,8 +1066,6 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         // the next app on the thread reads neither this one's source of the keys' characters nor its scope tracker.
         try
         {
-            // What the app asked to clear goes as it ends, as after a desktop app's loop (design §6.0, "アプリを終える時").
-            Clipboard.End();
             _app.Dispose();
         }
         finally

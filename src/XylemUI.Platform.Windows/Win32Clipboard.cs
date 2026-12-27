@@ -316,6 +316,7 @@ internal sealed unsafe class Win32Clipboard : IClipboard, ClipboardClear.IOwner
     {
         ClipboardClear.VerifyDelay(delay);
         UiThread.VerifyAccess();
+
         // Nothing written yet, or a write that failed: nothing new to ask for, and what was asked before stays, as what it clears may
         // still be on the clipboard (design §6.0, "後の書き込みが失敗した時").
         if (_written is not { } written)

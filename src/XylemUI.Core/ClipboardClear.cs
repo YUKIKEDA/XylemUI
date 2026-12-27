@@ -134,6 +134,7 @@ internal sealed class ClipboardClear(TimeProvider time, SynchronizationContext q
         Cancel();
         _timer?.Dispose();
         _timer = null;
+
         // Counted, not timed: the clock of a test does not go on while the app ends.
         for (int tries = 1; owner.TryClear(mark) == Outcome.Busy && tries * RetryInterval <= EndLimit; tries++)
         {
