@@ -1877,6 +1877,15 @@ Rejected:
   - 安定でない並べ替え（.NET の `Array.Sort` と `List<T>.Sort` は安定でない）（同じ値の行が、見出しを押すたびに並びを変える。元の位置で順を決める。同じ Grill）
   - 表示した文字で比べる（zed v1.25.3 は、セルの表示の文字をバイトの順で比べる（`crates/tabular_data_preview/src/table_data_engine/sorting_by_column.rs` 38〜41 行目））（数の列で「10」が「9」より前に来る。列の型の比べ方で比べる。同じ Grill）
 
+Decision（PR #1937、オーナーが 2026-12-27 に決めた。[PR #1937 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1937#issuecomment-8114361496)）:
+  表が受ける列の共通の型は、インターフェイス `IDataGridColumn<T, TColumnKey>` にする。`TableColumn` と `DataGridColumn` がこれを持ち、編集のメンバーは internal で、アプリは自分の列の型を作らない（§13.1「編集できる表」）。
+
+Reason:
+  今の `TableColumn` の一覧が、共変でそのまま渡せる。読むだけの表から編集できる表に移るアプリは、呼び出しを変えなくてよい。
+
+Rejected:
+  - 抽象の基底の class `DataGridColumnBase`（Windows Community Toolkit の `DataGridColumn.cs` 27 行目は抽象の class）（今の `TableColumn` は基底を持たないので、その一覧がそのまま渡せなくなる）
+
 ---
 
 ## 並びの一部の差し替え（行 P02e3）
