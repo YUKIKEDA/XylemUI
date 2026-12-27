@@ -27,6 +27,11 @@ internal sealed unsafe partial class Win32Accessibility
     private SynchronizationContext? _ui;
 
     /// <summary>
+    /// Gets a value indicating whether assistive technology has asked the window for its tree, so that <see cref="Announce"/> reads.
+    /// </summary>
+    public bool HearsAnnouncements => HasTaker && _uiWindow.HasAccessibilityTree && ReferenceEquals(_uiWindow.Accessibility.Bridge, this);
+
+    /// <summary>
     /// Has assistive technology read a message. It does nothing, and allocates nothing, when none has asked the window for its tree.
     /// </summary>
     /// <remarks>
@@ -36,7 +41,7 @@ internal sealed unsafe partial class Win32Accessibility
     /// <param name="priority">How much it matters.</param>
     public void Announce(string text, AnnouncePriority priority)
     {
-        if (!HasTaker || !_uiWindow.HasAccessibilityTree || !ReferenceEquals(_uiWindow.Accessibility.Bridge, this))
+        if (!HearsAnnouncements)
         {
             return;
         }

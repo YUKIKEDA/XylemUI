@@ -297,6 +297,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public void Activate() => Window.Activate();
 
     /// <inheritdoc/>
+    public bool HearsAnnouncements => _accessibility?.HearsAnnouncements == true;
+
+    /// <inheritdoc/>
     public void Announce(string message, AnnouncePriority priority) => _accessibility?.Announce(message, priority);
 
     /// <inheritdoc/>

@@ -272,6 +272,8 @@ public sealed partial class SentUpdateTests
 
         public void TakeWhole() => Take(_maker.MakeWholeUpdate());
 
+        public bool HearsAnnouncements => _maker.HearsAnnouncements;
+
         public void Announce(string message, AnnouncePriority priority) => _maker.Announce(message, priority);
 
         public void Dispose() => _maker.Dispose();
