@@ -153,7 +153,7 @@ public static class FontFallback
             int to = Math.Min(run.Start + run.Length, end);
             if (from < to)
             {
-                Add(runs, 0, run with { Start = from + moved, Length = to - from });
+                Add(runs, 0, run with { Start = from + moved, Length = to - from, Bidi = 0 });
             }
         }
     }

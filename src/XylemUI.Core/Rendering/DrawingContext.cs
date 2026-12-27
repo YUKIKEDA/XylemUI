@@ -102,8 +102,9 @@ public readonly ref struct DrawingContext
         {
             // A text the app keeps may have been shaped before the fonts changed: it is shaped and broken again at the width it was
             // laid out at, so that it never draws with a font the OS removed, which is closed once the windows drew (design §4.5,
-            // "フォントを持つ物と、閉じた後も安全な形"). The glyphs it placed are of the old fonts, and are placed again.
-            if (layout.Leaf.Shaped is { } shaped && shaped.FontGeneration != FontGeneration.Current)
+            // "フォントを持つ物と、閉じた後も安全な形"). The glyphs it placed are of the old fonts, and are placed again. So is a text whose
+            // direction changed since, which may put its parts in another order (design §4.2).
+            if (!LayoutEngine.IsShaped(layout.Leaf))
             {
                 layout.Placed?.Forget();
                 _ = LayoutEngine.LayOutText(context, layout.Leaf, layout.LaidWidth);

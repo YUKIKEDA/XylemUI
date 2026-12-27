@@ -17,6 +17,27 @@ public readonly record struct FontRun(Font Font, int Start, int Length, float Sc
     /// </summary>
     internal uint Script { get; init; }
 
+    /// <summary>
+    /// Gets the embedding level of the run in the low seven bits and the level of its paragraph in the high one (design §4.2,
+    /// "組む流れ"); 0 in a text with nothing right to left.
+    /// </summary>
+    internal byte Bidi { get; init; }
+
+    /// <summary>
+    /// Gets the embedding level of the run (UAX #9): an odd one is shaped and drawn right to left.
+    /// </summary>
+    internal byte Level => (byte)(Bidi & 0x7F);
+
+    /// <summary>
+    /// Gets the embedding level of the paragraph the run is in: 0 left to right, 1 right to left.
+    /// </summary>
+    internal byte ParagraphLevel => (byte)(Bidi >> 7);
+
+    /// <summary>
+    /// Gets a value indicating whether the run is shaped and drawn right to left.
+    /// </summary>
+    internal bool IsRightToLeft => (Bidi & 1) != 0;
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -27,6 +48,11 @@ public readonly record struct FontRun(Font Font, int Start, int Length, float Sc
 
         var text = RecordText.Begin("FontRun");
         _ = PrintMembers(text);
+
+        if (Bidi != 0)
+        {
+            text.Append(", Level = ").Append(Level).Append(", ParagraphLevel = ").Append(ParagraphLevel);
+        }
 
         // Two runs that differ in the script alone are not equal: the text shows why.
         if (Script != 0)

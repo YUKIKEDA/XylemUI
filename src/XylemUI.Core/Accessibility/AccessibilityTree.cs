@@ -4543,7 +4543,8 @@ internal sealed class AccessibilityTree(UiTree tree)
             Edges edges = leaf.PaddingBorder;
             if (first.Y == last.Y)
             {
-                bounds = new Rect(edges.Left + first.X, edges.Top + first.Y, last.X - first.X, first.Height);
+                (float left, float right) = TextCaret.TurnedExtent(leaf, start, end) ?? (first.X, last.X);
+                bounds = new Rect(edges.Left + left, edges.Top + first.Y, right - left, first.Height);
             }
             else
             {

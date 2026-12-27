@@ -1920,7 +1920,15 @@ internal sealed partial class WindowFrames
         if (
             placed?.Atlas is not null
             && placed.BreakWidth == entry.Width
-            && _building.TryDrawPlaced(placed, _atlas, x + text.LineLeft(placed.LineWidth), y + placed.Baseline, color, coverage, aliased)
+            && _building.TryDrawPlaced(
+                placed,
+                _atlas,
+                x + text.LineLeft(placed.LineWidth) - placed.HangsLeft,
+                y + placed.Baseline,
+                color,
+                coverage,
+                aliased
+            )
         )
         {
             return;
@@ -1938,6 +1946,7 @@ internal sealed partial class WindowFrames
         placed ??= layout.Placed = new PlacedLine();
         placed.BreakWidth = entry.Width;
         placed.LineWidth = line.Width;
+        placed.HangsLeft = line.HangsLeft;
         placed.Baseline = LayoutEngine.TextLine(text, result, line.Span).Baseline;
         _building.DrawLineAndKeep(
             placed,
@@ -1945,7 +1954,7 @@ internal sealed partial class WindowFrames
             result.Runs,
             result.Styles,
             _atlas,
-            x + text.LineLeft(line.Width),
+            x + text.FirstPen(line),
             y + placed.Baseline,
             color,
             coverage,
@@ -1976,7 +1985,7 @@ internal sealed partial class WindowFrames
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
 
             // Each line from its left edge, which the alignment places (design §4.12).
-            float x = left + text.LineLeft(line.Width);
+            float x = left + text.FirstPen(line);
 
             // The last line of a text trimmed at its end holds the lines hidden after it too, behind its ellipsis (design §4.13).
             int reach = trim.Trimmed ? Math.Max(line.Span.End, trim.HiddenEnd) : line.Span.End;

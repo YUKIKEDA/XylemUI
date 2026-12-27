@@ -56,6 +56,20 @@ internal sealed partial class ShapingResult
     public int Length { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a run or a paragraph of the text runs right to left, so that <see cref="Bidi.TextOrder"/> has
+    /// lines to put in the order they are drawn (design §4.2, "組む流れ").
+    /// </summary>
+    public bool IsBidi { get; private set; }
+
+    /// <summary>
+    /// Returns the embedding level of the paragraph that holds a place of the text (design §4.2): 0 left to right, 1 right to left.
+    /// The empty line after a last hard line break has that of the paragraph before it.
+    /// </summary>
+    /// <param name="position">The place, from 0 to the text's length.</param>
+    /// <returns>The level.</returns>
+    public byte ParagraphLevelAt(int position) => IsBidi ? Runs[RunAt(Math.Min(position, Length - 1))].ParagraphLevel : (byte)0;
+
+    /// <summary>
     /// Gets the font runs the text was shaped with.
     /// </summary>
     public ReadOnlySpan<FontRun> Runs => _runs.AsSpan(0, _runCount);
@@ -143,6 +157,7 @@ internal sealed partial class ShapingResult
         _runCount = 0;
         _ellipsisRunCount = 0;
         _glyphCount = 0;
+        IsBidi = false;
 
         // The opportunities are found first: their walk tells whether the text has a pair of punctuation marks that may be trimmed.
         ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
@@ -205,14 +220,24 @@ internal sealed partial class ShapingResult
                 run.Script,
                 ref _unsafe,
                 _glyphCount,
-                halt
+                halt,
+                run.IsRightToLeft
             );
             EnsureGlyphs(_glyphCount + shaped.Length);
             for (int g = 0; g < shaped.Length; g++)
             {
                 ShapedGlyph glyph = shaped[g];
-                float advance = (glyph.XAdvance * scale) + Spacing(shaped, g, spacing);
-                AddGlyph(new LaidGlyph(glyph.GlyphId, glyph.Cluster, advance, glyph.XOffset * scale, glyph.YOffset * scale, r));
+                float spaced = Spacing(shaped, g, spacing);
+                AddGlyph(
+                    new LaidGlyph(
+                        glyph.GlyphId,
+                        glyph.Cluster,
+                        (glyph.XAdvance * scale) + spaced,
+                        (glyph.XOffset * scale) + (run.IsRightToLeft ? spaced : 0),
+                        glyph.YOffset * scale,
+                        r
+                    )
+                );
             }
         }
 
@@ -416,7 +441,7 @@ internal sealed partial class ShapingResult
                 {
                     // The last gap takes what the rounding of the shares leaves.
                     left--;
-                    lines.Widen(g, left == 0 ? room - (share * (widened - 1)) : share);
+                    lines.Widen(g, left == 0 ? room - (share * (widened - 1)) : share, _runs[lines.Glyphs[g].Run].IsRightToLeft);
                 }
             }
 
@@ -611,16 +636,18 @@ internal sealed partial class ShapingResult
                 style.Language,
                 style.Features,
                 _runs[run].Script,
-                halt
+                halt,
+                _runs[run].IsRightToLeft
             );
             for (int g = 0; g < shaped.Length; g++)
             {
                 ShapedGlyph glyph = shaped[g];
+                float spaced = Spacing(shaped, g, style.LetterSpacing);
                 var laid = new LaidGlyph(
                     glyph.GlyphId,
                     glyph.Cluster + contextStart,
-                    (glyph.XAdvance * scale) + Spacing(shaped, g, style.LetterSpacing),
-                    glyph.XOffset * scale,
+                    (glyph.XAdvance * scale) + spaced,
+                    (glyph.XOffset * scale) + (_runs[run].IsRightToLeft ? spaced : 0),
                     glyph.YOffset * scale,
                     run
                 );
@@ -632,7 +659,8 @@ internal sealed partial class ShapingResult
     }
 
     // The letter spacing goes to the last glyph of each cluster, after its advance, as SkParagraph adds it to each cluster
-    // (design §4.8). The glyphs are left to right, so a cluster's glyphs are next to each other.
+    // (design §4.8). The glyphs are in the order of the text, so a cluster's glyphs are next to each other. In a run that is drawn
+    // right to left the last one is the cluster's leftmost: its offset takes the room too, which leaves it on the cluster's left.
     private static float Spacing(ReadOnlySpan<ShapedGlyph> shaped, int index, float spacing) =>
         spacing != 0 && (index + 1 == shaped.Length || shaped[index + 1].Cluster != shaped[index].Cluster) ? spacing : 0;
 
@@ -805,6 +833,7 @@ internal sealed partial class ShapingResult
     {
         PutRun(_runCount, run, style);
         _runCount++;
+        IsBidi |= run.Bidi != 0;
     }
 
     // A run at an index of the arrays, which grow to hold it.

@@ -47,6 +47,26 @@ internal readonly record struct LaidGlyph(uint GlyphId, int Cluster, float Advan
 /// <param name="Emergency">Whether the line was cut at a grapheme cluster boundary because no break opportunity fit.</param>
 internal readonly record struct LineSpan(int Start, int End, bool Hyphenated, bool Mandatory, bool Emergency)
 {
+    private readonly byte _order;
+
+    /// <summary>
+    /// Gets a value indicating whether the paragraph of a line laid out runs right to left: the spaces at its end hang on its left.
+    /// </summary>
+    public bool RightToLeft
+    {
+        get => (_order & 1) != 0;
+        init => _order = (byte)(value ? _order | 1 : _order & ~1);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the glyphs of a line laid out are drawn in another order than the text's.
+    /// </summary>
+    public bool Turned
+    {
+        get => (_order & 2) != 0;
+        init => _order = (byte)(value ? _order | 2 : _order & ~2);
+    }
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -70,6 +90,12 @@ internal readonly record struct LineSpan(int Start, int End, bool Hyphenated, bo
 /// <param name="WidthWithSpaces">The width with them.</param>
 internal readonly record struct LaidLine(LineSpan Span, int GlyphStart, int GlyphCount, float Width, float WidthWithSpaces)
 {
+    /// <summary>
+    /// Gets the width that hangs on the left of the line: that of the spaces at the end of a line whose paragraph runs right to left
+    /// (design §4.2). The first glyph starts that far left of the line's left edge.
+    /// </summary>
+    public float HangsLeft => Span.RightToLeft ? WidthWithSpaces - Width : 0;
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -215,7 +241,12 @@ internal sealed class LineLayoutResult
     /// </summary>
     /// <param name="glyph">The glyph's index.</param>
     /// <param name="room">The room, in logical pixels.</param>
-    public void Widen(int glyph, float room) => _glyphs[glyph] = _glyphs[glyph] with { Advance = _glyphs[glyph].Advance + room };
+    /// <param name="rightToLeft">Whether the glyph is drawn right to left: what comes after it is on its left, where the room goes.</param>
+    public void Widen(int glyph, float room, bool rightToLeft)
+    {
+        ref LaidGlyph widened = ref _glyphs[glyph];
+        widened = widened with { Advance = widened.Advance + room, OffsetX = widened.OffsetX + (rightToLeft ? room : 0) };
+    }
 
     /// <summary>
     /// Gives a line the width its widened glyphs fill.
@@ -224,6 +255,20 @@ internal sealed class LineLayoutResult
     /// <param name="width">The width without the hanging spaces.</param>
     public void FillLine(int line, float width) =>
         _lines[line] = _lines[line] with { Width = width, WidthWithSpaces = _lines[line].WidthWithSpaces + width - _lines[line].Width };
+
+    /// <summary>
+    /// Gives a line's glyphs an order they are drawn in, which is not the text's (design §4.2, "組む流れ").
+    /// </summary>
+    /// <param name="line">The line's index.</param>
+    /// <param name="rightToLeft">Whether the line's paragraph runs right to left.</param>
+    /// <param name="turned">Whether the glyphs are in another order than the text's.</param>
+    /// <returns>The line's glyphs, to write.</returns>
+    public Span<LaidGlyph> Order(int line, bool rightToLeft, bool turned)
+    {
+        ref LaidLine laid = ref _lines[line];
+        laid = laid with { Span = laid.Span with { RightToLeft = rightToLeft, Turned = turned } };
+        return _glyphs.AsSpan(laid.GlyphStart, laid.GlyphCount);
+    }
 
     /// <summary>
     /// Returns a glyph laid out.

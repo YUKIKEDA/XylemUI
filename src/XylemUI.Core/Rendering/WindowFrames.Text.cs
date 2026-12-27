@@ -370,8 +370,8 @@ internal sealed partial class WindowFrames
     }
 
     // The pieces of a line's glyphs that share a range of the look, and with byFont a font run too: their glyphs, their range,
-    // and where they start and end from the line's left edge. The glyphs of a line are left to right, so their clusters do not go
-    // back, and the ranges are walked once.
+    // and where they start and end from the line's first glyph. The glyphs are in the order they are drawn, so the clusters go back
+    // only where a part runs right to left, and the ranges are walked from the last one found.
     private ref struct Pieces(ReadOnlySpan<LaidGlyph> glyphs, ReadOnlySpan<PaintRun> paint, bool byFont)
     {
         private readonly ReadOnlySpan<LaidGlyph> _glyphs = glyphs;
@@ -410,6 +410,11 @@ internal sealed partial class WindowFrames
         private int RangeOf(int cluster)
         {
             int range = _range;
+            while (range > 0 && cluster < _paint[range].Start)
+            {
+                range--;
+            }
+
             while (range + 1 < _paint.Length && cluster >= _paint[range + 1].Start)
             {
                 range++;
@@ -471,6 +476,11 @@ internal sealed partial class WindowFrames
         private int RangeOf(int cluster)
         {
             int range = _range;
+            while (range > 0 && cluster < _paint[range].Start)
+            {
+                range--;
+            }
+
             while (range + 1 < _paint.Length && cluster >= _paint[range + 1].Start)
             {
                 range++;

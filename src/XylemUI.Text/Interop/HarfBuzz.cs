@@ -16,6 +16,11 @@ internal static unsafe partial class HarfBuzz
     /// <summary><c>HB_DIRECTION_LTR</c>.</summary>
     public const int DirectionLtr = 4;
 
+    /// <summary>
+    /// <c>HB_DIRECTION_RTL</c>: right to left.
+    /// </summary>
+    public const int DirectionRtl = 5;
+
     /// <summary><c>HB_SCRIPT_COMMON</c> (<c>'Zyyy'</c>): the script of a character that many scripts use, such as a digit.</summary>
     public const uint ScriptCommon = 0x5A797979;
 
