@@ -157,7 +157,7 @@ internal sealed class AppointmentEditor
     {
         Element title = Fluent.Field(Elements.Text(_strings.ScheduleTitleLabel), () => Fluent.TextField(_title));
         Element allDay = Fluent.Switch(Elements.Text(_strings.ScheduleAllDayLabel), _allDay, () => Turn(_allDay.Get())).AlignSelf(AlignItems.Start);
-        Element times = Elements.Box(Elements.Show(_allDay, () => Fluent.Field(default, Days), () => Fluent.Field(default, Times)));
+        Element times = Elements.Box(Elements.Show(_allDay, Days, Times));
         Element refusals = Elements.Column().For(_refusals, static refusal => refusal.Number, refusal => Reason(refusal.Get().Text));
 
         var rows = new List<Element> { title, allDay, times };
@@ -244,43 +244,79 @@ internal sealed class AppointmentEditor
         });
     }
 
-    // A rule that the recurrence field cannot show holds the day of the start: on another one the two would not fit.
-    private void HoldDay() =>
-        FieldContext
-            .Current.Use()!
-            .ReportProblem(
-                Computed.Create(() =>
-                    _rule.Get() is { IsEditable: false } && StartDay() is { } day && day != _openedDay ? _strings.ScheduleScopeFixedDaysMessage : null
-                )
-            );
+    private Element Times() => ByRule(TimesOf);
 
-    private Element Times()
+    private Element Days() => ByRule(keepsStart => keepsStart ? LastDay() : AllDays());
+
+    // Makes the fields again when the user gives another rule to one that the recurrence field cannot show. Such a rule holds the day of
+    // the start, which is then text: on another day the two would not fit.
+    private Element ByRule(Func<bool, Element> make)
     {
-        HoldDay();
-        return Fluent.DateTimeRangeField(
-            _start,
-            _end,
-            new DateTimeFieldOptions
-            {
-                Required = true,
-                MovesEnd = true,
-                SideDress = (index, box, _) => Side(index, box),
-            }
-        );
+        Computed<bool> keepsStart = Computed.Create(() => _rule.Get() is { IsEditable: false });
+        return Elements.Box(Elements.Show(keepsStart, () => make(true), () => make(false)));
     }
 
-    private Element Days()
-    {
-        HoldDay();
-        return Fluent.CalendarDatePicker(
-            _days,
-            new CalendarDatePickerOptions
-            {
-                Required = true,
-                MovesEnd = true,
-                SideDress = Side,
-            }
+    private Element TimesOf(bool keepsStart) =>
+        Fluent.Field(default, () =>
+            Fluent.DateTimeRangeField(
+                _start,
+                _end,
+                new DateTimeFieldOptions
+                {
+                    Required = true,
+                    MovesEnd = true,
+                    KeepsStartDay = keepsStart,
+                    SideDress = (index, box, _) => Side(index, keepsStart && index == 0 ? Elements.Row(StartText(), box) : box),
+                }
+            )
         );
+
+    private Element AllDays() =>
+        Fluent.Field(default, () =>
+            Fluent.CalendarDatePicker(
+                _days,
+                new CalendarDatePickerOptions
+                {
+                    Required = true,
+                    MovesEnd = true,
+                    SideDress = Side,
+                }
+            )
+        );
+
+    // The whole days from a first one that stays: its text, and the field of the last.
+    private Element LastDay()
+    {
+        Signal<DateOnly?> last = Signal.Create<DateOnly?>(null);
+        _ = Effect.Create(() => last.Set(_days.Get()?.End));
+        _ = Effect.Create(() =>
+        {
+            if (last.Get() is { } day)
+            {
+                _days.Set(new DateRange(_openedDay, day));
+            }
+        });
+        Element end = Fluent.Field(Elements.Text(_strings.ScheduleEndLabel), () =>
+            Fluent.CalendarDatePicker(
+                last,
+                new CalendarDatePickerOptions
+                {
+                    Required = true,
+                    Calendar = new CalendarOptions { Min = _openedDay },
+                }
+            )
+        );
+        _ = Effect.Create(() => end.Margin(_theme.Get().Spacing.SpacingHorizontalS, 0, 0, 0));
+        return Elements.Row(Side(0, StartText()), end);
+    }
+
+    // The day of the start as text, of the height of a field's box.
+    private Element StartText()
+    {
+        IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
+        Element text = Elements.Text(() => DateFormatter.FromSkeleton(locale.Get(), "yMd", use24HourFormat: false).Of(_openedDay).ToString());
+        _ = Effect.Create(() => text.Margin(0, 0, _theme.Get().Spacing.SpacingHorizontalS, 0));
+        return Elements.Row(text).AlignItems(AlignItems.Center).MinHeight(32);
     }
 
     // A side's box under its label, which looks as a field's. Assistive technology reads the side's own name, "Start Date" and

@@ -11,7 +11,7 @@ namespace XylemUI.Theme.Fluent.Tests;
 public sealed class FluentScheduleSeriesEditorTests
 {
     private const string Mondays = "FREQ=WEEKLY;BYDAY=MO";
-    private const string FixedDays = "The days of this repeat cannot be changed here.";
+    private const string TwoDays = "FREQ=MONTHLY;BYMONTHDAY=3,27";
     private static readonly DateTime First = Monday.AddDays(-7);
 
     /// <summary>
@@ -302,45 +302,74 @@ public sealed class FluentScheduleSeriesEditorTests
     }
 
     /// <summary>
-    /// A rule that the fields cannot show stays as it is with another title or hour, and holds the day of the start.
+    /// A rule that the fields cannot show stays as it is with another hour, and holds the day of the start, which is text; another rule
+    /// frees it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A on the 3rd and the 27th of each month, opened for all: from 1999-12-27.
+    /// - A on the 3rd and the 27th of each month, 9:00 to 10:00, opened for all: from 1999-12-27.
     ///
     /// Steps:
-    /// - Give the start the 28th, and press Save. Give it the 27th again and 10 o'clock, and press Save.
+    /// - Give the start 10 o'clock, and press Save. Open it again, choose the next kind, and look.
     ///
     /// Expected:
-    /// - The dialog stays with the reason under the times and no change; then one change to 10:00 with the same rule.
+    /// - One day to change, the end's, and the start's group described by its day; then one change, to 10:00 to 11:00 with the same rule.
+    /// - With the other rule, two days to change.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task FixedDays_HoldTheStart()
     {
-        await using var series = await SeriesScene.StartAsync("FREQ=MONTHLY;BYMONTHDAY=3,27");
+        await using var series = await SeriesScene.StartAsync(TwoDays);
         ScheduleEditorScene scene = series.Scene;
         AppointmentDraft first = series.First;
         scene.OpenBox("A");
         series.Answer(2);
-        scene.PressSegment("Day", 0);
-        scene.Type("28");
-        scene.Press(Key.Enter);
-        scene.PressButton("Save");
-        (string? Dialog, int Changes, int Texts) held = (
-            scene.Dialog,
-            series.Changes.Count,
-            scene.App.FindByRole(SemanticsRole.Text, FixedDays).Count
-        );
-        scene.PressSegment("Day", 0);
-        scene.Type("27");
+        int days = scene.App.FindByRole(SemanticsRole.SpinButton, "Day").Count;
+        string? kept = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Group, "Start Date"))).Description;
         scene.PressSegment("Hour", 0);
         scene.Type("10");
         scene.Press(Key.Enter);
         scene.PressButton("Save");
+        scene.OpenBox("A");
+        series.Answer(2);
+        series.ChooseKind(1);
 
-        Assert.Equal(("Edit appointment", 0, 1), held);
+        Assert.Equal((1, "12/27/1999"), (days, kept));
         Assert.Equal(first with { Start = first.Start.AddHours(1), End = first.End.AddHours(1) }, Assert.Single(series.Changes).After);
+        Assert.Equal(2, scene.App.FindByRole(SemanticsRole.SpinButton, "Day").Count);
+    }
+
+    /// <summary>
+    /// Of whole days whose rule the fields cannot show, the last one alone is given.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A of whole days on the 3rd and the 27th of each month, opened for all: from 1999-12-27.
+    ///
+    /// Steps:
+    /// - Type 1999-12-28 in the one date field, and press Save.
+    ///
+    /// Expected:
+    /// - One change: two days from the 27th, with the same rule.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FixedDays_TakeAnotherLastDay()
+    {
+        await using var series = await SeriesScene.StartAsync(TwoDays, allDay: true);
+        ScheduleEditorScene scene = series.Scene;
+        AppointmentDraft first = series.First;
+        scene.OpenBox("A");
+        series.Answer(2);
+        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.TextField, "End")).Focus();
+        scene.Settle();
+        scene.Press(Key.A, KeyModifiers.Control);
+        scene.Type("12/28/1999");
+        scene.Press(Key.Enter);
+        scene.PressButton("Save");
+
+        Assert.Equal(first with { End = first.End.AddDays(1) }, Assert.Single(series.Changes).After);
     }
 
     /// <summary>
@@ -388,7 +417,7 @@ public sealed class FluentScheduleSeriesEditorTests
     /// - WARP; a schedule in a window of 960 by 800 with a series from Monday 1999-12-27.
     ///
     /// Steps:
-    /// - Open its editor for all; for the error, press the one weekday chosen; for the fixed days, give the start the 28th.
+    /// - Open its editor for all; for the error, press the one weekday chosen.
     ///
     /// Expected:
     /// - The frame matches the golden.
@@ -403,11 +432,13 @@ public sealed class FluentScheduleSeriesEditorTests
     [InlineData(ThemeVariant.HighContrast, "high-contrast", Mondays)]
     [InlineData(ThemeVariant.Light, "monthly", "FREQ=MONTHLY;BYDAY=1MO;COUNT=10")]
     [InlineData(ThemeVariant.Light, "error", Mondays)]
-    [InlineData(ThemeVariant.Light, "fixed-days", "FREQ=MONTHLY;BYMONTHDAY=3,27")]
+    [InlineData(ThemeVariant.Light, "fixed-days", TwoDays)]
+    [InlineData(ThemeVariant.Light, "fixed-whole-days", TwoDays)]
     public async Task Editor_MatchesItsGolden(ThemeVariant variant, string name, string rule)
     {
         await using var series = await SeriesScene.StartAsync(
             rule,
+            allDay: name == "fixed-whole-days",
             appearance: variant switch
             {
                 ThemeVariant.Light => Light,
@@ -422,12 +453,6 @@ public sealed class FluentScheduleSeriesEditorTests
         if (name == "error")
         {
             scene.PressButton("Monday");
-        }
-        else if (name == "fixed-days")
-        {
-            scene.PressSegment("Day", 0);
-            scene.Type("28");
-            scene.Press(Key.Enter);
         }
 
         await scene.App.MatchesGoldenAsync($"fluent-schedule-series-editor-{name}.png");
