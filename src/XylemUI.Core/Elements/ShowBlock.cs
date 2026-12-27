@@ -120,7 +120,7 @@ internal sealed class ShowBlock
         }
 
         _leaving = true;
-        _tree.Focus.Lose(Node);
+        _tree.WindowOf(Node).Focus.Lose(Node);
         if (!_part.IsNone)
         {
             Scope.Pause(_part);
@@ -182,7 +182,7 @@ internal sealed class ShowBlock
         (NodeHandle next, ScopeHandle nextPart) = part is null ? (Placeholder(), default) : Build(part, !shown);
         if (!first)
         {
-            _tree.Focus.Lose(old);
+            _tree.WindowOf(old).Focus.Lose(old);
             _tree.ReplaceChild(old, next);
         }
 
