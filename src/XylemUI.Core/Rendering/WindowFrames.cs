@@ -853,6 +853,7 @@ internal sealed partial class WindowFrames
             _building = _list;
             _noHitDepth = 0;
             _ringCount = 0;
+            ResetShadows();
             IsBuilding = false;
         }
 
@@ -1397,6 +1398,12 @@ internal sealed partial class WindowFrames
             else
             {
                 text = visual.Foreground ?? text;
+                if (visual.TextShadows is { } shadows)
+                {
+                    PushShadows(shadows);
+                    pushed = ShadowsPushed;
+                }
+
                 if (!hitsOnly)
                 {
                     DrawBox(visual, node.Layout.Border, box);
@@ -1485,6 +1492,12 @@ internal sealed partial class WindowFrames
         {
             RingEntry ringed = _rings[--_ringCount];
             DrawInnerRing(ringed.Node, ringed.Box);
+        }
+
+        if (pushed >= ShadowsPushed)
+        {
+            PopShadows();
+            pushed -= ShadowsPushed;
         }
 
         for (; pushed > 0; pushed--)
@@ -1677,7 +1690,8 @@ internal sealed partial class WindowFrames
 
     // A node with a look of its state or a scope: its values, with the hovered, the pressed, and the focus styles laid over them where
     // the node is in that state, each over the look of the same state of its group's mark where the mark is in it; the transform,
-    // the cut-out, and the opacity pushed around the subtree; then its box. Returns the scopes pushed.
+    // the cut-out, and the opacity pushed around the subtree; then its box. Returns the scopes pushed, plus ShadowsPushed when the node
+    // says which shadows its text has.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private int DrawResolved(NodeHandle handle, NodeVisual visual, PseudoState state, Edges border, Rect box, ref Color text, ref bool hitsOnly)
     {
@@ -1686,6 +1700,7 @@ internal sealed partial class WindowFrames
         Color? foreground = visual.Foreground;
         float opacity = visual.Opacity;
         Matrix3x2? transform = visual.Transform;
+        TextShadows? textShadows = visual.TextShadows;
         if (visual.States is { } styles)
         {
             // The looks of the nearest ancestor marked with the node's key, each just under the node's own look of the same state
@@ -1707,12 +1722,12 @@ internal sealed partial class WindowFrames
                 left &= ~one;
                 if ((marked & one) != 0 && group!.Of(one) is { } fromGroup)
                 {
-                    Over(fromGroup, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+                    Over(fromGroup, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref textShadows);
                 }
 
                 if ((state & one) != 0 && styles.Of(one) is { } own)
                 {
-                    Over(own, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+                    Over(own, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref textShadows);
                 }
             }
         }
@@ -1791,6 +1806,12 @@ internal sealed partial class WindowFrames
             DrawBox(shadow, radii, background, borderPaint, border, box);
         }
 
+        if (textShadows is not null)
+        {
+            PushShadows(textShadows);
+            pushed += ShadowsPushed;
+        }
+
         return pushed;
     }
 
@@ -1802,13 +1823,16 @@ internal sealed partial class WindowFrames
     // The user's draw function, apart from DrawNode so that only a node with one pays for the exception's frame. An exception goes to
     // ErrorReporting, and the scopes the function left open are closed, so that the rest of the frame is drawn
     // and presented (design §5.0, "The draw function's exceptions"). Flutter reports a paint's exception and paints the siblings.
-    // The node's resolved text color goes in the context, for a text layout whose style has no color (row T15).
+    // The node's resolved text color goes in the context, for a text layout whose style has no color (row T15); its resolved shadows
+    // stay in the field that the leaves read, with a text leaf's own over them.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void CallDraw(DrawFunc draw, NodeHandle handle, Rect box, Color text)
     {
         DisplayList list = _building;
         int depth = list.ScopeDepth;
         list.HitsSuppressed = _noHitDepth > 0;
+        TextShadows? around = _textShadows;
+        _textShadows = _tree.Nodes.GetRef(handle).Text?.Shadows ?? around;
         try
         {
             draw(new DrawingContext(list, handle, this, text), box);
@@ -1821,6 +1845,7 @@ internal sealed partial class WindowFrames
         finally
         {
             list.HitsSuppressed = false;
+            _textShadows = around;
         }
 
         list.PopTo(depth);
@@ -1833,7 +1858,8 @@ internal sealed partial class WindowFrames
         ref Paint? borderPaint,
         ref Color? foreground,
         ref float opacity,
-        ref Matrix3x2? transform
+        ref Matrix3x2? transform,
+        ref TextShadows? textShadows
     )
     {
         background = style.Background ?? background;
@@ -1841,6 +1867,7 @@ internal sealed partial class WindowFrames
         foreground = style.Foreground ?? foreground;
         opacity = style.Opacity ?? opacity;
         transform = style.Transform ?? transform;
+        textShadows = style.TextShadows ?? textShadows;
     }
 
     // The node's box as its hit region, and where it is in the list, so that the input finds the node's state for its local position.
@@ -1983,9 +2010,10 @@ internal sealed partial class WindowFrames
     internal void DrawLaidText(TextLayout layout, float x, float y, Color color)
     {
         TextLeaf text = layout.Leaf;
-        if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is not null || text.Ranges is not null)
+        bool under = HasShadows(text) && DrawUnderText(text, x, y);
+        if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is { IsEmpty: false } || text.Ranges is not null)
         {
-            DrawText(text, x, y, color);
+            DrawText(text, x, y, color, under);
             return;
         }
 
@@ -2006,7 +2034,7 @@ internal sealed partial class WindowFrames
         if (text.Shaped?.Result is not { } result || lines.Length != 1)
         {
             placed?.Forget();
-            DrawText(text, x, y, color);
+            DrawText(text, x, y, color, under);
             return;
         }
 
@@ -2030,7 +2058,11 @@ internal sealed partial class WindowFrames
     }
 
     // The lines of the width the layout committed, from the content box's top left, each at its baseline and its left edge.
-    private void DrawText(TextLeaf text, float left, float y, Color color)
+    private void DrawText(TextLeaf text, float left, float y, Color color) =>
+        DrawText(text, left, y, color, HasShadows(text) && DrawUnderText(text, left, y));
+
+    // The same, with what goes under the text (DrawUnderText) drawn already or not.
+    private void DrawText(TextLeaf text, float left, float y, Color color, bool under)
     {
         ShapingResult? result = text.Shaped?.Result;
         LineBreakCache? cache = text.LineBreaks;
@@ -2059,14 +2091,14 @@ internal sealed partial class WindowFrames
             if (selection is not null && selection.Start < reach && selection.End > line.Span.Start)
             {
                 ReadOnlySpan<LaidGlyph> on = glyphs.Slice(line.GlyphStart, line.GlyphCount);
-                DrawSelected(text.Ranges, selection, result, trim, on, x, top, height, top + baseline, color);
+                DrawSelected(text.Ranges, selection, result, trim, on, x, top, height, top + baseline, color, !under);
                 top += height;
                 continue;
             }
 
             if (text.Ranges is { } ranges)
             {
-                DrawRanges(ranges, result, glyphs.Slice(line.GlyphStart, line.GlyphCount), x, top, height, top + baseline, color);
+                DrawRanges(ranges, result, glyphs.Slice(line.GlyphStart, line.GlyphCount), x, top, height, top + baseline, color, !under);
                 top += height;
                 continue;
             }
