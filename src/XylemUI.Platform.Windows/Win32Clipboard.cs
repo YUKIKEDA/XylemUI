@@ -310,17 +310,19 @@ internal sealed unsafe class Win32Clipboard : IClipboard, ClipboardClear.IOwner
                 _written = null;
                 return false;
             }
-
-            // Read while the clipboard is open: no other program can change it before (design §6.0, "まだ自分の中身か").
-            uint written = GetClipboardSequenceNumber();
-            _written = written == 0 ? null : written;
-            _clear?.Cancel();
-            return true;
         }
         finally
         {
             _ = CloseClipboard();
         }
+
+        // Read after closing, which raises the number again as Windows adds the formats it converts to; kept only while the
+        // window still owns the clipboard, so that a write of another program right after the close is never taken as ours
+        // (design §6.0, "まだ自分の中身か").
+        uint written = GetClipboardSequenceNumber();
+        _written = written != 0 && GetClipboardOwner() == owner ? written : null;
+        _clear?.Cancel();
+        return true;
     }
 
     /// <inheritdoc/>
