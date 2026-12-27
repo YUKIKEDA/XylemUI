@@ -191,7 +191,7 @@ internal static class CodeFieldCost
 
             if (a11y)
             {
-                _accessibility = new Win32Accessibility(_tree, AccessKit.TreeUpdateFree);
+                _accessibility = new Win32Accessibility(_tree.MainWindow, AccessKit.TreeUpdateFree);
                 _accessibility.StartIfAsked();
             }
 

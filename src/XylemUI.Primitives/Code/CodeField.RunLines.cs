@@ -115,7 +115,7 @@ public static partial class Primitive
             {
                 edit = edit with { PartStates = edit.PartStates | AccessibilityStates.ReadOnly };
             }
-            else if (!_tabMovesFocus && KeymapLookup.BindingFor(_tree, _field, typeof(CodeFieldActions.ToggleTabMovesFocus)) is { } binding)
+            else if (!_tabMovesFocus && KeymapLookup.BindingFor(_tree.WindowOf(_field), _field, typeof(CodeFieldActions.ToggleTabMovesFocus)) is { } binding)
             {
                 edit = edit with { Description = strings.CodeFieldLeaveHint(binding.ToDisplayString(strings)) };
             }

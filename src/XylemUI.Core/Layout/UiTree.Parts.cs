@@ -63,7 +63,7 @@ internal sealed partial class UiTree
 
         if (path.HasCall)
         {
-            foreach (PopupHandle popup in Popups.Opened)
+            foreach (PopupHandle popup in MainWindow.Popups.Opened)
             {
                 if (FindFrom(popup.Root, path) is { IsNone: false } node)
                 {
