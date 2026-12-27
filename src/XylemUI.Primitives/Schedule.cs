@@ -221,7 +221,7 @@ public static partial class Primitive
             _dayTimeFormat = Computed.Create(() => DateFormatter.FromSkeletons(_locale.Get(), "yMMMMd", "jm", Use24));
             _dayFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false));
             _dateFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMEEEEd", use24HourFormat: false));
-            _dialogs = AsksScope ? Dialogs.Use() : null;
+            _dialogs = AsksScope ? _options.Scoping!.UseDialogs() : null;
         }
 
         // The least minutes a box covers.

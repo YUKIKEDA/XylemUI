@@ -49,7 +49,7 @@ public static partial class Primitive
                         && scope switch
                         {
                             RecurrenceScope.This => TakesOne(deletes),
-                            RecurrenceScope.Following => AppointmentSeriesMath.CanSplit(series),
+                            RecurrenceScope.Following => _options.Scoping!.CanSplit(series),
                             _ => true,
                         }
                     ),
@@ -61,7 +61,7 @@ public static partial class Primitive
             RecurrenceScope[] scopes = ScopesOf(series, deletes: after is null);
 
             // The new days of a rule that the fields cannot show are not known: its occurrences move to another day one by one.
-            bool keepsDays = after is not null && !series.First.Recurrence!.IsEditable && AppointmentSeriesMath.DaysMoved(series, before, after) != 0;
+            bool keepsDays = after is not null && _options.Scoping!.MovesFixedDays(series, before, after);
             RecurrenceScope[] open = keepsDays ? [.. scopes.Where(static scope => scope == RecurrenceScope.This)] : scopes;
             if (open.Length > 0 && scopes.Length > 1)
             {
@@ -84,25 +84,12 @@ public static partial class Primitive
         {
             using CancellationTokenSource close = question.Close;
             _question = question;
-            PrimitiveStrings strings = _strings.Get();
-            Signal<RecurrenceScope?> chosen = Signal.Create<RecurrenceScope?>(open[0]);
-            DialogButton<bool>[] buttons =
-            [
-                new(strings.OkButtonLabel, true) { IsDefault = true },
-                new(strings.CancelButtonLabel, false, DialogButtonKind.Cancel),
-            ];
-            bool takes = false;
+            RecurrenceScope? chosen = null;
             try
             {
-                var request = new DialogRequest<bool>(
-                    question.After is null ? strings.ScheduleScopeDeleteTitle : strings.ScheduleScopeChangeTitle,
-                    buttons
-                )
-                {
-                    Message = open.Length < scopes.Length ? strings.ScheduleScopeFixedDaysMessage : null,
-                    Content = () => RadioGroup(chosen, () => Elements.Column([.. scopes.Select(scope => ScopeRadio(scope, open.Contains(scope)))])),
-                };
-                takes = await _dialogs!.ShowAsync(request, close.Token).ConfigureAwait(true);
+                chosen = await _options
+                    .Scoping!.AskAsync(_dialogs!, _strings, _dress.Scope, scopes, open, question.After is null, close.Token)
+                    .ConfigureAwait(true);
             }
             finally
             {
@@ -118,7 +105,7 @@ public static partial class Primitive
                 return;
             }
 
-            if (takes && chosen.Peek() is { } scope)
+            if (chosen is { } scope)
             {
                 Apply(scope, question.Series, question.Before, question.After);
             }
@@ -127,21 +114,6 @@ public static partial class Primitive
                 // The app took the occurrence away, and its box with the focus.
                 FocusTimes(question.Before);
             }
-        }
-
-        private Element ScopeRadio(RecurrenceScope scope, bool enabled)
-        {
-            Element text = Elements.Text(() =>
-            {
-                PrimitiveStrings strings = _strings.Get();
-                return scope switch
-                {
-                    RecurrenceScope.This => strings.ScheduleScopeThisLabel,
-                    RecurrenceScope.Following => strings.ScheduleScopeFollowingLabel,
-                    _ => strings.ScheduleScopeAllLabel,
-                };
-            });
-            return _dress.Scope?.Invoke(scope, text, enabled) ?? Radio(scope, text, enabled);
         }
 
         // Follows the app's data while the user is asked: other times of the occurrence move the target. The question closes, and changes
@@ -192,7 +164,7 @@ public static partial class Primitive
                 Func<Appointment<TKey>, string?> delete =
                     scope == RecurrenceScope.This
                         ? _options.Delete!
-                        : one => _options.ChangeSeries!(AppointmentSeriesMath.Change(series, scope, one, null));
+                        : one => _options.ChangeSeries!(_options.Scoping!.Change(series, scope, one, null));
                 Delete(before, delete);
                 return;
             }
@@ -204,7 +176,7 @@ public static partial class Primitive
             }
 
             object placed = Placed();
-            if (_options.ChangeSeries!(AppointmentSeriesMath.Change(series, scope, before, after)) is { } reason)
+            if (_options.ChangeSeries!(_options.Scoping!.Change(series, scope, before, after)) is { } reason)
             {
                 ShowReason(before.Key, reason);
                 return;

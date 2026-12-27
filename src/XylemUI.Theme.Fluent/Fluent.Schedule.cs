@@ -194,12 +194,18 @@ public static partial class Fluent
                 target: Target,
                 timesFrom: hasOwnLook ? float.PositiveInfinity : TwoLines,
                 editor: editor,
-                scope: static (scope, text, enabled) => Radio(scope, text, enabled),
+                scope: new ScopeLook(),
                 reusesLooks: !hasOwnLook
             );
         }
 
         public ScheduleDress Dress { get; }
+
+        // The look of the choices of the question which occurrences a change applies to.
+        private sealed class ScopeLook : ScheduleScopeLook
+        {
+            public override Element Choice(RecurrenceScope scope, Element text, bool enabled) => Radio(scope, text, enabled);
+        }
 
         public void Apply(Element root) =>
             _ = Effect.Create(() =>

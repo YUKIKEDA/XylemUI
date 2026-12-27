@@ -125,7 +125,21 @@ public sealed record ScheduleOptions<TKey>
     /// occurrence and those after it, or all, which go to <see cref="ChangeSeries"/>. It runs on the UI thread, also while the user is
     /// asked, and returns an equal value while the series is the same. <see langword="null"/>, the default, asks nothing.
     /// </summary>
-    public Func<Appointment<TKey>, AppointmentSeries?>? Series { get; init; }
+    public Func<Appointment<TKey>, AppointmentSeries?>? Series
+    {
+        get;
+        init
+        {
+            field = value;
+            Scoping = value is null ? null : ScheduleSeriesScopes<TKey>.Instance;
+        }
+    }
+
+    /// <summary>
+    /// Gets what a schedule with <see cref="Series"/> asks and computes with. Nothing else may make it: an app that never sets
+    /// <see cref="Series"/> then has none of its code.
+    /// </summary>
+    internal ScheduleScopes<TKey>? Scoping { get; private init; }
 
     /// <summary>
     /// Gets what a change of more than one occurrence of a repeating appointment asks: the app writes the series to its data and
