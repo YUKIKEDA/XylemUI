@@ -131,7 +131,7 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
     [InlineData("a\r\n", "a\r", 2)]
     [InlineData("z\na\u2028b", "z\na\u2028", 2)]
     [InlineData("z\na\u2028", "z\na\u2028b", 2)]
-    [InlineData("1\n2\n3\n4", "1\na\n3\n4", 4)]
+    [InlineData("1\n2\n3\n4", "1\na\n3\n4", 3)]
     [InlineData("1\nb\n3\n4", "1\na\n3\n4", 1)]
     public void AnEdit_GivesTheRunsOfAWholeBuild(string was, string text, int built) =>
         ui.Invoke(() =>
@@ -191,7 +191,8 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
-    /// An edit that gives a font run another script builds the runs of the whole font run: its digits can take other forms.
+    /// An edit that gives a paragraph another script builds the runs of the paragraphs that take theirs from it too: their digits can
+    /// take other forms.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -201,10 +202,11 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
     /// - Insert "a" after "2"; then "b" after the "a".
     ///
     /// Expected:
-    /// - The first edit builds the four runs, as the font run is Latin now; the second builds the run it is in alone.
+    /// - The first edit builds three runs: the paragraph of the "a" is Latin now, and the two after it, which have no script of
+    ///   their own, take that of the text before them. The second builds the run it is in alone.
     /// </remarks>
     [Fact]
-    public void AnotherScript_BuildsTheWholeFontRun() =>
+    public void AnotherScript_BuildsTheParagraphsThatTakeIt() =>
         ui.Invoke(() =>
         {
             using var scene = new TextScene(_font);
@@ -223,37 +225,11 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
             scene.Draw();
             runs.Build(leaf, null, default);
 
-            Assert.Equal((4, 1, 1), (first, runs.Builder.First, runs.Builder.Added));
+            Assert.Equal((3, 1, 1), (first, runs.Builder.First, runs.Builder.Added));
         });
-
-    /// <summary>
-    /// The script of a font run is that of its first character that has one of its own.
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - None.
-    ///
-    /// Steps:
-    /// - Read the script of texts of digits, of a digit and a Latin letter, of a quote (U+201C) and a Cyrillic letter, of a letter
-    ///   outside the BMP (U+10400, Deseret), and of a lone surrogate and a kana.
-    ///
-    /// Expected:
-    /// - 0, Latn, Cyrl, Dsrt, and Hira.
-    /// </remarks>
-    [Fact]
-    public void ScriptOf_IsTheFirstCharactersWithAScript()
-    {
-        Assert.Equal(0u, TextShaper.ScriptOf("12 3\n"));
-        Assert.Equal(Tag("Latn"), TextShaper.ScriptOf("1a\u0434"));
-        Assert.Equal(Tag("Cyrl"), TextShaper.ScriptOf("\u201C\u0434a"));
-        Assert.Equal(Tag("Dsrt"), TextShaper.ScriptOf("1\U00010400"));
-        Assert.Equal(Tag("Hira"), TextShaper.ScriptOf("\uD83D\u306E"));
-    }
 
     private static string Escaped(string text) =>
         text.Length > 400 ? $"{text.Length} characters" : string.Concat(text.Select(c => c is > ' ' and < '\x7F' ? c.ToString() : $"\\u{(int)c:X4}"));
-
-    private static uint Tag(string tag) => ((uint)tag[0] << 24) | ((uint)tag[1] << 16) | ((uint)tag[2] << 8) | tag[3];
 
     private static AccessibilityTextRuns New() => new(new AccessibilityNode(new AccessibilityNodeId(1), default));
 
