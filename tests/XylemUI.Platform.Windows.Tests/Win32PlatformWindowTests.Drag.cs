@@ -184,8 +184,15 @@ public sealed unsafe partial class Win32PlatformWindowTests
             Assert.Equal(DragEffects.Move, effect);
         });
 
-    // Shows a window at a place of the screen, above every other window, without activating it.
-    private static void Place(Win32Window window, int x, int y) => Assert.True(SetWindowPos(window.Hwnd, HWND.HWND_TOPMOST, x, y, 0, 0, PlaceFlags));
+    // Shows a window at a place of the screen, above every other window, without activating it. HWND_NOTOPMOST comes first: after a test
+    // of the class that sent WM_ACTIVATE, the HWND_TOPMOST of the next test's first window succeeds and changes nothing, however often it
+    // is repeated, until the window was given HWND_NOTOPMOST (seen on the CI's Windows; the runner's terminal then stays in front).
+    private static void Place(Win32Window window, int x, int y)
+    {
+        Assert.True(SetWindowPos(window.Hwnd, HWND.HWND_NOTOPMOST, x, y, 0, 0, SWP.SWP_NOSIZE | SWP.SWP_NOACTIVATE));
+        Assert.True(SetWindowPos(window.Hwnd, HWND.HWND_TOPMOST, x, y, 0, 0, PlaceFlags));
+        Assert.True((GetWindowLongPtrW(window.Hwnd, GWL.GWL_EXSTYLE) & WS.WS_EX_TOPMOST) != 0, "The window did not become topmost.");
+    }
 
     // The shown windows at a point of the screen, from the front to the back, with what decides which one a drag is over: the desktop of
     // the runner is not the test's, so a failure says what was on it.
