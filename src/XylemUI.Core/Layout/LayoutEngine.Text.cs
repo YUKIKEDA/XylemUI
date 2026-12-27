@@ -392,7 +392,10 @@ internal static partial class LayoutEngine
     private static void AddRoom(TextContext context, int at, in FontRequest font, in RunStyle style)
     {
         FontMatch match = FontFallback.ResolveWithFallback(context.Fonts, " ", 0, style.Language, font);
-        context.Runs.Add(new FontRun(match.Font!, at, 1, match.Scale));
+
+        // The text after the room goes on in the script of the text before it.
+        uint script = context.Runs.Count > 0 ? context.Runs[^1].Script : 0;
+        context.Runs.Add(new FontRun(match.Font!, at, 1, match.Scale) { Script = script });
         context.RunStyles.Add(style);
     }
 

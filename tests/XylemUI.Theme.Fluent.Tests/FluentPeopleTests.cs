@@ -18,6 +18,9 @@ public sealed class FluentPeopleTests
 {
     private static readonly int[] Sizes = [16, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 120, 128];
 
+    // The activities the avatar goes through in turn, from Active: the inactive shrink and the ring's move (row R13).
+    private static readonly AvatarActivity[] Cycle = [AvatarActivity.Active, AvatarActivity.Inactive, AvatarActivity.Active, AvatarActivity.Unset];
+
     // Windows' black high-contrast theme, for the golden images.
     private static readonly HighContrastColors Black = new(
         Window: Color.FromRgb(0x000000),
@@ -871,18 +874,18 @@ public sealed class FluentPeopleTests
     }
 
     /// <summary>
-    /// The frames of the ring's and the shadow's move allocate nothing.
+    /// The frames of the ring's and the shadow's move, and of the inactive shrink, allocate nothing.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app, light, of an avatar with an activity signal at Active and the ring and shadow look, pumped. The activity
-    ///   goes between Active and Unset, which moves the ring and the shadow and their opacity but not the avatar's scale. The
-    ///   inactive shrink is left out until row R13 (Issue #1397): text under a moving scale adds a glyph to the atlas for each
-    ///   scale, so those frames allocate.
+    ///   goes from Active to Inactive, Active, and Unset in turn: the ring, the shadow, and their opacity move, and the avatar's
+    ///   scale with its initials shrinks to 0.875 and grows back. Its text is drawn at the step 1 while the scale moves (row R13,
+    ///   Issue #1397), so a scale of each frame adds no glyph.
     ///
     /// Steps:
-    /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 100 runs: before each, unmeasured, set the other of Active and Unset and
-    ///   pump 16 ms (the frame that starts the move); the run pumps 16 ms, a frame of the move.
+    /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 100 runs: before each, unmeasured, set the next activity and pump 16 ms
+    ///   (the frame that starts the move); the run pumps 16 ms, a frame of the move.
     ///
     /// Expected:
     /// - 0 bytes in every window; the runs presented frames.
@@ -901,12 +904,13 @@ public sealed class FluentPeopleTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Fluent.Avatar(options)), Options(Light));
         _ = app.PumpAndSettle();
         int presented = 0;
+        int turn = 0;
 
         int runs = PerformanceAssert.DoesNotAllocate(
             100,
             _ =>
             {
-                activity.Set(activity.Get() == AvatarActivity.Active ? AvatarActivity.Unset : AvatarActivity.Active);
+                activity.Set(Cycle[++turn % Cycle.Length]);
                 app.Pump(TimeSpan.FromMilliseconds(16));
                 presented = app.PresentCount;
             },
