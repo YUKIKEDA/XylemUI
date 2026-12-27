@@ -1,3 +1,4 @@
+using System.Numerics;
 using TerraFX.Interop.Windows;
 using XylemUI.Rendering.D3D11;
 using XylemUI.Text;
@@ -137,7 +138,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             // The frames are paced by the swap chain, and each starts late (design §2.11, "Frames that start late").
             _frames = Win32MessageLoop.AddFrameScheduler();
             Window.Frames = _frames;
-            _frames.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+            UseSwapChainClock();
+            Renderer.SwapChainReplaced = SwapChainReplaced;
 
             // The OS's input method through TSF (design §4.7); without it, the fields take WM_CHAR's committed text (§4.9).
             _textInput = TsfTextInput.TryCreate(Window);
@@ -304,6 +306,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public void SetEnabled(bool enabled) => Window.SetEnabled(enabled);
 
     /// <inheritdoc/>
+    public Vector2 ClientToScreen(Vector2 clientPoint) => Window.ToScreen(clientPoint);
+
+    /// <inheritdoc/>
+    public Vector2 ScreenToClient(Vector2 screenPoint) => Window.ToClient(screenPoint);
+
+    /// <inheritdoc/>
     public void RequestClose() => Window.RequestClose();
 
     /// <inheritdoc/>
@@ -374,7 +382,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// </summary>
     internal void DeviceRecreated()
     {
-        _frames?.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+        UseSwapChainClock();
         bool mica = UsesMica;
         UsesMica = Renderer.IsComposed;
         if (mica && !UsesMica)
@@ -384,6 +392,21 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         }
 
         _core.Frames.TargetRecreated();
+    }
+
+    private void UseSwapChainClock() =>
+        _frames?.SetFrameClock((HANDLE)Renderer.FrameLatencyWaitableObject, Renderer.TryReadLastRefresh, Renderer.RefreshRate);
+
+    // A native view moved the window to another swap chain (design §5.0.6). A frame that still waited for its present was drawn for
+    // the one before: the clock drops it, and the next frame draws everything again.
+    private void SwapChainReplaced()
+    {
+        bool waiting = Frames.IsPresentWaiting;
+        UseSwapChainClock();
+        if (waiting)
+        {
+            _core.Frames.PresentDropped();
+        }
     }
 
     private static bool IsMicaBuild() => OperatingSystem.IsWindowsVersionAtLeast(10, 0, MicaBuild);

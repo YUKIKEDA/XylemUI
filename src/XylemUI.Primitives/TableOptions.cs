@@ -31,6 +31,13 @@ public sealed record TableOptions<T, TKey, TColumnKey>
     public ColumnResizeMode ResizeMode { get; init; }
 
     /// <summary>
+    /// Gets the number of columns from the first that stay at the start of the view while the rows scroll across (design §3.4, "先頭の列の
+    /// 固定"; <see cref="VirtualColumns.FrozenCount"/>); 0, the default, freezes none. While they are as wide as the view or wider, the
+    /// whole row scrolls.
+    /// </summary>
+    public int FrozenCount { get; init; }
+
+    /// <summary>
     /// Gets the column of a tree table whose cells hold the disclosure and the indent of their row (design §13.1, "The tree with
     /// columns"): none chosen, the default, or a key that no column has, for the first column. A table has no disclosure and does not
     /// read it.

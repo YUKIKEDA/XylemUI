@@ -99,7 +99,20 @@ internal static partial class LayoutEngine
         }
         else
         {
-            LayOutRows(tree, host, firstChild, horizontal, innerCross, width, fixedExtent, crossScrolls, startMain, startCross, ref widest);
+            LayOutRows(
+                tree,
+                host,
+                firstChild,
+                horizontal,
+                innerCross,
+                width,
+                fixedExtent,
+                crossScrolls,
+                startMain,
+                startCross,
+                Math.Max(0, main - mainInset),
+                ref widest
+            );
         }
 
         // A box whose length this pass took from its content compares its content length before and after the rows are measured, in
@@ -146,7 +159,8 @@ internal static partial class LayoutEngine
     }
 
     // The rows of a list: each laid out across the content box (or as long as its content asks, in a box that also scrolls across)
-    // and measured along the axis, then placed at the position its index has.
+    // and measured along the axis, then placed at the position its index has, after the space a list that keeps to its bottom leaves
+    // over rows shorter than the content box.
     private static void LayOutRows(
         UiTree tree,
         IVirtualHost host,
@@ -158,9 +172,11 @@ internal static partial class LayoutEngine
         bool crossScrolls,
         float startMain,
         float startCross,
+        float content,
         ref float widest
     )
     {
+        bool given = host.GivesExtents;
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
             if (!host.LaysOut(child, out int index))
@@ -172,7 +188,8 @@ internal static partial class LayoutEngine
             float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
             float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
             float rowCross = Math.Max(0, innerCross - marginCross);
-            float rowMain = fixedExtent is { } length ? Math.Max(0, length - marginMain) : float.NaN;
+            float? extent = given ? host.LengthOf(index) : fixedExtent;
+            float rowMain = extent is { } length ? Math.Max(0, length - marginMain) : float.NaN;
             if (crossScrolls)
             {
                 rowCross = Math.Max(rowCross, WantedCross(tree, child, horizontal, rowMain));
@@ -189,6 +206,7 @@ internal static partial class LayoutEngine
             host.Measured(index, (horizontal ? laid.Width : laid.Height) + marginMain);
         }
 
+        host.SetContent(content);
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
             if (!host.LaysOut(child, out int index))

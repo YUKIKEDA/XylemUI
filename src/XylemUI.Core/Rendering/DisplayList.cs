@@ -96,6 +96,10 @@ public sealed partial class DisplayList
     private bool _transformed;
     private float _textScale = 1;
     private int _state = -1;
+
+    // The node drawn now and the transforms other than a move it pushed, which know a transform in Motion (row R13).
+    private NodeHandle _motionNode;
+    private int _motionOrdinal;
     private Vector4 _clipRect = NoClip;
     private int _textPaintCount;
     private int _brushedRuns;
@@ -225,6 +229,10 @@ public sealed partial class DisplayList
         _hitCount = 0;
         _hitsAreNear = true;
         _clipLayer = -1;
+        if (_nativeViewCount > 0)
+        {
+            ResetNativeViews();
+        }
     }
 
     /// <summary>

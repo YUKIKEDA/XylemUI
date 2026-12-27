@@ -40,10 +40,11 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(look);
         RequireScope(nameof(DocumentView));
+        IReadOnlySignal<AccessibilityInfo> quote = DocumentBlocks.UseQuoteInfo();
         return Box()
             .Overflow(Overflow.Visible, Overflow.Scroll)
             .Accessible(DocumentBlocks.DocumentInfo)
-            .VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, look), state)
+            .VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, look, quote), state)
             .Gap(look.BlockGap);
     }
 }
