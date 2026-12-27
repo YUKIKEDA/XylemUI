@@ -84,14 +84,14 @@ public sealed class ToolStyleTests
 
         Assert.Equal("12", Tried(app, "Padding"));
         Assert.Equal("12x", TextOf(app, "Padding"));
-        string reason = EntryOf(app, "Padding").Problem.Peek()!;
+        string reason = EntryOf(app, "Padding").Problem.Get()!;
         Assert.Contains("not \"12x\"", reason, StringComparison.Ordinal);
         Assert.NotEmpty(app.Window.FindAll(reason));
 
         _ = app.Window.Keyboard.Press(Key.Tab);
         _ = app.App.PumpAndSettle();
         Assert.Equal("12", TextOf(app, "Padding"));
-        Assert.Null(EntryOf(app, "Padding").Problem.Peek());
+        Assert.Null(EntryOf(app, "Padding").Problem.Get());
         Assert.Equal("12", Tried(app, "Padding"));
     }
 
@@ -164,7 +164,7 @@ public sealed class ToolStyleTests
         _ = app.App.PumpAndSettle();
         Assert.Equal("9", Tried(app, "Padding"));
 
-        _ = app.Window.Keyboard.Press(Key.Backspace);
+        _ = app.Window.Keyboard.Press(Key.Back);
         _ = app.App.PumpAndSettle();
         Assert.Null(Tried(app, "Padding"));
         _ = app.Window.Keyboard.Press(Key.Tab);
@@ -200,7 +200,7 @@ public sealed class ToolStyleTests
         await using ScreenApp app = await StartAsync(options);
         app.Window.Pointer.Click(app.Window.Find("Hovered"));
         _ = app.App.PumpAndSettle();
-        Assert.Equal(["Background", "Foreground", "BorderPaint", "Opacity"], app.Screen.Styles.Entries.Peek().Select(entry => entry.Value.Name));
+        Assert.Equal(["Background", "Foreground", "BorderPaint", "Opacity"], app.Screen.Styles.Entries.Get().Select(entry => entry.Value.Name));
         Assert.Equal("#00FF00", TextOf(app, "Background"));
 
         Focus(app, "Background");
@@ -252,7 +252,7 @@ public sealed class ToolStyleTests
         _ = app.Window.Keyboard.Press(Key.Home);
         _ = app.App.PumpAndSettle();
         Assert.Null(app.Screen.Selected!.Parent);
-        Assert.False(app.Screen.Styles.KnowsLine.Peek());
+        Assert.False(app.Screen.Styles.KnowsLine.Get());
     }
 
     /// <summary>
@@ -331,7 +331,7 @@ public sealed class ToolStyleTests
     {
         Signal<IReadOnlyList<string>> items = Signal.Create<IReadOnlyList<string>>(["one", "two"]);
         await using ScreenApp app = await ScreenApp.StartAsync(() =>
-            Column().For(items, static item => item, static item => Box().Width(50).Height(20).TestId(item.Peek()))
+            Column().For(items, static item => item, static item => Box().Width(50).Height(20).TestId(item.Get()))
         );
         app.Toggle();
         Select(app, "one");
@@ -434,7 +434,9 @@ public sealed class ToolStyleTests
 
     private static async Task<ScreenApp> StartRowsAsync()
     {
-        ScreenApp app = await ScreenApp.StartAsync(static () => Column([.. new[] { "one", "two" }.Select(static id => Box().Width(50).Height(20).TestId(id))]));
+        ScreenApp app = await ScreenApp.StartAsync(static () =>
+            Column([.. new[] { "one", "two" }.Select(static id => Box().Width(50).Height(20).TestId(id))])
+        );
         app.Toggle();
         Select(app, "one");
         return app;
@@ -459,7 +461,7 @@ public sealed class ToolStyleTests
         _ = app.App.PumpAndSettle();
     }
 
-    private static StyleEntry EntryOf(ScreenApp app, string name) => app.Screen.Styles.Entries.Peek().Single(entry => entry.Value.Name == name);
+    private static StyleEntry EntryOf(ScreenApp app, string name) => app.Screen.Styles.Entries.Get().Single(entry => entry.Value.Name == name);
 
     private static string TextOf(ScreenApp app, string name) => EntryOf(app, name).Text.Peek();
 

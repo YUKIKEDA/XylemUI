@@ -1,4 +1,5 @@
 using System.Globalization;
+using XylemUI.RecordTextSwitches.DevTools;
 
 namespace XylemUI;
 
@@ -47,7 +48,8 @@ internal sealed record ToolChange(string Key, TriedValue Value, bool IsPart, str
         for (int i = 0; i < tried.Dropped.Count; i++)
         {
             DroppedValue dropped = tried.Dropped[i];
-            string text = PartOf(dropped.Value, default) + ": " + NameOf(dropped.Value) + "  " + dropped.Value.Text + ", taken away: " + ReasonOf(dropped);
+            string text =
+                PartOf(dropped.Value, default) + ": " + NameOf(dropped.Value) + "  " + dropped.Value.Text + ", taken away: " + ReasonOf(dropped);
             lines.Add(new ToolChange("dropped/" + text, dropped.Value, IsPart: false, text, string.Empty, default));
         }
 
@@ -75,6 +77,18 @@ internal sealed record ToolChange(string Key, TriedValue Value, bool IsPart, str
     /// <returns>The file without its folders, and the line; <see langword="null"/> when they are not known.</returns>
     public static string? PlaceOf(TriedValue value) =>
         value.Place is { File: { } file } place ? string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(file)}:{place.Line}") : null;
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ToolChange";
+        }
+
+        var text = RecordText.Begin("ToolChange");
+        return RecordText.End(text, PrintMembers(text));
+    }
 
     private static string PartOf(TriedValue value, NodeHandle node)
     {

@@ -27,7 +27,24 @@ internal sealed partial class ToolScreen
     internal IReadOnlyList<ToolChange> Changes => _changes.Peek();
 
     private static Element SmallButton(string text, string name, Action onClick) =>
-        Fluent.Button(Elements.Text(text), onClick, ButtonAppearance.Subtle, ButtonSize.Small).Accessible(new AccessibilityInfo { Name = name });
+        Fluent
+            .Button(Elements.Text(text), onClick, ButtonAppearance.Subtle, size: ButtonSize.Small)
+            .Accessible(new AccessibilityInfo { Name = name });
+
+    // What a line is stays with its key, so building it does not depend on the signal.
+    private static T Untracked<T>(IReadOnlySignal<T> signal)
+    {
+        Computation? running = ReactiveRuntime.Current;
+        ReactiveRuntime.Current = null;
+        try
+        {
+            return signal.Get();
+        }
+        finally
+        {
+            ReactiveRuntime.Current = running;
+        }
+    }
 
     // Whoever tried or took away a value: this window, the terminal, or an AI.
     private void TriedChanged() => ReadSoon();
@@ -124,7 +141,10 @@ internal sealed partial class ToolScreen
                 Row(
                         Fluent
                             .TabStrip(
-                                Signal.Create<IReadOnlyList<PseudoState>>([PseudoState.None, .. StyleValues.OfStates.Select(static look => look.State)]),
+                                Signal.Create<IReadOnlyList<PseudoState>>([
+                                    PseudoState.None,
+                                    .. StyleValues.OfStates.Select(static look => look.State),
+                                ]),
                                 static state => state,
                                 _styles.State,
                                 static look => Elements.Text(() => look.Item.Get() is PseudoState.None ? "Normal" : look.Item.Get().ToString()),
@@ -139,7 +159,7 @@ internal sealed partial class ToolScreen
                     )
                     .Gap(8)
                     .AlignItems(AlignItems.Center),
-                Column().For(_styles.Entries, static entry => (entry.State, entry.Value.Name), entry => StyleLine(entry.Peek(), quiet)).Gap(2)
+                Column().For(_styles.Entries, static entry => (entry.State, entry.Value.Name), entry => StyleLine(Untracked(entry), quiet)).Gap(2)
             )
             .Gap(4)
             .Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Style" })
@@ -159,7 +179,9 @@ internal sealed partial class ToolScreen
             .Field(
                 Elements
                     .Text(entry.Value.Name)
-                    .Foreground(Computed.Create(() => entry.IsTried.Get() ? FluentTheme.Current.Use().Get().Colors.ColorNeutralForeground1 : quiet.Get()))
+                    .Foreground(
+                        Computed.Create(() => entry.IsTried.Get() ? FluentTheme.Current.Use().Get().Colors.ColorNeutralForeground1 : quiet.Get())
+                    )
                     .Width(NameWidth),
                 () => Fluent.TextField(entry.Text, new TextFieldOptions { OnSubmit = _ => Post(_styles.End) }).TestId("style-" + entry.Value.Name),
                 new FieldOptions
@@ -171,17 +193,13 @@ internal sealed partial class ToolScreen
                 FieldOrientation.Horizontal,
                 FieldSize.Small
             )
-            .On(
-                KeyEventKind.Down,
-                EventPhase.Capture,
-                (in KeyEvent e) =>
+            .On(KeyEventKind.Down, EventPhase.Capture, (in KeyEvent e) =>
+            {
+                if (e.Key == Key.Escape && _styles.Cancel(entry))
                 {
-                    if (e.Key == Key.Escape && _styles.Cancel(entry))
-                    {
-                        e.StopPropagation();
-                    }
+                    e.StopPropagation();
                 }
-            )
+            })
             .On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => Post(_styles.End));
     }
 
@@ -190,10 +208,7 @@ internal sealed partial class ToolScreen
         IReadOnlySignal<bool> isEmpty = Computed.Create(() => _changes.Get().Count == 0);
         return Column(
                 Row(
-                        Fluent
-                            .Button(Elements.Text("Undo all"), Later(UndoAll), size: ButtonSize.Small)
-                            .Disabled(isEmpty)
-                            .TestId("undo-all"),
+                        Fluent.Button(Elements.Text("Undo all"), Later(UndoAll), size: ButtonSize.Small).Disabled(isEmpty).TestId("undo-all"),
                         Fluent
                             .Button(Elements.Text("Copy all as code"), Later(() => Copy(ToolChange.CodeOf(Changes))), size: ButtonSize.Small)
                             .Disabled(Computed.Create(() => _changeCount.Get() == 0))
@@ -219,14 +234,13 @@ internal sealed partial class ToolScreen
 
     private Element ChangeLine(IReadOnlySignal<ToolChange> change, IReadOnlySignal<Color> quiet)
     {
-        // What a line is stays with its key.
-        ToolChange first = change.Peek();
+        ToolChange first = Untracked(change);
         Element text = Elements.Text(() => change.Get().Text).TextTrimming(TextTrimming.End);
         if (first.IsPart)
         {
             return Row(
                     Fluent
-                        .HyperlinkButton(text, Later(() => SelectPart(change.Peek())))
+                        .HyperlinkButton(text, Later(() => SelectPart(Untracked(change))))
                         .Disabled(Computed.Create(() => change.Get().Node.IsNone))
                         .FlexShrink(1)
                         .MinWidth(0)
@@ -244,8 +258,8 @@ internal sealed partial class ToolScreen
 
         return Row(
                 text.FlexGrow(1).FlexShrink(1).MinWidth(0),
-                SmallButton("Undo", "Undo " + first.Value.Value.Name, Later(() => Undo(change.Peek().Value))).FlexShrink(0),
-                SmallButton("Copy", "Copy " + first.Value.Value.Name, Later(() => Copy(change.Peek().Code))).FlexShrink(0)
+                SmallButton("Undo", "Undo " + first.Value.Value.Name, Later(() => Undo(Untracked(change).Value))).FlexShrink(0),
+                SmallButton("Copy", "Copy " + first.Value.Value.Name, Later(() => Copy(Untracked(change).Code))).FlexShrink(0)
             )
             .Gap(4)
             .Padding(16, 0, 0, 0)
