@@ -16,7 +16,7 @@ public sealed record ScheduleOptions<TKey>
     public Signal<ScheduleView>? View { get; init; }
 
     /// <summary>
-    /// Gets the signal of a date in the days shown, written both ways: a view of a number of days starts at it, a week holds it.
+    /// Gets the signal of a date in the days shown, written both ways: a view of a number of days starts at it, a week or a month holds it.
     /// <see langword="null"/>, the default, lets the schedule keep it, today at first.
     /// </summary>
     public Signal<DateOnly>? Date { get; init; }
@@ -32,6 +32,11 @@ public sealed record ScheduleOptions<TKey>
     /// Gets the first day of the week; <see langword="null"/>, the default, is the locale's (<see cref="LocaleData.FirstDayOfWeek"/>).
     /// </summary>
     public DayOfWeek? FirstDayOfWeek { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a month shows the number of each of its weeks; <see langword="false"/> by default.
+    /// </summary>
+    public bool ShowWeekNumbers { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether a line shows the time it is now; <see langword="true"/> by default.
@@ -72,12 +77,41 @@ public sealed record ScheduleOptions<TKey>
     } = 48;
 
     /// <summary>
+    /// Gets what a drag that moved an appointment or changed its length asks as it is released: the app writes the change to its data
+    /// and returns <see langword="null"/>, or returns why it does not, which shows next to the appointment. It runs on the UI thread
+    /// and is not awaited: an app that saves slowly changes its data first, and changes it back when the save fails.
+    /// <see langword="null"/>, the default, lets no appointment be dragged.
+    /// </summary>
+    public Func<AppointmentChange<TKey>, string?>? Change { get; init; }
+
+    /// <summary>
+    /// Gets what a drag asks each time it comes to other times: whether the appointment may go there. Where it may not, the target
+    /// and the cursor show it, and a release puts the appointment back with no <see cref="Change"/>. <see langword="null"/>, the
+    /// default, lets it go anywhere.
+    /// </summary>
+    public Func<AppointmentChange<TKey>, bool>? CanChange { get; init; }
+
+    /// <summary>
+    /// Gets what the Delete key asks for the appointment that has the focus: the app takes it out of its data and returns
+    /// <see langword="null"/>, or returns why it does not, which shows next to the appointment. It runs on the UI thread and is not
+    /// awaited. <see langword="null"/>, the default, lets no appointment be deleted.
+    /// </summary>
+    public Func<Appointment<TKey>, string?>? Delete { get; init; }
+
+    /// <summary>
+    /// Gets what opens the app's editor: for a new appointment, from Enter on a free time, a second press on it, or a drag over the
+    /// times it is to have; and for an appointment, from Enter or a second press on it, one that is read only included. The app
+    /// writes what the editor saves to its data. <see langword="null"/>, the default, opens nothing.
+    /// </summary>
+    public Action<AppointmentRequest<TKey>>? OpenEditor { get; init; }
+
+    /// <summary>
     /// Gets the content of an appointment's box; <see langword="null"/>, the default, is its title.
     /// </summary>
     public Func<AppointmentLook<TKey>, Element>? Appointment { get; init; }
 
     /// <summary>
-    /// Gets the content of the head of a day's column from the day and whether it is today; <see langword="null"/>, the default, is
+    /// Gets the content of the head of a day's column, which a month does not have, from the day and whether it is today; <see langword="null"/>, the default, is
     /// the short date with its weekday.
     /// </summary>
     public Func<DateOnly, IReadOnlySignal<bool>, Element>? DayHeader { get; init; }

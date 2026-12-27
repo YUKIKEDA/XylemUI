@@ -106,10 +106,11 @@ internal sealed class PopupHandle
     public bool Closing { get; set; }
 
     /// <summary>
-    /// Gets or sets the scroll positions of the anchor's scroll containers when the popup was placed first; a scroll of one closes
-    /// a popup that is not modal, a <see cref="PopupShowMode.Transient"/> one only with light dismiss (design §7.3, "Closing").
+    /// Gets or sets the scroll positions of the anchor's scroll containers when the popup was placed first, and the sum of their zoom
+    /// factors less 1 (Z); a scroll or a zoom of one closes a popup that is not modal, a <see cref="PopupShowMode.Transient"/> one
+    /// only with light dismiss (design §7.3, "Closing").
     /// </summary>
-    public Vector2 AnchorScroll { get; set; }
+    public Vector3 AnchorScroll { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether <see cref="AnchorScroll"/> was read.
@@ -350,7 +351,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         _lists.Push(popup.List);
 
         // The main list is drawn again without the popup's.
-        tree.MarkRootsToBuild();
+        tree.RebuildWindow();
     }
 
     /// <summary>
@@ -776,13 +777,13 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     private void Resize(PopupHandle popup, Size size)
     {
         PopupAdjustment adjust = popup.Options.Placement.Adjustment;
-        ref UiNode frame = ref tree.Nodes.GetRef(popup.Frame);
-        LayoutStyle style = frame.Layout.Style with
+        ref readonly LayoutStyle written = ref tree.WrittenStyleOf(popup.Frame);
+        LayoutStyle style = written with
         {
             MaxWidth = (adjust & PopupAdjustment.ResizeX) != 0 ? Length.Px(size.Width) : default,
             MaxHeight = (adjust & PopupAdjustment.ResizeY) != 0 ? Length.Px(size.Height) : default,
         };
-        if (style != frame.Layout.Style)
+        if (style != written)
         {
             tree.SetStyle(popup.Frame, style);
         }

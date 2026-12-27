@@ -3,8 +3,9 @@
 //
 //   dotnet run --project tools/UnicodeTableGen -c Release
 //
-// Writes src/XylemUI.Text/Unicode/UnicodeData.g.cs, copies the conformance tests (GraphemeBreakTest.txt, LineBreakTest.txt,
-// WordBreakTest.txt) to tests/XylemUI.Text.Tests/Unicode/, and writes src/XylemUI.Primitives/LatinLetters.g.cs, which the command
+// Writes src/XylemUI.Text/Unicode/UnicodeData.g.cs and Brackets.g.cs, copies the conformance tests (GraphemeBreakTest.txt, LineBreakTest.txt,
+// WordBreakTest.txt) to tests/XylemUI.Text.Tests/Unicode/, packs those of the bidirectional algorithm there (BidiTest.txt.gz,
+// BidiCharacterTest.txt.gz), and writes src/XylemUI.Text/Bidi/BidiData.g.cs and src/XylemUI.Primitives/LatinLetters.g.cs, which the command
 // palette's search reads (design §13.1, "The fuzzy search", "The marks"). Run `dotnet csharpier format src/XylemUI.Text/Unicode
 // src/XylemUI.Primitives/LatinLetters.g.cs` after it. The output is committed; the gate does not run this tool.
 using System.Diagnostics;
@@ -62,6 +63,10 @@ string[] wordNames =
 ];
 string[] indicNames = ["None", "Linker", "Consonant", "Extend"];
 string[] categoryNames = ["Other", "Pi", "Pf", "Mn", "Mc", "Cn"];
+
+// The classes of the spacing of punctuation (design §4.14, "字の種類"; CSS Text 4 §8.6.1), as Chromium's
+// character_property_data_generator.cc (320d40ac, SetHanKerning, lines 150 to 174) sets them. The last five are decided by the font.
+string[] punctuationNames = ["Other", "Open", "Close", "Middle", "OpenNarrow", "CloseNarrow", "Dot", "Colon", "Semicolon", "OpenQuote", "CloseQuote"];
 if (lineBreakNames.Count > 64)
 {
     throw new InvalidOperationException($"{lineBreakNames.Count} line break classes do not fit in 6 bits.");
@@ -76,6 +81,7 @@ bool[] eastAsian = new bool[CodePoints];
 byte[] indic = new byte[CodePoints];
 byte[] category = new byte[CodePoints];
 byte[] word = new byte[CodePoints];
+byte[] punctuation = new byte[CodePoints];
 
 Fill(Read(zip, "LineBreak.txt"), null, value => (byte)IndexOf(lineBreakNames, value), lineBreak);
 Fill(Read(zip, "auxiliary/GraphemeBreakProperty.txt"), null, value => (byte)IndexOf(graphemeNames, value), grapheme);
@@ -97,8 +103,62 @@ Fill(
     category
 );
 
+// Ps and Pe in the CJK Symbols and Punctuation block (U+3000 to U+303F) or of an East Asian width of F are the full-width brackets;
+// the others are narrow. The characters named one by one come first: Chromium checks that no pattern sets them again.
+var generalCategory = new byte[CodePoints];
+string[] bracketCategories = ["Other", "Ps", "Pe"];
+Fill(
+    Read(zip, "extracted/DerivedGeneralCategory.txt"),
+    null,
+    value => Array.IndexOf(bracketCategories, value) is int i and > 0 ? (byte)i : (byte)0,
+    generalCategory
+);
+var fullWidth = new byte[CodePoints];
+Fill(Read(zip, "EastAsianWidth.txt"), null, value => value is "F" ? (byte)1 : (byte)0, fullWidth);
+(int CodePoint, string Class)[] named =
+[
+    (0x2018, "OpenQuote"),
+    (0x201C, "OpenQuote"),
+    (0x2019, "CloseQuote"),
+    (0x201D, "CloseQuote"),
+    (0x3000, "Middle"),
+    (0x3001, "Dot"),
+    (0x3002, "Dot"),
+    (0xFF0C, "Dot"),
+    (0xFF0E, "Dot"),
+    (0xFF1A, "Colon"),
+    (0xFF1B, "Semicolon"),
+    (0x00B7, "Middle"),
+    (0x2027, "Middle"),
+    (0x30FB, "Middle"),
+];
+foreach ((int codePoint, string name) in named)
+{
+    punctuation[codePoint] = (byte)Array.IndexOf(punctuationNames, name);
+}
+
+for (int c = 0; c < CodePoints; c++)
+{
+    if (generalCategory[c] == 0 || punctuation[c] != 0)
+    {
+        continue;
+    }
+
+    bool wide = c is >= 0x3000 and <= 0x303F || fullWidth[c] == 1;
+    bool open = generalCategory[c] == 1;
+    string className = (open, wide) switch
+    {
+        (true, true) => "Open",
+        (false, true) => "Close",
+        (true, false) => "OpenNarrow",
+        (false, false) => "CloseNarrow",
+    };
+    punctuation[c] = (byte)Array.IndexOf(punctuationNames, className);
+}
+
 // One 32-bit value a code point: the line break class (6 bits), the grapheme cluster break (4), Extended_Pictographic (1), an East
-// Asian width of F, W, or H (1), Indic_Conjunct_Break (2), the general categories the rules read (3), the word break (5), and Emoji_Presentation (1).
+// Asian width of F, W, or H (1), Indic_Conjunct_Break (2), the general categories the rules read (3), the word break (5),
+// Emoji_Presentation (1), and the class of the spacing of punctuation (4).
 uint[] values = new uint[CodePoints];
 for (int c = 0; c < CodePoints; c++)
 {
@@ -110,7 +170,8 @@ for (int c = 0; c < CodePoints; c++)
         | ((uint)indic[c] << 12)
         | ((uint)category[c] << 14)
         | ((uint)word[c] << 17)
-        | (emojiPresentation[c] ? 1u << 22 : 0);
+        | (emojiPresentation[c] ? 1u << 22 : 0)
+        | ((uint)punctuation[c] << 23);
 }
 
 // The distinct values are few (151 in Unicode 18.0.0): the second stage holds a byte, the index of a value in a palette.
@@ -152,9 +213,25 @@ string output = Path.Combine(root, "src", "XylemUI.Text", "Unicode", "UnicodeDat
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 File.WriteAllText(
     output,
-    Emit(version, best.Shift, best.Stage1, best.Stage2, palette, lineBreakNames, graphemeNames, indicNames, categoryNames, wordNames)
+    Emit(
+        version,
+        best.Shift,
+        best.Stage1,
+        best.Stage2,
+        palette,
+        lineBreakNames,
+        graphemeNames,
+        indicNames,
+        categoryNames,
+        wordNames,
+        punctuationNames
+    )
 );
 Console.WriteLine($"wrote {output}");
+
+string brackets = Path.Combine(root, "src", "XylemUI.Text", "Unicode", "Brackets.g.cs");
+File.WriteAllText(brackets, EmitBrackets(version, Read(zip, "BidiBrackets.txt")));
+Console.WriteLine($"wrote {brackets}");
 
 string tests = Path.Combine(root, "tests", "XylemUI.Text.Tests", "Unicode");
 Directory.CreateDirectory(tests);
@@ -163,6 +240,20 @@ foreach (string name in new[] { "GraphemeBreakTest.txt", "LineBreakTest.txt", "W
     File.WriteAllText(Path.Combine(tests, name), Read(zip, "auxiliary/" + name));
     Console.WriteLine($"copied {name}");
 }
+
+// 14.8 MB of text, of which every clone would have a copy in its work tree: packed they are 1.7 MB.
+foreach (string name in new[] { "BidiTest.txt", "BidiCharacterTest.txt" })
+{
+    using FileStream file = File.Create(Path.Combine(tests, name + ".gz"));
+    using var packed = new GZipStream(file, CompressionLevel.SmallestSize);
+    packed.Write(Encoding.UTF8.GetBytes(Read(zip, name)));
+    Console.WriteLine($"packed {name}");
+}
+
+string bidi = Path.Combine(root, "src", "XylemUI.Text", "Bidi", "BidiData.g.cs");
+Directory.CreateDirectory(Path.GetDirectoryName(bidi)!);
+File.WriteAllText(bidi, EmitBidi(version, Read(zip, "extracted/DerivedBidiClass.txt"), Read(zip, "BidiBrackets.txt")));
+Console.WriteLine($"wrote {bidi}");
 
 string latin = Path.Combine(root, "src", "XylemUI.Primitives", "LatinLetters.g.cs");
 File.WriteAllText(latin, EmitLatinLetters(version, Read(zip, "UnicodeData.txt")));
@@ -406,7 +497,8 @@ static string Emit(
     string[] graphemeNames,
     string[] indicNames,
     string[] categoryNames,
-    string[] wordNames
+    string[] wordNames,
+    string[] punctuationNames
 )
 {
     var text = new StringBuilder();
@@ -441,6 +533,157 @@ static string Emit(
     AppendEnum(text, "IndicConjunctBreak", indicNames);
     AppendEnum(text, "CategoryOfInterest", categoryNames);
     AppendEnum(text, "WordBreak", wordNames);
+    AppendEnum(text, "PunctuationClass", punctuationNames);
+    return text.ToString();
+}
+
+// The opening bracket and its closing one of each pair, two little-endian bytes each, in the order of the opening ones.
+static string EmitBrackets(string version, string brackets)
+{
+    var pairs = new SortedDictionary<int, int>();
+    foreach (string raw in brackets.Split('\n'))
+    {
+        string[] fields = raw.Split('#')[0].Split(';', StringSplitOptions.TrimEntries);
+        if (fields.Length >= 3 && fields[2] == "o")
+        {
+            pairs.Add(Range(fields[0]).First, Range(fields[1]).First);
+        }
+    }
+
+    if (pairs.Any(p => p.Key > 0xFFFF || p.Value > 0xFFFF))
+    {
+        throw new InvalidOperationException("A bracket is outside the Basic Multilingual Plane; Brackets reads one code unit.");
+    }
+
+    var text = new StringBuilder();
+    text.AppendLine("// <auto-generated>");
+    text.AppendLine(
+        CultureInfo.InvariantCulture,
+        $"// Generated by tools/UnicodeTableGen from the Unicode Character Database {version} (vendor/versions.lock)."
+    );
+    text.AppendLine("// Do not edit: run the tool again.");
+    text.AppendLine("// </auto-generated>");
+    text.AppendLine("namespace XylemUI.Text.Unicode;");
+    text.AppendLine();
+    text.AppendLine("internal static partial class Brackets");
+    text.AppendLine("{");
+    text.Append("    private static ReadOnlySpan<byte> Pairs => [");
+    text.AppendJoin(", ", pairs.SelectMany(p => new[] { p.Key & 0xFF, p.Key >> 8, p.Value & 0xFF, p.Value >> 8 }));
+    text.AppendLine("];");
+    text.AppendLine("}");
+    return text.ToString();
+}
+
+// The bidirectional class of each code point (5 bits) and its kind of paired bracket (2 bits), a byte in a two-stage table of its
+// own: with the other properties the palette of UnicodeData would pass 256 values. The order of the classes is the one the
+// algorithm compares: the strong types and numbers before NSM, and rule L1's formatting characters from LRI on.
+static string EmitBidi(string version, string classes, string brackets)
+{
+    (string Short, string Long)[] names =
+    [
+        ("L", "Left_To_Right"),
+        ("R", "Right_To_Left"),
+        ("EN", "European_Number"),
+        ("AN", "Arabic_Number"),
+        ("AL", "Arabic_Letter"),
+        ("NSM", "Nonspacing_Mark"),
+        ("ES", "European_Separator"),
+        ("ET", "European_Terminator"),
+        ("CS", "Common_Separator"),
+        ("B", "Paragraph_Separator"),
+        ("S", "Segment_Separator"),
+        ("WS", "White_Space"),
+        ("ON", "Other_Neutral"),
+        ("LRI", "Left_To_Right_Isolate"),
+        ("RLI", "Right_To_Left_Isolate"),
+        ("FSI", "First_Strong_Isolate"),
+        ("PDI", "Pop_Directional_Isolate"),
+        ("LRE", "Left_To_Right_Embedding"),
+        ("RLE", "Right_To_Left_Embedding"),
+        ("LRO", "Left_To_Right_Override"),
+        ("RLO", "Right_To_Left_Override"),
+        ("PDF", "Pop_Directional_Format"),
+        ("BN", "Boundary_Neutral"),
+    ];
+    string[] shortNames = [.. names.Select(n => n.Short)];
+    var values = new byte[CodePoints];
+    Fill(
+        classes,
+        null,
+        value =>
+            Array.FindIndex(names, n => n.Short == value || n.Long == value) is int i and >= 0
+                ? (byte)i
+                : throw new InvalidOperationException($"The bidirectional class {value} is not one the tool knows."),
+        values
+    );
+
+    foreach (string raw in brackets.Split('\n'))
+    {
+        string[] fields = raw.Split('#')[0].Split(';', StringSplitOptions.TrimEntries);
+        if (fields.Length < 3)
+        {
+            continue;
+        }
+
+        (int bracket, _) = Range(fields[0]);
+        (int other, _) = Range(fields[1]);
+        if (bracket > 0xFFFF || other > 0xFFFF || names[values[bracket]].Short != "ON")
+        {
+            throw new InvalidOperationException($"BidiParagraph reads brackets as one code unit of class ON; U+{bracket:X4} is not one.");
+        }
+
+        if (fields[2] == "o")
+        {
+            values[bracket] |= 0x20;
+        }
+        else
+        {
+            values[bracket] |= 0x40;
+        }
+    }
+
+    for (int c = 0x10000; c < CodePoints; c++)
+    {
+        if (names[values[c]].Short is "ES" or "CS" or "B" or "S")
+        {
+            throw new InvalidOperationException($"BidiParagraph reads a separator as one code unit; U+{c:X4} takes two.");
+        }
+    }
+
+    (int Shift, ushort[] Stage1, byte[] Stage2) best = (0, [], []);
+    int bytes = int.MaxValue;
+    for (int shift = 4; shift <= 10; shift++)
+    {
+        (ushort[] stage1, byte[] stage2) = TwoStage(values, shift);
+        if (stage1.Max() < 256 && stage1.Length + stage2.Length < bytes)
+        {
+            best = (shift, stage1, stage2);
+            bytes = stage1.Length + stage2.Length;
+        }
+    }
+
+    Console.WriteLine($"bidi: shift {best.Shift}, {bytes:N0} bytes");
+    var text = new StringBuilder();
+    text.AppendLine("// <auto-generated>");
+    text.AppendLine(
+        CultureInfo.InvariantCulture,
+        $"// Generated by tools/UnicodeTableGen from the Unicode Character Database {version} (vendor/versions.lock)."
+    );
+    text.AppendLine("// Do not edit: run the tool again.");
+    text.AppendLine("// </auto-generated>");
+    text.AppendLine("namespace XylemUI.Text.Bidi;");
+    text.AppendLine();
+    text.AppendLine("internal static partial class BidiData");
+    text.AppendLine("{");
+    text.AppendLine(CultureInfo.InvariantCulture, $"    private const int Shift = {best.Shift};");
+    text.Append("    private static ReadOnlySpan<byte> Stage1 => [");
+    text.AppendJoin(", ", best.Stage1);
+    text.AppendLine("];");
+    text.Append("    private static ReadOnlySpan<byte> Stage2 => [");
+    text.AppendJoin(", ", best.Stage2);
+    text.AppendLine("];");
+    text.AppendLine("}");
+    AppendEnum(text, "BidiClass", shortNames);
     return text.ToString();
 }
 

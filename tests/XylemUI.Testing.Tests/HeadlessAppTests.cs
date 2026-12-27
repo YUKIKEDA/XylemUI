@@ -156,22 +156,28 @@ public sealed class HeadlessAppTests
     /// - An app with the default options, and one with <see cref="HeadlessOptions.CaretBlink"/>.
     ///
     /// Steps:
-    /// - Read each app's tree: its clipboard and its settings; set the first app's clipboard through the tree and read the app's.
+    /// - Look <see cref="Clipboard.Current"/> up in the first app's root function; set its text and read the app's clipboard. Read the
+    ///   settings of each app's tree.
     ///
     /// Expected:
-    /// - The tree's clipboard is the app's, empty at the start, and holds what the tree set. The first app's caret does not blink;
+    /// - The root finds the app's clipboard, empty at the start, and the app's holds what was set. The first app's caret does not blink;
     ///   the second blinks every 530 ms. Both have a caret 1 wide and Windows' default selection colors.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task ClipboardAndCaret_DefaultOptions_AreInMemoryAndSteady()
     {
-        await using HeadlessApp steady = await HeadlessApp.StartAsync(() => Box());
+        IClipboard? provided = null;
+        await using HeadlessApp steady = await HeadlessApp.StartAsync(() =>
+        {
+            provided = Clipboard.Current.Use();
+            return Box();
+        });
         await using HeadlessApp blinking = await HeadlessApp.StartAsync(() => Box(), new HeadlessOptions { CaretBlink = true });
 
-        Assert.Same(steady.Clipboard, steady.Tree.Clipboard);
+        Assert.Same(steady.Clipboard, provided);
         Assert.Null(steady.Clipboard.Text);
-        Assert.True(steady.Tree.Clipboard!.SetText("copied"));
+        Assert.True(provided!.SetText("copied"));
         Assert.Equal("copied", steady.Clipboard.Text);
         Assert.Equal(TextEditingSettings.Default with { CaretBlink = null }, steady.Tree.TextEditing);
         Assert.Equal(TextEditingSettings.Default, blinking.Tree.TextEditing);

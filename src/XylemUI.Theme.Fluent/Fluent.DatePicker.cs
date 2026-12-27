@@ -65,7 +65,8 @@ public static partial class Fluent
 
     /// <summary>
     /// Makes a time picker (<see cref="Primitive.TimePicker(Signal{TimeOnly?}, TimePickerOptions?)"/>): its field is the box and the
-    /// segments of <see cref="DateTimeField(Signal{DateTime?}, DateTimeFieldOptions?, PickerStyle?)"/>, and its popup is
+    /// segments of <see cref="DateTimeField(Signal{DateTime?}, DateTimeFieldOptions?, PickerStyle?)"/> with a button of a clock at its
+    /// end, and its popup is
     /// <see cref="DatePicker(Signal{DateOnly?}, DatePickerOptions?, PickerStyle?)"/>'s, as wide as the field and 242 at least, the
     /// columns sharing it evenly.
     /// </summary>
@@ -94,7 +95,8 @@ public static partial class Fluent
             value,
             given with
             {
-                SideDress = (index, row) => look.TimeField(segments, index, row),
+                SideDress = (index, row, button) => look.TimeField(segments, index, row, button),
+                ButtonContent = segments.Clock,
                 SegmentDress = segments.Segment,
                 Invalid = segments.StartInvalid,
                 Panel = content =>
@@ -204,7 +206,8 @@ public static partial class Fluent
 
         // A time picker's field box: the segmented field's, which the popup takes its width from.
         // The box is at least the time picker's least width, as WinUI's TimePicker (G line 5949), so that it is as wide as its popup.
-        public Element TimeField(SegmentedLook segments, int index, Element row) => _frame = segments.Box(index, row).MinWidth(_width);
+        public Element TimeField(SegmentedLook segments, int index, Element row, Element? button) =>
+            _frame = segments.Box(index, row, button).MinWidth(_width);
 
         // A button of the popup: half the row of the buttons, under a line (W lines 299 to 306), a subtle button's colors.
         public Element Button(Element content)

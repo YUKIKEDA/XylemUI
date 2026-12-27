@@ -50,6 +50,52 @@ public sealed class DevToolsTests
     }
 
     /// <summary>
+    /// The tree of one node writes the shadows of text the node has: a box's in its look, and a text's with its style; the empty list as
+    /// none on purpose.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of a column "column" with a half-transparent shadow, with a text "text" whose shadows are the empty list.
+    ///
+    /// Steps:
+    /// - Find each node, and ask for its tree.
+    ///
+    /// Expected:
+    /// - The column's look has one shadow, with its color, offset, and blur radius; the text's style has an empty list, and its look none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tree_OfOneNode_WritesItsTextShadows()
+    {
+        TextShadows shadows = [new(new Color(0x10, 0x20, 0x30, 0x80), new System.Numerics.Vector2(1, -2), 4)];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Elements.Text("x").TestId("text").TextShadows(TextShadows.None)).TestId("column").TextShadows(shadows)
+        );
+        InspectedWindow[] windows = [new InspectedWindow(1, "Headless", app.Core)];
+        var commands = new DevToolsCommands(() => windows);
+
+        JsonElement column = Look("column");
+        JsonElement text = Look("text");
+
+        JsonElement shadow = Assert.Single(column.GetProperty("textShadows").EnumerateArray());
+        Assert.StartsWith("#102030", shadow.GetProperty("color").GetString(), StringComparison.Ordinal);
+        Assert.Equal(
+            (1f, -2f, 4f),
+            (shadow.GetProperty("x").GetSingle(), shadow.GetProperty("y").GetSingle(), shadow.GetProperty("blur").GetSingle())
+        );
+        Assert.Equal(0, text.GetProperty("textStyle").GetProperty("textShadows").GetArrayLength());
+        Assert.False(text.TryGetProperty("textShadows", out _));
+
+        JsonElement Look(string key)
+        {
+            using var found = JsonDocument.Parse(Run(commands, "{\"id\":1,\"command\":\"find\",\"key\":\"" + key + "\"}"));
+            string id = found.RootElement.GetProperty("node").GetProperty("id").GetString()!;
+            using var tree = JsonDocument.Parse(Run(commands, "{\"id\":2,\"command\":\"tree\",\"node\":\"" + id + "\"}"));
+            return tree.RootElement.GetProperty("nodes")[0].GetProperty("look").Clone();
+        }
+    }
+
+    /// <summary>
     /// A screenshot of the real renderer is the harness's picture of the same window, and a click finds a button by the text in it.
     /// </summary>
     /// <remarks>

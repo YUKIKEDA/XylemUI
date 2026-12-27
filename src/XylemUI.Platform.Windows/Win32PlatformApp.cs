@@ -13,7 +13,7 @@ namespace XylemUI.Platform.Windows;
 /// The loop is <see cref="Win32MessageLoop"/>, which is static: the process has one UI thread. The exceptions that callbacks throw
 /// go to Core's <see cref="ErrorReporting"/> (design §2.2.2, "未処理の例外の行き先").
 /// </remarks>
-internal sealed class Win32PlatformApp : IPlatformApp
+internal sealed partial class Win32PlatformApp : IPlatformApp
 {
     private readonly IUiDispatcher? _previousDispatcher;
     private readonly SynchronizationContext? _previousContext;
@@ -101,7 +101,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
     public IPlatformSettings Settings => _settings;
 
     /// <inheritdoc />
-    public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
+    public IClipboard Clipboard { get; } = new Win32Clipboard();
 
     /// <inheritdoc />
     public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
@@ -166,12 +166,12 @@ internal sealed class Win32PlatformApp : IPlatformApp
     /// with <see cref="WindowBackdrop.Mica"/> shows the OS's material from build 22621 on (design §6.0.2, "Mica の描き方").
     /// </remarks>
     [UiThreadOnly]
-    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
+    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null)
     {
         UiThread.VerifyAccess();
         ArgumentNullException.ThrowIfNull(spec);
         _graphics ??= new Win32Graphics(UseWarp);
-        return new Win32PlatformWindow(
+        var window = new Win32PlatformWindow(
             core,
             _settings,
             spec.Title,
@@ -182,8 +182,11 @@ internal sealed class Win32PlatformApp : IPlatformApp
             backdrop: spec.Backdrop,
             graphics: _graphics,
             position: spec.Position,
-            state: spec.State
+            state: spec.State,
+            owner: (owner as Win32PlatformWindow)?.Window
         );
+        Keep(window.Window, core);
+        return window;
     }
 
     /// <inheritdoc />

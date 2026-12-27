@@ -55,6 +55,13 @@ public static class NodeProperties
         new(nameof(Foreground), static (tree, node, value) => ElementExtensions.WriteForeground(tree, node, value));
 
     /// <summary>
+    /// Gets the shadows of text (<see cref="ElementExtensions.TextShadows(Element, XylemUI.TextShadows?)"/>): a text node's own, or those
+    /// another node gives the text nodes below it; <see langword="null"/> takes the ones around the node.
+    /// </summary>
+    public static NodeProperty<TextShadows?> TextShadows { get; } =
+        new(nameof(TextShadows), static (tree, node, value) => tree.SetTextShadows(node, value));
+
+    /// <summary>
     /// Gets whether the node itself is disabled (<see cref="ElementExtensions.Disabled(Element, bool)"/>), which its descendants
     /// take on.
     /// </summary>

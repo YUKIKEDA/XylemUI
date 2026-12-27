@@ -5,7 +5,10 @@
 // the windows on \\.\DISPLAYN, else on the monitor with the highest refresh rate (MonitorChoice); the report names it, and the
 // child processes of XylemUI.E2E (startup-check's, external's when the app is XylemUI.E2E) take the same monitor.
 // `--no-late-start` runs each frame when the swap chain's object signals, without the late start (design §2.11, row R3), to
-// compare with it.
+// compare with it. `--no-gpu-wait` presents each frame at once, so that the thread stops inside Present while the GPU has not
+// finished the frame before, as before row R2 (design §2.11, "GPU を待つ間も UI スレッドを止めない"), to compare with the wait.
+// `--no-gpu-end` decides the late start's 2 ms rule by the callback's length alone, as before row R2, to compare with the rule
+// that counts to the GPU's end (design §2.11, "待たない場合").
 //   startup [runs]             launch to the first frame on the display, launch to Main, and the executable's size
 //                              (--scopes as frames' draws the first frame in clips and transforms, row R4d)
 //   idle [runs] [--gray]       CPU time and memory of 10 idle seconds after the first frame (--gray: grayscale text)
@@ -21,7 +24,9 @@
 //                              --nested N rounded clips for nested and nested-heavy, row R4d; --scopes
 //                              avatars|avatars-cutout|avatars-image|avatars-image-rounded draws --nested N avatars with a
 //                              presence badge, over them or in a circle cut out of them, row R11; --images draws each rectangle
-//                              as one of 100 images of 64 x 64 at 16 x 16, row IM1)
+//                              as one of 100 images of 64 x 64 at 16 x 16, row IM1; --scopes pinch|pinch-steps draws 40 lines of
+//                              text in a scale that goes from 1 to 4 and back every 120 frames, each frame at a new scale, at
+//                              its size or at the steps of the window's motion, row R13)
 //                              (--tree draws the plain scene from a UI tree with WindowFrames, row V1b; --no-text leaves
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
@@ -57,8 +62,10 @@
 //                              fields, and wm_resizes, wm_sizes, dropped_nested_resizes, and the series wm_size_to_present_ms,
 //                              set_window_pos_ms, to_wm_size_ms, wm_size_to_draw_ms, resize_draw_ms, resize_present_ms
 //   frames-heavy N [frames]    the same with N full-window translucent rectangles (Present under GPU load, row R2)
+//   gpu-fence [rounds] [copies] how the UI thread learns that the GPU finished: fence, event, EnqueueSetEvent (row R2, no window)
 //   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
+//   sort-bytes                 no window: the bytes per call of each form of sort the frame path uses (Issue #2152, SortCost.cs)
 //   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
 //   text-align [start|center|end|justify]  no window: resize-text's tree with the root column's alignment: the first layout, the
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
@@ -66,12 +73,19 @@
 //                              images it puts in the atlas (row T19, TextAlignCost.cs)
 //   text-trim [none|end|end2|start|middle]  no window: resize-text's tree with the root column's trimming: the first layout, the
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
+//   text-shadow-move           no window: the frames in which the shadow of 100 texts, or of one of them, moves its color or its blur
+//                              (row T14)
+//   text-spacing [noto|meiryo] [plain|punct|sentence]  no window: resize-text's tree in a font with or without halt, of a text
+//                              without punctuation, with a trimmed pair, or with marks that do not pair: the first layout, the
+//                              resizes, their bytes, and reshapes (row T22, TextSpacingCost.cs)
 //   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
 //                              and 16, with a shadow whose blur moves, and 1,000 lines; --plain leaves the shadows out (row T14,
 //                              TextShadowCost.cs)
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
+//   code-field N [--a11y]      no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//                              the frame's end; --a11y: with the tree for assistive technology active (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -127,6 +141,9 @@
 //   virtual-auto-length        no window: a list of 10,000 rows in a box whose length its rows give, up to a MaxHeight of 300,
 //                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
 //                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
+//   chatlist                   no window: lists of 10,000 and 100,000 rows that keep to their end, against ones that do not: the first
+//                              frame, an item added at the end, and the last row growing, with their bytes (row CT1a,
+//                              ChatListCost.cs)
 //   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
 //                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
 //   item-sets                  no window: a list of 10,000 rows that scrolls a row and a page a frame, and 1,000 boxes added
@@ -156,6 +173,8 @@
 //   schedule [--appointments N] [--a11y-tree]  a week of N appointments (500), without a look and in the Fluent one: the frames that
 //                              make it, show the week after or before, and scroll the hours, in stages, with their bytes; with
 //                              --a11y-tree, with the accessibility tree alone (row SC2, ScheduleCost.cs)
+//   schedule --month [...]     the same of a month: the frames that make it, show the month after or before, and give it a height
+//                              with room for more or fewer lines (row SC3)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
@@ -165,9 +184,10 @@
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
-//   textruns [--lines N] [--samples N] [--a11y-tree]  a focused field of 10,000 lines: the accessibility stage after a caret move, a
-//                              character, Enter, and a scroll, in a hidden window's tree; with --a11y-tree, in the tree alone (row
-//                              P02g2, TextRunCost.cs)
+//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits]
+//                              a focused field of 10,000 lines: the accessibility stage after a scroll, a caret move, a character,
+//                              and Enter, in a hidden window's tree; with --a11y-tree, in the tree alone; with --no-edits, only the
+//                              first two (row P02g2, TextRunCost.cs)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
 //   tooltip [fluent]           a tooltip over the todo sample: the frame that shows it, with its bytes, and a move with it shown
@@ -221,6 +241,10 @@
 //   box-frame                  no window: 1,000 boxes with hit regions on the hardware's device, plain, clipping, with a transition at
 //                              rest, and rotated, alternating every 60 frames: the draw stage, the draw, the GPU time, and the bytes
 //                              (Issue #1189, BoxFrameCost.cs)
+//   pinch-cost [repeat|repeat-steps|drift|drift-steps] [frames]  no window: frames' --scopes pinch text on the hardware's device
+//                              at 150 %, in frames' scale (repeat) or in one that does not come back (drift), at the scale or at
+//                              the steps of the window's motion: the build, the draw, the GPU time, the glyphs rasterized, the
+//                              evictions, and the bytes (row R13, PinchCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
 //                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
@@ -230,7 +254,8 @@
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
 //   table-scroll               no window: 10,000 rows of VirtualFor with 100 virtualized columns (VirtualCells) set 3 px a frame
 //                              across, then down: the input, layout, and frame stages, the bytes per frame, the cells made, and the
-//                              frames laid out again (row B4, TableScrollCost.cs)
+//                              frames laid out again (row B4, TableScrollCost.cs); then 100,000 rows of 50 columns with two
+//                              frozen (row V2D)
 //   table                      no window: Primitive.Table over 100,000 rows and 100 columns set 3 px a frame across, then down,
 //                              beside the same rows with every column's cell made, and drags of a column's edge in a table of
 //                              shares that grows and in one that redistributes: the input, layout, and frame stages, the bytes
@@ -324,6 +349,10 @@
 //   date-format [--calls N]    no window: the same two ways and figures for en's and ja's yMd and yMMMMEEEEd with a DateOnly, jm
 //                              12-hour and 24-hour with a TimeOnly, jmz with a DateTimeOffset at +9 h, and yMd joined with jm
 //                              with a DateTime (row LC2, DateFormatCost.cs)
+//   recurrence [--calls N]     no window: the dates of 500 recurrence rules in one week and six, started 1 year and 20 years before,
+//                              with no end and with a count, and one endless daily rule over a month, started up to 2,000 years
+//                              before; per case the µs of a pass (median, min, max of 15 batches of N passes), its bytes, and its
+//                              dates (row SC7, RecurrenceCost.cs)
 //   messages-switch            no window and no GPU, the frames of a tree of 800 x 600: the frame that switches 1,000 text leaves of a stand-in
 //                              message dictionary from en to ja and back, its bytes, and frames with no change (row LC3,
 //                              design §4.11 "決める前に測ること" 1, MessagesCost.cs); --same-text: each leaf reads its message
@@ -345,7 +374,8 @@
 //                              a currency, and a date and a time of yMd+jm, next to the same formats written without the message
 //                              (after them, or before them with --direct-first): time, thread cycles, and bytes (row LC3,
 //                              MessagesFormatCost.cs)
-//   rich-text                  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones (row T12)
+//   rich-text [plain|ranged] [--shadows]  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones
+//                              (row T12); --shadows gives all of them a shadow (row T14)
 //   inline-objects             the layout, draw, and relayout of text leaves with inline objects, next to plain ones (row T13)
 //   shapes                     the shapes of row R4a, to compare with benchmarks/compare/shapes.html in a browser
 //   curves                     the lines, ellipses, and arcs of row R4b, to compare with benchmarks/compare/curves.html
@@ -408,6 +438,9 @@
 //                              as an extended GridView instead: the arrows along and across the lines, Shift+Down, PageDown, Down
 //                              across the headers of a grid in groups, and the band's moves, timed by stage, with their bytes (row
 //                              B4, GridViewCost.cs)
+//   list-extent                no window: a list of 10,000 rows that are measured, have one length, or take the lengths the app gives
+//                              (VirtualOptions.ExtentOf): scrolls inside the rows made and down, a far ScrollToIndex, the items
+//                              again, and a length that changes, timed by stage, with their bytes (row SC8, ListExtentCost.cs)
 using System.Globalization;
 using XylemUI.E2E;
 
@@ -415,6 +448,8 @@ string scenario = args.Length > 0 ? args[0] : "frames";
 SceneErrors.Watch();
 MonitorChoice.Configure(args);
 XylemUI.Platform.Windows.Win32FrameScheduler.LateStartEnabled = !args.Contains("--no-late-start");
+XylemUI.Platform.Windows.Win32FrameScheduler.WaitsForGpu = !args.Contains("--no-gpu-wait");
+XylemUI.Platform.Windows.Win32FrameScheduler.ReadsGpuEnd = !args.Contains("--no-gpu-end");
 float Scale() => Array.IndexOf(args, "--scale") is int at and >= 0 ? float.Parse(args[at + 1], System.Globalization.CultureInfo.InvariantCulture) : 0;
 
 string Scopes() => Array.IndexOf(args, "--scopes") is int at and >= 0 && at + 1 < args.Length ? args[at + 1] : string.Empty;
@@ -462,6 +497,7 @@ int RunFrames(bool wmSize)
             noText: args.Contains("--no-text"),
             hover: args.Contains("--hover"),
             scroll: args.Contains("--scroll"),
+            zoom: args.Contains("--zoom"),
             bars: args.Contains("--bars"),
             avatars: Option("--avatars", 0),
             list: Array.IndexOf(args, "--list") is int listAt and >= 0 && listAt + 1 < args.Length ? args[listAt + 1] : string.Empty,
@@ -553,7 +589,12 @@ return SceneErrors.Finish(
             drawn: Option("--drawn", 0),
             owned: Option("--owned", 0)
         ),
-        "textruns" => TextRunCost.Run(lines: Option("--lines", 10_000), samples: Option("--samples", 101), treeOnly: args.Contains("--a11y-tree")),
+        "textruns" => TextRunCost.Run(
+            lines: Option("--lines", 10_000),
+            samples: Option("--samples", 101),
+            treeOnly: args.Contains("--a11y-tree"),
+            edits: !args.Contains("--no-edits")
+        ),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
         "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
@@ -561,6 +602,7 @@ return SceneErrors.Finish(
         "cascader-fit" => CascaderFitCost.Run(),
         "flipview" => FlipViewCost.Run(),
         "virtual-auto-length" => VirtualAutoLengthCost.Run(),
+        "chatlist" => ChatListCost.Run(),
         "layout-roots" => LayoutRootsCost.Run(Number(1, 10_000)),
         "item-sets" => ItemSetsCost.Run(),
         "swipe" => SwipeCost.Run(),
@@ -570,7 +612,7 @@ return SceneErrors.Finish(
         : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
         : DatePickerCost.Run(),
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
-        "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree")),
+        "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree"), month: args.Contains("--month")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "button-make" => ButtonMakeCost.Run(),
@@ -579,6 +621,10 @@ return SceneErrors.Finish(
             int.Parse(args[1], CultureInfo.InvariantCulture),
             rope: args.Length < 3 || args[2] == "rope",
             args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : XylemUI.Text.TextBuffer.DefaultChunk
+        ),
+        "code-field" => CodeFieldCost.Run(
+            args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000,
+            a11y: args.Contains("--a11y")
         ),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
@@ -608,6 +654,7 @@ return SceneErrors.Finish(
         "tab-overview" => TabOverviewCost.Run(),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
+        "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
         "texts-marker" => TextsMarkerCost.Run(language: !args.Contains("nolanguage"), External.Option(args, "--a11y") ?? "none"),
         "buttons-theme" => TextsMarkerCost.RunButtons(Number(1, 100)),
         "page-stack" => PageStackCost.Run(),
@@ -644,17 +691,22 @@ return SceneErrors.Finish(
         "breadcrumb" => BreadcrumbCost.Run(),
         "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
+        "scroll-frames" => ScrollFrameCost.Run(args.Contains("--zoom") ? ScrollFrameZoom.Set : null),
         "frame-times" => FrameTimesCost.Run(),
         "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
         "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
+        "gpu-fence" => GpuFenceCost.Run(Number(1, 50), Number(2, 64)),
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
         "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
+        "sort-bytes" => SortCost.Run(),
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
+        "text-shadow-move" => TextShadowMoveCost.Run(),
+        "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
@@ -674,6 +726,7 @@ return SceneErrors.Finish(
         "record-text" => RecordTextScene.Run(),
         "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
         "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
+        "recurrence" => RecurrenceCost.Run(Option("--calls", 20)),
         "messages-switch" => MessagesCost.Switch(
             sameText: args.Contains("--same-text"),
             reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
@@ -682,7 +735,7 @@ return SceneErrors.Finish(
         "messages-offset" => MessagesOffsetCost.Run(Option("--calls", 2_000_000)),
         "messages-format" => MessagesFormatCost.Run(Option("--calls", 2_000_000), args.Contains("--direct-first")),
         "message-reads" => MessagesCost.Reads(args.Length > 1 ? args[1] : "switch", Number(2, 1_000)),
-        "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
+        "rich-text" => RichTextCost.Run(args.Length > 1 && args[1] != "--shadows" ? args[1] : null, args.Contains("--shadows")),
         "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
         "shapes" => ShapeGallery.Run(),
         "titlebar" => StaThread.Run(() => TitleBarManual.Run(args.Contains("--mica"))),
@@ -714,6 +767,7 @@ return SceneErrors.Finish(
         "input-latency" => InputLatency.Run(args),
         "fluent-status" => FluentStatusCost.Run(reverse: args.Contains("--reverse")),
         "info-bar-resize" => InfoBarResizeCost.Run(reverse: args.Contains("--reverse")),
+        "list-extent" => ListExtentCost.Run(),
         "tilegrid" => args.Contains("--gridview") ? GridViewCost.Run() : TileGridCost.Run(minFirst: args.Contains("--min-first")),
         _ => Unknown(scenario),
     }

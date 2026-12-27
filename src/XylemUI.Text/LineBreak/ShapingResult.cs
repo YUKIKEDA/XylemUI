@@ -164,8 +164,20 @@ internal sealed partial class ShapingResult
         _glyphCount = 0;
         _tabCount = 0;
         _tabInterval = tabInterval;
+
+        // The opportunities are found first: their walk tells whether the text has a pair of punctuation marks that may be trimmed.
+        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
+        Ensure(ref _breaks, breaks.Length);
+        breaks.CopyTo(_breaks);
+        _breakCount = breaks.Length;
+        _hasPunctuationPair = breaker.HasPunctuationPair;
+        _trimUnsafeCount = 0;
         int covered = 0;
         int room = 0;
+
+        // The text is searched once, and its runs only when it has such a character: a search of each run cost a text of 917 runs,
+        // one emoji in each word, 2.6 % of its shaping (PR #2096, on an Intel N100).
+        bool invisible = HasInvisible(text);
         for (int r = 0; r < runs.Length; r++)
         {
             FontRun run = runs[r];
@@ -197,6 +209,17 @@ internal sealed partial class ShapingResult
             float spacing = styles[r].LetterSpacing;
 
             // The shaper writes each glyph's unsafe-to-break flag straight to its place in `_unsafe`, after the glyphs before it.
+            ReadOnlySpan<int> halt = TrimmedPunctuation(
+                text,
+                run.Start,
+                run.Start + run.Length,
+                0,
+                text.Length,
+                run.Font,
+                styles[r],
+                shaper,
+                note: true
+            );
             ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
                 run.Font,
                 text,
@@ -204,8 +227,10 @@ internal sealed partial class ShapingResult
                 run.Length,
                 styles[r].Language,
                 styles[r].Features,
+                run.Script,
                 ref _unsafe,
-                _glyphCount
+                _glyphCount,
+                halt
             );
             EnsureGlyphs(_glyphCount + shaped.Length);
             int runGlyphs = _glyphCount;
@@ -216,7 +241,7 @@ internal sealed partial class ShapingResult
                 AddGlyph(new LaidGlyph(glyph.GlyphId, glyph.Cluster, advance, glyph.XOffset * scale, glyph.YOffset * scale, r));
             }
 
-            if (HasInvisible(text.Slice(run.Start, run.Length)))
+            if (invisible && HasInvisible(text.Slice(run.Start, run.Length)))
             {
                 HideInvisible(runGlyphs, _glyphCount);
                 if (tabInterval > 0)
@@ -231,11 +256,8 @@ internal sealed partial class ShapingResult
             throw new ArgumentException("The font runs do not cover the text in order.", nameof(runs));
         }
 
+        MarkTrimmedPairs();
         SumAdvances();
-        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
-        Ensure(ref _breaks, breaks.Length);
-        breaks.CopyTo(_breaks);
-        _breakCount = breaks.Length;
     }
 
     /// <summary>
@@ -641,13 +663,28 @@ internal sealed partial class ShapingResult
 
             float scale = _scales[run];
             RunStyle style = _styles[run];
+
+            // The marks pair with the line's own characters only: a mark at the line's start or end is laid out at full width.
+            ReadOnlySpan<int> halt = TrimmedPunctuation(
+                scratch.AsSpan(0, length),
+                position - contextStart,
+                runEnd - contextStart,
+                0,
+                length,
+                _runs[run].Font,
+                style,
+                shaper,
+                note: false
+            );
             ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
                 _runs[run].Font,
                 scratch.AsSpan(0, length),
                 position - contextStart,
                 runEnd - position,
                 style.Language,
-                style.Features
+                style.Features,
+                _runs[run].Script,
+                halt
             );
             for (int g = 0; g < shaped.Length; g++)
             {
@@ -914,7 +951,7 @@ internal sealed partial class ShapingResult
     internal static bool IsHardBreak(char character) =>
         UnicodeData.LineBreak(UnicodeData.Properties(character)) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
 
-    // Whether a run has a character that draws nothing (FontFallback.DrawsNothing): a control character, U+2028, or U+2029. The three
+    // Whether a text or a run has a character that draws nothing (FontFallback.DrawsNothing): a control character, U+2028, or U+2029. The three
     // ranges are searched one by one, so that each search is a vectorized compare of a range: a SearchValues of all of them, which
     // mixes ASCII and other characters, read each character of a Japanese text one at a time and made the shaping of the segment
     // scene's Japanese 7 % slower (PR #2096, on an Intel N100).
