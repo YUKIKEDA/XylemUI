@@ -35,7 +35,13 @@ internal sealed partial class WindowInput
             return null;
         }
 
-        if (_tree.Popups.Count > 0 && FrontPopupAt(x, y, out NodeHandle inPopup) is { } popup)
+        // The app's own title bar is picked, and does not move the window.
+        if (IsPicking && DevToolsSupport.IsSupported)
+        {
+            return null;
+        }
+
+        if (_window.Popups.Count > 0 && FrontPopupAt(x, y, out NodeHandle inPopup) is { } popup)
         {
             if (!PassesModalBackdrop(popup, inPopup, x, y))
             {

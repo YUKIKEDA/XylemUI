@@ -1117,6 +1117,74 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The developer tools' window (row DT4a) reads the app's tree by its rows, and the selected part's line and values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Inspected: a button "Save" with the test ID save, and a text, in an app that enabled the tools.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA. The tools' window is in English in both.
+    ///
+    /// Steps:
+    /// - Tab to the button and press F12; Tab through the window's parts up to the values; read the first value with NVDA's keys for objects, and the
+    ///   text beside it; go back to the search field, type save, and press Enter; press F12.
+    ///
+    /// Expected:
+    /// - The search field, "Select in app", "Keep popups open", "Show library parts", the button's row in the tree "Parts", the link
+    ///   to InspectedApp.cs, and the group "Values" are read; then the name of the first value, "id", and its text, a number.
+    /// - Enter reads the search's result with the row of the part it found.
+    /// - F12 gives the focus back to the button.
+    /// </remarks>
+    /// <param name="locale">The run's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Inspected_ToolWindow_ReadsTheTreeAndTheValues(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("f12");
+        _ = keys.Add("wait:2000");
+        int search = keys.Add("tab");
+        int select = keys.Add("tab");
+        int keepOpen = keys.Add("tab");
+        int library = keys.Add("tab");
+        int row = keys.Add("tab");
+        int place = keys.Add("tab");
+        int values = keys.Add("tab");
+        int name = keys.Add("nvda+shift+down");
+        int text = keys.Add("nvda+shift+right");
+        _ = keys.Add("shift+tab", 6);
+        foreach (char letter in "save")
+        {
+            _ = keys.Add(letter.ToString());
+        }
+
+        int found = keys.Add("enter");
+        int foundEnd = keys.Add("wait:2000");
+        int closed = keys.Add("f12");
+        int closedEnd = keys.Add("wait:1000");
+
+        SpeechLog log = NvdaRun.Run("Inspected", locale, keys.Text);
+
+        AssertSaidWith(log, search, "Search", log.InLocale("エディット", "edit"));
+        log.AssertSaid(select, "Select in app トグルボタン 押されていません", "Select in app toggle button not pressed");
+        log.AssertSaid(keepOpen, "Keep popups open トグルボタン 押されていません", "Keep popups open toggle button not pressed");
+        log.AssertSaid(library, "Show library parts トグルボタン 押されていません", "Show library parts toggle button not pressed");
+        AssertSaidWith(log, row, "Parts", log.InLocale("ツリービュー", "tree view"));
+        AssertSaidWith(log, row, "Save", "save");
+        AssertSaidWith(log, place, "InspectedApp", log.InLocale("リンク", "link"));
+        AssertSaidWith(log, values, "Values", log.InLocale("グループ", "grouping"));
+        AssertSaidWith(log, name, "id", "id");
+        if (!log[text].Any(static said => said.Any(char.IsAsciiDigit)))
+        {
+            log.Fail($"Step {text} does not read the number of the part.");
+        }
+
+        log.AssertSaid(found, foundEnd, "1 of 1, Button \"Save\" #save");
+        log.AssertSaid(closed, closedEnd, "Save ボタン", "Save button");
+    }
+
+    /// <summary>
     /// Row B5's navigation view (PR #1394's checklist) is a navigation group whose items are read with their selection, position,
     /// level, and expand state.
     /// </summary>

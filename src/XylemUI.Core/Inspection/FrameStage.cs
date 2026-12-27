@@ -32,6 +32,11 @@ internal enum FrameStage
     Glyphs,
 
     /// <summary>
+    /// What the developer tools draw over the window.
+    /// </summary>
+    Tools,
+
+    /// <summary>
     /// The commands given to the GPU.
     /// </summary>
     Submit,

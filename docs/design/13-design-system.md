@@ -1380,7 +1380,13 @@ Transfer の型・引数・選択肢の名前と形は、作り手の選択で�
   - ほかの時間（同じ 6 回）: 一覧を初めて開くフレームは 15.3〜54.7 ms、2 回目からの中央値は 0.5〜0.6 ms。全部のフォントが開いた後に 1 行ずつ戻るフレームの中央値は 0.06〜0.6 ms、最大は 0.1〜3.0 ms。
   - 測り方: 占有のゲートの中で、負荷が 25 % を下回るのを待って測った（読めた 4 回は 0〜15 %）。測っている間にほかの処理が使った CPU は、上位 5 つの合計で 0.2〜1.6 秒である。1 回目の測定（2026-12-23）は、ほかの処理が動いていて、1 行ずつの 4 フレームが 16.7 ms を超え、戻るフレームに 1 回だけ 395.3 ms が出た。2 回目には、どちらも出なかった。
   - 読み方: 1 行ずつ流す時は、すべてのフレームが 16.7 ms に収まる。1 ページずつ流す時は、13 フレームのうち 8〜9 フレームが超え、1 フレームに収まらない。
-  - 1 ページずつが超える理由（2026-12-24、ほかの処理が動いている中で、アプリと同じ形、つまり CPU を固定せず 4 本のスレッドで 5 回測った。新しいフォントを開く 13 フレームの合計の内訳）: DirectWrite がグリフの箱を測る段が 49〜52 %、DirectWrite がフォントを探して開く段が 41〜43 %、整形が 3〜5 %、グリフの描き込みが 1 % ほどである。箱を測る段は、CPU を 1 つに固定して 1 本で測った時と同じくらいの時間だった。負荷のある中の観察で、原因は調べていない。原因と、減らす形は行 T23 で扱う。
+  - 1 ページずつが超える理由（2026-12-24、ほかの処理が動いている中で、アプリと同じ形、つまり CPU を固定せず 4 本のスレッドで 5 回測った。新しいフォントを開く 13 フレームの合計の内訳）: DirectWrite がグリフの箱を測る段が 49〜52 %、DirectWrite がフォントを探して開く段が 41〜43 %、整形が 3〜5 %、グリフの描き込みが 1 % ほどである。箱を測る段は、CPU を 1 つに固定して 1 本で測った時と同じくらいの時間だった。負荷のある中の観察で、原因は調べていない。原因と、減らした形は行 T23（Issue #1967）で決めた。グリフは §5.0.3「グリフの分け方」のとおりフォントごとに 1 本のスレッドへ渡し、フォントのファイルは face を作らずに読む。前と後の数字は、その PR にある。
+- **初めて見せるフォントの順番（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1987#issuecomment-8111593342)、行 T23）:** `Fluent.FontPicker` は、その窓でまだ見せていないフォントを、1 フレームに 4 つまで開く。残りの名前は、画面のふつうのフォントで先に出し、順番が来たフレームで、上の「名前の描き方」に替える。順番は、行が作られた順である。
+  - 一度見せたフォントは、待たずに自分の描き方で出る。同じ窓のほかの選択の部品で見せた物も同じである。OS のフォントが変わった時は、見せたことを忘れる。
+  - 順番を待つ間に一覧から外れた行は、列から抜ける。続けて流しても、通り過ぎたフォントは開かない。
+  - 替わっても、行の高さと位置は変わらない（行の高さは、テーマの行送りで決まる）。支援技術に伝える行の名前も変わらないので、2 度は読まれない。
+  - 描き方をアプリが作る `Primitive.FontPicker` は、分けない。いつどのフォントを使うかは、アプリの `row` が決める。
+  - 分ける理由: 1 ページで約 14 のフォントを開く。グリフの分け方とフォントの探し方を直した後でも、直前に何が走ったかによって、1 フレーム（60 Hz で 16.7 ms）を超える回があった（最長 24.0 ms、ノート PC）。数字は PR #1987 にある。
 - **開いたままにするフォントの数の上限（決定）:** この部品には置かない。使っていないフォントを閉じる仕組みは、行 T20 で作る（[PR #1683 の記録](https://github.com/YUKIKEDA/XylemUI/pull/1683#issuecomment-7984049162)）。
   - 増え方: 開くのは、一覧で見えたファミリーのフォントだけである。190 のファミリーを最後まで流すと 181 のフォントが開き、private bytes は 21.6〜30.7 MB 増えた。1 つのフォントあたり 0.12〜0.17 MB である。
   - ファミリーがもっと多い機械: 上限が無いので、流した数に比例して増える。1,000 のファミリーを最後まで流すと、同じ割合なら 120〜170 MB になる（計算で、測っていない）。
@@ -2396,16 +2402,25 @@ public sealed record CheckRowOptions
   - **グループの見出しの行（決定（[4 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015036026)））:** グループの鍵の文字と行の数を出し、開閉の印を持つ。TV のグループの見出しも行の数を出す（`TableView.xaml` 610〜611 行目の `<TextBlock x:Name="TableViewGroupHeaderItemCountText" Text="{Binding ItemCountText, Mode=OneWay}"`、`TableView.idl` 255〜260 行目の `Int32 ItemCount` と `String ItemCountText`）
     - 決定（[7 巡目、提案 7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016646000)）: 並べ替えはグループの中で行い、グループの順は変えない
     - 導いた（下の「キー」の表の、ツリーの節の左右、2 巡目の 4・5）: グループの見出しの行は、ツリーの節と同じく、右で開き、左で閉じる
-  - **追加の機能（行 DG1g。Grill の 1〜3 巡目、Issue #1822。TableView は microsoft-ui-xaml `13dc8e5` で読んだ。WCT と Av は上の版）:**
+  - **追加の機能（行 DG1g と DG1i。列の順と行の詳細は行 DG1i で、行 DG1b の見出しの口の上に作る。Grill の 1〜3 巡目、Issue #1822。TableView は microsoft-ui-xaml `13dc8e5` で読んだ。WCT と Av は上の版）:**
     - **列の順（決定（[アプリの一覧が持つ](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088014485)））:** 見出しのドラッグと、見出しにフォーカスがある時の Ctrl+Shift+左右で、表は列を動かす要求を出し、アプリが列のシグナルの一覧を並べ替える。表は自分で並べ替えない。順の正本はアプリの一覧だけである。TV も、順をアプリの `Columns` に書き戻す（`TableView_ColumnReorder.cpp` 183・196 行目）。キーで 1 つずつ動かす形と、動かした後に列の名前・位置・数を知らせる形も TV に合わせる（`TableView_Keyboard.cpp` 299〜321 行目、`TableView_ColumnReorder.cpp` 275〜289 行目）。固定の列と、ほかの列の境は越えない（同 47〜65 行目の `IsColumnMoveAllowed`、WCT の `DataGridColumnHeader.cs` 725〜726 行目）。要求の口が無い表（`null`）は動かせない。TV の `CanUserReorderColumns` の既定 false（`TableView.idl` 338〜340 行目）に合う。位置の知らせは行 DG1h で入れる（行 AX5 の口を使う）
       - 決定（[列の CanMove](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088157260)）: 列は `CanMove`（既定は true）を持つ。偽の列はつかめず、Ctrl+Shift+左右も要求を出さない。理由は `CanEdit` と同じで、表が前もって答えを知り、見出しの説明と動きが食い違わない。WCT と Av も列ごとの可否を持つ（WCT の `DataGridColumn.cs` 86 行目、Av の 286 行目）
       - 決定（[つかめないだけ](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088229329)）: `CanMove` が偽の列も、ほかの列の移動では一緒にずれる。位置を保ちたい列は、固定の列にする。WCT も、ドラッグで見るのはつかんだ列の可否だけで（`DataGridColumnHeader.cs` 997 行目、中身は 502〜507 行目）、置き場所はほかの列の可否を見ず（823〜910 行目）、間の列は 1 つずつずれる（`DataGridColumns.cs` 336〜339・350〜353 行目）
       - 導いた（上の「並べ替えと編集」の決まりから）: 編集の途中に動かす時は、先に確定する
+      - 決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8116220848)。行 DG1i）: 要求の口の名前は `DataGridOptions.MoveColumnRequested` で、`null` の表は列を動かせない。導いた（同じ問いの見本のコード `(column, index) => columns.Move(column, index)` から）: 型は `Action<TColumnKey, int>?` で、int はアプリの列の一覧の中の新しい位置である。TabStrip の `MoveRequested(T, int)` と同じ形である。列は 1 つずつ動くので、ListBox の `OnMove` の一覧と行き先の型は要らない
+      - 決定（同じ答え）: キーの動作は `datagrid::MoveColumnPrevious` と `datagrid::MoveColumnNext` で、キーの文脈は見出しの `TableHeader` である。TV は読む順で 1 つ動かす（`TableView_Keyboard.cpp` 299〜321 行目）ので、左右でなく前と次の名前にし、右から左の文字でもずれない。一覧の `list::MovePrevious` と同じ言い方である
+      - 決定（同じ答え。TV の形）: ドラッグの間、つかんだ見出しはポインタについて横に動き、ほかの見出しは 200 ms でずれて場所を空ける（cubic-bezier(0.1, 0.9, 0.2, 1.0)。TV の `TableView_ColumnReorder.cpp` 523・593〜598・603〜613 行目）。動きを減らす設定では、ずらす動きを付けずに位置だけを変える。落とした時に、要求を 1 回出す。本体のセルは、アプリが一覧を書き換えた後に動く。WCT と Av の写しと幅 2 の線の形（WCT の `DataGridColumnHeader.cs` 909〜940 行目、`DataGrid.xaml` 161〜172 行目。Av の `Themes/Fluent.xaml` 243〜245・510〜515 行目）は採らなかった
+      - 決定（同じ答え）: ドラッグが見えている範囲の端を越えたら、表を横にスクロールする（行 DD1 の端のスクロール。WCT の `DataGridColumnHeader.cs` 845〜871 行目と同じ向き）。TV は見出しがスクロールするとドラッグをやめる（`TableView_ColumnReorder.cpp` 452 行目）が、列の多い表で遠くへ動かせなくなるので採らなかった
+      - 決定（同じ答え）: ドラッグは行 DD1 の始めの距離で始まり、Esc で取り消す（TV の `TableView_ColumnReorder.cpp` 501 行目）
+      - 決定（同じ答え）: 編集できる表の中の `TableColumn` は、動かせる列として扱う。`TableColumn` は `CanMove` を持たない（読むだけの表は列を動かさない）
     - **行の詳細（決定（[WCT と同じ形](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088014817)））:** `DataGridOptions` に詳細の中身の関数と、見せ方（`Collapsed`・`Visible`・`WhenSelected`。既定は `WhenSelected`）と、アプリが開く行のキーの集合を持つ。WCT（`DataGrid.cs` 1658・1698 行目、`DataGridEnumerations.cs` 129〜145 行目）と Av（`DataGrid.cs` 703・715 行目）が同じ 3 つの形と既定を持つ。行ごとの上書きは、行のキーで覚える（WCT は行の番号で覚える。`DataGridRows.cs` 347〜371 行目）ので、並べ替えと絞り込みでずれない。TV には詳細が無い。名前は実装の PR で提案する
+      - 決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8116220848)。行 DG1i）: 名前は、中身が `DataGridOptions.RowDetails`（`Func<TableRowLook<T>, Element>?`。`null` なら詳細は無い）、見せ方が `RowDetailsVisibility`（列挙 `DataGridRowDetailsVisibility` の `Collapsed`・`Visible`・`WhenSelected`、既定は `WhenSelected`）、アプリが開く行が `OpenRowDetails`（`Signal<IReadOnlySet<TKey>>?`。見せ方の決まりで見せる行に加えて、この集合の行も見せる）である。WCT の `RowDetailsTemplate`・`RowDetailsVisibilityMode`・`AreRowDetailsFrozen`（`DataGrid.cs` 1658・1698・530 行目）から、テンプレートと Mode の語を除いた
+      - 決定（同じ答え）: 使う人が詳細を開け閉めするキーやボタンは、表に持たない。`WhenSelected` では選んだ行で開く。ボタンが要るアプリは、セルに置いて `OpenRowDetails` を書き換える。WCT と Av も持たない
+      - 決定（同じ答え）: Fluent のテーマは、詳細の所に窓の背景より一段濃い面（Neutral Background 2）を敷く。選んだ行の色とポインタが上にある時の色は、セルの所だけに付ける。WCT は詳細を ChromeMediumLow の面にし（`DataGrid.xaml` 94・666〜667 行目）、選択の色の四角はセルの段だけに掛かる（658 行目）。Av も同じ面である（`Themes/Fluent.xaml` 26・345〜348 行目）
       - 導いた（`VirtualFor` が作った行を測る形から）: 詳細は行の節の中でセルの並びの下に置き、行の高さに含める。WCT が詳細の高さの見積もりを分ける（`DataGridRows.cs` 114〜137・3348〜3366 行目）のは、行の高さを見積もりで持つからである。XylemUI は作った行を測り、作った後に高くなった行では、その下の行だけがずれる（`DataGridEditingHeightTests.cs` 70〜89 行目）
-      - 決定（[行と一緒に流れる](https://github.com/YUKIKEDA/XylemUI/pull/2037#issuecomment-8089186248)）: 横にスクロールしても詳細を止めておく設定を持ち、既定は false（詳細は行と一緒に横に流れる）。設定の名前は実装の PR で決める。WCT の `AreRowDetailsFrozen`（`DataGrid.cs` 530 行目）と Av（691 行目）の既定に合わせる
+      - 決定（[行と一緒に流れる](https://github.com/YUKIKEDA/XylemUI/pull/2037#issuecomment-8089186248)）: 横にスクロールしても詳細を止めておく設定を持ち、既定は false（詳細は行と一緒に横に流れる）。設定の名前は `RowDetailsFrozen`（bool）である（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8116220848)）。WCT の `AreRowDetailsFrozen`（`DataGrid.cs` 530 行目）と Av（691 行目）の既定に合わせる
       - 決定（[Tab で順に進む](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088157657)）: 行からの Tab は、セルの中の部品、詳細の中の部品の順に進み、終わると表の外へ出る。WCT は `TabNavigation=Once`（`DataGrid.cs` 407 行目）で、キーだけでは詳細の中の部品に届かないと読める（動かしては確かめていない）
-      - 詳細の読み上げの節は、行の子の Group としてセルの後に置く形を案にする。行と列の番号の読み上げが崩れないことを、CI の NVDA の場面で確かめてから決める。WCT は役 Custom の節（`Automation/DataGridDetailsPresenterAutomationPeer.cs` 28〜30 行目）、Av は役の無い節である
+      - 決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8116220848)）: 詳細の読み上げの節は、行の子の Group としてセルの後に置き、名前は「詳細」（英語は "Details"。部品の `.arb`）にする。行と列の番号の読み上げが崩れないことを、CI の NVDA の場面で確かめる。崩れたら、形を問い直す。WCT は役 Custom で名前が無く（`Automation/DataGridDetailsPresenterAutomationPeer.cs` 28〜30・38〜44 行目）、Av は役の無い節である
     - **行ごとに直せるか（決定（[列の CanEdit](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088015154)））:** 列は `CanEdit`（`Func<T, bool>?`）を持つ。`null` なら、`Commit` のある限り直せる。偽を返すセルは、`Commit` の無い列のセルと同じに扱う。F2 と 2 度目の押下は編集を始めず、Tab の「次の編集できるセル」も飛ばす。F2 では、読むだけのセルであることを読み上げで知らせる（上の「読むだけのセル」と同じ。行 DG1h）。WCT の `BeginningEdit`（`DataGrid.cs` 281 行目）は始める直前に取り消すので、Tab の行き先と読み上げは、そのセルを編集できるセルとして扱う（`Automation/DataGridCellAutomationPeer.cs` 175〜177 行目）。表が前もって答えを知る形なら、それが食い違わない
     - **列を隠す（決定（[アプリが一覧から外す](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088015497)））:** 見せる・隠すは、アプリが列のシグナルの一覧から外して行う。列に見えるかのシグナルは持たない。TV（`TableView.idl` 113〜115 行目）、WCT（`DataGridColumn.cs` 564 行目）、Av（207 行目）は列に見えるかの設定を持つが、使う人が列を隠す UI は 3 つとも持たない。XylemUI では一覧に入っているかで表せるので、同じことを 2 つの方法で書けるようにはしない。幅は列の定義の `Signal<ColumnWidth>` なので、アプリが定義を持ち続ければ、戻した時に幅も戻る
       - 決定（[解く](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088158030)）: 一覧から外れたキーの並べ替えと絞り込みは解く。並べ替えで動いただけの列（前後の一覧の両方にあるキー）は残す。TV も、`Columns` から外すと並べ替えを消し、同じ変化の中で戻る時（移動）だけ戻す（`TableView_Sort.cpp` 1199〜1229・1544〜1560 行目、`TableView_Columns.cpp` 300〜307 行目）
@@ -6235,6 +6250,8 @@ public sealed record DocumentLook
     public Func<Element> Rule { get; init; }                           // 区切り。既定は中身のない箱
     public float CellGap { get; init; }                                // 表のセルの間（横と縦）
     public SpanStyle HeaderCell { get; init; }                         // 表の 1 行目のセルの字。既定は太字
+    public SpanStyle Link { get; init; }                               // リンクの字。既定は下線（名前と既定は決定（PR #2016 のコメント 8111025659））
+    public InnerRing? LinkFocus { get; init; }                         // リンクのフォーカスの輪。null は文字の色で幅 2（決定（PR #2210 のコメント 8115016935））
 }
 
 // XylemUI.Markdown（行 DV5）
@@ -6312,7 +6329,8 @@ public sealed class MarkdownDocument
 | `FindBar` | `escape` | 同じ | `find::Close` | zed `default-windows.json` 412 行目、`default-macos.json` 448 行目 |
 | `FindBar` | `alt-c` / `alt-w` | `cmd-alt-c` / `cmd-alt-w` | `find::ToggleMatchCase` / `find::ToggleWholeWord` | VS Code `contrib/find/browser/findModel.ts` 39〜46 行目 |
 | `GoToLineBar` | `enter` / `escape` | 同じ | `code::ConfirmLine` / `code::CloseGoToLine` | 担当の案（読んだ所は無い） |
-| `DocumentView` | `ctrl-c`・`ctrl-insert` / `ctrl-a` | `cmd-c` / `cmd-a` | `text::Copy` / `text::SelectAll` | 今の `SelectionArea` の行と同じ。macOS は担当の案 |
+| `DocumentView` | `ctrl-c`・`ctrl-insert` / `ctrl-a` | `cmd-c` / `cmd-a` | `text::Copy` / `text::SelectAll` | 今の `SelectionArea` の行と同じ。組は決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)） |
+| `DocumentLink` | `enter` | 同じ | `document::OpenLink`（フォーカスのあるリンクを開く。開き方は「文書の表示」の「リンク」） | Enter で開くことは決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)）。名前と文脈も決定（[PR #2210 のコメント 8115016935](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)） |
 
 - F3 と `ctrl-g` は、フォーカスが検索の欄にある時も効く。検索の欄が、部品の箱の中にあるためである
 - `FindBar` の `escape` は、検索の語が空でも欄を閉じる。検索の欄は §13.1 の SearchField（文脈 `SearchField` の `escape` は文字を消す）を使わず、`TextField` で作る
@@ -6345,13 +6363,31 @@ public sealed class MarkdownDocument
 
 - いちばん外のブロックを、`Id` を鍵にして `VirtualFor` に並べる。長い文書でも、見える分だけを作る。文字を足した時は、変わったブロックだけを作り直す
 - **選択とコピー（決定（[1 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014122002)））:** Ctrl+C は見えている文字を写す。元の Markdown は、右クリックのメニューの「Markdown としてコピー」で写す。選択は `DocumentPosition` の 2 つで持つので、スクロールで行が消えても残る（`SelectionArea` は木にある葉だけを集めるので、使わない）
-  - ブロックの間は改行 1 つで写す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358432)）である。表のセルの間はタブ、一覧の印は見えている形（「• 」「1. 」）で写す
+  - ブロックの間は改行 1 つで写す。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358432)）である。表は、列の間をタブ、行の間を改行で写す。一覧の印と番号も、見えている形（「• 」「1. 」）で写す（どちらも決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)））
+  - **右クリックのメニュー（決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)））:** 「コピー」と「すべて選択」の 2 つを出す。選んだ文字が無い時は「コピー」を使えなくする（決定（[PR #2210 のコメント 8115016935](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)））。「Markdown としてコピー」は、元の Markdown を知る行 DV5 の `XylemUI.Markdown` が、この 2 つの後に足す
+  - **キー（決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)））:** Ctrl+C でコピー、Ctrl+A ですべて選択（macOS は Cmd）。上の「キーと動作」の表の `DocumentView` の行である
 - **見た目の口（決定（[PR #2016 のコメント 8087768467](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8087768467)））:** アプリは `DocumentViewOptions.Look` に `DocumentLook` を渡して、見出しの字、コードの字、引用の飾り、区切り、間隔、表の見出しのセルの字を変える。`DocumentLook` のメンバーの名前（`Heading`・`Code`・`CodeBlock`・`Quote`・`Rule`・`BlockGap`・`CellGap`・`HeaderCell`）は決定（[PR #2016 のコメント 8088095072](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8088095072)）である。`Fluent.DocumentView` は、Fluent の値を入れた `DocumentLook` を渡す。flutter_markdown 0.7.7 も、見出し・コード・引用・区切りの見た目を公開の `MarkdownStyleSheet` で受け（`lib/src/style_sheet.dart` 9・554・557・656・665 行目）、WCT の `MarkdownTextBlock` も公開の属性で受ける（rel/7.1.2 の `Microsoft.Toolkit.Uwp.UI.Controls.Markdown/MarkdownTextBlock/MarkdownTextBlock.Properties.cs` 434・599・608・618 行目）
   - **既定の形（`DocumentLook.Plain`）が見せるもの:** ほかの Primitives と同じく、色・大きさ・書体を自分では持たない。見出しと表の見出しのセルと強調（Strong）は太字、Emphasis は斜体、取り消し線と下線は線で見分けられる。コードの印は `Code` の字で描くので、既定では周りの文字と見分けられない。アプリかテーマが等幅の書体を渡す。区切りは中身のない箱で、線は描かず、ブロックの間の空きだけになる。引用は飾りが無く、中のブロックをそのまま並べる。一覧の点と番号、チェックの四角は、既定でも文字で出す
 - **コードブロック:** コードの欄と同じ行の描き方と `LineTokenizer` を使う。言語の名前から tokenizer を引く関数をアプリが `DocumentViewOptions.TokenizerFor` で渡す。折り返さず横にスクロールし、行番号は出さない。高さは中身のとおりで、縦にはスクロールしない
 - **コピーのボタン（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014300423)））:** コードブロックにポインターを乗せた時と、キーボードでボタンに移った時に、右上に出す。最後の入力がタッチの時は、いつも出す。zed の既定も、乗せた時だけである（`markdown/src/markdown.rs` 1758 行目）。押すとコードの全部を写し、2 秒間チェックの印にして「コピーしました」を読み上げる
 - **リンク:** 押すと `DocumentViewOptions.LinkClicked` を呼ぶ。null なら http・https・mailto だけを §6.0 の「URI を開く口」で開く。文書は外から来るので、ほかの種類は既定では開かない。この既定は決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018338478)）である
+  - **見た目（決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)））:** リンクの文字は `DocumentLook.Link` の字で描く。`DocumentLook.Plain` では下線だけを引き、色は周りの文字のまま
+  - **キーボード（決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)））:** Tab と Shift+Tab は、文書の中のリンクに文書の順で止まる。Enter で、押した時と同じく開く。文字の葉の書き手で `LinksTakeFocus` を呼び、`document::OpenLink` が `ClickFocusedLink` を呼ぶ（§4.8「文書の表示だけの例外」。名前は決定（[PR #2210 のコメント 8115489705](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115489705)））。リンクの無い文書は、Tab の順に入らない（決定（[PR #2210 のコメント 8115016935](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)））。押して文字を選ぶことと、コピーはできる
+  - **フォーカスの輪（決定（[PR #2210 のコメント 8115016935](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)））:** 折り返したリンクや、印の違う run に分かれたリンクは、行の切れごとに輪を引く。読み上げに渡す箱は、切れの全部を囲む 1 つにする。輪は `DocumentLook.LinkFocus` で描き、null（`Plain`）は、リンクの文字の色で幅 2 である。Chromium は、インラインの要素の輪を行の切れごとの矩形から描き（Blink の `layout_inline.cc` の `AddOutlineRectsInternal`、`outline_painter.cc`）、WinUI も、文字の中のリンクのフォーカスの輪を切れごとの矩形の集まりで描く（`Focusable.cpp` の `GetBoundsCollectionForFocusable`）。どちらも、読み上げに渡す箱は全体を囲む 1 つである（どちらも担当の調べ）
+  - **読み上げ:** リンクは、文字の節の中の Link の節で、名前はリンクの文字である。2 行に分かれても 1 つのリンクとして渡す（決定（[PR #2210 のコメント 8115016935](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)））
+  - **読み上げのフォーカス:** Tab でリンクにいる間、読み上げのフォーカスは、そのリンクの Hyperlink の節（§4.8「a11y」の、文字の節の子の節）にある。Windows では、その節で UIA のフォーカスが変わった知らせを出す。文字の葉の節は、フォーカスを持たない。葉の中で次のリンクへ移る時も、Hyperlink の節から次の Hyperlink の節へ移る
+  - **作っていないブロックのリンク（決定（[PR #2210 のコメント 8115626183](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115626183)））:** 文書の表示は `VirtualFor` なので、見える所から遠いブロックは作っていない。Tab が、作ったブロックの最後のリンクから先へ進む時は、次にリンクを持つ、いちばん外のブロックを文書に聞き、そこへスクロールして作り、その最初のリンクにフォーカスを置く（Shift+Tab は、前のブロックの最後のリンク）。その先にリンクが無ければ、Tab は文書を出る
+    - **今の一覧の動き:** `VirtualFor` は、フォーカスのある行から先の作っていない行を、`CacheExtent` 1 つ分の長さだけその場で作り、走査をやり直す（§3.4.2「仮想化境界のキーボード移動」の `MaterializeBeyond`）。作った行にフォーカスを取る節が無ければ、Tab は一覧を出る。リンクの無い段落が 250 論理画素より長く続くと、その先のリンクには届かない。これを直すため、行の番号から次の止まり所のある行の番号を返す関数を、一覧が受ける
+    ```csharp
+    // VirtualOptions（§3.4）
+    public Func<int, bool, int>? NextTabStop { get; init; }   // 行の番号と向き（true は Shift+Tab）から、次に Tab の止まり所を持つ行の番号。無ければ -1。null は今のまま。形と名前は決定（PR #2210 のコメント 8115626183）
+    ```
+    - **呼ぶ時:** 一覧は、フォーカスのある行と、走査が作った行の中に見つけた次の止まり所の行との間に、作っていない行が 1 つでもある時に、この関数を呼ぶ（Shift+Tab は、前の向きで同じ）。走査が何も見つけなかった時も呼ぶ。返った行と、走査が見つけた行のうち、フォーカスのある行に近い方へ移る。返った行が近ければ、その行を `FocusIndex` と同じ形で作り、見える所へスクロールして、走査をやり直す。フォーカスのある行は、スクロールで見えなくなっても作ったまま残るので（§3.4.2「フォーカスとの契約」）、「作った行の中に次が無い時だけ」呼ぶ形では、遠くへスクロールした後の Tab が、間のリンクを飛ばして、見えている所のリンクへ移ってしまう渡さない一覧の費用は、参照 1 つの 8 B で、Tab の動きは今のままである
+    - **文書の側の費用:** ブロックは、作る時に、中にリンクを持つかを 1 度だけ数えて覚える（ブロックの文字の長さに比例し、後では数えない）。文書は、リンクを持つ、いちばん外のブロックの番号の並びを持ち、`Version` が変わった後の最初の問いで 1 度だけ作り直す（いちばん外のブロックの数に比例し、各ブロックの覚えた 1 ビットを読むだけ）。問いは、その並びの二分探索で、ブロックの数を $n$ として $O(\log n)$ である。毎回、木の全部を歩くことはしない
+    - **上流（担当の調べ）:** WinUI の `ListView` は、既定では 1 つの Tab の止まり所で（`TabNavigation` が Once）、Tab で入る時に、前にフォーカスのあった項目を、作っていなければ作ってスクロールする（`dxaml/xcp/dxaml/lib/ListViewBase_Partial.cpp` の `GetFocusableElement`、1044〜1059・1099〜1120 行目）。項目から項目へは矢印で動き、作っていない項目の中の止まり所へ Tab で進む形は無い。`RichTextBlock` は仮想化しないので、中の `Hyperlink` はみな作ってある。Flutter の Tab の移動は、作ってある `FocusNode` の中だけで次を探し（`widgets/focus_traversal.dart` の `_moveFocus` と `_sortAllDescendants`）、移った後に `Scrollable.ensureVisible` で見せる。`ListView` の作っていない子にはフォーカスの節が無いので、Tab は届かない。どちらも、作っていない先の止まり所を探す口は持たない。NextTabStop は、この 2 つより先まで届く形である
+    - **テスト:** 1 万の段落の 1 つ目と 9,000 番目にだけリンクを置き、1 つ目のリンクから Tab で 9,000 番目のリンクにフォーカスが移り、見える所に出ること。Shift+Tab で 1 つ目に戻ること。リンクにフォーカスを置いてから遠くへスクロールし、Tab で文書の順の次のリンク（見えている所のリンクではない）へ移ること。Shift+Tab でも、同じく文書の順の前のリンクへ移ること。その先にリンクが無い時は、Tab が文書を出ること
 - **画像:** アプリが `DocumentViewOptions.ImageFor`（番地から画像を返す関数）を渡す。部品はネットワークもファイルも読まない（§5.0.4 と同じ）。これは決定（[#1859 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1859#issuecomment-8018358944)）である。null か、返らない時は、代わりの文字を出す
+  - **幅（決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)））:** 文書の幅より広い画像は、縦横の比を保って文書の幅まで縮める。狭い画像は、元の大きさで出す（拡げない）
   - `InlineImage` が省略できる `Width` と `Height` を持つことは決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8092631445)）である。持つ時は、画像が読めるまでも、その大きさの場所を空けておく。片方だけの時は、もう片方を画像の縦横の比から決める（読めるまでは、代わりの文字の高さ）。この 2 つも決定（[#2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8093900055)）である。描くのは行 DV4 の 2 つ目の PR（`ImageFor`）である
 - **a11y:** 全体は Document、見出しは Heading と `Level`、一覧は List と ListItem、コードは Code、表は Table・Row・Cell である。段落は Paragraph、区切りは Separator、表の 1 行目のセルは ColumnHeader、一覧の項目の四角は変えられない CheckBox で、点と番号の印は木に載せない。段落は、文字を子に持つ節である（Paragraph は中身から名前を取らないので、文字の葉を子の Text にする）。仮想化した並びの行は、既定では ListItem になるが、文書の表示の行は木に載せず、ブロックを Document の子にする。引用は Blockquote で、中のブロックを子に持つ（伝えることは決定（[PR #2016 のコメント 8090998505](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8090998505)）。役の名前は AccessKit の `Role::Blockquote` と HTML の `blockquote` に合わせた（導いた）。Windows では Group と aria の役 blockquote として出る（accesskit_windows 0.35.1 `adapters/windows/src/node.rs` 116・281 行目））。引用には、部品の文言で名前「引用」（英語は「Quote」）を付ける（オーナーが決定（[Issue #1999 のコメント 8112604693](https://github.com/YUKIKEDA/XylemUI/issues/1999#issuecomment-8112604693)））。NVDA は、UIA の要素の役を制御の種類だけから取り（Group はグループ。aria の役は見ない）、名前の無いグループを飾りの扱い（`presType_layout`）にする。既定の簡易レビューのオブジェクトナビゲーションは、その扱いの要素を通り越すので、名前の無い引用は読まれず、前の段落の次に中の文字が読まれる（NVDA のソースで確かめた。PR #2016 の CI、#2142 のジョブ 160934314448）。名前を付けると、NVDA は引用で止まり、「引用 グループ」（英語は「Quote grouping」）と 1 回読む（PR #2016 の NVDA のテスト）。段落には名前が無いので、文字だけが読まれる。仮想化した並びと同じく、木に載るのは作ったブロックだけなので、読み上げの「全文を読む」は、見えている所の少し先で止まる。§4.4.1「長い文章」が欄について決めた「全部の行の run を出す」とは違う。コードの欄も、10 万文字までは全部の行を、超えたら見える行とその前後の 1,000 行ずつを出す。この差を直す形は、行 DV4 で NVDA で確かめてから問う
 
@@ -6629,6 +6665,60 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - HTML: Word、Google ドキュメント、ブラウザーが実際に書いた HTML をテストのデータに置き、取り込んだ文書を見る。スクリプトと外の画像を読みに行かない
 - 測ること（NativeAOT）: 1 万ブロックの文書と、1 万項目の一覧 1 つの文書での、1 打からフレームまでの時間。描くだけのフレームの割り当て 0。1 MB の HTML の貼り付け
 - 実機: Word などとの受け渡し、日本語の IME での入力、NVDA での書式と見出し・一覧・表の読み上げ
+
+**チャットの見本と吹き出し（行 CT1b、Issue #2189）:** §3.4「下にそろえる一覧」の上に、使う人の発言を囲む Fluent の吹き出しの部品と、見本 `samples/Chat` を足す。吹き出しはテーマだけの部品で、Primitive の形は作らない（§3.4 の決定。チャットだけの部品を作らない、Issue #868）。ライブラリに足す公開の名前は `Fluent.ChatBubble` の 1 つだけで、答えの形、書いている間の線、下へ戻るボタン、送る・止めるボタン、日付の区切り、絵を大きく見るダイアログは、見本の中で作る（決定（[Issue #2189 のコメント 8114912300](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8114912300)）。下へ戻るボタンを見本で作ることは、行 CT1b の文「アプリが作る『新しいメッセージ』のボタン」のとおりである）。上流は次の物で読んだ。
+
+- Fluent AI の `@fluentui-copilot/react-copilot-chat` 0.13.2 と `@fluentui-copilot/tokens` 0.3.15（MIT。リポジトリの microsoft/fluentai は公開されていないので、npm の公開物を unpkg で読んだ。以下 Copilot。パスは `lib/components/` から）
+- fluentui-contrib の `react-chat`（MIT、`8f6a640e`）
+- AI Dev Gallery のチャットの見本（WinUI、MIT、`63df4fbf`、`AIDevGallery/Samples/Open Source Models/Language Models/Chat.xaml`）。WinUI 自体にチャットの部品は無い
+- Flutter の AI Toolkit（flutter/ai、BSD-3-Clause、`8ffd2f0b`、`lib/src/` から）
+- zed のエージェントのパネル（GPL なので、公開の文書と見える動きだけを使う）
+
+```csharp
+// XylemUI.Theme.Fluent に足す。名前は決定（Issue #2189 のコメント 8114912300）
+public static partial class Fluent
+{
+    [UiThreadOnly]
+    public static Element ChatBubble(Element content);   // 使う人の発言を囲む灰色の吹き出し。右に寄せ、行の幅の 80 % まで
+}
+
+// 見本での使い方: 添付を本文の上に置く
+Fluent.ChatBubble(Column(Attachments(message), DocumentView(message.Body)).Gap(8))
+```
+
+上流の呼び方は、Copilot が `UserMessage`（時刻と操作の枠まで含む発言全体の部品）、flutter/ai が `UserMessageView`（中の部品。公開の見た目の設定は `UserMessageStyle`）である。AI Dev Gallery は、名前の付いた部品を持たず、見本の XAML の型紙で描く。`ChatBubble` は枠だけを持ち、時刻も操作も持たない。
+
+- **吹き出しの見た目（決定（[コメント 8114802574](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8114802574)））:** 地の色は `ColorNeutralBackground3`、角は 4 つとも `BorderRadiusXLarge`（8）、幅は行の幅の 80 % までで、右に寄せる。Copilot の `UserMessage` と同じ色と角である（`UserMessage/useUserMessageStyles.styles.raw.js` 84〜95 行目）。暗いテーマでは窓（`ColorNeutralBackground1`）より暗く、ほぼ黒に見える。これを伝えた上で決まった。Copilot も同じ色を使う
+  - 導いた（Copilot の同じ箇所から）: 余白は縦 `SpacingVerticalS`（8）、横 `SpacingHorizontalL`（16）。字の色は `ColorNeutralForeground1`。枠は太さ `StrokeWidthThin` の `ColorTransparentStroke` で、ふだんは見えず、ハイコントラストでは字の色の線になる
+  - 中身の並び（作りの細部）: 中身は左から並べる。吹き出しが右に寄るだけで、文は左揃えのままである
+- **答え（決定（[コメント 8112548802](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8112548802)、[8112574987](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8112574987)、8114912300、8115767808））:** 答えは吹き出しに入れず、一覧の幅いっぱいに出す。上から、名前の行（「Assistant」、`Body1Strong`）、本文（行 DV1 の `DocumentView`）、操作のボタンの列の順である。操作のボタンは答えの下にいつも出す（Copy、Regenerate、Good response、Bad response）。名前の横に顔の絵（アバター）は出さず、「AI の答えは誤ることがあります」の注意書きも出さない（見本の答えは、見本の中に用意した文である）。Copilot は、アバターの枠と、初めから出る注意書き（`disclaimer`）を持つ
+  - 良し悪しのボタン（決定（[コメント 8115767808](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8115767808)））: 答えの良し悪しを付けるボタン（Good response、Bad response）も並べる。見本では、押すと押した状態を見せるだけで、どこにも送らない。zed のエージェントのパネルは、答えの終わりに良し悪しのボタンを出す（公開の文書）。Copilot の `CopilotMessage` は操作の枠（`actions`）だけを持ち、中身はアプリが置く
+  - 導いた（Copilot の `CopilotMessage/useCopilotMessageStyles.styles.raw.js` 25〜39 行目）: 行の間は `SpacingVerticalS`（8）。操作のボタンは Subtle の小さいアイコンのボタンである
+- **書いている間の線（決定（コメント 8114912300）。前の答え 8114802574 の「太さ 2、書き終わるまで」を置き換えた）:** 太さ 4 の角の線を、名前の行のすぐ下に出す。出すのは、答えの最初の字が来るまでだけである。字が流れ始めたら消す。流れている間は、増えていく字と「止める」ボタンで、まだ書いていると分かる。Copilot も、線（Fluent の `ProgressBar`、`thickness: 'large'`、`shape: 'square'`）を `loadingState` が `'loading'` の間だけ出し、`'streaming'` の間は `aria-busy` を付けるだけである（`CopilotMessage/useCopilotMessage.js` 125 行目、173〜180 行目。large の太さは 4 px、`@fluentui/react-progress` v9 の `useProgressBarStyles.styles.raw.js` 11〜13 行目）
+  - 色（決定（コメント 8114912300））: Copilot の 3 色 #185ABD・#47CFFA・#B47CF8 を、見本の中の定数として持つ。明るいテーマも暗いテーマも同じ色である（`@fluentui-copilot/tokens` 0.3.15 の `lib/themeExtensions/copilotLightThemeExtension.js` と `copilotDarkThemeExtension.js` の 7〜9 行目）。XylemUI の `FluentColors` に brandFlair の色は無く、足さない。値を写すので、見本のフォルダーに `@fluentui-copilot/tokens` の MIT の文を `LICENSE-FluentCopilot.txt` として置く（`src/XylemUI.Theme.Fluent/LICENSE-FluentUI.txt` と同じ形）。ハイコントラストでは、線を Highlight の色 1 つで描く（Copilot の `colorHCFlair1`、同じファイルの 22 行目）
+  - 導いた（Copilot の `useCopilotMessageStyles.styles.raw.js` 101〜114 行目）: 線の中の模様は、透明 → 1 色目（35 %）→ 2 色目（70 %）→ 3 色目（92 %）→ 透明の横のグラデーションで、3 秒で左から右へ流れる。動きを減らす設定（§2.14「動きを減らす設定」）では、流さずに濃さだけを変える
+  - 作りの細部: Fluent の `ProgressBar` は 1 色で描くので、見本は線を自分で描く（4 論理画素の高さの箱に、動かすグラデーションの地を塗る）
+- **止める（決定（コメント 8112548802））:** 答えを書いている間、送るボタンは止めるボタンに替わる。押した所までの答えは残る
+- **直す（決定（コメント 8112574987））:** 直せるのは、使う人の最後の発言だけである。直して送ると、その後の答えは作り直す。AI Dev Gallery も、最後の発言にだけ「Rewrite」を出す（`Chat.xaml` 39〜46 行目）
+- **古い会話の読み足し（決定（コメント 8112574987））:** 上の端に近づくと、自動で読み足す。読む間は、一覧の上に回る印を出す。足しても見えている行は動かない（§3.4「スクロールの基準」）
+- **見本の答えの元（決定（コメント 8112574987））:** 見本の中に用意した文を、少しずつ流す。ネットもキーも要らない
+- **下へ戻るボタン（決定（コメント 8112548802、8114802574、8114912300））:** 幅 36 の丸を、入力の欄の上の右に重ねて出す。出すのは、一覧が付いていっていない時（`IsFollowing` が偽）だけで、押すと `ScrollToEnd` を呼ぶ。答えを書いている間は輪が回り、右上に新しい発言の数（`AddedBelow`）を出す。ボタンのための余白は一覧に足さない。ボタンはいちばん下にいる時は出ないので、最後まで送れば最後の行が読める。Copilot の `ScrollDownButton` は自分の置き場所を決めず、置き方は使うアプリに任せる。flutter/ai と AI Dev Gallery には、このボタンが無い（`views/chat_history_view.dart` 73〜74 行目の `ListView(reverse: true)`、`Chat.xaml`）
+  - 導いた（Copilot の `ScrollDownButton/useScrollDownButtonStyles.styles.raw.js` 12〜55 行目）: 地は `ColorNeutralBackground1`、矢印は 20 の大きさの `ColorBrandForeground1`。輪は Fluent の `ProgressRing`（Large、36）、数は `InfoBadge`
+  - 作りの細部: 影は `Shadow8`
+- **日付の区切り（決定（コメント 8114802574、8114912300））:** 日が変わる所に、日付だけを真ん中に小さい字（`Caption1`、`ColorNeutralForeground3`）で出し、線は引かない。Copilot の `Timestamp` と同じ形である。発言ごとの時刻は出さない。区切りは `StickyParent` で一覧の上に残す（行 CT1b の文）
+- **添付と絵（決定（コメント 8114802574、8114912300））:** 添付は吹き出しの中、本文の上に置く（§3.4「添付」のとおり、アプリが置く要素である）。付けた絵を押すと、見本の中のダイアログで大きく見せる。ダイアログは、ファイル名を題として出し、右上に ×（読み上げは「Close」）を置く。Esc、×、ダイアログの外を押すことの、どれでも閉じる。flutter/ai も、付けた絵を押すと大きく見せ、外を押すと閉じる（`views/attachment_view/image_attachment_view.dart` 31〜46 行目、`dialogs/adaptive_dialog.dart` 34〜69 行目。題と × は無い）。Copilot の添付は、押した時の動きを使うアプリに任せる
+  - 導いた（Copilot の `@fluentui-copilot/react-attachments` 0.13.8 の `useAttachmentStyles.styles.raw.js` 27〜29 行目）: ファイルのチップは、地が `ColorSubtleBackground`、枠が `ColorNeutralStroke1`、角が `BorderRadiusMedium` である
+- **読み上げ（決定（コメント 8114912300））:**
+  - 答えが始まった時: 短い英語の文（作りの細部: 「Writing a response」）を、行 AX5 の `Announcer` の普通の重さで 1 回だけ読む。Copilot は、読み込み中は 5 秒ごとに「loading...」を読み直す（`CopilotMessage/useCopilotMessage.js` 29〜47 行目）
+  - 答えが終わった時: §3.4「伸びている項目」のとおり、一覧が全文を 1 回読む（`Growing` の印が外れた時）。Copilot も、終わった時に全文を読む（同じファイル 79〜92 行目）
+  - 各発言の名前（各行の `Accessible` の名前と、`VirtualOptions.AccessibleItem` の両方で、同じ名前を渡す。一覧は、新しく来た発言と書き終わった答えを、行があればその行の名前で、上へスクロールしていて行が無ければ `AccessibleItem` の名前で読む（§3.4「下にそろえる一覧」の「読む時」、[決定 8016207578](https://github.com/YUKIKEDA/XylemUI/issues/1853#issuecomment-8016207578)）。`AccessibleItem` は一覧が作っていない項目の名前で、`AccessibleParent` が無くても読まれる。見本は、項目ごとに名前を持っておき、呼ばれるたびに作らない）: 「You said: 本文」と「Assistant said: 本文」。添付があれば、最後に「, 1 attachment」「, 2 attachments」のように数を読む。Copilot も、隠した見出し「You said: 」「Copilot said: 」で読ませる（`UserMessage/useUserMessage.js` 59 行目、`CopilotMessage/useCopilotMessage.js` の見出しの初めの値）
+  - 付けた絵: アプリが説明を渡さない時は、ファイル名を `ImageOptions.Label` に渡す
+  - ボタンの名前: Send、Stop、Attach、Copy、Regenerate、Good response、Bad response、Edit、Scroll down（新しい発言がある時は「Scroll down, 3 new messages」）。Good response と Bad response のボタンは、上の「答え」のとおり置く（[オーナーの決定](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8115767808)）。Copilot の下へ戻るボタンは「Scroll down」と読む（`ScrollDownButton/useScrollDownButton.js` 29 行目）。AI Dev Gallery は「Send Message」「Stop」「Rewrite This Message」である
+- **見本の文言（決定（コメント 8114912300））:** 見本の画面の文言は英語である（ほかの見本と同じ）
+- **確かめ方:**
+  - `Fluent.ChatBubble`: 明るい・暗い・ハイコントラストのゴールデン画像（`XylemUI.Theme.Fluent.Tests`）。長い文が 80 % で折り返すこと、右に寄ること
+  - 見本（ヘッドレス）: 送ると止めるの切り替えと、止めた所までの答えが残ること。最後の発言だけを直せること。線が最初の字まで出て消えること。下へ戻るボタンが、付いていく間は出ず、離れると数を出し、押すと付いていくこと。絵のダイアログが Esc・×・外の押しで閉じること。読み上げ（始まりの 1 回、各行の名前、上へスクロールしている間に来た発言を `AccessibleItem` の名前で読むこと、絵の名前）
+- **測ること:** フレームの新しい段は無い（吹き出しは箱と子の組み合わせである）。線だけが動くフレーム（新しい字が来ないフレーム）の割り当てが 0 であることを、見本のヘッドレスのテストで確かめる。字が来たフレームは、来た字の文字列と、文書の形の作り直しの分を割り当てる。見本の答えは、来るたびに本文の `Document` を作り直す（`Document` の書き換えの口は公開されていない。流れて来る文字の追記は行 DV5）
 
 **予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。入力の画面（行 SC5）は、動きも、公開の名前 `Create`・`Categories`・`XylemUIScheduleEditorSupport` も決定である。月の格子（行 SC3）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
 
