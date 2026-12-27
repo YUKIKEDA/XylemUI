@@ -113,7 +113,7 @@ internal sealed partial class WindowFrames
             top = at;
         }
 
-        return (top == _root || _tree.Popups.PopupContaining(top) is not null) && !IsUnseen(node);
+        return (top == _root || _window.Popups.PopupContaining(top) is not null) && !IsUnseen(node);
     }
 
     private bool IsUnseen(NodeHandle node)
@@ -199,7 +199,7 @@ internal sealed partial class WindowFrames
         {
             _overlayList.ResolveGlyphs(_atlas);
             int at = 1;
-            if (!over.IsNone && _tree.Nodes.IsAlive(over) && _tree.Popups.PopupContaining(over) is { } popup)
+            if (!over.IsNone && _tree.Nodes.IsAlive(over) && _window.Popups.PopupContaining(over) is { } popup)
             {
                 at = Math.Max(1, Array.IndexOf(_drawn, popup.List, 0, count) + 1);
             }
@@ -227,7 +227,7 @@ internal sealed partial class WindowFrames
         try
         {
             DrawNode(_root, 0, 0, default, hitsOnly: true);
-            foreach (PopupHandle popup in _tree.Popups.Opened)
+            foreach (PopupHandle popup in _window.Popups.Opened)
             {
                 if (popup.Closing || !_tree.Nodes.IsAlive(popup.Root))
                 {
