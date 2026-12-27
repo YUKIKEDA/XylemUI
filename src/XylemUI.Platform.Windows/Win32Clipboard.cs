@@ -19,7 +19,7 @@ namespace XylemUI.Platform.Windows;
 /// writes with no app window open (design §6.0). The loop's wake window is not used, so that <c>Win32MessageLoop.Wake</c> still
 /// does nothing before the loop starts (Issue #928).
 /// </remarks>
-internal sealed unsafe class Win32Clipboard : IClipboardBackend
+internal sealed unsafe class Win32Clipboard : IClipboard
 {
     private const uint UnicodeText = CF.CF_UNICODETEXT;
     private const string OwnerClassName = "XylemUI.Clipboard";
@@ -83,6 +83,7 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
     /// <remarks>
     /// With no owner window (<see cref="Owner"/>), it opens the clipboard with none: reading needs no owner.
     /// </remarks>
+    [UiThreadOnly]
     public string? GetText() =>
         Read(static () =>
         {
@@ -91,6 +92,7 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
         });
 
     /// <inheritdoc/>
+    [UiThreadOnly]
     public string? GetHtml() => Read(static () => BytesOf(HtmlFormat) is { } bytes ? ClipboardFormats.ToHtml(bytes) : null);
 
     /// <inheritdoc/>
@@ -98,6 +100,7 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
     /// A <c>PNG</c> comes first, as it is a whole file already; Windows gives a <c>CF_DIB</c> for any other bitmap ("Synthesized
     /// Clipboard Formats").
     /// </remarks>
+    [UiThreadOnly]
     public ClipboardImage? GetImage() =>
         Read(static () =>
             BytesOf(PngFormat) is { Length: > 0 } png ? new ClipboardImage(png, "image/png")
@@ -106,8 +109,12 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
         );
 
     /// <inheritdoc/>
-    public bool HasImage() =>
-        (PngFormat != 0 && IsClipboardFormatAvailable(PngFormat) != BOOL.FALSE) || IsClipboardFormatAvailable(CF.CF_DIB) != BOOL.FALSE;
+    [UiThreadOnly]
+    public bool HasImage()
+    {
+        UiThread.VerifyAccess();
+        return (PngFormat != 0 && IsClipboardFormatAvailable(PngFormat) != BOOL.FALSE) || IsClipboardFormatAvailable(CF.CF_DIB) != BOOL.FALSE;
+    }
 
     /// <summary>
     /// Reads the text of a <c>CF_UNICODETEXT</c> block that another process may have written: to its first null, and never past the
@@ -140,22 +147,30 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
     /// It asks with <c>IsClipboardFormatAvailable</c>, which needs no open clipboard; Microsoft's documentation gives it for a menu
     /// that enables its paste.
     /// </remarks>
-    public bool HasText() => IsClipboardFormatAvailable(UnicodeText) != BOOL.FALSE;
+    [UiThreadOnly]
+    public bool HasText()
+    {
+        UiThread.VerifyAccess();
+        return IsClipboardFormatAvailable(UnicodeText) != BOOL.FALSE;
+    }
 
     /// <inheritdoc/>
     /// <remarks>
     /// With no owner window (<see cref="Owner"/>), it returns <see langword="false"/> and leaves the clipboard as it was: the
     /// documentation says <c>SetClipboardData</c> fails on a clipboard with no owner (see the class's remarks).
     /// </remarks>
+    [UiThreadOnly]
     public bool SetText(string text) => SetText(text, null);
 
     /// <inheritdoc/>
     /// <remarks>
     /// With no owner window it does what <see cref="SetText(string)"/> does.
     /// </remarks>
+    [UiThreadOnly]
     public bool SetText(string text, string? html)
     {
         ArgumentNullException.ThrowIfNull(text);
+        UiThread.VerifyAccess();
         HWND owner = _owner();
         if (owner == HWND.NULL || OpenClipboard(owner) == BOOL.FALSE)
         {
@@ -254,6 +269,7 @@ internal sealed unsafe class Win32Clipboard : IClipboardBackend
     private T? Read<T>(Func<T?> read)
         where T : class
     {
+        UiThread.VerifyAccess();
         if (OpenClipboard(_owner()) == BOOL.FALSE)
         {
             return null;

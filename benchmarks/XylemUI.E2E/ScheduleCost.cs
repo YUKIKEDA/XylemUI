@@ -82,6 +82,7 @@ internal static class ScheduleCost
         private readonly NodeHandle _root;
         private readonly bool _a11y;
         private readonly int _appointments;
+        private readonly bool _month;
         private readonly Signal<bool> _shown = Signal.Create(true);
         private readonly Signal<DateOnly> _date = Signal.Create(Sunday);
         private readonly Signal<float> _height = Signal.Create(640f);
@@ -91,7 +92,7 @@ internal static class ScheduleCost
 
         public ScheduleScene(bool fluent, bool a11y, int appointments, bool month)
         {
-            (_a11y, _appointments) = (a11y, appointments);
+            (_a11y, _appointments, _month) = (a11y, appointments, month);
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
@@ -132,7 +133,7 @@ internal static class ScheduleCost
 
             _input.SetActive(true);
             _frames.Resize(new Size(960, 640), 1);
-            _frames.RunFrame();
+            _ = Fill();
             if (a11y)
             {
                 _tree.Accessibility.Start();
@@ -141,14 +142,62 @@ internal static class ScheduleCost
         }
 
         // The frame that makes the schedule: what an app waits for when it opens the page of one.
-        public void MeasureOpen(Report report, string prefix) => Measure(report, prefix, samples: 31, sample =>
+        public void MeasureOpen(Report report, string prefix)
+        {
+            var fills = new List<(int Frames, double LongestUs, double QuietUs)>();
+            Measure(report, prefix, samples: 31, sample =>
             {
                 _ = Time(() => _shown.Set(false));
                 int made = _made;
                 Stage stage = Time(() => _shown.Set(true));
                 Require(_made >= made + _appointments, "The schedule was not made.");
+                (int, double, double) fill = Fill();
+                if (sample >= 0)
+                {
+                    fills.Add(fill);
+                }
+
                 return stage;
             });
+            if (_month)
+            {
+                // The month makes its boxes in the one frame, and shows only those with a line.
+                Require(fills.TrueForAll(static fill => fill.Frames == 1), "The month left boxes for later frames.");
+                return;
+            }
+
+            Require(TitlesShown(Sunday.Day) == _appointments, "The titles of the first week do not show.");
+            double[] longest = [.. fills.Select(static fill => fill.LongestUs).Order()];
+            report.Number(prefix + "fill_frames_max", fills.Max(static fill => fill.Frames));
+            report.Number(prefix + "fill_longest_us_p50", longest[longest.Length / 2]);
+            report.Number(prefix + "fill_longest_us_max", longest[^1]);
+            report.Number(prefix + "fill_longest_us_max_without_gc", fills.Max(static fill => fill.QuietUs));
+        }
+
+        // The frames that make the boxes out of view, each with the accessibility tree's update: how many, the longest
+        // one, and the longest one with no collection.
+        private (int Frames, double LongestUs, double QuietUs) Fill()
+        {
+            (int frames, double longest, double quiet) = (0, 0, 0);
+            while (frames == 0 || _tree.Animations.Count > 0)
+            {
+                int collections = GC.CollectionCount(0);
+                long start = Stopwatch.GetTimestamp();
+                _frames.RunFrame();
+                if (_a11y)
+                {
+                    _tree.Accessibility.Update();
+                }
+
+                double took = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                longest = Math.Max(longest, took);
+                quiet = GC.CollectionCount(0) == collections ? Math.Max(quiet, took) : quiet;
+                frames++;
+                Require(frames < 1000, "The boxes out of view were not all made.");
+            }
+
+            return (frames, longest, quiet);
+        }
 
         // The frame that shows the week after or before.
         public void MeasureWeek(Report report, string prefix)
