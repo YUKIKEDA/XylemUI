@@ -49,6 +49,11 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     internal Matrix3x2? ShownTransform => _transform.Shown;
 
     /// <summary>
+    /// Gets the color of the text the last frame drew, on its way to the node's own while it moves; null for the color around the node.
+    /// </summary>
+    internal Color? ShownForeground => _foreground.Shown;
+
+    /// <summary>
     /// Gets the corner radii the last frame drew the box with, on their way to the node's own while they move.
     /// </summary>
     internal CornerRadii ShownRadii => _radii.Shown;

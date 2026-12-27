@@ -996,6 +996,42 @@ public sealed class TextFieldTests
     }
 
     /// <summary>
+    /// An app's write and the focus in one batch keep the write: the field takes the focus before it takes the text, and the selection
+    /// it then makes writes no text back over the app's (a data grid makes its editor and focuses it so).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of one line, bound to an empty text signal and a selection signal, and another box with the focus.
+    ///
+    /// Steps:
+    /// - In one batch, write "1,234" to the text signal and focus the field; settle.
+    ///
+    /// Expected:
+    /// - The text signal and the field's value are "1,234", all selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AppsWrite_AndTheFocusInOneBatch_KeepTheWrite()
+    {
+        Signal<string> text = Signal.Create(string.Empty);
+        var selection = Signal.Create(default(TextSelection));
+        await using Field field = await Field.StartAsync(text, new TextFieldOptions { Selection = selection }, other: true);
+        Assert.True(field.App.Focus(field.Other));
+        _ = field.App.PumpAndSettle();
+
+        ReactiveRuntime.Batch(() =>
+        {
+            text.Set("1,234");
+            _ = field.App.Tree.Focus.Focus(field.Element.Node);
+        });
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal("1,234", text.Get());
+        Assert.Equal("1,234", field.App.AccessibilityOf(field.Element).Value);
+        Assert.Equal(new TextSelection(0, 5), selection.Get());
+    }
+
+    /// <summary>
     /// With <see cref="HeadlessOptions.CaretBlink"/>, the caret blinks at Windows' interval on the virtual clock while the field has
     /// the focus, each change one frame, and stops when it loses it, so that the app settles.
     /// </summary>
