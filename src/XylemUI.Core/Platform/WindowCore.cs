@@ -214,10 +214,10 @@ internal sealed class WindowCore : IDisposable
 
         // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
         Color clear = window.UsesMica ? default : background;
-        Frames = new WindowFrames(Tree, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
+        Frames = new WindowFrames(Tree.MainWindow, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
         _target = window.Target;
         ExternalSurface.AddTarget(_target);
-        Input = new WindowInput(Tree, Frames, window.Pointer);
+        Input = new WindowInput(Tree.MainWindow, Frames, window.Pointer);
 
         // Until the window closes, a change of the OS's fonts builds its lists again, and waits for its frame before the fonts the
         // change retired are closed (design §4.5, "退いたフォント").
