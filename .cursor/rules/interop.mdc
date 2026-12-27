@@ -49,8 +49,8 @@ The design for this is `docs/design/02-architecture.md` §2.9, §2.11.1, §2.12.
 
 ## Native libraries
 
-- HarfBuzz (every OS), AccessKit (Windows), and FreeType, SDL3, and wgpu-native (Linux) are linked statically in NativeAOT builds and loaded as shared libraries under the JIT, from the same `LibraryImport` declarations (design §9). Their versions are pinned in `vendor/versions.lock`. AccessKit is taken prebuilt from its release archive, not built; an app links it by importing `XylemUI.Platform.Windows.targets`, which also passes the seven system libraries it calls (PR for Issue #633).
-- A static library linked into a NativeAOT executable is built with the static CRT (`/MT`): the NativeAOT runtime uses it, and a `/MD` static library fails the link with `LNK2038` (RuntimeLibrary mismatch). The DLL for the JIT uses `/MD` (S8a).
+- HarfBuzz (every OS), AccessKit (Windows), and FreeType, SDL3, and wgpu-native (Linux) are linked statically in NativeAOT builds and loaded as shared libraries under the JIT, from the same `LibraryImport` declarations (design §9). Their versions are pinned in `vendor/versions.lock`. AccessKit's static library is taken prebuilt from its release archive, not built, and `vendor/build.ps1` links the DLL for the JIT from it (the owner's decision, Issue #2204 issuecomment-8114702037); an app links it by importing `XylemUI.Platform.Windows.targets`, which also passes the seven system libraries it calls (PR for Issue #633).
+- A static library linked into a NativeAOT executable is built with the static CRT (`/MT`): the NativeAOT runtime uses it, and a `/MD` static library fails the link with `LNK2038` (RuntimeLibrary mismatch). The DLL for the JIT uses `/MT` too, with the UCRT of Windows (`/NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib`), as NativeAOT links its executables: an `/MD` DLL needs `VCRUNTIME140.dll`, which a Windows without the Visual C++ Redistributable does not have, and an app published for the JIT is one we ship too (Issue #2204). `vendor/build.ps1` fails when a DLL it made needs a file of the Redistributable.
 
 ## Checks on a real machine
 
