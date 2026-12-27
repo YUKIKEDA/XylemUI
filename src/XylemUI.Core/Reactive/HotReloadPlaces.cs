@@ -13,13 +13,17 @@ namespace XylemUI;
 /// as Flutter matches a widget at the same place by its type and key (<c>Widget.canUpdate</c>).
 /// </summary>
 /// <remarks>
-/// Only under <see cref="KeptSignals.IsActive"/>: the callers test it, so NativeAOT leaves this class out.
+/// Only under <see cref="KeptSignals.IsActive"/>, or, for the rows, while the developer tools run: the callers test it, so NativeAOT leaves
+/// this class out.
 /// </remarks>
 internal static class HotReloadPlaces
 {
+    // The rows a table has at least before it drops those that are gone, so that a list that is scrolled looks for them seldom.
+    private const int FewRows = 1024;
+
     // The rows' nodes of each tree with their items' keys, and the nodes that keep their own state; a node that is gone is dropped
-    // when a rebuild reads them.
-    private static readonly ConditionalWeakTable<UiTree, Dictionary<NodeHandle, Row>> Rows = [];
+    // when a rebuild reads them, and a row's also when the table has twice the rows it kept.
+    private static readonly ConditionalWeakTable<UiTree, RowTable> Rows = [];
     private static readonly ConditionalWeakTable<UiTree, Dictionary<NodeHandle, IKeptNodeState>> States = [];
 
     /// <summary>
@@ -29,7 +33,31 @@ internal static class HotReloadPlaces
     /// <param name="node">The row's node.</param>
     /// <param name="key">The item's key.</param>
     /// <param name="copy">The copy of the items; 0 outside a ring.</param>
-    internal static void MarkRow(UiTree tree, NodeHandle node, object key, int copy) => Rows.GetOrCreateValue(tree)[node] = new Row(key, copy);
+    internal static void MarkRow(UiTree tree, NodeHandle node, object key, int copy)
+    {
+        RowTable rows = Rows.GetOrCreateValue(tree);
+        if (rows.Count >= rows.Full)
+        {
+            Drop(tree, rows);
+            rows.Full = Math.Max(FewRows, rows.Count * 2);
+        }
+
+        rows[node] = new Row(key, copy);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the lists record their rows: a hot reload or the developer tools look for them.
+    /// </summary>
+    internal static bool KeepsRows => KeptSignals.IsActive || CreationPlaces.IsActive;
+
+    /// <summary>
+    /// Returns the item of a node that is a list's row.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="node">The node.</param>
+    /// <returns>The item, or <see langword="null"/> when the node is no row.</returns>
+    internal static Row? RowOf(UiTree tree, NodeHandle node) =>
+        Rows.TryGetValue(tree, out RowTable? rows) && rows.TryGetValue(node, out Row row) ? row : null;
 
     /// <summary>
     /// Records a node's own state, which a rebuild saves and gives to the node at the same place, when it keeps state of the same type.
@@ -230,6 +258,12 @@ internal static class HotReloadPlaces
         /// Gets the places of the nodes that keep their own state, with the state's type and the saved value.
         /// </summary>
         public List<(Step[] Place, Type Type, object Value)> States { get; } = [];
+    }
+
+    // The rows of a tree, and how many there may be before those that are gone are dropped.
+    private sealed class RowTable : Dictionary<NodeHandle, Row>
+    {
+        public int Full { get; set; } = FewRows;
     }
 
     /// <summary>

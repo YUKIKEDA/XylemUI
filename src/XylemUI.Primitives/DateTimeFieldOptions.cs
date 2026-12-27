@@ -85,9 +85,10 @@ public sealed record DateTimeFieldOptions
 
     /// <summary>
     /// Gets what a theme runs to give one field its box: given the field's index, 0 for the first and 1 for a range's end, and the
-    /// row of its segments, it returns a node that holds the row, made again with the segments. <see langword="null"/> for none.
+    /// row of its segments, and a time picker's button or <see langword="null"/>, it returns a node that holds them, made again with
+    /// the segments. <see langword="null"/> for none.
     /// </summary>
-    internal Func<int, Element, Element>? SideDress { get; init; }
+    internal Func<int, Element, Element?, Element>? SideDress { get; init; }
 
     /// <summary>
     /// Gets what a theme runs to give a segment its look: given the node that takes the segment's focus and whether the segment is

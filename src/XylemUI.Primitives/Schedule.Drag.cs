@@ -904,21 +904,20 @@ public static partial class Primitive
         // Gives the focus to an appointment, unless one of its boxes has it.
         private void FocusAppointment(TKey key)
         {
-            NodeHandle first = default;
-            foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
+            if (_boxes.TryGetValue(_tree.Focus.Focused, out ScheduleSegment<TKey> at) && Keys.Equals(at.Appointment.Key, key))
             {
-                if (Keys.Equals(at.Appointment.Key, key))
-                {
-                    if (_tree.Focus.Focused == node)
-                    {
-                        return;
-                    }
-
-                    first = first.IsNone ? node : first;
-                }
+                return;
             }
 
-            _ = _tree.Focus.Focus(first);
+            NodeHandle box = BoxOf(key, out ScheduleSegment<TKey>? unmade);
+            if (unmade is { } segment)
+            {
+                FocusOnceMade(segment);
+            }
+            else
+            {
+                _ = _tree.Focus.Focus(box);
+            }
         }
 
         // The drag ends with no change when the days change other than by its own wait at an edge, or when the app no longer gives its

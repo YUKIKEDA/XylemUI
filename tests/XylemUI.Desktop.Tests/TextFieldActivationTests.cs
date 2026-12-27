@@ -188,6 +188,45 @@ public sealed class TextFieldActivationTests
         Assert.Equal(TextSelection.Collapsed(2), scene.Selection);
     }
 
+    /// <summary>
+    /// The focus the context menu gives back keeps the text the input method committed and the caret: the field takes no write of the
+    /// app then, as the signal holds none it has not read (PR #2123's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of "abcdef" bound to a text signal, with a context menu, focused, with the caret at 2.
+    ///
+    /// Steps:
+    /// - Compose "にほ" and commit it; press Shift+F10 and count the popups; press Escape; read the signal, the field's text, and the
+    ///   selection.
+    ///
+    /// Expected:
+    /// - One popup, then none; "abにほcdef" in the signal and the field, with the caret at 4.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Return_FromTheContextMenu_KeepsTheCommittedTextAndTheCaret()
+    {
+        var text = Signal.Create("abcdef");
+        await using Scene scene = await Scene.StartAsync(() =>
+            TextField(text, new TextFieldOptions { ContextMenu = static () => Box().Width(40).Height(20).Focusable() }).Width(300)
+        );
+        scene.Press(Key.Tab);
+        scene.Press(Key.Home);
+        scene.Press(Key.Right);
+        scene.Press(Key.Right);
+
+        _ = scene.App.Ime.Compose("にほ", cursor: 2);
+        _ = scene.App.Ime.Commit("にほ");
+        scene.Press(Key.F10, KeyModifiers.Shift);
+        int opened = scene.App.Popups.Count;
+        scene.Press(Key.Escape);
+
+        Assert.Equal((1, 0), (opened, scene.App.Popups.Count));
+        Assert.Equal(("abにほcdef", "abにほcdef"), (text.Get(), scene.Text));
+        Assert.Equal(TextSelection.Collapsed(4), scene.Selection);
+    }
+
     private static Element Candidate(IReadOnlySignal<string> text) => Box(Elements.Text(() => text.Get())).Height(20);
 
     private static Element Make(string part)
@@ -213,18 +252,18 @@ public sealed class TextFieldActivationTests
     }
 
     /// <summary>
-    /// A text the app writes to a field as the focus comes to it, from the field the focus leaves for example, stays, and is all
-    /// selected: the field takes it before it selects its text.
+    /// Text the field the focus leaves writes to the next field's signal, as the focus moves, is taken and selected when the next
+    /// field takes the focus, so that typing replaces it (design §4.9: a field of one line selects all when it takes the focus).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Two fields of one line, "first" and "second"; the app writes "written" to the second when the focus leaves the first.
+    /// - Two fields of one line, "first" and "second"; the first writes "written" to the second's signal when it loses the focus.
     ///
     /// Steps:
-    /// - Tab twice; read the second's text and selection; type "X".
+    /// - Tab twice; read the second's signal, its text, and its selection. Type "X".
     ///
     /// Expected:
-    /// - The signal and the field hold "written", all selected, 0 to 7. "X" takes its place.
+    /// - "written", "written", all selected; then the signal is "X".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -239,7 +278,8 @@ public sealed class TextFieldActivationTests
         scene.Press(Key.Tab);
         scene.Press(Key.Tab);
         (string Signal, string Field, TextSelection Selection) entered = (second.Get(), scene.Text, scene.Selection);
-        scene.App.Keyboard.Type("X");
+        _ = scene.App.Keyboard.Type("X");
+        _ = scene.App.PumpAndSettle();
 
         Assert.Equal(("written", "written", new TextSelection(0, 7)), entered);
         Assert.Equal("X", second.Get());

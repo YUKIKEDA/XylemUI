@@ -494,7 +494,7 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         LayoutAlgorithm algorithm = style.Algorithm.WithReversedDirection()
             ?? throw new InvalidOperationException("Reverse works on a row or a column only.");
         if (!ReferenceEquals(algorithm, style.Algorithm))
@@ -2248,7 +2248,7 @@ public static partial class ElementExtensions
         var host = new CellsHost(tree, row.Node, columns);
         columns.Add(host);
         Scope.OnCleanup(() => columns.Remove(host));
-        tree.SetStyle(row.Node, tree.Nodes.GetRef(row.Node).Layout.Style with { Algorithm = new LayoutAlgorithm.Cells(host) });
+        tree.SetStyle(row.Node, tree.WrittenStyleOf(row.Node) with { Algorithm = new LayoutAlgorithm.Cells(host) });
         Computed<IReadOnlyList<TColumn>> window = Computed.Create(() => host.Window(items.Get(), columns.Range.Get(), key));
         ForBlock<TColumn, TColumnKey>.Create(tree, row.Node, window, key, render, null);
         return row;
@@ -2265,7 +2265,7 @@ public static partial class ElementExtensions
     )
     {
         UiTree tree = container.TreeOrThrow();
-        LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(container.Node);
         bool scrollsX = style.OverflowX >= XylemUI.Overflow.Hidden;
         bool scrollsY = style.OverflowY >= XylemUI.Overflow.Hidden;
         if (!scrollsX && !scrollsY)
@@ -2290,6 +2290,11 @@ public static partial class ElementExtensions
         if (options is { Loop: true } && (options.StickyParent is not null || options.AccessibleParent is not null))
         {
             throw new ArgumentException("A virtualized list whose rows loop has no StickyParent or AccessibleParent.", nameof(options));
+        }
+
+        if (options.BottomAligned || options.FollowEnd)
+        {
+            CheckEnd(options, alongX);
         }
 
         LengthPercentage gap = style.Algorithm switch
@@ -2327,6 +2332,25 @@ public static partial class ElementExtensions
         state.SetCacheExtent(options.CacheExtent);
         horizontal = alongX;
         return tree;
+    }
+
+    // A list that keeps to its end is one of rows that go down and do not loop (design §3.4, "下にそろえる一覧").
+    private static void CheckEnd(VirtualOptions options, bool alongX)
+    {
+        string? other =
+            options.Loop ? nameof(VirtualOptions.Loop)
+            : options.Tiles is not null ? nameof(VirtualOptions.Tiles)
+            : alongX ? nameof(VirtualOptions.Axis)
+            : null;
+        if (other is not null)
+        {
+            string given = options.BottomAligned ? nameof(VirtualOptions.BottomAligned) : nameof(VirtualOptions.FollowEnd);
+            throw new ArgumentException(
+                $"VirtualOptions.{given} is for a list of rows that go down; it does not go with VirtualOptions.{other}"
+                    + (alongX && other == nameof(VirtualOptions.Axis) ? " along the horizontal axis." : "."),
+                nameof(options)
+            );
+        }
     }
 
     // The combinations a grid of tiles does not take (design §3.4, "タイルの格子", PR #1505's proposal 3): each length and space has one
@@ -2815,7 +2839,7 @@ public static partial class ElementExtensions
     private static ref readonly LayoutStyle StyleOf(Element element, out UiTree tree)
     {
         tree = element.TreeOrThrow();
-        return ref tree.Nodes.GetRef(element.Node).Layout.Style;
+        return ref tree.WrittenStyleOf(element.Node);
     }
 
     // Writes a style that differs from the node's through the tree's one setter, which checks it and marks the layout.

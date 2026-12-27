@@ -41,7 +41,7 @@ internal static class ThemeLayout
         UiTree tree = element.Tree!;
         tree.SetStyle(
             element.Node,
-            tree.Nodes.GetRef(element.Node).Layout.Style with
+            tree.WrittenStyleOf(element.Node) with
             {
                 Algorithm = LayoutAlgorithm.Flex.Column,
                 Width = Length.Px(width),
@@ -66,7 +66,7 @@ internal static class ThemeLayout
         Length size = length is { } px ? Length.Px(px) : Length.Percent(1);
         tree.SetStyle(
             element.Node,
-            tree.Nodes.GetRef(element.Node).Layout.Style with
+            tree.WrittenStyleOf(element.Node) with
             {
                 Algorithm = LayoutAlgorithm.Flex.Column,
                 Width = bottom ? Length.Percent(1) : size,
@@ -89,7 +89,7 @@ internal static class ThemeLayout
     public static Element Show(Element element, bool shown)
     {
         UiTree tree = element.Tree!;
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         if (style.Hidden != !shown)
         {
             tree.SetStyle(element.Node, style with { Hidden = !shown });
@@ -107,7 +107,7 @@ internal static class ThemeLayout
     public static Element ShrinkingColumn(Element element)
     {
         UiTree tree = element.Tree!;
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         LayoutAlgorithm.Flex column = LayoutAlgorithm.Flex.Column;
         tree.SetStyle(
             element.Node,
@@ -131,7 +131,7 @@ internal static class ThemeLayout
     public static Element Keep(Element element)
     {
         UiTree tree = element.Tree!;
-        tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { FlexShrink = 0 });
+        tree.SetStyle(element.Node, tree.WrittenStyleOf(element.Node) with { FlexShrink = 0 });
         return element;
     }
 
@@ -153,7 +153,7 @@ internal static class ThemeLayout
     public static Element WrapRow(Element element)
     {
         UiTree tree = element.Tree!;
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
         tree.SetStyle(element.Node, style with { Algorithm = new LayoutAlgorithm.Flex(props with { Wrap = FlexWrap.Wrap }) });
         return element;
@@ -172,7 +172,7 @@ internal static class ThemeLayout
     public static Element ColumnGap(Element element, float gap)
     {
         UiTree tree = element.Tree!;
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         var column = LengthPercentage.Px(CheckGap(gap, nameof(gap)));
         var row = LengthPercentage.Px(0);
         if (style.Algorithm is LayoutAlgorithm.Flex { Props: var held } && held.ColumnGap.Equals(column) && held.RowGap.Equals(row))
@@ -198,7 +198,7 @@ internal static class ThemeLayout
     public static Element GridGaps(Element element, float column, float row)
     {
         UiTree tree = element.Tree!;
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(element.Node);
         if (style.Algorithm is not LayoutAlgorithm.Grid grid)
         {
             throw new InvalidOperationException("Only a grid has gaps between columns and rows of their own.");
@@ -312,7 +312,7 @@ internal static class ThemeLayout
         {
             _ = CheckGap(gap, nameof(gap));
             _row = row;
-            LayoutStyle style = row.Tree!.Nodes.GetRef(row.Node).Layout.Style;
+            LayoutStyle style = row.Tree!.WrittenStyleOf(row.Node);
             FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
             _across = new LayoutAlgorithm.Flex(
                 props with
@@ -336,7 +336,7 @@ internal static class ThemeLayout
         public void Set(bool wrapped)
         {
             UiTree tree = _row.Tree!;
-            LayoutStyle style = tree.Nodes.GetRef(_row.Node).Layout.Style;
+            LayoutStyle style = tree.WrittenStyleOf(_row.Node);
             LayoutAlgorithm.Flex algorithm = wrapped ? _wrapped : _across;
             if (!ReferenceEquals(style.Algorithm, algorithm))
             {
@@ -422,27 +422,21 @@ internal static class ThemeLayout
                 }
 
                 _ = actions.Margin(0, _wrapped ? _spacing.AboveActions : 0, 0, _wrapped ? _spacing.Bottom : 0);
-                tree.SetStyle(
-                    actions.Node,
-                    tree.Nodes.GetRef(actions.Node).Layout.Style with
-                    {
-                        FlexBasis = _wrapped ? Length.Percent(1) : Length.Auto,
-                    }
-                );
+                tree.SetStyle(actions.Node, tree.WrittenStyleOf(actions.Node) with { FlexBasis = _wrapped ? Length.Percent(1) : Length.Auto });
             }
 
             // The text starts the wrapped line from a width of 0, so that the end part stays on its line, and each of its parts after the
             // first takes a whole line. That is a share of the text's width, not a column: the width the content asks for stays that of
             // one line, and a bar as wide as its content sees when there is room again.
-            tree.SetStyle(_text.Node, tree.Nodes.GetRef(_text.Node).Layout.Style with { FlexBasis = _wrapped ? Length.Px(0) : Length.Auto });
+            tree.SetStyle(_text.Node, tree.WrittenStyleOf(_text.Node) with { FlexBasis = _wrapped ? Length.Px(0) : Length.Auto });
             NodeHandle part = tree.Nodes.GetRef(_text.Node).FirstChild;
             while (!(part = tree.Nodes.GetRef(part).NextSibling).IsNone)
             {
-                tree.SetStyle(part, tree.Nodes.GetRef(part).Layout.Style with { FlexBasis = _wrapped ? Length.Percent(1) : Length.Auto });
+                tree.SetStyle(part, tree.WrittenStyleOf(part) with { FlexBasis = _wrapped ? Length.Percent(1) : Length.Auto });
             }
 
             _ = _bar.Padding(_spacing.Start, _wrapped ? _spacing.Top : 0, 0, _wrapped && _actions is null ? _spacing.Bottom : 0);
-            LayoutStyle style = tree.Nodes.GetRef(_bar.Node).Layout.Style;
+            LayoutStyle style = tree.WrittenStyleOf(_bar.Node);
             tree.SetStyle(_bar.Node, style with { Algorithm = _wrapped ? Wrapped : OneLine });
         }
 
@@ -517,7 +511,7 @@ internal static class ThemeLayout
         public RowStack(Element row)
         {
             _row = row;
-            LayoutStyle style = row.Tree!.Nodes.GetRef(row.Node).Layout.Style;
+            LayoutStyle style = row.Tree!.WrittenStyleOf(row.Node);
             FlexProps props = style.Algorithm is LayoutAlgorithm.Flex flex ? flex.Props : new FlexProps { Direction = FlexDirection.Row };
             props = props with { JustifyContent = new ContentAlignment(AlignContentKeyword.FlexEnd) };
             _across = new LayoutAlgorithm.Flex(
@@ -541,7 +535,7 @@ internal static class ThemeLayout
         public void Set(bool stacked)
         {
             UiTree tree = _row.Tree!;
-            LayoutStyle style = tree.Nodes.GetRef(_row.Node).Layout.Style;
+            LayoutStyle style = tree.WrittenStyleOf(_row.Node);
             LayoutAlgorithm algorithm = stacked ? _stacked : _across;
             if (!ReferenceEquals(style.Algorithm, algorithm))
             {
