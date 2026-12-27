@@ -35,7 +35,8 @@ internal static class GalleryApp
     /// Gets the window's options: a window of 1,200 by 800, wide enough for the navigation's left form (from 1,008), with the custom
     /// title bar that holds the search field, in English or Japanese.
     /// </summary>
-    // 提案（オーナーの確認待ち）: the first size, 1,200 by 800 (Issue #1795, question 12).
+    // 決定 (Issue #1795, question 12): the first size, 1,200 by 800.
+    // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8114125483.
     public static WindowOptions Window { get; } =
         new("XylemUI Gallery", 1200, 800) { TitleBar = TitleBarKind.Custom, SupportedLocales = [CldrLocales.En, CldrLocales.Ja] };
 

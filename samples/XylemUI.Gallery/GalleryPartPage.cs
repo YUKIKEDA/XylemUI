@@ -96,7 +96,9 @@ internal static class GalleryPartPage
     // 16 inside, then the folded code (WG's ControlExample).
     // 決定 (Issue #1795, question 12, the padding): the sample, "Source code", and the code start on one left edge, 16 inside.
     // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8094029643.
-    // 提案（オーナーの確認待ち）: the card's other values and the code's font (Issue #1795, question 12).
+    // 決定 (Issue #1795, question 12): the title in Body1Strong, the corner of 8, colorNeutralStroke2, the code in Consolas, and
+    // one frame with one line between the sample and the code.
+    // https://github.com/YUKIKEDA/XylemUI/pull/1921#issuecomment-8114125483.
     private static Element Card(GallerySample sample, IReadOnlySignal<FluentTheme> samples)
     {
         IReadOnlySignal<GalleryStrings> strings = GalleryStrings.Use();
