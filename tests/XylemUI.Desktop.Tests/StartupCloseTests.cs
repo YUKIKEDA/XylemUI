@@ -402,6 +402,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void Activate() { }
 
+        public bool HearsAnnouncements => false;
+
         public void Announce(string message, AnnouncePriority priority) { }
 
         public void SetState(WindowState state) { }
@@ -443,5 +445,7 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public bool SetText(string text) => false;
 
         public bool SetText(string text, string? html) => false;
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null) => false;
     }
 }

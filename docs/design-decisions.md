@@ -5421,6 +5421,10 @@ Rejected:
   - 受け付けられない値で、行の地も薄い赤にする（[コメント 8066284262](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8066284262) の選ばなかった案。どのセルが誤りかが行の色に紛れる。WCT の形、`DataGrid.xaml` 639〜660 行目）
   - 編集の途中でフォーカスが表の外へ出た時に取り消す（[コメント 8066284800](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8066284800) の選ばなかった案。ほかの欄を押しただけで、打った値が消える。WCT は確定する、`DataGrid.cs` 5782〜5788 行目）
   - Ctrl+C で今のセルの値だけを写す（[コメント 8066285312](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8066285312) の選ばなかった案。行で選ぶ表で、選んだ行を表計算ソフトへ写せない。WCT は選んだ行を写す、`DataGrid.cs` 6788〜6830 行目）
+  - 編集中の欄を、セルの中の小さな欄（高さ 32 の欄を余白の内側に置く）にする（[PR #1937 のコメント 8086111458](https://github.com/YUKIKEDA/XylemUI/pull/1937#issuecomment-8086111458) の選ばなかった案 A と B。行が 32 から 44 に伸び、下の行が動く）
+  - 編集中の欄を、線の無い欄にする（同じコメントの選ばなかった案 C。どのセルを編集中かが、輪だけでしか分からない）
+  - 折り返して高くなった行を、編集中は 1 行の欄に合わせて縮める（[コメント 8086111827](https://github.com/YUKIKEDA/XylemUI/pull/1937#issuecomment-8086111827) の選ばなかった案。92 から 32 に縮み、下の行が上に飛ぶ）
+  - ハイコントラストで、誤った値の枠を太さ 1 にする（[コメント 8086112169](https://github.com/YUKIKEDA/XylemUI/pull/1937#issuecomment-8086112169) の選ばなかった案。色が罫線と同じなので、罫線と見分けられない）
   - 編集の欄を行の高さに収める（[コメント 8066329112](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8066329112) の選ばなかった案。行の低い表で、高さ 32 の日付の選択などの欄が切れる。WCT の行は中身に合わせて伸びる、`DataGrid.cs` 1767〜1772 行目）
 
 ---
@@ -5916,6 +5920,17 @@ Rejected:
 
 導いた（オーナーに聞いていない）:
   詰めた空きと足した空きは字ではない。コピーした文字、読み上げの文字、IME の位置、キャレットの止まる所は変わらない。CSS Text 4 §8.4 がこの空きを字としないこと、XylemUI の文字はアプリの物で組版は見た目だけを変えること（設計書 §4.9）から導いた。
+
+---
+
+## 文書の範囲の色・大きさ・書体の持ち方（行 DV4、Issue #1999）
+
+Decision（2026-12-26 にオーナーが推奨の案を選んで決定、[PR #2016 のコメント 8088126330](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8088126330)。設計書 §13.1「文書の形」）:
+  - `InlineRun` に `InlineStyle? Style` を 1 つ足し、範囲の色・地の色・大きさ・書体を `InlineStyle(Color, Background, Size, FontFamily)` にまとめる。どの値も null なら周りの見た目のまま。
+Reason:
+  - 行 RT1 の書式付きの欄（Issue #2026）が、色・地の色・大きさ・書体を付けると決まった。書式の無い範囲は参照 1 つの分しか大きくならない。名前は `SpanStyle` の `Color`・`Background`・`Size` と `.FontFamily` にそろえた。
+Rejected:
+  - 4 つの値を `InlineRun` に直に並べる（`Color? Color`、`Color? Background`、`float? Size`、`string? FontFamily`）。書式の無い範囲も、毎回 4 つの分だけ大きくなる
 
 ---
 

@@ -49,7 +49,7 @@ public static partial class Fluent
         Element badge;
         if (dot)
         {
-            badge = Elements.Box().Width(side).Height(side);
+            badge = Elements.Box().Width(side).Height(side).FlexShrink(0);
         }
         else
         {
@@ -69,7 +69,7 @@ public static partial class Fluent
                     }
                 }
             );
-            badge = Elements.Row(text).JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center).Height(side).MinWidth(side);
+            badge = Elements.Row(text).JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center).Height(side).MinWidth(side).FlexShrink(0);
             _ = Effect.Create(() => ThemeLayout.Show(badge, count.Get() != 0 || given.ShowZero));
         }
 

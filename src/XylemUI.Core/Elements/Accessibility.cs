@@ -206,6 +206,9 @@ public enum SemanticsRole : byte
 
     /// <summary>A pane of the window.</summary>
     Pane,
+
+    /// <summary>A quotation from another source, such as a quote in a document.</summary>
+    Blockquote,
 }
 
 /// <summary>
