@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
 using static XylemUI.Elements;
@@ -71,7 +72,7 @@ internal static class DataGridSortCost
         private readonly UiTree _tree;
         private readonly WindowFrames _frames;
         private readonly ScopeHandle _scope;
-        private readonly Row[] _rows;
+        private readonly Item[] _rows;
         private bool _falls;
 
         public SortScene(int count)
@@ -89,11 +90,11 @@ internal static class DataGridSortCost
                     Element Grid() =>
                         Primitive
                             .DataGrid(
-                                Signal.Create<IReadOnlyList<Row>>(_rows),
+                                Signal.Create<IReadOnlyList<Item>>(_rows),
                                 static row => row.Id,
-                                Signal.Create<IReadOnlyList<IDataGridColumn<Row, int>>>(Columns()),
+                                Signal.Create<IReadOnlyList<IDataGridColumn<Item, int>>>(Columns()),
                                 new SelectionModel<int>(SelectionMode.Single),
-                                new DataGridOptions<Row, int, int> { Sort = _sort, Cell = static cell => Row(cell.Content).Height(20) }
+                                new DataGridOptions<Item, int, int> { Sort = _sort, Cell = static cell => Elements.Row(cell.Content).Height(20) }
                             )
                             .Width(Width)
                             .Height(Height);
@@ -144,8 +145,8 @@ internal static class DataGridSortCost
         public int FirstShown()
         {
             IReadOnlyList<DataGridSort<int>> sort = _sort.Peek();
-            Row first = _rows[0];
-            foreach (Row row in _rows)
+            Item first = _rows[0];
+            foreach (Item row in _rows)
             {
                 if (Before(row, first, sort))
                 {
@@ -163,7 +164,7 @@ internal static class DataGridSortCost
             _fonts.Dispose();
         }
 
-        private static bool Before(Row x, Row y, IReadOnlyList<DataGridSort<int>> sort)
+        private static bool Before(Item x, Item y, IReadOnlyList<DataGridSort<int>> sort)
         {
             foreach (DataGridSort<int> by in sort)
             {
@@ -184,16 +185,16 @@ internal static class DataGridSortCost
 
         // Rows in an order no column sorts: a fixed sequence of a linear congruential generator, so that each run sorts the same
         // rows. The names repeat (one in 50,000) and the dates repeat (one in 3,650), so that the three columns break ties.
-        private static Row[] Rows(int count)
+        private static Item[] Rows(int count)
         {
-            var rows = new Row[count];
+            var rows = new Item[count];
             uint state = 2_463_534_242;
             var start = new DateTime(2020, 1, 1);
             for (int i = 0; i < count; i++)
             {
                 state = (state * 1_664_525) + 1_013_904_223;
                 uint value = state >> 8;
-                rows[i] = new Row(
+                rows[i] = new Item(
                     i,
                     value / 1000.0,
                     start.AddDays(value % 3_650),
@@ -205,7 +206,7 @@ internal static class DataGridSortCost
             return rows;
         }
 
-        private static IDataGridColumn<Row, int>[] Columns() =>
+        private static IDataGridColumn<Item, int>[] Columns() =>
             [
                 Column(0, static row => row.Id),
                 Column(1, static row => row.Ratio),
@@ -214,11 +215,11 @@ internal static class DataGridSortCost
                 Column(4, static row => row.Done),
             ];
 
-        private static DataGridColumn<Row, int, TValue> Column<TValue>(int key, Func<Row, TValue> value) =>
-            new(key, () => Text("Column").Height(24), value, Signal.Create(ColumnWidth.Fixed(150)));
+        private static DataGridColumn<Item, int, TValue> Column<TValue>(int key, Func<Item, TValue> value) =>
+            new(key, () => Elements.Text("Column").Height(24), value, Signal.Create(ColumnWidth.Fixed(150)));
     }
 
-    private sealed record Row(int Id, double Ratio, DateTime At, string Name, bool Done);
+    private sealed record Item(int Id, double Ratio, DateTime At, string Name, bool Done);
 
     // The scene's clock, which moves only when told.
     private sealed class SceneTime : TimeProvider
