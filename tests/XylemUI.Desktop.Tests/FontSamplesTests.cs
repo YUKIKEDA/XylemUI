@@ -128,57 +128,6 @@ public sealed class FontSamplesTests
         Assert.Equal((false, "\u0393\u03B1\u03A9\u03C9"), (found.OwnFont, found.Sample));
     }
 
-    /// <summary>
-    /// The search for a family's sample stops when a frame's time for it is over and goes on in the next frame; the name waits until it is
-    /// found, and the sample is the one an unbroken search finds.
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - A family with Greek letters alone, whose sample is next to the last one tried; fonts that take 0.5 ms for each answer, on the
-    ///   clock of a headless window; two answers a try.
-    ///
-    /// Steps:
-    /// - Ask for the family's turn, and run frames until it comes, at most 100; read the time the fonts took in each.
-    ///
-    /// Expected:
-    /// - The turn does not come at once. No frame takes longer than 4 ms and one try, 5 ms, and at least four take some.
-    /// - The Greek sample.
-    /// </remarks>
-    /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Turns_OfASlowSearch_GoOnInTheNextFrame()
-    {
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Elements.Text("window"));
-        _ = app.PumpAndSettle();
-        using var fonts = new ScriptFonts("\u0393\u03B1\u03A9\u03C9");
-        TimeSpan took = default;
-        fonts.Asked = () =>
-        {
-            var cost = TimeSpan.FromMilliseconds(0.5);
-            took += cost;
-            app.Time.Advance(cost);
-        };
-        var turns = new FontTurns(app.Tree, new FontSamples(fonts));
-        IReadOnlySignal<bool>? came = null;
-        ScopeHandle scope = Scope.Create(() => came = turns.Wait(ScriptFonts.Family));
-        List<TimeSpan> frames = [took];
-        for (int i = 0; i < 100 && came is { } turn && !turn.Get(); i++)
-        {
-            took = default;
-            app.Pump(TimeSpan.FromMilliseconds(16));
-            frames.Add(took);
-        }
-
-        FontSamples.Drawing drawing = turns.Of(ScriptFonts.Family);
-        Scope.Dispose(scope);
-        _ = app.PumpAndSettle();
-
-        Assert.True(came?.Get(), "The turn did not come, or came at once.");
-        Assert.All(frames, frame => Assert.InRange(frame.TotalMilliseconds, 0, 5));
-        Assert.True(frames.Count(frame => frame > TimeSpan.Zero) >= 4, string.Join(", ", frames));
-        Assert.Equal((false, "\u0393\u03B1\u03A9\u03C9"), (drawing.OwnFont, drawing.Sample));
-    }
-
     // Fonts with one family, whose font renders the characters given; another font renders all other text.
     private sealed class ScriptFonts(string has) : IFontProvider, IDisposable
     {
@@ -192,14 +141,10 @@ public sealed class FontSamplesTests
         // The characters the family's font renders, which a test changes as the OS's fonts change.
         public string Has { get; set; } = has;
 
-        // Called for each answer.
-        public Action? Asked { get; set; }
-
         public void RaiseFontsChanged() => FontsChanged?.Invoke();
 
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
         {
-            Asked?.Invoke();
             bool named = request.Family == Family;
             bool own = named && Has.Contains(text[start]);
             int end = start + 1;

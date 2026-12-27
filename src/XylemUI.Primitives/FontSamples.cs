@@ -64,9 +64,6 @@ internal sealed class FontSamples(IFontProvider fonts, FontChanges? changes = nu
 
     private readonly Dictionary<string, Drawing> _drawings = new(StringComparer.OrdinalIgnoreCase);
 
-    // The families whose sample is still looked for: the sample to try next.
-    private readonly Dictionary<string, int> _searches = new(StringComparer.OrdinalIgnoreCase);
-
     // The number of changes the drawings were found after.
     private int _foundAfter;
 
@@ -89,39 +86,14 @@ internal sealed class FontSamples(IFontProvider fonts, FontChanges? changes = nu
     /// family with none of the samples' characters, such as one the machine does not have.</returns>
     public Drawing Of(string family)
     {
-        _ = Search(family, static () => true);
-        return _drawings[family];
-    }
-
-    /// <summary>
-    /// Looks for how the name of a family is drawn, from where the last call for it stopped. A family with no Latin letters is tried
-    /// with one sample after another, and each may open the font that renders the sample in its place, so that one family may take
-    /// many times as long as another.
-    /// </summary>
-    /// <param name="family">The family's English name.</param>
-    /// <param name="mayGoOn">Asked after each try whether there is time for one more.</param>
-    /// <returns>Whether it is found, and <see cref="Of"/> opens no font.</returns>
-    public bool Search(string family, Func<bool> mayGoOn)
-    {
-        if (Has(family))
+        ForgetChanged();
+        if (!_drawings.TryGetValue(family, out Drawing drawing))
         {
-            return true;
+            drawing = Find(family);
+            _drawings.Add(family, drawing);
         }
 
-        _ = _searches.TryGetValue(family, out int next);
-        Drawing? found;
-        while ((found = Try(family, next++)) is null)
-        {
-            if (!mayGoOn())
-            {
-                _searches[family] = next;
-                return false;
-            }
-        }
-
-        _ = _searches.Remove(family);
-        _drawings.Add(family, found.Value);
-        return true;
+        return drawing;
     }
 
     /// <summary>
@@ -141,24 +113,26 @@ internal sealed class FontSamples(IFontProvider fonts, FontChanges? changes = nu
         if (changes?.Count is int seen && seen != _foundAfter)
         {
             _drawings.Clear();
-            _searches.Clear();
             _foundAfter = seen;
         }
     }
 
-    // One try: first the Latin letters, then each sample; null when the next is to be tried.
-    private Drawing? Try(string family, int step)
+    private Drawing Find(string family)
     {
-        if (step == 0)
+        if (OwnFont("A", family) is { } latin)
         {
-            return OwnFont("A", family) is not { } latin ? null
-                : IsSymbol(latin) ? new Drawing(false, SymbolSample)
-                : new Drawing(true, null);
+            return IsSymbol(latin) ? new Drawing(false, SymbolSample) : new Drawing(true, null);
         }
 
-        return step > Samples.Length ? new Drawing(false, null)
-            : OwnFont(Samples[step - 1], family) is not null ? new Drawing(false, Samples[step - 1])
-            : null;
+        foreach (string sample in Samples)
+        {
+            if (OwnFont(sample, family) is not null)
+            {
+                return new Drawing(false, sample);
+            }
+        }
+
+        return new Drawing(false, null);
     }
 
     // A font with a symbol character map has its pictures at U+F000 to U+F0FF, and shows them for the ASCII letters too (OpenType,
