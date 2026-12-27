@@ -75,6 +75,15 @@ internal sealed class ActionDispatch
     public Func<NodeHandle, IAction, bool>? FallbackCan { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the tree is the one of the developer tools' window, whose actions the app does not
+    /// handle (design §12.6, "画面").
+    /// </summary>
+    public bool IsTool { get; set; }
+
+    // The app whose handlers take what no node of the route took.
+    private AppCore? App => DevToolsSupport.IsSupported && IsTool ? null : AppCore.Current;
+
+    /// <summary>
     /// Routes an action from a node.
     /// </summary>
     /// <param name="target">The node the route starts from.</param>
@@ -107,7 +116,7 @@ internal sealed class ActionDispatch
             }
 
             // The app's handlers after the window's root, when no node took the action (design §6.0.1, "アプリの動作").
-            if (!_stopped && AppCore.Current is { } app)
+            if (!_stopped && App is { } app)
             {
                 NodeHandle root = _route[end - 1];
                 foreach (ActionHandlerEntry entry in app.Actions)
@@ -226,7 +235,7 @@ internal sealed class ActionDispatch
             }
         }
 
-        if (AppCore.Current is { } app)
+        if (App is { } app)
         {
             foreach (ActionHandlerEntry entry in app.Actions)
             {
@@ -274,7 +283,7 @@ internal sealed class ActionDispatch
         }
 
         // Asked after the route: a node that takes the action leaves the app's answer unread.
-        if (AppCore.Current is { } app)
+        if (App is { } app)
         {
             foreach (ActionHandlerEntry entry in app.Actions)
             {
@@ -300,7 +309,7 @@ internal sealed class ActionDispatch
     public void TrackAvailability(NodeHandle start, bool atFocus = true)
     {
         _ = (_epoch ??= Signal.Create(0)).Get();
-        AppCore.Current?.TrackActions();
+        App?.TrackActions();
         if (atFocus)
         {
             TrackFocus();

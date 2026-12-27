@@ -130,6 +130,12 @@ internal interface IPlatformWindow : IDisposable
     void Activate();
 
     /// <summary>
+    /// Puts the window over the app's others and leaves the keyboard where it is; a minimized window is restored first. A platform that
+    /// cannot leaves it where it is.
+    /// </summary>
+    void BringToFront() { }
+
+    /// <summary>
     /// Changes how the window is shown, and activates it unless it is minimized. Before the window shows, it is the state it opens
     /// with. The OS tells the app's windows of the change inside the call, so it is not called in the reactive flow or in a frame.
     /// </summary>
@@ -156,6 +162,12 @@ internal interface IPlatformWindow : IDisposable
     /// <param name="screenPoint">The point of the screen.</param>
     /// <returns>The point, from the client area's top left; outside the area too.</returns>
     Vector2 ScreenToClient(Vector2 screenPoint);
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="Announce"/> does anything now: a message that has to be put together first is not
+    /// when nothing listens.
+    /// </summary>
+    bool HearsAnnouncements { get; }
 
     /// <summary>
     /// Has assistive technology read a message, when any listens (design §4.4.1, "命令で読ませる口"). The core calls it for a window

@@ -1,5 +1,6 @@
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
+using XylemUI.Text;
 using static TerraFX.Interop.DirectX.D3D_DRIVER_TYPE;
 using static TerraFX.Interop.DirectX.D3D_FEATURE_LEVEL;
 using static TerraFX.Interop.DirectX.DirectX;
@@ -8,9 +9,9 @@ using static TerraFX.Interop.Windows.Windows;
 namespace XylemUI.Rendering.D3D11;
 
 /// <summary>
-/// A Direct3D 11 device, its immediate context, and the objects of the device that do not change once made: the shaders, the sampler,
-/// and the blend states (design §6.0.1, "デバイスの共有の物"). The renderers of the windows of a process borrow one, so the second
-/// window makes no shader.
+/// A Direct3D 11 device, its immediate context, the objects of the device that do not change once made (the shaders, the sampler, and
+/// the blend states, design §6.0.1, "デバイスの共有の物"), and the textures of the glyph atlas ("グリフアトラス"). The renderers of the
+/// windows of a process borrow one, so the second window makes no shader and sends no glyph the first one sent.
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread, which alone uses the immediate context. The owner disposes it after the last renderer that borrows
@@ -118,6 +119,15 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the blend state that only fades the target, by the source's alpha: the hole of a native view (design §5.0.6).</summary>
     public ID3D11BlendState* CutBlend { get; }
+
+    /// <summary>Gets the textures of the atlas's grayscale pages.</summary>
+    public AtlasTextures GrayAtlas { get; } = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
+
+    /// <summary>Gets the textures of the atlas's ClearType pages.</summary>
+    public AtlasTextures RgbAtlas { get; } = new(GlyphCoverage.Rgb, DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM);
+
+    /// <summary>Gets the textures of the atlas's pages of color glyphs.</summary>
+    public AtlasTextures ColorAtlas { get; } = new(GlyphCoverage.Color, DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM);
 
     /// <summary>
     /// Gets the auto-reset event the driver sets when it removes the device; <see cref="HANDLE.NULL"/> when the device takes none.
@@ -273,6 +283,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             _ = CloseHandle(LossEvent);
         }
 
+        GrayAtlas.Dispose();
+        RgbAtlas.Dispose();
+        ColorAtlas.Dispose();
         ComReference.Release((IUnknown*)_dxgiDevice);
         ComReference.Release((IUnknown*)_fence);
         ComReference.Release((IUnknown*)_context4);

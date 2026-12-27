@@ -240,6 +240,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
                 _ = Scope.Create(() => block._rowsOwner = Scope.CurrentRef, "VirtualFor rows");
                 _ = Scope.Create(() => Scope.OnCleanup(block.Teardown), "VirtualFor teardown");
                 _ = Effect.Create(() => block.Update(items.Get()));
+                block.WatchGrowing(items);
             },
             "VirtualFor"
         );
@@ -280,6 +281,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
                 block._tiles?.Reset(block._count, options.Tiles!.FullLine, default);
                 items.AddListener(block);
                 _ = Effect.Create(() => block.Settle(items.Get()));
+                block.WatchGrowing(null);
             },
             "VirtualFor"
         );
@@ -896,7 +898,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         }
 
         _lastOffset = offset;
-        _tree.NoteWork();
+        _tree.WindowOf(_box).NoteWork();
     }
 
     /// <inheritdoc/>
@@ -961,7 +963,11 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
 
         // A row whose own node takes the focus takes it also when it is no stop of Tab: a list box's rows but one are none, as Tab
         // stops once in the list (design §13.1, "Focus and Tab"). So does a part of a row whose parts are all none.
-        if (_tree.Nodes.IsAlive(row!.Node) && (_tree.Focus.Focus(row.Node) || _tree.Focus.FocusFirstIn(row.Node) || _tree.Focus.FocusAnyIn(row.Node)))
+        if (
+            _tree.Nodes.IsAlive(row!.Node)
+            && _tree.WindowOf(row.Node).Focus is var focus
+            && (focus.Focus(row.Node) || focus.FocusFirstIn(row.Node) || focus.FocusAnyIn(row.Node))
+        )
         {
             return true;
         }
@@ -1072,7 +1078,8 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     {
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
-        _tree.Focus.HoldMoves();
+        FocusManager focus = _tree.WindowOf(_box).Focus;
+        focus.HoldMoves();
         try
         {
             Reconcile(items);
@@ -1083,7 +1090,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         }
         finally
         {
-            _tree.Focus.ReleaseMoves();
+            focus.ReleaseMoves();
             ReactiveRuntime.Current = running;
         }
     }
@@ -1128,6 +1135,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         if (KnowsEnd)
         {
             NoteItems(oldCount, _nextIndexOf);
+            NoteGrowing();
         }
 
         // The places of the rows that stay at the start name indices of the items before: none until the next placing.
@@ -1152,7 +1160,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             }
             else
             {
-                _tree.Focus.Lose(row.Node);
+                _tree.WindowOf(row.Node).Focus.Lose(row.Node);
                 Drop(i);
             }
         }
@@ -1354,7 +1362,8 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         _ = items;
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
-        _tree.Focus.HoldMoves();
+        FocusManager focus = _tree.WindowOf(_box).Focus;
+        focus.HoldMoves();
         try
         {
             if (_goneRows > 0)
@@ -1364,7 +1373,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
                     Row row = _order[i];
                     if (row.Index < 0)
                     {
-                        _tree.Focus.Lose(row.Node);
+                        _tree.WindowOf(row.Node).Focus.Lose(row.Node);
                         Drop(i);
                     }
                 }
@@ -1407,6 +1416,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             }
 
             NoteBatch();
+            NoteGrowing();
             _batchOpen = false;
             Relink();
             _changed = true;
@@ -1429,7 +1439,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         }
         finally
         {
-            _tree.Focus.ReleaseMoves();
+            focus.ReleaseMoves();
             ReactiveRuntime.Current = running;
         }
     }
@@ -1648,9 +1658,10 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     // signal is true (design §3.4, "The rows that leave the range").
     private bool Held(Row row)
     {
-        NodeHandle focused = _tree.Focus.Focused;
+        UiWindow window = _tree.WindowOf(row.Node);
+        NodeHandle focused = window.Focus.Focused;
         return (_tree.Nodes.IsAlive(focused) && _tree.IsInSubtree(focused, row.Node))
-            || _tree.HoldsPointer?.Invoke(row.Node) == true
+            || window.HoldsPointer?.Invoke(row.Node) == true
             || _tree.KeepsAlive(row.Node);
     }
 

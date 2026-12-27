@@ -11,10 +11,13 @@ namespace XylemUI.E2E;
 //   number, currency, date   a generated member in its writer form, of BenchFormats (l10n-formats): number writes an int with no
 //                            format (the tables' decimal format), price a num in the currency EUR, and meeting a DateTime of yMd+jm,
 //                            with 1,000 to 2,023, the same plus 0.25, and 2026-03-04 13:05 plus 0 to 1,023 minutes in turn.
-//   number_direct, currency_direct, date_direct  the same values written into the same writer with the same formats, made once
+//   greeting, total          "Hello, {name}!" with a name of 8 letters, and "Total: {n}" with the ints of number: a value beside
+//                            text, which may need marks around it to keep its place (design §4.2).
+//   number_direct, currency_direct, date_direct, greeting_direct, total_direct  the same values written into the same writer with the same formats, made once
 //                            outside the batches: what the message adds is the difference.
 internal static class MessagesFormatCost
 {
+    private static readonly string[] Names = ["Annelise", "Benjamin", "Caroline", "Dorothea"];
     private static readonly char[] Buffer = new char[64];
     private static readonly TextRangeWriter Ranges = new();
     private static readonly DateTime Start = new(2026, 3, 4, 13, 5, 0);
@@ -38,6 +41,8 @@ internal static class MessagesFormatCost
         Pair(report, directFirst, "number", calls, n => Number(strings, n), n => NumberDirect(number, n));
         Pair(report, directFirst, "currency", calls, n => Currency(strings, n), n => CurrencyDirect(currency, n));
         Pair(report, directFirst, "date", calls, n => Date(strings, n), n => DateDirect(date, n));
+        Pair(report, directFirst, "greeting", calls, n => Greeting(strings, n), GreetingDirect);
+        Pair(report, directFirst, "total", calls, n => Total(strings, n), n => TotalDirect(number, n));
         MessagesOffsetCost.ReportSink(report);
         return 0;
     }
@@ -133,6 +138,61 @@ internal static class MessagesFormatCost
         {
             var writer = new NodeTextWriter(Buffer, Ranges);
             strings.Meeting(ref writer, Start.AddMinutes(i & 1_023));
+            sum += writer.Length;
+        }
+
+        return sum;
+    }
+
+    private static long Greeting(BenchFormats strings, int calls)
+    {
+        long sum = 0;
+        for (int i = 0; i < calls; i++)
+        {
+            var writer = new NodeTextWriter(Buffer, Ranges);
+            strings.Greeting(ref writer, Names[i & 3]);
+            sum += writer.Length;
+        }
+
+        return sum;
+    }
+
+    private static long GreetingDirect(int calls)
+    {
+        long sum = 0;
+        for (int i = 0; i < calls; i++)
+        {
+            var writer = new NodeTextWriter(Buffer, Ranges);
+            writer.Append("Hello, ");
+            writer.Append(Names[i & 3]);
+            writer.Append("!");
+            sum += writer.Length;
+        }
+
+        return sum;
+    }
+
+    private static long Total(BenchFormats strings, int calls)
+    {
+        long sum = 0;
+        for (int i = 0; i < calls; i++)
+        {
+            var writer = new NodeTextWriter(Buffer, Ranges);
+            strings.Total(ref writer, 1_000 + (i & 1_023));
+            sum += writer.Length;
+        }
+
+        return sum;
+    }
+
+    private static long TotalDirect(NumberFormatter format, int calls)
+    {
+        long sum = 0;
+        for (int i = 0; i < calls; i++)
+        {
+            var writer = new NodeTextWriter(Buffer, Ranges);
+            writer.Append("Total: ");
+            writer.Write(format.Of(1_000L + (i & 1_023)));
             sum += writer.Length;
         }
 

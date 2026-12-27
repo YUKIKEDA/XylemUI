@@ -63,6 +63,32 @@ public interface IClipboard
     bool SetText(string text, string? html);
 
     /// <summary>
+    /// Puts text on the clipboard, in place of what it held, with the marks of <paramref name="privacy"/>: a password is copied as
+    /// <see cref="ClipboardPrivacy.Secret"/>.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="privacy">What the marks ask of the clipboard's history, its sync, and the programs that record it.</param>
+    /// <returns>Whether the text and its marks are on the clipboard: <see langword="false"/> when the clipboard cannot be opened. When
+    /// the text could be put and a mark could not, the clipboard is left empty.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="privacy"/> is not a value of
+    /// <see cref="ClipboardPrivacy"/>.</exception>
+    [UiThreadOnly]
+    bool SetText(string text, ClipboardPrivacy privacy);
+
+    /// <summary>
+    /// Puts text and the same content as HTML on the clipboard at once, in place of what it held, with the marks of
+    /// <paramref name="privacy"/>.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="html">The HTML, as in <see cref="SetText(string, string?)"/>; <see langword="null"/> for text only.</param>
+    /// <param name="privacy">What the marks ask of the clipboard's history, its sync, and the programs that record it.</param>
+    /// <returns>Whether both and the marks are on the clipboard. When only a part could be put, the clipboard is left empty.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="privacy"/> is not a value of
+    /// <see cref="ClipboardPrivacy"/>.</exception>
+    [UiThreadOnly]
+    bool SetText(string text, string? html, ClipboardPrivacy privacy);
+
+    /// <summary>
     /// Puts an image on the clipboard, and the same content as text and HTML with it when the app gives them, in place of what it held:
     /// a program that cannot paste an image takes the text.
     /// </summary>
@@ -73,12 +99,16 @@ public interface IClipboard
     /// <param name="image">The image.</param>
     /// <param name="text">The text; <see langword="null"/> or an empty one for none.</param>
     /// <param name="html">The HTML, as in <see cref="SetText(string, string?)"/>; <see langword="null"/> for none.</param>
-    /// <returns>Whether everything is on the clipboard. <see langword="false"/> with the clipboard as it was when it cannot be opened,
+    /// <param name="privacy">What the marks ask of the clipboard's history, its sync, and the programs that record it;
+    /// <see cref="ClipboardPrivacy.Normal"/>, no marks, when not given.</param>
+    /// <returns>Whether everything, the marks with it, is on the clipboard. <see langword="false"/> with the clipboard as it was when it cannot be opened,
     /// or when the image cannot be read or has more than 67,108,864 pixels (8,192 × 8,192); when only a part could be put, the
     /// clipboard is left empty.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="privacy"/> is not a value of
+    /// <see cref="ClipboardPrivacy"/>.</exception>
     [UiThreadOnly]
-    bool SetImage(ClipboardImage image, string? text = null, string? html = null);
+    bool SetImage(ClipboardImage image, string? text = null, string? html = null, ClipboardPrivacy privacy = ClipboardPrivacy.Normal);
 
     /// <summary>
     /// Returns whether the clipboard holds text, without reading it: a context menu enables its paste with it when it opens (design
@@ -104,4 +134,19 @@ public static class Clipboard
     /// clipboard that was read can be called after it.
     /// </remarks>
     public static Context<IClipboard> Current { get; } = new();
+
+    /// <summary>
+    /// Throws when <paramref name="privacy"/> is not a value of <see cref="ClipboardPrivacy"/>.
+    /// </summary>
+    /// <param name="privacy">The privacy.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="privacy"/> is not a value of
+    /// <see cref="ClipboardPrivacy"/>.</exception>
+    internal static void VerifyPrivacy(ClipboardPrivacy privacy)
+    {
+        // A range check, as ElementExtensions makes: Enum.IsDefined allocates on its first calls after a blocking collection.
+        if ((uint)privacy > (uint)ClipboardPrivacy.Secret)
+        {
+            throw new ArgumentOutOfRangeException(nameof(privacy), privacy, "The privacy is a value of ClipboardPrivacy.");
+        }
+    }
 }

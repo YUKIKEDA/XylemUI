@@ -49,6 +49,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
+            using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
             using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             var spec = new WindowSpec
             {
@@ -58,7 +59,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
                 Backdrop = WindowBackdrop.Mica,
             };
             var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
-            core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
+            core.Connect(window, atlas, Background);
             HWND hwnd = window.Window.Hwnd;
             nint exStyle = GetWindowLongPtrW(hwnd, GWL.GWL_EXSTYLE);
             int backdrop = ReadSystemBackdrop(hwnd);
@@ -114,6 +115,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
+            using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
             using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             var spec = new WindowSpec
             {
@@ -122,7 +124,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
                 Height = 100,
             };
             var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
-            core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
+            core.Connect(window, atlas, Background);
             nint exStyle = GetWindowLongPtrW(window.Window.Hwnd, GWL.GWL_EXSTYLE);
 
             Assert.Equal(0, exStyle & WS.WS_EX_NOREDIRECTIONBITMAP);
@@ -156,6 +158,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             try
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
+                using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
                 using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 var spec = new WindowSpec
                 {
@@ -165,7 +168,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
                     Backdrop = WindowBackdrop.Mica,
                 };
                 var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
-                core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
+                core.Connect(window, atlas, Background);
 
                 Assert.Equal((false, false, false), (window.Renderer.IsComposed, window.UsesMica, core.Surface.UsesMica));
                 Assert.Equal((int)DWM_SYSTEMBACKDROP_TYPE.DWMSBT_NONE, ReadSystemBackdrop(window.Window.Hwnd));
@@ -454,6 +457,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
+            using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
             using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             var spec = new WindowSpec
             {
@@ -464,7 +468,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
                 Backdrop = WindowBackdrop.Mica,
             };
             var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
-            core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
+            core.Connect(window, atlas, Background);
             HWND hwnd = window.Window.Hwnd;
 
             Assert.Equal(titleBar, window.TitleBar);
@@ -499,6 +503,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             try
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
+                using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
                 using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 var spec = new WindowSpec
                 {
@@ -508,7 +513,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
                     Backdrop = WindowBackdrop.Mica,
                 };
                 var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
-                core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
+                core.Connect(window, atlas, Background);
 
                 Assert.Equal(0, GetWindowLongPtrW(window.Window.Hwnd, GWL.GWL_EXSTYLE) & WS.WS_EX_NOREDIRECTIONBITMAP);
                 Assert.Equal((false, false, false), (window.UsesMica, window.Renderer.IsComposed, core.Surface.UsesMica));
@@ -545,6 +550,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             try
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
+                using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
                 using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 var spec = new WindowSpec
                 {
@@ -554,7 +560,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
                     Backdrop = WindowBackdrop.Mica,
                 };
                 var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
-                core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
+                core.Connect(window, atlas, Background);
 
                 Assert.Equal((false, false, false), (window.UsesMica, window.Renderer.IsComposed, core.Surface.UsesMica));
                 Assert.Equal(Background, core.Frames.ClearColor);

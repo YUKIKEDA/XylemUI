@@ -25,4 +25,9 @@ internal enum FrameMarks : byte
     /// The time of each node was measured in it, which makes it slower.
     /// </summary>
     Detailed = 4,
+
+    /// <summary>
+    /// The app changed nothing: the developer tools asked for it, to draw what is over the window again.
+    /// </summary>
+    Tools = 8,
 }

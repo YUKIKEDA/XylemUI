@@ -132,6 +132,7 @@ internal static partial class TextsMarkerCost
     {
         private readonly DirectWriteFontProvider _fonts = new();
         private readonly TextContext _text;
+        private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
         private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
         private readonly OffscreenWindow _window;
         private readonly ThemeFollowCost.SceneSettings _settings;
@@ -157,7 +158,7 @@ internal static partial class TextsMarkerCost
             Target = new TimedTarget(Renderer);
             _window = new OffscreenWindow(_scheduler, Target, scale, title);
             _core = new WindowCore(_text, _settings, null, null, null, null);
-            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0x000000));
+            _core.Connect(_window, _atlas, Color.FromRgb(0x000000));
             _window.Attach();
             long start = Stopwatch.GetTimestamp();
             _core.Mount(() => tree(_marked), FluentRoot.Wrap, appearance, title, new Size(Width, Height), scale);
@@ -232,6 +233,7 @@ internal static partial class TextsMarkerCost
         {
             StopAccessibility();
             _core.Dispose();
+            _atlas.Dispose();
             Renderer.Dispose();
             _text.Dispose();
             _fonts.Dispose();
@@ -312,6 +314,8 @@ internal static partial class TextsMarkerCost
         public void ToggleMaximize() { }
 
         public void SetDarkTitleBar(bool dark) { }
+
+        public bool HearsAnnouncements => false;
 
         public void Announce(string message, AnnouncePriority priority) { }
 

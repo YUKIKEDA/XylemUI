@@ -27,7 +27,8 @@ public sealed class HeadlessWindow
     private readonly HeadlessTarget _target;
     private readonly HeadlessRenderer? _renderer;
 
-    // The atlas's one rasterizer, which the atlas leaves to the window that made it (GlyphAtlas.Dispose).
+    // The atlas and its one rasterizer, which it leaves to the window that made it (GlyphAtlas.Dispose). A desktop app's windows share
+    // one atlas; here each window has a renderer, and so textures, of its own (design §6.0.1, "グリフアトラス").
     private readonly IGlyphRasterizer _rasterizer;
     private readonly GlyphAtlas _atlas;
     private readonly WindowCore _core;
@@ -40,8 +41,9 @@ public sealed class HeadlessWindow
     /// <param name="app">The app.</param>
     /// <param name="options">The window.</param>
     /// <param name="active">Whether the window is active from the start, as the app's first one is.</param>
+    /// <param name="tool">What a window of the developer tools is made from; <see langword="null"/> for a window of the app.</param>
     /// <param name="owned">What declared the window, for one that another window owns.</param>
-    internal HeadlessWindow(HeadlessApp app, WindowOptions options, bool active, OwnedWindow? owned)
+    internal HeadlessWindow(HeadlessApp app, WindowOptions options, bool active, ToolWindow? tool = null, OwnedWindow? owned = null)
     {
         _app = app;
         Owner = owned is null ? null : app.WindowOf(owned.Owner);
@@ -59,6 +61,7 @@ public sealed class HeadlessWindow
             _atlas = new GlyphAtlas(_rasterizer);
             _core = new WindowCore(app.Text, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale)
             {
+                Tool = tool,
                 Owned = owned,
             };
             Tree.AnimatesImages = app.Options.ImageAnimation;
@@ -83,7 +86,7 @@ public sealed class HeadlessWindow
             );
             _renderer?.Resize(_window.ClientSize.Width, _window.ClientSize.Height);
 
-            // The core owns the window and the atlas from Connect on, also when Connect throws (design §6.0).
+            // The core owns the window from Connect on, also when Connect throws (design §6.0).
             connected = true;
             _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF), app.Time);
             _window.Attach();
@@ -92,14 +95,9 @@ public sealed class HeadlessWindow
         }
         catch
         {
-            // From Connect on, the core disposes the atlas; before, the atlas is still the window's.
             if (connected)
             {
                 _core!.Dispose();
-            }
-            else
-            {
-                _atlas?.Dispose();
             }
 
             FreeRenderer();
@@ -423,6 +421,16 @@ public sealed class HeadlessWindow
     public IReadOnlyList<HeadlessAnnouncement> Announcements => _window.Announcements;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the window tells its parts that assistive technology listens; one that does not is a
+    /// window nobody reads.
+    /// </summary>
+    internal bool HearsAnnouncements
+    {
+        get => _window.HearsAnnouncements;
+        set => _window.HearsAnnouncements = value;
+    }
+
+    /// <summary>
     /// Moves the window, or changes its size or its state, as the user does: <see cref="WindowHandle.PlacementChanged"/> or
     /// <see cref="OwnedWindowOptions.PlacementChanged"/> is raised once, as at the end of the user's operation. The position does not change where the pointer's input goes: its coordinates are
     /// the window's.
@@ -596,7 +604,14 @@ public sealed class HeadlessWindow
     {
         // The size is the logical one, given as it is: no rounding. The wrapper is the headless options' alone: the one an
         // app's assembly set for its desktop windows (WindowRoot) stays in the test process and is not read (design §13.2).
-        _core.Mount(root, _app.Options.RootWrapper, _app.Settings.Appearance, scopeName, _window.Size, _app.Options.Scale);
+        _core.Mount(
+            root,
+            _core.Tool is { } tool ? tool.Wrapper : _app.Options.RootWrapper,
+            _app.Settings.Appearance,
+            scopeName,
+            _window.Size,
+            _app.Options.Scale
+        );
         _core.AfterFirstFrame(() =>
         {
             _window.RootMounted();
@@ -699,10 +714,11 @@ public sealed class HeadlessWindow
     }
 
     /// <summary>
-    /// Frees the renderer and what it made; the core and its atlas, which draw with them, are disposed before.
+    /// Frees the atlas, the renderer, and what it made; the core, which draws with them, is disposed before.
     /// </summary>
     internal void FreeRenderer()
     {
+        _atlas?.Dispose();
         (_rasterizer as IDisposable)?.Dispose();
         _renderer?.Dispose();
     }
