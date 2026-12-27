@@ -44,8 +44,19 @@ public static partial class Primitive
             });
             edge.Slide = box.Node;
             _tree.AppendChild(box.Node, new SlideBand(this, edge).Element.Node);
-            Element root = new(_tree, _tree.Root);
-            _ = root.OnPassive(PointerEventKind.Down, EventPhase.Capture, (in PointerEvent e) => PressAnywhere(e.TargetNode));
+
+            // The window has no root yet when the tool is out before the first frame; it has one once the tool is laid out.
+            var laid = new LayoutSizeState();
+            Computed<bool> isLaid = Computed.Create(() => laid.Size.Get() != default);
+            _ = box.LayoutSize(laid);
+            _ = Effect.Create(() =>
+            {
+                if (isLaid.Get())
+                {
+                    Element root = new(_tree, _tree.Root);
+                    _ = root.OnPassive(PointerEventKind.Down, EventPhase.Capture, (in PointerEvent e) => PressAnywhere(e.TargetNode));
+                }
+            });
             Scope.OnCleanup(() => edge.Slide = default);
             return box;
         }
@@ -64,6 +75,20 @@ public static partial class Primitive
 
         // A folded tool's button slides the tool out with the focus in its content, and back in; another one's takes its place.
         private void ToggleSlide(string id) => SetSlide(id, _slid.Peek() != id);
+
+        // Slides out the tool the app chose. The focus stays where it is, as when the app selects a tab, but goes from a tool that slides
+        // in into the one that takes its place.
+        private void Reveal(string id)
+        {
+            if (IsSlid(_tree.Focus.Focused))
+            {
+                SetSlide(id, open: true);
+            }
+            else
+            {
+                _slid.Set(id);
+            }
+        }
 
         private void SetSlide(string id, bool open)
         {

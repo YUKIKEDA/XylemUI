@@ -770,6 +770,99 @@ public sealed class DockTests
     }
 
     /// <summary>
+    /// A folded tool the app opens, shows, or selects slides out, each time it is asked, with the focus left where it is; from a tool
+    /// that was out, the focus goes on into the one that takes its place. An old layout set again brings nothing out.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document "d1" with the focus, and tools "t1" and "t2" folded to the left.
+    ///
+    /// Steps:
+    /// - Open "t1", show it, and select it, with Escape after each. Select it and move the focus to "d1"'s "y" in the same update, then
+    ///   Escape. Click the button of "t1" and select "t2". Escape; set the layout that selected "t1" again; put a tool "t3" at the left
+    ///   and fold it in one update.
+    ///
+    /// Expected:
+    /// - "t1" is out with the focus in "d1" each time, and folded after each Escape. Then "t2" is out with the focus in it. The old
+    ///   layout and the new tool leave all three folded.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FoldedTool_ChosenByTheApp_SlidesOut()
+    {
+        await using Scene scene = await Scene.StartAsync(l =>
+            l.Open("d1")
+                .Open("t1", DockTarget.Edge(DockSide.Left))
+                .Open("t2", DockTarget.Edge(DockSide.Left))
+                .AutoHide("t1", true)
+                .AutoHide("t2", true)
+        );
+        bool atStart = scene.IsShown("t1") || scene.IsShown("t2");
+        scene.FocusIn("d1");
+        var shown = new List<(bool, string, bool)>();
+        foreach (Func<DockLayout, DockLayout> choose in (Func<DockLayout, DockLayout>[])[l => l.Open("t1"), l => l.Show("t1"), l => l.Select("t1")])
+        {
+            scene.Change(choose);
+            (bool isOut, string focused) = (scene.IsShown("t1"), scene.Focused());
+            _ = scene.Press(Key.Escape);
+            shown.Add((isOut, focused, scene.IsShown("t1")));
+        }
+
+        DockLayout old = scene.Now;
+        scene.Layout.Set(scene.Now.Select("t1"));
+        Assert.True(scene.App.Focus(scene.Y["d1"]));
+        _ = scene.App.PumpAndSettle();
+        (bool, string) moved = (scene.IsShown("t1"), scene.Focused());
+        _ = scene.Press(Key.Escape);
+
+        scene.App.Pointer.Click(scene.Folded["t1"]);
+        _ = scene.App.PumpAndSettle();
+        scene.Change(l => l.Select("t2"));
+        (bool, bool, string) replaced = (scene.IsShown("t1"), scene.IsShown("t2"), scene.Focused());
+        _ = scene.Press(Key.Escape);
+
+        scene.Change(_ => old);
+        scene.Change(l => l.Open("t3", DockTarget.Edge(DockSide.Left)).AutoHide("t3", true));
+
+        Assert.False(atStart);
+        Assert.Equal([(true, "d1.x", false), (true, "d1.x", false), (true, "d1.x", false)], shown);
+        Assert.Equal((true, "d1.y"), moved);
+        Assert.Equal((false, true, "t2.x"), replaced);
+        Assert.Equal(["t1", "t2", "t3"], scene.Now.Left.AutoHidden);
+        Assert.False(scene.IsShown("t1") || scene.IsShown("t2") || scene.IsShown("t3"));
+    }
+
+    /// <summary>
+    /// A folded tool the layout selects before the dock is made is out from the first frame, and a press outside slides it in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A layout with a document "d1" and a tool "t1", folded to the left and then selected.
+    ///
+    /// Steps:
+    /// - Show the dock; press on the document beside the tool.
+    ///
+    /// Expected:
+    /// - "t1" is out over "d1"; then it is folded.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FoldedTool_SelectedAtTheStart_IsOut()
+    {
+        await using Scene scene = await Scene.StartAsync(l =>
+            l.Open("d1").Open("t1", DockTarget.Edge(DockSide.Left)).AutoHide("t1", true).Select("t1")
+        );
+
+        Assert.Equal(new Rect(30, 0, 300, 600), scene.SlidBox("t1"));
+        Assert.True(scene.IsShown("t1"));
+
+        scene.App.Pointer.Click(600, 300);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.False(scene.IsShown("t1"));
+    }
+
+    /// <summary>
     /// The band at the inner side of the tool slid out changes the edge's size, down to the panel's least size: a drag is written to the
     /// layout at its release, a splitter's keys at once, and Escape gives a drag up.
     /// </summary>
@@ -920,14 +1013,16 @@ public sealed class DockTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Documents "d1" and "d2" in one group, "d3" and "d4" right of it, and a tool "t1" at the left.
+    /// - Documents "d1" and "d2" in one group, "d3" and "d4" right of it, a tool "t1" at the left, and a tool "t2" folded to the bottom.
     ///
     /// Steps:
     /// - Zoom "d2" before each: close "d2"; select "d3"; open "d5" in "d3"'s group; F6; close "d4" while it is selected; select "d1".
-    ///   Then write an ID that no group has.
+    ///   Zoom "d1" before each: select "t1", the only tab of its group; open "t2"; select "t1" and zoom "d1" in one update. Then write an
+    ///   ID that no group has.
     ///
     /// Expected:
-    /// - null, null, null, null with the focus in the group after "d2"'s, "d1" zoomed still, "d1" zoomed still; null.
+    /// - null, null, null, null with the focus in the group after "d2"'s, "d1" zoomed still, "d1" zoomed still. Then null;
+    ///   null with "t2" slid out; "d1", which the app wrote with the choice; null.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -940,7 +1035,9 @@ public sealed class DockTests
                     .Open("d2")
                     .Open("d3", DockTarget.Split("d2", DockSide.Right))
                     .Open("d4", DockTarget.Tabs("d3"))
-                    .Open("t1", DockTarget.Edge(DockSide.Left)),
+                    .Open("t1", DockTarget.Edge(DockSide.Left))
+                    .Open("t2", DockTarget.Edge(DockSide.Bottom))
+                    .AutoHide("t2", true),
             new DockOptions { Zoomed = zoomed }
         );
         void Zoom(string id)
@@ -973,6 +1070,20 @@ public sealed class DockTests
         scene.Change(l => l.Close("d4"));
         Assert.Equal("d1", zoomed.Peek());
         scene.Change(l => l.Select("d2"));
+        Assert.Equal("d1", zoomed.Peek());
+
+        Zoom("d1");
+        scene.Change(l => l.Select("t1"));
+        Assert.Null(zoomed.Peek());
+
+        Zoom("d1");
+        scene.Change(l => l.Open("t2"));
+        Assert.Null(zoomed.Peek());
+        Assert.True(scene.IsShown("t2"));
+
+        scene.Layout.Set(scene.Now.Select("t1"));
+        zoomed.Set("d1");
+        _ = scene.App.PumpAndSettle();
         Assert.Equal("d1", zoomed.Peek());
 
         zoomed.Set("t9");

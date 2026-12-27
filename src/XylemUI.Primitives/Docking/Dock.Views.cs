@@ -19,7 +19,9 @@ public static partial class Primitive
         private readonly List<DockNodeView> _live = [];
         private readonly List<DockNodeView> _gone = [];
         private readonly List<Panel> _gonePanels = [];
-        private DockLayout? _applied;
+
+        // The number of the last choice of the layout that was brought into view.
+        private long _seenChoice;
         private string? _appliedZoom;
         private int _generation;
         private bool _settling;
@@ -52,7 +54,6 @@ public static partial class Primitive
             }
 
             GroupView?[] views = Match(groups);
-            bool elsewhere = _zoomShown.Peek() is { } zoom && zoomed == _appliedZoom && ShowsAnother(layout, groups, views, zoom);
 
             _generation++;
             _groupOf.Clear();
@@ -105,7 +106,24 @@ public static partial class Primitive
             }
 
             _recent.RemoveAll(v => v != _empty && v.Generation != _generation);
-            GroupView? zoomView = zoomed is not null && !elsewhere ? _groupOf.GetValueOrDefault(zoomed) : null;
+            GroupView? zoomView = zoomed is null ? null : _groupOf.GetValueOrDefault(zoomed);
+
+            // The panel chosen since the last layout comes into view: a zoom that hides it ends (the owner's answer, Issue #2181,
+            // question 5), unless the app wrote the zoom in the same update, and a folded tool slides out. The choices are numbered, so
+            // that an old layout the app sets again brings nothing into view.
+            string? slide = null;
+            if (layout.Chosen is { } chosen && chosen.Number > _seenChoice)
+            {
+                _seenChoice = chosen.Number;
+                bool folded = Array.Exists(_edges, e => e.Folded.Peek().Contains(chosen.Id));
+                if (zoomed == _appliedZoom && (folded || (_groupOf.TryGetValue(chosen.Id, out GroupView? at) && at != zoomView)))
+                {
+                    zoomView = null;
+                }
+
+                slide = folded && zoomView is null ? chosen.Id : null;
+            }
+
             if (zoomed is not null && zoomView is null)
             {
                 _zoomed.Set(null);
@@ -118,7 +136,12 @@ public static partial class Primitive
                 _slid.Set(null);
             }
 
-            (_applied, _appliedZoom) = (layout, zoomed);
+            if (slide is not null)
+            {
+                Reveal(slide);
+            }
+
+            _appliedZoom = zoomed;
             Settle();
         }
 
@@ -234,37 +257,6 @@ public static partial class Primitive
             }
 
             return views;
-        }
-
-        // Whether a new layout opens or selects a panel in a group other than the zoomed one, which the zoom would hide (the owner's
-        // answer, Issue #2181, question 5). A tab selected in place of one that was closed is not chosen by anyone.
-        private bool ShowsAnother(DockLayout layout, List<(DockGroup Model, Area Area)> groups, GroupView?[] views, GroupView zoom)
-        {
-            if (_applied is null)
-            {
-                return false;
-            }
-
-            string? was = _applied.Active;
-            bool activated =
-                layout.Active is { } active
-                && active != was
-                && (was is null || groups.Exists(g => g.Model.Panels.Contains(was)))
-                && !groups.Where((_, i) => views[i] == zoom).Any(g => g.Model.Panels.Contains(active));
-            for (int i = 0; !activated && i < groups.Count; i++)
-            {
-                if (views[i] == zoom)
-                {
-                    continue;
-                }
-
-                DockGroup model = groups[i].Model;
-                activated =
-                    views[i]?.Model is not { } old
-                    || (model.Selected != old.Selected && (model.Panels.Contains(old.Selected) || !old.Panels.Contains(model.Selected)));
-            }
-
-            return activated;
         }
 
         private void SetRoot(Area area, DockNode? model, GroupView?[] views, ref int next)

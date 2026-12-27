@@ -281,7 +281,7 @@ public static partial class Primitive
             DockLayout layout = _layout.Peek();
             if (group.Area == _documents && (layout.Active is not { } active || _groupOf.GetValueOrDefault(active) != group))
             {
-                _layout.Set(layout.Select(group.Model.Selected));
+                _layout.Set(DockEdits.Use(layout, group.Model.Selected));
             }
         }
 

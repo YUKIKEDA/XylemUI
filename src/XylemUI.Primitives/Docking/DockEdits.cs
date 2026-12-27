@@ -43,6 +43,19 @@ internal static class DockEdits
     }
 
     /// <summary>
+    /// Makes a group of the documents' area the one used last. The user is in it already, so its panel is not chosen, and one the app
+    /// chose in the same update stays so.
+    /// </summary>
+    /// <param name="layout">The layout.</param>
+    /// <param name="id">The panel its group shows.</param>
+    /// <returns>The new layout.</returns>
+    public static DockLayout Use(DockLayout layout, string id)
+    {
+        var draft = new DockDraft(layout) { Active = id };
+        return draft.Freeze();
+    }
+
+    /// <summary>
     /// Gives the children of a split other shares.
     /// </summary>
     /// <param name="layout">The layout.</param>
@@ -60,7 +73,8 @@ internal static class DockEdits
             layout.Floating,
             layout.Hidden,
             layout.Returns,
-            layout.Active
+            layout.Active,
+            layout.Chosen
         );
     }
 
@@ -95,7 +109,8 @@ internal static class DockEdits
             layout.Floating,
             layout.Hidden,
             layout.Returns,
-            layout.Active
+            layout.Active,
+            layout.Chosen
         );
 
     // The nodes are found by their identity: two splits may hold equal values.
