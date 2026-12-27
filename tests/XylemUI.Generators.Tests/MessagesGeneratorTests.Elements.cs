@@ -142,26 +142,29 @@ public sealed partial class MessagesGeneratorTests
     }
 
     /// <summary>
-    /// A value with no text of the message around it is written as it is: there is nothing its direction could move (design §4.2,
-    /// "文言に差し込む名前や数").
+    /// A value with no text of the message around it is written as it is, as there is nothing its direction could move, and one beside text
+    /// written right to left is always isolated (design §4.2, "文言に差し込む名前や数").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A dictionary of en with "{name}", and with a plural whose =0 is "{name}", whose one has no value, and whose other is "# of {name}".
+    /// - A dictionary of en with "{name}", with "{name} ש" (a Hebrew letter), and with a plural whose =0 is "{name}", whose one has no value, and whose other is "# of {name}".
     ///
     /// Steps:
     /// - Run the generator; compile the result; read the lines of the string forms that write a value.
     ///
     /// Expected:
-    /// - The first writes the name with AppendFormatted alone. The second does so in its =0, and writes both values of its other with
+    /// - The first writes the name with AppendFormatted alone. "{name} ש" writes it between U+2068 and U+2069, whatever the name is, as
+    ///   the message's own text is written right to left. The plural writes it alone in its =0, and writes both values of its other with
     ///   MessageValues.
     /// </remarks>
     [Fact]
-    public void Value_WithNothingAroundIt_IsWrittenAsItIs()
+    public void Value_IsIsolatedByTheTextAroundIt()
     {
         const string template = """
             {
               "only": "{name}",
+              "beside": "{name} \u05E9",
+              "@beside": { "placeholders": { "name": { "type": "String" } } },
               "@only": { "placeholders": { "name": { "type": "String" } } },
               "some": "{count, plural, =0 {{name}} one {one of} other {# of {name}}}",
               "@some": { "placeholders": { "count": { "type": "int" }, "name": { "type": "String" } } }
@@ -175,6 +178,11 @@ public sealed partial class MessagesGeneratorTests
         string source = result.Sources.Single(static s => s.Key.EndsWith("AppStrings.g.cs", StringComparison.Ordinal)).Value;
         string[] values = ["AppendFormatted", "MessageValues"];
         Assert.Equal(["text.AppendFormatted(name);"], Values("public virtual string Only(string name)"));
+        Assert.Contains(
+            "text.AppendLiteral(\"\\u2068\");\n        text.AppendFormatted(name);\n        text.AppendLiteral(\"\\u2069\");",
+            source,
+            StringComparison.Ordinal
+        );
         Assert.Equal(
             [
                 "text.AppendFormatted(name);",

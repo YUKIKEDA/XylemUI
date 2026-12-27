@@ -286,22 +286,9 @@ internal sealed class BidiParagraph
     {
         foreach (char c in text)
         {
-            switch (c)
+            if (BidiTurns.CanTurn(c))
             {
-                case >= '\u0590' and <= '\u08FF':
-                case '\u200F' or '\u202B' or '\u202E' or '\u2067':
-                case >= '\uFB1D' and <= '\uFDFF':
-                case >= '\uFE70' and <= '\uFEFE':
-                    return true;
-
-                // The high surrogates of U+10800 to U+10FFF and of U+1E800 to U+1EFFF.
-                case '\uD802'
-                or '\uD803'
-                or '\uD83A'
-                or '\uD83B':
-                    return true;
-                default:
-                    break;
+                return true;
             }
         }
 

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using XylemUI.Text.Bidi;
 
 namespace XylemUI.Generators;
 
@@ -633,7 +634,8 @@ internal static class MessagesWriter
         (int literal, int formatted) = Counts(parts);
         string handler = "global::System.Runtime.CompilerServices.DefaultInterpolatedStringHandler";
         Line(text, 3, "var " + builder + " = new " + handler + "(" + Number(literal) + ", " + Number(formatted) + ");");
-        Statements(text, 3, parts, message, new Sink(builder, IsString: true, outside, formats, IsAlone: true));
+        bool turns = Turns(parts);
+        Statements(text, 3, parts, message, new Sink(builder, IsString: true, outside, formats, IsAlone: true, turns));
         Line(text, 3, "return " + builder + ".ToStringAndClear();");
         Line(text, 2, "}");
         Line(text, 0, string.Empty);
@@ -652,7 +654,7 @@ internal static class MessagesWriter
 
         Line(text, 2, "public " + modifier + " void " + message.Member + "(ref " + Writer + " " + writer + ", " + writerParameters + ")");
         Line(text, 2, "{");
-        Statements(text, 3, parts, message, new Sink(writer, IsString: false, outside, formats, IsAlone: true));
+        Statements(text, 3, parts, message, new Sink(writer, IsString: false, outside, formats, IsAlone: true, turns));
         Line(text, 2, "}");
     }
 
@@ -725,27 +727,45 @@ internal static class MessagesWriter
     }
 
     // Writes a value so that its direction does not move the text around it (design §4.2, "文言に差し込む名前や数"). A value that is the
-    // whole message is written as it is.
+    // whole message is written as it is; one beside text written right to left is always isolated, and the locale and the value tell of
+    // the others when they are written (MessageValues).
     private static void Value(StringBuilder text, int depth, string value, bool isString, Sink sink)
     {
         string target = "(ref " + sink.Name + ", this.Tables";
-        if (isString && !sink.IsAlone)
+        if (isString && !sink.IsAlone && !sink.Turns)
         {
             Line(text, depth, ValuesClass + ".Write" + target + ", " + value + ");");
             return;
         }
 
-        if (!sink.IsAlone)
-        {
-            Line(text, depth, ValuesClass + ".Open" + target + ");");
-        }
-
+        Around("Open", "\"\\u2068\"");
         Line(text, depth, sink.IsString ? sink.Name + ".AppendFormatted(" + value + ");" : WriteCall + "(ref " + sink.Name + ", " + value + ");");
-        if (!sink.IsAlone)
+        Around("Close", "\"\\u2069\"");
+
+        void Around(string method, string mark)
         {
-            Line(text, depth, ValuesClass + ".Close" + target + ");");
+            if (sink.Turns && !sink.IsAlone)
+            {
+                Line(text, depth, sink.IsString ? sink.Name + ".AppendLiteral(" + mark + ");" : WriteCall + "(ref " + sink.Name + ", " + mark + ");");
+            }
+            else if (!sink.IsAlone)
+            {
+                Line(text, depth, ValuesClass + "." + method + target + ");");
+            }
         }
     }
+
+    // Whether the text of a message, in any of its branches, has a character written right to left.
+    private static bool Turns(List<MessagePart> parts) =>
+        parts.Exists(static part =>
+            part switch
+            {
+                TextPart text => text.Text.Any(BidiTurns.CanTurn),
+                SelectPart select => select.Cases.Exists(static c => Turns(c.Message)),
+                PluralPart plural => plural.Cases.Exists(static c => Turns(c.Message)),
+                _ => false,
+            }
+        );
 
     // A plural or a selectordinal: the =N equal to the value before the offset first, then the category of the value less the offset
     // (design §4.11, "=N" and "offset:n"). A decimal's category is that of the number the decimal format writes, its Round.
@@ -1112,8 +1132,8 @@ internal static class MessagesWriter
     }
 
     // Where a member's statements write: a string handler, or a text node's writer. IsAlone: whether nothing of the message is before
-    // or after what the statements write.
-    private readonly record struct Sink(string Name, bool IsString, Outside Outside, ClassFormats Formats, bool IsAlone);
+    // or after what the statements write. Turns: whether the message's own text has a character written right to left.
+    private readonly record struct Sink(string Name, bool IsString, Outside Outside, ClassFormats Formats, bool IsAlone, bool Turns);
 
     // Whether a class of the dictionary, the base or a locale's, makes a format that reads the 24-hour setting: a format of a
     // placeholder that no text writes is not made (ClassFormats), and does not count. Translations of another assembly's dictionary

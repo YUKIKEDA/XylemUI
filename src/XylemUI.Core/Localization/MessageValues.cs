@@ -12,6 +12,7 @@ namespace XylemUI;
 /// A value is put between U+2068 FIRST STRONG ISOLATE and U+2069 POP DIRECTIONAL ISOLATE where that can change how the message looks.
 /// In a message written left to right, only a string with a character that is written right to left can: a number and a date are
 /// written left to right there. Those are left as they are, as the default strategy of Unicode's MessageFormat 2 leaves them.
+/// A message whose own text has a character written right to left isolates each value; its generated code does that without this class.
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class MessageValues
