@@ -2362,7 +2362,7 @@ public static partial class ElementExtensions
         var host = new SpansHost(tree, strip.Node, list);
         tree.AddSpans(host);
         Scope.OnCleanup(() => tree.RemoveSpans(host));
-        tree.SetStyle(strip.Node, tree.Nodes.GetRef(strip.Node).Layout.Style with { Algorithm = new LayoutAlgorithm.Spans(host) });
+        tree.SetStyle(strip.Node, tree.WrittenStyleOf(strip.Node) with { Algorithm = new LayoutAlgorithm.Spans(host) });
         Computed<int> places = Computed.Create(() => host.Place(items.Get(), place));
         Computed<IReadOnlyList<T>> window = Computed.Create(() => host.Window(items.Get(), key, places.Get()));
         ForBlock<T, TKey>.Create(tree, strip.Node, window, key, render, null);
