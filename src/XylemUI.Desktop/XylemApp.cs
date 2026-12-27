@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using XylemUI.Text;
@@ -378,6 +379,8 @@ public static class XylemApp
                 platform.Quit(exitCode);
             }
         }
+
+        public WindowCore? WindowAt(Vector2 screenPoint) => platform.WindowAt(screenPoint);
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => platform.AddTrayIcon(icon);
 

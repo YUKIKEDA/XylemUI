@@ -80,7 +80,7 @@ public static partial class Primitive
                 }
 
                 Span<int> indices = CollectionsMarshal.AsSpan(_movingIndices);
-                indices.Sort();
+                HeapSort.Sort(indices);
                 foreach (int index in indices)
                 {
                     _moving.Add(KeyAt(index));
