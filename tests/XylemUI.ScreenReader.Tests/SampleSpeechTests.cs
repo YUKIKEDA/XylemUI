@@ -1848,6 +1848,53 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC7's recurrence in the standard editor: the group reads its name and the rule once as the focus comes into it, and then the
+    /// part (design §13.1, "予定表の繰り返し", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, as in <see cref="Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot"/>.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Review; Enter; Down twice and Enter, for all; Tab four times, to the list of the recurrence; Escape.
+    ///
+    /// Expected:
+    /// - The question; the dialog Edit appointment; the group Repeat with "Every week on Monday", and the list with Weekly; then Review
+    ///   with its times.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_SeriesOpened_ReadsTheRecurrence(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int asked = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("down", 2);
+        int open = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("tab", 3);
+        int repeats = keys.Add("tab");
+        int closed = keys.Add("escape");
+        _ = keys.Add("wait:600");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(asked, "どの回を変更しますか？ ダイアログ", "Which appointments do you want to change? dialog");
+        log.AssertSaid(open, "予定の編集 ダイアログ", "Edit appointment dialog");
+        AssertSaidWith(log, repeats, log.InLocale("繰り返し グループ", "Repeat grouping"), log.InLocale("毎週月曜", "Every week on Monday"));
+        AssertSaidWith(log, repeats, log.InLocale("繰り返し コンボボックス", "Repeat combo box"), log.InLocale("毎週", "Weekly"));
+        log.AssertSaid(
+            closed,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+    }
+
+    /// <summary>
     /// Row SC5's standard editor of a schedule reads its name, its fields, and its buttons, and the appointment that it was opened
     /// from once it closes (design §13.1, "予定表", "入力の画面").
     /// </summary>
@@ -1857,7 +1904,8 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to Review; Enter; Tab through the switch, the start, the end, the category, and the three buttons; Escape.
+    /// - Tab to Review; Enter, and Enter on the choice of this one; Tab through the switch, the start, the end, the category, and the
+    ///   three buttons; Escape.
     ///
     /// Expected:
     /// - The dialog Edit appointment, its name once and no other text, and its field Title with the text Review; the switch All day;
@@ -1871,6 +1919,8 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps();
         _ = keys.Add("tab", 5);
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:600");
         int open = keys.Add("enter");
         _ = keys.Add("wait:600");
         int allDay = keys.Add("tab");

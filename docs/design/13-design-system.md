@@ -7232,10 +7232,10 @@ IEnumerable<Appointment<string>> Occurrences(Meeting meeting, DateRange range)
 - **終わり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089745460)）:** 「回数」に替えると 10、「日付」に替えると、その決まりの 10 回目の日が入っている
 - **始まりの日を動かす（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606198)）:** 決まりを変えて始まりが合わなくなると、`start` を `FirstDate` の日へ動かす
 - **使う人が始まりの日を変えた時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 1 つだけ選んでいる曜日、日付、月は、新しい日に合わせて変わる。選んだ曜日が 2 つ以上で新しい日が合わない時は、始まりを次の合う日へ動かす
-- **表せない決まり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）:** 決まりを直せない形で見せ、そのまま残す。予定の題名と時刻は直せる。始まりの日は直せない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095073735)。日を動かすと、残した決まりと合わなくなる）。一覧から種類を選ぶと、新しい決まりに替わる
+- **表せない決まり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089606569)）:** 決まりを直せない形で見せ、そのまま残す。予定の題名と時刻は直せる。始まりの日は直せない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095073735)。日を動かすと、残した決まりと合わなくなる）。標準の画面では、日を変えると欄に「この繰り返しの日は、ここでは変えられません。」と出し、戻すまで保存しない（提案（オーナーの確認待ち）。日の部分だけを押せなくする口は、`DateTimeRangeField` に無い）。一覧から種類を選ぶと、新しい決まりに替わる
 - **文（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089607293)）:** 欄の下に「2 週ごとの月曜、10 回」と出す。英語では "Every 2 weeks on Monday, 10 times" である。文は言語ごとに書き、語を順につながない（日本語と英語で語順が違う）。文の形は次の 6 つである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095073735)）。平日は、曜日を並べずに「平日」とする。曜日が 3 つ以上なら「毎週月曜、水曜と金曜」、毎月は「毎月 15 日」「毎月第 2 月曜」「毎月の最後の日」、毎年は「毎年 1月15日」「毎年 1月の第 2 月曜」とする。終わりは後ろに「、10 回」か「、2027年1月15日 まで」を足す。表せない決まりは「この画面では直せない繰り返し」と出す。同じ文を `RecurrenceText` で作れる。月に無い日の決まり（毎年 2 月 30 日）は、直すまで日が 1 つも出ないが、文はその日をそのまま「毎年 2月30日」と書く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8118181177)、[レビュー](https://github.com/YUKIKEDA/XylemUI/pull/2136#issuecomment-8110380025) の B1。文は決まりを読むもので、別の日に見せない）
 - **曜日のボタン（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097671602)）:** 週の始まりの曜日から並べる。見た目は略した曜日、a11y の名前は略さない曜日にする。`WeekStart` も、一覧から種類を選んだ時に週の始まりから書く。読んだ決まりの `WeekStart` は、種類を選び直すまで変えない
-- **誤り（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 曜日が 1 つも無い、間隔か回数が空、合う日が無い、終わりが始まりより前の時は、欄を誤りにして文を出す。`value` には書かず、最後の正しい決まりを残す。空の間を null にすると、「しない」と見分けられない。標準の画面は、誤りがある間は保存しない
+- **誤り（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8095069287)）:** 曜日が 1 つも無い、間隔か回数が空、合う日が無い、終わりが始まりより前の時は、欄を誤りにして文を出す。`value` には書かず、最後の正しい決まりを残す。空の間を null にすると、「しない」と見分けられない。標準の画面は、誤りがある間は保存せず、保存を押すと誤りの欄へフォーカスを移す（導いた。ほかの欄と同じ、`FormState.Validate` の動き）
 - **見た目:** 種類は Select、間隔と回数は NumberBox、曜日は 2 つ以上を選べる SegmentedButton、日の決め方と終わり方は RadioGroup、終わりの日付は CalendarDatePicker で作る。どれも今ある部品なので、キーと読み上げは新しく決めない。`Primitive.RecurrenceField` は見た目を持たず、`Fluent.RecurrenceField` が付ける。見出しは欄の上に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)。Fluent の `Field` の既定と同じ）
 - **幅と文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)）:** 種類と月の選択欄は、欄全体の幅にする。曜日のボタンは幅 40 にし、7 つで 280 にする（Fluent の最小の 96 では 672 になり、幅 480 の画面に入らない）。表せない決まりの間、一覧には「その他」と出す。間隔と回数の欄は幅 88、第何週と曜日の選択欄は 128 にする（作り手の選択）
 - **誤りがある間の文（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2086#issuecomment-8097605933)）:** 直るまで隠す。残すと、曜日を 1 つも選んでいないのに「毎週月曜」と出る。まとまりの説明も空にし、誤りの文だけを読ませる
@@ -7269,12 +7269,14 @@ Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syn
 | 「これ以降」を消した | `Following` | null | 前の回で終わる、元の予定と決まり |
 | 1 回だけの予定に、決まりを付けた | `All` | 決まりの付いた予定 | null |
 
-- 表の最後の行は導いた。`Change` が渡す `Appointment` は決まりを持たない。`ChangeSeries` がある予定表では、標準の画面に「繰り返し」の欄が出る。`ChangeSeries` が無ければ、欄を出さない（導いた。入れた決まりを受ける所が無い）
+- 表の最後の行は導いた。`Change` が渡す `Appointment` は決まりを持たない。`ChangeSeries` がある予定表では、標準の画面に「繰り返し」の欄が出る。`ChangeSeries` が無ければ、欄を出さない（導いた。入れた決まりを受ける所が無い）。「この回だけ」を選んだ時も出さない（導いた。1 回の変更は決まりを持たない）。`Repeats` なのに `Series` が値を返さない予定でも出さない（導いた。元の決まりが分からず、「しない」と出すと誤りになる）
+- 「全部」と「これ以降」の画面で「しない」を選ぶと、`After` の決まりが null になる（導いた。その範囲が 1 回だけの予定になる）
+- 新しい予定で決まりを入れると、`Create` に渡す `AppointmentDraft.Recurrence` に入る（導いた。[`Recurrence` の決定](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090073048)）
 - **分ける計算（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089744556)）:** XylemUI が `Split` で分けて渡す。10 回の予定を 4 回目で分けると、3 回と 7 回になる。終わりが回数でない決まりでは、元の決まりは前の日で終わり、新しい決まりは元の終わりを継ぐ（導いた）。間隔の数え方は続く（導いた）。消した回も 1 回に数える（導いた。`except` と同じ）
 - `Split` の `at` は、選んだ回の元の日付である。1 回目か、決まりに無い日なら `ArgumentException` にする（導いた）
 - 「これ以降」と「全部」の入力の画面には、1 回だけ変えた値を入れない（導いた）。14 時に変えた回で「全部」を選んでも、画面には決まりの 9 時が出る
 - 断る時は、理由の文を返す（導いた。`Change` と同じ）。ドラッグなら元の位置に戻して吹き出しを出し、入力の画面なら開いたまま文を出す
-- **自分の入力の画面を使うアプリ（導いた。[開く前に聞く決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605035)）:** 範囲を選んだ後に `OpenEditor` を呼ぶ。`Scope` に選んだ範囲、`Draft` に、標準の画面の初めの値と同じ予定と決まりが入る。元の決まりを短くする計算は、アプリが `Split` を呼ぶ
+- **自分の入力の画面を使うアプリ（導いた。[開く前に聞く決定](https://github.com/YUKIKEDA/XylemUI/issues/2039#issuecomment-8089605035)）:** 範囲を選んだ後に `OpenEditor` を呼ぶ。`Scope` に選んだ範囲、`Draft` に、標準の画面の初めの値と同じ予定と決まりが入る。元の決まりを短くする計算は、アプリが `Split` を呼ぶ。画面は `OpenEditor` が受けるので、`Change` が無くても「この回だけ」を選べる（導いた）。`ReadOnly` の回では聞かず、`Scope` は null である（導いた）
 
 **ドラッグでほかの日へ動かした時:**
 
@@ -7306,7 +7308,7 @@ Syncfusion の WinUI 用は、直す時と消す時に部品が聞く（help.syn
 
 1. **決まりの型と日付:** `RecurrenceRule`、`RecurrenceEnd`、`GetDates`、`FirstDate`、`Split`、`RRULE` の文字。画面が無くても、アプリは繰り返しの予定を予定表に出せる。ほかの行を待たない
 2. **決まりを入れる欄:** `RecurrenceField`、`Fluent.RecurrenceField`、`RecurrenceText`。アプリは自分の画面に置ける。1 つ目の後に始める
-3. **範囲を選ぶ画面と `ChangeSeries`:** ドラッグ、長さの変更、Delete で聞く。1 つ目と行 SC4 の後に始める。入力の画面を開く時は、4 つ目が入るまで、今までどおり 1 回だけを直す
+3. **範囲を選ぶ画面と `ChangeSeries`:** ドラッグ、長さの変更、Delete で聞く。1 つ目と行 SC4 の後に始める。入力の画面を開く時の問いは、4 つ目で足す
 4. **標準の入力の画面:** 開く前に聞き、「繰り返し」の欄を出し、`OpenEditor` に範囲を渡す。2 つ目、3 つ目、行 SC5 の後に始める
 
 **終わりの条件と確かめ方:** 上の文ごとに、次のテストを書く。どれも、書いた結果になることを条件とする。

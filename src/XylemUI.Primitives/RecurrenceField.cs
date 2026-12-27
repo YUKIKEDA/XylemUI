@@ -138,18 +138,24 @@ public static partial class Primitive
             return around is null ? group : FieldContext.Current.Provide(null, () => around(group));
         }
 
-        // A part with its label, and the text of the problem while the problem is its own.
-        private Element Part(Func<PrimitiveStrings, string> label, Func<Element> control, Func<bool> isWrong) =>
-            _parts.Field(
+        // A part with its label, and the text of the problem while the problem is its own. The field is told of it too, so that a form
+        // finds it (FormState.Validate).
+        private Element Part(Func<PrimitiveStrings, string> label, Func<Element> control, Func<bool> isWrong)
+        {
+            Computed<string?> error = Computed.Create(() => _problem.Get() is { } problem && isWrong() ? ProblemText(problem) : null);
+            return _parts.Field(
                 Elements.Text(() => label(_strings.Get())),
-                control,
+                () =>
+                {
+                    FieldContext.Current.Use()?.ReportProblem(error);
+                    return control();
+                },
                 new FieldOptions
                 {
-                    Message = Computed.Create<FieldMessage?>(() =>
-                        _problem.Get() is { } problem && isWrong() ? new FieldMessage(FieldMessageKind.Error, ProblemText(problem)) : null
-                    ),
+                    Message = Computed.Create<FieldMessage?>(() => error.Get() is { } text ? new FieldMessage(FieldMessageKind.Error, text) : null),
                 }
             );
+        }
 
         private Element Number(Signal<double?> value, Func<PrimitiveStrings, string> name, int max)
         {
