@@ -249,7 +249,7 @@ public static partial class Primitive
             .AlignItems(side is null ? AlignItems.Center : AlignItems.FlexStart);
         tree.SetStyle(
             backdrop.Node,
-            tree.Nodes.GetRef(backdrop.Node).Layout.Style with
+            tree.WrittenStyleOf(backdrop.Node) with
             {
                 Width = Length.Percent(1),
                 Height = Length.Percent(1),
@@ -262,7 +262,7 @@ public static partial class Primitive
             _ = Effect.Create(() =>
             {
                 var side = LengthPercentage.Px(sides());
-                LayoutStyle style = tree.Nodes.GetRef(backdrop.Node).Layout.Style;
+                LayoutStyle style = tree.WrittenStyleOf(backdrop.Node);
                 tree.SetStyle(backdrop.Node, style with { Padding = style.Padding with { Left = side, Right = side } });
             });
         }

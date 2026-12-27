@@ -607,6 +607,67 @@ public sealed class HotReloadTests
     }
 
     /// <summary>
+    /// When the rebuilt root throws after a new list took the state of one that follows its end, the old list goes on from its end: the
+    /// count of the items that came below, and the next one, which adds to it (design §2.13, "作り直しで例外が出た時"; §3.4, "下にそろえる一覧").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Signals are kept. A <c>VirtualListState</c> and a list of 50 items made outside the window; a headless window whose root is a box
+    ///   of 200 x 100 with a <c>VirtualFor</c> of them, rows 20 high, aligned to the bottom and following its end. At version 1 the root
+    ///   throws after it made the list. Scrolled to item 10, then two items added.
+    ///
+    /// Steps:
+    /// - 1. Set the version to 1; rebuild; pump.
+    /// - 2. Add an item; pump.
+    ///
+    /// Expected:
+    /// - 1. One report; two items came below, and the list does not follow.
+    /// - 2. Three items came below.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RootThatThrows_LeavesAListThatFollowsItsEndAsItWas()
+    {
+        using IDisposable keep = HotReloadGroup.KeepSignals();
+        int version = 0;
+        var state = new VirtualListState();
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 50)]);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element root = Box()
+                .Width(200)
+                .Height(100)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(
+                    items,
+                    static item => item,
+                    static _ => Box().Height(20),
+                    state,
+                    new VirtualOptions { BottomAligned = true, FollowEnd = true }
+                );
+            return version == 1 ? throw new InvalidOperationException("The edit's root throws.") : root;
+        });
+        _ = app.PumpAndSettle();
+        state.ScrollToIndex(10, ScrollAlign.Top);
+        _ = app.PumpAndSettle();
+        items.Set([.. Enumerable.Range(0, 52)]);
+        _ = app.PumpAndSettle();
+        Assert.Equal(2, state.AddedBelow.Get());
+
+        version = 1;
+        HotReload.RebuildAll();
+        _ = app.PumpAndSettle();
+
+        _ = Assert.Single(app.TakeExceptions());
+        Assert.Equal(2, state.AddedBelow.Get());
+        Assert.False(state.IsFollowing.Get());
+
+        items.Set([.. Enumerable.Range(0, 53)]);
+        _ = app.PumpAndSettle();
+        Assert.Equal(3, state.AddedBelow.Get());
+    }
+
+    /// <summary>
     /// A rebuild makes every open window of the app again, the first and one the app opened later, each with its signals.
     /// </summary>
     /// <remarks>

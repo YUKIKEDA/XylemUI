@@ -623,6 +623,31 @@ public sealed class DateFormatter
     }
 
     /// <summary>
+    /// Returns a month and a day in the format's pattern, such as MMMMd's, also for a day the month never has, which no
+    /// <see cref="DateOnly"/> holds: a recurrence rule may name February 30 (design §13.1, "予定表の繰り返し", "文"). Not for the frame
+    /// path.
+    /// </summary>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="day">The day, 1 or more.</param>
+    /// <returns>The text.</returns>
+    internal string FormatMonthDay(int month, int day)
+    {
+        var clock = new DateTime(2000, month, 1);
+        Span<char> text = stackalloc char[128];
+        while (true)
+        {
+            var writer = new CharWriter(text);
+            Write(ref writer, _items, clock, 0, day);
+            if (writer.TryFinish(out int length))
+            {
+                return new string(text[..length]);
+            }
+
+            text = new char[text.Length * 2];
+        }
+    }
+
+    /// <summary>
     /// Writes a range of two clocks with the patterns of the format's interval table entry (design §4.11, "Interval formats"). The
     /// caller has checked the values' type and order, which also read the patterns.
     /// </summary>
@@ -659,8 +684,8 @@ public sealed class DateFormatter
         return writer.TryFinish(out charsWritten);
     }
 
-    // Writes the fields of a pattern with a clock and an offset.
-    private void Write(ref CharWriter writer, DatePatternItem[] items, DateTime clock, int offsetMinutes)
+    // Writes the fields of a pattern with a clock and an offset, and with another day than the clock's when one is given.
+    private void Write(ref CharWriter writer, DatePatternItem[] items, DateTime clock, int offsetMinutes, int day = 0)
     {
         foreach (DatePatternItem item in items)
         {
@@ -690,7 +715,7 @@ public sealed class DateFormatter
                     WriteNumberOrName(ref writer, clock.Month, length, month);
                     break;
                 case 'd':
-                    WriteNumber(ref writer, clock.Day, length);
+                    WriteNumber(ref writer, day > 0 ? day : clock.Day, length);
                     break;
                 case 'E' or 'c':
                     writer.Append(_names.Weekday(clock.DayOfWeek, WeekdayWidth(length), item.Symbol == 'c'));

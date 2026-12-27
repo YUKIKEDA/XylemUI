@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace XylemUI;
 
 /// <summary>
@@ -17,6 +19,15 @@ internal interface IAppHost
     /// <returns>The window's core. What was made is gone when the call throws.</returns>
     [UiThreadOnly]
     WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned);
+
+    /// <summary>
+    /// Returns the app's window in front at a point of the screen, for a drag that goes over it (design §6.0.1, "窓をまたぐドラッグ").
+    /// </summary>
+    /// <param name="screenPoint">The point, in physical pixels of the screen.</param>
+    /// <returns>The window's core, of a disabled window too; <see langword="null"/> when another app's window is in front there, or
+    /// none.</returns>
+    [UiThreadOnly]
+    WindowCore? WindowAt(Vector2 screenPoint);
 
     /// <summary>
     /// Ends the app's loop, if it runs.

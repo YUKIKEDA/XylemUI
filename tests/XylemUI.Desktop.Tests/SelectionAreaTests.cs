@@ -149,6 +149,36 @@ public sealed class SelectionAreaTests
     }
 
     /// <summary>
+    /// An area under a clipboard the app provided for a part of the tree copies to that one, and leaves the window's as it was
+    /// (design §4.9, "The clipboard").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An area around "nnn" inside a <see cref="HeadlessClipboard"/> provided for it, with the focus (a click on the text);
+    ///   "window" on the window's clipboard.
+    ///
+    /// Steps:
+    /// - Control+A; Control+C; read both clipboards.
+    ///
+    /// Expected:
+    /// - The provided one holds "nnn"; the window's still holds "window".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Clipboard_ProvidedForAPartOfTheTree_IsTheOneTheAreaCopiesTo()
+    {
+        var part = new HeadlessClipboard();
+        await using Area area = await Area.StartAsync(() => Column(Clipboard.Current.Provide(part, () => SelectionArea(Elements.Text("nnn")))));
+        area.App.Clipboard.Text = "window";
+        area.Click(N, 10);
+
+        _ = area.App.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = area.App.Keyboard.Press(Key.C, KeyModifiers.Control);
+
+        Assert.Equal(("nnn", "window"), (part.Text, area.App.Clipboard.Text));
+    }
+
+    /// <summary>
     /// Control+A selects every leaf of the area, and Control+C and Control+Insert copy; the three keys are stopped.
     /// </summary>
     /// <remarks>

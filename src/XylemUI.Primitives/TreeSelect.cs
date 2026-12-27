@@ -392,7 +392,7 @@ public static partial class Primitive
             float width = _tree.Nodes.GetRef(_box).Layout.Rect.Width;
             _tree.SetStyle(
                 tree.Node,
-                _tree.Nodes.GetRef(tree.Node).Layout.Style with
+                _tree.WrittenStyleOf(tree.Node) with
                 {
                     MinWidth = Length.Px(width),
                     MaxHeight = Length.Px(settings.MaxDropDownHeight),

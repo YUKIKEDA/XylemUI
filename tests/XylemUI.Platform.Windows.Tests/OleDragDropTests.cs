@@ -264,6 +264,12 @@ public sealed unsafe class OleDragDropTests(UiThreadFixture ui)
             return DragEffects.Link;
         }
 
+        public DragEffects DropReturn(int x, int y, KeyModifiers modifiers)
+        {
+            Calls.Add($"return {x} {y} {modifiers}");
+            return DragEffects.Move;
+        }
+
         public DragEffects DropOver(int x, int y, KeyModifiers modifiers)
         {
             Calls.Add($"over {x} {y} {modifiers}");
