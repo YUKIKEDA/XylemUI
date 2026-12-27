@@ -1835,6 +1835,7 @@ internal sealed partial class UiTree
         {
             OwnAlignment = (own & TextStyleFields.Alignment) != 0,
             OwnSpacing = (own & TextStyleFields.Spacing) != 0,
+            OwnReadingOrder = (own & TextStyleFields.ReadingOrder) != 0,
         };
         created.TextOwnFields = own;
         return handle;

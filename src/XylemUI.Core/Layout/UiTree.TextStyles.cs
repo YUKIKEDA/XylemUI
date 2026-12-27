@@ -87,6 +87,7 @@ internal sealed partial class UiTree
             Trimming = leaf.Trimming,
             TrimLines = leaf.TrimLines,
             Spacing = leaf.Spacing,
+            ReadingOrder = leaf.ReadingOrder,
         };
         ref UiNode owner = ref Nodes.GetRef(node);
         if ((OwnFieldsOf(in owner, leaf) & fields) == fields && own.Covers(in value))
@@ -95,10 +96,11 @@ internal sealed partial class UiTree
         }
 
         own.Override(in value);
-        owner.TextOwnFields |= fields & ~(TextStyleFields.Alignment | TextStyleFields.Trimming | TextStyleFields.Spacing);
+        owner.TextOwnFields |= fields & ~(TextStyleFields.Alignment | TextStyleFields.Trimming | TextStyleFields.Spacing | TextStyleFields.ReadingOrder);
         leaf.OwnAlignment |= (fields & TextStyleFields.Alignment) != 0;
         leaf.OwnTrimming |= (fields & TextStyleFields.Trimming) != 0;
         leaf.OwnSpacing |= (fields & TextStyleFields.Spacing) != 0;
+        leaf.OwnReadingOrder |= (fields & TextStyleFields.ReadingOrder) != 0;
         TextStyleFields ownFields = OwnFieldsOf(in owner, leaf);
         if ((fields & TextStyleFields.LineHeight) != 0)
         {
@@ -114,6 +116,7 @@ internal sealed partial class UiTree
         InheritedTextStyle outer = OuterTextStyleOf(node);
         bool shaped = leaf.SetStyle(outer.Resolve(in written, ownFields, OwnLineHeightOf(node)));
         shaped |= leaf.SetSpacing(outer.ResolveSpacing(ownFields, own.Spacing));
+        shaped |= leaf.SetReadingOrder(outer.ResolveReadingOrder(ownFields, own.ReadingOrder));
         bool placed = leaf.SetPlacement(outer.ResolveAlignment(ownFields, own.Alignment), leaf.RightToLeft);
         (TextTrimming trimming, int lines) = outer.ResolveTrimming(ownFields, own.Trimming, own.TrimLines);
         bool trimmed = leaf.SetTrimming(trimming, lines);
@@ -121,15 +124,16 @@ internal sealed partial class UiTree
     }
 
     // The fields a text leaf set itself: the node keeps those of the key in six bits (UiNode.TextOwnFields), and the leaf whether it
-    // set the alignment of its lines, its trimming, and its spacing of punctuation.
+    // set the alignment of its lines, its trimming, its spacing of punctuation, and its reading order.
     private static TextStyleFields OwnFieldsOf(in UiNode node, TextLeaf leaf) =>
         node.TextOwnFields
         | (leaf.OwnAlignment ? TextStyleFields.Alignment : TextStyleFields.None)
         | (leaf.OwnTrimming ? TextStyleFields.Trimming : TextStyleFields.None)
-        | (leaf.OwnSpacing ? TextStyleFields.Spacing : TextStyleFields.None);
+        | (leaf.OwnSpacing ? TextStyleFields.Spacing : TextStyleFields.None)
+        | (leaf.OwnReadingOrder ? TextStyleFields.ReadingOrder : TextStyleFields.None);
 
-    // Marks a text leaf whose style was resolved again: a new key of its style or spacing as a change of font (the spacing is part of
-    // the shaping, design §4.14), a new alignment or trimming alone
+    // Marks a text leaf whose style was resolved again: a new key of its style, spacing, or reading order as a change of font (the last two
+    // are part of the shaping, design §4.14 and §4.2), a new alignment or trimming alone
     // as a change of its layout (design §4.12 and §4.13, "When it changes"), which its text shaped once serves.
     private void MarkResolved(NodeHandle node, bool shaped, bool placed)
     {
@@ -292,6 +296,7 @@ internal sealed partial class UiTree
             TextStyleFields own = OwnFieldsOf(in n, leaf);
             bool shaped = leaf.SetStyle(here.Resolve(leaf.Style, own, OwnLineHeightOf(node)));
             shaped |= leaf.SetSpacing(here.ResolveSpacing(own, leaf.Spacing));
+            shaped |= leaf.SetReadingOrder(here.ResolveReadingOrder(own, leaf.ReadingOrder));
             bool placed = leaf.SetPlacement(here.ResolveAlignment(own, leaf.Alignment), leaf.RightToLeft);
             (TextTrimming trimming, int lines) = here.ResolveTrimming(own, leaf.Trimming, leaf.TrimLines);
             bool trimmed = leaf.SetTrimming(trimming, lines);

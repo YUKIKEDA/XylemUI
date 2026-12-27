@@ -373,7 +373,7 @@ internal static partial class LayoutEngine
             FillRooms(context, ranges);
         }
 
-        context.Order.Cut(text, leaf.RightToLeft, fromContent: true, leaf.JoinsLines, context.Runs, context.RunStyles);
+        context.Order.Cut(text, leaf.RightToLeft, leaf.ReadingOrder == TextReadingOrder.Content, leaf.JoinsLines, context.Runs, context.RunStyles);
 
         // Not known while the result is written, which a font that cannot be shaped with stops.
         shaped.FontsKnown = false;

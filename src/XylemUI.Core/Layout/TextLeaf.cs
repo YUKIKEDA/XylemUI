@@ -24,7 +24,10 @@ internal sealed class TextLeaf
     private const int TrimmingBits = 0b11 << TrimmingShift;
     private const int OwnTrimmingBit = 1 << 7;
 
-    // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement.
+    // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement. Above
+    // the spacing, whether the paragraphs follow the layout's direction and whether the leaf set that itself (design §4.2).
+    private const int LayoutOrderBit = 1 << 5;
+    private const int OwnReadingOrderBit = 1 << 6;
     private const int OwnSpacingBit = 1 << 7;
     private byte _placement;
     private byte _spacing = (byte)TextSpacing.Default;
@@ -207,7 +210,7 @@ internal sealed class TextLeaf
     /// <summary>
     /// Gets the spacing of punctuation the text is shaped with (design §4.14).
     /// </summary>
-    public TextSpacing Spacing => (TextSpacing)(_spacing & ~OwnSpacingBit);
+    public TextSpacing Spacing => (TextSpacing)(_spacing & ~(OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit));
 
     /// <summary>
     /// Gets or sets a value indicating whether the leaf set its spacing of punctuation itself, which its ancestors do not change.
@@ -231,7 +234,39 @@ internal sealed class TextLeaf
             return false;
         }
 
-        _spacing = (byte)((_spacing & OwnSpacingBit) | (int)spacing);
+        _spacing = (byte)((_spacing & (OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit)) | (int)spacing);
+        DropCaches();
+        return true;
+    }
+
+    /// <summary>
+    /// Gets what decides the direction of the paragraphs (design §4.2).
+    /// </summary>
+    public TextReadingOrder ReadingOrder => (_spacing & LayoutOrderBit) != 0 ? TextReadingOrder.Layout : TextReadingOrder.Content;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf set its reading order itself, which its ancestors do not change.
+    /// </summary>
+    public bool OwnReadingOrder
+    {
+        get => (_spacing & OwnReadingOrderBit) != 0;
+        set => _spacing = value ? (byte)(_spacing | OwnReadingOrderBit) : (byte)(_spacing & ~OwnReadingOrderBit);
+    }
+
+    /// <summary>
+    /// Replaces the reading order. When it changes, the text shaped once and the lines are dropped: a run's direction is part of the
+    /// shaping (design §4.2).
+    /// </summary>
+    /// <param name="order">The reading order.</param>
+    /// <returns><see langword="true"/> when it changed.</returns>
+    public bool SetReadingOrder(TextReadingOrder order)
+    {
+        if (order == ReadingOrder)
+        {
+            return false;
+        }
+
+        _spacing = (byte)(_spacing ^ LayoutOrderBit);
         DropCaches();
         return true;
     }
