@@ -205,5 +205,7 @@ internal static partial class TextFieldCost
             Text = text;
             return true;
         }
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null) => false;
     }
 }
