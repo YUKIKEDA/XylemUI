@@ -350,7 +350,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         _lists.Push(popup.List);
 
         // The main list is drawn again without the popup's.
-        tree.MarkRootsToBuild();
+        tree.RebuildWindow();
     }
 
     /// <summary>
@@ -776,13 +776,13 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     private void Resize(PopupHandle popup, Size size)
     {
         PopupAdjustment adjust = popup.Options.Placement.Adjustment;
-        ref UiNode frame = ref tree.Nodes.GetRef(popup.Frame);
-        LayoutStyle style = frame.Layout.Style with
+        ref readonly LayoutStyle written = ref tree.WrittenStyleOf(popup.Frame);
+        LayoutStyle style = written with
         {
             MaxWidth = (adjust & PopupAdjustment.ResizeX) != 0 ? Length.Px(size.Width) : default,
             MaxHeight = (adjust & PopupAdjustment.ResizeY) != 0 ? Length.Px(size.Height) : default,
         };
-        if (style != frame.Layout.Style)
+        if (style != written)
         {
             tree.SetStyle(popup.Frame, style);
         }

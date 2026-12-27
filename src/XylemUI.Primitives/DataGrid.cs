@@ -129,6 +129,10 @@ public static partial class Primitive
         // which an editor is made, and the row's item.
         private readonly Dictionary<DataGridCellKey<TKey, TColumnKey>, EditableCell> _editableOf = [];
 
+        // The key context of an editable cell, read once: each cell made sets it, and reading its text again would make a context
+        // for each cell (PR #1937's review, B2).
+        private readonly XylemUI.KeyContext _editContext = XylemUI.KeyContext.Parse(PrimitiveKeyBindings.DataGridEditContext);
+
         // The made element of the current cell, which the current row tells assistive technology as its active descendant; none while
         // the cell is not made.
         private readonly Signal<Element> _active = Signal.Create<Element>(default);
@@ -309,7 +313,7 @@ public static partial class Primitive
             Element cell = _options.Cell is { } look ? LookCell(look, inner, at) : inner;
             if (editable)
             {
-                _ = cell.PartKeyContext(PrimitiveKeyBindings.DataGridEditContext);
+                Tree.SetPartKeyContext(cell.Node, _editContext);
                 _editableOf[at] = new EditableCell(content.Node, Scope.Current, item, data!);
             }
 
@@ -923,7 +927,7 @@ public static partial class Primitive
                 return;
             }
 
-            LayoutStyle style = Tree.Nodes.GetRef(holder).Layout.Style;
+            LayoutStyle style = Tree.WrittenStyleOf(holder);
             (_editHolder, _heldMin) = (holder, style.MinHeight);
             Tree.SetStyle(holder, style with { MinHeight = Length.Px(height) });
         }
@@ -937,7 +941,7 @@ public static partial class Primitive
                 return;
             }
 
-            LayoutStyle style = Tree.Nodes.GetRef(_editHolder).Layout.Style;
+            LayoutStyle style = Tree.WrittenStyleOf(_editHolder);
             Tree.SetStyle(_editHolder, style with { MinHeight = _heldMin });
         }
 
@@ -1069,6 +1073,7 @@ public static partial class Primitive
             new()
             {
                 ResizeMode = options.ResizeMode,
+                FrozenCount = options.FrozenCount,
                 KeyboardStep = options.KeyboardStep,
                 ColumnMenu = options.ColumnMenu,
                 TextOf = options.TextOf,

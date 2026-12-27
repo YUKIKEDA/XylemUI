@@ -325,6 +325,49 @@ public sealed class FluentDateTimeTests
     }
 
     /// <summary>
+    /// A press on the room of a range's box beside its segments focuses the first segment of that box's field, and one between the
+    /// two boxes leaves the focus (Issue #2091).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a range of dates and times of no value.
+    ///
+    /// Steps:
+    /// - Press inside the end of the first box; inside the start of the second; in the middle of the gap between them. Read the
+    ///   focus after each.
+    ///
+    /// Expected:
+    /// - The start's month; the end's month twice.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RangeField_APressBesideTheSegments_FocusesThatSide()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(Fluent.DateTimeRangeField(Signal.Create<DateTime?>(null), Signal.Create<DateTime?>(null))),
+            English(Light)
+        );
+        _ = app.PumpAndSettle();
+        IReadOnlyList<Element> segments = app.FindByRole(SemanticsRole.SpinButton);
+        (NodeHandle start, NodeHandle end) = (segments[0].Node, segments[6].Node);
+        Rect BoxOf(NodeHandle segment) => app.Tree.WindowBoxOf(app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(segment).Parent).Parent);
+        (Rect first, Rect second) = (BoxOf(start), BoxOf(end));
+        NodeHandle Press(float x)
+        {
+            app.Pointer.Click((int)x, (int)(first.Y + (first.Height / 2)));
+            _ = app.PumpAndSettle();
+            return app.Tree.Focus.Focused;
+        }
+
+        NodeHandle one = Press(first.X + first.Width - 5);
+        NodeHandle two = Press(second.X + 5);
+        NodeHandle gap = Press((first.X + first.Width + second.X) / 2);
+
+        Assert.True(second.X > first.X + first.Width);
+        Assert.Equal((start, end, end), (one, two, gap));
+    }
+
+    /// <summary>
     /// A segmented field is the Fluent text field's medium outline box around its segments; an empty segment shows its hint in the
     /// placeholder's color and a filled one the text's, and the focus lays the OS's colors of a selection over the segment with
     /// corners of borderRadiusSmall.

@@ -7,14 +7,16 @@ namespace XylemUI;
 internal interface IAppHost
 {
     /// <summary>
-    /// Opens a top-level window: makes its core and its window, runs the root function under the app's root scope, and shows the
-    /// window after its first frame.
+    /// Opens a window: makes its core and its window, runs the root function under the app's root scope, or under the opener's for a
+    /// window that another one owns, and shows the window after its first frame.
     /// </summary>
     /// <param name="root">The root function.</param>
     /// <param name="options">The window; <see langword="null"/> for the defaults.</param>
+    /// <param name="owned">What declared the window, for one that another window owns; <see langword="null"/> for a top-level
+    /// one.</param>
     /// <returns>The window's core. What was made is gone when the call throws.</returns>
     [UiThreadOnly]
-    WindowCore OpenWindow(Func<Element> root, WindowOptions? options);
+    WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned);
 
     /// <summary>
     /// Ends the app's loop, if it runs.

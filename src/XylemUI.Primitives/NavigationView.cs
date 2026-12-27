@@ -389,6 +389,9 @@ public static partial class Primitive
         private bool _userClosed;
         private bool _bandClosing;
 
+        // Announces that the user opened or closed the pane (row AX5); a write of the app's and a change of form are not announced.
+        private BurstAnnouncer? _paneAnnouncer;
+
         /// <summary>
         /// Gets the content's settings, which its stack takes.
         /// </summary>
@@ -494,12 +497,15 @@ public static partial class Primitive
             {
                 if (!_drawerOpen.Get() && _open.Peek() && _mode.Peek() != NavigationViewMode.Left)
                 {
-                    _open.Set(false);
+                    SetPaneByUser(false);
                 }
             });
 
             Element stack = ContentStack();
             _tree = stack.Tree!;
+            _paneAnnouncer = BurstAnnouncer.Use(_tree, AnnouncePriority.Important, strings =>
+                _open.Get() ? strings.NavigationPaneOpenedMessage : strings.NavigationPaneClosedMessage
+            );
             _ = stack.FlexGrow(1).MinWidth(0);
             Element main;
             Element strip;
@@ -517,7 +523,7 @@ public static partial class Primitive
                     if (collapsed.Get())
                     {
                         collapsed.Set(false);
-                        _open.Set(false);
+                        SetPaneByUser(false);
                     }
                 });
                 main = SplitView(
@@ -550,7 +556,7 @@ public static partial class Primitive
                 {
                     NavigationViewMode mode = _mode.Get();
                     double width = mode == NavigationViewMode.Left && _open.Get() ? _options.OpenPaneLength : _options.CompactPaneLength;
-                    LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
+                    LayoutStyle style = _tree.WrittenStyleOf(node);
                     LayoutStyle next = style with { Width = Length.Px((float)width), Hidden = mode == NavigationViewMode.LeftMinimal };
                     if (next != style)
                     {
@@ -754,6 +760,16 @@ public static partial class Primitive
             _mode.Set(band);
         }
 
+        // An open or a close the user asked for, as WinUI announces them (NavigationView.cpp lines 1885 to 1888 and 4959 to 4968).
+        private void SetPaneByUser(bool open)
+        {
+            if (_open.Peek() != open)
+            {
+                _open.Set(open);
+                _paneAnnouncer?.Changed();
+            }
+        }
+
         private void CloseForBand()
         {
             if (_open.Peek())
@@ -916,7 +932,9 @@ public static partial class Primitive
         private Element Toggle()
         {
             Element icon = _options.PaneToggleIcon?.Invoke() ?? Box();
-            Element button = Button(icon, () => _open.Set(!_open.Peek())).OnExpand(() => _open.Set(true)).OnCollapse(() => _open.Set(false));
+            Element button = Button(icon, () => SetPaneByUser(!_open.Peek()))
+                .OnExpand(() => SetPaneByUser(true))
+                .OnCollapse(() => SetPaneByUser(false));
             Dress?.Toggle(button, icon);
             NodeHandle node = button.Node;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, ToggleInfo(_strings.Get(), _open.Get())));
@@ -1007,7 +1025,7 @@ public static partial class Primitive
         {
             state = new ScrollState();
             Element box = Column(list).Overflow(Overflow.Visible, Overflow.Scroll).ScrollState(state).ScrollBars(_options.ScrollBars);
-            _tree.SetStyle(box.Node, _tree.Nodes.GetRef(box.Node).Layout.Style with { MinHeight = Length.Px(0) });
+            _tree.SetStyle(box.Node, _tree.WrittenStyleOf(box.Node) with { MinHeight = Length.Px(0) });
             return box;
         }
 
@@ -1340,7 +1358,7 @@ public static partial class Primitive
                 if (withMore)
                 {
                     // The box takes what the band leaves it and may shrink below its entries, which it then hides.
-                    tree.SetStyle(node, tree.Nodes.GetRef(node).Layout.Style with { MinWidth = Length.Px(0) });
+                    tree.SetStyle(node, tree.WrittenStyleOf(node) with { MinWidth = Length.Px(0) });
                     box = box.OverflowItems(owner._overflow);
                 }
 
@@ -1668,7 +1686,7 @@ public static partial class Primitive
                 NodeHandle box = children.Node;
                 _ = Effect.Create(() =>
                 {
-                    LayoutStyle style = tree.Nodes.GetRef(box).Layout.Style;
+                    LayoutStyle style = tree.WrittenStyleOf(box);
                     bool hidden = !shows.Get();
                     if (style.Hidden != hidden)
                     {

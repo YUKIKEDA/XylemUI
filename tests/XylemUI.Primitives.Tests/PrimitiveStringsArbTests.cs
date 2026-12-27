@@ -109,6 +109,7 @@ public sealed class PrimitiveStringsArbTests
         "calendarDayLabel",
         "calendarWeekNumberLabel",
         "openCalendarLabel",
+        "openTimePickerLabel",
         "dateFieldYearHint",
         "dateFieldMonthHint",
         "dateFieldDayHint",
@@ -234,6 +235,11 @@ public sealed class PrimitiveStringsArbTests
         "scheduleWorkWeekLabel",
         "scheduleDaysLabel",
         "clearSortLabel",
+        "infoBarClosedMessage",
+        "navigationPaneOpenedMessage",
+        "navigationPaneClosedMessage",
+        "textLimitReachedMessage",
+        "columnWidthMessage",
     ];
 
     /// <summary>
