@@ -4,8 +4,8 @@ using static TerraFX.Interop.Windows.Windows;
 
 namespace XylemUI.Platform.Windows.Tests;
 
-// The clipboard of Windows and the settings a text field draws with (row P02b, design §4.9, "The clipboard", "The caret", and
-// "Drawing the selection"), which the app tier's settings read (design §6.0, "OS settings"). No test changes a setting of Windows: the
+// The clipboard of Windows, with the privacy marks of row PL5, and the settings a text field draws with (row P02b, design §4.9,
+// "The clipboard", "The caret", and "Drawing the selection"), which the app tier's settings read (design §6.0, "OS settings"). No test changes a setting of Windows: the
 // reading again uses a reader the test sets. The clipboard test
 // puts the text the clipboard held back after it. Another process may hold the clipboard open for a moment (the clipboard history
 // reads what a set wrote); the product tries once (design §4.9), so the tests try each step again for up to two seconds (Issue #585).
@@ -197,6 +197,158 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
                     _ = Eventually(() => clipboard.SetText(before));
                 }
             }
+        });
+
+    /// <summary>
+    /// A copy of each privacy puts the three marks of the clipboard's history and sync beside text, text with HTML, and a picture,
+    /// each a DWORD of 0, and a normal copy puts none (row PL5, design §6.0, "履歴に残さない書き方（行 PL5）").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The clipboard of the app tier; the text the clipboard holds is kept and put back after the test.
+    ///
+    /// Steps:
+    /// - Set "a" as the content of the case (text; text with the HTML "&lt;b&gt;a&lt;/b&gt;"; a picture of 1 × 1 with the text "a") with
+    ///   the privacy of the case; read the text, and each of <c>CanIncludeInClipboardHistory</c>, <c>CanUploadToCloudClipboard</c>,
+    ///   and <c>ExcludeClipboardContentFromMonitorProcessing</c>.
+    ///
+    /// Expected:
+    /// - The set returns true and the text is "a", with the HTML or the PNG of the case. With <see cref="ClipboardPrivacy.Normal"/>,
+    ///   none of the three formats is there; with <see cref="ClipboardPrivacy.Private"/> and <see cref="ClipboardPrivacy.Secret"/>,
+    ///   each holds a DWORD of 0.
+    /// </remarks>
+    /// <param name="privacy">The privacy of the copy.</param>
+    /// <param name="content">What is copied: "text", "html", or "image".</param>
+    [Theory]
+    [InlineData(ClipboardPrivacy.Normal, "text")]
+    [InlineData(ClipboardPrivacy.Normal, "html")]
+    [InlineData(ClipboardPrivacy.Normal, "image")]
+    [InlineData(ClipboardPrivacy.Private, "text")]
+    [InlineData(ClipboardPrivacy.Private, "html")]
+    [InlineData(ClipboardPrivacy.Private, "image")]
+    [InlineData(ClipboardPrivacy.Secret, "text")]
+    [InlineData(ClipboardPrivacy.Secret, "html")]
+    [InlineData(ClipboardPrivacy.Secret, "image")]
+    public void Clipboard_SetWithAPrivacy_PutsItsMarksBesideTheContent(ClipboardPrivacy privacy, string content) =>
+        ui.Invoke(() =>
+        {
+            var clipboard = new Win32Clipboard();
+            string? before = Before(clipboard);
+            try
+            {
+                Assert.True(
+                    Eventually(() =>
+                        content switch
+                        {
+                            "html" => clipboard.SetText("a", "<b>a</b>", privacy),
+                            "image" => clipboard.SetImage(ClipboardImage.FromPixels([new Color(1, 2, 3)], 1, 1), "a", privacy: privacy),
+                            _ => clipboard.SetText("a", privacy),
+                        }
+                    )
+                );
+
+                Assert.Equal("a", Read(clipboard));
+                Assert.Equal(content == "html", clipboard.GetHtml() is not null);
+                Assert.Equal(content == "image", IsClipboardFormatAvailable((uint)PngFormat()) != BOOL.FALSE);
+                foreach (uint format in Win32Clipboard.PrivacyFormatsOf)
+                {
+                    byte[]? mark = BytesOn(format);
+                    if (privacy == ClipboardPrivacy.Normal)
+                    {
+                        Assert.Null(mark);
+                    }
+                    else
+                    {
+                        Assert.NotNull(mark);
+                        Assert.Equal(new byte[4], mark[..4]);
+                    }
+                }
+            }
+            finally
+            {
+                if (before is not null)
+                {
+                    _ = Eventually(() => clipboard.SetText(before));
+                }
+            }
+        });
+
+    /// <summary>
+    /// A privacy mark that cannot be put leaves the clipboard empty and the copy false, so that no content is left to go into the
+    /// history without its marks; a normal copy puts no mark and is not stopped by it (row PL5, design §6.0, "履歴に残さない書き方（行 PL5）").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The clipboard of the app tier; the text the clipboard holds is kept and put back after the test. A second clipboard whose
+    ///   second mark is the format 0, which cannot be put.
+    ///
+    /// Steps:
+    /// - Set "kept". Through the second clipboard, set "lost" as <see cref="ClipboardPrivacy.Secret"/>, again while it returns false
+    ///   and the clipboard still holds text (another program held it open); read the first mark. Set "kept" again; set a picture with
+    ///   the text "lost" as <see cref="ClipboardPrivacy.Private"/> through the second in the same way; read the first mark. Set
+    ///   "normal" through the second with no privacy; read the text.
+    ///
+    /// Expected:
+    /// - Both copies with a privacy return false and leave the clipboard with no text, no picture, and no mark (the first mark could
+    ///   be put, the second could not). The normal copy returns true and the text is "normal".
+    /// </remarks>
+    [Fact]
+    public void Clipboard_SetWithAMarkThatFails_LeavesTheClipboardEmpty() =>
+        ui.Invoke(() =>
+        {
+            var clipboard = new Win32Clipboard();
+            string? before = Before(clipboard);
+            try
+            {
+                var failing = new Win32Clipboard(static () => Win32Clipboard.Owner, [Win32Clipboard.PrivacyFormatsOf[0], 0]);
+                var picture = ClipboardImage.FromPixels([new Color(1, 2, 3)], 1, 1);
+                Assert.True(Eventually(() => clipboard.SetText("kept")));
+
+                // A set that could not open the clipboard is false too, and leaves "kept": tried again until the clipboard is empty.
+                Assert.True(Eventually(() => !failing.SetText("lost", ClipboardPrivacy.Secret) && !clipboard.HasText()));
+                Assert.Null(BytesOn(Win32Clipboard.PrivacyFormatsOf[0]));
+
+                Assert.True(Eventually(() => clipboard.SetText("kept")));
+                Assert.True(
+                    Eventually(() => !failing.SetImage(picture, "lost", privacy: ClipboardPrivacy.Private) && !clipboard.HasText() && !clipboard.HasImage())
+                );
+                Assert.Null(BytesOn(Win32Clipboard.PrivacyFormatsOf[0]));
+
+                Assert.True(Eventually(() => failing.SetText("normal")));
+                Assert.Equal("normal", Read(clipboard));
+            }
+            finally
+            {
+                if (before is not null)
+                {
+                    _ = Eventually(() => clipboard.SetText(before));
+                }
+            }
+        });
+
+    /// <summary>
+    /// A privacy that is not a value of <see cref="ClipboardPrivacy"/> throws before the clipboard is opened (row PL5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The clipboard of the app tier.
+    ///
+    /// Steps:
+    /// - Set text, text with HTML, and a picture with the privacy 3.
+    ///
+    /// Expected:
+    /// - Each throws <see cref="ArgumentOutOfRangeException"/>.
+    /// </remarks>
+    [Fact]
+    public void Clipboard_SetWithAnUndefinedPrivacy_Throws() =>
+        ui.Invoke(() =>
+        {
+            var clipboard = new Win32Clipboard();
+            const ClipboardPrivacy undefined = (ClipboardPrivacy)3;
+
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => clipboard.SetText("a", undefined));
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => clipboard.SetText("a", "<b>a</b>", undefined));
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => clipboard.SetImage(ClipboardImage.FromPixels([default], 1, 1), privacy: undefined));
         });
 
     /// <summary>
@@ -533,6 +685,37 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
         }
 
         return HWND.NULL;
+    }
+
+    // A copy of the bytes the clipboard holds in a format, read once it can be opened; null when it holds none.
+    private static byte[]? BytesOn(uint format)
+    {
+        byte[]? bytes = null;
+        _ = Eventually(() =>
+        {
+            if (OpenClipboard(Win32Clipboard.Owner) == BOOL.FALSE)
+            {
+                return false;
+            }
+
+            try
+            {
+                HANDLE data = GetClipboardData(format);
+                if (data != HANDLE.NULL)
+                {
+                    var memory = (HGLOBAL)data.Value;
+                    bytes = new ReadOnlySpan<byte>(GlobalLock(memory), (int)GlobalSize(memory)).ToArray();
+                    _ = GlobalUnlock(memory);
+                }
+
+                return true;
+            }
+            finally
+            {
+                _ = CloseClipboard();
+            }
+        });
+        return bytes;
     }
 
     private static int PngFormat()
