@@ -1450,12 +1450,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     {
         // The buffers were grown for the list before the target was cleared (Reserve).
         int bound = list.CommandCount + list.GlyphCount + list.StretchedGlyphCount;
-        int cells = PathCellsOf(list, out int edges);
+        int cells = PathCellsOf(list, out int edgeCount);
         bool paths = cells > 0;
         if (paths)
         {
             bound += cells;
-            WritePathEdges(list, edges);
+            WritePathEdges(list, edgeCount);
         }
 
         int draws = bound > 0 ? WriteInstances(list, bound) : 0;

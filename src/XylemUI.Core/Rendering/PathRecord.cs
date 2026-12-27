@@ -83,6 +83,12 @@ internal struct PathRecord
     /// <summary>The image of a path whose form is <see cref="PathForm.Image"/>.</summary>
     public AtlasImage Image;
 
+    /// <summary>Gets the page of <see cref="Image"/>.</summary>
+    public readonly uint ImagePage => (uint)Image.Page;
+
+    /// <summary>Gets the top left of <see cref="Image"/> on its page, as a glyph's quad gives it: the left edge in the low 16 bits.</summary>
+    public readonly uint ImageOrigin => (uint)Image.X | ((uint)Image.Y << 16);
+
     /// <summary>The cells the renderer draws, once <see cref="PathCellBuilder.Prepare"/> gave them, or null for a path that shows nothing.</summary>
     public PathCells? Cells;
 }

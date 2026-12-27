@@ -95,8 +95,8 @@ public sealed unsafe partial class D3D11Renderer
         {
             Rect = rect - new Vector4(move.X, move.Y, 0, 0),
             Color = Faded<TMode>(record.Brush >= 0 ? Opaque : command.Color, alpha),
-            AtlasOrigin = isImage ? (uint)record.Image.X | ((uint)record.Image.Y << 16) : 0,
-            Page = isImage ? (uint)record.Image.Page : 0,
+            AtlasOrigin = isImage ? record.ImageOrigin : 0,
+            Page = isImage ? record.ImagePage : 0,
             Shape = (uint)row,
         };
         return i;
