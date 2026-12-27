@@ -994,7 +994,7 @@ public sealed class DockTests
         );
         int written = 0;
         _ = scene.Layout.Get();
-        using IDisposable watch = scene.Watch(() => written++);
+        ScopeHandle watch = scene.Watch(() => written++);
         int start = written;
 
         scene.App.Pointer.Move(550, 300);
@@ -1012,6 +1012,7 @@ public sealed class DockTests
         scene.Drag(300, 240);
         double left = scene.Now.Left.Size;
         scene.Drag(240, -260);
+        Scope.Dispose(watch);
 
         Assert.Equal((0, 300f), during);
         Assert.Equal(1, after);
@@ -1156,17 +1157,14 @@ public sealed class DockTests
             _ = App.PumpAndSettle();
         }
 
-        public IDisposable Watch(Action changed)
-        {
-            ScopeHandle scope = Scope.Create(() =>
+        public ScopeHandle Watch(Action changed) =>
+            Scope.Create(() =>
                 Effect.Create(() =>
                 {
                     _ = Layout.Get();
                     changed();
                 })
             );
-            return new Watcher(scope);
-        }
 
         public void Resize(float width, float height)
         {
@@ -1298,11 +1296,6 @@ public sealed class DockTests
                 'n' => panel with { CanClose = false, CanMove = false },
                 _ => panel,
             };
-        }
-
-        private sealed class Watcher(ScopeHandle scope) : IDisposable
-        {
-            public void Dispose() => Scope.Dispose(scope);
         }
     }
 }
