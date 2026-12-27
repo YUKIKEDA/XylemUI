@@ -323,6 +323,93 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// The items made are the strip's children in the items' order, not in the order of their starts, and Tab and the
+    /// accessibility tree follow that order (design §3.4, "列をまたぐ項目", derived from the decision of Issue #1788).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The strips of <see cref="Spans_StripMakesTheItemsThatMeetTheRange_AtTheirPlaces"/>, strip 0 with 3 focusable items, each a
+    ///   group for assistive technology, the item i from (2 − i) x 100 for 50: their starts fall as their indices rise.
+    ///
+    /// Steps:
+    /// - Settle; read strip 0's children, and the places of the items' nodes among their parent's children in the accessibility tree.
+    ///   Focus item 0; press Tab twice, reading the focused node after each press.
+    ///
+    /// Expected:
+    /// - The children e0_0, e0_1, e0_2, at x 200, 100, 0; the accessibility nodes in the same order; Tab goes to e0_1, then e0_2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Spans_TheItemsOrder_IsTheChildrenTabAndReadingOrder_NotTheStartsOrder()
+    {
+        var scene = new SpanScene(
+            items: static row => row == 0 ? 3 : 10,
+            place: static (r, i) => r == 0 ? new SpanPlace((2 - i) * 100, 50) : new SpanPlace(i * 100, 50),
+            decorate: static (row, i, item) =>
+                row == 0 ? item.Focusable().Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = $"item {i}" }) : item
+        );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(scene.Build);
+        _ = app.PumpAndSettle();
+        var children = new List<(string?, float)>();
+        for (
+            NodeHandle child = app.Tree.Nodes.GetRef(app.Find("s0").Node).FirstChild;
+            !child.IsNone;
+            child = app.Tree.Nodes.GetRef(child).NextSibling
+        )
+        {
+            children.Add((app.Tree.TestIdOf(child), app.Tree.Nodes.GetRef(child).Layout.Rect.X));
+        }
+
+        AccessibilityTree tree = app.AccessibilityTree();
+        AccessibilityNode[] nodes = [.. Enumerable.Range(0, 3).Select(i => tree.Find(app.Find($"e0_{i}").Node)!)];
+        int[] places = [.. nodes.Select(node => node.Parent!.Children.IndexOf(node))];
+        Assert.True(app.Focus(app.Find("e0_0")));
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        NodeHandle first = app.Tree.Focus.Focused;
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        NodeHandle second = app.Tree.Focus.Focused;
+
+        Assert.Equal([("e0_0", 200f), ("e0_1", 100f), ("e0_2", 0f)], children);
+        Assert.Same(nodes[0].Parent, nodes[2].Parent);
+        Assert.True(places[0] < places[1] && places[1] < places[2]);
+        Assert.Equal((app.Find("e0_1").Node, app.Find("e0_2").Node), (first, second));
+    }
+
+    /// <summary>
+    /// From right to left, a strip's starts count from its left, as a table's columns do (design §3.4, "列をまたぐ項目", derived): the
+    /// item at the start 0 is at the strip's left, and the items are not mirrored.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The strips of <see cref="Spans_StripMakesTheItemsThatMeetTheRange_AtTheirPlaces"/> in the locale "ar", whose text runs from
+    ///   right to left.
+    ///
+    /// Steps:
+    /// - Settle; read the boxes in the window of strip 0 and of its items 0 and 1.
+    ///
+    /// Expected:
+    /// - Item 0 at the strip's left, item 1 100 to its right, each 50 wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Spans_RightToLeft_CountTheStartsFromTheStripsLeft()
+    {
+        var scene = new SpanScene();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Localization.Locale.Provide(Signal.Create(Locale.Parse("ar")), scene.Build));
+        _ = app.PumpAndSettle();
+
+        Rect strip = app.Frames.WindowBox(app.Find("s0").Node);
+        Rect item0 = app.Frames.WindowBox(app.Find("e0_0").Node);
+        Rect item1 = app.Frames.WindowBox(app.Find("e0_1").Node);
+
+        Assert.Equal((strip.X, 50f), (item0.X, item0.Width));
+        Assert.Equal((strip.X + 100, 50f), (item1.X, item1.Width));
+    }
+
+    /// <summary>
     /// An item whose KeepAlive signal is true stays outside the range; the frame after the signal turns false takes it out, and the
     /// item is made anew when it comes back.
     /// </summary>
