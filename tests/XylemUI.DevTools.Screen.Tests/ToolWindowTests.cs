@@ -327,6 +327,156 @@ public sealed class ToolWindowTests
     }
 
     /// <summary>
+    /// The accessibility tree that the tools made for an app's window goes when they close, with what read signals for it, so that the
+    /// app's changes cost what they did before; opened again, the tools show the same.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app that no assistive technology reads, with a figure whose drawn node has its name from a signal.
+    ///
+    /// Steps:
+    /// - Open the tools' window, close it, change the signal and the figure's width, open the window again, and close it.
+    ///
+    /// Expected:
+    /// - The app's window has an accessibility tree while the tools are open and none after either close; only while they are open does
+    ///   something read the signal; the rows are the same both times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Close_DropsTheAccessibilityTreeTheToolsMade()
+    {
+        var name = Signal.Create("a");
+        var width = Signal.Create(20f);
+        await using ScreenApp app = await ScreenApp.StartAsync(() =>
+        {
+            Element figure = Box()
+                .Height(20)
+                .TestId("figure")
+                .Accessible(new AccessibilityInfo { Role = SemanticsRole.Figure })
+                .AccessibleChildren(
+                    (children, bounds) => children.Add(1, bounds, new AccessibilityInfo { Role = SemanticsRole.Image, Name = name.Get() })
+                );
+            _ = Effect.Create(() => figure.Width(width.Get()));
+            return Column(figure);
+        });
+        UiTree tree = app.App.Core.Tree;
+        Assert.False(tree.HasAccessibilityTree);
+
+        app.Toggle();
+        string[] rows = app.Rows();
+        Assert.Equal((true, 1), (tree.AccessibilityActive, name.ObserverCount));
+        app.Toggle();
+        Assert.Equal((false, 0), (tree.HasAccessibilityTree, name.ObserverCount));
+
+        name.Set("b");
+        width.Set(30);
+        _ = app.App.PumpAndSettle();
+        Assert.False(tree.HasAccessibilityTree);
+
+        app.Toggle();
+        Assert.Equal((true, 1), (tree.AccessibilityActive, name.ObserverCount));
+        Assert.Equal(rows, app.Rows());
+        app.Toggle();
+        Assert.Equal((false, 0), (tree.HasAccessibilityTree, name.ObserverCount));
+    }
+
+    /// <summary>
+    /// The tools' window and the commands of a connected program read one accessibility tree, which goes when both are done.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app that no assistive technology reads, and the commands on its windows.
+    ///
+    /// Steps:
+    /// - Run <c>tree</c>, open the tools' window, and end the commands; run <c>tree</c> again, close the window, and end the commands.
+    ///
+    /// Expected:
+    /// - The tree is the same until the last step, and then gone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AccessibilityTree_IsHeldByTheWindowAndTheCommands()
+    {
+        await using ScreenApp app = await ScreenApp.StartAsync(() => Box());
+        UiTree tree = app.App.Core.Tree;
+        var commands = new DevToolsCommands(() => app.Host.Windows);
+        var request = new DevToolsRequest();
+        request.Read("{\"id\":1,\"command\":\"tree\"}"u8);
+        Run();
+        AccessibilityTree made = tree.Accessibility;
+        app.Toggle();
+        commands.Accessibility.Stop();
+        Assert.Same(made, tree.Accessibility);
+
+        Run();
+        app.Toggle();
+        Assert.Same(made, tree.Accessibility);
+        commands.Accessibility.Stop();
+        Assert.False(tree.HasAccessibilityTree);
+
+        void Run()
+        {
+            using var json = new System.Text.Json.Utf8JsonWriter(Stream.Null);
+            commands.Run(request, json);
+        }
+    }
+
+    /// <summary>
+    /// An accessibility tree that assistive technology reads stays when the tools close, whether it asked before they opened or while
+    /// they were open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app with a button.
+    ///
+    /// Steps:
+    /// - Let a Platform make and take the tree, before the tools open or while they are open; close the tools; change the button's name.
+    ///
+    /// Expected:
+    /// - The tree is the one the Platform took, and it hears of the change.
+    /// </remarks>
+    /// <param name="before">Whether the Platform asked before the tools opened.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Close_KeepsTheAccessibilityTreeAPlatformTook(bool before)
+    {
+        var width = Signal.Create(20f);
+        await using ScreenApp app = await ScreenApp.StartAsync(() =>
+        {
+            Element button = Box().Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Save" });
+            _ = Effect.Create(() => button.Width(width.Get()));
+            return Column(button);
+        });
+        UiTree tree = app.App.Core.Tree;
+        var bridge = new CountingBridge();
+        if (!before)
+        {
+            app.Toggle();
+        }
+
+        // As Win32Accessibility does when UIA asks first.
+        AccessibilityTree taken = tree.Accessibility;
+        taken.Bridge = bridge;
+        taken.Start();
+        if (before)
+        {
+            app.Toggle();
+        }
+
+        app.Toggle();
+        Assert.Empty(app.App.ToolWindows);
+        Assert.True(tree.AccessibilityActive);
+        Assert.Same(taken, tree.Accessibility);
+
+        int told = bridge.Told;
+        width.Set(30);
+        _ = app.App.PumpAndSettle();
+        Assert.True(bridge.Told > told);
+    }
+
+    /// <summary>
     /// Tab goes through the window's parts, and each says its name to assistive technology; the values are texts under theirs.
     /// </summary>
     /// <remarks>
@@ -413,4 +563,11 @@ public sealed class ToolWindowTests
     }
 
     private sealed class Mark : IAction;
+
+    private sealed class CountingBridge : IAccessibilityBridge
+    {
+        public int Told { get; private set; }
+
+        public void NodesChanged(ReadOnlySpan<AccessibilityChange> changes) => Told += changes.Length;
+    }
 }

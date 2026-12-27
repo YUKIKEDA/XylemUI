@@ -36,6 +36,12 @@ internal sealed class DevToolsServer : IDisposable
     /// </summary>
     internal static readonly TimeSpan RecordingLimit = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// How long the accessibility trees that the commands read stay after the last of them, so that commands in a row do not make them
+    /// again (design §12.6).
+    /// </summary>
+    internal static readonly TimeSpan AccessibilityRest = TimeSpan.FromSeconds(1);
+
     // How often the wait looks: shorter than a frame at 120 Hz.
     private static readonly TimeSpan FramePoll = TimeSpan.FromMilliseconds(5);
 
@@ -64,6 +70,10 @@ internal sealed class DevToolsServer : IDisposable
     // Ends the writes, which go on after _stop so that the command that ended the app gets its reply.
     private readonly CancellationTokenSource _cut = new();
     private Thread? _accepting;
+    private int _connected;
+
+    // Counts AccessibilityRest from the last command that read a tree; only the UI thread sets it.
+    private ITimer? _rest;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DevToolsServer"/> class.
@@ -115,6 +125,7 @@ internal sealed class DevToolsServer : IDisposable
     /// </summary>
     public void Dispose()
     {
+        _rest?.Dispose();
         _stop.Cancel();
         if (_accepting?.Join(ReplyLimit) == false)
         {
@@ -158,6 +169,7 @@ internal sealed class DevToolsServer : IDisposable
     {
         // What a program records ends with its connection, however that ends.
         var connection = new Connection();
+        _ = Interlocked.Increment(ref _connected);
         await using (pipe)
         {
             try
@@ -205,12 +217,41 @@ internal sealed class DevToolsServer : IDisposable
                 {
                     StopLater(recording, atLimit: false);
                 }
+
+                if (Interlocked.Decrement(ref _connected) == 0)
+                {
+                    DropAccessibilityLater();
+                }
             }
         }
     }
 
     // Without waiting for the UI thread, which may run no more items when the app ends.
     private void StopLater(ChangeRecording recording, bool atLimit) => _dispatcher.PostCallback(_ => recording.Stop(atLimit), null, fromTools: true);
+
+    private void DropAccessibilityLater() => _dispatcher.PostCallback(_ => _commands.Accessibility.Stop(), null, fromTools: true);
+
+    // On the UI thread.
+    private void Run(DevToolsRequest request, Utf8JsonWriter json)
+    {
+        try
+        {
+            _commands.Run(request, json);
+        }
+        finally
+        {
+            if (_commands.Accessibility.IsReading)
+            {
+                _rest ??= _time.CreateTimer(
+                    static server => ((DevToolsServer)server!).DropAccessibilityLater(),
+                    this,
+                    Timeout.InfiniteTimeSpan,
+                    Timeout.InfiniteTimeSpan
+                );
+                _ = _rest.Change(AccessibilityRest, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
 
     private void Report(Exception exception) =>
         _dispatcher.PostCallback(static error => ErrorReporting.Report((Exception)error!, ExceptionSource.Dispatch, "DevTools"), exception);
@@ -229,7 +270,7 @@ internal sealed class DevToolsServer : IDisposable
                 : request.Command == "frames" ? await FramesAsync(request, stop)
                 : request.Command == "invalidations_start" ? await StartRecordingAsync(request, connection, stop)
                 : request.Command == "invalidations_stop" ? await StopRecordingAsync(request, connection, stop)
-                : await OnUiAsync(() => Result(request, json => _commands.Run(request, json)), stop);
+                : await OnUiAsync(() => Result(request, json => Run(request, json)), stop);
         }
         catch (DevToolsException error)
         {
@@ -403,6 +444,8 @@ internal sealed class DevToolsServer : IDisposable
                     throw new DevToolsException(DevToolsError.Failed, "The nodes of the window are being measured for another request.");
                 }
 
+                // Not in the times of the frames measured now.
+                _commands.Accessibility.Stop();
                 frames.StartDetails();
                 return (found, frames, frames.Written);
             },

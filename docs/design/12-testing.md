@@ -265,7 +265,7 @@ Core の中に、フレームの段と無効化の道から呼ぶ口を 1 つ置
   - 仮想化した一覧（§3.4）で、まだ作っていない行にはノードが無いので、`not_found` を返す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068136296)）。範囲の外でも、フォーカスがあるなどで残している行は、スクロールして押す
 - `click` は、隠れているノード、大きさの無いノード、スクロールしない箱に切られて真ん中が見えないノードを、押さずに `not_shown` を返す。隠れているか最小化した窓でも同じである（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068135740)）
 - 欄は、`click` が `node`・`key`・`x` と `y`（窓の座標、論理ピクセル）のどれか 1 つ、`press` が `stroke`（`ctrl-s` のキー割り当ての書き方と、`Ctrl+S` の両方。[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068136885)）、`type` が `text` である。`press` の文字のキーは、US 配列で探す（**提案、オーナーの確認待ち**）。答えは、`click` が押した点と当たったノード、`press` と `type` が、部品が受けたか（`handled`）である（**提案、オーナーの確認待ち**）
-- 役と名前は、支援技術と同じ木（§4.4.1）から読む。支援技術が動いていない窓では、木を見る命令（`tree`、`find`、`find_all`、`find_by_role`）の最初の 1 回がその木を作り、後のフレームに a11y の段の時間が加わる。フレームの時間を測る時は、先に使わない
+- 役と名前は、支援技術と同じ木（§4.4.1）から読む。支援技術が動いていない窓では、木を見る命令（`tree`、`find`、`find_all`、`find_by_role`）がその木を作る。作った木は、1 秒の間これらの命令が来ない時、つながるプログラムが無くなった時、`frames` の `details` を測り始める時に捨てる（1 秒は作り手の選択）。残すと、後の layout のフレームに a11y の木の時間が加わる。命令のたびに捨てると、続けて送る時に毎回作り直す。道具の窓（DT4a）も、開いている間だけ持ち、閉じる時に捨てる。道具の窓と命令の両方が読む木は、両方が終わった時に捨て、支援技術がつながった木は捨てない
 - 入力の命令は、起きたフレームが終わり、次のフレームの頼みが無くなるか 1 秒たつまで待ってから答える（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-8065817269)）。Flutter の道具は止まるまで待ち、動き続けるアプリでは時間切れになる（Flutter 3.50.4 の `packages/flutter_driver/lib/src/driver/driver.dart` 779〜782 行目）。続けて `find` を呼んでも、前の木を見ない。1 秒で落ち着かなければ、答えの `settled` を false にする。終わらないアニメーションがある画面では、入力のたびに 1 秒待つ。入力でアプリが終わる時（最後の窓の「閉じる」を押した時など）も、答えを返してから口を閉じる。`settled` は true にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1962#issuecomment-8085060000)）。答えを読まない相手のために、アプリの終わりが待つのは 0.5 秒まで（作り手の選択）
 - **`click`（[使い方の 4 件](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7993426224) でオーナーが決定）:** 2 巡目で選んだ名前の一覧には無かったが、足す。テストの `Press` はキーを押す命令なので、ボタンをポインタで押す命令が要る。名前は、テストの `Pointer.Click` にそろえた
 - `screenshot` は、窓とポップアップを 1 フレーム描き直し、Present の前に写す。Present の後のバックバッファは中身が決まっておらず、前の表示リストだけを描き直すと、その間に手放した画像を指すことがあるからである。答えは PNG を base64 にした文字で、ファイルに書くのは道具の側である。アプリは、ほかのプログラムが言う場所に書かない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1884#issuecomment-8068137415)）。Mica の窓では、後ろの素材は写らず、透けた画素になる。PNG の書き手（`PngWriter`）は、Core の `Inspection` にあり、`XylemUI.Testing` と同じ物を使う。描けなかったフレーム（GPU の上限を超えたもの）では、`not_shown` を返す（**提案、オーナーの確認待ち**）
@@ -322,7 +322,7 @@ src\Todo.cs:42 App.Todo.Toggle: 1 write, 200 nodes in 1 frame (paint 200)
   - 描かなかったフレーム（layout だけで終わったもの）も記録には残すが、まとめの値には入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000770465)）。すぐ終わる物が多く混ざると、中央の値が下がり、描く時の遅さが見えなくなるからである。除いた枚数を書く
   - 更新間隔を超えたフレームの外の処理は、始まりの時刻、種類、長さを、長い順に 5 件まで出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8000772737)）
 - **`frames` の答えの形:** 項目の名前は短い物にする（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014298394)）。時間はミリ秒の数で、名前に単位を付けない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001261168)）。単位は説明に書く。無い値は欄ごと書かない。`window`、`interval`（画面の更新間隔）、`summary`（段の名前ごとの `p50`・`p95`・`max`、`frames`、`slow`、`notDrawn`、`detailed`、`captured`、`toolsOnly`）、`frames`（1 枚ごとの `number`、`start`、`total`、段の名前ごとの時間、`outside` の `total`・`longest`・`kind`、`allocated`、`layouts`、`gpu`、`slow`）、`work`（フレームの外の長い処理の `start`・`kind`・`duration`）を持つ。`details` では `nodes`（ノードの番号、テスト ID、`self`、`total`、`count`、`max`、`share`）が加わる
-  - 重ねる物を描く段の名前は `tools`、そのためだけのフレームの印は `toolsOnly` で、まとめに入れない（名前は**提案、オーナーの確認待ち**。行 DT4b）
+  - 重ねる物を描く段の名前は `tools`、そのためだけのフレームの印は `toolsOnly` で、まとめに入れない（名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8112605015)。行 DT4b）
 - **ノードごとの時間:** `--for` の秒だけ記録し（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999128781)）、自分だけの時間が長い順に 20 個を出す（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1771#issuecomment-7999131608)）。`--top <数>` で変えられる。端末は 1 回ごとに口を閉じるので、始めと終わりを別の命令に分けると、記録を止める物が無くなる
   - 自分だけの時間は、そのノードの layout と描画の時間から、子の分を引いた物である。1 つのノードに、測った間の合計、回数、最大の 1 回を出し、全体に占める割合も付ける
   - 記録の間は、ノードごとに時計を読むので、フレームが遅くなる。その間のフレームには印を付け、まとめに入れない（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001257865)）。`--for` は 60 秒まで（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8001258683)）で、1 秒からの整数だけを受け、ほかは断る（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/1802#issuecomment-8014297832)）
@@ -419,7 +419,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - 道具の画面は、もう 1 つの窓に出す。アプリの大きさと配置が変わらず、道具を描く時間がアプリの数字に混ざらない。GPUI は、アプリの窓の右側に出してアプリの幅を狭める（`crates/gpui/src/window.rs` 3678〜3684 行目）。Avalonia は別の窓である
 - F12 で開き（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）、もう一度押すと閉じる。キーは `OpenKey` で変えられる。アプリがそのキーに割り当てた動作より、道具が先に取る。道具の窓を閉じても、アプリは終わらない。アプリの最後の窓が閉じたら、道具の窓も閉じる
   - 開いている間は、アプリのどの窓で押しても、道具の窓で押しても閉じる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320411)）
-  - 押したキーも、離したキーも、アプリに渡さない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）。キーを押し続けた時の繰り返しでは、開閉しない（**提案、オーナーの確認待ち**）
+  - 押したキーも、離したキーも、アプリに渡さない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）。キーを押し続けた時の繰り返しでは、開閉しない。最初の 1 回だけ動く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8111386768)）
 - **開いた直後（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321123)）:** アプリでフォーカスのあった部品を選ぶ。無ければ、F12 を押した窓を選ぶ
 - **色（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320747)）:** OS の設定（明るい、暗い、ハイコントラスト）に合わせる。アプリが自分のテーマを変えても、道具の色は変わらない
 - **位置と大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320046)）:** 閉じた時に覚え、アプリを起動し直しても同じ所に出す。覚えた所が今の画面の外なら、見える所に出す。利用者ごとのフォルダーに、小さなファイルを 1 つ書く。書くのは、道具の窓を閉じた時（アプリが終わって閉じる時も含む）だけである。最大化していたことも覚える（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。読めないファイルは無い物として扱い、書けなくても、道具もアプリも動き続ける（作り手の選択）
@@ -478,7 +478,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
   - 枠は、選ぶ物を変えた時と、消す時に、フレームを 1 つ頼む。そのフレームは、`screenshot` のフレームと同じに、印を付けてまとめに入れない（作り手の選択）。スクロールやアニメーションで部品が動いた時は、アプリが描くそのフレームで付いていく
 - **枠（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088221735)）:** 外の余白（`Margin`）、内の余白（`Padding`）、中身を、薄い色で塗り分ける。部品の変換（回転や拡大）に付いていく。スクロールの箱に切られた所も、切らずに出す（作り手の選択）
   - 一部が隠れた部品にも出し、見えない部品と大きさ 0 の部品には出さない。色はどのテーマでも同じである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。窓とポップアップの根は、全体を覆うので、選んでも枠を出さない（作り手の選択）
-  - 枠線（`Border`）の所は塗らず、アプリの線が見えるままにする。`auto` の余白は、決まった幅が無いので塗らない（**提案、オーナーの確認待ち**）
+  - 枠線（`Border`）の所は塗らず、アプリの線が見えるままにする。`auto` の余白は、決まった幅が無いので塗らない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8112605015)）
   - `screenshot` の絵には、枠も名前も入れない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。絵を取るフレームは、重ねる物なしで 1 度描いて読み、画面へは重ねた物をもう 1 度描いて出す
 - **グラフ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222136)）:** 初めは出さない。道具の窓のボタンで出し入れする。道具の窓の中のグラフは、いつもある。道具の窓を閉じると、枠もグラフも消える
 
@@ -491,10 +491,10 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - 選んだ後は、道具の窓を前に出すだけで、フォーカスはアプリに残す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。フォーカスを移すと、選んだ部品のあるメニューが閉じるからである。Alt で続ける間は、道具の窓を動かさない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）
 - 選べるのは、見えている部品である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）。クリックの当たり判定（§7）は使わない。押せない文字や箱はそれに入らないので、後ろの物が選ばれるからである。フレームが描いた全部のノードの領域を、別の表示リストに書いて探す。ダイアログの後ろの部品と、アプリが描いたタイトルバーの部品も選べる
   - その点で何かを描いているノードのうち一番手前の物を探し、その中で一番深いノードから、木に出している一番近い先祖を選ぶ。中の部品を出していれば、中の部品を選ぶ（作り手の選択）
-  - 選んだ押下の、離した時の入力も、アプリに渡さない（**提案、オーナーの確認待ち**）
+  - 選んだ押下の、離した時の入力も、アプリに渡さない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8112605015)）
 - **開いた物を閉じない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088319631)）:** 道具の窓に切り替えを置く。入れている間は、窓が前でなくなっても、外を押しても、メニューなどのポップアップを閉じない（§7.3「閉じ方」）。項目を選んだ時、Esc、アプリのコードが閉じる時は、普段のとおりに閉じる。切るか、道具の窓を閉じると、普段の決まりに戻る
   - ツールチップにも効く。道具の窓を開くたびに、切から始まる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8096932858)）
-  - 切った時に開いている物は、その場では閉じず、次に普段のきっかけが来た時に閉じる（**提案、オーナーの確認待ち**）
+  - 切った時に開いている物は、その場では閉じず、次に普段のきっかけが来た時に閉じる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2115#issuecomment-8112605015)）
 
 **アプリの数字に混ぜない**
 
