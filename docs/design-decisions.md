@@ -49,6 +49,21 @@ Rejected:
 
 ---
 
+## ネイティブの DLL の C ランタイム（Issue #2204）
+
+Decision（AccessKit の DLL は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2204#issuecomment-8114702037)。設計書 §9 と §4.4.1）:
+  JIT のアプリの隣に置く DLL は、Visual C++ のランタイムを中に持ち、UCRT だけを Windows から使う。`accesskit.dll` は、同じ release の zip の静的ライブラリからリンクする。
+
+Reason:
+  Visual C++ のランタイムは Windows の部品ではなく、入れたばかりの Windows には無い。JIT の発行も配れる形（§12.6）なので、DLL も Windows の部品だけで動かす。.NET の NativeAOT も、exe をこの形でリンクする。SkiaSharp・HarfBuzzSharp・Avalonia の ANGLE の DLL も、このランタイムを読まない。
+
+Rejected:
+  - DLL を動的な CRT（`/MD`）で作る（S8a から Issue #2204 までの形）。`VCRUNTIME140.dll` の無い PC では、`harfbuzz.dll` を読み込めず、文字が出ない。S8a は、静的ライブラリを `/MT` にする理由（`LNK2038`）だけを確かめ、DLL を `/MD` にする理由は残していなかった
+  - AccessKit の zip の DLL をそのまま使い、`vcruntime140.dll` をアプリの隣に置く。配るファイルが増え、Microsoft の再頒布の条件が付く
+  - AccessKit の zip の DLL をそのまま使い、何も足さない。ランタイムの無い PC では、JIT のアプリが読み上げソフトとつながらない
+
+---
+
 ## Reactive
 
 Decision:
