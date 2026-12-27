@@ -223,7 +223,8 @@ internal sealed partial class WindowFrames
 
         if (style == DecorationStyle.Wavy)
         {
-            // Blurred, a wave is an even band as high as it reaches, of the share it covers: 0.58 of it, whatever the thickness.
+            // Until the shadows of paths can blur the wave itself (row R5, PR #2018), it is an even band as high as the wave reaches, of the
+            // share the wave covers: 0.58 of it, whatever the thickness.
             DrawEvenShadow(from, to, center, 2 * thickness, 0.58f, shadow);
             return;
         }
