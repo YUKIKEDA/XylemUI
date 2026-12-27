@@ -44,10 +44,10 @@ public static class FocusActions
     public sealed class Next : CoreAction
     {
         /// <inheritdoc/>
-        internal override bool Run(WindowInput input, NodeHandle target) => input.Tree.Focus.MoveInTabOrder(backward: false);
+        internal override bool Run(WindowInput input, NodeHandle target) => input.Window.Focus.MoveInTabOrder(backward: false);
 
         /// <inheritdoc/>
-        internal override bool CanRun(WindowInput input, NodeHandle target) => input.Tree.Focus.CanMoveInTabOrder(backward: false);
+        internal override bool CanRun(WindowInput input, NodeHandle target) => input.Window.Focus.CanMoveInTabOrder(backward: false);
     }
 
     /// <summary>
@@ -58,10 +58,10 @@ public static class FocusActions
     public sealed class Previous : CoreAction
     {
         /// <inheritdoc/>
-        internal override bool Run(WindowInput input, NodeHandle target) => input.Tree.Focus.MoveInTabOrder(backward: true);
+        internal override bool Run(WindowInput input, NodeHandle target) => input.Window.Focus.MoveInTabOrder(backward: true);
 
         /// <inheritdoc/>
-        internal override bool CanRun(WindowInput input, NodeHandle target) => input.Tree.Focus.CanMoveInTabOrder(backward: true);
+        internal override bool CanRun(WindowInput input, NodeHandle target) => input.Window.Focus.CanMoveInTabOrder(backward: true);
     }
 }
 
@@ -79,10 +79,10 @@ public static class PopupActions
     public sealed class Dismiss : CoreAction
     {
         /// <inheritdoc/>
-        internal override bool Run(WindowInput input, NodeHandle target) => input.Tree.Popups.Count > 0 && input.Tree.Popups.CloseFront();
+        internal override bool Run(WindowInput input, NodeHandle target) => input.Window.Popups.Count > 0 && input.Window.Popups.CloseFront();
 
         /// <inheritdoc/>
-        internal override bool CanRun(WindowInput input, NodeHandle target) => input.Tree.Popups.HasFront;
+        internal override bool CanRun(WindowInput input, NodeHandle target) => input.Window.Popups.HasFront;
     }
 
     /// <summary>
@@ -95,10 +95,10 @@ public static class PopupActions
     public sealed class ToggleFocus : CoreAction
     {
         /// <inheritdoc/>
-        internal override bool Run(WindowInput input, NodeHandle target) => input.Tree.Focus.ToggleTransientFocus();
+        internal override bool Run(WindowInput input, NodeHandle target) => input.Window.Focus.ToggleTransientFocus();
 
         /// <inheritdoc/>
-        internal override bool CanRun(WindowInput input, NodeHandle target) => input.Tree.Focus.CanToggleTransientFocus();
+        internal override bool CanRun(WindowInput input, NodeHandle target) => input.Window.Focus.CanToggleTransientFocus();
     }
 }
 
