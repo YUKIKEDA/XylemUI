@@ -1,0 +1,574 @@
+using System.Numerics;
+using XylemUI.Primitives;
+using XylemUI.Testing;
+using XylemUI.Testing.D3D11;
+using XylemUI.Testing.XUnit;
+using XylemUI.Text;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Desktop.Tests;
+
+// The code field (row DV3, design §13.1, "文書とコードの表示", "コードの欄") in a headless app: its keys, its size and scrolling, the
+// pointer, the bar that goes to a line, an input method, its pixels, and what a frame allocates. Its text is the test font's "n" at
+// 14 px, 8.54 px wide, on lines of 20 px. What its editor and its tokens do by themselves is in the tests of XylemUI.Primitives.
+public sealed class CodeFieldTests
+{
+    private const float N = 0.61f * 14;
+    private const float LineHeight = 20;
+
+    /// <summary>
+    /// Tab indents and Shift+Tab takes the indent back; after Control+M they move the focus, and after another they indent again. In a
+    /// read-only field they always move the focus.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field holding "n" with the caret at its start and the focus, and a focusable box after it.
+    ///
+    /// Steps:
+    /// - Tab; Shift+Tab; Control+M; Tab; focus the field; Control+M; Tab. The same field read-only: Tab.
+    ///
+    /// Expected:
+    /// - Four spaces and "n"; "n"; the box has the focus and the text is "n"; four spaces and "n" with the focus in the field. The box
+    ///   has the focus and the text is "n".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_Indents_UntilControlMMakesItMoveTheFocus()
+    {
+        await using (Field field = await Field.StartAsync("n"))
+        {
+            _ = field.App.Keyboard.Press(Key.Tab);
+            string indented = field.Text;
+            _ = field.App.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+            string outdented = field.Text;
+            _ = field.App.Keyboard.Press(Key.M, KeyModifiers.Control);
+            _ = field.App.Keyboard.Press(Key.Tab);
+            (string, NodeHandle) moved = (field.Text, field.App.Tree.Focus.Focused);
+            Assert.True(field.App.Focus(field.Element));
+            _ = field.App.Keyboard.Press(Key.M, KeyModifiers.Control);
+            _ = field.App.Keyboard.Press(Key.Tab);
+
+            _ = field.App.PumpAndSettle();
+            Assert.Equal("    n", indented);
+            Assert.Equal("n", outdented);
+            Assert.Equal(("n", field.Other.Node), moved);
+            Assert.Equal(("    n", field.Element.Node), (field.Text, field.App.Tree.Focus.Focused));
+        }
+
+        await using Field readOnly = await Field.StartAsync("n", new CodeFieldOptions { ReadOnly = true });
+        _ = readOnly.App.Keyboard.Press(Key.Tab);
+        Assert.Equal(("n", readOnly.Other.Node), (readOnly.Text, readOnly.App.Tree.Focus.Focused));
+        _ = readOnly.App.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// The text field's keys work on the lines: Enter keeps the indent, Up and Down keep the column over a shorter line, Home goes to
+    /// the first character and then to the start, Control+End goes to the end, and copy with nothing selected takes the line.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field holding "  nnn", "n", "  nnnnn" on lines, with the focus and the caret at the start.
+    ///
+    /// Steps:
+    /// - End, Down, Down, type "1"; Home, type "2"; Control+Home, Home, type "3"; Control+C; Control+End, Enter, type "4".
+    ///
+    /// Expected:
+    /// - "  3nnn", "n", "  2nnn1nn", "  4": Down from the end of the first line goes to the end of the second, and in the third to where
+    ///   the first ended; Home from the line's start goes to its first character. The clipboard holds the first line with its line break.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Keys_WorkOnTheLines()
+    {
+        await using Field field = await Field.StartAsync("  nnn\nn\n  nnnnn");
+        HeadlessKeyboard keys = field.App.Keyboard;
+
+        _ = keys.Press(Key.End);
+        _ = keys.Press(Key.Down);
+        _ = keys.Press(Key.Down);
+        _ = keys.Type("1");
+        _ = keys.Press(Key.Home);
+        _ = keys.Type("2");
+        _ = keys.Press(Key.Home, KeyModifiers.Control);
+        _ = keys.Press(Key.Home);
+        _ = keys.Type("3");
+        _ = keys.Press(Key.C, KeyModifiers.Control);
+        _ = keys.Press(Key.End, KeyModifiers.Control);
+        _ = keys.Press(Key.Enter);
+        _ = keys.Type("4");
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal("  3nnn\nn\n  2nnn1nn\n  4", field.Text);
+        Assert.Equal("  3nnn\n", field.App.Clipboard.Text);
+    }
+
+    /// <summary>
+    /// The field scrolls until its last line is at the top, and the caret a key moves is brought into view, down and across.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field 300 wide and 200 high over 100,000 lines of "n", without line numbers.
+    ///
+    /// Steps:
+    /// - Read the range; Control+End; type 60 "n"; settle; Home; settle; Control+Home; settle.
+    ///
+    /// Expected:
+    /// - The range down is 99,999 lines; the last line is the lowest in view, then the caret after 61 "n" is in view across; then the
+    ///   text is at its left again; then at the top.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Scrolling_GoesToTheLastLineAtTheTop_AndFollowsTheCaret()
+    {
+        const int Lines = 100_000;
+        await using Field field = await Field.StartAsync(
+            string.Join('\n', Enumerable.Repeat("n", Lines)),
+            new CodeFieldOptions { LineNumbers = false }
+        );
+        HeadlessKeyboard keys = field.App.Keyboard;
+
+        Vector2 range = field.App.Tree.ScrollRangeOf(field.Element.Node);
+        _ = keys.Press(Key.End, KeyModifiers.Control);
+        _ = field.App.PumpAndSettle();
+        Vector2 end = field.ScrollOffset;
+        _ = keys.Type(new string('n', 60));
+        _ = field.App.PumpAndSettle();
+        Vector2 typed = field.ScrollOffset;
+        _ = keys.Press(Key.Home);
+        _ = field.App.PumpAndSettle();
+        Vector2 home = field.ScrollOffset;
+        _ = keys.Press(Key.Home, KeyModifiers.Control);
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal((Lines - 1) * LineHeight, range.Y);
+        Assert.Equal(new Vector2(0, (Lines * LineHeight) - 200), end);
+        Assert.InRange(typed.X, (61 * N) - 300, (61 * N) - 300 + 3);
+        Assert.Equal(end.Y, typed.Y);
+        Assert.Equal(end, home);
+        Assert.Equal(Vector2.Zero, field.ScrollOffset);
+    }
+
+    /// <summary>
+    /// A window that becomes active again leaves the field where it was scrolled and its selection as it was, also when the last input
+    /// was a key; entering the field with the keyboard brings the caret into view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field 200 high over 1,000 lines of "n", its first "n" selected with Shift+Right, then scrolled by 500 lines.
+    ///
+    /// Steps:
+    /// - Make the window not active and active again; settle. Control+M, Tab, Shift+Tab; settle.
+    ///
+    /// Expected:
+    /// - The field is still scrolled by 500 lines, and copying gives "n"; entered with Shift+Tab, it is at the top.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WindowActiveAgain_KeepsTheScrollAndTheSelection()
+    {
+        await using Field field = await Field.StartAsync(string.Join('\n', Enumerable.Repeat("n", 1_000)));
+        HeadlessKeyboard keys = field.App.Keyboard;
+        _ = keys.Press(Key.Right, KeyModifiers.Shift);
+        _ = field.App.PumpAndSettle();
+        field.App.Tree.ScrollStateOf(field.Element.Node)!.ScrollTo(new Vector2(0, 500 * LineHeight));
+        _ = field.App.PumpAndSettle();
+        Vector2 left = field.ScrollOffset;
+
+        field.App.SetActive(false);
+        _ = field.App.PumpAndSettle();
+        field.App.SetActive(true);
+        _ = field.App.PumpAndSettle();
+        Vector2 back = field.ScrollOffset;
+        _ = keys.Press(Key.C, KeyModifiers.Control);
+        string? copied = field.App.Clipboard.Text;
+        _ = keys.Press(Key.M, KeyModifiers.Control);
+        _ = keys.Press(Key.Tab);
+        _ = keys.Press(Key.Tab, KeyModifiers.Shift);
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal(new Vector2(0, 500 * LineHeight), left);
+        Assert.Equal(left, back);
+        Assert.Equal("n", copied);
+        Assert.Equal((field.Element.Node, Vector2.Zero), (field.App.Tree.Focus.Focused, field.ScrollOffset));
+    }
+
+    /// <summary>
+    /// A press puts the caret at the nearest place in the line under it, on a scrolled field and through the line numbers' room; a
+    /// double press selects the word and a drag extends the selection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field over 1,000 lines of "nnn nnn", with line numbers (4 digits and the room of 3 more), scrolled by 500 lines.
+    ///
+    /// Steps:
+    /// - Press in line 502 after its second "n"; type "1". Double press the second word of line 503; type "2". Press at the start of
+    ///   line 504, move to line 505 after its first "n", and release; Backspace.
+    ///
+    /// Expected:
+    /// - "nn1n nnn"; "nnn 2"; lines 504 and 505 joined into "nn nnn".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Pointer_FindsTheLineAndThePlace()
+    {
+        await using Field field = await Field.StartAsync(string.Join('\n', Enumerable.Repeat("nnn nnn", 1_000)));
+        field.App.Tree.ScrollStateOf(field.Element.Node)!.ScrollTo(new Vector2(0, 500 * LineHeight));
+        _ = field.App.PumpAndSettle();
+        float text = 7 * field.App.Tree.TextWidth(field.Element.Node, "0", TextLanguage.FromTag("en"));
+
+        field.Press(text + (2.2f * N), 2.5f * LineHeight);
+        field.App.Pointer.Up();
+        _ = field.App.Keyboard.Type("1");
+        field.Press(text + (5 * N), 3.5f * LineHeight, clicks: 2);
+        field.App.Pointer.Up();
+        _ = field.App.Keyboard.Type("2");
+        field.Press(text, 4.5f * LineHeight);
+        field.App.Pointer.Move((int)(text + (1.1f * N)), (int)(5.5f * LineHeight));
+        field.App.Pointer.Up();
+        _ = field.App.Keyboard.Press(Key.Back);
+        _ = field.App.PumpAndSettle();
+
+        string[] lines = field.Text.Split('\n');
+        Assert.Equal(["nnn nnn", "nn1n nnn", "nnn 2", "nn nnn", "nnn nnn"], lines[501..506]);
+        Assert.Equal(999, lines.Length);
+    }
+
+    /// <summary>
+    /// Control+G opens the bar, which takes the focus; each line typed is shown at once; Escape goes back to where the text was, and
+    /// Enter moves the caret to the line's start. A number past the end is the last line, and a text that is no number shows nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field 200 high over 1,000 lines with a bar made of a text field, the caret in line 1.
+    ///
+    /// Steps:
+    /// - Control+G; type "500"; Escape. Control+G; type "x"; Enter; Control+A, type "9999"; Enter; type "1".
+    /// - Control+G; press in the text.
+    ///
+    /// Expected:
+    /// - Line 500 in the middle; back at the top with the focus in the field, and the caret still in line 1. The bar stays open with "x";
+    ///   then "1" is at the start of the last line, the focus in the field. The press closes the bar.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GoToLine_ShowsEachLineTyped_AndEscapeGoesBack()
+    {
+        Element input = default;
+        await using Field field = await Field.StartAsync(
+            string.Join('\n', Enumerable.Repeat("n", 1_000)),
+            new CodeFieldOptions { GoToLineBar = look => input = TextField(look.Line).Width(60) }
+        );
+        HeadlessApp app = field.App;
+
+        _ = app.Keyboard.Press(Key.G, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        bool focused = app.Tree.Focus.Focused == input.Node;
+        _ = app.Keyboard.Type("500");
+        _ = app.PumpAndSettle();
+        float shown = field.ScrollOffset.Y;
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        (float, NodeHandle) back = (field.ScrollOffset.Y, app.Tree.Focus.Focused);
+
+        _ = app.Keyboard.Press(Key.G, KeyModifiers.Control);
+        _ = app.Keyboard.Type("x");
+        _ = app.Keyboard.Press(Key.Enter);
+        bool open = app.Tree.Focus.Focused == input.Node;
+        _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = app.Keyboard.Type("9999");
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Type("1");
+
+        Assert.True(focused);
+        Assert.Equal((499.5f * LineHeight) - 100, shown);
+        Assert.Equal((0f, field.Element.Node), back);
+        Assert.True(open);
+        Assert.EndsWith("\n1n", field.Text, StringComparison.Ordinal);
+        Assert.StartsWith("n\n", field.Text, StringComparison.Ordinal);
+
+        _ = app.Keyboard.Press(Key.G, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        field.Press(100, 50);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+        Assert.False(app.Tree.Nodes.IsAlive(input.Node));
+        Assert.Equal(field.Element.Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// An input method writes what it composes into the text and is told of the changes it did not make; what it composed is one undo.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field holding "nn" on two lines, the caret at the start of the second, attached to the headless input method.
+    ///
+    /// Steps:
+    /// - Compose "k"; commit "蚊"; ask for the box of its character; Control+Z; write "n" at the start from the app.
+    ///
+    /// Expected:
+    /// - The text with "k", then with "蚊" and no composition; the box on the second line; the text as it was; a change told at 0 for the
+    ///   app's write.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InputMethod_ComposesInTheText()
+    {
+        await using Field field = await Field.StartAsync("nn\nnn", new CodeFieldOptions { LineNumbers = false });
+        _ = field.App.Keyboard.Press(Key.Down);
+        HeadlessIme ime = field.App.Ime;
+
+        _ = ime.Compose("k", 1);
+        (string, bool) composing = (field.Text, ime.IsComposing);
+        _ = ime.Commit("蚊");
+        (string, bool) committed = (field.Text, ime.IsComposing);
+        Rect? box = ime.BoundsOf(3, 4);
+        _ = field.App.Keyboard.Press(Key.Z, KeyModifiers.Control);
+        string undone = field.Text;
+        ime.ClearChanges();
+        field.Buffer.Replace(0, 0, "n");
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal(("nn\nknn", true), composing);
+        Assert.Equal(("nn\n蚊nn", false), committed);
+        Assert.Equal((0, LineHeight, LineHeight), (box!.Value.X, box.Value.Y, box.Value.Height));
+        Assert.Equal("nn\nnn", undone);
+        Assert.Equal([(0, 0, 1)], ime.TextChanges);
+    }
+
+    /// <summary>
+    /// A tokenizer that throws is reported once, and the text stays, with no color; the field takes keys as before.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field over ten lines whose tokenizer throws at a line that holds "!".
+    ///
+    /// Steps:
+    /// - Type "!"; settle; type "n"; settle.
+    ///
+    /// Expected:
+    /// - One report, of the paint, that names the tokenizer; "!n" at the start of the text.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AThrowingTokenizer_IsReportedOnce()
+    {
+        await using Field field = await Field.StartAsync(
+            string.Join('\n', Enumerable.Repeat("n", 10)),
+            new CodeFieldOptions { Tokenizer = new Words() }
+        );
+
+        _ = field.App.Keyboard.Type("!");
+        _ = field.App.PumpAndSettle();
+        _ = field.App.Keyboard.Type("n");
+        _ = field.App.PumpAndSettle();
+
+        ErrorReport report = Assert.Single(field.App.TakeExceptions());
+        Assert.Equal((ExceptionSource.Paint, nameof(Words)), (report.Source, report.Owner));
+        Assert.StartsWith("!nn\n", field.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The pixels: the numbers at the right of their room with the caret's line's in its own color, the tokens' colors, a tab's room, a
+    /// selection over a line break, and the border around the caret's line.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two fields of 11 lines side by side, 300 x 240 each, with colors for keywords and numbers, on WARP: the first with the focus
+    ///   and lines 2 to 4 selected in part, the second with its caret in line 1.
+    ///
+    /// Steps:
+    /// - Settle.
+    ///
+    /// Expected:
+    /// - The picture code-field.png.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Pixels_ShowNumbersColorsAndTheSelection()
+    {
+        const string Code = "if x\n\tfor 12\n\n    if (y) 3\nx\nx\nx\nx\nx\nfor\nlast 9";
+        Element first = default;
+        var options = new CodeFieldOptions
+        {
+            Tokenizer = new Words(),
+            TokenStyle = static kind =>
+                kind switch
+                {
+                    TokenKind.Keyword => new SpanStyle(Color: Color.FromRgb(0x0F6CBD)),
+                    TokenKind.Number => new SpanStyle(Color: Color.FromRgb(0xB10E1C)),
+                    _ => default,
+                },
+            Colors = static () => new CodeFieldColors(Color.FromRgb(0x707070), Color.FromRgb(0x242424), Color.FromRgb(0xE0E0E0)),
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                        first = CodeField(new TextBuffer(Code), options).Width(300).Height(240),
+                        CodeField(new TextBuffer(Code), options).Width(300).Height(240)
+                    )
+                    .FontSize(14)
+                    .LineHeight(LineHeight),
+            new HeadlessOptions
+            {
+                Width = 600,
+                Height = 240,
+                Renderer = static () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(first));
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.Keyboard.Press(Key.End);
+        for (int i = 0; i < 2; i++)
+        {
+            _ = app.Keyboard.Press(Key.Left);
+        }
+
+        _ = app.Keyboard.Press(Key.Down, KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.Down, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync("code-field.png");
+    }
+
+    /// <summary>
+    /// A frame that draws the lines again, and a scroll by lines seen before, allocate nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field over 1,000 lines with tokens and line numbers, all lines read; warmed up.
+    ///
+    /// Steps:
+    /// - 1,000 iterations: mark the field to be drawn again and pump 16 ms. Then 1,000 iterations: scroll by 3 lines, down for 50
+    ///   iterations and up for 50, and pump 16 ms.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DrawingAndScrolling_AllocateNothing()
+    {
+        await using Field field = await Field.StartAsync(
+            string.Join('\n', Enumerable.Repeat("if n 12", 1_000)),
+            new CodeFieldOptions
+            {
+                Tokenizer = new Words(),
+                TokenStyle = static kind => kind == TokenKind.Keyword ? new SpanStyle(Color: Color.FromRgb(0x0F6CBD)) : default,
+            }
+        );
+        _ = field.App.PumpAndSettle();
+        ScrollState scroll = field.App.Tree.ScrollStateOf(field.Element.Node)!;
+
+        void Draw(int i)
+        {
+            Invalidation.Invalidate(field.App.Tree, field.Element.Node, ChangeKind.Color);
+            field.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        void Scroll(int i)
+        {
+            int step = ((i % 100) + 100) % 100;
+            scroll.ScrollTo(new Vector2(0, (step < 50 ? step : 100 - step) * 3 * LineHeight));
+            field.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        for (int i = 0; i < 200; i++)
+        {
+            Draw(i);
+            Scroll(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Draw);
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Scroll);
+        _ = field.App.PumpAndSettle();
+    }
+
+    // Tells "if" and "for" as keywords and digits as numbers, and throws at "!".
+    private sealed class Words : LineTokenizer
+    {
+        public override object? Tokenize(ReadOnlySpan<char> line, object? state, ref TokenWriter tokens)
+        {
+            for (int at = 0; at < line.Length; )
+            {
+                if (line[at] == '!')
+                {
+                    throw new FormatException("The test's tokenizer takes no \"!\".");
+                }
+
+                int end = at + 1;
+                while (end < line.Length && char.IsLetterOrDigit(line[at]) && char.IsLetterOrDigit(line[end]))
+                {
+                    end++;
+                }
+
+                ReadOnlySpan<char> word = line[at..end];
+                if (word is "if" or "for")
+                {
+                    tokens.Add(at, end - at, TokenKind.Keyword);
+                }
+                else if (char.IsAsciiDigit(word[0]))
+                {
+                    tokens.Add(at, end - at, TokenKind.Number);
+                }
+
+                at = end;
+            }
+
+            return state;
+        }
+    }
+
+    // A headless app of 400 x 200 with a code field 300 wide and as high as the window, and a focusable box after it. The field has the
+    // focus, and its caret is at the start.
+    private sealed class Field : IAsyncDisposable
+    {
+        private Field(HeadlessApp app, TextBuffer buffer, Element field, Element other) =>
+            (App, Buffer, Element, Other) = (app, buffer, field, other);
+
+        public HeadlessApp App { get; }
+
+        public TextBuffer Buffer { get; }
+
+        public Element Element { get; }
+
+        public Element Other { get; }
+
+        public string Text => Buffer.GetText(0, Buffer.Length);
+
+        public Vector2 ScrollOffset => App.Tree.ScrollOffsetOf(Element.Node);
+
+        public static async Task<Field> StartAsync(string text, CodeFieldOptions? options = null)
+        {
+            var buffer = new TextBuffer(text);
+            Element part = default;
+            Element other = default;
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () =>
+                {
+                    part = CodeField(buffer, options).Width(300).Height(200);
+                    return Row(part, other = Box().Width(20).Height(20).Focusable()).FontSize(14).LineHeight(LineHeight);
+                },
+                new HeadlessOptions { Width = 400, Height = 200 }
+            );
+            _ = app.PumpAndSettle();
+
+            // With a bar, the part is the box around the field.
+            Element field = options?.GoToLineBar is null ? part : new Element(app.Tree, app.Tree.Nodes.GetRef(part.Node).FirstChild);
+            Assert.True(app.Focus(field));
+            _ = app.PumpAndSettle();
+            return new Field(app, buffer, field, other);
+        }
+
+        // Presses the left button at a point of the field, whose top left is the window's.
+        public void Press(float x, float y, int clicks = 1)
+        {
+            App.Pointer.Move((int)MathF.Round(x), (int)MathF.Round(y));
+            App.Pointer.Down(clickCount: clicks);
+        }
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+    }
+}
