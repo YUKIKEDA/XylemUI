@@ -307,11 +307,14 @@ public static partial class Fluent
             Element title = Elements
                 .Text(() => appointment.Get().Title is { Length: > 0 } text ? text : strings.Get().ScheduleNoTitleLabel)
                 .TextTrimming(TextTrimming.End);
-            Computed<TitleFit> fit = FitOf(() =>
-                look.Room!.Get() - (look.ContinuesBefore.Get() ? 1 : Edge) - 1 - (2 * _theme.Get().Spacing.SpacingHorizontalXS)
-            );
+            Computed<TitleFit> fit = Computed.Create(() =>
+            {
+                FluentTheme t = _theme.Get();
+                float edges = (look.ContinuesBefore.Get() ? 1 : Edge) + 1;
+                return FitIn(look.Room!.Get() - edges - (2 * t.Spacing.SpacingHorizontalXS), t);
+            });
             Element content = Elements
-                .Row(title, RepeatSign(appointment, fit))
+                .Row(title, RepeatSign(Computed.Create(() => appointment.Get().Repeats && fit.Get() == TitleFit.WithSign)))
                 .AlignItems(AlignItems.Center)
                 .Overflow(Overflow.Clip, Overflow.Clip)
                 .MinWidth(0);
@@ -509,34 +512,29 @@ public static partial class Fluent
             where TKey : notnull
         {
             var size = new LayoutSizeState();
-            Computed<TitleFit> fit = FitOf(() => size.Size.Get().Width);
+            Computed<TitleFit> fit = Computed.Create(() => FitIn(size.Size.Get().Width, _theme.Get()));
+            Computed<bool> hasSign = Computed.Create(() => appointment.Get().Repeats && fit.Get() == TitleFit.WithSign);
             Element box = Elements.Box(title).FlexGrow(1).FlexBasis(0);
-            Element line = Elements.Row(box, RepeatSign(appointment, fit)).LayoutSize(size);
+            Element line = Elements.Row(box, RepeatSign(hasSign)).LayoutSize(size);
             return new TitleRow(line, box, fit);
         }
 
         // What a width has room for: the sign goes before the title's letters do, and the mark of a trimmed text, which is never cut
         // itself, needs one letter before it. A letter and the mark take 2 em at the most. A width of 0 is one not known yet.
-        private Computed<TitleFit> FitOf(Func<float> width) =>
-            Computed.Create(() =>
-            {
-                FluentTheme t = _theme.Get();
-                float least = 2 * t.Typography.Caption1.FontSize;
-                float room = width();
-                return room == 0 || room >= least + t.Spacing.SpacingHorizontalXS + RepeatSize ? TitleFit.WithSign
-                    : room >= least ? TitleFit.Title
-                    : TitleFit.Letters;
-            });
+        private static TitleFit FitIn(float room, FluentTheme theme)
+        {
+            float least = 2 * theme.Typography.Caption1.FontSize;
+            return room == 0 || room >= least + theme.Spacing.SpacingHorizontalXS + RepeatSize ? TitleFit.WithSign
+                : room >= least ? TitleFit.Title
+                : TitleFit.Letters;
+        }
 
         // The least width of a title: one too narrow for a letter and the mark is trimmed past the end of what clips it, and so shows
         // the letters that fit.
         private static float LeastTitle(FluentTheme theme, TitleFit fit) => fit == TitleFit.Letters ? 4 * theme.Typography.Caption1.FontSize : 0;
 
-        private static Element RepeatSign<TKey>(IReadOnlySignal<Appointment<TKey>> appointment, Computed<TitleFit> fit)
-            where TKey : notnull =>
-            Elements.Show(Computed.Create(() => appointment.Get().Repeats && fit.Get() == TitleFit.WithSign), static () =>
-                Primitive.Icon(FluentIcons.ArrowRepeatAll16Regular, RepeatSize).FlexShrink(0)
-            );
+        private static Element RepeatSign(Computed<bool> shows) =>
+            Elements.Show(shows, static () => Primitive.Icon(FluentIcons.ArrowRepeatAll16Regular, RepeatSize).FlexShrink(0));
 
         private static float HoursOf<TKey>(AppointmentLook<TKey> look)
             where TKey : notnull
