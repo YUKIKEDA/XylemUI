@@ -26,6 +26,9 @@ internal sealed partial class UiTree
     // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
     private ChangePlace?[]? _madeAt;
 
+    // The values the developer tools try on the nodes; null until the first.
+    private TriedStyles? _tried;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="UiTree"/> class.
     /// </summary>
@@ -159,13 +162,6 @@ internal sealed partial class UiTree
 
     /// <inheritdoc cref="UiWindow.Animations"/>
     internal AnimationClock Animations => MainWindow.Animations;
-
-    /// <inheritdoc cref="UiWindow.Clipboard"/>
-    internal IClipboardBackend? Clipboard
-    {
-        get => MainWindow.Clipboard;
-        set => MainWindow.Clipboard = value;
-    }
 
     /// <inheritdoc cref="UiWindow.TextInput"/>
     internal ITextInputPlatform? TextInput => MainWindow.TextInput;
@@ -1768,7 +1764,11 @@ internal sealed partial class UiTree
         TextStyle.Validate(in textStyle, nameof(textStyle));
         NodeHandle handle = CreateNode(style);
         ref UiNode created = ref Nodes.GetRef(handle);
-        created.Text = new TextLeaf(in textStyle) { OwnAlignment = (own & TextStyleFields.Alignment) != 0 };
+        created.Text = new TextLeaf(in textStyle)
+        {
+            OwnAlignment = (own & TextStyleFields.Alignment) != 0,
+            OwnSpacing = (own & TextStyleFields.Spacing) != 0,
+        };
         created.TextOwnFields = own;
         return handle;
     }
@@ -1805,6 +1805,15 @@ internal sealed partial class UiTree
     {
         TextStyle.Validate(in style, nameof(style));
         TextLeaf leaf = TextLeafOf(node);
+        if (TriedStyles.IsActive && _tried is { } tried)
+        {
+            style = style with
+            {
+                Font = style.Font with { Weight = tried.Keep<FontWeight?>(node, StyleSlot.FontWeight, style.Font.Weight) ?? style.Font.Weight },
+                Size = tried.Keep<float?>(node, StyleSlot.FontSize, style.Size) ?? style.Size,
+                Color = tried.Keep(node, StyleSlot.Foreground, style.Color),
+            };
+        }
 
         // A style holds no alignment of the lines (design §4.12): the leaf keeps taking its ancestors', or keeps its own.
         Nodes.GetRef(node).TextOwnFields = TextStyleFields.All;
@@ -1986,6 +1995,7 @@ internal sealed partial class UiTree
     /// <param name="shadow">The shadow, or <see langword="null"/> for none.</param>
     public void SetShadow(NodeHandle node, BoxShadow? shadow)
     {
+        shadow = Shown(node, StyleSlot.Shadow, shadow);
         NodeVisual visual = VisualOf(node);
         if (visual.Shadow != shadow)
         {
@@ -2002,6 +2012,7 @@ internal sealed partial class UiTree
     /// <param name="background">The background, or <see langword="null"/> for none.</param>
     public void SetBackground(NodeHandle node, Paint? background)
     {
+        background = Shown(node, StyleSlot.Background, background);
         NodeVisual visual = VisualOf(node);
         if (visual.Background != background)
         {
@@ -2018,6 +2029,7 @@ internal sealed partial class UiTree
     /// <param name="radii">The corner radii.</param>
     public void SetCornerRadii(NodeHandle node, CornerRadii radii)
     {
+        radii = Shown(node, StyleSlot.CornerRadius, radii);
         NodeVisual visual = VisualOf(node);
         if (visual.Radii != radii)
         {
@@ -2034,6 +2046,7 @@ internal sealed partial class UiTree
     /// <param name="paint">The border's paint, or <see langword="null"/> for no border.</param>
     public void SetBorderPaint(NodeHandle node, Paint? paint)
     {
+        paint = Shown(node, StyleSlot.BorderPaint, paint);
         NodeVisual visual = VisualOf(node);
         if (visual.BorderPaint != paint)
         {
@@ -2104,6 +2117,7 @@ internal sealed partial class UiTree
     public void SetTextColor(NodeHandle node, Color? color)
     {
         TextLeaf leaf = TextLeafOf(node);
+        color = Shown(node, StyleSlot.Foreground, color);
         if (leaf.Color != color)
         {
             leaf.Color = color;
@@ -2119,6 +2133,7 @@ internal sealed partial class UiTree
     /// <param name="color">The text color for the subtree, or <see langword="null"/>.</param>
     public void SetForeground(NodeHandle node, Color? color)
     {
+        color = Shown(node, StyleSlot.Foreground, color);
         NodeVisual visual = VisualOf(node);
         if (visual.Foreground != color)
         {
@@ -2137,6 +2152,7 @@ internal sealed partial class UiTree
     public void SetOpacity(NodeHandle node, float opacity)
     {
         CheckOpacity(opacity, nameof(opacity));
+        opacity = Shown(node, StyleSlot.Opacity, opacity);
         NodeVisual visual = VisualOf(node);
         if (visual.Opacity != opacity)
         {
@@ -2296,6 +2312,11 @@ internal sealed partial class UiTree
     public void SetHoveredStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
+        if (TriedStyles.IsActive && _tried is { } tried)
+        {
+            style = tried.Keep(node, StyleSlot.Hovered, style);
+        }
+
         PseudoStyles states = StatesOf(node);
         if (states.Hovered != style)
         {
@@ -2315,6 +2336,11 @@ internal sealed partial class UiTree
     public void SetPressedStyle(NodeHandle node, PaintStyle? style)
     {
         CheckStyle(style, nameof(style));
+        if (TriedStyles.IsActive && _tried is { } tried)
+        {
+            style = tried.Keep(node, StyleSlot.Pressed, style);
+        }
+
         PseudoStyles states = StatesOf(node);
         if (states.Pressed != style)
         {
@@ -3090,7 +3116,8 @@ internal sealed partial class UiTree
     private bool WriteState(NodeHandle node, PseudoState state, bool on)
     {
         ref UiNode n = ref Nodes.GetRef(node);
-        PseudoState next = on ? n.Pseudo | state : n.Pseudo & ~state;
+        PseudoState now = WrittenStatesOf(node);
+        PseudoState next = Shown(node, StyleSlot.States, on ? now | state : now & ~state);
         if (next == n.Pseudo)
         {
             return false;
@@ -3238,6 +3265,10 @@ internal sealed partial class UiTree
         ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
+        if (TriedStyles.IsActive && Nodes.GetRef(child).IsAttached)
+        {
+            PartWatcher?.Attached(child);
+        }
     }
 
     /// <summary>
@@ -3310,6 +3341,10 @@ internal sealed partial class UiTree
         ItemsChanged(parent);
         NoteAttached(child);
         GroupSubtreeJoined(child);
+        if (TriedStyles.IsActive && Nodes.GetRef(child).IsAttached)
+        {
+            PartWatcher?.Attached(child);
+        }
     }
 
     /// <summary>
@@ -3368,6 +3403,11 @@ internal sealed partial class UiTree
     /// <param name="parent">The parent.</param>
     internal void DetachChildren(NodeHandle parent)
     {
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Leaving(parent);
+        }
+
         NodeHandle child = Nodes.GetRef(parent).FirstChild;
         if (GroupLookNodes > 0)
         {
@@ -3482,6 +3522,11 @@ internal sealed partial class UiTree
     /// <param name="node">The node, alive.</param>
     internal void Remove(NodeHandle node)
     {
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Leaving(node);
+        }
+
         // First: a movable content below stays alive, and keeps the focus in it.
         LetContentsGo(node);
 
@@ -3525,6 +3570,11 @@ internal sealed partial class UiTree
         if (n.IsOverflowRow)
         {
             CheckOverflowRowStyle(in style, nameof(style));
+        }
+
+        if (TriedStyles.IsActive && _tried is { } tried)
+        {
+            style = tried.Keep(node, StyleSlot.Layout, style);
         }
 
         // The part that holds the place may show it again: the box stays out of the layout for as long as it is empty.
@@ -3591,7 +3641,7 @@ internal sealed partial class UiTree
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="factor"/> is below 0, above 1, or NaN.</exception>
     public void SetHeightFactor(NodeHandle node, float factor)
     {
-        ref readonly LayoutStyle style = ref Nodes.GetRef(node).Layout.Style;
+        ref readonly LayoutStyle style = ref WrittenStyleOf(node);
         if (style.HeightFactor != factor)
         {
             SetStyle(node, style with { HeightFactor = factor });
@@ -3629,6 +3679,10 @@ internal sealed partial class UiTree
 
         window.Root = node;
         SetDepth(node, 0, attached: true, window);
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Attached(node);
+        }
     }
 
     // The node's visual, made the first time: the tree owns it, and a later change writes into it.
@@ -3695,6 +3749,10 @@ internal sealed partial class UiTree
         }
 
         SetDepth(node, 0, attached: true, window);
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Attached(node);
+        }
     }
 
     /// <inheritdoc cref="UiWindow.RebuildWindow"/>
@@ -3855,6 +3913,11 @@ internal sealed partial class UiTree
     // Takes node out of parent's list of children, given the child right before it.
     private void Detach(NodeHandle parent, NodeHandle previous, NodeHandle node, bool inFlow)
     {
+        if (TriedStyles.IsActive)
+        {
+            PartWatcher?.Leaving(node);
+        }
+
         GroupSubtreeLeaving(node);
         ref UiNode p = ref Nodes.GetRef(parent);
         NodeHandle next = Nodes.GetRef(node).NextSibling;
@@ -4061,6 +4124,11 @@ internal sealed partial class UiTree
         }
 
         ForgetGroupLook(node);
+        if (TriedStyles.IsActive)
+        {
+            _tried?.Forget(node);
+        }
+
         _textStyles?.Forget(node, (Nodes.GetRef(node).TextStyleMarks & TextStyleMarks.Holds) != 0);
         ErrorReporting.Forget(this, node);
         Nodes.Free(node);
