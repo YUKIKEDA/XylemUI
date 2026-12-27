@@ -167,7 +167,7 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
             writer.Reset();
             for (int at = 0; at < Long.Length; at += 7)
             {
-                writer.Open(at, looks[at / 7 % looks.Length], -1);
+                writer.Open(at, looks[(at / 7) % looks.Length], -1);
                 writer.Close(Math.Min(at + 7, Long.Length));
             }
 

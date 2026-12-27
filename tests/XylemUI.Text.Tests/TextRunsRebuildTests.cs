@@ -262,7 +262,7 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
             int packed = 0;
             for (int step = 0; step < 400; step++)
             {
-                int paragraph = step * 37 % Paragraphs;
+                int paragraph = (step * 37) % Paragraphs;
                 int at = (paragraph * Length) + Length - 2;
                 letters[at] = letters[at] == 'm' ? 'n' : 'm';
                 string text = new(letters);
