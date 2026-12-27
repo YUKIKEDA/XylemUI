@@ -146,7 +146,7 @@ internal sealed class ImageBlock
         _source = source;
         LetGo();
         var key = new ImageKey(source, _options.DecodeWidth ?? 0, _options.DecodeHeight ?? 0);
-        ImageEntry entry = _tree.CachedImages.Acquire(key, this, _context);
+        ImageEntry entry = _tree.WindowOf(Node).CachedImages.Acquire(key, this, _context);
         switch (entry.State)
         {
             case ImageEntryState.Ready:
@@ -335,7 +335,7 @@ internal sealed class ImageBlock
                 ShowingIndex = -1;
             }
 
-            _tree.CachedImages.Leave(entry, this);
+            _tree.WindowOf(Node).CachedImages.Leave(entry, this);
         }
     }
 

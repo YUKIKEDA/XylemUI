@@ -331,7 +331,7 @@ internal static class GridViewCost
             _input.SetActive(true);
             _frames.Resize(new Size(420, 620), 1);
             Frame();
-            _ = _tree.Focus.Focus(_box.Node);
+            _ = _tree.MainWindow.Focus.Focus(_box.Node);
             Settle();
 
             Element View()
@@ -440,7 +440,7 @@ internal static class GridViewCost
         public void ScrollTo(float offset) => _tree.ScrollStateOf(_box.Node)!.ScrollTo(new Vector2(0, offset));
 
         // The animations' frame, which scrolls the grid while the band is past its edge.
-        public void Tick() => _tree.Animations.Tick(_time.GetElapsedTime(0));
+        public void Tick() => _tree.MainWindow.Animations.Tick(_time.GetElapsedTime(0));
 
         // Esc cancels the drag; the button's up after it moves nothing.
         public void Cancel()
@@ -470,7 +470,7 @@ internal static class GridViewCost
         // The focus is on an item's tile.
         public void CheckFocus(int item)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             if (!_tileItems.TryGetValue(focused.Index, out int at) || at != item)
             {
                 throw new InvalidOperationException($"The focus is not on item {item}'s tile.");

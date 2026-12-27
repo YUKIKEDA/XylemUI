@@ -305,5 +305,5 @@ public static partial class Primitive
 
     // The first focusable node of the dialog takes the focus; with none, the focus stays empty, as the dialog's modal scope left it when it
     // opened (design §7.2, IsModal).
-    private static void FocusContent(UiTree tree) => _ = tree.Focus.MoveToTabEnd(last: false);
+    private static void FocusContent(UiWindow window) => _ = window.Focus.MoveToTabEnd(last: false);
 }

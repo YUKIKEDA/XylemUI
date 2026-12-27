@@ -90,13 +90,13 @@ internal static class TableA11yCost
 
         ScrollState scroll = tree.ScrollStateOf(body)!;
         long started = Stopwatch.GetTimestamp();
-        tree.Accessibility.Start();
+        tree.MainWindow.Accessibility.Start();
         report.Number(name + "_start_us", Stopwatch.GetElapsedTime(started).TotalMicroseconds);
         report.Number(name + "_rows", rows);
         report.Number(name + "_columns", columns);
-        report.Number(name + "_nodes", CountNodes(tree.Accessibility.Root!));
+        report.Number(name + "_nodes", CountNodes(tree.MainWindow.Accessibility.Root!));
         NodeHandle firstRow = tree.Nodes.GetRef(body).FirstChild;
-        report.Text(name + "_first_row_name", tree.Accessibility.Find(firstRow)?.Name ?? "(none)");
+        report.Text(name + "_first_row_name", tree.MainWindow.Accessibility.Find(firstRow)?.Name ?? "(none)");
 
         var idle = new List<double>();
         var idleBytes = new List<double>();
@@ -113,7 +113,7 @@ internal static class TableA11yCost
             tick.Set((i & 1) == 0 ? "odd" : "even");
             (us, bytes) = Stage(tree, pad);
             Keep(i, cell, cellBytes, us, bytes);
-            cellRefreshed = tree.Accessibility.LastRefreshed;
+            cellRefreshed = tree.MainWindow.Accessibility.LastRefreshed;
 
             selection.Select((i & 1) == 0 ? 0 : 1);
             (us, bytes) = Stage(tree);
@@ -127,7 +127,7 @@ internal static class TableA11yCost
         report.Number(name + "_cell_refreshed", cellRefreshed);
         report.Series(name + "_select_stage_us", select);
         report.Series(name + "_select_stage_bytes", selectBytes);
-        report.Text(name + "_first_row_name_after", tree.Accessibility.Find(tree.Nodes.GetRef(body).FirstChild)?.Name ?? "(none)");
+        report.Text(name + "_first_row_name_after", tree.MainWindow.Accessibility.Find(tree.Nodes.GetRef(body).FirstChild)?.Name ?? "(none)");
 
         int failed = 0;
         if (rows > 100)
@@ -167,7 +167,7 @@ internal static class TableA11yCost
         LayOutWithRows(tree);
         long allocated = GC.GetAllocatedBytesForCurrentThread();
         long t0 = Stopwatch.GetTimestamp();
-        tree.Accessibility.Update();
+        tree.MainWindow.Accessibility.Update();
         if (pad > 0)
         {
             _padded = new string('x', pad);

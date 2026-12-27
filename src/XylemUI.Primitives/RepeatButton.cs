@@ -84,7 +84,7 @@ public static partial class Primitive
             Scope.OnCleanup(() =>
             {
                 _held = false;
-                _tree.Animations.Remove(this);
+                LeaveClock();
             });
             Element = box.On(PointerEventKind.Down, EventPhase.Bubble, PointerDown)
                 .On(PointerEventKind.Move, EventPhase.Bubble, PointerMove)
@@ -134,7 +134,7 @@ public static partial class Primitive
             _outside = outside;
             if (outside)
             {
-                _tree.Animations.Remove(this);
+                LeaveClock();
             }
             else
             {
@@ -243,15 +243,15 @@ public static partial class Primitive
         // The frames from now: the first repeat is due after the delay.
         private void Start(TimeSpan delay)
         {
-            _last = _tree.Time.GetElapsedTime(0);
+            _last = _tree.WindowOf(_node).Time.GetElapsedTime(0);
             _due = _last + delay;
-            _tree.Animations.Add(this);
+            _tree.WindowOf(_node).Animations.Add(this);
         }
 
         private void Release()
         {
             _held = false;
-            _tree.Animations.Remove(this);
+            LeaveClock();
         }
 
         // A frame while the button is held (a release and a pointer outside take it out of the animations): a repeat when one is

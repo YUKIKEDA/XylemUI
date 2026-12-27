@@ -237,9 +237,9 @@ public static partial class Primitive
         private void Choose(int index)
         {
             NodeHandle node = _swatches[index];
-            if (_tree.Focus.Focused != node && _tree.Focus.CanFocus(node))
+            if (_tree.WindowOf(node).Focus.Focused != node && _tree.WindowOf(node).Focus.CanFocus(node))
             {
-                _ = _tree.Focus.Focus(node);
+                _ = _tree.WindowOf(node).Focus.Focus(node);
             }
 
             Set(items[index]);
@@ -252,7 +252,7 @@ public static partial class Primitive
         {
             int chosen = Chosen();
             UiTree tree = _tree;
-            tree.Actions.TrackOrder();
+            tree.WindowOf(_swatches[0]).Actions.TrackOrder();
             for (int i = 0; i < _swatches.Length; i++)
             {
                 bool on = i == chosen;
@@ -332,9 +332,9 @@ public static partial class Primitive
                     return;
                 }
 
-                if (_tree.Focus.CanFocus(_swatches[next]))
+                if (_tree.WindowOf(_swatches[0]).Focus.CanFocus(_swatches[next]))
                 {
-                    _ = _tree.Focus.Focus(_swatches[next]);
+                    _ = _tree.WindowOf(_swatches[0]).Focus.Focus(_swatches[next]);
                     if (choose)
                     {
                         Set(items[next]);

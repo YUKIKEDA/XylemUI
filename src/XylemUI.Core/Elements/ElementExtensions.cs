@@ -1770,7 +1770,7 @@ public static partial class ElementExtensions
     /// <returns><see langword="true"/> when the node takes the focus; <see langword="false"/>, with nothing changed, when it is not
     /// focusable, not in the window's tree, or hidden with itself or an ancestor.</returns>
     [UiThreadOnly]
-    public static bool Focus(this Element element) => element.TreeOrThrow().Focus.Focus(element.Node);
+    public static bool Focus(this Element element) => element.TreeOrThrow().WindowOf(element.Node).Focus.Focus(element.Node);
 
     /// <summary>
     /// Has the focused node take the keys as they come (design §7, "Taking the keys as they come"): until the capture ends, each
@@ -1796,7 +1796,7 @@ public static partial class ElementExtensions
     public static bool CaptureKeys(this Element element, KeyHandler onKey, Action<KeyCaptureEnd>? onEnded = null)
     {
         ArgumentNullException.ThrowIfNull(onKey);
-        return element.TreeOrThrow().Focus.BeginKeyCapture(element.Node, onKey, onEnded);
+        return element.TreeOrThrow().WindowOf(element.Node).Focus.BeginKeyCapture(element.Node, onKey, onEnded);
     }
 
     /// <summary>
@@ -1807,7 +1807,7 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static void ReleaseKeys(this Element element)
     {
-        FocusManager focus = element.TreeOrThrow().Focus;
+        FocusManager focus = element.TreeOrThrow().WindowOf(element.Node).Focus;
         if (focus.KeyCapture is { Active: true } capture && capture.Node == element.Node)
         {
             focus.EndKeyCapture(KeyCaptureEnd.Released);
@@ -2673,10 +2673,11 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        tree.Keymap.TrackChanges();
-        NodeHandle start = tree.Focus.KeyTarget;
-        tree.Actions.TrackAvailability(start);
-        return KeymapLookup.BindingFor(tree, start, typeof(TAction));
+        UiWindow window = tree.WindowOf(element.Node);
+        window.Keymap.TrackChanges();
+        NodeHandle start = window.Focus.KeyTarget;
+        window.Actions.TrackAvailability(start);
+        return KeymapLookup.BindingFor(window, start, typeof(TAction));
     }
 
     /// <summary>
@@ -2699,10 +2700,11 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(action);
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        tree.Keymap.TrackChanges();
-        NodeHandle start = RouteStart(tree, from, out bool atFocus);
-        tree.Actions.TrackAvailability(start, atFocus);
-        return KeymapLookup.BindingFor(tree, start, action.GetType(), action);
+        UiWindow window = tree.WindowOf(element.Node);
+        window.Keymap.TrackChanges();
+        NodeHandle start = RouteStart(window, from, out bool atFocus);
+        window.Actions.TrackAvailability(start, atFocus);
+        return KeymapLookup.BindingFor(window, start, action.GetType(), action);
     }
 
     /// <summary>
@@ -2720,7 +2722,8 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(action);
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        return tree.Actions.Dispatch(tree.Focus.KeyTarget, action);
+        UiWindow window = tree.WindowOf(element.Node);
+        return window.Actions.Dispatch(window.Focus.KeyTarget, action);
     }
 
     /// <summary>
@@ -2743,7 +2746,8 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(action);
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        return tree.Actions.Dispatch(RouteStart(tree, from, out _), action);
+        UiWindow window = tree.WindowOf(element.Node);
+        return window.Actions.Dispatch(RouteStart(window, from, out _), action);
     }
 
     /// <summary>
@@ -2766,9 +2770,10 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        NodeHandle start = tree.Focus.KeyTarget;
-        tree.Actions.TrackAvailability(start);
-        return tree.Actions.IsAvailable<TAction>(start);
+        UiWindow window = tree.WindowOf(element.Node);
+        NodeHandle start = window.Focus.KeyTarget;
+        window.Actions.TrackAvailability(start);
+        return window.Actions.IsAvailable<TAction>(start);
     }
 
     /// <summary>
@@ -2792,22 +2797,23 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(action);
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        NodeHandle start = RouteStart(tree, from, out bool atFocus);
-        tree.Actions.TrackAvailability(start, atFocus);
-        return tree.Actions.IsAvailable(start, action);
+        UiWindow window = tree.WindowOf(element.Node);
+        NodeHandle start = RouteStart(window, from, out bool atFocus);
+        window.Actions.TrackAvailability(start, atFocus);
+        return window.Actions.IsAvailable(start, action);
     }
 
     // The node a route starts from: the focused node when none is given; the given one while it is in the tree, and where a
     // route starts with no focus once it is gone.
-    private static NodeHandle RouteStart(UiTree tree, Element? from, out bool atFocus)
+    private static NodeHandle RouteStart(UiWindow window, Element? from, out bool atFocus)
     {
         atFocus = from is null;
         if (from is not { } given)
         {
-            return tree.Focus.KeyTarget;
+            return window.Focus.KeyTarget;
         }
 
-        return tree.Nodes.IsAlive(given.Node) ? given.Node : tree.Focus.NoFocusTarget;
+        return window.Tree.Nodes.IsAlive(given.Node) ? given.Node : window.Focus.NoFocusTarget;
     }
 
     private static void RequireScope()

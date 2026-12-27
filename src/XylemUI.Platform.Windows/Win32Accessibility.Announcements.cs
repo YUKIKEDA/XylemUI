@@ -36,7 +36,7 @@ internal sealed unsafe partial class Win32Accessibility
     /// <param name="priority">How much it matters.</param>
     public void Announce(string text, AnnouncePriority priority)
     {
-        if (!HasTaker || !_tree.HasAccessibilityTree || !ReferenceEquals(_tree.Accessibility.Bridge, this))
+        if (!HasTaker || !_uiWindow.HasAccessibilityTree || !ReferenceEquals(_uiWindow.Accessibility.Bridge, this))
         {
             return;
         }
@@ -49,7 +49,7 @@ internal sealed unsafe partial class Win32Accessibility
         }
     }
 
-    private TimeSpan Now => _tree.Time.GetElapsedTime(0);
+    private TimeSpan Now => _uiWindow.Time.GetElapsedTime(0);
 
     private void PushMessages()
     {
@@ -110,7 +110,12 @@ internal sealed unsafe partial class Win32Accessibility
         if (_messageTimer is null)
         {
             _ui = SynchronizationContext.Current;
-            _messageTimer = _tree.Time.CreateTimer(static state => ((Win32Accessibility)state!).MessageTick(), this, delay, Timeout.InfiniteTimeSpan);
+            _messageTimer = _uiWindow.Time.CreateTimer(
+                static state => ((Win32Accessibility)state!).MessageTick(),
+                this,
+                delay,
+                Timeout.InfiniteTimeSpan
+            );
         }
         else
         {

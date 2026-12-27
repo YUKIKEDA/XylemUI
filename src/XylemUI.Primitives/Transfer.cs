@@ -119,7 +119,7 @@ public static partial class Primitive
             }
 
             _refocus = null;
-            _ = tree.Focus.Focus(side.List);
+            _ = tree.WindowOf(side.List).Focus.Focus(side.List);
         }
 
         void INodeWatcher.DisabledChanged() { }
@@ -454,7 +454,7 @@ public static partial class Primitive
                 _ = move == TransferMove.ToTarget ? next.Add(k) : next.Remove(k);
             }
 
-            bool focused = tree.Focus.Focused == from.Button;
+            bool focused = tree.WindowOf(from.Button).Focus.Focused == from.Button;
             ReactiveRuntime.Batch(() =>
             {
                 from.Checks.Clear();
@@ -523,7 +523,7 @@ public static partial class Primitive
         // Whether the focus is on a node of a list: a row, or a node inside one.
         private bool InList(Side side)
         {
-            for (NodeHandle at = tree.Focus.Focused; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+            for (NodeHandle at = tree.WindowOf(side.List).Focus.Focused; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
             {
                 if (at == side.List)
                 {

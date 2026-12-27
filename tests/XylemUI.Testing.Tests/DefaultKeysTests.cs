@@ -75,15 +75,15 @@ public sealed class DefaultKeysTests
         Assert.All(app.Keymap.Bindings, static row => Assert.Equal("Window", row.Context));
 
         Assert.True(app.Keyboard.Press(Key.Tab));
-        Assert.Equal(second.Node, app.Tree.Focus.Focused);
+        Assert.Equal(second.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.True(app.Keyboard.Press(Key.Tab, KeyModifiers.Shift));
-        Assert.Equal(first.Node, app.Tree.Focus.Focused);
+        Assert.Equal(first.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Empty(log);
 
         Assert.True(app.Keymap.Remove(app.Keymap.Bindings[0]));
         Assert.False(app.Keyboard.Press(Key.Tab));
         _ = app.PumpAndSettle();
-        Assert.Equal(first.Node, app.Tree.Focus.Focused);
+        Assert.Equal(first.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal(["first Tab"], log);
     }
 

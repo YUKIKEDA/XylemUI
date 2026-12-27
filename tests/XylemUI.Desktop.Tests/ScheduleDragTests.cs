@@ -80,7 +80,7 @@ public sealed class ScheduleDragTests
         Assert.Equal(target, scene.BoxOf("a"));
         Assert.Empty(scene.Targets());
         Assert.Equal(1f, scene.OpacityOf("a"));
-        Assert.Equal(scene.Box("a").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Box("a").Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal(change.After, scene.Selected.Peek());
     }
 
@@ -119,10 +119,10 @@ public sealed class ScheduleDragTests
         (int x, int y) = scene.Middle("a");
 
         scene.Drag((x, y), (x + 100, y));
-        bool kept = scene.App.Tree.Focus.Focused == scene.Box("a").Node;
+        bool kept = scene.App.Tree.MainWindow.Focus.Focused == scene.Box("a").Node;
         if (moves)
         {
-            _ = scene.App.Tree.Focus.Focus(scene.Box("b").Node);
+            _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Box("b").Node);
         }
 
         scene.Data.Set([asked!.Value.After, At("b", 11, 12)]);
@@ -130,7 +130,7 @@ public sealed class ScheduleDragTests
 
         Assert.True(kept);
         Assert.Equal(At("a", 9, 10, 1), asked.Value.After);
-        Assert.Equal(scene.Box(moves ? "b" : "a").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Box(moves ? "b" : "a").Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -317,7 +317,7 @@ public sealed class ScheduleDragTests
 
         scene.Drag((x, y), (x, y + 48));
         AccessibilityNodeInfo shown = Assert.Single(scene.Find(Reason));
-        bool focused = scene.Box("a").Node == scene.App.Tree.Focus.Focused;
+        bool focused = scene.Box("a").Node == scene.App.Tree.MainWindow.Focus.Focused;
         scene.App.Pointer.Click(x + 300, y);
         _ = scene.App.PumpAndSettle();
 
@@ -529,7 +529,7 @@ public sealed class ScheduleDragTests
 
         Assert.Equal([(Monday, 1), (Monday.AddDays(7 * direction), 1), (Monday.AddDays(14 * direction), 1)], seen);
         Assert.Equal(new AppointmentChange<string>(At("a", 9, 11), At("a", 9, 11, day)), Assert.Single(scene.Changes));
-        Assert.Equal(scene.Box("a").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Box("a").Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal(At("a", 9, 11, day), scene.Selected.Peek());
     }
 

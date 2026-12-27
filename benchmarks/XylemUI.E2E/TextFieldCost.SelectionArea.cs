@@ -102,7 +102,7 @@ internal static partial class TextFieldCost
         {
             _input.Handle(Pointer(PointerInputKind.Down, at, PointerButton.Left, PointerButtons.Left));
             Scheduler.Run();
-            if (Tree.Focus.Focused != Tree.Nodes.GetRef(Tree.Nodes.GetRef(_leaves[0]).Parent).Parent)
+            if (Tree.MainWindow.Focus.Focused != Tree.Nodes.GetRef(Tree.Nodes.GetRef(_leaves[0]).Parent).Parent)
             {
                 throw new InvalidOperationException("The press did not give the area the focus.");
             }
@@ -134,7 +134,7 @@ internal static partial class TextFieldCost
         }
 
         // Marks the root to be drawn, as a frame with no change of the selection draws the area.
-        public void Redraw() => Invalidation.Invalidate(Tree, Tree.Root, ChangeKind.Color);
+        public void Redraw() => Invalidation.Invalidate(Tree, Tree.MainWindow.Root, ChangeKind.Color);
 
         public void Copy() => Key(KeyModifiers.Control, global::XylemUI.Key.C);
 

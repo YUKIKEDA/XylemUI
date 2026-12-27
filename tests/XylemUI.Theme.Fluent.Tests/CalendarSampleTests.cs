@@ -92,7 +92,7 @@ public sealed class CalendarSampleTests
         _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
         _ = app.PumpAndSettle();
 
-        AccessibilityNode focused = app.AccessibilityTree().Find(app.Tree.Focus.Focused)!;
+        AccessibilityNode focused = app.AccessibilityTree().Find(app.Tree.MainWindow.Focus.Focused)!;
         AccessibilityNode group = focused.Parent!;
         AccessibilityNode[] last = [.. group.Children.TakeLast(4)];
         List<AccessibilityNode> siblings = group.Parent!.Children;
@@ -151,14 +151,14 @@ public sealed class CalendarSampleTests
                 _ = app.PumpAndSettle();
             }
 
-            return app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused));
+            return app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
         }
 
         AccessibilityNodeInfo minutes = Back(2);
-        AccessibilityNode group = app.AccessibilityTree().Find(app.Tree.Focus.Focused)!.Parent!;
+        AccessibilityNode group = app.AccessibilityTree().Find(app.Tree.MainWindow.Focus.Focused)!.Parent!;
         AccessibilityNodeInfo time = app.AccessibilityOf(new Element(app.Tree, group.Node));
         AccessibilityNodeInfo date = Back(1);
-        Rect bounds = app.Tree.GetRect(app.Tree.Focus.Focused);
+        Rect bounds = app.Tree.GetRect(app.Tree.MainWindow.Focus.Focused);
 
         Assert.Equal(SemanticsRole.SpinButton, minutes.Role);
         Assert.Equal((SemanticsRole.Group, "Time", (bool?)false), (time.Role, time.Name, time.IsExpanded));

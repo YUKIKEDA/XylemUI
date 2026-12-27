@@ -524,7 +524,7 @@ public static partial class Primitive
                 case SelectStep.CloseAndFocusNext or SelectStep.CloseAndFocusPrevious:
                     _block.Dismiss();
                     IAction move = e.Action.Step == SelectStep.CloseAndFocusNext ? new FocusActions.Next() : new FocusActions.Previous();
-                    _ = _tree.Actions.Dispatch(_tree.Focus.KeyTarget, move);
+                    _ = _tree.WindowOf(_box).Actions.Dispatch(_tree.WindowOf(_box).Focus.KeyTarget, move);
                     break;
                 default:
                     e.Propagate();
@@ -534,9 +534,9 @@ public static partial class Primitive
 
         private void RowEnter(in PointerEvent e)
         {
-            if (_tree.Focus.CanFocus(e.CurrentNode))
+            if (_tree.WindowOf(_box).Focus.CanFocus(e.CurrentNode))
             {
-                _ = _tree.Focus.Focus(e.CurrentNode);
+                _ = _tree.WindowOf(_box).Focus.Focus(e.CurrentNode);
             }
         }
 
@@ -552,7 +552,7 @@ public static partial class Primitive
         // The index of the option whose row has the focus, or -1.
         private int FocusedRow()
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOf(_box).Focus.Focused;
             return _madeAt is { } made ? made.GetValueOrDefault(focused, -1) : Array.IndexOf(_rows, focused);
         }
 
@@ -583,7 +583,7 @@ public static partial class Primitive
             }
             else if (index >= 0 && index < _rows.Length)
             {
-                _ = _tree.Focus.Focus(_rows[index]);
+                _ = _tree.WindowOf(_box).Focus.Focus(_rows[index]);
             }
         }
 
@@ -598,8 +598,8 @@ public static partial class Primitive
             }
 
             e.StopPropagation();
-            long now = _tree.Time.GetTimestamp();
-            if (_typed.Length > 0 && _tree.Time.GetElapsedTime(_typedAt, now) > TypeAhead)
+            long now = _tree.WindowOf(_box).Time.GetTimestamp();
+            if (_typed.Length > 0 && _tree.WindowOf(_box).Time.GetElapsedTime(_typedAt, now) > TypeAhead)
             {
                 _ = _typed.Clear();
             }

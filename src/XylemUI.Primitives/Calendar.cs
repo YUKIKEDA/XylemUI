@@ -327,7 +327,7 @@ public static partial class Primitive
             int at = EntryCell();
             if (at >= 0)
             {
-                _ = _tree.Focus.Focus(Cells[at].Node);
+                _ = _tree.WindowOf(_root).Focus.Focus(Cells[at].Node);
                 SyncTabStop();
             }
         }
@@ -340,7 +340,7 @@ public static partial class Primitive
         {
             for (NodeHandle child = _tree.Nodes.GetRef(_headRow).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
             {
-                if (_tree.Focus.CanFocus(child))
+                if (_tree.WindowOf(_root).Focus.CanFocus(child))
                 {
                     return child == node;
                 }
@@ -461,7 +461,7 @@ public static partial class Primitive
         private static DateOnly MonthOf(DateOnly date) => new(date.Year, date.Month, 1);
 
         // Today on the window's clock (PR #1003's question 29).
-        private DateOnly Today() => DateOnly.FromDateTime(_tree.Time.GetLocalNow().DateTime);
+        private DateOnly Today() => DateOnly.FromDateTime(_tree.WindowOf(_titleText).Time.GetLocalNow().DateTime);
 
         // The first date chosen: the day, the start of the range, or the earliest of the days.
         private DateOnly? FirstChosen()
@@ -1028,7 +1028,7 @@ public static partial class Primitive
         // the grid is entered at, the chosen date's, today's, or the first of the period, in that order.
         private void SyncTabStop()
         {
-            int stop = IndexOf(_tree.Focus.Focused);
+            int stop = IndexOf(_tree.WindowOf(_root).Focus.Focused);
             if (stop < 0)
             {
                 stop = EntryCell();
@@ -1078,7 +1078,7 @@ public static partial class Primitive
 
         private void FocusOut(in FocusEvent e)
         {
-            if (IndexOf(e.TargetNode) >= 0 && IndexOf(_tree.Focus.Focused) < 0)
+            if (IndexOf(e.TargetNode) >= 0 && IndexOf(_tree.WindowOf(_root).Focus.Focused) < 0)
             {
                 SyncTabStop();
             }
@@ -1127,9 +1127,9 @@ public static partial class Primitive
         private void PressDay(int index, KeyModifiers modifiers)
         {
             CalendarCell cell = _days[index];
-            if (_tree.Focus.Focused != cell.Node && _tree.Focus.CanFocus(cell.Node))
+            if (_tree.WindowOf(_root).Focus.Focused != cell.Node && _tree.WindowOf(_root).Focus.CanFocus(cell.Node))
             {
-                _ = _tree.Focus.Focus(cell.Node);
+                _ = _tree.WindowOf(_root).Focus.Focus(cell.Node);
             }
 
             _active = cell.Date;
@@ -1427,7 +1427,7 @@ public static partial class Primitive
             int at = IndexOfDate(date);
             if (at >= 0)
             {
-                _ = _tree.Focus.Focus(Cells[at].Node);
+                _ = _tree.WindowOf(_root).Focus.Focus(Cells[at].Node);
                 SyncTabStop();
             }
         }
@@ -1448,12 +1448,14 @@ public static partial class Primitive
                 _disposed = true;
                 _midnight?.Dispose();
             });
-            _midnight = _tree.Time.CreateTimer(
-                static state => ((CalendarState)state!).Tick(),
-                this,
-                UntilMidnight(_tree.Time),
-                Timeout.InfiniteTimeSpan
-            );
+            _midnight = _tree
+                .WindowOf(_root)
+                .Time.CreateTimer(
+                    static state => ((CalendarState)state!).Tick(),
+                    this,
+                    UntilMidnight(_tree.WindowOf(_root).Time),
+                    Timeout.InfiniteTimeSpan
+                );
         }
 
         // The timer may fire on another thread: its work runs on the UI thread.
@@ -1477,7 +1479,7 @@ public static partial class Primitive
             }
 
             ReadToday();
-            _ = _midnight?.Change(UntilMidnight(_tree.Time), Timeout.InfiniteTimeSpan);
+            _ = _midnight?.Change(UntilMidnight(_tree.WindowOf(_root).Time), Timeout.InfiniteTimeSpan);
         }
 
         private void ReadToday() => _today.Set(Today());

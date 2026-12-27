@@ -219,7 +219,7 @@ public static partial class Primitive
             float to = open ? 1 : 0;
             _from = _value;
             _to = to;
-            if (first || _motion is null || _tree.Animations.ReduceMotion || _value == to)
+            if (first || _motion is null || _tree.WindowOf(_panel).Animations.ReduceMotion || _value == to)
             {
                 Stop();
                 _value = to;
@@ -229,7 +229,7 @@ public static partial class Primitive
             }
 
             _started = false;
-            _tree.Animations.Add(this);
+            _tree.WindowOf(_panel).Animations.Add(this);
         }
 
         /// <inheritdoc/>
@@ -259,7 +259,7 @@ public static partial class Primitive
             return false;
         }
 
-        private void Stop() => _tree.Animations.Remove(this);
+        private void Stop() => LeaveClock();
 
         // Writes the factor, and tells the theme's frame of it.
         private void Move(float factor)
@@ -321,7 +321,7 @@ public static partial class Primitive
                         {
                             if (tree.Nodes.IsAlive(node))
                             {
-                                tree.Focus.Lose(node);
+                                tree.WindowOf(node).Focus.Lose(node);
                                 tree.DetachChildren(node);
                             }
                         });

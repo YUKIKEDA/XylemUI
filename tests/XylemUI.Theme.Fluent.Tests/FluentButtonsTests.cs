@@ -743,7 +743,7 @@ public sealed class FluentButtonsTests
         float before = app.Tree.GetRect(toggle.Node).Width;
 
         window.Set(dark);
-        bool colorLayout = app.Tree.LayoutRoots.Count > 0;
+        bool colorLayout = app.Tree.MainWindow.LayoutRoots.Count > 0;
         _ = app.PumpAndSettle();
         window.Set(light);
         _ = app.PumpAndSettle();
@@ -755,7 +755,7 @@ public sealed class FluentButtonsTests
             _ = app.PumpAndSettle();
         });
         window.Set(wider);
-        bool spacingLayout = app.Tree.LayoutRoots.Count > 0;
+        bool spacingLayout = app.Tree.MainWindow.LayoutRoots.Count > 0;
         _ = app.PumpAndSettle();
         float after = app.Tree.GetRect(toggle.Node).Width;
 

@@ -42,13 +42,13 @@ public sealed class InfoLabelTests
         Element edit = Assert.Single(app.FindByRole(SemanticsRole.Edit));
         _ = app.Focus(before);
         _ = app.Keyboard.Press(Key.Tab);
-        bool onButton = app.Tree.Focus.Focused == button.Node;
+        bool onButton = app.Tree.MainWindow.Focus.Focused == button.Node;
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
 
         Assert.Equal("Email", app.AccessibilityOf(edit).Name);
         Assert.True(onButton);
-        Assert.Equal(edit.Node, app.Tree.Focus.Focused);
+        Assert.Equal(edit.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -98,10 +98,10 @@ public sealed class InfoLabelTests
         _ = app.PumpAndSettle();
         Element dialog = Assert.Single(app.FindByRole(SemanticsRole.Dialog));
         string? name = app.AccessibilityOf(dialog).Name;
-        bool inside = app.Tree.Focus.Focused == dialog.Node;
+        bool inside = app.Tree.MainWindow.Focus.Focused == dialog.Node;
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
-        (int, bool) closed = (app.Popups.Count, app.Tree.Focus.Focused == button.Node);
+        (int, bool) closed = (app.Popups.Count, app.Tree.MainWindow.Focus.Focused == button.Node);
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
         int entered = app.FindByRole(SemanticsRole.Dialog).Count;
@@ -173,7 +173,7 @@ public sealed class InfoLabelTests
         _ = app.PumpAndSettle();
 
         Assert.Equal((1, true), (looks, child));
-        Assert.Equal(PopupPlacement.Right, Assert.Single(app.Tree.Popups.Opened).Options.Placement);
+        Assert.Equal(PopupPlacement.Right, Assert.Single(app.Tree.MainWindow.Popups.Opened).Options.Placement);
         _ = Assert.IsType<ArgumentException>(thrown);
     }
 

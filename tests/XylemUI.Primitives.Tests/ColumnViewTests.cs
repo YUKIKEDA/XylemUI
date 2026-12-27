@@ -1082,7 +1082,7 @@ public sealed class ColumnViewTests
 
         public string FocusedText()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return focused == After.Node ? "after"
                 : focused == Before.Node ? "before"
                 : _names.TryGetValue(focused, out string? name) ? name
@@ -1142,7 +1142,7 @@ public sealed class ColumnViewTests
         private List<string> ShapeOf(AccessibilityTree tree)
         {
             var lines = new List<string>();
-            Add(tree.Root!, 0);
+            Add(tree.MainWindow.Root!, 0);
             return lines;
 
             void Add(AccessibilityNode node, int depth)

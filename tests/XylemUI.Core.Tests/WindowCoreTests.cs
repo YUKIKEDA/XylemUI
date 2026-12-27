@@ -71,7 +71,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Same(core.Tree, seenTree);
             Assert.Equal("ja", seenLocale);
             Assert.Equal(core.RootNode, core.Tree.Nodes.GetRef(box.Node).Parent);
-            Assert.Equal(box.Node, core.Tree.KeyRoot);
+            Assert.Equal(box.Node, core.Tree.MainWindow.KeyRoot);
             Assert.Same(before, UiTree.Current);
             Assert.True(Scope.IsAlive(core.RootScope));
             Assert.Equal(1, window.Target.Presents);
@@ -140,7 +140,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Equal("WindowCoreTests", report.Owner);
             Assert.Same(before, UiTree.Current);
             Assert.False(core.RootScope.IsNone);
-            Assert.True(core.Tree.Nodes.GetRef(core.Tree.KeyRoot).Layout.Style.Hidden);
+            Assert.True(core.Tree.Nodes.GetRef(core.Tree.MainWindow.KeyRoot).Layout.Style.Hidden);
             core.DisposeRoot();
         });
 
@@ -184,10 +184,10 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             core.Tree.AppendChild(core.RootNode, node);
             core.Tree.SetBackground(node, new Paint(Red));
 
-            Assert.True(core.Tree.Focus.IsWindowActive);
+            Assert.True(core.Tree.MainWindow.Focus.IsWindowActive);
             Assert.Equal(rendering, core.Frames.TextRendering);
-            Assert.Same(window.TextInput, core.Tree.TextInput);
-            Assert.True(core.Tree.Animations.ReduceMotion);
+            Assert.Same(window.TextInput, core.Tree.MainWindow.TextInput);
+            Assert.True(core.Tree.MainWindow.Animations.ReduceMotion);
             Assert.Equal(3f, core.Tree.TextEditing.CaretWidth);
             Assert.False(window.Scheduler.Pending);
             core.DisposeRoot();
@@ -701,7 +701,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Equal(1, cleanups);
             Assert.True(core.RootScope.IsNone);
             Assert.False(core.Tree.Nodes.IsAlive(box.Node));
-            Assert.Null(core.Tree.FrameNeeded);
+            Assert.Null(core.Tree.MainWindow.FrameNeeded);
             Assert.True(window.Scheduler.Pending);
         });
 
@@ -790,7 +790,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             settings.KeyboardRepeat = slow;
 
             settings.Tell(PlatformSettingsChanges.ReducesMotion);
-            bool reducedAfterFirst = core.Tree.Animations.ReduceMotion;
+            bool reducedAfterFirst = core.Tree.MainWindow.Animations.ReduceMotion;
             float caretAfterFirst = core.Tree.TextEditing.CaretWidth;
             KeyboardRepeat repeatAfterFirst = core.Tree.KeyboardRepeat;
             bool[] motionsAfterFirst = [.. motions];
@@ -980,7 +980,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
             FormatException thrown = Assert.Throws<FormatException>(() => settings.Tell(AllChanges));
             settings.TextEditingError = null;
-            bool reduced = core.Tree.Animations.ReduceMotion;
+            bool reduced = core.Tree.MainWindow.Animations.ReduceMotion;
             core.DisposeRoot();
 
             Assert.Same(error, thrown);
@@ -1027,7 +1027,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             AggregateException thrown = Assert.Throws<AggregateException>(() => settings.Tell(AllChanges));
             settings.TextEditingError = null;
             settings.UiLanguagesError = null;
-            bool reduced = core.Tree.Animations.ReduceMotion;
+            bool reduced = core.Tree.MainWindow.Animations.ReduceMotion;
             core.DisposeRoot();
 
             Assert.Equal<Exception>([textEditingError, languagesError], thrown.InnerExceptions);
@@ -1066,7 +1066,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
             Assert.True(followedBefore);
             Assert.False(settings.HasHandlers);
-            Assert.False(core.Tree.Animations.ReduceMotion);
+            Assert.False(core.Tree.MainWindow.Animations.ReduceMotion);
         });
 
     /// <summary>
@@ -1204,7 +1204,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             core.Mount(root, wrapper, dark, "WindowCoreTests", new Size(200, 100), 1);
             NodeHandle outerParent = core.Tree.Nodes.GetRef(outer.Node).Parent;
             NodeHandle innerParent = core.Tree.Nodes.GetRef(inner.Node).Parent;
-            NodeHandle keyRoot = core.Tree.KeyRoot;
+            NodeHandle keyRoot = core.Tree.MainWindow.KeyRoot;
             core.DisposeRoot();
 
             string[] expected = ["wrap ja dark core's surface", "root ja dark core's surface", "wrapped"];
@@ -1820,7 +1820,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
                 1
             );
             RunFrames(window);
-            PopupHandle popup = Assert.Single(core.Tree.Popups.Opened);
+            PopupHandle popup = Assert.Single(core.Tree.MainWindow.Popups.Opened);
             (int Build, int Presents) before = (popup.List.Build, window.Target.Presents);
 
             core.Frames.SetPopupText(Color.FromRgb(0x000000));

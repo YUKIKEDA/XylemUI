@@ -251,13 +251,13 @@ public sealed partial class ShowForTests(UiThreadFixture ui)
                     )
             );
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(rows["A"]));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(rows["A"]));
             int moves = 0;
             scene.Tree.RowMovedHook = _ => moves++;
 
             items.Set(["B", "C", "D", "A"]);
             int firstMoves = moves;
-            bool focused = scene.Tree.Focus.Focused == rows["A"];
+            bool focused = scene.Tree.MainWindow.Focus.Focused == rows["A"];
             List<NodeHandle> first = scene.ChildrenOf(column.Node);
             (int A, int B) firstPlaces = (places["A"].Get(), places["B"].Get());
             moves = 0;
@@ -417,15 +417,15 @@ public sealed partial class ShowForTests(UiThreadFixture ui)
             );
             scene.Input.SetActive(true);
 
-            Assert.True(scene.Tree.Focus.Focus(rows[1]));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(rows[1]));
             items.Set([2]);
-            bool emptyAfterRow = scene.Tree.Focus.Focused.IsNone;
+            bool emptyAfterRow = scene.Tree.MainWindow.Focus.Focused.IsNone;
             Assert.True(part.Focus());
             when.Set(false);
 
             Assert.Equal([true, true], log);
             Assert.True(emptyAfterRow);
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
         });
 
     /// <summary>
@@ -643,13 +643,13 @@ public sealed partial class ShowForTests(UiThreadFixture ui)
                 return column;
             });
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(rows[1]));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(rows[1]));
 
             Scope.Dispose(list);
 
             Assert.Empty(scene.ChildrenOf(column.Node));
             Assert.Equal([true], log);
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
         });
 
     /// <summary>

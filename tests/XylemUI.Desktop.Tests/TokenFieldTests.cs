@@ -679,7 +679,7 @@ public sealed class TokenFieldTests
         // The field's text.
         public string TextOfField() => App.AccessibilityOf(Field).Value ?? string.Empty;
 
-        public bool Focused(Element element) => App.Tree.Focus.Focused == element.Node;
+        public bool Focused(Element element) => App.Tree.MainWindow.Focus.Focused == element.Node;
 
         // The place of the chip with the focus; -1 for the text, -2 for elsewhere.
         public int FocusedPlace()
@@ -732,7 +732,7 @@ public sealed class TokenFieldTests
 
         public async ValueTask DisposeAsync()
         {
-            App.Tree.Focus.Lose(App.Tree.Focus.Focused);
+            App.Tree.MainWindow.Focus.Lose(App.Tree.MainWindow.Focus.Focused);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

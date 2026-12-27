@@ -144,12 +144,12 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         }
 
         // The writer has made the accessibility tree.
-        return TreeSearch.FindByRole(window.Core.Tree, role, request.Name);
+        return TreeSearch.FindByRole(window.Core.UiWindow, role, request.Name);
     }
 
     private static void WriteNodes(InspectedWindow window, Func<InspectedWindow, List<Element>> search, Utf8JsonWriter json)
     {
-        var nodes = new NodeWriter(window.Core.Tree, json);
+        var nodes = new NodeWriter(window.Core.UiWindow, json);
         List<Element> found = search(window);
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
@@ -221,7 +221,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
         json.WritePropertyName("node");
-        new NodeWriter(window.Core.Tree, json).Write(node);
+        new NodeWriter(window.Core.UiWindow, json).Write(node);
         json.WriteEndObject();
     }
 
@@ -232,7 +232,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         InspectedWindow window = WindowOf(request);
         UiTree tree = window.Core.Tree;
         NodeHandle start = request.Node is { } id ? NodeWriter.Parse(tree, id) : window.Core.RootNode;
-        var nodes = new NodeWriter(tree, json);
+        var nodes = new NodeWriter(window.Core.UiWindow, json);
         int depth = request.Depth ?? int.MaxValue;
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
@@ -241,7 +241,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         nodes.WriteSubtree(start, depth, details: request.Node is not null);
         if (request.Node is null)
         {
-            foreach (PopupHandle popup in tree.Popups.Opened)
+            foreach (PopupHandle popup in window.Core.UiWindow.Popups.Opened)
             {
                 nodes.WriteSubtree(popup.Root, depth, details: false);
             }

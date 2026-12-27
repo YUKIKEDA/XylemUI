@@ -59,7 +59,7 @@ internal static partial class TextsMarkerCost
                 case "none":
                     return;
                 case "tree":
-                    tree.Accessibility.Start();
+                    tree.MainWindow.Accessibility.Start();
                     break;
                 case "accesskit":
                     _a11yWindow = new XylemUI.Platform.Windows.Win32Window("texts-marker", Width, Height);
@@ -71,7 +71,7 @@ internal static partial class TextsMarkerCost
                     throw new ArgumentException($"--a11y is none, tree, or accesskit, not '{accessibility}'.");
             }
 
-            if (!tree.AccessibilityActive)
+            if (!tree.MainWindow.AccessibilityActive)
             {
                 throw new InvalidOperationException("The accessibility tree did not start.");
             }

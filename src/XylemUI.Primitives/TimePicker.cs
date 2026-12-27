@@ -94,9 +94,9 @@ public static partial class Primitive
             }
 
             _field.Read();
-            if (!InField(Tree.Focus.Focused))
+            if (!InField(Tree.WindowOf(_anchor).Focus.Focused))
             {
-                _ = Tree.Focus.FocusFirstIn(_anchor);
+                _ = Tree.WindowOf(_anchor).Focus.FocusFirstIn(_anchor);
             }
 
             OpenPopup();
@@ -107,7 +107,7 @@ public static partial class Primitive
             bool use24 = options.Use24HourFormat ?? Untracked(_use24 ?? Signal.Create(false));
             DateFormatter format = DateFormatter.FromSkeleton(locale, options.ShowSeconds ? "jms" : "jm", use24);
             var segments = new DateTimeSegments(format, locale.Names);
-            TimeOnly start = value.Peek() ?? TimeOnly.FromDateTime(Tree.Time.GetLocalNow().DateTime);
+            TimeOnly start = value.Peek() ?? TimeOnly.FromDateTime(Tree.WindowOf(_anchor).Time.GetLocalNow().DateTime);
             _kinds = new SegmentKind[segments.Count];
             var columns = new PickerColumn[segments.Count];
             int step = options.MinuteIncrement;

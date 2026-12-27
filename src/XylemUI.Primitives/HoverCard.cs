@@ -111,6 +111,7 @@ public static partial class Primitive
         private static readonly SendOrPostCallback Fire = static state => ((HoverCardState)state!).Elapsed();
 
         private readonly UiTree _tree;
+        private readonly NodeHandle _anchor;
         private readonly Func<Element> _content;
         private readonly HoverCardOptions _options;
         private readonly Signal<bool> _open = Signal.Create(false);
@@ -134,6 +135,7 @@ public static partial class Primitive
         public HoverCardState(UiTree tree, NodeHandle anchor, Func<Element> content, HoverCardOptions options)
         {
             _tree = tree;
+            _anchor = anchor;
             _content = content;
             _options = options;
             _window = HoverCards.GetValue(tree, static _ => new HoverCardWindow());
@@ -218,7 +220,7 @@ public static partial class Primitive
                 return;
             }
 
-            if (!_tree.Focus.LastInputWasKeyboard)
+            if (!_tree.WindowOf(_anchor).Focus.LastInputWasKeyboard)
             {
                 return;
             }
@@ -232,7 +234,7 @@ public static partial class Primitive
 
         public void AnchorFocusOut(in FocusEvent e)
         {
-            _focusLeftWithWindow = _focusOnAnchor && !_tree.Focus.IsWindowActive;
+            _focusLeftWithWindow = _focusOnAnchor && !_tree.WindowOf(_anchor).Focus.IsWindowActive;
             _focusOnAnchor = false;
             _closedNearFocus = false;
             LeftBoth();
@@ -358,7 +360,9 @@ public static partial class Primitive
 
             if (_timer is null)
             {
-                _timer = _tree.Time.CreateTimer(static state => ((HoverCardState)state!).Tick(), this, delay, Timeout.InfiniteTimeSpan);
+                _timer = _tree
+                    .WindowOf(_anchor)
+                    .Time.CreateTimer(static state => ((HoverCardState)state!).Tick(), this, delay, Timeout.InfiniteTimeSpan);
             }
             else
             {
@@ -375,7 +379,7 @@ public static partial class Primitive
             }
         }
 
-        private TimeSpan Now => _tree.Time.GetElapsedTime(0);
+        private TimeSpan Now => _tree.WindowOf(_anchor).Time.GetElapsedTime(0);
 
         // The timer may fire on another thread: its work runs on the UI thread.
         private void Tick()

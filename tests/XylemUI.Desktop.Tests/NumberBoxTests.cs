@@ -953,7 +953,7 @@ public sealed class NumberBoxTests
         public SemanticsStates States(int index = 0) =>
             App.AccessibilityOf(Field(index)).States & (SemanticsStates.Invalid | SemanticsStates.Required);
 
-        public bool Focused(Element element) => App.Tree.Focus.Focused == element.Node;
+        public bool Focused(Element element) => App.Tree.MainWindow.Focus.Focused == element.Node;
 
         public bool Disabled(Element element) => (App.Tree.Nodes.GetRef(element.Node).Pseudo & PseudoState.Disabled) != 0;
 

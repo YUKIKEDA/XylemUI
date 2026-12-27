@@ -559,7 +559,7 @@ public sealed class DateTimeFieldTests
         // The pattern's text after a segment: the node beside it.
         void PressAfter(Element segment) =>
             scene.App.Pointer.Click(new Element(scene.App.Tree, scene.App.Tree.Nodes.GetRef(segment.Node).NextSibling));
-        Handle<UiNode> Focused() => scene.App.Tree.Focus.Focused;
+        Handle<UiNode> Focused() => scene.App.Tree.MainWindow.Focus.Focused;
 
         Press(0, PointerButton.Right);
         Handle<UiNode> right = Focused();
@@ -1275,7 +1275,7 @@ public sealed class DateTimeFieldTests
 
         public bool IsInvalid(int field) => (App.AccessibilityOf(App.FindByRole(SemanticsRole.Group)[field]).States & SemanticsStates.Invalid) != 0;
 
-        public string FocusedName() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
+        public string FocusedName() => App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused)).Name ?? string.Empty;
 
         public ValueTask DisposeAsync()
         {

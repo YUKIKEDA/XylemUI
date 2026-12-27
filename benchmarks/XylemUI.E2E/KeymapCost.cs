@@ -257,7 +257,7 @@ internal static class KeymapCost
             for (int i = 0; i < rows; i++)
             {
                 string keys = $"ctrl-alt-{(char)('a' + (i % 26))}{(i >= 26 ? $" f{(i % 24) + 1}" : string.Empty)}";
-                _ = tree.Keymap.Bind(keys, new Probe(), i % 2 == 0 ? "Pane > Editor && mode == full" : null);
+                _ = tree.MainWindow.Keymap.Bind(keys, new Probe(), i % 2 == 0 ? "Pane > Editor && mode == full" : null);
             }
 
             if (bind)
@@ -281,7 +281,7 @@ internal static class KeymapCost
             frames.Resize(new Size(400, 300), 1);
             _input = new WindowInput(tree, frames, new NoPlatform());
             _input.SetActive(true);
-            if (!tree.Focus.Focus(node))
+            if (!tree.MainWindow.Focus.Focus(node))
             {
                 throw new InvalidOperationException("The leaf of the chain did not take the focus.");
             }

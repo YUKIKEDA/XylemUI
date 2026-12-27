@@ -26,7 +26,7 @@ internal sealed class CaretTimer(UiTree tree, Handle<UiNode> caret)
     public void Restart(bool focused)
     {
         Shown = true;
-        _shownAt = tree.Time.GetElapsedTime(0);
+        _shownAt = tree.WindowOf(caret).Time.GetElapsedTime(0);
         Invalidation.Invalidate(tree, caret, ChangeKind.Color);
         if (!focused || tree.TextEditing.CaretBlink is not { } interval)
         {
@@ -44,7 +44,7 @@ internal sealed class CaretTimer(UiTree tree, Handle<UiNode> caret)
 
         if (_timer is null)
         {
-            _timer = tree.Time.CreateTimer(static state => ((CaretTimer)state!).Tick(), this, interval, interval);
+            _timer = tree.WindowOf(caret).Time.CreateTimer(static state => ((CaretTimer)state!).Tick(), this, interval, interval);
         }
         else
         {
@@ -84,7 +84,7 @@ internal sealed class CaretTimer(UiTree tree, Handle<UiNode> caret)
 
         // A tick posted before the caret was shown again is no tick of this blink. The system's timer counts on a coarser clock
         // than the timestamp and can tick a little early, so half of the interval tells the two apart.
-        if (tree.TextEditing.CaretBlink is { } interval && tree.Time.GetElapsedTime(0) - _shownAt < interval / 2)
+        if (tree.TextEditing.CaretBlink is { } interval && tree.WindowOf(caret).Time.GetElapsedTime(0) - _shownAt < interval / 2)
         {
             return;
         }

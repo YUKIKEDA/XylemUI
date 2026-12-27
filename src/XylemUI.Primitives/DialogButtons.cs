@@ -596,7 +596,7 @@ public static partial class Primitive
         /// </summary>
         /// <param name="action">The action.</param>
         /// <returns>Whether it does.</returns>
-        public bool Can(DialogAction action) => Take(action, tree.Focus.KeyTarget) is not null;
+        public bool Can(DialogAction action) => Take(action, tree.WindowOf(_node).Focus.KeyTarget) is not null;
 
         /// <summary>
         /// Focuses the first node of an open dialog (design §13.1, "The first focus"): with a row, the least harmful button when one
@@ -610,7 +610,7 @@ public static partial class Primitive
         {
             if (Row is { } row)
             {
-                if (FirstOfRow(row) is { } first && tree.Focus.Focus(first))
+                if (FirstOfRow(row) is { } first && tree.WindowOf(_node).Focus.Focus(first))
                 {
                     return;
                 }
@@ -624,11 +624,11 @@ public static partial class Primitive
 
             if (!surfaceLast)
             {
-                FocusContent(tree);
+                FocusContent(tree.WindowOf(_node));
                 return;
             }
 
-            if (tree.Focus.MoveToTabEnd(last: false))
+            if (tree.WindowOf(_node).Focus.MoveToTabEnd(last: false))
             {
                 return;
             }
@@ -639,7 +639,7 @@ public static partial class Primitive
         private NodeHandle? FirstOfRow(DialogRow row)
         {
             bool destroys = row.Destroys;
-            if (destroys && row.LeastHarmful(tree.Focus) is { } safe)
+            if (destroys && row.LeastHarmful(tree.WindowOf(_node).Focus) is { } safe)
             {
                 return safe.Node;
             }
@@ -655,7 +655,7 @@ public static partial class Primitive
                 return null;
             }
 
-            if (row.Default() is { } preferred && tree.Focus.CanFocus(preferred.Node))
+            if (row.Default() is { } preferred && tree.WindowOf(_node).Focus.CanFocus(preferred.Node))
             {
                 return preferred.Node;
             }
@@ -672,7 +672,7 @@ public static partial class Primitive
                 ref UiNode n = ref tree.Nodes.GetRef(node);
                 if (node != rowNode)
                 {
-                    if (n.Input is { TabStop: true } && tree.Focus.CanFocus(node))
+                    if (n.Input is { TabStop: true } && tree.WindowOf(_node).Focus.CanFocus(node))
                     {
                         return node;
                     }

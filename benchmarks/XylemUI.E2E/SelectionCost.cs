@@ -147,7 +147,7 @@ internal static class SelectionCost
 
         public void FocusOn(NodeHandle node)
         {
-            if (!_tree.Focus.Focus(node))
+            if (!_tree.MainWindow.Focus.Focus(node))
             {
                 throw new InvalidOperationException("The part does not take the focus.");
             }
@@ -236,7 +236,7 @@ internal static class SelectionCost
             report.Number(prefix + "layouts", _layouts - layouts);
             report.Number(prefix + "value_changes", _changes - changes);
             report.Number(prefix + "window_builds", _core.Frames.MainBuilds - builds);
-            report.Number(prefix + "popups", _tree.Popups.Opened.Count);
+            report.Number(prefix + "popups", _tree.MainWindow.Popups.Opened.Count);
             Release();
             _core.Frames.RunFrame();
         }
@@ -343,7 +343,7 @@ internal static class SelectionCost
         // The first node under a node, depth first, that takes the focus.
         private NodeHandle FirstFocusable(NodeHandle node)
         {
-            if (_tree.Focus.CanFocus(node))
+            if (_tree.MainWindow.Focus.CanFocus(node))
             {
                 return node;
             }

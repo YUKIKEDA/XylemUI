@@ -499,7 +499,7 @@ public static partial class Primitive
             {
                 PropertyItem now = item.Get();
                 bool shows = now.Reset is not null && !(now.IsDefault?.Get() ?? false);
-                if (!shows && tree.Focus.Focused == node)
+                if (!shows && tree.WindowOf(node).Focus.Focused == node)
                 {
                     FocusEditor(tree, node);
                 }
@@ -527,9 +527,9 @@ public static partial class Primitive
                 {
                     passed = true;
                 }
-                else if (passed && tree.Focus.CanFocus(at) && tree.Nodes.GetRef(at).Input is { TabStop: true })
+                else if (passed && tree.WindowOf(button).Focus.CanFocus(at) && tree.Nodes.GetRef(at).Input is { TabStop: true })
                 {
-                    _ = tree.Focus.Focus(at);
+                    _ = tree.WindowOf(button).Focus.Focus(at);
                     return;
                 }
 

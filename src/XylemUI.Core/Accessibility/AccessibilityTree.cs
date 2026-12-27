@@ -587,7 +587,7 @@ internal sealed class AccessibilityTree(UiWindow window)
     /// <summary>
     /// Marks a node of the UI tree whose change may change the accessibility tree: the update makes its node again, and takes again
     /// the part of the children of the nearest node above that its subtree gives (design §4.4.1, "How it changes"). Its callers mark
-    /// only once the tree is made (<see cref="UiTree.AccessibilityActive"/>), so that a window nobody reads keeps no marks.
+    /// only once the tree is made (<see cref="UiWindow.AccessibilityActive"/>), so that a window nobody reads keeps no marks.
     /// </summary>
     /// <param name="node">The node.</param>
     public void Mark(NodeHandle node)

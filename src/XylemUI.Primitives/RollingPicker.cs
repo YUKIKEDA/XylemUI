@@ -255,7 +255,7 @@ public static partial class Primitive
         {
             if (index >= 0 && index < _columns.Length)
             {
-                _ = Tree.Focus.Focus(_columns[index].Node);
+                _ = Tree.WindowOf(_field).Focus.Focus(_columns[index].Node);
             }
         }
 
@@ -270,26 +270,26 @@ public static partial class Primitive
                     Close();
                     break;
                 case SelectStep.CloseAndFocusNext:
-                    if (Tree.Focus.Focused == _cancel)
+                    if (Tree.WindowOf(_field).Focus.Focused == _cancel)
                     {
                         // The popup gives the focus back to the field, where it was, and Tab goes on from there.
                         Close();
-                        _ = Tree.Actions.Dispatch(Tree.Focus.KeyTarget, new FocusActions.Next());
+                        _ = Tree.WindowOf(_field).Actions.Dispatch(Tree.WindowOf(_field).Focus.KeyTarget, new FocusActions.Next());
                     }
                     else
                     {
-                        _ = Tree.Focus.MoveInTabOrder(backward: false);
+                        _ = Tree.WindowOf(_field).Focus.MoveInTabOrder(backward: false);
                     }
 
                     break;
                 case SelectStep.CloseAndFocusPrevious:
-                    if (_columns.Length > 0 && Tree.Focus.Focused == _columns[0].Node)
+                    if (_columns.Length > 0 && Tree.WindowOf(_field).Focus.Focused == _columns[0].Node)
                     {
                         Close();
                     }
                     else
                     {
-                        _ = Tree.Focus.MoveInTabOrder(backward: true);
+                        _ = Tree.WindowOf(_field).Focus.MoveInTabOrder(backward: true);
                     }
 
                     break;
@@ -302,7 +302,7 @@ public static partial class Primitive
         // The focus moved out of the popup and the field closes the popup (design §13.1, "開閉").
         private void PopupFocusOut(in FocusEvent e)
         {
-            NodeHandle focused = Tree.Focus.Focused;
+            NodeHandle focused = Tree.WindowOf(_field).Focus.Focused;
             if (IsOpen && !focused.IsNone && !Within(focused, _popupRoot) && !InField(focused))
             {
                 Close();
@@ -513,7 +513,7 @@ public static partial class Primitive
             _tree.SetText(row.PlainText, _labels[item]);
             Mark(row, row == _shown);
             _tree.RenewAccessibility(row.Node);
-            _tree.ForgetPress?.Invoke(row.Node);
+            _tree.WindowOf(Node).ForgetPress?.Invoke(row.Node);
         }
 
         // The list placed its rows: a jump's row in the middle is made only then.

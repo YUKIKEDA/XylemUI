@@ -34,14 +34,14 @@ internal static class TreeSearch
     /// Finds the nodes of the accessibility tree, brought up to date before, that have a role, and a name when one is given, in the
     /// tree's preorder. What a modal popup hides is left out.
     /// </summary>
-    /// <param name="tree">The tree, whose accessibility tree is made.</param>
+    /// <param name="window">The window, whose accessibility tree is made.</param>
     /// <param name="role">The role.</param>
     /// <param name="name">The name, or <see langword="null"/> for any.</param>
     /// <returns>The nodes; empty when none matches.</returns>
-    public static List<Element> FindByRole(UiTree tree, SemanticsRole role, string? name)
+    public static List<Element> FindByRole(UiWindow window, SemanticsRole role, string? name)
     {
         var found = new List<Element>();
-        CollectByRole(tree, tree.Accessibility.Root!, role, name, found);
+        CollectByRole(window, window.Accessibility.Root!, role, name, found);
         return found;
     }
 
@@ -63,7 +63,7 @@ internal static class TreeSearch
     private static void CollectAll(UiTree tree, NodeHandle root, string key, bool byText, List<Element> found)
     {
         Collect(tree, root, key, byText, found);
-        IReadOnlyList<PopupHandle> open = tree.Popups.Opened;
+        IReadOnlyList<PopupHandle> open = tree.WindowOf(root).Popups.Opened;
         for (int i = 0; i < open.Count; i++)
         {
             Collect(tree, open[i].Root, key, byText, found);
@@ -86,24 +86,24 @@ internal static class TreeSearch
         }
     }
 
-    private static void CollectByRole(UiTree tree, AccessibilityNode node, SemanticsRole role, string? name, List<Element> found)
+    private static void CollectByRole(UiWindow window, AccessibilityNode node, SemanticsRole role, string? name, List<Element> found)
     {
         // A node written for a virtualized list's item with no row has no element of its own (design §4.4.1, "A flattened tree").
-        if (node.Role == role && (name is null || node.Name == name) && node.ChildKey is null && !tree.Accessibility.IsHidden(node))
+        if (node.Role == role && (name is null || node.Name == name) && node.ChildKey is null && !window.Accessibility.IsHidden(node))
         {
-            found.Add(new Element(tree, node.Node));
+            found.Add(new Element(window.Tree, node.Node));
         }
 
         foreach (AccessibilityNode child in node.Children)
         {
-            CollectByRole(tree, child, role, name, found);
+            CollectByRole(window, child, role, name, found);
         }
 
         if (node.OutlineCount > 0)
         {
             foreach (AccessibilityNode item in node.Outline)
             {
-                CollectByRole(tree, item, role, name, found);
+                CollectByRole(window, item, role, name, found);
             }
         }
     }

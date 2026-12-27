@@ -28,7 +28,9 @@ public sealed partial class KeyFocusTests
             (Scene scene, NodeHandle box, NodeHandle second, NodeHandle third) = ThreeBoxes();
             var log = new List<string>();
             scene.LogFocus(second, "second", log);
-            scene.Tree.AddFocusHandler(box, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => scene.Tree.Focus.Focus(second));
+            scene.Tree.AddFocusHandler(box, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) =>
+                scene.Tree.MainWindow.Focus.Focus(second)
+            );
 
             switch (way)
             {
@@ -43,11 +45,11 @@ public sealed partial class KeyFocusTests
                     break;
             }
 
-            Assert.Equal(second, scene.Tree.Focus.Focused);
+            Assert.Equal(second, scene.Tree.MainWindow.Focus.Focused);
             Assert.True(scene.Has(second, PseudoState.Focused));
             Assert.Equal(["in second"], log);
-            Assert.True(scene.Tree.Focus.Focus(third));
-            Assert.Equal(third, scene.Tree.Focus.Focused);
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(third));
+            Assert.Equal(third, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -70,13 +72,13 @@ public sealed partial class KeyFocusTests
         {
             (Scene removed, NodeHandle box, NodeHandle third) = WithChild(out _);
             removed.Tree.Remove(box);
-            Assert.True(removed.Tree.Focus.Focused.IsNone);
-            Assert.True(removed.Tree.Focus.Focus(third));
-            Assert.Equal(third, removed.Tree.Focus.Focused);
+            Assert.True(removed.Tree.MainWindow.Focus.Focused.IsNone);
+            Assert.True(removed.Tree.MainWindow.Focus.Focus(third));
+            Assert.Equal(third, removed.Tree.MainWindow.Focus.Focused);
 
             (Scene kept, box, _) = WithChild(out NodeHandle child);
             kept.Tree.SetFocusable(box, false);
-            Assert.Equal(child, kept.Tree.Focus.Focused);
+            Assert.Equal(child, kept.Tree.MainWindow.Focus.Focused);
 
             static (Scene Scene, NodeHandle Box, NodeHandle Third) WithChild(out NodeHandle child)
             {
@@ -86,7 +88,7 @@ public sealed partial class KeyFocusTests
                 {
                     if (e.TargetNode != inner)
                     {
-                        _ = scene.Tree.Focus.Focus(inner);
+                        _ = scene.Tree.MainWindow.Focus.Focus(inner);
                     }
                 });
                 child = inner;
@@ -117,21 +119,25 @@ public sealed partial class KeyFocusTests
             var log = new List<string>();
             scene.LogFocus(second, "second", log);
             scene.LogFocus(third, "third", log);
-            scene.Tree.AddFocusHandler(box, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => scene.Tree.Focus.Focus(second));
-            scene.Tree.AddFocusHandler(second, FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) => scene.Tree.Focus.Focus(third));
+            scene.Tree.AddFocusHandler(box, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) =>
+                scene.Tree.MainWindow.Focus.Focus(second)
+            );
+            scene.Tree.AddFocusHandler(second, FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) =>
+                scene.Tree.MainWindow.Focus.Focus(third)
+            );
 
             scene.Input.SetActive(false);
-            Assert.Equal(second, scene.Tree.Focus.Focused);
+            Assert.Equal(second, scene.Tree.MainWindow.Focus.Focused);
             Assert.False(scene.Has(second, PseudoState.Focused));
             Assert.Empty(log);
 
             scene.Input.SetActive(true);
-            Assert.Equal(third, scene.Tree.Focus.Focused);
+            Assert.Equal(third, scene.Tree.MainWindow.Focus.Focused);
             Assert.True(scene.Has(third, PseudoState.Focused));
             Assert.Equal(["in second", "out second", "in third"], log);
 
-            Assert.True(scene.Tree.Focus.Focus(box));
-            Assert.Equal(box, scene.Tree.Focus.Focused);
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(box));
+            Assert.Equal(box, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -162,8 +168,10 @@ public sealed partial class KeyFocusTests
             (NodeHandle focused, NodeHandle other) = first ? (rows[0], rows[1]) : (rows[1], rows[0]);
             var log = new List<string>();
             scene.LogFocus(other, "other", log);
-            Assert.True(scene.Tree.Focus.Focus(focused));
-            scene.Tree.AddFocusHandler(focused, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => scene.Tree.Focus.Focus(other));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(focused));
+            scene.Tree.AddFocusHandler(focused, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) =>
+                scene.Tree.MainWindow.Focus.Focus(other)
+            );
 
             if (way == "empty")
             {
@@ -176,7 +184,7 @@ public sealed partial class KeyFocusTests
 
             scene.Draw();
 
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
             Assert.Empty(log);
         });
 
@@ -206,13 +214,15 @@ public sealed partial class KeyFocusTests
             (Scene scene, List<NodeHandle> rows, Action<int[]> set, _) = WithRows(list);
             var log = new List<string>();
             scene.LogFocus(rows[2], "third", log);
-            Assert.True(scene.Tree.Focus.Focus(rows[0]));
-            scene.Tree.AddFocusHandler(rows[0], FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => scene.Tree.Focus.Focus(rows[2]));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(rows[0]));
+            scene.Tree.AddFocusHandler(rows[0], FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) =>
+                scene.Tree.MainWindow.Focus.Focus(rows[2])
+            );
 
             set([2]);
             scene.Draw();
 
-            Assert.Equal(rows[2], scene.Tree.Focus.Focused);
+            Assert.Equal(rows[2], scene.Tree.MainWindow.Focus.Focused);
             Assert.Equal(["in third"], log);
         });
 
@@ -296,7 +306,7 @@ public sealed partial class KeyFocusTests
         NodeHandle second = scene.Focusable(scene.Root, 70, 10, 50, 50);
         NodeHandle third = scene.Focusable(scene.Root, 130, 10, 50, 50);
         scene.Start();
-        Assert.True(scene.Tree.Focus.Focus(box));
+        Assert.True(scene.Tree.MainWindow.Focus.Focus(box));
         return (scene, box, second, third);
     }
 }

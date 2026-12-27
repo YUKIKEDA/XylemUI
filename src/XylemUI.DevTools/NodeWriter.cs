@@ -11,6 +11,7 @@ namespace XylemUI;
 /// </summary>
 internal sealed class NodeWriter
 {
+    private readonly UiWindow _window;
     private readonly UiTree _tree;
     private readonly Utf8JsonWriter _json;
 
@@ -18,14 +19,15 @@ internal sealed class NodeWriter
     /// Initializes a new instance of the <see cref="NodeWriter"/> class, and brings the accessibility tree up to date, which it makes
     /// when no assistive technology has asked for it yet.
     /// </summary>
-    /// <param name="tree">The tree.</param>
+    /// <param name="window">The window.</param>
     /// <param name="json">Where the nodes go.</param>
-    public NodeWriter(UiTree tree, Utf8JsonWriter json)
+    public NodeWriter(UiWindow window, Utf8JsonWriter json)
     {
-        _tree = tree;
+        _window = window;
+        _tree = window.Tree;
         _json = json;
-        tree.Accessibility.Start();
-        tree.Accessibility.Update();
+        window.Accessibility.Start();
+        window.Accessibility.Update();
     }
 
     /// <summary>
@@ -128,7 +130,7 @@ internal sealed class NodeWriter
             _json.WriteString("testId", testId);
         }
 
-        if (_tree.Accessibility.Find(node) is { } accessible && !_tree.Accessibility.IsHidden(accessible))
+        if (_window.Accessibility.Find(node) is { } accessible && !_window.Accessibility.IsHidden(accessible))
         {
             _json.WriteString("role", accessible.Role.ToString());
             if (!string.IsNullOrEmpty(accessible.Name))

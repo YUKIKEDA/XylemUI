@@ -191,7 +191,7 @@ public sealed class BehindModalTests
         {
             _ = app.PumpAndSettle();
             var hidden = new HashSet<ulong>();
-            AddHidden(tree, tree.Root!, hidden);
+            AddHidden(tree, tree.MainWindow.Root!, hidden);
             Assert.Equal(hidden.Order(), held.Hidden.Order());
             counts.Add(hidden.Count);
         }
@@ -428,7 +428,7 @@ public sealed class BehindModalTests
         {
             _ = app.PumpAndSettle();
             var hidden = new HashSet<ulong>();
-            AddHidden(tree, tree.Root!, hidden);
+            AddHidden(tree, tree.MainWindow.Root!, hidden);
             Assert.Equal(hidden.Order(), held.Hidden.Order());
             seen.Add(held.Hidden.Contains(tree.Find(button.Node)!.Id.Value));
         }

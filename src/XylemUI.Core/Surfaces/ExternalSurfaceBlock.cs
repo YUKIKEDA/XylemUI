@@ -97,7 +97,7 @@ internal sealed class ExternalSurfaceBlock
 
         Rect rect = Tree.Nodes.GetRef(Node).Layout.Rect;
         Vector4 box = ImageFitting.ContentBox(Tree, Node, new Rect(0, 0, rect.Width, rect.Height));
-        var size = new ExternalSurfaceSize(Pixels(box.Z), Pixels(box.W), Tree.Scale);
+        var size = new ExternalSurfaceSize(Pixels(box.Z), Pixels(box.W), Tree.WindowOf(Node).Scale);
         if (size != Size)
         {
             Size = size;
@@ -142,7 +142,7 @@ internal sealed class ExternalSurfaceBlock
         : options.Label is { } label ? new AccessibilityInfo { Role = SemanticsRole.Image, Name = label }
         : new AccessibilityInfo { Excluded = true };
 
-    private int Pixels(float length) => length > 0 ? (int)MathF.Round(length * Tree.Scale) : 0;
+    private int Pixels(float length) => length > 0 ? (int)MathF.Round(length * Tree.WindowOf(Node).Scale) : 0;
 
     private void Draw(DrawingContext context, Rect bounds)
     {

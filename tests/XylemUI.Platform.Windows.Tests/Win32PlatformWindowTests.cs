@@ -144,9 +144,9 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             {
                 Win32Window native = window.Window;
                 _ = SendMessageW(native.Hwnd, WM.WM_ACTIVATE, WA_ACTIVE, 0);
-                bool activeAfterFirst = core.Tree.Focus.IsWindowActive;
+                bool activeAfterFirst = core.Tree.MainWindow.Focus.IsWindowActive;
                 _ = SendMessageW(native.Hwnd, WM.WM_ACTIVATE, WA_INACTIVE, 0);
-                bool activeAfterSecond = core.Tree.Focus.IsWindowActive;
+                bool activeAfterSecond = core.Tree.MainWindow.Focus.IsWindowActive;
                 window.Frames.CancelFrame();
                 native.GestureFrameNeeded!();
                 bool frameAsked = window.Frames.HasPendingFrame;
@@ -157,7 +157,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 Assert.Same(core.Input, native.TextInputReceived!.Target);
                 Assert.Same(core.Input, native.ExternalDrops);
                 Assert.Same(core.Input, native.Accessibility!.Input);
-                Assert.Same(window.TextInput, core.Tree.TextInput);
+                Assert.Same(window.TextInput, core.Tree.MainWindow.TextInput);
                 Assert.True(activeAfterFirst);
                 Assert.False(activeAfterSecond);
                 Assert.True(frameAsked);
@@ -440,7 +440,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 using (hostSettings)
                 using (core)
                 {
-                    bool reducedBefore = core.Tree.Animations.ReduceMotion;
+                    bool reducedBefore = core.Tree.MainWindow.Animations.ReduceMotion;
                     TextEditingSettings editingBefore = core.Tree.TextEditing;
                     rendering = TextRenderingParameters.Default with { Gamma = 2.2f };
                     reduces = false;
@@ -454,7 +454,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                     Assert.Equal(3f, editingBefore.CaretWidth);
                     Assert.Equal(rendering, window.Renderer.TextRendering);
                     Assert.Equal(rendering, core.Frames.TextRendering);
-                    Assert.False(core.Tree.Animations.ReduceMotion);
+                    Assert.False(core.Tree.MainWindow.Animations.ReduceMotion);
                     Assert.Equal(4f, core.Tree.TextEditing.CaretWidth);
                     Assert.Equal(["ja", "en"], seen);
                     Assert.Equal([true, false], forms);
@@ -611,13 +611,13 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             native.Closed += (_, _) =>
             {
                 destroyed++;
-                inputMethodAtDestroy = core.Tree.TextInput;
+                inputMethodAtDestroy = core.Tree.MainWindow.TextInput;
                 providerAtDestroy = native.Accessibility;
                 waitedAtDestroy = window.Frames.WaitHandle;
                 clocksAtDestroy = Win32MessageLoop.Clocks.Count;
             };
 
-            bool hadBoth = core.Tree.TextInput is not null && native.Accessibility is not null;
+            bool hadBoth = core.Tree.MainWindow.TextInput is not null && native.Accessibility is not null;
 
             core.Dispose();
             hostSettings.Dispose();
@@ -638,7 +638,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             Assert.Null(native.ExternalDrops);
             Assert.Null(native.Accessibility);
             Assert.False(native.IsAlive);
-            Assert.Null(core.Tree.TextInput);
+            Assert.Null(core.Tree.MainWindow.TextInput);
         });
 
     /// <summary>

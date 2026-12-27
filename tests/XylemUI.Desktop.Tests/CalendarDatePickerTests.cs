@@ -1369,9 +1369,9 @@ public sealed class CalendarDatePickerTests
 
         public bool IsInvalid(Element field) => (App.AccessibilityOf(field).States & SemanticsStates.Invalid) != 0;
 
-        public Element FocusedElement() => new(App.Tree, App.Tree.Focus.Focused);
+        public Element FocusedElement() => new(App.Tree, App.Tree.MainWindow.Focus.Focused);
 
-        public bool Focused(Element element) => App.Tree.Focus.Focused == element.Node;
+        public bool Focused(Element element) => App.Tree.MainWindow.Focus.Focused == element.Node;
 
         public string? FocusedName() => App.AccessibilityOf(FocusedElement()).Name;
 

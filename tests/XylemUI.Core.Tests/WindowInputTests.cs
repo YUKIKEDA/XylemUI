@@ -474,7 +474,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
 
             scene.Move(20, 20);
             Assert.True(scene.Has(button, PseudoState.Hovered) && scene.Has(parent, PseudoState.Hovered));
-            Assert.Equal([button], scene.Tree.PaintUpdates);
+            Assert.Equal([button], scene.Tree.MainWindow.PaintUpdates);
             scene.Draw();
             scene.Press(20, 20);
             Assert.True(scene.Has(button, PseudoState.Pressed) && scene.Has(parent, PseudoState.Pressed));

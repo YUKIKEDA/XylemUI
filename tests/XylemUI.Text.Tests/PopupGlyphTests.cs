@@ -78,7 +78,7 @@ public sealed class PopupGlyphTests(UiThreadFixture ui) : IDisposable
     private static int PopupGlyphs(TextScene scene)
     {
         int glyphs = 0;
-        DisplayListReader reader = Assert.Single(scene.Tree.Popups.Opened).List.GetReader();
+        DisplayListReader reader = Assert.Single(scene.Tree.MainWindow.Popups.Opened).List.GetReader();
         while (reader.TryNext(out CommandTag tag))
         {
             Assert.Equal(CommandTag.GlyphRun, tag);

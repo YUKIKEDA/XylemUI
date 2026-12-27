@@ -109,7 +109,7 @@ public static partial class Primitive
             _tree = box.Tree!;
             _box = box.Node;
             _block = PopupBlock.Create(_tree, _box, _open, List, new PopupOptions { Placement = settings.Placement, ConsumeOutsidePress = true }, _ =>
-                _tree.Focus.FocusFirstIn(_list)
+                _tree.WindowOf(_box).Focus.FocusFirstIn(_list)
             );
             _tree.SetPartAccessibility(_box, Roles.ComboBox);
             return box.Focusable().PartKeyContext(PrimitiveKeyBindings.SelectContext).OnClick(Toggle).OnActionsOf<SelectAction>(BoxAction);

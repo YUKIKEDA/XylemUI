@@ -212,7 +212,7 @@ public static partial class Primitive
             // only once its content is made; the items read it while they are made.
             if (_flyout is not null)
             {
-                _context = _tree.Focus.Focused;
+                _context = _tree.WindowOf(_bar).Focus.Focused;
             }
 
             var children = new Element[_primary.Count + 1];
@@ -267,16 +267,16 @@ public static partial class Primitive
         {
             if (_flyout is not null)
             {
-                return _tree.Nodes.IsAlive(_context) ? _context : _tree.Focus.NoFocusTarget;
+                return _tree.Nodes.IsAlive(_context) ? _context : _tree.WindowOf(_bar).Focus.NoFocusTarget;
             }
 
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOf(_bar).Focus.Focused;
             if (!_tree.Nodes.IsAlive(focused) || !IsWithin(_tree, focused, _bar))
             {
-                return _tree.Focus.KeyTarget;
+                return _tree.WindowOf(_bar).Focus.KeyTarget;
             }
 
-            return _tree.Nodes.IsAlive(_context) ? _context : _tree.Focus.NoFocusTarget;
+            return _tree.Nodes.IsAlive(_context) ? _context : _tree.WindowOf(_bar).Focus.NoFocusTarget;
         }
 
         // A button of the bar: it takes the focus from the keys only, and runs or dispatches on a click.
@@ -610,13 +610,13 @@ public static partial class Primitive
         // Where the focus came to the bar from: a node outside the bar and outside its menu.
         private void FocusIn(in FocusEvent e)
         {
-            NodeHandle previous = _tree.Focus.PreviousFocused;
+            NodeHandle previous = _tree.WindowOf(_bar).Focus.PreviousFocused;
             if (!_tree.Nodes.IsAlive(previous) || IsWithin(_tree, previous, _bar))
             {
                 return;
             }
 
-            if (_tree.Popups.PopupContaining(previous) is { } popup && popup.Anchor == _more)
+            if (_tree.WindowOf(_bar).Popups.PopupContaining(previous) is { } popup && popup.Anchor == _more)
             {
                 return;
             }
@@ -630,7 +630,7 @@ public static partial class Primitive
         {
             int last = lastFocused.Get();
             UiTree tree = _tree;
-            tree.Actions.TrackOrder();
+            tree.WindowOf(_bar).Actions.TrackOrder();
             int stop = last >= 0 && IsStop(stops[last]) ? last : -1;
             for (int i = 0; stop < 0 && i < stops.Count; i++)
             {
@@ -667,9 +667,9 @@ public static partial class Primitive
             {
                 for (int next = at + by; next >= 0 && next < count; next += by)
                 {
-                    if (_tree.Focus.CanFocus(_stops[next]))
+                    if (_tree.WindowOf(_bar).Focus.CanFocus(_stops[next]))
                     {
-                        _ = _tree.Focus.Focus(_stops[next]);
+                        _ = _tree.WindowOf(_bar).Focus.Focus(_stops[next]);
                         return;
                     }
                 }
@@ -680,9 +680,9 @@ public static partial class Primitive
             for (int step = 1; step < count; step++)
             {
                 NodeHandle next = _stops[(((at + (by * step)) % count) + count) % count];
-                if (_tree.Focus.CanFocus(next))
+                if (_tree.WindowOf(_bar).Focus.CanFocus(next))
                 {
-                    _ = _tree.Focus.Focus(next);
+                    _ = _tree.WindowOf(_bar).Focus.Focus(next);
                     return;
                 }
             }
@@ -695,11 +695,11 @@ public static partial class Primitive
             public bool Unavailable()
             {
                 NodeHandle start = bar.Context();
-                bar._tree.Actions.TrackAvailability(start, atFocus: bar._flyout is null);
-                return !bar._tree.Actions.IsAvailable(start, action);
+                bar._tree.WindowOf(bar._bar).Actions.TrackAvailability(start, atFocus: bar._flyout is null);
+                return !bar._tree.WindowOf(bar._bar).Actions.IsAvailable(start, action);
             }
 
-            public void Dispatch() => _ = bar._tree.Actions.Dispatch(bar.Context(), action);
+            public void Dispatch() => _ = bar._tree.WindowOf(bar._bar).Actions.Dispatch(bar.Context(), action);
         }
     }
 }

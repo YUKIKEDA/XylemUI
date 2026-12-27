@@ -363,7 +363,7 @@ public static partial class Primitive
         private void FocusIn(in FocusEvent e)
         {
             // The window becoming active again is not the keyboard's focus coming: the last key may be the one that switched the windows.
-            if (_tree.Focus.LastInputWasKeyboard && !e.IsWindowReturn)
+            if (_tree.WindowOf(_box).Focus.LastInputWasKeyboard && !e.IsWindowReturn)
             {
                 _keyboardFocus.Set(true);
             }
@@ -415,8 +415,8 @@ public static partial class Primitive
                 return;
             }
 
-            long now = _tree.Time.GetTimestamp();
-            if (_typedLength > 0 && _tree.Time.GetElapsedTime(_typedAt, now) > TypeAhead)
+            long now = _tree.WindowOf(_box).Time.GetTimestamp();
+            if (_typedLength > 0 && _tree.WindowOf(_box).Time.GetElapsedTime(_typedAt, now) > TypeAhead)
             {
                 _typedLength = 0;
             }
@@ -575,7 +575,7 @@ public static partial class Primitive
         // Whether the focused node is the box or below it.
         private bool FocusInside()
         {
-            for (NodeHandle n = _tree.Focus.Focused; !n.IsNone && _tree.Nodes.IsAlive(n); n = _tree.Nodes.GetRef(n).Parent)
+            for (NodeHandle n = _tree.WindowOf(_box).Focus.Focused; !n.IsNone && _tree.Nodes.IsAlive(n); n = _tree.Nodes.GetRef(n).Parent)
             {
                 if (n == _box)
                 {

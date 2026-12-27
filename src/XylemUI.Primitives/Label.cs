@@ -25,9 +25,9 @@ public static partial class Primitive
         RegisterHost(tree, label.Node, new LabelHost(to));
         return label.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
         {
-            if (e.Button == PointerButton.Left && tree.Focus.CanFocus(to))
+            if (e.Button == PointerButton.Left && tree.WindowOf(label.Node).Focus.CanFocus(to))
             {
-                _ = tree.Focus.Focus(to);
+                _ = tree.WindowOf(label.Node).Focus.Focus(to);
             }
         });
     }

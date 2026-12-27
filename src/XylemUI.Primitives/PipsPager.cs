@@ -452,7 +452,7 @@ public static partial class Primitive
         // (Alt+Tab) would make a pager focused by a press look entered from the keyboard.
         private void FocusIn(in FocusEvent e)
         {
-            if (tree.Focus.LastInputWasKeyboard && !e.IsWindowReturn)
+            if (tree.WindowOf(_root).Focus.LastInputWasKeyboard && !e.IsWindowReturn)
             {
                 _keyboardIn.Set(true);
             }
@@ -461,7 +461,7 @@ public static partial class Primitive
         // The focus left the pager: the buttons that show on the pointer hide while the pointer is not over it.
         private void FocusOut(in FocusEvent e)
         {
-            NodeHandle now = tree.Focus.Focused;
+            NodeHandle now = tree.WindowOf(_root).Focus.Focused;
             if (!tree.Nodes.IsAlive(now) || !IsWithin(tree, now, _root))
             {
                 _keyboardIn.Set(false);

@@ -329,7 +329,10 @@ public static partial class Primitive
                 return;
             }
 
-            if (_window.Shown is not null || (_window.LastClose is { } closed && _tree.Time.GetElapsedTime(closed) <= _options.BetweenShowDelay))
+            if (
+                _window.Shown is not null
+                || (_window.LastClose is { } closed && _tree.WindowOf(_anchor).Time.GetElapsedTime(closed) <= _options.BetweenShowDelay)
+            )
             {
                 _ = Show(_pointer);
                 return;
@@ -505,7 +508,7 @@ public static partial class Primitive
             if (_window.Shown == this)
             {
                 _window.Shown = null;
-                _window.LastClose = _tree.Time.GetTimestamp();
+                _window.LastClose = _tree.WindowOf(_anchor).Time.GetTimestamp();
             }
         }
 
@@ -528,7 +531,9 @@ public static partial class Primitive
 
             if (_timer is null)
             {
-                _timer = _tree.Time.CreateTimer(static state => ((TooltipState)state!).Tick(), this, delay, Timeout.InfiniteTimeSpan);
+                _timer = _tree
+                    .WindowOf(_anchor)
+                    .Time.CreateTimer(static state => ((TooltipState)state!).Tick(), this, delay, Timeout.InfiniteTimeSpan);
             }
             else
             {
@@ -545,7 +550,7 @@ public static partial class Primitive
             }
         }
 
-        private TimeSpan Now => _tree.Time.GetElapsedTime(0);
+        private TimeSpan Now => _tree.WindowOf(_anchor).Time.GetElapsedTime(0);
 
         // The timer may fire on another thread: its work runs on the UI thread.
         private void Tick()

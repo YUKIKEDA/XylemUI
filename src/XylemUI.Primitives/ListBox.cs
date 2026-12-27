@@ -759,7 +759,7 @@ public static partial class Primitive
         // decision, Issue #1095's comment 7908694696): the place is used only while the focus stays on the item it was reached on.
         private void FocusOut(in FocusEvent e)
         {
-            if (_memory >= 0 && _tree.Focus.Focused is var focused && focused != _box && RowOf(focused) is null)
+            if (_memory >= 0 && _tree.WindowOf(_box).Focus.Focused is var focused && focused != _box && RowOf(focused) is null)
             {
                 _memory = -1;
             }
@@ -795,7 +795,7 @@ public static partial class Primitive
                 return false;
             }
 
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOf(_box).Focus.Focused;
             if (RowsTakeFocus && !focused.IsNone && (focused == _box || RowOf(focused) is not null))
             {
                 _ = _list.FocusIndex(RowIndex(index));
@@ -843,9 +843,9 @@ public static partial class Primitive
 
             // The focus Core did not move, since the row keeps it on a press (MakeRow); a node inside the row that takes the focus
             // took it before the row.
-            if (RowsTakeFocus && RowOf(_tree.Focus.Focused) != row)
+            if (RowsTakeFocus && RowOf(_tree.WindowOf(_box).Focus.Focused) != row)
             {
-                _ = _tree.Focus.Focus(row.Node);
+                _ = _tree.WindowOf(_box).Focus.Focus(row.Node);
             }
         }
 
@@ -1309,8 +1309,8 @@ public static partial class Primitive
                 return;
             }
 
-            long now = _tree.Time.GetTimestamp();
-            if (_typedLength > 0 && _tree.Time.GetElapsedTime(_typedAt, now) > TypeAhead)
+            long now = _tree.WindowOf(_box).Time.GetTimestamp();
+            if (_typedLength > 0 && _tree.WindowOf(_box).Time.GetElapsedTime(_typedAt, now) > TypeAhead)
             {
                 _typedLength = 0;
             }
@@ -1389,7 +1389,7 @@ public static partial class Primitive
         }
 
         // Whether a key's row has the focus, or holds the node that has it.
-        protected bool TryFocusedKey(out TKey k) => TryRowKey(_tree.Focus.Focused, out k);
+        protected bool TryFocusedKey(out TKey k) => TryRowKey(_tree.WindowOf(_box).Focus.Focused, out k);
 
         // The row a node is in: the node itself or its nearest ancestor that is a row, below the list's box.
         private Row? RowOf(NodeHandle node)

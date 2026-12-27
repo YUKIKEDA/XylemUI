@@ -509,9 +509,9 @@ public static partial class Primitive
 
         private void Focus(SliderThumbState thumb)
         {
-            if (_tree.Focus.Focused != thumb.Node && _tree.Focus.CanFocus(thumb.Node))
+            if (_tree.WindowOf(_root).Focus.Focused != thumb.Node && _tree.WindowOf(_root).Focus.CanFocus(thumb.Node))
             {
-                _ = _tree.Focus.Focus(thumb.Node);
+                _ = _tree.WindowOf(_root).Focus.Focus(thumb.Node);
             }
         }
 
@@ -721,7 +721,7 @@ public static partial class Primitive
             }
 
             _hiding = true;
-            _hideAt = _slider.Tree.Time.GetElapsedTime(0) + delay;
+            _hideAt = _slider.Tree.WindowOf(_slider.Root).Time.GetElapsedTime(0) + delay;
             if (_ui is null)
             {
                 Elapsed();
@@ -730,7 +730,9 @@ public static partial class Primitive
 
             if (_timer is null)
             {
-                _timer = _slider.Tree.Time.CreateTimer(static state => ((SliderThumbState)state!).Tick(), this, delay, Timeout.InfiniteTimeSpan);
+                _timer = _slider
+                    .Tree.WindowOf(_slider.Root)
+                    .Time.CreateTimer(static state => ((SliderThumbState)state!).Tick(), this, delay, Timeout.InfiniteTimeSpan);
             }
             else
             {
@@ -777,7 +779,7 @@ public static partial class Primitive
             }
 
             // A callback posted before this wait started finds time left, and waits for it.
-            if (_ui is not null && TimerWait.Left(_hideAt, _slider.Tree.Time.GetElapsedTime(0)) is { } left)
+            if (_ui is not null && TimerWait.Left(_hideAt, _slider.Tree.WindowOf(_slider.Root).Time.GetElapsedTime(0)) is { } left)
             {
                 HideTipAfter(left);
                 return;

@@ -42,14 +42,14 @@ public sealed class FlyoutTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        var focused = new List<NodeHandle> { app.Tree.Focus.Focused };
+        var focused = new List<NodeHandle> { app.Tree.MainWindow.Focus.Focused };
         AccessibilityNodeInfo dialog = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
         bool? expanded = app.AccessibilityOf(scene.Opener).IsExpanded;
         for (int tab = 0; tab < 2; tab++)
         {
             _ = app.Keyboard.Press(Key.Tab);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.Focus.Focused);
+            focused.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         _ = app.Keyboard.Press(Key.Escape);
@@ -61,7 +61,7 @@ public sealed class FlyoutTests
         Assert.True(expanded);
         Assert.Empty(app.Popups);
         Assert.False(open.Get());
-        Assert.Equal(scene.Opener.Node, app.Tree.Focus.Focused);
+        Assert.Equal(scene.Opener.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.False(app.AccessibilityOf(scene.Opener).IsExpanded);
     }
 
@@ -173,17 +173,17 @@ public sealed class FlyoutTests
         open.Set(true);
         _ = app.PumpAndSettle();
         NodeHandle box = Assert.Single(app.FindByRole(SemanticsRole.Dialog)).Node;
-        NodeHandle opened = app.Tree.Focus.Focused;
+        NodeHandle opened = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
-        NodeHandle afterTab = app.Tree.Focus.Focused;
+        NodeHandle afterTab = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
 
         Assert.Equal(box, opened);
         Assert.Equal(box, afterTab);
         Assert.Empty(app.Popups);
-        Assert.Equal(scene.Opener.Node, app.Tree.Focus.Focused);
+        Assert.Equal(scene.Opener.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -323,7 +323,7 @@ public sealed class FlyoutTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        NodeHandle first = app.Tree.Focus.Focused;
+        NodeHandle first = app.Tree.MainWindow.Focus.Focused;
         NodeHandle cancel = presenter.Made["Cancel"].Node;
         app.Pointer.Click(presenter.Made["Delete"]);
         _ = app.PumpAndSettle();
@@ -335,7 +335,7 @@ public sealed class FlyoutTests
         Assert.Equal(cancel, first);
         Assert.Equal([(true, false), (false, false)], chosen);
         Assert.Empty(app.Popups);
-        Assert.Equal(scene.Opener.Node, app.Tree.Focus.Focused);
+        Assert.Equal(scene.Opener.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -371,7 +371,7 @@ public sealed class FlyoutTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        bool fieldFocused = app.Tree.Focus.Focused == field.Node;
+        bool fieldFocused = app.Tree.MainWindow.Focus.Focused == field.Node;
         enabled.Set(false);
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
@@ -579,7 +579,7 @@ public sealed class FlyoutTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        bool focusStayed = app.Tree.Focus.Focused == scene.Opener.Node;
+        bool focusStayed = app.Tree.MainWindow.Focus.Focused == scene.Opener.Node;
         int shown = app.Popups.Count;
         app.Pointer.Click(scene.Behind);
         _ = app.PumpAndSettle();

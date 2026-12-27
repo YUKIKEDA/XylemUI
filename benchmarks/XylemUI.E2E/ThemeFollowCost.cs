@@ -793,7 +793,7 @@ internal static class ThemeFollowCost
         private void FocusFrame()
         {
             _focus = _focus == 0 ? 1 : 0;
-            KeyModifiers modifiers = _focus == 0 && !_tree.Focus.Focused.IsNone ? KeyModifiers.Shift : KeyModifiers.None;
+            KeyModifiers modifiers = _focus == 0 && !_tree.MainWindow.Focus.Focused.IsNone ? KeyModifiers.Shift : KeyModifiers.None;
             _ = _core.Input.Handle(new KeyInput(KeyEventKind.Down, Key.Tab, PhysicalKey.Tab, default, modifiers, false, TimeSpan.Zero));
             _ = _core.Input.Handle(new KeyInput(KeyEventKind.Up, Key.Tab, PhysicalKey.Tab, default, modifiers, false, TimeSpan.Zero));
             _core.Frames.RunFrame();

@@ -37,7 +37,7 @@ public sealed partial class AccessibilityTests
         AccessibilityTree tree = app.AccessibilityTree();
 
         Assert.Equal(["own", "x1", "x2"], NamesOf(tree.Find(owner.Node)!));
-        Assert.Equal(["owner"], NamesOf(tree.Root!));
+        Assert.Equal(["owner"], NamesOf(tree.MainWindow.Root!));
         AssertSameAsATreeMadeFromScratch(app);
     }
 
@@ -78,13 +78,18 @@ public sealed partial class AccessibilityTests
 
         owner.Set(b);
         _ = app.PumpAndSettle();
-        (string, string, string, bool) toB = (Text(tree.Find(a.Node)!), Text(tree.Find(b.Node)!), Text(tree.Root!), tree.Find(x.Node)!.Id == id);
+        (string, string, string, bool) toB = (
+            Text(tree.Find(a.Node)!),
+            Text(tree.Find(b.Node)!),
+            Text(tree.MainWindow.Root!),
+            tree.Find(x.Node)!.Id == id
+        );
         AssertSameAsATreeMadeFromScratch(app);
         owner.Set(default);
         _ = app.PumpAndSettle();
 
         Assert.Equal((string.Empty, "x", "a b", true), toB);
-        Assert.Equal(("a b x", true), (Text(tree.Root!), tree.Find(x.Node)!.Id == id));
+        Assert.Equal(("a b x", true), (Text(tree.MainWindow.Root!), tree.Find(x.Node)!.Id == id));
         AssertSameAsATreeMadeFromScratch(app);
     }
 
@@ -148,7 +153,7 @@ public sealed partial class AccessibilityTests
             AssertSameAsATreeMadeFromScratch(app);
         }
 
-        NodeHandle window = app.Tree.Root;
+        NodeHandle window = app.Tree.MainWindow.Root;
         Read("start", window);
         hidden.Set(Visibility.Hidden);
         Read("hidden", window);
@@ -238,7 +243,7 @@ public sealed partial class AccessibilityTests
         );
         AssertSameAsATreeMadeFromScratch(app);
         kept.Set(-1);
-        app.Tree.NoteWork();
+        app.Tree.MainWindow.NoteWork();
         _ = app.PumpAndSettle();
 
         // The places count from 0, as AccessKit counts them.
@@ -291,7 +296,7 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
 
         Assert.Equal((false, true), (owning, (tree.Find(box.Node)!.States & AccessibilityStates.ClipsChildren) != 0));
-        Assert.Equal("box x", Text(tree.Root!));
+        Assert.Equal("box x", Text(tree.MainWindow.Root!));
         AssertSameAsATreeMadeFromScratch(app);
     }
 

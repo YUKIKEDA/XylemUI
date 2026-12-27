@@ -84,7 +84,7 @@ public static partial class Primitive
     /// <param name="element">The node; one no longer alive holds no focus.</param>
     /// <returns>Whether it holds the focus.</returns>
     internal static bool HoldsFocus(Element element) =>
-        element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) && tree.Focus.Focused == element.Node;
+        element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) && tree.WindowOf(element.Node).Focus.Focused == element.Node;
 
     /// <summary>
     /// Reads whether the node that holds the focus of a node's tree shows its ring: it holds the focus, and the last input was the
@@ -96,9 +96,9 @@ public static partial class Primitive
     internal static bool FocusShowsRing(Element element) =>
         element.Tree is { } tree
         && tree.Nodes.IsAlive(element.Node)
-        && !tree.Focus.Focused.IsNone
-        && tree.Nodes.IsAlive(tree.Focus.Focused)
-        && (tree.Nodes.GetRef(tree.Focus.Focused).Pseudo & PseudoState.FocusVisible) != 0;
+        && !tree.WindowOf(element.Node).Focus.Focused.IsNone
+        && tree.Nodes.IsAlive(tree.WindowOf(element.Node).Focus.Focused)
+        && (tree.Nodes.GetRef(tree.WindowOf(element.Node).Focus.Focused).Pseudo & PseudoState.FocusVisible) != 0;
 
     /// <summary>
     /// Reads whether a node or a node below it holds the focus of its tree, as <see cref="HoldsFocus(Element)"/> does for the node
@@ -113,7 +113,7 @@ public static partial class Primitive
             return false;
         }
 
-        for (NodeHandle at = tree.Focus.Focused; !at.IsNone && tree.Nodes.IsAlive(at); at = tree.Nodes.GetRef(at).Parent)
+        for (NodeHandle at = tree.WindowOf(element.Node).Focus.Focused; !at.IsNone && tree.Nodes.IsAlive(at); at = tree.Nodes.GetRef(at).Parent)
         {
             if (at == element.Node)
             {
@@ -146,7 +146,9 @@ public static partial class Primitive
     /// <param name="element">The node; one of no tree or no longer alive reads 0.</param>
     /// <returns>The height, in logical pixels.</returns>
     internal static float WindowHeightOf(Element element) =>
-        element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) && !tree.Root.IsNone ? tree.GetRect(tree.Root).Height : 0;
+        element.Tree is { } tree && tree.Nodes.IsAlive(element.Node) && !tree.WindowOf(element.Node).Root.IsNone
+            ? tree.GetRect(tree.WindowOf(element.Node).Root).Height
+            : 0;
 
     /// <summary>
     /// Reads the OS's colors of a text selection a node's tree draws with (Windows' <c>COLOR_HIGHLIGHT</c> and

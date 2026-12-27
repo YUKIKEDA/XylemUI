@@ -51,7 +51,7 @@ public static partial class Primitive
                 return null;
             }
 
-            NodeHandle first = tree.Focus.FirstIn(content);
+            NodeHandle first = tree.WindowOf(node).Focus.FirstIn(content);
             return first.IsNone ? null : new AccessKeyTarget(node, first, null);
         }
     }

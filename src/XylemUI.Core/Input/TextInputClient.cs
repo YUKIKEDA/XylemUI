@@ -122,7 +122,7 @@ internal interface ITextInputClient
 /// <summary>
 /// The OS's input method seen from the tree and the field (design §4.7, "What the app tells the OS"): the tree attaches the
 /// focused node's client, and the field tells what changed without the input method, which keeps a copy of the field's text. The
-/// host puts it on the tree (<see cref="UiTree.SetTextInput"/>).
+/// host puts it on the tree (<see cref="UiWindow.SetTextInput"/>).
 /// </summary>
 internal interface ITextInputPlatform
 {

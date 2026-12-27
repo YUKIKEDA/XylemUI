@@ -307,7 +307,7 @@ public sealed class DialogHostTests
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
         (bool SecondEnded, bool FirstEnded, int Popups) middle = (second.IsCompleted && !second.Result, first.IsCompleted, app.Popups.Count);
-        bool focusInFirst = IsInside(app, app.Tree.Focus.Focused, firstDialog.Node);
+        bool focusInFirst = IsInside(app, app.Tree.MainWindow.Focus.Focused, firstDialog.Node);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
 
@@ -479,7 +479,7 @@ public sealed class DialogHostTests
         Task<string?> first = host!.PromptAsync("Rename", "New name:", new PromptOptions { InitialText = "old" });
         _ = app.PumpAndSettle();
         AccessibilityNodeInfo dialog = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
-        AccessibilityNodeInfo field = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused));
+        AccessibilityNodeInfo field = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
         string?[] buttons = [.. app.FindByRole(SemanticsRole.Button).Select(b => app.AccessibilityOf(b).Name)];
         _ = app.Keyboard.Type("new");
         _ = app.Keyboard.Press(Key.Enter);
@@ -558,7 +558,7 @@ public sealed class DialogHostTests
         (bool Open, bool Invalid, string? Error) entered = (!prompt.IsCompleted, IsInvalid(app, field), ErrorText(app, field));
         app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Button, "Save")), PointerButton.Left);
         _ = app.PumpAndSettle();
-        (bool Open, bool Focused) clicked = (!prompt.IsCompleted, app.Tree.Focus.Focused == field.Node);
+        (bool Open, bool Focused) clicked = (!prompt.IsCompleted, app.Tree.MainWindow.Focus.Focused == field.Node);
         _ = app.Keyboard.Type("x");
         _ = app.PumpAndSettle();
         string? shortError = ErrorText(app, field);
@@ -765,7 +765,7 @@ public sealed class DialogHostTests
         string? first = FocusedName(app);
         Rect ok = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Button, "OK"))).Bounds;
         _ = app.Keyboard.Press(Key.Tab);
-        bool boxFocused = app.Tree.Focus.Focused == box.Node;
+        bool boxFocused = app.Tree.MainWindow.Focus.Focused == box.Node;
         _ = app.Keyboard.Press(Key.End);
         _ = app.PumpAndSettle();
         ScrollState state = app.Tree.ScrollStateOf(box.Node)!;
@@ -806,7 +806,7 @@ public sealed class DialogHostTests
         return info.States.HasFlag(SemanticsStates.Invalid) && !info.ErrorMessage.IsNone ? app.AccessibilityOf(info.ErrorMessage).Name : null;
     }
 
-    private static string? FocusedName(HeadlessApp app) => app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name;
+    private static string? FocusedName(HeadlessApp app) => app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused)).Name;
 
     private static bool IsInside(HeadlessApp app, NodeHandle node, NodeHandle top)
     {

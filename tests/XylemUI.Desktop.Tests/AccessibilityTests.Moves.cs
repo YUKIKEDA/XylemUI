@@ -652,7 +652,7 @@ public sealed partial class AccessibilityTests
             owner.Set(next);
             _ = app.PumpAndSettle();
             AccessibilityNode node = tree.Find(x.Node)!;
-            kept.Add((node.Parent == tree.Root ? "window" : node.Parent!.Name, node.Id == id));
+            kept.Add((node.Parent == tree.MainWindow.Root ? "window" : node.Parent!.Name, node.Id == id));
             AssertEachNodeOnce(tree);
             AssertSameAsATreeMadeFromScratch(app);
         }
@@ -909,7 +909,7 @@ public sealed partial class AccessibilityTests
 
             AssertEachNodeOnce(tree);
             AssertSameAsATreeMadeFromScratch(app);
-            Assert.Equal((id, hidden ? tree.Root : tree.Find(owner.Node)), (tree.Find(x.Node)!.Id, tree.Find(x.Node)!.Parent));
+            Assert.Equal((id, hidden ? tree.MainWindow.Root : tree.Find(owner.Node)), (tree.Find(x.Node)!.Id, tree.Find(x.Node)!.Parent));
         }
     }
 
@@ -1021,7 +1021,7 @@ public sealed partial class AccessibilityTests
         rows.Set([]);
         _ = app.PumpAndSettle();
         AssertSameAsATreeMadeFromScratch(app);
-        Assert.Same(tree.Root, tree.Find(x.Node)!.Parent);
+        Assert.Same(tree.MainWindow.Root, tree.Find(x.Node)!.Parent);
     }
 
     /// <summary>
@@ -1080,7 +1080,7 @@ public sealed partial class AccessibilityTests
 
         app.Tree.SetAccessibility(b.Node, new AccessibilityInfo { Excluded = true });
         Settle();
-        Assert.Same(tree.Root, tree.Find(x.Node)!.Parent);
+        Assert.Same(tree.MainWindow.Root, tree.Find(x.Node)!.Parent);
 
         void Settle()
         {
@@ -1126,7 +1126,7 @@ public sealed partial class AccessibilityTests
             _ = app.PumpAndSettle();
 
             AssertSameAsATreeMadeFromScratch(app);
-            Assert.Same(states == AccessibilityStates.None ? tree.Find(owner.Node) : tree.Root, tree.Find(x.Node)!.Parent);
+            Assert.Same(states == AccessibilityStates.None ? tree.Find(owner.Node) : tree.MainWindow.Root, tree.Find(x.Node)!.Parent);
         }
 
         void Make(AccessibilityStates states) =>
@@ -1305,7 +1305,7 @@ public sealed partial class AccessibilityTests
     private static void AssertEachNodeOnce(AccessibilityTree tree)
     {
         var met = new HashSet<AccessibilityNodeId>();
-        Walk(tree.Root!);
+        Walk(tree.MainWindow.Root!);
 
         void Walk(AccessibilityNode node)
         {
@@ -1328,7 +1328,7 @@ public sealed partial class AccessibilityTests
         public Mirror(AccessibilityTree tree)
         {
             _tree = tree;
-            Take(tree.Root!);
+            Take(tree.MainWindow.Root!);
         }
 
         public void NodesChanged(ReadOnlySpan<AccessibilityChange> changes)
@@ -1350,7 +1350,7 @@ public sealed partial class AccessibilityTests
         public void AssertIsTheTree()
         {
             int met = 0;
-            Check(_tree.Root!);
+            Check(_tree.MainWindow.Root!);
             Assert.Equal(met, _children.Count);
 
             void Check(AccessibilityNode node)
