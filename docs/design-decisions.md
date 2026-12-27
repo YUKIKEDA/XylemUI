@@ -6187,3 +6187,44 @@ Rejected:
   - 既定の時間（たとえば 30 秒）を持つ。製品ごとに 10 秒から 90 秒まで違い、決める根拠が無い
   - 中身の文字を比べて確かめる。利用者が同じ文字をコピーし直した時に、利用者の物を消す
   - 眠っている間は時間を止める（.NET のタイマーのまま）。夜に眠らせると、朝まで残る
+
+## 書式のある文字を編集する欄の、文書を変える口と元に戻す（行 RT1、Issue #2026）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。設計書 §13.1「文書を変える口」）:
+  アプリは `Document.Replace(int index, int count, ReadOnlySpan<Block> blocks)` で、いちばん外のブロックの範囲を置き換える。変わったことは `event Action<DocumentChange> Changed` で知らせる。欄の編集と作り手の読み直しも、同じ道を通る。`DocumentChange` のメンバーの名前は提案のままで、オーナーの確認を待つ。
+
+Reason:
+  Issue #931 で、変える口は行 RT1 で公開すると決めている。今は作り手しか変えられないので、チャットのアプリは送った後に欄を空にできない。行 DV3 の `TextBuffer.Replace` と `Changed` と同じ形で、設計の「変更の単位」（いちばん外のブロックの範囲の置き換え）と同じ粒度である。比べた編集器は、どれもアプリからの編集を公開している。
+
+Rejected:
+  - 編集の命令の列まで公開する（文字の挿入、印の付け外し、分割などを 1 つずつ命令にする）。super_editor（`068a20d3`）は `Editor.execute(List<EditRequest>)`（`super_editor/lib/src/core/editor.dart` 253 行目）と `EditListener.onEdit`（1032〜1033 行目）を公開し、Lexical（`327711e5`）は `editor.update`（`packages/lexical/src/LexicalEditor.ts` 2079 行目）を公開する。欄の命令の名前が、すべて公開の契約になる。範囲の置き換えがあれば、アプリはどの編集も書ける
+  - 欄の `RichTextState` の命令だけを公開し、`Document` は作り手だけが変える。欄の無い所（送った後の文書、見るだけの `DocumentView`）を変えられない
+  - Avalonia（OSS）には、編集できる書式付きの欄が無い（GitHub の Issue #4625 が開いたまま）。比べる物にしなかった
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。設計書 §13.1「文書を渡す形」）:
+  欄が開いている間にアプリや作り手が文書を替えたら、欄の元に戻すとやり直すの記録を捨てる。
+
+Reason:
+  §4.9 の `TextField` と、行 DV3 の `CodeField` と同じである。元に戻すは前のブロックの参照を戻す形なので、記録を残すと、アプリが替えたブロックを古い参照で上書きする。
+
+Rejected:
+  - アプリの変更も 1 回分として履歴に入れる。Lexical は、印の無い更新を履歴に積む（`packages/lexical-history/src/index.ts` 443 行目 `return HISTORY_PUSH;`、685 行目 `undoStack.push(undoEntry)`）。送った後に空にした欄で Ctrl+Z を押すと、送った文が戻る
+  - 履歴を残し、アプリの変更は戻さずに、前の記録の位置をずらす。ProseMirror の `addToHistory: false` は、変更を位置の写しとしてだけ記録し、前の記録をずらす（prosemirror-history `445409bc` の `src/history.ts` 277 行目と 294〜296 行目）。ブロックの中の位置を写す仕組み（prosemirror-transform `662b7a93` の `src/map.ts` 172 行目の `Mapping`）が新しく要る。WinUI の `RichEditTextDocument` は、アプリが `ClearUndoRedoHistory()` で履歴を消す（Microsoft Learn の頁。1809 で追加）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。設計書 §13.1「IME」）:
+  変換中の、まだ決めていない文字は、欄の文字の葉にだけ見せ、`Document` には書かない。確定した時に 1 回の編集として書く。
+
+Reason:
+  §4.9 の `TextField` も、変換中の文字を Signal に出さない。同じ文書を見るほかの `DocumentView`、`Changed` を聞く自動保存、`SourceOf` に、決めていない文字が出ない。変換を 1 回の元に戻すにまとめることとも合う。
+
+Rejected:
+  - 変換中も文書に書く。super_editor は、変換中の差分を文書の編集として書き（`super_editor/lib/src/default_editor/document_ime/document_delta_editing.dart` 80〜81 行目、180 行目）、変換の範囲を別に持つ（104〜109 行目の `ChangeComposingRegionRequest`）。編集の部品では、書く側が多い。文書を聞くほかの読み手に、決めていない文字と、変換の 1 打ごとの知らせが届く
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。設計書 §13.1「区切りの線の位置」）:
+  区切りの線（`RuleBlock`）の位置は、`DocumentPosition` の `Offset` が 0（前）と 1（後）の 2 つである。0 から 1 までの選択が、線の全体を選ぶ。
+
+Reason:
+  9 巡目で、区切りの線は選んで消せると決めた。公開の型が増えず、決定済みの `RichTextState.Selection`（`DocumentSelection`）の型を変えずに済む。super_editor も、線や画像のような箱を upstream と downstream の 2 つの位置で持つ（`super_editor/lib/src/default_editor/box_component.dart` 17・25・28 行目）。
+
+Rejected:
+  - ブロックを選ぶ、別の選択の型を足す。ProseMirror は、文字の選択（prosemirror-state `ffad5d94` の `src/selection.ts` 229 行目の `TextSelection`）とは別に、1 つのノードを選ぶ `NodeSelection`（325 行目）を持つ。`RichTextState.Selection` が 2 つの型を持つことになる
