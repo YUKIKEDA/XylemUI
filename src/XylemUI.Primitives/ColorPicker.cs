@@ -379,7 +379,7 @@ public static partial class Primitive
             }
 
             (_tree, _root, _thumb) = (root.Tree!, root.Node, thumb.Node);
-            LayoutStyle style = _tree.Nodes.GetRef(_thumb).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(_thumb);
             _tree.SetStyle(
                 _thumb,
                 style with

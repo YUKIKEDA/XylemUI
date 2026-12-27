@@ -17,6 +17,7 @@ namespace XylemUI.E2E;
 // - enter_: Enter there; then an untimed Control+Z.
 // - scroll3_: a scroll by 3 lines, so that 3 lines come in; scroll_page_: by 40 lines, so that all are new.
 // - paint_: the same lines drawn again.
+// - widen_: a character typed in the widest line, which makes the box of the text wider with each.
 // - down_: the caret walked on from the start by one line a sample, which scrolls the field once the caret is past the lines shown; over
 //   fewer than 420 lines it stops at the last.
 //
@@ -64,6 +65,14 @@ internal static class CodeFieldCost
             Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
             Measure(report, "scroll_page", i => scene.ScrollTo(i * 40), null);
             Measure(report, "paint", _ => scene.Repaint(), null);
+            // The line is the widest of the text before the samples: the others have as many characters as it had, or fewer than 80.
+            for (int i = 0; i < 80; i++)
+            {
+                scene.Type("a");
+                scene.Settle();
+            }
+
+            Measure(report, "widen", _ => scene.Type("a"), null);
             scene.Press(Key.Home, KeyModifiers.Control);
             scene.Settle();
             Measure(report, "down", _ => scene.Press(Key.Down), null);

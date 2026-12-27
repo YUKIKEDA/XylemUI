@@ -89,22 +89,29 @@ public sealed class CodeFieldReadingTests
     ///
     /// Expected:
     /// - The caret sends the field's node and builds nothing. Each character writes its line's run twice, once for the text and once for
-    ///   the places, and sends the run, the field, and the box of the runs, as its line is now the widest. The first one after the lines
+    ///   the places, and sends the run, the field, and the box of the runs, as its line is now the widest,
+    ///   and in a long text the box of its group alone. The first one after the lines
     ///   given moved sends no more, but may pass the runs between the place of that move and its own, whose offsets it settles.
     /// </remarks>
     /// <param name="lines">The number of lines.</param>
+    /// <param name="empty">Whether the lines but the caret's are empty, so that all 100,000 are given, in 1,000 groups.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
     [InlineData(100)]
     [InlineData(2_000)]
     [InlineData(100_000)]
-    public async Task ACharacter_SendsItsLineAlone(int lines)
+    [InlineData(100_000, true)]
+    public async Task ACharacter_SendsItsLineAlone(int lines, bool empty = false)
     {
-        await using HeadlessApp app = await StartAsync(Numbered(lines), out Holder field);
-        app.Tree.TextInputClientOf(field.Node)!.Select(TextSelection.Collapsed(lines / 2 * 11));
+        await using HeadlessApp app = await StartAsync(
+            empty ? new TextBuffer(new string('\n', lines / 2) + "ab" + new string('\n', (lines / 2) - 10)) : Numbered(lines),
+            out Holder field
+        );
+        app.Tree.TextInputClientOf(field.Node)!.Select(TextSelection.Collapsed(lines / 2 * (empty ? 1 : 11)));
         _ = app.PumpAndSettle();
         AccessibilityTree tree = app.AccessibilityTree();
-        TextRuns runs = tree.Find(field.Node)!.TextRuns!.Builder;
+        AccessibilityTextRuns held = tree.Find(field.Node)!.TextRuns!;
+        TextRuns runs = held.Builder;
         var counts = new Counts();
         tree.Bridge = counts;
 
@@ -119,7 +126,7 @@ public sealed class CodeFieldReadingTests
             touched = runs.Touched;
             _ = app.Keyboard.Type("x");
             _ = app.PumpAndSettle();
-            Assert.Equal((0, 3, 0), (counts.Added, counts.Updated, counts.Removed));
+            Assert.Equal((0, held.Groups.Count > 0 ? 4 : 3, 0), (counts.Added, counts.Updated, counts.Removed));
             Assert.InRange(runs.Touched - touched, 2, i == 0 ? 2 + runs.Count : 2);
         }
     }
@@ -171,8 +178,11 @@ public sealed class CodeFieldReadingTests
             for (int i = 0; i < runs.Builder.Count; i++)
             {
                 Assert.Equal((lines.Rows[i] * LineHeight, i), (runs.Builder[i].Bounds.Y, runs.Nodes[i].TextRunIndex));
-                Assert.Equal(runs.Builder[i].Bounds, runs.Nodes[i].Bounds);
+                Assert.Equal(runs.Builder[i].Bounds, BoxOf(runs.Nodes[i]));
             }
+
+            Assert.NotEmpty(runs.Groups);
+            Assert.All(runs.Nodes, node => Assert.True(node.Bounds.X + node.Bounds.Width <= node.Parent!.Bounds.Width));
         }
 
         string first = Encoding.UTF8.GetString(runs.Builder.Value(runs.Builder[0]));
@@ -244,11 +254,11 @@ public sealed class CodeFieldReadingTests
             for (int i = 505; i < runs.Builder.Count; i++)
             {
                 int line = int.Parse(Line(i), System.Globalization.CultureInfo.InvariantCulture) - gone;
-                Assert.Equal((line * LineHeight, line * LineHeight), (runs.Builder[i].Bounds.Y, runs.Nodes[i].Bounds.Y));
+                Assert.Equal((line * LineHeight, line * LineHeight), (runs.Builder[i].Bounds.Y, BoxOf(runs.Nodes[i]).Y));
                 if (runs.Builder[i].Placed && client.BoundsOf(buffer.LineStart(line), buffer.LineStart(line) + 1, out Rect drawn))
                 {
                     // The box of the runs is in the field, whose scroll position is the offset of its children.
-                    Assert.Equal(drawn.Y, runs.Container.Bounds.Y + runs.Nodes[i].Bounds.Y + node.ChildOffset.Y);
+                    Assert.Equal(drawn.Y, runs.Container.Bounds.Y + BoxOf(runs.Nodes[i]).Y + node.ChildOffset.Y);
                     placed++;
                 }
             }
@@ -419,6 +429,10 @@ public sealed class CodeFieldReadingTests
 
     private static TextBuffer Numbered(int lines) =>
         new(string.Concat(Enumerable.Range(0, lines).Select(i => i.ToString("D10", System.Globalization.CultureInfo.InvariantCulture) + "\n")));
+
+    // A run's box in the box of all runs: its node's is in its group, in a long text.
+    private static Rect BoxOf(AccessibilityNode run) =>
+        run.Parent!.TextPart == TextRunPart.Group ? run.Bounds with { Y = run.Bounds.Y + run.Parent.Bounds.Y } : run.Bounds;
 
     private static string TextOf(TextRuns runs)
     {

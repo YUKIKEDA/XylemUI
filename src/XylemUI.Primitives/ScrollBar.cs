@@ -74,7 +74,7 @@ public static partial class Primitive
         UiTree tree = container.TreeOrThrow();
         RequireScope(nameof(ScrollBars));
         options ??= DefaultScrollBarOptions;
-        LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(container.Node);
         bool down = style.OverflowY == Overflow.Scroll;
         bool across = style.OverflowX == Overflow.Scroll;
         if (!down && !across)
@@ -134,7 +134,7 @@ public static partial class Primitive
                 return;
             }
 
-            LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
+            LayoutStyle style = tree.WrittenStyleOf(node);
             if (style.ScrollbarWidth != gutter || style.ScrollbarGutterAtStart != atStart)
             {
                 tree.SetStyle(node, style with { ScrollbarWidth = gutter, ScrollbarGutterAtStart = atStart });
@@ -367,7 +367,7 @@ public static partial class Primitive
                 return;
             }
 
-            LayoutStyle style = _tree.Nodes.GetRef(_root).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(_root);
             EdgeInsets<LengthPercentageAuto> inset = Inset(_corner);
             if (style.Inset != inset)
             {
@@ -460,15 +460,15 @@ public static partial class Primitive
         private void Build(NodeHandle track)
         {
             LengthPercentageAuto zero = LengthPercentageAuto.Px(0);
-            LayoutStyle style = _tree.Nodes.GetRef(track).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(track);
             _tree.SetStyle(track, style with { Position = Position.Absolute, Inset = new(zero, zero, zero, zero) });
             PlaceAtStart(_thumb);
-            style = _tree.Nodes.GetRef(_middle).Layout.Style;
+            style = _tree.WrittenStyleOf(_middle);
             _tree.SetStyle(_middle, style with { FlexGrow = 1 });
 
             // The bar's thickness: an annotated bar's track has it, and the labels beside take their own.
             NodeHandle across = _annotated is null ? _root : _area;
-            style = _tree.Nodes.GetRef(across).Layout.Style;
+            style = _tree.WrittenStyleOf(across);
             Length thickness = Length.Px(_options.Thickness);
             style = _vertical ? style with { Width = thickness } : style with { Height = thickness };
             _tree.SetStyle(across, _annotated is null ? style : style with { FlexShrink = 0 });
@@ -481,7 +481,7 @@ public static partial class Primitive
         {
             LengthPercentageAuto zero = LengthPercentageAuto.Px(0);
             LengthPercentageAuto auto = LengthPercentageAuto.Auto;
-            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(node);
             Length min = Length.Px(_options.MinThumbLength);
             style = _vertical
                 ? style with
