@@ -1893,6 +1893,22 @@ Rejected:
   - 安定でない並べ替え（.NET の `Array.Sort` と `List<T>.Sort` は安定でない）（同じ値の行が、見出しを押すたびに並びを変える。元の位置で順を決める。同じ Grill）
   - 表示した文字で比べる（zed v1.25.3 は、セルの表示の文字をバイトの順で比べる（`crates/tabular_data_preview/src/table_data_engine/sorting_by_column.rs` 38〜41 行目））（数の列で「10」が「9」より前に来る。列の型の比べ方で比べる。同じ Grill）
 
+
+Decision（行 DG1i、オーナーが 2026-12-27 に決めた。[Issue #1822 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8116220848)）:
+  見出しで列を動かす間は、つかんだ見出しがポインタについて動き、ほかの見出しが 200 ms でずれて場所を空ける（TV の形）。ドラッグが端を越えたら表を横にスクロールする。行の詳細には、窓の背景より一段濃い面を敷き、選択とポインタの色はセルの所だけに付ける。詳細を開け閉めする UI は表に持たない（§13.1「追加の機能」）。
+
+Reason:
+  TV は WinUI のいちばん新しい表で、ListBox の並べ替え（`MoveTransition`）とも同じ見え方になる。端のスクロールが無いと、列の多い表で遠くへ動かせない。詳細の面は、どこまでが詳細かを見分けるためで、WCT と Av も同じ面を敷く。
+
+Rejected:
+  - ドラッグ中に、見出しの写しと落とす位置の幅 2 の線を出し、ほかの見出しを動かさない（WCT の `DataGridColumnHeader.cs` 909〜940 行目と Av）（XylemUI の一覧の並べ替えと見え方がそろわない）
+  - TabStrip の形の、写しと drag-over の印（列の間のどこに落ちるかが見えない）
+  - 見出しがスクロールしたらドラッグをやめる（TV の `TableView_ColumnReorder.cpp` 452 行目）（列の多い表で、遠くの位置へ動かせない）
+  - 動かす要求を ListBox の `OnMove(keys, MoveTarget)` の形にする（列は 1 つずつ動くので、一覧と行き先の型が要らない）
+  - WCT と Av の `CanUserReorderColumns` と動いた後の event（表が自分で並べ替える形で、順をアプリの一覧が持つ決定と合わない）
+  - `TableColumn` にも `CanMove` を持たせる（読むだけの表は列を動かさないので、使わない設定になる）
+  - 詳細に面を敷かない、または選んだ行の色を詳細にも掛ける（どこまでが詳細か見分けにくい）
+  - 詳細の読み上げの節に名前を付けない（WCT の形）（中に入った時に、何のまとまりかが読まれない）
 ---
 
 ## 並びの一部の差し替え（行 P02e3）
@@ -6016,6 +6032,7 @@ Rejected:
   - ← と → を、いつも画面の見た目どおりに動かす（境目では 1 つの位置が画面に 2 か所ある）
   - ← と → を、いつも文字の順に動かす（右から左の文では、キーと逆に動く。Flutter の形）
   - 文言に差し込む値を囲わず、アプリに任せる（囲い忘れると、隣の数字や記号の位置が入れ替わる。Flutter と .NET の形）
+  - 文言に差し込む値を、いつも全部囲う（並びが変わらない値にも見えない文字が入り、日本語や英語だけのアプリでも、文字列を比べるテストや検索が合わなくなる。Mozilla の Fluent の形。2026-12-27 にオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8113085855)）
   - タイ語などの折り返しを行 P03a に含める、または対応しない
   - 画面の配置の反転（行 P03b）を先に作る
 
@@ -6048,3 +6065,96 @@ Rejected:
   - 今のまま `ObjectDisposedException` を投げる（行 T21 の時の形）。行 T20 で決めた「閉じても例外にしない」と合わない
   - 同じパスから開き直す。更新されたファイルでは、`Font` が覚えている大きさの値と中身が合わず、字の位置がずれることがある
   - 上流の形（担当の調べ）: Skia、Flutter、DirectWrite は、参照の数でフォントを生かし、持つ間は古いフォントで描き続ける。XylemUI は、この形を行 T21 で退けている
+
+---
+
+## 文書の表示のリンクのフォーカスの輪（行 DV4、Issue #1999）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)。設計書 §13.1「文書の表示」の「リンク」）:
+  Tab で移ったリンクは、行の切れごとに輪を引く。折り返したリンクや、印の違う run に分かれたリンクは、切れの数だけ輪を持つ。読み上げに渡す箱は、切れの全部を囲む 1 つにする。輪の見た目は `DocumentLook.LinkFocus` で、null はリンクの文字の色で幅 2 である。
+
+Reason:
+  長い文章の中でも、今いるリンクが輪で見つけやすい。Chromium（Blink の `layout_inline.cc` の `AddOutlineRectsInternal`、`outline_painter.cc`）と WinUI（`Focusable.cpp` の `GetBoundsCollectionForFocusable`）も、行の切れごとに輪を描き、読み上げの箱は全体で 1 つである（担当の調べ）。
+
+Rejected:
+  - Fluent の Web のリンクの形: 輪を描かず、二重の下線だけでフォーカスを示す（`useLinkStyles.styles.ts`）。下線が 1 本増えるだけなので、長い文章では今の場所を見落としやすい
+  - 折り返したリンクの全体を、1 つの枠で囲む。2 行にまたがる枠は、リンクでない前後の文字まで囲む
+
+---
+
+## 文の中のリンクをキーで使う Core の口（行 DV4、Issue #1999）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115489705)。設計書 §4.8「文書の表示だけの例外」）:
+  文字の葉の書き手で `NodeTextWriter.LinksTakeFocus` を呼ぶと、その葉のリンクの範囲が Tab の順に入る。`Element.ClickFocusedLink` は、葉の中の、Tab で今いるリンクを押し、いなければ false を返す。文書の表示の Enter（`document::OpenLink`）は、これを呼ぶ。
+
+Reason:
+  文書の表示は XylemUI.Primitives にあり、Core の内部に触れられない。呼ばない葉は今のままで、メモリも増えない。Enter を部品の動作にしておくと、アプリがキーを替えられる。
+
+Rejected:
+  - 名前 `FocusableLinks`。書き手で呼ぶ動きの名前として、`LinksTakeFocus` の方が何が起きるかを言う
+  - 葉が Enter を自分で受けてリンクを押す。決まった動作の名前 `document::OpenLink` で、アプリがキーを替えられなくなる
+
+---
+
+## 文書の表示のリンクを Tab の順に入れる（行 DV4、Issue #1999。#423 の例外）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115298014)。名前は[次の決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115489705)。設計書 §4.8「文書の表示だけの例外」）:
+  #423 の「文字の中のリンクは Tab の順に入れない」を、文書の表示だけ改める。文書の表示の文字の葉は `LinksTakeFocus` を呼び、その葉のリンクの範囲が Tab の順に入る。ふつうの Text の葉のリンクは、今のまま Tab の順に入らない。
+
+Reason:
+  文書のリンクをキーボードだけで使え、折り返したリンクも 1 つの範囲のまま、行の切れごとに輪を引ける（上の「リンクのフォーカスの輪」）。WinUI も、文の中の `Hyperlink` 自身がキーボードのフォーカスの対象になる（`Focusable.cpp`。担当の調べ）。
+
+Rejected:
+  - すべての文字の葉のリンクを Tab の順に入れる（#423 を全部改める）。ふつうの文の中のリンクまで Tab が止まり、今の部品の Tab の順が変わる。Flutter と GPUI も、文の中のリンクはマウスだけである
+  - 文書の表示のリンクを、#423 のとおりインラインオブジェクトのボタンにする。ボタンは途中で改行できないので、長いリンクが 1 つの塊になり、行の切れごとの輪も引けない
+
+---
+
+## 作っていない行の先の止まり所へ Tab で進む（行 DV4、Issue #1999）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115626183)。設計書 §3.4.2「作った行の先の止まり所」、§13.1「文書の表示」の「作っていないブロックのリンク」）:
+  公開の `VirtualOptions.NextTabStop`（`Func<int, bool, int>?`）を足す。一覧は、フォーカスのある行と、走査が見つけた次の止まり所の行の間に作っていない行がある時（何も見つからなかった時も）、これで次に止まり所のある行を聞き、近い方へ移る。返った行が近ければ、その行を作ってスクロールし、走査をやり直す。フォーカスのある行は、スクロールで離れても作ったまま残るので、間を見ないと、間の止まり所を飛ばす。文書の表示は、リンクを持つブロックの並びの二分探索で、自分で渡す。渡さない一覧の動きは変わらない。
+
+Reason:
+  今の `MaterializeBeyond` は `CacheExtent` 1 つ分しか先を作らないので、リンクの無い段落が長く続くと、その先のリンクに Tab が届かない。アプリの一覧も、同じ形で遠くの止まり所に届けられる。
+  上流（担当の調べ）: WinUI の `ListView` は、既定では 1 つの Tab の止まり所で（`TabNavigation` が Once）、Tab で入る時に、前にフォーカスのあった項目を、作っていなければ作ってスクロールする（`dxaml/xcp/dxaml/lib/ListViewBase_Partial.cpp` の `GetFocusableElement`、1044〜1059・1099〜1120 行目）。項目から項目へは矢印で動き、作っていない項目の中の止まり所へ Tab で進む形は無い。`RichTextBlock` は仮想化しないので、中の `Hyperlink` はみな作ってある。Flutter の Tab の移動は、作ってある `FocusNode` の中だけで次を探し（`widgets/focus_traversal.dart` の `_moveFocus` と `_sortAllDescendants`）、移った後に `Scrollable.ensureVisible` で見せる。`ListView` の作っていない子にはフォーカスの節が無いので、Tab は届かない。どちらも、作っていない先の止まり所を探す口は持たない。NextTabStop は、この 2 つより先まで届く形である
+
+Rejected:
+  - 文書の表示だけの内部の口にする。Primitives は Core の内部に触れられないので、公開の口がどのみち要り、アプリの一覧は同じことができない
+  - 近くのリンクだけにする（今の `CacheExtent` 1 つ分の先まで）。長い文書で、Tab が文書の途中のリンクを飛ばして外へ出る
+
+---
+
+## チャットの見本の吹き出しと書いている間の線（行 CT1b、Issue #2189）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8114912300)。設計書 §13.1「チャットの見本と吹き出し」）:
+  ライブラリに足すのは、使う人の発言を囲む灰色の吹き出し `Fluent.ChatBubble` だけで、答えは吹き出しに入れずに幅いっぱいに出す。書いている間の線は、Copilot と同じく、太さ 4 の角の線を名前の下に、最初の字が来るまでだけ出す。線の 3 色は見本の中の定数として持つ。
+
+Reason:
+  Fluent の AI チャットの部品（Copilot）と同じ見た目と動きにする。流れている間は、増えていく字と「止める」ボタンで、まだ書いていると分かる。
+
+Rejected:
+  - 答えも吹き出しに入れる。fluentui-contrib の `react-chat` と AI Dev Gallery の形。Copilot と flutter/ai は、答えを吹き出しに入れない
+  - 吹き出しを薄い青（`ColorBrandBackground2`、fluentui-contrib）か、濃い青に白い字にする。暗いテーマで灰色が窓より暗くなることも伝えた上で、灰色に決まった
+  - 太さ 2 の線を、書き終わるまで答えの上に出す（前の巡で選ばれた形）。Copilot と同じ形だという説明が誤っていたので、伺い直して置き換えた
+  - brandFlair の色を `FluentColors` に足す。ライブラリの公開の値が増える。線を描くのは見本だけである
+  - 下へ戻るボタンのための余白を一覧に足す。ボタンはいちばん下にいる時は出ないので、最後まで送れば最後の行が読める
+  - 添付を吹き出しの外の上に出す（flutter/ai の形）
+
+---
+
+## クリップボードの履歴に残さない書き方（行 PL5、Issue #2202）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114480066)。設計書 §6.0「履歴に残さない書き方」）:
+  書くメソッドに、3 段の種類 `ClipboardPrivacy`（`Normal`・`Private`・`Secret`）を渡す。文字・HTML・画像のどれにも付けられる。Windows では、`Private` と `Secret` が 3 つの登録した形（`CanIncludeInClipboardHistory`・`CanUploadToCloudClipboard`・`ExcludeClipboardContentFromMonitorProcessing`）に 0 を置く。時間で消す機能は行 PL6 に分けた。名前は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114553873)した。
+
+Reason:
+  アプリは、パスワードには `Secret`、プライベートな画面からのコピーには `Private` を選ぶだけで、OS ごとの印を知らなくてよい。Chromium も、パスワード用（`MarkAsConfidential`）とシークレット窓用（`MarkAsOffTheRecord`）の 2 つの印で同じ 2 つを分ける（`ui/base/clipboard/scoped_clipboard_writer.cc`）。種類を書く物によらず付けられるのは、Chromium の印と WinRT の `ClipboardContentOptions` も、書く物の種類を問わないためである。
+
+Rejected:
+  - 履歴、ほかの機器への同期、伏せることを別々に切り替える（WinRT の `IsAllowedInHistory` と `IsRoamable` の形）。どの組み合わせも作れるが、macOS には公開の「履歴に入れない」が無く、Linux の印は 1 つなので、OS によって効かない組み合わせが出る
+  - パスワードの文字だけを書く専用のメソッド（`SetSecretText`）。いちばん小さいが、画像や HTML と、シークレット窓のようなコピーを頼めない。後で足すと形が変わる
+  - 指定を文字だけに付ける。二段階認証の QR の画像などを、残さずに渡せない
+  - Windows で 2 つの形だけを書く（Chromium の形）。3 つ目の `ExcludeClipboardContentFromMonitorProcessing` は、Microsoft の文書で、それだけでも履歴と同期の両方から外れる。Firefox は 3 つを書く（`widget/windows/nsClipboard.cpp`）。ほかの会社の履歴ソフトが 3 つ目を読むかは、調べていない
+  - 時間で消す機能を、この行で一緒に作る。消す前に、まだ自分が書いた中身かを確かめる口と、後から利用者がコピーした中身を消さない決まりが要るので、行 PL6 で決める
+  - 名前の別案: `ClipboardSensitivity`、`Default`、`NoHistory`（Chromium の `MarkAsOffTheRecord`、nspasteboard.org の `TransientType` に当たる）、`Confidential`（Chromium の `MarkAsConfidential`）、`HeadlessClipboard.LastPrivacy`

@@ -393,6 +393,50 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - **手で確かめること（実装の PR）:** 書いた画像を、ペイント・Word・Excel・ブラウザーに貼る。透けた所の見え方も見る
 - **測ること（実装の PR）:** 実行ファイルの大きさ（main と比べる）と、3,840 × 2,160 の画像の `FromPixels` と `SetImage` の時間。フレームの道は変えない
 
+**履歴に残さない書き方（行 PL5）:** パスワードなどをコピーするアプリが、Windows のクリップボードの履歴（Win+V）と、ほかの機器への同期に残さずに書く。行 PL4 の口で書いた中身は、どちらにも残る。形は 3 段から選ぶ種類で、文字・HTML・画像のどれにも付けられる。Windows では 3 つの印をすべて書く。時間で消す機能は、行 PL6 に分けた（どれも[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114480066)）。名前（`ClipboardPrivacy` とその 3 つ、`privacy` の引数、`HeadlessClipboard.Privacy`）も決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114553873)）。
+
+```csharp
+// XylemUI.Core（公開）
+public enum ClipboardPrivacy
+{
+    Normal,    // 今までの書き方。印を足さない。OS の履歴と同期に入り、管理ソフトも記録できる
+    Private,   // 履歴と同期に残さず、管理ソフトにも記録しないよう印で頼む（Chromium の MarkAsOffTheRecord）
+    Secret,    // Private に加え、中身が秘密だと印で知らせる（Chromium の MarkAsConfidential）
+}
+
+public interface IClipboard
+{
+    // 行 PL4 の 3 つは、そのまま残す（Normal で書く）
+    [UiThreadOnly] bool SetText(string text);
+    [UiThreadOnly] bool SetText(string text, string? html);
+    [UiThreadOnly] bool SetText(string text, ClipboardPrivacy privacy);                  // 行 PL5
+    [UiThreadOnly] bool SetText(string text, string? html, ClipboardPrivacy privacy);    // 行 PL5
+    [UiThreadOnly] bool SetImage(ClipboardImage image, string? text = null, string? html = null,
+        ClipboardPrivacy privacy = ClipboardPrivacy.Normal);                             // 行 PL5 で引数を足す
+}
+```
+
+- **使い方:** パスワード管理の「パスワードをコピー」は `clipboard.SetText(password, ClipboardPrivacy.Secret)`、プライベートな画面からのコピーは `Private` で書く。画像は `SetImage(image, privacy: ClipboardPrivacy.Secret)` である
+- **呼び出しが曖昧にならないこと:** 今ある `SetText(text, null)` は、`null` を列挙型に変えられないので、HTML を取る形のままである。`SetText(text, default)` だけは 2 つに当てはまり、コンパイルの誤り CS0121 になる（`default` は `string?` にも列挙型にもなる）。4 つの形を写した小さなプロジェクトをビルドして確かめた。数の `0` は列挙型にしか変えられないので、`ClipboardPrivacy.Normal` を取る形になる
+- **種類ごとに起きること:** 下の各 OS の形から決まる。「管理ソフト」は、Windows の履歴（Win+V）のほかに、クリップボードを記録するアプリである
+  - `Normal`: どの OS でも印を足さない。OS の履歴と同期に入り、管理ソフトも記録できる
+  - `Private`: Windows では履歴と同期から外れ、3 つ目の形は、名前のとおりクリップボードを見張るアプリに処理しないよう頼む。macOS では、ほかの Apple の機器へ送らず、`TransientType` で管理ソフトに記録も表示もしないよう頼む。Linux では、`x-kde-passwordManagerHint` を読む管理ソフトが記録しない
+  - `Secret`: `Private` の全部に加え、macOS では `ConcealedType` で、それでも記録する管理ソフトに、画面で中身を伏せ、平文のままファイルに残さないよう頼む（nspasteboard.org）。Linux では、中クリックで貼る PRIMARY の選択に写さない。Windows では `Private` と同じである
+  - 管理ソフトが印を読むかは、それぞれのソフトによる。XylemUI が約束するのは、印を置くことまでである
+- **`Normal` の書き方:** 置く形は行 PL4 と同じで、印を足さない
+- **Windows の形:** `Private` と `Secret` は、`CanIncludeInClipboardHistory`・`CanUploadToCloudClipboard`・`ExcludeClipboardContentFromMonitorProcessing`（どれも登録した形）に、それぞれ 0 の DWORD を置く。Microsoft の「Clipboard Formats」の「Cloud Clipboard and Clipboard History Formats」は、1 つ目の 0 で履歴から、2 つ目の 0 で同期から外れ、3 つ目はどんな値でも両方から外れると書く。Firefox も 3 つを 0 で書く（`widget/windows/nsClipboard.cpp` 526〜541 行目）。Chromium は 1 つ目と 2 つ目だけを書く（`ui/base/clipboard/clipboard_win.cc` 1222〜1245 行目）
+  - `Private` も 3 つ目を書く（導いた）。3 つ目の意味は「履歴にも同期にも入れない」で、`Private` の意味と同じだからである
+  - Windows では、`Private` と `Secret` は同じ形を置く。Windows には中身を伏せさせる形が無い（Chromium の `clipboard_win.cc` 1059 行目のコメント。Microsoft の同じページにも無い）。違いは macOS と Linux に出る
+  - 印は中身の形の後に、同じ 1 回の `OpenClipboard` の中で置く。途中で 1 つでも置けなければ、行 PL4 の決まりのとおり、クリップボードを空にして `false` を返す。中身だけが残って履歴に入ることはない
+- **macOS（行 P06）:** 案は、`Private` が、ほかの Apple の機器へ送らない `NSPasteboardContentsCurrentHostOnly` と、管理ソフトに記録させない `org.nspasteboard.TransientType` を置き、`Secret` はさらに `org.nspasteboard.ConcealedType` を置く（印の意味は nspasteboard.org）。Chromium は、履歴に残さない時に非公開の呼び出し（`_setExpirationDate:` で 5 分の期限、`clipboard_mac.mm` 537〜555 行目）も使う。非公開の呼び出しを使うかは、行 P06 の Grill で決める
+- **Linux（行 P04）:** `Private` と `Secret` は、MIME の `x-kde-passwordManagerHint` に `secret` を置く（Chromium の `clipboard_ozone.cc` 774〜788 行目、Firefox の `widget/gtk/nsClipboard.cpp` 334〜339 行目）。Chromium のコメントでは、KDE の Klipper、CopyQ、GPaste、cliphist が読む。`Secret` の文字は、中クリックで貼る PRIMARY の選択に写さない（Chromium の `clipboard_ozone.cc` 747〜753 行目）
+- **ヘッドレス:** `HeadlessClipboard.Privacy`（`ClipboardPrivacy`、初めは `Normal`）に、最後に書いた種類を持つ。アプリは、パスワードのコピーが `Secret` で書かれたことをテストできる。`Fails` の時は書かないので、前の値が残る
+- **XylemUI のパスワードの欄:** 変えない。伏せ字の欄は、見せている間もコピーと切り取りをしない（§13「PasswordField」、Issue #1151 の 12 巡目）
+- **時間で消す機能:** 含まない。消す前に「まだ自分が書いた中身か」を確かめる口と合わせて、行 PL6 で決める
+- **比べた物:** Chromium は `ScopedClipboardWriter` の `MarkAsConfidential`（3 つの印。パスワードの管理画面が使う）と `MarkAsOffTheRecord`（シークレット窓。2 つの印）を持つ（`ui/base/clipboard/scoped_clipboard_writer.cc`）。WinRT は `ClipboardContentOptions` の `IsAllowedInHistory` と `IsRoamable` を `Clipboard.SetContentWithOptions` に渡す。Avalonia 12（`IClipboard.SetDataAsync`）、GPUI（`ClipboardItem`）、Flutter（`Clipboard.setData`）は、この指定を持たない。Avalonia では、アプリが OS の形を名前で書けば作れる（`DataFormat.CreateBytesPlatformFormat`、`DataFormat.cs` 174 行目。試していない）
+- **テスト:** 3 つの種類で、置いた形と値（3 つの印が 0 の DWORD であること）、`Normal` で印が無いこと、印を置く途中で失敗した時に空になって `false` であること、`HeadlessClipboard.Privacy` を確かめる。本物のクリップボードの往復は、行 PL4 と同じくホストのテストにする
+- **測ること（実装の PR）:** 実行ファイルの大きさ（NativeAOT、main と比べる）。フレームの道は変えない
+
 **作る順（`XylemApp.Run`）:** 行 PL1 の前の `XylemApp.Run` と `DesktopWindow` のコンストラクタの順を保つ。ただし窓を見せるのは、最初のフレームを Present した後である（Issue #907 でオーナーが決定）。手順 4〜7 は `XylemApp.OpenWindow` で、本物の窓のテストも通る（4a）。§2.13「ウィンドウ」はここを指す。
 
 1. 既定のキーの行を確かめ（§7「既定のキーと動作」）、呼んだスレッドを UI スレッドにする
@@ -751,7 +795,7 @@ sequenceDiagram
 - **ポインタ:** ドラッグ元の窓はポインタをキャプチャしたままである。Microsoft の `SetCapture` の頁は、キャプチャした窓の上でボタンを押し、押したままなら、マウスの入力をその窓に送ると書く。タッチとペンは、触れている間 OS がキャプチャする（行 I1a、PR #389）。ドラッグ元の窓の核は、アプリに窓が 2 つ以上ある時、ポインタが動くたびに画面の座標（物理画素）で `IPlatformApp.WindowAt` を引く。クライアント領域の外へ出た時だけでは足りない。窓 B が窓 A の上に重なっていれば、A の領域の中の点でも、見えているのは B だからである（導いた）。返った窓の座標に直し、その窓の木でドロップ先を探す（§7「ドロップ先」と同じ規則）。どの窓の上でもなければ、今どおり、ドラッグ元の `External` が中身を返せば OS のドラッグに渡す。ほかのアプリの窓がドラッグ元の窓を覆う所は、今どおりドラッグ元の窓の中として扱う。渡す中身が無い時は、どの窓の上でもない間、ドラッグは最後にいた窓に残る。その窓の一覧は、縁の外でもスクロールを続ける（1 つの窓の中のドラッグと同じ。導いた）。窓が 1 つのアプリは `WindowAt` を呼ばない
 - **値を戻す（オーナーが決定。#603 の決まりを変える）:** OS のドラッグに渡した物が、ドラッグ元の窓を含む同じアプリのどれかの窓に入ったら、`DroppedFiles`・`DroppedText` ではなく、元の型付きの値のアプリ内のドラッグに戻す。効果もアプリ内の規則（修飾キー無しは Move）で選ぶ。窓を出れば、また OS のドラッグとして続く。`Ended` は、OS のドラッグが終わった時に 1 回だけ呼ぶ。Win32 は、渡すデータオブジェクトに、登録した形式 `XylemUI.Drag`（プロセスの番号と、渡した回の番号）を入れ、`DragEnter` でその形式を読んで、自分が今渡しているドラッグかを見分ける。ほかのプロセスの XylemUI のアプリから来た物は、番号が違うので、OS からのドロップとして受ける。Avalonia は、自分のデータオブジェクトなら包みを外して元のデータを返す（12.1.4 の `Windows/Avalonia.Win32/OleDropTarget.cs` 220〜230 行目）。GPUI は、ドラッグ元の窓に戻った時だけ元に戻す（`crates/gpui/src/app.rs` 2914〜2942 行目）
 - **窓を前に出さない（オーナーが決定）:** 落とした後、ドロップ先の窓を活性にしない。アプリは `Drop` の中で `WindowHandle.Activate()` を呼べる。Avalonia の落とす処理にも、窓を活性にする呼び出しは無い（`OleDropTarget.cs`・`InProcessDragSource.cs`・`DragDropDevice.cs`）。エクスプローラーの動きは確かめていない
-- **落とせない所（オーナーが決定）:** ドロップ先が無い間、カーソルを `NotAllowed` にする。1 つの窓の中のドラッグも同じで、どの窓の外でも同じである（§7「ドロップ先」）
+- **落とせない所（オーナーが決定）:** ドロップ先が無い間、カーソルを `NotAllowed` にする。1 つの窓の中のドラッグも、窓が 1 つのアプリも同じで（[記録](https://github.com/YUKIKEDA/XylemUI/pull/2144#issuecomment-8112330864)）、どの窓の外でも同じである（§7「ドロップ先」）
 - **使えない窓（オーナーが決定）:** モーダルの窓かファイルのダイアログが開いていて使えない窓は、ドロップ先を持たない。点がその窓の上にある間は、その後ろの別の窓にも落ちず、OS のドラッグにも渡さない。OS から来たドラッグも同じである。`WindowFromPoint` は使えない窓を飛ばす（Microsoft の `WindowFromPoint` の頁: 隠れた窓と使えない窓のハンドルは返さない）ので、下の `WindowAt` は自分で見つける
 - **像:** 像（`DragSourceOptions.Preview`）は、ポインタの下の窓の木に、ドラッグの像の根（§7.3「ドラッグの像の根」）として作る。窓を移るたびに、前の窓の像の根を外し、新しい窓の木で `Preview` を呼び直す。像の Scope は `DragSource` を宣言した Scope の子で、木は窓ごとである（Scope の木と `UiTree` は別、§2.13「部品の関数が木を見つける方法」）。論理画素の大きさと、押した点からの差は窓によらず同じで、描く拡大率はその窓のものになる。像は窓の中にだけ出る。像を窓の外にも描く形（別ウィンドウの像）は、行 P10 の別ウィンドウのポップアップと同じ仕組みになるので、P10 で決める
 - **端の自動スクロール:** ポインタのある窓の、最後に当たったスクロールの箱だけが動く（§7「端の自動スクロール」）。窓 B に入ったら、窓 A の箱は止まる
