@@ -2326,6 +2326,113 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row DV3's code field is read as an edit with the keys that leave it, then by lines, characters, and words, also at the end of a
+    /// text of which only the lines around the screen are given.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Code: the code field "Source" of 20,003 lines, from "first line" and "second line" to "final line", and the text field
+    ///   "Notes" after it.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Source; Down; Right; Ctrl+Right; Ctrl+End, which goes 20,001 lines down, and Home; Ctrl+M twice and once more, and Tab.
+    ///
+    /// Expected:
+    /// - Source is read with the description of the keys that leave it and its first line; then "second line", "e", "second", whose end
+    ///   the caret goes to, "final line", the first character of "final line", what Tab does after each Ctrl+M, and Notes.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Code_WalkedWithTheKeys_ReadsLinesCharactersAndTheWayOut(string locale)
+    {
+        var keys = new KeySteps();
+        int source = keys.Add("tab");
+        int second = keys.Add("down");
+        int character = keys.Add("right");
+        int word = keys.Add("ctrl+right");
+        int end = keys.Add("ctrl+end");
+        _ = keys.Add("wait:400");
+        int last = keys.Add("home");
+        int leaves = keys.Add("ctrl+m");
+
+        // A press less than half a second after the last is told of only when no other follows.
+        _ = keys.Add("wait:600");
+        int indents = keys.Add("ctrl+m");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("ctrl+m");
+        int notes = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Code", locale, keys.Text);
+
+        string edit = log.InLocale("エディット", "edit");
+        string leave = log.InLocale("Tab で次へ移るには、先に Ctrl+M を押します", "To leave with Tab, press Ctrl+M first");
+        AssertSaidWith(log, source, $"Source {edit}", leave);
+        if (!log[source].Any(said => said.Contains("first line", StringComparison.Ordinal)))
+        {
+            log.Fail("NVDA did not read the line of the caret with the field.");
+        }
+
+        log.AssertSaid(second, "second line", "second line");
+        log.AssertSaid(character, "e", "e");
+        log.AssertSaid(word, "second", "second");
+        log.AssertSaid(end, "final line", "final line");
+        log.AssertSaid(last, "f", "f");
+        log.AssertSaid(leaves, "Tab で次の部品へ移ります", "Tab moves to the next control");
+        log.AssertSaid(indents, "Tab で字下げします", "Tab indents");
+        AssertSaidWith(log, notes, $"Notes {edit}", "notes");
+    }
+
+    /// <summary>
+    /// While the code field is scrolled away from the caret, NVDA reads the caret's line as the current one. Reading on from there with
+    /// the review cursor, which moves nothing, passes the line that stands for those left out and goes on with those around the screen.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Code: the code field "Source" of 20,003 lines, more than 100,000 characters: "first line", "second line", five lines of
+    ///   6,000 characters, of which the 25,000 characters read after the caret hold four, and "// middle" after them.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA, in NVDA's laptop layout.
+    /// - NVDA's silent synthesizer never tells that a line was spoken, so NVDA stops after the 10 lines it reads ahead
+    ///   (<c>sayAll.py</c>, <c>MAX_BUFFERED_LINES</c>): the sample has the line for those left out among them, and reading on with the
+    ///   caret is checked with no window (<c>CodeFieldReadingTests</c>).
+    ///
+    /// Steps:
+    /// - Tab to Source; turn the wheel down over it by thousands of lines; read the current line (NVDA+L); read all from the review
+    ///   cursor (NVDA+Shift+A).
+    ///
+    /// Expected:
+    /// - The current line is "first line". The reading says "…" and then "// middle".
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Code_ScrolledAwayFromTheCaret_ReadsTheCaretsLine(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("wheel:200:200:200", 5);
+        _ = keys.Add("wait:400");
+        int current = keys.Add("nvda+l");
+        int review = keys.Add("nvda+shift+a");
+        int reviewEnd = keys.Add("wait:1000");
+
+        SpeechLog log = NvdaRun.Run("Code", locale, keys.Text);
+
+        log.AssertSaid(current, "first line", "first line");
+
+        // NVDA speaks the lines it reads ahead as one utterance.
+        string reviewed = string.Join('\n', Enumerable.Range(review, reviewEnd - review + 1).SelectMany(step => log[step]));
+        int gap = reviewed.IndexOf('…', StringComparison.Ordinal);
+        if (gap < 0 || !reviewed[gap..].Contains("// middle", StringComparison.Ordinal))
+        {
+            log.Fail("The reading does not pass the line that stands for those left out.");
+        }
+    }
+
+    /// <summary>
     /// Row B9's one-time code field (PR #1507's question 76) is one edit named by its label, whose description is the count of the
     /// characters left to type, read when the focus comes and again after typing.
     /// </summary>
