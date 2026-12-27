@@ -418,7 +418,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - 道具の画面は、もう 1 つの窓に出す。アプリの大きさと配置が変わらず、道具を描く時間がアプリの数字に混ざらない。GPUI は、アプリの窓の右側に出してアプリの幅を狭める（`crates/gpui/src/window.rs` 3678〜3684 行目）。Avalonia は別の窓である
 - F12 で開き（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）、もう一度押すと閉じる。キーは `OpenKey` で変えられる。アプリがそのキーに割り当てた動作より、道具が先に取る。道具の窓を閉じても、アプリは終わらない。アプリの最後の窓が閉じたら、道具の窓も閉じる
   - 開いている間は、アプリのどの窓で押しても、道具の窓で押しても閉じる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320411)）
-  - 押したキーも、離したキーも、アプリに渡さない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）。キーを押し続けた時の繰り返しでは、開閉しない（**提案、オーナーの確認待ち**）
+  - 押したキーも、離したキーも、アプリに渡さない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）。キーを押し続けた時の繰り返しでは、開閉しない。最初の 1 回だけ動く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8111386768)）
 - **開いた直後（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321123)）:** アプリでフォーカスのあった部品を選ぶ。無ければ、F12 を押した窓を選ぶ
 - **色（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320747)）:** OS の設定（明るい、暗い、ハイコントラスト）に合わせる。アプリが自分のテーマを変えても、道具の色は変わらない
 - **位置と大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320046)）:** 閉じた時に覚え、アプリを起動し直しても同じ所に出す。覚えた所が今の画面の外なら、見える所に出す。利用者ごとのフォルダーに、小さなファイルを 1 つ書く。書くのは、道具の窓を閉じた時（アプリが終わって閉じる時も含む）だけである。最大化していたことも覚える（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。読めないファイルは無い物として扱い、書けなくても、道具もアプリも動き続ける（作り手の選択）

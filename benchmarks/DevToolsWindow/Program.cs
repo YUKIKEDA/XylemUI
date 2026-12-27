@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime;
 using XylemUI;
 using XylemUI.Testing;
 using static XylemUI.Elements;
@@ -7,6 +8,7 @@ using static XylemUI.Elements;
 // The median and the longest of 101 readings of an app of 10,000 parts by the developer tools' window (row DT4a), one line of JSON for
 // each case: what changed in the app (a color, a width, or a part that comes and goes), and whether the tree shows the window's 100
 // rows or, with each of them open, all 10,000. "read" is the reading, "frame" the frame of the tools' window after it.
+// Of the longest reading it also gives which one it was, and how much of it the garbage collector and the JIT compiler took.
 // It draws nothing and opens no window of the OS. Options: --readings N.
 const int Columns = 100;
 const int Boxes = 99;
@@ -48,16 +50,21 @@ static async Task Measure(string change, bool open, int readings)
     var read = new double[readings];
     var frame = new double[readings];
     long bytes = 0;
+    (double Took, int At, double Collecting, double Compiling) longest = default;
     for (int i = -10; i < readings; i++)
     {
         step.Set(step.Peek() + 1);
         app.Pump(TimeSpan.FromMilliseconds(16));
         int before = screen.Readings;
+        TimeSpan collected = GC.GetTotalPauseDuration();
+        TimeSpan compiled = JitInfo.GetCompilationTime(currentThread: true);
         long allocated = GC.GetAllocatedBytesForCurrentThread();
         long start = Stopwatch.GetTimestamp();
         screen.ReadAgain();
         TimeSpan reading = Stopwatch.GetElapsedTime(start);
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        collected = GC.GetTotalPauseDuration() - collected;
+        compiled = JitInfo.GetCompilationTime(currentThread: true) - compiled;
         start = Stopwatch.GetTimestamp();
         app.Pump(TimeSpan.Zero);
         TimeSpan drawing = Stopwatch.GetElapsedTime(start);
@@ -73,6 +80,10 @@ static async Task Measure(string change, bool open, int readings)
             read[i] = reading.TotalMilliseconds;
             frame[i] = drawing.TotalMilliseconds;
             bytes += allocated;
+            if (read[i] > longest.Took)
+            {
+                longest = (read[i], i, collected.TotalMilliseconds, compiled.TotalMilliseconds);
+            }
         }
     }
 
@@ -81,7 +92,7 @@ static async Task Measure(string change, bool open, int readings)
     Console.WriteLine(
         string.Create(
             CultureInfo.InvariantCulture,
-            $"{{\"change\":\"{change}\",\"open\":{(open ? "true" : "false")},\"parts\":{parts},\"readings\":{readings},\"read_ms_p50\":{read[readings / 2]:F3},\"read_ms_max\":{read[^1]:F3},\"read_bytes\":{bytes / readings},\"frame_ms_p50\":{frame[readings / 2]:F3},\"frame_ms_max\":{frame[^1]:F3}}}"
+            $"{{\"change\":\"{change}\",\"open\":{(open ? "true" : "false")},\"parts\":{parts},\"readings\":{readings},\"read_ms_p50\":{read[readings / 2]:F3},\"read_ms_max\":{read[^1]:F3},\"max_at\":{longest.At},\"max_gc_ms\":{longest.Collecting:F3},\"max_jit_ms\":{longest.Compiling:F3},\"read_bytes\":{bytes / readings},\"frame_ms_p50\":{frame[readings / 2]:F3},\"frame_ms_max\":{frame[^1]:F3}}}"
         )
     );
     _ = app.PumpAndSettle();
