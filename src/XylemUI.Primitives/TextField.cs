@@ -53,6 +53,7 @@ public static partial class Primitive
         private readonly FieldContext? _wrapping = FieldContext.Current.Use();
         private readonly SendOrPostCallback _tick = static state => ((TextFieldState)state!).Blink();
         private UiTree _tree = null!;
+        private IClipboard? _clipboard;
         private NodeHandle _field;
         private NodeHandle _leaf;
         private NodeHandle _content;
@@ -73,6 +74,10 @@ public static partial class Primitive
 
         // The version of the text signal after the field's own last write: an effect run that finds it is not an app's write.
         private ulong? _ownVersion;
+
+        // The version of the text signal the field last read, which a write since then has changed.
+        private ulong? _takenVersion;
+
         private bool _appWrite;
         private float? _preferredX;
 
@@ -134,6 +139,7 @@ public static partial class Primitive
             // A field's text and its placeholder are not trimmed, whatever the containers above give (design §4.13, "Inheritance").
             Element leaf = Elements.Text(Write).TextTrimming(TextTrimming.None);
             _tree = leaf.Tree!;
+            _ = Clipboard.Current.TryUseInside(out _clipboard);
             _leaf = leaf.Node;
 
             // Nothing shows that the length limit dropped what was typed, so it is announced (row AX5).
@@ -159,14 +165,7 @@ public static partial class Primitive
 
             // A field's text has the field's own selection, and joins no selection area's (design §4.10).
             _tree.SetUnselectable(_content);
-            _tree.SetStyle(
-                _content,
-                _tree.Nodes.GetRef(_content).Layout.Style with
-                {
-                    FlexShrink = options.Multiline ? 1 : 0,
-                    MinWidth = Length.Percent(1),
-                }
-            );
+            _tree.SetStyle(_content, _tree.WrittenStyleOf(_content) with { FlexShrink = options.Multiline ? 1 : 0, MinWidth = Length.Percent(1) });
             Element field = Container(content, caret);
             _field = field.Node;
 
@@ -177,7 +176,7 @@ public static partial class Primitive
             float room = Math.Max(1, _tree.TextEditing.CaretWidth);
             _tree.SetStyle(
                 _leaf,
-                _tree.Nodes.GetRef(_leaf).Layout.Style with
+                _tree.WrittenStyleOf(_leaf) with
                 {
                     FlexGrow = options.Multiline ? 0 : 1,
                     FlexShrink = options.Multiline ? 1 : 0,
@@ -187,7 +186,7 @@ public static partial class Primitive
             if (!_placeholder.IsNone)
             {
                 // The placeholder keeps the same room, so that it is aligned where the text is.
-                _tree.SetStyle(_placeholder, _tree.Nodes.GetRef(_placeholder).Layout.Style with { Padding = EdgeInsets.Px(0, 0, room, 0) });
+                _tree.SetStyle(_placeholder, _tree.WrittenStyleOf(_placeholder) with { Padding = EdgeInsets.Px(0, 0, room, 0) });
             }
 
             _ = field
@@ -244,27 +243,7 @@ public static partial class Primitive
                 _tree.SetTextLineLimits(_leaf, options.MinLines, options.MaxLines ?? 0);
             }
 
-            _ = Effect.Create(() =>
-            {
-                // While text is being composed, a write of the value the signal has already ends the composition too
-                // (Signal.TellsEqualWrites, set by SetComposition), as any write does.
-                string value = text.Get();
-                if (!_writing && text.Version != _ownVersion && (_composition is not null || value != _editor.Text))
-                {
-                    // An app's write is no user's edit: a candidate list does not open on it (design §13.1, "The candidate list").
-                    _appWrite = true;
-                    try
-                    {
-                        CommitComposition();
-                        _editor.Reset(value);
-                        Changed(selectionOnly: false);
-                    }
-                    finally
-                    {
-                        _appWrite = false;
-                    }
-                }
-            });
+            _ = Effect.Create(() => TakeWrite(text.Get()));
             if (options.Editing is { } kept)
             {
                 // After the field took its first text, whose reset would take away the ranges a field before it left.
@@ -399,7 +378,7 @@ public static partial class Primitive
         {
             Element? before = options.Leading?.Invoke();
             Element? after = options.Trailing?.Invoke();
-            _tree.SetStyle(_field, _tree.Nodes.GetRef(_field).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0) });
+            _tree.SetStyle(_field, _tree.WrittenStyleOf(_field) with { FlexGrow = 1, MinWidth = Length.Px(0) });
             Element box =
                 before is { } leading && after is { } trailing ? Row(leading, field, trailing)
                 : before is { } only ? Row(only, field)
@@ -783,7 +762,7 @@ public static partial class Primitive
                 _clusterStarts = [];
                 if (!_placeholder.IsNone && _tree.Nodes.IsAlive(_placeholder))
                 {
-                    _tree.SetStyle(_placeholder, _tree.Nodes.GetRef(_placeholder).Layout.Style with { Hidden = _editor.Text.Length > 0 });
+                    _tree.SetStyle(_placeholder, _tree.WrittenStyleOf(_placeholder) with { Hidden = _editor.Text.Length > 0 });
                 }
 
                 _version.Set(_version.Peek() + 1);
@@ -828,7 +807,7 @@ public static partial class Primitive
             }
 
             // A change of the selection alone writes no text: the signal may hold an app's write the field has not taken yet, which
-            // the field's text would put back (a data grid's editor, made and focused in one batch, lost its number's text so).
+            // the field's text would put back.
             _writing = true;
             try
             {
@@ -1004,11 +983,44 @@ public static partial class Primitive
             return Color.FromRgb(0x000000);
         }
 
+        // Takes the text an app wrote to the signal into the field.
+        private void TakeWrite(string value)
+        {
+            _takenVersion = text.Version;
+
+            // While text is being composed, a write of the value the signal has already ends the composition too
+            // (Signal.TellsEqualWrites, set by SetComposition), as any write does.
+            if (!_writing && text.Version != _ownVersion && (_composition is not null || value != _editor.Text))
+            {
+                // An app's write is no user's edit: a candidate list does not open on it (design §13.1, "The candidate list").
+                _appWrite = true;
+                try
+                {
+                    CommitComposition();
+                    _editor.Reset(value);
+                    Changed(selectionOnly: false);
+                }
+                finally
+                {
+                    _appWrite = false;
+                }
+            }
+        }
+
         private void FocusIn(in FocusEvent e)
         {
             if (e.TargetNode != _field)
             {
                 return;
+            }
+
+            // A write made as the focus moved (in the batch that focuses the field, or by the field the focus left) has not reached
+            // the reaction that takes it: it is taken before the selection is made, which the reset for the new text would undo.
+            // Only a write the reaction has not read: the field's own text, or a composition the window keeps while it is not active,
+            // stays when the focus comes back.
+            if (text.Version != _takenVersion)
+            {
+                TakeWrite(text.Peek());
             }
 
             // A field of one line selects all when it takes the focus (Flutter's selectAllOnFocus on the desktop); a press then puts
@@ -1146,7 +1158,7 @@ public static partial class Primitive
             {
                 TextCommand.Cut => !options.ReadOnly && !options.Password && !selection.IsCollapsed,
                 TextCommand.Copy => !options.Password && !selection.IsCollapsed,
-                TextCommand.Paste => !options.ReadOnly && _tree.Clipboard?.HasText() == true,
+                TextCommand.Paste => !options.ReadOnly && _clipboard?.HasText() == true,
                 TextCommand.SelectAll => length > 0 && (selection.Start > 0 || selection.End < length),
                 TextCommand.Undo => !options.ReadOnly && _editor.CanUndo,
                 TextCommand.Redo => !options.ReadOnly && _editor.CanRedo,
@@ -1245,7 +1257,7 @@ public static partial class Primitive
 
         private bool Copy()
         {
-            if (!options.Password && !_editor.Selection.IsCollapsed && _tree.Clipboard?.SetText(_editor.SelectedText) == true)
+            if (!options.Password && !_editor.Selection.IsCollapsed && _clipboard?.SetText(_editor.SelectedText) == true)
             {
                 Remember();
             }
@@ -1261,7 +1273,7 @@ public static partial class Primitive
             }
 
             // The text leaves only when the clipboard took it, as Avalonia's Cut deletes after the write succeeds.
-            if (_tree.Clipboard?.SetText(_editor.SelectedText) == true)
+            if (_clipboard?.SetText(_editor.SelectedText) == true)
             {
                 Remember();
                 if (_editor.Cut(now) is not null)
@@ -1283,7 +1295,7 @@ public static partial class Primitive
 
         private bool Paste(TimeSpan now)
         {
-            if (!options.ReadOnly && _tree.Clipboard?.GetText() is { Length: > 0 } pasted)
+            if (!options.ReadOnly && _clipboard?.GetText() is { Length: > 0 } pasted)
             {
                 _ = Edit(_editor.Paste(pasted, now));
             }
