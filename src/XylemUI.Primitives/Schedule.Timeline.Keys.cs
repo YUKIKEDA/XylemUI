@@ -112,6 +112,7 @@ public static partial class Primitive
             /// <param name="node">The node that took it.</param>
             public void FocusIn(NodeHandle node)
             {
+                _awaited = null;
                 if (_marks.TryGetValue(node, out var at))
                 {
                     _s._activeDate = DateAt(at.Mark.Start);
@@ -361,28 +362,39 @@ public static partial class Primitive
                 _awaited = (row, mark);
             }
 
+            // A box is made in the frame's layout, before it is in the tree: it takes the focus once that layout has given it a size,
+            // which is in the same frame.
             private void FocusAwaited(
                 (ScheduleTimelineRowKind Kind, string Name) row,
                 (TimelineMarkKind Kind, TKey? Key, int Index) mark,
-                NodeHandle node
+                Element box
             )
             {
-                if (_awaited is { } awaited && awaited.Row == row && awaited.Mark.Equals(mark))
+                if (_awaited is not { } awaited || awaited.Row != row || !awaited.Mark.Equals(mark))
                 {
-                    _awaited = null;
-                    FocusOnceMade(node);
+                    return;
                 }
-            }
 
-            // The box is in the tree once the effects are done.
-            private void FocusOnceMade(NodeHandle node) =>
-                ReactiveRuntime.WhenSettled(() =>
+                NodeHandle node = box.Node;
+                var size = new LayoutSizeState();
+                _ = box.LayoutSize(size);
+                _ = Effect.Create(() =>
                 {
-                    if (!_gone && _tree.Nodes.IsAlive(node))
+                    if (size.Size.Get().Height <= 0)
                     {
-                        _ = _tree.Focus.Focus(node);
+                        return;
                     }
+
+                    // Once the effects are done: those of the focus are not this one's.
+                    ReactiveRuntime.WhenSettled(() =>
+                    {
+                        if (!_gone && _tree.Nodes.IsAlive(node) && _awaited is { } now && now.Row == row && now.Mark.Equals(mark))
+                        {
+                            _ = _tree.Focus.Focus(node);
+                        }
+                    });
                 });
+            }
 
             // Scrolls the least that shows a part of a row between the heads and the end of the view, and past the columns that stay; what
             // is larger than that shows from its start.

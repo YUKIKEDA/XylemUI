@@ -167,8 +167,9 @@ public static partial class Fluent
         // A line of a timeline's row, with the gap under it: a title of one line, with room above and under it.
         private const float TimelineLane = 28;
 
-        // The room a timeline's title keeps before the sign of a repetition has any: a box of a half hour or a day is 30 to 40 wide.
-        private const float LeastTitle = 20;
+        // The room a timeline's title keeps before the sign of a repetition has any: in a box of a half hour or a day, 30 to 40 wide,
+        // the sign is cut off whole.
+        private const float LeastTitle = 24;
 
         // How much of a category's color its light ground has: enough that two categories differ, with the text's contrast kept.
         private const float LightTint = 0.16f;

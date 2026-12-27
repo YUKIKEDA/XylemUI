@@ -536,7 +536,7 @@ public static partial class Primitive
                     );
                 });
                 AskStop();
-                FocusAwaited(key, mark.Get().Key, node);
+                FocusAwaited(key, mark.Get().Key, box);
                 return box.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
                 {
                     e.StopPropagation();
@@ -613,7 +613,7 @@ public static partial class Primitive
                     _tree.SetPartAccessibility(node, Roles.Button with { Name = name });
                 });
                 AskStop();
-                FocusAwaited(key, mark.Get().Key, node);
+                FocusAwaited(key, mark.Get().Key, button);
                 _ = button.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
                 {
                     e.StopPropagation();

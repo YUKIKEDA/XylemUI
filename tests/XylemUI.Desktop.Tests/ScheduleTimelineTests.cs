@@ -134,13 +134,14 @@ public sealed class ScheduleTimelineTests
         data.Set([data.Peek()[0]]);
         _ = scene.App.PumpAndSettle();
         string[] without = scene.Names(SemanticsRole.List);
+        string[] ofAll = alone.Names(SemanticsRole.List);
         view.Set(ScheduleView.Days(1));
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(["Unassigned, 1 appointment", "Ann, 1 appointment", "Bob, 1 appointment", "Dan, No appointments", "Cid, No appointments"], rows);
         Assert.Equal(["Sales, 2 rows, 1 appointment", "Ops, 1 row, No appointments"], groups);
         Assert.Equal((2, rows[1..].Length), (boxes, without.Length));
-        Assert.Equal(["1 appointment"], alone.Names(SemanticsRole.List));
+        Assert.Equal(["1 appointment"], ofAll);
         _ = Assert.Single(scene.Boxes("both"));
     }
 
@@ -371,8 +372,8 @@ public sealed class ScheduleTimelineTests
     /// - Press the keys, and read the slot's name and its row.
     ///
     /// Expected:
-    /// - Half an hour a slot; the rows one after the other; a page of 9 rows, whose tops are within the 352 under the heads; a week with
-    ///   Alt. The slot shows whole after each.
+    /// - Half an hour a slot; the rows one after the other; a page down of 9 rows, whose tops are within the 352 under the heads, and
+    ///   one up of 8, within the 316 under the heading that stays too; a week with Alt. The slot shows whole after each.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -421,7 +422,7 @@ public sealed class ScheduleTimelineTests
                 ("8:00 AM, Monday, January 3, 2000", "P10"),
                 ("8:00 AM, Monday, January 10, 2000", "P10"),
                 ("8:00 AM, Monday, January 3, 2000", "P10"),
-                ("8:00 AM, Monday, January 3, 2000", "P1"),
+                ("8:00 AM, Monday, January 3, 2000", "P3"),
             ],
             seen.Select(static one => (one.Item1.Replace('\u202F', ' '), one.Item2))
         );
