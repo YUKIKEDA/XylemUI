@@ -8,7 +8,9 @@ namespace XylemUI;
 /// <param name="Method">The type and the method, as <c>App.Counter</c>.</param>
 /// <param name="File">The full path of the file as the build wrote it, or <see langword="null"/> without the app's symbols.</param>
 /// <param name="Line">The line, from 1; 0 without a file.</param>
-internal sealed record ChangePlace(string Method, string? File, int Line)
+/// <param name="Id">What the generator calls a line that makes a part: the member that has it, the method it calls, and its order there, which
+/// a hot reload that moves the line leaves as it is. <see langword="null"/> for a line that was read from a stack.</param>
+internal sealed record ChangePlace(string Method, string? File, int Line, string? Id = null)
 {
     /// <inheritdoc/>
     public override string ToString()

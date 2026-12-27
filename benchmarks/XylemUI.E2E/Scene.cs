@@ -110,6 +110,7 @@ internal sealed class Scene : IDisposable
                 };
             }
 
+            MoveIfAsked();
             return;
         }
 
@@ -123,6 +124,46 @@ internal sealed class Scene : IDisposable
         Window.TextRenderingChanged += (_, _) => Renderer.TextRendering = TextRenderingOf(Window, gray);
         _font = ReadFont();
         Atlas = new GlyphAtlas(() => new DirectWriteGlyphRasterizer());
+        MoveIfAsked();
+    }
+
+    // How long the two frames of XYLEMUI_E2E_MOVED took, in milliseconds; 0 without it.
+    public double MoveMilliseconds { get; private set; }
+
+    // The measurement of a window that a native view moved to DirectComposition (design §5.0.6, row NV1): XYLEMUI_E2E_MOVED=1 draws one
+    // frame with a view that shows nothing and one without it, and the scene then draws in the window that stays moved. The app under
+    // `input-latency` takes the variable from it.
+    private void MoveIfAsked()
+    {
+        if (Environment.GetEnvironmentVariable("XYLEMUI_E2E_MOVED") != "1")
+        {
+            return;
+        }
+
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var list = new DisplayList();
+        list.NativeView(new EmptyView(), 0, 0, 1, 1);
+        Renderer.Render(list, Clear);
+        list.Reset();
+        Renderer.Render(list, Clear);
+        MoveMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        if (HostWindow is not null)
+        {
+            // Two presents that did not wait on the new swap chain's object.
+            Frames.FramePresented();
+            Frames.FramePresented();
+        }
+    }
+
+    private sealed class EmptyView : INativeView
+    {
+        public void Attached(nint layer) { }
+
+        public void Resized(int width, int height) { }
+
+        public void Detached() { }
+
+        public void Refused() => throw new InvalidOperationException("The window could not move to DirectComposition.");
     }
 
     public Win32Window Window { get; }
