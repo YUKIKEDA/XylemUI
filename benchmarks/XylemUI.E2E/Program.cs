@@ -135,7 +135,7 @@
 //                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
 //                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
 //   chatlist                   no window: lists of 10,000 and 100,000 rows that keep to their end, against ones that do not: the first
-//                              frame, an item added at the end, and the last row growing, with their bytes (row CT1a,
+//                              frame, an item added at the end, the last row growing, and a scroll, with their bytes (row CT1a,
 //                              ChatListCost.cs)
 //   layout-roots [leaves]      no window: a root column of text leaves (10,000 by default) whose size the root sets, set to another
 //                              value and back: the setter's time and the layout pass after it (Issue #1558, LayoutRootsCost.cs)
