@@ -415,8 +415,6 @@ internal static partial class LayoutEngine
 
         // A stretched row item's fixed limits, which its children's percentages see in place of the content keywords (Issue #1911).
         item.CrossKeywordLimited = row && item.IsStretched(row) && HasContentKeywordHeightLimit(limits);
-        item.FixedMinCross = min.Height;
-        item.FixedMaxCross = max.Height;
         var unratioed = limits with { AspectRatio = float.NaN };
         ResolveKeywordLimits(
             tree,
@@ -1374,9 +1372,7 @@ internal static partial class LayoutEngine
         {
             if (item.Stretched)
             {
-                float stretched = Math.Max(lineCross - item.Margin.CrossSum(row), 0);
-                item.TargetCross = Maybe.Clamp(stretched, item.Min.Cross(row), item.StretchMaxCross);
-                item.PercentCross = item.CrossKeywordLimited ? Maybe.Clamp(stretched, item.FixedMinCross, item.FixedMaxCross) : float.NaN;
+                item.TargetCross = Maybe.Clamp(Math.Max(lineCross - item.Margin.CrossSum(row), 0), item.Min.Cross(row), item.StretchMaxCross);
             }
             else
             {
@@ -1536,6 +1532,29 @@ internal static partial class LayoutEngine
         );
     }
 
+    // The height a stretched row item's children resolve their percentages against when a content keyword limits its height
+    // (Issue #1911): the stretched height within its fixed limits, the ones the keywords leave out. Taken here, for the few items it
+    // concerns, and not kept on every item: 16 more bytes on each item made the wrap scene's changes 6 % slower (PR #1983, job 49f).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float PercentCross(UiTree tree, in FlexItem item, float lineCross, in FlexConstants constants)
+    {
+        ref readonly UiNode node = ref tree.Nodes.GetRef(item.Node);
+        OptionalSize min;
+        OptionalSize max;
+        if (node.Layout.HasBox)
+        {
+            ref readonly ResolvedBox box = ref tree.MeasuresOf(item.Node).Box;
+            (min, max) = (box.Min, box.Max);
+        }
+        else
+        {
+            OptionalSize percentBasis = constants.NodeInnerSize.WithMain(constants.Row, PercentMain(in constants));
+            (min, max) = (MinSize(in node.Layout.Style, percentBasis), MaxSize(in node.Layout.Style, percentBasis));
+        }
+
+        return Maybe.Clamp(Math.Max(lineCross - item.Margin.CrossSum(row: true), 0), min.Height, max.Height);
+    }
+
     private static void FinalLayoutPass(UiTree tree, Span<FlexItem> items, Span<FlexLine> lines, Size containerSize, in FlexConstants constants)
     {
         bool row = constants.Row;
@@ -1553,7 +1572,7 @@ internal static partial class LayoutEngine
                 LayoutInput input = FinalItemInput(in item, containerSize, in constants);
                 Size size =
                     item.CrossKeywordLimited && item.Stretched
-                        ? LayoutWithPercentHeight(tree, item.Node, in input, item.PercentCross)
+                        ? LayoutWithPercentHeight(tree, item.Node, in input, PercentCross(tree, in item, line.CrossSize, in constants))
                         : LayoutChild(tree, item.Node, in input, commit: true);
                 float main = totalMain + item.OffsetMain + item.Margin.MainStart(row);
                 float crossOffset = totalCross + item.OffsetCross + line.OffsetCross;
@@ -1799,18 +1818,16 @@ internal static partial class LayoutEngine
         public bool IsScrollContainer;
         public bool MainScrolls;
 
+        // A stretched row item whose height a content keyword limits (Issue #1911): its children's percentages resolve against
+        // PercentCross. In the bytes the two flags above leave before AspectRatio, so that the item does not grow.
+        public bool CrossKeywordLimited;
+
         // The style's aspect ratio, copied with the item's other lengths: two later steps read it for every item, and taking
         // the node from the arena again for it was part of the 10,000 instructions a relayout of row L1a's scene gained in L2
         // (row L8, docs/benchmarks/l8-counters.md).
         public float AspectRatio;
         public float StretchMaxCross;
 
-        // A stretched row item whose height a content keyword limits (Issue #1911): its fixed minimum and maximum height, and
-        // the stretched height within them that its children's percentages resolve against.
-        public bool CrossKeywordLimited;
-        public float FixedMinCross;
-        public float FixedMaxCross;
-        public float PercentCross;
         public float Baseline;
         public float OffsetMain;
         public float OffsetCross;
