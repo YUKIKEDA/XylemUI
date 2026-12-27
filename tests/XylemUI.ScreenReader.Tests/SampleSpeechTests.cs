@@ -1717,8 +1717,8 @@ public sealed class SampleSpeechTests
     /// - Tab to Review; Enter; Tab through the switch, the start, the end, the category, and the three buttons; Escape.
     ///
     /// Expected:
-    /// - The dialog Edit appointment and its field Title with the text Review; the switch All day; the groups Start Date and End Date,
-    ///   each with its first segment; the category Work; Save, Delete, and Cancel; then Review with its times.
+    /// - The dialog Edit appointment, with its title and no other text, and its field Title with the text Review; the switch All day;
+    ///   the groups Start Date and End Date, required, each with its first segment; the category Work; Save, Delete, and Cancel; then Review with its times.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -1742,12 +1742,13 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
 
-        log.AssertSaid(open, "予定の編集 ダイアログ", "Edit appointment dialog");
+        // The dialog has no message, so NVDA reads its texts in the message's place: the title alone, not the fields' "/" and ":".
+        log.AssertSaid(open, "予定の編集 ダイアログ 予定の編集", "Edit appointment dialog Edit appointment");
         AssertSaidWith(log, open, log.InLocale("題名 エディット", "Title edit"), "Review");
         AssertSaidWith(log, allDay, log.InLocale("終日", "All day"), string.Empty);
-        log.AssertSaid(start, "開始日 グループ", "Start Date grouping");
+        log.AssertSaid(start, "開始日 グループ 必須", "Start Date grouping required");
         log.AssertSaid(start, "年 スピンボタン 2000", "Month spin button 1");
-        log.AssertSaid(end, "終了日 グループ", "End Date grouping");
+        log.AssertSaid(end, "終了日 グループ 必須", "End Date grouping required");
         AssertSaidWith(log, category, log.InLocale("分類 コンボボックス", "Category combo box"), "Work");
         log.AssertSaid(save, "保存 ボタン", "Save button");
         log.AssertSaid(delete, "削除 ボタン", "Delete button");

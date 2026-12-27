@@ -810,7 +810,8 @@ public sealed class DateTimeFieldTests
     /// <summary>
     /// What assistive technology reads, in the shape chosen after spike S3 (design §13.1, "区切られた欄", "a11y"; Issue #1002, comment 7643323527):
     /// the field a group, required and invalid as it is; each segment a spin button named by its kind, its text the value, its
-    /// number in its range; a range's fields named Start Date and End Date; Increment and Decrement step a segment.
+    /// number in its range; a range's fields named Start Date and End Date; Increment and Decrement step a segment. The pattern's text between the segments is not
+    /// read (Issue #2094: NVDA read each "/" and ":" as a dialog that has the field opened).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -824,7 +825,7 @@ public sealed class DateTimeFieldTests
     /// Expected:
     /// - A group, required; Month 1 [1..12], Day 5 [1..31], Year 2000 [1..9999], Hour 1 [1..12], Minute 05 [0..59], AM/PM PM
     ///   [0..1]; the range's empty start month Month mm [1..12] at 1, its least, as a rating with no value gives 0; Start Date
-    ///   and End Date; after the increment, 2.
+    ///   and End Date; after the increment, 2. No text is in the accessibility tree.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -861,6 +862,7 @@ public sealed class DateTimeFieldTests
         Assert.Equal(("Month", "mm", 1d, 1d, 12d), (empty.Name, empty.Value, empty.Range?.Value, empty.Range?.Minimum, empty.Range?.Maximum));
         Assert.Contains("Start Date", names);
         Assert.Contains("End Date", names);
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Text));
         Assert.Equal("2", scene.App.AccessibilityOf(scene.Segment(0)).Value);
     }
 
@@ -1250,10 +1252,9 @@ public sealed class DateTimeFieldTests
             var texts = new List<string>();
             for (Handle<UiNode> child = App.Tree.Nodes.GetRef(row).FirstChild; !child.IsNone; child = App.Tree.Nodes.GetRef(child).NextSibling)
             {
-                AccessibilityNodeInfo info = App.AccessibilityOf(new Element(App.Tree, child));
-                if (info.Role == SemanticsRole.Text && info.Name is { } text)
+                if (App.Tree.Nodes.GetRef(child).Text is { } leaf)
                 {
-                    texts.Add(text);
+                    texts.Add(leaf.Text);
                 }
             }
 

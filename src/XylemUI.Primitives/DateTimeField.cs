@@ -243,7 +243,11 @@ public static partial class Primitive
                 int segment = segments.SegmentOfItem(i);
                 if (segment < 0)
                 {
-                    pieces[i] = Elements.Text(Unbroken(items[i].Literal));
+                    // Not read, as React Aria's literal segments (useDateSegment.ts): NVDA reads the texts of a dialog as it opens,
+                    // where each would be a "/" or a ":" alone.
+                    Element literal = Elements.Text(Unbroken(items[i].Literal));
+                    _tree.SetPartAccessibility(literal.Node, Roles.Excluded);
+                    pieces[i] = literal;
                     continue;
                 }
 
