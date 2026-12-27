@@ -1254,7 +1254,7 @@ public sealed class DateTimeFieldTests
             {
                 if (App.Tree.Nodes.GetRef(child).Text is { } leaf)
                 {
-                    texts.Add(leaf.Text);
+                    texts.Add(leaf.Text.ToString());
                 }
             }
 
