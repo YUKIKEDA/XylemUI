@@ -162,7 +162,7 @@ public sealed class FontSamplesTests
         IReadOnlySignal<bool>? came = null;
         ScopeHandle scope = Scope.Create(() => came = turns.Wait(ScriptFonts.Family));
         List<TimeSpan> frames = [took];
-        for (int i = 0; i < 100 && came is { } turn && !turn.Peek(); i++)
+        for (int i = 0; i < 100 && came is { } turn && !turn.Get(); i++)
         {
             took = default;
             app.Pump(TimeSpan.FromMilliseconds(16));
@@ -172,7 +172,7 @@ public sealed class FontSamplesTests
         FontSamples.Drawing drawing = turns.Of(ScriptFonts.Family);
         Scope.Dispose(scope);
 
-        Assert.True(came?.Peek(), "The turn did not come, or came at once.");
+        Assert.True(came?.Get(), "The turn did not come, or came at once.");
         Assert.All(frames, frame => Assert.InRange(frame.TotalMilliseconds, 0, 5));
         Assert.True(frames.Count(frame => frame > TimeSpan.Zero) >= 4, string.Join(", ", frames));
         Assert.Equal((false, "\u0393\u03B1\u03A9\u03C9"), (drawing.OwnFont, drawing.Sample));
