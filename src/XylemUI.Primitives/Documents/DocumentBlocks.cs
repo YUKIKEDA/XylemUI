@@ -126,19 +126,17 @@ internal static class DocumentBlocks
     {
         SpanStyle style = look.CodeBlock;
         string text = code.Text;
-        return Box(
-                Elements.Text(
-                    (ref NodeTextWriter writer) =>
-                    {
-                        using (writer.Style(style))
-                        {
-                            writer.Write(text);
-                        }
-                    }
-                )
-            )
-            .Overflow(Overflow.Scroll, Overflow.Visible)
-            .Accessible(CodeInfo);
+        Element lines = Elements.Text(
+            (ref NodeTextWriter writer) =>
+            {
+                using (writer.Style(style))
+                {
+                    writer.Write(text);
+                }
+            }
+        );
+        lines.Tree!.Nodes.GetRef(lines.Node).Text!.RunAsCode();
+        return Box(lines).Overflow(Overflow.Scroll, Overflow.Visible).Accessible(CodeInfo);
     }
 
     // A table: a grid of a column for each of the table's, as wide as its widest cell, whose rows take its columns (a subgrid), so

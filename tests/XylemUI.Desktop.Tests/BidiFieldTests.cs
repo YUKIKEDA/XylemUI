@@ -1,5 +1,7 @@
 using XylemUI.Primitives;
 using XylemUI.Testing.XUnit;
+using XylemUI.Text;
+using XylemUI.Text.LineBreak;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
@@ -204,6 +206,65 @@ public sealed class BidiFieldTests
         changed = 0;
         int moves = PerformanceAssert.DoesNotAllocate(1_000, Move);
         Assert.Equal(moves, changed);
+    }
+
+    /// <summary>
+    /// A line of a code field and one of a block of code in a document run left to right, whatever they hold and in a window whose
+    /// language is read right to left (the owner's decision on Issue #2131): the indentation and the comment mark stay at the left.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field, and a document of a block of code, both of the line "  // AB"; the window's locale is "ar".
+    ///
+    /// Steps:
+    /// - Settle; read the lines' glyphs from left to right.
+    ///
+    /// Expected:
+    /// - In both, the leaf's direction is left to right, and the glyphs are the spaces, the slashes, the space, bet, and alef.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ALineOfCode_RunsLeftToRight()
+    {
+        const string Line = "  // \u05D0\u05D1";
+        Element block = default;
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    field = CodeField(new TextBuffer(Line)).Width(300).Height(60),
+                    block = DocumentView(new Document(new CodeBlock("cs", Line))).Width(300).Height(100)
+                ),
+            new HeadlessOptions
+            {
+                SupportedLocales = [CldrLocales.Ar],
+                Width = 400,
+                Height = 200,
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        ITextInputClient client = app.Tree.TextInputClientOf(field.Node)!;
+        float[] lefts = [.. Enumerable.Range(0, Line.Length).Select(i => client.BoundsOf(i, i + 1, out Rect box) ? box.X : float.NaN)];
+        Assert.Equal([0, 1, 2, 3, 4, 6, 5], Enumerable.Range(0, Line.Length).OrderBy(i => lefts[i]));
+
+        TextLeaf leaf = LeafUnder(app.Tree, block.Node)!;
+        Assert.Equal(Line, leaf.Text.ToString());
+        Assert.False(leaf.RightToLeft);
+        LineLayoutResult layout = TextCaret.CommittedLayout(leaf)!;
+        Assert.Equal([0, 1, 2, 3, 4, 6, 5], layout.Glyphs.ToArray().Select(g => g.Cluster));
+
+        static TextLeaf? LeafUnder(UiTree tree, Handle<UiNode> node)
+        {
+            ref UiNode here = ref tree.Nodes.GetRef(node);
+            TextLeaf? found = here.Text;
+            for (Handle<UiNode> child = here.FirstChild; found is null && child != default; child = tree.Nodes.GetRef(child).NextSibling)
+            {
+                found = LeafUnder(tree, child);
+            }
+
+            return found;
+        }
     }
 
     private static async Task<HeadlessApp> Start(string text, TextFieldOptions options)
