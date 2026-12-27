@@ -582,12 +582,13 @@ internal sealed partial class WindowInput
         {
             case PointerInputKind.Move:
                 _window.Focus.SetLastInputWasKeyboard(false);
-                Move(pointer, input);
+                Move(pointer, input, released: false);
                 break;
             case PointerInputKind.Down:
                 Down(pointer, input);
                 break;
             case PointerInputKind.Up:
+                MoveToRelease(pointer, input);
                 Up(pointer, input);
                 break;
             case PointerInputKind.Leave:
@@ -728,6 +729,22 @@ internal sealed partial class WindowInput
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
         ArmLongPress(pointer, input, target);
         PinchDown(pointer, input);
+    }
+
+    // A release away from the pointer's last place moves it there first, with the button still held, as when the OS had sent the move
+    // (Flutter's pointer_data_packet_converter.cc makes the same move, lines 253 to 262): what follows a drag reads the moves alone,
+    // and would end short of the release (Issue #2279).
+    private void MoveToRelease(PointerState pointer, in PointerInput input)
+    {
+        PointerButtons held = pointer.Last.Buttons;
+        if (held == PointerButtons.None || (pointer.Last.X == input.X && pointer.Last.Y == input.Y))
+        {
+            return;
+        }
+
+        _window.Focus.SetLastInputWasKeyboard(false);
+        PointerInput move = input with { Kind = PointerInputKind.Move, Button = PointerButton.None, Buttons = held, HistoryCount = 1 };
+        Move(pointer, move, released: true);
     }
 
     private void Up(PointerState pointer, in PointerInput input)

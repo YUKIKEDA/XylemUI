@@ -195,10 +195,10 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Touch down at (40, 40) physical, move to (76, 40) (36 physical, 18 logical), up. Touch down at (40, 40), move to (77, 40),
-    ///   back to (40, 40), up.
+    ///   back to (40, 40), up. Touch down at (40, 40), up at (77, 40) with no move; the same up at (76, 40).
     ///
     /// Expected:
-    /// - One click, from the first.
+    /// - One click, from the first; none from the release past the slop, and one from the last.
     /// </remarks>
     [Fact]
     public void TouchTap_WithinTheSlop_Clicks_PastIt_DoesNot() =>
@@ -220,6 +220,14 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
             scene.TouchMove(1, 40, 40);
             scene.TouchUp(1, 40, 40);
             Assert.Equal(1, clicks);
+
+            scene.TouchDown(1, 40, 40);
+            scene.TouchUp(1, 77, 40);
+            Assert.Equal(1, clicks);
+
+            scene.TouchDown(1, 40, 40);
+            scene.TouchUp(1, 76, 40);
+            Assert.Equal(2, clicks);
         });
 
     /// <summary>
