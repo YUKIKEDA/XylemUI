@@ -23,6 +23,18 @@ internal sealed class ScheduleRows<TKey>
     private int _made;
 
     /// <summary>
+    /// Gets how many rows there are.
+    /// </summary>
+    public int Count => _now.Count;
+
+    /// <summary>
+    /// Returns whether an item has a row.
+    /// </summary>
+    /// <param name="key">The item's key.</param>
+    /// <returns>Whether it was among those shown last.</returns>
+    public bool Has(TKey key) => _now.ContainsKey(key);
+
+    /// <summary>
     /// Returns the row that shows an item.
     /// </summary>
     /// <param name="key">The item's key, one of those shown last.</param>

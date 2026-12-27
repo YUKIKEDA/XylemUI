@@ -1,3 +1,4 @@
+using XylemUI.Text.LineBreak;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -255,6 +256,87 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// An ellipsis the fallback gave in a font the change retired is shaped again in the font the fallback gives after the change,
+    /// so that no line draws it from the font closed after the frame (design §4.5, "退いたフォント"; design §4.13, "Cache and cost").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The test app font registered, which has no ellipsis; a text of ten "n" in its family, 50 px wide, trimmed at End, drawn
+    ///   once. The fallback gives the test font until the change, which retires it, and then another copy of the test font.
+    ///
+    /// Steps:
+    /// - Switch the fallback and raise the change; run the frame it asked for.
+    ///
+    /// Expected:
+    /// - Before the change the ellipsis is in the first font. After the frame the first font is closed, and the ellipsis of the
+    ///   line is in a font that is open: the second.
+    /// </remarks>
+    [Fact]
+    public void Change_EllipsisFromARetiredFallback_IsShapedAgainInTheNewFont() =>
+        ui.Invoke(() =>
+        {
+            AppFonts.Add(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestApp-Regular.ttf")));
+            var retired = TestFont.Open();
+            using var other = TestFont.Open();
+            using var fonts = new SwitchingFonts(retired, other);
+            using var scene = new TextScene(fonts);
+            scene.Text.FontChanges.Attach(scene.Window);
+            Element text = default;
+            scene.Mount(() => Column(text = Elements.Text("nnnnnnnnnn").FontFamily("XylemUI Test App").Width(50).TextTrimming(TextTrimming.End)));
+            scene.Draw();
+            Assert.Same(retired, EllipsisFont(scene.Leaf(text)));
+
+            fonts.Switch();
+            scene.Scheduler.Run();
+            Assert.True(retired.IsDisposed);
+            Font after = EllipsisFont(scene.Leaf(text));
+            Assert.False(after.IsDisposed);
+            Assert.Same(other, after);
+        });
+
+    /// <summary>
+    /// The space a joined line draws for its hard line breaks is shaped again in the font the text resolves to after the change, as
+    /// the line is, and not taken from the entry of the font the change retired (Issue #2107).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text "nn\nnn" trimmed at Start with all the room it wants, which joins its lines with a space, drawn once. It resolves to
+    ///   the test font until the change, which retires it, and then to the test app font.
+    /// - The same text in a scene over the test app font alone.
+    ///
+    /// Steps:
+    /// - Read the break's glyph in the scene over the test app font. Switch the font and raise the change; run the frame it asked
+    ///   for. Read the glyph of the break.
+    ///
+    /// Expected:
+    /// - The retired font is closed, and the break's glyph and advance are the ones of the scene over the test app font.
+    /// </remarks>
+    [Fact]
+    public void Change_SpaceOfAJoinedLine_IsShapedAgainInTheNewFont() =>
+        ui.Invoke(() =>
+        {
+            var retired = TestFont.Open();
+            using var other = new Font(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestApp-Regular.ttf")));
+            using var fonts = new SwitchingFonts(retired, other);
+            using var scene = new TextScene(fonts);
+            scene.Text.FontChanges.Attach(scene.Window);
+            Element text = default;
+            scene.Mount(() => Row(text = Elements.Text("nn\nnn").TextTrimming(TextTrimming.Start)));
+            scene.Draw();
+            using var expected = new TextScene(other);
+            Element alone = default;
+            expected.Mount(() => Row(alone = Elements.Text("nn\nnn").TextTrimming(TextTrimming.Start)));
+            expected.Draw();
+            LaidGlyph wanted = BreakGlyph(expected.Leaf(alone));
+
+            fonts.Switch();
+            scene.Scheduler.Run();
+            Assert.True(retired.IsDisposed);
+            LaidGlyph space = BreakGlyph(scene.Leaf(text));
+            Assert.Equal((wanted.GlyphId, wanted.Advance), (space.GlyphId, space.Advance));
+        });
+
+    /// <summary>
     /// A change while the window's target has lost its GPU device waits for the window until the target is made again: the fonts
     /// the change retired stay open while no frame can draw, and the first frame after the target is made again lays out the text
     /// with the new font and closes them (design §4.5, "退いたフォント"; design §5.0.2, "作り直しの時と回数").
@@ -329,6 +411,18 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
         }
 
         return [.. runs];
+    }
+
+    // The glyph of the hard line break (cluster 2) of a joined line.
+    private static LaidGlyph BreakGlyph(TextLeaf leaf) =>
+        leaf.LineBreaks![leaf.LineBreaks.Committed].Layout.Glyphs.ToArray().Single(g => g.Cluster == 2);
+
+    // The font the committed line of a trimmed leaf draws its ellipsis in.
+    private static Font EllipsisFont(TextLeaf leaf)
+    {
+        ShapingResult result = leaf.Shaped!.Result!;
+        LaidGlyph ellipsis = leaf.LineBreaks![leaf.LineBreaks.Committed].Layout.Glyphs.ToArray().Single(g => result.IsEllipsis(g));
+        return result.GlyphRuns[ellipsis.Run].Font;
     }
 
     // A second window of the same text tools, drawn once with an empty tree of its own.
