@@ -6106,6 +6106,24 @@ Rejected:
 
 ---
 
+## チャットの見本の吹き出しと書いている間の線（行 CT1b、Issue #2189）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8114912300)。設計書 §13.1「チャットの見本と吹き出し」）:
+  ライブラリに足すのは、使う人の発言を囲む灰色の吹き出し `Fluent.ChatBubble` だけで、答えは吹き出しに入れずに幅いっぱいに出す。書いている間の線は、Copilot と同じく、太さ 4 の角の線を名前の下に、最初の字が来るまでだけ出す。線の 3 色は見本の中の定数として持つ。
+
+Reason:
+  Fluent の AI チャットの部品（Copilot）と同じ見た目と動きにする。流れている間は、増えていく字と「止める」ボタンで、まだ書いていると分かる。
+
+Rejected:
+  - 答えも吹き出しに入れる。fluentui-contrib の `react-chat` と AI Dev Gallery の形。Copilot と flutter/ai は、答えを吹き出しに入れない
+  - 吹き出しを薄い青（`ColorBrandBackground2`、fluentui-contrib）か、濃い青に白い字にする。暗いテーマで灰色が窓より暗くなることも伝えた上で、灰色に決まった
+  - 太さ 2 の線を、書き終わるまで答えの上に出す（前の巡で選ばれた形）。Copilot と同じ形だという説明が誤っていたので、伺い直して置き換えた
+  - brandFlair の色を `FluentColors` に足す。ライブラリの公開の値が増える。線を描くのは見本だけである
+  - 下へ戻るボタンのための余白を一覧に足す。ボタンはいちばん下にいる時は出ないので、最後まで送れば最後の行が読める
+  - 添付を吹き出しの外の上に出す（flutter/ai の形）
+
+---
+
 ## クリップボードの履歴に残さない書き方（行 PL5、Issue #2202）
 
 Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114480066)。設計書 §6.0「履歴に残さない書き方」）:
