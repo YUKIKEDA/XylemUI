@@ -272,6 +272,32 @@ internal sealed class AccessibilityTree(UiWindow window)
     }
 
     /// <summary>
+    /// Ends the tree, which is not used again: no signal knows of what read it for the tree.
+    /// </summary>
+    internal void Stop()
+    {
+        foreach (AccessibilityWatch watch in _descendantWatches.Values)
+        {
+            watch.Stop();
+        }
+
+        foreach (AccessibilityWatch watch in _childWatches.Values)
+        {
+            watch.Stop();
+        }
+
+        foreach (Owned owned in _owned.Values)
+        {
+            owned.Watch.Stop();
+        }
+
+        _descendantWatches.Clear();
+        _childWatches.Clear();
+        _owned.Clear();
+        IsActive = false;
+    }
+
+    /// <summary>
     /// Notes that a node holds a relation to another, once the tree is made: a change of the other makes the holder's node again.
     /// </summary>
     /// <param name="holder">The node that holds the relation.</param>
