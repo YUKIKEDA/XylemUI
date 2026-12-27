@@ -87,19 +87,22 @@ public sealed class HeadlessClipboardClearTests
     }
 
     /// <summary>
-    /// The return value tells whether a request is held; a write that fails keeps the request asked before, since what it clears is
-    /// still on the clipboard (design §6.0, "戻り値" and "後の書き込みが失敗した時").
+    /// The return value tells whether a request is held; every write that fails leaves nothing new to clear and keeps the request
+    /// asked before, its time and its mark, since what it clears is still on the clipboard; a write that throws changes nothing
+    /// (design §6.0, "戻り値" and "後の書き込みが失敗した時").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A headless app that has written nothing.
     ///
     /// Steps:
-    /// - Ask for 10 seconds. Copy "a" and set the text to "other"; ask. Copy "secret" and ask for 10 seconds; make the clipboard fail
-    ///   and copy "b"; ask again; stop the failing; pump 10 seconds.
+    /// - Ask for 10 seconds. Copy "a" and set the text to "other"; ask. Copy "secret" and ask for 10 seconds. Make the clipboard
+    ///   fail, copy "b", ask; stop the failing. Copy a picture that cannot be read, ask. Copy with a privacy that is not a value,
+    ///   which throws. Pump 9.9 seconds, then 0.1.
     ///
     /// Expected:
-    /// - The first two return false. The copy of "b" returns false and the ask after it false; "secret" is cleared at its time.
+    /// - The first two asks return false. Both failed copies return false, and the asks after them false. "secret" is there after
+    ///   9.9 seconds and cleared at 10, the time of its request.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -116,10 +119,16 @@ public sealed class HeadlessClipboardClearTests
         Assert.True(clipboard.SetText("secret", ClipboardPrivacy.Secret));
         Assert.True(clipboard.ClearAfter(TimeSpan.FromSeconds(10)));
         clipboard.Fails = true;
-        Assert.False(clipboard.SetText("b"));
-        Assert.False(clipboard.ClearAfter(TimeSpan.FromSeconds(1)));
+        Assert.False(clipboard.SetText("b", "<b>b</b>"));
+        Assert.False(clipboard.ClearAfter(TimeSpan.FromHours(1)));
         clipboard.Fails = false;
-        app.Pump(TimeSpan.FromSeconds(10));
+        Assert.False(clipboard.SetImage(new ClipboardImage(new byte[] { 1, 2 }, "image/png"), "b"));
+        Assert.False(clipboard.ClearAfter(TimeSpan.FromHours(1)));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => clipboard.SetText("b", (ClipboardPrivacy)3));
+
+        app.Pump(TimeSpan.FromMilliseconds(9_900));
+        Assert.Equal("secret", clipboard.Text);
+        app.Pump(TimeSpan.FromMilliseconds(100));
         Assert.Null(clipboard.Text);
     }
 

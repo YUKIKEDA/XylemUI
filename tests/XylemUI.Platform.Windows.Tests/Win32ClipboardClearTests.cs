@@ -164,6 +164,67 @@ public sealed unsafe class Win32ClipboardClearTests(UiThreadFixture ui)
             });
         });
 
+    /// <summary>
+    /// Every write that fails leaves nothing new to clear and keeps the request asked before: a picture that cannot be read, and a
+    /// clipboard another thread holds open (design §6.0, "後の書き込みが失敗した時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A clipboard of the app tier on a clock whose timer never fires, and a thread that can hold the clipboard open.
+    ///
+    /// Steps:
+    /// - Set "secret"; ask for 1 hour. Set a picture that cannot be read; ask. Let the thread open the clipboard; set "b" with HTML;
+    ///   ask; let the thread close it. End.
+    ///
+    /// Expected:
+    /// - Both sets return false and the asks after them false; the text is still "secret" before the end, and gone after it: the
+    ///   first request held.
+    /// </remarks>
+    [Fact]
+    public void FailedWrite_KeepsTheRequest_AndHasNothingToClear() =>
+        ui.Invoke(() =>
+        {
+            var clipboard = new Win32Clipboard(static () => Win32Clipboard.Owner, [.. Win32Clipboard.PrivacyFormatsOf], new SkipClock(), new Queue());
+            var other = new Win32Clipboard();
+            Restoring(other, () =>
+            {
+                Assert.True(Eventually(() => clipboard.SetText("secret", ClipboardPrivacy.Secret)));
+                Assert.True(clipboard.ClearAfter(TimeSpan.FromHours(1)));
+                Assert.False(clipboard.SetImage(new ClipboardImage(new byte[] { 1, 2 }, "image/png"), "b"));
+                Assert.False(clipboard.ClearAfter(TimeSpan.FromHours(1)));
+
+                using var opened = new ManualResetEventSlim();
+                using var release = new ManualResetEventSlim();
+                var holder = new Thread(() =>
+                {
+                    while (OpenClipboard(HWND.NULL) == BOOL.FALSE)
+                    {
+                        Thread.Sleep(10);
+                    }
+
+                    opened.Set();
+                    release.Wait();
+                    _ = CloseClipboard();
+                });
+                holder.Start();
+                Assert.True(opened.Wait(TimeSpan.FromSeconds(2)));
+                try
+                {
+                    Assert.False(clipboard.SetText("b", "<b>b</b>"));
+                    Assert.False(clipboard.ClearAfter(TimeSpan.FromHours(1)));
+                }
+                finally
+                {
+                    release.Set();
+                    holder.Join();
+                }
+
+                Assert.Equal("secret", Read(other));
+                clipboard.End();
+                Assert.False(other.HasText());
+            });
+        });
+
     // Runs the test, then puts back the text the clipboard held before it.
     private static void Restoring(Win32Clipboard clipboard, Action test)
     {

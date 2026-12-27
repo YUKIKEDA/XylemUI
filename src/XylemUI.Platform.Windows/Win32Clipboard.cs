@@ -266,8 +266,15 @@ internal sealed unsafe class Win32Clipboard : IClipboard, ClipboardClear.IOwner
         Clipboard.VerifyPrivacy(privacy);
         UiThread.VerifyAccess();
 
-        // Read before the clipboard is emptied: an image that cannot be read leaves what it held.
-        return image.ToWritable() is { } writable && Write(writable, string.IsNullOrEmpty(text) ? null : text, html, privacy);
+        // Read before the clipboard is emptied: an image that cannot be read leaves what it held, and fails as every write does,
+        // with nothing to clear (design §6.0, "後の書き込みが失敗した時").
+        if (image.ToWritable() is not { } writable)
+        {
+            _written = null;
+            return false;
+        }
+
+        return Write(writable, string.IsNullOrEmpty(text) ? null : text, html, privacy);
     }
 
     // Puts what is given in place of what the clipboard held, or leaves it empty when a part of it cannot be put.
@@ -343,11 +350,19 @@ internal sealed unsafe class Win32Clipboard : IClipboard, ClipboardClear.IOwner
     /// the host is disposed, and when the session ends.
     /// </summary>
     [UiThreadOnly]
-    internal void End() => _clear?.End();
+    internal void End()
+    {
+        UiThread.VerifyAccess();
+        _clear?.End();
+    }
 
     /// <summary>Checks the time of what <see cref="ClearAfter"/> asked for again: the PC woke from sleep (<c>PBT_APMRESUMEAUTOMATIC</c>).</summary>
     [UiThreadOnly]
-    internal void Resumed() => _clear?.Resumed();
+    internal void Resumed()
+    {
+        UiThread.VerifyAccess();
+        _clear?.Resumed();
+    }
 
     bool ClipboardClear.IOwner.Holds(ulong mark) => GetClipboardSequenceNumber() == mark;
 

@@ -197,7 +197,11 @@ public sealed class HeadlessClipboard : IClipboard, ClipboardClear.IOwner
     /// calls it when it is disposed. While <see cref="Fails"/> is set, it tries 11 times with no wait.
     /// </summary>
     [UiThreadOnly]
-    internal void End() => _clear?.End();
+    internal void End()
+    {
+        UiThread.VerifyAccess();
+        _clear?.End();
+    }
 
     bool ClipboardClear.IOwner.Holds(ulong mark) => _changes == mark;
 
