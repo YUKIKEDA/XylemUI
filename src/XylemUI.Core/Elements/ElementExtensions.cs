@@ -1003,6 +1003,31 @@ public static partial class ElementExtensions
     public static Element Foreground(this Element element, IReadOnlySignal<Color> color) => Bind(element, NodeProperties.Foreground, color);
 
     /// <summary>
+    /// Sets the shadows of text: a text node's own, or, for another node, those the text nodes below it take when they have none of their
+    /// own (design §4.8). They replace the ones around them and are not added to them.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shadows">
+    /// The shadows, <see cref="XylemUI.TextShadows.None"/> for no shadow, or <see langword="null"/> to take the ones around the node.
+    /// </param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    public static Element TextShadows(this Element element, TextShadows? shadows)
+    {
+        element.TreeOrThrow().SetTextShadows(element.Node, shadows);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets the shadows of text from a signal, written again whenever it changes.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shadows">The signal.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope to own the effect.</exception>
+    public static Element TextShadows(this Element element, IReadOnlySignal<TextShadows?> shadows) =>
+        Bind(element, NodeProperties.TextShadows, shadows);
+
+    /// <summary>
     /// Sets the opacity of the node and its subtree.
     /// </summary>
     /// <param name="element">The node.</param>
@@ -1394,7 +1419,7 @@ public static partial class ElementExtensions
     /// Makes one of the node's paint values follow its changes over a duration (design §2.14, "Transitions"): when the value the
     /// node draws with changes, from a binding or from a pseudo-state's look, it moves there from the value on the screen along the
     /// curve, with the duration started again. The values are the background, the border's paint, the color of the text, the
-    /// opacity, the transform, the corner radii, and the shadow; a layout value moves with an <see cref="Animation"/> bound to it.
+    /// opacity, the transform, the corner radii, the shadow, and the shadows of the text; a layout value moves with an <see cref="Animation"/> bound to it.
     /// </summary>
     /// <typeparam name="T">The value's type.</typeparam>
     /// <param name="element">The node.</param>
@@ -1417,6 +1442,7 @@ public static partial class ElementExtensions
             _ when ReferenceEquals(property, NodeProperties.Transform) => NodeTransitions.Kind.Transform,
             _ when ReferenceEquals(property, NodeProperties.CornerRadius) => NodeTransitions.Kind.CornerRadius,
             _ when ReferenceEquals(property, NodeProperties.Shadow) => NodeTransitions.Kind.Shadow,
+            _ when ReferenceEquals(property, NodeProperties.TextShadows) => NodeTransitions.Kind.TextShadows,
             _ => throw new ArgumentException(
                 $"A transition moves a paint value; {property.Name} is not one (bind an Animation to it instead).",
                 nameof(property)
@@ -2148,9 +2174,13 @@ public static partial class ElementExtensions
     /// <see cref="VirtualOptions.ViewportRows"/>, with a gap on the box, or with a state that has <see cref="VirtualColumns"/>; or the
     /// tiles set both or neither of <see cref="TileLayout.Columns"/> and <see cref="TileLayout.MinTileExtent"/>, both or neither of
     /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
-    /// <see cref="TileStretch.None"/>.</exception>
+    /// <see cref="TileStretch.None"/>; or the options give the rows' lengths (<see cref="VirtualOptions.ExtentOf"/>) with
+    /// <see cref="VirtualOptions.FixedExtent"/>, <see cref="VirtualOptions.EstimatedExtent"/>, <see cref="VirtualOptions.Tiles"/>, or
+    /// <see cref="VirtualOptions.Loop"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
     /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
+    /// <exception cref="NotSupportedException">The box zooms (<see cref="Zoom"/>): the rows are made for the viewport at a factor of
+    /// 1.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
         this Element container,
@@ -2206,8 +2236,12 @@ public static partial class ElementExtensions
     /// <see cref="VirtualOptions.ViewportRows"/>, with a gap on the box, or with a state that has <see cref="VirtualColumns"/>; or the
     /// tiles set both or neither of <see cref="TileLayout.Columns"/> and <see cref="TileLayout.MinTileExtent"/>, both or neither of
     /// <see cref="TileLayout.TileExtent"/> and <see cref="TileLayout.AspectRatio"/>, or <see cref="TileLayout.Columns"/> with
-    /// <see cref="TileStretch.None"/>.</exception>
+    /// <see cref="TileStretch.None"/>; or the options give the rows' lengths (<see cref="VirtualOptions.ExtentOf"/>) with
+    /// <see cref="VirtualOptions.FixedExtent"/>, <see cref="VirtualOptions.EstimatedExtent"/>, <see cref="VirtualOptions.Tiles"/>, or
+    /// <see cref="VirtualOptions.Loop"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    /// <exception cref="NotSupportedException">The box zooms (<see cref="Zoom"/>): the rows are made for the viewport at a factor of
+    /// 1.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
         this Element container,
@@ -2316,7 +2350,26 @@ public static partial class ElementExtensions
             throw new ArgumentException("A virtualized list whose rows loop has no StickyParent or AccessibleParent.", nameof(options));
         }
 
-        if (options.BottomAligned || options.FollowEnd)
+        if (
+            options.ExtentOf is not null
+            && (
+                options.FixedExtent is not null
+                || options.EstimatedExtent is not null
+                || options.Tiles is not null
+                || options.Loop
+                || options.FillsViewport
+                || options.ViewportRows > 0
+            )
+        )
+        {
+            throw new ArgumentException(
+                "A virtualized list whose ExtentOf gives the rows' lengths takes no FixedExtent, EstimatedExtent, Tiles, Loop, "
+                    + "FillsViewport, or ViewportRows.",
+                nameof(options)
+            );
+        }
+
+        if (options.BottomAligned || options.FollowEnd || options.Growing is not null)
         {
             CheckEnd(options, alongX);
         }
@@ -2368,7 +2421,10 @@ public static partial class ElementExtensions
             : null;
         if (other is not null)
         {
-            string given = options.BottomAligned ? nameof(VirtualOptions.BottomAligned) : nameof(VirtualOptions.FollowEnd);
+            string given =
+                options.BottomAligned ? nameof(VirtualOptions.BottomAligned)
+                : options.FollowEnd ? nameof(VirtualOptions.FollowEnd)
+                : nameof(VirtualOptions.Growing);
             throw new ArgumentException(
                 $"VirtualOptions.{given} is for a list of rows that go down; it does not go with VirtualOptions.{other}"
                     + (alongX && other == nameof(VirtualOptions.Axis) ? " along the horizontal axis." : "."),

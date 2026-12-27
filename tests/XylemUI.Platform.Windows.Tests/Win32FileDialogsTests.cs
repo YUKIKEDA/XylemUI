@@ -20,7 +20,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Windows host and a hidden window on the UI thread; the loop's watchdog stops it after 5 s.
+    /// - A Windows host and a hidden window on the UI thread; the loop's watchdog stops it 5 s after the dialog's first folder.
     ///
     /// Steps:
     /// - Open a file dialog owned by the window with a token; on the dialog's thread, record its ID, apartment, and DPI awareness.
@@ -41,29 +41,24 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             int dialogThread = 0;
             ApartmentState apartment = ApartmentState.Unknown;
             bool perMonitorV2 = false;
-            using var started = new ManualResetEventSlim();
-            var dialogs = new Win32FileDialogs(window)
+            using var trace = new DialogTrace();
+            Win32FileDialogs dialogs = trace.Dialogs(window, () =>
             {
-                DialogThreadStarted = () =>
-                {
-                    dialogThread = Environment.CurrentManagedThreadId;
-                    apartment = Thread.CurrentThread.GetApartmentState();
-                    perMonitorV2 =
-                        AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != BOOL.FALSE;
-                    started.Set();
-                },
-            };
+                dialogThread = Environment.CurrentManagedThreadId;
+                apartment = Thread.CurrentThread.GetApartmentState();
+                perMonitorV2 = AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != BOOL.FALSE;
+            });
             using var close = new CancellationTokenSource();
             Task<string[]?>? shown = null;
             int completedOn = 0;
-            using var watchdog = new LoopWatchdog();
+            using LoopWatchdog watchdog = trace.Watchdog();
             using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
             long cancelAt = 0;
             LoopTestHelpers.RunLoop(
                 watchdog,
                 () =>
                 {
-                    if (cancelAt == 0 && started.IsSet)
+                    if (cancelAt == 0 && trace.Started)
                     {
                         cancelAt = Environment.TickCount64 + 300;
                     }
@@ -87,7 +82,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 }
             );
 
-            Assert.False(watchdog.Expired);
+            Assert.False(watchdog.Expired, trace.ToString());
             Assert.NotEqual(uiThread, dialogThread);
             Assert.Equal(ApartmentState.STA, apartment);
             Assert.True(perMonitorV2);
@@ -102,8 +97,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Windows host and a shown window on the UI thread; the watchdog stops each loop 5 s after the dialog's first folder (5 s
-    ///   after the start for a dialog that reports none): before the first folder the OS is still loading the dialog.
+    /// - A Windows host and a shown window on the UI thread; the watchdog stops each loop 5 s after the dialog's first folder.
     ///
     /// Steps:
     /// - Five times: open a file dialog owned by the window with a token; cancel the token the given time after the dialog's
@@ -131,23 +125,13 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 using var close = new CancellationTokenSource();
                 Task<string[]?>? shown = null;
                 long cancelAt = 0;
-                bool readySeen = false;
-                using var watchdog = new LoopWatchdog();
+                using LoopWatchdog watchdog = trace.Watchdog();
                 using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(10));
                 LoopTestHelpers.RunLoop(
                     watchdog,
                     () =>
                     {
                         _ = trace.Windows();
-
-                        // The limit counts from the dialog's first folder, where a close takes effect (design §6.0.3): the time
-                        // before it is the OS loading the dialog, which a night run of PR #1641 on a loaded PC saw take 3.4 s.
-                        if (!readySeen && trace.Ready)
-                        {
-                            readySeen = true;
-                            watchdog.Restart();
-                        }
-
                         if (cancelAt == 0 && trace.Started)
                         {
                             cancelAt = Environment.TickCount64 + delay;
@@ -181,7 +165,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - A Windows host and a shown window on the UI thread whose destruction waits for its dialogs; the watchdog stops the loop
-    ///   after 5 s.
+    ///   5 s after the dialog's first folder.
     ///
     /// Steps:
     /// - Open a save dialog owned by the window; once its thread has started, wait 300 ms and dispose the window; read whether it
@@ -199,15 +183,15 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             using var app = new Win32PlatformApp();
             var window = new Win32Window("owner", 200, 100);
             window.Show();
-            using var started = new ManualResetEventSlim();
-            var dialogs = new Win32FileDialogs(window) { DialogThreadStarted = started.Set };
+            using var trace = new DialogTrace();
+            Win32FileDialogs dialogs = trace.Dialogs(window);
             window.DestroyDeferral = dialogs.DeferDestroy;
             HWND hwnd = window.Hwnd;
             Task<string[]?>? shown = null;
             bool existedAfterDispose = false;
             bool visibleAfterDispose = true;
             long disposeAt = 0;
-            using var watchdog = new LoopWatchdog();
+            using LoopWatchdog watchdog = trace.Watchdog();
             using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
             try
             {
@@ -215,7 +199,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                     watchdog,
                     () =>
                     {
-                        if (disposeAt == 0 && started.IsSet)
+                        if (disposeAt == 0 && trace.Started)
                         {
                             disposeAt = Environment.TickCount64 + 300;
                         }
@@ -238,7 +222,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 window.Dispose();
             }
 
-            Assert.False(watchdog.Expired);
+            Assert.False(watchdog.Expired, trace.ToString());
             Assert.True(existedAfterDispose);
             Assert.False(visibleAfterDispose);
             Assert.True(shown!.IsCompletedSuccessfully);
@@ -287,7 +271,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - A Windows host and a hidden window on the UI thread; a folder of the test's own under the temporary folder, with one file in
-    ///   it; the watchdog stops the loop after 5 s.
+    ///   it; the watchdog stops the loop 5 s after the dialog's first folder.
     ///
     /// Steps:
     /// - Open a save dialog owned by the window in that folder, with the file's name and the question on. Once the dialog has
@@ -330,7 +314,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 Task<string[]?>? shown = null;
                 long nextPress = 0;
                 bool questionShown = false;
-                using var watchdog = new LoopWatchdog();
+                using LoopWatchdog watchdog = trace.Watchdog();
                 using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
                 LoopTestHelpers.RunLoop(
                     watchdog,
@@ -384,7 +368,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Windows host and a shown window on the UI thread; the watchdog stops the loop after 5 s.
+    /// - A Windows host and a shown window on the UI thread; the watchdog stops the loop 5 s after the dialog's first folder.
     ///
     /// Steps:
     /// - Open a file dialog owned by the window with a token. Once the dialog's window shows, read whether the owner is enabled and
@@ -407,7 +391,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             Task<string[]?>? shown = null;
             bool enabledBefore = IsWindowEnabled(window.Hwnd) != BOOL.FALSE;
             bool? enabledWhileShown = null;
-            using var watchdog = new LoopWatchdog();
+            using LoopWatchdog watchdog = trace.Watchdog();
             using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
             LoopTestHelpers.RunLoop(
                 watchdog,
@@ -440,7 +424,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Windows host and a shown window on the UI thread; the watchdog stops the loop after 5 s.
+    /// - A Windows host and a shown window on the UI thread; the watchdog stops the loop 5 s after the dialog's first folder.
     ///
     /// Steps:
     /// - Open a file dialog owned by the window with a token; cancel the token once the dialog's window shows. Run the loop until the
@@ -462,7 +446,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             Win32FileDialogs dialogs = trace.Dialogs(window);
             using var close = new CancellationTokenSource();
             Task<string[]?>? shown = null;
-            using var watchdog = new LoopWatchdog();
+            using LoopWatchdog watchdog = trace.Watchdog();
             using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
             LoopTestHelpers.RunLoop(
                 watchdog,
@@ -552,6 +536,11 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     // What a test saw of its dialog, each with the time since the trace began: the failure messages say how far the test came.
     private sealed class DialogTrace : IDisposable
     {
+        // The limit before the dialog's first folder, where a close takes effect (design §6.0.3): the time before it is the OS
+        // loading the dialog, which a night run of PR #1641 on a loaded PC saw take 3.4 s and a CI run of PR #1919 8.5 s (run
+        // 51977207319, Issue #2124). Its own limit is ten times the longest; the watchdog's 5 s count from the first folder.
+        private static readonly TimeSpan LoadLimit = TimeSpan.FromSeconds(85);
+
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly StringBuilder _lines = new();
         private readonly ManualResetEventSlim _started = new();
@@ -560,15 +549,17 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         private int _windowCount = -1;
         private bool _completed;
         private int _cancelsPosted;
+        private LoopWatchdog? _watchdog;
 
-        // The host, whose dialog's thread and every close are marked.
-        public Win32FileDialogs Dialogs(Win32Window owner) =>
+        // The host, whose dialog's thread and every close are marked; started runs on the dialog's thread first.
+        public Win32FileDialogs Dialogs(Win32Window owner, Action? started = null) =>
             new(owner)
             {
                 DialogThreadStarted = () =>
                 {
                     _thread = GetCurrentThreadId();
                     Mark("dialog thread started");
+                    started?.Invoke();
                     _started.Set();
                 },
                 CloseCalling = () => Mark("Close called"),
@@ -582,8 +573,23 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                 {
                     Mark("first folder");
                     _ready.Set();
+                    Volatile.Read(ref _watchdog)?.Restart();
                 },
             };
+
+        // A watchdog whose 5 s count from the dialog's first folder, with the load's own limit before it. The dialog's thread
+        // restarts the last one made at its first folder; one made after the first folder counts from then.
+        public LoopWatchdog Watchdog()
+        {
+            var watchdog = new LoopWatchdog(LoadLimit);
+            _ = Interlocked.Exchange(ref _watchdog, watchdog);
+            if (Ready)
+            {
+                watchdog.Restart();
+            }
+
+            return watchdog;
+        }
 
         // Whether the dialog reported its first folder, from when it takes a press and a close.
         public bool Ready => _ready.IsSet;
@@ -620,7 +626,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         }
 
         // Closes a dialog that a failed test left open, so that it does not reach the next test; marks whether it ended within the
-        // watchdog's 5 s.
+        // watchdog's time.
         public void CloseLeftOpen(CancellationTokenSource close, Task<string[]?>? shown)
         {
             if (shown is null || shown.IsCompleted)
@@ -630,7 +636,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
 
             Mark("left open: token cancelled");
             close.Cancel();
-            using var watchdog = new LoopWatchdog();
+            using LoopWatchdog watchdog = Watchdog();
             using var ticker = new WakeTicker(TimeSpan.FromMilliseconds(20));
             LoopTestHelpers.RunLoop(
                 watchdog,
@@ -643,7 +649,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             );
             if (!_completed)
             {
-                Mark("still open 5 s after the cancel, with the windows of its thread " + DescribeWindows(_thread));
+                Mark("still open after the cancel, with the windows of its thread " + DescribeWindows(_thread));
             }
         }
 
