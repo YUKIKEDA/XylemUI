@@ -84,13 +84,21 @@ $files = @{
 }
 
 # The libraries taken from a release archive, by their paths in it (design §4.4.1): AccessKit's static library is built with the
-# static CRT and names no default library, so it links into a NativeAOT executable as it is (spike S10, Issue #623).
+# static CRT and names no default library, so it links into a NativeAOT executable as it is (spike S10, Issue #623). The archive's
+# DLL needs VCRUNTIME140.dll, so the DLL for the JIT is linked here from the static library, with the exports of the archive's DLL
+# and the system libraries that src/XylemUI.Platform.Windows/XylemUI.Platform.Windows.targets gives a NativeAOT executable.
 $prebuilt = @{
     accesskit = @{
         static = 'lib/windows/x86_64/msvc/static/accesskit.lib'
-        shared = 'lib/windows/x86_64/msvc/shared/accesskit.dll'
+        exports = 'lib/windows/x86_64/msvc/shared/accesskit.dll'
+        system = 'bcrypt.lib ntdll.lib propsys.lib runtimeobject.lib uiautomationcore.lib userenv.lib ws2_32.lib'
     }
 }
+
+# How a DLL links the C runtime: vcruntime and the C++ library static, so that it runs on a Windows without the Visual C++
+# Redistributable (Issue #2204), and the UCRT, a part of Windows since Windows 10, from Windows. NativeAOT links its executables
+# the same way (Microsoft.NETCore.Native.Windows.targets). With one UCRT, the two DLLs of the icon build tool share one heap.
+$dllRuntime = '/NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib'
 
 function Get-Locks {
     Get-Content (Join-Path $vendor 'versions.lock') |
@@ -115,6 +123,23 @@ function Get-VcVars {
 function Invoke-InMsvc([string]$vcvars, [string]$command) {
     cmd /c "call `"$vcvars`" >nul && $command"
     if ($LASTEXITCODE -ne 0) { throw "Failed: $command" }
+}
+
+# Fails when a DLL needs a file that only the Visual C++ Redistributable brings (Issue #2204).
+function Assert-NoVcRedist([string]$dll) {
+    $dependents = & $dumpbin /nologo /dependents $dll
+    if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $dll." }
+    $redist = @($dependents | ForEach-Object { if ($_ -match '^\s+((vcruntime|msvcp|concrt|vcomp)\w*\.dll)\s*$') { $Matches[1] } })
+    if ($redist.Count -gt 0) { throw "$dll needs $($redist -join ', '), which a Windows without the Visual C++ Redistributable does not have." }
+}
+
+# The names a DLL exports, in order. A line of dumpbin's table has the ordinal, the hint, the address, and the name.
+function Get-Exports([string]$dll) {
+    $listed = & $dumpbin /nologo /exports $dll
+    if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $dll." }
+    $names = @($listed | ForEach-Object { if ($_ -match '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+(\w+)') { $Matches[1] } })
+    if ($names.Count -eq 0) { throw "$dll exports nothing." }
+    return $names
 }
 
 function Get-Sha256([string]$path) { (Get-FileHash -Algorithm SHA256 $path).Hash.ToLowerInvariant() }
@@ -216,6 +241,10 @@ function Use-Nasm {
     $env:PATH = "$nasm;$env:PATH"
 }
 
+$vcvars = Get-VcVars
+# Called by its path: it needs nothing of the environment, which vcvars64.bat takes seconds to set.
+$dumpbin = Get-Item (Join-Path $vcvars '../../../Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe') | Select-Object -Last 1 -ExpandProperty FullName
+if (-not $dumpbin) { throw 'dumpbin (the C++ desktop workload) was not found.' }
 $script = (Get-FileHash -Algorithm SHA256 $PSCommandPath).Hash.ToLowerInvariant()
 foreach ($lock in Get-Locks | Where-Object { $prebuilt.ContainsKey($_.Name) }) {
     $stamp = Join-Path $out "$($lock.Name).stamp"
@@ -233,14 +262,33 @@ foreach ($lock in Get-Locks | Where-Object { $prebuilt.ContainsKey($_.Name) }) {
 
     $root = Get-ChildItem -Path $source -Directory | Select-Object -First 1
     if (-not $root) { throw "The archive of $($lock.Name) holds no folder." }
-    foreach ($kind in 'static', 'shared') {
-        $file = Join-Path $root.FullName $prebuilt[$lock.Name][$kind]
-        if (-not (Test-Path $file)) { throw "The archive of $($lock.Name) has no $($prebuilt[$lock.Name][$kind])." }
-        $target = Join-Path $out $kind
-        New-Item -ItemType Directory -Force $target | Out-Null
-        Write-Host "==> Take $($lock.Name) $($lock.Version) ($kind)"
-        Copy-Item $file (Join-Path $target (Split-Path $file -Leaf)) -Force
+    $paths = $prebuilt[$lock.Name]
+    foreach ($kind in 'static', 'exports') {
+        if (-not (Test-Path (Join-Path $root.FullName $paths[$kind]))) { throw "The archive of $($lock.Name) has no $($paths[$kind])." }
     }
+
+    foreach ($kind in 'static', 'shared') {
+        New-Item -ItemType Directory -Force (Join-Path $out $kind) | Out-Null
+    }
+
+    Write-Host "==> Take $($lock.Name) $($lock.Version) (static)"
+    $static = Join-Path $root.FullName $paths.static
+    Copy-Item $static (Join-Path $out "static/$($lock.Name).lib") -Force
+
+    Write-Host "==> Link $($lock.Name) $($lock.Version) (shared)"
+    $build = Join-Path $work "$($lock.Name)-shared"
+    if (Test-Path $build) { Remove-Item -Recurse -Force $build }
+    New-Item -ItemType Directory -Force $build | Out-Null
+    # The names in capitals are data, the others functions.
+    $names = Get-Exports (Join-Path $root.FullName $paths.exports)
+    $def = Join-Path $build "$($lock.Name).def"
+    Set-Content -Path $def -Value (@('EXPORTS') + @($names | ForEach-Object { if ($_ -cmatch '^[A-Z0-9_]+$') { "$_ DATA" } else { $_ } }))
+    $dll = Join-Path $build "$($lock.Name).dll"
+    Invoke-InMsvc $vcvars "link /nologo /DLL /MACHINE:X64 /OPT:REF /OPT:ICF $dllRuntime /DEF:`"$def`" /OUT:`"$dll`" /IMPLIB:`"$(Join-Path $build "$($lock.Name)_dll.lib")`" `"$static`" libcmt.lib libvcruntime.lib kernel32.lib user32.lib ole32.lib oleaut32.lib $($paths.system)"
+    Assert-NoVcRedist $dll
+    $changed = Compare-Object $names (Get-Exports $dll)
+    if ($changed) { throw "The exports of $dll differ from the archive's DLL: $($changed.InputObject -join ', ')." }
+    Copy-Item $dll (Join-Path $out "shared/$($lock.Name).dll") -Force
 
     Set-Content -Path $stamp -Value $expected
 }
@@ -258,7 +306,6 @@ foreach ($lock in Get-Locks | Where-Object { $files.ContainsKey($_.Name) }) {
     Copy-Item (Get-Archive $lock) $file -Force
 }
 
-$vcvars = Get-VcVars
 # A line with no CMake options is data for a generator (unicode-ucd, tools/UnicodeTableGen), not a library to build.
 foreach ($lock in Get-Locks | Where-Object { $options.ContainsKey($_.Name) }) {
     $stamp = Join-Path $out "$($lock.Name).stamp"
@@ -281,12 +328,11 @@ foreach ($lock in Get-Locks | Where-Object { $options.ContainsKey($_.Name) }) {
         if (Test-Path $build) { Remove-Item -Recurse -Force $build }
         $shared = if ($kind -ne 'static') { 'ON' } else { 'OFF' }
         # The static library links into a NativeAOT executable, whose runtime uses the static CRT (/MT): the CRTs must match, or
-        # the link fails with LNK2038. The DLL, for the JIT, uses the dynamic CRT (/MD) like any DLL.
-        $runtime = if ($kind -ne 'static') { 'MultiThreadedDLL' } else { 'MultiThreaded' }
+        # the link fails with LNK2038. The DLL uses it too, with Windows's UCRT ($dllRuntime).
         $kindOptions = if ($kind -eq 'tool') { $options[$lock.Name] -replace '^-DHB_BUILD_SUBSET=OFF$', '-DHB_BUILD_SUBSET=ON' } else { $options[$lock.Name] }
         $configure = @(
             "cmake -S `"$source`" -B `"$build`" -G `"NMake Makefiles`" -DCMAKE_BUILD_TYPE=Release",
-            "-DBUILD_SHARED_LIBS=$shared -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=$runtime",
+            "-DBUILD_SHARED_LIBS=$shared -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `"-DCMAKE_SHARED_LINKER_FLAGS=$dllRuntime`"",
             ($kindOptions -join ' ')
         ) -join ' '
         Invoke-InMsvc $vcvars $configure
@@ -307,6 +353,7 @@ foreach ($lock in Get-Locks | Where-Object { $options.ContainsKey($_.Name) }) {
         foreach ($pattern in $patterns) {
             $built = Get-ChildItem -Path $build -Recurse -Filter $pattern | Select-Object -First 1
             if (-not $built) { throw "The build of $($lock.Name) ($kind) made no $pattern." }
+            if ($kind -ne 'static') { Assert-NoVcRedist $built.FullName }
             Copy-Item $built.FullName (Join-Path $target $pattern) -Force
         }
     }
@@ -364,11 +411,12 @@ else {
     }
 
     Invoke-InMsvc $vcvars "lib /nologo /OUT:`"$(Join-Path $build 'xylemui_image.lib')`" $($objects -join ' ')"
-    Invoke-InMsvc $vcvars "link /nologo /DLL /OPT:REF /OPT:ICF /OUT:`"$(Join-Path $build 'xylemui_image.dll')`" /IMPLIB:`"$(Join-Path $build 'xylemui_image_dll.lib')`" $($objects -join ' ') $($libraries -join ' ')"
+    Invoke-InMsvc $vcvars "link /nologo /DLL /OPT:REF /OPT:ICF $dllRuntime /OUT:`"$(Join-Path $build 'xylemui_image.dll')`" /IMPLIB:`"$(Join-Path $build 'xylemui_image_dll.lib')`" $($objects -join ' ') $($libraries -join ' ')"
     foreach ($kind in 'static', 'shared') {
         New-Item -ItemType Directory -Force (Join-Path $out $kind) | Out-Null
     }
 
+    Assert-NoVcRedist (Join-Path $build 'xylemui_image.dll')
     Copy-Item (Join-Path $build 'xylemui_image.lib') (Join-Path $out 'static/xylemui_image.lib') -Force
     Copy-Item (Join-Path $build 'xylemui_image.dll') (Join-Path $out 'shared/xylemui_image.dll') -Force
     Copy-Item (Join-Path $build 'skcms/LICENSE') (Join-Path $out 'skcms.LICENSE') -Force
