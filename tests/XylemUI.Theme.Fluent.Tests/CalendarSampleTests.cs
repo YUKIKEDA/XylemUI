@@ -52,9 +52,8 @@ public sealed class CalendarSampleTests
     }
 
     /// <summary>
-    /// The sample's segmented field is the last stop of Tab, and its tree is the one the NVDA test walks (Issue #1538): Shift+Tab
-    /// from no focus enters it at the minutes, three objects back is the pattern's text between the date and the time, with a
-    /// no-break space, and the object before the field's group is the same text with an ordinary space.
+    /// The sample's segmented field is the last stop of Tab, and its tree is the one the NVDA test walks: Shift+Tab from no focus
+    /// enters it at the minutes, and its group holds the segments alone, without the pattern's text between them (Issue #2094).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -62,21 +61,18 @@ public sealed class CalendarSampleTests
     ///   languages given as each case's tag: "en-US" and "ja-JP".
     ///
     /// Steps:
-    /// - Press Shift+Tab; read the focused node, its group's children, and the node before the group among its parent's children.
+    /// - Press Shift+Tab; read the focused node and its group's children.
     ///
     /// Expected:
-    /// - The minutes' segment (Minute, 分) has the focus; the group's last four children are a text, the hour's segment, the text
-    ///   ":", and the minutes' segment, and the first text is the locale's text between the date and the time (", " in en, " " in
-    ///   ja) with U+00A0 for U+0020; the node before the group is a text of that text with U+0020.
+    /// - The minutes' segment (Minute, 分) has the focus; the group's children are five spin buttons, the last of them the minutes.
     /// </remarks>
     /// <param name="tag">The OS's language.</param>
     /// <param name="minute">The minutes' segment's name.</param>
-    /// <param name="between">The text between the date and the time, with U+0020.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData("en-US", "Minute", ", ")]
-    [InlineData("ja-JP", "分", " ")]
-    public async Task Sample_TheFieldsTextBetweenTheDateAndTheTime_FollowsTheSameTextWithAnOrdinarySpace(string tag, string minute, string between)
+    [InlineData("en-US", "Minute")]
+    [InlineData("ja-JP", "分")]
+    public async Task Sample_TheFieldsGroup_HoldsTheSegmentsAlone(string tag, string minute)
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             global::Calendar.CalendarApp.Root,
@@ -94,16 +90,11 @@ public sealed class CalendarSampleTests
 
         AccessibilityNode focused = app.AccessibilityTree().Find(app.Tree.Focus.Focused)!;
         AccessibilityNode group = focused.Parent!;
-        AccessibilityNode[] last = [.. group.Children.TakeLast(4)];
-        List<AccessibilityNode> siblings = group.Parent!.Children;
-        AccessibilityNode before = siblings[siblings.IndexOf(group) - 1];
 
         Assert.Equal((SemanticsRole.SpinButton, minute), (focused.Role, focused.Name));
         Assert.Equal(SemanticsRole.Group, group.Role);
-        Assert.Equal([SemanticsRole.Text, SemanticsRole.SpinButton, SemanticsRole.Text, SemanticsRole.SpinButton], last.Select(node => node.Role));
-        Assert.Same(focused, last[3]);
-        Assert.Equal([between.Replace(' ', '\u00A0'), ":"], new[] { last[0].Name, last[2].Name });
-        Assert.Equal((SemanticsRole.Text, between), (before.Role, before.Name));
+        Assert.Equal(Enumerable.Repeat(SemanticsRole.SpinButton, 5), group.Children.Select(node => node.Role));
+        Assert.Same(focused, group.Children[^1]);
     }
 
     /// <summary>

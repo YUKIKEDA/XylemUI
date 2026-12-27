@@ -276,7 +276,8 @@ internal sealed class Import
     }
 
     // The values of the marked keys in a locale's files. Flutter's Pashto puts new text in English (the README of its l10n folder,
-    // lines 191 to 201): a value of ps that is the English of its group is no translation.
+    // lines 191 to 201): a value of ps that is the English of its group is no translation. A region of English whose text is that of
+    // Flutter's English takes the template's, which may say it otherwise (invalidDateRangeLabel, Issue #2094).
     private Dictionary<string, string> Values(string file, string locale)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -284,7 +285,7 @@ internal sealed class Import
         {
             if (group is not null && Value(group, file, key, locale) is { } text)
             {
-                if (locale.Split('_')[0] == "ps" && text == Value(group, "en", key, "en"))
+                if (locale.Split('_')[0] is "ps" or "en" && text == Value(group, "en", key, "en"))
                 {
                     continue;
                 }
