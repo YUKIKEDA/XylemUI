@@ -316,6 +316,38 @@ internal static class TextCaret
     }
 
     /// <summary>
+    /// Finds the next part of a line, from left to right, that a range of the text covers (design §4.2, "選択と、ほかの層"): more than one
+    /// where the direction changes.
+    /// </summary>
+    /// <param name="leaf">The text leaf, laid out.</param>
+    /// <param name="line">The line of its committed layout.</param>
+    /// <param name="start">The range's start.</param>
+    /// <param name="end">Its end.</param>
+    /// <param name="glyph">The first of the line's glyphs to look at, 0 at first; the one after the part found.</param>
+    /// <param name="right">The left of that glyph, <see cref="TextLeaf.FirstPen"/> at first; the right of the part found.</param>
+    /// <param name="left">The left of the part found.</param>
+    /// <returns><see langword="false"/> when there is no more part.</returns>
+    public static bool NextPart(TextLeaf leaf, in LaidLine line, int start, int end, ref int glyph, ref float right, out float left)
+    {
+        ReadOnlySpan<LaidGlyph> glyphs = Committed(leaf)!.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
+        for (; glyph < glyphs.Length && !Covers(glyphs[glyph]); glyph++)
+        {
+            right += glyphs[glyph].Advance;
+        }
+
+        left = right;
+        int first = glyph;
+        for (; glyph < glyphs.Length && Covers(glyphs[glyph]); glyph++)
+        {
+            right += glyphs[glyph].Advance;
+        }
+
+        return glyph > first;
+
+        bool Covers(in LaidGlyph one) => one.Cluster >= start && one.Cluster < end;
+    }
+
+    /// <summary>
     /// Returns whether a leaf has lines its last layout committed, so that <see cref="CaretGeometry"/> can place a caret in it.
     /// </summary>
     /// <param name="leaf">The text leaf.</param>
