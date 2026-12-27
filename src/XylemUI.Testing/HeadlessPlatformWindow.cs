@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI.Testing;
@@ -232,6 +233,28 @@ internal sealed class HeadlessPlatformWindow(
 
     /// <inheritdoc/>
     public void SetEnabled(bool enabled) => IsEnabled = enabled;
+
+    /// <inheritdoc/>
+    public Vector2 ClientToScreen(Vector2 clientPoint) => clientPoint + Corner;
+
+    /// <inheritdoc/>
+    public Vector2 ScreenToClient(Vector2 screenPoint) => screenPoint - Corner;
+
+    /// <summary>
+    /// Returns whether the window is on the screen at a point.
+    /// </summary>
+    /// <param name="screenPoint">The point, in physical pixels of the screen.</param>
+    /// <returns>Whether it is.</returns>
+    public bool Covers(Vector2 screenPoint)
+    {
+        Vector2 at = ScreenToClient(screenPoint);
+        (int width, int height) = ClientSize;
+        return !IsHidden && !IsDetached && at.X >= 0 && at.Y >= 0 && at.X < width && at.Y < height;
+    }
+
+    // The corner of the client area, which is the window's: a headless window has no frame. A maximized or full-screen one fills the
+    // screen.
+    private Vector2 Corner => _unminimized == WindowState.Normal ? new(_position.X, _position.Y) : new(screen.X, screen.Y);
 
     // The corner of a window centered on this one, by its placement, as a headless window has no frame; on the screen while this one is
     // minimized.

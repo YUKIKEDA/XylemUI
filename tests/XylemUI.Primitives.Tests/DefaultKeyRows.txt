@@ -11,6 +11,14 @@ pageup | Window | scroll::PageUp
 pagedown | Window | scroll::PageDown
 home | Window | scroll::ToStart
 end | Window | scroll::ToEnd
+secondary-= | Window | scroll::ZoomIn
+secondary-+ | Window | scroll::ZoomIn
+secondary-add | Window | scroll::ZoomIn
+secondary-- | Window | scroll::ZoomOut
+secondary-_ | Window | scroll::ZoomOut
+secondary-subtract | Window | scroll::ZoomOut
+secondary-0 | Window | scroll::ZoomReset
+secondary-numpad0 | Window | scroll::ZoomReset
 escape | SearchField | search::Clear
 escape | EditableLabelField | editablelabel::Cancel
 f2 | EditableLabel | editablelabel::Edit

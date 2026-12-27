@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace XylemUI;
@@ -86,6 +87,36 @@ public sealed class TextShadows : IEquatable<TextShadows>
 
         return hash.ToHashCode();
     }
+
+    /// <summary>
+    /// Makes a list for <see cref="Mix"/> to write, never given to an app: it changes.
+    /// </summary>
+    /// <param name="count">The number of shadows.</param>
+    /// <returns>The list.</returns>
+    internal static TextShadows Room(int count) => new(new TextShadow[count]);
+
+    /// <summary>
+    /// Writes the shadows part of the way from one list to another into this one, a <see cref="Room"/> as long as the longer. The lists
+    /// are paired in order; a shadow with none to pair with fades in its place, at its own offset and blur (question 14 of Issue #1799).
+    /// </summary>
+    /// <param name="from">The list to start from.</param>
+    /// <param name="to">The list to end at.</param>
+    /// <param name="t">How far, 0 to 1; a curve may go past either.</param>
+    internal void Mix(TextShadows from, TextShadows to, float t)
+    {
+        for (int i = 0; i < _shadows.Length; i++)
+        {
+            TextShadow a = i < from.Count ? from[i] : Faded(to[i]);
+            TextShadow b = i < to.Count ? to[i] : Faded(from[i]);
+            _shadows[i] = new TextShadow(
+                NodeTransitions.Lerp(a.Color, b.Color, t),
+                Vector2.Lerp(a.Offset, b.Offset, t),
+                MathF.Max(0, a.BlurRadius + ((b.BlurRadius - a.BlurRadius) * t))
+            );
+        }
+    }
+
+    private static TextShadow Faded(TextShadow shadow) => shadow with { Color = shadow.Color with { A = 0 } };
 
     /// <summary>
     /// Returns whether two are equal, or both <see langword="null"/>.
