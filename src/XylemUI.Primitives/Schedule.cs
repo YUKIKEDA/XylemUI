@@ -1119,14 +1119,15 @@ public static partial class Primitive
         // The clock wakes at the next minute while the line of now is shown, else at the next midnight; between, it runs no frame.
         private void StartClock()
         {
+            Scope.OnCleanup(() =>
+            {
+                _disposed = true;
+                _clock?.Dispose();
+            });
+
             // Without a SynchronizationContext the timer's thread would write the signals (as the calendar's).
             if (_tree.WatchesMidnight && _ui is not null)
             {
-                Scope.OnCleanup(() =>
-                {
-                    _disposed = true;
-                    _clock?.Dispose();
-                });
                 _clock = _tree.Time.CreateTimer(
                     static state => ((ScheduleState<TKey>)state!).Tick(),
                     this,
