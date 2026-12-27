@@ -418,12 +418,12 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - 道具の画面は、もう 1 つの窓に出す。アプリの大きさと配置が変わらず、道具を描く時間がアプリの数字に混ざらない。GPUI は、アプリの窓の右側に出してアプリの幅を狭める（`crates/gpui/src/window.rs` 3678〜3684 行目）。Avalonia は別の窓である
 - F12 で開き（[2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/171#issuecomment-7991008783)）、もう一度押すと閉じる。キーは `OpenKey` で変えられる。アプリがそのキーに割り当てた動作より、道具が先に取る。道具の窓を閉じても、アプリは終わらない。アプリの最後の窓が閉じたら、道具の窓も閉じる
   - 開いている間は、アプリのどの窓で押しても、道具の窓で押しても閉じる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320411)）
-  - キーを押し続けた時の繰り返しでは、開閉しない。離したキーもアプリに渡さない（**提案、オーナーの確認待ち**）
+  - 押したキーも、離したキーも、アプリに渡さない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）。キーを押し続けた時の繰り返しでは、開閉しない（**提案、オーナーの確認待ち**）
 - **開いた直後（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088321123)）:** アプリでフォーカスのあった部品を選ぶ。無ければ、F12 を押した窓を選ぶ
 - **色（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320747)）:** OS の設定（明るい、暗い、ハイコントラスト）に合わせる。アプリが自分のテーマを変えても、道具の色は変わらない
 - **位置と大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088320046)）:** 閉じた時に覚え、アプリを起動し直しても同じ所に出す。覚えた所が今の画面の外なら、見える所に出す。利用者ごとのフォルダーに、小さなファイルを 1 つ書く。書くのは、道具の窓を閉じた時（アプリが終わって閉じる時も含む）だけである。最大化していたことも覚える（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。読めないファイルは無い物として扱い、書けなくても、道具もアプリも動き続ける（作り手の選択）
-- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434770)）:** 英語だけにする。端末の道具の出力と同じ言葉で読めるからである。窓の題は `XylemUI DevTools` である（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。開けない時や、部品が消えた時の理由の文は、**提案（オーナーの確認待ち）** である
-- 画面は、XylemUI の部品（Theme.Fluent）で作る。`XylemUI.DevTools` は `XylemUI.Theme.Fluent` を参照する。そのため、JIT で動かすアプリの出力フォルダーに、その dll が入る（**提案、オーナーの確認待ち**）。テーマの包みは、アプリが自分のアセンブリに書いた `[assembly: WindowTheme]` だけで選ばれる（§13.2「根で置くもの」）ので、参照を足してもアプリの窓の見た目は変わらない。道具の窓は、アプリの包みを使わず、いつも `FluentRoot.Wrap` で包む
+- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434770)）:** 英語だけにする。端末の道具の出力と同じ言葉で読めるからである。窓の題は `XylemUI DevTools` である（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。開けない時や、部品が消えた時の理由の文も、英語で出す（例: `No editor is running. Copied <file:line>.`。[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）
+- 画面は、XylemUI の部品（Theme.Fluent）で作る。`XylemUI.DevTools` は `XylemUI.Theme.Fluent` を参照する。そのため、JIT で動かすアプリの出力フォルダーに、その dll が入る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）。テーマの包みは、アプリが自分のアセンブリに書いた `[assembly: WindowTheme]` だけで選ばれる（§13.2「根で置くもの」）ので、参照を足してもアプリの窓の見た目は変わらない。道具の窓は、アプリの包みを使わず、いつも `FluentRoot.Wrap` で包む
 - **アプリの窓に数えない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）:** 道具の窓は、アプリの窓の一覧に入れない。`XylemApp.Windows` に出ず、`QuitMode` の「最後の窓」にも、アプリやセッションの終わりを聞く相手にも数えず、`XylemApp.OnAction` の受け手も働かない。根の Scope は、アプリの根の子にしない。アプリの根に置いた値が、道具に届かないようにするためである。ホットリロードの作り直しにも入れないので、アプリを作り直しても道具の画面は残る
 
 **画面にある物**
@@ -440,7 +440,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - **検索:** `find_all` と同じ鍵（テスト ID か文字）で探す。Enter を押した時に探し、もう一度押すと次へ進む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2033#issuecomment-8090206704)）。打っている間は、木の開き方と選択は変わらない。何番目の結果か（`1 of 3`）を欄の横に出し、無ければ `No part` と出す。最後の次は、最初へ戻る。隠している中の部品に当たった時は、中の部品も出す形に切り替えて選ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。フォーカスは欄に残るので、読み上げソフトには、結果と、見つけた部品の行の文字を知らせる（例: `1 of 3, Button "Save" #save`。[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）
 - **見た目（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2033#issuecomment-8090206369)）:** 左が木、右が選んだ部品の値で、幅は半分ずつである。窓は 1000×700 で開く。作った場所は `ファイル:行` のリンクにし、作ったメソッドの名前は、その下の行に薄い字で出す
   - 木の行は、種類、名前か文字、`#テスト ID` の順である（例: `Button "Save" #save`。[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。役の無い部品は、配置の種類（`Column`、`Row` など）で呼ぶ（導いた。上の「見た目」で見せた画像がこの形である）
-  - 値の名前と順は、端末の `tree` と同じである（導いた。「どれも命令と同じ数を出す」から）。値が無い所は `?` と出し、左右の区画は 160 より狭くならない（**提案、オーナーの確認待ち**）
+  - 値の名前と順は、端末の `tree` と同じである（導いた。「どれも命令と同じ数を出す」から）。値が無い所は `?` と出し、左右の区画は 160 より狭くならない（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)）
 - **作った場所を押した時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088319210)）:** エディターで、その行を開く。環境変数（下の「名前」）があればそのプログラムを使い、無ければ、動いている Visual Studio、VS Code、Rider などを探す。見つからないか、開けなければ、場所（ファイルと行）をクリップボードに写し、そう出す。環境変数にするのは、使うエディターが、アプリではなく開発者ごとに違うからである
   - 探すのは、押した時だけである。動いているエディターが 2 つ以上あれば、Visual Studio、VS Code、VS Code Insiders、VSCodium、Cursor、Rider の順で使う。環境変数のプログラムが動かなければ、ほかは試さず、理由を出して場所を写す。行の渡し方を知らないプログラムには、ファイルだけを渡す。バッチファイル（`.cmd` と `.bat`）は動かさず、理由を出す（ここまで、[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)）。シェルは通さず、引数の一覧で渡す。パスの中の文字が、命令として読まれないようにするためである
 - **値を試す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088222841)）:** 値の欄に打つと、`set_style` と同じ仕組みで、アプリの見た目が変わる。取り消しと、`style_changes` の一覧も画面に出す。行 DT5 の後なので、行 DT6 で入れる。DT4 の値の欄は、見るだけである
@@ -491,7 +491,7 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 | --- | --- |
 | エディターの設定（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088433835)） | 環境変数 `XYLEMUI_DEVTOOLS_EDITOR`。相手のアプリを選ぶ `XYLEMUI_DEVTOOLS_APP` とつづりがそろい、開発者ごとに決められる |
 | 位置と大きさを覚える単位（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434153)） | すべてのアプリで 1 つ。新しいアプリでも、いつもの所に開く |
-| そのファイル（この PC の中だけに置くことは[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)。フォルダーとファイルの名前は**提案、オーナーの確認待ち**） | `%LOCALAPPDATA%\XylemUI\DevTools\window.json`。書いた PC の画面に合わせた値なので、PC の間で写されない LocalAppData に置く |
+| そのファイル（この PC の中だけに置くことは[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8094556016)。フォルダーとファイルの名前も[決定](https://github.com/YUKIKEDA/XylemUI/pull/2089#issuecomment-8110967943)） | `%LOCALAPPDATA%\XylemUI\DevTools\window.json`。書いた PC の画面に合わせた値なので、PC の間で写されない LocalAppData に置く |
 | 公開の設定（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8088434455)） | `DevToolsOptions` に足すのは `OpenKey` だけ。「画面で選ぶ」のキーは、アプリから変えられない |
 | 中の部品も出すボタン | `Show library parts` |
 | 画面で選ぶボタン | `Select in app` |
