@@ -202,7 +202,7 @@ public sealed class FluentScheduleSeriesEditorTests
         scene.PressButton("Save");
 
         var draft = new AppointmentDraft("B", other.Start, other.End, false, null);
-        var daily = new RecurrenceRule(RecurrenceFrequency.Daily);
+        var daily = new RecurrenceRule(RecurrenceFrequency.Daily) { WeekStart = DayOfWeek.Sunday };
         Assert.Equal(
             [
                 new(other, RecurrenceScope.All, draft, draft with { Recurrence = daily }, null),
@@ -362,7 +362,7 @@ public sealed class FluentScheduleSeriesEditorTests
         AppointmentDraft first = series.First;
         scene.OpenBox("A");
         series.Answer(2);
-        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.TextField, "End")).Focus();
+        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Edit, "End")).Focus();
         scene.Settle();
         scene.Press(Key.A, KeyModifiers.Control);
         scene.Type("12/28/1999");

@@ -1895,6 +1895,46 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC7's editor of a series whose rule its fields cannot show reads the day of the start, which is text, with the start's group
+    /// (design §13.1, "予定表の繰り返し").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, whose Club is at 16:00 on the 6th and the 20th of each month, from Thursday 2000-01-06.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Review; Right twice, to Club; Enter; Down twice and Enter, for all; Tab to the switch and to the start; Escape.
+    ///
+    /// Expected:
+    /// - One utterance with the group Start Date and the 6th; then the hour, the first segment.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_SeriesWithFixedDaysOpened_ReadsTheDayOfTheStart(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        _ = keys.Add("right", 2);
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("down", 2);
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("tab");
+        int start = keys.Add("tab");
+        _ = keys.Add("escape");
+        _ = keys.Add("wait:600");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        AssertSaidWith(log, start, log.InLocale("開始日 グループ 必須", "Start Date grouping required"), log.InLocale("2000/1/6", "1/6/2000"));
+        log.AssertSaid(start, "時 スピンボタン 16", "Hour spin button 4");
+    }
+
+    /// <summary>
     /// Row SC5's standard editor of a schedule reads its name, its fields, and its buttons, and the appointment that it was opened
     /// from once it closes (design §13.1, "予定表", "入力の画面").
     /// </summary>

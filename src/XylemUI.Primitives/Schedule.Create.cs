@@ -197,6 +197,11 @@ public static partial class Primitive
         // Opens the editor of an appointment that CanOpen, for one of a series once the user has chosen the occurrences.
         private void Request(Appointment<TKey> appointment)
         {
+            if (!CanOpen(appointment))
+            {
+                return;
+            }
+
             if (!appointment.ReadOnly && SeriesOf(appointment) is { } series)
             {
                 ChooseScope(series, appointment, null, opens: true);

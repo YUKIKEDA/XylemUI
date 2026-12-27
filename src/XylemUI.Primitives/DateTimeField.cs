@@ -343,7 +343,7 @@ public static partial class Primitive
         // Takes the start shown as the one the length counts from.
         private void KeepStart() =>
             _movedFrom =
-                _options.MovesEnd && _sides[0].Segments is not null && _sides[0].Read(out DateTime start) == SegmentsRead.Value ? start : null;
+                _options.MovesEnd && _sides[0] is { Segments: not null } side && side.Read(out DateTime start) == SegmentsRead.Value ? start : null;
 
         // Moves the end by as much as the start was changed since the last time, so that the length stays (design §13.1, "予定表",
         // "入力の画面"). A side that is empty or incomplete moves nothing; the next start that is a time counts from the same one.
@@ -363,7 +363,7 @@ public static partial class Primitive
             }
 
             long moved = Math.Clamp(end.Ticks + (start - before).Ticks, 0, DateTime.MaxValue.Ticks);
-            side.Segments.Load(new DateTime(moved));
+            side.Segments!.Load(new DateTime(moved));
             side.Edited = true;
             Render(side);
         }

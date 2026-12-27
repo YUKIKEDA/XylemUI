@@ -199,6 +199,44 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
+    /// The sample's Club, on two days of each month, opens with the day of its start as text: the NVDA test walks to it with these keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The root function of samples/Schedule: Club at 16:00 on the 6th and the 20th of each month, from Thursday 2000-01-06.
+    ///
+    /// Steps:
+    /// - Tab five times, to Review; Right twice; Enter; Down twice and Enter, for all; Tab twice.
+    ///
+    /// Expected:
+    /// - The focus is on the hour of the start, whose group is described by the 6th.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sample_ShowsTheDayThatARuleHolds()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => global::Schedule.ScheduleApp.Root(),
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        Key[] keys = [.. Enumerable.Repeat(Key.Tab, 5), Key.Right, Key.Right, Key.Enter, Key.Down, Key.Down, Key.Enter, Key.Tab, Key.Tab];
+        foreach (Key key in keys)
+        {
+            app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal(app.FindByRole(SemanticsRole.SpinButton, "Hour")[0].Node, app.Tree.Focus.Focused);
+        Assert.Equal("1/6/2000", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Start Date"))).Description);
+    }
+
+    /// <summary>
     /// The sample keeps the occurrence that was changed alone when all the others move to another hour, as the docs recommend.
     /// </summary>
     /// <remarks>
