@@ -5,8 +5,8 @@
 # host gave 504 to every request (Issue #733).
 # A version is taken once it has been out for two weeks, except a security fix, which is taken at once
 # (.cursor/rules/dependencies.mdc).
-# AccessKit is not built: the release archive of its C bindings holds the libraries for MSVC, which are taken as they are
-# (design §4.4.1, row P02g). A line whose name has neither CMake options nor prebuilt paths in vendor/build.ps1 is data, not a
+# AccessKit is not built: the release archive of its C bindings holds the static library for MSVC, which is taken as it
+# is, and which the DLL for the JIT is linked from (design §4.4.1, row P02g). A line whose name has neither CMake options nor prebuilt paths in vendor/build.ps1 is data, not a
 # library: unicode-ucd is the Unicode Character Database that tools/UnicodeTableGen generates the text pipeline's tables from
 # (design §8.13), and cldr-json is the json-full release of CLDR that tools/CldrTableGen generates XylemUI.Core's locale tables
 # from (design §4.11, row LC2). emoji-test is Unicode's list of the emoji, which tools/EmojiTableGen generates the emoji picker's
