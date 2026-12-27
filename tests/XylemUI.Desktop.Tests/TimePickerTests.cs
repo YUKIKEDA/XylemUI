@@ -22,10 +22,10 @@ public sealed class TimePickerTests
     ///
     /// Steps:
     /// - Read the group's Expanded. Paste "3:05 PM" into the hour segment and press Alt+Down; read the value, the group's Expanded,
-    ///   the dialog's name, the columns' names and chosen rows, and the focus. Press Esc; read the group's Expanded and the focus.
+    ///   the dialog's name and its first content, the columns' names and chosen rows, and the focus. Press Esc; read the group's Expanded and the focus.
     ///
     /// Expected:
-    /// - False; 15:05, true, "Select time", Hour, Minute, AM/PM, 3, 05, PM, the Hour column focused; false, the hour segment focused.
+    /// - False; 15:05, true, "Select time", the text of the time in the field's format (Issue #1934), Hour, Minute, AM/PM, 3, 05, PM, the Hour column focused; false, the hour segment focused.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -43,10 +43,13 @@ public sealed class TimePickerTests
         (TimeOnly? read, bool? open, string? name) = (value.Peek(), scene.Expanded(), scene.DialogName());
         (string?[] names, string?[] chosen) = (scene.ColumnNames(), scene.Chosen());
         bool column = scene.App.Tree.Focus.Focused == scene.Columns()[0].Node;
+        AccessibilityNode first = scene.App.AccessibilityTree().Find(scene.App.FindByRole(SemanticsRole.Dialog)[0].Node)!.Children[0];
+        (SemanticsRole role, string? opened) = (first.Role, first.Name);
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(false, closed);
+        Assert.Equal((SemanticsRole.Text, "3:05\u202fPM"), (role, opened));
         Assert.Equal((new TimeOnly(15, 5), true, "Select time"), (read, open, name));
         Assert.Equal(["Hour", "Minute", "AM/PM"], names);
         Assert.Equal(["3", "05", "PM"], chosen);

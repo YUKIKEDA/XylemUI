@@ -16,8 +16,9 @@ public static partial class Primitive
         private IReadOnlySignal<bool>? _use24;
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
 
-        // What the open popup's columns are.
+        // What the open popup's columns are, and the format of the time they make.
         private SegmentKind[] _kinds = [];
+        private DateFormatter? _format;
 
         protected override Func<Element, bool, Element>? Item => options.Item;
 
@@ -106,6 +107,7 @@ public static partial class Primitive
         {
             bool use24 = options.Use24HourFormat ?? Untracked(_use24 ?? Signal.Create(false));
             DateFormatter format = DateFormatter.FromSkeleton(locale, options.ShowSeconds ? "jms" : "jm", use24);
+            _format = format;
             var segments = new DateTimeSegments(format, locale.Names);
             TimeOnly start = value.Peek() ?? TimeOnly.FromDateTime(Tree.Time.GetLocalNow().DateTime);
             _kinds = new SegmentKind[segments.Count];
@@ -160,7 +162,11 @@ public static partial class Primitive
 
         protected override bool CanConfirm(PickerColumn[] columns) => true;
 
-        protected override void Write(PickerColumn[] columns)
+        protected override string TextOf(PickerColumn[] columns) => _format!.Of(Compose(columns)).ToString();
+
+        protected override void Write(PickerColumn[] columns) => value.Set(Compose(columns));
+
+        private TimeOnly Compose(PickerColumn[] columns)
         {
             int hour = 0;
             int minute = 0;
@@ -194,7 +200,7 @@ public static partial class Primitive
                 hour += 12;
             }
 
-            value.Set(new TimeOnly(hour, minute, second));
+            return new TimeOnly(hour, minute, second);
         }
 
         // The rows' texts of a column: the segment's text for each item's time, in the field's digits and day period names.

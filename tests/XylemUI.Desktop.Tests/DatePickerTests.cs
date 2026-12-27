@@ -955,6 +955,42 @@ public sealed class DatePickerTests
     }
 
     /// <summary>
+    /// The dialog's first content is the value it opened with as one text, as large as the columns: Narrator goes on to it, and not to
+    /// a row of another year out of view (Issue #1934).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-01-05 in "ja", whose first column is the year.
+    ///
+    /// Steps:
+    /// - Open it; read the dialog's first child in the accessibility tree, and the columns' bounds. Press Down, and read the child's
+    ///   name again.
+    ///
+    /// Expected:
+    /// - A text named "2000年 1月 5日", before and after Down; its bounds are those of the three columns together.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Dialog_BeginsWithTheValueItOpenedWith()
+    {
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 5))), CldrLocales.Ja);
+        scene.Open();
+        AccessibilityNode First() => scene.App.AccessibilityTree().Find(scene.App.FindByRole(SemanticsRole.Dialog)[0].Node)!.Children[0];
+        AccessibilityNode first = First();
+        (SemanticsRole role, string? name, Rect bounds) = (first.Role, first.Name, first.Bounds);
+        Rect[] columns = [.. scene.Columns().Select(c => scene.App.AccessibilityOf(c).Bounds)];
+        _ = scene.App.Keyboard.Press(Key.Down);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((SemanticsRole.Text, "2000年 1月 5日"), (role, name));
+        Assert.Equal("2001年", scene.Chosen()[0]);
+        Assert.Equal("2000年 1月 5日", First().Name);
+        Assert.Equal(columns.Min(static c => c.X), bounds.X, 0.01f);
+        Assert.Equal(columns.Max(static c => c.X + c.Width), bounds.X + bounds.Width, 0.01f);
+        Assert.Equal(columns.Max(static c => c.Height), bounds.Height, 0.01f);
+    }
+
+    /// <summary>
     /// Keys that move a column's value, crossing rows and moving the chosen look and the selection, allocate nothing, with the
     /// accessibility tree made (design §13.1, "測るもの": the rolling column's scroll frame).
     /// </summary>

@@ -128,6 +128,9 @@ public static partial class Primitive
         // A date the columns make in the range; a day the month does not have (February 30th) makes none (design §13.1, "使える範囲").
         protected override bool CanConfirm(PickerColumn[] columns) => Compose(columns) is { } date && date >= _min && date <= _max;
 
+        // As the field's value to assistive technology (ShowValue).
+        protected override string TextOf(PickerColumn[] columns) => string.Join(' ', columns.Select(static column => column.Label));
+
         protected override void Write(PickerColumn[] columns)
         {
             if (Compose(columns) is { } date)

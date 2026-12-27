@@ -1870,6 +1870,7 @@ public sealed class SampleSpeechTests
     /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en, with its value, 2000年 or
     ///   January; Down reads the row reached, 2001年 or February; Right reads the next column's list, 月 or Day, with its value, 1月 or
     ///   5; End reads the column's last row, 12月 or 31; Escape reads the button with its value, which has not changed.
+    /// - The opening reads the whole date once at most (Issue #1934).
     /// - Each row is read with its place in one cycle of its column and the count of the cycle: 12 months, 31 days, and the 201 years
     ///   from 100 before today's to 100 after.
     /// </remarks>
@@ -1897,6 +1898,12 @@ public sealed class SampleSpeechTests
         log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
         log.AssertSaid(open, "年 リスト", "Month list");
         log.AssertSaid(open, $"2000年 {years}の201", "January 1 of 12");
+        string opened = log.InLocale("2000年 1月 5日", "January 5 2000");
+        if (log[open].Count(said => said.Contains(opened, StringComparison.Ordinal)) > 1)
+        {
+            log.Fail($"NVDA read the date \"{opened}\" more than once when the popup opened.");
+        }
+
         log.AssertSaid(down, $"2001年 {years + 1}の201", "February 2 of 12");
         log.AssertSaid(next, "月 リスト", "Day list");
         log.AssertSaid(next, "1月 1の12", "5 5 of 31");

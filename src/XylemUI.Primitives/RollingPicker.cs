@@ -103,6 +103,9 @@ public static partial class Primitive
         // Whether the columns make a value the picker takes.
         protected abstract bool CanConfirm(PickerColumn[] columns);
 
+        // The columns' value as one text.
+        protected abstract string TextOf(PickerColumn[] columns);
+
         // Writes the columns' value.
         protected abstract void Write(PickerColumn[] columns);
 
@@ -217,7 +220,12 @@ public static partial class Primitive
             _confirm = confirm.Node;
             Element cancel = PopupButton(PickerButton.Cancel, strings.CancelButtonLabel, Close);
             _cancel = cancel.Node;
-            Element content = Column(Row(columns), Row(confirm, cancel));
+
+            // The value the popup opens with comes first in the dialog, behind the columns and drawn as nothing: Narrator goes on to
+            // the first thing in a dialog that opens, which would be a row out of view above the first column's (Issue #1934).
+            Element opened = Box().Absolute(0, 0, 0, 0);
+            Tree.SetPartAccessibility(opened.Node, new AccessibilityInfo { Role = SemanticsRole.Text, Name = TextOf(_columns) });
+            Element content = Column(Row([opened, .. columns]), Row(confirm, cancel));
             Element panel = Box(Panel?.Invoke(content) ?? content);
             _popupRoot = panel.Node;
             Tree.SetPartAccessibility(_popupRoot, new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = DialogName(strings) });
@@ -396,6 +404,8 @@ public static partial class Primitive
         public Signal<int> Selected => _selected;
 
         public int Value => _selected.Peek();
+
+        public string Label => _labels[_selected.Peek()];
 
         public Element Build(RollingPickerState owner, int index, PickerLook? look, Func<Element, bool, Element>? item)
         {
