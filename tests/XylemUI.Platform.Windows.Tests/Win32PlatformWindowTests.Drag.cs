@@ -206,7 +206,9 @@ public sealed unsafe partial class Win32PlatformWindowTests
             behind = GetWindow(behind, GW_HWNDNEXT);
         } while (behind != HWND.NULL && behind != window.Hwnd);
 
-        Assert.True(behind == window.Hwnd, "The window is not behind the other one.");
+        var stack = new StringBuilder();
+        AppendStack(stack, front.ToScreen(new Vector2(50, 50)));
+        Assert.True(behind == window.Hwnd, $"The window is not behind the other one; the windows there, from the front:{stack}");
     }
 
     // The shown windows at a point of the screen, from the front to the back, with what decides which one a drag is over: the desktop of
