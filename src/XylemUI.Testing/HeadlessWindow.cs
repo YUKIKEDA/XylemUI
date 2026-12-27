@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI.Testing;
@@ -422,6 +423,16 @@ public sealed class HeadlessWindow
     public IReadOnlyList<HeadlessAnnouncement> Announcements => _window.Announcements;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the window tells its parts that assistive technology listens; one that does not is a
+    /// window nobody reads.
+    /// </summary>
+    internal bool HearsAnnouncements
+    {
+        get => _window.HearsAnnouncements;
+        set => _window.HearsAnnouncements = value;
+    }
+
+    /// <summary>
     /// Moves the window, or changes its size or its state, as the user does: <see cref="WindowHandle.PlacementChanged"/> or
     /// <see cref="OwnedWindowOptions.PlacementChanged"/> is raised once, as at the end of the user's operation. The position does not change where the pointer's input goes: its coordinates are
     /// the window's.
@@ -612,6 +623,18 @@ public sealed class HeadlessWindow
     /// Gets a value indicating whether the window is minimized, or hidden with a minimized owner.
     /// </summary>
     internal bool IsHidden => _window.IsHidden;
+
+    /// <summary>
+    /// Returns whether the window is on the screen at a point.
+    /// </summary>
+    /// <param name="screenPoint">The point, in physical pixels of the screen.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool Covers(Vector2 screenPoint) => _window.Covers(screenPoint);
+
+    /// <summary>
+    /// Puts the window in front of the others, as the OS does with a window that is pressed.
+    /// </summary>
+    internal void Raise() => _app.Raise(this);
 
     /// <summary>
     /// Runs or stops the frames of the window and of the windows it owns, after one was minimized or came back.

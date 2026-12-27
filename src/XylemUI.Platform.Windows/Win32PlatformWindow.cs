@@ -1,3 +1,4 @@
+using System.Numerics;
 using TerraFX.Interop.Windows;
 using XylemUI.Rendering.D3D11;
 using XylemUI.Text;
@@ -296,6 +297,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public void Activate() => Window.Activate();
 
     /// <inheritdoc/>
+    public bool HearsAnnouncements => _accessibility?.HearsAnnouncements == true;
+
+    /// <inheritdoc/>
     public void Announce(string message, AnnouncePriority priority) => _accessibility?.Announce(message, priority);
 
     /// <inheritdoc/>
@@ -303,6 +307,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public void SetEnabled(bool enabled) => Window.SetEnabled(enabled);
+
+    /// <inheritdoc/>
+    public Vector2 ClientToScreen(Vector2 clientPoint) => Window.ToScreen(clientPoint);
+
+    /// <inheritdoc/>
+    public Vector2 ScreenToClient(Vector2 screenPoint) => Window.ToClient(screenPoint);
 
     /// <inheritdoc/>
     public void RequestClose() => Window.RequestClose();
