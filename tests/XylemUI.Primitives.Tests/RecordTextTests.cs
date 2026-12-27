@@ -17,8 +17,8 @@ public sealed class RecordTextTests
     ///   AutoCompleteOptions, MentionFieldOptions, TokenFieldOptions, ListRowLook, ListBoxOptions, MoveTarget, TabStripOptions, TabLook, TreeRowLook, TreeOptions,
     ///   TreeSelectOptions, ColumnViewOptions, TableColumn, TableOptions, TableRowLook, ColumnChoice, FlipViewOptions, TabOverviewOptions,
     ///   TabCardLook, CascaderOptions, CascaderResultLook, TransferOptions, DataGridCellKey, DataGridEditorLook, DataGridOptions,
-    ///   Appointment, AppointmentChange, AppointmentLook, AppointmentRequest, ScheduleOptions, ScheduleSegment,
-    ///   ScheduleTimelineItem, and ScheduleTimelineMore.
+    ///   Appointment, AppointmentChange, AppointmentLook, AppointmentSeriesChange, AppointmentRequest, ScheduleOptions,
+    ///   ScheduleSegment, ScheduleTimelineItem, and ScheduleTimelineMore.
     ///
     /// Steps:
     /// - Run <see cref="RecordTextChecks.Check"/> on it.
@@ -71,6 +71,7 @@ public sealed class RecordTextTests
                 typeof(DataGridOptions<int, int, int>),
                 typeof(Appointment<int>),
                 typeof(AppointmentChange<int>),
+                typeof(AppointmentSeriesChange<int>),
                 typeof(AppointmentLook<int>),
                 typeof(AppointmentRequest<int>),
                 typeof(ScheduleOptions<int>),

@@ -225,6 +225,7 @@ public static partial class Fluent
                 target: Target,
                 timesFrom: hasOwnLook ? float.PositiveInfinity : TwoLines,
                 editor: editor,
+                scope: new ScopeLook(),
                 reusesLooks: !hasOwnLook,
                 laneHeight: TimelineLane,
                 dayHeadHeight: 48,
@@ -234,6 +235,12 @@ public static partial class Fluent
         }
 
         public ScheduleDress Dress { get; }
+
+        // The look of the choices of the question which occurrences a change applies to.
+        private sealed class ScopeLook : ScheduleScopeLook
+        {
+            public override Element Choice(RecurrenceScope scope, Element text, bool enabled) => Radio(scope, text, enabled);
+        }
 
         public void Apply(Element root) =>
             _ = Effect.Create(() =>

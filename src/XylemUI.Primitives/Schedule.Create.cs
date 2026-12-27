@@ -34,7 +34,7 @@ public static partial class Primitive
         // Whether an editor opens for a new appointment, and for one there is: the app's own, or the theme's for what the app takes.
         private bool OpensNew => _options.OpenEditor is not null || (_dress.Editor is not null && _options.Create is not null);
 
-        private bool OpensExisting => _options.OpenEditor is not null || (_dress.Editor is not null && Changes);
+        private bool OpensExisting => _options.OpenEditor is not null || (_dress.Editor is not null && _options.Change is not null);
 
         // The app's own editor opens for an appointment that is read only too, to show it; the standard one saves, and does not.
         private bool CanOpen(Appointment<TKey> appointment) => OpensExisting && (_options.OpenEditor is not null || !appointment.ReadOnly);
@@ -203,7 +203,7 @@ public static partial class Primitive
             }
             else if (CanOpen(appointment))
             {
-                Func<string?>? delete = _options.Delete is null ? null : () => DeleteEdited(appointment);
+                Func<string?>? delete = _options.Delete is null ? null : () => AskToDelete(appointment, _options.Delete);
                 _edited = appointment;
                 _rows?.StayIn(_tree.Focus.Focused);
                 Edit(new AppointmentEditing(draft, isNew: false, _options.Categories, saved => Save(appointment, saved), delete, Edited));
@@ -241,37 +241,8 @@ public static partial class Primitive
                 return reason;
             }
 
-            _landed = change;
+            (_landed, _landedIn) = (change, null);
             _slotForDrag = false;
-            return null;
-        }
-
-        // Asks the app to delete the appointment that the standard editor has, and returns why it refused.
-        private string? DeleteEdited(Appointment<TKey> appointment)
-        {
-            NodeHandle box = default;
-            Appointment<TKey>? next = null;
-            if (_rows is { } rows)
-            {
-                box = rows.BoxInRow(appointment.Key);
-                next = box.IsNone ? null : rows.After(box);
-            }
-
-            foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
-            {
-                if (Keys.Equals(at.Appointment.Key, appointment.Key))
-                {
-                    (box, next) = (node, NextOf(at));
-                    break;
-                }
-            }
-
-            if (_options.Delete!(appointment) is { } reason)
-            {
-                return reason;
-            }
-
-            _deleted = (box, appointment.Key, next);
             return null;
         }
 
@@ -358,36 +329,66 @@ public static partial class Primitive
         // Asks the app to delete the appointment that has the focus. Returns whether the action was its.
         private bool Delete(NodeHandle target)
         {
-            if (_rows is { } rows)
-            {
-                return rows.AppointmentAt(target) is { ReadOnly: false } given && Delete(target, given, rows.After(target));
-            }
-
-            if (_options.Delete is null || !_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) || at.Appointment.ReadOnly)
+            Appointment<TKey>? found =
+                _rows is { } rows ? rows.AppointmentAt(target)
+                : _boxes.TryGetValue(target, out ScheduleSegment<TKey> at) ? at.Appointment
+                : null;
+            if (found is not { } appointment || !CanDelete(appointment))
             {
                 return false;
             }
 
-            return Delete(target, at.Appointment, NextOf(at));
+            _rows?.StayIn(target);
+            if (SeriesOf(appointment) is { } series)
+            {
+                ChooseScope(series, appointment, null);
+            }
+            else
+            {
+                Delete(appointment, _options.Delete!);
+            }
+
+            return true;
         }
 
-        // Asks the app to delete an appointment, whose focus goes to the next then.
-        private bool Delete(NodeHandle target, Appointment<TKey> appointment, Appointment<TKey>? next)
+        // Asks the app to delete an appointment, or occurrences of its series, and shows why it refused.
+        private void Delete(Appointment<TKey> appointment, Func<Appointment<TKey>, string?> delete)
         {
-            if (_options.Delete is not { } delete)
+            if (AskToDelete(appointment, delete) is { } reason)
             {
-                return false;
+                ShowReason(appointment.Key, reason);
+                return;
+            }
+
+            _landing.Set(_landing.Peek() + 1);
+        }
+
+        // Asks the app to delete an appointment, or occurrences of its series, and returns why it refused. The focus of its box waits for
+        // the data without it.
+        private string? AskToDelete(Appointment<TKey> appointment, Func<Appointment<TKey>, string?> delete)
+        {
+            (NodeHandle box, Appointment<TKey>? next) = (default, null);
+            if (_rows is { } rows)
+            {
+                box = rows.BoxInRow(appointment.Key);
+                next = box.IsNone ? null : rows.After(box);
+            }
+
+            foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
+            {
+                if (Keys.Equals(at.Appointment.Key, appointment.Key) && (box.IsNone || node == _tree.Focus.Focused))
+                {
+                    (box, next) = (node, NextOf(at));
+                }
             }
 
             if (delete(appointment) is { } reason)
             {
-                ShowReason(appointment.Key, reason);
-                return true;
+                return reason;
             }
 
-            _deleted = (target, appointment.Key, next);
-            _landing.Set(_landing.Peek() + 1);
-            return true;
+            _deleted = (box, appointment.Key, next);
+            return null;
         }
 
         // The appointment that takes the focus once another is deleted: the next one of the day, else the one before (ListBox's).

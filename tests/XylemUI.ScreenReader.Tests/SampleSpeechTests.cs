@@ -41,7 +41,7 @@ public sealed class SampleSpeechTests
     /// - Shift+Tab to Save: Alt+Down, Escape.
     ///
     /// Expected:
-    /// - Wrap is a toggle button that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
+    /// - Wrap is a toggle button that is off, Pin (a toggle button of an icon alone) one that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
     ///   with a menu.
     /// - Save is a collapsed button with a menu, Bold a toggle button that is off, collapsed, with a menu; Alt+Down moves into
     ///   their menu (Save as, Strong) and Escape comes back collapsed; Bold's toggle part is off, and on after Space.
@@ -55,6 +55,7 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps();
         int wrap = keys.Add("tab");
+        int pin = keys.Add("tab");
         int wifi = keys.Add("tab");
         int more = keys.Add("tab");
         int erase = keys.Add("tab");
@@ -88,6 +89,7 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(0, "Buttons ウィンドウ", "Buttons window");
         log.AssertSaid(wrap, "Wrap トグルボタン 押されていません", "Wrap toggle button not pressed");
+        log.AssertSaid(pin, "Pin トグルボタン 押されていません", "Pin toggle button not pressed");
         log.AssertSaid(wifi, "Wi-Fi トグルボタン 押されています", "Wi-Fi toggle button pressed");
         log.AssertSaid(more, "More ボタン", "More button");
         log.AssertSaid(erase, "Erase ボタン", "Erase button");
@@ -1125,12 +1127,14 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA. The tools' window is in English in both.
     ///
     /// Steps:
-    /// - Tab to the button and press F12; Tab through the window's parts up to the values; read the first value with NVDA's keys for objects, and the
-    ///   text beside it; go back to the search field, type save, and press Enter; press F12.
+    /// - Tab to the button and press F12; Tab through the window's parts up to the first field of "Style"; Shift+Tab back to the search
+    ///   field, and over the bar between the halves to the values; read the first value with NVDA's keys for objects, and the text beside
+    ///   it; Tab to the search field, type save, and press Enter; press F12.
     ///
     /// Expected:
-    /// - The search field, "Select in app", "Keep popups open", "Show library parts", the button's row in the tree "Parts", the link
-    ///   to InspectedApp.cs, and the group "Values" are read; then the name of the first value, "id", and its text, a number.
+    /// - The search field, "Select in app", "Keep popups open", "Show library parts", the button's row in the tree "Parts", the tab
+    ///   "Values", the link to InspectedApp.cs, the state "Normal", the box "All parts of this line", the field "Padding", and the group
+    ///   "Values" are read; then the name of the first value, "id", and its text, a number.
     /// - Enter reads the search's result with the row of the part it found.
     /// - F12 gives the focus back to the button.
     /// </remarks>
@@ -1149,11 +1153,16 @@ public sealed class SampleSpeechTests
         int keepOpen = keys.Add("tab");
         int library = keys.Add("tab");
         int row = keys.Add("tab");
+        int details = keys.Add("tab");
         int place = keys.Add("tab");
-        int values = keys.Add("tab");
+        int state = keys.Add("tab");
+        int line = keys.Add("tab");
+        int padding = keys.Add("tab");
+        _ = keys.Add("shift+tab", 10);
+        int values = keys.Add("shift+tab");
         int name = keys.Add("nvda+shift+down");
         int text = keys.Add("nvda+shift+right");
-        _ = keys.Add("shift+tab", 6);
+        _ = keys.Add("tab", 2);
         foreach (char letter in "save")
         {
             _ = keys.Add(letter.ToString());
@@ -1172,7 +1181,11 @@ public sealed class SampleSpeechTests
         log.AssertSaid(library, "Show library parts トグルボタン 押されていません", "Show library parts toggle button not pressed");
         AssertSaidWith(log, row, "Parts", log.InLocale("ツリービュー", "tree view"));
         AssertSaidWith(log, row, "Save", "save");
+        log.AssertSaid(details, "Values タブ 選択 1の2", "Values tab selected 1 of 2");
         AssertSaidWith(log, place, "InspectedApp", log.InLocale("リンク", "link"));
+        AssertSaidWith(log, state, "Normal", log.InLocale("タブ", "tab"));
+        log.AssertSaid(line, "All parts of this line チェックボックス チェックなし", "All parts of this line check box not checked");
+        AssertSaidWith(log, padding, "Padding", log.InLocale("エディット", "edit"));
         AssertSaidWith(log, values, "Values", log.InLocale("グループ", "grouping"));
         AssertSaidWith(log, name, "id", "id");
         if (!log[text].Any(static said => said.Any(char.IsAsciiDigit)))
@@ -1742,11 +1755,12 @@ public sealed class SampleSpeechTests
     /// <remarks>
     /// Preconditions:
     /// - samples/Schedule, whose Monday 2000-01-03 has Review and Dentist and whose Tuesday has Lunch, 12:00 to 13:00, and Design,
-    ///   12:30 to 14:00 of the category Work; the week is chosen in the bar.
+    ///   12:30 to 14:00 of the category Work; the week is chosen in the bar. Review repeats every Monday from 1999-12-27.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to the choice of the view and Right to the month; Tab to the appointments; Down; Right; Tab to the day; Down; Page Down.
+    /// - Tab to the choice of the view and Right to the month; Tab to the appointments, the first of which is the Review of
+    ///   December 27; Right; Down; Right; Tab to the day; Down; Page Down.
     ///
     /// Expected:
     /// - Review with its date, the first of two; Dentist; Design, the nearest to its time of Tuesday. January 1, a week later, and February 8, each
@@ -1762,7 +1776,8 @@ public sealed class SampleSpeechTests
         _ = keys.Add("tab", 4);
         _ = keys.Add("right");
         _ = keys.Add("wait:400");
-        int review = keys.Add("tab");
+        _ = keys.Add("tab");
+        int review = keys.Add("right");
         int dentist = keys.Add("down");
         int design = keys.Add("right");
         int day = keys.Add("tab");
@@ -1900,14 +1915,14 @@ public sealed class SampleSpeechTests
     /// <remarks>
     /// Preconditions:
     /// - samples/Schedule, as in <see cref="Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot"/>, in a window of 960 by 640:
-    ///   Review's box is of Monday's column, from 193 to 320 across and 267 to 315 down.
+    ///   Dentist's box is of Monday's column, from 193 to 320 across and 507 to 555 down.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Drag Review an hour down with the mouse; wait 400 ms.
+    /// - Drag Dentist an hour up with the mouse; wait 400 ms.
     ///
     /// Expected:
-    /// - Review with 10:00 to 11:00, and never with 9:30 to 10:30, which the target passed.
+    /// - Dentist with 13:00 to 14:00, and never with 13:30 to 14:30, which the target passed.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -1916,7 +1931,7 @@ public sealed class SampleSpeechTests
     public void Schedule_AppointmentDragged_ReadsItsNewTimes(string locale)
     {
         var keys = new KeySteps();
-        int drag = keys.Add("drag:256:285:256:333");
+        int drag = keys.Add("drag:256:525:256:477");
         int wait = keys.Add("wait:400");
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
@@ -1924,10 +1939,50 @@ public sealed class SampleSpeechTests
         log.AssertSaid(
             drag,
             wait,
-            "Review、10時00分～11時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
-            "Review, 10:00\u2009–\u200911:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+            "Dentist、13時00分～14時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 1:00\u2009–\u20092:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
         );
-        log.AssertNotSaid(drag, log.InLocale("9時30分～", "9:30\u2009–"));
+        log.AssertNotSaid(drag, log.InLocale("13時30分～", "1:30\u2009–"));
+    }
+
+    /// <summary>
+    /// Row SC7's question which occurrences to delete reads its title and its first choice with the place among them, the next choice,
+    /// and the appointment again once it closes (design §13.1, "予定表の繰り返し", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, as in <see cref="Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot"/>: Review repeats every Monday
+    ///   from the week before.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Review; Delete; Down; Escape.
+    ///
+    /// Expected:
+    /// - The dialog's title, and "this appointment" chosen as the first of 3; "this and following appointments" as the second; Review.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_OccurrenceDeleted_ReadsTheQuestion(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int asked = keys.Add("delete");
+        int next = keys.Add("down");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(asked, "どの回を削除しますか？ ダイアログ", "Which appointments do you want to delete? dialog");
+        log.AssertSaid(asked, "この回だけ ラジオボタン チェック 1の3", "This appointment radio button checked 1 of 3");
+        log.AssertSaid(next, "これ以降 ラジオボタン チェック 2の3", "This and following appointments radio button checked 2 of 3");
+        log.AssertSaid(
+            closed,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
     }
 
     /// <summary>

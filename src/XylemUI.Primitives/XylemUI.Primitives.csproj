@@ -25,6 +25,8 @@
          the probe of the parts' groups make it. -->
     <InternalsVisibleTo Include="XylemUI.E2E" />
     <InternalsVisibleTo Include="XylemUI.Fixtures.PartGroups" />
+    <!-- The Markdown maker changes a document's blocks, which only the makers may do until row RT1 (design §13.1, "文書の形"). -->
+    <InternalsVisibleTo Include="XylemUI.Markdown" />
   </ItemGroup>
   <ItemGroup>
     <!-- The notice of the emoji's data and names (Unicode License V3): the license asks that it appear with every copy, and the
