@@ -15,7 +15,7 @@ Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持�
 
 | 組（行） | 部品（**太字**は実装済み） |
 | --- | --- |
-| ボタン（B1） | Button、ToggleButton、RepeatButton、SplitButton、ToggleSplitButton、DropDownButton、HyperlinkButton、まとめたトグル（SegmentedButton）、ボタンの束（ButtonGroup）、副題付きのボタン、長押しで働くボタン（HoldButton） |
+| ボタン（B1） | Button、ToggleButton、アイコンだけのトグル（ToggleIconButton、行 CT1b）、RepeatButton、SplitButton、ToggleSplitButton、DropDownButton、HyperlinkButton、まとめたトグル（SegmentedButton）、ボタンの束（ButtonGroup）、副題付きのボタン、長押しで働くボタン（HoldButton） |
 | 選ぶ（B2） | Checkbox、RadioGroup、Slider、範囲のスライダー、**Select**、Switch（Primitives の入口は行 B1 と B2a に共通の変更）、評価（RatingControl）、色の選択（ColorPicker）、見本から選ぶ（SwatchPicker）、つまみ（Dial）、ツリーから選ぶ Select、多段の Select（Cascader）、2 つの一覧の間で移す（Transfer）、フォントの選択 |
 | 入れ物（B3） | Tabs、Expander、Accordion（Expander の束）、SplitView と区切りのドラッグ、見出し付きの箱（GroupBox）、重ねて 1 つだけ見せる入れ物と切り替え（Stack と Switcher）、Stepper、Viewbox |
 | 一覧とデータ（B4） | ListBox（仮想化対応）、格子の一覧（GridView）、ツリー、表（列と見出し、読むだけ）、列のあるツリー、並べ替えのできる一覧、めくる一覧（FlipView）、チェックや切り替えの付いた行の一覧、列で階層を見せる一覧、プロパティの一覧（PropertyGrid）、設定の行 |
@@ -294,6 +294,7 @@ public sealed record SegmentedButtonOptions<T>
   - Primitives の部品は `Element content` だけを受ける（Radix の考え）。今の `Button(string, Action)` のような文字の多重定義は、ほかの部品にも同じく付ける
   - テーマは、Fluent v9 の `icon` と `iconPosition`（`Button.types.ts` 10〜13・50〜55 行目）に当たる引数 `IconGlyph? icon` と `IconPosition`（`Before`・`After`）を、`Fluent.Button` などに足す
   - アイコンだけのボタンは `Fluent.IconButton(IconGlyph icon, string label, Action onClick, ...)` にする。`label` は a11y の名前（`AccessibilityInfo.Name`）と Tooltip の両方になる。名前の無いアイコンだけのボタンを型で作れなくする。Flutter の `IconButton.tooltip` は名前にもなる（web で読んだ）。zed の `IconButton` は、名前の `aria_label` と `tooltip(...)` を別に持ち、`aria_label` の文書には、たいてい Tooltip の文と同じとある（zed v1.25.3 の `crates/ui/src/components/button/icon_button.rs` 58〜65 行目。Tooltip は同じファイルの 224 行目の `tooltip` で別に受ける）。XylemUI は 1 つの `label` を両方に使い、zed のように別の文を渡す口は持たない
+  - アイコンだけのトグルのボタンは `Fluent.ToggleIconButton(IconGlyph icon, string label, Signal<bool> isChecked, ..., IconGlyph? checkedIcon = null)` にする（決定（[Issue #2189 のコメント 8117371878](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8117371878)）。行 CT1b のチャットの見本の良し悪しのボタンで要った）。`label` は `IconButton` と同じく名前とツールチップの両方になり、必ず渡す。`checkedIcon` はオンの間だけ出すアイコンで、省くといつも `icon` を出す。そのほか（`onClick`、`appearance`、`style`、`size`、`shape`、オンの間の Checked の見た目）は `ToggleButton` と `IconButton` のとおりで、大きさは `IconButton` と同じ 24・32・40 の正方形である（導いた）。Fluent v9 の ToggleButton は `useButton_unstable` を使い（`useToggleButton.ts` 18〜21 行目）、中身が無くアイコンだけを渡すと、アイコンだけの形になる（`useButton.ts` 48 行目の `iconOnly`）。`ToggleButton` は中身を受ける形なので、小さい形でも幅 64 の最小が付き、アイコンだけを入れると 2 つの間が広く空く
   - アイコンの大きさと、アイコンと文字の間は、下の寸法の表のトークンで決める。右から左に書く向きでは、アイコンの前後を行 P03b で入れ替える
   - アイコンの大きさは表の値が勝つ（問い 29 で決定）。テーマは `Primitive.Icon(glyph, size: 表の値)` で描き、`IconGlyph.Size`（字形を描いた大きさ、`src/XylemUI.Primitives/Icon.cs` 14 行目）は使わない。Fluent のアイコンは大きさごとに別の字形を持つ（`FluentIcons` の `…20Regular` と `…24Regular`）ので、アプリは表の大きさの字形を渡す。ほかの大きさの字形を渡しても、表の大きさで描く
 
@@ -311,6 +312,9 @@ public static class Fluent
         IconGlyph? icon = null, IconPosition iconPosition = IconPosition.Before);
     public static Element IconButton(IconGlyph icon, string label, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard,
         ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium, ButtonShape shape = ButtonShape.Rounded);
+    public static Element ToggleIconButton(IconGlyph icon, string label, Signal<bool> isChecked, Action? onClick = null,
+        ButtonAppearance appearance = ButtonAppearance.Standard, ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium,
+        ButtonShape shape = ButtonShape.Rounded, IconGlyph? checkedIcon = null);   // Issue #2189 のコメント 8117371878 で決定
     public static Element CompoundButton(Element content, string secondary, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard,
         ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium, IconGlyph? icon = null);
     public static Element ButtonGroup(params ReadOnlySpan<Element> buttons);   // 見た目だけ。隣り合う角丸と枠をつなぐ
