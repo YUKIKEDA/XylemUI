@@ -6273,7 +6273,7 @@ public sealed class MarkdownDocument
   - 番号を打つたびに、その行を欄の真ん中に見せる。Esc で閉じると、元の位置へ戻る。これは決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067667990)）である
   - 最後の行より大きい番号は最後の行にする（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）。見せている行には、キャレットのある行と同じ枠を付ける。番号でない文字では、元の位置を見せ、Enter は何もしない。欄の外の文字を押すと、位置を戻さずに閉じる（この 3 つは提案）
 
-**キーと動作（提案。名前と文脈も。行 DV3・DV4 が、入れた行を §7「ショートカットと動作」の表へ写す）:** 文脈 `CodeField` と `DocumentView` は部品の箱に付け、`FindBar` と `GoToLineBar` は開いた欄に付ける。コードの欄の文字の編集は、今の `TextField && multiline` の行をそのまま使う。
+**キーと動作（提案。名前と文脈も。「行へ移動」の 3 つの名前 `code::GoToLine`・`code::ConfirmLine`・`code::CloseGoToLine` と、文脈の `CodeField`・`GoToLineBar` は、オーナーの[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8112290765)。行 DV3・DV4 が、入れた行を §7「ショートカットと動作」の表へ写す）:** 文脈 `CodeField` と `DocumentView` は部品の箱に付け、`FindBar` と `GoToLineBar` は開いた欄に付ける。コードの欄の文字の編集は、今の `TextField && multiline` の行をそのまま使う。
 
 | 文脈 | Windows・Linux | macOS | 動作 | 読んだ所 |
 | --- | --- | --- | --- | --- |
