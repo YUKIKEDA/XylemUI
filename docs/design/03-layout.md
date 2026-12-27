@@ -965,7 +965,7 @@ public sealed class VirtualListState
     - 基準の行は、上の行の長さが変わっても画面の同じ位置に残る（導いた。上の「スクロールの基準」）
     - 0 以下か、有限でない値を返したら `InvalidOperationException` にする。`FixedExtent`・`EstimatedExtent`・`FillsViewport`・`Tiles` と一緒に渡したら `ArgumentException` にする（内部の選択）
     - Flutter の `SliverVariedExtentList` も、番号から長さを返す `itemExtentBuilder` を受け、子をその長さに固定する（3.50.4 の `packages/flutter/lib/src/widgets/sliver.dart` 603〜674 行目、`rendering/sliver_fixed_extent_list.dart` 49〜50 行目）。累積の和は持たず、位置を求めるたびに始めから足す（同 74〜96 行目）
-  - **項目の中の子を、見えている始まりの端に留める（内部の口）:** `VirtualSpans` の項目の中の 1 つの子に印を付けると、描画とヒットの段で、その子を横へ平行移動する。項目の始まりが見えている端より前にある時、ずらす量は min(見えている端 − 項目の始まり, 項目の長さ − 子の長さ) で、0 より小さくしない
+  - **項目の中の子を、見えている始まりの端に留める（内部の口）:** `VirtualSpans` の項目の中の 1 つの子に印を付けると、描画とヒットの段で、その子を横へ平行移動する。`VirtualCells` のセルの中の 1 つの子にも、同じ決まりで効く（行 SC10 の見出しが使う。項目の始まりと長さは、列の始まりと幅である）。項目の始まりが見えている端より前にある時、ずらす量は min(見えている端 − 項目の始まり, 項目の長さ − 子の長さ) で、0 より小さくしない
     - 理由: 題名は、見えている部分の左端に留まる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088407429)）
     - 見えている端は、固定した列がある時は、その右の端である（導いた）
     - 上の「先頭の列の固定」と同じ平行移動の口に載せ、ずらす量の計算だけを別に持つ。横のスクロールに layout は走らず、割り当ては 0 である（内部の選択）
