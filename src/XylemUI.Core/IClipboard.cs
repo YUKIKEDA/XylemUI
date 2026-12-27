@@ -63,6 +63,24 @@ public interface IClipboard
     bool SetText(string text, string? html);
 
     /// <summary>
+    /// Puts an image on the clipboard, and the same content as text and HTML with it when the app gives them, in place of what it held:
+    /// a program that cannot paste an image takes the text.
+    /// </summary>
+    /// <remarks>
+    /// An image of <see cref="ClipboardImage.FromPixels"/> is only copied here. One made from a file's bytes is read here, on the UI
+    /// thread: any format the image element reads, told by the bytes and not by <see cref="ClipboardImage.MediaType"/>.
+    /// </remarks>
+    /// <param name="image">The image.</param>
+    /// <param name="text">The text; <see langword="null"/> or an empty one for none.</param>
+    /// <param name="html">The HTML, as in <see cref="SetText(string, string?)"/>; <see langword="null"/> for none.</param>
+    /// <returns>Whether everything is on the clipboard. <see langword="false"/> with the clipboard as it was when it cannot be opened,
+    /// or when the image cannot be read or has more than 67,108,864 pixels (8,192 × 8,192); when only a part could be put, the
+    /// clipboard is left empty.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
+    [UiThreadOnly]
+    bool SetImage(ClipboardImage image, string? text = null, string? html = null);
+
+    /// <summary>
     /// Returns whether the clipboard holds text, without reading it: a context menu enables its paste with it when it opens (design
     /// §4.9, "The context menu").
     /// </summary>

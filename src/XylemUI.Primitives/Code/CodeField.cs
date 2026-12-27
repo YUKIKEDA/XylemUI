@@ -22,11 +22,14 @@ public static partial class Primitive
     /// </summary>
     /// <param name="buffer">The text. A change the app makes moves the selection with the text and forgets the undo.</param>
     /// <param name="options">What the field does beyond holding the text; <see langword="null"/> for the defaults.</param>
-    /// <returns>The field, or, with <see cref="CodeFieldOptions.GoToLineBar"/>, a box around the field and its bar.</returns>
+    /// <returns>
+    /// The field, or, with <see cref="CodeFieldOptions.GoToLineBar"/>, a box around the field and its bar: the label of a
+    /// <see cref="Field"/> names the field in both, and a name given to the box is not the field's.
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="CodeFieldOptions.TabSize"/> is less than 1 or more than 16.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     [UiThreadOnly]
-    internal static Element CodeField(TextBuffer buffer, CodeFieldOptions? options = null)
+    public static Element CodeField(TextBuffer buffer, CodeFieldOptions? options = null)
     {
         UiThread.VerifyAccess();
         ArgumentNullException.ThrowIfNull(buffer);
@@ -37,7 +40,7 @@ public static partial class Primitive
     }
 
     // One code field: its editor, its lines on the screen, and the nodes that give it its size.
-    private sealed class CodeFieldState : ITextInputClient
+    private sealed partial class CodeFieldState : ITextInputClient
     {
         private readonly TextBuffer _buffer;
         private readonly CodeFieldOptions _options;
@@ -121,6 +124,10 @@ public static partial class Primitive
         private Vector2 _goToFrom;
 
         private Signal<int>? _canEpoch;
+        private IReadOnlySignal<PrimitiveStrings> _strings = null!;
+
+        // Tells what Tab does now, when the keys changed it; none for a field made outside a window.
+        private BurstAnnouncer? _tabAnnouncer;
 
         public CodeFieldState(TextBuffer buffer, CodeFieldOptions options)
         {
@@ -186,14 +193,22 @@ public static partial class Primitive
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut)
                 .ScrollBars(_options.ScrollBars);
             _tree.SetTextInputClient(_field, this);
-            AccessibilityInfo edit = Roles.MultilineEdit;
-            _tree.SetPartAccessibility(_field, _options.ReadOnly ? edit with { PartStates = edit.PartStates | AccessibilityStates.ReadOnly } : edit);
+            _strings = PrimitiveStrings.Use();
+            _tabAnnouncer = BurstAnnouncer.Use(_tree, AnnouncePriority.Normal, strings =>
+                _tabMovesFocus ? strings.CodeFieldTabLeaves : strings.CodeFieldTabIndents
+            );
+            _ = Effect.Create(() => Describe(_strings.Get()));
             _ = Effect.Create(TakeLooks);
             Scope.OnCleanup(_blink.Stop);
             Scope.OnCleanup(_editor.Stop);
             if (_tokens is { } tokens)
             {
                 Scope.OnCleanup(tokens.Stop);
+            }
+
+            if (FieldContext.Current.Use() is { CanAttach: true } around)
+            {
+                around.Attach(field);
             }
 
             return (_options.GoToLineBar is { } bar ? WithBar(field, bar) : field).OnActionsOf<CodeFieldAction>(ActOnCode);
@@ -214,6 +229,7 @@ public static partial class Primitive
                 return made;
             });
             Element box = Column(field, part).PartKeyContext(PrimitiveKeyBindings.CodeFieldContext);
+            _tree.SetFocusTarget(box.Node, _field);
 
             // After the bar is in its place: it takes the focus.
             _ = Effect.Create(() =>
@@ -281,6 +297,7 @@ public static partial class Primitive
             int before = _lineCount.Peek();
             var lines = LineChange.Of(_buffer, change, before);
             _tokens?.Changed(lines);
+            _read?.Changed(lines);
             foreach (CodeLine? line in _shown.AsSpan(0, _shownCount))
             {
                 Follow(line!, lines);
@@ -553,11 +570,9 @@ public static partial class Primitive
             (float height, float baseline) = LayoutEngine.EmptyTextLine(Ruler);
             Vector2 offset = _scroll.OffsetValue;
             Vector2 origin = ContentOrigin();
-            double top = (double)origin.Y - offset.Y;
-            int count = _buffer.LineCount;
-            int first = (int)Math.Clamp(Math.Floor(-top / height), 0, count - 1);
-            int last = (int)Math.Clamp(Math.Ceiling((bounds.Height - top) / height) - 1, first, count - 1);
-            ShowLines(first, last);
+            double top = ChooseLines(bounds.Height);
+            int first = _first;
+            int last = _first + _shownCount - 1;
             _tokensOwed = false;
             bool active = _tokens is { Active: true };
             _tokens?.Advance(first);
@@ -746,6 +761,8 @@ public static partial class Primitive
         {
             if (e.TargetNode == _field)
             {
+                // The app may have bound the keys anew since.
+                Describe(_strings.Get());
                 _goTo.Set(false);
 
                 // The window becoming active again is no entry: the field stays where the user left it.
@@ -887,6 +904,8 @@ public static partial class Primitive
         private bool ToggleTab()
         {
             _tabMovesFocus = !_tabMovesFocus;
+            Describe(_strings.Get());
+            _tabAnnouncer?.Changed();
             return true;
         }
 

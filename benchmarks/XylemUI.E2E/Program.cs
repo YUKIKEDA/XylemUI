@@ -65,6 +65,7 @@
 //   gpu-fence [rounds] [copies] how the UI thread learns that the GPU finished: fence, event, EnqueueSetEvent (row R2, no window)
 //   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
+//   sort-bytes                 no window: the bytes per call of each form of sort the frame path uses (Issue #2152, SortCost.cs)
 //   resize-long-text [lines] [passes]  no window: one text of N lines (10,000 by default) broken again at a new width at each pass
 //   text-align [start|center|end|justify]  no window: resize-text's tree with the root column's alignment: the first layout, the
 //                              resizes, the draw stage, and a change of the alignment (row T18, TextAlignCost.cs)
@@ -83,8 +84,8 @@
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
-//   code-field N               no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
-//                              the frame's end (row DV3, CodeFieldCost.cs)
+//   code-field N [--a11y]      no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//                              the frame's end; --a11y: with the tree for assistive technology active (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -261,6 +262,9 @@
 //                              per frame, the cells made, and the frames laid out again (row B4, TableCost.cs)
 //   table-fluent               no window: Fluent.Table over the same rows and columns set 3 px a frame across, then down: the same
 //                              figures, with the looks' rows and cells and the lines left out at the frame (row B4, Issue #1751)
+//   datagrid-edit              no window: Primitive.DataGrid over the same rows and columns set 3 px a frame across, then down,
+//                              with read-only columns and, when built with them, editable ones, each with a cell look and with
+//                              none: the same figures (row DG1, Issue #1822, TableCost.cs)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -621,7 +625,10 @@ return SceneErrors.Finish(
             rope: args.Length < 3 || args[2] == "rope",
             args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : XylemUI.Text.TextBuffer.DefaultChunk
         ),
-        "code-field" => CodeFieldCost.Run(args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000),
+        "code-field" => CodeFieldCost.Run(
+            args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000,
+            a11y: args.Contains("--a11y")
+        ),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
         "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
@@ -661,6 +668,7 @@ return SceneErrors.Finish(
         "table-scroll" => TableScrollCost.Run(),
         "table" => TableCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
+        "datagrid-edit" => TableCost.RunGrid(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),
@@ -695,6 +703,7 @@ return SceneErrors.Finish(
         "gpu-fence" => GpuFenceCost.Run(Number(1, 50), Number(2, 64)),
         "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
         "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
+        "sort-bytes" => SortCost.Run(),
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
