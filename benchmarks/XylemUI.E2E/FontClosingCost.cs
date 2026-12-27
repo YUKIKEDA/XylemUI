@@ -211,12 +211,15 @@ internal static class FontClosingCost
                 throw new InvalidOperationException("Enter did not open the list.");
             }
 
-            NodeHandle focused;
-            do
+            while (true)
             {
-                focused = _tree.Focus.Focused;
+                NodeHandle focused = _tree.Focus.Focused;
                 Press(Key.PageDown);
-            } while (_tree.Focus.Focused != focused);
+                if (_tree.Focus.Focused == focused)
+                {
+                    break;
+                }
+            }
 
             Press(Key.Escape);
             _shown.Set(false);
@@ -227,7 +230,7 @@ internal static class FontClosingCost
         public void Change()
         {
             _dark = !_dark;
-            _color.Set(Color.FromRgb(_dark ? 0x202020 : 0));
+            _color.Set(Color.FromRgb(_dark ? 0x202020u : 0u));
         }
 
         public void Frame() => _frames.RunFrame();
