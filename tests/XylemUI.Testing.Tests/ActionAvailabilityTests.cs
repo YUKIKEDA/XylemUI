@@ -1087,7 +1087,7 @@ public sealed class ActionAvailabilityTests
         Assert.False(gone.CaptureKeys((in KeyEvent _) => { }));
         gone.ReleaseKeys();
         Assert.True(focused.CanDispatch(new Square(), focused));
-        Assert.True(focused.IsFocused().Peek());
+        Assert.True(focused.IsFocused().Get());
         _ = app.PumpAndSettle();
     }
 
