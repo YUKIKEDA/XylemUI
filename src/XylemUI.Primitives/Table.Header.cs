@@ -61,7 +61,7 @@ public static partial class Primitive
         {
             Element row = Box().VirtualCells(_cells, _columns, ColumnKey, MakeHeaderCell);
             _header = row.Node;
-            Tree.SetStyle(_header, Tree.Nodes.GetRef(_header).Layout.Style with { FlexShrink = 0 });
+            Tree.SetStyle(_header, Tree.WrittenStyleOf(_header) with { FlexShrink = 0 });
             Tree.SetPartAccessibility(_header, NoHeaderNode);
             _ = row.Focusable()
                 .PartKeyContext(PrimitiveKeyBindings.TableHeaderContext)
@@ -123,7 +123,7 @@ public static partial class Primitive
             Element grip = Box();
             Tree.SetStyle(
                 grip.Node,
-                Tree.Nodes.GetRef(grip.Node).Layout.Style with
+                Tree.WrittenStyleOf(grip.Node) with
                 {
                     Position = Position.Absolute,
                     Inset = new EdgeInsets<LengthPercentageAuto>(
@@ -302,19 +302,28 @@ public static partial class Primitive
                 return;
             }
 
+            // A frozen column stays where it is; another comes into the part of the viewport past the frozen ones (design §3.4, "先頭の列の
+            // 固定", derived).
+            int frozen = _cells.FrozenValue;
+            if (index < frozen)
+            {
+                return;
+            }
+
             float start = RowsStart() + _cells.PositionValue(index);
             float end = start + _cells.WidthValue(index);
             Vector2 offset = List.Scroll.OffsetValue;
             float width = List.Scroll.ViewportValue.Width;
+            float before = frozen == 0 ? 0 : _cells.PositionValue(frozen);
             float x = offset.X;
             if (end - width > x)
             {
                 x = end - width;
             }
 
-            if (start < x)
+            if (start - before < x)
             {
-                x = start;
+                x = start - before;
             }
 
             if (x != offset.X)

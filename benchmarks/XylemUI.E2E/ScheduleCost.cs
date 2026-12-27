@@ -70,6 +70,7 @@ internal static class ScheduleCost
         private readonly WindowFrames _frames;
         private readonly WindowInput _input;
         private readonly ScopeHandle _scope;
+        private readonly NodeHandle _root;
         private readonly bool _a11y;
         private readonly int _appointments;
         private readonly Signal<bool> _shown = Signal.Create(true);
@@ -82,7 +83,7 @@ internal static class ScheduleCost
         {
             (_a11y, _appointments) = (a11y, appointments);
             _tree = new UiTree(new TextContext(_fonts));
-            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var options = new ScheduleOptions<int>
@@ -116,7 +117,7 @@ internal static class ScheduleCost
 
             _input.SetActive(true);
             _frames.Resize(new Size(960, 640), 1);
-            _frames.RunFrame();
+            _ = Fill();
             if (a11y)
             {
                 _tree.Accessibility.Start();
@@ -125,14 +126,55 @@ internal static class ScheduleCost
         }
 
         // The frame that makes the schedule: what an app waits for when it opens the page of one.
-        public void MeasureOpen(Report report, string prefix) => Measure(report, prefix, samples: 31, sample =>
+        public void MeasureOpen(Report report, string prefix)
+        {
+            var fills = new List<(int Frames, double LongestUs, double QuietUs)>();
+            Measure(report, prefix, samples: 31, sample =>
             {
                 _ = Time(() => _shown.Set(false));
                 int made = _made;
                 Stage stage = Time(() => _shown.Set(true));
                 Require(_made >= made + _appointments, "The schedule was not made.");
+                (int, double, double) fill = Fill();
+                if (sample >= 0)
+                {
+                    fills.Add(fill);
+                }
+
                 return stage;
             });
+            Require(TitlesShown(Sunday.Day) == _appointments, "The titles of the first week do not show.");
+            double[] longest = [.. fills.Select(static fill => fill.LongestUs).Order()];
+            report.Number(prefix + "fill_frames_max", fills.Max(static fill => fill.Frames));
+            report.Number(prefix + "fill_longest_us_p50", longest[longest.Length / 2]);
+            report.Number(prefix + "fill_longest_us_max", longest[^1]);
+            report.Number(prefix + "fill_longest_us_max_without_gc", fills.Max(static fill => fill.QuietUs));
+        }
+
+        // The frames that make the boxes out of view, each with the accessibility tree's update: how many, the longest
+        // one, and the longest one with no collection.
+        private (int Frames, double LongestUs, double QuietUs) Fill()
+        {
+            (int frames, double longest, double quiet) = (0, 0, 0);
+            while (frames == 0 || _tree.Animations.Count > 0)
+            {
+                int collections = GC.CollectionCount(0);
+                long start = Stopwatch.GetTimestamp();
+                _frames.RunFrame();
+                if (_a11y)
+                {
+                    _tree.Accessibility.Update();
+                }
+
+                double took = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                longest = Math.Max(longest, took);
+                quiet = GC.CollectionCount(0) == collections ? Math.Max(quiet, took) : quiet;
+                frames++;
+                Require(frames < 1000, "The boxes out of view were not all made.");
+            }
+
+            return (frames, longest, quiet);
+        }
 
         // The frame that shows the week after or before.
         public void MeasureWeek(Report report, string prefix)
@@ -146,6 +188,7 @@ internal static class ScheduleCost
                 Require(_made >= made + _appointments, "The other week was not made.");
                 return stage;
             });
+            Require(TitlesShown(Sunday.AddDays(week).Day) == _appointments, "The other week's titles do not show.");
         }
 
         // The frame of a wheel over the hours, down and back.
@@ -252,7 +295,7 @@ internal static class ScheduleCost
             }
         }
 
-        // The appointments of the week asked for: other keys for each week, so that none of the other week's boxes stays.
+        // The appointments of the week asked for: other keys and titles for each week, so that no appointment and no title stays.
         private Appointment<int>[] Week(DateRange range)
         {
             _made += _appointments;
@@ -261,10 +304,32 @@ internal static class ScheduleCost
             for (int i = 0; i < week.Length; i++)
             {
                 DateTime start = first.AddDays(i % 7).AddMinutes(((i / 7) % 45) * 30);
-                week[i] = new Appointment<int>((range.Start.DayNumber * 10_000) + i, $"Appointment {i}", start, start.AddHours(1));
+                week[i] = new Appointment<int>((range.Start.DayNumber * 10_000) + i, $"Appointment {i + range.Start.Day}", start, start.AddHours(1));
             }
 
             return week;
+        }
+
+        // How many appointments of the week that starts on a day of the month have their title laid out in a text.
+        private int TitlesShown(int day)
+        {
+            var wanted = Enumerable.Range(day, _appointments).Select(static i => $"Appointment {i}").ToHashSet();
+            var open = new Stack<NodeHandle>([_root]);
+            while (open.TryPop(out NodeHandle node))
+            {
+                ref UiNode at = ref _tree.Nodes.GetRef(node);
+                if (at.Text is { } leaf && LayoutEngine.IsShaped(leaf))
+                {
+                    _ = wanted.Remove(leaf.Text.ToString());
+                }
+
+                for (NodeHandle child = at.FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+                {
+                    open.Push(child);
+                }
+            }
+
+            return _appointments - wanted.Count;
         }
 
         // The box that scrolls the hours: the nearest one that scrolls around a stop of Tab.
@@ -353,6 +418,14 @@ internal static class ScheduleCost
             {
                 _tree.TellWatchersAfterLayout();
                 _tree.PublishLayoutValues();
+
+                // What the values the layout wrote changed is laid out in the same frame.
+                if (_tree.LayoutRoots.Count > 0)
+                {
+                    LayoutEngine.RunLayoutPass(_tree);
+                    _tree.TellWatchersAfterLayout();
+                    _tree.PublishLayoutValues();
+                }
             }
 
             long laidOut = Stopwatch.GetTimestamp();

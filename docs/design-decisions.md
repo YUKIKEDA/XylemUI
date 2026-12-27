@@ -312,6 +312,8 @@ Rejected:
   - ファイナライザ / `SafeHandle` の解放タイミングに後始末を任せる（実行時期・スレッドが不定）
   - 破棄の途中の Scope への `OnCleanup` を、走らせずに捨てる（Solid 1.9.16。`packages/solid/src/reactive/signal.ts` 1731〜1734 行目の `cleanNode` は、配列を後ろから走らせ、終わりに null にするので、途中で足した物は走らない。誤りが黙って消える。Issue #1166）
   - 破棄の途中の Scope への `OnCleanup` を、受け入れて同じ破棄の中で走らせる（#1166 の前の形。自分をまた登録する後始末が終わらない）
+  - 破棄を `Batch` で包まない（#2116 の前の形。SolidJS の `createRoot` の破棄も包まない、`packages/solid/src/reactive/signal.ts` 172 行目）。破棄の途中の `Set` が、まだ捨てていない兄弟の Effect をその場で走らせ、外れたノードを読ませる
+  - ポップアップを閉じる所だけを `Batch` で包む（#2116）。`Scope.Dispose` はほかの所とアプリからも呼ばれ、同じ形が残る
   - Computed の計算中の `Dispose` を通す（#1166 の前の形。計算は副作用を持たない、という決まりの中で、破棄だけが通っていた）
 
 ---
@@ -896,6 +898,19 @@ Rejected:
   - テストで本物の `SHOpenFolderAndSelectItems` を呼び、`IShellWindows` で開いたエクスプローラの窓を探し、`IFolderView` で選んだ項目を確かめてから閉じる（問い 10 の (a)）。`./build.ps1` のテストのたびに、オーナーの画面にエクスプローラの窓が出る。オーナーは、テストでオーナーの画面に窓を出さないと決めている
 
 ---
+
+## アプリから使うクリップボード（行 PL4）
+
+Decision（[Issue #2090 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2090#issuecomment-8096779318) と [PR #2113 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2113#issuecomment-8096883034) でオーナーが決定。設計書 §6.0「アプリから使うクリップボード」）:
+  `IClipboardBackend` を `IClipboard` に改め、鍵 `Clipboard.Current` でアプリに渡す。画像は `SetImage(image, text, html)` と `ClipboardImage.FromPixels` で書き、コピーした時にすぐ書く。
+
+Why:
+  WinUI・Avalonia・Flutter・GPUI のどれにも、アプリから文字を書く口がある。画像は WinUI・Avalonia・GPUI にある。形を `Launcher.Current` にそろえると、テストが木の一部に偽物を置ける。
+
+Rejected:
+  - 名前を `IClipboardBackend` のままにする。アプリの作り手が使う型の名前として、内部の裏側に見える
+  - `SetImage` が `ImageSource` を受ける。`ImageSource` はファイルや埋め込みのリソースも指すので、`SetImage` が UI スレッドでファイルを読むことになる。自分で描いた画素も渡せない
+  - 貼られた時に初めて画像を作る（Avalonia の形、`ClipboardImpl.cs` 71 行目と `OleDataObjectHelper.cs` 370〜451 行目）。Windows では、`WM_RENDERFORMAT` の時に UI スレッドで作ることになり、貼る側のアプリも待つ。アプリが終わる時は、残りの形を全部作ってから終わる。形はどれも元の画素から作れるので、先に書く費用は、その分のメモリと時間だけである
 
 ## 開発者向け API
 
@@ -3399,6 +3414,25 @@ Rejected（オーナーが選ばなかった案）:
   - 窓全体の描き直しの種類を `redraw` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409330)）: ほかの種類も描き直しなので、見分けにくい
   - 数の欄を `writeCount`・`nodeCount`・`frameCount` にする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/1984#issuecomment-8088409684)）
 
+Decision（動いているアプリの値を変えて試す、行 DT5。2026-12-26 にオーナーが推奨の案を選んで決定。記録は [Issue #1744](https://github.com/YUKIKEDA/XylemUI/issues/1744) のコメントで、設計書 §12.6 の各項からたどれる）:
+  試した値は、取り消すかアプリが終わるまで見せ続ける。ホットリロードの後は、コードで変えた値だけを外す。変えられるのは配置と見た目の値で、乗せた時と押した時の見た目も試せる。
+  1 つの部品に効き、`all` を付けると同じ行のコードが作った部品すべてに効く。コードへは、変えた値の一覧を見て人か AI が移す。
+
+Rejected（オーナーが選ばなかった案）:
+  - アプリが同じ値を書いたら、アプリの値に戻す（Avalonia と Flutter の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251155)）: 値がアニメーションや Signal から来る部品では、試した値がすぐ消える
+  - ホットリロードの後に、全部消す、または全部残す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251490)）: 全部消すと、1 つ直すたびに残りを試し直す。全部残すと、直したコードの値が画面に出ない
+  - 最初は余白、色、大きさだけにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087251788)）: 並べ方や枠を試すには、コードを直すしかない
+  - 道具がコードを書き換える（Flutter のエディターの画面の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087252146)）: 1 つの行が一覧の全部の部品を作る時や、値がテーマや計算から来る時に、直す所を道具が決められない
+  - 一覧の 1 行を変えると、いつも全部の行を変える（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087320621)）: 1 つだけを見比べられない
+  - 普段の見た目だけを試せるようにする（GPUI の形。[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087320917)）: 乗せた時の色は、コードを直して確かめることになる
+  - 5 分使わなければ消す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087321287)）: 見比べている間に消える
+  - 命令の名前を `props`・`set_prop`・`unset_prop`・`prop_changes` にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087321618)）
+  - 値の名前を、小文字とハイフン（`corner-radius`）で書く（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087574852)）: コードの名前と 2 通りになる
+  - グラデーションも試せるようにする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8087575143)）
+  - 道具が値を外した理由を、英語の文で返す（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）: 文を直すと、それを見分けるスクリプトが動かなくなる
+  - `tree` と `screenshot` の、試した値の数を `tried` にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095597445)）: `styles` の `tried` は値で、同じ名前が値と数の 2 つを指す
+  - `unset_style` の数を `values`、`style_changes` の 2 つの一覧を `changes` と `dropped` にする（[問い](https://github.com/YUKIKEDA/XylemUI/issues/1744#issuecomment-8095636642)）: ほかの答えの同じ名前と、数か一覧かが違う
+
 ## デザインシステム / Gallery
 
 Decision:
@@ -5588,6 +5622,29 @@ Rejected:
 
 ---
 
+## 予定表の列の表示（行 SC10、Issue #2128）
+
+Decision（2026-12-26 にオーナーがセッションで決定。[問い 1〜4 の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8099263223)、[問い 5〜8 の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8099324564)、[残りの答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8099357443)）:
+  日・好きな日数・平日・週で出す。2 日以上では日を先に並べ、アプリが逆にできる。列の下限の幅は 120 で、まとまりは見出しを出して畳める。見出しには名前と `ResourceColumns` の項目を出す。PageDown は人を 1 画面分動かし、ドラッグを左右の端で止めると、横へ送ってから期間を移す。
+
+Reason:
+  同じ時間の人どうしを比べる表示なので、比べる列を隣に置き、予定が 2 件重なっても 1 件に 60 残る幅にした。
+
+Rejected:
+  - 日だけで出す。週を見るには、時間が横のタイムラインに替えることになる
+  - 初めは人を先に並べる（FullCalendar と Syncfusion の MAUI 用の初めの形）。同じ日の 2 人が離れる。1 人の 1 週間は、`ResourcesFirst` で続けて見られる
+  - 下限の幅を 80 にする。2 件重なると、題名がほとんど読めない（計算）
+  - まとまりの見出しだけを出し、畳めない。見ないまとまりが、横のスクロールに残る
+  - PageDown で期間を移す。離れた人へ、矢印で 1 列ずつしか動けない
+  - 左右の端では横へスクロールするだけにする。ほかの日へ移すのに、入力の画面で日付を直すことになる
+  - 見出しに名前だけを出す。部屋を条件で選ぶ時に、タイムラインへ切り替えることになる
+  - 「担当者（日）」と呼ぶ。会議室のアプリでは合わない
+  - 週の「割り当てなし」の列を、当たる予定のある日にだけ出す。日ごとに人の並びがずれる
+  - 週で、押した日のまとまりだけを畳む。タイムラインと同じ `CollapsedGroups` では表せない
+  - 表示を `WeekByResource` の形で呼ぶ。`TimelineWeek` と語の順が逆になる
+
+---
+
 ## 予定表の繰り返し（行 SC7、Issue #2039）
 
 Decision（2026-12-26 にオーナーがセッションで、3 巡の問いと、設計の PR の問いのすべてに推奨の案を選んで決定。記録は [Issue #2039](https://github.com/YUKIKEDA/XylemUI/issues/2039) と [PR #2051](https://github.com/YUKIKEDA/XylemUI/pull/2051) のコメントにある。設計書 §13.1「予定表の繰り返し」）:
@@ -5818,3 +5875,16 @@ Rejected:
   - UI スレッドのメッセージループが、GPU のイベントも一緒に待つ。費用は上と同じくらいで、待ちをかけたフレームごとに UI スレッドが 1 回余分に起きる。`Win32FrameClocks` の 1 窓 1 ハンドルが 2 ハンドルになり、ループを広く直すことになる
   - タイムスタンプのクエリ（`GpuFrameTimer`）を、いつも動かす。測れるのは GPU が動いた時間だけで、列で待った時間が入らない。値も 1〜3 フレーム遅れて届く
   - フレーム統計で、前のフレームが狙ったリフレッシュに間に合ったかを見る。費用は掛からないが、取りこぼしが 1 回出てから効く。しかも揺れる。早く描き始めたフレームは早く終わり、間に合って見えるので、次はまた遅く描き始めて取りこぼす
+
+## タブの位置（Issue #2097）
+
+普通の文字のタブは、行の頭から、葉の文字の大きさの 4 倍ごとの位置まで進める（§4.12「タブの位置」）。オーナーが 2026-12-26 に決めた（[Issue #2097 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2097#issuecomment-8094822922)）。退けた案:
+
+- タブを空白 1 つ分にする（Skia の paragraph の `replaceTabCharacters`、Flutter。表の形の文字の列がそろわない。PR #2096 の問い）
+- 空白 8 つ分ごと（CSS Text 3 の `tab-size` の既定。WinUI とずれ、比例のフォントでは空白の幅で間隔が変わる）
+- 空白 4 つ分ごと（コードの欄の既定と同じ幅。同じ理由）
+- アプリが部品ごとに間隔を変える口（WinUI に無い。要る時に足す）
+- 折り返した行のタブを、段落の頭から続けて数える（2 行目の表の列がそろわない。CSS Text 3 は行の頭から数える）
+- 行の終わりのタブを行の幅に数える（右揃えと中央揃えの行が、見えない幅のぶん寄る）
+- 両端揃えで、行の空白を全部広げる（タブでそろえた列がずれる）
+- 次の位置までが空白の半分より短くても、その位置で止める（前の語と次の語がくっついて 1 語に見える。CSS Text 3 は先へ進む。[Issue #2097 のコメント 8094916402](https://github.com/YUKIKEDA/XylemUI/issues/2097#issuecomment-8094916402)）
