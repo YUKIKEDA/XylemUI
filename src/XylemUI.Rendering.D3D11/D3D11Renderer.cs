@@ -2528,7 +2528,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // The holes of a group that ends, over all that its layer holds: in the place of each opaque native view in it, the layer is faded by
     // the hole's part (design §5.0.6). Each is a rectangle in the view's state, less the clips around the group, which the composite
-    // applies. Returns the next instance.
+    // applies, and less those that cut out, which the view does not take. Returns the next instance.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private int WriteHoles<TMode>(
         DisplayList list,
@@ -2545,6 +2545,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         where TMode : struct, IListMode
     {
         ref readonly GroupRecord record = ref list.Groups[group.Record];
+        Span<ClipCommand> kept = stackalloc ClipCommand[DisplayList.MaxRoundedClips];
         foreach (NativeViewHole hole in list.Holes.Slice(record.HoleStart, record.HoleCount))
         {
             ref readonly NativeViewEntry entry = ref list.NativeViews[hole.View];
@@ -2553,7 +2554,16 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             if (stated)
             {
                 StateCommand command = reader.GetState(entry.State, out ReadOnlySpan<ClipCommand> clips);
-                state = WriteState(stateRows, states++, command, clips, floor);
+                int count = 0;
+                foreach (ClipCommand clip in clips)
+                {
+                    if (!clip.Outside)
+                    {
+                        kept[count++] = clip;
+                    }
+                }
+
+                state = WriteState(stateRows, states++, command, kept[..count], floor);
             }
 
             draws = AddRange(

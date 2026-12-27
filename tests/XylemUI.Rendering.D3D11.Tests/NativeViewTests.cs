@@ -225,6 +225,112 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A native view in a clip that cuts out is shown whole, and an opacity group around them makes its room for the whole view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels that shows a green frame; a red native view with the box (20, 20, 40, 40).
+    ///
+    /// Steps:
+    /// - Cut the circle of radius 10 about (40, 40) out, and draw in it a blue rectangle at (0, 0, 80, 80) and the view. Then draw, in
+    ///   a group of opacity 0.5, the blue rectangle, and the view in the same clip.
+    ///
+    /// Expected:
+    /// - The view is red in the circle and beside it. In the group it is half red and half green in the circle and beside it, with no
+    ///   blue in either.
+    /// </remarks>
+    [Fact]
+    public void ClipOut_ShowsANativeViewWhole() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+
+            shown.Render(list =>
+            {
+                list.PushClipOut(30, 30, 20, 20, new CornerRadii(10));
+                list.FillRect(0, 0, 80, 80, Clear);
+                list.NativeView(view, 20, 20, 40, 40);
+                list.Pop();
+            });
+            bool whole = shown.WaitFor((40, 40, Red), (24, 24, Red), (10, 10, Blue));
+            shown.Render(list =>
+            {
+                list.PushOpacity(0.5f);
+                list.FillRect(0, 0, 80, 80, Clear);
+                list.PushClipOut(30, 30, 20, 20, new CornerRadii(10));
+                list.NativeView(view, 20, 20, 40, 40);
+                list.PopTo(0);
+            });
+            bool faded = shown.WaitFor((40, 40, 0x008080u), (24, 24, 0x008080u), (10, 10, 0x808000u));
+
+            Assert.Equal((true, true), (whole, faded));
+        });
+
+    /// <summary>
+    /// The room that an opacity group makes for a native view has the transform and the clips around the view, inside the group and
+    /// around it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels that shows a green frame; a red native view with the box (0, 0, 40, 40).
+    ///
+    /// Steps:
+    /// - Draw, in a group of opacity 0.5, a blue rectangle at (60, 0, 120, 100) and the view turned by 45 degrees and scaled by 1.5
+    ///   about (120, 50) (a diamond that reaches 42 pixels to each side). Then the view at (100, 20) in a circle of radius 20, in the
+    ///   group. Then the first with the turn around the group, and the rectangle at (-10, -10, 60, 60) in it.
+    ///
+    /// Expected:
+    /// - In the diamond, near its corners too, half red and half green; between it and the corners of its bounds, half blue and half
+    ///   green. The circle has the same two inside it and at its box's corner. With the turn around the group, the diamond is the same
+    ///   and the rectangle's edge around it is half blue and half green.
+    /// </remarks>
+    [Fact]
+    public void OpacityGroup_MakesRoomForATurnedAndAClippedView() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            const uint Faded = 0x008080;
+            const uint Beside = 0x808000;
+            Matrix3x2 turned =
+                Matrix3x2.CreateTranslation(-20, -20)
+                * Matrix3x2.CreateScale(1.5f)
+                * Matrix3x2.CreateRotation(MathF.PI / 4)
+                * Matrix3x2.CreateTranslation(120, 50);
+
+            shown.Render(list =>
+            {
+                list.PushOpacity(0.5f);
+                list.FillRect(60, 0, 120, 100, Clear);
+                list.PushTransform(turned);
+                list.NativeView(view, 0, 0, 40, 40);
+                list.PopTo(0);
+            });
+            bool inside = shown.WaitFor((120, 50, Faded), (82, 50, Faded), (120, 12, Faded), (90, 20, Beside), (150, 80, Beside), (20, 50, Green));
+            shown.Render(list =>
+            {
+                list.PushOpacity(0.5f);
+                list.FillRect(60, 0, 120, 100, Clear);
+                list.PushClip(100, 20, 40, 40, new CornerRadii(20));
+                list.NativeView(view, 100, 20, 40, 40);
+                list.PopTo(0);
+            });
+            bool round = shown.WaitFor((120, 40, Faded), (102, 40, Faded), (102, 22, Beside), (137, 57, Beside));
+            shown.Render(list =>
+            {
+                list.PushTransform(turned);
+                list.PushOpacity(0.5f);
+                list.FillRect(-10, -10, 60, 60, Clear);
+                list.NativeView(view, 0, 0, 40, 40);
+                list.PopTo(0);
+            });
+            bool around = shown.WaitFor((120, 50, Faded), (82, 50, Faded), (120, 12, Faded), (68, 50, Beside), (95, 25, Beside));
+
+            Assert.Equal((true, true, true), (inside, round, around));
+        });
+
+    /// <summary>
     /// The move to DirectComposition changes no pixel of the window's picture, the subpixels of ClearType text included.
     /// </summary>
     /// <remarks>
