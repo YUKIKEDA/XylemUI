@@ -64,7 +64,11 @@ public static class ClipboardSeq
         uint ours = GetClipboardSequenceNumber();
         CloseClipboard();
         Note("closed");
-        Console.WriteLine($"{privacy} round {round}: ours={ours}{log}");
+
+        // The fix's reading: the number after closing, kept only while our window still owns the clipboard.
+        uint after = GetClipboardSequenceNumber();
+        bool owned = GetClipboardOwner() == owner;
+        Console.WriteLine($"{privacy} round {round}: beforeClose={ours} afterClose={after} ownedAfter={owned}{log}");
 
         // Every change in the second after the write, with the clipboard's owner and the window that has it open.
         var watch = Stopwatch.StartNew();
@@ -80,6 +84,7 @@ public static class ClipboardSeq
             }
             Thread.Sleep(1);
         }
-        Console.WriteLine($"  end seq={GetClipboardSequenceNumber()} owner={Who(GetClipboardOwner())}");
+        uint end = GetClipboardSequenceNumber();
+        Console.WriteLine($"  end seq={end} owner={Who(GetClipboardOwner())} stillAfterClose={end == after}");
     }
 }

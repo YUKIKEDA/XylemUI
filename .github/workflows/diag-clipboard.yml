@@ -20,3 +20,15 @@ jobs:
         run: |
           Add-Type -Path .github/diag/ClipboardSeq.cs
           foreach ($round in 1..3) { foreach ($p in 'Normal', 'Secret') { [ClipboardSeq]::Run($p, $round) } }
+      - name: Turn the clipboard history on
+        run: |
+          New-Item -Path HKCU:\Software\Microsoft\Clipboard -Force | Out-Null
+          Set-ItemProperty -Path HKCU:\Software\Microsoft\Clipboard -Name EnableClipboardHistory -Value 1 -Type DWord
+          Get-Service cbdhsvc_* | Restart-Service -Force
+          Start-Sleep -Seconds 3
+          Get-Service cbdhsvc_* | Format-Table -AutoSize Name, Status
+          Get-ItemProperty HKCU:\Software\Microsoft\Clipboard | Format-List EnableClipboardHistory
+      - name: Probe with the history on
+        run: |
+          Add-Type -Path .github/diag/ClipboardSeq.cs
+          foreach ($round in 1..3) { foreach ($p in 'Normal', 'Secret') { [ClipboardSeq]::Run($p, $round) } }
