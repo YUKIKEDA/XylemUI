@@ -102,7 +102,13 @@ public static partial class Fluent
                         () => Primitive.Icon(FluentIcons.Important12Filled, 12)
                     )
             );
-            _circle = Elements.Row(mark).Width(Circle).Height(Circle).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center);
+            _circle = Elements
+                .Row(mark)
+                .Width(Circle)
+                .Height(Circle)
+                .FlexShrink(0)
+                .AlignItems(AlignItems.Center)
+                .JustifyContent(JustifyContent.Center);
             _name = Elements.Box(name);
             _line = Elements.Box().HitTestVisible(false);
             Step = Elements.Row(_circle, _name, _line).AlignItems(AlignItems.FlexStart);
