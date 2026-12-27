@@ -565,7 +565,7 @@ public static partial class Fluent
             _group = group;
             _one = Mark;
             _other = MarkAgain;
-            Box = Elements.Box().Width(16).Height(16).Border(1, default(Color)).Draw(_one).HitTestVisible(false);
+            Box = Elements.Box().Width(16).Height(16).FlexShrink(0).Border(1, default(Color)).Draw(_one).HitTestVisible(false);
         }
 
         public Element Box { get; }

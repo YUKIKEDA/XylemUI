@@ -103,7 +103,7 @@ public static partial class Fluent
             Element marker = options.Icon is { } glyph
                 ? Primitive.Icon(glyph, TimelineIcon)
                 : Elements.Box().Width(TimelineDot).Height(TimelineDot).CornerRadius(TimelineDot / 2);
-            Element gutter = Elements.Column(marker).Width(TimelineIcon).AlignItems(AlignItems.Center).Draw(_one);
+            Element gutter = Elements.Column(marker).Width(TimelineIcon).FlexShrink(0).AlignItems(AlignItems.Center).Draw(_one);
 
             var lines = new List<Element>(3);
             if (time is { } above && !opposite)

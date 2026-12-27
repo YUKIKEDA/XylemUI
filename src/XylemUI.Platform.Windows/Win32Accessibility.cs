@@ -381,6 +381,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             SemanticsRole.Code => AccessKit.RoleCode,
             SemanticsRole.Figure => AccessKit.RoleFigure,
             SemanticsRole.Pane => AccessKit.RolePane,
+            SemanticsRole.Blockquote => AccessKit.RoleBlockquote,
             _ => AccessKit.RoleUnknown,
         };
 

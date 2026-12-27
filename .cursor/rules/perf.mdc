@@ -37,6 +37,7 @@ These rules come from the shape of Cysharp's R3, ZLinq, ZString, MemoryPack, and
 - A subscriber list that changes during notification is an intrusive linked list whose node is the subscription itself (R3 `Subject`): no separate `IDisposable` per subscription, O(1) removal, and a version stamp so nodes added during a notification are skipped without copying the list.
 - An add/remove set keyed by slot uses a free list: removal nulls the slot, the index is the removal key, and the next add reuses the first empty slot (R3 `FreeListCore`). Do not use `ImmutableArray` or copy-on-write arrays for lists that change at run time.
 - A fixed small number of items is held in fields, not an array (R3 `Disposable.Combine` up to eight).
+- A part parses the text of a key context once (`KeyContext.Parse`, per part or static) and gives each row or cell it makes the parsed context (`UiTree.SetPartKeyContext`), as CandidateList and CommandPalette do. `PartKeyContext(string)` parses on every call: #1937's editable cells made it 232 B per cell made (PR #1937's review, B2).
 
 ## Dispatch and generics
 
