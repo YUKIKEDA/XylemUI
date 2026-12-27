@@ -8,13 +8,30 @@ using static XylemUI.Elements;
 // each case: what changed in the app (a color, a width, or a part that comes and goes), and whether the tree shows the window's 100
 // rows or, with each of them open, all 10,000. "read" is the reading, "frame" the frame of the tools' window after it.
 // It draws nothing and opens no window of the OS. Options: --readings N.
+// --frames N measures the app's own frames instead, with the tools' window not there (design §12.6, the table of figures): without the
+// tools, with the tools and their window never opened, and with their window opened and closed again before the first frame.
 const int Columns = 100;
 const int Boxes = 99;
 
 int at = Array.IndexOf(args, "--readings");
+int framesAt = Array.IndexOf(args, "--frames");
+int frames = framesAt < 0 ? 0 : int.Parse(args[framesAt + 1], CultureInfo.InvariantCulture);
 int readings = at < 0 ? 101 : int.Parse(args[at + 1], CultureInfo.InvariantCulture);
 await HeadlessSession.Run(async () =>
 {
+    if (frames > 0)
+    {
+        foreach (string tools in (string[])["none", "never opened", "closed"])
+        {
+            foreach (string change in (string[])["color", "width"])
+            {
+                await MeasureFrames(tools, change, frames);
+            }
+        }
+
+        return;
+    }
+
     foreach (bool open in (bool[])[false, true])
     {
         foreach (string change in (string[])["color", "width", "part"])
@@ -91,6 +108,70 @@ static async Task Measure(string change, bool open, int readings)
     if (Directory.Exists(folder))
     {
         Directory.Delete(folder, recursive: true);
+    }
+}
+
+static async Task MeasureFrames(string tools, string change, int frames)
+{
+    DevToolsHost? host = null;
+    string folder = Path.Combine(Path.GetTempPath(), "xylemui-bench-" + Guid.NewGuid().ToString("N")[..12]);
+    if (tools != "none")
+    {
+        host = new DevToolsHost(new DevToolsOptions { AllowConnections = false }) { Folder = folder };
+        DevToolsSupport.Host = host;
+        host.RunStarted(HeadlessSession.Dispatcher);
+    }
+
+    Signal<int> step = Signal.Create(0);
+    HeadlessApp app = await HeadlessApp.StartAsync(() => Root(change, step));
+    host?.WindowOpened(app.Windows[0].Core);
+    _ = app.PumpAndSettle();
+    if (tools == "closed")
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            _ = app.Keyboard.Press(Key.F12);
+            _ = app.PumpAndSettle();
+            if (host!.Screen is null != (i == 1))
+            {
+                throw new InvalidOperationException("F12 did not open and close the tools' window.");
+            }
+        }
+    }
+
+    var time = new double[frames];
+    long bytes = 0;
+    for (int i = -200; i < frames; i++)
+    {
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        long start = Stopwatch.GetTimestamp();
+        step.Set(step.Peek() + 1);
+        app.Pump(TimeSpan.FromMilliseconds(16));
+        TimeSpan frame = Stopwatch.GetElapsedTime(start);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        if (i >= 0)
+        {
+            time[i] = frame.TotalMicroseconds;
+            bytes += allocated;
+        }
+    }
+
+    Array.Sort(time);
+    Console.WriteLine(
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{{\"tools\":\"{tools}\",\"change\":\"{change}\",\"frames\":{frames},\"frame_us_p50\":{time[frames / 2]:F2},\"frame_us_p99\":{time[frames * 99 / 100]:F2},\"bytes\":{bytes}}}"
+        )
+    );
+    await app.DisposeAsync();
+    if (host is not null)
+    {
+        host.RunEnded();
+        DevToolsSupport.Host = null;
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 }
 
