@@ -41,7 +41,7 @@ public sealed class SampleSpeechTests
     /// - Shift+Tab to Save: Alt+Down, Escape.
     ///
     /// Expected:
-    /// - Wrap is a toggle button that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
+    /// - Wrap is a toggle button that is off, Pin (a toggle button of an icon alone) one that is off, Wi-Fi one that is on; More and Erase are buttons, Help a link, Sort a collapsed button
     ///   with a menu.
     /// - Save is a collapsed button with a menu, Bold a toggle button that is off, collapsed, with a menu; Alt+Down moves into
     ///   their menu (Save as, Strong) and Escape comes back collapsed; Bold's toggle part is off, and on after Space.
@@ -55,6 +55,7 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps();
         int wrap = keys.Add("tab");
+        int pin = keys.Add("tab");
         int wifi = keys.Add("tab");
         int more = keys.Add("tab");
         int erase = keys.Add("tab");
@@ -88,6 +89,7 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(0, "Buttons ウィンドウ", "Buttons window");
         log.AssertSaid(wrap, "Wrap トグルボタン 押されていません", "Wrap toggle button not pressed");
+        log.AssertSaid(pin, "Pin トグルボタン 押されていません", "Pin toggle button not pressed");
         log.AssertSaid(wifi, "Wi-Fi トグルボタン 押されています", "Wi-Fi toggle button pressed");
         log.AssertSaid(more, "More ボタン", "More button");
         log.AssertSaid(erase, "Erase ボタン", "Erase button");
