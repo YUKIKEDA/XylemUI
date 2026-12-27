@@ -198,10 +198,10 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
                 };
                 clipped = false;
                 Redraw(scene);
-                ((GlyphInstance Glyph, Color Color)[] wholeGlyphs, List<Drawn> wholeShapes) = Read(scene);
+                ((GlyphInstance Glyph, Color Color)[] wholeGlyphs, List<TextScene.Drawn> wholeShapes) = Read(scene);
                 clipped = true;
                 Redraw(scene);
-                ((GlyphInstance Glyph, Color Color)[] glyphs, List<Drawn> shapes) = Read(scene);
+                ((GlyphInstance Glyph, Color Color)[] glyphs, List<TextScene.Drawn> shapes) = Read(scene);
 
                 Assert.InRange(glyphs.Length, 1, 256);
                 int first = Array.IndexOf(wholeGlyphs, glyphs[0]);
@@ -214,10 +214,10 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
         });
 
     // The glyphs of the last frame with their colors, and its rectangles and lines cut to the first 200 px.
-    private static ((GlyphInstance Glyph, Color Color)[] Glyphs, List<Drawn> Shapes) Read(TextScene scene)
+    private static ((GlyphInstance Glyph, Color Color)[] Glyphs, List<TextScene.Drawn> Shapes) Read(TextScene scene)
     {
         var glyphs = new List<(GlyphInstance, Color)>();
-        var shapes = new List<Drawn>();
+        var shapes = new List<TextScene.Drawn>();
         DisplayListReader reader = scene.Window.List.GetReader();
         while (reader.TryNext(out CommandTag tag))
         {
@@ -225,11 +225,15 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
             {
                 case CommandTag.FillRect:
                     FillRectCommand rect = reader.ReadFillRect();
-                    Cut(rect.X, rect.X + rect.Width, (from, to) => shapes.Add(new Drawn(tag, from, rect.Y, to, rect.Height, rect.Color, 0, null)));
+                    Cut(rect.X, rect.X + rect.Width, (from, to) =>
+                        shapes.Add(new TextScene.Drawn(tag, from, rect.Y, to, rect.Height, rect.Color, 0, null))
+                    );
                     break;
                 case CommandTag.Line:
                     CurveCommand line = reader.ReadCurve();
-                    Cut(line.A, line.C, (from, to) => shapes.Add(new Drawn(tag, from, line.B, to, line.D, line.Color, 0, null, line.Width)));
+                    Cut(line.A, line.C, (from, to) =>
+                        shapes.Add(new TextScene.Drawn(tag, from, line.B, to, line.D, line.Color, 0, null, line.Width))
+                    );
                     break;
                 case CommandTag.GlyphRun:
                     GlyphRunCommand run = reader.ReadGlyphRun();
