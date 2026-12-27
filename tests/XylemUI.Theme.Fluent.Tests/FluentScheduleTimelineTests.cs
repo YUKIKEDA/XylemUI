@@ -21,6 +21,13 @@ public sealed class FluentScheduleTimelineTests
         ButtonText: Color.FromRgb(0xFFFFFF)
     );
 
+    public enum Narrow
+    {
+        Timeline,
+        Day,
+        Month,
+    }
+
     private static readonly AppointmentCategory Design = new("Design", Color.FromRgb(0x8764B8));
     private static readonly AppointmentCategory Trip = new("Trip", Color.FromRgb(0x107C10));
 
@@ -126,44 +133,67 @@ public sealed class FluentScheduleTimelineTests
     }
 
     /// <summary>
-    /// A narrow box drops the sign of a repetition before it cuts its title, and shows no part of the mark of a trimmed text.
+    /// A narrow box drops the sign of a repetition before it cuts its title, shows no part of the mark of a trimmed text, and draws no
+    /// title where not one letter fits.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An appointment that repeats, of an hour in a timeline of a day whose hours are 38.5 to 56.5 wide, or of a half hour among
-    ///   twelve at one time in the hours of a day 420 to 960 wide. Caption1 is 12, so that a letter and the mark take 24, and the sign
-    ///   16 more.
+    /// - An appointment that repeats, of an hour in a timeline of a day whose hours are 18 to 56.5 wide, of a half hour among twelve at
+    ///   one time in the hours of a day 250 to 960 wide, or in a month 480 to 960 wide, whose line has its start first. Caption1 is 12,
+    ///   so that a letter takes 6, a letter and the mark 24, and the sign 16 more.
     ///
     /// Steps:
     /// - Show each width.
     ///
     /// Expected:
     /// - From 40 for the title and the sign, both show, and the title ends before the sign. From 24, the title alone has all of it.
-    ///   Under 24, the title is trimmed at 48, past the end of what is seen. The name says that it repeats at every width.
+    ///   Under 24, the title is trimmed at 48, past the end of what is seen, and under 6 it is hidden. The name says that it repeats at
+    ///   every width.
     /// </remarks>
-    /// <param name="timeline">Whether it is the timeline.</param>
+    /// <param name="shown">The view.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ANarrowBox_DropsTheSign_ThenCutsTheLetters(bool timeline)
+    [InlineData(Narrow.Timeline)]
+    [InlineData(Narrow.Day)]
+    [InlineData(Narrow.Month)]
+    public async Task ANarrowBox_DropsTheSign_ThenCutsTheLetters(Narrow shown)
     {
+        bool timeline = shown == Narrow.Timeline;
+        float[] steps = shown switch
+        {
+            Narrow.Timeline => [18, 38.5f, 39.5f, 54.5f, 55.5f, 56.5f],
+            Narrow.Day => [250, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960],
+            _ => [480, 520, 560, 600, 640, 680, 720, 760, 800, 840, 880, 920, 960],
+        };
         const string Name = "Weekly review of the work";
-        List<(float Room, bool HasSign, float Title)> seen = [];
-        foreach (float step in timeline ? new[] { 38.5f, 39.5f, 54.5f, 55.5f, 56.5f } : [420, 480, 540, 600, 660, 720, 780, 840, 900, 960])
+        List<(float Room, bool HasSign, float Title, bool IsHidden)> seen = [];
+        foreach (float step in steps)
         {
             IReadOnlyList<Appointment<string>> data =
             [
-                .. Enumerable.Range(0, timeline ? 1 : 12).Select(i => At($"{i}", Name, 3, 9, timeline ? 10 : 9.5) with { Repeats = true }),
+                .. Enumerable.Range(0, shown == Narrow.Day ? 12 : 1).Select(i => At($"{i}", Name, 3, 9, timeline ? 10 : 9.5) with { Repeats = true }),
             ];
             var options = new ScheduleOptions<string>
             {
-                View = Signal.Create(timeline ? ScheduleView.TimelineDay : ScheduleView.Days(1)),
+                View = Signal.Create(
+                    timeline ? ScheduleView.TimelineDay
+                    : shown == Narrow.Day ? ScheduleView.Days(1)
+                    : ScheduleView.Month
+                ),
                 Date = Signal.Create(new DateOnly(2000, 1, 3)),
                 TimelineHourWidth = timeline ? step : 60,
             };
             await using HeadlessApp app = await HeadlessApp.StartAsync(
-                () => Fluent.Schedule(_ => data, options).Width(timeline ? 700 : step).Height(400).FlexShrink(0),
+                () =>
+                    Fluent
+                        .Schedule(_ => data, options)
+                        .Width(
+                            !timeline ? step
+                            : step < 30 ? 500
+                            : 700
+                        )
+                        .Height(400)
+                        .FlexShrink(0),
                 Options(Light) with
                 {
                     SupportedLocales = [CldrLocales.En],
@@ -178,14 +208,23 @@ public sealed class FluentScheduleTimelineTests
             Rect box = tree.WindowBoxOf(item.Node);
             Rect at = tree.WindowBoxOf(title);
 
-            // At the end are 4 of padding and an edge of 1, and in the hours 2 before the next box.
-            seen.Add((box.X + box.Width - (timeline ? 5 : 7) - at.X, texts.Length > 1, at.Width));
+            // At the end are 4 of padding and an edge of 1, and 2 before the next box except in a timeline. The sign is a text too, as is the
+            // start in a month.
+            seen.Add(
+                (box.X + box.Width - (timeline ? 5 : 7) - at.X, texts.Length > (shown == Narrow.Month ? 2 : 1), at.Width, IsHidden(tree, title))
+            );
             Assert.Contains("epeats", app.AccessibilityOf(item).Name!, StringComparison.Ordinal);
         }
 
         Assert.All(seen, one =>
         {
             Assert.Equal(one.Room >= 40, one.HasSign);
+            Assert.Equal(one.Room < 6, one.IsHidden);
+            if (one.IsHidden)
+            {
+                return;
+            }
+
             Assert.Equal(
                 one.Room >= 40 ? one.Room - 16
                     : one.Room >= 24 ? one.Room
@@ -194,9 +233,23 @@ public sealed class FluentScheduleTimelineTests
                 0.05f
             );
         });
-        Assert.Contains(seen, static one => one.Room < 24);
+        Assert.Contains(seen, static one => one.Room < 6);
+        Assert.Contains(seen, static one => one.Room is >= 6 and < 24);
         Assert.Contains(seen, static one => one.Room is >= 24 and < 40);
         Assert.Contains(seen, static one => one.Room >= 40);
+    }
+
+    private static bool IsHidden(UiTree tree, Handle<UiNode> node)
+    {
+        for (; !node.IsNone; node = tree.Nodes.GetRef(node).Parent)
+        {
+            if (tree.Nodes.GetRef(node).Input?.Invisible == true)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static IEnumerable<Handle<UiNode>> TextsOf(UiTree tree, Handle<UiNode> node)

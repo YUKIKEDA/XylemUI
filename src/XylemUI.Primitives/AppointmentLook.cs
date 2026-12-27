@@ -41,9 +41,11 @@ public readonly record struct AppointmentLook<TKey>(
     internal Element? Band { get; init; }
 
     /// <summary>
-    /// Gets how much of <see cref="Band"/> is in view across, its edges included, in logical pixels; <see langword="null"/> without one.
+    /// Gets what returns the width of the box, its edges included, in logical pixels, of which a timeline counts what is in view: 0 before
+    /// the first layout. It is <see langword="null"/> in the list of a popup, whose width the schedule does not know. The theme's own look
+    /// reads it, so that a box costs the layout nothing for it.
     /// </summary>
-    internal IReadOnlySignal<float>? Room { get; init; }
+    internal Func<float>? Room { get; init; }
 
     /// <inheritdoc/>
     public override string ToString()

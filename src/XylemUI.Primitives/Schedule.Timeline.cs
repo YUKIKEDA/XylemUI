@@ -586,7 +586,7 @@ public static partial class Primitive
                     {
                         Resource = row.Get().Resource,
                         Band = _dress.ReusesLooks ? box : null,
-                        Room = _dress.ReusesLooks ? room : null,
+                        Room = _dress.ReusesLooks ? room.Get : null,
                     }
                 );
                 return _dress.ReusesLooks ? content : content.FlexGrow(1).MinWidth(0);

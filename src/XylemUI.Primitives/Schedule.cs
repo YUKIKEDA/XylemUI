@@ -193,6 +193,10 @@ public static partial class Primitive
 
         private NodeHandle _root;
         private NodeHandle _days;
+
+        // The width of a day in the grid shown, from the size the last layout gave its days: one for all of the boxes.
+        private readonly LayoutSizeState _daysSize = new();
+        private readonly Computed<float> _dayWidth;
         private NodeHandle _slot;
         private NodeHandle _stop;
         private ITimer? _clock;
@@ -220,6 +224,9 @@ public static partial class Primitive
             _dates = Computed.Create(DatesShown, SameDates);
             _layout = Computed.Create(Place);
             _month = Computed.Create(PlaceMonth);
+            _dayWidth = Computed.Create(() =>
+                _isMonth.Get() ? _monthSize.Size.Get().Width / WeekDays : _daysSize.Size.Get().Width / _dates.Get().Count
+            );
             _lines = Computed.Create(LinesOfADay);
             _fit = Computed.Create(() => _month.Get().Fit(_lines.Get()));
             _collapsed = options.CollapsedGroups ?? Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
@@ -461,7 +468,7 @@ public static partial class Primitive
             Signal<bool> open
         )
         {
-            Element item = Content(segment, list, allDay: segment.Get().End == 0, out _).Height(_dress.AllDayHeight);
+            Element item = Content(segment, list, allDay: segment.Get().End == 0, isPlaced: false, out _).Height(_dress.AllDayHeight);
             void OpenIt()
             {
                 Appointment<TKey> appointment = segment.Get().Appointment;
@@ -537,7 +544,7 @@ public static partial class Primitive
             Element days = Row(columns);
             AddLayers(days, allDay: false);
             _tree.AppendChild(days.Node, slot.Node);
-            _ = days.FlexGrow(1).Height(height).On(PointerEventKind.Click, EventPhase.Bubble, PressTime);
+            _ = days.FlexGrow(1).Height(height).On(PointerEventKind.Click, EventPhase.Bubble, PressTime).LayoutSize(_daysSize);
             _days = days.Node;
             Tell(days, SchedulePart.Days);
             _scroll.ScrollTo(new Vector2(0, MinuteOf(_options.InitialTime) * _options.HourHeight / 60));
@@ -685,7 +692,7 @@ public static partial class Primitive
             Action<NodeHandle, ScheduleSegment<TKey>> place
         )
         {
-            Element box = Content(segment, list, allDay, out Computed<bool> isSelected);
+            Element box = Content(segment, list, allDay, isPlaced: true, out Computed<bool> isSelected);
             NodeHandle node = box.Node;
             if (segment.Get().FollowsPart)
             {
@@ -749,8 +756,12 @@ public static partial class Primitive
             SetPlace(node, inset, Length.Percent(at.Days / days), Length.Px(_dress.AllDayHeight));
         }
 
+        // The width that PlaceTimed, PlaceBar, or PlaceInMonth gives a box: an all-day one has no times. It is 0 before the first layout.
+        private float WidthOf(in ScheduleSegment<TKey> at) =>
+            at.End == 0 || _view.Peek().IsMonth ? _dayWidth.Get() * at.Days : _dayWidth.Get() / at.Lanes;
+
         // The content of an appointment's box, the app's or the title.
-        private Element Look(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay, IReadOnlySignal<bool> isSelected)
+        private Element Look(IReadOnlySignal<ScheduleSegment<TKey>> segment, bool allDay, bool isPlaced, IReadOnlySignal<bool> isSelected)
         {
             Computed<Appointment<TKey>> appointment = Computed.Create(() => segment.Get().Appointment);
             return _options.Appointment?.Invoke(
@@ -764,6 +775,7 @@ public static partial class Primitive
                 {
                     // The lists that a timeline's buttons open are those of a month's.
                     InMonth = _view.Peek().IsMonth || _view.Peek().IsTimeline,
+                    Room = isPlaced && _dress.ReusesLooks ? () => WidthOf(segment.Get()) : null,
                 }
             )
                 ?? Elements.Text(() => TitleOf(appointment.Get()));
@@ -774,6 +786,7 @@ public static partial class Primitive
             IReadOnlySignal<ScheduleSegment<TKey>> segment,
             IReadOnlySignal<IReadOnlyList<ScheduleSegment<TKey>>> list,
             bool allDay,
+            bool isPlaced,
             out Computed<bool> selected
         )
         {
@@ -782,7 +795,7 @@ public static partial class Primitive
                 _selected.Get() is { } chosen && Keys.Equals(chosen.Key, segment.Get().Appointment.Key)
             );
             selected = isSelected;
-            Element box = Row(Look(segment, allDay, isSelected).FlexGrow(1).MinWidth(0));
+            Element box = Row(Look(segment, allDay, isPlaced, isSelected).FlexGrow(1).MinWidth(0));
             Tell(box, SchedulePart.Appointment);
             if (segment.Get().FollowsPart)
             {
