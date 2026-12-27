@@ -70,10 +70,12 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Press at (20, 20); release there. Press at (20, 20); release at (40, 30). Press at (20, 20); lose the capture; release at
-    ///   (20, 20). Release at (30, 30), with nothing pressed.
+    ///   (20, 20). Release at (30, 30), with nothing pressed. Press at (30, 30); release at (35, 30); press there; release at (150, 80),
+    ///   outside the box.
     ///
     /// Expected:
-    /// - An up and a click; a move to (40, 30) with the left button, an up, and a click; an up alone; an up alone.
+    /// - An up and a click; a move to (40, 30) with the left button, an up, and a click; an up alone; an up alone. A move, an up,
+    ///   and a click at (35, 30); a move and an up at (150, 80), and no click.
     /// </remarks>
     [Fact]
     public void Release_AwayFromTheLastMove_MovesThereFirst() =>
@@ -102,6 +104,10 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             scene.Release(20, 20);
             scene.Release(20, 20);
             scene.Release(30, 30);
+            scene.Press(30, 30);
+            scene.Release(35, 30);
+            scene.Press(35, 30);
+            scene.Release(150, 80);
 
             Assert.Equal(
                 [
@@ -115,6 +121,11 @@ public sealed class WindowInputTests(UiThreadFixture ui)
                     "Up 20,20 None",
                     "Up 20,20 None",
                     "Up 30,30 None",
+                    "Move 35,30 Left",
+                    "Up 35,30 None",
+                    "Click 35,30 None",
+                    "Move 150,80 Left",
+                    "Up 150,80 None",
                 ],
                 log
             );
