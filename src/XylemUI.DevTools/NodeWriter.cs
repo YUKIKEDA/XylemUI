@@ -9,10 +9,11 @@ namespace XylemUI;
 /// Writes the nodes of a tree as JSON (design §12.6, <c>tree</c>): the number, the parent, the box, the text, the test ID, and the role
 /// and the name that assistive technology gets. A field with nothing to say is left out.
 /// </summary>
-internal sealed class NodeWriter
+internal sealed class NodeWriter : IDisposable
 {
     private readonly UiTree _tree;
     private readonly Utf8JsonWriter _json;
+    private readonly bool _madeAccessibility;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="NodeWriter"/> class, and brings the accessibility tree up to date, which it makes
@@ -24,8 +25,32 @@ internal sealed class NodeWriter
     {
         _tree = tree;
         _json = json;
+        _madeAccessibility = MakeAccessibility(tree);
+    }
+
+    /// <summary>
+    /// Brings an app's accessibility tree up to date, and makes it when nothing has asked for it yet.
+    /// </summary>
+    /// <param name="tree">The app's tree.</param>
+    /// <returns>Whether it was made: the caller then drops it once it has read it (<see cref="UiTree.DropAccessibility"/>), since every
+    /// change of the app's layout costs more while there is one.</returns>
+    public static bool MakeAccessibility(UiTree tree)
+    {
+        bool made = !tree.AccessibilityActive;
         tree.Accessibility.Start();
         tree.Accessibility.Update();
+        return made;
+    }
+
+    /// <summary>
+    /// Drops the accessibility tree when the writer made it.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_madeAccessibility)
+        {
+            _tree.DropAccessibility();
+        }
     }
 
     /// <summary>

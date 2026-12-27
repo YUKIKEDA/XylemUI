@@ -13,6 +13,48 @@ namespace XylemUI.DevToolsTests;
 public sealed class DevToolsServerTests
 {
     /// <summary>
+    /// A command that lists nodes drops the accessibility tree it made for them once it has answered, and leaves one that a Platform
+    /// took.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools on an app with a button, which no assistive technology reads.
+    ///
+    /// Steps:
+    /// - Send <c>tree</c>, <c>find</c>, <c>find_all</c>, and <c>find_by_role</c>; let a Platform make and take the tree; send <c>tree</c>.
+    ///
+    /// Expected:
+    /// - Each answer has the button's name, and the window has no accessibility tree after it; the Platform's tree stays.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Nodes_DropTheAccessibilityTreeMadeForThem()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box().Width(40).Height(20).TestId("save").Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Save" })
+        );
+        using var tools = new Tools(app);
+        await using PipeClient client = await tools.ConnectAsync();
+        UiTree tree = app.Core.Tree;
+        foreach (
+            string rest in (string[])
+                ["\"tree\"", "\"find\",\"key\":\"save\"", "\"find_all\",\"key\":\"save\"", "\"find_by_role\",\"role\":\"button\""]
+        )
+        {
+            JsonElement reply = await client.AskAsync("{\"id\":1,\"command\":" + rest + "}");
+            Assert.Contains("\"Save\"", reply.GetRawText(), StringComparison.Ordinal);
+            Assert.False(tree.HasAccessibilityTree);
+        }
+
+        AccessibilityTree taken = tree.Accessibility;
+        taken.Bridge = new SilentBridge();
+        taken.Start();
+        _ = await client.AskAsync("{\"id\":1,\"command\":\"tree\"}");
+        Assert.True(tree.AccessibilityActive);
+        Assert.Same(taken, tree.Accessibility);
+    }
+
+    /// <summary>
     /// The app speaks first: the protocol's version, its process, its windows, and its commands.
     /// </summary>
     /// <remarks>
@@ -583,4 +625,9 @@ public sealed class DevToolsServerTests
     private static string IdOf(JsonElement node) => node.GetProperty("id").GetString()!;
 
     private static string? TestIdOf(JsonElement node) => node.TryGetProperty("testId", out JsonElement id) ? id.GetString() : null;
+
+    private sealed class SilentBridge : IAccessibilityBridge
+    {
+        public void NodesChanged(ReadOnlySpan<AccessibilityChange> changes) { }
+    }
 }

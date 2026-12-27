@@ -384,6 +384,9 @@ internal sealed partial class UiTree
     /// <inheritdoc cref="UiWindow.AccessibilityActive"/>
     internal bool AccessibilityActive => MainWindow.AccessibilityActive;
 
+    /// <inheritdoc cref="UiWindow.DropAccessibility"/>
+    internal void DropAccessibility() => MainWindow.DropAccessibility();
+
     /// <inheritdoc cref="UiWindow.Title"/>
     internal string? Title
     {

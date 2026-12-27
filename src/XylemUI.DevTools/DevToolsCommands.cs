@@ -149,7 +149,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
 
     private static void WriteNodes(InspectedWindow window, Func<InspectedWindow, List<Element>> search, Utf8JsonWriter json)
     {
-        var nodes = new NodeWriter(window.Core.Tree, json);
+        using var nodes = new NodeWriter(window.Core.Tree, json);
         List<Element> found = search(window);
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
@@ -221,7 +221,11 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
         json.WritePropertyName("node");
-        new NodeWriter(window.Core.Tree, json).Write(node);
+        using (var nodes = new NodeWriter(window.Core.Tree, json))
+        {
+            nodes.Write(node);
+        }
+
         json.WriteEndObject();
     }
 
@@ -232,7 +236,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         InspectedWindow window = WindowOf(request);
         UiTree tree = window.Core.Tree;
         NodeHandle start = request.Node is { } id ? NodeWriter.Parse(tree, id) : window.Core.RootNode;
-        var nodes = new NodeWriter(tree, json);
+        using var nodes = new NodeWriter(tree, json);
         int depth = request.Depth ?? int.MaxValue;
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);

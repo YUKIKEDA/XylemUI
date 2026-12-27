@@ -8,6 +8,8 @@ using static XylemUI.Elements;
 // The median and the longest of 101 readings of an app of 10,000 parts by the developer tools' window (row DT4a), one line of JSON for
 // each case: what changed in the app (a color, a width, or a part that comes and goes), and whether the tree shows the window's 100
 // rows or, with each of them open, all 10,000. "read" is the reading, "frame" the frame of the tools' window after it.
+// One more line gives the frame of the app that changes a part's width, before the window was ever open and after it was closed:
+// "before" and "closed".
 // Of the longest reading it also gives which one it was, and how much of it the garbage collector and the JIT compiler took.
 // It draws nothing and opens no window of the OS. Options: --readings N.
 const int Columns = 100;
@@ -24,6 +26,8 @@ await HeadlessSession.Run(async () =>
             await Measure(change, open, readings);
         }
     }
+
+    await MeasureClosed(readings);
 });
 return 0;
 
@@ -103,6 +107,64 @@ static async Task Measure(string change, bool open, int readings)
     {
         Directory.Delete(folder, recursive: true);
     }
+}
+
+static async Task MeasureClosed(int readings)
+{
+    string folder = Path.Combine(Path.GetTempPath(), "xylemui-bench-" + Guid.NewGuid().ToString("N")[..12]);
+    var host = new DevToolsHost(new DevToolsOptions { AllowConnections = false }) { Folder = folder };
+    DevToolsSupport.Host = host;
+    host.RunStarted(HeadlessSession.Dispatcher);
+    Signal<int> step = Signal.Create(0);
+    HeadlessApp app = await HeadlessApp.StartAsync(() => Root("width", step));
+    host.WindowOpened(app.Windows[0].Core);
+
+    // The JIT compiler has its fast code of the frame before the first reading that counts.
+    _ = Frames(app, step, 500);
+    double before = Frames(app, step, readings);
+    for (int i = 0; i < 2; i++)
+    {
+        _ = app.Keyboard.Press(Key.F12);
+        _ = app.PumpAndSettle();
+    }
+
+    if (host.Screen is not null)
+    {
+        throw new InvalidOperationException("The tools' window is still open.");
+    }
+
+    _ = Frames(app, step, 10);
+    double closed = Frames(app, step, readings);
+    Console.WriteLine(
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{{\"change\":\"width\",\"readings\":{readings},\"before_ms_p50\":{before:F3},\"closed_ms_p50\":{closed:F3}}}"
+        )
+    );
+    _ = app.PumpAndSettle();
+    await app.DisposeAsync();
+    host.RunEnded();
+    DevToolsSupport.Host = null;
+    if (Directory.Exists(folder))
+    {
+        Directory.Delete(folder, recursive: true);
+    }
+}
+
+// The median time of frames that each follow a change.
+static double Frames(HeadlessApp app, Signal<int> step, int count)
+{
+    var took = new double[count];
+    for (int i = 0; i < count; i++)
+    {
+        step.Set(step.Peek() + 1);
+        long start = Stopwatch.GetTimestamp();
+        app.Pump(TimeSpan.FromMilliseconds(16));
+        took[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    Array.Sort(took);
+    return took[count / 2];
 }
 
 static int Count(PartRow row) => 1 + row.Rows.Sum(Count);

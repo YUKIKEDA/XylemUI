@@ -20,8 +20,9 @@ internal static class PartValues
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var json = new Utf8JsonWriter(buffer))
+        using (var nodes = new NodeWriter(tree, json))
         {
-            new NodeWriter(tree, json).Write(node, details: true);
+            nodes.Write(node, details: true);
         }
 
         using var read = JsonDocument.Parse(buffer.WrittenMemory);
