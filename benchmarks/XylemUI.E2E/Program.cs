@@ -24,7 +24,9 @@
 //                              --nested N rounded clips for nested and nested-heavy, row R4d; --scopes
 //                              avatars|avatars-cutout|avatars-image|avatars-image-rounded draws --nested N avatars with a
 //                              presence badge, over them or in a circle cut out of them, row R11; --images draws each rectangle
-//                              as one of 100 images of 64 x 64 at 16 x 16, row IM1)
+//                              as one of 100 images of 64 x 64 at 16 x 16, row IM1; --scopes pinch|pinch-steps draws 40 lines of
+//                              text in a scale that goes from 1 to 4 and back every 120 frames, each frame at a new scale, at
+//                              its size or at the steps of the window's motion, row R13)
 //                              (--tree draws the plain scene from a UI tree with WindowFrames, row V1b; --no-text leaves
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
@@ -79,6 +81,8 @@
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
+//   code-field N               no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//                              the frame's end (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -232,6 +236,10 @@
 //   box-frame                  no window: 1,000 boxes with hit regions on the hardware's device, plain, clipping, with a transition at
 //                              rest, and rotated, alternating every 60 frames: the draw stage, the draw, the GPU time, and the bytes
 //                              (Issue #1189, BoxFrameCost.cs)
+//   pinch-cost [repeat|repeat-steps|drift|drift-steps] [frames]  no window: frames' --scopes pinch text on the hardware's device
+//                              at 150 %, in frames' scale (repeat) or in one that does not come back (drift), at the scale or at
+//                              the steps of the window's motion: the build, the draw, the GPU time, the glyphs rasterized, the
+//                              evictions, and the bytes (row R13, PinchCost.cs)
 //   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
 //                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
@@ -361,7 +369,8 @@
 //                              a currency, and a date and a time of yMd+jm, next to the same formats written without the message
 //                              (after them, or before them with --direct-first): time, thread cycles, and bytes (row LC3,
 //                              MessagesFormatCost.cs)
-//   rich-text                  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones (row T12)
+//   rich-text [plain|ranged] [--shadows]  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones
+//                              (row T12); --shadows gives all of them a shadow (row T14)
 //   inline-objects             the layout, draw, and relayout of text leaves with inline objects, next to plain ones (row T13)
 //   shapes                     the shapes of row R4a, to compare with benchmarks/compare/shapes.html in a browser
 //   curves                     the lines, ellipses, and arcs of row R4b, to compare with benchmarks/compare/curves.html
@@ -604,6 +613,7 @@ return SceneErrors.Finish(
             rope: args.Length < 3 || args[2] == "rope",
             args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : XylemUI.Text.TextBuffer.DefaultChunk
         ),
+        "code-field" => CodeFieldCost.Run(args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
         "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
@@ -632,6 +642,7 @@ return SceneErrors.Finish(
         "tab-overview" => TabOverviewCost.Run(),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
+        "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
         "texts-marker" => TextsMarkerCost.Run(language: !args.Contains("nolanguage"), External.Option(args, "--a11y") ?? "none"),
         "buttons-theme" => TextsMarkerCost.RunButtons(Number(1, 100)),
         "page-stack" => PageStackCost.Run(),
@@ -709,7 +720,7 @@ return SceneErrors.Finish(
         "messages-offset" => MessagesOffsetCost.Run(Option("--calls", 2_000_000)),
         "messages-format" => MessagesFormatCost.Run(Option("--calls", 2_000_000), args.Contains("--direct-first")),
         "message-reads" => MessagesCost.Reads(args.Length > 1 ? args[1] : "switch", Number(2, 1_000)),
-        "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
+        "rich-text" => RichTextCost.Run(args.Length > 1 && args[1] != "--shadows" ? args[1] : null, args.Contains("--shadows")),
         "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
         "shapes" => ShapeGallery.Run(),
         "titlebar" => StaThread.Run(() => TitleBarManual.Run(args.Contains("--mica"))),
