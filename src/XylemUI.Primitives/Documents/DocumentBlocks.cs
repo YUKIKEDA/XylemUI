@@ -224,7 +224,14 @@ internal static class DocumentBlocks
         }
     }
 
-    private static void WriteRun(ref NodeTextWriter writer, in InlineRun run, ReadOnlySpan<char> chars, DocumentLook look, in SpanStyle outer, bool link)
+    private static void WriteRun(
+        ref NodeTextWriter writer,
+        in InlineRun run,
+        ReadOnlySpan<char> chars,
+        DocumentLook look,
+        in SpanStyle outer,
+        bool link
+    )
     {
         SpanStyle style = RunStyle(run, look, outer);
         if (link && style.Decoration is { } own && look.Link.Decoration is { } linked)
