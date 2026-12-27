@@ -132,6 +132,41 @@ public sealed class ScheduleSeriesTests
     }
 
     /// <summary>
+    /// A drag of an occurrence's lower edge asks too, and the answer changes the length of the occurrences chosen.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The series a, 9:00 to 11:00; the occurrence of Monday 2000-01-03.
+    ///
+    /// Steps:
+    /// - Drag its lower edge an hour down; read the choices; press Down twice, and Enter.
+    ///
+    /// Expected:
+    /// - The three choices. The function of the series gets all of them from 9:00 to 12:00, from the first date and with the rule they had;
+    ///   the change function gets nothing.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Resize_AsksWhichOccurrences()
+    {
+        await using var series = await SeriesScene.StartAsync(Rule);
+        ScheduleScene scene = series.Scene;
+        Rect box = scene.BoxOf("a");
+        int x = (int)(box.X + (box.Width / 2));
+        int y = (int)(box.Y + box.Height) - 2;
+
+        scene.Drag((x, y), (x, y + 48));
+        List<string> choices = series.Choices();
+        series.Answer(2);
+
+        Assert.Equal([ThisOne, Following, All], choices);
+        Assert.Empty(scene.Changes);
+        AppointmentSeriesChange<string> change = Assert.Single(series.Changes);
+        AppointmentDraft before = Draft(First, 9, Rule);
+        Assert.Equal((RecurrenceScope.All, before, before with { End = before.End.AddHours(1) }), (change.Scope, change.Before, change.After));
+    }
+
+    /// <summary>
     /// The Delete key asks too, and what is chosen goes to the function of the one or of the series.
     /// </summary>
     /// <remarks>
