@@ -730,17 +730,18 @@ public static partial class Primitive
         // A press that is cancelled (the capture lost) clicks nothing.
         private void PressCancelled(in PointerEvent e) => (_pressInEditor, _pressedCurrent, _pressedTurn) = (false, null, null);
 
-        // Space on the current cell of a check box turns it, in place of selecting the row; with Shift or Ctrl it selects as in a list
-        // (WCT's DataGridCheckBoxColumn.cs lines 316 to 327, which turns the current cell's CheckBox on Space).
+        // Space on the current cell of a check box turns it, in place of selecting the row: the capture stops it before the list
+        // selects. With Shift or Ctrl, and on a row the column's CanEdit refuses, it selects as in a list (WCT's
+        // DataGridCheckBoxColumn.cs lines 316 to 327, which turns the current cell's CheckBox on Space).
         private void SpaceTurns(in ActionEvent<ListActions.SelectFocused> e)
         {
-            if (_edit is not null || e.Action.Extend || e.Action.Keep || _written is not { } at || !TurnAt(at))
+            if (_edit is null && !e.Action.Extend && !e.Action.Keep && _written is { } at && TurnAt(at))
             {
-                e.Propagate();
+                e.StopPropagation();
             }
         }
 
-        // Turns a cell of a check box and commits it; false when the cell is no check box's that edits.
+        // Turns a cell of a check box and commits it; false when the cell is no check box's that edits, or its row is refused.
         private bool TurnAt(DataGridCellKey<TKey, TColumnKey> at)
         {
             if (!_editableOf.TryGetValue(at, out EditableCell cell) || !cell.Column.Turns)
@@ -750,11 +751,12 @@ public static partial class Primitive
 
             // A row the column refuses is read-only: its press and Space do no more than on a column with no commit.
             T item = cell.Item.Get();
-            if (cell.Column.Edits(item))
+            if (!cell.Column.Edits(item))
             {
-                cell.Column.Turn(item);
+                return false;
             }
 
+            cell.Column.Turn(item);
             return true;
         }
 

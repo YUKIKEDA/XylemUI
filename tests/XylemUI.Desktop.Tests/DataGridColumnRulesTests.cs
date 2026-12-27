@@ -72,17 +72,19 @@ public sealed class DataGridColumnRulesTests
     }
 
     /// <summary>
-    /// Space on the current cell of a check box turns it only on a row CanEdit allows.
+    /// Space on the current cell of a check box turns it only on a row CanEdit allows; on a refused row it selects the row, as on a
+    /// column that only shows.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Done is false on every row; (r1, 3) is current.
+    /// - Done is false on every row; (r1, 3) is current; then no row is selected.
     ///
     /// Steps:
-    /// - Space; make (r0, 3) current; Space; read r1's and r0's Done.
+    /// - Space; read whether r1 is selected; make (r0, 3) current, with no row selected; Space; read whether r0 is selected, and
+    ///   r1's and r0's Done.
     ///
     /// Expected:
-    /// - r1 false; r0 true.
+    /// - r1 selected, r0 not; r1 false; r0 true.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -90,11 +92,15 @@ public sealed class DataGridColumnRulesTests
     {
         await using Scene scene = await Scene.StartAsync();
         scene.MakeCurrent("r1", 3);
+        scene.Selection.Clear();
 
         scene.Press(Key.Space);
+        bool selected = scene.Selection.IsSelected("r1");
         scene.MakeCurrent("r0", 3);
+        scene.Selection.Clear();
         scene.Press(Key.Space);
 
+        Assert.Equal((true, false), (selected, scene.Selection.IsSelected("r0")));
         Assert.False(scene.Done["r1"]);
         Assert.True(scene.Done["r0"]);
     }
@@ -223,6 +229,8 @@ public sealed class DataGridColumnRulesTests
 
         public Signal<DataGridCellKey<string, int>?> Current { get; } = Signal.Create<DataGridCellKey<string, int>?>(null);
 
+        public SelectionModel<string> Selection { get; } = new(SelectionMode.Single);
+
         public Dictionary<string, string> Names { get; } = [];
 
         public Dictionary<string, string> Notes { get; } = [];
@@ -279,15 +287,7 @@ public sealed class DataGridColumnRulesTests
             scene.App = await HeadlessApp.StartAsync(() =>
                 Column(
                     Box().Width(50).Height(20).Focusable(),
-                    DataGrid(
-                            Signal.Create<IReadOnlyList<string>>(rows),
-                            s => s,
-                            scene.Columns,
-                            new SelectionModel<string>(SelectionMode.Single),
-                            options
-                        )
-                        .Width(800)
-                        .Height(300)
+                    DataGrid(Signal.Create<IReadOnlyList<string>>(rows), s => s, scene.Columns, scene.Selection, options).Width(800).Height(300)
                 )
             );
             _ = scene.App.PumpAndSettle();
