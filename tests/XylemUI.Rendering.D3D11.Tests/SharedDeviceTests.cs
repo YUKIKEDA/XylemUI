@@ -281,8 +281,9 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
     ///   one atlas each.
     ///
     /// Steps:
-    /// - Draw "H日" with the first and then with the second. Draw "日W" with the second, whose "W" is new, and then with the first.
-    ///   Draw the same on the renderers of their own devices. Read every frame back.
+    /// - Draw "H日" with the first and then with the second. Draw "HW" with the second, whose "W" is new and whose "H" is at the same
+    ///   place (a glyph at another quarter of a pixel is a glyph of its own), and then with the first. Draw the same on the renderers of
+    ///   their own devices. Read every frame back.
     ///
     /// Expected:
     /// - The second's first frame sends nothing, the frame with "W" sends one region, and the first's after it nothing.
@@ -308,17 +309,17 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             (int, int) sent = (first.AtlasPageUploads, first.AtlasRegionUploads);
             Color[] secondFrame = Draw(second, atlas, "H日");
             (int, int) sentBySecond = (second.AtlasPageUploads, second.AtlasRegionUploads);
-            Color[] secondNew = Draw(second, atlas, "日W");
+            Color[] secondNew = Draw(second, atlas, "HW");
             (int, int) sentNew = (second.AtlasPageUploads, second.AtlasRegionUploads);
-            Color[] firstNew = Draw(first, atlas, "日W");
+            Color[] firstNew = Draw(first, atlas, "HW");
 
             Assert.Equal(sent, sentBySecond);
             Assert.Equal((sent.Item1, sent.Item2 + 1), sentNew);
             Assert.Equal(sentNew, (first.AtlasPageUploads, first.AtlasRegionUploads));
             Assert.Equal(Draw(firstAlone, firstAtlas, "H日"), firstFrame);
             Assert.Equal(Draw(secondAlone, secondAtlas, "H日"), secondFrame);
-            Assert.Equal(Draw(secondAlone, secondAtlas, "日W"), secondNew);
-            Assert.Equal(Draw(firstAlone, firstAtlas, "日W"), firstNew);
+            Assert.Equal(Draw(secondAlone, secondAtlas, "HW"), secondNew);
+            Assert.Equal(Draw(firstAlone, firstAtlas, "HW"), firstNew);
             Assert.NotEqual(secondFrame, secondNew);
 
             Color[] Draw(D3D11Renderer renderer, GlyphAtlas glyphs, string text)
