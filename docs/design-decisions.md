@@ -5601,6 +5601,16 @@ Rejected:
   - フォーカスを動かさない。スクリーンリーダーは、リンクの所から読み続け、移った先の見出しを読まない
   - 見出しを Tab の順に入れる。Tab で、文書のすべての見出しを通ることになる
 
+Decision（2026-12-27 にオーナーが決定、[Issue #2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8118160291)。設計書 §13.1「Markdown としてコピー」）:
+  「Markdown としてコピー」は、大きさ（`Width` と `Height`）を持つ画像を `<img src alt width height>` で書く。大きさの無い画像は `![代わりの文字](番地)` のままである。
+
+Reason:
+  画像の大きさは HTML の img からしか来ないので、HTML で書き戻せば、元の文の大きさが残り、読み直すと同じ文書になる。Markdown の画像の書き方には大きさを書く所が無く、標準の書き方で大きさを残せるのは `<img>` だけである。Typora も、大きさを変えた画像を `<img>` で書く。
+
+Rejected:
+  - いつも `![代わりの文字](番地)` で書き、大きさを捨てる（prosemirror-markdown の `src/to_markdown.ts` と turndown の `src/commonmark-rules.js` の形）。どこに貼っても画像として出るが、読み直すと画像はもとの大きさで出る
+  - super_editor の `![代わりの文字](番地 =幅x高さ)` で書く（`super_editor_markdown` の `document_to_markdown_serializer.dart`）。ほかの Markdown のアプリはこの形を読めない
+
 ---
 
 ## 予定表の表示と操作（行 SC1、Issue #1915）
