@@ -270,6 +270,7 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
         ReferenceEquals(fonts[index].Font, _fonts[was].Font)
         && fonts[index].Scale == _fonts[was].Scale
         && fonts[index].Script == _fonts[was].Script
+        && fonts[index].Bidi == _fonts[was].Bidi
         && styles[index] == _styles[was];
 
     private bool FontsDiffer(TextLeaf leaf)

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using XylemUI.RecordTextSwitches.Core;
+using XylemUI.Text.Bidi;
 using XylemUI.Text.LineBreak;
 using XylemUI.Text.Unicode;
 
@@ -8,7 +9,7 @@ namespace XylemUI;
 
 /// <summary>
 /// The text runs of a text in AccessKit's form (design §4.4.1, "The shape P02g2 adds", row P02g2): one run for each visual line, a
-/// line longer than 255 characters split into runs that continue it; each run's value in UTF-8, the UTF-8 length of each of its
+/// line longer than 255 characters, or of more than one direction (design §4.2), split into runs that continue it; each run's value in UTF-8, the UTF-8 length of each of its
 /// characters, the characters at which its words start, and, from a laid-out leaf, its box and where each character starts and how
 /// wide it is. A character is a grapheme cluster, the unit the caret moves by. An empty text, and the empty line after a text's last
 /// line break, have one empty run. The builder keeps its buffers, so building the runs of a text again allocates nothing once they are
@@ -40,6 +41,7 @@ internal sealed class TextRuns
     private int _runBytes;
     private int _runCharacters;
     private int _runWords;
+    private byte _runLevel;
 
     // The runs replaced last: their hashes, which the tree matches the new runs to.
     private int[] _replaced = new int[4];
@@ -121,7 +123,7 @@ internal sealed class TextRuns
     public ReadOnlySpan<byte> CharacterLengths(in Run run) => _lengths.AsSpan(run.CharacterStart, run.CharacterCount);
 
     /// <summary>
-    /// Returns where each character of a run starts along its line, from the run's box, AccessKit's <c>character_positions</c>.
+    /// Returns where each character of a run starts along its line, from the side of the run's box it is read from, AccessKit's <c>character_positions</c>.
     /// </summary>
     /// <param name="run">The run, from this builder's last build from a leaf.</param>
     /// <returns>One position for each character, valid until the next build.</returns>
@@ -186,7 +188,7 @@ internal sealed class TextRuns
         }
 
         float top = Open(start, replacedEnd);
-        AddLines(text, _lineStarts.AsSpan(0, count), words, end);
+        AddLines(text, _lineStarts.AsSpan(0, count), words, end, leaf);
         if (layout is not null && !lines.IsEmpty)
         {
             top = Place(leaf, layout, top);
@@ -473,6 +475,7 @@ internal sealed class TextRuns
         hash.AddBytes(MemoryMarshal.AsBytes(CharacterPositions(run)));
         hash.AddBytes(MemoryMarshal.AsBytes(CharacterWidths(run)));
         hash.Add(run.ContinuesOnNext);
+        hash.Add(run.RightToLeft);
         return hash.ToHashCode();
     }
 
@@ -508,12 +511,21 @@ internal sealed class TextRuns
                 turned = laid.Span.Turned;
                 glyph = laid.GlyphStart;
                 glyphEnd = laid.GlyphStart + laid.GlyphCount;
+                if (turned)
+                {
+                    int end = i + 1;
+                    while (end < Count + Added && _runs[end].Start < laid.Span.End)
+                    {
+                        end++;
+                    }
+
+                    PlaceTurned(i, end, glyphs[glyph..glyphEnd], pen);
+                }
             }
 
             if (turned)
             {
-                (float from, float to) = PlaceTurned(run, glyphs[glyph..glyphEnd], leaf.FirstPen(lines[line]));
-                run = run with { Top = top, Bounds = new Rect(edges.Left + from, edges.Top + top, to - from, height) };
+                run = run with { Top = top, Bounds = new Rect(edges.Left + run.Bounds.X, edges.Top + top, run.Bounds.Width, height) };
                 continue;
             }
 
@@ -539,45 +551,62 @@ internal sealed class TextRuns
         return top + height;
     }
 
-    // The places of a run's characters on a line that is not drawn in the text's order, from the run's leftmost glyph, and the sides of
-    // the run. A character with no glyph is where the one before it is.
-    private (float Left, float Right) PlaceTurned(in Run run, ReadOnlySpan<LaidGlyph> glyphs, float pen)
+    // The places and boxes of the runs of a line that is not drawn in the text's order, from `first` to `end`, in one walk of its glyphs
+    // from left to right. A run right to left counts its places from its right side. A character with no glyph is where the one before
+    // it is, and a run with none is at the line's end.
+    private void PlaceTurned(int first, int end, ReadOnlySpan<LaidGlyph> glyphs, float pen)
     {
-        Span<float> positions = _positions.AsSpan(run.CharacterStart, run.CharacterCount);
-        Span<float> widths = _widths.AsSpan(run.CharacterStart, run.CharacterCount);
-        ReadOnlySpan<int> starts = _starts.AsSpan(run.CharacterStart, run.CharacterCount);
-        positions.Fill(float.NaN);
-        widths.Clear();
-        float left = float.PositiveInfinity;
-        float right = float.NegativeInfinity;
+        for (int i = first; i < end; i++)
+        {
+            Run run = _runs[i];
+            _positions.AsSpan(run.CharacterStart, run.CharacterCount).Fill(float.NaN);
+            _widths.AsSpan(run.CharacterStart, run.CharacterCount).Clear();
+            _runs[i] = run with { Bounds = new Rect(float.NaN, 0, 0, 0) };
+        }
+
         foreach (LaidGlyph glyph in glyphs)
         {
-            if (glyph.Cluster >= run.Start && glyph.Cluster < run.End && !starts.IsEmpty)
+            int low = first;
+            int high = end - 1;
+            while (low < high)
             {
-                int at = starts.BinarySearch(glyph.Cluster - run.Start);
-                at = at < 0 ? Math.Max(~at - 1, 0) : at;
-                positions[at] = float.IsNaN(positions[at]) ? pen : positions[at];
-                widths[at] += glyph.Advance;
-                left = Math.Min(left, pen);
-                right = Math.Max(right, pen + glyph.Advance);
+                int middle = (low + high + 1) / 2;
+                (low, high) = _runs[middle].Start <= glyph.Cluster ? (middle, high) : (low, middle - 1);
+            }
+
+            ref Run run = ref _runs[low];
+            if (glyph.Cluster >= run.Start && glyph.Cluster < run.End && run.CharacterCount > 0)
+            {
+                int at = Array.BinarySearch(_starts, run.CharacterStart, run.CharacterCount, glyph.Cluster - run.Start);
+                at = at < 0 ? Math.Max(~at - 1, run.CharacterStart) : at;
+                _positions[at] = float.IsNaN(_positions[at]) ? pen : _positions[at];
+                _widths[at] += glyph.Advance;
+                float left = float.IsNaN(run.Bounds.X) ? pen : run.Bounds.X;
+                run = run with { Bounds = new Rect(left, 0, pen + glyph.Advance - left, 0) };
             }
 
             pen += glyph.Advance;
         }
 
-        if (left > right)
+        for (int i = first; i < end; i++)
         {
-            left = right = pen;
-        }
+            ref Run run = ref _runs[i];
+            if (float.IsNaN(run.Bounds.X))
+            {
+                run = run with { Bounds = new Rect(pen, 0, 0, 0) };
+            }
 
-        float last = 0;
-        foreach (ref float position in positions)
-        {
-            position = float.IsNaN(position) ? last : position - left;
-            last = position;
+            float last = 0;
+            for (int c = run.CharacterStart; c < run.CharacterStart + run.CharacterCount; c++)
+            {
+                float left = _positions[c] - run.Bounds.X;
+                last =
+                    float.IsNaN(left) ? last
+                    : run.RightToLeft ? run.Bounds.Width - left - _widths[c]
+                    : left;
+                _positions[c] = last;
+            }
         }
-
-        return (left, right);
     }
 
     // The line that holds a place: the last whose start is at or before it, and the last line for the text's end.
@@ -602,7 +631,8 @@ internal sealed class TextRuns
     }
 
     // Adds the runs of the lines of a part of the text, which starts at the first line start and ends at `end`.
-    private void AddLines(ReadOnlySpan<char> text, ReadOnlySpan<int> lineStarts, bool words, int end)
+    // A leaf gives the levels of a text with something right to left.
+    private void AddLines(ReadOnlySpan<char> text, ReadOnlySpan<int> lineStarts, bool words, int end, TextLeaf? leaf = null)
     {
         if (text.IsEmpty)
         {
@@ -637,7 +667,7 @@ internal sealed class TextRuns
                 throw new ArgumentException("The line starts must rise and stay inside the text.", nameof(lineStarts));
             }
 
-            word = AddLine(text, start, lineEnd, _wordOffsets.AsSpan(0, offsets), word);
+            word = AddLine(text, start, lineEnd, _wordOffsets.AsSpan(0, offsets), word, LevelsOf(leaf, start));
         }
 
         // The caret after a last hard line break is on the empty line that the layout has there (ShapingResult.Wrap), which only an
@@ -648,8 +678,23 @@ internal sealed class TextRuns
         }
     }
 
-    private int AddLine(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<int> wordStarts, int word)
+    // The levels of the line at a place of a leaf that is not drawn in the text's order; none for another line.
+    private static LineLevels LevelsOf(TextLeaf? leaf, int start)
     {
+        if (leaf?.Shaped?.Result is not { IsBidi: true } result || TextCaret.CommittedLayout(leaf) is not { Lines.Length: > 0 } layout)
+        {
+            return default;
+        }
+
+        LineSpan span = layout.Lines[LineOf(layout.Lines, start)].Span;
+        return span.Turned ? new LineLevels(result, TextCaret.CommittedTrim(leaf), span, span.RightToLeft ? (byte)1 : (byte)0) : default;
+    }
+
+    private int AddLine(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<int> wordStarts, int word, LineLevels levels)
+    {
+        // A run is of one level, so that its characters are next to each other on the screen, in the direction it gives.
+        int font = levels.IsEmpty ? 0 : levels.RunAt(start);
+        _runLevel = levels.IsEmpty ? (byte)0 : levels.LevelAt(start, ref font);
         _runStart = start;
         _runBytes = _utf8Count;
         _runCharacters = _characterCount;
@@ -659,6 +704,12 @@ internal sealed class TextRuns
         {
             int next = Math.Min(Graphemes.NextBoundary(text, position), end);
             ReadOnlySpan<char> cluster = text[position..next];
+            if (!levels.IsEmpty && levels.LevelAt(position, ref font) is var level && level != _runLevel)
+            {
+                EndRun(position, continues: true);
+                _runLevel = level;
+            }
+
             int bytes = Encoding.UTF8.GetByteCount(cluster);
 
             // A cluster that fits a run is not cut between runs: it starts the next run when this one has no room for it.
@@ -725,6 +776,9 @@ internal sealed class TextRuns
                 _wordCount - _runWords,
                 continues
             )
+            {
+                RightToLeft = (_runLevel & 1) != 0,
+            }
         );
         _runStart = end;
         _runBytes = _utf8Count;
@@ -791,7 +845,8 @@ internal sealed class TextRuns
     /// <param name="WordStart">Where its word starts start in the words buffer.</param>
     /// <param name="WordCount">Its number of word starts.</param>
     /// <param name="ContinuesOnNext">
-    /// Whether the next run continues its visual line (AccessKit's <c>next_on_line</c>): the line was longer than 255 characters.
+    /// Whether the next run continues its visual line (AccessKit's <c>next_on_line</c>): the line was longer than 255 characters, or the
+    /// next run is of another direction.
     /// </param>
     internal readonly record struct Run(
         int Start,
@@ -809,6 +864,11 @@ internal sealed class TextRuns
         /// Gets the run's box in its leaf's border box; empty for runs made from a text alone.
         /// </summary>
         public Rect Bounds { get; init; }
+
+        /// <summary>
+        /// Gets a value indicating whether the run is drawn right to left (design §4.2): its characters' places are from its box's right.
+        /// </summary>
+        public bool RightToLeft { get; init; }
 
         /// <summary>
         /// Gets the top of the run's line from the first line's, the sum of the heights of the lines above it.
