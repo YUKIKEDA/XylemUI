@@ -633,7 +633,13 @@ return SceneErrors.Finish(
         : TabsCost.Run(),
         "palette" => PaletteCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
-        "paths" => PathCost.Run(args.Length > 1 ? args[1] : "links", Number(2, 600), args.Contains("--warp"), Option("--adapter", -1)),
+        "paths" => PathCost.Run(
+            args.Length > 1 ? args[1] : "links",
+            Number(2, 600),
+            args.Contains("--warp"),
+            Option("--adapter", -1),
+            args.Contains("--idle")
+        ),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "texts-marker" => TextsMarkerCost.Run(language: !args.Contains("nolanguage"), External.Option(args, "--a11y") ?? "none"),

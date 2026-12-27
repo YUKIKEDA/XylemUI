@@ -328,7 +328,7 @@ public ref struct DisplayListReader
         Color color = Unpack(_colors[_color++]);
         ref readonly PathRecord record = ref _paths[_path++];
         _list.GetPath(record, out ReadOnlySpan<PathVerb> verbs, out ReadOnlySpan<Vector2> points);
-        return new PathCommand(in record, _list.Scale, color, verbs, points);
+        return new PathCommand(in record, _path - 1, _list.Scale, color, verbs, points);
     }
 
     /// <summary>

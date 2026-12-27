@@ -641,6 +641,25 @@ float4 PSImage(VS_OUT input) : SV_Target
 #endif
     return Image.Sample(Trilinear, lerp(part.xy, part.zw, at)) * alpha CLIPPED;
 }
+// A path painted on the CPU (design §5.0, "Small paths painted once"): the coverage of each pixel, from the grayscale atlas or a texture
+// of its own, on whole pixels in a state too, whose transform it was painted with. Its rows are a path's (below), but the first is the
+// way back from physical pixels to the commands' for the gradient, with its move in the second row after the gradient's row.
+float4 PSPainted(VS_OUT input) : SV_Target
+{
+    STATE_BEGIN(input)
+    float2 p = AT(input);
+    float4 more = Shapes.Load(input.shape + 1);
+#ifdef STATED
+    int2 texel = int2(p - input.rect.xy) + input.atlas.xy;
+    float4 inverse = Shapes.Load(input.shape);
+    p = float2(dot(p, inverse.xz), dot(p, inverse.yw)) + more.yz;
+#else
+    int2 texel = int2(p) + input.atlas.xy;
+#endif
+    float4 color = Premultiply(input.color);
+    [branch] if (more.x >= 0) { color = GradientColor(int(more.x), p, Shapes.Load(input.shape + 2)) * input.color.a; }
+    return color * Atlas.Load(int4(texel, input.atlas.z, 0)) CLIPPED;
+}
 // A path (row R5): one quad for each of its cells of 16 by 16 units, or for a run of cells it covers whole. Three rows from the
 // instance's shape row, as D3D11Renderer.WritePath writes them: the origin of the grid, the size of a unit, and the fill rule
 // plus 2 for a fill without smooth edges; the gradient's row; the gradient's box. The instance has the cell's column, its row, the number of columns, and the turns around

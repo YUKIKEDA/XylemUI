@@ -21,8 +21,6 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 {
     private readonly ID3D11InputLayout* _inputLayout;
     private readonly ID3D11InputLayout* _statedInputLayout;
-    private readonly ID3D11InputLayout* _pathInputLayout;
-    private readonly ID3D11InputLayout* _statedPathInputLayout;
     private readonly uint _lossCookie;
 
     // The GPU's completion marks (design §2.11, "GPU の完了を待つ形"): one fence of the device, whose value each mark advances, or
@@ -45,16 +43,15 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         {
             VertexShader = QuadShaders.CreateVertexShader(device, QuadShaderBytecode.Vertex, out _inputLayout);
             StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, QuadShaderBytecode.StatedVertex, out _statedInputLayout);
-            PathVertexShader = QuadShaders.CreateVertexShader(device, QuadShaderBytecode.PathVertex, out _pathInputLayout);
-            StatedPathVertexShader = QuadShaders.CreateStatedVertexShader(device, QuadShaderBytecode.StatedPathVertex, out _statedPathInputLayout);
             StretchedVertexShader = QuadShaders.CreateStretchedVertexShader(device);
             for (int i = 0; i < PixelShaders.Length; i++)
             {
-                PixelShaders[i] = QuadShaders.CreatePixelShader(
-                    device,
-                    (PixelKind)(i % QuadShaderBytecode.PixelKinds),
-                    stated: i >= QuadShaderBytecode.PixelKinds
-                );
+                // The paths' are made with the first path (PathShaders).
+                var kind = (PixelKind)(i % QuadShaderBytecode.PixelKinds);
+                if (kind != PixelKind.Path)
+                {
+                    PixelShaders[i] = QuadShaders.CreatePixelShader(device, kind, stated: i >= QuadShaderBytecode.PixelKinds);
+                }
             }
 
             Trilinear = CreateTrilinearSampler(device);
@@ -99,17 +96,8 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// <summary>Gets the input layout of <see cref="StatedVertexShader"/>, with the state stream.</summary>
     public ID3D11InputLayout* StatedInputLayout => _statedInputLayout;
 
-    /// <summary>Gets the vertex shader of the paths outside every state (row R5).</summary>
-    public ID3D11VertexShader* PathVertexShader { get; }
-
-    /// <summary>Gets the input layout of <see cref="PathVertexShader"/>.</summary>
-    public ID3D11InputLayout* PathInputLayout => _pathInputLayout;
-
-    /// <summary>Gets the vertex shader of the paths inside a clip or a transform.</summary>
-    public ID3D11VertexShader* StatedPathVertexShader { get; }
-
-    /// <summary>Gets the input layout of <see cref="StatedPathVertexShader"/>, with the state stream.</summary>
-    public ID3D11InputLayout* StatedPathInputLayout => _statedPathInputLayout;
+    /// <summary>Gets the paths' shaders, which the first path makes (row R5).</summary>
+    public PathShaders Paths { get; } = new();
 
     /// <summary>
     /// Gets the vertex shader of stretched glyphs outside every state (row T14); it reads the instances through <see cref="InputLayout"/>.
@@ -118,7 +106,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>
     /// Gets the pixel shader of each <see cref="PixelKind"/> outside every state, and after them, in the same order, those of the
-    /// commands in a state.
+    /// commands in a state. The two of <see cref="PixelKind.Path"/> are null until <see cref="Paths"/> made them.
     /// </summary>
     public ID3D11PixelShader*[] PixelShaders { get; } = new ID3D11PixelShader*[2 * QuadShaderBytecode.PixelKinds];
 
@@ -297,10 +285,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             ComReference.Release((IUnknown*)shader);
         }
 
-        ComReference.Release((IUnknown*)_statedPathInputLayout);
-        ComReference.Release((IUnknown*)StatedPathVertexShader);
-        ComReference.Release((IUnknown*)_pathInputLayout);
-        ComReference.Release((IUnknown*)PathVertexShader);
+        Paths.Dispose();
         ComReference.Release((IUnknown*)StretchedVertexShader);
         ComReference.Release((IUnknown*)_statedInputLayout);
         ComReference.Release((IUnknown*)StatedVertexShader);

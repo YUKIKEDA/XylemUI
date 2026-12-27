@@ -32,8 +32,8 @@ public sealed unsafe partial class D3D11Renderer
             kind switch
             {
                 VertexKind.Stated => _statedInputLayout,
-                VertexKind.Path => _pathInputLayout,
-                VertexKind.StatedPath => _statedPathInputLayout,
+                VertexKind.Path => _resources!.Paths.InputLayout,
+                VertexKind.StatedPath => _resources!.Paths.StatedInputLayout,
                 _ => _inputLayout,
             }
         );
@@ -42,8 +42,8 @@ public sealed unsafe partial class D3D11Renderer
             {
                 VertexKind.Stated => _statedVertexShader,
                 VertexKind.Stretched => _stretchedVertexShader,
-                VertexKind.Path => _pathVertexShader,
-                VertexKind.StatedPath => _statedPathVertexShader,
+                VertexKind.Path => _resources!.Paths.VertexShader,
+                VertexKind.StatedPath => _resources!.Paths.StatedVertexShader,
                 _ => _vertexShader,
             },
             null,

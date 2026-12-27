@@ -34,6 +34,7 @@ internal static class ShaderOutput
         ("TextFaded", "PSText", "FADED"),
         ("Image", "PSImage", null),
         ("Stretched", "PSStretched", null),
+        ("Painted", "PSPainted", null),
         ("Path", "PSPath", "PATH"),
     ];
 

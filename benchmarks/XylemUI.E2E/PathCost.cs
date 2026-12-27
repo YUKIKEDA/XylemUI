@@ -3,7 +3,9 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
+using XylemUI.Platform.Windows;
 using XylemUI.Rendering.D3D11;
+using XylemUI.Text;
 using static TerraFX.Interop.DirectX.DirectX;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -16,14 +18,19 @@ namespace XylemUI.E2E;
 //   links                    500 boxes, and between them 500 curves 1.5 wide that all change in each frame
 //   icons                    200 shapes of 20 x 20 with a hole, which do not change
 //   icons-moving             the same, moved by a part of a pixel in each frame
+//   icons-16, -20, -24       40 of those shapes, at that size
+//   glyphs-16, -20, -24      40 glyphs of the system's icon font at that size, and no path
+//   links-5, links-20        that many of the curves, which all change in each frame
+//   still-1000               the line of 1,000 points, which does not change
 //   none                     500 boxes and no path
 //   curves, curves-turned    500 cells with a dashed line, an ellipse, an arc, and a sector, and no path; each cell turned
 //   boxes, boxes-turned      500 rounded boxes with a border and a shadow, and no path; each turned (Issue #1886)
 // With -gradient after the name, the paths and the curves of the scene are painted with a gradient of two colors.
 // A frame is timed in three parts: the points (the app's work), the list (the commands), and the draw (the renderer's CPU work, with the
 // cells of the shapes that changed); the GPU's time is from its own clock. With each the median and the 95th percentile, the bytes a
-// frame allocates, and the bytes of the cells kept. Before the frames, the draw of the first path of the process is timed, for which the
-// driver may finish the paths' shaders, and that of the first one in a clip; each is drawn again, to tell what the first cost more.
+// frame allocates, and the bytes of the cells kept. Before the frames come the first draws of the process with a path: the first one, in
+// and outside a clip, each drawn again; then the scene until the paths' shaders are ready ("waiting"), once each 16 ms or, with --idle, not
+// at all; and the first frame with them ("switch"). "paint_ms" is the first draw of the scene once they are ready with no image of its paths.
 // `paths machine` writes what the figures of another computer need: its GPUs in their order, each with its driver, whether it runs on its
 // battery, its processor, and its screens. --adapter takes one of those GPUs. Neither writes a name of the computer, of its user, or a path.
 internal static unsafe class PathCost
@@ -31,7 +38,7 @@ internal static unsafe class PathCost
     // Past the first turns of the scenes whose shapes change: their arrays have grown to the largest shape by then.
     private const int Warm = 400;
 
-    public static int Run(string scene, int frames, bool warp, int adapter)
+    public static int Run(string scene, int frames, bool warp, int adapter, bool idle)
     {
         if (scene == "machine")
         {
@@ -51,8 +58,10 @@ internal static unsafe class PathCost
         using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(1920, 1200, warp, (IDXGIAdapter*)gpu1.Get());
         renderer.StartMeasuringFrames();
         var list = new DisplayList();
-        TimeFirstPaths(report, renderer, list);
-        var shapes = new Shapes(scene);
+        using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+        using var shapes = new Shapes(scene);
+        TimeFirstPaths(report, renderer, list, atlas);
+        TimeSwitch(report, renderer, list, atlas, shapes, idle);
         List<double> points = [];
         List<double> writes = [];
         List<double> draws = [];
@@ -65,9 +74,11 @@ internal static unsafe class PathCost
             shapes.Update(frame);
             long updated = Stopwatch.GetTimestamp();
             list.Reset(1);
-            shapes.Write(list, frame);
+            atlas.BeginFrame();
+            shapes.Write(list, atlas, frame);
+            list.ResolveGlyphs(atlas);
             long written = Stopwatch.GetTimestamp();
-            renderer.Draw(list, Color.FromRgb(0x202020));
+            renderer.Draw(list, Color.FromRgb(0x202020), atlas);
             long drawn = Stopwatch.GetTimestamp();
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
@@ -102,7 +113,7 @@ internal static unsafe class PathCost
     }
 
     // The first frame draws a rectangle in a clip and no path, so that the shaders of the other commands are there.
-    private static void TimeFirstPaths(Report report, D3D11Renderer renderer, DisplayList list)
+    private static void TimeFirstPaths(Report report, D3D11Renderer renderer, DisplayList list, GlyphAtlas atlas)
     {
         PathGeometry triangle = PathGeometry.Parse("M0 0L16 0L0 16Z");
         _ = Draw(path: false, clipped: true);
@@ -131,10 +142,52 @@ internal static unsafe class PathCost
             }
 
             long start = Stopwatch.GetTimestamp();
-            renderer.Draw(list, Color.FromRgb(0x202020));
+            atlas.BeginFrame();
+            renderer.Draw(list, Color.FromRgb(0x202020), atlas);
             double time = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
 
             // Waits for the GPU, so that the next draw starts on an idle one, and takes the frame's times off the queue.
+            _ = renderer.ReadPixel(0, 0);
+            while (renderer.TryReadGpuMilliseconds(out _)) { }
+
+            return time;
+        }
+    }
+
+    // The scene while the paths' shaders are not ready, and its first frame with them.
+    private static void TimeSwitch(Report report, D3D11Renderer renderer, DisplayList list, GlyphAtlas atlas, Shapes shapes, bool idle)
+    {
+        List<double> waiting = [];
+        int frame = 0;
+        do
+        {
+            waiting.Add(Draw());
+            Thread.Sleep(idle ? 1100 : 16);
+        } while (!renderer.PathShaders.IsReady);
+
+        report.Text("wait", idle ? "idle" : "busy");
+        report.Number("waiting_first_ms", waiting[0]);
+        report.Number("waiting_frames", (long)waiting.Count);
+        Write(report, "waiting_ms", waiting);
+        report.Number("switch_ms", Draw());
+        report.Number("after_switch_ms", Draw());
+
+        // The same shapes as other objects, whose images are not in the atlas.
+        using var others = new Shapes(shapes.Scene);
+        shapes = others;
+        frame = 0;
+        report.Number("paint_ms", Draw());
+
+        double Draw()
+        {
+            shapes.Update(frame);
+            list.Reset(1);
+            atlas.BeginFrame();
+            shapes.Write(list, atlas, frame++);
+            list.ResolveGlyphs(atlas);
+            long start = Stopwatch.GetTimestamp();
+            renderer.Draw(list, Color.FromRgb(0x202020), atlas);
+            double time = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             _ = renderer.ReadPixel(0, 0);
             while (renderer.TryReadGpuMilliseconds(out _)) { }
 
@@ -234,10 +287,11 @@ internal static unsafe class PathCost
         report.Number(name + "_p95", Report.Percentile(values, 0.95));
     }
 
-    private sealed class Shapes
+    private sealed class Shapes : IDisposable
     {
         private const int Links = 500;
         private const int Icons = 200;
+        private const int FewIcons = 40;
 
         private static readonly Color Ink = Color.FromRgb(0x60A0F0);
         private static readonly Color Box = Color.FromRgb(0x806040);
@@ -247,9 +301,13 @@ internal static unsafe class PathCost
         private readonly Paint _fill = Color.FromRgb(0x203050);
         private readonly PathBuilder _builder = new();
         private readonly PathGeometry[] _paths;
+        private readonly int _size;
+        private readonly Font? _font;
+        private readonly ShapedGlyph[] _glyphs = [];
 
         public Shapes(string scene)
         {
+            Scene = scene;
             const string Gradient = "-gradient";
             if (scene.EndsWith(Gradient, StringComparison.Ordinal))
             {
@@ -257,17 +315,36 @@ internal static unsafe class PathCost
                 _ink = _fill = GradientBrush.Linear(90, [new(0, Color.FromRgb(0xE02020)), new(1, Color.FromRgb(0x2040E0))]);
             }
 
+            // The size of the shapes or the glyphs, or the number of the curves.
+            int dash = scene.LastIndexOf('-');
+            if (dash > 0 && scene[..dash] is "icons" or "glyphs" or "links" && int.TryParse(scene.AsSpan(dash + 1), out _size))
+            {
+                scene = scene[..dash];
+            }
+
             _scene = scene;
+            if (scene == "glyphs")
+            {
+                _font = Font.FromFile(@"C:\Windows\Fonts\segmdl2.ttf");
+                using var shaper = new TextShaper();
+                string text = string.Concat(Enumerable.Range(0, FewIcons).Select(static i => (char)(0xE710 + i)));
+                _glyphs = [.. shaper.Shape(_font, text, TextLanguage.FromTag("en"))];
+            }
+
             _paths = scene switch
             {
-                "line-1000" or "line-10000" => [new PathGeometry()],
+                "line-1000" or "line-10000" or "still-1000" => [new PathGeometry()],
                 "area-10000" => [new PathGeometry(), new PathGeometry()],
-                "links" => [.. Enumerable.Range(0, Links).Select(static _ => new PathGeometry())],
-                "icons" or "icons-moving" => [.. Enumerable.Range(0, Icons).Select(Icon)],
-                "none" or "curves" or "curves-turned" or "boxes" or "boxes-turned" => [],
+                "links" => [.. Enumerable.Range(0, _size > 0 ? _size : Links).Select(static _ => new PathGeometry())],
+                "icons" or "icons-moving" => [.. Enumerable.Range(0, _size > 0 ? FewIcons : Icons).Select(Icon)],
+                "none" or "glyphs" or "curves" or "curves-turned" or "boxes" or "boxes-turned" => [],
                 _ => throw new ArgumentException($"There is no scene {scene}.", nameof(scene)),
             };
         }
+
+        public string Scene { get; }
+
+        public void Dispose() => _font?.Dispose();
 
         public void Update(int frame)
         {
@@ -275,6 +352,9 @@ internal static unsafe class PathCost
             {
                 case "line-1000":
                     Series(frame, 1_000, _paths[0]);
+                    break;
+                case "still-1000" when frame == 0:
+                    Series(0, 1_000, _paths[0]);
                     break;
                 case "line-10000":
                     Series(frame, 10_000, _paths[0]);
@@ -284,7 +364,7 @@ internal static unsafe class PathCost
                     _builder.LineTo(1200, 450).LineTo(0, 450).Close().BuildInto(_paths[1]);
                     break;
                 case "links":
-                    for (int i = 0; i < Links; i++)
+                    for (int i = 0; i < _paths.Length; i++)
                     {
                         float dip = 60 + (10 * MathF.Sin((frame * 0.05f) + i));
                         _builder.Reset();
@@ -295,7 +375,7 @@ internal static unsafe class PathCost
             }
         }
 
-        public void Write(DisplayList list, int frame)
+        public void Write(DisplayList list, GlyphAtlas atlas, int frame)
         {
             switch (_scene)
             {
@@ -304,7 +384,7 @@ internal static unsafe class PathCost
                     {
                         float x = (i % 25) * 74;
                         float y = (i / 25) * 56;
-                        if (_paths.Length > 0)
+                        if (i < _paths.Length)
                         {
                             list.PushTransform(Matrix3x2.CreateTranslation(x + 10.5f, y + 10.5f));
                             list.DrawPath(_paths[i], new Stroke(_ink, 1.5f));
@@ -322,11 +402,20 @@ internal static unsafe class PathCost
                     }
 
                     break;
+                case "glyphs":
+                    for (int i = 0; i < _glyphs.Length; i++)
+                    {
+                        _ = list.DrawText(_glyphs.AsSpan(i, 1), _font!, _size, atlas, 20 + ((i % 20) * 40), 40 + ((i / 20) * 40), Ink);
+                    }
+
+                    break;
                 case "icons" or "icons-moving":
                     float moved = _scene == "icons" ? 0 : (frame % 97) * 0.37f;
-                    for (int i = 0; i < Icons; i++)
+                    float scale = _size > 0 ? _size / 24f : 1;
+                    for (int i = 0; i < _paths.Length; i++)
                     {
-                        list.PushTransform(Matrix3x2.CreateTranslation(20.3f + ((i % 20) * 40) + moved, 20.6f + ((i / 20) * 40)));
+                        var at = Matrix3x2.CreateTranslation(20.3f + ((i % 20) * 40) + moved, 20.6f + ((i / 20) * 40));
+                        list.PushTransform(Matrix3x2.CreateScale(scale) * at);
                         list.FillPath(_paths[i], _ink);
                         list.Pop();
                     }

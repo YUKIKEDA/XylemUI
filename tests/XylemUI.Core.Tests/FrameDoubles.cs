@@ -28,6 +28,13 @@ internal static class FrameDoubles
 
         public bool DroppedLastDraw => Drops;
 
+        // Whether the last draw had something light in the place of what is not ready, and whether it is ready now.
+        public bool DrewStandIns { get; set; }
+
+        public bool CanReplaceStandIns { get; set; }
+
+        public Action? OnDraw { get; set; }
+
         // Whether the GPU has not finished the frame presented last, and what each present returns (row R2).
         public bool Busy { get; set; }
 
@@ -41,6 +48,7 @@ internal static class FrameDoubles
             Images = images;
             ClearColor = clearColor;
             Draws++;
+            OnDraw?.Invoke();
             if (!TakesUploads)
             {
                 return;

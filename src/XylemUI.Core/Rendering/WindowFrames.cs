@@ -477,6 +477,7 @@ internal sealed partial class WindowFrames
 
         // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
         pictures |= _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
+        pictures |= ReplacesStandIns();
         bool rootsChanged = _tree.TakePopupsChanged();
         bool changed = layout || _tree.PaintUpdates.Count > 0 || rootsChanged || captured;
         if (!changed && !pictures)
@@ -508,6 +509,8 @@ internal sealed partial class WindowFrames
         {
             return;
         }
+
+        _ = ReplacesStandIns();
 
         // Before the present, after which the back buffer has no defined content. A publish without the developer tools leaves it out.
         if (DevToolsSupport.IsSupported && _capture is not null && !ReadCapture())
@@ -762,6 +765,24 @@ internal sealed partial class WindowFrames
 
         Mark(FrameStage.Layout);
         return layout;
+    }
+
+    // Whether what the target drew in place of something it could not draw yet can be drawn as it is now (design §5.0, "The first path").
+    // Until then the next frame is asked for, which draws nothing when nothing else changed.
+    private bool ReplacesStandIns()
+    {
+        if (!_target.DrewStandIns)
+        {
+            return false;
+        }
+
+        if (_target.CanReplaceStandIns)
+        {
+            return true;
+        }
+
+        RequestFrame();
+        return false;
     }
 
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since

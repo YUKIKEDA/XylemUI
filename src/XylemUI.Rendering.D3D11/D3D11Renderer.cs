@@ -122,10 +122,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private ID3D11InputLayout* _inputLayout;
     private ID3D11VertexShader* _statedVertexShader;
     private ID3D11InputLayout* _statedInputLayout;
-    private ID3D11VertexShader* _pathVertexShader;
-    private ID3D11InputLayout* _pathInputLayout;
-    private ID3D11VertexShader* _statedPathVertexShader;
-    private ID3D11InputLayout* _statedPathInputLayout;
 
     // D3D11DeviceResources.PixelShaders: one of each kind, and after them those of the commands in a state.
     private ID3D11PixelShader*[]? _pixelShaders;
@@ -757,10 +753,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _inputLayout = null;
         _statedVertexShader = null;
         _statedInputLayout = null;
-        _pathVertexShader = null;
-        _pathInputLayout = null;
-        _statedPathVertexShader = null;
-        _statedPathInputLayout = null;
         _stretchedVertexShader = null;
         _pixelShaders = null;
         _trilinear = null;
@@ -779,10 +771,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _inputLayout = shared.InputLayout;
         _statedVertexShader = shared.StatedVertexShader;
         _statedInputLayout = shared.StatedInputLayout;
-        _pathVertexShader = shared.PathVertexShader;
-        _pathInputLayout = shared.PathInputLayout;
-        _statedPathVertexShader = shared.StatedPathVertexShader;
-        _statedPathInputLayout = shared.StatedPathInputLayout;
         _stretchedVertexShader = shared.StretchedVertexShader;
         _pixelShaders = shared.PixelShaders;
         _trilinear = shared.Trilinear;
@@ -870,6 +858,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _stateRows.Dispose();
         _brushRows.Dispose();
         _pathEdges.Dispose();
+        _painted.Dispose();
         ComReference.Release((IUnknown*)_targetConstants);
         _targetConstants = null;
         _layers.Dispose();
@@ -1056,6 +1045,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     bool IRenderTarget.DroppedLastDraw => _dropped;
 
     /// <inheritdoc/>
+    bool IRenderTarget.DrewStandIns => _painted.View is not null;
+
+    /// <inheritdoc/>
+    bool IRenderTarget.CanReplaceStandIns => _resources is not null && _resources.Paths.IsReady;
+
+    /// <inheritdoc/>
     nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
 
     /// <inheritdoc/>
@@ -1217,6 +1212,19 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _dropped = false;
+        if (_painted.View is not null)
+        {
+            FreePainted();
+        }
+
+        foreach (DisplayList list in lists)
+        {
+            if (list.Paths.Length > 0)
+            {
+                PreparePaths(list, atlas);
+            }
+        }
+
         BeginGpuWork(atlas, images);
         try
         {
@@ -1247,6 +1255,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         LastDrawCount = drawCalls;
+        _pathImages?.EndFrame();
         _surfaces?.LetUndrawnGo();
         _gpuTimer?.End();
         _measuring = false;
@@ -1299,6 +1308,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private void CaptureList(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
     {
         images.GetSize(image, out int width, out int height);
+        if (list.Paths.Length > 0)
+        {
+            PreparePaths(list, atlas);
+        }
+
         BeginGpuWork(atlas, images);
         _droppedCapture = false;
         try
@@ -1328,7 +1342,15 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _rootSize = new Vector4(0, 0, width, height);
         WriteTargetConstants(_rootSize);
         StartRoot(clearColor);
-        _ = DrawList(list);
+        _capturing = true;
+        try
+        {
+            _ = DrawList(list);
+        }
+        finally
+        {
+            _capturing = false;
+        }
 
         // The constants are the back buffer's between frames, and the texture is not left as the target: the frame's list reads it.
         WriteTargetConstants();
@@ -1428,10 +1450,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     {
         // The buffers were grown for the list before the target was cleared (Reserve).
         int bound = list.CommandCount + list.GlyphCount + list.StretchedGlyphCount;
-        bool paths = list.Paths.Length > 0;
+        int cells = PathCellsOf(list, out int edges);
+        bool paths = cells > 0;
         if (paths)
         {
-            bound += PathCellsOf(list, out int edges);
+            bound += cells;
             WritePathEdges(list, edges);
         }
 
@@ -1550,6 +1573,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             {
                 ID3D11ShaderResourceView* image = draw.Layer >= SurfaceLayer ? _surfaces!.View(draw.Layer - SurfaceLayer) : _images[draw.Layer].View;
                 _context->PSSetShaderResources(ImageRegister, 1, &image);
+            }
+
+            if (draw.Pixel == PixelKind.Painted && draw.Layer >= 0)
+            {
+                DrawPainted(list, draw, targets == 0 ? _rootSize : _targetStack[targets - 1]);
+                continue;
             }
 
             _context->DrawInstanced(4, (uint)draw.Count, 0, (uint)draw.Start);
@@ -2384,7 +2413,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 }
                 else if (tag == CommandTag.Path)
                 {
-                    i = WritePath<TMode>(ref reader, destination, i, shapes, shape, ref draws, alpha, at, stream, state);
+                    i = WritePath<TMode>(ref reader, destination, i, shapes, shape, ref draws, alpha, at, stream, state, target);
                     shape += ShapeRows;
                     continue;
                 }
@@ -3395,7 +3424,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     {
         PathCellBuilder builder = PathCellBuilder.Shared;
         builder.Prepare(list);
-        _pathEdges.Reserve(_device, Math.Max(builder.EdgeCount, 64), BufferLimit, "path");
+        if (builder.CellCount > 0)
+        {
+            _pathEdges.Reserve(_device, Math.Max(builder.EdgeCount, 64), BufferLimit, "path");
+        }
+
         return builder.CellCount;
     }
 
@@ -3446,12 +3479,18 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         float alpha,
         Vector4 move,
         Span<StateRef> stream,
-        int state
+        int state,
+        in Vector4 target
     )
         where TMode : struct, IListMode
     {
         PathCommand command = reader.ReadPath();
         ref readonly PathRecord record = ref command.Record;
+        if (record.Form != PathForm.Cells)
+        {
+            return WritePainted<TMode>(command, destination, i, rows, row, ref draws, alpha, move, stream, state, target);
+        }
+
         if (record.Cells is not { } cells || cells.Cells.IsEmpty)
         {
             return i;

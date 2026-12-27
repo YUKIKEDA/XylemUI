@@ -215,6 +215,7 @@ public sealed partial class DisplayList
             Offset = _shift,
             Span = _transform.GetDeterminant() == 0 ? 0 : MathF.Max(MathF.Min(across, down), MathF.Sqrt(across * down) / 2),
             LongSpan = MathF.Max(across, down),
+            Transform = Physical,
         };
         if (path.IsRewritable)
         {
