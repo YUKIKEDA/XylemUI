@@ -147,13 +147,20 @@ function Get-Archive($lock) {
 
     if (-not (Test-Path $archive)) {
         # Four rounds over the URLs, with a wait before each round after the first: www.nasm.us, the only URL of nasm, refused the
-        # connection in two runs on 2026-12-23 (Issue #1837).
-        for ($round = 1; $round -le 4 -and -not (Test-Path $archive); $round++) {
+        # connection in two runs on 2026-12-23 (Issue #1837). Nine rounds, 370 s, while a server answers that it is busy (429, 503),
+        # and as long as it asks for, up to 2 minutes a round: raw.githubusercontent.com answered 503 to all four rounds in two jobs
+        # on 2026-12-27, between downloads that passed (Issue #2230).
+        $busy = $false
+        $asked = 0
+        for ($round = 1; $round -le ($busy ? 9 : 4) -and -not (Test-Path $archive); $round++) {
             if ($round -gt 1) {
-                $seconds = 10 * [Math]::Pow(2, $round - 2)
-                Write-Host "    round $round of 4 in $seconds s"
+                $seconds = [Math]::Max($asked, [Math]::Min(60, 10 * [Math]::Pow(2, $round - 2)))
+                Write-Host "    round $round of $($busy ? 9 : 4) in $seconds s"
                 Start-Sleep -Seconds $seconds
             }
+
+            $busy = $false
+            $asked = 0
 
             # Each URL in turn, checked as soon as it is downloaded: a host that answers with an error page (or a wrong file) does
             # not stop the next URL from being tried.
@@ -165,7 +172,17 @@ function Get-Archive($lock) {
                     Invoke-WebRequest -Uri $url -OutFile "$archive.part" -Headers $headers
                 }
                 catch {
-                    Write-Host "    failed: $($_.Exception.Message)"
+                    $failure = $_.Exception
+                    Write-Host "    failed: $($failure.Message)"
+                    if ($failure -is [Microsoft.PowerShell.Commands.HttpResponseException] -and [int]$failure.Response.StatusCode -in 429, 503) {
+                        $busy = $true
+                        $after = $failure.Response.Headers.RetryAfter
+                        if ($null -ne $after) {
+                            $wait = $null -ne $after.Delta ? $after.Delta : $after.Date - [DateTimeOffset]::UtcNow
+                            $asked = [Math]::Max($asked, [Math]::Min(120, [Math]::Ceiling($wait.TotalSeconds)))
+                        }
+                    }
+
                     continue
                 }
 
