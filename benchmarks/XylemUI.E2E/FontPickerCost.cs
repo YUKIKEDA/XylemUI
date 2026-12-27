@@ -14,8 +14,12 @@ namespace XylemUI.E2E;
 //
 // The picker's value is the first family. Enter opens the list; then the focus goes to the end, a row a frame (Down), or a page a
 // frame (--pages, PageDown). Each frame is timed whole, the input and the frame.
-// - families, open_fonts_first, open_fonts_end: the families of the list; the fonts open after the first open, and at the end.
-// - make_us: the picker made and its first frame, which reads the families; open_first_us, open_first_bytes: the first open.
+// - families, open_fonts_first, open_fonts_end: the rows of the list; the fonts open after the first open, and at the end. same_names:
+//   the families left out of the list because one with the same name, whatever its case, is in it. list: the rows' names in order.
+//   A key's frames are its own and those after it in which names take their turns (FontTurns): every one is timed by itself, and
+//   key_frames_max is the most that one key had.
+// - make_us: the picker made and its first frame, which reads the families; open_first_us, open_first_bytes: the first open's frame;
+//   open_next_us_max, open_next_over_16_7: the longest of the frames after it, and how many took longer than a frame of 60 Hz.
 // - new_us_p50, _p95, _max, new_frames: the frames in which a font was opened; kept_us_p50, _p95, _max, kept_frames: the others.
 // - new_over_16_7: how many frames took longer than a frame of 60 Hz.
 // - private_mb, working_mb, managed_mb: the process's memory after the end less that before the picker was made, with the window, the
@@ -42,15 +46,23 @@ internal static class FontPickerCost
         (double privateBefore, double workingBefore, double managedBefore) = Memory(process);
         report.Number("make_us", PickerScene.Time(scene.Make).Us);
         report.Number("families", scene.Families);
+        report.Number("same_names", scene.SameNames);
+
+        // The atlas takes half of them for its threads, and a run pinned to one processor may read them before or after the pin.
+        report.Number("processors", Environment.ProcessorCount);
         (double openUs, long openBytes) = PickerScene.Time(() => scene.Press(Key.Enter));
         scene.CheckOpen();
         report.Number("open_first_us", openUs);
         report.Number("open_first_bytes", openBytes);
+        List<double> next = scene.Turns();
+        report.Number("open_next_us_max", next.Count == 0 ? 0 : next.Max());
+        report.Number("open_next_over_16_7", next.Count(us => us > 16_700));
         report.Number("open_fonts_first", scene.OpenFonts);
 
         var opened = new List<double>();
         var kept = new List<double>();
         int moved = 0;
+        int frames = 0;
         while (true)
         {
             int fonts = scene.OpenFonts;
@@ -62,6 +74,9 @@ internal static class FontPickerCost
 
             moved++;
             (scene.OpenFonts > fonts ? opened : kept).Add(us);
+            List<double> turns = scene.Turns();
+            opened.AddRange(turns);
+            frames = Math.Max(frames, turns.Count + 1);
         }
 
         if (!pages && moved != scene.Families - 1)
@@ -70,6 +85,7 @@ internal static class FontPickerCost
         }
 
         report.Number("new_over_16_7", opened.Concat(kept).Count(us => us > 16_700));
+        report.Number("key_frames_max", frames);
         Write(report, "new", opened);
         Write(report, "kept", kept);
         report.Number("open_fonts_end", scene.OpenFonts);
@@ -116,6 +132,7 @@ internal static class FontPickerCost
 
         Write(report, "open_again", again);
         report.Number("open_again_bytes", againBytes);
+        report.Text("list", scene.List);
         return 0;
     }
 
@@ -188,7 +205,10 @@ internal static class FontPickerCost
 
         public int OpenFonts => _fonts.OpenFonts;
 
-        public int Families => _fonts.FontFamilies(TextLanguage.FromTag("en")).Count;
+        public int Families => Rows().Count();
+
+        // The families whose name the list has already, in another case: the list has one row for both.
+        public int SameNames => _fonts.FontFamilies(TextLanguage.FromTag("en")).Count - Families;
 
         // Whether the last key moved the focus to another row.
         public bool Moved { get; private set; }
@@ -196,7 +216,7 @@ internal static class FontPickerCost
         // The picker made, and its frame. The value is the first family, whose row the list opens at.
         public void Make()
         {
-            _value.Set(_fonts.FontFamilies(TextLanguage.FromTag("en")).Select(family => family.Name).Order(StringComparer.Ordinal).First());
+            _value.Set(Sorted().First().Name);
             _shown.Set(true);
             _frames.RunFrame();
             if (!_tree.Focus.Focus(_box))
@@ -206,6 +226,17 @@ internal static class FontPickerCost
 
             _frames.RunFrame();
         }
+
+        /// <summary>Gets the shown names of the list's rows, in its order.</summary>
+        public string List => string.Join('|', Sorted().Select(family => family.DisplayName));
+
+        // The list's rows, by the picker's rules (FontPicker.FontList): one for each name, whatever its case, sorted by the shown name.
+        // "ADLaM Display" comes after "Abadi" in it, and before by the code points of the letters.
+        private IEnumerable<FontFamilyName> Rows() =>
+            _fonts.FontFamilies(TextLanguage.FromTag("en")).DistinctBy(family => family.Name, StringComparer.OrdinalIgnoreCase);
+
+        private IOrderedEnumerable<FontFamilyName> Sorted() =>
+            Rows().OrderBy(family => family.DisplayName, StringComparer.OrdinalIgnoreCase).ThenBy(family => family.Name, StringComparer.Ordinal);
 
         public void CheckOpen()
         {
@@ -221,6 +252,28 @@ internal static class FontPickerCost
             _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
             _frames.RunFrame();
             Moved = _tree.Focus.Focused != focused;
+        }
+
+        // The times of the frames after a key's in which a font was opened, until two in a row open none.
+        public List<double> Turns()
+        {
+            var times = new List<double>();
+            for (int idle = 0; idle < 2; )
+            {
+                int fonts = OpenFonts;
+                double us = Time(_frames.RunFrame).Us;
+                if (OpenFonts > fonts)
+                {
+                    times.Add(us);
+                    idle = 0;
+                }
+                else
+                {
+                    idle++;
+                }
+            }
+
+            return times;
         }
 
         // The pointer between two rows in view.

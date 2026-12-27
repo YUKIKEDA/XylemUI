@@ -62,6 +62,10 @@ string[] wordNames =
 ];
 string[] indicNames = ["None", "Linker", "Consonant", "Extend"];
 string[] categoryNames = ["Other", "Pi", "Pf", "Mn", "Mc", "Cn"];
+
+// The classes of the spacing of punctuation (design §4.14, "字の種類"; CSS Text 4 §8.6.1), as Chromium's
+// character_property_data_generator.cc (320d40ac, SetHanKerning, lines 150 to 174) sets them. The last five are decided by the font.
+string[] punctuationNames = ["Other", "Open", "Close", "Middle", "OpenNarrow", "CloseNarrow", "Dot", "Colon", "Semicolon", "OpenQuote", "CloseQuote"];
 if (lineBreakNames.Count > 64)
 {
     throw new InvalidOperationException($"{lineBreakNames.Count} line break classes do not fit in 6 bits.");
@@ -76,6 +80,7 @@ bool[] eastAsian = new bool[CodePoints];
 byte[] indic = new byte[CodePoints];
 byte[] category = new byte[CodePoints];
 byte[] word = new byte[CodePoints];
+byte[] punctuation = new byte[CodePoints];
 
 Fill(Read(zip, "LineBreak.txt"), null, value => (byte)IndexOf(lineBreakNames, value), lineBreak);
 Fill(Read(zip, "auxiliary/GraphemeBreakProperty.txt"), null, value => (byte)IndexOf(graphemeNames, value), grapheme);
@@ -97,8 +102,62 @@ Fill(
     category
 );
 
+// Ps and Pe in the CJK Symbols and Punctuation block (U+3000 to U+303F) or of an East Asian width of F are the full-width brackets;
+// the others are narrow. The characters named one by one come first: Chromium checks that no pattern sets them again.
+var generalCategory = new byte[CodePoints];
+string[] bracketCategories = ["Other", "Ps", "Pe"];
+Fill(
+    Read(zip, "extracted/DerivedGeneralCategory.txt"),
+    null,
+    value => Array.IndexOf(bracketCategories, value) is int i and > 0 ? (byte)i : (byte)0,
+    generalCategory
+);
+var fullWidth = new byte[CodePoints];
+Fill(Read(zip, "EastAsianWidth.txt"), null, value => value is "F" ? (byte)1 : (byte)0, fullWidth);
+(int CodePoint, string Class)[] named =
+[
+    (0x2018, "OpenQuote"),
+    (0x201C, "OpenQuote"),
+    (0x2019, "CloseQuote"),
+    (0x201D, "CloseQuote"),
+    (0x3000, "Middle"),
+    (0x3001, "Dot"),
+    (0x3002, "Dot"),
+    (0xFF0C, "Dot"),
+    (0xFF0E, "Dot"),
+    (0xFF1A, "Colon"),
+    (0xFF1B, "Semicolon"),
+    (0x00B7, "Middle"),
+    (0x2027, "Middle"),
+    (0x30FB, "Middle"),
+];
+foreach ((int codePoint, string name) in named)
+{
+    punctuation[codePoint] = (byte)Array.IndexOf(punctuationNames, name);
+}
+
+for (int c = 0; c < CodePoints; c++)
+{
+    if (generalCategory[c] == 0 || punctuation[c] != 0)
+    {
+        continue;
+    }
+
+    bool wide = c is >= 0x3000 and <= 0x303F || fullWidth[c] == 1;
+    bool open = generalCategory[c] == 1;
+    string className = (open, wide) switch
+    {
+        (true, true) => "Open",
+        (false, true) => "Close",
+        (true, false) => "OpenNarrow",
+        (false, false) => "CloseNarrow",
+    };
+    punctuation[c] = (byte)Array.IndexOf(punctuationNames, className);
+}
+
 // One 32-bit value a code point: the line break class (6 bits), the grapheme cluster break (4), Extended_Pictographic (1), an East
-// Asian width of F, W, or H (1), Indic_Conjunct_Break (2), the general categories the rules read (3), the word break (5), and Emoji_Presentation (1).
+// Asian width of F, W, or H (1), Indic_Conjunct_Break (2), the general categories the rules read (3), the word break (5),
+// Emoji_Presentation (1), and the class of the spacing of punctuation (4).
 uint[] values = new uint[CodePoints];
 for (int c = 0; c < CodePoints; c++)
 {
@@ -110,7 +169,8 @@ for (int c = 0; c < CodePoints; c++)
         | ((uint)indic[c] << 12)
         | ((uint)category[c] << 14)
         | ((uint)word[c] << 17)
-        | (emojiPresentation[c] ? 1u << 22 : 0);
+        | (emojiPresentation[c] ? 1u << 22 : 0)
+        | ((uint)punctuation[c] << 23);
 }
 
 // The distinct values are few (151 in Unicode 18.0.0): the second stage holds a byte, the index of a value in a palette.
@@ -152,7 +212,19 @@ string output = Path.Combine(root, "src", "XylemUI.Text", "Unicode", "UnicodeDat
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 File.WriteAllText(
     output,
-    Emit(version, best.Shift, best.Stage1, best.Stage2, palette, lineBreakNames, graphemeNames, indicNames, categoryNames, wordNames)
+    Emit(
+        version,
+        best.Shift,
+        best.Stage1,
+        best.Stage2,
+        palette,
+        lineBreakNames,
+        graphemeNames,
+        indicNames,
+        categoryNames,
+        wordNames,
+        punctuationNames
+    )
 );
 Console.WriteLine($"wrote {output}");
 
@@ -406,7 +478,8 @@ static string Emit(
     string[] graphemeNames,
     string[] indicNames,
     string[] categoryNames,
-    string[] wordNames
+    string[] wordNames,
+    string[] punctuationNames
 )
 {
     var text = new StringBuilder();
@@ -441,6 +514,7 @@ static string Emit(
     AppendEnum(text, "IndicConjunctBreak", indicNames);
     AppendEnum(text, "CategoryOfInterest", categoryNames);
     AppendEnum(text, "WordBreak", wordNames);
+    AppendEnum(text, "PunctuationClass", punctuationNames);
     return text.ToString();
 }
 
