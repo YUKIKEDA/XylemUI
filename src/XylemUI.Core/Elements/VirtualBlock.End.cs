@@ -4,7 +4,7 @@ namespace XylemUI;
 
 /// <content>
 /// A list that keeps to its end (design §3.4, "下にそろえる一覧"): it follows its last row while it is at the end, counts the items that
-/// came below while it does not, and starts at its end.
+/// came below while it does not, starts at its end, and has assistive technology read the items that come after its last one.
 /// </content>
 internal sealed partial class VirtualBlock<T, TKey>
 {
@@ -19,6 +19,15 @@ internal sealed partial class VirtualBlock<T, TKey>
     private HashSet<TKey>? _batchCame;
     private HashSet<TKey>? _batchWent;
     private int _countBeforeBatch;
+
+    // What reads the items that come below the last one that stays (VirtualOptions.FollowEnd), null outside a window; the keys of those to
+    // read after the next layout; and of those still being written (VirtualOptions.Growing), which an effect reads again when the count
+    // of changes goes up. The sets are made with the first item in them.
+    private IAnnouncer? _announcer;
+    private HashSet<TKey>? _unread;
+    private HashSet<TKey>? _growing;
+    private Signal<int>? _growingChanges;
+    private List<int>? _reading;
 
     // Whether the list is at its end and stays there, whatever comes or grows (VirtualOptions.FollowEnd); and whether the next layout
     // puts it there once (ScrollToEnd, and the first layout of a list with BottomAligned).
@@ -43,6 +52,12 @@ internal sealed partial class VirtualBlock<T, TKey>
 
     // Whether the list needs to know which items came below the last one that stays.
     private bool KnowsEnd => _options.FollowEnd || _options.BottomAligned;
+
+    /// <inheritdoc/>
+    public bool ReadsNewItems => _options.FollowEnd;
+
+    // Whether a message would be read: names are not put together for nobody. An announcer of the app's own takes every message.
+    private bool IsHeard => _announcer is not (null or WindowAnnouncer { IsHeard: false });
 
     /// <inheritdoc/>
     public bool EntersAtEnd => _options.BottomAligned;
@@ -169,8 +184,9 @@ internal sealed partial class VirtualBlock<T, TKey>
 
         // Only a list that stopped has to know which items were there: one at its end starts at the end of any items.
         bool atEnd = _following || _toEnd;
-        _state.Left = new EndLeft(atEnd, atEnd ? null : _below, atEnd ? null : KeysNow(), _focusedKey, _hasFocusedKey);
+        _state.Left = new EndLeft(atEnd, atEnd ? null : _below, atEnd ? null : KeysNow(), _focusedKey, _hasFocusedKey, _growing);
         _below = null;
+        _growing = null;
     }
 
     /// <inheritdoc/>
@@ -178,7 +194,11 @@ internal sealed partial class VirtualBlock<T, TKey>
     {
         if (KnowsEnd)
         {
-            _below = left is EndLeft end ? end.Below : _below;
+            if (left is EndLeft end)
+            {
+                (_below, _growing) = (end.Below, end.Growing);
+            }
+
             _state.SetEnd(_following, _below?.Count ?? 0);
         }
     }
@@ -211,9 +231,15 @@ internal sealed partial class VirtualBlock<T, TKey>
             return;
         }
 
+        if (_options.FollowEnd)
+        {
+            _ = Announcer.Current.TryUse(out _announcer);
+        }
+
         if (left is not null)
         {
             (_focusedKey, _hasFocusedKey) = (left.FocusedKey, left.HasFocusedKey);
+            _growing = left.Growing;
         }
 
         bool atEnd = left?.AtEnd ?? (OffsetOnAxis(_state.Scroll.OffsetValue) == 0);
@@ -320,15 +346,15 @@ internal sealed partial class VirtualBlock<T, TKey>
 
     // The items that came below in a whole new list of items (Reconcile), whose keys are the current ones: those after the last item
     // that was there before. A list with none of the items before starts again. The first items of a list are compared with those of the
-    // list before it with the same state, if that one stopped.
-    private void NoteItems(int countBefore, Dictionary<TKey, int> indexBefore)
+    // list before it with the same state, if that one stopped; they are not read, as no first items are.
+    private void NoteItems(int countBefore, Dictionary<TKey, int> indexBefore, bool first = false)
     {
         if (countBefore == 0)
         {
             if (_before is { Count: > 0 } before)
             {
                 _before = null;
-                NoteItems(before.Count, before);
+                NoteItems(before.Count, before, first: true);
             }
 
             return;
@@ -351,10 +377,133 @@ internal sealed partial class VirtualBlock<T, TKey>
 
             StartAtEnd();
         }
-        else if (_options.FollowEnd && !_following)
+        else if (_options.FollowEnd)
         {
-            ForgetGone();
-            CountAfter(stays);
+            if (!_following)
+            {
+                ForgetGone();
+                CountAfter(stays);
+            }
+
+            if (!first)
+            {
+                ReadAfter(stays);
+            }
+        }
+    }
+
+    // The items after the last one that stays are to be read, those still being written once they are not. One that comes while the
+    // window is hidden or minimized is never read: the window would read all of them when it is back (the owner's decision, Issue #1864).
+    private void ReadAfter(int stays)
+    {
+        if (stays == _count - 1 || !_tree.WindowOf(_box).IsVisible || !IsHeard)
+        {
+            return;
+        }
+
+        HashSet<TKey> to = _growingChanges is null ? _unread ??= [] : _growing ??= [];
+        for (int i = stays + 1; i < _count; i++)
+        {
+            _ = to.Add(KeyAt(i));
+        }
+
+        if (_growingChanges is null)
+        {
+            _tree.WindowOf(_box).NoteUnread(this);
+        }
+    }
+
+    // Reads whether the items that wait are still being written, each time the items change or one of those the app's function read does.
+    private void WatchGrowing(IReadOnlySignal<IReadOnlyList<T>>? items)
+    {
+        if (!_options.FollowEnd || _options.Growing is not { } growing)
+        {
+            return;
+        }
+
+        Signal<int> changes = _growingChanges = new Signal<int>(0, null);
+        _ = Effect.Create(() =>
+        {
+            _ = changes.Get();
+
+            // Before the list took a new list of items, its indices are not those of the app's: the change that takes it counts up.
+            if (_growing is { Count: > 0 } && (items is null || ReferenceEquals(items.Get(), _items)))
+            {
+                ReadGrowing(growing);
+            }
+        });
+    }
+
+    // Takes the items that are written, and those that went, out of those that wait: a set gives up an item while it is walked. One
+    // that ends while the window is hidden or minimized is not read, as one that comes then is not.
+    private void ReadGrowing(Func<int, bool> growing)
+    {
+        bool written = false;
+        foreach (TKey key in _growing!)
+        {
+            int index = IndexOfKey(key);
+            if (index >= 0 && growing(index))
+            {
+                continue;
+            }
+
+            _ = _growing.Remove(key);
+            if (index >= 0 && _tree.WindowOf(_box).IsVisible)
+            {
+                written |= (_unread ??= []).Add(key);
+            }
+        }
+
+        if (written)
+        {
+            _tree.WindowOf(_box).NoteUnread(this);
+        }
+    }
+
+    private void NoteGrowing()
+    {
+        if (_growing is { Count: > 0 })
+        {
+            _growingChanges?.Set(_growingChanges.Peek() + 1);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void ReadNewItems()
+    {
+        if (_unread is not { Count: > 0 })
+        {
+            return;
+        }
+
+        List<int> reading = _reading ??= [];
+        reading.Clear();
+        if (_tree.Nodes.IsAlive(_box) && Scope.IsAlive(_rowsOwner) && IsHeard)
+        {
+            foreach (TKey key in _unread)
+            {
+                if (IndexOfKey(key) is >= 0 and int index)
+                {
+                    reading.Add(index);
+                }
+            }
+        }
+
+        _unread.Clear();
+        reading.Sort();
+        foreach (int index in reading)
+        {
+            NodeHandle row = RowOf(index);
+            string? name = row.IsNone ? null : _tree.WindowOf(row).AccessibleNameOf(row);
+            if (string.IsNullOrEmpty(name))
+            {
+                name = OutlineItem(index)?.Name;
+            }
+
+            if (!string.IsNullOrEmpty(name))
+            {
+                _announcer!.Announce(name);
+            }
         }
     }
 
@@ -418,9 +567,9 @@ internal sealed partial class VirtualBlock<T, TKey>
         {
             StartAtEnd();
         }
-        else if (_options.FollowEnd && !_following)
+        else if (_options.FollowEnd)
         {
-            if (_batchWent is not null)
+            if (!_following && _batchWent is not null)
             {
                 foreach (TKey key in _batchWent)
                 {
@@ -434,7 +583,12 @@ internal sealed partial class VirtualBlock<T, TKey>
                 stays--;
             }
 
-            CountAfter(stays);
+            if (!_following)
+            {
+                CountAfter(stays);
+            }
+
+            ReadAfter(stays);
         }
 
         _batchCame?.Clear();
@@ -461,7 +615,14 @@ internal sealed partial class VirtualBlock<T, TKey>
     }
 
     // What a list leaves in its state for the next one of the same keys (Leave).
-    private sealed class EndLeft(bool atEnd, HashSet<TKey>? below, Dictionary<TKey, int>? keys, TKey? focusedKey, bool hasFocusedKey)
+    private sealed class EndLeft(
+        bool atEnd,
+        HashSet<TKey>? below,
+        Dictionary<TKey, int>? keys,
+        TKey? focusedKey,
+        bool hasFocusedKey,
+        HashSet<TKey>? growing
+    )
     {
         public bool AtEnd => atEnd;
 
@@ -472,5 +633,7 @@ internal sealed partial class VirtualBlock<T, TKey>
         public TKey? FocusedKey => focusedKey;
 
         public bool HasFocusedKey => hasFocusedKey;
+
+        public HashSet<TKey>? Growing => growing;
     }
 }

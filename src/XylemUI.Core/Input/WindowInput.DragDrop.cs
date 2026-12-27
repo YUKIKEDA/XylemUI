@@ -5,7 +5,9 @@ namespace XylemUI;
 // Drag and drop in the app (row DD1, design §7, "Drag and drop"): a drag source's press is armed; a mouse's move past the OS's drag
 // size, or a touch's or a pen's press held still for 500 ms, starts the drag, which takes the capture to the source, opens the
 // preview, and from then on hit tests each move for the drop target, until a release drops it or Esc, the window's deactivation,
-// or a lost capture cancels it. One drag at a time in a window.
+// or a lost capture cancels it. One drag at a time in the app (AppDrag). It may go over another window of the app (row MW1, design
+// §6.0.1, "窓をまたぐドラッグ"): the window it began in keeps the pointer's capture and finds the window under the pointer, and what
+// touches a target, a preview, or a scroll container runs on the input of that window (DragSession.Over).
 internal sealed partial class WindowInput : IExternalDropTarget
 {
     // Flutter's EdgeDraggingAutoScroller: the overscroll counted at most (scrollable_helpers.dart line 256) and the speed for each
@@ -17,7 +19,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
     private static readonly TimeSpan LongPressDelay = TimeSpan.FromMilliseconds(500);
 
     private readonly DragArm _arm = new();
-    private DragSession? _dragSession;
+    private readonly AppDrag _appDrag;
 
     // A drag that left the window with a value the OS can take, to be handed to the OS once the input's delivery ends.
     private (DragSession Drag, ExternalDragData Data)? _promotion;
@@ -26,31 +28,19 @@ internal sealed partial class WindowInput : IExternalDropTarget
     public DragEffects DropEnter(object value, int x, int y, DragEffects allowed, KeyModifiers modifiers)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (_dragSession is not null)
-        {
-            return DragEffects.None;
-        }
-
-        ReactiveRuntime.EnterBatch();
-        try
-        {
-            var drag = new DragSession(-1, value, new ExternalSourceEntry(value, allowed), default, Vector2.Zero, External(x, y, modifiers));
-            drag.Modifiers = modifiers;
-            _dragSession = drag;
-            Retarget(drag);
-            _window.NoteWork();
-            return drag.Effect;
-        }
-        finally
-        {
-            ReactiveRuntime.ExitBatch();
-        }
+        return EnterFromOs(new DragSession(-1, value, new ExternalSourceEntry(value, allowed), null, default, Vector2.Zero), x, y, modifiers);
     }
+
+    /// <inheritdoc/>
+    public DragEffects DropReturn(int x, int y, KeyModifiers modifiers) =>
+        _appDrag.Handed is { } drag
+            ? EnterFromOs(new DragSession(-1, drag.Value, drag.Entry, null, default, drag.Grab) { Returned = true }, x, y, modifiers)
+            : DragEffects.None;
 
     /// <inheritdoc/>
     public DragEffects DropOver(int x, int y, KeyModifiers modifiers)
     {
-        if (_dragSession is not { PointerId: -1 } drag)
+        if (OsDrag is not { } drag)
         {
             return DragEffects.None;
         }
@@ -58,9 +48,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         ReactiveRuntime.EnterBatch();
         try
         {
-            drag.Last = External(x, y, modifiers);
-            drag.Modifiers = modifiers;
-            Retarget(drag);
+            MoveFromOs(drag, x, y, modifiers);
             return drag.Effect;
         }
         finally
@@ -72,7 +60,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
     /// <inheritdoc/>
     public void DropLeave()
     {
-        if (_dragSession is not { PointerId: -1 })
+        if (OsDrag is null)
         {
             return;
         }
@@ -91,7 +79,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
     /// <inheritdoc/>
     public DragEffects Drop(int x, int y, KeyModifiers modifiers)
     {
-        if (_dragSession is not { PointerId: -1 } drag)
+        if (OsDrag is not { } drag)
         {
             return DragEffects.None;
         }
@@ -100,11 +88,9 @@ internal sealed partial class WindowInput : IExternalDropTarget
         try
         {
             // OLE drops where the last move was; a drop elsewhere, or with other modifiers, chooses again first.
-            if (drag.Last.X != x || drag.Last.Y != y || drag.Modifiers != modifiers)
+            if (drag.At.X != x || drag.At.Y != y || drag.Modifiers != modifiers)
             {
-                drag.Last = External(x, y, modifiers);
-                drag.Modifiers = modifiers;
-                Retarget(drag);
+                MoveFromOs(drag, x, y, modifiers);
             }
 
             DragEffects effect = drag.TargetEntry is null ? DragEffects.None : drag.Effect;
@@ -117,10 +103,55 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
     }
 
+    // The drag over the window whose moves the OS gives, or null.
+    private DragSession? OsDrag => _appDrag.Current is { PointerId: -1 } drag && drag.Over == this ? drag : null;
+
+    // The drag that began in the window, whose pointer it has captured, or null.
+    private DragSession? SourceDrag => _appDrag.Current is { } drag && drag.From == this ? drag : null;
+
+    private DragEffects EnterFromOs(DragSession drag, int x, int y, KeyModifiers modifiers)
+    {
+        if (_appDrag.Current is not null)
+        {
+            return DragEffects.None;
+        }
+
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            _appDrag.Current = drag;
+            drag.Over = this;
+            OpenPreview(drag);
+            MoveFromOs(drag, x, y, modifiers);
+            _window.NoteWork();
+            return drag.Effect;
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    private void MoveFromOs(DragSession drag, int x, int y, KeyModifiers modifiers)
+    {
+        drag.At = External(x, y, modifiers);
+        drag.Modifiers = modifiers;
+
+        // The OS may pass over a disabled window and give the drag to the one behind it: nothing is dropped through a window that a
+        // modal one keeps from input (design §6.0.1, "窓をまたぐドラッグ").
+        drag.Covered =
+            _window.Core is { IsClosed: false } core
+            && (
+                !core.TakesInput
+                || (_appDrag.HasOtherWindows && _appDrag.WindowAt(core.Window.ClientToScreen(new Vector2(x, y))) is { TakesInput: false })
+            );
+        Retarget(drag);
+    }
+
     /// <summary>
     /// Gets a value indicating whether a drag runs in the window.
     /// </summary>
-    internal bool Dragging => _dragSession is not null;
+    internal bool Dragging => _appDrag.Current is { } drag && (drag.From == this || drag.Over == this);
 
     /// <summary>
     /// Arms a drag from a drag source's press: the left button's down that reached the source in the bubble phase (design §7, "Drag
@@ -131,7 +162,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
     /// <param name="entry">What it was made with.</param>
     internal void ArmDrag(in PointerEvent e, NodeHandle source, DragSourceEntry entry)
     {
-        if (_dragSession is not null || e.Button != PointerButton.Left || (_arm.Active && _arm.PointerId == e.PointerId))
+        if (_appDrag.Current is not null || e.Button != PointerButton.Left || (_arm.Active && _arm.PointerId == e.PointerId))
         {
             return;
         }
@@ -218,7 +249,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
     /// <returns>Whether it scrolls on, and asks for the next frame.</returns>
     internal bool AdvanceDragScroll(TimeSpan frameTime)
     {
-        if (_dragSession is not { } drag || drag.Scroll.IsNone || !_tree.Nodes.IsAlive(drag.Scroll))
+        if (_appDrag.Current is not { } drag || drag.Over != this || drag.Scroll.IsNone || !_tree.Nodes.IsAlive(drag.Scroll))
         {
             return false;
         }
@@ -314,25 +345,18 @@ internal sealed partial class WindowInput : IExternalDropTarget
     // before its long press disarms it; a running drag moves.
     private void DragMove(PointerState pointer, in PointerInput input)
     {
-        if (_dragSession is { } drag)
+        if (_appDrag.Current is { } drag)
         {
-            if (drag.PointerId == input.PointerId)
+            if (
+                drag.From == this
+                && drag.PointerId == input.PointerId
+                && MoveDrag(drag, input)
+                && pointer.Type == PointerType.Mouse
+                && (input.Buttons & PointerButtons.Left) != 0
+                && !drag.ExternalRead
+            )
             {
-                drag.Last = input;
-                drag.Modifiers = input.Modifiers;
-                Retarget(drag);
-
-                // A move past an edge while the edge's scroll is idle (it stopped at an end, or never started) asks for a frame, which
-                // starts the clock again (Issue #1241).
-                if (drag.ScrolledAt is null && !drag.Scroll.IsNone && _tree.Nodes.IsAlive(drag.Scroll) && EdgeOverscroll(drag) != default)
-                {
-                    _window.NoteWork();
-                }
-
-                if (pointer.Type == PointerType.Mouse && (input.Buttons & PointerButtons.Left) != 0 && !drag.ExternalRead && OutsideWindow(input))
-                {
-                    Promote(drag);
-                }
+                Promote(drag);
             }
 
             return;
@@ -358,6 +382,100 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
     }
 
+    // Moves the drag that began in the window to where the pointer is, in this window or another of the app. Returns whether the drag
+    // still runs and the pointer is on none of them: the drag then stays in the window it was in last, whose scroll container goes on
+    // past its edge.
+    private bool MoveDrag(DragSession drag, in PointerInput input)
+    {
+        drag.Modifiers = input.Modifiers;
+        drag.CapturedAt = (input.X, input.Y);
+        bool outside = OutsideWindow(input);
+        WindowInput? over = this;
+        PointerInput at = input;
+        if (_appDrag.HasOtherWindows && _window.Core is { IsClosed: false } core)
+        {
+            // Inside the client area too: another window of the app may lie over it.
+            Vector2 screen = core.Window.ClientToScreen(new Vector2(input.X, input.Y));
+            WindowCore? found = _appDrag.WindowAt(screen);
+            if (found is not null && found != core)
+            {
+                outside = false;
+                over = found is { TakesInput: true, IsClosed: false } ? found.Input : null;
+            }
+            else if (found is null && outside)
+            {
+                over = drag.Over ?? this;
+            }
+
+            if (over is not null && over != this)
+            {
+                Vector2 there = over._window.Core!.Window.ScreenToClient(screen);
+                at = input with { X = (int)there.X, Y = (int)there.Y };
+            }
+        }
+
+        if (!Enter(drag, over))
+        {
+            return false;
+        }
+
+        drag.At = at;
+        if (over is null)
+        {
+            UpdateCursor();
+            return false;
+        }
+
+        over.Retarget(drag);
+        if (_appDrag.Current != drag)
+        {
+            return false;
+        }
+
+        // A move past an edge while the edge's scroll is idle (it stopped at an end, or never started) asks for a frame, which starts the
+        // clock again (Issue #1241).
+        if (
+            drag.Over == over
+            && drag.ScrolledAt is null
+            && !drag.Scroll.IsNone
+            && over._tree.Nodes.IsAlive(drag.Scroll)
+            && over.EdgeOverscroll(drag) != default
+        )
+        {
+            over._window.NoteWork();
+        }
+
+        return outside;
+    }
+
+    // Takes the drag into a window's tree, or into none: the window before it loses the target, the preview, and the scroll container.
+    // Returns whether the drag still runs, as the leave's handler may end it.
+    private bool Enter(DragSession drag, WindowInput? over)
+    {
+        if (drag.Over == over)
+        {
+            return true;
+        }
+
+        if (drag.Over is { } before)
+        {
+            before.LeaveTarget(drag);
+            ClosePreview(drag);
+            before._window.NoteWork();
+        }
+
+        if (_appDrag.Current != drag)
+        {
+            return false;
+        }
+
+        drag.Scroll = default;
+        drag.ScrolledAt = null;
+        drag.Over = over;
+        over?.OpenPreview(drag);
+        return true;
+    }
+
     // The drag left the window's client area: when its source gives what the value is outside the app, the drag is handed to the
     // OS once this input's delivery ends (GPUI's promote_external_drag_to_platform, gpui/src/window.rs lines 5763 to 5791). A source
     // with none keeps the drag in the app, and is not asked again.
@@ -376,7 +494,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
     {
         (DragSession drag, ExternalDragData data) = _promotion!.Value;
         _promotion = null;
-        if (_dragSession != drag)
+        if (_appDrag.Current != drag)
         {
             return;
         }
@@ -385,10 +503,15 @@ internal sealed partial class WindowInput : IExternalDropTarget
         ReactiveRuntime.EnterBatch();
         try
         {
-            _dragSession = null;
-            LeaveTarget(drag);
-            drag.Entry.PreviewOpen?.Set(false);
-            _window.NoteWork();
+            _appDrag.Current = null;
+            if (drag.Over is { } over)
+            {
+                over.LeaveTarget(drag);
+                ClosePreview(drag);
+                over._window.NoteWork();
+            }
+
+            UpdateCursor();
         }
         finally
         {
@@ -396,7 +519,17 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         ReleaseOsCapture(pointer);
-        DragEffects effect = _platform.StartExternalDrag(data, drag.Entry.Options.Allowed);
+        DragEffects effect;
+        _appDrag.Handed = drag;
+        try
+        {
+            effect = _platform.StartExternalDrag(data, drag.Entry.Options.Allowed);
+        }
+        finally
+        {
+            _appDrag.Handed = null;
+        }
+
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -432,10 +565,19 @@ internal sealed partial class WindowInput : IExternalDropTarget
     // A pointer's release: the running drag drops; an armed one is disarmed.
     private void DragUp(in PointerInput input)
     {
-        if (_dragSession is { } drag && drag.PointerId == input.PointerId && input.Button == PointerButton.Left)
+        if (SourceDrag is { } drag && drag.PointerId == input.PointerId && input.Button == PointerButton.Left)
         {
-            drag.Last = input;
             drag.Modifiers = input.Modifiers;
+            if (drag.Over == this)
+            {
+                drag.At = input;
+            }
+            else if (drag.CapturedAt != (input.X, input.Y))
+            {
+                // Another window, or none, may be there.
+                _ = MoveDrag(drag, input);
+            }
+
             EndDragSession(drop: true);
         }
 
@@ -445,24 +587,84 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
     }
 
-    // The pointer's capture was lost, or the window stopped being active: the drag is cancelled, and an armed one disarmed.
-    private void CancelDrag(int pointerId)
+    /// <summary>
+    /// Cancels the drag of a pointer that began in the window, or disarms its press: its capture was lost, or no window of the app is
+    /// active.
+    /// </summary>
+    /// <param name="pointerId">The pointer.</param>
+    internal void CancelDrag(int pointerId)
     {
-        if (_dragSession is { } drag && (pointerId < 0 || drag.PointerId == pointerId))
+        if (SourceDrag is { } drag && drag.PointerId == pointerId)
         {
             EndDragSession(drop: false);
         }
 
-        if (_arm.Active && (pointerId < 0 || _arm.PointerId == pointerId))
+        if (_arm.Active && _arm.PointerId == pointerId)
         {
             Disarm();
+        }
+    }
+
+    // The window stopped being active. A drag of the app goes on while another of its windows becomes active, as when a drop target
+    // activates its own (design §6.0.1, "窓をまたぐドラッグ"); the OS tells that window after this one.
+    private void DragWindowDeactivated()
+    {
+        if (_arm.Active)
+        {
+            Disarm();
+        }
+
+        if (OsDrag is not null)
+        {
+            EndDragSession(drop: false);
+        }
+        else if (_appDrag.Current is { From: { } from } drag)
+        {
+            if (_appDrag.HasOtherWindows)
+            {
+                _appDrag.CancelUnlessActive();
+            }
+            else
+            {
+                from.CancelDrag(drag.PointerId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes the window, which closed, out of the app's drag (design §6.0.1, "窓をまたぐドラッグ"): a drag that began in it is cancelled,
+    /// and one over it leaves it and finds a window again at its next move.
+    /// </summary>
+    internal void LeaveDrag()
+    {
+        if (!Dragging)
+        {
+            return;
+        }
+
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            DragSession drag = _appDrag.Current!;
+            if (drag.From is not { } from || from == this)
+            {
+                EndDragSession(drop: false);
+            }
+            else if (Enter(drag, null))
+            {
+                from.UpdateCursor();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
         }
     }
 
     // A key while a drag runs: Esc cancels it and is taken; a change of the modifier keys chooses the effect again.
     private bool DragKey(in KeyInput input)
     {
-        if (_dragSession is not { } drag)
+        if (_appDrag.Current is not { } drag)
         {
             return false;
         }
@@ -476,7 +678,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         if (input.Modifiers != drag.Modifiers)
         {
             drag.Modifiers = input.Modifiers;
-            Retarget(drag);
+            drag.Over?.Retarget(drag);
         }
 
         return false;
@@ -520,7 +722,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
 
     private void LongPressElapsed()
     {
-        if (!_arm.Active || _arm.Mouse || _dragSession is not null)
+        if (!_arm.Active || _arm.Mouse || _appDrag.Current is not null)
         {
             return;
         }
@@ -564,22 +766,22 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         Rect box = _frames.WindowBox(source);
-        var drag = new DragSession(input.PointerId, value, entry, source, down - new Vector2(box.X, box.Y), input);
-        drag.Modifiers = input.Modifiers;
-        _dragSession = drag;
+        var drag = new DragSession(input.PointerId, value, entry, this, source, down - new Vector2(box.X, box.Y)) { Over = this, At = input };
+        _appDrag.Current = drag;
         pointer.ClickOrigin = default;
         ClearPressed(pointer);
         CapturePointer(input.PointerId, source);
-        entry.PreviewOpen?.Set(true);
-        Retarget(drag);
+        OpenPreview(drag);
+        _ = MoveDrag(drag, input);
         _window.NoteWork();
     }
 
-    // Hit tests the drag's last position for the drop target, sends it the enter, the over, or the leave, and moves the preview.
+    // Hit tests the drag's last position in this window, the one it is over, for the drop target, sends it the enter, the over, or the
+    // leave, and moves the preview.
     private void Retarget(DragSession drag)
     {
-        Vector2 position = new Vector2(drag.Last.X, drag.Last.Y) / _frames.Scale;
-        NodeHandle hit = HitAt(drag.Last);
+        Vector2 position = new Vector2(drag.At.X, drag.At.Y) / _frames.Scale;
+        NodeHandle hit = drag.Covered ? default : HitAt(drag.At);
         NodeHandle target = default;
         DropTargetEntry? entry = null;
         DragEffects effect = DragEffects.None;
@@ -602,7 +804,9 @@ internal sealed partial class WindowInput : IExternalDropTarget
             )
             {
                 DragEffects both = drag.Entry.Options.Allowed & candidate.Accepts;
-                DragEffects chosen = drag.PointerId < 0 ? ChooseOsEffect(both, drag.Modifiers) : ChooseEffect(both, drag.Modifiers);
+                DragEffects chosen = drag is { PointerId: < 0, Returned: false }
+                    ? ChooseOsEffect(both, drag.Modifiers)
+                    : ChooseEffect(both, drag.Modifiers);
                 if (chosen != DragEffects.None)
                 {
                     (target, entry, effect) = (node, candidate, chosen);
@@ -610,7 +814,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
             }
         }
 
-        if (!scroll.IsNone)
+        if (!scroll.IsNone || drag.Covered)
         {
             drag.Scroll = scroll;
         }
@@ -619,8 +823,8 @@ internal sealed partial class WindowInput : IExternalDropTarget
         {
             LeaveTarget(drag);
 
-            // The leave's handler ended the drag, or removed the next target.
-            if (_dragSession != drag)
+            // The leave's handler ended the drag, closed this window, or removed the next target.
+            if (_appDrag.Current != drag || drag.Over != this)
             {
                 return;
             }
@@ -646,6 +850,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         MovePreview(drag, position);
+        drag.From?.UpdateCursor();
     }
 
     // The drag's target, if any and still there, gets a leave and loses its drag-over state.
@@ -654,7 +859,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         if (drag.TargetEntry is { } old && _tree.Nodes.IsAlive(drag.Target))
         {
             _tree.SetPseudoState(drag.Target, PseudoState.DragOver, on: false);
-            Vector2 position = new Vector2(drag.Last.X, drag.Last.Y) / _frames.Scale;
+            Vector2 position = new Vector2(drag.At.X, drag.At.Y) / _frames.Scale;
             old.Send(DropCall.Leave, drag.Value, position - TopLeft(drag.Target), drag.Effect, drag.Modifiers);
         }
 
@@ -667,19 +872,38 @@ internal sealed partial class WindowInput : IExternalDropTarget
     // leave, the source its end with the effect, the preview closes, and the drag-over state goes.
     private void EndDragSession(bool drop)
     {
-        if (_dragSession is not { } drag)
+        if (_appDrag.Current is not { } drag)
         {
             return;
         }
 
-        _dragSession = null;
-        UiTree.NotePointerLetGo(_window);
+        _appDrag.Current = null;
+        WindowInput held = drag.From ?? this;
+        UiTree.NotePointerLetGo(held._window);
+        DragEffects effect = drag.Over?.EndOver(drag, drop) ?? DragEffects.None;
+
+        // The end of a drag the OS runs comes when the OS's drag ends (RunPromotion).
+        if (!drag.Returned)
+        {
+            drag.Entry.End(effect);
+        }
+
+        if (drag.From is { } from)
+        {
+            from.UpdateCursor();
+            from._window.NoteWork();
+        }
+    }
+
+    // The window's part of a drag's end: the target gets the drop or a leave, and the preview closes. Returns the drop's effect.
+    private DragEffects EndOver(DragSession drag, bool drop)
+    {
         DragEffects effect = DragEffects.None;
         if (drop && drag.TargetEntry is { } entry && _tree.Nodes.IsAlive(drag.Target))
         {
             effect = drag.Effect;
             _tree.SetPseudoState(drag.Target, PseudoState.DragOver, on: false);
-            Vector2 position = new Vector2(drag.Last.X, drag.Last.Y) / _frames.Scale;
+            Vector2 position = new Vector2(drag.At.X, drag.At.Y) / _frames.Scale;
             entry.Send(DropCall.Drop, drag.Value, position - TopLeft(drag.Target), effect, drag.Modifiers);
         }
         else
@@ -687,15 +911,47 @@ internal sealed partial class WindowInput : IExternalDropTarget
             LeaveTarget(drag);
         }
 
-        drag.Entry.PreviewOpen?.Set(false);
-        drag.Entry.End(effect);
+        ClosePreview(drag);
         _window.NoteWork();
+        return effect;
+    }
+
+    // Shows the drag's preview in this window: the source's own in the source's window, and one made for this tree in another, in a scope
+    // under the source's (design §6.0.1, "窓をまたぐドラッグ"). The new one is as large in logical pixels, at this window's scale.
+    private void OpenPreview(DragSession drag)
+    {
+        DragSourceEntry entry = drag.Entry;
+        if (entry.PreviewTree == _tree)
+        {
+            entry.PreviewOpen!.Set(true);
+            drag.Preview = entry.Preview;
+        }
+        else if (entry.PreviewTree is not null)
+        {
+            drag.PreviewScope = entry.MakePreview(_tree, out PopupBlock? preview);
+            drag.Preview = preview;
+        }
+    }
+
+    private static void ClosePreview(DragSession drag)
+    {
+        if (drag.PreviewScope.IsNone)
+        {
+            drag.Entry.PreviewOpen?.Set(false);
+        }
+        else if (Scope.IsAlive(drag.PreviewScope))
+        {
+            Scope.Dispose(drag.PreviewScope);
+        }
+
+        drag.PreviewScope = default;
+        drag.Preview = null;
     }
 
     // Puts the preview's top left where the pointer is, less where the source was pressed.
     private void MovePreview(DragSession drag, Vector2 position)
     {
-        if (drag.Entry.Preview is { } preview)
+        if (drag.Preview is { } preview)
         {
             _window.Popups.MoveDragImage(preview.Popup, position - drag.Grab);
         }
@@ -704,12 +960,12 @@ internal sealed partial class WindowInput : IExternalDropTarget
     // The box the auto-scroll tests: the preview's, or the pointer's point with no preview, in the window's logical pixels.
     private Rect DraggedBox(DragSession drag)
     {
-        if (drag.Entry.Preview?.Popup is { } popup && _tree.Nodes.IsAlive(popup.Frame))
+        if (drag.Preview?.Popup is { } popup && _tree.Nodes.IsAlive(popup.Frame))
         {
             return _tree.Nodes.GetRef(popup.Frame).Layout.Rect;
         }
 
-        Vector2 position = new Vector2(drag.Last.X, drag.Last.Y) / _frames.Scale;
+        Vector2 position = new Vector2(drag.At.X, drag.At.Y) / _frames.Scale;
         return new Rect(position.X, position.Y, 0, 0);
     }
 
@@ -731,35 +987,5 @@ internal sealed partial class WindowInput : IExternalDropTarget
         public TimeSpan DueAt;
         public SynchronizationContext? Ui;
         public ITimer? Timer;
-    }
-
-    // The drag that runs.
-    private sealed class DragSession(int pointerId, object value, DragSourceEntry entry, NodeHandle source, Vector2 grab, PointerInput last)
-    {
-        public int PointerId { get; } = pointerId;
-
-        public object Value { get; } = value;
-
-        public DragSourceEntry Entry { get; } = entry;
-
-        public NodeHandle Source { get; } = source;
-
-        public Vector2 Grab { get; } = grab;
-
-        public PointerInput Last { get; set; } = last;
-
-        public KeyModifiers Modifiers { get; set; }
-
-        public NodeHandle Target { get; set; }
-
-        public DropTargetEntry? TargetEntry { get; set; }
-
-        public DragEffects Effect { get; set; }
-
-        public NodeHandle Scroll { get; set; }
-
-        public TimeSpan? ScrolledAt { get; set; }
-
-        public bool ExternalRead { get; set; }
     }
 }

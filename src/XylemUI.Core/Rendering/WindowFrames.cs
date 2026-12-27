@@ -72,6 +72,13 @@ internal sealed partial class WindowFrames
 
     private readonly DisplayList _list = new();
 
+    // The text scales of the transforms between builds, and the timer of the frame that draws a scale that stopped moving at its
+    // size (design §5.0.3, "拡大が動く文字", row R13): set for the earliest time one stops, and its UI thread.
+    private readonly ScaleMotion _motion = new();
+    private ITimer? _settleTimer;
+    private TimeSpan _settleDue = TimeSpan.MaxValue;
+    private SynchronizationContext? _settleUi;
+
     // The list being built: the window's, or a popup's; and how many nodes that take no pointer the node being drawn is in.
     private DisplayList _building;
     private int _noHitDepth;
@@ -505,6 +512,9 @@ internal sealed partial class WindowFrames
         // The accessibility tree, once made, takes this frame's changes after the layout and the popups' frames (design §2.10).
         SkipToMark();
         _window.UpdateAccessibility();
+
+        // Then the items that came to the end of a virtualized list are read: their rows have their names (design §3.4, "下にそろえる一覧").
+        _window.ReadNewItems();
         Mark(FrameStage.Accessibility);
 
         // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
@@ -818,6 +828,7 @@ internal sealed partial class WindowFrames
 
         int refused = _atlas.RefusedCount;
         bool built = false;
+        _motion.Begin(FrameTime);
         if (main)
         {
             _atlas.BeginFrame();
@@ -845,6 +856,13 @@ internal sealed partial class WindowFrames
             return false;
         }
 
+        if (main)
+        {
+            _motion.EndWindowBuild();
+        }
+
+        ArmSettle();
+
         // Without a frame of the atlas, the plots the window's list used cannot be evicted, and an atlas at its page limit refuses
         // the popup's new glyphs until the next one; the next frame builds the window's list, which starts it, and draws them (PR
         // #552's review).
@@ -864,6 +882,7 @@ internal sealed partial class WindowFrames
     {
         list.Reset(_scale);
         list.Build = ++Builds;
+        list.Motion = _motion;
         _building = list;
         IsBuilding = true;
         SkipToMark();
@@ -876,6 +895,7 @@ internal sealed partial class WindowFrames
             _building = _list;
             _noHitDepth = 0;
             _ringCount = 0;
+            ResetShadows();
             IsBuilding = false;
         }
 
@@ -1027,7 +1047,7 @@ internal sealed partial class WindowFrames
     // light dismiss) scrolled since the popup was first placed.
     private bool ScrolledAway(PopupHandle popup)
     {
-        Vector2 scroll = ScrollAbove(popup.Anchor);
+        Vector3 scroll = ScrollAbove(popup.Anchor);
         if (!popup.Placed)
         {
             popup.Placed = true;
@@ -1080,17 +1100,18 @@ internal sealed partial class WindowFrames
         }
     }
 
-    // The sum of the scroll positions of the scroll containers above a node, up to its render root; a container does not move its
-    // pinned child (LayoutStyle.Pinned).
-    private Vector2 ScrollAbove(NodeHandle node)
+    // The sum of the scroll positions of the scroll containers above a node, up to its render root, and of their zoom factors less 1
+    // (design §7, "Gestures"), which a zoom changes; a container does not move its pinned child (LayoutStyle.Pinned).
+    private Vector3 ScrollAbove(NodeHandle node)
     {
-        Vector2 sum = Vector2.Zero;
+        Vector3 sum = Vector3.Zero;
         NodeHandle below = node;
         for (NodeHandle at = _tree.Nodes.GetRef(node).Parent; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
         {
             if (_tree.Nodes.GetRef(at).Layout.Style.IsScrollContainer && !_tree.Nodes.GetRef(below).Layout.Style.Pinned)
             {
-                sum += _tree.ScrollOffsetOf(at);
+                Vector2 offset = _tree.ScrollOffsetOf(at);
+                sum += new Vector3(offset, (_tree.ScrollStateOf(at)?.ZoomValue ?? 1) - 1);
             }
 
             below = at;
@@ -1121,6 +1142,64 @@ internal sealed partial class WindowFrames
     // the throw out of the frame, which would stop in the middle after the marks are cleared (PR #317's review).
     private static TextRenderingParameters CheckTextRendering(TextRenderingParameters value, string name) =>
         value.IsAliased && value.Coverage == GlyphCoverage.Rgb ? throw new ArgumentException("Bilevel text has no ClearType coverage.", name) : value;
+
+    /// <summary>
+    /// Stops the timer of the frame that draws a scale that stopped moving at its size, when the window's root goes.
+    /// </summary>
+    internal void StopTimers()
+    {
+        _settleTimer?.Dispose();
+        _settleTimer = null;
+        _settleDue = TimeSpan.MaxValue;
+    }
+
+    // After a build that drew a moving scale at its step: one frame is asked for when the earliest of them stops, by a timer and not
+    // by a frame each vsync (design §5.0.3, "拡大が動く文字"). A timer set for that time or before is kept.
+    private void ArmSettle()
+    {
+        if (_motion.Deadline is not { } due || due >= _settleDue)
+        {
+            return;
+        }
+
+        _settleDue = due;
+        _settleUi = SynchronizationContext.Current;
+        TimeSpan wait = due > FrameTime ? due - FrameTime : TimeSpan.Zero;
+        if (_settleTimer is null)
+        {
+            _settleTimer = _time.CreateTimer(static state => ((WindowFrames)state!).SettleTick(), this, wait, Timeout.InfiniteTimeSpan);
+        }
+        else
+        {
+            _ = _settleTimer.Change(wait, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    // The timer may ring on another thread: its work runs on the UI thread.
+    private void SettleTick()
+    {
+        if (_settleUi is { } ui && SynchronizationContext.Current != ui)
+        {
+            ui.Post(static state => ((WindowFrames)state!).Settled(), this);
+            return;
+        }
+
+        Settled();
+    }
+
+    // Every list is built in the next frame, which draws the scales that stopped at their sizes and sets the timer again for the
+    // ones still moving.
+    private void Settled()
+    {
+        if (_settleTimer is null)
+        {
+            return;
+        }
+
+        _settleDue = TimeSpan.MaxValue;
+        _motion.ClearDeadline();
+        _tree.MarkRootsToBuild();
+    }
 
     /// <summary>
     /// Takes a change of the OS's fonts (design §4.5, "OS のフォントの変化"): the window's lists and its popups' are built again in its
@@ -1309,6 +1388,8 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        _building.DrawingNode(handle);
+
         // A subtree marked to take no pointer, or a popup's that leaves, writes no hit region (design §7.3, "Passing the pointer"):
         // counted in a field, as a parameter of this method made each node's draw about 10 ns longer (the PR for Issue #551).
         bool marked = node.IsInert || input is { HitTestInvisible: true };
@@ -1360,6 +1441,12 @@ internal sealed partial class WindowFrames
             else
             {
                 text = visual.Foreground ?? text;
+                if (visual.TextShadows is { } shadows)
+                {
+                    PushShadows(shadows);
+                    pushed = ShadowsPushed;
+                }
+
                 if (!hitsOnly)
                 {
                     DrawBox(visual, node.Layout.Border, box);
@@ -1448,6 +1535,12 @@ internal sealed partial class WindowFrames
         {
             RingEntry ringed = _rings[--_ringCount];
             DrawInnerRing(ringed.Node, ringed.Box);
+        }
+
+        if (pushed >= ShadowsPushed)
+        {
+            PopShadows();
+            pushed -= ShadowsPushed;
         }
 
         for (; pushed > 0; pushed--)
@@ -1622,13 +1715,13 @@ internal sealed partial class WindowFrames
             return 1;
         }
 
-        Vector2 offset = _tree.ScrollOffsetOf(handle);
-        if (offset == Vector2.Zero)
+        Matrix3x2 transform = _tree.ContentTransformOf(handle, new Vector2(box.X, box.Y));
+        if (transform.IsIdentity)
         {
             return 1;
         }
 
-        _building.PushTransform(Matrix3x2.CreateTranslation(-offset));
+        _building.PushTransform(transform);
         return 2;
     }
 
@@ -1640,7 +1733,8 @@ internal sealed partial class WindowFrames
 
     // A node with a look of its state or a scope: its values, with the hovered, the pressed, and the focus styles laid over them where
     // the node is in that state, each over the look of the same state of its group's mark where the mark is in it; the transform,
-    // the cut-out, and the opacity pushed around the subtree; then its box. Returns the scopes pushed.
+    // the cut-out, and the opacity pushed around the subtree; then its box. Returns the scopes pushed, plus ShadowsPushed when the node
+    // says which shadows its text has.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private int DrawResolved(NodeHandle handle, NodeVisual visual, PseudoState state, Edges border, Rect box, ref Color text, ref bool hitsOnly)
     {
@@ -1649,6 +1743,7 @@ internal sealed partial class WindowFrames
         Color? foreground = visual.Foreground;
         float opacity = visual.Opacity;
         Matrix3x2? transform = visual.Transform;
+        TextShadows? textShadows = visual.TextShadows;
         if (visual.States is { } styles)
         {
             // The looks of the nearest ancestor marked with the node's key, each just under the node's own look of the same state
@@ -1670,12 +1765,12 @@ internal sealed partial class WindowFrames
                 left &= ~one;
                 if ((marked & one) != 0 && group!.Of(one) is { } fromGroup)
                 {
-                    Over(fromGroup, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+                    Over(fromGroup, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref textShadows);
                 }
 
                 if ((state & one) != 0 && styles.Of(one) is { } own)
                 {
-                    Over(own, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+                    Over(own, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref textShadows);
                 }
             }
         }
@@ -1690,6 +1785,10 @@ internal sealed partial class WindowFrames
             Color? moving = own ?? foreground;
             transitions.Apply(FrameTime, ref background, ref borderPaint, ref moving, ref opacity, ref transform, ref radii, ref shadow);
             foreground = own is null ? moving : foreground;
+            if (transitions.HasTextShadows)
+            {
+                FollowShadows(transitions, _tree.Nodes.GetRef(handle).Text, ref textShadows);
+            }
         }
 
         // A Show's part on its way in or out: its own opacity times how far in it is, scaled about its center toward its scale when
@@ -1754,6 +1853,12 @@ internal sealed partial class WindowFrames
             DrawBox(shadow, radii, background, borderPaint, border, box);
         }
 
+        if (textShadows is not null)
+        {
+            PushShadows(textShadows);
+            pushed += ShadowsPushed;
+        }
+
         return pushed;
     }
 
@@ -1765,13 +1870,16 @@ internal sealed partial class WindowFrames
     // The user's draw function, apart from DrawNode so that only a node with one pays for the exception's frame. An exception goes to
     // ErrorReporting, and the scopes the function left open are closed, so that the rest of the frame is drawn
     // and presented (design §5.0, "The draw function's exceptions"). Flutter reports a paint's exception and paints the siblings.
-    // The node's resolved text color goes in the context, for a text layout whose style has no color (row T15).
+    // The node's resolved text color goes in the context, for a text layout whose style has no color (row T15); its resolved shadows
+    // stay in the field that the leaves read, with a text leaf's own over them.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void CallDraw(DrawFunc draw, NodeHandle handle, Rect box, Color text)
     {
         DisplayList list = _building;
         int depth = list.ScopeDepth;
         list.HitsSuppressed = _noHitDepth > 0;
+        TextShadows? around = _textShadows;
+        _textShadows = _tree.Nodes.GetRef(handle).Text is { } leaf ? OwnShadows(leaf) : around;
         try
         {
             draw(new DrawingContext(list, handle, this, text), box);
@@ -1784,6 +1892,7 @@ internal sealed partial class WindowFrames
         finally
         {
             list.HitsSuppressed = false;
+            _textShadows = around;
         }
 
         list.PopTo(depth);
@@ -1796,7 +1905,8 @@ internal sealed partial class WindowFrames
         ref Paint? borderPaint,
         ref Color? foreground,
         ref float opacity,
-        ref Matrix3x2? transform
+        ref Matrix3x2? transform,
+        ref TextShadows? textShadows
     )
     {
         background = style.Background ?? background;
@@ -1804,6 +1914,7 @@ internal sealed partial class WindowFrames
         foreground = style.Foreground ?? foreground;
         opacity = style.Opacity ?? opacity;
         transform = style.Transform ?? transform;
+        textShadows = style.TextShadows ?? textShadows;
     }
 
     // The node's box as its hit region, and where it is in the list, so that the input finds the node's state for its local position.
@@ -1946,9 +2057,10 @@ internal sealed partial class WindowFrames
     internal void DrawLaidText(TextLayout layout, float x, float y, Color color)
     {
         TextLeaf text = layout.Leaf;
-        if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is not null || text.Ranges is not null)
+        bool under = HasShadows(text) && DrawUnderText(text, x, y);
+        if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is { IsEmpty: false } || text.Ranges is not null)
         {
-            DrawText(text, x, y, color);
+            DrawText(text, x, y, color, under);
             return;
         }
 
@@ -1969,7 +2081,7 @@ internal sealed partial class WindowFrames
         if (text.Shaped?.Result is not { } result || lines.Length != 1)
         {
             placed?.Forget();
-            DrawText(text, x, y, color);
+            DrawText(text, x, y, color, under);
             return;
         }
 
@@ -1993,7 +2105,11 @@ internal sealed partial class WindowFrames
     }
 
     // The lines of the width the layout committed, from the content box's top left, each at its baseline and its left edge.
-    private void DrawText(TextLeaf text, float left, float y, Color color)
+    private void DrawText(TextLeaf text, float left, float y, Color color) =>
+        DrawText(text, left, y, color, HasShadows(text) && DrawUnderText(text, left, y));
+
+    // The same, with what goes under the text (DrawUnderText) drawn already or not.
+    private void DrawText(TextLeaf text, float left, float y, Color color, bool under)
     {
         ShapingResult? result = text.Shaped?.Result;
         LineBreakCache? cache = text.LineBreaks;
@@ -2022,14 +2138,14 @@ internal sealed partial class WindowFrames
             if (selection is not null && selection.Start < reach && selection.End > line.Span.Start)
             {
                 ReadOnlySpan<LaidGlyph> on = glyphs.Slice(line.GlyphStart, line.GlyphCount);
-                DrawSelected(text.Ranges, selection, result, trim, on, x, top, height, top + baseline, color);
+                DrawSelected(text.Ranges, selection, result, trim, on, x, top, height, top + baseline, color, !under);
                 top += height;
                 continue;
             }
 
             if (text.Ranges is { } ranges)
             {
-                DrawRanges(ranges, result, glyphs.Slice(line.GlyphStart, line.GlyphCount), x, top, height, top + baseline, color);
+                DrawRanges(ranges, result, glyphs.Slice(line.GlyphStart, line.GlyphCount), x, top, height, top + baseline, color, !under);
                 top += height;
                 continue;
             }

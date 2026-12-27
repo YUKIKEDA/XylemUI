@@ -23,6 +23,9 @@ internal sealed class UiWindow
     private List<NodeHandle> _paintUpdatesSpare = [];
     private bool _frameRequested;
 
+    // The virtualized lists with new items for assistive technology to read after the next layout (NoteUnread); made with the first.
+    private List<IVirtualHost>? _unread;
+
     // Why the access keys are underlined: Alt went down, or menus opened from the keys are open.
     private bool _altCues;
     private int _menuCues;
@@ -307,6 +310,42 @@ internal sealed class UiWindow
     /// <param name="node">The node.</param>
     /// <returns>The text; empty for a node with none.</returns>
     internal string AccessibleTextOf(NodeHandle node) => (MadeAccessibility ?? new AccessibilityTree(this)).TextOf(node);
+
+    /// <summary>
+    /// Returns the name a node has in the accessibility tree, without making the tree for it: the name its information gives, or its
+    /// text (<see cref="AccessibleTextOf"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The name; empty for a node with none.</returns>
+    internal string AccessibleNameOf(NodeHandle node) => (MadeAccessibility ?? new AccessibilityTree(this)).NameIn(node);
+
+    /// <summary>
+    /// Notes a virtualized list whose new items assistive technology is to read after the next frame's layout
+    /// (<see cref="IVirtualHost.ReadNewItems"/>), and asks for that frame.
+    /// </summary>
+    /// <param name="list">The list.</param>
+    internal void NoteUnread(IVirtualHost list)
+    {
+        if (!(_unread ??= []).Contains(list))
+        {
+            _unread.Add(list);
+        }
+
+        NoteWork();
+    }
+
+    /// <summary>
+    /// Has the lists noted read their new items. Those noted while it runs wait for the next frame.
+    /// </summary>
+    internal void ReadNewItems()
+    {
+        for (int count = _unread?.Count ?? 0; count > 0; count--)
+        {
+            IVirtualHost list = _unread![0];
+            _unread.RemoveAt(0);
+            list.ReadNewItems();
+        }
+    }
 
     /// <summary>
     /// Runs the accessibility stage of a frame (<see cref="AccessibilityTree.Update"/>) when the tree is made; a window nobody reads

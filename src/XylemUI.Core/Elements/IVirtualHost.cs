@@ -15,6 +15,23 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     float? FixedExtent { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the app gives each row its length (<see cref="VirtualOptions.ExtentOf"/>): the layout takes
+    /// <see cref="LengthOf"/> for the row and does not measure it.
+    /// </summary>
+    bool GivesExtents { get; }
+
+    /// <summary>
+    /// Reads the length the app gives for a row again (<see cref="VirtualListState.InvalidateExtent"/>).
+    /// </summary>
+    /// <param name="index">The row's index.</param>
+    void InvalidateExtent(int index);
+
+    /// <summary>
+    /// Reads the length the app gives for every row again (<see cref="VirtualListState.InvalidateExtents"/>).
+    /// </summary>
+    void InvalidateExtents();
+
+    /// <summary>
     /// Gets a value indicating whether the list's box scrolls along the horizontal axis; along the vertical one otherwise.
     /// </summary>
     bool Horizontal { get; }
@@ -191,6 +208,18 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     /// <param name="from">The position before.</param>
     /// <param name="to">The position now.</param>
     void ScrollMoved(Vector2 from, Vector2 to);
+
+    /// <summary>
+    /// Gets a value indicating whether the list has assistive technology read its new last items itself
+    /// (<see cref="VirtualOptions.FollowEnd"/>), so that its rows are no live regions of its role.
+    /// </summary>
+    bool ReadsNewItems { get; }
+
+    /// <summary>
+    /// Has assistive technology read the items that wait to be read (<see cref="UiWindow.NoteUnread"/>), after the frame's layout and
+    /// its accessibility stage.
+    /// </summary>
+    void ReadNewItems();
 
     /// <summary>
     /// Gets a value indicating whether Tab enters the list at its last item, or at the one that had the focus before

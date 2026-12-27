@@ -91,6 +91,15 @@ internal sealed class LoopBlock : IVirtualHost
     public float? FixedExtent => float.IsNaN(_extent) ? null : _extent;
 
     /// <inheritdoc/>
+    public bool GivesExtents => false;
+
+    /// <inheritdoc/>
+    public void InvalidateExtent(int index) => throw VirtualExtents.NoneGiven();
+
+    /// <inheritdoc/>
+    public void InvalidateExtents() => throw VirtualExtents.NoneGiven();
+
+    /// <inheritdoc/>
     public bool Horizontal => _horizontal;
 
     /// <inheritdoc/>
@@ -133,6 +142,7 @@ internal sealed class LoopBlock : IVirtualHost
     )
         where TKey : notnull
     {
+        UiTree.RefuseZoomedVirtualHost(tree, box);
         var source = new LoopItems<T, TKey>(key, render);
         var block = new LoopBlock(tree, box, source, state, options, horizontal);
         tree.SetVirtualHost(box, block);
@@ -357,6 +367,12 @@ internal sealed class LoopBlock : IVirtualHost
 
     /// <inheritdoc/>
     public void TakeBack(object? left) { }
+
+    /// <inheritdoc/>
+    public bool ReadsNewItems => false;
+
+    /// <inheritdoc/>
+    public void ReadNewItems() { }
 
     /// <inheritdoc/>
     public bool EntersAtEnd => false;

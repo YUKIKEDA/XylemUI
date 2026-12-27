@@ -8,3 +8,4 @@
 *.dll binary
 *.lib binary
 *.a binary
+*.gz binary
