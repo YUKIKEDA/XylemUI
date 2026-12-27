@@ -45,10 +45,24 @@ runs:
       if: runner.os == 'Windows'
       with:
         lookup-only: ${{ inputs.fill == 'true' }}
-        path: |
-          vendor/.cache
-          vendor/out
+        path: vendor/out
         key: vendor-${{ runner.os }}-${{ hashFiles('vendor/versions.lock', 'vendor/build.ps1', 'native/imaging/**') }}
+
+    # The archives that vendor/build.ps1 downloads (1 GB, of which LLVM is 0.9), read only by a run that builds the libraries. The
+    # lock alone is the key, so a change to the script downloads nothing: with one cache for both, each Windows job of such a pull
+    # request downloaded every archive again, and a busy server failed one (Issue #2230). When the lock changes, the archives of
+    # main's lock serve the lines that did not (each is checked against its SHA-256); a fill takes none of those, so that the cache
+    # keeps no archive of an older lock. It starts from what a failed fill of the same lock saved, below.
+    - uses: actions/cache/restore@v6
+      id: sources
+      if: runner.os == 'Windows' && (inputs.fill == 'true' || steps.vendor.outputs.cache-hit != 'true')
+      with:
+        lookup-only: ${{ inputs.fill == 'true' && steps.vendor.outputs.cache-hit == 'true' }}
+        path: vendor/.cache/*.source
+        key: vendor-sources-${{ hashFiles('vendor/versions.lock') }}
+        restore-keys: |
+          vendor-sources-${{ hashFiles('vendor/versions.lock') }}-
+          ${{ inputs.fill != 'true' && 'vendor-sources-' || '' }}
 
     # The Flutter ARB files that build.ps1's check of the primitives' translations reads (tools/FlutterArbImport, PR #1076's
     # review): the lock pins them, so its hash is the key, and a run with the cache downloads nothing. The files are the same on
@@ -74,22 +88,41 @@ runs:
           vendor/.cache/nvda-*
         key: nvda-${{ hashFiles('tests/XylemUI.ScreenReader.Tests/nvda.lock', 'tests/XylemUI.ScreenReader.Tests/get-nvda.ps1') }}
 
-    # Each cache is saved as soon as it is made, so that a later one's failure does not lose it. The native libraries come before the
-    # other files of vendor/.cache, which their cache would take in. Only main saves: caches.yml runs on a pull request that changes
-    # these files to try the steps.
+    # Each cache is saved as soon as it is made, so that a later one's failure does not lose it. Only main saves: caches.yml runs on
+    # a pull request that changes these files to try the steps. The libraries are not in a fill's folder even when main has them (it
+    # only looks them up), so a build for the archives alone downloads them all.
     - name: Native libraries
-      if: inputs.fill == 'true' && runner.os == 'Windows' && steps.vendor.outputs.cache-hit != 'true'
+      id: libraries
+      if: >-
+        inputs.fill == 'true' && runner.os == 'Windows'
+        && (steps.vendor.outputs.cache-hit != 'true' || steps.sources.outputs.cache-hit != 'true')
       shell: pwsh
       run: ./vendor/build.ps1
 
     - uses: actions/cache/save@v6
       if: >-
         inputs.fill == 'true' && github.ref == 'refs/heads/main' && runner.os == 'Windows'
+        && steps.sources.outputs.cache-hit != 'true'
+      with:
+        path: vendor/.cache/*.source
+        key: ${{ steps.sources.outputs.cache-primary-key }}
+
+    # The archives that a failed fill did download, for the next one: a server that is busy for an hour gives some files and refuses
+    # others. A cache cannot be changed once it is saved, so the key of the whole set is not used for a part of it.
+    - uses: actions/cache/save@v6
+      if: >-
+        failure() && steps.libraries.outcome == 'failure' && github.ref == 'refs/heads/main'
+        && steps.sources.outputs.cache-hit != 'true'
+      with:
+        path: vendor/.cache/*.source
+        key: ${{ steps.sources.outputs.cache-primary-key }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - uses: actions/cache/save@v6
+      if: >-
+        inputs.fill == 'true' && github.ref == 'refs/heads/main' && runner.os == 'Windows'
         && steps.vendor.outputs.cache-hit != 'true'
       with:
-        path: |
-          vendor/.cache
-          vendor/out
+        path: vendor/out
         key: ${{ steps.vendor.outputs.cache-primary-key }}
 
     # The two restores of build.ps1, into an empty folder: the cache has the packages of this commit and no older ones.

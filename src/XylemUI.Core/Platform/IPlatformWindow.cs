@@ -130,6 +130,12 @@ internal interface IPlatformWindow : IDisposable
     void Activate();
 
     /// <summary>
+    /// Puts the window over the app's others and leaves the keyboard where it is; a minimized window is restored first. A platform that
+    /// cannot leaves it where it is.
+    /// </summary>
+    void BringToFront() { }
+
+    /// <summary>
     /// Changes how the window is shown, and activates it unless it is minimized. Before the window shows, it is the state it opens
     /// with. The OS tells the app's windows of the change inside the call, so it is not called in the reactive flow or in a frame.
     /// </summary>

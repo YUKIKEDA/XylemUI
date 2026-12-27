@@ -69,8 +69,8 @@ internal sealed class FrameLog
     public bool IsDetailed { get; private set; }
 
     /// <summary>
-    /// Gets or sets what the tools' window is told at the end of each frame while it is open: whether the frame drew, and the number of
-    /// its layout passes. It asks for no frame and changes no tree.
+    /// Gets or sets what the tools' window is told at the end of each frame while it is open: whether the frame drew a change
+    /// of the app, and the number of its layout passes. It asks for no frame and changes no tree.
     /// </summary>
     public Action<bool, int>? Ended { get; set; }
 
@@ -142,6 +142,11 @@ internal sealed class FrameLog
     internal void NoteCapture() => _frame.Marks |= FrameMarks.Captured;
 
     /// <summary>
+    /// The frame draws the developer tools' overlay again, and the app changed nothing.
+    /// </summary>
+    internal void NoteTools() => _frame.Marks |= FrameMarks.Tools;
+
+    /// <summary>
     /// The frame ended.
     /// </summary>
     /// <param name="drawn">Whether it drew.</param>
@@ -162,7 +167,7 @@ internal sealed class FrameLog
         }
 
         _work.FrameEnded();
-        Ended?.Invoke(drawn, layouts);
+        Ended?.Invoke(drawn && (_frame.Marks & FrameMarks.Tools) == 0, layouts);
     }
 
     /// <summary>
