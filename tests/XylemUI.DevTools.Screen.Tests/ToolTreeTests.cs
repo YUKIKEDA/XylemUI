@@ -379,6 +379,50 @@ public sealed class ToolTreeTests
     }
 
     /// <summary>
+    /// A selected part of a popup is selected again when the popup opens again, in the row of the same item.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A popup with a list of three items, open while "Keep popups open" is on; the second item's box selected.
+    ///
+    /// Steps:
+    /// - Close the popup, take the first item away, and open the popup again.
+    ///
+    /// Expected:
+    /// - The box of the same item is selected, which is the first now.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SelectedPart_OfAPopup_IsSelectedAgain()
+    {
+        var open = Signal.Create(false);
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([1, 2, 3]);
+        await using ScreenApp app = await ScreenApp.StartAsync(() =>
+        {
+            Element anchor = Box().Width(50).Height(30);
+            _ = anchor.Popup(open, () => Column().For(items, static item => item, item => Box().Width(20).Height(20).TestId("item" + item.Get())));
+            return Column(anchor);
+        });
+        app.Toggle();
+        app.Window.Pointer.Click(app.Window.Find("keep"));
+        open.Set(true);
+        _ = app.App.PumpAndSettle();
+        Search(app, "item2");
+        NodeHandle old = app.App.Find("item2").Node;
+        Assert.Equal(old, app.Screen.Selected!.Node);
+
+        open.Set(false);
+        _ = app.App.PumpAndSettle();
+        Assert.Equal("The part is gone.", TextOf(app, "message"));
+
+        items.Set([2, 3]);
+        open.Set(true);
+        _ = app.App.PumpAndSettle();
+        Assert.NotEqual(old, app.App.Find("item2").Node);
+        Assert.Equal(app.App.Find("item2").Node, app.Screen.Selected!.Node);
+    }
+
+    /// <summary>
     /// The line that made the part opens in the editor; when none can be opened, it is in the clipboard, and the window says so.
     /// </summary>
     /// <remarks>

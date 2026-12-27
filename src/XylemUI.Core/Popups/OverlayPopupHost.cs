@@ -442,6 +442,17 @@ internal sealed class OverlayPopupHost(UiWindow window) : IPopupHost
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the popups stay open when a press outside them, the window's deactivation, or the focus
+    /// that leaves would close them: the developer tools' "Keep popups open" (design §12.6, "画面で選ぶ"). It is always
+    /// <see langword="false"/> in a publish without the tools.
+    /// </summary>
+    internal bool KeepsOpen
+    {
+        get => field && DevToolsSupport.IsSupported;
+        set;
+    }
+
+    /// <summary>
     /// Closes the popups a press outside them closes (design §7.3, "Closing"): with the press in <paramref name="pressed"/>, each
     /// popup that is not modal, dismisses on an outside press, and is neither that popup nor one of its ancestors or descendants, nor
     /// an <see cref="PopupShowMode.Attached"/> one whose anchor's subtree the press is in (Flutter's <c>TextFieldTapRegion</c>); on a
@@ -458,7 +469,7 @@ internal sealed class OverlayPopupHost(UiWindow window) : IPopupHost
         {
             // A popup not drawn yet is not closed (design §7.3, "Closing", the owner's decision on PR #1734): its root is hit
             // everywhere then, and a dialog the user has not seen would be gone without being shown.
-            if (pressed.List.Build != 0 && pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
+            if (!KeepsOpen && pressed.List.Build != 0 && pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
             {
                 pressed.Block.Dismiss();
             }
@@ -490,6 +501,11 @@ internal sealed class OverlayPopupHost(UiWindow window) : IPopupHost
             }
 
             consumed |= popup.Options.ConsumeOutsidePress;
+            if (KeepsOpen)
+            {
+                continue;
+            }
+
             popup.Block.ClosedByAnchorPress = !hit.IsNone && InSubtree(hit, popup.Anchor);
             popup.Block.Dismiss();
         }
@@ -527,7 +543,7 @@ internal sealed class OverlayPopupHost(UiWindow window) : IPopupHost
     /// <param name="focused">The node that has the focus now; none for no node.</param>
     public void FocusMoved(NodeHandle focused)
     {
-        if (AttachedCount == 0)
+        if (AttachedCount == 0 || KeepsOpen)
         {
             return;
         }
@@ -637,6 +653,11 @@ internal sealed class OverlayPopupHost(UiWindow window) : IPopupHost
     /// </summary>
     public void CloseNonModal()
     {
+        if (KeepsOpen)
+        {
+            return;
+        }
+
         for (int i = _open.Count - 1; i >= 0; i--)
         {
             if (i < _open.Count && _open[i].Options.ClosesOnDeactivation && !_open[i].Closing)

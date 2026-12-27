@@ -76,6 +76,14 @@ internal interface ITextInputClient
     void SelectShown(TextSelection selection) => Select(selection);
 
     /// <summary>
+    /// Scrolls the field's text by the least that shows a box of the leaf that shows it (<see cref="ShownText"/>), as assistive
+    /// technology's ScrollIntoView of a part of the text asks; the start of a box longer than the field. The selection stays, and so
+    /// does a field that does not scroll or whose text is masked, as the runs of its bullets have no places.
+    /// </summary>
+    /// <param name="box">The box, from the leaf's border box.</param>
+    void RevealShown(in Rect box) { }
+
+    /// <summary>
     /// Copies a range of the text.
     /// </summary>
     /// <param name="start">The first code unit.</param>
