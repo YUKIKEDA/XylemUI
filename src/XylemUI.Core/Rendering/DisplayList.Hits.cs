@@ -139,6 +139,42 @@ public sealed partial class DisplayList
     }
 
     /// <summary>
+    /// Finds every node whose hit region holds a point, as <see cref="HitTestAt"/> finds the front one.
+    /// </summary>
+    /// <param name="physicalPoint">The point, in physical pixels of the window's client area.</param>
+    /// <param name="into">Takes the nodes, the front one first.</param>
+    internal void HitTestAll(Vector2 physicalPoint, List<NodeHandle> into)
+    {
+        ReadOnlySpan<HitTestEntry> entries = HitEntries;
+        for (int i = entries.Length - 1; i >= 0; i--)
+        {
+            if (Holds(entries[i], physicalPoint))
+            {
+                into.Add(entries[i].Node);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes out the hit regions of some nodes.
+    /// </summary>
+    /// <param name="from">The index of the first region to look at.</param>
+    /// <param name="keeps">Returns whether a node's region stays.</param>
+    internal void KeepHits(int from, Func<NodeHandle, bool> keeps)
+    {
+        int kept = from;
+        for (int i = from; i < _hitCount; i++)
+        {
+            if (keeps(_hitEntries[i].Node))
+            {
+                _hitEntries[kept++] = _hitEntries[i];
+            }
+        }
+
+        _hitCount = kept;
+    }
+
+    /// <summary>
     /// Returns a point of the window in a hit region's coordinates: moved back through the region's state's transform, from the
     /// region's top left, in physical pixels. Inside a transform that flattens the plane the result is not a number.
     /// </summary>

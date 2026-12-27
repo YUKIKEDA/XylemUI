@@ -49,6 +49,21 @@ Rejected:
 
 ---
 
+## ネイティブの DLL の C ランタイム（Issue #2204）
+
+Decision（AccessKit の DLL は[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2204#issuecomment-8114702037)。設計書 §9 と §4.4.1）:
+  JIT のアプリの隣に置く DLL は、Visual C++ のランタイムを中に持ち、UCRT だけを Windows から使う。`accesskit.dll` は、同じ release の zip の静的ライブラリからリンクする。
+
+Reason:
+  Visual C++ のランタイムは Windows の部品ではなく、入れたばかりの Windows には無い。JIT の発行も配れる形（§12.6）なので、DLL も Windows の部品だけで動かす。.NET の NativeAOT も、exe をこの形でリンクする。SkiaSharp・HarfBuzzSharp・Avalonia の ANGLE の DLL も、このランタイムを読まない。
+
+Rejected:
+  - DLL を動的な CRT（`/MD`）で作る（S8a から Issue #2204 までの形）。`VCRUNTIME140.dll` の無い PC では、`harfbuzz.dll` を読み込めず、文字が出ない。S8a は、静的ライブラリを `/MT` にする理由（`LNK2038`）だけを確かめ、DLL を `/MD` にする理由は残していなかった
+  - AccessKit の zip の DLL をそのまま使い、`vcruntime140.dll` をアプリの隣に置く。配るファイルが増え、Microsoft の再頒布の条件が付く
+  - AccessKit の zip の DLL をそのまま使い、何も足さない。ランタイムの無い PC では、JIT のアプリが読み上げソフトとつながらない
+
+---
+
 ## Reactive
 
 Decision:
@@ -892,7 +907,7 @@ Rejected:
   - 選べなければ `false` を返し、何も開かない（問い 8 の (b)）。比べた中で、この形をとるものは無い。GPUI もポータルも、親のフォルダを開く
   - macOS の開く口を `open` のプロセスにする（問い 9 の (b)、GPUI の `crates/gpui_macos/src/platform.rs` 1043〜1061 行目、Avalonia の `BclLauncher.cs` 60〜74 行目）。`Process` は禁じてあり、結果も「プロセスが起きた」ことしか分からない
   - Linux の示す口を v0.4 では出さず（`false` を返し）、v0.5 から入れる（問い 9 の (c)）。GPUI もポータルも、選べない時は親のフォルダを開く形で、何もしない形はとらない
-  - 示す口でパスの形をそろえない（実装の PR #1102 の問 1 の (a)。決定は (b)、https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7456642255 ）。CI の runner で `SHParseDisplayName` は `/` の区切りと `\\?\` 付きのパスを解析せず、開く口は同じパスを開いたので、同じ `ILauncher` の 2 つのメソッドで同じパスの結果が食い違う。両方の口の入口でそろえる（同 (c)）は、開く口が今のまま開くので変える理由が無い
+  - 示す口でパスの形をそろえない（実装の PR #1102 の問 1 の (a)。決定は (b)、https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7456642255 ）。CI の runner で `SHParseDisplayName` は `/` の区切りと `\\?` 付きのパスを解析せず、開く口は同じパスを開いたので、同じ `ILauncher` の 2 つのメソッドで同じパスの結果が食い違う。両方の口の入口でそろえる（同 (c)）は、開く口が今のまま開くので変える理由が無い
   - パスの形の振る舞いを期待値として固定せず、ホストがパスを変えずに渡すことだけを確かめる（実装の PR #1102 の問 2 の (b)）。Windows の版で OS の振る舞いが変わっても、テストが見つけられない
   - レジストリに書くテストを手元のゲートでも走らせる（実装の PR #1102 の問 3 の (a)）か、レジストリに書かない形に作り直す（同 (c)）。前者は開発者の機械のファイルの関連付けに触れ、後者は本物の `ShellExecuteExW` が種類の扱い手で開く道を確かめられない
   - テストで本物の `SHOpenFolderAndSelectItems` を呼び、`IShellWindows` で開いたエクスプローラの窓を探し、`IFolderView` で選んだ項目を確かめてから閉じる（問い 10 の (a)）。`./build.ps1` のテストのたびに、オーナーの画面にエクスプローラの窓が出る。オーナーは、テストでオーナーの画面に窓を出さないと決めている
@@ -5061,6 +5076,7 @@ Rejected:
   - run を段落ごとに 1 つにする（作り手が退けた案。問い 2 は内部の作り）。UIA の 1 行ずつの読み上げが、段落ごとになる
   - run の id を行の番号から作る（作り手が退けた案。問い 7）。Enter の時間は鍵の id と同じ桁だったが、下の run のすべての文字が変わったことになり、adapter が TextChanged を出す
   - スクロールのたびに run の変形を全部書き直す（作り手が退けた案。問い 8）。1 万行の欄で、1 行のスクロールが 6〜12 ms かかった。入れ物の節を置くと 9〜28 µs になった（spike `spike/p02g2-textruns`、設計書 §4.4.1「run の形」）
+  - 見える所まで動かす要求で、欄より長い run の始まりをいつも見せる（問い 12）。AccessKit は、run の中のどの文字かを知らせない。run の途中を読んでいる時も、求められるたびに始まりへ戻る。Flutter に入っている Chromium のコードは、範囲を左上にそろえるが、範囲の文字を知っている（`ax_platform_node_textrangeprovider_win.cc` 1020〜1057 行目）。オーナーは「見えていれば動かさない」を選んだ（[2026-12-27 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2085#issuecomment-8116960501)）
 
 ## 色の選択のテーマ（行 B2b）
 
@@ -6161,6 +6177,20 @@ Rejected:
 
 ---
 
+## アイコンだけのトグルのボタン（行 CT1b、Issue #2189）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8117371878)。設計書 §13.1「中身」）:
+  `Fluent.ToggleIconButton(icon, label, isChecked, ..., checkedIcon)` を足す。`label` は名前とツールチップで、必ず渡す。`checkedIcon` はオンの間のアイコンで、省ける。大きさは `IconButton` と同じ正方形である。
+
+Reason:
+  Fluent v9 の ToggleButton は、アイコンだけを渡すとアイコンだけの正方形になる（`useButton.ts` 48 行目）。XylemUI の `ToggleButton` は中身を受ける形で、文字を入れる前提の最小の幅（小さい形で 64）が付く。`IconButton` と同じく、名前の無いアイコンだけのボタンを型で作れなくする。
+
+Rejected:
+  - `Fluent.ToggleButton` に、アイコンだけの形を足す（`icon` の引数と、中身を省く多重定義）。名前の `label` を省ける形が残り、`IconButton` と `Button` を分けた決まり（PR #997 の問い 3）と食い違う
+  - 見本の中だけで直す（`ToggleButton` の幅をアプリが詰める）。ほかのアプリが同じボタンを作るたびに、同じ手直しが要る
+
+---
+
 ## クリップボードの履歴に残さない書き方（行 PL5、Issue #2202）
 
 Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114480066)。設計書 §6.0「履歴に残さない書き方」）:
@@ -6176,3 +6206,81 @@ Rejected:
   - Windows で 2 つの形だけを書く（Chromium の形）。3 つ目の `ExcludeClipboardContentFromMonitorProcessing` は、Microsoft の文書で、それだけでも履歴と同期の両方から外れる。Firefox は 3 つを書く（`widget/windows/nsClipboard.cpp`）。ほかの会社の履歴ソフトが 3 つ目を読むかは、調べていない
   - 時間で消す機能を、この行で一緒に作る。消す前に、まだ自分が書いた中身かを確かめる口と、後から利用者がコピーした中身を消さない決まりが要るので、行 PL6 で決める
   - 名前の別案: `ClipboardSensitivity`、`Default`、`NoHistory`（Chromium の `MarkAsOffTheRecord`、nspasteboard.org の `TransientType` に当たる）、`Confidential`（Chromium の `MarkAsConfidential`）、`HeadlessClipboard.LastPrivacy`
+
+## コピーした中身を時間で消す（行 PL6、Issue #2240）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2240#issuecomment-8116982759)。設計書 §6.0「時間で消す（行 PL6）」）:
+  書いた後に `IClipboard.ClearAfter(TimeSpan)` を呼ぶ。待つことと、まだ自分の中身かの確かめは XylemUI が持つ。時間が来る前にアプリが終わる時は、まだ自分の中身なら消す。時間の既定は持たず、アプリが必ず渡す。まだ自分の中身かは、Windows では `GetClipboardSequenceNumber` で確かめる（工程表の行が決めた）。
+
+Reason:
+  確かめは、クリップボードを開いたまま番号を比べて消す所にしか置けない。アプリがタイマーを持つ形では、どのアプリも同じ確かめを書くことになる。KeePass・1Password・Bitwarden はアプリの中でタイマーを持つが、XylemUI ではそれがフレームワークの側になる。
+
+Rejected:
+  - 書く時に期限を引数で渡す（iOS の `expirationDate` の形）。`SetText` と `SetImage` の形がさらに増える。Windows には期限の仕組みが無いので、どちらにしても XylemUI がタイマーを持つ
+  - 「まだ自分の中身なら消す」口だけを足し、タイマーはアプリが持つ。どのアプリも、眠りの間の時間や、開けない時の開き直しを自分で書くことになる
+  - 終える時に消さずに残す。KeePass（既定）と 1Password は消す
+  - 既定の時間（たとえば 30 秒）を持つ。製品ごとに 10 秒から 90 秒まで違い、決める根拠が無い
+  - 中身の文字を比べて確かめる。利用者が同じ文字をコピーし直した時に、利用者の物を消す
+  - 眠っている間は時間を止める（.NET のタイマーのまま）。夜に眠らせると、朝まで残る
+
+## 書式のある文字を編集する欄の、文書を変える口と元に戻す（行 RT1、Issue #2026）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。名前と `Id` は[次の答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118464418)。設計書 §13.1「文書を変える口」）:
+  アプリは `Document.Replace(int index, int count, ReadOnlySpan<Block> blocks)` で、いちばん外のブロックの範囲を置き換える。変わったことは `event Action<DocumentChange> Changed` で知らせる。欄の編集と作り手の読み直しも、同じ道を通る。`DocumentChange` は `(int Index, int OldCount, int NewCount)` と `OldEnd`・`NewEnd` である。置き換えたブロックは、渡したブロックの `Id` を持つ。
+
+Reason:
+  Issue #931 で、変える口は行 RT1 で公開すると決めている。今は作り手しか変えられないので、チャットのアプリは送った後に欄を空にできない。行 DV3 の `TextBuffer.Replace` と `Changed` と同じ形で、設計の「変更の単位」（いちばん外のブロックの範囲の置き換え）と同じ粒度である。比べた編集器は、どれもアプリからの編集を公開している。
+
+Rejected:
+  - 編集の命令の列まで公開する（文字の挿入、印の付け外し、分割などを 1 つずつ命令にする）。super_editor（`068a20d3`）は `Editor.execute(List<EditRequest>)`（`super_editor/lib/src/core/editor.dart` 253 行目）と `EditListener.onEdit`（1032〜1033 行目）を公開し、Lexical（`327711e5`）は `editor.update`（`packages/lexical/src/LexicalEditor.ts` 2079 行目）を公開する。欄の命令の名前が、すべて公開の契約になる。範囲の置き換えがあれば、アプリはどの編集も書ける
+  - 知らせの名前を `DocumentChange(Index, Removed, Added)` にする。`TextBufferChange`（`Start`・`OldLength`・`NewLength`）と並べた時に、同じ物が別の言葉になる
+  - 置き換えたブロックが、前のブロックの `Id` を位置で受け継ぐ（作り手の `internal` の置き換えの形）。数の違う置き換えで、どのブロックが受け継ぐかが決まらない。`Id` を保つ時は、下の `Replace(BlockId, Block)` で名指す
+  - 欄の `RichTextState` の命令だけを公開し、`Document` は作り手だけが変える。欄の無い所（送った後の文書、見るだけの `DocumentView`）を変えられない
+  - Avalonia（OSS）には、編集できる書式付きの欄が無い（GitHub の Issue #4625 が開いたまま）。比べる物にしなかった
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。設計書 §13.1「文書を渡す形」）:
+  欄が開いている間にアプリや作り手が文書を替えたら、欄の元に戻すとやり直すの記録を捨てる。
+
+Reason:
+  §4.9 の `TextField` と、行 DV3 の `CodeField` と同じである。元に戻すは前のブロックの参照を戻す形なので、記録を残すと、アプリが替えたブロックを古い参照で上書きする。
+
+Rejected:
+  - アプリの変更も 1 回分として履歴に入れる。Lexical は、印の無い更新を履歴に積む（`packages/lexical-history/src/index.ts` 443 行目 `return HISTORY_PUSH;`、685 行目 `undoStack.push(undoEntry)`）。送った後に空にした欄で Ctrl+Z を押すと、送った文が戻る
+  - 履歴を残し、アプリの変更は戻さずに、前の記録の位置をずらす。ProseMirror の `addToHistory: false` は、変更を位置の写しとしてだけ記録し、前の記録をずらす（prosemirror-history `445409bc` の `src/history.ts` 277 行目と 294〜296 行目）。ブロックの中の位置を写す仕組み（prosemirror-transform `662b7a93` の `src/map.ts` 172 行目の `Mapping`）が新しく要る。WinUI の `RichEditTextDocument` は、アプリが `ClearUndoRedoHistory()` で履歴を消す（Microsoft Learn の頁。1809 で追加）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。設計書 §13.1「IME」）:
+  変換中の、まだ決めていない文字は、欄の文字の葉にだけ見せ、`Document` には書かない。確定した時に 1 回の編集として書く。
+
+Reason:
+  §4.9 の `TextField` も、変換中の文字を Signal に出さない。同じ文書を見るほかの `DocumentView`、`Changed` を聞く自動保存、`SourceOf` に、決めていない文字が出ない。変換を 1 回の元に戻すにまとめることとも合う。
+
+Rejected:
+  - 変換中も文書に書く。super_editor は、変換中の差分を文書の編集として書き（`super_editor/lib/src/default_editor/document_ime/document_delta_editing.dart` 80〜81 行目、180 行目）、変換の範囲を別に持つ（104〜109 行目の `ChangeComposingRegionRequest`）。編集の部品では、書く側が多い。文書を聞くほかの読み手に、決めていない文字と、変換の 1 打ごとの知らせが届く
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。設計書 §13.1「区切りの線の位置」）:
+  区切りの線（`RuleBlock`）の位置は、`DocumentPosition` の `Offset` が 0（前）と 1（後）の 2 つである。0 から 1 までの選択が、線の全体を選ぶ。
+
+Reason:
+  9 巡目で、区切りの線は選んで消せると決めた。公開の型が増えず、決定済みの `RichTextState.Selection`（`DocumentSelection`）の型を変えずに済む。super_editor も、線や画像のような箱を upstream と downstream の 2 つの位置で持つ（`super_editor/lib/src/default_editor/box_component.dart` 17・25・28 行目）。
+
+Rejected:
+  - ブロックを選ぶ、別の選択の型を足す。ProseMirror は、文字の選択（prosemirror-state `ffad5d94` の `src/selection.ts` 229 行目の `TextSelection`）とは別に、1 つのノードを選ぶ `NodeSelection`（325 行目）を持つ。`RichTextState.Selection` が 2 つの型を持つことになる
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118632940)。設計書 §13.1「文書を変える口」の「`Id` を保って中身を替える口」）:
+  `Document.Replace(BlockId id, Block block)` を足す。文書の中のどの深さのブロックでも、`id` のブロックを `block` に替え、`block` が `id` を受け継ぐ。渡せるのは、どの文書にも入っていないブロックだけである。`Changed` は、それを含むいちばん外のブロック 1 つの置き換えとして呼ぶ。
+
+Reason:
+  置き換えたブロックは渡したブロックの `Id` を持つと決めたので、アプリが打っている段落の文字だけを直すと、キャレットがすぐ前のブロックの終わりへ飛ぶ。アプリは選択の `DocumentPosition.Block` から `BlockId` を持っているので、一覧の項目の中の段落や表のセルも、外側を作り直さずに 1 回で替えられる。作り手の `internal` の置き換えと同じ規則である。
+
+Rejected:
+  - 型ごとに、`Id` を保った写しを返す口（`ParagraphBlock.WithText(InlineText)` など）。super_editor（`068a20d3`）の `ParagraphNode.copyParagraphWith` は、`id ?? this.id` で id を保ったまま中身を替える（`super_editor/lib/src/default_editor/paragraph.dart` 45〜56 行目）。入れ子の段落を直すには、外側の一覧と項目まで作り直す口が要り、公開の名前が型の数だけ増える
+  - アプリが `Id` を指定してブロックを作る。super_editor の node は、作る時に id を受け（`paragraph.dart` 29〜30 行目）、アプリが `Editor.createNodeId()`（`super_editor/lib/src/core/editor.dart` 46 行目）で作る。`ReplaceNodeRequest` は新しい node の id をそのまま使い（`default_editor/multi_node_editing.dart` 645 行目と 668 行目）、前の id を保つのは、アプリが同じ id で作った時だけである（同じファイルの 719 行目）。行 DV4 の「番号の中身はアプリから見えない」を改めることになる。Lexical（`327711e5`）の `replace` も新しい node の key を使い（`packages/lexical/src/LexicalNode.ts` 2015 行目）、前の node の中の選択を新しい node の終わりへ移す（2073 行目）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118632940)。設計書 §13.1 の `DocumentSelection`）:
+  選択は `DocumentSelection(DocumentPosition Anchor, DocumentPosition Focus)` で表す。`Anchor` は選び始めた側の動かない端、`Focus` はキャレットのある動く端である。
+
+Reason:
+  Web の選択の API（`Selection.anchorNode` と `focusNode`）と同じ言葉で、Lexical も選択の 2 つの端を `anchor` と `focus` と呼ぶ（`packages/lexical/src/LexicalNode.ts` 2064 行目の `selection.anchor, selection.focus`）。ProseMirror は `anchor` と `head`（prosemirror-state `ffad5d94` の `src/selection.ts` 29・32 行目）、super_editor は `base` と `extent`（`super_editor/lib/src/core/document_selection.dart` 51・62 行目）で、動かない端を最初に置く形は同じである。
+
+Rejected:
+  - `Anchor` と `Active`。WinUI は、動く端を「active end」と呼ぶ（Microsoft Learn の `SelectionOptions` の頁、`StartActive`）。ただし同じ列挙の `Active` は「欄がフォーカスを持つ」の意味でもあり、読んだ編集器（Lexical、ProseMirror、super_editor）に、端の名前に `Active` を使う物は無い

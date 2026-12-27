@@ -7,7 +7,8 @@ namespace XylemUI.Platform.Windows;
 
 /// <summary>
 /// The clipboard of Windows: plain text as <c>CF_UNICODETEXT</c>, HTML as <c>HTML Format</c>, and images as <c>PNG</c> and
-/// a bitmap (design §4.9, "The clipboard"; §6.0, "アプリから使うクリップボード"; §13.1, "書式のある文字を編集する欄"). It opens the clipboard once for
+/// a bitmap (design §4.9, "The clipboard"; §6.0, "アプリから使うクリップボード"; §13.1, "書式のある文字を編集する欄"), with the marks of a
+/// <see cref="ClipboardPrivacy"/> beside them (§6.0, "履歴に残さない書き方（行 PL5）"). It opens the clipboard once for
 /// each call and does not try again: a clipboard another program holds open fails the call (GPUI's <c>clipboard.rs</c> lines 346 to
 /// 355), where waiting to try again would stop the UI thread.
 /// </summary>
@@ -29,9 +30,20 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     private static readonly uint HtmlFormat = Register("HTML Format");
     private static readonly uint PngFormat = Register("PNG");
 
+    // The marks of ClipboardPrivacy.Private and Secret, from Microsoft's "Clipboard Formats", "Cloud Clipboard and Clipboard History
+    // Formats": a DWORD of 0 in the first keeps the content out of the history, in the second out of the sync, and the third, with
+    // any value, out of both. Firefox puts the three (widget/windows/nsClipboard.cpp lines 526 to 541).
+    private static readonly uint[] PrivacyFormats =
+    [
+        Register("CanIncludeInClipboardHistory"),
+        Register("CanUploadToCloudClipboard"),
+        Register("ExcludeClipboardContentFromMonitorProcessing"),
+    ];
+
     private static nint _sharedOwner;
 
     private readonly Func<HWND> _owner;
+    private readonly uint[] _privacyFormats;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Win32Clipboard"/> class, whose owner window is the process's (<see cref="Owner"/>).
@@ -45,10 +57,28 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     /// </summary>
     /// <param name="owner">Gives the owner window, or <see cref="HWND.NULL"/> for none.</param>
     internal Win32Clipboard(Func<HWND> owner)
+        : this(owner, PrivacyFormats) { }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Win32Clipboard"/> class with the formats of its privacy marks: the tests give one of
+    /// 0, a format that cannot be put, to make a mark fail after the content was put.
+    /// </summary>
+    /// <param name="owner">Gives the owner window, or <see cref="HWND.NULL"/> for none.</param>
+    /// <param name="privacyFormats">The formats that a <see cref="ClipboardPrivacy.Private"/> or a <see cref="ClipboardPrivacy.Secret"/>
+    /// copy puts a DWORD of 0 in.</param>
+    internal Win32Clipboard(Func<HWND> owner, uint[] privacyFormats)
     {
         ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(privacyFormats);
         _owner = owner;
+        _privacyFormats = privacyFormats;
     }
+
+    /// <summary>
+    /// Gets the formats that a <see cref="ClipboardPrivacy.Private"/> or a <see cref="ClipboardPrivacy.Secret"/> copy puts a DWORD of 0
+    /// in, as registered for this process: the tests read them on the clipboard.
+    /// </summary>
+    internal static ReadOnlySpan<uint> PrivacyFormatsOf => PrivacyFormats;
 
     /// <summary>
     /// Gets the message-only window that owns what the clipboard puts on it, or <see cref="HWND.NULL"/> when there is none: the
@@ -161,38 +191,56 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     /// documentation says <c>SetClipboardData</c> fails on a clipboard with no owner (see the class's remarks).
     /// </remarks>
     [UiThreadOnly]
-    public bool SetText(string text) => SetText(text, null);
+    public bool SetText(string text) => SetText(text, null, ClipboardPrivacy.Normal);
 
     /// <inheritdoc/>
     /// <remarks>
     /// With no owner window it does what <see cref="SetText(string)"/> does.
     /// </remarks>
     [UiThreadOnly]
-    public bool SetText(string text, string? html)
+    public bool SetText(string text, string? html) => SetText(text, html, ClipboardPrivacy.Normal);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// With no owner window it does what <see cref="SetText(string)"/> does.
+    /// </remarks>
+    [UiThreadOnly]
+    public bool SetText(string text, ClipboardPrivacy privacy) => SetText(text, null, privacy);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The marks go after the content, in the same opening of the clipboard: a mark that cannot be put empties it, so that no content
+    /// is left to go into the history without them. With no owner window it does what <see cref="SetText(string)"/> does.
+    /// </remarks>
+    [UiThreadOnly]
+    public bool SetText(string text, string? html, ClipboardPrivacy privacy)
     {
         ArgumentNullException.ThrowIfNull(text);
+        Clipboard.VerifyPrivacy(privacy);
         UiThread.VerifyAccess();
-        return Write(null, text, html);
+        return Write(null, text, html, privacy);
     }
 
     /// <inheritdoc/>
     /// <remarks>
     /// The image goes first, as the most of what was copied: <c>PNG</c>, which keeps what is transparent, then <c>CF_DIBV5</c>, from
     /// which Windows makes <c>CF_DIB</c> and <c>CF_BITMAP</c> ("Synthesized Clipboard Formats"). Chromium writes them in the same
-    /// order. With no owner window it does what <see cref="SetText(string)"/> does.
+    /// order. The privacy marks go last, as in <see cref="SetText(string, string?, ClipboardPrivacy)"/>. With no owner window it does
+    /// what <see cref="SetText(string)"/> does.
     /// </remarks>
     [UiThreadOnly]
-    public bool SetImage(ClipboardImage image, string? text = null, string? html = null)
+    public bool SetImage(ClipboardImage image, string? text = null, string? html = null, ClipboardPrivacy privacy = ClipboardPrivacy.Normal)
     {
         ArgumentNullException.ThrowIfNull(image);
+        Clipboard.VerifyPrivacy(privacy);
         UiThread.VerifyAccess();
 
         // Read before the clipboard is emptied: an image that cannot be read leaves what it held.
-        return image.ToWritable() is { } writable && Write(writable, string.IsNullOrEmpty(text) ? null : text, html);
+        return image.ToWritable() is { } writable && Write(writable, string.IsNullOrEmpty(text) ? null : text, html, privacy);
     }
 
     // Puts what is given in place of what the clipboard held, or leaves it empty when a part of it cannot be put.
-    private bool Write(ClipboardImage? image, string? text, string? html)
+    private bool Write(ClipboardImage? image, string? text, string? html, ClipboardPrivacy privacy)
     {
         HWND owner = _owner();
         if (owner == HWND.NULL || OpenClipboard(owner) == BOOL.FALSE)
@@ -214,6 +262,7 @@ internal sealed unsafe class Win32Clipboard : IClipboard
                     && Put(CF.CF_DIBV5, ClipboardFormats.BitmapBytes(image), image, ClipboardFormats.WriteBitmap)
                     && PutHtml(html)
                     && PutText(text);
+            put = put && (privacy == ClipboardPrivacy.Normal || PutPrivacyMarks());
             if (!put)
             {
                 _ = EmptyClipboard();
@@ -231,6 +280,22 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     private static bool PutText(string? text) => text is null || Put(UnicodeText, MemoryMarshal.AsBytes((text.Replace('\0', ' ') + '\0').AsSpan()));
 
     private static bool PutHtml(string? html) => html is null || Put(HtmlFormat, ClipboardFormats.FromHtml(html));
+
+    // A DWORD of 0 in each privacy format; Windows has no mark of a secret, so Private and Secret put the same (Chromium's
+    // ui/base/clipboard/clipboard_win.cc, line 1059).
+    private bool PutPrivacyMarks()
+    {
+        ReadOnlySpan<byte> zero = [0, 0, 0, 0];
+        foreach (uint format in _privacyFormats)
+        {
+            if (!Put(format, zero))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static uint Register(string name)
     {
