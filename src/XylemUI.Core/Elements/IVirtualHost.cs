@@ -216,7 +216,7 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     bool ReadsNewItems { get; }
 
     /// <summary>
-    /// Has assistive technology read the items that wait to be read (<see cref="UiTree.NoteUnread"/>), after the frame's layout and
+    /// Has assistive technology read the items that wait to be read (<see cref="UiWindow.NoteUnread"/>), after the frame's layout and
     /// its accessibility stage.
     /// </summary>
     void ReadNewItems();
