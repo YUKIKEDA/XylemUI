@@ -5891,12 +5891,13 @@ Rejected:
 
 ## 右から左の文字（行 P03a、Issue #2131）
 
-Decision（2026-12-26 と 27 にオーナーがセッションで、すべて推奨の案を選んで決定。[記録 1](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8099647901)、[記録 2](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110327528)、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110467766)）:
-  並べ替えのエンジンは自前の C#（[ADR 0002](adr/0002-bidi-engine.md)）。段落の向きは中身から決め、寄せ方は配置の向きのまま変えない。← と → は段落の向きに合わせ、Shift の選択は 1 文字ずつ伸び縮みする。向きの境目のキャレットは、打った字か通った字の側に 1 本出す。向きの決め方の公開の名前は `TextReadingOrder` の `Content` と `Layout`。作る順は P03a、P03b、P03c。タイ語、ラオス語、クメール語、ビルマ語の折り返しは行 T26 で行う。形は設計書 §4.2 に書いた。
+Decision（2026-12-26 と 27 にオーナーがセッションで、すべて推奨の案を選んで決定。[記録 1](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8099647901)、[記録 2](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110327528)、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110467766)、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:
+  並べ替えのエンジンは自前の C#（[ADR 0002](adr/0002-bidi-engine.md)）。段落の向きは中身から決め、寄せ方は配置の向きのまま変えない。← と → は段落の向きに合わせ、Shift の選択は 1 文字ずつ伸び縮みする。向きの境目のキャレットは、打った字か通った字の側に 1 本出す。向きの決め方の公開の名前は `TextReadingOrder` の `Content` と `Layout`。作る順は P03a、P03b、P03c。タイ語、ラオス語、クメール語、ビルマ語の折り返しは行 T26 で行う。文言に差し込む値は自動で囲う。Home と End は読み始めと読み終わりへ、Ctrl+← と Ctrl+→ は段落の向きに合わせて動く。伏せた欄の向きは中身から決めない。描く関数の `TextLayout` の名前は `SetReadingOrder`。形は設計書 §4.2 に書いた。
 
 Rejected:
   - 段落の向きを画面の言語で決める（日本語の画面に届いたアラビア語の文で、句点が反対の端に出る。Flutter と Avalonia は部品に付いた向きで決める）。§4.12 の Grill（#1527）の問い 3 は、中身から決める案を、P2・P3 がまだ無いことを理由に退けていた。行 P03a で P2・P3 を作るので、並びの向きはこちらに変えた
   - ← と → を、いつも画面の見た目どおりに動かす（境目では 1 つの位置が画面に 2 か所ある）
   - ← と → を、いつも文字の順に動かす（右から左の文では、キーと逆に動く。Flutter の形）
+  - 文言に差し込む値を囲わず、アプリに任せる（囲い忘れると、隣の数字や記号の位置が入れ替わる。Flutter と .NET の形）
   - タイ語などの折り返しを行 P03a に含める、または対応しない
   - 画面の配置の反転（行 P03b）を先に作る

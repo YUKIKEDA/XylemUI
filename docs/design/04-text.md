@@ -114,7 +114,7 @@ Linux の FreeType は、カラーグリフテーブル（COLR/CPAL）をビル�
 
 アラビア語やヘブライ語の文を、右から左に正しく並べる。英語や数字が混ざった文では、部分ごとに向きが変わる。手順は UAX #9 で、HarfBuzz はこれを責務の外としている（§4.1）。画面の配置の左右の反転は行 P03b、縦書きは行 P03c で扱う。作る順は P03a、P03b、P03c である（決定（[記録 2](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110327528)））。
 
-下の「決定」は、オーナーが 2026-12-26 と 27 に答えたものである（[記録 1](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8099647901)、[記録 2](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110327528)）。比べた上流は、WinUI（microsoft-ui-xaml 340ddcdd）、Flutter 3.47.8、Avalonia 12.1.4、Chromium e5605647 である。
+下の「決定」は、オーナーが 2026-12-26 と 27 に答えたものである（[記録 1](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8099647901)、[記録 2](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110327528)、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110467766)、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）。比べた上流は、WinUI（microsoft-ui-xaml 340ddcdd）、Flutter 3.47.8、Avalonia 12.1.4、Chromium e5605647 である。
 
 - **エンジン（決定、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110467766)）:** UAX #9 を C# で自前に書く。自前、SheenBidi 3.1.0、ICU 79.1 を測った結果と理由は [ADR 0002](../adr/0002-bidi-engine.md) に書いた。FriBidi は外す。LGPL 2.1 の 6 条が、静的にリンクした実行ファイルに、リンクし直せるオブジェクトかソースを付けることを求め、単一のバイナリを配る形（§0）と合わないためである。適合テスト `BidiTest.txt` と `BidiCharacterTest.txt` の全行を通すことが受け入れの条件である（§8.13）
 
@@ -131,7 +131,7 @@ public enum TextReadingOrder : byte { Content, Layout }   // 既定は Content
 
 public static Element ReadingOrder(this Element element, TextReadingOrder value);   // 値の外は ArgumentOutOfRangeException。UI スレッドから呼ぶ
 new TextFieldOptions { ReadingOrder = TextReadingOrder.Layout };
-textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の TextLayout（提案（オーナーの確認待ち））
+textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の TextLayout
 ```
 
 - **`Layout`:** 中身を見ず、配置の向きを段落の向きにする。ファイルのパスや製品番号のように、中身で向きが変わると困る文に使う。WinUI の `TextReadingOrder` の `UseFlowDirection` に当たる
@@ -145,7 +145,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 - **持ち方:** 整形の結果は、右から左の run も文字の順で持つ。折り返しは文字の順に送りを足すだけなので、今のまま動く。行が決まってから、行ごとに L1・L2 を行い、グリフを画面の順に並べる。並べ替えの要らない行は何もしない
 - **行の端の整形し直し（§4.1 の Pass2）:** 文字の順で行う。並べ替えはその後にする
 - **字間と両端揃え（§4.12「両端揃え」）:** 送りを足す所は文字の順で決め、足した幅は並べ替えと一緒に動く
-- **「…」（§4.13）:** 段落の向きの段を持たせ、段落の終わりの側に置く（#1105 で決定ずみ）。段落の向きは、上の「決め方」で決めた向きである。つないで 1 行にした文は、1 つの段落として、つなぐ前の最初の段落の向きにする（提案（オーナーの確認待ち））
+- **「…」（§4.13）:** 段落の向きの段を持たせ、段落の終わりの側に置く（#1105 で決定ずみ）。段落の向きは、上の「決め方」で決めた向きである。つないで 1 行にした文は、1 つの段落として、つなぐ前の最初の段落の向きにする（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）
 - **インラインオブジェクト（§4.8）:** U+FFFC として並びに入る。子は、並べ替えた後の空きの場所に置く
 - **描く順:** 範囲の色、背景、装飾の線、選択の色は、画面の順で隣り合う同じ見た目ごとに描く。文字の順で隣り合っても、画面で離れれば分けて描く
 
@@ -155,21 +155,21 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 - **持ち方（導いた）:** 今の `Affinity` で表す。`Upstream` は前の字の隣、`Downstream` は次の字の隣である。前へ進んだ後と打った後は `Upstream`、後ろへ戻った後は `Downstream` にする
 - **折り返しの位置（導いた）:** 折り返しの前後のどちらの行に出すかは、今の決まり（§4.9）のままにする。行の端に出す時は、行の読み終わりの端に出す
 - **← と →（決定）:** 段落の向きに合わせる。右から左の段落では、← が次の文字、→ が前の文字へ動く。逆向きの語の中では、キャレットは画面でキーと反対に動く。Shift を付けた選択は、いつも 1 文字ずつ伸び縮みする。Avalonia（`TextPresenter.cs` 922〜932 行目）と Chromium（`selection_modifier.cc` 564〜567 行目）も同じである
-- **Home と End（提案（オーナーの確認待ち））:** Home は行の読み始め、End は読み終わりへ動く。右から左の段落では、Home が右端になる
-- **Ctrl+← と Ctrl+→（提案（オーナーの確認待ち））:** ← と → と同じく、段落の向きに合わせる
+- **Home と End（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** Home は行の読み始め、End は読み終わりへ動く。右から左の段落では、Home が右端になる
+- **Ctrl+← と Ctrl+→（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** ← と → と同じく、段落の向きに合わせる
 - **↑ と ↓（導いた）:** 今と同じく、画面の横の位置を保って次の行へ移る
 
 #### 選択と、ほかの層
 
-- **選択（提案（オーナーの確認待ち））:** 混ざった文を選ぶと、選択の色は画面で 2 つ以上に分かれることがある。コピーする文字は文字の順である
+- **選択（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 混ざった文を選ぶと、選択の色は画面で 2 つ以上に分かれることがある。コピーする文字は文字の順である
 - **ドラッグの位置（導いた）:** 点の下の字を画面の順で探し、その字の半分のどちら側かで位置を決める。行の外の点は、読み始めの側なら行の始め、読み終わりの側なら行の終わりになる
 - **リンク（導いた）:** 1 つのリンクが画面で 2 つ以上に分かれる時、当たり判定はそれぞれの部分で行い、a11y の矩形は全部を囲む
 - **IME（導いた）:** 候補の窓の位置は、変換中の範囲を囲む矩形から決める
 - **読み上げ（§4.4.1）:** 文字は文字の順で渡し、run ごとに向きを書く。UIA の側の値は、行 P03a の実装の 5 つ目で決める
 - **フォントの代替（Windows、導いた）:** DirectWrite に渡す `IDWriteTextAnalysisSource` の段落の向きに、上で決めた向きを返す
-- **数字（提案（オーナーの確認待ち））:** 打った数字は、そのままの字で出す。アラビアの数字へは変えない
-- **伏せた欄（提案（オーナーの確認待ち））:** パスワードの欄は、中身から向きを決めない。向きを見せると、中身の言語が分かるためである。配置の向きに合わせる
-- **文言に差し込む名前や数（オーナーに問う）:** 向きの違う名前が、周りの数や記号の位置を動かす。差し込んだ部分を U+2068 と U+2069 で自動で囲うかを決める（§4.11）
+- **数字（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 打った数字は、そのままの字で出す。アラビアの数字へは変えない
+- **伏せた欄（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** パスワードの欄は、中身から向きを決めない。向きを見せると、中身の言語が分かるためである。配置の向きに合わせる
+- **文言に差し込む名前や数（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 文に差し込んだ値を、U+2068 と U+2069 で自動で囲う。向きの違う名前が、周りの数や記号の位置を動かさないためである。差し込みだけでできた文は、周りが無いので囲わない（導いた）。どちらも見えない文字で、文言の文字列とコピーした文字に入る。Mozilla の Fluent も既定で囲う（fluent.js 9a925d2a、`resolver.ts` 339〜346 行目）。Unicode の MessageFormat 2 は、囲うのを既定にするよう求める（message-format-wg f7de92a0、`spec/formatting.md` 832〜875 行目）。Flutter と .NET は自動では囲わない
 - **タイ語などの折り返し（決定、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110467766)）:** タイ語、ラオス語、クメール語、ビルマ語は、単語の間に空白が無く、語の区切りに辞書が要る。行 P03a では扱わず、その後の行 T26 で行う
 
 #### 費用と確かめ方
@@ -1678,6 +1678,7 @@ public static partial class Localization
 
 この節の「推奨（オーナーの確認待ち）」は、行 LC3 の設計の PR が出した案で、オーナーが確かめるまで決定ではない。2026-12-05 に、オーナーが残っていた推奨をすべて決めた（[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）。「アプリが宣言したロケール」とは何かと、実装の 4 つ目が置いた形は、同じ日に PR #1044 の問い 1〜11 としてオーナーが推奨のとおりに決めた（[PR #1044 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)）。
 
+- **差し込みの囲い（行 P03a の最後の PR）:** 差し込んだ値を、向きを分ける見えない文字で囲う（§4.2「選択と、ほかの層」）
 - **入力:** ARB（JSON）。ロケールごとに 1 ファイルで、メッセージごとに `@キー` の欄へ説明と差し込みの型を書く。Flutter の `gen-l10n` と同じ形式なので、ARB を読む翻訳ツールをそのまま使える。ただし、メッセージの意味は ICU MessageFormat 1 に合わせるので、`=0`・`=1`・`=2` と、`'` のエスケープでは、同じ ARB が Flutter と違う結果になる場合がある（下の「構文」。Issue #910 の Grill でオーナーが決定）。
 - **生成:** `XylemUI.Generators` の Source Generator が、ビルド時に ARB を読み、メッセージごとに C# のメンバーを生成する。差し込みはメソッドの引数になる。実行時には構文を解釈しない。リフレクションも使わない（§0.1）。
 - **ARB を読む所（Issue #982 の Grill でオーナーが決定）:** ARB の JSON は、生成器の中の小さな読み手で読む。依存は足さない。
@@ -2604,7 +2605,7 @@ public static Element TextTrimmed(this Element e, TextTrimmedState state);   // 
     - **空白の数（提案（オーナーの確認待ち））:** 強制改行の続き（間に強制改行の文字しか無い並び）は、1 つの空白にする。CR LF は 1 つの強制改行である（§4.1）。そのため、空行を挟んだ 2 つの段落も、空白 1 つでつながる。CSS の `white-space: nowrap` も、続いた改行を 1 つの空白にまとめる（CSS Text 3 §4.1.2、segment break の変換。ただし CSS は空白の並びもまとめる。XylemUI は空白をまとめないので、改行の前後の空白はそのまま残る）
     - **描き方（提案（オーナーの確認待ち））:** 元の文字は変えず、整形もし直さない。続きの最初の強制改行の文字に、その run のフォントの U+0020 の送りを与え、字形は描かない。続きの残りの強制改行の文字の送りは 0 にする。U+0020 の送りは、run の書式ごとに 1 回だけ求め、記号の整形と同じ所（`TextContext`）に持つ。前後の字形は、Pass1 の整形（改行の文字を挟んだまま整形したもの）をそのまま使う。元の文字は変えないので、文字の位置、キャレット、選択、コピー、a11y の名前は、強制改行の文字を持ったままである。キャレットの形は、空白にした改行の文字を 1 つの空白として置く
     - **内容の幅（提案（オーナーの確認待ち））:** 最小も最大も、つないだ 1 行の幅である（下の「大きさと内容の幅」の、1 行の葉と同じ考え）
-    - **右から左（提案（オーナーの確認待ち））:** つないだ行は 1 つの段落で、段落の向きは 1 つである。向きは、つなぐ前の最初の段落の向き（§4.2「段落の向き」）にする。UAX #9 では強制改行で段落が分かれるが（P1）、つないだ行では、強制改行の文字を空白（WS）として向きを決める。前後の段落で中身の向きが違っても、段落の向きは変えない。強制改行の前に開いた埋め込みと隔離（LRE・RLE・LRI など）は、段落の終わりと同じく、その強制改行で閉じる（UAX #9 の X8 を、つないだ改行にも当てる）。そのため、つないでも、それぞれの段落の中の並びは、つながない時と同じに保たれる
+    - **右から左（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** つないだ行は 1 つの段落で、段落の向きは 1 つである。向きは、つなぐ前の最初の段落の向き（§4.2「段落の向き」）にする。UAX #9 では強制改行で段落が分かれるが（P1）、つないだ行では、強制改行の文字を空白（WS）として向きを決める。前後の段落で中身の向きが違っても、段落の向きは変えない。強制改行の前に開いた埋め込みと隔離（LRE・RLE・LRI など）は、段落の終わりと同じく、その強制改行で閉じる（UAX #9 の X8 を、つないだ改行にも当てる）。そのため、つないでも、それぞれの段落の中の並びは、つながない時と同じに保たれる
   - **2 行以上（End）:** §4.1 のとおり折り返し、上から上限の数の行を見せる。隠れた行があれば、最後に見せる行を切って「…」を付ける。その行が収まっていても、強制改行で終わっていても付ける（問い 4）
   - **Start と Middle（決定、[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7949145023)）:** 1 行だけである。2 以上の行数と一緒に書くと、`TextTrimming` の呼び出しが `ArgumentException` を投げる。末尾（End）は何行でも使える。先頭を持つ上流は GPUI と Avalonia で、中央を持つのは GPUI だけである（Avalonia の中ほどの形は、パスの区切りで切る `PathSegmentEllipsis`）。どちらも、複数行の先頭と中央を正しく扱わない。GPUI は、先頭では行の幅 × 行数を 1 行の幅として切り、中央では行数を見ない（`line_wrapper.rs` 370〜381 行目）。Avalonia は、上限に達した最後の行だけを先頭で切る（`TextLayout.cs` 628〜640 行目）
 - **切る位置（決定、[PR #1576 のコメント 7996899752](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7996899752)。境界が書記素であることも決定、問い 2）:** 切る行を、内容の箱の幅 $W$（§4.12 と同じ、layout が確定した葉の内容の箱の幅）に、記号の幅 $e$ と一緒に収める。残す部分の幅を $w$ とすると、$w + e \le W$ になる最も長い残し方を選ぶ。境界は書記素の境界（UAX #29）だけである（決定、問い 2）。絵文字の ZWJ の並びや結合文字を割らない
