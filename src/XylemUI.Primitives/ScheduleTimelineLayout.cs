@@ -164,6 +164,15 @@ internal sealed class ScheduleTimelineLayout<TKey>
     public (int Row, int Item) NextItem(int row, int item, int sign) => FirstFrom(row + sign, Rows[row].Items[item].Span.Start, sign) ?? (row, item);
 
     /// <summary>
+    /// Returns the appointment nearest in time of the first row that has one.
+    /// </summary>
+    /// <param name="row">The row to look at first.</param>
+    /// <param name="time">The minute, from the start of the first day shown.</param>
+    /// <param name="sign">1 to go on down, -1 to go on up.</param>
+    /// <returns>The row and the index of the appointment; <see langword="null"/> when no row that way has one.</returns>
+    public (int Row, int Item)? NearestFrom(int row, float time, int sign) => FirstFrom(row, time, sign);
+
+    /// <summary>
     /// Returns the appointment the focus goes to with Page Up or Page Down: the one nearest in time of the first row that has one, from
     /// the row a page away on, and of the last one before it where none after has.
     /// </summary>

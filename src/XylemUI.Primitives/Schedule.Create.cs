@@ -224,6 +224,18 @@ public static partial class Primitive
                 return false;
             }
 
+            if (_rows is { } rows)
+            {
+                // A new appointment of a row is row SC9's.
+                if (rows.AppointmentAt(target) is not { } given)
+                {
+                    return false;
+                }
+
+                Request(given);
+                return true;
+            }
+
             if (target == _slot && _view.Peek().IsMonth)
             {
                 RequestDay(_dates.Get()[MonthSlotDay(_dates.Get())]);
@@ -249,7 +261,12 @@ public static partial class Primitive
         // Asks the app to delete the appointment that has the focus. Returns whether the action was its.
         private bool Delete(NodeHandle target)
         {
-            if (_options.Delete is not { } delete || !_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) || at.Appointment.ReadOnly)
+            if (_rows is { } rows)
+            {
+                return rows.AppointmentAt(target) is { ReadOnly: false } given && Delete(target, given, rows.After(target));
+            }
+
+            if (_options.Delete is null || !_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) || at.Appointment.ReadOnly)
             {
                 return false;
             }
@@ -262,13 +279,24 @@ public static partial class Primitive
                 place >= 0 && place + 1 < order.Count ? order[place + 1].Appointment
                 : place > 0 ? order[place - 1].Appointment
                 : null;
-            if (delete(at.Appointment) is { } reason)
+            return Delete(target, at.Appointment, next);
+        }
+
+        // Asks the app to delete an appointment, whose focus goes to the next then.
+        private bool Delete(NodeHandle target, Appointment<TKey> appointment, Appointment<TKey>? next)
+        {
+            if (_options.Delete is not { } delete)
             {
-                ShowReason(at.Appointment.Key, reason);
+                return false;
+            }
+
+            if (delete(appointment) is { } reason)
+            {
+                ShowReason(appointment.Key, reason);
                 return true;
             }
 
-            _deleted = (target, at.Appointment.Key, next);
+            _deleted = (target, appointment.Key, next);
             _landing.Set(_landing.Peek() + 1);
             return true;
         }
@@ -295,6 +323,12 @@ public static partial class Primitive
 
             if (deleted.Next is { } next)
             {
+                if (_rows is { } rows)
+                {
+                    rows.FocusNear(next.Key);
+                    return;
+                }
+
                 foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
                 {
                     if (Keys.Equals(at.Appointment.Key, next.Key))

@@ -121,6 +121,72 @@ public sealed record ScheduleOptions<TKey>
     /// </summary>
     public Func<TimeOnly, Element>? TimeLabel { get; init; }
 
+    /// <summary>
+    /// Gets what returns the people, the rooms, or the other things a timeline has a row for, in the order of their rows; it is called
+    /// again when a signal it read changes. An appointment is in the row of each of its <see cref="Appointment{TKey}.Resources"/>, and
+    /// one that names none of these is in a row over the others. <see langword="null"/>, the default, puts every appointment in one
+    /// row with no names beside it. The other views do not read it.
+    /// </summary>
+    public Func<IReadOnlyList<ScheduleResource>>? Resources { get; init; }
+
+    /// <summary>
+    /// Gets the columns after the resources' names in a timeline, such as how many a room holds; none by default. They stay in place
+    /// as the time scrolls, unless they leave it no room.
+    /// </summary>
+    public IReadOnlyList<ScheduleResourceColumn> ResourceColumns { get; init; } = [];
+
+    /// <summary>
+    /// Gets the width of the column of the resources' names in a timeline, in logical pixels; 160 by default.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number above 0.</exception>
+    public float ResourceNameWidth
+    {
+        get;
+        init => field = Above0(value, nameof(ResourceNameWidth), "The width of the names' column");
+    } = 160;
+
+    /// <summary>
+    /// Gets the signal of the names of the folded groups of a timeline, written both ways; a name that no resource has is no mistake.
+    /// <see langword="null"/>, the default, lets the schedule keep it, with every group open at first.
+    /// </summary>
+    public Signal<IReadOnlySet<string>>? CollapsedGroups { get; init; }
+
+    /// <summary>
+    /// Gets the least width of an hour in the timeline of a day or a week, in logical pixels; 60 by default. A view with more room
+    /// makes the hours wider, to its end.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number above 0.</exception>
+    public float TimelineHourWidth
+    {
+        get;
+        init => field = Above0(value, nameof(TimelineHourWidth), "The width of an hour");
+    } = 60;
+
+    /// <summary>
+    /// Gets the least width of a day in the timeline of a month, in logical pixels; 40 by default. A view with more room makes the
+    /// days wider, to its end.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number above 0.</exception>
+    public float TimelineDayWidth
+    {
+        get;
+        init => field = Above0(value, nameof(TimelineDayWidth), "The width of a day");
+    } = 40;
+
+    /// <summary>
+    /// Gets the most lines of appointments in a row of a timeline; those that overlap more are behind a button that shows them.
+    /// <see langword="null"/>, the default, makes a row as tall as its appointments need.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    public int? TimelineMaxStack
+    {
+        get;
+        init =>
+            field = value is null or >= 1
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(TimelineMaxStack), value, "A row of a timeline has 1 line or more.");
+    }
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -132,4 +198,7 @@ public sealed record ScheduleOptions<TKey>
         var text = RecordText.Begin("ScheduleOptions");
         return RecordText.End(text, PrintMembers(text));
     }
+
+    private static float Above0(float value, string name, string what) =>
+        float.IsFinite(value) && value > 0 ? value : throw new ArgumentOutOfRangeException(name, value, $"{what} is a finite number above 0.");
 }

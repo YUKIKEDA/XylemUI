@@ -19,7 +19,17 @@ namespace XylemUI.Primitives;
 /// <param name="timesFrom">The height from which the look of an appointment shows its times, in logical pixels: a drag's target of
 /// less has them next to it.</param>
 /// <param name="reusesLooks">Whether the look of an appointment is the theme's own, which holds nothing of the appointment it was made
-/// for: its box may then show another one.</param>
+/// for: its box may then show another one, and a timeline keeps its title at the visible start of the box.</param>
+/// <param name="laneHeight">The height of a line of a timeline's row, with the gap under it.</param>
+/// <param name="laneGap">The gap after and under an appointment of a timeline.</param>
+/// <param name="rowPadding">The space over the first line of a timeline's row and under the last.</param>
+/// <param name="dayHeadHeight">The height of the days' heads over a timeline.</param>
+/// <param name="hourHeadHeight">The height of the hours' labels over a timeline.</param>
+/// <param name="busyHeight">The height of the band of a time that a folded group has an appointment in.</param>
+/// <param name="timelineLines">Takes the box under a timeline's rows, whose start is at the start of a day, with the width of a day
+/// and whether the days have hours, to draw the lines of the times on; <see langword="null"/> for none.</param>
+/// <param name="group">Makes the heading of a group from its name, the number of its rows, and whether it is folded;
+/// <see langword="null"/> for the two texts alone.</param>
 internal sealed class ScheduleDress(
     Action<Element, SchedulePart>? part = null,
     float axisWidth = 64,
@@ -32,7 +42,15 @@ internal sealed class ScheduleDress(
     float weekWidth = 40,
     Action<Element, IReadOnlySignal<bool>>? target = null,
     float timesFrom = float.PositiveInfinity,
-    bool reusesLooks = false
+    bool reusesLooks = false,
+    float laneHeight = 28,
+    float laneGap = 2,
+    float rowPadding = 4,
+    float dayHeadHeight = 24,
+    float hourHeadHeight = 24,
+    float busyHeight = 6,
+    Action<Element, IReadOnlySignal<(float DayWidth, bool HasHours)>>? timelineLines = null,
+    Func<Element, Element, IReadOnlySignal<bool>, Element>? group = null
 )
 {
     /// <summary>
@@ -94,4 +112,44 @@ internal sealed class ScheduleDress(
     /// Gets a value indicating whether the look of an appointment may show another one.
     /// </summary>
     public bool ReusesLooks { get; } = reusesLooks;
+
+    /// <summary>
+    /// Gets the height of a line of a timeline's row, with the gap under it.
+    /// </summary>
+    public float LaneHeight { get; } = laneHeight;
+
+    /// <summary>
+    /// Gets the gap after and under an appointment of a timeline.
+    /// </summary>
+    public float LaneGap { get; } = laneGap;
+
+    /// <summary>
+    /// Gets the space over the first line of a timeline's row and under the last.
+    /// </summary>
+    public float RowPadding { get; } = rowPadding;
+
+    /// <summary>
+    /// Gets the height of the days' heads over a timeline.
+    /// </summary>
+    public float DayHeadHeight { get; } = dayHeadHeight;
+
+    /// <summary>
+    /// Gets the height of the hours' labels over a timeline.
+    /// </summary>
+    public float HourHeadHeight { get; } = hourHeadHeight;
+
+    /// <summary>
+    /// Gets the height of the band of a time that a folded group has an appointment in.
+    /// </summary>
+    public float BusyHeight { get; } = busyHeight;
+
+    /// <summary>
+    /// Gets what takes the box the lines of a timeline's times are drawn on.
+    /// </summary>
+    public Action<Element, IReadOnlySignal<(float DayWidth, bool HasHours)>>? TimelineLines { get; } = timelineLines;
+
+    /// <summary>
+    /// Gets what makes the heading of a group of a timeline.
+    /// </summary>
+    public Func<Element, Element, IReadOnlySignal<bool>, Element>? Group { get; } = group;
 }

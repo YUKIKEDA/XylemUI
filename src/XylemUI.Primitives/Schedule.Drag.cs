@@ -70,8 +70,8 @@ public static partial class Primitive
 
         private bool Changes => _options.Change is not null;
 
-        // Whether the view shown takes a drag: the month has none yet (row SC4's rest, Issue #1956).
-        private bool TakesDrags => !_view.Peek().IsMonth;
+        // Whether the view shown takes a drag: the month has none yet (row SC4's rest, Issue #1956), nor has a timeline (row SC9).
+        private bool TakesDrags => !_view.Peek().IsMonth && !_view.Peek().IsTimeline;
 
         // What the drag puts on the root: the press, the moves, and the release of every box, so that a box costs no handler of its own.
         private Element WithDrag(Element root)
@@ -228,11 +228,23 @@ public static partial class Primitive
             return null;
         }
 
-        // The days shown, of the month or of the days' grid, whose appointments an effect then follows.
-        private IReadOnlyList<DateOnly> DatesPlaced() => _isMonth.Get() ? _month.Get().Dates : _layout.Get().Dates;
+        // The days shown, of the month, of the timeline, or of the days' grid, whose appointments an effect then follows.
+        private IReadOnlyList<DateOnly> DatesPlaced()
+        {
+            if (_isTimeline.Get())
+            {
+                _ = _timeline.Get();
+                return _dates.Get();
+            }
+
+            return _isMonth.Get() ? _month.Get().Dates : _layout.Get().Dates;
+        }
 
         // The appointment of a key among those shown, as the app gave it last.
-        private Appointment<TKey>? Given(TKey key) => _isMonth.Get() ? _month.Get().Find(key) : InLayout(_layout.Get(), key);
+        private Appointment<TKey>? Given(TKey key) =>
+            _isMonth.Get() ? _month.Get().Find(key)
+            : _isTimeline.Get() ? _timelineGiven.Get().FirstOrDefault(one => Keys.Equals(one.Key, key))
+            : InLayout(_layout.Get(), key);
 
         // The appointment of a key that the app gave last. The boxes follow a change of its data later than an effect may run.
         private static Appointment<TKey>? InLayout(ScheduleLayout<TKey> layout, TKey key)
@@ -827,6 +839,7 @@ public static partial class Primitive
                 }
             }
 
+            box = _rows?.BoxOf(key) ?? box;
             var inset = new EdgeInsets<LengthPercentageAuto>(
                 LengthPercentageAuto.Px(box.X - root.X),
                 LengthPercentageAuto.Px(box.Y - root.Y),

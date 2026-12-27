@@ -18,7 +18,7 @@ public static partial class Primitive
     /// <returns>The date.</returns>
     internal static DateOnly ScheduleStepDate(ScheduleView view, DateOnly from, int sign)
     {
-        if (!view.IsMonth)
+        if (!view.StepsByMonth)
         {
             return ScheduleDate(from, sign * view.Step);
         }
@@ -41,11 +41,11 @@ public static partial class Primitive
     internal static string ScheduleTitle(ScheduleView view, DateOnly date, IReadOnlyList<DateOnly> dates, LocaleData locale, string day)
     {
         string skeleton =
-            view.IsMonth ? "yMMMM"
+            view.StepsByMonth ? "yMMMM"
             : dates.Count == 1 ? day
             : "yMMMMd";
         var format = DateFormatter.FromSkeleton(locale, skeleton, use24HourFormat: false);
-        return view.IsMonth ? format.Of(date).ToString()
+        return view.StepsByMonth ? format.Of(date).ToString()
             : dates.Count == 1 ? format.Of(dates[0]).ToString()
             : format.OfRange(dates[0], dates[^1]).ToString();
     }
@@ -423,9 +423,8 @@ public static partial class Primitive
             );
         }
 
-        private void ActInMonth(in ActionEvent<ScheduleAction> e)
+        private void ActInMonth(in ActionEvent<ScheduleAction> e, ScheduleStep step)
         {
-            ScheduleStep step = e.Action.Step;
             if (e.TargetNode == _slot)
             {
                 MoveMonthSlot(step);

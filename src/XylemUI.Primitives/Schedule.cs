@@ -15,7 +15,8 @@ public static partial class Primitive
     /// <summary>
     /// Makes a schedule (design §13.1, "予定表"): the heads of the days, a row of the all-day appointments, and a grid of the hours
     /// that scrolls, with the appointments of a day side by side where they overlap; or the six weeks of a month, each day with the lines
-    /// it has room for and a button that opens all of the day's where some are left out. A press selects an appointment, or moves the
+    /// it has room for and a button that opens all of the day's where some are left out; or a timeline, which goes from left to right
+    /// with a row for each of <see cref="ScheduleOptions{TKey}.Resources"/>. A press selects an appointment, or moves the
     /// slot to a free time; the arrows move from the slot or the appointment that has the focus, and Page Up and Page Down show the
     /// days before and after. Tab stops at one appointment and at the slot. The schedule takes the height its parent gives it: the grid
     /// of the hours takes what the heads and the all-day row leave of it, and the weeks of a month share it equally.
@@ -71,8 +72,11 @@ public static partial class Primitive
     /// <returns>The days, at least one.</returns>
     internal static IReadOnlyList<DateOnly> ScheduleDates(ScheduleView view, DateOnly date, DayOfWeek? firstDay, LocaleData locale)
     {
-        int count = view.IsMonth ? 42 : view.Step;
-        date = view.IsMonth ? new DateOnly(date.Year, date.Month, 1) : date;
+        int count =
+            view.IsMonth ? 42
+            : view.IsTimelineMonth ? DateTime.DaysInMonth(date.Year, date.Month)
+            : view.Step;
+        date = view.StepsByMonth ? new DateOnly(date.Year, date.Month, 1) : date;
         int first =
             view.IsMonth || view.IsWeek
                 ? date.DayNumber - (((int)date.DayOfWeek - (int)(firstDay ?? locale.FirstDayOfWeek) + 7) % 7)
@@ -212,11 +216,16 @@ public static partial class Primitive
             _slotDate = Signal.Create(_today.Peek());
             _slotIndex = Signal.Create(MinuteOf(options.InitialTime) / options.SlotMinutes);
             _isMonth = Computed.Create(() => _view.Get().IsMonth);
+            _isTimeline = Computed.Create(() => _view.Get().IsTimeline);
             _dates = Computed.Create(DatesShown, SameDates);
             _layout = Computed.Create(Place);
             _month = Computed.Create(PlaceMonth);
             _lines = Computed.Create(LinesOfADay);
             _fit = Computed.Create(() => _month.Get().Fit(_lines.Get()));
+            _collapsed = options.CollapsedGroups ?? Signal.Create<IReadOnlySet<string>>(new HashSet<string>());
+            _axis = Computed.Create(() => new ScheduleTimelineAxis(_dates.Get(), _view.Get().IsTimelineMonth, Least));
+            _timelineGiven = Computed.Create(() => _appointments(new DateRange(_dates.Get()[0], _dates.Get()[^1])));
+            _timeline = Computed.Create(PlaceTimeline);
             _timeFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "jm", Use24));
             _dayTimeFormat = Computed.Create(() => DateFormatter.FromSkeletons(_locale.Get(), "yMMMMd", "jm", Use24));
             _dayFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false));
@@ -234,11 +243,11 @@ public static partial class Primitive
         public Element Build()
         {
             // The first call throws the app's mistake to the caller; a later one goes to ErrorReporting.
-            _ = _isMonth.Get() ? _month.Get().Dates : _layout.Get().Dates;
+            _ = DatesPlaced();
 
             // A column would else keep it as tall as its hours, past the height the column has.
-            // The reason the app refused a change for is over the grid of the days and that of the month.
-            Element grid = Show(_isMonth, MonthGrid, DaysGrid);
+            // The reason the app refused a change for is over the grid of the days, that of the month, and the timeline.
+            Element grid = Show(_isMonth, MonthGrid, () => Show(_isTimeline, TimelineGrid, DaysGrid));
             bool explains = Changes || _options.Delete is not null;
             Element root = (explains ? Column(grid, ReasonAnchor()) : Column(grid)).MinHeight(0);
             _root = root.Node;
@@ -264,10 +273,11 @@ public static partial class Primitive
 
         private static int MinuteOf(TimeOnly time) => (time.Hour * 60) + time.Minute;
 
-        // It reads _isMonth and not the view alone, so that what reads the days is deeper than the switch of the grids, which then runs
-        // first: the grid that goes never makes the days of the one that comes.
+        // It reads _isMonth and _isTimeline and not the view alone, so that what reads the days is deeper than the switches of the
+        // grids, which then run first: the grid that goes never makes the days of the one that comes.
         private IReadOnlyList<DateOnly> DatesShown()
         {
+            _ = _isTimeline.Get();
             ScheduleView view = _isMonth.Get() ? ScheduleView.Month : _view.Get();
             return ScheduleDates(view, _date.Get(), _options.FirstDayOfWeek, _locale.Get());
         }
@@ -307,10 +317,18 @@ public static partial class Primitive
 
         private Element DayHeader(DateOnly date)
         {
-            Computed<bool> isToday = Computed.Create(() => _today.Get() == date);
-            Element content = _options.DayHeader?.Invoke(date, isToday) ?? Elements.Text(() => Format("MMMEd", date));
-            Element head = OneDay(Box(content));
+            Element head = OneDay(DayHead(date, out Element content));
+            _ = content.FlexGrow(1).MinWidth(0);
             Tell(head, SchedulePart.DayHeader);
+            return head;
+        }
+
+        // The head of a day around its content, with its name for assistive technology.
+        private Element DayHead(DateOnly date, out Element content)
+        {
+            Computed<bool> isToday = Computed.Create(() => _today.Get() == date);
+            content = _options.DayHeader?.Invoke(date, isToday) ?? Elements.Text(() => Format("MMMEd", date));
+            Element head = Row(content);
             _ = Effect.Create(() =>
             {
                 PrimitiveStrings strings = _strings.Get();
@@ -478,10 +496,7 @@ public static partial class Primitive
             var labels = new Element[24];
             for (int hour = 0; hour < labels.Length; hour++)
             {
-                var time = new TimeOnly(hour, 0);
-                Element content = _options.TimeLabel?.Invoke(time)
-                    ?? Elements.Text(() => DateFormatter.FromSkeleton(_locale.Get(), "j", Use24).Of(time).ToString());
-                labels[hour] = Box(content).Height(_options.HourHeight);
+                labels[hour] = Box(HourLabel(new TimeOnly(hour, 0))).Height(_options.HourHeight);
             }
 
             Element axis = Column(labels).Width(_dress.AxisWidth).FlexShrink(0);
@@ -520,6 +535,9 @@ public static partial class Primitive
             Tell(body, SchedulePart.Body);
             return body;
         }
+
+        private Element HourLabel(TimeOnly time) =>
+            _options.TimeLabel?.Invoke(time) ?? Elements.Text(() => DateFormatter.FromSkeleton(_locale.Get(), "j", Use24).Of(time).ToString());
 
         // The layers of what a drag shows, over the appointments: only those of the drags the app takes.
         private void AddLayers(Element parent, bool allDay)
@@ -701,7 +719,8 @@ public static partial class Primitive
                     Computed.Create(() => segment.Get().ContinuesAfter)
                 )
                 {
-                    InMonth = _view.Peek().IsMonth,
+                    // The lists that a timeline's buttons open are those of a month's.
+                    InMonth = _view.Peek().IsMonth || _view.Peek().IsTimeline,
                 }
             )
                 ?? Elements.Text(() => TitleOf(appointment.Get()));
@@ -935,7 +954,14 @@ public static partial class Primitive
             _slotIndex.Set(slot);
             Choose(date);
             _ = _tree.Focus.Focus(_slot);
-            _tree.Focus.BringIntoView(_slot);
+            if (_rows is { } rows)
+            {
+                rows.RevealSlot();
+            }
+            else
+            {
+                _tree.Focus.BringIntoView(_slot);
+            }
         }
 
         private void FocusIn(in FocusEvent e)
@@ -948,6 +974,10 @@ public static partial class Primitive
                 Choose(_activeDate);
                 _selected.Set(at.Appointment);
                 SetStop(e.TargetNode);
+            }
+            else
+            {
+                _rows?.FocusIn(e.TargetNode);
             }
         }
 
@@ -1001,7 +1031,13 @@ public static partial class Primitive
 
         private void Act(in ActionEvent<ScheduleAction> e)
         {
-            ScheduleStep step = e.Action.Step;
+            bool inTimeline = _view.Peek().IsTimeline;
+            ScheduleStep step = e.Action.Step switch
+            {
+                ScheduleStep.PageUp when !inTimeline => ScheduleStep.PreviousPage,
+                ScheduleStep.PageDown when !inTimeline => ScheduleStep.NextPage,
+                ScheduleStep same => same,
+            };
             if (step == ScheduleStep.CancelDrag)
             {
                 if (!CancelDrag() && !ClearStretch())
@@ -1018,7 +1054,7 @@ public static partial class Primitive
             }
             else if (step is ScheduleStep.StretchUp or ScheduleStep.StretchDown or ScheduleStep.StretchPrevious or ScheduleStep.StretchNext)
             {
-                if (Opens && e.TargetNode == _slot && !_view.Peek().IsMonth)
+                if (Opens && e.TargetNode == _slot && TakesDrags)
                 {
                     Stretch(step);
                 }
@@ -1029,7 +1065,14 @@ public static partial class Primitive
             }
             else if (_view.Peek().IsMonth)
             {
-                ActInMonth(e);
+                ActInMonth(e, step);
+            }
+            else if (inTimeline)
+            {
+                if (_rows?.Act(e.TargetNode, step) != true)
+                {
+                    e.Propagate();
+                }
             }
             else if (e.TargetNode == _slot)
             {
@@ -1229,7 +1272,7 @@ public static partial class Primitive
             var today = DateOnly.FromDateTime(now);
             _today.Set(today);
             _minute.Set(MinuteOf(now));
-            bool shown = _options.ShowNow && !_view.Peek().IsMonth && IndexOf(_dates.Get(), today) >= 0;
+            bool shown = _options.ShowNow && !_view.Peek().StepsByMonth && IndexOf(_dates.Get(), today) >= 0;
             TimeSpan wait = shown ? TimeSpan.FromTicks(TimeSpan.TicksPerMinute - (now.Ticks % TimeSpan.TicksPerMinute)) : UntilMidnight(time);
             _ = _clock?.Change(wait, Timeout.InfiniteTimeSpan);
         }

@@ -22,7 +22,7 @@ namespace XylemUI.E2E;
 // of January 2000 with N appointments over its 42 days (row SC3): the frame that makes it, the frame that shows February or January
 // again, and the frame of a height that leaves room for a line less or more. A step that asked for no appointments, or did not move
 // the hours, throws.
-internal static class ScheduleCost
+internal static partial class ScheduleCost
 {
     private static readonly DateOnly Sunday = new(2000, 1, 2);
 
@@ -71,7 +71,7 @@ internal static class ScheduleCost
             ? cycles
             : throw new InvalidOperationException("QueryThreadCycleTime did not return the thread's cycles.");
 
-    private sealed class ScheduleScene : IDisposable
+    private sealed partial class ScheduleScene : IDisposable
     {
         private readonly DirectWriteFontProvider _fonts = new();
         private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
@@ -85,29 +85,21 @@ internal static class ScheduleCost
         private readonly Signal<bool> _shown = Signal.Create(true);
         private readonly Signal<DateOnly> _date = Signal.Create(Sunday);
         private readonly Signal<float> _height = Signal.Create(640f);
+        private readonly Signal<float> _width = Signal.Create(960f);
         private int _made;
         private int _asked;
         private AppointmentDraft? _draft;
 
         public ScheduleScene(bool fluent, bool a11y, int appointments, bool month)
+            : this(fluent, a11y, appointments, scene => scene.Hours(fluent, month)) { }
+
+        private ScheduleScene(bool fluent, bool a11y, int appointments, Func<ScheduleScene, Element> schedule)
         {
             (_a11y, _appointments) = (a11y, appointments);
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
-            var options = new ScheduleOptions<int>
-            {
-                Date = _date,
-                View = Signal.Create(month ? ScheduleView.Month : ScheduleView.Week),
-                Change = static _ => null,
-                CanChange = _ =>
-                {
-                    _asked++;
-                    return true;
-                },
-                OpenEditor = request => _draft = request.Draft,
-            };
             UiTree.Current = _tree;
             try
             {
@@ -115,9 +107,9 @@ internal static class ScheduleCost
                 {
                     Element Window() => Show(_shown, () =>
                         {
-                            Element schedule = fluent ? Fluent.Schedule(Week, options) : Primitive.Schedule(Week, options);
-                            _ = Effect.Create(() => schedule.Height(_height.Get()));
-                            return schedule.Width(960);
+                            Element shown = schedule(this);
+                            _ = Effect.Create(() => shown.Height(_height.Get()).Width(_width.Get()));
+                            return shown;
                         });
 
                     Signal<FluentTheme> theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
@@ -266,6 +258,24 @@ internal static class ScheduleCost
             Scope.Dispose(_scope);
             _atlas.Dispose();
             _fonts.Dispose();
+        }
+
+        // The schedule of a week or a month.
+        private Element Hours(bool fluent, bool month)
+        {
+            var options = new ScheduleOptions<int>
+            {
+                Date = _date,
+                View = Signal.Create(month ? ScheduleView.Month : ScheduleView.Week),
+                Change = static _ => null,
+                CanChange = _ =>
+                {
+                    _asked++;
+                    return true;
+                },
+                OpenEditor = request => _draft = request.Draft,
+            };
+            return fluent ? Fluent.Schedule(Week, options) : Primitive.Schedule(Week, options);
         }
 
         private static PointerInput Wheel(float step) =>

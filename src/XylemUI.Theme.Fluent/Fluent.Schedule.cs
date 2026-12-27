@@ -131,13 +131,20 @@ public static partial class Fluent
         });
         return SegmentedButton(chosen, views, one =>
             Elements.Text(() =>
-                one.IsMonth ? strings.Get().ScheduleMonthLabel
+                one.IsTimeline ? TimelineName(strings.Get(), one)
+                : one.IsMonth ? strings.Get().ScheduleMonthLabel
                 : !one.IsWeek ? strings.Get().ScheduleDaysLabel(one.Step)
                 : one.SkipsWeekend ? strings.Get().ScheduleWorkWeekLabel
                 : strings.Get().ScheduleWeekLabel
             )
         );
     }
+
+    private static string TimelineName(PrimitiveStrings strings, ScheduleView view) =>
+        view.IsTimelineMonth ? strings.ScheduleTimelineMonthLabel
+        : !view.IsWeek ? strings.ScheduleTimelineDayLabel
+        : view.SkipsWeekend ? strings.ScheduleTimelineWorkWeekLabel
+        : strings.ScheduleTimelineWeekLabel;
 
     // A schedule's look: the parts' nodes take their colors in one effect of the theme each, and an appointment's content in one of
     // its own, which also follows its category.
@@ -155,6 +162,9 @@ public static partial class Fluent
 
         // The round handle at an end of an appointment that a touch selected.
         private const float HandleSize = 12;
+
+        // A line of a timeline's row, with the gap under it: a title of one line, with room above and under it.
+        private const float TimelineLane = 28;
 
         // How much of a category's color its light ground has: enough that two categories differ, with the text's contrast kept.
         private const float LightTint = 0.16f;
@@ -183,7 +193,11 @@ public static partial class Fluent
                 weekWidth: 48,
                 target: Target,
                 timesFrom: hasOwnLook ? float.PositiveInfinity : TwoLines,
-                reusesLooks: !hasOwnLook
+                reusesLooks: !hasOwnLook,
+                laneHeight: TimelineLane,
+                dayHeadHeight: 48,
+                timelineLines: TimelineLines,
+                group: GroupHeading
             );
         }
 
@@ -234,7 +248,92 @@ public static partial class Fluent
         }
 
         public Element Appointment<TKey>(AppointmentLook<TKey> look)
-            where TKey : notnull => look.InMonth && !look.InAllDayRow ? Line(look) : Box(look);
+            where TKey : notnull =>
+            look.Band is { } band ? Band(look, band)
+            : look.InMonth && !look.InAllDayRow ? Line(look)
+            : Box(look);
+
+        // An appointment of a timeline: the box itself has the ground and the line, and the title moves in it.
+        private Element Band<TKey>(AppointmentLook<TKey> look, Element box)
+            where TKey : notnull
+        {
+            IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+            IReadOnlySignal<Appointment<TKey>> appointment = look.Appointment;
+            Element title = Elements
+                .Text(() => appointment.Get().Title is { Length: > 0 } text ? text : strings.Get().ScheduleNoTitleLabel)
+                .TextTrimming(TextTrimming.End)
+                .MinWidth(0);
+            Element content = Elements
+                .Row(
+                    title,
+                    Elements.Show(Computed.Create(() => appointment.Get().Repeats), static () =>
+                        Primitive.Icon(FluentIcons.ArrowRepeatAll16Regular, 12)
+                    )
+                )
+                .AlignItems(AlignItems.Center)
+                .MinWidth(0);
+            _ = Effect.Create(() =>
+            {
+                FluentTheme t = _theme.Get();
+                bool selected = look.IsSelected.Get();
+                (Color line, Color ground, Color text) = ColorsOf(t, appointment.Get().Category?.Color ?? t.Colors.ColorBrandBackground, selected);
+                _ = Set(box, t.Typography.Caption1)
+                    .Foreground(text)
+                    .Background(ground)
+                    .Border(new BorderWidths(look.ContinuesBefore.Get() ? 1 : Edge, 1, 1, 1), line);
+                _ = title.FontWeight(selected ? t.Typography.Caption1Strong.Weight : t.Typography.Caption1.Weight);
+                _ = content.Gap(t.Spacing.SpacingHorizontalXS).Padding(t.Spacing.SpacingHorizontalXS, 0);
+            });
+            return content;
+        }
+
+        // The name of a group after an arrow that turns as it opens, with the number of its rows while they are folded away.
+        private Element GroupHeading(Element name, Element count, IReadOnlySignal<bool> folded)
+        {
+            Element heading = Elements
+                .Row(
+                    Elements.Show(
+                        folded,
+                        static () => Primitive.Icon(FluentIcons.ChevronRight20Regular, 16),
+                        static () => Primitive.Icon(FluentIcons.ChevronDown20Regular, 16)
+                    ),
+                    name.TextTrimming(TextTrimming.End).MinWidth(0),
+                    count.FlexShrink(0)
+                )
+                .AlignItems(AlignItems.Center)
+                .FlexGrow(1)
+                .MinWidth(0);
+            _ = Effect.Create(() =>
+            {
+                FluentTheme t = _theme.Get();
+                _ = heading.Gap(t.Spacing.SpacingHorizontalXS);
+                _ = Set(name, t.Typography.Body1Strong);
+                _ = Set(count, t.Typography.Caption1).Foreground(t.Colors.ColorNeutralForeground3);
+            });
+            return heading;
+        }
+
+        // The lines at the start of each day, and, lighter, of each hour and its half.
+        private void TimelineLines(Element node, IReadOnlySignal<(float DayWidth, bool HasHours)> days) =>
+            _ = Effect.Create(() =>
+            {
+                FluentTheme t = _theme.Get();
+                float stroke = t.Sizes.StrokeWidths.StrokeWidthThin;
+                (Color whole, Color half) = (t.Colors.ColorNeutralStroke2, t.Colors.ColorNeutralStroke3);
+                (float day, bool hasHours) = days.Get();
+                float step = hasHours ? day / 48 : day;
+                _ = node.Draw(
+                    (context, bounds) =>
+                    {
+                        int count = (int)(bounds.Width / step) + 1;
+                        for (int i = 0; i < count; i++)
+                        {
+                            bool isHalf = hasHours && i % 2 == 1;
+                            context.FillRect(bounds.X + (i * step), bounds.Y, stroke, bounds.Height, isHalf ? half : whole);
+                        }
+                    }
+                );
+            });
 
         // An appointment within a day of a month: a dot of its category's color, its start, and its title in one line.
         private Element Line<TKey>(AppointmentLook<TKey> look)
@@ -461,6 +560,12 @@ public static partial class Fluent
                 _ = node.ScrollBars(ScrollBarOptions());
             }
 
+            if (part is SchedulePart.TimelineHour)
+            {
+                // The label starts at its hour's line, where a day's stands at the end of its column.
+                _ = node.JustifyContent(JustifyContent.Start);
+            }
+
             if (part is SchedulePart.Header or SchedulePart.AllDayRow)
             {
                 _ = node.FlexShrink(0);
@@ -523,6 +628,52 @@ public static partial class Fluent
                             context.FillEllipse(bounds.X, bounds.Y, 4, 4, now);
                         }
                     );
+                    break;
+                case SchedulePart.TimelineNow:
+                    (Color line, Color edge) = (c.ColorCompoundBrandStroke, c.ColorNeutralBackground1);
+                    _ = node.Draw(
+                        (context, bounds) =>
+                        {
+                            context.FillRect(bounds.X - 2, bounds.Y, 4, bounds.Height, edge);
+                            context.FillRect(bounds.X - 1, bounds.Y, 2, bounds.Height, line);
+                        }
+                    );
+                    break;
+                case SchedulePart.TimelineHeader:
+                    _ = node.Background(c.ColorNeutralBackground1).Border(new BorderWidths(0, 0, 0, stroke), c.ColorNeutralStroke1);
+                    break;
+                case SchedulePart.TimelineColumnHeader:
+                    _ = Set(node, theme.Typography.Caption1)
+                        .Foreground(c.ColorNeutralForeground3)
+                        .Background(c.ColorNeutralBackground1)
+                        .Border(new BorderWidths(0, 0, stroke, 0), c.ColorNeutralStroke2)
+                        .Padding(theme.Spacing.SpacingHorizontalS, theme.Spacing.SpacingVerticalXS);
+                    break;
+                case SchedulePart.TimelineDayHeader:
+                    _ = node.Border(new BorderWidths(stroke, 0, 0, 0), c.ColorNeutralStroke2);
+                    break;
+                case SchedulePart.TimelineHour:
+                    _ = node.Border(new BorderWidths(stroke, 0, 0, 0), c.ColorNeutralStroke2).Padding(theme.Spacing.SpacingHorizontalXS, 0, 0, 0);
+                    break;
+                case SchedulePart.TimelineRow:
+                    _ = node.Border(new BorderWidths(0, 0, 0, stroke), c.ColorNeutralStroke2);
+                    break;
+                case SchedulePart.TimelineCell:
+                    _ = Set(node, theme.Typography.Body1)
+                        .Background(c.ColorNeutralBackground1)
+                        .Border(new BorderWidths(0, 0, stroke, 0), c.ColorNeutralStroke2)
+                        .Padding(theme.Spacing.SpacingHorizontalS, theme.Spacing.SpacingVerticalS);
+                    break;
+                case SchedulePart.TimelineGroup:
+                    _ = node.Background(c.ColorNeutralBackground2)
+                        .Border(new BorderWidths(0, 0, 0, stroke), c.ColorNeutralStroke2)
+                        .FocusVisible(ring);
+                    break;
+                case SchedulePart.TimelineGroupName:
+                    _ = node.Background(c.ColorNeutralBackground2).Padding(theme.Spacing.SpacingHorizontalS, 0);
+                    break;
+                case SchedulePart.TimelineBusy:
+                    _ = node.Background(c.ColorNeutralStrokeAccessible).CornerRadius(theme.Radii.BorderRadiusSmall);
                     break;
                 case SchedulePart.Appointment:
                     _ = node.CornerRadius(theme.Radii.BorderRadiusMedium).FocusVisible(ring);

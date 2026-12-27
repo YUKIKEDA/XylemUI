@@ -5,6 +5,9 @@ namespace XylemUI.Primitives;
 /// </summary>
 internal enum ScheduleTimelineRowKind
 {
+    /// <summary>The heads of the days and the hours, over the rows; the layout has none.</summary>
+    Header,
+
     /// <summary>Every appointment, where the app gives no resources.</summary>
     All,
 
