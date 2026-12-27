@@ -53,6 +53,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     {
         Options = options;
         _dispatcher = HeadlessSession.Dispatcher;
+        Clipboard = new HeadlessClipboard(Time, _dispatcher.SynchronizationContext);
         _fonts = options.Fonts?.Invoke() ?? new TestFontProvider();
         Text = new TextContext(_fonts);
         Settings = new HeadlessSettings(options);
@@ -114,7 +115,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Gets the clipboard the windows provide at their roots under <see cref="XylemUI.Clipboard.Current"/>, which the text fields use
     /// too: one in memory, empty at the start (design §4.9, "The clipboard"; §6.0, "アプリから使うクリップボード").
     /// </summary>
-    public HeadlessClipboard Clipboard { get; } = new();
+    public HeadlessClipboard Clipboard { get; }
 
     /// <summary>
     /// Gets the launcher the window provides at its root under <see cref="XylemUI.Launcher.Current"/>: it records the URIs and the
@@ -1062,6 +1063,8 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         // the next app on the thread reads neither this one's source of the keys' characters nor its scope tracker.
         try
         {
+            // What the app asked to clear goes as it ends, as after a desktop app's loop (design §6.0, "アプリを終える時").
+            Clipboard.End();
             _app.Dispose();
         }
         finally
