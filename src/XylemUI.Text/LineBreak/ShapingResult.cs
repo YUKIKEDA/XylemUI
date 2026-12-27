@@ -862,7 +862,12 @@ internal sealed partial class ShapingResult
         for (int i = text.Slice(start, end - start).IndexOf('\t'); i >= 0; )
         {
             int at = start + i;
-            Ensure(ref _tabs, _tabCount + 1);
+            if (_tabCount == _tabs.Length)
+            {
+                // Grown with the tabs found so far kept: Ensure gives a new array, empty.
+                Array.Resize(ref _tabs, Math.Max(4, 2 * _tabCount));
+            }
+
             _tabs[_tabCount++] = at;
             int next = text.Slice(at + 1, end - at - 1).IndexOf('\t');
             i = next < 0 ? -1 : at + 1 + next - start;

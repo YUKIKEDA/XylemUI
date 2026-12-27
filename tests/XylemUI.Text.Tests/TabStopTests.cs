@@ -75,6 +75,30 @@ public sealed class TabStopTests : IDisposable
     }
 
     /// <summary>
+    /// Each of many tabs goes to its own stop: the table of tabs keeps them all as it grows.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Nine "a", a tab between each two, at the interval 400: more tabs than the table first holds, twice over.
+    ///
+    /// Steps:
+    /// - Lay out on one line.
+    ///
+    /// Expected:
+    /// - The k-th "a" after a tab starts at k times 400 (PR #2234: a table that grew lost each tab but the last it was grown for,
+    ///   and a line took its lost tabs as spaces).
+    /// </remarks>
+    [Fact]
+    public void Lay_ManyTabs_EachGoesToItsStop()
+    {
+        Lay(string.Join('\t', Enumerable.Repeat("a", 9)), 400, float.PositiveInfinity);
+        for (int k = 1; k < 9; k++)
+        {
+            Assert.Equal(400 * k, StartOf(2 * k), 3);
+        }
+    }
+
+    /// <summary>
     /// A wrapped line counts its stops from its own start, in the break and in the layout alike.
     /// </summary>
     /// <remarks>
