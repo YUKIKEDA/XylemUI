@@ -123,7 +123,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
             drag.Over = this;
             OpenPreview(drag);
             MoveFromOs(drag, x, y, modifiers);
-            _tree.NoteWork();
+            _window.NoteWork();
             return drag.Effect;
         }
         finally
@@ -140,7 +140,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         // The OS may pass over a disabled window and give the drag to the one behind it: nothing is dropped through a window that a
         // modal one keeps from input (design §6.0.1, "窓をまたぐドラッグ").
         drag.Covered =
-            _tree.Window is { IsClosed: false } core
+            _window.Core is { IsClosed: false } core
             && (
                 !core.TakesInput
                 || (_appDrag.HasOtherWindows && _appDrag.WindowAt(core.Window.ClientToScreen(new Vector2(x, y))) is { TakesInput: false })
@@ -177,10 +177,10 @@ internal sealed partial class WindowInput : IExternalDropTarget
         if (!_arm.Mouse)
         {
             _arm.Ui = SynchronizationContext.Current;
-            _arm.DueAt = _tree.Time.GetElapsedTime(0) + LongPressDelay;
+            _arm.DueAt = _window.Time.GetElapsedTime(0) + LongPressDelay;
             if (_arm.Timer is null)
             {
-                _arm.Timer = _tree.Time.CreateTimer(
+                _arm.Timer = _window.Time.CreateTimer(
                     static state => ((WindowInput)state!).LongPressTick(),
                     this,
                     LongPressDelay,
@@ -215,7 +215,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         pointer.Capture = node;
-        _tree.NotePointerLetGo();
+        _tree.NotePointerLetGo(_window);
 
         // Between presses too, the moves outside the window come while the window holds the OS's capture (Avalonia's Pointer.Capture asks
         // the platform). With a button down, the press took it, and its release gives it back.
@@ -392,7 +392,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         bool outside = OutsideWindow(input);
         WindowInput? over = this;
         PointerInput at = input;
-        if (_appDrag.HasOtherWindows && _tree.Window is { IsClosed: false } core)
+        if (_appDrag.HasOtherWindows && _window.Core is { IsClosed: false } core)
         {
             // Inside the client area too: another window of the app may lie over it.
             Vector2 screen = core.Window.ClientToScreen(new Vector2(input.X, input.Y));
@@ -409,7 +409,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
 
             if (over is not null && over != this)
             {
-                Vector2 there = over._tree.Window!.Window.ScreenToClient(screen);
+                Vector2 there = over._window.Core!.Window.ScreenToClient(screen);
                 at = input with { X = (int)there.X, Y = (int)there.Y };
             }
         }
@@ -442,7 +442,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
             && over.EdgeOverscroll(drag) != default
         )
         {
-            over._tree.NoteWork();
+            over._window.NoteWork();
         }
 
         return outside;
@@ -461,7 +461,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         {
             before.LeaveTarget(drag);
             ClosePreview(drag);
-            before._tree.NoteWork();
+            before._window.NoteWork();
         }
 
         if (_appDrag.Current != drag)
@@ -508,7 +508,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
             {
                 over.LeaveTarget(drag);
                 ClosePreview(drag);
-                over._tree.NoteWork();
+                over._window.NoteWork();
             }
 
             UpdateCursor();
@@ -548,12 +548,12 @@ internal sealed partial class WindowInput : IExternalDropTarget
     // Whether a position is outside the window's client area.
     private bool OutsideWindow(in PointerInput input)
     {
-        if (_tree.Root.IsNone)
+        if (_window.Root.IsNone)
         {
             return false;
         }
 
-        Rect window = _tree.Nodes.GetRef(_tree.Root).Layout.Rect;
+        Rect window = _tree.Nodes.GetRef(_window.Root).Layout.Rect;
         var at = new Vector2(input.X, input.Y) / _frames.Scale;
         return at.X < 0 || at.Y < 0 || at.X >= window.Width || at.Y >= window.Height;
     }
@@ -728,7 +728,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         // A callback posted before this press finds time left, and waits for it.
-        if (TimerWait.Left(_arm.DueAt, _tree.Time.GetElapsedTime(0)) is { } left)
+        if (TimerWait.Left(_arm.DueAt, _window.Time.GetElapsedTime(0)) is { } left)
         {
             _ = _arm.Timer?.Change(left, Timeout.InfiniteTimeSpan);
             return;
@@ -773,7 +773,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         CapturePointer(input.PointerId, source);
         OpenPreview(drag);
         _ = MoveDrag(drag, input);
-        _tree.NoteWork();
+        _window.NoteWork();
     }
 
     // Hit tests the drag's last position in this window, the one it is over, for the drop target, sends it the enter, the over, or the
@@ -878,7 +878,8 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         _appDrag.Current = null;
-        (drag.From ?? this)._tree.NotePointerLetGo();
+        WindowInput held = drag.From ?? this;
+        held._tree.NotePointerLetGo(held._window);
         DragEffects effect = drag.Over?.EndOver(drag, drop) ?? DragEffects.None;
 
         // The end of a drag the OS runs comes when the OS's drag ends (RunPromotion).
@@ -890,7 +891,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         if (drag.From is { } from)
         {
             from.UpdateCursor();
-            from._tree.NoteWork();
+            from._window.NoteWork();
         }
     }
 
@@ -911,7 +912,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         ClosePreview(drag);
-        _tree.NoteWork();
+        _window.NoteWork();
         return effect;
     }
 
@@ -952,7 +953,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
     {
         if (drag.Preview is { } preview)
         {
-            _tree.Popups.MoveDragImage(preview.Popup, position - drag.Grab);
+            _window.Popups.MoveDragImage(preview.Popup, position - drag.Grab);
         }
     }
 
