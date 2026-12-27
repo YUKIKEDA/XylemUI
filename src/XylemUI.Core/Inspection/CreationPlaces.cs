@@ -33,11 +33,12 @@ public static class CreationPlaces
     /// <param name="method">The type and the method that has the line.</param>
     /// <param name="file">The full path of the file.</param>
     /// <param name="line">The line, from 1.</param>
+    /// <param name="id">What names the call, whatever its line: the method called and its order in the member that has the line.</param>
     /// <returns>What <see cref="Leave"/> takes.</returns>
-    public static object? Enter(string method, string file, int line)
+    public static object? Enter(string method, string file, int line, string id)
     {
         ChangePlace? before = _now;
-        _now = new ChangePlace(method, file, line);
+        _now = new ChangePlace(method, file, line, id);
         return before;
     }
 

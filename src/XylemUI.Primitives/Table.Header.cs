@@ -61,7 +61,7 @@ public static partial class Primitive
         {
             Element row = Box().VirtualCells(_cells, _columns, ColumnKey, MakeHeaderCell);
             _header = row.Node;
-            Tree.SetStyle(_header, Tree.Nodes.GetRef(_header).Layout.Style with { FlexShrink = 0 });
+            Tree.SetStyle(_header, Tree.WrittenStyleOf(_header) with { FlexShrink = 0 });
             Tree.SetPartAccessibility(_header, NoHeaderNode);
             _ = row.Focusable()
                 .PartKeyContext(PrimitiveKeyBindings.TableHeaderContext)
@@ -123,7 +123,7 @@ public static partial class Primitive
             Element grip = Box();
             Tree.SetStyle(
                 grip.Node,
-                Tree.Nodes.GetRef(grip.Node).Layout.Style with
+                Tree.WrittenStyleOf(grip.Node) with
                 {
                     Position = Position.Absolute,
                     Inset = new EdgeInsets<LengthPercentageAuto>(

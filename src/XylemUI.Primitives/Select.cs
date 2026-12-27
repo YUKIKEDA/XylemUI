@@ -301,7 +301,7 @@ public static partial class Primitive
             }
 
             float width = _tree.Nodes.GetRef(_box).Layout.Rect.Width;
-            LayoutStyle style = _tree.Nodes.GetRef(list.Node).Layout.Style;
+            LayoutStyle style = _tree.WrittenStyleOf(list.Node);
             _tree.SetStyle(
                 list.Node,
                 style with
