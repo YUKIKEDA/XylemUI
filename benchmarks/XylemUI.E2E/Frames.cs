@@ -11,7 +11,7 @@ namespace XylemUI.E2E;
 // --shapes, --curves, and --groups change the scene's rectangles (rows R4a, R4b, and R4c, Scene.Build), and
 // --cross-fade gives those of --shapes a gradient halfway to one of another kind (row AN2); --scopes puts them in clips
 // and transforms (row R4d), or draws avatars in place of them (row R11, Scene.BuildAvatars); --images draws them as images (row
-// IM1). The plain scene's report adds the last frame's instances, commands, and states, and frame_bytes, the bytes its frames
+// IM1). --view none, rest, scroll, or turn adds a scrolling area with a native view in it (row NV1, ViewScene). The plain scene's report adds the last frame's instances, commands, and states, and frame_bytes, the bytes its frames
 // allocate from the build to the present. --tree draws the plain scene from a UI tree with WindowFrames (row V1b, TreeScene): build_ms is then the
 // draw stage (the display list from the tree and its glyphs), layout_ms the layout pass after the boxes moved, and cpu_frame_ms
 // leaves the layout out. --no-text leaves the line of text out of either scene, so that the draw stages compare the boxes alone.
@@ -73,13 +73,24 @@ internal static class Frames
         bool images = false,
         bool wmSize = false,
         bool mica = false,
-        bool crossFade = false
+        bool crossFade = false,
+        string view = ""
     )
     {
+        if (view.Length > 0 && (tree || scopes.Length > 0))
+        {
+            throw new ArgumentException("--view draws over the plain scene: not with --tree or --scopes.");
+        }
+
         UiThread.Initialize();
 
         // With `mica` (and the tree), the host's window shows Mica behind a composition swap chain (design §6.0.2, "測ること" 2).
         using var scene = new Scene("XylemUI E2E frames", warp, gray, hosted: tree, backdrop: mica ? WindowBackdrop.Mica : WindowBackdrop.Solid);
+
+        if (view.Length > 0)
+        {
+            scene.StartView(view);
+        }
 
         // The clock is set before the tree scene, whose WindowFrames presents its first frame on the synchronous resize path and
         // tells the window's scheduler, so that the scheduler counts the present that did not wait (design §2.11, "Presents that did
@@ -317,6 +328,8 @@ internal static class Frames
             Scene.StopFrameClock();
         }
 
+        scene.View?.Check(frames);
+
         // The first frames warm the atlas and the buffers; they are left out.
         double median = interval.Skip(Warm).Order().ElementAt(interval.Count / 2);
         int missed = interval.Skip(Warm).Count(ms => ms > 1.5 * median);
@@ -338,6 +351,10 @@ internal static class Frames
         report.Text("images", images ? "yes" : "no");
         report.Text("scopes", scopes.Length > 0 ? scopes : "none");
         report.Text("tree", tree ? "yes" : "no");
+        report.Text("view", view.Length > 0 ? view : "none asked");
+        report.Number("view_moves", scene.View?.Moves ?? 0);
+        report.Number("view_attached", scene.View?.Attaches ?? 0);
+        report.Number("view_sized", scene.View?.Sizes ?? 0);
         report.Number("resizes", resizes);
         report.Number("resizes_late", resizesLate - lateResizes);
         report.Text("text", noText ? "no" : "yes");

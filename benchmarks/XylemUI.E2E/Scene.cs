@@ -127,7 +127,10 @@ internal sealed class Scene : IDisposable
         Window.TextRenderingChanged += (_, _) => Renderer.TextRendering = TextRenderingOf(Window, gray);
         _font = ReadFont();
         Atlas = new GlyphAtlas(() => new DirectWriteGlyphRasterizer());
-        MoveIfAsked();
+        if (Environment.GetEnvironmentVariable("XYLEMUI_E2E_MOVED") == "1")
+        {
+            Move();
+        }
     }
 
     // How long the two frames of XYLEMUI_E2E_MOVED took, in milliseconds; 0 without it.
@@ -136,13 +139,8 @@ internal sealed class Scene : IDisposable
     // The measurement of a window that a native view moved to DirectComposition (design §5.0.6, row NV1): XYLEMUI_E2E_MOVED=1 draws one
     // frame with a view that shows nothing and one without it, and the scene then draws in the window that stays moved. The app under
     // `input-latency` takes the variable from it.
-    private void MoveIfAsked()
+    private void Move()
     {
-        if (Environment.GetEnvironmentVariable("XYLEMUI_E2E_MOVED") != "1")
-        {
-            return;
-        }
-
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         var list = new DisplayList();
         list.NativeView(new EmptyView(), 0, 0, 1, 1);
@@ -156,6 +154,16 @@ internal sealed class Scene : IDisposable
             Frames.FramePresented();
             Frames.FramePresented();
         }
+    }
+
+    // The native view of `frames --view MODE`, drawn over the plain scene's rectangles (ViewScene).
+    public ViewScene? View { get; private set; }
+
+    // Called before the frame clock is set: the move gives the window another swap chain.
+    public void StartView(string mode)
+    {
+        View = new ViewScene(mode);
+        Move();
     }
 
     private sealed class EmptyView : INativeView
@@ -381,6 +389,7 @@ internal sealed class Scene : IDisposable
             List.FillRect(0, 0, width, height, new Color(0x10, 0x20, 0x30, 8));
         }
 
+        View?.Draw(List, frame);
         List.ResolveGlyphs(Atlas);
     }
 
@@ -629,6 +638,7 @@ internal sealed class Scene : IDisposable
         }
 
         Renderer.Dispose();
+        View?.Dispose();
         _shaper.Dispose();
         Atlas.Dispose();
         _font.Dispose();
