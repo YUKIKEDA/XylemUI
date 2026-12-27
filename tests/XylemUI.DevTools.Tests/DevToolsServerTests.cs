@@ -39,10 +39,8 @@ public sealed class DevToolsServerTests
         using var tools = new Tools(app, time: clock, frames: new ManualClock());
         PipeClient client = await tools.ConnectAsync();
         UiTree tree = app.Core.Tree;
-        foreach (
-            string rest in (string[])
-                ["\"tree\"", "\"find\",\"key\":\"save\"", "\"find_all\",\"key\":\"save\"", "\"find_by_role\",\"role\":\"button\""]
-        )
+        string[] commands = ["\"tree\"", "\"find\",\"key\":\"save\"", "\"find_all\",\"key\":\"save\"", "\"find_by_role\",\"role\":\"button\""];
+        foreach (string rest in commands)
         {
             JsonElement reply = await client.AskAsync("{\"id\":1,\"command\":" + rest + "}");
             Assert.Contains("\"Save\"", reply.GetRawText(), StringComparison.Ordinal);
