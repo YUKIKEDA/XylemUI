@@ -41,7 +41,11 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     private readonly Signal<int> _readings = Signal.Create(0);
 
     private readonly AccessibilityReader _accessibility = new();
+    private readonly Signal<bool> _picks = Signal.Create(false);
+    private readonly Signal<bool> _keeps = Signal.Create(false);
+
     private WindowCore? _core;
+    private PartPicker? _picker;
     private IClipboard? _clipboard;
     private Element _tree;
     private TimeProvider _time = TimeProvider.System;
@@ -73,6 +77,11 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     /// Gets the row of the part that is selected, whose node may be gone.
     /// </summary>
     internal PartRow? Selected => _selected;
+
+    /// <summary>
+    /// Gets what is on the app's windows.
+    /// </summary>
+    internal PartPicker Picker => _picker ??= new PartPicker(windows, _parts.Nearest, Picked);
 
     /// <summary>
     /// Gets the values shown.
@@ -141,8 +150,26 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     public void WindowsChanged()
     {
         Follow();
+        Picker.WindowsChanged();
+        KeepPopups(_keeps.Peek());
         _treeChanged = true;
         ReadSoon();
+    }
+
+    /// <summary>
+    /// Starts picking a part in the app's windows, or ends it without one.
+    /// </summary>
+    /// <param name="picks">Whether to pick.</param>
+    internal void Pick(bool picks)
+    {
+        if (picks)
+        {
+            Picker.Start();
+        }
+        else
+        {
+            Picker.Stop();
+        }
     }
 
     /// <summary>
@@ -233,8 +260,38 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     private void Closing(WindowPlacement placement) =>
         ToolPlacement.Write(folder, placement.State == WindowState.Maximized ? placement : placement with { State = WindowState.Normal });
 
+    // A part of the app was pressed while it is picked. The tools' window comes to the front without the keyboard, so that a menu the part
+    // is in stays open; while the picking goes on it stays where it is.
+    private void Picked(InspectedWindow window, NodeHandle node, bool goesOn) =>
+        Post(() =>
+        {
+            if (_core is not { IsClosed: false } core || window.Core.IsClosed || !window.Core.Tree.Nodes.IsAlive(node))
+            {
+                return;
+            }
+
+            Read();
+            Select(window, node);
+            if (!goesOn)
+            {
+                core.Window.BringToFront();
+            }
+        });
+
+    private void ToldToPick() => Pick(_picks.Peek());
+
+    private void KeepPopups(bool keeps)
+    {
+        foreach (InspectedWindow window in windows())
+        {
+            window.Core.UiWindow.Popups.KeepsOpen = keeps;
+        }
+    }
+
     private void Stop()
     {
+        Picker.Close();
+        KeepPopups(false);
         _timer?.Dispose();
         _timer = null;
         foreach (InspectedWindow window in windows())
@@ -362,6 +419,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
         _path = row.Window.Core.Tree.PathOf(row.Node);
         _message.Set(string.Empty);
         ReactiveRuntime.Batch(ShowSelected);
+        Picker.Show(row);
     }
 
     private void ShowSelected()
@@ -440,6 +498,9 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
             }
         });
 
+        // The button is down while a part is picked, however that started and ended.
+        _ = Effect.Create(() => _picks.Set(Picker.Picking.Get()));
+
         Signal<IReadOnlyList<string>> panes = Signal.Create<IReadOnlyList<string>>(["parts", "values"]);
         Element split = Fluent.SplitView(
             panes,
@@ -455,6 +516,8 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
                             .FlexGrow(1)
                             .TestId("search"),
                         Elements.Text(() => _found.Get()).Foreground(quiet).TestId("found"),
+                        Fluent.ToggleButton(Elements.Text("Select in app"), _picks, () => Post(ToldToPick)).TestId("pick"),
+                        Fluent.ToggleButton(Elements.Text("Keep popups open"), _keeps, () => KeepPopups(_keeps.Peek())).TestId("keep"),
                         Fluent
                             .ToggleButton(Elements.Text("Show library parts"), _library, () =>
                             {

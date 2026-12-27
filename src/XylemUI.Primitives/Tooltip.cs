@@ -378,7 +378,7 @@ public static partial class Primitive
         // decision 16).
         public void Down(in PointerEvent e)
         {
-            Hide();
+            HideAtPress();
             if (
                 e.PointerType is PointerType.Touch or PointerType.Pen
                 && !UnderHoldButton(_tree, e.TargetNode, _anchor)
@@ -425,7 +425,16 @@ public static partial class Primitive
         }
 
         // A press on the tooltip hides it, and starts no long press (that is the anchor's).
-        private void TipDown(in PointerEvent e) => Hide();
+        private void TipDown(in PointerEvent e) => HideAtPress();
+
+        // Not while the developer tools keep the popups open (design §12.6, "画面で選ぶ").
+        private void HideAtPress()
+        {
+            if (!_tree.WindowOf(_anchor).Popups.KeepsOpen)
+            {
+                Hide();
+            }
+        }
 
         private void TipEnter(in PointerEvent e)
         {
@@ -441,7 +450,7 @@ public static partial class Primitive
 
         private void LeftBoth()
         {
-            if (!_overAnchor && !_overTip && _open.Peek() && !_shownByPress)
+            if (!_overAnchor && !_overTip && _open.Peek() && !_shownByPress && !_tree.WindowOf(_anchor).Popups.KeepsOpen)
             {
                 Wait(Waiting.Hide, _options.HideDelay);
             }

@@ -9,6 +9,9 @@ namespace XylemUI;
 /// <param name="options">What the tools do.</param>
 internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
 {
+    // Picks a part in the app's windows, as in Chrome; the app cannot change it.
+    private static readonly Keystroke PickKey = new(Key.C, KeyModifiers.Control | KeyModifiers.Shift);
+
     private DevToolsServer? _server;
     private UiDispatcher? _dispatcher;
     private UiWork? _work;
@@ -128,16 +131,23 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
             return held;
         }
 
-        if (options.OpenKey is not { } key || !key.Matches(input.Key, input.BindingChar, input.Modifiers))
+        Action? told =
+            options.OpenKey is { } key && key.Matches(input.Key, input.BindingChar, input.Modifiers) ? () => Toggle(tree)
+            : _screen is not { } screen ? null
+            : PickKey.Matches(input.Key, input.BindingChar, input.Modifiers) ? () => screen.Pick(!screen.Picker.IsPicking)
+            : input.Key == Key.Escape && screen.Picker.IsPicking ? () => screen.Pick(false)
+            : null;
+        if (told is null)
         {
-            return false;
+            // The key that ended the picking and is still down.
+            return input.IsRepeat && input.Key == _held && _held != Key.None;
         }
 
         _held = input.Key;
         if (!input.IsRepeat)
         {
             // Not in the key's own work, which is the app's time.
-            _dispatcher.PostCallback(_ => Toggle(tree), null, batched: false, fromTools: true);
+            _dispatcher.PostCallback(static state => ((Action)state!)(), told, batched: false, fromTools: true);
         }
 
         return true;

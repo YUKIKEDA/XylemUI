@@ -107,6 +107,178 @@ public sealed class FluentFontPickerTests
     }
 
     /// <summary>
+    /// The families shown for the first time take turns, four a frame: until its turn a name is in the text's font, and one shown
+    /// before is in its own at once. A turn changes neither the row's size and place nor what assistive technology reads.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 60 families, "Text 01" to "Text 60", every fifth with a font of icons and the others with one of letters, whose
+    ///   lines are higher than the text's; the value "Text 01"; a window of 800 x 600.
+    ///
+    /// Steps:
+    /// - Open the list, and after each frame read of each row its node, its box, its accessible name, and the fonts of its texts, until no name
+    ///   waits. Press PageDown twice, and read the same after each frame. Close the list, open it again, and read it after its first frame.
+    ///
+    /// Expected:
+    /// - No frame draws more than four families for the first time, some draw four, and some names wait.
+    /// - Each row has the family's name from its first frame, in the text's font or the family's, and the same node, place in the list,
+    ///   size, and accessible name after its turn.
+    /// - The list opened again has every family shown before in its own font in its first frame.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FamiliesNotShownBefore_TakeTurnsOfFourAFrame()
+    {
+        FontFamilyName[] families = [.. Enumerable.Range(1, 60).Select(i => new FontFamilyName($"Text {i:00}", $"Text {i:00}", false))];
+        var files = families
+            .Select((family, i) => (family.Name, File: Files[i % 5 == 4 ? "Icons" : "App Sans"]))
+            .ToDictionary(f => f.Name, f => f.File);
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(box = Fluent.FontPicker(Signal.Create<string?>("Text 01"))).AlignItems(AlignItems.FlexStart),
+            Options(Light) with
+            {
+                Fonts = () => new ListedFonts(families, files),
+                Width = 800,
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(box);
+        HashSet<string> own = ["Text 01"];
+        List<int> given = [];
+        int waited = 0;
+
+        // One frame: the families drawn in it for the first time are counted, and the rows whose family waits are returned.
+        Dictionary<string, (NodeHandle Node, Rect Box, string? Name)> Frame(out int waiting)
+        {
+            app.Pump(TimeSpan.FromMilliseconds(16));
+            var rows = new Dictionary<string, (NodeHandle, Rect, string?)>();
+            int first = 0;
+            waiting = 0;
+            foreach (Element row in app.FindByRole(SemanticsRole.ListBoxItem))
+            {
+                string?[][] texts = Names(app, row.Node);
+                string name = texts[0][0]!;
+                rows.Add(name, (row.Node, app.Tree.GetRect(row.Node), app.AccessibilityOf(row).Name));
+                string? family = texts.Select(text => text[1]).FirstOrDefault(font => font is not null);
+                Assert.True(family is null || family == name, $"{name} is in the font of {family}.");
+                waiting += family is null ? 1 : 0;
+                first += family is not null && own.Add(family) ? 1 : 0;
+            }
+
+            given.Add(first);
+            return rows;
+        }
+
+        foreach (Key key in new[] { Key.F4, Key.PageDown, Key.PageDown })
+        {
+            _ = app.Keyboard.Press(key);
+            Dictionary<string, (NodeHandle Node, Rect Box, string? Name)> before = Frame(out int waiting);
+            for (int i = 0; i < 20 && waiting > 0; i++)
+            {
+                waited += waiting;
+                Dictionary<string, (NodeHandle Node, Rect Box, string? Name)> after = Frame(out waiting);
+                foreach ((string name, (NodeHandle Node, Rect Box, string? Name) row) in after)
+                {
+                    Assert.Equal(name, row.Name);
+                    Assert.True(!before.TryGetValue(name, out (NodeHandle, Rect, string?) was) || was == row, $"{name} changed: {was}, {row}.");
+                }
+
+                before = after;
+            }
+
+            Assert.Equal(0, waiting);
+        }
+
+        int[] taken = [.. given];
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.F4);
+        _ = Frame(out int left);
+
+        Assert.All(taken, count => Assert.InRange(count, 0, 4));
+        Assert.Contains(4, taken);
+        Assert.True(waited > 0, "No name waited for its turn.");
+        Assert.InRange(own.Count, 25, 60);
+        Assert.Equal(0, left);
+    }
+
+    /// <summary>
+    /// A row that leaves the list while its family waits gives up its place: the rows shown next take their turns at once, and the
+    /// family's font is not opened.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 60 families, "Text 01" to "Text 60", each with a font of letters; the value "Text 01"; a window of 800 x 600.
+    ///
+    /// Steps:
+    /// - Open the list and draw one frame, and read the families that wait. Press End, draw a frame, and read the families that wait
+    ///   now. Draw frame after frame until none waits, reading them after each. Press Home, draw one frame, and read them again.
+    ///
+    /// Expected:
+    /// - Families wait after the first frame, and none of them has a row after End.
+    /// - Each frame after End's gives four of the rows at the end their turn, or all that are left: none goes to a row that left.
+    /// - Back at the start, the families that left wait again, but for the four of End's frame and the four of Home's: the frames
+    ///   between opened none of them.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FamilyWhoseRowLeaves_GivesUpItsTurn()
+    {
+        FontFamilyName[] families = [.. Enumerable.Range(1, 60).Select(i => new FontFamilyName($"Text {i:00}", $"Text {i:00}", false))];
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(box = Fluent.FontPicker(Signal.Create<string?>("Text 01"))).AlignItems(AlignItems.FlexStart),
+            Options(Light) with
+            {
+                Fonts = () => new ListedFonts(families, families.ToDictionary(f => f.Name, _ => Files["App Sans"])),
+                Width = 800,
+                Height = 600,
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(box);
+
+        // One frame, and the families whose name is in the text's font after it.
+        HashSet<string> Frame()
+        {
+            app.Pump(TimeSpan.FromMilliseconds(16));
+            return
+            [
+                .. app.FindByRole(SemanticsRole.ListBoxItem)
+                    .Select(row => Names(app, row.Node)[0])
+                    .Where(text => text[1] is null)
+                    .Select(text => text[0]!),
+            ];
+        }
+
+        _ = app.Keyboard.Press(Key.F4);
+        HashSet<string> left = Frame();
+        _ = app.Keyboard.Press(Key.End);
+        HashSet<string> waiting = Frame();
+        List<(int Before, int After)> frames = [];
+        while (waiting.Count > 0 && frames.Count < 20)
+        {
+            HashSet<string> after = Frame();
+            frames.Add((waiting.Count, after.Count));
+            waiting = after;
+        }
+
+        string[] shown = [.. app.FindByRole(SemanticsRole.ListBoxItem).Select(row => Names(app, row.Node)[0][0]!)];
+        _ = app.Keyboard.Press(Key.Home);
+        HashSet<string> again = Frame();
+        _ = app.PumpAndSettle();
+
+        Assert.True(left.Count > 4, $"{left.Count} families waited.");
+        Assert.DoesNotContain(shown, left.Contains);
+        Assert.NotEmpty(frames);
+        Assert.All(frames, frame => Assert.Equal(Math.Max(0, frame.Before - 4), frame.After));
+        Assert.Subset(left, again);
+        Assert.InRange(again.Count, Math.Max(1, left.Count - 8), left.Count);
+    }
+
+    /// <summary>
     /// The picker with its list open matches its goldens.
     /// </summary>
     /// <remarks>

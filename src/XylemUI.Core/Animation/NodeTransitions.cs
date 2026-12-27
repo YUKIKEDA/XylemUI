@@ -50,6 +50,11 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     internal Matrix3x2? ShownTransform => _transform.Shown;
 
     /// <summary>
+    /// Gets the opacity the last frame drew, on its way to the node's own while it moves.
+    /// </summary>
+    internal float ShownOpacity => _opacity.Shown;
+
+    /// <summary>
     /// Gets the color of the text the last frame drew, on its way to the node's own while it moves; null for the color around the node.
     /// </summary>
     internal Color? ShownForeground => _foreground.Shown;
