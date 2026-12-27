@@ -6696,13 +6696,13 @@ Fluent.ChatBubble(Column(Attachments(message), DocumentView(message.Body)).Gap(8
 - **読み上げ（決定（コメント 8114912300））:**
   - 答えが始まった時: 短い英語の文（作りの細部: 「Writing a response」）を、行 AX5 の `Announcer` の普通の重さで 1 回だけ読む。Copilot は、読み込み中は 5 秒ごとに「loading...」を読み直す（`CopilotMessage/useCopilotMessage.js` 29〜47 行目）
   - 答えが終わった時: §3.4「伸びている項目」のとおり、一覧が全文を 1 回読む（`Growing` の印が外れた時）。Copilot も、終わった時に全文を読む（同じファイル 79〜92 行目）
-  - 各発言の名前（`VirtualOptions.AccessibleItem`）: 「You said: 本文」と「Assistant said: 本文」。添付があれば、最後に「, 1 attachment」「, 2 attachments」のように数を読む。Copilot も、隠した見出し「You said: 」「Copilot said: 」で読ませる（`UserMessage/useUserMessage.js` 59 行目、`CopilotMessage/useCopilotMessage.js` の見出しの初めの値）
+  - 各発言の名前（各行の `Accessible` の名前。`VirtualOptions.AccessibleItem` は、一覧が作っていない行の名前を渡す口なので使わない。一覧は、新しく来た発言と書き終わった答えを、その行の名前で読む）: 「You said: 本文」と「Assistant said: 本文」。添付があれば、最後に「, 1 attachment」「, 2 attachments」のように数を読む。Copilot も、隠した見出し「You said: 」「Copilot said: 」で読ませる（`UserMessage/useUserMessage.js` 59 行目、`CopilotMessage/useCopilotMessage.js` の見出しの初めの値）
   - 付けた絵: アプリが説明を渡さない時は、ファイル名を `ImageOptions.Label` に渡す
   - ボタンの名前: Send、Stop、Attach、Copy、Regenerate、Good response、Bad response、Edit、Scroll down（新しい発言がある時は「Scroll down, 3 new messages」）。Good response と Bad response のボタンは、上の「答え」のとおり置く（[オーナーの決定](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8115767808)）。Copilot の下へ戻るボタンは「Scroll down」と読む（`ScrollDownButton/useScrollDownButton.js` 29 行目）。AI Dev Gallery は「Send Message」「Stop」「Rewrite This Message」である
 - **見本の文言（決定（コメント 8114912300））:** 見本の画面の文言は英語である（ほかの見本と同じ）
 - **確かめ方:**
   - `Fluent.ChatBubble`: 明るい・暗い・ハイコントラストのゴールデン画像（`XylemUI.Theme.Fluent.Tests`）。長い文が 80 % で折り返すこと、右に寄ること
-  - 見本（ヘッドレス）: 送ると止めるの切り替えと、止めた所までの答えが残ること。最後の発言だけを直せること。線が最初の字まで出て消えること。下へ戻るボタンが、付いていく間は出ず、離れると数を出し、押すと付いていくこと。絵のダイアログが Esc・×・外の押しで閉じること。読み上げ（始まりの 1 回、`AccessibleItem` の名前、絵の名前）
+  - 見本（ヘッドレス）: 送ると止めるの切り替えと、止めた所までの答えが残ること。最後の発言だけを直せること。線が最初の字まで出て消えること。下へ戻るボタンが、付いていく間は出ず、離れると数を出し、押すと付いていくこと。絵のダイアログが Esc・×・外の押しで閉じること。読み上げ（始まりの 1 回、各行の名前、絵の名前）
 - **測ること:** フレームの新しい段は無い（吹き出しは箱と子の組み合わせである）。線だけが動くフレーム（新しい字が来ないフレーム）の割り当てが 0 であることを、見本のヘッドレスのテストで確かめる。字が来たフレームは、来た字の文字列と、文書の形の作り直しの分を割り当てる。見本の答えは、来るたびに本文の `Document` を作り直す（`Document` の書き換えの口は公開されていない。流れて来る文字の追記は行 DV5）
 
 **予定表（行 SC1、Issue #1915）:** 予定を日・週・月の格子に並べ、押して選び、ドラッグと入力の画面で直す部品を足す。繰り返しの決まりを入力する画面（行 SC7。下の「予定表の繰り返し」）と、時間が横に進む表示（タイムライン、行 SC6）は含まない。上流は、FullCalendar v7.2.0（MIT、`packages/preact/src/` から）と、Syncfusion の Flutter 用の予定表（`syncfusion/flutter-widgets` のコミット `339cdc24`、`packages/syncfusion_flutter_calendar/lib/src/calendar/` から。独自のライセンスなので、見える動きだけを使う）で読んだ。WinUI の CalendarView は日付を選ぶ部品で、予定は日ごとの色の帯だけである。Flutter 3.47.8 と Avalonia 12.1.4 の本体、Fluent v9 には、時間の格子に予定を並べる部品が見つからなかった。行 SC2 の公開の名前（`Schedule`、`Appointment`、`AppointmentCategory`、`AppointmentLook`、`ScheduleOptions`、`ScheduleView`、`ScheduleStyle`、`ScheduleActions` と、そのメンバー）は決定である（[PR #1940](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085127713)）。行 SC2 の分に、提案は残っていない。その印の無い文は、作りの細部である。行 SC4 の分では、月の格子で動かす時と、月の格子でなぞる時の決まりだけが提案（オーナーの確認待ち）である。入力の画面（行 SC5）は、動きも、公開の名前 `Create`・`Categories`・`XylemUIScheduleEditorSupport` も決定である。月の格子（行 SC3）では、印の無い文と名前は、すべて提案（オーナーの確認待ち）である。
