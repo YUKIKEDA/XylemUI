@@ -115,7 +115,7 @@ public static partial class Primitive
                 second,
                 looks,
                 dress,
-                new CommandBarState.FlyoutParts(standard, settings.AlwaysExpanded, settings.List, settings.Panel, turn)
+                new CommandBarState.FlyoutParts(anchor.Node, standard, settings.AlwaysExpanded, settings.List, settings.Panel, turn)
             );
             return made.Build();
         }
@@ -412,6 +412,7 @@ public static partial class Primitive
         // What one opening of a command bar flyout keeps: whether its list is open, the list's stops, the looks of its list and
         // surface, and what turns a transient flyout standard when its list opens.
         public sealed class FlyoutParts(
+            NodeHandle anchor,
             bool expanded,
             bool alwaysExpanded,
             Func<Element[], Element>? list,
@@ -419,6 +420,8 @@ public static partial class Primitive
             Action? turnStandard
         )
         {
+            public NodeHandle Anchor => anchor;
+
             public Action? TurnStandard => turnStandard;
 
             public Signal<bool> Expanded { get; } = Signal.Create(expanded);

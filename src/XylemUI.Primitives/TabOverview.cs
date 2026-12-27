@@ -253,10 +253,11 @@ public static partial class Primitive
             _count = Signal.Create(0);
             _pictures = new TabPictures<T, TKey>(_tree, _host, selected, this);
             TabPictures<T, TKey> pictures = _pictures;
-            _tree.WindowOf(_host).Pictures.Add(pictures);
+            UiWindow window = _tree.WindowOf(_host);
+            window.Pictures.Add(pictures);
             Scope.OnCleanup(() =>
             {
-                _ = _tree.WindowOf(_host).Pictures.Remove(pictures);
+                _ = window.Pictures.Remove(pictures);
                 pictures.Dispose();
                 (_stop, _middle, _hasRefocus) = (null, null, false);
             });

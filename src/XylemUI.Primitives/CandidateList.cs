@@ -329,6 +329,8 @@ public static partial class Primitive
             editing.OpenAll = openAll;
             Scope.OnCleanup(() =>
             {
+                // A tick posted before this runs after it, when the field has no window to ask for the time.
+                _waiting = false;
                 _timer?.Dispose();
                 if (editing.UserEdited == UserEdited)
                 {
