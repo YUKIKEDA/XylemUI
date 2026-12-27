@@ -6018,3 +6018,18 @@ Reason:
 Rejected:
   - Fluent の Web のリンクの形: 輪を描かず、二重の下線だけでフォーカスを示す（`useLinkStyles.styles.ts`）。下線が 1 本増えるだけなので、長い文章では今の場所を見落としやすい
   - 折り返したリンクの全体を、1 つの枠で囲む。2 行にまたがる枠は、リンクでない前後の文字まで囲む
+
+---
+
+## 文の中のリンクをキーで使う Core の口（行 DV4、Issue #1999）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115489705)。設計書 §4.8「文書の表示だけの例外」）:
+  文字の葉の書き手で `NodeTextWriter.LinksTakeFocus` を呼ぶと、その葉のリンクの範囲が Tab の順に入る。`Element.ClickFocusedLink` は、葉の中の、Tab で今いるリンクを押し、いなければ false を返す。文書の表示の Enter（`document::OpenLink`）は、これを呼ぶ。
+
+Reason:
+  文書の表示は XylemUI.Primitives にあり、Core の内部に触れられない。呼ばない葉は今のままで、メモリも増えない。Enter を部品の動作にしておくと、アプリがキーを替えられる。
+
+Rejected:
+  - 名前 `FocusableLinks`。書き手で呼ぶ動きの名前として、`LinksTakeFocus` の方が何が起きるかを言う
+  - 葉が Enter を自分で受けてリンクを押す。決まった動作の名前 `document::OpenLink` で、アプリがキーを替えられなくなる
+
