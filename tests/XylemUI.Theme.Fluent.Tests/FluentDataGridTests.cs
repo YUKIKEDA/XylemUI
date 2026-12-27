@@ -417,6 +417,93 @@ public sealed class FluentDataGridTests
     // A wrapped app of the grid: three columns that edit with the default editor and refuse an empty value with "Enter a size",
     // column 1 of the width given and the others 100 wide; r1's value in column 1 "r1 longer size text" when the column is narrow;
     // r1 selected and focused, the current cell (r1, 1); the grid's style given, else the default.
+    /// <summary>
+    /// The default editors of a column of another type than string stand in the cell as the text field does (design §13.1, "列の型
+    /// ごとの既定の編集の部品"): the Fluent number box of an int's cell in editing, beside a day's cell in the date picker's form and
+    /// the Fluent check boxes of a bool's cells, on and off.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of a grid of three columns that edit with the defaults: Count (int), Day (DateOnly), and Done (bool, on in the
+    ///   rows of an even number); r1 selected and focused, the current cell (r1, 0).
+    ///
+    /// Steps:
+    /// - F2; settle; compare the window with the golden.
+    ///
+    /// Expected:
+    /// - The golden of the variant.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-datagrid-typed-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-datagrid-typed-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-datagrid-typed-high-contrast.png")]
+    public async Task TypedEditors_EachVariant_MatchesItsGoldens(ThemeVariant variant, string golden)
+    {
+        IDataGridColumn<string, int>[] columns =
+        [
+            new DataGridColumn<string, int, int>(
+                0,
+                () => Elements.Text("Count"),
+                s => int.Parse(s[1..]) * 1000,
+                Signal.Create(ColumnWidth.Fixed(100))
+            )
+            {
+                Commit = static (_, _) => null,
+            },
+            new DataGridColumn<string, int, DateOnly>(
+                1,
+                () => Elements.Text("Day"),
+                s => new DateOnly(2026, 12, 1 + int.Parse(s[1..])),
+                Signal.Create(ColumnWidth.Fixed(100))
+            )
+            {
+                Commit = static (_, _) => null,
+            },
+            new DataGridColumn<string, int, bool>(
+                2,
+                () => Elements.Text("Done"),
+                s => int.Parse(s[1..]) % 2 == 0,
+                Signal.Create(ColumnWidth.Fixed(100))
+            )
+            {
+                Commit = static (_, _) => null,
+            },
+        ];
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        var current = Signal.Create<DataGridCellKey<string, int>?>(null);
+        HeadlessOptions options = Options(Appearance(variant)) with { Width = 320, Height = 240, Renderer = () => new WarpRenderer() };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Elements
+                    .Box(
+                        Fluent
+                            .DataGrid(
+                                Items(8),
+                                s => s,
+                                Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
+                                selection,
+                                new DataGridOptions<string, string, int> { CurrentCell = current }
+                            )
+                            .Width(304)
+                            .Height(228)
+                    )
+                    .Padding(6),
+            options
+        );
+        _ = app.PumpAndSettle();
+        selection.Select("r1");
+        current.Set(new DataGridCellKey<string, int>("r1", 0));
+        _ = app.PumpAndSettle();
+        _ = app.Focus(new Element(app.Tree, FocusedRow(app)));
+        _ = app.Keyboard.Press(Key.F2);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
     private static async Task<HeadlessApp> StartEditingAsync(ThemeVariant variant, float width, bool renders, TableStyle? style = null)
     {
         string[] names = ["Name", "Size", "Kind"];
