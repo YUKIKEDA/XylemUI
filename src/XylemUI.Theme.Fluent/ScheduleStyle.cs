@@ -10,7 +10,7 @@ namespace XylemUI.Theme.Fluent;
 public sealed record ScheduleStyle
 {
     // The views of the bar's choice. The array is never written.
-    private static readonly ScheduleView[] DefaultViews = [ScheduleView.Days(1), ScheduleView.WorkWeek, ScheduleView.Week];
+    private static readonly ScheduleView[] DefaultViews = [ScheduleView.Days(1), ScheduleView.WorkWeek, ScheduleView.Week, ScheduleView.Month];
 
     /// <summary>
     /// Gets a value indicating whether the bar shows. Without it, an app moves the days by <see cref="ScheduleOptions{TKey}.Date"/> and
@@ -19,7 +19,7 @@ public sealed record ScheduleStyle
     public bool ShowBar { get; init; } = true;
 
     /// <summary>
-    /// Gets the views the bar's choice has, in order: a day, the week without its weekend, and the week. With fewer than two, the
+    /// Gets the views the bar's choice has, in order: a day, the week without its weekend, the week, and the month. With fewer than two, the
     /// choice does not show.
     /// </summary>
     public IReadOnlyList<ScheduleView> Views { get; init; } = DefaultViews;

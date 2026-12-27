@@ -79,6 +79,22 @@ public sealed class HeadlessClipboard : IClipboard
         return true;
     }
 
+    /// <inheritdoc/>
+    [UiThreadOnly]
+    public bool SetImage(ClipboardImage image, string? text = null, string? html = null)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        if (!Opens() || image.ToWritable() is not { } writable)
+        {
+            return false;
+        }
+
+        Text = string.IsNullOrEmpty(text) ? null : text;
+        Html = html;
+        Image = writable;
+        return true;
+    }
+
     private bool Opens()
     {
         UiThread.VerifyAccess();
