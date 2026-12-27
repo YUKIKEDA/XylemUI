@@ -24,6 +24,16 @@ if (-not $IsWindows) {
     return
 }
 
+# A link here leads to the libraries of another checkout, which other builds read: this script would replace them (Issue #2261).
+# The checkout itself may be opened through a link, because its libraries are still its own.
+foreach ($folder in $vendor, (Split-Path $out), $out, (Join-Path $vendor 'out/fluent')) {
+    $item = Get-Item -Force $folder -ErrorAction SilentlyContinue
+    if ($item -and $item.LinkType) {
+        throw "$folder is a $($item.LinkType) to $($item.Target), so a build here would replace the libraries of that checkout. " +
+            'Nothing was written. Remove the link (cmd /c rmdir <folder>, which keeps what it leads to), then copy vendor/out from a checkout of the same version.'
+    }
+}
+
 # The CMake options of each library: no optional dependency, nothing but the library itself.
 $options = @{
     harfbuzz = @('-DHB_BUILD_SUBSET=OFF', '-DHB_BUILD_RASTER=OFF', '-DHB_BUILD_VECTOR=OFF', '-DHB_BUILD_GPU=OFF', '-DHB_BUILD_UTILS=OFF')
