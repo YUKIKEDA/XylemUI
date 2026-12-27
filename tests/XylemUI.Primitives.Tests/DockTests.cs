@@ -13,6 +13,8 @@ namespace XylemUI.Primitives.Tests;
 // closed or moved.
 public sealed class DockTests
 {
+    private static readonly string[] PanelsOfTheAreas = ["t1", "t2", "t3", "t4", "d1"];
+
     /// <summary>
     /// The left and the right edge are as high as the dock and take the corners; the top and the bottom edge lie between them, and the
     /// documents take the rest. The edges have the sizes of the layout.
@@ -40,9 +42,9 @@ public sealed class DockTests
                 .Open("t4", DockTarget.Edge(DockSide.Bottom))
         );
 
-        Rect[] before = [.. new[] { "t1", "t2", "t3", "t4", "d1" }.Select(scene.GroupBox)];
+        Rect[] before = [.. PanelsOfTheAreas.Select(scene.GroupBox)];
         scene.Resize(1000, 700);
-        Rect[] after = [.. new[] { "t1", "t2", "t3", "t4", "d1" }.Select(scene.GroupBox)];
+        Rect[] after = [.. PanelsOfTheAreas.Select(scene.GroupBox)];
 
         Assert.Equal([new(0, 0, 300, 600), new(300, 0, 200, 200), new(500, 0, 300, 600), new(300, 400, 200, 200), new(300, 200, 200, 200)], before);
         Assert.Equal([new(0, 0, 300, 700), new(300, 0, 400, 200), new(700, 0, 300, 700), new(300, 500, 400, 200), new(300, 200, 400, 300)], after);
