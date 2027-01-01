@@ -116,12 +116,12 @@ public sealed partial class KeyFocusTests
             (Scene scene, NodeHandle box, _, _) = ThreeBoxes();
             NodeHandle child = scene.Focusable(box, 5, 5, 10, 10);
             var log = new List<string>();
-            Assert.True(scene.Tree.Focus.Focus(child));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(child));
             scene.LogFocus(child, "child", log);
 
             scene.Tree.SetFocusable(box, false);
 
-            Assert.Equal(child, scene.Tree.Focus.Focused);
+            Assert.Equal(child, scene.Tree.MainWindow.Focus.Focused);
             Assert.True(scene.Has(child, PseudoState.Focused));
             Assert.Empty(log);
         });

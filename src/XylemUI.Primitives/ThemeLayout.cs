@@ -91,7 +91,7 @@ internal static class ThemeLayout
         _ = Effect.Create(() =>
         {
             // A window that is not active keeps its focused node, whose signal is then false.
-            bool keeps = focused.Get() || box.Tree!.Focus.Focused == box.Node;
+            bool keeps = focused.Get() || box.Tree!.WindowOf(box.Node).Focus.Focused == box.Node;
             _ = box.Focusable(state.MaxOffset.Get().Y > 0 || keeps);
         });
     }

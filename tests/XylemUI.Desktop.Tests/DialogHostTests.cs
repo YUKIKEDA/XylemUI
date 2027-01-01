@@ -889,7 +889,7 @@ public sealed class DialogHostTests
         Assert.Equal([(true, true), (true, true), (false, false)], seen);
         Assert.Equal(("OK", "OK"), (after, FocusedName(app)));
 
-        (bool Has, bool Takes) Now() => (app.Tree.Focus.Focused == box.Node, app.AccessibilityOf(box).IsFocusable);
+        (bool Has, bool Takes) Now() => (app.Tree.MainWindow.Focus.Focused == box.Node, app.AccessibilityOf(box).IsFocusable);
     }
 
     // A dialog's task ends on the UI thread, which the test holds: waiting for one that did not end would never return, so a test
