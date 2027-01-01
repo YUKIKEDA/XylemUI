@@ -272,8 +272,8 @@ public sealed class DocumentReplaceTests
     }
 
     /// <summary>
-    /// A block taken out of a document can go into another; a block of a document cannot go into a new one (design §13.1,
-    /// "Id を保って中身を替える口": a block is in one document at most).
+    /// A block taken out of a document can go into another; a block of a document cannot go into a new one, nor into another by
+    /// either Replace (design §13.1, "Id を保って中身を替える口": a block is in one document at most).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -281,10 +281,10 @@ public sealed class DocumentReplaceTests
     ///
     /// Steps:
     /// - Make a document of "a"; take "a" out of the first; make a document of "a"; replace "b" by its identity with a new paragraph
-    ///   and make a document of the old "b".
+    ///   and make a document of the old "b"; then put "a", of the second document, into the first by each Replace.
     ///
     /// Expected:
-    /// - An ArgumentException for the first; the other two documents hold their paragraph.
+    /// - An ArgumentException for the first and for the two Replaces; the other two documents hold their paragraph.
     /// </remarks>
     [UiFact]
     public void ABlockTakenOut_GoesIntoAnotherDocument()
@@ -298,6 +298,8 @@ public sealed class DocumentReplaceTests
         var second = new Document(a);
         document.Replace(b.Id, Paragraph("bb"));
         var third = new Document(b);
+        _ = Assert.Throws<ArgumentException>(() => document.Replace(0, 0, [a]));
+        _ = Assert.Throws<ArgumentException>(() => document.Replace(document.Blocks[0].Id, a));
 
         Assert.Same(a, second.Blocks[0]);
         Assert.Same(b, third.Blocks[0]);

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using XylemUI.RecordTextSwitches.Primitives;
 
 namespace XylemUI.Primitives;
 
@@ -28,7 +29,8 @@ public sealed class Document
     private bool _isTelling;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="Document"/> class, a document of the blocks.
+    /// Initializes a new instance of the <see cref="Document"/> class, a document of the blocks. A block is in one document at most, a rule derived from the design (§13.1, "Id を保って中身を替える口"): a block of
+    /// another document is refused, and a block taken out of one can go into another.
     /// </summary>
     /// <param name="blocks">The blocks, at the top of the tree.</param>
     /// <exception cref="ArgumentException">A block, or a block in one, is in another document.</exception>
@@ -85,7 +87,8 @@ public sealed class Document
 
     /// <summary>
     /// Puts blocks at the top in the place of others (design §13.1, "文書を変える口"). A block put in keeps the identity it was made
-    /// with: a block of the document that is passed again keeps its own.
+    /// with: a block of the document that is passed again keeps its own. A block is in one document at most, a rule derived from the design (§13.1, "Id を保って中身を替える口"): a block of
+    /// another document is refused, and a block taken out of one can go into another.
     /// </summary>
     /// <param name="index">The index of the first block at the top to take out.</param>
     /// <param name="count">The number of blocks to take out; 0 to put the blocks in before the one at <paramref name="index"/>.</param>
@@ -103,7 +106,8 @@ public sealed class Document
     /// <summary>
     /// Puts a block in the place of the block of an identity, at any depth, and gives it that identity (design §13.1, "Id を保って
     /// 中身を替える口"), so that a caret in the block stays in it. The blocks around it, up to the top, are made again with their
-    /// identities; <see cref="Changed"/> names the one block at the top that holds it.
+    /// identities; <see cref="Changed"/> names the one block at the top that holds it. A block is in one document at most, a rule derived from the design (§13.1, "Id を保って中身を替える口"): a block of
+    /// another document is refused, and a block taken out of one can go into another.
     /// </summary>
     /// <param name="id">The identity of the block to replace.</param>
     /// <param name="block">The block to put in its place, which is in no document.</param>
@@ -488,7 +492,20 @@ public sealed class Document
         void Visit(Block block, BlockId parent, int row, int slot);
     }
 
-    private readonly record struct Entry(Block Block, BlockId Parent, int Row, int Slot);
+    private readonly record struct Entry(Block Block, BlockId Parent, int Row, int Slot)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Entry";
+            }
+
+            var text = RecordText.Begin("Entry");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     // Puts a block in the entries of the document.
     private readonly struct Attach(Document document) : IVisitor
@@ -523,10 +540,7 @@ public sealed class Document
         {
             if (block.Owner is { } owner && (owner != document || replaced is not null))
             {
-                throw new ArgumentException(
-                    replaced is null ? "A block is in another document." : "A block in the block is in a document.",
-                    name
-                );
+                throw new ArgumentException(replaced is null ? "A block is in another document." : "A block in the block is in a document.", name);
             }
 
             if (!document._seen.Add(block.Id))
