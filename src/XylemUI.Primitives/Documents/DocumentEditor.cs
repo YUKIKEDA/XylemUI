@@ -38,6 +38,10 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
     private DocumentPosition _composingAt;
     private Edit? _composingStart;
 
+    // The format the commit writes the composed text in, taken when the composition starts by the rules of typed text: over a
+    // selection, that of its first character; at a caret, the format pressed before it, or else the one continued there.
+    private InlineFormat? _composingFormat;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="DocumentEditor"/> class, an editor of a document with its caret at the
     /// document's first position.
@@ -395,7 +399,9 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
     /// Starts or changes the text being composed, which is not written to the document (design §13.1, "変換中の文字"). A start over
     /// a selection deletes it first, and a start where there is no text (on a rule, or in a document of no blocks) puts an empty
     /// paragraph there; that edit is written at once, and the commit joins it in one step of undo (design §13.1, "またぐ選択の
-    /// 上での変換").
+    /// 上での変換"). The commit writes the text in the format that typing it would take (design §13.1, "打った文字の書式"): over a
+    /// selection, that of its first character; at a caret, the format pressed before the start, such as by Ctrl+B in an empty
+    /// document.
     /// </summary>
     /// <param name="text">The text being composed.</param>
     /// <param name="now">The time of the input.</param>
@@ -411,9 +417,11 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
         }
 
         Plan plan;
+        InlineFormat? format = _pending;
         if (Selection.Anchor != Selection.Focus)
         {
             (DocumentPosition start, DocumentPosition end) = Ordered();
+            format = FormatOver(start, end);
             if (!PlanDelete(start, end, out plan))
             {
                 return false;
@@ -443,6 +451,7 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
 
         _composing = text;
         _composingAt = Selection.Focus;
+        _composingFormat = format;
         return true;
     }
 
@@ -465,6 +474,7 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
     {
         _composing = null;
         _composingStart = null;
+        _composingFormat = null;
     }
 
     /// <inheritdoc/>
@@ -1256,15 +1266,17 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
         }
 
         Edit? start = _composingStart;
+        InlineFormat? format = _composingFormat;
         _composing = null;
         _composingStart = null;
+        _composingFormat = null;
         if (text.Length == 0)
         {
             return false;
         }
 
         _history.EndGroup();
-        _ = InsertAt(_composingAt, text, _pending, joins: false, _now, start ?? Edit.None);
+        _ = InsertAt(_composingAt, text, format, joins: false, _now, start ?? Edit.None);
         _history.EndGroup();
         return true;
     }

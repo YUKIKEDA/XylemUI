@@ -1062,6 +1062,75 @@ public sealed class DocumentEditorTests
     }
 
     /// <summary>
+    /// Text composed over a selection is written in the format typed text takes there: that of the selection's first character, not
+    /// of the character before it (design §13.1, "打った文字の書式").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - For each input, a document of a paragraph "abcd" whose "bc" is strong; an editor whose selection runs from 1 to 3.
+    ///
+    /// Steps:
+    /// - Compose "x" and commit it; in the other document, insert "x".
+    ///
+    /// Expected:
+    /// - Both paragraphs "axd" with "x" strong.
+    /// </remarks>
+    [UiFact]
+    public void Compose_OverASelection_TakesTheFormatOfTypedText()
+    {
+        Assert.Equal(
+            Runs(new InlineRun(1, 1, InlineMarks.Strong)),
+            Run(static editor => editor.Compose("x", At(1)) && editor.CommitComposition(At(2)))
+        );
+        Assert.Equal(Runs(new InlineRun(1, 1, InlineMarks.Strong)), Run(static editor => editor.Insert("x", At(1))));
+
+        static InlineRun[] Run(Func<DocumentEditor, bool> input)
+        {
+            var paragraph = new ParagraphBlock(new InlineText("abcd", new InlineRun(1, 2, InlineMarks.Strong)));
+            var document = new Document(paragraph);
+            using var editor = new DocumentEditor(document);
+            _ = editor.Select(new DocumentSelection(new DocumentPosition(paragraph.Id, 1), new DocumentPosition(paragraph.Id, 3)));
+            Assert.True(input(editor));
+            Assert.Equal("p:axd", Describe(document));
+            return [.. TextOf(document.Blocks[0]).Runs];
+        }
+    }
+
+    /// <summary>
+    /// In a document of no blocks, the format pressed before a composition starts stays for the text it commits, as it does for
+    /// typed text, although the start puts an empty paragraph there (design §13.1, "打った文字の書式").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - For each input, a document of no blocks and an editor.
+    ///
+    /// Steps:
+    /// - Toggle strong; compose "x" and commit it; in the other document, insert "x".
+    ///
+    /// Expected:
+    /// - Both documents a paragraph "x" that is strong.
+    /// </remarks>
+    [UiFact]
+    public void Compose_InAnEmptyDocument_KeepsThePressedFormat()
+    {
+        Assert.Equal(
+            Runs(new InlineRun(0, 1, InlineMarks.Strong)),
+            Run(static editor => editor.Compose("x", At(1)) && editor.CommitComposition(At(2)))
+        );
+        Assert.Equal(Runs(new InlineRun(0, 1, InlineMarks.Strong)), Run(static editor => editor.Insert("x", At(1))));
+
+        static InlineRun[] Run(Func<DocumentEditor, bool> input)
+        {
+            var document = new Document();
+            using var editor = new DocumentEditor(document);
+            _ = editor.Toggle(InlineMarks.Strong, At(0));
+            Assert.True(input(editor));
+            Assert.Equal("p:x", Describe(document));
+            return [.. TextOf(document.Blocks[0]).Runs];
+        }
+    }
+
+    /// <summary>
     /// A random sequence of edits keeps the document's promises: each edit raises Changed once and moves Version once, the blocks at
     /// the top outside the change stay the same objects with their identities, undoing all gives the first blocks, and redoing all
     /// gives the last (design §13.1, "確かめ方").

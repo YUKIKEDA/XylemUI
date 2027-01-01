@@ -6,8 +6,8 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.E2E;
 
 // The cost of one edit of a document shown by the document view (row RT1, design §13.1, "書式のある文字を編集する欄"), in a
-// window of 640 x 720 with text, with no GPU: the end condition of the row's first part names the edit of one item in a document
-// of one list of 10,000 items, and the edit of one block in a document of 10,000 paragraphs. Each edit puts the block at the top
+// window of 640 x 720 with text, with no GPU, the view as high as the window: the end condition of the row's first part names
+// the edit of one item in a document of one list of 10,000 items, and the edit of one block in a document of 10,000 paragraphs. Each edit puts the block at the top
 // in place of the one that was there, the only way the document changes on main: for the list, a new list whose middle item has
 // its text changed and the other items are the same objects. Each edit is timed in three parts, as the todo scene does: the
 // change (the document's call, whose effects make the changed row again at once), the layout pass, and the rest of the frame.
@@ -210,8 +210,9 @@ internal static class DocumentEditCost
             UiTree.Current = _tree;
             try
             {
-                // The view reads the primitives' strings of the locale, for the names of its quotes.
-                Func<Element> view = () => Primitive.DocumentView(document);
+                // The view reads the primitives' strings of the locale, for the names of its quotes. Its height is the window's: with
+                // none, the box takes the height of all its rows, the viewport covers the document, and every row is made and drawn.
+                Func<Element> view = () => Primitive.DocumentView(document).Height(720);
                 _scope = Scope.Create(() => _tree.AppendChild(_root, Localization.Provide(Signal.Create(CldrLocales.En), view).Node));
             }
             finally
