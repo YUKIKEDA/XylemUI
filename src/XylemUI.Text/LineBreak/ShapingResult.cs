@@ -179,6 +179,7 @@ internal sealed partial class ShapingResult
         breaks.CopyTo(_breaks);
         _breakCount = breaks.Length;
         _hasPunctuationPair = breaker.HasPunctuationPair;
+        _hasCloseMark = breaker.HasCloseMark;
         _trimUnsafeCount = 0;
         int covered = 0;
         int room = 0;

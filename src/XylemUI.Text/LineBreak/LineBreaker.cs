@@ -62,6 +62,13 @@ internal sealed class LineBreaker
     public bool HasPunctuationPair { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether the text of the last <see cref="Find"/> has a character that may be a close mark in some font
+    /// (design §4.14, "行の終わり"): a full-width close bracket, a dot, a colon, a semicolon, or a close quote. Only these may be halved
+    /// at a line's end, so a text without one asks for no line's last mark. Read from the properties the walk reads anyway.
+    /// </summary>
+    public bool HasCloseMark { get; private set; }
+
+    /// <summary>
     /// Returns the line break opportunities of a text, in order, the end of the text last.
     /// </summary>
     /// <param name="text">The text, in UTF-16.</param>
@@ -69,6 +76,7 @@ internal sealed class LineBreaker
     public ReadOnlySpan<LineBreakOpportunity> Find(ReadOnlySpan<char> text)
     {
         HasPunctuationPair = false;
+        HasCloseMark = false;
         if (text.IsEmpty)
         {
             return default;
@@ -137,6 +145,14 @@ internal sealed class LineBreaker
     private bool IsCjk(int unit) =>
         _classes[unit] is ID or EB or EM or RI || ((_flags[unit] & EastAsian) != 0 && _classes[unit] is not (H2 or H3 or JL or JV or JT));
 
+    /// <summary>
+    /// Returns whether a class of punctuation is one a font can make a close mark, which may be halved at a line's end.
+    /// </summary>
+    /// <param name="type">The class, before the font resolves it.</param>
+    /// <returns><see langword="true"/> for a close bracket, a close quote, a dot, a colon, or a semicolon.</returns>
+    internal static bool MayClose(PunctuationClass type) =>
+        type is PunctuationClass.Close or PunctuationClass.CloseQuote or PunctuationClass.Dot or PunctuationClass.Colon or PunctuationClass.Semicolon;
+
     // Whether two characters next to each other may be a trimmed pair, in some font (design §4.14, "詰める組"): every pair has an open
     // or a close mark, or a dot, a colon, or a quote, which a font may make one, and a neighbor of a class other than "other".
     private static bool MayPair(PunctuationClass last, PunctuationClass type) =>
@@ -169,6 +185,7 @@ internal sealed class LineBreaker
             uint properties = UnicodeData.Properties(codePoint);
             PunctuationClass punctuation = UnicodeData.Punctuation(properties);
             HasPunctuationPair |= MayPair(last, punctuation);
+            HasCloseMark |= MayClose(punctuation);
             last = punctuation;
             CategoryOfInterest category = UnicodeData.Category(properties);
             LineBreakClass original = UnicodeData.LineBreak(properties);
