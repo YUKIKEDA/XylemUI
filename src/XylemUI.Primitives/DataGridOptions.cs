@@ -142,6 +142,42 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     public Func<Signal<string>, TextFieldOptions, Element>? TextEditor { get; init; }
 
     /// <summary>
+    /// Gets what makes the number box of the default editor of a column of <see cref="int"/> or <see cref="double"/>, or their nullable
+    /// types, with no <c>Editor</c> (design §13.1, "列の型ごとの既定の編集の部品"): it is given the box's value and options, and returns the
+    /// box. <see langword="null"/>, the default, for <see cref="Primitive.NumberBox(Signal{double?}, NumberBoxOptions?)"/>.
+    /// </summary>
+    public Func<Signal<double?>, NumberBoxOptions, Element>? NumberEditor { get; init; }
+
+    /// <summary>
+    /// Gets what makes the number box of the default editor of a column of <see cref="decimal"/> or <see cref="Nullable{T}"/> of it,
+    /// with no <c>Editor</c>; <see langword="null"/>, the default, for
+    /// <see cref="Primitive.NumberBox(Signal{decimal?}, NumberBoxOptions?)"/>.
+    /// </summary>
+    public Func<Signal<decimal?>, NumberBoxOptions, Element>? DecimalEditor { get; init; }
+
+    /// <summary>
+    /// Gets what makes the date picker of the default editor of a column of <see cref="DateOnly"/> or <see cref="Nullable{T}"/> of it,
+    /// with no <c>Editor</c>; <see langword="null"/>, the default, for
+    /// <see cref="Primitive.CalendarDatePicker(Signal{DateOnly?}, CalendarDatePickerOptions?)"/>.
+    /// </summary>
+    public Func<Signal<DateOnly?>, CalendarDatePickerOptions, Element>? DateEditor { get; init; }
+
+    /// <summary>
+    /// Gets what makes the date and time field of the default editor of a column of <see cref="DateTime"/> or
+    /// <see cref="Nullable{T}"/> of it, with no <c>Editor</c>; <see langword="null"/>, the default, for
+    /// <see cref="Primitive.DateTimeField(Signal{DateTime?}, DateTimeFieldOptions?)"/>.
+    /// </summary>
+    public Func<Signal<DateTime?>, DateTimeFieldOptions, Element>? DateTimeEditor { get; init; }
+
+    /// <summary>
+    /// Gets what makes the check box of a cell of a column of <see cref="bool"/> or <see cref="Nullable{T}"/> of it with no
+    /// <c>Format</c> (design §13.1, "チェックボックスの列"): it is given the box's state, which follows the row's value, and options, of
+    /// three states for <see cref="Nullable{T}"/>, and returns the box. A press or Space on the cell turns the value and commits it.
+    /// <see langword="null"/>, the default, for <see cref="Primitive.Checkbox(Element, Signal{bool?}, CheckboxOptions?)"/>.
+    /// </summary>
+    public Func<Signal<bool?>, CheckboxOptions, Element>? CheckCell { get; init; }
+
+    /// <summary>
     /// Gets what makes a column's header around the content its column made and the grip at its right edge (design §13.1, "Table",
     /// "The table's looks"): the element it returns holds <see cref="TableHeaderLook.Content"/> and <see cref="TableHeaderLook.Grip"/>
     /// and is the column header, which takes the focus, the role ColumnHeader, and the column menu. <see langword="null"/>, the

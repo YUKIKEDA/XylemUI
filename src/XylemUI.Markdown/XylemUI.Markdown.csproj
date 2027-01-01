@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>XylemUI.Markdown</RootNamespace>
+    <Description>Markdown for XylemUI: the maker that turns Markdown text into the document that DocumentView shows (design §13.1, row DV5).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\XylemUI.Primitives\XylemUI.Primitives.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Only this package references Markdig, so an app that shows no Markdown does not carry it (design §13.1, "3 つの層"). Its
+         types stay out of the public API (.cursor/rules/dependencies.mdc, point 3). -->
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="XylemUI.Markdown.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Markdig's license (BSD-2-Clause), which asks that its notice come with every copy in binary form: the package is one, and
+         an app that ships it carries the notice in its list of third-party licenses (row P10). The text is the file of Markdig's
+         repository at the commit of 1.8.0 (cb5bff38), unchanged. -->
+    <None Include="LICENSE-Markdig.txt" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <!-- A pack without the notice would ship Markdig without it, so it fails, as XylemUI.Primitives' does without Unicode's. -->
+  <Target Name="XylemCheckLicenseInPackage" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('LICENSE-Markdig.txt')" Text="LICENSE-Markdig.txt was not found where XylemUI.Markdown packs it from." />
+  </Target>
+</Project>
