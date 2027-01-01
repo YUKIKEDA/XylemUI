@@ -91,7 +91,8 @@ public static class ScheduleApp
                     {
                         Recurrence = RecurrenceRule.Parse("FREQ=MONTHLY;BYMONTHDAY=6,20"),
                     },
-                    new Dictionary<DateOnly, Appointment<string>?>()
+                    new Dictionary<DateOnly, Appointment<string>?>(),
+                    Resources: []
                 ),
             ]
         );
