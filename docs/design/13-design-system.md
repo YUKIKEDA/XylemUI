@@ -2405,6 +2405,40 @@ public sealed record CheckRowOptions
     - 導いた（上の決定から。行 DG1b）: 項目は動作 `datagrid::ClearSort` で、文言は `ClearSortLabel`（英語 "Clear sort"、日本語「並べ替えを解除」。英語と日本語だけ）である。キーは持たない
     - 導いた（TV の形から。行 DG1b）: 並べた列の見出しの終わりに、Fluent System Icons の Arrow Sort Up Lines の 16 を、見出しの文字の色で、中身の 4 後ろに置く。降順の時は上下を返す（TV の `SortIndicator.xaml` 21〜60 行目、`TableView.xaml` 244〜251 行目、`TableViewFallbackMetrics.h` 12 行目）。支援技術には、見出しの `SortDirection` で向きを伝える
     - 作り手の選択（画面に出ない）: 表は項目の並びを変えず、並べた見方を作る。並べ替えは安定で、同じ値の行は項目の順に並ぶ。見方は、項目、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。`ListSignal` を受ける表は、並べていない間はアプリの一覧の差し替えを同じ差し替えとして写し（変わった行の数に比例）、並べている間は並べ直す（項目の数に比例。PropertyGrid の 8 と同じ形）
+  - **絞り込みの形（決定（[1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285916387)、[4〜7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285949445)、[8・9・10・12](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285999704)、[11・13・14・15](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8286020171)）、2026-12-26。行 DG1c、Issue #2347。上流は WinUI.TableView v2.0.0 `2e044cbe`（以下 WTV。パスは `src/` から）、AG Grid `release-37.0.0` `1d14d74b`、zed v1.25.3（見える動きだけ）で読んだ）:**
+    - 決定: 一覧に出すのは、ほかの列の絞り込み（と `RowFilter`）で残る行の値だけである。開いた列の絞り込みは外して数える。WTV も、その列を除くすべての絞り込みを掛けた見方から値を集める（`ColumnFilterHandler.cs` 28〜33 行目）
+    - 決定: 表は、列ごとに隠した値を覚える。絞った後に足された行や、確定で新しい値になった行は見える。WTV は印の付いた値を覚えるので、新しい値の行は隠れる（`TableViewColumnHeader.cs` 280〜298 行目）
+    - 決定: 値は、セルの文字で 1 行にまとめる。セルで同じ文字に見える 2 つの値（書式で 1.0001 と 1.0002 がどちらも「1」）は 1 行で、覚えるのもその文字である。そのため、保存した絞り込みは、言語を変えて数や日付の書き方が変わると合わなくなる。WTV は値ごとに分け、`ToString()` を名前にする（`ColumnFilterHandler.cs` 84〜91 行目）
+      - 導いた（上の決定と「編集の公開の形」の `Format` から）: セルの文字は、列の `Format` が返す文字で、`Format` が `null` の列は型の既定の文字である。セルを描く部品をアプリが替えた列（`Cell`）でも、絞り込みはこの文字で行う。値を持たない `TableColumn` の列は、絞り込めない（並べ替えと同じ）
+      - 導いた（下の 14 の ① と、上の決定から）: 文字が空になる行は「(空白)」の 1 行にまとめる。型の既定では `null` のセルが何も書かないので、`null` と空の文字の両方がここに入る。`Format` が `null` に「—」を返す列では、その行は「—」の行に入る。空白だけの文字は空とみなさない
+    - 決定: 印の結果は、OK を押した時に表へ出す。キャンセルと Esc は何も変えない。WTV も Ok と Cancel を持つ（`Controls/TableViewFilterItemsControl.xaml` 24〜84 行目）
+    - 決定: 見出しの絞り込みのボタンは、絞れる列にいつも出し、絞った列では形を変える。WTV も、絞れる列にいつもボタンを出し、絞るとじょうごの形に替える（`Themes/TableViewColumnHeader.xaml` 83〜92・120〜140 行目）
+    - 決定: 見出しにフォーカスがある時、Alt+↓ で開く（動作 `datagrid::OpenFilter`）。列のメニューにも「絞り込み…」（`OpenFilterLabel`）を置く。ボタンは Tab で止まらない（WTV の `IsTabStop="False"`）。AG Grid は Ctrl+Enter で絞り込みを、Alt+↓ で列のメニューを開く（公式文書 keyboard-navigation）
+    - 決定: 選んでいた行が絞り込みで見えなくなったら、その行だけを選択から外す。絞り込みを解いても、外れた選択は戻らない。Avalonia の DataGrid も、消えた行を選択から外す（12.1.2 の `DataGridSelectedItemsCollection.cs` 431〜461 行目）
+    - 決定: 合う行が 1 行も無い時は、行の所に「一致する行がありません」（`NoMatchingRows`）と出す。項目がもともと無い表には出さない。AG Grid も、絞り込みで行が無くなった時だけ文字を出す（`clientSideRowModel.ts` 957〜966 行目）
+    - 決定: 値の横に行の数は出さない。WTV の既定も出さない（`TableView.Properties.cs` 319 行目の `ShowFilterItemsCount`）
+    - 決定: 一覧には値を上限なしで全部出し、一覧は仮想化する。Excel は最初の 10,000 の値だけを出す（Microsoft Support「Filter data in a range or table」）。開く時間は、下の「測ること」で測る
+    - 決定: 絞った後に、残った行の数を普通の重さで知らせる（`FilteredRowsAnnouncement`、「120 行中 8 行」。§4.4.1「命令で読ませる口」）。絞った列の見出しは、名前の後に「絞り込み中」（`FilteredState`）と読む。WTV も見出しの名前に「, Filtered」を足す（`AutomationPeers/TableViewColumnHeaderAutomationPeer.cs` 85〜89 行目）
+    - 決定: 列のメニューに、その列だけを解く「絞り込みを解除」（`datagrid::ClearFilter`、`ClearFilterLabel`）と、全部の列を解く「すべての絞り込みを解除」（`datagrid::ClearAllFilters`、`ClearAllFiltersLabel`）を置く。どちらも、絞っていない時は使えない。WTV も全部の列を解ける（`TableViewHeaderRow.OptionComamnds.cs` 106〜107・191〜193 行目）
+    - 決定（細かい 8 点）:
+      - ① 空のセルは「(空白)」（`FilterBlank`）の 1 行にまとめ、一覧の最後に置く。空のセルがある時だけ出す
+      - ② 値は、並べ替えと同じ比べ方（列の `Comparer`、無ければ値の型の順）の昇順で並べる。1 行にまとめた値は、その中の最も小さい値の位置に置く
+      - ③ 探す欄に文字がある時の OK は、見えていて印のある値だけを見せ、ほかの値を全部隠す。WTV も同じである（`TableViewColumnHeader.cs` 275・280〜298 行目）
+      - ④ 「(すべて選択)」（`FilterSelectAll`）は、見えている値の印をまとめて切り替える。印は、全部・一部・無しの 3 つの状態を持つ
+      - ⑤ 印が 1 つも無い時は、OK を押せない
+      - ⑥ 開いた時のフォーカスは、探す欄に置く
+      - ⑦ Esc は、変えずに閉じて見出しへ戻る
+      - ⑧ 列は `CanFilter`（既定は true）を持つ。偽の列には、ボタンもメニューの項目も出ない（WTV の `TableViewColumn.CanFilter`）
+    - 決定（名前）: 状態は `DataGridOptions.Filter`（`Signal<IReadOnlyList<DataGridFilter<TColumnKey>>>?`）で持つ。`DataGridFilter<TColumnKey>(TColumnKey Column, IReadOnlySet<string> Hidden)` は、列のキーと、隠したセルの文字の集合である（空の文字が「(空白)」）。`null` なら表が自分で持つ。アプリは読み書きでき、保存もできる（導いた: 「並べ替えの公開の形」の `Sort` と同じ形）。ほかに、アプリの条件 `RowFilter`、アプリが自分で絞る `FilterRows`、値の一覧を作る `FilterValues`、テーマが一覧を作る `FilterPanel`、列の `CanFilter`、上の 3 つの動作を持つ
+      - 導いた（形の細部。名前の決定と、並べ替えの口から）:
+        - `RowFilter` は `IReadOnlySignal<Func<T, bool>?>?` である。条件を替えたアプリは新しい関数を書き、表はそれで絞り直す。列の絞り込みと AND でつなぐ（1 巡目の 3。WTV も列どうしを AND でつなぐ。`CollectionView.cs` 598・1061〜1066 行目）
+        - `FilterRows` は `Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<int>>?` で、`SortRows` と同じ形である。項目と列の絞り込みを受けて、残る項目の番号を項目の順で返す。渡すと、表は列の絞り込みを自分では行わない。`RowFilter` は、その後で表が掛ける
+        - `FilterValues` は `Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<string>>?` である。項目、一覧を開いた列、ほかの列の絞り込み（上の 1 つ目の決定。開いた列のものは外して渡す）を受け、一覧に出すセルの文字を返す。表は文字だけを受けるので比べ方で並べられない。そのため、返した順のまま出し、空の文字だけを「(空白)」として最後に置く
+        - 絞ってから並べる。表は、絞った後の項目の一覧に、並べ替え（`SortRows` か列の比べ方）を掛ける。そのため、`SortRows` が受けるのは絞った後の一覧で、返す番号もその一覧の中の番号である。絞っていない時は、今までどおり元の項目である。WTV も、1 つの見方で先に絞ってから並べる（`CollectionView.cs` 588〜611 行目）
+        - `DataGridFilter` は、列のキーが等しく `Hidden` が `SetEquals` で等しい時に等しい（record の `Equals` を上書きする）。表は、OK の後に前と等しくない時だけ、新しい一覧を `Filter` に書く。そのため、何も変えずに OK を押しても、絞り直さない。隠した値が 1 つも無くなった列は、一覧から外す
+      - 導いた（「解く」の決定と、上の名前から）: 一覧から外れた列の絞り込みは、`Filter` から外す。動いただけの列は残す
+    - 作り手の選択（画面に出ない）: 見方は、項目、絞り込み、`RowFilter`、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。セルの文字は、絞り込みを作り直す時に行ごとに 1 回作る。一覧は、開く時に UI スレッドで作る
+    - 測ること（作り手の選択）: 10 万行と 100 万行を、N100 の NativeAOT で測る。絞り込む時間と割り当て、一覧を作る時間、絞った後の 1 フレームの時間と割り当てである。100 万行で 1 フレームに収まらなければ、背景のスレッドで作る形をオーナーに問う
   - **固定の列が表より広い時（決定（[4 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015035559)））:** 固定の列の幅の和が表より広くなったら、固定を一時外して全部の列を横にスクロールできるようにし、収まればまた固定する。WCT は固定のままで、固定の列が表より広いと横のスクロールバーを出さない（`DataGrid.cs` 5222 行目の `needHorizScrollBar = totalVisibleWidth > cellsWidth && totalVisibleFrozenWidth < cellsWidth`）ので、残りの列へ動けない
     - 提案（オーナーの確認待ち）、提案 6: 固定の列は横にスクロールしても左に残り、その右の端に区切りの線を引く（Fluent の見た目は B4 の表の線と同じ色）。見た目なので、実装の PR で、今のセルの見た目と一緒に golden の絵でオーナーに聞く
   - **グループの見出しの行（決定（[4 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015036026)））:** グループの鍵の文字と行の数を出し、開閉の印を持つ。TV のグループの見出しも行の数を出す（`TableView.xaml` 610〜611 行目の `<TextBlock x:Name="TableViewGroupHeaderItemCountText" Text="{Binding ItemCountText, Mode=OneWay}"`、`TableView.idl` 255〜260 行目の `Int32 ItemCount` と `String ItemCountText`）
