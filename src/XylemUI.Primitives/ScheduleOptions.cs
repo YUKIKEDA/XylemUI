@@ -119,6 +119,57 @@ public sealed record ScheduleOptions<TKey>
     public Func<Appointment<TKey>, string?>? Delete { get; init; }
 
     /// <summary>
+    /// Gets what tells the series of an occurrence of a repeating appointment, or <see langword="null"/> for an appointment that does
+    /// not repeat. With it and <see cref="ChangeSeries"/>, the schedule asks the user which occurrences a drag, a change of the length,
+    /// or the Delete key applies to, in a dialog: the occurrence alone, which goes to <see cref="Change"/> or <see cref="Delete"/>, the
+    /// occurrence and those after it, or all, which go to <see cref="ChangeSeries"/>. It runs on the UI thread, also while the user is
+    /// asked, and returns an equal value while the series is the same. <see langword="null"/>, the default, asks nothing.
+    /// </summary>
+    public Func<Appointment<TKey>, AppointmentSeries?>? Series
+    {
+        get;
+        init
+        {
+            field = value;
+            Scoping = value is null ? null : ScheduleSeriesScopes<TKey>.Instance;
+        }
+    }
+
+    /// <summary>
+    /// Gets what a schedule with <see cref="Series"/> asks and computes with. Nothing else may make it: an app that never sets
+    /// <see cref="Series"/> then has none of its code.
+    /// </summary>
+    internal ScheduleScopes<TKey>? Scoping { get; private init; }
+
+    /// <summary>
+    /// Gets what a change of more than one occurrence of a repeating appointment asks: the app writes the series to its data and
+    /// returns <see langword="null"/>, or returns why it does not, which shows next to the appointment. It runs on the UI thread and
+    /// is not awaited. <see langword="null"/>, the default, lets each occurrence be changed alone.
+    /// </summary>
+    /// <remarks>
+    /// The app keeps the occurrences that were changed or deleted alone, and decides what a change of all makes of them. It is best to
+    /// keep them: a meeting that one week was held in the afternoon stays there when the others move to another hour. Where a change
+    /// moves the days of a daily or weekly rule, move the dates that the app gives
+    /// <see cref="RecurrenceRule.GetDates(DateOnly, DateRange, IReadOnlyCollection{DateOnly}?)"/> to leave out by as many days.
+    /// </remarks>
+    public Func<AppointmentSeriesChange<TKey>, string?>? ChangeSeries { get; init; }
+
+    /// <summary>
+    /// Gets the occurrences the user may choose from, all three by default. With one, the schedule asks nothing and applies the change
+    /// to it. The order changes nothing. <see cref="RecurrenceScope.Following"/> is not offered on the first occurrence, nor for a rule
+    /// without dates (<see cref="RecurrenceRule.HasDates"/>), and <see cref="RecurrenceScope.This"/> only where the app takes it, with
+    /// <see cref="Change"/> or <see cref="Delete"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The list has neither <see cref="RecurrenceScope.This"/> nor
+    /// <see cref="RecurrenceScope.All"/>, which leaves nothing to choose on the first occurrence.</exception>
+    public IReadOnlyList<RecurrenceScope> Scopes
+    {
+        // Made when read, which only a schedule with a series does: a list made before stays in every app that has a schedule.
+        get => field ?? [RecurrenceScope.This, RecurrenceScope.Following, RecurrenceScope.All];
+        init => field = CheckScopes(value);
+    }
+
+    /// <summary>
     /// Gets what opens the app's editor: for a new appointment, from Enter on a free time, a second press on it, or a drag over the
     /// times it is to have; and for an appointment, from Enter or a second press on it, one that is read only included. The app
     /// writes what the editor saves to its data. <see langword="null"/>, the default, opens the standard editor of a theme's schedule,
@@ -158,5 +209,13 @@ public sealed record ScheduleOptions<TKey>
 
         var text = RecordText.Begin("ScheduleOptions");
         return RecordText.End(text, PrintMembers(text));
+    }
+
+    private static IReadOnlyList<RecurrenceScope> CheckScopes(IReadOnlyList<RecurrenceScope> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.Contains(RecurrenceScope.This) || value.Contains(RecurrenceScope.All)
+            ? value
+            : throw new ArgumentException("The scopes have This or All, which the first occurrence can take.", nameof(value));
     }
 }
