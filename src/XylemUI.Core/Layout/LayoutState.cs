@@ -42,6 +42,13 @@ internal struct LayoutState
     public bool HasKeywordLimits;
 
     /// <summary>
+    /// The leaf's measure function takes one side from the other, as an image's ratio does, so that a layout gives it the known
+    /// size too: the side a block's or a flex line's stretch decided (decided in Issue #2270). Other measure functions, like text,
+    /// get none in a layout, Taffy's form (leaf.rs, RunMode::PerformLayout), which the fixtures of text-like measures follow.
+    /// </summary>
+    public bool MeasuresKnownSize;
+
+    /// <summary>
     /// The style has no size, limit, aspect ratio, margin, padding, or border (<see cref="LayoutStyle.IsBare"/>, P02f), kept when
     /// the style is set: a grid reads it for each item, and then reads no more of the item's style.
     /// </summary>
