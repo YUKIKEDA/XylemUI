@@ -15,17 +15,12 @@ internal sealed class DockLooks
         FluentColors c = theme.Colors;
         FluentStrokeWidths widths = theme.Sizes.StrokeWidths;
         bool highContrast = theme.Variant == ThemeVariant.HighContrast;
-        Color highlight = c.ColorCompoundBrandStroke;
         Face = highContrast ? c.ColorTransparentBackground : c.ColorBrandBackground2;
-        FaceBorder = highContrast ? highlight : c.ColorBrandStroke1;
+        FaceBorder = highContrast ? c.ColorCompoundBrandStroke : c.ColorBrandStroke1;
         FaceWidth = highContrast ? widths.StrokeWidthThick : widths.StrokeWidthThin;
         Surface = c.ColorNeutralBackground1;
         Strip = c.ColorNeutralBackground2;
         Line = c.ColorNeutralStroke2;
-        ActiveMark = highlight;
-
-        // colorNeutralStroke1 is the text's color in high contrast, far from Highlight.
-        Mark = c.ColorNeutralStroke1;
     }
 
     /// <summary>
@@ -59,16 +54,6 @@ internal sealed class DockLooks
     public Paint Line { get; }
 
     /// <summary>
-    /// Gets the mark of the selected tab of the group the focus is in.
-    /// </summary>
-    public Color ActiveMark { get; }
-
-    /// <summary>
-    /// Gets the mark of the selected tab of the other groups.
-    /// </summary>
-    public Color Mark { get; }
-
-    /// <summary>
     /// Returns the colors for a theme, made at its first use.
     /// </summary>
     /// <param name="theme">The theme.</param>
@@ -82,17 +67,5 @@ internal sealed class DockLooks
         }
 
         return looks;
-    }
-
-    /// <summary>
-    /// Returns the color of the mark of a group's selected tab.
-    /// </summary>
-    /// <param name="theme">The theme.</param>
-    /// <param name="active">Whether the focus is in the group.</param>
-    /// <returns>The color.</returns>
-    public static Color MarkOf(FluentTheme theme, bool active)
-    {
-        DockLooks looks = Of(theme);
-        return active ? looks.ActiveMark : looks.Mark;
     }
 }

@@ -243,7 +243,7 @@ public static partial class Fluent
             _ = Effect.Create(() =>
             {
                 FluentTheme theme = _theme.Get();
-                Color color = DockLooks.MarkOf(theme, active.Get());
+                Color color = GroupMark(theme, active.Get());
                 _ = mark.Height(theme.Sizes.StrokeWidths.StrokeWidthThick).Background(color);
             });
             return mark;

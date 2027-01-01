@@ -22,6 +22,7 @@ internal static class DockCost
 {
     private const int Samples = 31;
     private const int Frames = 1_000;
+    private const int Sweep = 200;
 
     public static int Run()
     {
@@ -34,7 +35,7 @@ internal static class DockCost
         {
             report.Number("many_first_frame_us", many.FirstFrame);
             report.Number("many_nodes", many.Nodes);
-            many.Write(report, "many_resize", many.Resize, Frames);
+            many.Write(report, "many_resize", many.Resize, Frames, Sweep);
         }
 
         foreach (int rows in new[] { 100, 1_000 })
@@ -44,7 +45,7 @@ internal static class DockCost
             report.Number(name + "_nodes", two.Nodes);
             two.Write(report, name + "_move_even", two.Move, 100);
             two.Press();
-            two.Write(report, name + "_drag", two.DragStep, Frames);
+            two.Write(report, name + "_drag", two.DragStep, Frames, Sweep);
             two.Release();
             two.Write(report, name + "_move_uneven", two.Move, 100);
         }
@@ -148,10 +149,11 @@ internal static class DockCost
 
         public int Nodes => Count(_root);
 
-        // Times the stages of an input's frame over the samples, after a warm-up; then the bytes of a number of frames.
-        public void Write(Report report, string name, Action input, int frames)
+        // Times the stages of an input's frame over the samples, after a warm-up; then the bytes of a number of frames. The warm-up of a
+        // sweep is the whole of it: a text allocates at the first width that gives it more lines.
+        public void Write(Report report, string name, Action input, int frames, int warmUp = 40)
         {
-            for (int i = 0; i < 40; i++)
+            for (int i = 0; i < warmUp; i++)
             {
                 input();
                 _frames.RunFrame();
@@ -239,7 +241,7 @@ internal static class DockCost
         public void DragStep()
         {
             _step++;
-            int phase = _step % 200;
+            int phase = _step % Sweep;
             Pointer(PointerInputKind.Move, 600 + ((phase < 100 ? phase : 200 - phase) * 2), 400, PointerButton.None, PointerButtons.Left);
         }
 
