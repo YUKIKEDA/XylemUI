@@ -70,10 +70,11 @@ internal static partial class LayoutEngine
             // A padding and border wider than the known size leave the content 0, not a negative size (Issue #1171).
             // A measure function that takes one side from the other (an image's ratio) gets the known size in a layout too, so
             // that it follows the side a block's stretch decided (decided in Issue #2270). Others keep Taffy's form, none in a
-            // layout (leaf.rs, RunMode::PerformLayout): text breaks its lines at the space alone.
+            // layout (leaf.rs, RunMode::PerformLayout): text breaks its lines at the space alone. A text leaf is never an image,
+            // so it skips the node's flag.
             OptionalSize inside = input.KnownDimensions.Minus(contentInset);
             OptionalSize knownContent =
-                measuresLikeALayout && !tree.Nodes.GetRef(handle).Layout.MeasuresKnownSize
+                measuresLikeALayout && (text is not null || !tree.Nodes.GetRef(handle).Layout.MeasuresKnownSize)
                     ? OptionalSize.None
                     : new OptionalSize(Maybe.Max(inside.Width, 0), Maybe.Max(inside.Height, 0));
             MeasureResult measured = MeasureContent(tree, handle, measure, text, knownContent, available, commit);
