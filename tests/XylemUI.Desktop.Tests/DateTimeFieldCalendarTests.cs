@@ -208,6 +208,67 @@ public sealed class DateTimeFieldCalendarTests
     }
 
     /// <summary>
+    /// The options of the popup reach it (design §13.1, "カレンダーのボタン（行 B12a）", the names decided with Issue #2289): <c>Panel</c>
+    /// wraps the calendar, <c>Motion</c> takes the popup in and out, and <c>Calendar</c>'s own options, other than the days to choose,
+    /// go to the calendar.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05 whose options give a panel that puts a box named "panel" around the calendar, a fade of 100 ms,
+    ///   and a calendar that shows week numbers and starts its weeks on Monday.
+    ///
+    /// Steps:
+    /// - Press the button and settle; read the panel's box, the first weekday header (after the week numbers' header), and whether a week number shows. Press Esc and
+    ///   pump 1 frame; read the popups. Settle; read them again.
+    ///
+    /// Expected:
+    /// - The panel's box is there, with the calendar's grid inside it; the week starts on Monday; a week number shows; one popup is
+    ///   still leaving after a frame, and none after the fade.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Options_PanelMotionAndCalendar_ReachThePopup()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
+        var options = new DateTimeFieldOptions
+        {
+            Panel = static calendar => Box(calendar).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "panel" }),
+            Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100)),
+            Calendar = new CalendarOptions { ShowWeekNumbers = true, FirstDayOfWeek = DayOfWeek.Monday },
+        };
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value, options));
+        scene.App.Pointer.Click(scene.Button());
+        _ = scene.App.PumpAndSettle();
+        Element panel = Assert.Single(scene.App.FindByRole(SemanticsRole.Group, "panel"));
+        Element grid = Assert.Single(scene.App.FindByRole(SemanticsRole.Grid));
+        bool inside = IsInside(scene.App, grid, panel);
+        string? firstDay = scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.ColumnHeader)[1]).Name;
+        int weekNumbers = scene.App.FindByRole(SemanticsRole.RowHeader).Count;
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        scene.App.Pump(TimeSpan.FromSeconds(1.0 / 60));
+        int leaving = scene.App.Popups.Count;
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(inside);
+        Assert.Equal("Monday", firstDay);
+        Assert.True(weekNumbers > 0);
+        Assert.Equal((1, 0), (leaving, scene.App.Popups.Count));
+    }
+
+    private static bool IsInside(HeadlessApp app, Element inner, Element outer)
+    {
+        for (NodeHandle node = inner.Node; !node.IsNone; node = app.Tree.Nodes.GetRef(node).Parent)
+        {
+            if (node == outer.Node)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The button takes no focus and is no stop of Tab; to assistive technology it is a button named "Open calendar", expandable,
     /// expanded while its calendar is open; the popup is a dialog that is not modal.
     /// </summary>
