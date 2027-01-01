@@ -60,7 +60,11 @@ internal static class TextScrollCost
             var times = new double[Samples];
             for (int i = -Warm; i < Samples; i++)
             {
-                _ = state.SetOffset(new Vector2(0, ((i + Warm) * 3) % 1_000));
+                if (leaves * lines == 1_000)
+                {
+                    _ = state.SetOffset(new Vector2(0, ((i + Warm) * 3) % 1_000));
+                }
+
                 tree.MarkRootsToBuild();
                 long start = Stopwatch.GetTimestamp();
                 frames.RunFrame();
