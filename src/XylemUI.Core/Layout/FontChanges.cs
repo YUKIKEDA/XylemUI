@@ -29,9 +29,10 @@ internal sealed class FontChanges : IDisposable
     // The number of changes so far, which what lists the fonts reads (the font picker's families and samples, design §4.5).
     private readonly Signal<int> _changes = Signal.Create(0);
 
-    // The list a closing of fonts that were not used fills, and then the closing's state: the UI thread's context the timer posts
+    // The list a closing of fonts that were not used fills, made with room for the most a look closes so that no closing grows it
+    // (it grew from 0 to 16 on the first look, 296 B), and then the closing's state: the UI thread's context the timer posts
     // to, the timer, whether it is armed, when the UI thread last had no work, and whether frames close one font each.
-    private readonly List<Font> _closed = [];
+    private readonly List<Font> _closed = new(FontCloser.MostWhenIdle);
     private int _waiting;
     private SynchronizationContext? _ui;
     private ITimer? _timer;

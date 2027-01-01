@@ -10,7 +10,7 @@ namespace XylemUI.E2E;
 
 // The closing of the fonts that were not read for 30 seconds (row T20, Issue #2120, design §4.5, "使っていないフォントを閉じる"). A window of
 // 420 x 600 in the light Fluent theme with no GPU, as font-picker's: the Fluent font picker opens and goes to its end a page a frame,
-// which opens every family's font, and is then hidden; the text "A" stays. The clock is the system's, and the look's timer posts to
+// each page followed by the frames in which its names take their turns, which opens every family's font, and is then hidden; the text "A" stays. The clock is the system's, and the look's timer posts to
 // the UI thread's context, which the loop runs, as a window's message loop does.
 // - idle: for 75 s, no frame is asked for: the looks close up to 10 fonts each. look_us_*, look_bytes: the looks that closed a font;
 //   idle_closed: the fonts closed.
@@ -233,6 +233,7 @@ internal static class FontClosingCost
             {
                 NodeHandle focused = _tree.Focus.Focused;
                 Press(Key.PageDown);
+                TakeTurns();
                 if (_tree.Focus.Focused == focused)
                 {
                     break;
@@ -258,6 +259,18 @@ internal static class FontClosingCost
             Scope.Dispose(_scope);
             _atlas.Dispose();
             _fonts.Dispose();
+        }
+
+        // The picker opens a few new fonts a frame and draws the other rows in the ordinary font until their turn (PR #1987): frames
+        // until four in a row open none, as font-picker's turns.
+        private void TakeTurns()
+        {
+            for (int idle = 0; idle < 4; )
+            {
+                int fonts = _fonts.OpenFonts;
+                _frames.RunFrame();
+                idle = _fonts.OpenFonts > fonts ? 0 : idle + 1;
+            }
         }
 
         private void Press(Key key)
