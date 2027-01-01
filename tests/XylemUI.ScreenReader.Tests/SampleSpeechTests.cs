@@ -2937,8 +2937,10 @@ public sealed class SampleSpeechTests
     ///   all of them stand past the blocks made but the first.
     ///
     /// Steps:
-    /// - Tab, to Start; with NVDA's object navigation, the next object (the document) and its first child (the heading); read all
-    ///   from the review cursor (NVDA+Shift+A); wait; then the next object 12 times.
+    /// - Tab, to Start; with NVDA's object navigation, the next object (the document); read all from the review cursor
+    ///   (NVDA+Shift+A), which reads the document's text through its text pattern (AccessKit gives a Document with text runs one,
+    ///   <c>supports_text_ranges</c>); wait; then the first child (the heading) and the next object 12 times. Read all on the heading
+    ///   reads the heading's name alone, since the heading has no text pattern (the first run of this check, #2290).
     ///
     /// Expected:
     /// - Reading all says "Paragraph 9.". The next object says "Paragraph 1." to "Paragraph 12." in turn.
@@ -2949,9 +2951,9 @@ public sealed class SampleSpeechTests
         var keys = new KeySteps();
         _ = keys.Add("tab");
         _ = keys.Add("nvda+shift+right");
-        int heading = keys.Add("nvda+shift+down");
         int all = keys.Add("nvda+shift+a");
         int allEnd = keys.Add("wait:4000");
+        int heading = keys.Add("nvda+shift+down");
         int[] next = [.. Enumerable.Range(0, 12).Select(_ => keys.Add("nvda+shift+right"))];
 
         SpeechLog log = NvdaRun.Run("Documents", "en", keys.Text, ["--long"]);
