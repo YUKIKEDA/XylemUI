@@ -404,6 +404,7 @@ public static partial class Fluent
             Element pill = Elements
                 .Box()
                 .Width(3)
+                .PixelThickness(LineAxis.Width)
                 .MinHeight(16)
                 .CornerRadius(1.5f)
                 .Opacity(0)
@@ -525,7 +526,7 @@ public static partial class Fluent
         // subtitle2 (decision 5), over a divider of 1 8 under it, 4 above the next row, on the list's ground.
         private Element Header(Element content)
         {
-            Element divider = Elements.Box().Height(1).Margin(0, 8, 0, 0);
+            Element divider = Elements.Box().Height(1).PixelThickness(LineAxis.Height).Margin(0, 8, 0, 0);
             Element root = Elements.Column(content, divider).MinHeight(44).Padding(12, 8, 12, 0).Margin(0, 0, 0, 4);
             _ = Effect.Create(() =>
             {
