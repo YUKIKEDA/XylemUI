@@ -78,6 +78,8 @@
 //   text-spacing [noto|meiryo] [plain|punct|sentence]  no window: resize-text's tree in a font with or without halt, of a text
 //                              without punctuation, with a trimmed pair, or with marks that do not pair: the first layout, the
 //                              resizes, their bytes, and reshapes (row T22, TextSpacingCost.cs)
+//   bidi-text [english|japanese|arabic|hebrew|mixed]  no window: 1,000 wrapped leaves of text of one direction or both: their
+//                              text replaced, new widths, and the draw stage, and their bytes (row P03a, BidiTextCost.cs)
 //   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
 //                              and 16, with a shadow whose blur moves, and 1,000 lines; --plain leaves the shadows out (row T14,
 //                              TextShadowCost.cs)
@@ -727,6 +729,7 @@ return SceneErrors.Finish(
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
+        "bidi-text" => BidiTextCost.Run(args.Length > 1 ? args[1] : null),
         "text-shadow-move" => TextShadowMoveCost.Run(),
         "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
