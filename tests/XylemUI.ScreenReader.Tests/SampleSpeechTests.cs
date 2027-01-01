@@ -2488,15 +2488,16 @@ public sealed class SampleSpeechTests
     /// <remarks>
     /// Preconditions:
     /// - samples/Code: the code field "Source" of 20,003 lines, more than 100,000 characters: "first line", "second line", five lines of
-    ///   6,000 characters, of which the 25,000 characters read after the caret hold four, and "// middle" after them.
+    ///   6,000 characters, which are more than the 25,000 characters read after the caret, and "// middle" after them: the 20 lines after
+    ///   the caret's are read, and the line for those left out is the 22nd.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA, in NVDA's laptop layout.
     /// - NVDA's silent synthesizer never tells that a line was spoken, so NVDA stops after the 10 lines it reads ahead
-    ///   (<c>sayAll.py</c>, <c>MAX_BUFFERED_LINES</c>): the sample has the line for those left out among them, and reading on with the
-    ///   caret is checked with no window (<c>CodeFieldReadingTests</c>).
+    ///   (<c>sayAll.py</c>, <c>MAX_BUFFERED_LINES</c>): the reading starts some lines before the one for those left out, and reading on
+    ///   with the caret is checked with no window (<c>CodeFieldReadingTests</c>).
     ///
     /// Steps:
-    /// - Tab to Source; turn the wheel down over it by thousands of lines; read the current line (NVDA+L); read all from the review
-    ///   cursor (NVDA+Shift+A).
+    /// - Tab to Source; turn the wheel down over it by thousands of lines; read the current line (NVDA+L); move the review cursor
+    ///   down by 16 lines (NVDA+Down); read all from it (NVDA+Shift+A).
     ///
     /// Expected:
     /// - The current line is "first line". The reading says "…" and then "// middle".
@@ -2512,6 +2513,7 @@ public sealed class SampleSpeechTests
         _ = keys.Add("wheel:200:200:200", 5);
         _ = keys.Add("wait:400");
         int current = keys.Add("nvda+l");
+        _ = keys.Add("nvda+down", 16);
         int review = keys.Add("nvda+shift+a");
         int reviewEnd = keys.Add("wait:1000");
 
