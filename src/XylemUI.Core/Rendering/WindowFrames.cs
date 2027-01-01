@@ -1595,8 +1595,13 @@ internal sealed partial class WindowFrames
         ref UiNode after = ref _tree.Nodes.GetRef(handle);
         if (!hitsOnly && after.Text is { } leaf)
         {
-            Edges inset = leaf.PaddingBorder;
-            DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text));
+            // Asked before the text's own data is read, which takes longer than the check (design §5.0, "Lines beside the clip").
+            Vector4 clip = _building.ClipOfText();
+            if (!IsTextBeside(clip, leaf, box.X, box.Y, after.Layout.Rect))
+            {
+                Edges inset = leaf.PaddingBorder;
+                DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text), clip);
+            }
         }
 
         ref UiNode container = ref _tree.Nodes.GetRef(handle);
@@ -2189,10 +2194,10 @@ internal sealed partial class WindowFrames
     internal void DrawLaidText(TextLayout layout, float x, float y, Color color)
     {
         TextLeaf text = layout.Leaf;
-        bool under = HasShadows(text) && DrawUnderText(text, x, y);
+        bool under = HasShadows(text) && DrawUnderText(text, x, y, _building.ClipOfText());
         if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is { IsEmpty: false } || text.Ranges is not null)
         {
-            DrawText(text, x, y, color, under);
+            DrawText(text, x, y, color, _building.ClipOfText(), under);
             return;
         }
 
@@ -2213,7 +2218,7 @@ internal sealed partial class WindowFrames
         if (text.Shaped?.Result is not { } result || lines.Length != 1)
         {
             placed?.Forget();
-            DrawText(text, x, y, color, under);
+            DrawText(text, x, y, color, _building.ClipOfText(), under);
             return;
         }
 
@@ -2250,11 +2255,11 @@ internal sealed partial class WindowFrames
     }
 
     // The lines of the width the layout committed, from the content box's top left, each at its baseline and its left edge.
-    private void DrawText(TextLeaf text, float left, float y, Color color) =>
-        DrawText(text, left, y, color, HasShadows(text) && DrawUnderText(text, left, y));
+    private void DrawText(TextLeaf text, float left, float y, Color color, in Vector4 clip) =>
+        DrawText(text, left, y, color, clip, HasShadows(text) && DrawUnderText(text, left, y, clip));
 
     // The same, with what goes under the text (DrawUnderText) drawn already or not.
-    private void DrawText(TextLeaf text, float left, float y, Color color, bool under)
+    private void DrawText(TextLeaf text, float left, float y, Color color, in Vector4 clip, bool under)
     {
         ShapingResult? result = text.Shaped?.Result;
         LineBreakCache? cache = text.LineBreaks;
@@ -2271,7 +2276,6 @@ internal sealed partial class WindowFrames
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs;
         LeafSelection? selection = text.Selection is { IsEmpty: false } selected ? selected : null;
         float top = y;
-        Vector4 clip = _building.ClipOfText();
         LineReach? drawn = null;
         ReadOnlySpan<LaidLine> lines = layout.Lines;
         for (int i = 0; i < lines.Length; i++)

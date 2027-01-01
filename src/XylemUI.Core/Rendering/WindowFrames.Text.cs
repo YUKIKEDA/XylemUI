@@ -554,6 +554,62 @@ internal sealed partial class WindowFrames
     private static bool IsBeside(in Vector4 clip, float left, float top, float right, float bottom) =>
         bottom < clip.Y || top > clip.W || right < clip.X || left > clip.Z;
 
+    // Whether nothing a leaf's text draws can show inside the clip, from the leaf's box and its overhang alone. A leaf inside the clip
+    // pays for the comparisons. Shadows that come from around the leaf, or that move, are not in the overhang: its lines are asked.
+    private bool IsTextBeside(in Vector4 clip, TextLeaf text, float x, float y, in Rect rect)
+    {
+        byte overhang = text.Overhang;
+        float past = overhang == TextLeaf.UnknownOverhang ? 0 : overhang;
+        return IsBeside(clip, x - past, y - past, x + rect.Width + past, y + rect.Height + past)
+            && _textShadows is null
+            && !ReferenceEquals(text, _movingText)
+            && IsMeasuredTextBeside(clip, text, x, y, rect);
+    }
+
+    // The same for a leaf whose box is outside: its overhang is measured when it is not known.
+    private bool IsMeasuredTextBeside(in Vector4 clip, TextLeaf text, float x, float y, in Rect rect)
+    {
+        if (text.Overhang == TextLeaf.UnknownOverhang)
+        {
+            text.Overhang = OverhangOf(text, rect);
+        }
+#if DEBUG
+        else if (text.Overhang < OverhangOf(text, rect))
+        {
+            Invariant.Fail("A text draws farther past its box than it did when its overhang was measured; forget the overhang at the change.");
+        }
+#endif
+        float past = text.Overhang;
+        return text.Overhang != TextLeaf.FarOverhang && IsBeside(clip, x - past, y - past, x + rect.Width + past, y + rect.Height + past);
+    }
+
+    // How far past its box a leaf's text draws on the side it reaches farthest: each line's box with its reach, as IsLineBeside takes it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private byte OverhangOf(TextLeaf text, in Rect rect)
+    {
+        if (text.Shaped?.Result is not { } result || text.LineBreaks is not { Committed: >= 0 } cache)
+        {
+            return 0;
+        }
+
+        LineLayoutResult layout = cache[cache.Committed].Layout;
+        LineReach reach = DrawnReach(text, result, layout, keep: false);
+        float past = 0;
+        float top = text.PaddingBorder.Top;
+        foreach (LaidLine line in layout.Lines)
+        {
+            (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
+            float left = text.PaddingBorder.Left + text.LineLeft(line.Width);
+            past = MathF.Max(past, MathF.Max(-left - reach.Left, left + MathF.Max(line.Width, reach.Right) - rect.Width));
+            past = MathF.Max(past, reach.Above - MathF.Min(top, top + baseline));
+            past = MathF.Max(past, MathF.Max(top + height, top + baseline) + reach.Below - rect.Height);
+            top += height;
+        }
+
+        // A distance that is not a number is far too.
+        return past < TextLeaf.FarOverhang - 1 ? (byte)MathF.Ceiling(past) : TextLeaf.FarOverhang;
+    }
+
     // Whether nothing a line draws can show inside the clip (design §5.0, "Lines beside the clip"): its box with what its glyphs, its
     // decorations, and its shadows reach past it. Asked only for a line whose box is outside, so that a line inside pays for four
     // comparisons. `drawn` is what the leaf's lines draw, made for the first line asked about.
@@ -570,7 +626,7 @@ internal sealed partial class WindowFrames
         float baseline
     )
     {
-        LineReach reach = drawn ??= DrawnReach(text, result, layout);
+        LineReach reach = drawn ??= DrawnReach(text, result, layout, keep: true);
         return IsBeside(
             clip,
             x + reach.Left,
@@ -580,10 +636,10 @@ internal sealed partial class WindowFrames
         );
     }
 
-    // What the glyphs, the decorations, and the shadows of a leaf's lines can cover.
-    private LineReach DrawnReach(TextLeaf text, ShapingResult result, LineLayoutResult layout)
+    // What the glyphs, the decorations, and the shadows of a leaf's lines can cover; that of the glyphs is kept with the lines, or not.
+    private LineReach DrawnReach(TextLeaf text, ShapingResult result, LineLayoutResult layout, bool keep)
     {
-        LineReach glyphs = layout.Reach(result.GlyphRuns, result.GlyphStyles);
+        LineReach glyphs = layout.Reach(result.GlyphRuns, result.GlyphStyles, keep);
         float above = glyphs.Above;
         float below = glyphs.Below;
         TextRanges? ranges = text.Ranges;

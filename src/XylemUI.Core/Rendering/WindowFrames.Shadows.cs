@@ -93,7 +93,7 @@ internal sealed partial class WindowFrames
     // background of its neighbor. The selection's background comes after, over the shadows that reach it. Returns whether it drew them;
     // a leaf without a shadow to draw is left as it is.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private bool DrawUnderText(TextLeaf text, float left, float y)
+    private bool DrawUnderText(TextLeaf text, float left, float y, in Vector4 clip)
     {
         TextShadows? own = OwnShadows(text);
         TextRanges? ranges = text.Ranges;
@@ -111,7 +111,6 @@ internal sealed partial class WindowFrames
         LineLayoutResult layout = entry.Layout;
         TrimmedText trim = cache.IsTrimmed ? entry.Trim : default;
         LeafSelection? selection = text.Selection is { IsEmpty: false } selected ? selected : null;
-        Vector4 clip = _building.ClipOfText();
         LineReach? drawn = null;
         if (ranges is not null)
         {

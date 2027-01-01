@@ -30,6 +30,16 @@ internal sealed class TextLeaf
     private byte _spacing = (byte)TextSpacing.Default;
 
     /// <summary>
+    /// The <see cref="Overhang"/> of a leaf whose drawing was not measured since it last changed.
+    /// </summary>
+    public const byte UnknownOverhang = byte.MaxValue;
+
+    /// <summary>
+    /// The <see cref="Overhang"/> of a leaf that draws farther past its box than the byte holds.
+    /// </summary>
+    public const byte FarOverhang = byte.MaxValue - 1;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="TextLeaf"/> class, with no text.
     /// </summary>
     /// <param name="style">The style: its key goes to <see cref="Style"/>, its color to <see cref="Color"/>, and its shadows to
@@ -129,6 +139,7 @@ internal sealed class TextLeaf
         _placement = (byte)(
             (_placement & (OwnAlignmentBit | OwnLanguageBit | TrimmingBits | OwnTrimmingBit)) | (int)alignment | (rightToLeft ? RightToLeftBit : 0)
         );
+        Overhang = UnknownOverhang;
         return true;
     }
 
@@ -277,6 +288,14 @@ internal sealed class TextLeaf
     public LeafSelection? Selection { get; set; }
 
     /// <summary>
+    /// Gets or sets how far past the leaf's box its text can draw on any side, in whole logical pixels rounded up, or
+    /// <see cref="UnknownOverhang"/> or <see cref="FarOverhang"/> (design §5.0, "Lines beside the clip"). The draw stage measures it the
+    /// first time the box is outside the clip, and then tells from this byte alone that the text need not be drawn. What the leaf's lines,
+    /// ranges, and own shadows draw is in it; shadows that come from an ancestor are not.
+    /// </summary>
+    public byte Overhang { get; set; } = UnknownOverhang;
+
+    /// <summary>
     /// Gets or sets the padding and border widths the leaf's last layout run resolved, in logical pixels: the draw stage places the
     /// lines in the content box, the border box less them, and does not resolve the style again (design §5.0, "The draw stage and
     /// the frame drive"). Only a text leaf keeps them, so that no other node grows by them.
@@ -388,6 +407,9 @@ internal sealed class TextLeaf
             (Ranges, writer.Ranges) = (writer.Ranges, Ranges);
         }
 
+        // Another decoration or shadow reaches another distance, with no layout.
+        Overhang = UnknownOverhang;
+
         if (layout)
         {
             DropLayout();
@@ -421,6 +443,7 @@ internal sealed class TextLeaf
         {
             Selection ??= new LeafSelection();
             Selection.Shadows = shadows;
+            Overhang = UnknownOverhang;
         }
     }
 

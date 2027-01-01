@@ -15,8 +15,10 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
 
     // Three lines whose ink is taller than they are.
     private const string Text = "nHg\nHn HnH\ngn";
-    private static readonly TextStyle Style = new(FontRequest.Default, 20, TestFont.Japanese, 8);
+    private static readonly TextStyle Style = new(FontRequest.Default, 20, TestFont.Japanese, 0.4f);
     private static readonly Color Ink = Color.FromRgb(0x202020);
+    private static readonly Color Red = Color.FromRgb(0xFF0000);
+    private static readonly Color Selected = Color.FromRgb(0x80C0FF);
 
     /// <summary>
     /// What a text draws past the box of its line.
@@ -117,7 +119,7 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
                 Assert.DoesNotContain(whole, mark => !kept.Contains(mark) && InClip(mark));
                 left += written.Count < whole.Count ? 1 : 0;
                 bool outside = x + size.Width <= Left || x >= Right || y + size.Height <= Top || y >= Bottom;
-                reached |= outside && whole.Exists(InClip);
+                reached |= outside && whole.Exists(mark => InClip(mark));
                 if (at is -Far or > Far - 3.5f)
                 {
                     Assert.NotEmpty(whole);
@@ -135,6 +137,184 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
                 _ => true,
             };
             Assert.True(reached || !reaches);
+        });
+
+    /// <summary>
+    /// A text node moved past each side of its clip draws everything that reaches into the clip, also from the overhang it keeps.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text node with each thing that draws past the box of a line, in a box of 100 x 60 at (150, 120) that clips, and the same
+    ///   text in a box that does not. The window's scale is 1 and 1.5.
+    ///
+    /// Steps:
+    /// - Move the node across the box by steps of 3.5 px with a transform, which runs no layout, and draw both at each place.
+    ///
+    /// Expected:
+    /// - In the box that clips, only things the whole text has are written. None of those left out reaches into the clip.
+    /// - At the first and the last place nothing is written, and the node keeps an overhang.
+    /// - At some place something that reaches into the clip is of a node whose box is outside it, but for the backgrounds.
+    /// </remarks>
+    /// <param name="past">What the text draws past its box.</param>
+    /// <param name="sideways">Whether the text moves from left to right.</param>
+    [Theory]
+    [MemberData(nameof(PastOnEachAxis))]
+    public void NodeMovedAcrossTheClip_DrawsAllThatReachesIntoIt(Past past, bool sideways) =>
+        ui.Invoke(() =>
+        {
+            foreach (float scale in new[] { 1, 1.5f })
+            {
+                using Font font = past is Past.GlyphToTheLeft or Past.GlyphToTheRight
+                    ? TestFont.OpenWithFalseBox(past == Past.GlyphToTheLeft)
+                    : TestFont.Open();
+                using var open = new TextScene(font);
+                using var clipped = new TextScene(font);
+                (Element openMover, Element openText) = MountNode(open, past, Overflow.Visible);
+                (Element mover, Element text) = MountNode(clipped, past, Overflow.Hidden);
+                open.Window.Resize(new Size(400, 300), scale);
+                clipped.Window.Resize(new Size(400, 300), scale);
+                Redraw(clipped);
+
+                Rect size = clipped.Tree.Nodes.GetRef(text.Node).Layout.Rect;
+                TextLeaf leaf = clipped.Leaf(text);
+                const float Far = 400;
+                bool reached = false;
+                for (float at = -Far; at <= Far; at += 3.5f)
+                {
+                    float x = 200 - (size.Width / 2) + (sideways ? at : 0);
+                    float y = 150 - (size.Height / 2) + (sideways ? 0 : at);
+                    var move = Matrix3x2.CreateTranslation(x - Left, y - Top);
+                    open.Tree.SetTransform(openMover.Node, move);
+                    clipped.Tree.SetTransform(mover.Node, move);
+                    Redraw(open);
+                    Redraw(clipped);
+                    List<Mark> whole = Read(open);
+                    List<Mark> written = Read(clipped);
+
+                    var kept = written.ToHashSet();
+                    var all = whole.ToHashSet();
+                    Assert.Equal([], written.Where(mark => !all.Contains(mark)).Select(mark => $"added at {at}, scale {scale}: {mark}"));
+                    Assert.Equal(
+                        [],
+                        whole.Where(mark => !kept.Contains(mark) && InClip(mark, scale)).Select(mark => $"missing at {at}, scale {scale}: {mark}")
+                    );
+                    bool outside = x + size.Width <= Left || x >= Right || y + size.Height <= Top || y >= Bottom;
+                    reached |= outside && whole.Exists(mark => InClip(mark, scale));
+                    if (at is -Far or > Far - 3.5f)
+                    {
+                        Assert.NotEmpty(whole);
+                        Assert.Empty(written);
+                        Assert.InRange(leaf.Overhang, 0, TextLeaf.FarOverhang - 1);
+                    }
+                }
+
+                bool reaches = past switch
+                {
+                    Past.Glyph or Past.DoubleUnderline or Past.Overline => !sideways,
+                    Past.Backgrounds => false,
+                    _ => true,
+                };
+                Assert.True(reached || !reaches);
+            }
+        });
+
+    /// <summary>
+    /// A text node outside the clip is drawn when a change of its look makes it reach into the clip, and not after the change back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text node 90 px below the clip of its box, drawn once, so that it keeps its overhang and writes nothing.
+    ///
+    /// Steps:
+    /// - Give it, without a layout: a shadow of its own, a shadow of its range, a shadow of the box around it, and a thicker line
+    ///   through it;
+    ///   then a shadow farther than the overhang can hold, with the node moved as far. Take each away again.
+    ///
+    /// Expected:
+    /// - With each, something that reaches into the clip is written. After each, nothing is.
+    /// </remarks>
+    /// <param name="change">What changes.</param>
+    [Theory]
+    [InlineData("own shadow")]
+    [InlineData("shadow of a range")]
+    [InlineData("shadow around")]
+    [InlineData("decoration")]
+    [InlineData("far shadow")]
+    public void LookChangedOutsideTheClip_IsDrawn(string change) =>
+        ui.Invoke(() =>
+        {
+            using Font font = TestFont.Open();
+            using var scene = new TextScene(font);
+            (Element mover, Element text) = MountNode(scene, Past.Overline, Overflow.Hidden, thickness: 1);
+            float below = change == "far shadow" ? 600 : 90;
+            scene.Tree.SetTransform(mover.Node, Matrix3x2.CreateTranslation(20, Bottom - Top + below));
+            TextLeaf leaf = scene.Leaf(text);
+            TextShadows shadow = [new TextShadow(Red, new Vector2(0, -below - 20), 0)];
+            Redraw(scene);
+            Assert.Empty(Read(scene));
+            Assert.InRange(leaf.Overhang, 0, TextLeaf.FarOverhang - 1);
+
+            for (int i = 0; i < 2; i++)
+            {
+                Change(true);
+                Redraw(scene);
+                Assert.Contains(Read(scene), mark => InClip(mark));
+                Assert.Equal(change is "far shadow" or "decoration", leaf.Overhang == TextLeaf.FarOverhang);
+                Change(false);
+                Redraw(scene);
+                Assert.Empty(Read(scene));
+            }
+
+            void Change(bool on)
+            {
+                var line = new TextDecoration(DecorationLines.LineThrough, Thickness: on && change == "decoration" ? 200 : 1);
+                switch (change)
+                {
+                    case "own shadow" or "far shadow":
+                        scene.Tree.SetTextShadows(text.Node, on ? shadow : null);
+                        break;
+                    case "shadow around":
+                        scene.Tree.SetTextShadows(mover.Node, on ? shadow : null);
+                        break;
+                    default:
+                        Assert.False(Range(leaf, new SpanStyle(Decoration: line, Shadows: on && change != "decoration" ? shadow : null)));
+                        break;
+                }
+            }
+        });
+
+    /// <summary>
+    /// A text node outside the clip is drawn when its text grows past its box into the clip.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text node of a fixed height 30 px above the clip of its box, which writes nothing.
+    ///
+    /// Steps:
+    /// - Give it a text of eight lines, whose last lines are in the clip, and the short text again.
+    ///
+    /// Expected:
+    /// - The lines in the clip are written, and then nothing.
+    /// </remarks>
+    [Fact]
+    public void TextGrownIntoTheClip_IsDrawn() =>
+        ui.Invoke(() =>
+        {
+            using Font font = TestFont.Open();
+            using var scene = new TextScene(font);
+            (Element mover, Element text) = MountNode(scene, Past.Glyph, Overflow.Hidden, height: 10);
+            scene.Tree.SetTransform(mover.Node, Matrix3x2.CreateTranslation(20, -50));
+            scene.Tree.SetText(text.Node, "n");
+            Redraw(scene);
+            Assert.Empty(Read(scene));
+
+            scene.Tree.SetText(text.Node, "n\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn\nn");
+            Redraw(scene);
+            Assert.Contains(Read(scene), mark => InClip(mark));
+
+            scene.Tree.SetText(text.Node, "n");
+            Redraw(scene);
+            Assert.Empty(Read(scene));
         });
 
     /// <summary>
@@ -223,10 +403,10 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A text 20 px below its clip, which writes nothing.
+    /// - A text 90 px below its clip, which writes nothing.
     ///
     /// Steps:
-    /// - Give it a shadow 40 px above it; then take the shadow away.
+    /// - Give it a shadow 110 px above it; then take the shadow away.
     ///
     /// Expected:
     /// - The shadow is written, and then nothing.
@@ -242,17 +422,17 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
             {
                 _ = context.LayoutText(layout, float.PositiveInfinity);
                 using DrawingScope scope = context.PushClip(Left, Top, Right - Left, Bottom - Top, default);
-                context.DrawText(layout, 180, Bottom + 20, Ink);
+                context.DrawText(layout, 180, Bottom + 90, Ink);
             });
             Redraw(scene);
             Redraw(scene);
             Assert.Empty(Read(scene));
 
-            Range(layout, new SpanStyle(Shadows: [new TextShadow(Color.FromRgb(0xFF0000), new Vector2(0, -40), 0)]));
+            _ = Range(layout, new SpanStyle(Shadows: [new TextShadow(Color.FromRgb(0xFF0000), new Vector2(0, -110), 0)]));
             Redraw(scene);
             Assert.Contains(Read(scene), mark => mark.Tag == CommandTag.StretchedGlyphs && InClip(mark));
 
-            Range(layout, default);
+            _ = Range(layout, default);
             Redraw(scene);
             Assert.Empty(Read(scene));
         });
@@ -269,7 +449,8 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
     /// - Draw it, and read the display list.
     ///
     /// Expected:
-    /// - Each draw function is called once. Each row's two rectangles are written. Only the texts of the rows in the box are.
+    /// - Each draw function is called once. Each row's two rectangles are written. The texts of the rows in the box are, and none
+    ///   80 px below it.
     /// - The pointer finds a row in the box, and none below it.
     /// </remarks>
     [Fact]
@@ -281,41 +462,44 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
             int pressed = -1;
             using var scene = new TextScene(font);
             scene.Mount(() =>
-                Column()
-                    .Width(200)
-                    .Height(100)
-                    .Overflow(Overflow.Hidden, Overflow.Hidden)
-                    .Children([
-                        .. Enumerable
-                            .Range(0, drawn.Length)
-                            .Select(row =>
-                            {
-                                var layout = new TextLayout("nn", Style);
-                                return Elements
-                                    .Text("HH")
-                                    .FontSize(20)
-                                    .Height(30)
-                                    .FlexShrink(0)
-                                    .Background(Color.FromRgb(0xEEEEEE))
-                                    .OnPointerDown(_ => pressed = row)
-                                    .Draw(
-                                        (DrawingContext context, Rect box) =>
-                                        {
-                                            drawn[row]++;
-                                            context.FillRect(box.X, box.Y, 5, 5, Ink);
-                                            _ = context.LayoutText(layout, float.PositiveInfinity);
-                                            context.DrawText(layout, box.X + 50, box.Y + 5, Ink);
-                                        }
-                                    );
-                            }),
-                    ])
-            );
+            {
+                Element[] rows =
+                [
+                    .. Enumerable
+                        .Range(0, drawn.Length)
+                        .Select(row =>
+                        {
+                            var layout = new TextLayout("nn", Style);
+                            Element text = Elements
+                                .Text("HH")
+                                .FontSize(20)
+                                .Height(30)
+                                .FlexShrink(0)
+                                .Background(Color.FromRgb(0xEEEEEE))
+                                .Draw(
+                                    (DrawingContext context, Rect box) =>
+                                    {
+                                        drawn[row]++;
+                                        context.FillRect(box.X, box.Y, 5, 5, Ink);
+                                        _ = context.LayoutText(layout, float.PositiveInfinity);
+                                        context.DrawText(layout, box.X + 50, box.Y + 5, Ink);
+                                    }
+                                );
+                            scene.Tree.AddPointerHandler(text.Node, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => pressed = row);
+                            return text;
+                        }),
+                ];
+                return Column(rows).Width(200).Height(100).Overflow(Overflow.Hidden, Overflow.Hidden);
+            });
+            Array.Clear(drawn);
             Redraw(scene);
 
             Assert.All(drawn, count => Assert.Equal(1, count));
             List<Mark> marks = Read(scene);
             Assert.Equal(2 * drawn.Length, marks.Count(mark => mark.Tag == CommandTag.FillRect));
-            Assert.Equal(4 * 4, marks.Count(mark => mark.Tag == CommandTag.GlyphRun));
+            List<Mark> glyphs = marks.FindAll(mark => mark.Tag == CommandTag.GlyphRun);
+            Assert.Equal(4 * 4, glyphs.Count(mark => mark.Top < 120));
+            Assert.InRange(glyphs.Max(mark => mark.Top), 0, 180);
 
             scene.Mouse(PointerInputKind.Down, 10, 95, PointerButton.Left);
             Assert.Equal(3, pressed);
@@ -328,52 +512,102 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
     private static TextLayout Layout(Past past)
     {
         var layout = new TextLayout(Text, Style);
-        switch (past)
+        if (LookOf(past) != default)
         {
-            case Past.Shadow:
-                Range(layout, new SpanStyle(Shadows: [new TextShadow(Color.FromRgb(0xFF0000), new Vector2(45, -35), 0)]));
-                break;
-            case Past.BlurredShadow:
-                Range(layout, new SpanStyle(Shadows: [new TextShadow(Color.FromRgb(0xFF0000), default, 24)]));
-                break;
-            case Past.DoubleUnderline:
-                Range(layout, new SpanStyle(Decoration: new TextDecoration(DecorationLines.Underline, DecorationStyle.Double, Thickness: 12)));
-                break;
-            case Past.Overline:
-                Range(layout, new SpanStyle(Decoration: new TextDecoration(DecorationLines.Overline | DecorationLines.LineThrough, Thickness: 30)));
-                break;
-            case Past.ShadowOfUnderline:
-                Range(
-                    layout,
-                    new SpanStyle(
-                        Decoration: new TextDecoration(DecorationLines.Underline),
-                        Shadows: [new TextShadow(Color.FromRgb(0xFF0000), new Vector2(-45, 35), 20)]
-                    )
-                );
-                break;
-            case Past.Backgrounds:
-                Range(layout, new SpanStyle(Background: Color.FromRgb(0xFFFF00)));
-                _ = (layout.Leaf.Selection ??= new LeafSelection()).Set(2, 9, Color.FromRgb(0x80C0FF), null);
-                break;
-            default:
-                break;
+            _ = Range(layout, LookOf(past));
+        }
+
+        if (past == Past.Backgrounds)
+        {
+            _ = (layout.Leaf.Selection ??= new LeafSelection()).Set(2, 9, Selected, null);
         }
 
         return layout;
     }
 
-    // Gives the whole text one look.
-    private static void Range(TextLayout layout, in SpanStyle look)
+    // The look of the whole text that draws this.
+    private static SpanStyle LookOf(Past past) =>
+        past switch
+        {
+            Past.Shadow => new SpanStyle(Shadows: [new TextShadow(Red, new Vector2(45, -35), 0)]),
+            Past.BlurredShadow => new SpanStyle(Shadows: [new TextShadow(Red, default, 24)]),
+            Past.DoubleUnderline => new SpanStyle(Decoration: new TextDecoration(DecorationLines.Underline, DecorationStyle.Double, Thickness: 12)),
+            Past.Overline => new SpanStyle(Decoration: new TextDecoration(DecorationLines.Overline | DecorationLines.LineThrough, Thickness: 30)),
+            Past.ShadowOfUnderline => new SpanStyle(
+                Decoration: new TextDecoration(DecorationLines.Underline),
+                Shadows: [new TextShadow(Red, new Vector2(-45, 35), 20)]
+            ),
+            Past.Backgrounds => new SpanStyle(Background: Color.FromRgb(0xFFFF00)),
+            _ => default,
+        };
+
+    // A box of 100 x 60 at the clip, with the text in a box of its own that a transform moves.
+    private static (Element Mover, Element Text) MountNode(
+        TextScene scene,
+        Past past,
+        Overflow overflow,
+        float thickness = 0,
+        float height = float.NaN
+    )
+    {
+        Element mover = default;
+        Element text = default;
+        scene.Mount(() =>
+        {
+            SpanStyle look =
+                thickness > 0 ? new SpanStyle(Decoration: new TextDecoration(DecorationLines.Overline, Thickness: thickness)) : LookOf(past);
+            text = Elements
+                .Text(
+                    (ref w) =>
+                    {
+                        if (look == default)
+                        {
+                            w.Write(Text);
+                            return;
+                        }
+
+                        using (w.Style(look))
+                        {
+                            w.Write(Text);
+                        }
+                    }
+                )
+                .FontSize(20)
+                .LineHeight(8)
+                .Foreground(Ink);
+            if (!float.IsNaN(height))
+            {
+                _ = text.Height(height);
+            }
+
+            mover = Row(text.FlexShrink(0)).AlignItems(AlignItems.Start).Width(100).Height(60).FlexShrink(0);
+            return Box(Row(mover).Width(Right - Left).Height(Bottom - Top).Overflow(overflow, overflow)).Padding(Left, Top, 0, 0);
+        });
+        if (past == Past.Backgrounds)
+        {
+            scene.Tree.SetTextSelection(text.Node, 2, 9, Selected, null);
+        }
+
+        return (mover, text);
+    }
+
+    // Gives the whole text one look. Returns whether it needs a layout.
+    private static bool Range(TextLayout layout, in SpanStyle look) => Range(layout.Leaf, look);
+
+    private static bool Range(TextLeaf leaf, in SpanStyle look)
     {
         var writer = new TextRangeWriter();
         writer.Reset();
         writer.Open(0, look, -1);
         writer.Close(Text.Length);
         writer.Finish(Text.Length);
-        _ = layout.Leaf.TakeRanges(writer, out _);
+        _ = leaf.TakeRanges(writer, out bool layout);
+        return layout;
     }
 
-    private static bool InClip(Mark mark) => mark.Right > Left && mark.Left < Right && mark.Bottom > Top && mark.Top < Bottom;
+    // A mark is in pixels.
+    private static bool InClip(Mark mark, float scale = 1) =>
+        mark.Right > Left * scale && mark.Left < Right * scale && mark.Bottom > Top * scale && mark.Top < Bottom * scale;
 
     // What the last frame wrote, each thing with the edges it is drawn in.
     private static List<Mark> Read(TextScene scene)
@@ -401,6 +635,12 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
                 case CommandTag.StretchedGlyphs:
                     foreach (StretchedGlyph glyph in reader.ReadStretchedGlyphs(out Color color))
                     {
+                        // The room of a glyph without ink has no size, in the frame that asks the atlas for its shadow alone.
+                        if (glyph.Width == 0)
+                        {
+                            continue;
+                        }
+
                         marks.Add(new Mark(tag, glyph.X, glyph.Y, glyph.X + glyph.Width, glyph.Y + glyph.Height, color));
                     }
 

@@ -61,27 +61,32 @@ internal sealed partial class LineLayoutResult
     /// </summary>
     internal const int LongLine = 256;
 
-    // Null until a long line is drawn in part: most texts have none, and each pays for this reference only (design §3.2, the memory
-    // of a leaf).
+    // Null until a long line is drawn in part, or a line of a text that is partly in the clip is beside it: most texts have neither,
+    // and each pays for this reference only (design §3.2, the memory of a leaf).
     private LongLines? _long;
 
-    // Its left edge is not a number until a line is first found beside the clip after a layout.
-    private LineReach _reach = new(float.NaN, 0, 0, 0);
-
     /// <summary>
-    /// Returns what the glyphs of any of the lines can cover. Kept until the next layout: the first call after one walks the glyphs.
+    /// Returns what the glyphs of any of the lines can cover. The call walks the glyphs, unless a call since the last layout kept
+    /// the edges.
     /// </summary>
     /// <param name="runs">The text's font runs, with the ellipsis's.</param>
     /// <param name="styles">What each run was shaped with.</param>
+    /// <param name="keep">Whether to keep the edges for the next frame, in an object that the text then has.</param>
     /// <returns>The edges, which are the widest of the lines.</returns>
-    public LineReach Reach(ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles)
+    public LineReach Reach(ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles, bool keep)
     {
-        if (float.IsNaN(_reach.Left))
+        if (_long?.Reach is { } kept)
         {
-            _reach = ReadReach(runs, styles);
+            return kept;
         }
 
-        return _reach;
+        LineReach reach = ReadReach(runs, styles);
+        if (keep)
+        {
+            (_long ??= new LongLines()).Reach = reach;
+        }
+
+        return reach;
     }
 
     /// <summary>
@@ -166,17 +171,24 @@ internal sealed partial class LineLayoutResult
     // The lines or their glyphs changed: the blocks and the reach are made again when they are next asked for.
     private void ForgetBlocks()
     {
-        _long?.IsMade = false;
-        _reach = new LineReach(float.NaN, 0, 0, 0);
+        if (_long is { } made)
+        {
+            made.IsMade = false;
+            made.Reach = null;
+        }
     }
 
-    // The blocks of a text's long lines, line after line, and each line's first one, made when one is first asked for after a layout.
+    // The blocks of a text's long lines, line after line, and each line's first one, made when one is first asked for after a layout; and
+    // what the lines can cover.
     private sealed class LongLines
     {
         private Block[] _blocks = [];
         private int[] _firstBlocks = [];
 
         public bool IsMade { get; set; }
+
+        // What any line can cover; null until it is asked for after a layout.
+        public LineReach? Reach { get; set; }
 
         public ReadOnlySpan<Block> Of(int line, int count) => _blocks.AsSpan(_firstBlocks[line], count);
 
