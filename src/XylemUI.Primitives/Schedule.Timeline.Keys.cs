@@ -433,11 +433,12 @@ public static partial class Primitive
                 Vector2 offset = _list.Scroll.OffsetValue;
                 Size view = _list.Scroll.ViewportValue;
                 float minute = _dayWidth.Get() / DayMinutes;
-                float left = _beside + (start * minute);
+                float beside = _beside.Get();
+                float left = beside + (start * minute);
                 float over = HeadHeight + (_now[row].Heading >= 0 ? GroupHeight : 0);
                 _list.Scroll.ScrollTo(
                     new Vector2(
-                        Shown(offset.X, view.Width, _cells.Frozen.Get() > 0 ? _beside : 0, left, _beside + (end * minute)),
+                        Shown(offset.X, view.Width, _cells.Frozen.Get() > 0 ? beside : 0, left, beside + (end * minute)),
                         Shown(offset.Y, view.Height, over, _tops[row] + top, _tops[row] + top + height)
                     )
                 );

@@ -214,14 +214,10 @@ public sealed record ScheduleOptions<TKey>
     public IReadOnlyList<ScheduleResourceColumn> ResourceColumns { get; init; } = [];
 
     /// <summary>
-    /// Gets the width of the column of the resources' names in a timeline, in logical pixels; 160 by default.
+    /// Gets the signal of the width of the column of the resources' names in a timeline, in logical pixels; one of 160 by default. The
+    /// timeline follows it; a width that is negative or not a finite number is a mistake it reports, and the column stays as it was.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number above 0.</exception>
-    public float ResourceNameWidth
-    {
-        get;
-        init => field = Above0(value, nameof(ResourceNameWidth), "The width of the names' column");
-    } = 160;
+    public Signal<float> ResourceNameWidth { get; init; } = Signal.Create(160f);
 
     /// <summary>
     /// Gets the signal of the names of the folded groups of a timeline, written both ways; a name that no resource has is no mistake.

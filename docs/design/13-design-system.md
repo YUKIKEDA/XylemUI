@@ -7008,7 +7008,7 @@ public sealed record ScheduleResource(string Key, string Name)     // 1 つの�
 
 public sealed record ScheduleResourceColumn(string Header, Func<ScheduleResource, string> Text)   // Text は、出す文字と読み上げの両方に使う
 {
-    public float Width { get; init; } = 80;
+    public Signal<float> Width { get; init; } = Signal.Create(80f);       // 列の幅。アプリと部品の両方が書く
 }
 
 // Appointment<TKey> に足す
@@ -7017,7 +7017,7 @@ public IReadOnlyList<string> Resources { get; init; } = [];        // 予定が�
 // ScheduleOptions<TKey> に足す
 public Func<IReadOnlyList<ScheduleResource>>? Resources { get; init; }         // 渡した順に並べる。読んだシグナルが変わると呼び直す
 public IReadOnlyList<ScheduleResourceColumn> ResourceColumns { get; init; } = [];   // 名前の列の後に並ぶ
-public float ResourceNameWidth { get; init; } = 160;               // 名前の列の幅
+public Signal<float> ResourceNameWidth { get; init; } = Signal.Create(160f);   // 名前の列の幅。アプリと部品の両方が書く
 public Signal<IReadOnlySet<string>>? CollapsedGroups { get; init; }            // 畳んだまとまり。null は部品が持ち、全部を開いて始める
 public float TimelineHourWidth { get; init; } = 60;                // 日と週の、1 時間の幅の下限
 public float TimelineDayWidth { get; init; } = 40;                 // 月の、1 日の幅の下限
@@ -7048,7 +7048,7 @@ public sealed class PageUp; public sealed class PageDown;
 
 - **1 つの予定を 2 つ以上の行に出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088253995)）:** `Appointment.Resources` に `Key` を並べると、その行の全部に箱を出す。予定は 1 つなので、時刻を変えると、全部の行の箱が同じ時刻へ動く。同じ `Key` が 2 度あっても、箱は 1 つである（導いた）。日・週・月の今の表示は `Resources` を見ず、予定を 1 度だけ出す（導いた）
 - **行の ID（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473864)）:** `string` である。`Resources` の関数が同じ `Key` の行を 2 つ返したら `ArgumentException` にする（導いた。予定の `Key` と同じ決まり）。Syncfusion は `Object`（`resource_view/calendar_resource.dart` 162 行目）で、FullCalendar は渡した値を文字に変える（[resource parsing](https://fullcalendar.io/docs/resource-parsing)）
-- **左の欄（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256568)）:** 名前の列の後に、`ResourceColumns` の列（定員や階）を並べる。初めの幅は、名前の列が 160、ほかの列が 80 で、どちらもアプリが変えられる。ほかの列は `Width` で変える。名前の列は `ResourceNameWidth` で変える（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8114764494)）。名前の列の見出しは空にする（同じ決定。部屋か担当者かを、部品は知らない）。使う人も、境を引いて幅を変えられるようにする（同じ決定。前の「変えられない」（[2030 の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604196)）を置き換える）。作るのは行 SC13 で、行 SC8 の間は引けない。FullCalendar は、使う人が幅を変えた後の決まりを、[v7 の変更点](https://fullcalendar.io/docs/upgrading-from-v6)に書いている。Syncfusion の `settings/resource_view_settings.dart` には見つからなかった。左の欄の列の全部を、行 V2D の `FrozenCount` で固定する。左の欄だけで幅が埋まる狭い窓では、固定をやめて全体を横に動かす（[行 V2D の決定](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）
+- **左の欄（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256568)）:** 名前の列の後に、`ResourceColumns` の列（定員や階）を並べる。初めの幅は、名前の列が 160、ほかの列が 80 で、どちらもアプリが変えられる。ほかの列は `Width` で変える。名前の列は `ResourceNameWidth` で変える（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8114764494)）。名前の列の見出しは空にする（同じ決定。部屋か担当者かを、部品は知らない）。使う人も、境を引いて幅を変えられるようにする（同じ決定。前の「変えられない」（[2030 の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604196)）を置き換える）。作るのは行 SC13 で、行 SC8 の間は引けない。幅は `Signal<float>` で持つ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283448108)）。アプリが書くと、列と時間の側が並び直る。負や有限でない幅は誤りとして知らせ、列は前の幅のままにする（導いた）。引く時の決まりも同じ答えで決まった: 名前の列とアプリの列の全部を引ける（アプリは列ごとに止められる）。幅は 40 から、見える幅の半分まで。引き方は表（`Table`）と同じで、見出しの右の端を引き、2 度押すと、今見えている行の中身に合う。キーと読み上げも表と同じで、見出しに Tab で移り、Alt と左右の矢印で 10 ずつ、Shift も押すと 40 ずつ変わる。アプリが何も指定しない時も変えられる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283464934)）。FullCalendar は、使う人が幅を変えた後の決まりを、[v7 の変更点](https://fullcalendar.io/docs/upgrading-from-v6)に書いている。Syncfusion の `settings/resource_view_settings.dart` には見つからなかった。左の欄の列の全部を、行 V2D の `FrozenCount` で固定する。左の欄だけで幅が埋まる狭い窓では、固定をやめて全体を横に動かす（[行 V2D の決定](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）
 - **まとまり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088255854)）:** `Group` が同じ行を 1 つにまとめ、見出しの行を付ける。使う人は、見出しを押して畳み、もう 1 度押して開く。中の行が見えている間は、見出しを時間の見出しの下に残す（導いた。ListBox の「グループの見出し」の決定と同じ）。`CollapsedGroups` に、並びに無い名前があっても投げない（導いた。行の一覧が後から届くことがある）
 - **まとまりの順（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088603641)）:** まとまりは、アプリが渡した一覧で初めて出た順に並べる。まとまりに入らない行は、まとまりより上に置く
 - **畳んだ行（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352406)）:** まとまりの名前と行の数を出し、時間の側には、中の予定のどれかがある時間を細い帯で描く。帯は、重なる予定と隣り合う予定をつないだ区間である。帯は押せず、a11y の木に載せない（導いた。どの予定かを言えない。中の予定は、開くと届く）。見出しの a11y の名前は、まとまりの名前、行の数、予定の件数にする（導いた）
