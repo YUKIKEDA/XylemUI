@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.D3D11;
@@ -627,6 +628,55 @@ public sealed class FluentDataGridTests
             ThemeVariant.Dark => Dark,
             _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
         };
+
+    /// <summary>
+    /// samples/DataGrid with "--wide", which the NVDA test scrolls across (Issue #2021), announces that Name left the range of columns
+    /// made only after a scroll takes it out, so the NVDA test's check of that announcement fails when the wheel moves nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root with the twelve more columns, in a window of 480 by 320, as the sample opens.
+    ///
+    /// Steps:
+    /// - Tab to the header and Tab to the rows; at 200, 120, turn the wheel across by the case's amount.
+    ///
+    /// Expected:
+    /// - With no turn, no announcement and the grid has every Name cell; with 2,000, the announcement "Name column: only the current
+    ///   cell", and the row's active descendant is still notes.txt.
+    /// </remarks>
+    /// <param name="across">How far the wheel turns across, in logical pixels.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(0)]
+    [InlineData(2000)]
+    public async Task Sample_Wide_AnnouncesOnlyWhenNameLeavesTheRange(int across)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => global::DataGrid.DataGridApp.Root(wide: true),
+            Options(Light) with
+            {
+                Width = 480,
+                Height = 320,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        app.Keyboard.Press(Key.Tab);
+        app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        app.Pointer.Move(200, 120);
+        if (across > 0)
+        {
+            app.Pointer.Wheel(new Vector2(across, 0));
+        }
+
+        _ = app.PumpAndSettle();
+
+        bool announced = app.Announcements.Any(static told => told.Message == "Name column: only the current cell");
+        Assert.Equal(across > 0, announced);
+        Element current = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).ActiveDescendant;
+        Assert.Equal("notes.txt", app.AccessibilityOf(current).Name);
+    }
 
     private static InnerRing? RingOf(HeadlessApp app, NodeHandle node) =>
         app.Tree.Nodes.GetRef(node).Visual?.States?.Group?.Focus?.Focused?.InnerRing;
