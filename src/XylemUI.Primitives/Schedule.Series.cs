@@ -38,14 +38,19 @@ public static partial class Primitive
         private bool CanTake(Appointment<TKey> appointment, bool deletes) =>
             !appointment.ReadOnly
             && (
-                (deletes ? _options.Delete is not null : _options.Change is not null)
-                || (SeriesOf(appointment) is { } series && _options.Scoping!.ScopesOf(_options, series, deletes).Length > 0)
+                TakesOne(deletes)
+                || (SeriesOf(appointment) is { } series && _options.Scoping!.ScopesOf(_options, series, TakesOne(deletes)).Length > 0)
             );
 
-        // Asks which occurrences a change, or a deletion with no appointment after it, applies to; one alone is taken without asking.
-        private void ChooseScope(AppointmentSeries series, Appointment<TKey> before, Appointment<TKey>? after)
+        private bool TakesOne(bool deletes) => deletes ? _options.Delete is not null : _options.Change is not null;
+
+        // Asks which occurrences a change, or a deletion or an editor with no appointment after it, applies to; one alone is taken without
+        // asking. The app's own editor takes an occurrence alone whatever functions there are.
+        private void ChooseScope(AppointmentSeries series, Appointment<TKey> before, Appointment<TKey>? after, bool opens = false)
         {
-            RecurrenceScope[] scopes = _options.Scoping!.ScopesOf(_options, series, deletes: after is null);
+            bool deletes = after is null && !opens;
+            bool takesOne = TakesOne(deletes) || (opens && _options.OpenEditor is not null);
+            RecurrenceScope[] scopes = _options.Scoping!.ScopesOf(_options, series, takesOne);
 
             // The new days of a rule that the fields cannot show are not known: its occurrences move to another day one by one.
             bool keepsDays = after is not null && _options.Scoping!.MovesFixedDays(series, before, after);
@@ -55,14 +60,14 @@ public static partial class Primitive
                 : [];
             if (open.Length > 0 && scopes.Length > 1)
             {
-                Ask(new ScopeQuestion(series, before, after), scopes, open);
+                Ask(new ScopeQuestion(series, before, after, opens), scopes, open);
                 return;
             }
 
             EndDrag();
             if (open.Length > 0)
             {
-                Apply(open[0], series, before, after);
+                Apply(open[0], series, before, after, opens);
             }
             else
             {
@@ -78,7 +83,7 @@ public static partial class Primitive
             try
             {
                 chosen = await _options
-                    .Scoping!.AskAsync(_dialogs!, _strings, _dress.Scope, scopes, open, question.After is null, close.Token)
+                    .Scoping!.AskAsync(_dialogs!, _strings, _dress.Scope, scopes, open, question.After is null && !question.Opens, close.Token)
                     .ConfigureAwait(true);
             }
             finally
@@ -99,7 +104,7 @@ public static partial class Primitive
             // a release there does.
             if (chosen is { } scope && !(question.After is { } to && Refuses(question.Before, to)))
             {
-                Apply(scope, question.Series, question.Before, question.After);
+                Apply(scope, question.Series, question.Before, question.After, question.Opens);
             }
             else if (!_tree.Nodes.IsAlive(_tree.WindowOfPart(_root).Focus.Focused))
             {
@@ -161,9 +166,15 @@ public static partial class Primitive
             }
         }
 
-        // Asks the app for a change of the occurrences chosen.
-        private void Apply(RecurrenceScope scope, AppointmentSeries series, Appointment<TKey> before, Appointment<TKey>? after)
+        // Asks the app for a change of the occurrences chosen, or opens the editor for them.
+        private void Apply(RecurrenceScope scope, AppointmentSeries series, Appointment<TKey> before, Appointment<TKey>? after, bool opens)
         {
+            if (opens)
+            {
+                OpenEditor(before, series, scope);
+                return;
+            }
+
             if (after is null)
             {
                 Func<Appointment<TKey>, string?> delete =
@@ -241,14 +252,16 @@ public static partial class Primitive
                 appointment.AllDay ? _slotIndex.Peek() : MinuteOf(appointment.Start) / _options.SlotMinutes
             );
 
-        // What the user is asked about: the change of an occurrence, or its deletion with none after it.
-        private sealed class ScopeQuestion(AppointmentSeries series, Appointment<TKey> before, Appointment<TKey>? after)
+        // What the user is asked about: the change of an occurrence, or with none after it its deletion or the editor.
+        private sealed class ScopeQuestion(AppointmentSeries series, Appointment<TKey> before, Appointment<TKey>? after, bool opens)
         {
             public AppointmentSeries Series { get; } = series;
 
             public Appointment<TKey> Before { get; set; } = before;
 
             public Appointment<TKey>? After { get; set; } = after;
+
+            public bool Opens { get; } = opens;
 
             public CancellationTokenSource Close { get; } = new();
         }

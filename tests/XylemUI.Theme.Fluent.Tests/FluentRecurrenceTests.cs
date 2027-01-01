@@ -23,8 +23,9 @@ public sealed class FluentRecurrenceTests
     /// - Read the groups, the lists, the spin boxes, the radio buttons, and the buttons.
     ///
     /// Expected:
-    /// - A group "Repeat" described by the sentence; the one list "Repeat"; the boxes "Every" and "After"; the three ends; seven
-    ///   buttons from "Sunday" to "Saturday", of which Monday and Wednesday are checked.
+    /// - A group "Repeat" described by the sentence; the one list "Repeat"; the boxes "Every", described by "weeks", and "After",
+    ///   by "times"; the three ends; seven buttons from "Sunday" to "Saturday", of which Monday and Wednesday are checked.
+    /// - Neither the two units nor the sentence is a text of its own, which a dialog's message would take.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -35,7 +36,11 @@ public sealed class FluentRecurrenceTests
         AccessibilityNodeInfo group = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Repeat")));
         Assert.Equal("Every 2 weeks on Monday and Wednesday, 10 times", group.Description);
         Assert.Equal(["Repeat"], Names(app, SemanticsRole.ComboBox));
-        Assert.Equal(["Every", "After"], Names(app, SemanticsRole.SpinButton));
+        Assert.Equal(
+            [("Every", "weeks"), ("After", "times")],
+            app.FindByRole(SemanticsRole.SpinButton).Select(app.AccessibilityOf).Select(static b => (b.Name, b.Description))
+        );
+        Assert.Empty(Names(app, SemanticsRole.Text).Intersect(["weeks", "times", group.Description]));
         Assert.Equal(["Never", "On a date", "After"], Names(app, SemanticsRole.RadioButton));
         var days = app.FindByRole(SemanticsRole.Button)
             .Select(app.AccessibilityOf)

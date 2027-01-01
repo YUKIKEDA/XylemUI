@@ -49,14 +49,14 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
             Assert.NotEqual(DirtyFlags.None, scene.Tree.Nodes.GetRef(text.Node).Dirty.SelfDirty & DirtyFlags.Layout);
             Assert.True(scene.Scheduler.Pending);
             Assert.Equal(1, scene.Text.FontChanges.Waiting);
-            Assert.False(retired.IsDisposed);
+            Assert.False(retired.IsEmpty);
 
             scene.Scheduler.Run();
             Assert.Equal(builds + 1, scene.Window.MainBuilds);
             Assert.Equal(generation + 1, scene.Leaf(text).Shaped!.FontGeneration);
             Assert.Equal(0, scene.Text.FontChanges.Waiting);
             Assert.Equal([retired], rasterizer.Forgotten);
-            Assert.True(retired.IsDisposed);
+            Assert.True(retired.IsEmpty);
         });
 
     /// <summary>
@@ -88,7 +88,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
 
             fonts.Raise();
             Assert.Equal(0, scene.Text.FontChanges.Waiting);
-            Assert.True(retired.IsDisposed);
+            Assert.True(retired.IsEmpty);
             Assert.Equal(0, scene.Window.List.CommandCount);
 
             scene.Window.SetVisible(true);
@@ -129,11 +129,11 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
 
             first.Window.SetVisible(false);
             Assert.Equal(1, first.Text.FontChanges.Waiting);
-            Assert.False(retired.IsDisposed);
+            Assert.False(retired.IsEmpty);
 
             first.Text.FontChanges.Detach(second);
             Assert.Equal(0, first.Text.FontChanges.Waiting);
-            Assert.True(retired.IsDisposed);
+            Assert.True(retired.IsEmpty);
         });
 
     /// <summary>
@@ -252,7 +252,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
             Assert.Equal(changed[1], changed[0]);
             Assert.NotEqual(before[0], changed[0]);
             Assert.Equal(after[1], after[0]);
-            Assert.True(retired.IsDisposed);
+            Assert.True(retired.IsEmpty);
         });
 
     /// <summary>
@@ -288,9 +288,9 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
 
             fonts.Switch();
             scene.Scheduler.Run();
-            Assert.True(retired.IsDisposed);
+            Assert.True(retired.IsEmpty);
             Font after = EllipsisFont(scene.Leaf(text));
-            Assert.False(after.IsDisposed);
+            Assert.False(after.IsEmpty);
             Assert.Same(other, after);
         });
 
@@ -331,7 +331,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
 
             fonts.Switch();
             scene.Scheduler.Run();
-            Assert.True(retired.IsDisposed);
+            Assert.True(retired.IsEmpty);
             LaidGlyph space = BreakGlyph(scene.Leaf(text));
             Assert.Equal((wanted.GlyphId, wanted.Advance), (space.GlyphId, space.Advance));
         });
@@ -378,7 +378,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
                 scene.Text.FontChanges.Waiting,
                 scene.Scheduler.Requests - requests,
                 scene.Window.MainBuilds - builds,
-                retired.IsDisposed
+                retired.IsEmpty
             );
             scene.Window.TargetRecreated();
             scene.Scheduler.Run();
@@ -388,7 +388,7 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
             Assert.Equal(generation + 1, scene.Leaf(text).Shaped!.FontGeneration);
             Assert.NotEqual(before[0], Runs(scene)[0]);
             Assert.Equal(0, scene.Text.FontChanges.Waiting);
-            Assert.True(retired.IsDisposed);
+            Assert.True(retired.IsEmpty);
         });
 
     private static void Redraw(TextScene scene)
@@ -463,11 +463,13 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
         {
             foreach (Font font in _retired)
             {
-                font.Dispose();
+                font.Retire();
             }
 
             _retired.Clear();
         }
+
+        public bool CloseUnused(List<Font> closed, int most) => false;
 
         public void Dispose()
         {
@@ -499,11 +501,13 @@ public sealed class SystemFontChangeTests(UiThreadFixture ui) : IDisposable
         {
             foreach (Font retired in Retired)
             {
-                retired.Dispose();
+                retired.Retire();
             }
 
             Retired.Clear();
         }
+
+        public bool CloseUnused(List<Font> closed, int most) => false;
 
         public void Dispose() => _inner.Dispose();
     }

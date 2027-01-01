@@ -128,6 +128,64 @@ public sealed class ImageElementTests(UiThreadFixture ui)
         );
 
     /// <summary>
+    /// A box given no size in a block takes the block's width, and its height follows the box's ratio (decided in Issue #2270's
+    /// comments 8120361434 and 8283696513): narrower than the image it shrinks, wider it grows, as a stretched box in a flex column does and as
+    /// Flutter's tight width does. Automatic side margins take nothing from that width, as CSS's automatic width fills the block
+    /// first; a maximum width bounds it before the ratio; a width given as a fraction of the block is a given side. Chromium's
+    /// <c>img</c> keeps its own width in a block (40 x 20) and Taffy's leaf gets no known width in its layout (30 x 20); the design
+    /// takes neither.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two windows as above; images of 40 x 20 with no size of their own.
+    ///
+    /// Steps:
+    /// - Mount, each in the first root: a block 30 wide of the image; a block 60 wide of the image; a column 60 wide of the image.
+    ///   Each in the second: a block 60 wide of the image with automatic margins on its four sides; a block 30 wide of the image
+    ///   with a maximum width of 20; a block 30 wide of the image half its width wide. Read the images' boxes.
+    ///
+    /// Expected:
+    /// - 30 x 15, 60 x 30, 60 x 30 (the flex column gives the same), 60 x 30 at the block's left, 20 x 10, and 15 x 7.5.
+    /// </remarks>
+    [Fact]
+    public void Size_InABlock_TakesTheBlocksWidth_AndTheRatiosHeight() =>
+        ui.Invoke(() =>
+            WithDecode(() =>
+            {
+                using var scene = new ImageScene();
+                Element[] made = new Element[3];
+                scene.MountEach(() =>
+                    [
+                        Box(made[0] = Image(Sized(40, 20))).Width(30),
+                        Box(made[1] = Image(Sized(40, 20))).Width(60),
+                        Column(made[2] = Image(Sized(40, 20))).Width(60),
+                    ]
+                );
+
+                using var other = new ImageScene();
+                Element[] more = new Element[3];
+                other.MountEach(() =>
+                    [
+                        Box(more[0] = Image(Sized(40, 20))).Width(60),
+                        Box((more[1] = Image(Sized(40, 20))).MaxWidth(20)).Width(30),
+                        Box((more[2] = Image(Sized(40, 20))).WidthFraction(0.5f)).Width(30),
+                    ]
+                );
+                LayoutStyle style = other.Tree.WrittenStyleOf(more[0].Node);
+                LengthPercentageAuto auto = LengthPercentageAuto.Auto;
+                other.Tree.SetStyle(more[0].Node, style with { Margin = new EdgeInsets<LengthPercentageAuto>(auto, auto, auto, auto) });
+                other.Frames.RunFrame();
+
+                Assert.Equal(
+                    [(30f, 15f), (60f, 30f), (60f, 30f), (60f, 30f), (20f, 10f), (15f, 7.5f)],
+                    made.Select(e => (scene.Tree.GetRect(e.Node).Width, scene.Tree.GetRect(e.Node).Height))
+                        .Concat(more.Select(e => (other.Tree.GetRect(e.Node).Width, other.Tree.GetRect(e.Node).Height)))
+                );
+                Assert.Equal(0f, other.Tree.GetRect(more[0].Node).X);
+            })
+        );
+
+    /// <summary>
     /// The frame draws the image as its fit asks, inside the box less its padding: Contain centers the whole image, Cover draws the
     /// box with the part that covers it.
     /// </summary>
