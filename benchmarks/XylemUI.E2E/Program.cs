@@ -722,11 +722,7 @@ return SceneErrors.Finish(
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "text-shadow-move" => TextShadowMoveCost.Run(),
-        "text-spacing" => TextSpacingCost.Run(
-            args.Length > 1 ? args[1] : null,
-            args.Length > 2 ? args[2] : null,
-            args.Length > 3 ? args[3] : null
-        ),
+        "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
