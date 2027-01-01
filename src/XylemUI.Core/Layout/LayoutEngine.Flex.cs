@@ -73,7 +73,9 @@ internal static partial class LayoutEngine
 
         FlexConstants constants = FlexConstantsOf(in style, props, known, widthIsDefinite, heightIsDefinite, input, min, max);
         constants.ContentHeight = contentHeight;
-        constants.ColumnPercentBasis = Maybe.Max(columnPercentBasis - constants.Inset.Vertical, 0);
+
+        // Kept out of FlexConstants and the items, whose size the wrap scene's item walks feel (PR #1983).
+        float percentMain = PercentMain(in constants, Maybe.Max(columnPercentBasis - constants.Inset.Vertical, 0));
         constants.ContainerStyleVersion = tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Versions.LayoutStyle;
         int count = 0;
         for (NodeHandle c = firstChild; !c.IsNone; c = tree.Nodes.GetRef(c).NextSibling)
@@ -102,13 +104,13 @@ internal static partial class LayoutEngine
             bool row = constants.Row;
 
             // 9.1.1 Generate the flex items.
-            GenerateFlexItems(tree, firstChild, ref constants, items, anyOutOfFlow);
+            GenerateFlexItems(tree, firstChild, ref constants, items, anyOutOfFlow, percentMain);
 
             // 9.2.2 The available main and cross space for the items.
             AvailableSize available = FlexAvailableSpace(known, input.Available, in constants);
 
             // 9.2.3 The flex base size and hypothetical main size of each item.
-            DetermineFlexBaseSizes(tree, in constants, available, items, commit);
+            DetermineFlexBaseSizes(tree, in constants, available, items, commit, percentMain);
 
             // A box that hides the children that do not fit lays out the others alone (design §13.1, "The overflow").
             NodeHandle container = tree.Nodes.GetRef(firstChild).Parent;
@@ -315,12 +317,19 @@ internal static partial class LayoutEngine
     }
 
     // Also notes whether any item aligns by baseline or has an automatic margin, so that the steps for them run only then.
-    private static void GenerateFlexItems(UiTree tree, NodeHandle firstChild, ref FlexConstants constants, Span<FlexItem> items, bool anyOutOfFlow)
+    private static void GenerateFlexItems(
+        UiTree tree,
+        NodeHandle firstChild,
+        ref FlexConstants constants,
+        Span<FlexItem> items,
+        bool anyOutOfFlow,
+        float percentMain
+    )
     {
         bool row = constants.Row;
 
         // Percentages of the items resolve against the container's content box only where it is definite.
-        OptionalSize percentBasis = constants.NodeInnerSize.WithMain(row, PercentMain(in constants));
+        OptionalSize percentBasis = constants.NodeInnerSize.WithMain(row, percentMain);
         float innerWidth = constants.NodeInnerSize.Width;
         int i = 0;
         for (NodeHandle child = firstChild; !child.IsNone; )
@@ -389,7 +398,6 @@ internal static partial class LayoutEngine
                 : s.HasAspectRatio ? MaxSizeIgnoringAspectRatio(in s, percentBasis).Cross(row)
                 : item.Max.Cross(row);
             item.FlexBasisIsDefinite = false;
-            item.CrossKeywordLimited = false;
             item.Baseline = 0;
             item.OffsetMain = 0;
             item.OffsetCross = 0;
@@ -412,9 +420,6 @@ internal static partial class LayoutEngine
         var limits = KeywordLimits.Of(in tree.Nodes.GetRef(item.Node).Layout.Style);
         OptionalSize min = item.Min;
         OptionalSize max = item.Max;
-
-        // A stretched row item's fixed limits, which its children's percentages see in place of the content keywords (Issue #1911).
-        item.CrossKeywordLimited = row && item.IsStretched(row) && HasContentKeywordHeightLimit(limits);
         var unratioed = limits with { AspectRatio = float.NaN };
         ResolveKeywordLimits(
             tree,
@@ -449,22 +454,28 @@ internal static partial class LayoutEngine
         float.IsNaN(known) ? outer.Minus(inset).AtLeast(0) : AvailableSpace.Definite(Math.Max(0, known - inset));
 
     // The basis of the items' percentages along the main axis: the container's inner main size where it is definite, and in a
-    // column's content-height run, whose known height is only that basis, the content box of the known height (Issue #1911).
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float PercentMain(in FlexConstants constants)
+    // column's content-height run, whose known height is only that basis, columnPercentBasis, the content box of the known
+    // height (Issue #1911).
+    private static float PercentMain(in FlexConstants constants, float columnPercentBasis)
     {
         bool row = constants.Row;
         float main = constants.KnownMainSizeIsDefinite ? constants.NodeInnerSize.Main(row) : float.NaN;
-        return float.IsNaN(main) && constants.ContentHeight && !row ? constants.ColumnPercentBasis : main;
+        return float.IsNaN(main) && constants.ContentHeight && !row ? columnPercentBasis : main;
     }
 
     // A clean item whose step read the same container values as last time takes its results from FlexBaseMemo (row L4).
-    private static void DetermineFlexBaseSizes(UiTree tree, in FlexConstants constants, AvailableSize available, Span<FlexItem> items, bool commit)
+    private static void DetermineFlexBaseSizes(
+        UiTree tree,
+        in FlexConstants constants,
+        AvailableSize available,
+        Span<FlexItem> items,
+        bool commit,
+        float percentMain
+    )
     {
         bool row = constants.Row;
         float crossParent = constants.NodeInnerSize.Cross(row);
         OptionalSize childParentSize = OptionalSize.None.WithCross(row, crossParent);
-        float percentMain = PercentMain(in constants);
         float innerWidth = constants.NodeInnerSize.Width;
         AvailableSpace crossSpace = available.Cross(row);
         bool minContentMain = available.Main(row).Kind == AvailableSpaceKind.MinContent;
@@ -1532,6 +1543,13 @@ internal static partial class LayoutEngine
         );
     }
 
+    // Whether a content keyword limits a stretched row item's height (Issue #1911), so that its children's percentages resolve
+    // against PercentCross. Read from the style where the final layout needs it, behind the item's HasKeywordLimits, and not kept
+    // on the item: any byte more on each item slows the wrap scene's item walks (PR #1983).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool CrossKeywordLimited(UiTree tree, NodeHandle node) =>
+        HasContentKeywordHeightLimit(KeywordLimits.Of(in tree.Nodes.GetRef(node).Layout.Style));
+
     // The height a stretched row item's children resolve their percentages against when a content keyword limits its height
     // (Issue #1911): the stretched height within its fixed limits, the ones the keywords leave out. Taken here, for the few items it
     // concerns, and not kept on every item: 16 more bytes on each item made the wrap scene's changes 6 % slower (PR #1983, job 49f).
@@ -1548,7 +1566,9 @@ internal static partial class LayoutEngine
         }
         else
         {
-            OptionalSize percentBasis = constants.NodeInnerSize.WithMain(constants.Row, PercentMain(in constants));
+            // A row's main axis, where the content-height basis of a column does not apply.
+            float percentWidth = constants.KnownMainSizeIsDefinite ? constants.NodeInnerSize.Width : float.NaN;
+            OptionalSize percentBasis = constants.NodeInnerSize.WithMain(row: true, percentWidth);
             (min, max) = (MinSize(in node.Layout.Style, percentBasis), MaxSize(in node.Layout.Style, percentBasis));
         }
 
@@ -1571,7 +1591,7 @@ internal static partial class LayoutEngine
                 ref FlexItem item = ref lineItems[index];
                 LayoutInput input = FinalItemInput(in item, containerSize, in constants);
                 Size size =
-                    item.CrossKeywordLimited && item.Stretched
+                    row && item.Stretched && item.HasKeywordLimits && CrossKeywordLimited(tree, item.Node)
                         ? LayoutWithPercentHeight(tree, item.Node, in input, PercentCross(tree, in item, line.CrossSize, in constants))
                         : LayoutChild(tree, item.Node, in input, commit: true);
                 float main = totalMain + item.OffsetMain + item.Margin.MainStart(row);
@@ -1745,10 +1765,6 @@ internal static partial class LayoutEngine
         // the lines.
         public bool KnownMainIsContentSize;
 
-        // The basis of the items' percentages in a column's content-height run (SizingMode.ContentHeight): the content box of
-        // the known height, NaN where there is none.
-        public float ColumnPercentBasis;
-
         // The run measures the content's height (SizingMode.ContentHeight): a column breaks its lines at its maximum height or
         // not at all, and neither axis's height is clamped.
         public bool ContentHeight;
@@ -1818,16 +1834,11 @@ internal static partial class LayoutEngine
         public bool IsScrollContainer;
         public bool MainScrolls;
 
-        // A stretched row item whose height a content keyword limits (Issue #1911): its children's percentages resolve against
-        // PercentCross. In the bytes the two flags above leave before AspectRatio, so that the item does not grow.
-        public bool CrossKeywordLimited;
-
         // The style's aspect ratio, copied with the item's other lengths: two later steps read it for every item, and taking
         // the node from the arena again for it was part of the 10,000 instructions a relayout of row L1a's scene gained in L2
         // (row L8, docs/benchmarks/l8-counters.md).
         public float AspectRatio;
         public float StretchMaxCross;
-
         public float Baseline;
         public float OffsetMain;
         public float OffsetCross;
