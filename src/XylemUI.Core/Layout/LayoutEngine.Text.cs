@@ -7,6 +7,10 @@ namespace XylemUI;
 
 internal static partial class LayoutEngine
 {
+    // The distance between two tab stops of a text, in its font sizes (design §4.12, "Tab stops"): WinUI's, four times the size of
+    // the paragraph's font (TextParagraphProperties.h lines 130 to 133).
+    private const float TabStops = 4;
+
     // A text leaf's content (design §3.2, "Text leaves"): its lines at the width the input gives, from the two caches. A known
     // width breaks the text there; otherwise a definite space does, a min-content space breaks it at its min-content width, and a
     // max-content space only at its hard line breaks. A commit marks the entry it used, which is then not overwritten.
@@ -408,7 +412,8 @@ internal static partial class LayoutEngine
             context.Shaper,
             context.Breaker,
             CollectionsMarshal.AsSpan(context.Rooms),
-            CollectionsMarshal.AsSpan(context.RoomWidths)
+            CollectionsMarshal.AsSpan(context.RoomWidths),
+            TabStops * style.Size
         );
         shaped.FontsKnown = whole;
         (float min, float max) = result.IntrinsicWidths(context.Shaper);
