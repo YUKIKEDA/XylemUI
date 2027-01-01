@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using XylemUI.Text;
 
@@ -25,6 +26,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     private readonly UiDispatcher _dispatcher;
     private readonly AppCore _app;
     private readonly List<HeadlessTrayIcon> _trayIcons = [];
+    private readonly List<AppNotification> _notifications = [];
     private readonly bool _trackerWasEnabled;
 
     // Every window opened, whose renderers go with the app; those that are open, in the order they opened; and the open ones in the
@@ -32,6 +34,12 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     private readonly List<HeadlessWindow> _made = [];
     private readonly List<HeadlessWindow> _windows = [];
     private readonly List<HeadlessWindow> _activated = [];
+
+    // The developer tools' open windows, whose frames run with the app's.
+    private readonly List<HeadlessWindow> _tools = [];
+
+    // The windows that were shown, from the back to the front: as the OS does, one that is activated or pressed comes to the front.
+    private readonly List<HeadlessWindow> _stacked = [];
 
     // The window StartAsync opened.
     private readonly HeadlessWindow _main = null!;
@@ -46,6 +54,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     {
         Options = options;
         _dispatcher = HeadlessSession.Dispatcher;
+        Clipboard = new HeadlessClipboard(Time, _dispatcher.SynchronizationContext);
         _fonts = options.Fonts?.Invoke() ?? new TestFontProvider();
         Text = new TextContext(_fonts);
         Settings = new HeadlessSettings(options);
@@ -79,6 +88,12 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             };
             _app.Start(() => _ = _app.OpenWindow(root, window));
             _main = _made[0];
+
+            // A press that started the app comes after its start, as XylemApp.Run's does once the start function has returned.
+            if (options.LaunchedByNotification is { } arguments)
+            {
+                Activated(new NotificationActivation(arguments, LaunchedByNotification: true));
+            }
         }
         catch
         {
@@ -104,10 +119,10 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     public Keymap Keymap { get; }
 
     /// <summary>
-    /// Gets the clipboard the app's text fields copy to and paste from: one in memory, empty at the start (design §4.9, "The
-    /// clipboard").
+    /// Gets the clipboard the windows provide at their roots under <see cref="XylemUI.Clipboard.Current"/>, which the text fields use
+    /// too: one in memory, empty at the start (design §4.9, "The clipboard"; §6.0, "アプリから使うクリップボード").
     /// </summary>
-    public HeadlessClipboard Clipboard { get; } = new();
+    public HeadlessClipboard Clipboard { get; }
 
     /// <summary>
     /// Gets the launcher the window provides at its root under <see cref="XylemUI.Launcher.Current"/>: it records the URIs and the
@@ -123,6 +138,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
     /// <inheritdoc cref="HeadlessWindow.Ime"/>
     public HeadlessIme Ime => _main.Ime;
+
+    /// <inheritdoc cref="HeadlessWindow.Announcements"/>
+    public IReadOnlyList<HeadlessAnnouncement> Announcements => _main.Announcements;
 
     /// <inheritdoc cref="HeadlessWindow.Popups"/>
     [UiThreadOnly]
@@ -176,7 +194,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     public int CloseRequests => _main.CloseRequests;
 
     /// <summary>
-    /// Gets the windows that are open, in the order they opened: the one of <see cref="StartAsync"/> first, until it closes.
+    /// Gets the windows that are open, the owned ones among them, in the order they opened: the one of <see cref="StartAsync"/> first, until it closes.
     /// </summary>
     public IReadOnlyList<HeadlessWindow> Windows => _windows;
 
@@ -184,6 +202,13 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Gets the app's tray icons, in the order it added them (<c>XylemApp.AddTrayIcon</c>), until each is removed or the app ends.
     /// </summary>
     public IReadOnlyList<HeadlessTrayIcon> TrayIcons => _trayIcons;
+
+    /// <summary>
+    /// Gets the notifications the app shows (<c>XylemApp.ShowNotification</c>), in the order it showed them, as the notification
+    /// center would hold them (design §6.0.3, "ヘッドレス"): one with the <see cref="AppNotification.Tag"/> of a shown one takes its
+    /// place, and <c>XylemApp.RemoveNotificationRegistration</c> clears them.
+    /// </summary>
+    public IReadOnlyList<AppNotification> Notifications => _notifications;
 
     /// <summary>
     /// Gets the code the app ended with, which <c>XylemApp.Run</c> would return; <see langword="null"/> while it runs. An app ends when
@@ -227,7 +252,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     }
 
     /// <summary>
-    /// Opens another window, as the app's code does with <c>XylemApp.OpenWindow</c>, at the scale and with the root wrapper of the
+    /// Opens another top-level window, as the app's code does with <c>XylemApp.OpenWindow</c>, at the scale and with the root wrapper of the
     /// app's <see cref="HeadlessOptions"/>, and makes it the active one.
     /// </summary>
     /// <param name="root">The root function: makes the window's content with <see cref="Elements"/> and returns it.</param>
@@ -242,7 +267,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         VerifyRunning();
         WindowHandle handle = _app.OpenWindow(root, options);
         _ = DrainQueue();
-        return _made.Find(window => window.Core == handle.Core)!;
+        return WindowOf(handle.Core);
     }
 
     /// <summary>
@@ -261,21 +286,54 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal HeadlessSettings Settings { get; }
 
     /// <inheritdoc/>
-    WindowCore IAppHost.OpenWindow(Func<Element> root, WindowOptions? options)
+    WindowCore IAppHost.OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned)
     {
         options ??= new WindowOptions();
         options.Verify(nameof(options));
         bool first = _made.Count == 0;
-        var window = new HeadlessWindow(this, options, active: first);
+        string scopeName =
+            first ? "HeadlessApp.StartAsync"
+            : owned is null ? "HeadlessApp.OpenWindow"
+            : "Elements.Window";
+        var window = new HeadlessWindow(this, options, active: first, owned: owned);
         _made.Add(window);
         if (first)
         {
+            _stacked.Add(window);
             _activated.Add(window);
         }
 
         try
         {
-            window.Mount(root, first ? "HeadlessApp.StartAsync" : "HeadlessApp.OpenWindow", options);
+            window.Mount(root, scopeName, options);
+        }
+        catch
+        {
+            _made.Remove(window);
+            _stacked.Remove(window);
+            _activated.Remove(window);
+            window.Core.Dispose();
+            window.FreeRenderer();
+            throw;
+        }
+
+        if (!window.Core.IsClosed)
+        {
+            _windows.Add(window);
+        }
+
+        return window.Core;
+    }
+
+    /// <inheritdoc/>
+    WindowCore IAppHost.OpenToolWindow(ToolWindow tool)
+    {
+        tool.Options.Verify(nameof(tool));
+        var window = new HeadlessWindow(this, tool.Options, active: false, tool: tool);
+        _made.Add(window);
+        try
+        {
+            window.Mount(tool.Root, "HeadlessApp.OpenToolWindow", tool.Options);
         }
         catch
         {
@@ -288,7 +346,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
         if (!window.Core.IsClosed)
         {
-            _windows.Add(window);
+            _tools.Add(window);
         }
 
         return window.Core;
@@ -308,6 +366,66 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         return shown;
     }
 
+    /// <inheritdoc/>
+    bool IAppHost.ShowNotification(AppNotification notification)
+    {
+        _ = AppId(nameof(IAppHost.ShowNotification));
+        int shown = notification.Tag is { } tag ? _notifications.FindIndex(n => n.Tag == tag) : -1;
+        if (shown >= 0)
+        {
+            _notifications[shown] = notification;
+        }
+        else
+        {
+            _notifications.Add(notification);
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc/>
+    void IAppHost.RemoveNotificationRegistration()
+    {
+        _ = AppId(nameof(IAppHost.RemoveNotificationRegistration));
+        _notifications.Clear();
+    }
+
+    /// <summary>
+    /// Presses one of the app's notifications, as the user does in the notification center (design §6.0.3, "ヘッドレス"):
+    /// <see cref="HeadlessOptions.NotificationActivated"/> runs once with its arguments, from the queue, as a desktop app's does.
+    /// The notification stays in <see cref="Notifications"/>.
+    /// </summary>
+    /// <param name="notification">A notification of <see cref="Notifications"/>.</param>
+    /// <returns><see langword="false"/> when <see cref="Notifications"/> does not hold it, and nothing runs.</returns>
+    [UiThreadOnly]
+    public bool Activate(AppNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        UiThread.VerifyAccess();
+        if (!_notifications.Contains(notification))
+        {
+            return false;
+        }
+
+        Activated(new NotificationActivation(notification.Arguments, LaunchedByNotification: false));
+        return true;
+    }
+
+    // A press, which runs the app's handler from the queue.
+    private void Activated(NotificationActivation press)
+    {
+        if (Options.NotificationActivated is { } handler)
+        {
+            Post(() => handler(press));
+        }
+    }
+
+    private string AppId(string call) =>
+        Options.AppId
+        ?? throw new InvalidOperationException(
+            $"XylemApp.{call} needs AppOptions.AppId: the OS shows an app's notifications under its ID (HeadlessOptions.AppId)."
+        );
+
     /// <summary>
     /// Forgets a tray icon that was removed.
     /// </summary>
@@ -324,10 +442,65 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal void Post(Action action) => _dispatcher.PostCallback(static state => ((Action)state!)(), action, batched: false);
 
     /// <summary>
+    /// Returns the window of a core.
+    /// </summary>
+    /// <param name="core">The core.</param>
+    /// <returns>The window.</returns>
+    internal HeadlessWindow WindowOf(WindowCore core) => _made.Find(window => window.Core == core)!;
+
+    /// <summary>
     /// Takes a window that closes out of the open ones.
     /// </summary>
     /// <param name="window">The window.</param>
-    internal void RemoveWindow(HeadlessWindow window) => _windows.Remove(window);
+    internal void RemoveWindow(HeadlessWindow window)
+    {
+        _ = _windows.Remove(window);
+        _ = _tools.Remove(window);
+    }
+
+    /// <summary>
+    /// Gets the developer tools' windows that are open, which are none of the app's (design §12.6, "画面").
+    /// </summary>
+    internal IReadOnlyList<HeadlessWindow> ToolWindows => _tools;
+
+    /// <summary>
+    /// Puts a window in front of the others.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    internal void Raise(HeadlessWindow window)
+    {
+        _stacked.Remove(window);
+        _stacked.Add(window);
+    }
+
+    /// <inheritdoc/>
+    WindowCore? IAppHost.WindowAt(Vector2 screenPoint)
+    {
+        HeadlessWindow? front = FrontAt(screenPoint, owner: null);
+
+        // A window that another one owns stays in front of it, however they were activated.
+        while (front is not null && FrontAt(screenPoint, front) is { } owned)
+        {
+            front = owned;
+        }
+
+        return front?.Core;
+    }
+
+    // The window in front at a point, among all of them or those one window owns. With no delegate: a drag asks at each move.
+    private HeadlessWindow? FrontAt(Vector2 screenPoint, HeadlessWindow? owner)
+    {
+        for (int i = _stacked.Count - 1; i >= 0; i--)
+        {
+            HeadlessWindow window = _stacked[i];
+            if ((owner is null || window.Owner == owner) && window.Covers(screenPoint))
+            {
+                return window;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Activates a window as the OS does: the one that was active becomes inactive first. A window that goes away while it is active
@@ -340,6 +513,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         HeadlessWindow? before = _activated.Find(other => other.IsActive && other != window);
         if (active)
         {
+            Raise(window);
             _activated.Remove(window);
             _activated.Add(window);
             before?.TellActive(false);
@@ -359,7 +533,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             return;
         }
 
-        HeadlessWindow? next = _activated.FindLast(other => other != window && other.Placement.State != WindowState.Minimized);
+        HeadlessWindow? next = _activated.FindLast(other => other != window && !other.IsHidden);
         if (next is null)
         {
             window.TellActive(false);
@@ -377,6 +551,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal void WindowGone(HeadlessWindow window)
     {
         _activated.Remove(window);
+        _stacked.Remove(window);
         if (window.IsActive && !_disposed && _activated.Count > 0)
         {
             SetActiveWindow(_activated[^1], active: true);
@@ -390,6 +565,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
     /// <inheritdoc cref="HeadlessWindow.Tree"/>
     internal UiTree Tree => _main.Tree;
+
+    /// <summary>
+    /// Gets the main window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
+    /// </summary>
+    internal GlyphAtlas Atlas => _main.Atlas;
 
     /// <summary>
     /// Gets the app's font provider, which a test of a change of the OS's fonts raises the change on: the test provider, unless
@@ -825,7 +1005,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <summary>
     /// Closes the window and frees what the app holds. A report the test did not take (<see cref="TakeExceptions"/>), and a frame
     /// or a timer that is still due, and a file dialog the test did not answer, fail the test (design §12.2, "The check at the end";
-    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock.
+    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock. What the app asked the clipboard to clear
+    /// (<see cref="IClipboard.ClearAfter"/>) is cleared first, as a desktop app's end clears it (§6.0, "アプリを終える時"), so its timer
+    /// is not one that is due.
     /// </summary>
     /// <returns>A task that has completed.</returns>
     /// <exception cref="AggregateException">Reports were left; what the app held is freed first.</exception>
@@ -838,6 +1020,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             return ValueTask.CompletedTask;
         }
 
+        Clipboard.End();
         bool frame = AnyFramePending();
         int timers = Time.PendingTimers;
         int dialogs = FileDialogs.Requests.Count;
@@ -872,10 +1055,14 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <returns><see langword="true"/> when it ran something.</returns>
     internal bool DrainQueue()
     {
+        // The pictures an app gave its external surfaces are copied on another thread, which then posts to the queue: a frame run after
+        // this shows them, whatever that thread's speed (design §5.0.5, "テストの `Pump`").
         bool ran = false;
+        ExternalSurface.WaitForCopies();
         while (_dispatcher.Drain() > 0)
         {
             ran = true;
+            ExternalSurface.WaitForCopies();
         }
 
         return ran;
@@ -924,7 +1111,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             }
         }
 
-        return false;
+        return _tools.Exists(static window => window.FramePending);
     }
 
     // One frame of each window that asked for one, in the order the windows opened. A frame may open and close windows.
@@ -934,6 +1121,11 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         {
             _windows[i].RunPendingFrame();
         }
+
+        for (int i = 0; i < _tools.Count; i++)
+        {
+            _tools[i].RunPendingFrame();
+        }
     }
 
     // Frees what the app holds and gives the tracker back the state it had; the app is disposed after it.
@@ -942,8 +1134,8 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         _disposed = true;
 
         // The app disposes its root scope, then the windows still open, as after a desktop app's loop; each core cancels its frame and
-        // disposes its root, the window, and the atlas. The atlases' rasterizers, and the renderers behind the targets and that made
-        // the rasterizers, go after.
+        // disposes its root and the window. The atlases, their rasterizers, and the renderers behind the targets and that made the
+        // rasterizers go after.
         // What the app set on the thread goes back, and what it made is disposed, even when a cleanup of a root throws, so that
         // the next app on the thread reads neither this one's source of the keys' characters nor its scope tracker.
         try

@@ -3,7 +3,8 @@
 // text at 24 px at (60, 30) in the test font. Animated by a ticker; with --static it draws once and stays idle. The space key
 // switches the marker to #CC6633 and back (the input measurement, row R3). With --layout <file>
 // it shows nothing: it times the layout of XylemUI's layout scene (row L1a, layout_scene.dart), writes one JSON line, and exits.
-// With --text [--dark] it shows the text scene of the rendering comparison instead (row T4, text_scene.dart).
+// With --text [--dark] it shows the text scene of the rendering comparison instead (row T4, text_scene.dart). With --buttons or
+// --texts it shows a widget window of row M1b instead (widget_scenes.dart).
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:flutter/services.dart';
 
 import 'layout_scene.dart';
 import 'text_scene.dart';
+import 'widget_scenes.dart';
 
 void main(List<String> args) {
   final layout = args.indexOf('--layout');
@@ -22,6 +24,11 @@ void main(List<String> args) {
 
   if (args.contains('--text')) {
     runApp(TextScene(dark: args.contains('--dark')));
+    return;
+  }
+
+  if (args.contains('--buttons') || args.contains('--texts')) {
+    runApp(WidgetScenes(buttons: args.contains('--buttons')));
     return;
   }
 

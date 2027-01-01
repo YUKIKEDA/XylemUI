@@ -61,6 +61,178 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A release away from the pointer's last place moves the pointer there first, once, with the buttons it held; one at the last
+    /// place, and one of a button that was not pressed, move nothing (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) logs its moves, ups, and clicks with the place and the buttons.
+    ///
+    /// Steps:
+    /// - Press at (20, 20); release there. Press at (20, 20); release at (40, 30). Press at (20, 20); lose the capture; release at
+    ///   (20, 20). Release at (30, 30), with nothing pressed. Press at (30, 30); release at (35, 30); press there; release at (150, 80),
+    ///   outside the box.
+    ///
+    /// Expected:
+    /// - An up and a click; a move to (40, 30) with the left button, an up, and a click; an up alone; an up alone. A move, an up,
+    ///   and a click at (35, 30); a move and an up at (150, 80), and no click.
+    /// </remarks>
+    [Fact]
+    public void Release_AwayFromTheLastMove_MovesThereFirst() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            var log = new List<string>();
+            foreach (PointerEventKind kind in (PointerEventKind[])[PointerEventKind.Move, PointerEventKind.Up, PointerEventKind.Click])
+            {
+                scene.Tree.AddPointerHandler(box, kind, EventPhase.Bubble, (in PointerEvent e) =>
+                    log.Add($"{kind} {e.Position.X},{e.Position.Y} {e.Buttons}")
+                );
+            }
+
+            scene.Draw();
+
+            scene.Press(20, 20);
+            scene.Release(20, 20);
+            scene.Press(20, 20);
+            scene.Release(40, 30);
+            scene.Move(20, 20);
+            log.Add("lost");
+            scene.Press(20, 20);
+            scene.Send(PointerInputKind.CaptureLost, 20, 20, PointerButton.None, PointerButtons.None);
+            scene.Release(20, 20);
+            scene.Release(20, 20);
+            scene.Release(30, 30);
+            scene.Press(30, 30);
+            scene.Release(35, 30);
+            scene.Press(35, 30);
+            scene.Release(150, 80);
+
+            Assert.Equal(
+                [
+                    "Up 20,20 None",
+                    "Click 20,20 None",
+                    "Move 40,30 Left",
+                    "Up 40,30 None",
+                    "Click 40,30 None",
+                    "Move 20,20 None",
+                    "lost",
+                    "Up 20,20 None",
+                    "Up 20,20 None",
+                    "Up 30,30 None",
+                    "Move 35,30 Left",
+                    "Up 35,30 None",
+                    "Click 35,30 None",
+                    "Move 150,80 Left",
+                    "Up 150,80 None",
+                ],
+                log
+            );
+        });
+
+    /// <summary>
+    /// The release of a press whose capture was lost moves nothing, wherever it is and whatever moves came since; the next press's
+    /// release moves again (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) logs its moves, ups, clicks, and cancels with the place and the buttons.
+    ///
+    /// Steps:
+    /// - Press at (20, 20); lose the capture; release at (40, 30). Press at (20, 20); lose the capture; move to (30, 30) with the button
+    ///   held; release at (40, 30). Press at (20, 20); release at (40, 30).
+    ///
+    /// Expected:
+    /// - A cancel and an up alone. A cancel, the move to (30, 30), and an up alone. A move to (40, 30), an up, and a click.
+    /// </remarks>
+    [Fact]
+    public void Release_AfterTheCaptureIsLost_MovesNothing() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            var log = new List<string>();
+            PointerEventKind[] kinds = [PointerEventKind.Move, PointerEventKind.Up, PointerEventKind.Click, PointerEventKind.Cancel];
+            foreach (PointerEventKind kind in kinds)
+            {
+                scene.Tree.AddPointerHandler(box, kind, EventPhase.Bubble, (in PointerEvent e) =>
+                    log.Add(kind == PointerEventKind.Cancel ? "Cancel" : $"{kind} {e.Position.X},{e.Position.Y} {e.Buttons}")
+                );
+            }
+
+            scene.Draw();
+
+            scene.Press(20, 20);
+            scene.Send(PointerInputKind.CaptureLost, 0, 0, PointerButton.None, PointerButtons.None);
+            scene.Release(40, 30);
+            scene.Press(20, 20);
+            scene.Send(PointerInputKind.CaptureLost, 0, 0, PointerButton.None, PointerButtons.None);
+            scene.Move(30, 30, PointerButtons.Left);
+            scene.Release(40, 30);
+            scene.Press(20, 20);
+            scene.Release(40, 30);
+
+            Assert.Equal(
+                ["Cancel", "Up 40,30 None", "Cancel", "Move 30,30 Left", "Up 40,30 None", "Move 40,30 Left", "Up 40,30 None", "Click 40,30 None"],
+                log
+            );
+        });
+
+    /// <summary>
+    /// The move that a double press's release makes has no click count, as a move of the OS has none; the release and the click keep
+    /// theirs (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) logs its moves, ups, and clicks with the place and the click count.
+    ///
+    /// Steps:
+    /// - Press at (20, 20) and release there, count 1; press at (20, 20), count 2; release at (22, 20), count 2.
+    ///
+    /// Expected:
+    /// - An up and a click of 1; a move to (22, 20) of 0; an up and a click of 2.
+    /// </remarks>
+    [Fact]
+    public void Release_OfADoublePressElsewhere_MovesWithNoClickCount() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            var log = new List<string>();
+            foreach (PointerEventKind kind in (PointerEventKind[])[PointerEventKind.Move, PointerEventKind.Up, PointerEventKind.Click])
+            {
+                scene.Tree.AddPointerHandler(box, kind, EventPhase.Bubble, (in PointerEvent e) =>
+                    log.Add($"{kind} {e.Position.X},{e.Position.Y} {e.ClickCount}")
+                );
+            }
+
+            scene.Draw();
+
+            Send(PointerInputKind.Down, 20, 1);
+            Send(PointerInputKind.Up, 20, 1);
+            Send(PointerInputKind.Down, 20, 2);
+            Send(PointerInputKind.Up, 22, 2);
+
+            Assert.Equal(["Up 20,20 1", "Click 20,20 1", "Move 22,20 0", "Up 22,20 2", "Click 22,20 2"], log);
+
+            void Send(PointerInputKind kind, int x, int count) =>
+                scene.Input.Handle(
+                    new PointerInput(
+                        kind,
+                        x,
+                        20,
+                        PointerButton.Left,
+                        kind == PointerInputKind.Down ? PointerButtons.Left : PointerButtons.None,
+                        KeyModifiers.None,
+                        count,
+                        TimeSpan.Zero,
+                        PointerType.Mouse
+                    )
+                );
+        });
+
+    /// <summary>
     /// A press captures the pointer to the node hit: the moves and the release outside it still go to it, and the capture is
     /// released with the last button.
     /// </summary>
@@ -829,7 +1001,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: move in, run the frame asked for, press, release, move
-    ///   out, run the frame.
+    ///   out, run the frame. The release is 5 pixels from the press.
     ///
     /// Expected:
     /// - 0 bytes in every window; the iterations count one enter, one leave, one click, and two presents each; the button is
@@ -864,7 +1036,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
                 scene.Move(20, 20);
                 scene.Scheduler.Run();
                 scene.Press(20, 20);
-                scene.Release(20, 20);
+                scene.Release(25, 20);
                 scene.Move(150, 80);
                 scene.Scheduler.Run();
             }
@@ -899,34 +1071,36 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Read <c>Unsafe.SizeOf</c> of <see cref="UiNode"/>, <see cref="PaintStyle"/>, and <see cref="HandlerEntry"/>; allocate one <see cref="NodeVisual"/>, one
-    ///   <see cref="PseudoStyles"/>, one <see cref="FocusStyles"/>, one <see cref="RareStyles"/>, one <see cref="NodeInput"/>, and
-    ///   one <see cref="GroupStyles"/> of a key made before, and read what each allocated.
+    ///   <see cref="PseudoStyles"/>, one <see cref="FocusStyles"/>, one <see cref="RareStyles"/>, one <see cref="NodeInput"/>,
+    ///   one <see cref="GroupStyles"/> of a key made before, and one <see cref="TextLeaf"/>, and read what each allocated.
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: each count is the size of one
     ///   object made once, not a steady state that allocates nothing.
     /// - Before each object is allocated, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
     ///
     /// Expected:
-    /// - The node is at most 592 bytes, a style at most 104, a box look at most 208 (192 before the cut-out's reference, row R11, and
-    ///   200 before the drawn size's, row R14),
-    ///   the state looks at most 344 (with the disabled look, row K1b, and the reference to the open look, row P02d4), and the focus
-    ///   looks at most 328. The rare looks are at
+    /// - The node is at most 592 bytes, a style at most 80 (row T14 packed its paints: 96 before), a box look at most 208 (192 before the
+    ///   cut-out's reference, row R11, and 200 before the drawn size's, row R14, which holds the text's shadows too, row T14),
+    ///   the state looks at most 296 (344 before row T14; with the disabled look, row K1b, and the reference to the open look, row
+    ///   P02d4), and the focus looks at most 328. The rare looks are at
     ///   most 432 (with the checked look, row B1: 224 before; with the selected look's 104 bytes, row B4, design §2.13: 328
     ///   before), and a node's input at most 128 (with the marks of Tab stops and of the focus while disabled, row B1: 112 before;
     ///   the window control's mark, row TB1, fits the padding; the state group's key, row P02d5: 120 before, its count fits the
     ///   padding; the count of the group looks that set a visibility, row G1, fits the bytes six marks gave up when they were packed
-    ///   in one byte). A style keeps its 96 bytes with row G1's visibility, which fits the padding of its plain fields. The state looks stay at 344 with row P02d5's group looks' reference and mark: the pressed and the disabled looks
-    ///   keep their marks apart from their values; row G1's two marks of the looks that set a visibility fit the padding. A node's group looks are at most 248. A pointer handler's entry is at most 32
-    ///   bytes: the passive mark of row TB1 fits beside its kind and phase.
+    ///   in one byte). The state looks did not grow with row P02d5's group looks' reference and mark: the pressed and the disabled
+    ///   looks keep their marks apart from their values; row G1's visibility fits the padding of a style's plain fields, and its two
+    ///   marks that of the state looks. A node's group looks are at most 248. A pointer handler's entry is at most 32
+    ///   bytes: the passive mark of row TB1 fits beside its kind and phase. A text leaf is at most 144, and one made with no shadows has
+    ///   no record of a selection and shadows (row T14).
     /// </remarks>
     [Fact]
     public void Sizes_NodeAndLooks_StayWithinTheirBounds()
     {
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<UiNode>(), 0, 592);
-        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 104);
+        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 80);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PointerInput>(), 0, 64);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<HandlerEntry>(), 0, 32);
         Assert.InRange(Allocated(static () => new NodeVisual()), 0, 208);
-        Assert.InRange(Allocated(static () => new PseudoStyles()), 0, 344);
+        Assert.InRange(Allocated(static () => new PseudoStyles()), 0, 296);
         Assert.InRange(Allocated(static () => new FocusStyles()), 0, 328);
 
         // The selected look (design §2.13, row B4) adds its PaintStyle? of 104 bytes to the 328 of the rare looks.
@@ -936,6 +1110,11 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         // A node's group looks (row P02d5): the key's reference, two styles, and the references to the rare and the focus ones.
         var key = new StateGroup();
         Assert.InRange(Allocated(() => new GroupStyles(key)), 0, 248);
+
+        // The leaf without shadows makes no record for them (design §4.8, row T14).
+        TextStyle style = Elements.DefaultTextStyle(default);
+        Assert.InRange(Allocated(() => new TextLeaf(in style)), 0, 144);
+        Assert.Null(new TextLeaf(in style).Selection);
     }
 
     /// <summary>

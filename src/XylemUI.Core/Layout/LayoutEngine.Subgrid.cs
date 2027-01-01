@@ -164,7 +164,7 @@ internal static partial class LayoutEngine
     // Sorts the pairs and keeps each once; returns how many are kept.
     private static int SortUnique(Span<long> pairs)
     {
-        pairs.Sort();
+        HeapSort.Sort(pairs);
         int unique = 0;
         for (int i = 0; i < pairs.Length; i++)
         {
@@ -330,10 +330,7 @@ internal static partial class LayoutEngine
                 Edges room =
                     EdgeInsets.ResolveOrZero(style.Margin, marginBasis)
                     + SideOf(in subgrid).Extra
-                    + WithGutter(
-                        EdgeInsets.ResolveOrZero(style.Padding, marginBasis) + EdgeInsets.ResolveOrZero(style.Border, marginBasis),
-                        in style
-                    );
+                    + WithGutter(EdgeInsets.ResolveOrZero(style.Padding, marginBasis) + BorderOf(tree, in style, marginBasis), in style);
                 float before = inline ? room.Left : room.Top;
                 float after = inline ? room.Right : room.Bottom;
                 int start = inline ? subgrid.ColumnStart : subgrid.RowStart;

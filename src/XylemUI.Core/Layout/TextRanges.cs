@@ -59,17 +59,10 @@ internal readonly record struct LayoutRun(
 /// <param name="Color">The color of the text, or <see langword="null"/>.</param>
 /// <param name="Background">The color behind the text, or <see langword="null"/>.</param>
 /// <param name="Decoration">The lines drawn with the text, or <see langword="null"/>.</param>
-/// <param name="Shadow">The shadow of the text, or <see langword="null"/>.</param>
+/// <param name="Shadows">The index of the text's shadows in <see cref="TextRanges.Shadows"/>, or -1. An index and not the shadows, so
+/// that a range holds no reference: writing one into the list needs no write barrier of the garbage collector.</param>
 /// <param name="Link">The index of the range's link in <see cref="TextRanges.Links"/>, or -1.</param>
-internal readonly record struct PaintRun(
-    int Start,
-    int Length,
-    Color? Color,
-    Color? Background,
-    TextDecoration? Decoration,
-    TextShadow? Shadow,
-    int Link
-)
+internal readonly record struct PaintRun(int Start, int Length, Color? Color, Color? Background, TextDecoration? Decoration, int Shadows, int Link)
 {
     /// <inheritdoc/>
     public override string ToString()
@@ -84,9 +77,9 @@ internal readonly record struct PaintRun(
     }
 
     /// <summary>
-    /// Returns a value indicating whether a style and a link have the same look as this range, so that the range takes them in. A
-    /// clause of an IME's composition is never taken in: each clause keeps its range, whose underline is shortened at its ends
-    /// even next to a clause that looks the same (design §4.7).
+    /// Returns a value indicating whether a style and a link have the same look as this range, so that the range takes them in. The
+    /// shadows are left to the caller, which has the list the index points to. A clause of an IME's composition is never taken in:
+    /// each clause keeps its range, whose underline is shortened at its ends even next to a clause that looks the same (design §4.7).
     /// </summary>
     /// <param name="style">The style to compare.</param>
     /// <param name="link">The link to compare, or -1.</param>
@@ -96,7 +89,6 @@ internal readonly record struct PaintRun(
         && Color == style.Color
         && Background == style.Background
         && Decoration == style.Decoration
-        && Shadow == style.Shadow
         && Link == link;
 }
 
@@ -206,11 +198,13 @@ internal sealed class TextRanges
     private LayoutRun[] _layout = new LayoutRun[2];
     private PaintRun[] _paint = new PaintRun[2];
     private TextLink[] _links = [];
+    private TextShadows[] _shadows = [];
     private InlineObject[] _inlines = [];
     private InlineBox[] _boxes = [];
     private int _layoutCount;
     private int _paintCount;
     private int _linkCount;
+    private int _shadowCount;
     private int _inlineCount;
 
     /// <summary>
@@ -229,6 +223,11 @@ internal sealed class TextRanges
     public ReadOnlySpan<TextLink> Links => _links.AsSpan(0, _linkCount);
 
     /// <summary>
+    /// Gets the shadows the look's ranges point to, in the order of the ranges; those of two ranges can be equal.
+    /// </summary>
+    public ReadOnlySpan<TextShadows> Shadows => _shadows.AsSpan(0, _shadowCount);
+
+    /// <summary>
     /// Gets the inline objects, in the order of the text.
     /// </summary>
     public ReadOnlySpan<InlineObject> Inlines => _inlines.AsSpan(0, _inlineCount);
@@ -237,6 +236,23 @@ internal sealed class TextRanges
     /// Gets the rooms the inline objects take, by the index of <see cref="Inlines"/>, from their last measurement.
     /// </summary>
     public Span<InlineBox> Boxes => _boxes.AsSpan(0, _inlineCount);
+
+    /// <summary>
+    /// Gets a value indicating whether a range, or the hovered style of a link, says which shadows its text has: the draw stage looks at
+    /// the ranges for shadows only then.
+    /// </summary>
+    public bool HasShadows { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a range, or the hovered style of a link, has a background: the draw stage walks a line for them
+    /// only then.
+    /// </summary>
+    public bool HasBackgrounds { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a range, or the hovered style of a link, has a decoration, as <see cref="HasBackgrounds"/>.
+    /// </summary>
+    public bool HasDecorations { get; private set; }
 
     /// <summary>
     /// Gets a value indicating whether the text has an inline object.
@@ -291,9 +307,14 @@ internal sealed class TextRanges
         _paintCount = 0;
         Array.Clear(_links, 0, _linkCount);
         _linkCount = 0;
+        Array.Clear(_shadows, 0, _shadowCount);
+        _shadowCount = 0;
         _inlineCount = 0;
         HoveredLink = -1;
         HitBuild = 0;
+        HasShadows = false;
+        HasBackgrounds = false;
+        HasDecorations = false;
     }
 
     /// <summary>
@@ -345,6 +366,9 @@ internal sealed class TextRanges
         }
 
         _links[_linkCount] = link;
+        HasShadows |= link.Hovered.Shadows is not null;
+        HasBackgrounds |= link.Hovered.Background is not null;
+        HasDecorations |= link.Hovered.Decoration is not null;
         return _linkCount++;
     }
 
@@ -368,16 +392,25 @@ internal sealed class TextRanges
             _layout[_layoutCount++] = new LayoutRun(start, length, style.Font, style.Size, style.Language, style.LetterSpacing, style.Features);
         }
 
-        if (_paintCount > 0 && _paint[_paintCount - 1].SameLook(style, link))
+        if (_paintCount > 0 && _paint[_paintCount - 1].SameLook(style, link) && TextShadows.Same(ShadowsOf(_paint[_paintCount - 1]), style.Shadows))
         {
             _paint[_paintCount - 1] = _paint[_paintCount - 1] with { Length = start + length - _paint[_paintCount - 1].Start };
         }
         else
         {
+            HasBackgrounds |= style.Background is not null;
+            HasDecorations |= style.Decoration is not null;
             Grow(ref _paint, _paintCount);
-            _paint[_paintCount++] = new PaintRun(start, length, style.Color, style.Background, style.Decoration, style.Shadow, link);
+            _paint[_paintCount++] = new PaintRun(start, length, style.Color, style.Background, style.Decoration, AddShadows(style.Shadows), link);
         }
     }
+
+    /// <summary>
+    /// Returns the shadows a range of the look has.
+    /// </summary>
+    /// <param name="run">The range.</param>
+    /// <returns>The shadows, or <see langword="null"/>.</returns>
+    public TextShadows? ShadowsOf(in PaintRun run) => run.Shadows < 0 ? null : _shadows[run.Shadows];
 
     /// <summary>
     /// Returns whether the layout's ranges and the inline objects are the same as another's.
@@ -393,7 +426,7 @@ internal sealed class TextRanges
     /// <returns><see langword="true"/> when they are.</returns>
     public bool LookEquals(TextRanges other)
     {
-        if (!Paint.SequenceEqual(other.Paint) || _linkCount != other._linkCount)
+        if (!Paint.SequenceEqual(other.Paint) || !Shadows.SequenceEqual(other.Shadows) || _linkCount != other._linkCount)
         {
             return false;
         }
@@ -407,6 +440,23 @@ internal sealed class TextRanges
         }
 
         return true;
+    }
+
+    private int AddShadows(TextShadows? shadows)
+    {
+        if (shadows is null)
+        {
+            return -1;
+        }
+
+        if (_shadowCount == _shadows.Length)
+        {
+            Array.Resize(ref _shadows, Math.Max(2, _shadowCount * 2));
+        }
+
+        HasShadows = true;
+        _shadows[_shadowCount] = shadows;
+        return _shadowCount++;
     }
 
     private static void Grow<T>(ref T[] array, int count)

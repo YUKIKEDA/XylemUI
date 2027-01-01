@@ -243,7 +243,7 @@ internal sealed partial class SpeechLog
                 _ = text.Append(CultureInfo.InvariantCulture, $" (NVDA froze {_froze[i]:0.0} s)");
             }
 
-            if (i > 0 && _sent[i] && !_received[i] && !_steps[i - 1].StartsWith("wait:", StringComparison.Ordinal))
+            if (i > 0 && _sent[i] && !_received[i] && !_steps[i - 1].Contains(':', StringComparison.Ordinal))
             {
                 _ = text.Append(" (NVDA did not receive the key)");
             }

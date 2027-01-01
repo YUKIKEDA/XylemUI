@@ -73,6 +73,7 @@ public static partial class Fluent
         private readonly PickerStyle? _style;
         private readonly InputSize _size;
         private readonly FieldContext? _field;
+        private readonly Func<int, Element, Element?, Element>? _side;
         private readonly Signal<bool> _startInvalid = Signal.Create(false);
         private readonly Signal<bool> _endInvalid = Signal.Create(false);
 
@@ -81,6 +82,7 @@ public static partial class Fluent
             (_theme, _style) = (theme, style);
             _size = InputSizeOf(InputAppearance.Outline, null);
             _field = FieldContext.Current.Use();
+            _side = options?.SideDress;
             Options = (options ?? new DateTimeFieldOptions()) with
             {
                 SideDress = Box,
@@ -94,29 +96,38 @@ public static partial class Fluent
         // The mark of the first field, which a time picker's one field reads.
         public Signal<bool> StartInvalid => _startInvalid;
 
-        // A field's box: Fluent's outline Input around the row of its segments, the end's spacingHorizontalS after the start's.
-        public Element Box(int index, Element segments)
+        // A field's box: Fluent's outline Input around the row of its segments, the end's spacingHorizontalS after the start's. A time
+        // picker's button is at the box's end, dressed as the Input's icon after its text.
+        public Element Box(int index, Element segments, Element? button)
         {
-            Element frame = Elements.Row(segments);
+            Element frame = button is { } after ? Elements.Row(segments.FlexGrow(1).MinWidth(0), after) : Elements.Row(segments);
             var dress = new InputDress(
                 _theme,
                 InputAppearance.Outline,
                 InputDress.Shape.Segments,
                 _size,
                 leading: false,
-                trailing: false,
+                trailing: button is not null,
                 _field,
                 index == 0 ? _startInvalid : _endInvalid,
                 _style
             );
             dress.Dress(frame, segments, default);
+            if (button is { } open)
+            {
+                _ = dress.IconButton(open);
+            }
+
             if (index == 1)
             {
                 _ = Effect.Create(() => _ = frame.Margin(_theme.Get().Spacing.SpacingHorizontalS, 0, 0, 0));
             }
 
-            return frame;
+            return _side?.Invoke(index, frame, null) ?? frame;
         }
+
+        // The clock of a time picker's button, of the size of the Input's icons, as a calendar date picker's calendar.
+        public Element Clock() => FieldIcon(FluentIcons.Clock20Regular, _size);
 
         // A segment: the hint of an empty one in I's placeholder color (I lines 245 to 252), the text of the others in the field's;
         // the focus in the OS's colors of a selection, as a text field's selected text, with borderRadiusSmall. The colors are read

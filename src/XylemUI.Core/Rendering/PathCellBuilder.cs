@@ -72,6 +72,12 @@ internal sealed class PathCellBuilder
         EdgeCount = 0;
         foreach (ref PathRecord record in list.PathsToPrepare)
         {
+            if (record.Form != PathForm.Cells)
+            {
+                record.Cells = null;
+                continue;
+            }
+
             Vector2 size = record.High - record.Low;
             float scale = MathF.Min(list.Scale * record.Span, MostUnits / MathF.Max(size.X, size.Y));
             if (!(scale > 0))
@@ -93,6 +99,41 @@ internal sealed class PathCellBuilder
             CellCount += cells.Cells.Length;
             EdgeCount += cells.Edges.Length;
         }
+    }
+
+    /// <summary>
+    /// Returns the edges of a drawn path's outline: those of its lines and its curves cut into lines, or those around its stroke.
+    /// </summary>
+    /// <param name="list">The list the path is in.</param>
+    /// <param name="record">The drawn path.</param>
+    /// <returns>The edges, in the path's logical pixels, valid until the next call.</returns>
+    internal ReadOnlySpan<Vector4> Outline(DisplayList list, in PathRecord record)
+    {
+        PathLines lines = _drawnLines;
+        list.GetPath(record, out ReadOnlySpan<PathVerb> verbs, out ReadOnlySpan<Vector2> points);
+        if (record.Path.Version == record.Version && !record.Path.Lines().HasCurves)
+        {
+            lines = record.Path.Lines();
+        }
+        else
+        {
+            lines.Set(verbs, points, record.Version, list.Scale * record.LongSpan);
+        }
+
+        _edges.Clear();
+        if (record.IsStroke)
+        {
+            _ = StrokeOutline<PathEdges.Sink>.Write(lines, points, record.Stroke, new PathEdges.Sink(_edges), list.Scale * record.LongSpan);
+        }
+        else
+        {
+            foreach (ref readonly PathLine line in lines.Items)
+            {
+                _edges.Add(line.From, line.To);
+            }
+        }
+
+        return _edges.Items;
     }
 
     private void Count(PathCellSet.Entry entry)
@@ -122,30 +163,6 @@ internal sealed class PathCellBuilder
     private void Fill(DisplayList list, in PathRecord record, float scale, PathCells cells)
     {
         BuildCount++;
-        PathLines lines = _drawnLines;
-        list.GetPath(record, out ReadOnlySpan<PathVerb> verbs, out ReadOnlySpan<Vector2> points);
-        if (record.Path.Version == record.Version && !record.Path.Lines().HasCurves)
-        {
-            lines = record.Path.Lines();
-        }
-        else
-        {
-            lines.Set(verbs, points, record.Version, list.Scale * record.LongSpan);
-        }
-
-        _edges.Clear();
-        if (record.IsStroke)
-        {
-            _ = StrokeOutline<PathEdges.Sink>.Write(lines, points, record.Stroke, new PathEdges.Sink(_edges), list.Scale * record.LongSpan);
-        }
-        else
-        {
-            foreach (ref readonly PathLine line in lines.Items)
-            {
-                _edges.Add(line.From, line.To);
-            }
-        }
-
-        cells.Set(_edges.Items, record.IsStroke ? FillRule.NonZero : record.FillRule, scale, record.Low, record.High);
+        cells.Set(Outline(list, record), record.IsStroke ? FillRule.NonZero : record.FillRule, scale, record.Low, record.High);
     }
 }

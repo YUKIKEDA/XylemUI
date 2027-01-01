@@ -10,7 +10,8 @@ public static class FluentRoot
 {
     /// <summary>
     /// Gets the key of what the app asked for as the window's theme with <see cref="FluentTheme.RequestForWindow"/>: each window's
-    /// wrapper provides a signal of its own, which holds <see langword="null"/> while the app asks for none.
+    /// wrapper provides a signal of its own, which holds <see langword="null"/> while the app asks for none; the one of an
+    /// owned window starts with its owner's value.
     /// </summary>
     internal static Context<Signal<IReadOnlySignal<FluentTheme>?>> Request { get; } = new();
 
@@ -38,7 +39,13 @@ public static class FluentRoot
         ArgumentNullException.ThrowIfNull(root);
         IReadOnlySignal<SystemAppearance> system = SystemAppearance.Current.Use();
         WindowSurface surface = WindowSurface.Current.Use();
-        Signal<IReadOnlySignal<FluentTheme>?> request = Signal.Create<IReadOnlySignal<FluentTheme>?>(null);
+
+        // A window that another one owns begins with the theme its owner asked for (design §6.0.1, MW1-a); it has a signal of its own,
+        // so what it asks for leaves the owner as it is, and nothing tracks this read, as a window opens with no effect running. The
+        // root of a top-level window has no window above it.
+        Signal<IReadOnlySignal<FluentTheme>?> request = Signal.Create(
+            Request.TryUse(out Signal<IReadOnlySignal<FluentTheme>?>? ofOwner) ? ofOwner.Get() : null
+        );
 
         // Two computed values, so that the OS's changes are not read while the app's theme is shown, and going back from the app's
         // theme to the OS's finds the theme made before, when the OS's appearance has not changed meanwhile. That is the only case

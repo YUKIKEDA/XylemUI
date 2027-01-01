@@ -3,6 +3,7 @@ using XylemUI.Testing;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Theme.Fluent.Tests;
 
@@ -159,6 +160,78 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
+    /// The lines of the hours and of their halves take a whole number of pixels, the same wherever the hours lie (design §6.1.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A schedule of the theme with hours of 48, as tall as its hours.
+    ///
+    /// Steps:
+    /// - Run the draw function of the box of the hours into a display list at the scale, on a box whose top goes from 0 to 1.75 in steps
+    ///   of a quarter.
+    ///
+    /// Expected:
+    /// - 48 rectangles each time, of 1 pixel at 125 % and of 2 at 150 %.
+    /// </remarks>
+    /// <param name="scale">The screen's scale.</param>
+    /// <param name="pixels">The lines' pixels.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(1.25f, 1)]
+    [InlineData(1.5f, 2)]
+    public async Task HourLines_AreWholePixelsThick(float scale, int pixels)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Elements.Column(Fluent.Schedule<string>(static _ => [])),
+            Options(Light) with
+            {
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        List<DrawFunc> hours = [];
+        NodeHandle root = app.FindByRole(SemanticsRole.Grid)[0].Node;
+        while (!app.Tree.Nodes.GetRef(root).Parent.IsNone)
+        {
+            root = app.Tree.Nodes.GetRef(root).Parent;
+        }
+
+        Find(root);
+
+        // The first is the box around the days; those in it draw the time now.
+        DrawFunc draw = hours[0];
+
+        for (float top = 0; top < 2; top += 0.25f)
+        {
+            var list = new DisplayList();
+            list.Reset(scale);
+            draw(new DrawingContext(list, default), new Rect(0, top, 700, 1152));
+            DisplayListReader reader = list.GetReader();
+            int lines = 0;
+            for (; reader.TryNext(out CommandTag tag); lines++)
+            {
+                Assert.Equal(CommandTag.FillRect, tag);
+                Assert.Equal(pixels, reader.ReadFillRect().Height);
+            }
+
+            Assert.Equal(48, lines);
+        }
+
+        void Find(NodeHandle node)
+        {
+            if (app.Tree.Nodes.GetRef(node).Visual?.Draw is { } lines && app.Tree.Nodes.GetRef(node).Layout.Rect.Height > 1000)
+            {
+                hours.Add(lines);
+            }
+
+            for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                Find(child);
+            }
+        }
+    }
+
+    /// <summary>
     /// The sample's schedule fills its window, and its hours scroll in what the bar, the heads, and the all-day row leave: the
     /// NVDA tests walk them there.
     /// </summary>
@@ -199,6 +272,66 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
+    /// The sample keeps the occurrence that was changed alone when all the others move to another hour, as the docs recommend.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The root function of samples/Schedule: Review every Monday from 1999-12-27 at 9:00, but on 2000-01-10 at 14:00; the week of
+    ///   2000-01-02.
+    ///
+    /// Steps:
+    /// - Drag Review an hour down, choose all, and confirm; show the next week and the one after it.
+    ///
+    /// Expected:
+    /// - Review from 10:00 in the first week, from 2:00 PM in the second, and from 10:00 in the third.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sample_KeepsTheOccurrenceChangedAlone()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => global::Schedule.ScheduleApp.Root(),
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        (int x, int y) = app.CenterOf(Review());
+
+        app.Pointer.Move(x, y);
+        app.Pointer.Down();
+        app.Pointer.Move(x, y + 48);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+        app.Keyboard.Press(Key.Down);
+        app.Keyboard.Press(Key.Down);
+        app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        var names = new List<string> { app.AccessibilityOf(Review()).Name! };
+        for (int week = 0; week < 2; week++)
+        {
+            app.Pointer.Click(app.FindByRole(SemanticsRole.Button, "Next")[0]);
+            _ = app.PumpAndSettle();
+            names.Add(app.AccessibilityOf(Review()).Name!);
+        }
+
+        Assert.Equal(
+            [
+                "Review, 10:00\u2009–\u200911:00\u202fAM, Monday, January 3, 2000, Work, Repeats",
+                "Review, 2:00\u2009–\u20093:00\u202fPM, Monday, January 10, 2000, Work, Repeats",
+                "Review, 10:00\u2009–\u200911:00\u202fAM, Monday, January 17, 2000, Work, Repeats",
+            ],
+            names
+        );
+
+        Element Review() =>
+            app.FindByRole(SemanticsRole.ListItem).Single(item => app.AccessibilityOf(item).Name!.StartsWith("Review, ", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// The one live region of a schedule is the heading of its bar, which has no node below it, and a change of the days reads it
     /// alone: Narrator reads every node under a live one, so a live grid was read with all it holds (Issue #1933). Without the bar
     /// nothing is live.
@@ -210,10 +343,12 @@ public sealed class FluentScheduleTests
     ///
     /// Steps:
     /// - List the nodes that are live, by a setting of their own or one from the nodes above, with the number of their children;
-    ///   move the date a week on, then show one day, and list them after each.
+    ///   move the date a week on, then show one day, then the month, and
+    ///   list them after each.
     ///
     /// Expected:
-    /// - With the bar, one text without children each time: January 2 to 8, January 9 to 15, and January 10; without it, none. The
+    /// - With the bar, one text without children each time: January 2 to 8, January 9 to 15, January 10, and January;
+    ///   without it, none. The
     ///   grid is named by the days all the same.
     /// </remarks>
     /// <param name="bar">Whether the bar shows.</param>
@@ -238,20 +373,21 @@ public sealed class FluentScheduleTests
             ),
         ];
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Fluent.Schedule(_ => appointments, options, new ScheduleStyle { ShowBar = bar }).Width(800).Height(500),
+            () => Fluent.Schedule(_ => appointments, options, new ScheduleStyle { ShowBar = bar }).Width(800).Height(800),
             Options(Light) with
             {
+                Height = 800,
                 SupportedLocales = [CldrLocales.En],
             }
         );
         List<(SemanticsRole, string?, int)> live = [];
         List<string?> grids = [];
-        void Read()
+        void Read(int items = 3)
         {
             _ = app.PumpAndSettle();
             AddLive(app.AccessibilityTree().Root!, SemanticsLive.Off, live);
             grids.Add(app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Grid))).Name);
-            Assert.Equal(3, app.FindByRole(SemanticsRole.ListItem).Count);
+            Assert.Equal(items, app.FindByRole(SemanticsRole.ListItem).Count);
         }
 
         Read();
@@ -259,14 +395,16 @@ public sealed class FluentScheduleTests
         Read();
         view.Set(ScheduleView.Days(1));
         Read();
+        view.Set(ScheduleView.Month);
+        Read(items: 6);
 
         string[] weeks = ["January 2\u2009\u2013\u20098, 2000", "January 9\u2009\u2013\u200915, 2000"];
         (SemanticsRole, string?, int)[] headings =
         [
-            .. weeks.Append("January 10, 2000").Select(static name => (SemanticsRole.Text, (string?)name, 0)),
+            .. weeks.Append("January 10, 2000").Append("January 2000").Select(static name => (SemanticsRole.Text, (string?)name, 0)),
         ];
         Assert.Equal(bar ? headings : [], live);
-        Assert.Equal([.. weeks, "Monday, January 10, 2000"], grids);
+        Assert.Equal([.. weeks, "Monday, January 10, 2000", "January 2000"], grids);
 
         static void AddLive(AccessibilityNode node, SemanticsLive above, List<(SemanticsRole, string?, int)> live)
         {
@@ -364,6 +502,283 @@ public sealed class FluentScheduleTests
         app.Time.Advance(new DateTimeOffset(2000, 1, 5, 10, 20, 0, TimeSpan.Zero) - app.Time.GetUtcNow());
         shown.Set(true);
         selected.Set(data[0]);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
+    /// A week that takes the boxes of another one looks like a week made anew (Issue #2074).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; the schedule of <see cref="Schedule_EachVariant_MatchesItsGolden"/>, light, at the week after, whose appointments have
+    ///   other titles, times an hour later, other categories, and repeat where those of the golden's week do not.
+    ///
+    /// Steps:
+    /// - Show the golden's week, and select the review of Wednesday; settle.
+    ///
+    /// Expected:
+    /// - The frame matches the golden of the week made anew.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OtherWeek_InTheBoxesOfTheOneBefore_MatchesTheGolden()
+    {
+        IReadOnlyList<Appointment<string>> data = Week();
+        AppointmentCategory?[] categories = [.. data.Select(static item => item.Category)];
+        Appointment<string>[] others =
+        [
+            .. data.Select(
+                (item, i) =>
+                    new Appointment<string>(
+                        "other " + item.Key,
+                        "Another appointment " + i,
+                        item.Start.AddDays(7).AddHours(item.AllDay ? 0 : 1),
+                        item.End.AddDays(7).AddHours(item.AllDay ? 0 : 1)
+                    )
+                    {
+                        AllDay = item.AllDay,
+                        Repeats = !item.Repeats,
+                        Category = categories[(i + 1) % categories.Length],
+                    }
+            ),
+        ];
+        var shownFirst = new DateOnly(2000, 1, 12);
+        Signal<DateOnly> date = Signal.Create(shownFirst);
+        Signal<Appointment<string>?> selected = Signal.Create<Appointment<string>?>(null);
+        Signal<bool> shown = Signal.Create(false);
+        var options = new ScheduleOptions<string> { Date = date, Selected = selected };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Elements.Show(shown, () => Fluent.Schedule(range => range.Start < Monday.AddDays(6) ? data : others, options).Width(960).Height(640)),
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        app.Time.Advance(new DateTimeOffset(2000, 1, 5, 10, 20, 0, TimeSpan.Zero) - app.Time.GetUtcNow());
+        shown.Set(true);
+        selected.Set(others[0]);
+        _ = app.PumpAndSettle();
+        Element before = Assert.Single(app.FindByRole(SemanticsRole.ListItem), item =>
+            app.AccessibilityOf(item).Name!.StartsWith("Another appointment 2,", StringComparison.Ordinal)
+        );
+
+        date.Set(shownFirst.AddDays(-7));
+        selected.Set(data[0]);
+        _ = app.PumpAndSettle();
+
+        Assert.Contains(app.FindByRole(SemanticsRole.ListItem), item => item.Node == before.Node);
+        await app.MatchesGoldenAsync("fluent-schedule-light.png");
+    }
+
+    /// <summary>
+    /// The target of a drag in each variant, the target the app refuses, and the handles a long press leaves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; the schedule of <see cref="Schedule_EachVariant_MatchesItsGolden"/> with a change function.
+    ///
+    /// Steps:
+    /// - Drag Tuesday's stand-up of 9:00, half an hour long, to Thursday 11:00; the second time the app refuses the place.
+    /// - For the handles, touch Wednesday's lunch for 500 ms and lift.
+    ///
+    /// Expected:
+    /// - The frame matches the golden: the stand-up is faint in its place, and its target floats on Thursday with its times under it.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="refuses">Whether the app refuses the place.</param>
+    /// <param name="touches">Whether a finger presses the lunch instead.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, false, false, "fluent-schedule-drag-light.png")]
+    [InlineData(ThemeVariant.Dark, false, false, "fluent-schedule-drag-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, false, false, "fluent-schedule-drag-high-contrast.png")]
+    [InlineData(ThemeVariant.Light, true, false, "fluent-schedule-drag-refused.png")]
+    [InlineData(ThemeVariant.Light, false, true, "fluent-schedule-handles.png")]
+    public async Task Drag_MatchesItsGolden(ThemeVariant variant, bool refuses, bool touches, string golden)
+    {
+        IReadOnlyList<Appointment<string>> data = Week();
+        var options = new ScheduleOptions<string>
+        {
+            Date = Signal.Create(new DateOnly(2000, 1, 5)),
+            ShowNow = false,
+            Change = static _ => null,
+            CanChange = _ => !refuses,
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Schedule(_ => data, options).Width(960).Height(640),
+            Options(
+                variant switch
+                {
+                    ThemeVariant.Light => Light,
+                    ThemeVariant.Dark => Dark,
+                    _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+                }
+            ) with
+            {
+                Width = 960,
+                Height = 640,
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        string title = touches ? "Lunch, " : "Stand-up, ";
+        Element box = app.FindByRole(SemanticsRole.ListItem).First(e => app.AccessibilityOf(e).Name!.StartsWith(title, StringComparison.Ordinal));
+        (int x, int y) = app.CenterOf(box);
+        if (touches)
+        {
+            Touch(PointerInputKind.Down, PointerButtons.Left);
+            app.Pump(TimeSpan.FromMilliseconds(500));
+            Touch(PointerInputKind.Up, PointerButtons.None);
+        }
+        else
+        {
+            app.Pointer.Move(x, y);
+            app.Pointer.Down();
+            app.Pointer.Move(x + 256, y + 96);
+        }
+
+        _ = app.PumpAndSettle();
+        await app.MatchesGoldenAsync(golden);
+
+        void Touch(PointerInputKind kind, PointerButtons buttons) =>
+            app.Input.Handle(
+                new PointerInput(kind, x, y, PointerButton.Left, buttons, KeyModifiers.None, 1, app.Time.Elapsed, PointerType.Touch, PointerId: 1)
+            );
+    }
+
+    /// <summary>
+    /// The times traced over the free hours in each variant, and the days traced over the all-day row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; the schedule of <see cref="Schedule_EachVariant_MatchesItsGolden"/> with a function that opens an editor.
+    ///
+    /// Steps:
+    /// - Press on Thursday at 9:15 and trace to 11:45, without a release; for the row, press on Monday and trace to Tuesday.
+    ///
+    /// Expected:
+    /// - The frame matches the golden: a frame on Thursday from 9:00 to 12:00 with its times, through which the hours' lines show, but
+    ///   for a high contrast. For the row, a frame over Monday and Tuesday.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="allDay">Whether the trace is in the all-day row.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, false, "fluent-schedule-range-light.png")]
+    [InlineData(ThemeVariant.Dark, false, "fluent-schedule-range-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, false, "fluent-schedule-range-high-contrast.png")]
+    [InlineData(ThemeVariant.Light, true, "fluent-schedule-range-all-day.png")]
+    public async Task Range_MatchesItsGolden(ThemeVariant variant, bool allDay, string golden)
+    {
+        IReadOnlyList<Appointment<string>> data = Week();
+        var options = new ScheduleOptions<string>
+        {
+            Date = Signal.Create(new DateOnly(2000, 1, 5)),
+            ShowNow = false,
+            OpenEditor = static _ => { },
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Schedule(_ => data, options).Width(960).Height(640),
+            Options(
+                variant switch
+                {
+                    ThemeVariant.Light => Light,
+                    ThemeVariant.Dark => Dark,
+                    _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+                }
+            ) with
+            {
+                Width = 960,
+                Height = 640,
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        (int fromX, int fromY, int toX, int toY) = allDay ? (256, 180, 384, 180) : (640, 399, 640, 519);
+        app.Pointer.Move(fromX, fromY);
+        app.Pointer.Down();
+        app.Pointer.Move(toX, toY);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
+    /// The question which occurrences a drag applies to in each variant, and for a rule whose days stay.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; the schedule of <see cref="Schedule_EachVariant_MatchesItsGolden"/>, whose weekly plan repeats on Mondays from the week
+    ///   before, or on the 3rd and the 5th of each month from 1999-12-03.
+    ///
+    /// Steps:
+    /// - Drag Monday's weekly plan of 9:00 to Tuesday 11:00, and release.
+    ///
+    /// Expected:
+    /// - The frame matches the golden: the dialog with its title, the three choices, and its buttons, over the schedule with the target
+    ///   where it was dropped. For the days that stay, the message and two disabled choices.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="fixedDays">Whether the rule's days stay.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, false, "fluent-schedule-scope-light.png")]
+    [InlineData(ThemeVariant.Dark, false, "fluent-schedule-scope-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, false, "fluent-schedule-scope-high-contrast.png")]
+    [InlineData(ThemeVariant.Light, true, "fluent-schedule-scope-fixed-days.png")]
+    public async Task Scope_MatchesItsGolden(ThemeVariant variant, bool fixedDays, string golden)
+    {
+        IReadOnlyList<Appointment<string>> data = Week();
+        DateTime first = (fixedDays ? new DateOnly(1999, 12, 3) : Monday.AddDays(-7)).ToDateTime(new TimeOnly(9, 0));
+        var plan = new AppointmentDraft("Weekly plan", first, first.AddHours(1), AllDay: false, null)
+        {
+            Recurrence = RecurrenceRule.Parse(fixedDays ? "FREQ=MONTHLY;BYMONTHDAY=3,5" : "FREQ=WEEKLY;BYDAY=MO"),
+        };
+        var options = new ScheduleOptions<string>
+        {
+            Date = Signal.Create(new DateOnly(2000, 1, 5)),
+            ShowNow = false,
+            Change = static _ => null,
+            Series = one => one.Key == "Weekly plan" ? new AppointmentSeries(plan, Monday) : null,
+            ChangeSeries = static _ => null,
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Schedule(_ => data, options).Width(960).Height(640),
+            Options(
+                variant switch
+                {
+                    ThemeVariant.Light => Light,
+                    ThemeVariant.Dark => Dark,
+                    _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+                }
+            ) with
+            {
+                Width = 960,
+                Height = 640,
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        (int x, int y) = app.CenterOf(
+            app.FindByRole(SemanticsRole.ListItem).First(e => app.AccessibilityOf(e).Name!.StartsWith("Weekly plan, ", StringComparison.Ordinal))
+        );
+
+        app.Pointer.Move(x, y);
+        app.Pointer.Down();
+        app.Pointer.Move(x + 128, y + 96);
+        app.Pointer.Up();
         _ = app.PumpAndSettle();
 
         await app.MatchesGoldenAsync(golden);

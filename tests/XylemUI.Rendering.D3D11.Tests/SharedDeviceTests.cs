@@ -1,7 +1,9 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
+using XylemUI.Text;
 
 namespace XylemUI.Rendering.D3D11.Tests;
 
@@ -269,6 +271,140 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             using var third = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
             Draw(third, Blue, x: 0);
             Assert.Equal((Red, Blue), (first.ReadPixel(4, 4), third.ReadPixel(4, 4)));
+        });
+
+    /// <summary>
+    /// Two renderers that borrow the device's resources draw from one set of the glyph atlas's textures (design §6.0.1,
+    /// "グリフアトラス"): the glyphs one sent are there for the other, and each draws what it draws alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two renderers on one WARP device, with one atlas and the test font; and one renderer of each size on a device of its own, with
+    ///   one atlas each.
+    ///
+    /// Steps:
+    /// - Draw "H日" with the first and then with the second. Draw "HW" with the second, whose "W" is new and whose "H" is at the same
+    ///   place (a glyph at another quarter of a pixel is a glyph of its own), and then with the first. Draw the same on the renderers of
+    ///   their own devices. Read every frame back.
+    ///
+    /// Expected:
+    /// - The second's first frame sends nothing, the frame with "W" sends one region, and the first's after it nothing.
+    /// - The frames are equal to those drawn alone, pixel by pixel.
+    /// </remarks>
+    [Fact]
+    public void Renderers_ShareTheGlyphTextures() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            using var first = D3D11Renderer.Create(shared, 0, 120, 60, composed: false);
+            using var second = D3D11Renderer.Create(shared, 0, 100, 50, composed: false);
+            using var firstAlone = D3D11Renderer.CreateOffscreen(120, 60);
+            using var secondAlone = D3D11Renderer.CreateOffscreen(100, 50);
+            using var font = new Font(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestSans.ttf")));
+            using var shaper = new TextShaper();
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            using var atlas = new GlyphAtlas(rasterizer);
+            using var firstAtlas = new GlyphAtlas(rasterizer);
+            using var secondAtlas = new GlyphAtlas(rasterizer);
+
+            Color[] firstFrame = Draw(first, atlas, "H日");
+            (int, int) sent = (first.AtlasPageUploads, first.AtlasRegionUploads);
+            Color[] secondFrame = Draw(second, atlas, "H日");
+            (int, int) sentBySecond = (second.AtlasPageUploads, second.AtlasRegionUploads);
+            Color[] secondNew = Draw(second, atlas, "HW");
+            (int, int) sentNew = (second.AtlasPageUploads, second.AtlasRegionUploads);
+            Color[] firstNew = Draw(first, atlas, "HW");
+
+            Assert.Equal(sent, sentBySecond);
+            Assert.Equal((sent.Item1, sent.Item2 + 1), sentNew);
+            Assert.Equal(sentNew, (first.AtlasPageUploads, first.AtlasRegionUploads));
+            Assert.Equal(Draw(firstAlone, firstAtlas, "H日"), firstFrame);
+            Assert.Equal(Draw(secondAlone, secondAtlas, "H日"), secondFrame);
+            Assert.Equal(Draw(secondAlone, secondAtlas, "HW"), secondNew);
+            Assert.Equal(Draw(firstAlone, firstAtlas, "HW"), firstNew);
+            Assert.NotEqual(secondFrame, secondNew);
+
+            Color[] Draw(D3D11Renderer renderer, GlyphAtlas glyphs, string text)
+            {
+                glyphs.BeginFrame();
+                var list = new DisplayList();
+                _ = list.DrawText(shaper.Shape(font, text, TextLanguage.FromTag("ja")), font, 32, glyphs, 10, 40, Red);
+                list.ResolveGlyphs(glyphs);
+                renderer.Draw(list, Clear, glyphs);
+                return renderer.CaptureFrame();
+            }
+        });
+
+    /// <summary>
+    /// The renderers of two windows on one device show the same external surface, whose copies come from a device of their own
+    /// (design §5.0.5, "2 つの場所", "裏のスレッドとデバイス"), and leave nothing of them on the shared one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two renderers on the resources of a WARP device, and a surface that both draw at 16 x 16.
+    ///
+    /// Steps:
+    /// - Read the device's reference count before the renderers are made. Give a red picture and draw with both; give a blue one and
+    ///   draw with both. Dispose the first renderer, give a red one, and draw with the second. Dispose all and read the count again.
+    ///
+    /// Expected:
+    /// - Each frame has the picture's color where the surface is. The two counts are equal.
+    /// </remarks>
+    [Fact]
+    public void Renderers_OnTheSameDevice_ShowOneExternalSurface() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            OpenAndClose(shared);
+            uint before = References(shared);
+            var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            var second = D3D11Renderer.Create(shared, 0, 48, 40, composed: false);
+            ExternalSurface.AddTarget(second);
+            var tree = new UiTree();
+            UiTree.Current = tree;
+            ExternalSurface surface = null!;
+            ScopeHandle scope = Scope.Create(
+                () =>
+                {
+                    surface = new ExternalSurface();
+                    Scope.OnCleanup(surface.Dispose);
+                    _ = Elements.ExternalSurfaceView(surface);
+                },
+                nameof(SharedDeviceTests)
+            );
+            UiTree.Current = null;
+            var list = new DisplayList();
+            list.DrawSurface(8, 8, 16, 16, surface, new Vector4(0, 0, 16, 16));
+
+            // Each window has a cache of its own, whose queues its renderer empties.
+            (TextureCache firstImages, TextureCache secondImages) = (new TextureCache(), new TextureCache());
+
+            foreach (Color color in new[] { Red, Blue })
+            {
+                Give(color);
+                first.Draw([list], Clear, null, firstImages);
+                second.Draw([list], Clear, null, secondImages);
+                Assert.Equal((color, Clear), (first.ReadPixel(12, 12), first.ReadPixel(30, 12)));
+                Assert.Equal((color, Clear), (second.ReadPixel(12, 12), second.ReadPixel(30, 12)));
+            }
+
+            first.Dispose();
+            Give(Red);
+            second.Draw([list], Clear, null, secondImages);
+            Assert.Equal(Red, second.ReadPixel(12, 12));
+
+            Scope.Dispose(scope);
+            ExternalSurface.RemoveTarget(second);
+            second.Dispose();
+            Assert.Equal(before, References(shared));
+
+            void Give(Color color)
+            {
+                byte[] pixels = [.. Enumerable.Repeat((byte[])[color.B, color.G, color.R, 255], 16 * 16).SelectMany(static pixel => pixel)];
+                _ = surface.UpdatePixels(pixels, 16, 16, 64, ExternalImageFormat.Bgra8);
+                ExternalSurface.WaitForCopies();
+                Assert.True(ExternalSurface.ShowNewest(tree.Surfaces));
+            }
         });
 
     private static D3D11DeviceResources Resources() => D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP, featureLevel10: false);

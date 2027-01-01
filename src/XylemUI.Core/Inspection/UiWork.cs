@@ -50,6 +50,11 @@ internal sealed class UiWork
     }
 
     /// <summary>
+    /// Gets what the run that goes on brings; <see cref="WorkKind.None"/> for none, in a frame too.
+    /// </summary>
+    internal static WorkKind CurrentKind => _current is { _inFrame: false } work ? work._kind : WorkKind.None;
+
+    /// <summary>
     /// Gets the long runs, the oldest first: those that took longer than the refresh interval, <see cref="Kept"/> at most.
     /// </summary>
     internal IEnumerable<WorkRecord> LongRuns
@@ -78,6 +83,19 @@ internal sealed class UiWork
         if (DevToolsSupport.IsSupported)
         {
             _current?.Close(null);
+        }
+    }
+
+    /// <summary>
+    /// Leaves out the run that goes on when the window it came to is the developer tools' own: the app's code is what is timed. The
+    /// entry still ends it with <see cref="End"/>, which then counts nothing.
+    /// </summary>
+    /// <param name="isTool">Whether the window is theirs.</param>
+    public static void LeaveOut(bool isTool)
+    {
+        if (DevToolsSupport.IsSupported && isTool && _current is { _inFrame: false } work)
+        {
+            work._kind = WorkKind.None;
         }
     }
 

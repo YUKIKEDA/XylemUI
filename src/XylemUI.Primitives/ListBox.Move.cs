@@ -80,7 +80,7 @@ public static partial class Primitive
                 }
 
                 Span<int> indices = CollectionsMarshal.AsSpan(_movingIndices);
-                indices.Sort();
+                HeapSort.Sort(indices);
                 foreach (int index in indices)
                 {
                     _moving.Add(KeyAt(index));
@@ -407,7 +407,7 @@ public static partial class Primitive
         {
             ref UiNode box = ref _tree.Nodes.GetRef(_box);
             float basis = box.Parent.IsNone ? 0 : _tree.Nodes.GetRef(box.Parent).Layout.Rect.Width;
-            Edges border = EdgeInsets.ResolveOrZero(box.Layout.Style.Border, basis);
+            Edges border = box.Layout.Border;
             Edges padding = EdgeInsets.ResolveOrZero(box.Layout.Style.Padding, basis);
             return horizontal ? border.Left + padding.Left : border.Top + padding.Top;
         }

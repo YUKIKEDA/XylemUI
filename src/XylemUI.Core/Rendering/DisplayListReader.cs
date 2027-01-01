@@ -19,6 +19,8 @@ public ref struct DisplayListReader
     private readonly ReadOnlySpan<GlyphCoverage> _runCoverages;
     private readonly ReadOnlySpan<int> _runPaints;
     private readonly ReadOnlySpan<GlyphInstance> _glyphs;
+    private readonly ReadOnlySpan<StretchedGlyph> _stretched;
+    private readonly ReadOnlySpan<int> _stretchedLengths;
     private readonly ReadOnlySpan<ShapeRecord> _shapes;
     private readonly ReadOnlySpan<CurveRecord> _curves;
     private readonly ReadOnlySpan<TextPaint> _textPaints;
@@ -33,6 +35,8 @@ public ref struct DisplayListReader
     private int _color;
     private int _run;
     private int _glyph;
+    private int _stretch;
+    private int _stretchedRun;
     private int _shape;
     private int _curve;
     private int _group;
@@ -54,6 +58,8 @@ public ref struct DisplayListReader
         _runCoverages = list.RunCoverages;
         _runPaints = list.RunPaints;
         _glyphs = list.Glyphs;
+        _stretched = list.StretchedGlyphs;
+        _stretchedLengths = list.StretchedLengths;
         _shapes = list.Shapes;
         _curves = list.Curves;
         _textPaints = list.TextPaints;
@@ -71,6 +77,11 @@ public ref struct DisplayListReader
     /// <see cref="ShapeCommand.BorderBrush"/>, <see cref="CurveCommand.Brush"/>, and <see cref="GlyphRunCommand.Brush"/> index into it.
     /// </summary>
     public ReadOnlySpan<GradientBrush> Brushes { get; }
+
+    /// <summary>
+    /// Gets the index of the group read last among the list's groups.
+    /// </summary>
+    internal readonly int LastGroup => _group - 1;
 
     /// <summary>
     /// Moves to the next command.
@@ -91,6 +102,7 @@ public ref struct DisplayListReader
                 || _color != _colors.Length
                 || _run != _runLengths.Length
                 || _glyph != _glyphs.Length
+                || _stretch != _stretched.Length
                 || _shape != _shapes.Length
                 || _curve != _curves.Length
                 || _group != _groups.Length
@@ -321,7 +333,26 @@ public ref struct DisplayListReader
         Color color = Unpack(_colors[_color++]);
         ref readonly PathRecord record = ref _paths[_path++];
         _list.GetPath(record, out ReadOnlySpan<PathVerb> verbs, out ReadOnlySpan<Vector2> points);
-        return new PathCommand(in record, _list.Scale, color, verbs, points);
+        return new PathCommand(in record, _path - 1, _list.Scale, color, verbs, points);
+    }
+
+    /// <summary>
+    /// Reads the current command as a run of stretched glyphs (row T14).
+    /// </summary>
+    /// <param name="color">The color of the run.</param>
+    /// <returns>The glyphs; the span is valid until the display list is written again.</returns>
+    internal ReadOnlySpan<StretchedGlyph> ReadStretchedGlyphs(out Color color)
+    {
+        if (_current != CommandTag.StretchedGlyphs)
+        {
+            Invariant.Fail("ReadStretchedGlyphs was called for a command that is not a run of stretched glyphs.");
+        }
+
+        _current = null;
+        color = Unpack(_colors[_color++]);
+        ReadOnlySpan<StretchedGlyph> glyphs = _stretched.Slice(_stretch, _stretchedLengths[_stretchedRun++]);
+        _stretch += glyphs.Length;
+        return glyphs;
     }
 
     /// <summary>

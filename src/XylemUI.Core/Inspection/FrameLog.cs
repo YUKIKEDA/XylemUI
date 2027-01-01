@@ -24,6 +24,11 @@ internal sealed class FrameLog
     private long _start;
     private long _mark;
     private long _allocated;
+    private bool _taken;
+
+    // What times the nodes while the window is measured, which the tree holds in this window's frames alone, and what it held before.
+    private NodeTimes? _nodes;
+    private NodeTimes? _outerNodes;
 
     // The app's code since the frame before, from what asked for the next one on.
     private float _outsideTotal;
@@ -47,6 +52,12 @@ internal sealed class FrameLog
     public int Written { get; private set; }
 
     /// <summary>
+    /// Gets the number of the frame that shows a change made now: the one that runs until it takes the changes (<see cref="Taken"/>), and
+    /// the one after it from there on.
+    /// </summary>
+    public int Next => Written + (_taken ? 2 : 1);
+
+    /// <summary>
     /// Gets the number of frames kept.
     /// </summary>
     public int Count => Math.Min(Written, Kept);
@@ -60,6 +71,12 @@ internal sealed class FrameLog
     /// Gets a value indicating whether the time of each node and of the GPU is measured (<see cref="StartDetails"/>).
     /// </summary>
     public bool IsDetailed { get; private set; }
+
+    /// <summary>
+    /// Gets or sets what the tools' window is told at the end of each frame while it is open: whether the frame drew a change
+    /// of the app, and the number of its layout passes. It asks for no frame and changes no tree.
+    /// </summary>
+    public Action<bool, int>? Ended { get; set; }
 
     /// <summary>
     /// Returns a frame.
@@ -82,6 +99,8 @@ internal sealed class FrameLog
     internal void Begin()
     {
         _work.FrameStarts(this);
+        _outerNodes = _frames.Tree.NodeTimes;
+        _frames.Tree.NodeTimes = _nodes;
         _frame = new FrameRecord
         {
             Number = Written + 1,
@@ -119,9 +138,19 @@ internal sealed class FrameLog
     }
 
     /// <summary>
+    /// The frame took the changes it draws.
+    /// </summary>
+    internal void Taken() => _taken = true;
+
+    /// <summary>
     /// The frame's pixels were read back.
     /// </summary>
     internal void NoteCapture() => _frame.Marks |= FrameMarks.Captured;
+
+    /// <summary>
+    /// The frame draws the developer tools' overlay again, and the app changed nothing.
+    /// </summary>
+    internal void NoteTools() => _frame.Marks |= FrameMarks.Tools;
 
     /// <summary>
     /// The frame ended.
@@ -131,18 +160,22 @@ internal sealed class FrameLog
     internal void End(bool drawn, int layouts)
     {
         _frame.Total = _work.Between(_start, _work.Now());
+        _frames.Tree.NodeTimes = _outerNodes;
+        _outerNodes = null;
         _frame.Allocated = GC.GetAllocatedBytesForCurrentThread() - _allocated;
         _frame.Layouts = layouts;
         _frame.Interval = Interval;
         _frame.Marks |= drawn ? FrameMarks.Drawn : FrameMarks.None;
         _records[Written % Kept] = _frame;
         Written++;
+        _taken = false;
         if (IsDetailed)
         {
             ReadGpu();
         }
 
         _work.FrameEnded();
+        Ended?.Invoke(drawn && (_frame.Marks & FrameMarks.Tools) == 0, layouts);
     }
 
     /// <summary>
@@ -153,7 +186,7 @@ internal sealed class FrameLog
     {
         IsDetailed = true;
         _draws = 0;
-        _frames.Tree.NodeTimes = _work.MeasureNodes();
+        _nodes = _work.MeasureNodes();
         _frames.Target.MeasureGpu(true);
     }
 
@@ -165,8 +198,8 @@ internal sealed class FrameLog
     {
         ReadGpu();
         _frames.Target.MeasureGpu(false);
-        NodeTimes nodes = _frames.Tree.NodeTimes!;
-        _frames.Tree.NodeTimes = null;
+        NodeTimes nodes = _nodes!;
+        _nodes = null;
         IsDetailed = false;
         return nodes;
     }

@@ -98,13 +98,20 @@ public readonly ref struct DrawingContext
             throw new InvalidOperationException("The text is laid out with LayoutText before it is drawn.");
         }
 
-        // A text the app keeps may have been shaped before the fonts changed: it is shaped and broken again at the width it was laid
-        // out at, so that it never draws with a font the OS removed, which is closed once the windows drew (design §4.5,
-        // "フォントを持つ物と、閉じた後も安全な形"). The glyphs it placed are of the old fonts, and are placed again.
-        if (layout.Leaf.Shaped is { } shaped && shaped.FontGeneration != FontGeneration.Current && _frames.Tree.Text is { } context)
+        if (_frames.Tree.Text is { } context)
         {
-            layout.Placed?.Forget();
-            _ = LayoutEngine.LayOutText(context, layout.Leaf, layout.LaidWidth);
+            // A text the app keeps may have been shaped before the fonts changed: it is shaped and broken again at the width it was
+            // laid out at, so that it never draws with a font the OS removed, which is closed once the windows drew (design §4.5,
+            // "フォントを持つ物と、閉じた後も安全な形"). The glyphs it placed are of the old fonts, and are placed again.
+            if (layout.Leaf.Shaped is { } shaped && shaped.FontGeneration != FontGeneration.Current)
+            {
+                layout.Placed?.Forget();
+                _ = LayoutEngine.LayOutText(context, layout.Leaf, layout.LaidWidth);
+            }
+
+            // The alignment may have changed since, which needs no other layout (TextLayout.SetAlignment). The places kept for a text of
+            // one line stay right: its line is the last, which is never widened.
+            LayoutEngine.JustifyLines(context, layout.Leaf);
         }
 
         _frames.DrawLaidText(layout, x, y, color);
@@ -150,6 +157,9 @@ public readonly ref struct DrawingContext
     /// <exception cref="ArgumentException">A length of the dashes is negative or not a finite number, or all are 0.</exception>
     public void HitRegion(PathGeometry path, in Stroke stroke) => _list.HitRegion(_node, path, stroke);
 
+    /// <inheritdoc cref="DisplayList.NativeView(INativeView, float, float, float, float)"/>
+    internal void NativeView(INativeView view, float x, float y, float width, float height) => _list.NativeView(view, x, y, width, height);
+
     /// <inheritdoc cref="DisplayList.PushOpacity(float)"/>
     /// <returns>The scope, whose <see cref="DrawingScope.Dispose"/> ends the group.</returns>
     public DrawingScope PushOpacity(float alpha)
@@ -185,6 +195,10 @@ public readonly ref struct DrawingContext
     /// <inheritdoc cref="DisplayList.FillRect(float, float, float, float, Color)"/>
     public void FillRect(float x, float y, float width, float height, Color color) => _list.FillRect(x, y, width, height, color);
 
+    /// <inheritdoc cref="DisplayList.DrawSurface"/>
+    internal void DrawSurface(float x, float y, float width, float height, ExternalSurface surface, System.Numerics.Vector4 source) =>
+        _list.DrawSurface(x, y, width, height, surface, source);
+
     /// <inheritdoc cref="DisplayList.DrawImage(float, float, float, float, ImageHandle, System.Numerics.Vector4)"/>
     internal void DrawImage(float x, float y, float width, float height, ImageHandle image, System.Numerics.Vector4 source) =>
         _list.DrawImage(x, y, width, height, image, source);
@@ -192,6 +206,18 @@ public readonly ref struct DrawingContext
     /// <inheritdoc cref="DisplayList.FillRect(float, float, float, float, in Paint, in CornerRadii, Border?)"/>
     public void FillRect(float x, float y, float width, float height, in Paint fill, in CornerRadii radii, Border? border = null) =>
         _list.FillRect(x, y, width, height, fill, radii, border);
+
+    /// <inheritdoc cref="DisplayList.FillLine(float, float, float, float, LineAxis, in Paint, in CornerRadii, bool)"/>
+    public void FillLine(
+        float x,
+        float y,
+        float width,
+        float height,
+        LineAxis axis,
+        in Paint fill,
+        in CornerRadii radii = default,
+        bool fromEnd = false
+    ) => _list.FillLine(x, y, width, height, axis, fill, radii, fromEnd);
 
     /// <inheritdoc cref="DisplayList.DrawShadow(float, float, float, float, in CornerRadii, in BoxShadow)"/>
     public void DrawShadow(float x, float y, float width, float height, in CornerRadii radii, in BoxShadow shadow) =>

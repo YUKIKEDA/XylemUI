@@ -389,6 +389,78 @@ public sealed class TimePickerTests
     }
 
     /// <summary>
+    /// The button after the segments opens the popup for the pointer: a press on it reads the field and opens the columns, the focus
+    /// coming back to the segment it was in; it is no stop of Tab, and assistive technology reads its name and whether the popup is
+    /// open, and opens and closes it; a disabled picker's does nothing (Issue #2091).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 13:05 in 24 hours, a focusable box after it, and a disabled picker.
+    ///
+    /// Steps:
+    /// - Read the button's name, state, and actions. Focus the minute, type 7, and press the button; read the popup, the value, the
+    ///   button's state, and the focus. Press the button again; read the popup and the focus. Press Tab; read the focus.
+    /// - With the focus in the box, press the button; press Esc; read the focus. Expand and Collapse the button; read the popup
+    ///   after each. Press the disabled picker's button; read the popup.
+    ///
+    /// Expected:
+    /// - "Open time picker", collapsed. Open, 13:07, expanded, the hour column focused; closed, the minute focused; the box.
+    /// - The hour; open, closed; closed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Button_OpensAndClosesThePopup()
+    {
+        Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(new TimeOnly(13, 5));
+        var hours = new TimePickerOptions { Use24HourFormat = true };
+        Element after = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+        {
+            after = Box().Focusable().Width(20).Height(20);
+            return Column(TimePicker(value, hours), after, TimePicker(Signal.Create<TimeOnly?>(null), hours).Disabled(true));
+        });
+        Element button = scene.App.FindByRole(SemanticsRole.Button)[0];
+        Element disabled = scene.App.FindByRole(SemanticsRole.Button)[1];
+        IReadOnlyList<Element> segments = scene.App.FindByRole(SemanticsRole.SpinButton);
+        (Element hour, Element minute) = (segments[0], segments[1]);
+        bool? Expanded() => scene.App.AccessibilityOf(button).IsExpanded;
+        void Press(Element at)
+        {
+            scene.App.Pointer.Click(at);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        (string? name, bool? closed) = (scene.App.AccessibilityOf(button).Name, Expanded());
+        _ = scene.App.Focus(minute);
+        _ = scene.App.Keyboard.Type("7");
+        Press(button);
+        (bool open, TimeOnly? read, bool? expanded) = (scene.IsOpen(), value.Peek(), Expanded());
+        bool column = scene.App.Tree.Focus.Focused == scene.Columns()[0].Node;
+        Press(button);
+        (bool again, NodeHandle back) = (scene.IsOpen(), scene.App.Tree.Focus.Focused);
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        NodeHandle tabbed = scene.App.Tree.Focus.Focused;
+        Press(button);
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+        NodeHandle first = scene.App.Tree.Focus.Focused;
+        _ = scene.App.AccessibilityTree();
+        scene.App.Tree.Accessibility.SetExpanded(scene.App.Tree.Accessibility.Find(button.Node)!, open: true);
+        _ = scene.App.PumpAndSettle();
+        bool expand = scene.IsOpen();
+        scene.App.Tree.Accessibility.SetExpanded(scene.App.Tree.Accessibility.Find(button.Node)!, open: false);
+        _ = scene.App.PumpAndSettle();
+        bool collapse = scene.IsOpen();
+        Press(disabled);
+
+        Assert.Equal(("Open time picker", false), (name, closed));
+        Assert.Equal((true, new TimeOnly(13, 7), true, true), (open, read, expanded, column));
+        Assert.Equal((false, minute.Node, after.Node), (again, back, tabbed));
+        Assert.Equal(hour.Node, first);
+        Assert.Equal((true, false, false), (expand, collapse, scene.IsOpen()));
+    }
+
+    /// <summary>
     /// The popup closes, keeping the value, on a press outside it, when the focus leaves it without a press, and when another popup
     /// or a modal dialog opens.
     /// </summary>

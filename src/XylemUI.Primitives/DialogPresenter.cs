@@ -95,7 +95,7 @@ public abstract class DialogPresenter
 
             var state = new ScrollState();
             Element box = Shrinking(ScrollView(Column(parts[..count]), state).ScrollBars());
-            _ = Effect.Create(() => box.Focusable(state.MaxOffset.Get().Y > 0));
+            ThemeLayout.FocusableWhileItScrolls(box, state);
             return box;
         }
 
@@ -103,7 +103,7 @@ public abstract class DialogPresenter
         private static Element Shrinking(Element element)
         {
             UiTree tree = element.Tree!;
-            tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { MinHeight = Length.Px(0) });
+            tree.SetStyle(element.Node, tree.WrittenStyleOf(element.Node) with { MinHeight = Length.Px(0) });
             return element;
         }
     }

@@ -108,6 +108,38 @@ public sealed class DataGridTests
     }
 
     /// <summary>
+    /// The grid's FrozenCount freezes its first columns as a table's does (design §3.4, "先頭の列の固定"): a frozen cell made current
+    /// stays where it is drawn, with no scroll.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single grid with two columns frozen, r0 focused; the box for assistive technology of r0's active descendant, its cell of
+    ///   column 0, read.
+    ///
+    /// Steps:
+    /// - End; Home; read the current cell, the position across, and the box of r0's active descendant.
+    ///
+    /// Expected:
+    /// - (r0, 0); 1,600 still, where End took it; the same box.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FrozenCount_FreezesTheFirstColumns_AndAFrozenCurrentCellScrollsNothing()
+    {
+        await using Scene scene = await Scene.StartAsync(options: new() { FrozenCount = 2 });
+        _ = scene.App.Focus(scene.RowElement("r0"));
+        _ = scene.App.PumpAndSettle();
+        Rect start = scene.BoxOfActive("r0");
+
+        scene.Press(Key.End);
+        scene.Press(Key.Home);
+
+        Assert.Equal(new DataGridCellKey<string, int>("r0", 0), scene.Current.Get());
+        Assert.Equal(1600, scene.Scroll.Offset.Get().X);
+        Assert.Equal(start, scene.BoxOfActive("r0"));
+    }
+
+    /// <summary>
     /// End moves the current cell to the row's last column, scrolling it into view, Right there stays, and the row's active
     /// descendant is the cell the scroll made; Home moves to the first column; Control and the arrows across do the same.
     /// </summary>
@@ -279,7 +311,7 @@ public sealed class DataGridTests
 
     /// <summary>
     /// A cell the grid cannot make current, of a row no item has or of a column the grid does not have, is written back to the
-    /// current one; a column that leaves the columns gives way to the first column.
+    /// current one; a column that leaves the columns gives way to the next column that is still shown.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -289,11 +321,11 @@ public sealed class DataGridTests
     /// - Write (x, 1); settle; read the current cell. Write (r0, 40); settle; read it. Take column 2 out of the columns; settle; read it.
     ///
     /// Expected:
-    /// - (r0, 2). (r0, 2). (r0, 0).
+    /// - (r0, 2). (r0, 2). (r0, 3).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task CellNotThere_IsWrittenBack_AndAGoneColumnGivesWayToTheFirst()
+    public async Task CellNotThere_IsWrittenBack_AndAGoneColumnGivesWayToTheNext()
     {
         await using Scene scene = await Scene.StartAsync();
         _ = scene.App.Focus(scene.RowElement("r0"));
@@ -312,7 +344,7 @@ public sealed class DataGridTests
 
         Assert.Equal(new DataGridCellKey<string, int>("r0", 2), noRow);
         Assert.Equal(new DataGridCellKey<string, int>("r0", 2), noColumn);
-        Assert.Equal(new DataGridCellKey<string, int>("r0", 0), scene.Current.Get());
+        Assert.Equal(new DataGridCellKey<string, int>("r0", 3), scene.Current.Get());
     }
 
     /// <summary>
@@ -450,6 +482,9 @@ public sealed class DataGridTests
 
         // The node a row tells as its active descendant; none when it tells none.
         public NodeHandle ActiveOf(string row) => App.AccessibilityOf(RowElement(row)).ActiveDescendant.Node;
+
+        // The box for assistive technology of the cell a row tells as its active descendant.
+        public Rect BoxOfActive(string row) => App.AccessibilityOf(new Element(App.Tree, ActiveOf(row))).Bounds;
 
         private Element MakeCell(string row, int column)
         {
