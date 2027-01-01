@@ -12,7 +12,8 @@ namespace XylemUI.E2E;
 // font runs with the fonts of Windows, which checks each run's end against the grapheme clusters (PR #285's review). And the
 // screen shaped once at 16 px, wrapped at 640 px (Pass1), laid out (Pass2), and wrapped again at 480 px (row T1b). The text "lines"
 // is the English one with a tab in each sentence and a line feed after it, whose glyphs the shaping and the layout give the space
-// (Issue #2079); *_shape_bytes and *_lay_bytes are the managed bytes of 20 calls after the timed ones, counted apart from the timing, whose
+// (Issue #2079), and "tabs" is the same screen with its tabs taken to stops 64 px apart, four times the size (Issue #2097);
+// *_shape_bytes and *_lay_bytes are the managed bytes of 20 calls after the timed ones, counted apart from the timing, whose
 // median allocates.
 internal static class SegmentCost
 {
@@ -44,8 +45,12 @@ internal static class SegmentCost
             report.Number($"{name}_grapheme_ns_per_char_p50", Median(() => TimeGraphemes(text)));
             report.Number($"{name}_split_us_p50", Median(() => TimeSplit(provider, text, japanese, runs)));
             report.Number($"{name}_runs", runs.Count);
-            Wrapping(report, name, text, runs, japanese);
+            Wrapping(report, name, text, runs, japanese, 0);
         }
+
+        string tabs = Screen(Texts[2].Sentence);
+        report.Number("tabs_split_us_p50", Median(() => TimeSplit(provider, tabs, japanese, runs)));
+        Wrapping(report, "tabs", tabs, runs, japanese, 4 * 16);
 
         EmojiRuns(report, provider, runs, japanese);
         return 0;
@@ -102,7 +107,7 @@ internal static class SegmentCost
         return found > 0 ? ns : -1;
     }
 
-    private static void Wrapping(Report report, string name, string text, List<FontRun> runs, TextLanguage language)
+    private static void Wrapping(Report report, string name, string text, List<FontRun> runs, TextLanguage language, float tabInterval)
     {
         using var shaper = new TextShaper();
         var breaker = new LineBreaker();
@@ -111,11 +116,14 @@ internal static class SegmentCost
         var laid = new LineLayoutResult();
         FontRun[] fontRuns = [.. runs];
         RunStyle[] styles = Styles(fontRuns, language);
-        report.Number($"{name}_shape_us_p50", Median(() => Time(() => shaped.Shape(text, fontRuns, styles, shaper, breaker))));
+        report.Number(
+            $"{name}_shape_us_p50",
+            Median(() => Time(() => shaped.Shape(text, fontRuns, styles, shaper, breaker, tabInterval: tabInterval)))
+        );
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 20; i++)
         {
-            shaped.Shape(text, fontRuns, styles, shaper, breaker);
+            shaped.Shape(text, fontRuns, styles, shaper, breaker, tabInterval: tabInterval);
         }
 
         long shapeBytes = GC.GetAllocatedBytesForCurrentThread() - before;

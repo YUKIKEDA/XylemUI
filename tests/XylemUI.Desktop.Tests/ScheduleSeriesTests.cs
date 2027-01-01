@@ -153,6 +153,41 @@ public sealed class ScheduleSeriesTests
     }
 
     /// <summary>
+    /// A drag of an occurrence's lower edge asks too, and the answer changes the length of the occurrences chosen.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The series a, 9:00 to 11:00; the occurrence of Monday 2000-01-03.
+    ///
+    /// Steps:
+    /// - Drag its lower edge an hour down; read the choices; press Down twice, and Enter.
+    ///
+    /// Expected:
+    /// - The three choices. The function of the series gets all of them from 9:00 to 12:00, from the first date and with the rule they had;
+    ///   the change function gets nothing.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Resize_AsksWhichOccurrences()
+    {
+        await using var series = await SeriesScene.StartAsync(Rule);
+        ScheduleScene scene = series.Scene;
+        Rect box = scene.BoxOf("a");
+        int x = (int)(box.X + (box.Width / 2));
+        int y = (int)(box.Y + box.Height) - 2;
+
+        scene.Drag((x, y), (x, y + 48));
+        List<string> choices = series.Choices();
+        series.Answer(2);
+
+        Assert.Equal([ThisOne, Following, All], choices);
+        Assert.Empty(scene.Changes);
+        AppointmentSeriesChange<string> change = Assert.Single(series.Changes);
+        AppointmentDraft before = Draft(First, 9, Rule);
+        Assert.Equal((RecurrenceScope.All, before, before with { End = before.End.AddHours(1) }), (change.Scope, change.Before, change.After));
+    }
+
+    /// <summary>
     /// The Delete key asks too, and what is chosen goes to the function of the one or of the series.
     /// </summary>
     /// <remarks>
@@ -408,6 +443,69 @@ public sealed class ScheduleSeriesTests
         Assert.Empty(scene.Targets());
         Assert.Equal(1f, scene.OpacityOf("a"));
         Assert.Equal(scene.Box("a").Node, scene.App.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// The app's own editor is asked for once the user has chosen the occurrences, with the first of them and their rule; one that is
+    /// read only, or a question cancelled, is not chosen for.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The series a, in an app with its own editor and no function for the change of one.
+    ///
+    /// Steps:
+    /// - Enter on Monday's occurrence, and Escape; Enter again, and the answer of the case. Make it read only, and press Enter.
+    ///
+    /// Expected:
+    /// - The question about a change, and two requests: the first with the scope chosen, and the occurrence's own values without a
+    ///   rule, those of the series from Monday, or those of its first; the second, with no question, with no scope.
+    /// </remarks>
+    /// <param name="downs">How often Down is pressed.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task OwnEditor_GetsTheOccurrencesChosen(int downs)
+    {
+        List<AppointmentRequest<string>> asked = [];
+        await using var series = await SeriesScene.StartAsync(Rule, options => options with { Change = null, OpenEditor = asked.Add });
+        ScheduleScene scene = series.Scene;
+        Appointment<string> monday = scene.Data.Peek()[0];
+        _ = scene.App.Tree.Focus.Focus(scene.Box("a").Node);
+        scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        string title = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Dialog))).Name!;
+        List<string> choices = series.Choices();
+        scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+        int early = asked.Count;
+        scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        series.Answer(downs);
+        Appointment<string> fixedOne = monday with { ReadOnly = true };
+        scene.Data.Set([fixedOne, .. scene.Data.Peek().Skip(1)]);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("Which appointments do you want to change?", 0), (title, early));
+        Assert.Equal([ThisOne, Following, All], choices);
+        var own = new AppointmentDraft(monday.Title, monday.Start, monday.End, false, monday.Category);
+        AppointmentDraft draft = downs switch
+        {
+            0 => own,
+            1 => series.Series with { Start = monday.Start, End = monday.End },
+            _ => series.Series,
+        };
+        RecurrenceScope scope = downs switch
+        {
+            0 => RecurrenceScope.This,
+            1 => RecurrenceScope.Following,
+            _ => RecurrenceScope.All,
+        };
+        Assert.Equal([new(monday, draft) { Scope = scope }, new(fixedOne, own)], asked);
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Dialog));
     }
 
     /// <summary>

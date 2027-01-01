@@ -55,7 +55,8 @@ public static class ScheduleApp
             .HeightFraction(1);
     }
 
-    // Review is every Monday from the one before the week shown, but for the Monday after it, when it is at 14:00.
+    // Review is every Monday from the one before the week shown, but for the Monday after it, when it is at 14:00. Club is on two days of
+    // each month, which the fields of the editor cannot show.
     private static ScheduleData Few()
     {
         DateTime first = Monday.AddDays(-7);
@@ -83,6 +84,15 @@ public static class ScheduleApp
                         },
                     },
                     Resources: ["1"]
+                ),
+                new(
+                    "club",
+                    new AppointmentDraft("Club", Monday.AddHours(88), Monday.AddHours(89), AllDay: false, Home)
+                    {
+                        Recurrence = RecurrenceRule.Parse("FREQ=MONTHLY;BYMONTHDAY=6,20"),
+                    },
+                    new Dictionary<DateOnly, Appointment<string>?>(),
+                    Resources: []
                 ),
             ]
         );

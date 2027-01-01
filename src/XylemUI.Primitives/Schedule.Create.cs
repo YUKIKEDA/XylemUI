@@ -34,10 +34,10 @@ public static partial class Primitive
         // Whether an editor opens for a new appointment, and for one there is: the app's own, or the theme's for what the app takes.
         private bool OpensNew => _options.OpenEditor is not null || (_dress.Editor is not null && _options.Create is not null);
 
-        private bool OpensExisting => _options.OpenEditor is not null || (_dress.Editor is not null && _options.Change is not null);
+        private bool OpensExisting => _options.OpenEditor is not null || (_dress.Editor is not null && (_options.Change is not null || AsksScope));
 
         // The app's own editor opens for an appointment that is read only too, to show it; the standard one saves, and does not.
-        private bool CanOpen(Appointment<TKey> appointment) => OpensExisting && (_options.OpenEditor is not null || !appointment.ReadOnly);
+        private bool CanOpen(Appointment<TKey> appointment) => _options.OpenEditor is not null || (_dress.Editor is not null && CanMove(appointment));
 
         // The look of the times traced or stretched: a box in each of their days, or one over whole days.
         private Element RangeLayer(bool allDay)
@@ -191,36 +191,80 @@ public static partial class Primitive
             }
             else if (_options.Create is { } create)
             {
-                Edit(new AppointmentEditing(draft, isNew: true, _options.Categories, create, delete: null, Edited) { Resources = EditedResources() });
-            }
-        }
-
-        // The resources the standard editor lets the user choose from: those of the timeline, in the order the app gives them.
-        private IReadOnlyList<ScheduleResource> EditedResources() => _options.Resources?.Invoke() ?? [];
-
-        private void Request(Appointment<TKey> appointment)
-        {
-            var draft = new AppointmentDraft(appointment.Title, appointment.Start, appointment.End, appointment.AllDay, appointment.Category)
-            {
-                Resources = appointment.Resources,
-            };
-            if (_options.OpenEditor is { } open)
-            {
-                open(new AppointmentRequest<TKey>(appointment, draft));
-            }
-            else if (CanOpen(appointment))
-            {
-                Func<string?>? delete = _options.Delete is null ? null : () => AskToDelete(appointment, _options.Delete);
-                _edited = appointment;
-                _rows?.StayIn(_tree.Focus.Focused);
                 Edit(
-                    new AppointmentEditing(draft, isNew: false, _options.Categories, saved => Save(appointment, saved), delete, Edited)
+                    new AppointmentEditing(draft, isNew: true, _options.Categories, create, delete: null, RepeatField(), Edited)
                     {
                         Resources = EditedResources(),
                     }
                 );
             }
         }
+
+        // The resources the standard editor lets the user choose from: those of the timeline, in the order the app gives them.
+        private IReadOnlyList<ScheduleResource> EditedResources() => _options.Resources?.Invoke() ?? [];
+
+        // Opens the editor of an appointment that CanOpen, for one of a series once the user has chosen the occurrences.
+        private void Request(Appointment<TKey> appointment)
+        {
+            if (!CanOpen(appointment))
+            {
+                return;
+            }
+
+            _rows?.StayIn(_tree.Focus.Focused);
+            if (!appointment.ReadOnly && SeriesOf(appointment) is { } series)
+            {
+                ChooseScope(series, appointment, null, opens: true);
+            }
+            else
+            {
+                OpenEditor(appointment, null, null);
+            }
+        }
+
+        private void OpenEditor(Appointment<TKey> appointment, AppointmentSeries? series, RecurrenceScope? scope)
+        {
+            // What a change of the occurrences that changes nothing would give the app: the first of them with their rule.
+            AppointmentSeriesChange<TKey>? change =
+                series is not null && scope is { } chosen and not RecurrenceScope.This
+                    ? _options.Scoping!.Change(series, chosen, appointment, appointment)
+                    : null;
+            AppointmentDraft draft = change?.After
+                ?? new AppointmentDraft(appointment.Title, appointment.Start, appointment.End, appointment.AllDay, appointment.Category)
+                {
+                    Resources = appointment.Resources,
+                };
+            if (_options.OpenEditor is { } open)
+            {
+                open(new AppointmentRequest<TKey>(appointment, draft) { Scope = scope });
+                return;
+            }
+
+            // The rule of an occurrence that the app told no series of is not known.
+            bool repeats = change is not null || (series is null && !appointment.Repeats);
+            Func<Appointment<TKey>, string?>? delete = change is { } many ? _ => _options.ChangeSeries!(many with { After = null }) : _options.Delete;
+            _edited = appointment;
+            Edit(
+                new AppointmentEditing(
+                    draft,
+                    isNew: false,
+                    _options.Categories,
+                    saved => Save(appointment, draft, saved, change, series?.Occurrence),
+                    delete is null ? null : () => AskToDelete(appointment, delete),
+                    repeats ? RepeatField() : null,
+                    Edited
+                )
+                {
+                    Resources = EditedResources(),
+                }
+            );
+        }
+
+        // The recurrence field of the standard editor, where the app takes a rule.
+        private Func<ScheduleRepeatLook, Signal<RecurrenceRule?>, Signal<DateOnly>, Element>? RepeatField() =>
+            _options.Repeats is { } repeats
+                ? (look, value, start) => repeats.Field(look, value, start, new RecurrenceFieldOptions { FirstDayOfWeek = _options.FirstDayOfWeek })
+                : null;
 
         private void Edit(AppointmentEditing editing)
         {
@@ -231,9 +275,21 @@ public static partial class Primitive
             }
         }
 
-        // Asks the app for what the standard editor saved, and returns why it refused; what is as it was asks nothing.
-        private string? Save(Appointment<TKey> before, AppointmentDraft saved)
+        // Asks the app for what the standard editor saved, and returns why it refused; what is as it was asks nothing. A change of a
+        // series is what the editor was opened with, and an appointment that is given a rule becomes one.
+        private string? Save(
+            Appointment<TKey> before,
+            AppointmentDraft draft,
+            AppointmentDraft saved,
+            AppointmentSeriesChange<TKey>? series,
+            DateOnly? occurrence
+        )
         {
+            if (saved == draft)
+            {
+                return null;
+            }
+
             Appointment<TKey> after = before with
             {
                 Title = saved.Title,
@@ -243,18 +299,36 @@ public static partial class Primitive
                 Category = saved.Category,
                 Resources = saved.Resources,
             };
-            if (after == before)
+            if (series is null && saved.Recurrence is not null)
             {
-                return null;
+                series = new(before, RecurrenceScope.All, draft, null, null);
             }
 
-            var change = new AppointmentChange<TKey>(before, after);
-            if (_options.Change!(change) is { } reason)
+            object? placed = null;
+            if (series is { } change)
+            {
+                placed = Placed();
+                if (_options.ChangeSeries!(change with { After = saved }) is { } refused)
+                {
+                    return refused;
+                }
+
+                // Where the occurrence is once all have moved as the first one did.
+                if (occurrence is { } date && change.Scope == RecurrenceScope.All)
+                {
+                    int days = date.DayNumber - DateOnly.FromDateTime(draft.Start).DayNumber;
+                    DateOnly day = ScheduleDate(DateOnly.FromDateTime(saved.Start), days);
+                    var start = day.ToDateTime(TimeOnly.FromDateTime(saved.Start));
+                    long length = Math.Min((saved.End - saved.Start).Ticks, DateTime.MaxValue.Ticks - start.Ticks);
+                    after = after with { Start = start, End = start.AddTicks(length) };
+                }
+            }
+            else if (_options.Change!(new AppointmentChange<TKey>(before, after)) is { } reason)
             {
                 return reason;
             }
 
-            (_landed, _landedIn) = (change, null);
+            (_landed, _landedIn) = (new AppointmentChange<TKey>(before, after), placed);
             _slotForDrag = false;
             return null;
         }

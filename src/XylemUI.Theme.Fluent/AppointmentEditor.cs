@@ -5,8 +5,8 @@ namespace XylemUI.Theme.Fluent;
 
 /// <summary>
 /// The standard editor of <see cref="Fluent.Schedule{TKey}"/> (row SC5, design §13.1, "予定表", "入力の画面"): a dialog with the title, the
-/// switch of the whole days, the start and the end, the resources of a timeline, the category, and the buttons that save, delete, and
-/// cancel.
+/// switch of the whole days, the start and the end, the resources of a timeline, the recurrence, the category, and the buttons that
+/// save, delete, and cancel.
 /// </summary>
 internal sealed class AppointmentEditor
 {
@@ -24,6 +24,11 @@ internal sealed class AppointmentEditor
     private readonly Signal<DateTime?> _end = Signal.Create<DateTime?>(null);
     private readonly Signal<DateRange?> _days = Signal.Create<DateRange?>(null);
     private readonly Signal<AppointmentCategory?> _category;
+    private readonly Signal<RecurrenceRule?> _rule;
+
+    // The day of the start, which the recurrence field moves on to the rule's first date, and the one the editor opened with.
+    private readonly Signal<DateOnly> _firstDay;
+    private readonly DateOnly _openedDay;
 
     // The resources chosen, of the timeline's; the draft's own keys of others stay with it.
     private readonly SelectionModel<string> _resources = new(SelectionMode.Multiple);
@@ -49,6 +54,9 @@ internal sealed class AppointmentEditor
             _resources.Select(key);
         }
 
+        _rule = Signal.Create(draft.Recurrence);
+        _openedDay = DateOnly.FromDateTime(draft.Start);
+        _firstDay = Signal.Create(_openedDay);
         if (draft.AllDay)
         {
             _days.Set(DaysOf(draft.Start, draft.End));
@@ -141,7 +149,7 @@ internal sealed class AppointmentEditor
         AppointmentDraft draft = _allDay.Get()
             ? new AppointmentDraft(title, Midnight(_days.Get()!.Value.Start), MidnightAfter(_days.Get()!.Value.End), AllDay: true, category)
             : new AppointmentDraft(title, _start.Get()!.Value, _end.Get()!.Value, AllDay: false, category);
-        return draft with { Resources = Resources() };
+        return draft with { Resources = Resources(), Recurrence = _rule.Get() };
     }
 
     // The keys chosen, in the order of the timeline's resources, after the draft's keys that the timeline does not have; the draft's
@@ -178,23 +186,29 @@ internal sealed class AppointmentEditor
     {
         Element title = Fluent.Field(Elements.Text(_strings.ScheduleTitleLabel), () => Fluent.TextField(_title));
         Element allDay = Fluent.Switch(Elements.Text(_strings.ScheduleAllDayLabel), _allDay, () => Turn(_allDay.Get())).AlignSelf(AlignItems.Start);
-        Element times = Elements.Box(Elements.Show(_allDay, () => Fluent.Field(default, Days), () => Fluent.Field(default, Times)));
+        Element times = Elements.Box(Elements.Show(_allDay, Days, Times));
         Element refusals = Elements.Column().For(_refusals, static refusal => refusal.Number, refusal => Reason(refusal.Get().Text));
 
-        // The recurrence of row SC7 goes between the times and the category (design §13.1, "予定表の繰り返し").
-        List<Element> all = [title, allDay, times];
+        var rows = new List<Element> { title, allDay, times };
         if (_editing.Resources.Count > 0)
         {
-            all.Add(ResourceField());
+            rows.Add(ResourceField());
+        }
+
+        if (_editing.Repeats is { } repeats)
+        {
+            rows.Add(repeats(new RepeatLook(), _rule, _firstDay));
+            _ = Effect.Create(FollowStart);
+            _ = Effect.Create(FollowRule);
         }
 
         if (_editing.Categories.Count > 0)
         {
-            all.Add(Category());
+            rows.Add(Category());
         }
 
-        all.Add(refusals);
-        Element fields = Elements.Column([.. all]);
+        rows.Add(refusals);
+        Element fields = Elements.Column([.. rows]);
         _ = Effect.Create(() => fields.Gap(_theme.Get().Spacing.SpacingVerticalM));
         return fields;
     }
@@ -222,28 +236,141 @@ internal sealed class AppointmentEditor
         }
     }
 
-    private Element Times() =>
-        Fluent.DateTimeRangeField(
-            _start,
-            _end,
-            new DateTimeFieldOptions
+    // The day of the start, or none while its field has none.
+    private DateOnly? StartDay() =>
+        _allDay.Get() ? _days.Get()?.Start
+        : _start.Get() is { } start ? DateOnly.FromDateTime(start)
+        : null;
+
+    // Gives the recurrence field the day the user gave the start.
+    private void FollowStart()
+    {
+        if (StartDay() is { } day)
+        {
+            _firstDay.Set(day);
+        }
+    }
+
+    // Moves the times by as many days as the recurrence field moved the start.
+    private void FollowRule()
+    {
+        DateOnly day = _firstDay.Get();
+        Primitive.Untracked(() =>
+        {
+            if (StartDay() is not { } from || from == day)
             {
-                Required = true,
-                MovesEnd = true,
-                SideDress = (index, box, _) => Side(index, box),
+                return;
             }
+
+            int days = day.DayNumber - from.DayNumber;
+            if (_allDay.Get())
+            {
+                _days.Set(new DateRange(day, Primitive.ScheduleDate(_days.Get()!.Value.End, days)));
+                return;
+            }
+
+            _start.Set(day.ToDateTime(TimeOnly.FromDateTime(_start.Get()!.Value)));
+            if (_end.Get() is { } end)
+            {
+                long ticks = end.Ticks + (days * TimeSpan.TicksPerDay);
+                _end.Set(new DateTime(Math.Clamp(ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks)));
+            }
+        });
+    }
+
+    private Element Times() => ByRule(TimesOf);
+
+    private Element Days() => ByRule(keepsStart => keepsStart ? LastDay() : AllDays());
+
+    // Makes the fields again when the user gives another rule to one that the recurrence field cannot show. Such a rule holds the day of
+    // the start, which is then text: on another day the two would not fit.
+    private Element ByRule(Func<bool, Element> make)
+    {
+        Computed<bool> keepsStart = Computed.Create(() => _rule.Get() is { IsEditable: false });
+        return Elements.Box(Elements.Show(keepsStart, () => make(true), () => make(false)));
+    }
+
+    private Element TimesOf(bool keepsStart) =>
+        Fluent.Field(default, () =>
+            Fluent.DateTimeRangeField(
+                _start,
+                _end,
+                new DateTimeFieldOptions
+                {
+                    Required = true,
+                    MovesEnd = true,
+                    KeepsStartDay = keepsStart,
+                    SideDress = (index, box, _) => Side(index, keepsStart && index == 0 ? Elements.Row(StartText(), box) : box),
+                }
+            )
         );
 
-    private Element Days() =>
-        Fluent.CalendarDatePicker(
-            _days,
-            new CalendarDatePickerOptions
-            {
-                Required = true,
-                MovesEnd = true,
-                SideDress = Side,
-            }
+    private Element AllDays() =>
+        Fluent.Field(default, () =>
+            Fluent.CalendarDatePicker(
+                _days,
+                new CalendarDatePickerOptions
+                {
+                    Required = true,
+                    MovesEnd = true,
+                    SideDress = Side,
+                }
+            )
         );
+
+    // The whole days from a first one that stays: its text, and the field of the last.
+    private Element LastDay()
+    {
+        Signal<DateOnly?> last = Signal.Create<DateOnly?>(null);
+        _ = Effect.Create(() => last.Set(_days.Get()?.End));
+        _ = Effect.Create(() =>
+        {
+            if (last.Get() is { } day)
+            {
+                _days.Set(new DateRange(_openedDay, day));
+            }
+        });
+        IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
+
+        // The start has nothing that takes the focus, so the field of the end reads its day too.
+        Element end = Fluent.Field(Elements.Text(_strings.ScheduleEndLabel), () =>
+            Fluent
+                .CalendarDatePicker(
+                    last,
+                    new CalendarDatePickerOptions
+                    {
+                        Required = true,
+                        Calendar = new CalendarOptions { Min = _openedDay },
+                    }
+                )
+                .Accessible(Computed.Create(() => new AccessibilityInfo { Description = $"{_strings.DateRangeStartLabel} {StartDay(locale.Get())}" }))
+        );
+        _ = Effect.Create(() => end.Margin(_theme.Get().Spacing.SpacingHorizontalS, 0, 0, 0));
+        Element start = Side(0, StartText())
+            .Accessible(
+                Computed.Create(() =>
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.Group,
+                        Name = _strings.DateRangeStartLabel,
+                        Description = StartDay(locale.Get()),
+                    }
+                )
+            );
+        return Elements.Row(start, end);
+    }
+
+    private string StartDay(LocaleData locale) => DateFormatter.FromSkeleton(locale, "yMd", use24HourFormat: false).Of(_openedDay).ToString();
+
+    // The day of the start as text, of the height of a field's box. Assistive technology reads it as the description of the start's
+    // group: as a text of its own, NVDA would read it with the dialog's name.
+    private Element StartText()
+    {
+        IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
+        Element text = Elements.Text(() => StartDay(locale.Get())).Accessible(new AccessibilityInfo { Excluded = true });
+        _ = Effect.Create(() => text.Margin(0, 0, _theme.Get().Spacing.SpacingHorizontalS, 0));
+        return Elements.Row(text).AlignItems(AlignItems.Center).MinHeight(32);
+    }
 
     // A side's box under its label, which looks as a field's. Assistive technology reads the side's own name, "Start Date" and
     // "End Date", which the label's word is part of.
@@ -322,6 +449,13 @@ internal sealed class AppointmentEditor
         _ = Effect.Create(() => bar.Margin(0, 0, 0, _theme.Get().Spacing.SpacingVerticalM));
         ThemeLayout.BringIntoView(bar);
         return bar;
+    }
+
+    // The theme's recurrence field.
+    private sealed class RepeatLook : ScheduleRepeatLook
+    {
+        public override Element Field(Signal<RecurrenceRule?> value, Signal<DateOnly> start, RecurrenceFieldOptions options) =>
+            Fluent.RecurrenceField(value, start, options);
     }
 
     private readonly record struct Refusal(int Number, string Text)

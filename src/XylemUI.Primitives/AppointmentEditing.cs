@@ -9,6 +9,8 @@ namespace XylemUI.Primitives;
 /// <param name="save">Saves what was entered, and returns why the app refused it, or <see langword="null"/>.</param>
 /// <param name="delete">Deletes the appointment, and returns why the app refused it, or <see langword="null"/>; no function where the
 /// app lets none be deleted.</param>
+/// <param name="repeats">Makes the recurrence field from the theme's look, the rule, and the first day; no function where the app takes
+/// no rule for the appointment.</param>
 /// <param name="closed">Runs once the editor has closed and has given the focus back.</param>
 internal sealed class AppointmentEditing(
     AppointmentDraft draft,
@@ -16,6 +18,7 @@ internal sealed class AppointmentEditing(
     IReadOnlyList<AppointmentCategory> categories,
     Func<AppointmentDraft, string?> save,
     Func<string?>? delete,
+    Func<ScheduleRepeatLook, Signal<RecurrenceRule?>, Signal<DateOnly>, Element>? repeats,
     Action closed
 )
 {
@@ -49,6 +52,11 @@ internal sealed class AppointmentEditing(
     /// Gets what deletes the appointment.
     /// </summary>
     public Func<string?>? Delete { get; } = delete;
+
+    /// <summary>
+    /// Gets what makes the recurrence field.
+    /// </summary>
+    public Func<ScheduleRepeatLook, Signal<RecurrenceRule?>, Signal<DateOnly>, Element>? Repeats { get; } = repeats;
 
     /// <summary>
     /// Gets what runs once the editor has closed.
