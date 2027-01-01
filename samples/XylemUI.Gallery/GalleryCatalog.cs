@@ -62,7 +62,8 @@ internal sealed record GalleryGroup(string Key, Func<GalleryStrings, string> Nam
 
 /// <summary>
 /// The groups and the controls the Gallery shows. A group comes with the pull request that writes its pages (Issue #1795, the
-/// answer to question 11): this one has the button group of row B1 and the selection group of row B2.
+/// answer to question 11): this one has the button group of row B1, the selection group of row B2, and the containers group of
+/// row B3.
 /// </summary>
 internal static class GalleryCatalog
 {
@@ -80,6 +81,9 @@ internal static class GalleryCatalog
     /// (選択) with the icon of WinUI Gallery's "Basic input" group (CheckboxChecked), after the buttons; the range slider is a sample of
     /// Slider's page and TreeMultiSelect is on TreeSelect's; one page "SwatchPicker" holds both swatch pickers; and the samples of the
     /// six controls WinUI Gallery lacks (SwatchPicker, Dial, TreeSelect, Cascader, Transfer, FontPicker) stay as they are.
+    /// 決定 (<see href="https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8118788073"/>): the containers group is "Containers"
+    /// (入れ物) with the icon LayoutCellFour, after the selection group; it has eight pages, and the Switcher, a stack with a tab strip,
+    /// is a sample of Stack's page; and the samples are the ones listed there, with the fields that change a property.
     /// </remarks>
     public static IReadOnlyList<GalleryGroup> Groups { get; } =
     [
@@ -312,6 +316,82 @@ internal static class GalleryCatalog
                     FluentFolder + "Fluent.FontPicker.cs",
                     static s => s.FontPickerDescription,
                     Sample(static s => s.SampleFontPicker, PickerSamples.FontPicker, "PickerSamples.cs", nameof(PickerSamples.FontPicker))
+                ),
+            ]
+        ),
+        new(
+            "group:containers",
+            static s => s.GroupContainers,
+            static () => new NavigationIcons(FluentIcons.LayoutCellFour20Regular, FluentIcons.LayoutCellFour20Filled),
+            [
+                Part(
+                    "Tabs",
+                    "Fluent.Tabs",
+                    FluentFolder + "Fluent.Tabs.cs",
+                    static s => s.TabsDescription,
+                    Sample(static s => s.SampleTabsAddClose, TabSamples.AddAndClose, "TabSamples.cs", nameof(TabSamples.AddAndClose)),
+                    Sample(static s => s.SampleTabsLooks, TabSamples.Looks, "TabSamples.cs", nameof(TabSamples.Looks))
+                ),
+                Part(
+                    "Stack",
+                    "Primitive.Stack",
+                    "src/XylemUI.Primitives/Stack.cs",
+                    static s => s.StackDescription,
+                    Sample(static s => s.SampleStackSwitched, TabSamples.Switched, "TabSamples.cs", nameof(TabSamples.Switched))
+                ),
+                Part(
+                    "Stepper",
+                    "Fluent.Stepper",
+                    FluentFolder + "Fluent.Stepper.cs",
+                    static s => s.StepperDescription,
+                    Sample(static s => s.SampleStepper, TabSamples.Steps, "TabSamples.cs", nameof(TabSamples.Steps))
+                ),
+                Part(
+                    "Expander",
+                    "Fluent.Expander",
+                    FluentFolder + "Fluent.Expander.cs",
+                    static s => s.ExpanderDescription,
+                    Sample(
+                        static s => s.SampleExpanderText,
+                        ExpanderSamples.TextExpander,
+                        "ExpanderSamples.cs",
+                        nameof(ExpanderSamples.TextExpander)
+                    ),
+                    Sample(
+                        static s => s.SampleExpanderControls,
+                        ExpanderSamples.ControlsExpander,
+                        "ExpanderSamples.cs",
+                        nameof(ExpanderSamples.ControlsExpander)
+                    )
+                ),
+                Part(
+                    "Accordion",
+                    "Fluent.Accordion",
+                    FluentFolder + "Fluent.Accordion.cs",
+                    static s => s.AccordionDescription,
+                    Sample(static s => s.SampleAccordion, ExpanderSamples.Sections, "ExpanderSamples.cs", nameof(ExpanderSamples.Sections))
+                ),
+                Part(
+                    "GroupBox",
+                    "Fluent.GroupBox",
+                    FluentFolder + "Fluent.GroupBox.cs",
+                    static s => s.GroupBoxDescription,
+                    Sample(static s => s.SampleGroupBox, ExpanderSamples.Notifications, "ExpanderSamples.cs", nameof(ExpanderSamples.Notifications))
+                ),
+                Part(
+                    "SplitView",
+                    "Fluent.SplitView",
+                    FluentFolder + "Fluent.SplitView.cs",
+                    static s => s.SplitViewDescription,
+                    Sample(static s => s.SampleSplitTwo, SplitSamples.TwoPanes, "SplitSamples.cs", nameof(SplitSamples.TwoPanes)),
+                    Sample(static s => s.SampleSplitThree, SplitSamples.ThreePanes, "SplitSamples.cs", nameof(SplitSamples.ThreePanes))
+                ),
+                Part(
+                    "Viewbox",
+                    "Elements.Viewbox",
+                    "src/XylemUI.Core/Elements/Elements.cs",
+                    static s => s.ViewboxDescription,
+                    Sample(static s => s.SampleViewbox, SplitSamples.Scaled, "SplitSamples.cs", nameof(SplitSamples.Scaled))
                 ),
             ]
         ),
