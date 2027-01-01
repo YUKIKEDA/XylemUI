@@ -914,7 +914,7 @@ internal sealed class FocusManager
     // Tells the lists that keep to their bottom which of their rows a node that took the focus is in.
     private void NoteInLists(NodeHandle node)
     {
-        if (!Tree.HasVirtualHosts || !Tree.Nodes.IsAlive(node))
+        if (_window.Rows.VirtualHosts.Count == 0 || !Tree.Nodes.IsAlive(node))
         {
             return;
         }

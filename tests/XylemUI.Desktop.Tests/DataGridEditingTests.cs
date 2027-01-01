@@ -649,6 +649,110 @@ public sealed class DataGridEditingTests
         Assert.Equal(expected, (scene.Values[("r0", 0)], scene.Current.Peek(), scene.HostOpen.Peek(), editing));
     }
 
+    /// <summary>
+    /// A cell in editing whose column scrolls out of the columns' range stays, with its text and caret: back at its column, the typing
+    /// goes on where it stopped.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with 20 more columns that only show their cells, 2,300 wide in a view of 400; r0 focused, so (r0, 0) is current.
+    ///
+    /// Steps:
+    /// - F2; type "x"; read the editor's node. Scroll to 1,500 across; settle; read whether the node is alive and holds the focus.
+    ///   Scroll back to 0; settle; type "y"; Enter; read the value.
+    ///
+    /// Expected:
+    /// - Alive with the focus outside the range; "n0xy".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ACellInEditing_ScrolledOutAndBack_KeepsItsTextAndCaret()
+    {
+        await using Scene scene = await Scene.StartAsync(wide: 20);
+        scene.FocusRow("r0");
+        scene.Press(Key.F2);
+        scene.Type("x");
+        NodeHandle editor = scene.App.Tree.Focus.Focused;
+
+        scene.Scroll.ScrollTo(new System.Numerics.Vector2(1_500, 0));
+        _ = scene.App.PumpAndSettle();
+        bool alive = scene.App.Tree.Nodes.IsAlive(editor) && scene.App.Tree.Focus.Focused == editor;
+        scene.Scroll.ScrollTo(System.Numerics.Vector2.Zero);
+        _ = scene.App.PumpAndSettle();
+        scene.Type("y");
+        scene.Press(Key.Enter);
+
+        Assert.True(alive);
+        Assert.Equal("n0xy", scene.Values[("r0", 0)]);
+    }
+
+    /// <summary>
+    /// The current cell stays when its column scrolls out of the columns' range, and the row's active descendant, which assistive
+    /// technology reads, is still that cell.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid of <see cref="ACellInEditing_ScrolledOutAndBack_KeepsItsTextAndCaret"/>; r0 focused, so (r0, 0) is current; its cell
+    ///   and the row read (the scene finds a row by its column-1 content, which the scroll takes out).
+    ///
+    /// Steps:
+    /// - Scroll to 1,500 across; settle; read whether the cell's node is alive, and the row's active descendant.
+    ///
+    /// Expected:
+    /// - Alive; the active descendant is the cell.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TheCurrentCell_ScrolledOut_StaysTheRowsActiveDescendant()
+    {
+        await using Scene scene = await Scene.StartAsync(wide: 20);
+        scene.FocusRow("r0");
+        Element cell = scene.Cell("r0", 0);
+        Element row = scene.RowElement("r0");
+
+        scene.Scroll.ScrollTo(new System.Numerics.Vector2(1_500, 0));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(scene.App.Tree.Nodes.IsAlive(cell.Node));
+        Assert.Equal(cell.Node, scene.App.AccessibilityOf(row).ActiveDescendant.Node);
+    }
+
+    /// <summary>
+    /// The cell that was current goes once the current cell moved, when its column is outside the columns' range.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid of <see cref="ACellInEditing_ScrolledOutAndBack_KeepsItsTextAndCaret"/>; r0 focused, so (r0, 0) is current; its cell
+    ///   read; scrolled to 1,500 across and settled, so that the cell is kept outside the range.
+    ///
+    /// Steps:
+    /// - Make (r0, 112), the column at x 1,500, current; settle; read whether the old cell's node is alive, and the row's active
+    ///   descendant.
+    ///
+    /// Expected:
+    /// - Not alive; the active descendant is the cell of (r0, 112).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TheFormerCurrentCell_GoesWhenTheCurrentCellMoves()
+    {
+        await using Scene scene = await Scene.StartAsync(wide: 20);
+        scene.FocusRow("r0");
+        Element cell = scene.Cell("r0", 0);
+        Element row = scene.RowElement("r0");
+        scene.Scroll.ScrollTo(new System.Numerics.Vector2(1_500, 0));
+        _ = scene.App.PumpAndSettle();
+        bool kept = scene.App.Tree.Nodes.IsAlive(cell.Node);
+
+        scene.Current.Set(new DataGridCellKey<string, int>("r0", 112));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(kept);
+        Assert.False(scene.App.Tree.Nodes.IsAlive(cell.Node));
+        Element active = scene.App.AccessibilityOf(row).ActiveDescendant;
+        Assert.Equal(15, scene.App.AccessibilityTree().Find(active.Node)?.ColumnIndex);
+    }
+
     // Where the scene's grid is.
     public enum Host
     {
@@ -689,8 +793,9 @@ public sealed class DataGridEditingTests
         // The error frames the grid asked for, and whether each was told to show.
         public List<(Element Frame, IReadOnlySignal<bool> Shown)> ErrorFrames { get; } = [];
 
-        // The grid is in the window's root, or in an open dialog or flyout (whose anchor is the box after the grid's place).
-        public static async Task<Scene> StartAsync(bool kinds = false, Host host = Host.Root)
+        // The grid is in the window's root, or in an open dialog or flyout (whose anchor is the box after the grid's place). With
+        // wide, that many columns 100 wide that only show their cells (keys 100 and on) follow the others.
+        public static async Task<Scene> StartAsync(bool kinds = false, Host host = Host.Root, int wide = 0)
         {
             var scene = new Scene();
             foreach (string row in scene.Rows)
@@ -761,6 +866,20 @@ public sealed class DataGridEditingTests
                         },
                         Editor = look => Select(look.Value, ["a", "b", "c"], kind => Box().Width(60).Height(20)).Width(100),
                     },
+                ];
+            }
+
+            for (int i = 0; i < wide; i++)
+            {
+                columns =
+                [
+                    .. columns,
+                    new TableColumn<string, int>(
+                        100 + i,
+                        () => Box().Height(20),
+                        _ => Box().Width(100).Height(20),
+                        Signal.Create(ColumnWidth.Fixed(100))
+                    ),
                 ];
             }
 

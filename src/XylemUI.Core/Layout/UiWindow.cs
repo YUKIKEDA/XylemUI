@@ -38,6 +38,7 @@ internal sealed class UiWindow
     {
         _tree = tree;
         Number = tree.AddWindow(this);
+        Rows = new WindowRows(this);
         Focus = new FocusManager(this);
         Actions = new ActionDispatch(tree);
         Animations = new AnimationClock(this);
@@ -54,6 +55,16 @@ internal sealed class UiWindow
     /// Gets the window's number in the tree, which its nodes keep (<see cref="DirtyState.Window"/>).
     /// </summary>
     public ushort Number { get; }
+
+    /// <summary>
+    /// Gets what a frame of the window goes through after its layout.
+    /// </summary>
+    internal WindowRows Rows { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window is neither hidden nor minimized (<see cref="SetVisible"/>).
+    /// </summary>
+    internal bool IsVisible { get; private set; } = true;
 
     /// <summary>
     /// Gets or sets the core of the window; <see langword="null"/> for a tree without one.
@@ -442,6 +453,37 @@ internal sealed class UiWindow
     }
 
     /// <summary>
+    /// Tells the surfaces the window shows whether it is neither hidden nor minimized (design §5.0.5, "窓が見えているか").
+    /// </summary>
+    /// <param name="visible">Whether it is.</param>
+    internal void SetVisible(bool visible)
+    {
+        if (visible == IsVisible)
+        {
+            return;
+        }
+
+        IsVisible = visible;
+        if (Rows.Surfaces.Count == 0)
+        {
+            return;
+        }
+
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (ExternalSurfaceBlock view in Rows.Surfaces)
+            {
+                view.Surface.PublishShown();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
     /// Takes a node of another window of the tree with the work that waits for it: its layout request, its paint update, and its content
     /// snapshot wait for this window's next frame. What the other window's queues still hold for the node, its frame passes over.
     /// </summary>
@@ -451,6 +493,11 @@ internal sealed class UiWindow
     {
         UiWindow before = _tree.WindowOf(in node);
         node.Dirty.Window = Number;
+        if (node.Dirty.HasWindowRows)
+        {
+            Rows.Take(before.Rows, handle, node.Text);
+        }
+
         if (before.MadeAccessibility is { IsActive: true, HiddenCount: > 0 } hidden)
         {
             hidden.ForgetHidden(handle);

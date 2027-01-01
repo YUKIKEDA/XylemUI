@@ -228,6 +228,12 @@ public static class PrimitiveKeyBindings
     public const string ScheduleContext = "Schedule";
 
     /// <summary>
+    /// The context of a dock (design §13.1, "ドッキング"): Control+W closes the selected tab of the group that has the focus, Alt and a
+    /// digit select one of its tabs, F6 and Shift+F6 move the focus among the groups, and Control+Alt and an arrow move the tab.
+    /// </summary>
+    public const string DockContext = "Dock";
+
+    /// <summary>
     /// The context of a table's header row, whose cells take the focus: the left and the right arrows, Home, and End move among them,
     /// and Alt and the arrows change the focused column's width. While a header changes a width from the keyboard, the row also has
     /// <see cref="ResizingContext"/>.
@@ -1040,6 +1046,33 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-right", new ScheduleActions.StretchNext(), Schedule);
         _ = keymap.Bind("alt-pageup", new ScheduleActions.PreviousPage(), Schedule);
         _ = keymap.Bind("alt-pagedown", new ScheduleActions.NextPage(), Schedule);
+    }
+
+    /// <summary>
+    /// A dock (design §13.1, "ドッキング"): VS Code's keys for closing a tab, selecting one by its number, going to the next part, and
+    /// moving a tab to the group beside.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddDock(Keymap keymap)
+    {
+        const string Dock = DockContext;
+        _ = keymap.Bind("ctrl-w", new DockActions.Close(), Dock);
+        _ = keymap.Bind("alt-1", new DockActions.SelectTab(1), Dock);
+        _ = keymap.Bind("alt-2", new DockActions.SelectTab(2), Dock);
+        _ = keymap.Bind("alt-3", new DockActions.SelectTab(3), Dock);
+        _ = keymap.Bind("alt-4", new DockActions.SelectTab(4), Dock);
+        _ = keymap.Bind("alt-5", new DockActions.SelectTab(5), Dock);
+        _ = keymap.Bind("alt-6", new DockActions.SelectTab(6), Dock);
+        _ = keymap.Bind("alt-7", new DockActions.SelectTab(7), Dock);
+        _ = keymap.Bind("alt-8", new DockActions.SelectTab(8), Dock);
+        _ = keymap.Bind("alt-9", new DockActions.SelectTab(9), Dock);
+        _ = keymap.Bind("alt-0", new DockActions.SelectLastTab(), Dock);
+        _ = keymap.Bind("f6", new DockActions.NextPart(), Dock);
+        _ = keymap.Bind("shift-f6", new DockActions.PreviousPart(), Dock);
+        _ = keymap.Bind("ctrl-alt-left", new DockActions.MoveLeft(), Dock);
+        _ = keymap.Bind("ctrl-alt-right", new DockActions.MoveRight(), Dock);
+        _ = keymap.Bind("ctrl-alt-up", new DockActions.MoveUp(), Dock);
+        _ = keymap.Bind("ctrl-alt-down", new DockActions.MoveDown(), Dock);
     }
 
     /// <summary>

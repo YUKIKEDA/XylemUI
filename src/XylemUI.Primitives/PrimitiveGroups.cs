@@ -60,7 +60,8 @@ internal static class PrimitiveGroups
     private const int DataGridRows = 40;
     private const int ScheduleRows = 41;
     private const int CodeFieldRows = 42;
-    private const int DocumentViewRows = 43;
+    private const int DockRows = 43;
+    private const int DocumentViewRows = 44;
 
     private static readonly Lock Gate = new();
 
@@ -103,6 +104,7 @@ internal static class PrimitiveGroups
     private static bool _dataGrid;
     private static bool _schedule;
     private static bool _codeField;
+    private static bool _dock;
     private static bool _documentView;
 
     private static bool _breadcrumbBarActions;
@@ -116,6 +118,7 @@ internal static class PrimitiveGroups
     private static bool _codeFieldActions;
     private static bool _documentViewActions;
     private static bool _dialogActions;
+    private static bool _dockActions;
     private static bool _dropDownButtonActions;
     private static bool _editableLabelActions;
     private static bool _flipViewActions;
@@ -191,6 +194,7 @@ internal static class PrimitiveGroups
         DataGrid();
         Schedule();
         CodeField();
+        Dock();
         DocumentView();
     }
 
@@ -246,6 +250,7 @@ internal static class PrimitiveGroups
             (DataGridRows, PrimitiveKeyBindings.AddDataGrid),
             (ScheduleRows, PrimitiveKeyBindings.AddSchedule),
             (CodeFieldRows, PrimitiveKeyBindings.AddCodeField),
+            (DockRows, PrimitiveKeyBindings.AddDock),
             (DocumentViewRows, PrimitiveKeyBindings.AddDocumentView),
         ];
         if (reverse)
@@ -606,6 +611,21 @@ internal static class PrimitiveGroups
     }
 
     /// <summary>
+    /// Registers the group of the actions of <c>Dock</c> once a process.
+    /// </summary>
+    internal static void Dock()
+    {
+        if (!Volatile.Read(ref _dock))
+        {
+            Register(ref _dock, static () =>
+            {
+                DockActions();
+                Rows(DockRows, PrimitiveKeyBindings.AddDock);
+            });
+        }
+    }
+
+    /// <summary>
     /// Registers the group of the actions of <c>List</c> once a process.
     /// </summary>
     internal static void List()
@@ -940,6 +960,8 @@ internal static class PrimitiveGroups
     private static void CommandBarFlyoutActions() => Table(ref _commandBarFlyoutActions, XylemUI_PrimitivesActions.RegisterCommandBarFlyoutActions);
 
     private static void DialogActions() => Table(ref _dialogActions, XylemUI_PrimitivesActions.RegisterDialogActions);
+
+    private static void DockActions() => Table(ref _dockActions, XylemUI_PrimitivesActions.RegisterDockActions);
 
     private static void DropDownButtonActions() => Table(ref _dropDownButtonActions, XylemUI_PrimitivesActions.RegisterDropDownButtonActions);
 
