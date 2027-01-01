@@ -213,6 +213,8 @@
 //                              CandidateCost.cs)
 //   font-picker [--pages]      the Fluent font picker over the machine's fonts: the first open and one a row at a time to the end (or a
 //                              page at a time): the time of the frames that open a font, the bytes, and the memory after the end
+//   font-closing               the font picker's fonts opened, then 75 s with no frame and 75 s with a frame each tick: the looks and
+//                              the frames that close fonts not read for 30 s, and the private bytes (row T20, FontClosingCost.cs)
 //   mention-token              the @ field and the token field over 1,000 candidates: a keystroke with 10 atomic ranges, a word that
 //                              filters the list, a keystroke in the token field, and the frames that add and remove a chip (row B9,
 //                              MentionTokenCost.cs)
@@ -654,6 +656,7 @@ return SceneErrors.Finish(
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
         "candidates" => CandidateCost.Run(),
         "font-picker" => FontPickerCost.Run(pages: args.Contains("--pages")),
+        "font-closing" => FontClosingCost.Run(),
         "mention-token" => MentionTokenCost.Run(),
         "button-press" => ButtonPressCost.Run(),
         "segmented-arrow" => SegmentedArrowCost.Run(),
@@ -737,7 +740,8 @@ return SceneErrors.Finish(
         "dpi-awareness" => DpiAwareness.Run(),
         "fill-rect" => GlyphResolve.FillRectCost(
             args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? float.Parse(args[1], CultureInfo.InvariantCulture) : 1,
-            grouped: args.Contains("--grouped")
+            grouped: args.Contains("--grouped"),
+            bordered: args.Contains("--bordered")
         ),
         "hit-region" => HitCost.Run(),
         "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),

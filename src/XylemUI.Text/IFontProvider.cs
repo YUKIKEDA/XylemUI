@@ -5,9 +5,11 @@ namespace XylemUI.Text;
 /// Text on macOS (P06), fontconfig on Linux (P04).
 /// </summary>
 /// <remarks>
-/// The provider owns the fonts it returns and keeps them open while it lives, or until the OS removes them: a font the OS no
-/// longer has is closed once every window that draws has drawn a frame after <see cref="FontsChanged"/>, and reading it then
-/// throws <see cref="ObjectDisposedException"/> (design §4.5, "OS のフォントの変化"). It is used on one thread, as <see cref="Font"/> is.
+/// The provider owns the fonts it returns, and they stay usable while it lives. The OS's provider closes the contents of a font
+/// not read for 30 seconds, and its next read opens them again (design §4.5, "使っていないフォントを閉じる"). A font the OS no
+/// longer has is closed once every window that draws has drawn a frame after <see cref="FontsChanged"/>, and is a font without
+/// glyphs from then on: it throws nothing, shapes every character to glyph 0, and draws nothing (design §4.5, "アプリが直に持つ
+/// Font"). It is used on one thread, as <see cref="Font"/> is.
 /// </remarks>
 public interface IFontProvider
 {

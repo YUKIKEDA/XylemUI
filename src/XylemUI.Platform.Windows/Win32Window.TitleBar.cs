@@ -23,7 +23,6 @@ public sealed unsafe partial class Win32Window
 {
     private const uint WmCreate = WM.WM_CREATE;
     private const uint WmNcCalcSize = WM.WM_NCCALCSIZE;
-    private const uint WmGetMinMaxInfo = WM.WM_GETMINMAXINFO;
     private const uint WmNcHitTest = WM.WM_NCHITTEST;
     private const uint WmNcMouseMove = WM.WM_NCMOUSEMOVE;
     private const uint WmNcMouseLeave = WM.WM_NCMOUSELEAVE;
@@ -131,9 +130,6 @@ public sealed unsafe partial class Win32Window
             case WmNcCalcSize when wParam != 0:
                 result = CalculateClientArea(hwnd, wParam, lParam);
                 return true;
-            case WmGetMinMaxInfo:
-                KeepCaptionButtonsWidth(hwnd, lParam);
-                return true;
             case WmNcHitTest:
                 return HitTest(hwnd, lParam, ref result);
             case WmNcMouseMove:
@@ -166,7 +162,7 @@ public sealed unsafe partial class Win32Window
     // WM_NCCALCSIZE with the rectangles (design §6.0.2, "枠"): DefWindowProc computes the frame, and its top edge is put back, so the
     // client area reaches the window's top; a maximized window, which the OS places a frame's thickness above the work area, keeps
     // that thickness off the top (GPUI's events.rs lines 764 to 785).
-    private static LRESULT CalculateClientArea(HWND hwnd, WPARAM wParam, LPARAM lParam)
+    private LRESULT CalculateClientArea(HWND hwnd, WPARAM wParam, LPARAM lParam)
     {
         var parameters = (NCCALCSIZE_PARAMS*)lParam;
         int top = parameters->rgrc[0].top;
@@ -174,40 +170,22 @@ public sealed unsafe partial class Win32Window
         parameters->rgrc[0].top = top;
         if (IsZoomed(hwnd) != BOOL.FALSE)
         {
-            parameters->rgrc[0].top += FrameThickness(DpiReader(hwnd));
+            parameters->rgrc[0].top += SizeLimits.IsFixed ? Frame(DpiReader(hwnd)).bottom : FrameThickness(DpiReader(hwnd));
         }
 
         return result;
     }
 
-    // WM_GETMINMAXINFO (design §6.0.2, "最小の幅"): the smallest width the window is tracked to is at least the caption buttons'
-    // width at the window's DPI with the frame of that DPI on the left and right, and the OS's own when that is wider. GPUI writes
-    // its window's smallest size here in the same way (gpui_windows' events.rs lines 218 to 221). The first WM_GETMINMAXINFO comes
-    // before WM_NCCREATE, with no window object to answer it; the window is sized after it is made (ResizeClient). The structure
-    // arrives holding the OS's defaults, so the other fields keep them without DefWindowProc, as in GPUI. The DPI is the window's
-    // when asked: a query before WM_DPICHANGED on a monitor of another DPI answers with the old one, as GPUI's does.
-    private void KeepCaptionButtonsWidth(HWND hwnd, LPARAM lParam)
-    {
-        uint dpi = DpiReader(hwnd);
-        var frame = new RECT { right = (int)MathF.Ceiling(CaptionButtonsWidth * dpi / 96f) };
-        if (AdjustWindowRectExForDpi(&frame, Style, BOOL.FALSE, 0, dpi) == BOOL.FALSE)
-        {
-            return;
-        }
-
-        var info = (MINMAXINFO*)lParam;
-        info->ptMinTrackSize.x = Math.Max(info->ptMinTrackSize.x, frame.right - frame.left);
-    }
-
     // WM_NCHITTEST in the order of design §6.0.2, "当たり判定": the band of the top edge when not maximized, DefWindowProc for the
-    // frame the OS keeps on the left, right, and bottom, and the tree's areas in the client area.
+    // frame the OS keeps on the left, right, and bottom, and the tree's areas in the client area. A window whose size the user cannot
+    // change has no band.
     private bool HitTest(HWND hwnd, LPARAM lParam, ref LRESULT result)
     {
         POINT point = ScreenPoint(lParam);
         _ = ScreenToClient(hwnd, &point);
         RECT client;
         _ = GetClientRect(hwnd, &client);
-        if (IsZoomed(hwnd) == BOOL.FALSE)
+        if (IsZoomed(hwnd) == BOOL.FALSE && !SizeLimits.IsFixed)
         {
             int frame = FrameThickness(DpiReader(hwnd));
             if (point.y >= 0 && point.y <= frame)
@@ -425,9 +403,10 @@ public sealed unsafe partial class Win32Window
         bool maximized = IsZoomed(hwnd) != BOOL.FALSE;
         uint normalOnly = (uint)(MF.MF_BYCOMMAND | (maximized ? MF.MF_GRAYED : MF.MF_ENABLED));
         _ = EnableMenuItem(menu, SC.SC_RESTORE, (uint)(MF.MF_BYCOMMAND | (maximized ? MF.MF_ENABLED : MF.MF_GRAYED)));
-        _ = EnableMenuItem(menu, SC.SC_MAXIMIZE, normalOnly);
+        uint resizable = SizeLimits.IsFixed ? (uint)(MF.MF_BYCOMMAND | MF.MF_GRAYED) : normalOnly;
+        _ = EnableMenuItem(menu, SC.SC_MAXIMIZE, resizable);
         _ = EnableMenuItem(menu, SC.SC_MOVE, normalOnly);
-        _ = EnableMenuItem(menu, SC.SC_SIZE, normalOnly);
+        _ = EnableMenuItem(menu, SC.SC_SIZE, resizable);
         _ = SetMenuDefaultItem(menu, SC.SC_CLOSE, 0);
         _ = SetForegroundWindow(hwnd);
         WorkKind waiting = UiWork.Pause();

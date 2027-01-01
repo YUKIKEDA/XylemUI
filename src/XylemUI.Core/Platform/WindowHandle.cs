@@ -26,6 +26,9 @@ public sealed class WindowHandle
     private WindowState? _wanted;
     private bool _posted;
 
+    // The size limits asked for inside the reactive flow, whose callback is posted while there are any.
+    private WindowSizeLimits? _wantedLimits;
+
     // Inside the calls to the OS that change the state (rule 7).
     private bool _applying;
 
@@ -197,6 +200,44 @@ public sealed class WindowHandle
     }
 
     /// <summary>
+    /// Changes the smallest and the largest size of the window's client area (<see cref="WindowOptions.SizeLimits"/>). A window whose
+    /// size is outside them takes the nearest size inside, and raises <see cref="PlacementChanged"/>; one that is maximized,
+    /// minimized, or over the full screen returns to that size. After the window closed it does nothing.
+    /// </summary>
+    /// <remarks>
+    /// Inside a batch, an effect, or an action's handler, the call returns at once and the window changes afterwards, as with
+    /// <see cref="SetState"/>.
+    /// </remarks>
+    /// <param name="limits">The limits; the default value for none.</param>
+    /// <exception cref="ArgumentException">A value is negative or not finite, or a smallest one is above its largest.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public void SetSizeLimits(WindowSizeLimits limits)
+    {
+        UiThread.VerifyAccess();
+        limits.Verify(nameof(limits));
+        if (!IsOpen)
+        {
+            return;
+        }
+
+        if (_applying || AppCore.IsInFlow)
+        {
+            if (_wantedLimits is null)
+            {
+                App.Post(ApplyWantedLimits);
+            }
+
+            _wantedLimits = limits;
+            return;
+        }
+
+        // Limits asked for earlier do not come after these: the callback finds none.
+        _wantedLimits = null;
+        Core.SetSizeLimits(limits);
+    }
+
+    /// <summary>
     /// Takes the user's request to close the window. What a handler throws has no caller to go to inside the OS's message: it is
     /// reported, and the window stays open.
     /// </summary>
@@ -256,6 +297,7 @@ public sealed class WindowHandle
             _isOpen = false;
             _last = Core.Window.Placement;
             _wanted = null;
+            _wantedLimits = null;
             Core.Owned?.Closed();
         }
     }
@@ -300,6 +342,15 @@ public sealed class WindowHandle
         {
             _wanted = null;
             Apply(state);
+        }
+    }
+
+    private void ApplyWantedLimits()
+    {
+        if (_wantedLimits is { } limits && IsOpen)
+        {
+            _wantedLimits = null;
+            Core.SetSizeLimits(limits);
         }
     }
 

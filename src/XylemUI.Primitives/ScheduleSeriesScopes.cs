@@ -18,14 +18,14 @@ internal sealed class ScheduleSeriesScopes<TKey> : ScheduleScopes<TKey>
     public override DialogHost UseDialogs() => Dialogs.Use();
 
     /// <inheritdoc/>
-    public override RecurrenceScope[] ScopesOf(ScheduleOptions<TKey> options, AppointmentSeries series, bool deletes) =>
+    public override RecurrenceScope[] ScopesOf(ScheduleOptions<TKey> options, AppointmentSeries series, bool takesOne) =>
         [
             .. Enum.GetValues<RecurrenceScope>()
                 .Where(scope =>
                     options.Scopes.Contains(scope)
                     && scope switch
                     {
-                        RecurrenceScope.This => deletes ? options.Delete is not null : options.Change is not null,
+                        RecurrenceScope.This => takesOne,
                         RecurrenceScope.Following => AppointmentSeriesMath.CanSplit(series),
                         _ => true,
                     }

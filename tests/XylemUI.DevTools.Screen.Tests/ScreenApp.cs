@@ -84,6 +84,15 @@ internal sealed class ScreenApp : IAsyncDisposable
         work.Add(frames.Log);
     }
 
+    // Opens the tools' window and closes it, and begins the records again: a test that counts the app's frames does so before it draws
+    // them, for the reason above.
+    public void DrawToolsFirst()
+    {
+        Toggle();
+        Toggle();
+        ForgetFrames();
+    }
+
     // Takes the picture of the tools' window with no frame in its graph.
     public Color[] CaptureWithoutFrames(out int width, out int height)
     {

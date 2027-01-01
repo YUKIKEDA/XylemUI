@@ -55,6 +55,12 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
     public WindowState State { get; init; } = WindowState.Normal;
 
     /// <summary>
+    /// Gets the smallest and the largest size of the client area; none by default. <see cref="WindowHandle.SetSizeLimits"/> changes
+    /// them while the window is open.
+    /// </summary>
+    public WindowSizeLimits SizeLimits { get; init; }
+
+    /// <summary>
     /// Gets who draws the window's title bar (design §6.0.2): <see cref="TitleBarKind.System"/>, the default, for the OS's; with
     /// <see cref="TitleBarKind.Custom"/>, the window has no OS title bar, its tree draws one, and the nodes marked with
     /// <see cref="ElementExtensions.WindowControlArea"/> move, minimize, maximize, and close the window. It is read when the window
@@ -75,7 +81,8 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
     /// </summary>
     /// <param name="parameter">The parameter of the caller that holds the options.</param>
     /// <exception cref="ArgumentNullException">The title is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The size is not a positive number, the supported locales hold a <see langword="null"/>, or
+    /// <exception cref="ArgumentException">The size is not a positive number, the size limits hold a negative or infinite one or a
+    /// smallest one above the largest, the supported locales hold a <see langword="null"/>, or
     /// the title bar, the backdrop, or the state is none of the values of its type.</exception>
     internal void Verify(string parameter)
     {
@@ -85,6 +92,7 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
             throw new ArgumentException("The window's width and height are finite numbers above 0.", parameter);
         }
 
+        SizeLimits.Verify(parameter);
         if (TitleBar is not (TitleBarKind.System or TitleBarKind.Custom))
         {
             throw new ArgumentException("The window's title bar is neither the OS's nor the tree's.", parameter);

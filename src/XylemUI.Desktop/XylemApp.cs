@@ -318,6 +318,7 @@ public static class XylemApp
             Tool = tool,
             Owned = owned,
         };
+        Size opening = options.SizeLimits.Clamp(new Size(options.Width, options.Height));
         try
         {
             IPlatformWindow window = app.OpenWindow(
@@ -325,8 +326,9 @@ public static class XylemApp
                 new WindowSpec
                 {
                     Title = options.Title,
-                    Width = options.Width,
-                    Height = options.Height,
+                    Width = opening.Width,
+                    Height = opening.Height,
+                    SizeLimits = options.SizeLimits,
                     TitleBar = options.TitleBar,
                     Position = options.Position,
                     State = options.State,
