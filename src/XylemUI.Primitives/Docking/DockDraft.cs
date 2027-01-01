@@ -27,6 +27,7 @@ internal sealed class DockDraft
         Hidden = [.. layout.Hidden];
         Returns = [.. layout.Returns];
         Active = layout.Active;
+        Chosen = layout.Chosen;
     }
 
     /// <summary>
@@ -60,6 +61,9 @@ internal sealed class DockDraft
 
     /// <summary>Gets or sets the panel whose group of the documents' area was used last.</summary>
     public string? Active { get; set; }
+
+    /// <summary>Gets or sets the panel put or selected last.</summary>
+    public DockChoice? Chosen { get; set; }
 
     /// <summary>
     /// Returns the definition of a panel.
@@ -196,6 +200,11 @@ internal sealed class DockDraft
     /// <param name="at">Where it is.</param>
     public void Remove(string id, Location at)
     {
+        if (Chosen?.Id == id)
+        {
+            Chosen = null;
+        }
+
         if (at.Spot == Spot.Folded)
         {
             Edges[at.Index].AutoHidden.Remove(id);
@@ -217,6 +226,7 @@ internal sealed class DockDraft
     /// <param name="target">The place; <see cref="Check"/> has passed.</param>
     public void Insert(string id, DockPanel panel, DockTarget target)
     {
+        Chosen = DockChoice.Of(id);
         Returns.RemoveAll(r => r.Id == id);
         switch (target.Kind)
         {
@@ -317,7 +327,8 @@ internal sealed class DockDraft
             Array.AsReadOnly([.. Windows.Select(w => new DockWindow(w.Content.Freeze(), w.Bounds, w.State))]),
             Array.AsReadOnly([.. Hidden]),
             Array.AsReadOnly([.. Returns]),
-            Active
+            Active,
+            Chosen
         );
 
     private static DockPlaces Flag(DockSide side) => (DockPlaces)(1 << (int)side);

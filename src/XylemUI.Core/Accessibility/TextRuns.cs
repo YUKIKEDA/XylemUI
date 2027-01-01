@@ -54,6 +54,10 @@ internal sealed class TextRuns
     private int[] _replaced = new int[4];
     private int _replacedCount;
 
+    // The runs in the order of their places in the buffers, and those places, while they are packed.
+    private int[] _packRuns = [];
+    private int[] _packKeys = [];
+
     // The length of the text the runs were made from, and what the runs from _split on add to their Start and End.
     private int _length;
     private int _split;
@@ -568,36 +572,40 @@ internal sealed class TextRuns
         Touched += restCount;
     }
 
-    // Copies the values and characters of the runs, in order, to buffers of their own: those of the runs replaced go. It runs once
-    // as many characters were replaced as the text has, so a character typed pays for one character of it.
+    // Moves the values and characters of the runs down over those of the runs replaced, in the buffers themselves: new ones as large
+    // as these would be 30 MB for forty lines of 10,000 characters, at each page they are scrolled by (Issue #2150). The runs are taken
+    // in the order of their places in the buffers, which is not the order of the text. It runs once as many characters were replaced as
+    // the text has, so a character typed pays for one character of it.
     private void Pack()
     {
-        byte[] utf8 = new byte[_utf8.Length];
-        byte[] lengths = new byte[_lengths.Length];
-        int[] starts = new int[_starts.Length];
-        float[] positions = new float[_positions.Length];
-        float[] widths = new float[_widths.Length];
-        byte[] words = new byte[_words.Length];
-        int bytes = 0;
-        int characters = 0;
-        int wordCount = 0;
+        Grow(ref _packKeys, Count);
+        Grow(ref _packRuns, Count);
         for (int i = 0; i < Count; i++)
         {
-            Run run = _runs[i];
-            Array.Copy(_utf8, run.ByteStart, utf8, bytes, run.ByteCount);
-            Array.Copy(_lengths, run.CharacterStart, lengths, characters, run.CharacterCount);
-            Array.Copy(_starts, run.CharacterStart, starts, characters, run.CharacterCount);
-            Array.Copy(_positions, run.CharacterStart, positions, characters, run.CharacterCount);
-            Array.Copy(_widths, run.CharacterStart, widths, characters, run.CharacterCount);
-            Array.Copy(_words, run.WordStart, words, wordCount, run.WordCount);
-            _runs[i] = run with { ByteStart = bytes, CharacterStart = characters, WordStart = wordCount };
-            bytes += run.ByteCount;
-            characters += run.CharacterCount;
-            wordCount += run.WordCount;
+            _packKeys[i] = _runs[i].CharacterStart;
+            _packRuns[i] = i;
         }
 
-        (_utf8, _lengths, _starts, _positions, _widths, _words) = (utf8, lengths, starts, positions, widths, words);
-        (_utf8Count, _characterCount, _wordCount) = (bytes, characters, wordCount);
+        Array.Sort(_packKeys, _packRuns, 0, Count);
+        int bytes = 0;
+        int characters = 0;
+        int words = 0;
+        foreach (int index in _packRuns.AsSpan(0, Count))
+        {
+            Run run = _runs[index];
+            Array.Copy(_utf8, run.ByteStart, _utf8, bytes, run.ByteCount);
+            Array.Copy(_lengths, run.CharacterStart, _lengths, characters, run.CharacterCount);
+            Array.Copy(_starts, run.CharacterStart, _starts, characters, run.CharacterCount);
+            Array.Copy(_positions, run.CharacterStart, _positions, characters, run.CharacterCount);
+            Array.Copy(_widths, run.CharacterStart, _widths, characters, run.CharacterCount);
+            Array.Copy(_words, run.WordStart, _words, words, run.WordCount);
+            _runs[index] = run with { ByteStart = bytes, CharacterStart = characters, WordStart = words };
+            bytes += run.ByteCount;
+            characters += run.CharacterCount;
+            words += run.WordCount;
+        }
+
+        (_utf8Count, _characterCount, _wordCount) = (bytes, characters, words);
         Touched += Count;
     }
 
