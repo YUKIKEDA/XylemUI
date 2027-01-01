@@ -1277,14 +1277,14 @@ public static partial class Primitive
             }
 
             IReadOnlyList<IDataGridColumn<T, TColumnKey>> columns = _columns.Get();
-            var by = new List<(IDataGridColumn<T, TColumnKey> Column, int Sign)>(sort.Count);
+            var by = new List<(DataGridSortKeys Keys, int Sign)>(sort.Count);
             foreach (DataGridSort<TColumnKey> one in sort)
             {
                 foreach (IDataGridColumn<T, TColumnKey> column in columns)
                 {
                     if (column.CanSort && EqualityComparer<TColumnKey>.Default.Equals(column.Key, one.Column))
                     {
-                        by.Add((column, one.Direction == SortDirection.Ascending ? 1 : -1));
+                        by.Add((column.SortKeys(items), one.Direction == SortDirection.Ascending ? 1 : -1));
                         break;
                     }
                 }
@@ -1301,12 +1301,14 @@ public static partial class Primitive
                 indexes[i] = i;
             }
 
-            // Array.Sort is not stable; the indexes break the ties, so that equal rows keep the items' order.
+            // Each column's values are read once, and the comparisons compare them by the rows' indexes. Array.Sort is not stable;
+            // the indexes break the ties, so that equal rows keep the items' order.
+            (DataGridSortKeys Keys, int Sign)[] keys = [.. by];
             Array.Sort(indexes, (x, y) =>
             {
-                foreach ((IDataGridColumn<T, TColumnKey> column, int sign) in by)
+                foreach ((DataGridSortKeys column, int sign) in keys)
                 {
-                    int compared = column.Compare(items[x], items[y]);
+                    int compared = column.Compare(x, y);
                     if (compared != 0)
                     {
                         return compared * sign;

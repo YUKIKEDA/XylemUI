@@ -145,10 +145,16 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
 
     bool IDataGridColumn<T, TColumnKey>.CanSort => CanSort;
 
-    int IDataGridColumn<T, TColumnKey>.Compare(T x, T y) =>
-        Comparer is { } comparer ? comparer.Compare(Value(x), Value(y))
-        : typeof(TValue) == typeof(string) ? string.CompareOrdinal((string?)(object?)Value(x), (string?)(object?)Value(y))
-        : Comparer<TValue>.Default.Compare(Value(x), Value(y));
+    DataGridSortKeys IDataGridColumn<T, TColumnKey>.SortKeys(IReadOnlyList<T> items)
+    {
+        var keys = new TValue[items.Count];
+        for (int i = 0; i < keys.Length; i++)
+        {
+            keys[i] = Value(items[i]);
+        }
+
+        return new DataGridSortKeys<TValue>(keys, Comparer);
+    }
 
     bool IDataGridColumn<T, TColumnKey>.Edits(T item) => Commit is not null && (CanEdit?.Invoke(item) ?? true);
 
