@@ -18,6 +18,7 @@ internal sealed class ExternalSurfaceBlock
     private ExternalSurfaceBlock(UiTree tree, NodeHandle node, ExternalSurface surface, ImageFit fit)
     {
         Tree = tree;
+        Window = tree.WindowOf(node);
         Node = node;
         Surface = surface;
         _fit = fit;
@@ -27,6 +28,11 @@ internal sealed class ExternalSurfaceBlock
     /// Gets the tree of the element.
     /// </summary>
     public UiTree Tree { get; }
+
+    /// <summary>
+    /// Gets the window the element is in.
+    /// </summary>
+    public UiWindow Window { get; private set; }
 
     /// <summary>
     /// Gets the element's node.
@@ -67,7 +73,7 @@ internal sealed class ExternalSurfaceBlock
                 });
                 Scope.OnCleanup(() =>
                 {
-                    _ = tree.Surfaces.Remove(block);
+                    _ = block.Window.Rows.Surfaces.Remove(block);
                     surface.Remove(block);
                 });
                 tree.SetDraw(node, block.Draw);
@@ -77,12 +83,26 @@ internal sealed class ExternalSurfaceBlock
                     tree.SetFocusable(node, true);
                 }
 
-                tree.Surfaces.Add(block);
+                tree.MarkRows(node).Surfaces.Add(block);
                 surface.Add(block);
             },
             "ExternalSurfaceView"
         );
         return new Element(tree, node);
+    }
+
+    /// <summary>
+    /// Notes that the element came to another window.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    public void MoveTo(UiWindow window)
+    {
+        bool changes = window.IsVisible != Window.IsVisible;
+        Window = window;
+        if (changes)
+        {
+            Surface.PublishShown();
+        }
     }
 
     /// <summary>
@@ -97,7 +117,7 @@ internal sealed class ExternalSurfaceBlock
 
         Rect rect = Tree.Nodes.GetRef(Node).Layout.Rect;
         Vector4 box = ImageFitting.ContentBox(Tree, Node, new Rect(0, 0, rect.Width, rect.Height));
-        var size = new ExternalSurfaceSize(Pixels(box.Z), Pixels(box.W), Tree.WindowOfPart(Node).Scale);
+        var size = new ExternalSurfaceSize(Pixels(box.Z), Pixels(box.W), Window.Scale);
         if (size != Size)
         {
             Size = size;
@@ -142,7 +162,7 @@ internal sealed class ExternalSurfaceBlock
         : options.Label is { } label ? new AccessibilityInfo { Role = SemanticsRole.Image, Name = label }
         : new AccessibilityInfo { Excluded = true };
 
-    private int Pixels(float length) => length > 0 ? (int)MathF.Round(length * Tree.WindowOfPart(Node).Scale) : 0;
+    private int Pixels(float length) => length > 0 ? (int)MathF.Round(length * Window.Scale) : 0;
 
     private void Draw(DrawingContext context, Rect bounds)
     {

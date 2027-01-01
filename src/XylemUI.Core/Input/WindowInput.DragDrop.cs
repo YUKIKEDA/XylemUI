@@ -215,7 +215,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         pointer.Capture = node;
-        _tree.NotePointerLetGo(_window);
+        UiTree.NotePointerLetGo(_window);
 
         // Between presses too, the moves outside the window come while the window holds the OS's capture (Avalonia's Pointer.Capture asks
         // the platform). With a button down, the press took it, and its release gives it back.
@@ -880,7 +880,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
 
         _appDrag.Current = null;
         WindowInput held = drag.From ?? this;
-        held._tree.NotePointerLetGo(held._window);
+        UiTree.NotePointerLetGo(held._window);
         DragEffects effect = drag.Over?.EndOver(drag, drop) ?? DragEffects.None;
 
         // The end of a drag the OS runs comes when the OS's drag ends (RunPromotion).

@@ -531,6 +531,53 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// A surface is shown while a window that is not hidden shows it: hiding another window of the tree changes nothing, and an element
+    /// that moves to a hidden window no longer shows it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows, and an element of a surface under the second one's root.
+    ///
+    /// Steps:
+    /// - Hide the first window; hide the second, then show it; move the element to the first.
+    ///
+    /// Expected:
+    /// - Shown, not shown, shown, not shown.
+    /// </remarks>
+    [Fact]
+    public void Surface_IsShownByTheWindowOfItsElement() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            UiTree tree = scene.Tree;
+            UiWindow first = tree.MainWindow;
+            var second = new UiWindow(tree);
+            NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            tree.AttachRoot(first, firstRoot);
+            tree.AttachRoot(second, secondRoot);
+            using var surface = new ExternalSurface();
+            Element view = default;
+            ScopeHandle scope = Scope.Create(() => view = ExternalSurfaceBlock.Create(tree, surface, new ExternalSurfaceOptions()));
+            tree.AppendChild(secondRoot, view.Node);
+
+            var shown = new List<bool>();
+            first.SetVisible(false);
+            shown.Add(surface.IsShownNow);
+            second.SetVisible(false);
+            shown.Add(surface.IsShownNow);
+            second.SetVisible(true);
+            shown.Add(surface.IsShownNow);
+            tree.DetachAfter(secondRoot, default, view.Node);
+            tree.AppendChild(firstRoot, view.Node);
+            shown.Add(surface.IsShownNow);
+
+            Assert.Equal([true, false, true, false], shown);
+            Scope.Dispose(scope);
+            Assert.Empty(first.Rows.Surfaces);
+        });
+
     // A host with no GPU, which copies when the test calls Copy.
     private sealed class FakeHost(long luid) : SurfaceHost
     {
