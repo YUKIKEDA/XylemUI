@@ -6738,6 +6738,7 @@ Fluent.ChatBubble(Column(Attachments(message), DocumentView(message.Body)).Gap(8
   - 色（決定（コメント 8114912300））: Copilot の 3 色 #185ABD・#47CFFA・#B47CF8 を、見本の中の定数として持つ。明るいテーマも暗いテーマも同じ色である（`@fluentui-copilot/tokens` 0.3.15 の `lib/themeExtensions/copilotLightThemeExtension.js` と `copilotDarkThemeExtension.js` の 7〜9 行目）。XylemUI の `FluentColors` に brandFlair の色は無く、足さない。値を写すので、見本のフォルダーに `@fluentui-copilot/tokens` の MIT の文を `LICENSE-FluentCopilot.txt` として置く（`src/XylemUI.Theme.Fluent/LICENSE-FluentUI.txt` と同じ形）。ハイコントラストでは、線を Highlight の色 1 つで描く（Copilot の `colorHCFlair1`、同じファイルの 22 行目）
   - 導いた（Copilot の `useCopilotMessageStyles.styles.raw.js` 101〜114 行目）: 線の中の模様は、透明 → 1 色目（35 %）→ 2 色目（70 %）→ 3 色目（92 %）→ 透明の横のグラデーションで、3 秒で左から右へ流れる。動きを減らす設定（§2.14「動きを減らす設定」）では、流さずに濃さだけを変える
   - 作りの細部: Fluent の `ProgressBar` は 1 色で描くので、見本は線を自分で描く（4 論理画素の高さの箱に、動かすグラデーションの地を塗る）
+- **送った時（行 CT1b の文）:** 送ると、上へスクロールしていても、一覧は終わりへ移り（`ScrollToEnd`）、また付いていく。新しい発言の数が下へ戻るボタンに出るのは、上へスクロールしている間に、送った物でない発言が来た時である。見本にはほかの相手が無いので、ヘッドレスのテストはモデルから送ってこれを確かめる
 - **止める（決定（コメント 8112548802））:** 答えを書いている間、送るボタンは止めるボタンに替わる。押した所までの答えは残る
 - **直す（決定（コメント 8112574987））:** 直せるのは、使う人の最後の発言だけである。直して送ると、その後の答えは作り直す。AI Dev Gallery も、最後の発言にだけ「Rewrite」を出す（`Chat.xaml` 39〜46 行目）
 - **古い会話の読み足し（決定（コメント 8112574987））:** 上の端に近づくと、自動で読み足す。読む間は、一覧の上に回る印を出す。足しても見えている行は動かない（§3.4「スクロールの基準」）
@@ -6745,8 +6746,9 @@ Fluent.ChatBubble(Column(Attachments(message), DocumentView(message.Body)).Gap(8
 - **下へ戻るボタン（決定（コメント 8112548802、8114802574、8114912300））:** 幅 36 の丸を、入力の欄の上の右に重ねて出す。出すのは、一覧が付いていっていない時（`IsFollowing` が偽）だけで、押すと `ScrollToEnd` を呼ぶ。答えを書いている間は輪が回り、右上に新しい発言の数（`AddedBelow`）を出す。ボタンのための余白は一覧に足さない。ボタンはいちばん下にいる時は出ないので、最後まで送れば最後の行が読める。Copilot の `ScrollDownButton` は自分の置き場所を決めず、置き方は使うアプリに任せる。flutter/ai と AI Dev Gallery には、このボタンが無い（`views/chat_history_view.dart` 73〜74 行目の `ListView(reverse: true)`、`Chat.xaml`）
   - 導いた（Copilot の `ScrollDownButton/useScrollDownButtonStyles.styles.raw.js` 12〜55 行目）: 地は `ColorNeutralBackground1`、矢印は 20 の大きさの `ColorBrandForeground1`。輪は Fluent の `ProgressRing`（Large、36）、数は `InfoBadge`
   - 作りの細部: 影は `Shadow8`
-- **日付の区切り（決定（コメント 8114802574、8114912300））:** 日が変わる所に、日付だけを真ん中に小さい字（`Caption1`、`ColorNeutralForeground3`）で出し、線は引かない。Copilot の `Timestamp` と同じ形である。発言ごとの時刻は出さない。区切りは `StickyParent` で一覧の上に残す（行 CT1b の文）
+- **日付の区切り（決定（コメント 8114802574、8114912300））:** 日が変わる所に、日付だけを真ん中に小さい字（`Caption1`、`ColorNeutralForeground3`）で出し、線は引かない。Copilot の `Timestamp` と同じ形である。発言ごとの時刻は出さない。区切りは `StickyParent` で一覧の上に残す（行 CT1b の文）。残っている間、区切りは地の色（`ColorNeutralBackground1`）の帯として、その下を流れる行の上に重なる。そのため、その日の最初の答えの名前の行（「Assistant」）が、区切りの下に隠れることがある（ゴールデン画像の一番上の答え。`ChatSampleTests.Sample_MatchesItsGoldens` で箱の位置も確かめる）
 - **添付と絵（決定（コメント 8114802574、8114912300））:** 添付は吹き出しの中、本文の上に置く（§3.4「添付」のとおり、アプリが置く要素である）。付けた絵を押すと、見本の中のダイアログで大きく見せる。ダイアログは、ファイル名を題として出し、右上に ×（読み上げは「Close」）を置く。Esc、×、ダイアログの外を押すことの、どれでも閉じる。flutter/ai も、付けた絵を押すと大きく見せ、外を押すと閉じる（`views/attachment_view/image_attachment_view.dart` 31〜46 行目、`dialogs/adaptive_dialog.dart` 34〜69 行目。題と × は無い）。Copilot の添付は、押した時の動きを使うアプリに任せる
+  - 見本の付け方（作りの細部）: 「Attach」を押すと、見本の絵（beach.png）とファイル（packing-list.txt）の 2 つを、次の発言に付ける。絵は吹き出しの中に絵として、ファイルは名前のチップとして出し、チップの名前は読み上げの木の文字になる。発言の名前は「You said: …, 2 attachments」
   - 導いた（Copilot の `@fluentui-copilot/react-attachments` 0.13.8 の `useAttachmentStyles.styles.raw.js` 27〜29 行目）: ファイルのチップは、地が `ColorSubtleBackground`、枠が `ColorNeutralStroke1`、角が `BorderRadiusMedium` である
 - **読み上げ（決定（コメント 8114912300））:**
   - 答えが始まった時: 短い英語の文（作りの細部: 「Writing a response」）を、行 AX5 の `Announcer` の普通の重さで 1 回だけ読む。Copilot は、読み込み中は 5 秒ごとに「loading...」を読み直す（`CopilotMessage/useCopilotMessage.js` 29〜47 行目）

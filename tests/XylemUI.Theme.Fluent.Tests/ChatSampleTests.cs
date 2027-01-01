@@ -208,19 +208,23 @@ public sealed class ChatSampleTests
     }
 
     /// <summary>
-    /// The button back to the end is not there while the list follows its end; scrolled up, it shows with the number of the new
-    /// messages in its name; pressed, the list follows again and the button goes.
+    /// The button back to the end is not there while the list follows its end; scrolled up, it shows; a message sent in the field
+    /// takes the list to its end, so the button goes (row CT1b: ScrollToEnd after sending); scrolled up again, a message that comes
+    /// shows its number in the button's name; pressed, the list follows again and the button goes. The sample has no other side
+    /// whose messages come by themselves, so that message is sent through the model, as an app's message from elsewhere would come.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The sample's root, settled, after three messages were sent and answered, so that the list scrolls.
     ///
     /// Steps:
-    /// - Read the button. Turn the wheel up over the list; settle; read it. Send "More" and settle; read its name. Press it; settle;
-    ///   read it.
+    /// - Read the button. Turn the wheel up over the list; settle; read it. Send "More" in the field and settle; read the button and
+    ///   whether the list follows and shows the message. Turn the wheel up again; settle; send "Late" through the model and settle;
+    ///   read the button's name. Press it; settle; read it.
     ///
     /// Expected:
-    /// - None; "Scroll down"; "Scroll down, 2 new messages" (the message and its answer); none.
+    /// - None; "Scroll down"; none, the list follows, and "More" is shown; "Scroll down, 2 new messages" (the message and its
+    ///   answer); none.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -242,11 +246,59 @@ public sealed class ChatSampleTests
 
         _ = SendText(app, model, "More");
         _ = app.PumpAndSettle();
+        Assert.Empty(app.FindAll("scroll-down"));
+        Assert.NotEmpty(app.FindAll("More"));
+
+        app.Pointer.Wheel(new Vector2(0, -300));
+        _ = app.PumpAndSettle();
+        model.Draft.Set("Late");
+        Assert.NotNull(model.Send());
+        _ = app.PumpAndSettle();
         Assert.Equal("Scroll down, 2 new messages", Name(app, "scroll-down"));
 
         app.Pointer.Click(app.Find("scroll-down"));
         _ = app.PumpAndSettle();
         Assert.Empty(app.FindAll("scroll-down"));
+    }
+
+    /// <summary>
+    /// Attach puts the sample's picture and its file on the next message: the picture shows in the bubble as a picture, the file as a
+    /// chip of its name, which the reader reads as text; the message is read with its two attachments (design §13.1, "添付と絵").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The sample's root, settled; the message of the day before carries the picture alone.
+    ///
+    /// Steps:
+    /// - Press "Attach"; settle; count the chips. Type "Packed" in the field and press Enter; settle; read the last message's chips,
+    ///   pictures, and name, and the text nodes of the file's name.
+    ///
+    /// Expected:
+    /// - Before the send, one chip of "packing-list.txt" under the field. After it, none there; the message holds one chip and one
+    ///   picture "beach.png", it is read "You said: Packed, 2 attachments", and the file's name is a text node of the reader's tree.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Attach_PutsAPictureAndAFile_OnTheMessage()
+    {
+        ChatModel model = new(Today);
+        await using HeadlessApp app = await StartAsync(model);
+        int pictures = app.FindByRole(SemanticsRole.Image, "beach.png").Count;
+
+        app.Pointer.Click(app.FindByRole(SemanticsRole.Button, "Attach")[0]);
+        _ = app.PumpAndSettle();
+        Assert.Single(app.FindAll("file"));
+
+        ChatItem answer = SendText(app, model, "Packed");
+        _ = app.PumpAndSettle();
+        IReadOnlyList<ChatItem> items = model.Items.Get();
+        ChatItem message = items[items.Count - 2];
+        Assert.Same(answer, items[^1]);
+        Assert.Equal("You said: Packed, 2 attachments", message.SpokenName());
+        Assert.Single(app.FindAll("file"));
+        Assert.Equal(pictures + 1, app.FindByRole(SemanticsRole.Image, "beach.png").Count);
+        Assert.NotEmpty(app.FindByRole(SemanticsRole.Text, ChatModel.PackingList));
+        Assert.Empty(model.Pending.Get());
     }
 
     /// <summary>
@@ -335,18 +387,20 @@ public sealed class ChatSampleTests
     /// <summary>
     /// A message and its answer that come while the reader is scrolled up, when the list has not made their rows, are read by the
     /// names <see cref="VirtualOptions.AccessibleItem"/> gives: the message when it comes, and the answer once in full when it ends.
+    /// The sample has no other side whose messages come by themselves (a message sent in its field takes the list to its end), so
+    /// the test sends through the model, as an app's message from elsewhere would come.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The sample's root, settled, after three messages were sent and answered, so that the list scrolls.
     ///
     /// Steps:
-    /// - Turn the wheel up over the list until the list does not follow and the last row is not made; settle. Send "Late"; settle;
-    ///   read the rows of the message and the answer, and the announcements after the send.
+    /// - Turn the wheel up over the list until the list does not follow and the last row is not made; settle. Write "Late" in the
+    ///   model's draft and send it through the model; settle; read the rows of the message and the answer, and the announcements
+    ///   after the send.
     ///
     /// Expected:
-    /// - Neither row is made; the announcements are "Writing a response", "You said: Late", and "Assistant said: " with the answer's
-    ///   whole text.
+    /// - Neither row is made; the announcements are "You said: Late" and "Assistant said: " with the answer's whole text.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -368,15 +422,14 @@ public sealed class ChatSampleTests
         }
 
         int before = app.Announcements.Count;
-        Assert.True(app.Focus(app.Find("message")));
-        _ = app.Keyboard.Type("Late");
-        _ = app.Keyboard.Press(Key.Enter);
+        model.Draft.Set("Late");
+        Assert.NotNull(model.Send());
         _ = app.PumpAndSettle();
 
         IReadOnlyList<ChatItem> items = model.Items.Get();
         Assert.Empty(app.FindAll("Late"));
         string[] read = [.. app.Announcements.Skip(before).Select(static a => a.Message)];
-        Assert.Equal([ChatApp.WritingAnnouncement, "You said: Late", items[^1].SpokenName()], read);
+        Assert.Equal(["You said: Late", items[^1].SpokenName()], read);
     }
 
     /// <summary>
@@ -417,9 +470,13 @@ public sealed class ChatSampleTests
     ///   first letter; high contrast with the Black colors.
     ///
     /// Steps:
-    /// - Settle; send "Show me a plan for the trip."; pump 1.5 seconds, half the line's crossing; compare the picture.
+    /// - Settle; send "Show me a plan for the trip."; pump 1.5 seconds, half the line's crossing; read the boxes of the answers'
+    ///   names and of the dividers in view; compare the picture.
     ///
     /// Expected:
+    /// - The top answer's name is under the divider of January 2, all but the bottom tenth of its line box, below its letters; the
+    ///   divider stays at the top of the list over the rows below it (design
+    ///   §13.1, "日付の区切り"; the list's sticky parent), so the picture shows no name over that answer; the other two names show.
     /// - The picture matches the golden <c>chat-sample-{theme}.png</c>.
     /// </remarks>
     /// <param name="theme">The theme: light, dark, or high-contrast.</param>
@@ -450,9 +507,18 @@ public sealed class ChatSampleTests
         _ = SendText(app, model, "Show me a plan for the trip.");
         app.Pump(TimeSpan.FromSeconds(1.5));
 
-        await app.MatchesGoldenAsync($"chat-sample-{theme}.png");
+        Rect[] names = [.. app.FindAll("answer-name").Select(n => app.Frames.WindowBox(n.Node)).Where(r => r.Y + r.Height > 0).OrderBy(r => r.Y)];
+        Rect pinned = app.FindAll("divider").Select(n => app.Frames.WindowBox(n.Node)).Where(r => r.Y + r.Height > 0).OrderBy(r => r.Y).First();
+        Exception? golden = await Record.ExceptionAsync(() => app.MatchesGoldenAsync($"chat-sample-{theme}.png"));
+
+        // Settled before the checks, so that a failing one is not hidden by the app that ends with a frame due.
         model.Stop();
         _ = app.PumpAndSettle();
+        Assert.Equal(3, names.Length);
+        float covered = pinned.Y + pinned.Height - names[0].Y;
+        Assert.True(pinned.Y <= names[0].Y && covered >= 0.9f * names[0].Height, $"{names[0]} is not under {pinned}");
+        Assert.All(names[1..], r => Assert.True(r.Y >= pinned.Y + pinned.Height, $"{r} is under {pinned}"));
+        Assert.Null(golden);
     }
 
     private static Color Pixel(HeadlessApp app, int x, int y)

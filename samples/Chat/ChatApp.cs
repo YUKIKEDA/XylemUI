@@ -174,7 +174,8 @@ public static class ChatApp
             )
             .AlignItems(AlignItems.Center)
             .Padding(0, 8)
-            .Background(Computed.Create<Paint>(() => context.Theme.Get().Colors.ColorNeutralBackground1));
+            .Background(Computed.Create<Paint>(() => context.Theme.Get().Colors.ColorNeutralBackground1))
+            .TestId("divider");
     }
 
     // The user's message in the bubble, its attachments over its text, and under the user's last message the button that edits it.
@@ -205,7 +206,7 @@ public static class ChatApp
         ChatModel model = context.Model;
         FluentTheme now = context.Theme.Get();
         FluentTextStyle strong = now.Typography.Body1Strong;
-        Element name = Text("Assistant").FontSize(strong.FontSize).LineHeight(strong.LineHeight).FontWeight(strong.Weight);
+        Element name = Text("Assistant").FontSize(strong.FontSize).LineHeight(strong.LineHeight).FontWeight(strong.Weight).TestId("answer-name");
         _ = Clipboard.Current.TryUse(out IClipboard? clipboard);
 
         // While the answer has no letter yet, there is nothing to copy or to rate (decided in Issue #2189's comment 8118986459).
@@ -336,7 +337,8 @@ public static class ChatApp
             .Padding(8, 4)
             .Background(now.Colors.ColorSubtleBackground)
             .Border(now.Sizes.StrokeWidths.StrokeWidthThin, now.Colors.ColorNeutralStroke1)
-            .CornerRadius(now.Radii.BorderRadiusMedium);
+            .CornerRadius(now.Radii.BorderRadiusMedium)
+            .TestId("file");
     }
 
     // The line of 4 under the answer's name while it waits for its first letter: a gradient of the three flair colors that crosses
@@ -408,10 +410,13 @@ public static class ChatApp
     private static Element Composer(ChatContext context)
     {
         ChatModel model = context.Model;
+
+        // A sent message goes to the end of the list, also when it was scrolled up (row CT1b: ScrollToEnd after sending).
         void Send()
         {
             if (model.Send() is not null)
             {
+                context.List.ScrollToEnd();
                 context.Announcer?.Announce(WritingAnnouncement);
             }
         }
@@ -428,7 +433,7 @@ public static class ChatApp
             .TextField(model.Draft, new TextFieldOptions { Placeholder = "Message", OnSubmit = _ => Send() })
             .FlexGrow(1)
             .TestId("message");
-        Element attach = Fluent.IconButton(FluentIcons.Attach20Regular, "Attach", model.AttachPicture, ButtonAppearance.Subtle);
+        Element attach = Fluent.IconButton(FluentIcons.Attach20Regular, "Attach", model.Attach, ButtonAppearance.Subtle);
         Element send = Show(
             model.Busy,
             () => Fluent.IconButton(FluentIcons.Stop20Filled, "Stop", model.Stop, ButtonAppearance.Subtle),

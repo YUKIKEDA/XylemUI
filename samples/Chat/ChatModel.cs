@@ -150,6 +150,11 @@ public sealed class ChatModel
     public const int Pages = 3;
 
     /// <summary>
+    /// The name of the sample's file, which <see cref="Attach"/> attaches beside the picture.
+    /// </summary>
+    public const string PackingList = "packing-list.txt";
+
+    /// <summary>
     /// The time between two words of an answer that streams in.
     /// </summary>
     public static readonly TimeSpan WordInterval = TimeSpan.FromMilliseconds(40);
@@ -272,7 +277,10 @@ public sealed class ChatModel
             return null;
         }
 
+        // The answer is being written before the list gets it: a list that follows the end reads a new item once it is written, and
+        // one it got before it was being written, it would read at once with no text (an app's send outside a key's frame).
         ChatItem answer = ChatItem.Answer(_nextKey++, _today, string.Empty);
+        Start(answer);
         ChatItem? edited = Editing.Get();
         IReadOnlyList<ChatItem> items = Items.Get();
         if (edited is not null && Items.IndexOf(edited.Key) is >= 0 and int at)
@@ -297,7 +305,6 @@ public sealed class ChatModel
         Draft.Set(string.Empty);
         Pending.Set([]);
         Editing.Set(null);
-        Start(answer);
         return answer;
     }
 
@@ -362,15 +369,16 @@ public sealed class ChatModel
     }
 
     /// <summary>
-    /// Attaches the sample's picture to the next message, once.
+    /// Attaches the sample's picture and its file, a packing list, to the next message, once: a picture shows in the bubble and a
+    /// file as a chip with its name.
     /// </summary>
     [UiThreadOnly]
-    public void AttachPicture()
+    public void Attach()
     {
         IReadOnlyList<Attachment> files = Pending.Get();
         if (files.Count == 0)
         {
-            Pending.Set([new Attachment("beach.png", true)]);
+            Pending.Set([new Attachment("beach.png", true), new Attachment(PackingList, false)]);
         }
     }
 
