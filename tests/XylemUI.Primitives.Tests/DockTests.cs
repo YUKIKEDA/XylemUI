@@ -1398,11 +1398,15 @@ public sealed partial class DockTests
         // Presses a panel's tab and drags it to a point, with the button still down.
         public void DragTab(string id, int x, int y)
         {
-            Rect tab = App.Tree.WindowBoxOf(Tabs[id].Node);
+            Element shown = Tabs[id];
+            Rect tab = App.Tree.WindowBoxOf(shown.Node);
             App.Pointer.Move((int)tab.X + 5, (int)tab.Y + 5);
             App.Pointer.Down();
             App.Pointer.Move((int)tab.X + 20, (int)tab.Y + 5);
             _ = App.PumpAndSettle();
+
+            // The drag's picture of the tab is made by the same function, and is gone after the drag.
+            Tabs[id] = shown;
             Hover(x, y);
         }
 

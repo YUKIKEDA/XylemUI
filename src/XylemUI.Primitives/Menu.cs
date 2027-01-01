@@ -162,12 +162,22 @@ public static partial class Primitive
     /// <param name="panel">The menu's panel, as for <see cref="Menu"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
-    public static Element ContextMenu(this Element target, Func<Element> panel)
+    public static Element ContextMenu(this Element target, Func<Element> panel) => ContextMenu(target, panel, leavesState: false);
+
+    /// <summary>
+    /// Opens a menu from a node that may have an open state of its own, as a folded tool's button of a dock has.
+    /// </summary>
+    /// <param name="target">The node the menu opens from.</param>
+    /// <param name="panel">The menu's panel.</param>
+    /// <param name="leavesState">Whether assistive technology reads and changes the node's own open state, not the menu's; the menu then
+    /// opens from the pointer and its keys alone.</param>
+    /// <returns>The same node.</returns>
+    internal static Element ContextMenu(Element target, Func<Element> panel, bool leavesState)
     {
         ArgumentNullException.ThrowIfNull(panel);
         UiTree tree = target.TreeOrThrow();
         RequireScope(nameof(ContextMenu));
-        var trigger = new ContextTrigger(new ContextMenuHost(tree, target.Node, panel));
+        var trigger = new ContextTrigger(new ContextMenuHost(tree, target.Node, panel, leavesState));
         return target
             .On(PointerEventKind.Up, EventPhase.Bubble, trigger.Up)
             .On(PointerEventKind.LongPress, EventPhase.Bubble, trigger.LongPress)
@@ -634,8 +644,8 @@ public static partial class Primitive
         private readonly Signal<bool> _open = Signal.Create(false);
         private readonly PopupBlock _block;
 
-        public ContextMenuHost(UiTree tree, NodeHandle target, Func<Element> panel) =>
-            _block = OpenMenu(tree, target, _open, panel, new PopupOptions(), FocusFirst(tree), contextMenu: true);
+        public ContextMenuHost(UiTree tree, NodeHandle target, Func<Element> panel, bool leavesState = false) =>
+            _block = OpenMenu(tree, target, _open, panel, new PopupOptions { LeavesAnchorState = leavesState }, FocusFirst(tree), contextMenu: true);
 
         // Whether the menu is open or leaving: while it closes, it gives the focus back to its node.
         public bool IsOpen => _block.Popup is not null;

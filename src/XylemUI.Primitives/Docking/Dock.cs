@@ -243,8 +243,8 @@ public static partial class Primitive
             Computed<bool> open = Computed.Create(() => _slid.Get() == id);
             Element button = Button(_dress.Folded?.Invoke(panel.Look, edge.Side!.Value, open) ?? PlainLook(panel.Look), () => ToggleSlide(id))
                 .OnExpand(() => SetSlide(id, open: true))
-                .OnCollapse(() => SetSlide(id, open: false))
-                .ContextMenu(() => MenuOf(id));
+                .OnCollapse(() => SetSlide(id, open: false));
+            _ = ContextMenu(button, () => MenuOf(id), leavesState: true);
             NodeHandle node = button.Node;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, (open.Get() ? SlidInfo : FoldedInfo) with { Name = panel.Title.Get() }));
             _buttons[id] = node;
