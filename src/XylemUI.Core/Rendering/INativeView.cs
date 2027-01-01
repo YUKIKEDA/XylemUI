@@ -8,6 +8,12 @@ namespace XylemUI;
 internal interface INativeView
 {
     /// <summary>
+    /// Gets a value indicating whether the part covers every pixel of its box, as a web page with an opaque background does. While an
+    /// opacity group fades such a part, what the group draws behind it is taken out of the window's picture (<see cref="NativeViewHole"/>).
+    /// </summary>
+    bool IsOpaque { get; }
+
+    /// <summary>
     /// Tells the part that it has a layer in the window, before the first frame that shows it. On Windows the layer is an
     /// <c>IDCompositionVisual</c>, which the part gives its content; the window commits it after this returns.
     /// </summary>
@@ -15,7 +21,8 @@ internal interface INativeView
     void Attached(nint layer);
 
     /// <summary>
-    /// Tells the part the size it has in the window: after <see cref="Attached"/>, and when it changes.
+    /// Tells the part the size of its box, before the transforms around it: after <see cref="Attached"/>, and when it changes. The window
+    /// transforms the layer, so a transform that moves tells nothing.
     /// </summary>
     /// <param name="width">The width, in physical pixels.</param>
     /// <param name="height">The height, in physical pixels.</param>
