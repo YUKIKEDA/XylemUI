@@ -789,6 +789,20 @@ Rejected:
   - `XylemApp.OnAction` に `can` を持たせない（メニューとコマンドパレットが、アプリの段の動作を今受けられるかを問えず、受けられない動作の項目が Enabled に見える。行 B1 の `OnActionsOf<T>` は `can` を持つ。同じ PR）
   - 持ち主のある窓の閉じる問いを、窓のハンドルのイベントで受ける（MW1-i。同じ PR。持ち主のある窓は宣言する要素で開き、アプリは `WindowHandle` を持たないので、イベントを付ける相手が無い。`Window` の要素からハンドルを返すと、宣言の形と命令の形が混ざる）
 
+Decision（窓の大きさの範囲。2026-12-27 と 2027-01-02 にオーナーがすべて推奨のとおりに決定。[書き方と最大](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120140150)・[固定の窓](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120199010)・[開く大きさと最大化](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285030404)・[開いた後の変更](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285092860)。設計書 §6.0.1「窓の大きさの範囲」）:
+  最小と最大を 1 つの値 `WindowSizeLimits` で渡し、開いた後も変えられる。最大化は最大の大きさで止まる。最小と最大が同じ窓は、最大化のボタンが灰色で押せない。
+
+Reason:
+  1 つの値なら、最小と最大の食い違いを 1 か所で調べられる。範囲の外の大きさを残さなければ、利用者が端に触れた時に窓の大きさが急に変わらない。
+
+Rejected:
+  - 欄を 1 つずつ並べる（Avalonia の `MinWidth`・`MinHeight`・`MaxWidth`・`MaxHeight` の形）
+  - 最小だけを決められるようにする（GPUI の `window_min_size` の形）
+  - 窓の中身が収まる大きさから、最小を自動で決める（GTK の形）
+  - 固定の窓の最大化のボタンを、押せる見た目のまま残す（押しても何も起きないボタンになる）
+  - 開いた後に範囲を変えても今の大きさのまま残し、利用者が次に端を引いた時に合わせる（端に触れた時に、窓の大きさが急に変わる）
+  - 最大化している窓が固定になった時、元に戻すボタンもすぐ灰色にする（利用者が窓を元の大きさに戻せなくなる。上流の動きは調べていない）
+
 ---
 
 ## タイトルバー（行 TB1）

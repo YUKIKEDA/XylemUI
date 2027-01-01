@@ -736,7 +736,7 @@ public sealed record OwnedWindowOptions(string Title = "", float Width = 400, fl
 
 アプリは、窓の最小と最大の大きさを `WindowSizeLimits` で決める。渡さなければ、窓の大きさは今までどおり OS だけが決める。
 
-**決まったこと（オーナーが決定、[Issue #1630 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120140150)と[その次のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120199010)）:**
+**決まったこと（オーナーが決定、[Issue #1630 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120140150)と[その次のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120199010)、7〜9 は [2027-01-02 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285030404)、10 と 11 は[その次のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285092860)）:**
 
 1. 書き方は `SizeLimits` という 1 つの値にする。一番上の窓は `WindowOptions.SizeLimits` で渡し、開いた後は `WindowHandle.SetSizeLimits` で変える。持ち主のある窓は `OwnedWindowOptions.SizeLimits`（`Signal<WindowSizeLimits>?`）で、Signal に書けば変わる
 2. 最小だけでなく、最大も決められる
@@ -744,6 +744,11 @@ public sealed record OwnedWindowOptions(string Title = "", float Width = 400, fl
 4. アプリが決めない時に、窓の中身から自動で決めることはしない
 5. 最小と最大が同じ窓は、利用者が大きさを変えられない。最大化のボタンは、OS のタイトルバーでも自前のタイトルバーでも灰色で、押せない。端を引いても大きさは変わらず、Win+Up も効かない
 6. 自分でタイトルバーを描くアプリには、`WindowControls.CanMaximize` で、最大化できるかを知らせる
+7. 開く時の大きさが範囲の外なら、一番近い範囲の中の大きさで開く（Avalonia も同じ。保存した大きさで開くアプリが、範囲を変えた版でも開ける）
+8. 最大の大きさで止まった最大化の窓は、作業領域の左上に出る。Windows が、大きさだけを止めて場所を変えないのと同じである
+9. 最小と最大が同じ窓に、アプリのコードが `SetState(Maximized)` を呼ぶと、状態は最大化になり、大きさは変わらない。5 は利用者の操作を止める物で、アプリの呼び出しは止めない
+10. 開いた後に範囲を変えて今の大きさが外になると、左上の角を動かさずに、すぐに一番近い範囲の中の大きさへ変える。`PlacementChanged` を 1 回上げる。Flutter もすぐ変える（下の表）
+11. 最大化している間に最小と最大が同じになった窓は、最大化のままその大きさになり、元に戻すボタンだけは押せる。戻した後は灰色になり、最大化できない。この場合の上流の動きは調べていない
 
 **導いたこと:** 上の答えと、ほかの決定から決まる点である。
 
@@ -751,15 +756,10 @@ public sealed record OwnedWindowOptions(string Title = "", float Width = 400, fl
 | --- | --- | --- |
 | 単位と測る所 | クライアント領域の論理画素。倍率の違うモニタへ移ると、その倍率で物理画素になる | `Width`・`Height` と同じ。Avalonia と Flutter も、枠を除いた大きさに倍率を掛ける |
 | 制限が無い値 | 0。幅だけ、最小だけ、のように一部だけを決められる | 既定の値がそのまま「制限なし」になる |
-| 開く時の大きさが範囲の外 | 一番近い範囲の中の大きさで開く | Avalonia も開く時の大きさを範囲に合わせる。保存した大きさで開くアプリが、範囲を変えた版でも開ける |
-| 開いた後に範囲を変え、今の大きさが外になった | 左上の角を動かさず、一番近い大きさにすぐ変える。`PlacementChanged` を 1 回上げる | Flutter もすぐ変える。範囲の外の窓が残ると、利用者が端に触れた時に急に大きさが変わる |
 | 最大化・最小化・全画面の間に範囲を変えた | 状態は変えず、元に戻した時の大きさを変える。最大化の窓は、新しい最大の大きさにもすぐなる | `Placement` は元に戻した時の大きさを持つ（上の「窓の位置と状態」） |
 | 全画面 | 範囲に関わらずモニタを覆う | 全画面はモニタを覆う状態である。Flutter も全画面の間は保存した大きさだけを直す |
-| 最大の大きさで止まった最大化の窓の場所 | 作業領域の左上 | Windows が、大きさだけを止めて場所を変えないため。中央へ動かすと、Windows の最大化とは違う場所になる |
 | OS の決めた最小より小さい最小 | OS の最小が残る | 自前のタイトルバーの最小の幅（§6.0.2）と同じく、大きい方を使う |
 | 負の値、有限でない値、最大を超える最小 | `ArgumentException` を投げる | 書き間違いなので、開く前に知らせる。`WindowOptions` のほかの値と同じ |
-| 最大化している間に、最小と最大が同じになった | 最大化のまま、その大きさになる。元に戻すボタンは押せる。戻した後は灰色になり、最大化できない | 元に戻すボタンまで灰色にすると、利用者が窓を元に戻せなくなる |
-| 最小と最大が同じ窓に、アプリのコードが `SetState(Maximized)` を呼んだ | 最大化の状態になり、大きさは変わらない | 答えの 5 は利用者の操作を止める物で、アプリの呼び出しは止めない |
 | 反応の流れの中での `SetSizeLimits` | 流れの後で行い、最後の値だけを使う | `SetState` と同じ |
 
 - **Windows での実装:** `WM_GETMINMAXINFO` の `ptMinTrackSize` と `ptMaxTrackSize` に、範囲に倍率を掛けて枠を足した値を書く。枠と倍率は、聞かれた時の窓の DPI の物である。Windows は最大化の大きさも `ptMaxTrackSize` で止める。最小と最大が同じ窓は、様式から `WS_THICKFRAME` と `WS_MAXIMIZEBOX` を外す。これで、システムのボタンが灰色になり、端を引いても大きさが変わらない（Flutter と Avalonia も同じ様式を外す）。最大化の間だけは、元に戻すボタンのために `WS_MAXIMIZEBOX` を残す。Avalonia も、大きさは変えられて最大化はできない窓で、同じようにする（`src/Windows/Avalonia.Win32/WindowImpl.cs` 1485 行目）。`SC_MAXIMIZE` は、様式に関わらず受けない。自前のタイトルバーでは、上端の帯の当たりを無くし、システムメニューの「最大化」と「サイズ変更」を灰色にする
