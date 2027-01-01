@@ -106,7 +106,8 @@ internal static class GalleryCatalog
                     "Fluent.ToggleButton",
                     FluentButtons,
                     static s => s.ToggleButtonDescription,
-                    Sample(static s => s.SampleToggleButton, ToggleSamples.Toggle, "ToggleSamples.cs", nameof(ToggleSamples.Toggle))
+                    Sample(static s => s.SampleToggleButton, ToggleSamples.Toggle, "ToggleSamples.cs", nameof(ToggleSamples.Toggle)),
+                    Sample(static s => s.SampleToggleIconButton, ToggleSamples.Pin, "ToggleSamples.cs", nameof(ToggleSamples.Pin))
                 ),
                 Part(
                     "RepeatButton",

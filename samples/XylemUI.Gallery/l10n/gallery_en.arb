@@ -84,6 +84,8 @@
   "@sampleButtonWithIcon": {"description": "The title of a sample."},
   "sampleToggleButton": "A toggle button",
   "@sampleToggleButton": {"description": "The title of a sample."},
+  "sampleToggleIconButton": "A toggle button of an icon",
+  "@sampleToggleIconButton": {"description": "The title of a sample."},
   "sampleRepeatButton": "A repeat button",
   "@sampleRepeatButton": {"description": "The title of a sample."},
   "sampleHoldButton": "A button to hold",

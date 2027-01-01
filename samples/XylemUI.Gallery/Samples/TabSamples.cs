@@ -84,7 +84,7 @@ internal static class TabSamples
                             static t => t,
                             Signal.Create("Home"),
                             static tab => Text(() => tab.Item.Get()),
-                            static item => Text(() => "The page " + item.Get() + "."),
+                            static item => Text(() => "The page " + item.Get() + ".").Padding(12),
                             appearance: l.Get().Item1,
                             size: l.Get().Item2
                         )
@@ -109,7 +109,7 @@ internal static class TabSamples
     }
 
     /// <summary>
-    /// Makes a stepper of three steps with the buttons that go back and on, and a checkbox that lets the user skip steps.
+    /// Makes a stepper of three steps with the buttons that go back and on (neither past an end), and a checkbox that lets the user skip steps.
     /// </summary>
     /// <returns>The sample.</returns>
     public static Element Steps()
@@ -134,12 +134,12 @@ internal static class TabSamples
                         )
                 ),
                 Row(
-                        Fluent.Button(Text("Back"), () => step.Set(steps[Math.Max(Array.IndexOf(steps, step.Get()) - 1, 0)])),
-                        Fluent.Button(
-                            Text("Next"),
-                            () => step.Set(steps[Math.Min(Array.IndexOf(steps, step.Get()) + 1, steps.Length - 1)]),
-                            ButtonAppearance.Primary
-                        )
+                        Fluent
+                            .Button(Text("Back"), () => step.Set(steps[Array.IndexOf(steps, step.Get()) - 1]))
+                            .Disabled(Computed.Create(() => step.Get() == steps[0])),
+                        Fluent
+                            .Button(Text("Next"), () => step.Set(steps[Array.IndexOf(steps, step.Get()) + 1]), ButtonAppearance.Primary)
+                            .Disabled(Computed.Create(() => step.Get() == steps[^1]))
                     )
                     .Gap(8)
             )

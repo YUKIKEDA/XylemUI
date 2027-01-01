@@ -42,6 +42,7 @@
   "sampleButtonAppearances": "ボタンの見た目",
   "sampleButtonWithIcon": "アイコンの付いたボタン",
   "sampleToggleButton": "トグルボタン",
+  "sampleToggleIconButton": "アイコンだけのトグルボタン",
   "sampleRepeatButton": "くり返すボタン",
   "sampleHoldButton": "長押しするボタン",
   "sampleHyperlinkButton": "ハイパーリンクのボタン",
