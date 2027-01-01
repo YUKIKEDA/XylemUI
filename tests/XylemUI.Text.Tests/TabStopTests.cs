@@ -187,6 +187,32 @@ public sealed class TabStopTests : IDisposable
     }
 
     /// <summary>
+    /// A text with no interval keeps each tab a space wide also after a text with stops: nothing of a line of the earlier text is
+    /// left for it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The same shaping result lays out "a\t\u0301b aaa\tb" wrapped at 300, first at the interval 400, then with no interval.
+    ///
+    /// Expected:
+    /// - In the second layout, the first glyph of each tab is a space wide (PR #2234: a line of a text without a tab no longer
+    ///   writes whether it has one).
+    /// </remarks>
+    [Fact]
+    public void Lay_NoIntervalAfterStops_KeepsTabsASpaceWide()
+    {
+        const string text = "a\t\u0301b aaa\tb";
+        Lay(text, 400, 300);
+        Lay(text, 0, 300);
+
+        LaidGlyph[] glyphs = _laid.Glyphs.ToArray();
+        foreach (int tab in new[] { 1, 9 })
+        {
+            Assert.Equal(Space, glyphs.First(g => g.Cluster == tab).Advance, 3);
+        }
+    }
+
+    /// <summary>
     /// A combining mark that HarfBuzz merges into a tab's cluster takes the tab to its stop once: the cluster's first glyph takes the
     /// stop, the mark's none, and the content width agrees with the laid line.
     /// </summary>

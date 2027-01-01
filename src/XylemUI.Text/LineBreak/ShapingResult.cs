@@ -170,6 +170,7 @@ internal sealed partial class ShapingResult
         _ellipsisRunCount = 0;
         _glyphCount = 0;
         _tabCount = 0;
+        _lineTabs = false;
         _tabInterval = tabInterval;
 
         // The opportunities are found first: their walk tells whether the text has a pair of punctuation marks that may be trimmed.
@@ -579,8 +580,13 @@ internal sealed partial class ShapingResult
 
         tailStart = Math.Max(tailStart, headEnd);
         int trimmed = TrimEnd<T>(line.Start, line.End);
-        _lineTabs = T.Any && HasTab(line.Start, line.End);
-        _lineTab = -1;
+        // A text without a tab writes neither: Shape cleared _lineTabs, and _lineTab is read only for a tab. The two writes of
+        // each line took lay 1.8 % longer on text without a tab (PR #2234, on the Intel N100).
+        if (T.Any)
+        {
+            _lineTabs = HasTab(line.Start, line.End);
+            _lineTab = -1;
+        }
         float width = 0;
         float withSpaces = 0;
 
