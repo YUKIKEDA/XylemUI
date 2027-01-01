@@ -1686,6 +1686,49 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row DG1c's filter reads its panel and its result (design §13.1, "絞り込みの形"): Alt+Down on a header opens the panel with the
+    /// focus in its search field; the list reads each value with whether it is checked; OK tells how many rows show and the focus
+    /// comes back to the header, which reads that it is filtered.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/DataGrid: the Fluent data grid of four files with the columns Name, Kind, and Size.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Name's header; Alt+Down; Tab to "(Select All)"; Tab to the list; Space; Tab to OK; Enter.
+    ///
+    /// Expected:
+    /// - The search field; "(Select All)" checked; notes.txt selected; notes.txt not selected; OK; "3 of 4 rows" and Name's header
+    ///   with "Filtered".
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void DataGrid_FilteredByAHeader_ReadsThePanelAndTheRowsLeft(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int open = keys.Add("alt+down");
+        int all = keys.Add("tab");
+        int list = keys.Add("tab");
+        int off = keys.Add("space");
+        int ok = keys.Add("tab");
+        int apply = keys.Add("enter");
+
+        SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text);
+
+        AssertSaidWith(log, open, log.InLocale("検索", "Search"), log.InLocale("エディット", "edit"));
+        AssertSaidWith(log, all, log.InLocale("(すべて選択)", "(Select All)"), log.InLocale("チェックボックス チェック", "check box checked"));
+        AssertSaidWith(log, list, "notes.txt", log.InLocale("選択", "selected"));
+        AssertSaidWith(log, off, log.InLocale("選択解除", "not selected"), "");
+        AssertSaidWith(log, ok, "OK", log.InLocale("ボタン", "button"));
+        log.AssertSaid(apply, "4 行中 3 行", "3 of 4 rows");
+        AssertSaidWith(log, apply, "Name", log.InLocale("絞り込み中", "Filtered"));
+    }
+
+    /// <summary>
     /// Row SC2's schedule reads an appointment's title, times, category, and repetition, and the slot's time and date (design §13.1,
     /// "予定表", "キーと a11y").
     /// </summary>

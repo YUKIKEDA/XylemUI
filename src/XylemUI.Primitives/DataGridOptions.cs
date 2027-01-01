@@ -45,6 +45,51 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     public Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? SortRows { get; init; }
 
     /// <summary>
+    /// Gets the signal of the grid's filter, which the app reads and writes (design §13.1, "絞り込みの形"; the owner's decisions on
+    /// Issue #1822's comments 8285916387 to 8286020171): for each filtered column, the texts of its cells whose rows are hidden. The
+    /// filter button of a column's header opens the list of its cells' texts, and its OK writes the signal when the list changed it;
+    /// a column the grid does not have, or that cannot filter, is passed over, and a column that leaves the grid's columns leaves
+    /// the filter. The grid filters before it sorts, and the app's <see cref="RowFilter"/> filters with it.
+    /// <see langword="null"/>, the default, for a signal of the grid's own.
+    /// </summary>
+    public Signal<IReadOnlyList<DataGridFilter<TColumnKey>>>? Filter { get; init; }
+
+    /// <summary>
+    /// Gets the signal of the app's own condition on the rows (design §13.1, "絞り込みの形"): a row shows while it returns true and the
+    /// columns' filter shows it. The app writes a new function when the condition changes, and the grid filters again.
+    /// <see langword="null"/>, the default, or a signal of <see langword="null"/>, for no condition.
+    /// </summary>
+    public IReadOnlySignal<Func<T, bool>?>? RowFilter { get; init; }
+
+    /// <summary>
+    /// Gets what filters the rows by the columns' filter in the grid's place (design §13.1, "絞り込みの形"), such as a database that
+    /// filters them itself: given the items and the filter, it returns the indexes of the items that show, in the items' order. The
+    /// grid then applies <see cref="RowFilter"/> and sorts what is left; <see cref="SortRows"/> is given that list.
+    /// <see langword="null"/>, the default, for the grid's own filter by the cells' texts.
+    /// </summary>
+    public Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<int>>? FilterRows { get; init; }
+
+    /// <summary>
+    /// Gets what makes the list of a column's filter in the grid's place (design §13.1, "絞り込みの形"): given the items, the column's
+    /// key, and the filter of the other columns, it returns the texts the list offers, in the order it shows them; the empty text is
+    /// the list's "(空白)", which the grid puts last. <see langword="null"/>, the default, for the texts of the cells of the rows the
+    /// other columns leave, in the order the column sorts.
+    /// </summary>
+    public Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<string>>? FilterValues { get; init; }
+
+    /// <summary>
+    /// Gets what lays out the panel a column's filter button opens, from its parts (design §13.1, "絞り込みの形"); with
+    /// <see langword="null"/>, the default, the parts stand in a column.
+    /// </summary>
+    public Func<DataGridFilterLook, Element>? FilterPanel { get; init; }
+
+    /// <summary>
+    /// Gets what makes the content of each header's filter button (design §13.1, "絞り込みの形"), a theme's icon; with
+    /// <see langword="null"/>, the default, the button holds an empty box and the header's look draws it.
+    /// </summary>
+    public Func<Element>? FilterButtonContent { get; init; }
+
+    /// <summary>
     /// Gets the signal of the grid's current cell, which the app reads and writes (design §13.1, "編集できる表", "今のセルを読み書きする",
     /// as WCT's DataGrid's <c>CurrentColumn</c> and <c>CurrentCellChanged</c>): the grid writes it when the keys, a press, or the focus
     /// move the cell, and a cell the app writes becomes the current one, scrolled into view, its row taking the focus when the grid

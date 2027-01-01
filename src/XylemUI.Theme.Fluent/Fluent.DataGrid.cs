@@ -95,6 +95,8 @@ public static partial class Fluent
                 CheckCell = given.CheckCell ?? CheckCell,
                 HeaderCell = given.HeaderCell ?? HeaderCell,
                 HeaderRow = given.HeaderRow ?? HeaderRow,
+                FilterPanel = given.FilterPanel ?? FilterPanel,
+                FilterButtonContent = given.FilterButtonContent ?? (static () => Primitive.Icon(FluentIcons.Filter16Regular, 16)),
                 ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
             };
         }
@@ -155,6 +157,18 @@ public static partial class Fluent
         private Element DateEditor(Signal<DateOnly?> value, CalendarDatePickerOptions options) => InCell(Fluent.CalendarDatePicker(value, options));
 
         private Element DateTimeEditor(Signal<DateTime?> value, DateTimeFieldOptions options) => InCell(Fluent.DateTimeField(value, options));
+
+        // The panel of a column's filter (design §13.1, "絞り込みの形"): on the surface of Fluent's popover (Fluent.Flyout), 240 wide,
+        // Fluent's text field of the medium size for the search, "(Select All)", the list 240 high, and the dialog buttons, 8 apart, as
+        // WinUI.TableView's flyout stacks its search box, its select-all box, its list, and Ok and Cancel
+        // (TableViewFilterItemsControl.xaml lines 24 to 84).
+        private Element FilterPanel(DataGridFilterLook look)
+        {
+            Element search = Fluent.TextField(look.Query, look.Search, size: InputSize.Medium);
+            Element buttons = Fluent.DialogButtons(look.Buttons, look.Choose);
+            Element list = look.List.Height(240);
+            return PopoverSurface(theme, Elements.Column(search, look.SelectAll, list, buttons).Width(240).Gap(8));
+        }
 
         // A cell's check box: Fluent's of the medium size, with no label.
         private static Element CheckCell(Signal<bool?> state, CheckboxOptions options) => Fluent.Checkbox(Elements.Box(), state, options);

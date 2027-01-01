@@ -322,6 +322,67 @@ public sealed class FluentDataGridTests
     }
 
     /// <summary>
+    /// Each header of a column that can filter shows Fluent's subtle small button with the Filter icon of 16 at its end, in the brand's
+    /// foreground while its column filters the rows; the panel opens below the header on the popover's surface, with the search field
+    /// focused, "(Select All)", the list of the column's texts checked while their rows show, and OK and Cancel; and a filter that
+    /// leaves no row shows "No matching rows" in the rows' place.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 480 × 420 of the grid; r1 selected and focused, the current cell (r1, 1). The scene "buttons" has no filter;
+    ///   "filtered" hides "r2" in Name; "open" hides "r2" in Name and opens Name's filter with Alt+Down on its header; "empty" hides
+    ///   "r0.1" to "r7.1" in Size.
+    ///
+    /// Steps:
+    /// - Settle; compare the window with the golden.
+    ///
+    /// Expected:
+    /// - The golden of the scene and the variant.
+    /// </remarks>
+    /// <param name="scene">The scene.</param>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("buttons", ThemeVariant.Light)]
+    [InlineData("buttons", ThemeVariant.Dark)]
+    [InlineData("buttons", ThemeVariant.HighContrast)]
+    [InlineData("filtered", ThemeVariant.Light)]
+    [InlineData("filtered", ThemeVariant.Dark)]
+    [InlineData("filtered", ThemeVariant.HighContrast)]
+    [InlineData("open", ThemeVariant.Light)]
+    [InlineData("open", ThemeVariant.Dark)]
+    [InlineData("open", ThemeVariant.HighContrast)]
+    [InlineData("empty", ThemeVariant.Light)]
+    [InlineData("empty", ThemeVariant.Dark)]
+    [InlineData("empty", ThemeVariant.HighContrast)]
+    public async Task Filter_EachSceneAndVariant_MatchesItsGoldens(string scene, ThemeVariant variant)
+    {
+        DataGridFilter<int>[] filter = scene switch
+        {
+            "buttons" => [],
+            "empty" => [new DataGridFilter<int>(1, new HashSet<string>(Enumerable.Range(0, 8).Select(i => $"r{i}.1"), StringComparer.Ordinal))],
+            _ => [new DataGridFilter<int>(0, new HashSet<string>(["r2"], StringComparer.Ordinal))],
+        };
+        await using HeadlessApp app = await StartEditingAsync(variant, 100, renders: true, filter: filter, size: new Size(480, 420));
+        if (scene == "open")
+        {
+            NodeHandle header = app.FindByRole(SemanticsRole.ColumnHeader).First(h => app.AccessibilityOf(h).Name == "Name").Node;
+            _ = app.Focus(new Element(app.Tree, header));
+            _ = app.PumpAndSettle();
+            _ = app.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+            _ = app.PumpAndSettle();
+        }
+
+        string name = variant switch
+        {
+            ThemeVariant.Light => "light",
+            ThemeVariant.Dark => "dark",
+            _ => "high-contrast",
+        };
+        await app.MatchesGoldenAsync($"fluent-datagrid-filter-{scene}-{name}.png");
+    }
+
+    /// <summary>
     /// A refused value draws a border over the cell, of 1 in #C50500 in light and in #FFFF00 in dark, and of 2 in WindowText in high
     /// contrast, whose lines are of 1 in the same color (the owner's answer, PR #1937's comment 8086112169), over the current
     /// cell's ring, and its reason in the theme's tooltip below the editor.
@@ -542,7 +603,9 @@ public sealed class FluentDataGridTests
         float width,
         bool renders,
         TableStyle? style = null,
-        IReadOnlyList<DataGridSort<int>>? sort = null
+        IReadOnlyList<DataGridSort<int>>? sort = null,
+        IReadOnlyList<DataGridFilter<int>>? filter = null,
+        Size? size = null
     )
     {
         string[] names = ["Name", "Size", "Kind"];
@@ -566,7 +629,8 @@ public sealed class FluentDataGridTests
 
         var selection = new SelectionModel<string>(SelectionMode.Single);
         var current = Signal.Create<DataGridCellKey<string, int>?>(null);
-        HeadlessOptions options = Options(Appearance(variant)) with { Width = 320, Height = 240 };
+        Size window = size ?? new Size(320, 240);
+        HeadlessOptions options = Options(Appearance(variant)) with { Width = window.Width, Height = window.Height };
         HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
                 Elements
@@ -577,11 +641,16 @@ public sealed class FluentDataGridTests
                                 s => s,
                                 Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
                                 selection,
-                                new DataGridOptions<string, string, int> { CurrentCell = current, Sort = Signal.Create(sort ?? []) },
+                                new DataGridOptions<string, string, int>
+                                {
+                                    CurrentCell = current,
+                                    Sort = Signal.Create(sort ?? []),
+                                    Filter = Signal.Create(filter ?? []),
+                                },
                                 style
                             )
-                            .Width(304)
-                            .Height(228)
+                            .Width(window.Width - 16)
+                            .Height(window.Height - 12)
                     )
                     .Padding(6),
             renders ? options with { Renderer = () => new WarpRenderer() } : options

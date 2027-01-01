@@ -1,0 +1,647 @@
+using System.Globalization;
+using XylemUI.Primitives;
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Desktop.Tests;
+
+// The filter of a data grid's rows (design §13.1, "絞り込みの形"), row DG1c, over a headless window of 800 × 600. The grid is 800 × 300
+// under a focusable 50 × 20 box; its rows are "r0" to "r5", 20 high, under headers 20 high, and each column is 90 wide. The columns, by
+// key: 0 City (text, editable); 1 a column that only shows a box the scene makes, to find the rows by; 2 Owner (text); 3 Score (double,
+// formatted with no decimals); 4 Tag (text) that cannot filter. In the rows' order the cities are "Tokyo", "Osaka", "Tokyo", null, "",
+// "Osaka", the owners "Ann", "Bob", "Cid", "Ann", "Bob", "Dan", and the scores 1.0001, 1.0002, 2, 3, 2, 10. The cells, the panel's
+// search field, and its list hold text, so the tests are here and not in XylemUI.Primitives.Tests (testing rule).
+public sealed class DataGridFilterTests
+{
+    /// <summary>
+    /// The app's filter hides the rows whose cell text its column hides, and the other rows keep the items' order.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with no filter.
+    ///
+    /// Steps:
+    /// - Write a filter that hides "Osaka" in City; read the rows. Write one that also hides "Ann" in Owner; read the rows.
+    ///
+    /// Expected:
+    /// - r0, r2, r3, r4; then r2, r4.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AppFilter_HidesTheRowsOfTheHiddenTexts()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        scene.SetFilter(Hide(0, "Osaka"));
+        string[] one = scene.Order();
+        scene.SetFilter(Hide(0, "Osaka"), Hide(2, "Ann"));
+
+        Assert.Equal(["r0", "r2", "r3", "r4"], one);
+        Assert.Equal(["r2", "r4"], scene.Order());
+    }
+
+    /// <summary>
+    /// The list of a column's filter holds the texts of its cells in the rows the other columns' filters leave, in the column's
+    /// order, each once.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with "Osaka" hidden in City.
+    ///
+    /// Steps:
+    /// - Open Owner's filter with Alt+Down on its header; read the list's names.
+    ///
+    /// Expected:
+    /// - Ann, Bob, Cid: Dan's row is hidden by City, and Bob shows through r4.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ValueList_HoldsTheTextsOfTheRowsTheOtherColumnsLeave()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.SetFilter(Hide(0, "Osaka"));
+
+        scene.Open(2);
+
+        Assert.Equal(["Ann", "Bob", "Cid"], scene.Values());
+    }
+
+    /// <summary>
+    /// Values whose cell text is the same are one entry of the list, in the column's order; an empty text and a null with the default
+    /// text are one "(Blanks)" entry, last.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with no filter.
+    ///
+    /// Steps:
+    /// - Open Score's filter; read the names. Close it with Escape; open City's; read the names.
+    ///
+    /// Expected:
+    /// - 1, 2, 3, 10 (1.0001 and 1.0002 both show 1; 10 after 3 by the numbers' order); then Osaka, Tokyo, (Blanks).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ValueList_MergesEqualTexts_AndPutsTheBlanksLast()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        scene.Open(3);
+        string[] scores = scene.Values();
+        scene.Press(Key.Escape);
+        scene.Open(0);
+
+        Assert.Equal(["1", "2", "3", "10"], scores);
+        Assert.Equal(["Osaka", "Tokyo", "(Blanks)"], scene.Values());
+    }
+
+    /// <summary>
+    /// The panel opens with the focus in its search field and the values checked whose rows show; unchecking a value and OK hides its
+    /// rows, writes the app's signal, and closes the panel with the focus back on the header.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with no filter.
+    ///
+    /// Steps:
+    /// - Open City's filter; read the focus and the checks. Press Osaka; press OK; read the rows, the signal, the popups, and the
+    ///   focus.
+    ///
+    /// Expected:
+    /// - The search field "Search"; all three checked. r0, r2, r3, r4; [(0, {Osaka})]; none; City's header.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task UncheckAndOk_HidesTheRows_AndReturnsToTheHeader()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        scene.Open(0);
+        AccessibilityNodeInfo focused = scene.Focused();
+        bool[] checks = scene.Checks();
+        scene.Click(scene.Value("Osaka"));
+        scene.Click(scene.Button("OK"));
+
+        Assert.Equal((SemanticsRole.Edit, "Search"), (focused.Role, focused.Name));
+        Assert.Equal([true, true, true], checks);
+        Assert.Equal(["r0", "r2", "r3", "r4"], scene.Order());
+        Assert.Equal([Hide(0, "Osaka")], scene.Filter.Get());
+        Assert.Empty(scene.App.Popups);
+        Assert.True(scene.App.AccessibilityOf(scene.Header(0)).IsFocused);
+    }
+
+    /// <summary>
+    /// Cancel and Escape close the panel and change nothing; the focus goes back to the header.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with no filter.
+    ///
+    /// Steps:
+    /// - Open City's filter, uncheck Osaka, press Cancel; read the rows and the signal. Open it again, uncheck Tokyo, press Escape;
+    ///   read the rows, the popups, and the focus.
+    ///
+    /// Expected:
+    /// - All six rows and no filter, both times; no popup; City's header holds the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CancelAndEscape_ChangeNothing()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        scene.Open(0);
+        scene.Click(scene.Value("Osaka"));
+        scene.Click(scene.Button("Cancel"));
+        string[] cancelled = scene.Order();
+        int written = scene.Filter.Get().Count;
+        scene.Open(0);
+        scene.Click(scene.Value("Tokyo"));
+        scene.Press(Key.Escape);
+
+        Assert.Equal(Scene.AllRows, cancelled);
+        Assert.Equal(0, written);
+        Assert.Equal(Scene.AllRows, scene.Order());
+        Assert.Empty(scene.Filter.Get());
+        Assert.Empty(scene.App.Popups);
+        Assert.True(scene.App.AccessibilityOf(scene.Header(0)).IsFocused);
+    }
+
+    /// <summary>
+    /// The filter remembers the hidden texts, so a row with a text new to the column shows.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with "Tokyo" hidden in City, over a list signal.
+    ///
+    /// Steps:
+    /// - Add r6 with the city "Nagoya" at the end; read the rows.
+    ///
+    /// Expected:
+    /// - r1, r3, r4, r5, r6.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NewText_Shows()
+    {
+        await using Scene scene = await Scene.StartAsync(spliced: true);
+        scene.SetFilter(Hide(0, "Tokyo"));
+
+        scene.Add("r6", "Nagoya");
+
+        Assert.Equal(["r1", "r3", "r4", "r5", "r6"], scene.Order());
+    }
+
+    /// <summary>
+    /// A search shows the values whose text holds it, all checked; OK then keeps the rows of the values it shows checked, and hides
+    /// the rest of the list; emptying the search brings the checks from before it back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with no filter.
+    ///
+    /// Steps:
+    /// - Open Owner's filter; uncheck Cid; type "b" in the search; read the names and checks. Empty the search; read the checks. Type
+    ///   "n"; press OK; read the rows.
+    ///
+    /// Expected:
+    /// - Bob, checked (case ignored). Ann, Bob, Dan checked and Cid not. Ann and Dan show and are checked: r0, r3, r5.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Search_ChecksWhatItShows_AndOkKeepsOnlyThose()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        scene.Open(2);
+        scene.Click(scene.Value("Cid"));
+        scene.Type("b");
+        (string[] Values, bool[] Checks) searched = (scene.Values(), scene.Checks());
+        scene.Erase(1);
+        bool[] restored = scene.Checks();
+        scene.Type("n");
+        scene.Click(scene.Button("OK"));
+
+        Assert.Equal(["Bob"], searched.Values);
+        Assert.Equal([true], searched.Checks);
+        Assert.Equal([true, true, false, true], restored);
+        Assert.Equal(["r0", "r3", "r5"], scene.Order());
+    }
+
+    /// <summary>
+    /// "(Select All)" is mixed while some values are checked, unchecks them all from checked, and checks them all from mixed; OK is
+    /// disabled while none is checked.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with no filter.
+    ///
+    /// Steps:
+    /// - Open City's filter; read "(Select All)". Press it; read the checks and whether OK is disabled. Press Osaka; read "(Select
+    ///   All)"; press it; read the checks and OK.
+    ///
+    /// Expected:
+    /// - Checked. None checked and OK disabled. Mixed; all checked and OK enabled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SelectAll_TogglesTheValues_AndOkNeedsOne()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        scene.Open(0);
+        SemanticsStates all = scene.App.AccessibilityOf(scene.SelectAll()).States;
+        scene.Click(scene.SelectAll());
+        (bool[] Checks, bool Disabled) none = (scene.Checks(), scene.App.AccessibilityOf(scene.Button("OK")).IsDisabled);
+        scene.Click(scene.Value("Osaka"));
+        SemanticsStates some = scene.App.AccessibilityOf(scene.SelectAll()).States;
+        scene.Click(scene.SelectAll());
+
+        Assert.True(all.HasFlag(SemanticsStates.Checked));
+        Assert.Equal([false, false, false], none.Checks);
+        Assert.True(none.Disabled);
+        Assert.True(some.HasFlag(SemanticsStates.Mixed));
+        Assert.Equal([true, true, true], scene.Checks());
+        Assert.False(scene.App.AccessibilityOf(scene.Button("OK")).IsDisabled);
+    }
+
+    /// <summary>
+    /// A row the filter hides leaves the selection, and the current cell goes to the row that takes its place, at the same column.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with r1 selected and its City cell current.
+    ///
+    /// Steps:
+    /// - Write a filter that hides "Osaka"; read the selection and the current cell. Write none; read the selection.
+    ///
+    /// Expected:
+    /// - Nothing selected; the current cell is (r2, City), the row after r1's place. Still nothing selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HiddenRow_LeavesTheSelection_AndTheCurrentCellMovesOn()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.MakeCurrent("r1", 0);
+
+        scene.SetFilter(Hide(0, "Osaka"));
+        (int, DataGridCellKey<string, int>?) hidden = (scene.Selection.Count, scene.Current.Get());
+        scene.SetFilter();
+
+        Assert.Equal(0, hidden.Item1);
+        Assert.Equal(new DataGridCellKey<string, int>("r2", 0), hidden.Item2);
+        Assert.Equal(0, scene.Selection.Count);
+    }
+
+    /// <summary>
+    /// When the filter leaves no row, the grid says so; the header of a filtered column reads "Filtered"; and a change of the filter
+    /// tells assistive technology how many rows show.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with no filter.
+    ///
+    /// Steps:
+    /// - Open City's filter, uncheck Osaka, press OK; read the last announcement and City's header description. Open Owner's,
+    ///   uncheck all but Dan, press OK; read the rows and whether "No matching rows" shows.
+    ///
+    /// Expected:
+    /// - "4 of 6 rows"; "Filtered". No row; the text shows.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Filtering_TellsTheCount_MarksTheHeader_AndSaysWhenNoneMatch()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        scene.Open(0);
+        scene.Click(scene.Value("Osaka"));
+        scene.Click(scene.Button("OK"));
+        string told = scene.App.Announcements[^1].Message;
+        string? mark = scene.App.AccessibilityOf(scene.Header(0)).Description;
+        scene.Open(2);
+        scene.Click(scene.SelectAll());
+        scene.Click(scene.Value("Dan"));
+        scene.Click(scene.Button("OK"));
+
+        Assert.Equal("4 of 6 rows", told);
+        Assert.Equal("Filtered", mark);
+        Assert.Empty(scene.Order());
+        Assert.Single(scene.App.FindAll("No matching rows"));
+    }
+
+    /// <summary>
+    /// A column that cannot filter has no filter button and Alt+Down on its header opens nothing; a column that can has a button
+    /// named "Filter" that is no tab stop and opens its filter.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with no filter.
+    ///
+    /// Steps:
+    /// - Count the buttons named "Filter"; press Alt+Down on Tag's header and count the popups. Press City's button; read the list.
+    ///
+    /// Expected:
+    /// - Three (City, Owner, Score: the marker column has no text to filter by), none focusable; no popup. City's list.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CanFilter_DecidesTheButtonAndTheKey()
+    {
+        await using Scene scene = await Scene.StartAsync();
+
+        IReadOnlyList<Element> buttons = scene.App.FindByRole(SemanticsRole.Button, "Filter");
+        _ = scene.App.Focus(scene.Header(4));
+        scene.Press(Key.Down, KeyModifiers.Alt);
+        int opened = scene.App.Popups.Count;
+        scene.Click(buttons[0]);
+
+        Assert.Equal(3, buttons.Count);
+        Assert.All(buttons, button => Assert.False(scene.App.AccessibilityOf(button).IsFocusable));
+        Assert.Equal(0, opened);
+        Assert.Equal(["Osaka", "Tokyo", "(Blanks)"], scene.Values());
+    }
+
+    /// <summary>
+    /// The column menu's actions clear one column's filter or all of them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with "Osaka" hidden in City and "Ann" in Owner.
+    ///
+    /// Steps:
+    /// - Run ClearFilter on City's header; read the signal. Run ClearAllFilters on Owner's header; read the signal and the rows.
+    ///
+    /// Expected:
+    /// - [(2, {Ann})]; then none and all six rows.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ClearActions_ClearOneColumnOrAll()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.SetFilter(Hide(0, "Osaka"), Hide(2, "Ann"));
+
+        scene.Run(0, new DataGridActions.ClearFilter());
+        DataGridFilter<int>[] one = [.. scene.Filter.Get()];
+        scene.Run(2, new DataGridActions.ClearAllFilters());
+
+        Assert.Equal([Hide(2, "Ann")], one);
+        Assert.Empty(scene.Filter.Get());
+        Assert.Equal(Scene.AllRows, scene.Order());
+    }
+
+    /// <summary>
+    /// The app's row filter hides the rows it refuses before the columns' filters, and its value lists leave them out too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, with a row filter that refuses the rows of Dan.
+    ///
+    /// Steps:
+    /// - Read the rows; open Owner's filter; read the list.
+    ///
+    /// Expected:
+    /// - r0 to r4; Ann, Bob, Cid.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RowFilter_HidesRowsBeforeTheColumns()
+    {
+        await using Scene scene = await Scene.StartAsync(rowFilter: true);
+
+        string[] rows = scene.Order();
+        scene.Open(2);
+
+        Assert.Equal(["r0", "r1", "r2", "r3", "r4"], rows);
+        Assert.Equal(["Ann", "Bob", "Cid"], scene.Values());
+    }
+
+    /// <summary>
+    /// The app's FilterRows and FilterValues take the place of the grid's: the grid shows the rows FilterRows gives, in its order, and
+    /// the list holds the texts FilterValues gives, with the empty text last as "(Blanks)".
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with a FilterRows that gives r5 then r0 while any filter is set, and a FilterValues that gives "", "z", "y".
+    ///
+    /// Steps:
+    /// - Write a filter on City; read the rows, and the filters FilterRows took; open Owner's filter; read the list.
+    ///
+    /// Expected:
+    /// - r5, r0; the filter written; z, y, (Blanks).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AppFunctions_TakeThePlaceOfTheGrids()
+    {
+        await using Scene scene = await Scene.StartAsync(appFunctions: true);
+
+        scene.SetFilter(Hide(0, "Osaka"));
+        string[] rows = scene.Order();
+        scene.Open(2);
+
+        Assert.Equal(["r5", "r0"], rows);
+        Assert.Equal([Hide(0, "Osaka")], scene.Taken);
+        Assert.Equal(["z", "y", "(Blanks)"], scene.Values());
+    }
+
+    private static DataGridFilter<int> Hide(int column, params string[] texts) => new(column, new HashSet<string>(texts, StringComparer.Ordinal));
+
+    private sealed class Scene : IAsyncDisposable
+    {
+        public static readonly string[] AllRows = ["r0", "r1", "r2", "r3", "r4", "r5"];
+
+        private readonly Dictionary<string, Element> _markers = [];
+        private readonly Dictionary<int, Element> _headers = [];
+        private readonly Dictionary<string, string?> _cities = [];
+        private readonly Dictionary<string, string> _owners = [];
+        private readonly Dictionary<string, double> _scores = [];
+        private ListSignal<string, string>? _list;
+
+        public HeadlessApp App { get; private set; } = null!;
+
+        public Signal<DataGridCellKey<string, int>?> Current { get; } = Signal.Create<DataGridCellKey<string, int>?>(null);
+
+        public Signal<IReadOnlyList<DataGridFilter<int>>> Filter { get; } = Signal.Create<IReadOnlyList<DataGridFilter<int>>>([]);
+
+        public SelectionModel<string> Selection { get; private set; } = null!;
+
+        public IReadOnlyList<DataGridFilter<int>> Taken { get; private set; } = [];
+
+        public static async Task<Scene> StartAsync(bool spliced = false, bool rowFilter = false, bool appFunctions = false)
+        {
+            var scene = new Scene();
+            string?[] cities = ["Tokyo", "Osaka", "Tokyo", null, "", "Osaka"];
+            string[] owners = ["Ann", "Bob", "Cid", "Ann", "Bob", "Dan"];
+            double[] scores = [1.0001, 1.0002, 2, 3, 2, 10];
+            for (int i = 0; i < AllRows.Length; i++)
+            {
+                (scene._cities[AllRows[i]], scene._owners[AllRows[i]], scene._scores[AllRows[i]]) = (cities[i], owners[i], scores[i]);
+            }
+
+            Signal<IReadOnlyList<IDataGridColumn<string, int>>> columns = Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>([
+                new DataGridColumn<string, int, string?>(0, () => scene.MakeHeader(0), row => scene._cities[row], Width())
+                {
+                    Commit = (row, value) =>
+                    {
+                        scene._cities[row] = value;
+                        return null;
+                    },
+                },
+                new TableColumn<string, int>(1, () => scene.MakeHeader(1), item => scene.MakeMarker(item.Get()), Width()),
+                new DataGridColumn<string, int, string>(2, () => scene.MakeHeader(2), row => scene._owners[row], Width()),
+                new DataGridColumn<string, int, double>(3, () => scene.MakeHeader(3), row => scene._scores[row], Width())
+                {
+                    Format = value => value.ToString("0", CultureInfo.InvariantCulture),
+                },
+                new DataGridColumn<string, int, string>(4, () => scene.MakeHeader(4), row => "t" + row, Width()) { CanFilter = false },
+            ]);
+            var options = new DataGridOptions<string, string, int>
+            {
+                CurrentCell = scene.Current,
+                Filter = scene.Filter,
+                RowFilter = rowFilter ? Signal.Create<Func<string, bool>?>(row => scene._owners[row] != "Dan") : null,
+                FilterRows = appFunctions
+                    ? (items, filters) =>
+                    {
+                        scene.Taken = filters;
+                        return [items.Count - 1, 0];
+                    }
+                    : null,
+                FilterValues = appFunctions ? (_, _, _) => ["", "z", "y"] : null,
+            };
+            scene.App = await HeadlessApp.StartAsync(() =>
+            {
+                scene.Selection = new SelectionModel<string>(SelectionMode.Single);
+                Element grid = spliced
+                    ? DataGrid(scene._list = Signal.CreateList<string, string>([.. AllRows], s => s), columns, scene.Selection, options)
+                    : DataGrid(Signal.Create<IReadOnlyList<string>>([.. AllRows]), s => s, columns, scene.Selection, options);
+                return Column(Box().Width(50).Height(20).Focusable(), grid.Width(800).Height(300));
+            });
+            _ = scene.App.PumpAndSettle();
+            return scene;
+        }
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+
+        public void SetFilter(params DataGridFilter<int>[] filters)
+        {
+            Filter.Set(filters);
+            _ = App.PumpAndSettle();
+        }
+
+        public void Add(string row, string city)
+        {
+            (_cities[row], _owners[row], _scores[row]) = (city, "Eve", 4);
+            _list!.Splice(_list.Peek().Count, 0, [row]);
+            _ = App.PumpAndSettle();
+        }
+
+        public void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = App.Keyboard.Press(key, modifiers);
+            _ = App.PumpAndSettle();
+        }
+
+        public void Type(string text)
+        {
+            _ = App.Keyboard.Type(text);
+            _ = App.PumpAndSettle();
+        }
+
+        public void Erase(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                _ = App.Keyboard.Press(Key.Back);
+            }
+
+            _ = App.PumpAndSettle();
+        }
+
+        public void Click(Element element)
+        {
+            App.Pointer.Click(element);
+            _ = App.PumpAndSettle();
+        }
+
+        // Opens a column's filter with Alt+Down on its header.
+        public void Open(int column)
+        {
+            _ = App.Focus(Header(column));
+            _ = App.PumpAndSettle();
+            Press(Key.Down, KeyModifiers.Alt);
+        }
+
+        // Runs an action on a column's header, as its menu does.
+        public void Run(int column, IAction action)
+        {
+            _ = Header(column).Dispatch(action);
+            _ = App.PumpAndSettle();
+        }
+
+        public void MakeCurrent(string row, int column)
+        {
+            _ = App.Focus(new Element(App.Tree, RowOf(row)));
+            _ = App.PumpAndSettle();
+            Current.Set(new DataGridCellKey<string, int>(row, column));
+            _ = App.PumpAndSettle();
+        }
+
+        public AccessibilityNodeInfo Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused));
+
+        // The names of the values the open panel lists, from the top.
+        public string[] Values() => [.. App.FindByRole(SemanticsRole.ListBoxItem).Select(item => App.AccessibilityOf(item).Name ?? "")];
+
+        // Whether each value the open panel lists is checked, from the top.
+        public bool[] Checks() =>
+            [.. App.FindByRole(SemanticsRole.ListBoxItem).Select(item => App.AccessibilityOf(item).States.HasFlag(SemanticsStates.Selected))];
+
+        public Element Value(string name) => App.FindByRole(SemanticsRole.ListBoxItem, name).Single();
+
+        public Element Button(string name) => App.FindByRole(SemanticsRole.Button, name).Single();
+
+        public Element SelectAll() => App.FindByRole(SemanticsRole.CheckBox, "(Select All)").Single();
+
+        public string[] Order() =>
+            [
+                .. _markers
+                    .Where(pair => App.Tree.Nodes.IsAlive(pair.Value.Node))
+                    .OrderBy(pair => App.AccessibilityOf(new Element(App.Tree, RowOf(pair.Key))).RowIndex)
+                    .Select(pair => pair.Key),
+            ];
+
+        public Element Header(int column)
+        {
+            for (NodeHandle at = _headers[column].Node; ; at = App.Tree.Nodes.GetRef(at).Parent)
+            {
+                if (App.AccessibilityTree().Find(at) is { Role: SemanticsRole.ColumnHeader })
+                {
+                    return new Element(App.Tree, at);
+                }
+            }
+        }
+
+        private static Signal<ColumnWidth> Width() => Signal.Create(ColumnWidth.Fixed(90));
+
+        private NodeHandle RowOf(string row)
+        {
+            for (NodeHandle at = _markers[row].Node; ; at = App.Tree.Nodes.GetRef(at).Parent)
+            {
+                if (App.AccessibilityTree().Find(at) is { Role: SemanticsRole.Row })
+                {
+                    return at;
+                }
+            }
+        }
+
+        private Element MakeHeader(int column) => _headers[column] = Box().Height(20).Width(10);
+
+        private Element MakeMarker(string row) => _markers[row] = Box().Height(20);
+    }
+}

@@ -2410,6 +2410,7 @@ public sealed record CheckRowOptions
     - 決定: 表は、列ごとに隠した値を覚える。絞った後に足された行や、確定で新しい値になった行は見える。WTV は印の付いた値を覚えるので、新しい値の行は隠れる（`TableViewColumnHeader.cs` 280〜298 行目）
     - 決定: 値は、セルの文字で 1 行にまとめる。セルで同じ文字に見える 2 つの値（書式で 1.0001 と 1.0002 がどちらも「1」）は 1 行で、覚えるのもその文字である。そのため、保存した絞り込みは、言語を変えて数や日付の書き方が変わると合わなくなる。WTV は値ごとに分け、`ToString()` を名前にする（`ColumnFilterHandler.cs` 84〜91 行目）
       - 導いた（上の決定と「編集の公開の形」の `Format` から）: セルの文字は、列の `Format` が返す文字で、`Format` が `null` の列は型の既定の文字である。セルを描く部品をアプリが替えた列（`Cell`）でも、絞り込みはこの文字で行う。値を持たない `TableColumn` の列は、絞り込めない（並べ替えと同じ）
+      - 導いた（上の決定と、行 DG1f の写しの答え（[チェックボックスの列は True と False](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8087930978)）から）: `Format` の無い `bool` と `bool?` の列は、セルに文字を書かずチェックボックスを出すので、絞り込みは写しと同じ「True」と「False」で行う。`bool?` の空の値は空の文字である
       - 導いた（下の 14 の ① と、上の決定から）: 文字が空になる行は「(空白)」の 1 行にまとめる。型の既定では `null` のセルが何も書かないので、`null` と空の文字の両方がここに入る。`Format` が `null` に「—」を返す列では、その行は「—」の行に入る。空白だけの文字は空とみなさない
     - 決定: 印の結果は、OK を押した時に表へ出す。キャンセルと Esc は何も変えない。WTV も Ok と Cancel を持つ（`Controls/TableViewFilterItemsControl.xaml` 24〜84 行目）
     - 決定: 見出しの絞り込みのボタンは、絞れる列にいつも出し、絞った列では形を変える。WTV も、絞れる列にいつもボタンを出し、絞るとじょうごの形に替える（`Themes/TableViewColumnHeader.xaml` 83〜92・120〜140 行目）
@@ -2437,6 +2438,14 @@ public sealed record CheckRowOptions
         - 絞ってから並べる。表は、絞った後の項目の一覧に、並べ替え（`SortRows` か列の比べ方）を掛ける。そのため、`SortRows` が受けるのは絞った後の一覧で、返す番号もその一覧の中の番号である。絞っていない時は、今までどおり元の項目である。WTV も、1 つの見方で先に絞ってから並べる（`CollectionView.cs` 588〜611 行目）
         - `DataGridFilter` は、列のキーが等しく `Hidden` が `SetEquals` で等しい時に等しい（record の `Equals` を上書きする）。表は、OK の後に前と等しくない時だけ、新しい一覧を `Filter` に書く。そのため、何も変えずに OK を押しても、絞り直さない。隠した値が 1 つも無くなった列は、一覧から外す
       - 導いた（「解く」の決定と、上の名前から）: 一覧から外れた列の絞り込みは、`Filter` から外す。動いただけの列は残す
+    - 提案（オーナーの確認待ち）: アプリと使う人に見える、決定の外の形は次のとおり。実装の PR で、golden の絵と一緒に聞く
+      - 見出しの見た目: `TableHeaderLook` に `Filter`（表が作ったボタン。絞れない列では節が無い）と `IsFiltered`（`IReadOnlySignal<bool>`）を足す。テーマは、ボタンを見出しのどこに置くかを決める。ボタンの中身は `DataGridOptions.FilterButtonContent`（`Func<Element>?`）で作り、テーマはそこにアイコンを入れる。ボタンを押しても並べ替えない。WTV は、見出しのテンプレートの終わりにボタンを置く（`TableViewColumnHeader.xaml` 120〜126 行目）
+      - 一覧の形: `FilterPanel` の型は `Func<DataGridFilterLook, Element>` とする。`DataGridFilterLook` は、探す文字の `Query`、欄の設定の `Search`、表が作った「(すべて選択)」の `SelectAll`、一覧の `List`、OK とキャンセルの `Buttons`（`DialogButton<bool>`）、押した時に呼ぶ `Choose` を持つ。テーマは部品を並べるだけである。WTV の一覧も、探す欄、すべて選択、一覧、OK とキャンセルのボタンを縦に並べる（`TableViewFilterItemsControl.xaml` 24〜84 行目）
+      - 一覧の開き方: 見出しに付けたフライアウト（`Primitive.Flyout`）で、見出しの下に開く。閉じると、フォーカスは見出しへ戻る
+      - 一覧の部品: 探す欄は、名前が「検索」の文字の欄（役は Edit）。一覧は、いくつも選べる一覧（`SelectionMode.Multiple`）で、選んだ項目に印が付き、支援技術には「選択」と伝わる。一覧と「(すべて選択)」の印は `CheckCell` で作る。WTV は、一覧の項目ごとにチェックボックスを置く（同じファイル）
+      - Fluent の見た目: ボタンは、見出しの終わり（並べ替えの矢印の後ろ、4 空ける）に置く。Fluent の控えめなボタンの小で、Filter の 16 のアイコンを使う。絞った列では、ボタンをブランドの前景の色にする。WTV は、絞るとアイコンをじょうごの形に替える（`TableViewColumnHeader.xaml` 83〜92 行目）。一覧は Fluent の popover の面の上に出す。幅は 240 で、探す欄、「(すべて選択)」、高さ 240 の一覧、ダイアログのボタンを、8 ずつ空けて縦に並べる
+      - 合う行が無い時の文字: 行の場所の真ん中に、テーマの本文の文字で出す
+      - 英語の文言: 「Filter」「Filtered」「Search」「(Blanks)」「No matching rows」「{shown} of {total} rows」。日本語の文言は、決定のとおりである
     - 作り手の選択（画面に出ない）: 見方は、項目、絞り込み、`RowFilter`、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。セルの文字は、絞り込みを作り直す時に行ごとに 1 回作る。一覧は、開く時に UI スレッドで作る
     - 測ること（作り手の選択）: 10 万行と 100 万行を、N100 の NativeAOT で測る。絞り込む時間と割り当て、一覧を作る時間、絞った後の 1 フレームの時間と割り当てである。100 万行で 1 フレームに収まらなければ、背景のスレッドで作る形をオーナーに問う
   - **固定の列が表より広い時（決定（[4 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015035559)））:** 固定の列の幅の和が表より広くなったら、固定を一時外して全部の列を横にスクロールできるようにし、収まればまた固定する。WCT は固定のままで、固定の列が表より広いと横のスクロールバーを出さない（`DataGrid.cs` 5222 行目の `needHorizScrollBar = totalVisibleWidth > cellsWidth && totalVisibleFrozenWidth < cellsWidth`）ので、残りの列へ動けない

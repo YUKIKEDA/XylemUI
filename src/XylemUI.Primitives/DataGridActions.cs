@@ -36,6 +36,15 @@ internal enum DataGridStep
     /// <summary>Stops sorting by the header's column.</summary>
     ClearSort,
 
+    /// <summary>Opens the filter of the header's column.</summary>
+    OpenFilter,
+
+    /// <summary>Stops filtering by the header's column.</summary>
+    ClearFilter,
+
+    /// <summary>Stops filtering by every column.</summary>
+    ClearAllFilters,
+
     /// <summary>To the cell of the column after.</summary>
     Next,
 
@@ -190,5 +199,39 @@ public static class DataGridActions
     {
         /// <inheritdoc/>
         internal override DataGridStep Step => DataGridStep.ClearSort;
+    }
+
+    /// <summary>
+    /// Opens the list of the filter of the column whose header the action reaches (design §13.1, "絞り込みの形"): the default of
+    /// Alt+Down on a header, and the item of a column's menu whose words are <see cref="PrimitiveStrings"/>' <c>OpenFilterLabel</c>.
+    /// </summary>
+    [Action("datagrid::OpenFilter")]
+    public sealed class OpenFilter : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.OpenFilter;
+    }
+
+    /// <summary>
+    /// Stops filtering the rows by the column whose header the action reaches, and leaves the other columns' filter as it is: the
+    /// item of a column's menu (design §13.1, "絞り込みの形"), whose words are <see cref="PrimitiveStrings"/>' <c>ClearFilterLabel</c>.
+    /// It has no key.
+    /// </summary>
+    [Action("datagrid::ClearFilter")]
+    public sealed class ClearFilter : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.ClearFilter;
+    }
+
+    /// <summary>
+    /// Stops filtering the rows by every column: the item of a column's menu (design §13.1, "絞り込みの形"), whose words are
+    /// <see cref="PrimitiveStrings"/>' <c>ClearAllFiltersLabel</c>. It has no key.
+    /// </summary>
+    [Action("datagrid::ClearAllFilters")]
+    public sealed class ClearAllFilters : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.ClearAllFilters;
     }
 }

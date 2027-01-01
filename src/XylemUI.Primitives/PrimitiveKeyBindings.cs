@@ -1005,6 +1005,9 @@ public static class PrimitiveKeyBindings
             _ = keymap.Bind("shift-" + key, new DataGridActions.SortColumn { Extend = true }, Header);
         }
 
+        // Alt+Down opens the filter of the header's column (design §13.1, "絞り込みの形").
+        _ = keymap.Bind("alt-down", new DataGridActions.OpenFilter(), Header);
+
         // In an editor (design §13.1, "編集の終わり方"): Enter, Tab, and Shift with Tab commit and move; Esc cancels. An editor's own
         // keys win over these, as a text field's Enter does, which commits through the editor's look.
         const string Edit = DataGridEditContext;

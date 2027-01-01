@@ -98,7 +98,7 @@ public static partial class Primitive
 
     // One data grid: a table's list box and columns, with the current cell. The current row is the row focused last (the list's);
     // the grid keeps the current column, and writes the pair to the signal of the current cell, which the app may write too.
-    private sealed class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
+    private sealed partial class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
         where TKey : notnull
         where TColumnKey : notnull
     {
@@ -110,6 +110,7 @@ public static partial class Primitive
 
         private readonly IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> _columns;
         private readonly RowOrder<T, TColumnKey> _order;
+        private readonly Func<T, TKey> _rowKey;
         private readonly DataGridOptions<T, TKey, TColumnKey> _options;
 
         // The parts the default editors are made of, from the options.
@@ -216,6 +217,7 @@ public static partial class Primitive
             : base(items, key, selection, NoLook, ListOptions(options, keep))
         {
             _order = order;
+            _rowKey = key;
             _columns = columns;
             _options = options;
             _editors = new DataGridEditors(
@@ -233,6 +235,12 @@ public static partial class Primitive
                 Sorts = SortBy,
                 ClearsSort = ClearSortBy,
                 SortOf = _order.DirectionOf,
+                FilterButton = MakeFilterButton,
+                FilteredOf = _order.FiltersBy,
+                OpensFilter = OpenFilter,
+                ClearsFilter = ClearFilterBy,
+                ClearsFilters = ClearFilters,
+                HeaderMade = FilterFlyout,
                 HeaderKeyContext = PrimitiveKeyBindings.DataGridContext,
                 CellRole = SemanticsRole.GridCell,
                 MarksLast = options.Cell is not null,
@@ -243,6 +251,7 @@ public static partial class Primitive
         public Element BuildGrid()
         {
             Element root = DataGridDefaults.CheckCell.Provide(_options.CheckCell, () => _grid.Build(this, BuildRows, GridInfo, ItemCount));
+            BuildFilter(root);
             _ = Effect.Create(ColumnsChanged);
             _ = Effect.Create(Asked);
             return root;
@@ -354,7 +363,13 @@ public static partial class Primitive
 
         // The focus came to another row, or the current row's item went: the current cell follows, at the current column, or at the
         // first column before any.
-        protected override void CurrentRowChanged() => Write();
+        protected override void CurrentRowChanged()
+        {
+            if (!KeepCurrentAfterFilter())
+            {
+                Write();
+            }
+        }
 
         // Control with Home and End, the list's moves to the first and the last row, take the current column to the first and the
         // last (PrimitiveKeyBindings.AddDataGrid); the list then moves the row.
@@ -404,7 +419,11 @@ public static partial class Primitive
                 case DataGridStep.Cancel:
                     _ = End(commit: false);
                     return;
-                case DataGridStep.Sort or DataGridStep.ClearSort:
+                case DataGridStep.Sort
+                or DataGridStep.ClearSort
+                or DataGridStep.OpenFilter
+                or DataGridStep.ClearFilter
+                or DataGridStep.ClearAllFilters:
                     e.Propagate();
                     return;
             }
@@ -1110,41 +1129,91 @@ public static partial class Primitive
         }
     }
 
-    // The order the rows show in (design §13.1, "並べ替えの公開の形"): the items as they are while nothing sorts them, else a view
-    // of them that the app's SortRows orders, or a stable sort by the sorted columns that the grid has and can sort by. A commit
-    // sorts the rows again, so that a row whose value changed goes to its place. The view is made when the items, the sorting,
-    // the columns, or a commit change it, not in a frame.
+    // The order the rows show in (design §13.1, "並べ替えの公開の形" and "絞り込みの形"): the items as they are while nothing filters
+    // or sorts them, else a view of them. The view keeps the items the filter leaves (the app's FilterRows, or the texts of the cells
+    // the columns hide, and the app's RowFilter), and sorts them (the app's SortRows, given the items left, or a stable sort by the
+    // sorted columns that the grid has and can sort by). A commit filters and sorts the rows again, so that a row whose value
+    // changed goes to its place or leaves. The view is made when the items, the filter, the sorting, the columns, or a commit change
+    // it, not in a frame.
     private sealed class RowOrder<T, TColumnKey>
         where TColumnKey : notnull
     {
+        private static readonly EqualityComparer<TColumnKey> ColumnKeys = EqualityComparer<TColumnKey>.Default;
+
         private readonly IReadOnlySignal<IReadOnlyList<T>> _items;
         private readonly IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> _columns;
         private readonly Signal<IReadOnlyList<DataGridSort<TColumnKey>>> _sort;
         private readonly Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? _sortRows;
+        private readonly Signal<IReadOnlyList<DataGridFilter<TColumnKey>>> _filter;
+        private readonly IReadOnlySignal<Func<T, bool>?>? _rowFilter;
+        private readonly Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<int>>? _filterRows;
+        private readonly Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<string>>? _filterValues;
+        private readonly IReadOnlySignal<LocaleData> _locale;
+        private readonly IReadOnlySignal<bool>? _use24;
         private readonly Signal<int> _commits = Signal.Create(0);
 
         public RowOrder(
             IReadOnlySignal<IReadOnlyList<T>> items,
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
             Signal<IReadOnlyList<DataGridSort<TColumnKey>>> sort,
-            Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? sortRows
+            Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? sortRows,
+            Signal<IReadOnlyList<DataGridFilter<TColumnKey>>> filter,
+            IReadOnlySignal<Func<T, bool>?>? rowFilter,
+            Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<int>>? filterRows,
+            Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<string>>? filterValues
         )
         {
             (_items, _columns, _sort, _sortRows) = (items, columns, sort, sortRows);
+            (_filter, _rowFilter, _filterRows, _filterValues) = (filter, rowFilter, filterRows, filterValues);
+            _locale = Localization.Data.Use();
+            _use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? given) ? given : null;
             Rows = Computed.Create(Order);
         }
 
         public IReadOnlySignal<IReadOnlyList<T>> Rows { get; }
 
-        // Whether the rows were in an order of their own when Rows last read them.
-        public bool Sorts { get; private set; }
+        // Whether the rows were in a view of their own, filtered or sorted, when Rows last read them.
+        public bool Shapes { get; private set; }
+
+        // Whether the filter hid an item when Rows last read them, and how many items there were.
+        public bool Filters { get; private set; }
+
+        public int ItemCount { get; private set; }
+
+        public IReadOnlySignal<IReadOnlyList<DataGridFilter<TColumnKey>>> Filter => _filter;
+
+        // Whether the items hold a row's key, which the filter may hide; in proportion to the items.
+        public bool Holds<TKey>(TKey k, Func<T, TKey> key)
+        {
+            IReadOnlyList<T> items = PeekOf(_items);
+            EqualityComparer<TKey> keys = EqualityComparer<TKey>.Default;
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (keys.Equals(key(items[i]), k))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         public static RowOrder<T, TColumnKey> Of<TKey>(
             IReadOnlySignal<IReadOnlyList<T>> items,
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
             DataGridOptions<T, TKey, TColumnKey> options
         )
-            where TKey : notnull => new(items, columns, options.Sort ?? Signal.Create<IReadOnlyList<DataGridSort<TColumnKey>>>([]), options.SortRows);
+            where TKey : notnull =>
+            new(
+                items,
+                columns,
+                options.Sort ?? Signal.Create<IReadOnlyList<DataGridSort<TColumnKey>>>([]),
+                options.SortRows,
+                options.Filter ?? Signal.Create<IReadOnlyList<DataGridFilter<TColumnKey>>>([]),
+                options.RowFilter,
+                options.FilterRows,
+                options.FilterValues
+            );
 
         // The direction the rows are sorted by a column; null while they are not.
         public Computed<SortDirection?> DirectionOf(TColumnKey columnKey) =>
@@ -1152,7 +1221,7 @@ public static partial class Primitive
             {
                 foreach (DataGridSort<TColumnKey> by in _sort.Get())
                 {
-                    if (EqualityComparer<TColumnKey>.Default.Equals(by.Column, columnKey))
+                    if (ColumnKeys.Equals(by.Column, columnKey))
                     {
                         return by.Direction;
                     }
@@ -1161,8 +1230,25 @@ public static partial class Primitive
                 return null;
             });
 
-        // The sorting by the columns that left the grid is undone, and the columns that only moved keep theirs (the owner's
-        // decision on Issue #1822's comment 8088158030).
+        // Whether the filter hides texts of a column.
+        public Computed<bool> FiltersBy(TColumnKey columnKey) => Computed.Create(() => HiddenOf(_filter.Get(), columnKey) is not null);
+
+        // The texts the filter hides of a column; null while it hides none.
+        public static IReadOnlySet<string>? HiddenOf(IReadOnlyList<DataGridFilter<TColumnKey>> filter, TColumnKey columnKey)
+        {
+            foreach (DataGridFilter<TColumnKey> one in filter)
+            {
+                if (ColumnKeys.Equals(one.Column, columnKey) && one.Hidden.Count > 0)
+                {
+                    return one.Hidden;
+                }
+            }
+
+            return null;
+        }
+
+        // The sorting and the filter by the columns that left the grid are undone, and the columns that only moved keep theirs (the
+        // owner's decision on Issue #1822's comment 8088158030).
         public void Drop(Func<TColumnKey, bool> kept)
         {
             IReadOnlyList<DataGridSort<TColumnKey>> now = _sort.Peek();
@@ -1172,24 +1258,43 @@ public static partial class Primitive
                 stays += kept(by.Column) ? 1 : 0;
             }
 
-            if (stays == now.Count)
+            if (stays != now.Count)
             {
-                return;
-            }
-
-            var list = new List<DataGridSort<TColumnKey>>(stays);
-            foreach (DataGridSort<TColumnKey> by in now)
-            {
-                if (kept(by.Column))
+                var list = new List<DataGridSort<TColumnKey>>(stays);
+                foreach (DataGridSort<TColumnKey> by in now)
                 {
-                    list.Add(by);
+                    if (kept(by.Column))
+                    {
+                        list.Add(by);
+                    }
                 }
+
+                _sort.Set(list);
             }
 
-            _sort.Set(list);
+            IReadOnlyList<DataGridFilter<TColumnKey>> filter = _filter.Peek();
+            int left = 0;
+            foreach (DataGridFilter<TColumnKey> one in filter)
+            {
+                left += kept(one.Column) ? 1 : 0;
+            }
+
+            if (left != filter.Count)
+            {
+                var list = new List<DataGridFilter<TColumnKey>>(left);
+                foreach (DataGridFilter<TColumnKey> one in filter)
+                {
+                    if (kept(one.Column))
+                    {
+                        list.Add(one);
+                    }
+                }
+
+                _filter.Set(list);
+            }
         }
 
-        // A value was committed: the rows are sorted again.
+        // A value was committed: the rows are filtered and sorted again.
         public void Written() => _commits.Set(_commits.Peek() + 1);
 
         // Stops sorting by a column; false when the rows were not sorted by it.
@@ -1199,7 +1304,7 @@ public static partial class Primitive
             var list = new List<DataGridSort<TColumnKey>>(now.Count);
             foreach (DataGridSort<TColumnKey> by in now)
             {
-                if (!EqualityComparer<TColumnKey>.Default.Equals(by.Column, columnKey))
+                if (!ColumnKeys.Equals(by.Column, columnKey))
                 {
                     list.Add(by);
                 }
@@ -1214,13 +1319,161 @@ public static partial class Primitive
             return true;
         }
 
+        // Hides a column's texts, or none with an empty set; false when the filter already hid those (design §13.1, "絞り込みの形":
+        // the grid writes a new list only when the filter changes). A column that hides none leaves the list.
+        public bool SetFilter(TColumnKey columnKey, HashSet<string> hidden)
+        {
+            IReadOnlyList<DataGridFilter<TColumnKey>> now = _filter.Peek();
+            var next = new DataGridFilter<TColumnKey>(columnKey, hidden);
+            var list = new List<DataGridFilter<TColumnKey>>(now.Count + 1);
+            bool found = false;
+            bool changed = false;
+            foreach (DataGridFilter<TColumnKey> one in now)
+            {
+                if (!ColumnKeys.Equals(one.Column, columnKey))
+                {
+                    list.Add(one);
+                    continue;
+                }
+
+                found = true;
+                changed |= !one.Equals(next);
+                if (hidden.Count > 0)
+                {
+                    list.Add(next);
+                }
+            }
+
+            if (!found)
+            {
+                if (hidden.Count == 0)
+                {
+                    return false;
+                }
+
+                list.Add(next);
+                changed = true;
+            }
+
+            if (!changed)
+            {
+                return false;
+            }
+
+            _filter.Set(list);
+            return true;
+        }
+
+        // Stops filtering by a column; false when the rows were not filtered by it.
+        public bool ClearFilter(TColumnKey columnKey) =>
+            HiddenOf(_filter.Peek(), columnKey) is not null && SetFilter(columnKey, new HashSet<string>(StringComparer.Ordinal));
+
+        // Stops filtering by every column; false when no column filtered the rows.
+        public bool ClearFilters()
+        {
+            IReadOnlyList<DataGridFilter<TColumnKey>> now = _filter.Peek();
+            bool any = false;
+            foreach (DataGridFilter<TColumnKey> one in now)
+            {
+                any |= one.Hidden.Count > 0;
+            }
+
+            if (now.Count > 0)
+            {
+                _filter.Set([]);
+            }
+
+            return any;
+        }
+
+        // The texts the list of a column's filter offers (design §13.1, "絞り込みの形"): those of the cells of the items the other
+        // columns' filter and the app's condition leave, once each, in the order the column sorts, the empty text last; or the
+        // app's FilterValues, in its order, the empty text last.
+        public List<string> Values(IDataGridColumn<T, TColumnKey> column)
+        {
+            IReadOnlyList<T> items = PeekOf(_items);
+            IReadOnlyList<DataGridFilter<TColumnKey>> filter = _filter.Peek();
+            var others = new List<DataGridFilter<TColumnKey>>(filter.Count);
+            foreach (DataGridFilter<TColumnKey> one in filter)
+            {
+                if (!ColumnKeys.Equals(one.Column, column.Key))
+                {
+                    others.Add(one);
+                }
+            }
+
+            bool blank = false;
+            var values = new List<string>();
+            if (_filterValues is { } make)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string text in make(items, column.Key, others))
+                {
+                    if (text.Length == 0)
+                    {
+                        blank = true;
+                    }
+                    else if (seen.Add(text))
+                    {
+                        values.Add(text);
+                    }
+                }
+            }
+            else
+            {
+                T[] left = Kept(items, others, _rowFilter is { } rowFilter ? PeekOf(rowFilter) : null, out _);
+                LocaleData locale = PeekOf(_locale);
+                bool use24 = _use24 is { } hours && PeekOf(hours);
+
+                // The first item of each text, whose value places the text in the column's order.
+                var first = new Dictionary<string, int>(StringComparer.Ordinal);
+                for (int i = 0; i < left.Length; i++)
+                {
+                    string text = column.Text(left[i], locale, use24);
+                    if (text.Length == 0)
+                    {
+                        blank = true;
+                    }
+                    else
+                    {
+                        _ = first.TryAdd(text, i);
+                    }
+                }
+
+                var order = new (string Text, int Item)[first.Count];
+                int at = 0;
+                foreach (KeyValuePair<string, int> pair in first)
+                {
+                    order[at++] = (pair.Key, pair.Value);
+                }
+
+                Array.Sort(order, (x, y) =>
+                {
+                    int compared = column.Compare(left[x.Item], left[y.Item]);
+                    return compared != 0 ? compared : string.CompareOrdinal(x.Text, y.Text);
+                });
+                values.Capacity = order.Length + 1;
+                foreach ((string text, _) in order)
+                {
+                    values.Add(text);
+                }
+            }
+
+            if (blank)
+            {
+                values.Add(string.Empty);
+            }
+
+            return values;
+        }
+
         public void Toggle(TColumnKey columnKey, bool extend)
         {
             IReadOnlyList<DataGridSort<TColumnKey>> now = _sort.Peek();
             int at = -1;
             for (int i = 0; i < now.Count && at < 0; i++)
             {
-                if (EqualityComparer<TColumnKey>.Default.Equals(now[i].Column, columnKey))
+                if (ColumnKeys.Equals(now[i].Column, columnKey))
                 {
                     at = i;
                 }
@@ -1250,27 +1503,138 @@ public static partial class Primitive
         private static SortDirection Turned(SortDirection direction) =>
             direction == SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
 
+        // The items a filter and a condition leave, in the items' order; hid tells whether they left out an item.
+        private T[] Kept(IReadOnlyList<T> items, IReadOnlyList<DataGridFilter<TColumnKey>> filter, Func<T, bool>? condition, out bool hid)
+        {
+            IReadOnlyList<IDataGridColumn<T, TColumnKey>> columns = PeekOf(_columns);
+            var by = new List<(IDataGridColumn<T, TColumnKey> Column, IReadOnlySet<string> Hidden)>(filter.Count);
+            foreach (DataGridFilter<TColumnKey> one in filter)
+            {
+                if (one.Hidden.Count == 0)
+                {
+                    continue;
+                }
+
+                foreach (IDataGridColumn<T, TColumnKey> column in columns)
+                {
+                    if (column.CanFilter && ColumnKeys.Equals(column.Key, one.Column))
+                    {
+                        by.Add((column, one.Hidden));
+                        break;
+                    }
+                }
+            }
+
+            T[] kept;
+            if (_filterRows is { } filterRows && by.Count > 0)
+            {
+                IReadOnlyList<int> indexes = filterRows(items, filter);
+                kept = new T[indexes.Count];
+                for (int i = 0; i < kept.Length; i++)
+                {
+                    kept[i] = items[indexes[i]];
+                }
+            }
+            else if (by.Count > 0)
+            {
+                LocaleData locale = PeekOf(_locale);
+                bool use24 = _use24 is { } hours && PeekOf(hours);
+                var list = new List<T>(items.Count);
+                for (int i = 0; i < items.Count; i++)
+                {
+                    T item = items[i];
+                    bool shows = true;
+                    foreach ((IDataGridColumn<T, TColumnKey> column, IReadOnlySet<string> hidden) in by)
+                    {
+                        if (hidden.Contains(column.Text(item, locale, use24)))
+                        {
+                            shows = false;
+                            break;
+                        }
+                    }
+
+                    if (shows)
+                    {
+                        list.Add(item);
+                    }
+                }
+
+                kept = [.. list];
+            }
+            else
+            {
+                kept = new T[items.Count];
+                for (int i = 0; i < kept.Length; i++)
+                {
+                    kept[i] = items[i];
+                }
+            }
+
+            if (condition is not null)
+            {
+                int n = 0;
+                for (int i = 0; i < kept.Length; i++)
+                {
+                    if (condition(kept[i]))
+                    {
+                        kept[n++] = kept[i];
+                    }
+                }
+
+                Array.Resize(ref kept, n);
+            }
+
+            hid = kept.Length != items.Count;
+            return kept;
+        }
+
         private IReadOnlyList<T> Order()
         {
             IReadOnlyList<T> items = _items.Get();
             IReadOnlyList<DataGridSort<TColumnKey>> sort = _sort.Get();
+            IReadOnlyList<DataGridFilter<TColumnKey>> filter = _filter.Get();
+            Func<T, bool>? condition = _rowFilter?.Get();
             _ = _commits.Get();
-            Sorts = false;
-            if (sort.Count == 0)
+            ItemCount = items.Count;
+            Shapes = false;
+            Filters = false;
+            bool filters = condition is not null || HasHidden(filter);
+            if (filters)
+            {
+                // The texts of the types follow the locale and the hours.
+                _ = _locale.Get();
+                _ = _use24?.Get();
+                _ = _columns.Get();
+            }
+
+            if (sort.Count == 0 && !filters)
             {
                 return items;
             }
 
+            IReadOnlyList<T> left = items;
+            if (filters)
+            {
+                left = Kept(items, filter, condition, out bool hid);
+                Filters = hid;
+                Shapes = true;
+            }
+
+            if (sort.Count == 0)
+            {
+                return left;
+            }
+
             if (_sortRows is { } sortRows)
             {
-                IReadOnlyList<int> order = sortRows(items, sort);
+                IReadOnlyList<int> order = sortRows(left, sort);
                 var shown = new T[order.Count];
                 for (int i = 0; i < shown.Length; i++)
                 {
-                    shown[i] = items[order[i]];
+                    shown[i] = left[order[i]];
                 }
 
-                Sorts = true;
+                Shapes = true;
                 return shown;
             }
 
@@ -1280,7 +1644,7 @@ public static partial class Primitive
             {
                 foreach (IDataGridColumn<T, TColumnKey> column in columns)
                 {
-                    if (column.CanSort && EqualityComparer<TColumnKey>.Default.Equals(column.Key, one.Column))
+                    if (column.CanSort && ColumnKeys.Equals(column.Key, one.Column))
                     {
                         by.Add((column, one.Direction == SortDirection.Ascending ? 1 : -1));
                         break;
@@ -1290,10 +1654,10 @@ public static partial class Primitive
 
             if (by.Count == 0)
             {
-                return items;
+                return left;
             }
 
-            int[] indexes = new int[items.Count];
+            int[] indexes = new int[left.Count];
             for (int i = 0; i < indexes.Length; i++)
             {
                 indexes[i] = i;
@@ -1304,7 +1668,7 @@ public static partial class Primitive
             {
                 foreach ((IDataGridColumn<T, TColumnKey> column, int sign) in by)
                 {
-                    int compared = column.Compare(items[x], items[y]);
+                    int compared = column.Compare(left[x], left[y]);
                     if (compared != 0)
                     {
                         return compared * sign;
@@ -1316,11 +1680,24 @@ public static partial class Primitive
             var sorted = new T[indexes.Length];
             for (int i = 0; i < sorted.Length; i++)
             {
-                sorted[i] = items[indexes[i]];
+                sorted[i] = left[indexes[i]];
             }
 
-            Sorts = true;
+            Shapes = true;
             return sorted;
+        }
+
+        private static bool HasHidden(IReadOnlyList<DataGridFilter<TColumnKey>> filter)
+        {
+            foreach (DataGridFilter<TColumnKey> one in filter)
+            {
+                if (one.Hidden.Count > 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
@@ -1395,7 +1772,7 @@ public static partial class Primitive
             // The app's list itself, as the rows in its order are the same list after a splice, which tells Rows' readers nothing.
             _ = _source.Get();
             IReadOnlyList<T> rows = Order.Rows.Get();
-            bool sorted = Order.Sorts;
+            bool sorted = Order.Shapes;
             if (sorted || _sorted)
             {
                 T[] list = rows as T[] ?? [.. rows];

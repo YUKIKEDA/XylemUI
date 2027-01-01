@@ -38,6 +38,21 @@ public interface IDataGridColumn<T, TColumnKey>
     internal bool CanSort { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the rows can be filtered by the column's cells (design §13.1, "絞り込みの形").
+    /// </summary>
+    internal bool CanFilter { get; }
+
+    /// <summary>
+    /// Gets the text of a row's cell that the column's filter goes by (design §13.1, "絞り込みの形"): the column's Format's, or the
+    /// type's text in the locale; empty for a cell that writes nothing.
+    /// </summary>
+    /// <param name="item">The row's item.</param>
+    /// <param name="locale">The locale of the types' texts.</param>
+    /// <param name="use24HourFormat">Whether the hours run to 24.</param>
+    /// <returns>The cell's text.</returns>
+    internal string Text(T item, LocaleData locale, bool use24HourFormat);
+
+    /// <summary>
     /// Compares two rows' values of the column, for the grid's sort.
     /// </summary>
     /// <param name="x">The first row's item.</param>

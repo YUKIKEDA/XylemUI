@@ -70,6 +70,9 @@ public static partial class Primitive
                 .OnActionsOf<TableAction>(Act)
                 .OnAction<DataGridActions.SortColumn>(SortFocused)
                 .OnAction<DataGridActions.ClearSort>(ClearSortOf)
+                .OnAction<DataGridActions.OpenFilter>(OpenFilterOf)
+                .OnAction<DataGridActions.ClearFilter>(ClearFilterOf)
+                .OnAction<DataGridActions.ClearAllFilters>(ClearFiltersOf)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, HeaderFocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, HeaderFocusOut)
                 .On(PointerEventKind.Down, EventPhase.Bubble, GripDown)
@@ -105,8 +108,9 @@ public static partial class Primitive
             return header;
         }
 
-        // The direction of a table's header, which sorts nothing.
+        // The direction of a table's header, which sorts nothing, and its filter, which hides nothing.
         private static readonly IReadOnlySignal<SortDirection?> Unsorted = Signal.Create<SortDirection?>(null);
+        private static readonly IReadOnlySignal<bool> Unfiltered = Signal.Create(false);
 
         // Whether a node is the ancestor or under it.
         private bool Within(NodeHandle node, NodeHandle ancestor)
@@ -128,14 +132,20 @@ public static partial class Primitive
 
         // The header TableOptions.HeaderCell makes around a header's content and its grip (design §13.1, "Table", "The table's
         // looks"); a row of the two when the options give no look.
-        private Element LookHeader(Element content, Element grip, TColumnKey columnKey)
+        private Element LookHeader(Element content, Element grip, Element filter, TColumnKey columnKey)
         {
             if (_options.HeaderCell is not { } look)
             {
-                return Row(content, grip);
+                return filter.IsNone ? Row(content, grip) : Row(content, filter, grip);
             }
 
-            Element cell = look(new TableHeaderLook(content, grip, IsLast(columnKey), _meetsEnd!, SortOf?.Invoke(columnKey) ?? Unsorted));
+            Element cell = look(
+                new TableHeaderLook(content, grip, IsLast(columnKey), _meetsEnd!, SortOf?.Invoke(columnKey) ?? Unsorted)
+                {
+                    Filter = filter,
+                    IsFiltered = FilteredOf?.Invoke(columnKey) ?? Unfiltered,
+                }
+            );
             ErrorNode.Verify(Tree, cell, "The header a table's look makes must be a node of the same tree with no parent.");
             return cell;
         }
@@ -161,7 +171,8 @@ public static partial class Primitive
                 }
             );
             _ = Effect.Create(() => grip.Cursor(column.Get().IsResizable ? CursorKind.ResizeEW : CursorKind.Arrow));
-            Element cell = LookHeader(content, grip, made.Key).Focusable();
+            Element filter = FilterButton?.Invoke(made.Key) ?? default;
+            Element cell = LookHeader(content, grip, filter, made.Key).Focusable();
             var header = new HeaderCell(made.Key, cell.Node, grip.Node);
             _headerOf[made.Key] = header;
             _headerAt[cell.Node] = header;
@@ -169,6 +180,7 @@ public static partial class Primitive
             TColumnKey columnKey = made.Key;
             NodeHandle node = cell.Node;
             IReadOnlySignal<SortDirection?>? sorted = SortOf?.Invoke(columnKey);
+            IReadOnlySignal<bool>? filtered = filter.IsNone ? null : FilteredOf?.Invoke(columnKey);
             _ = Effect.Create(() =>
             {
                 AccessibilityInfo info = InfoOf(_headerInfo, SemanticsRole.ColumnHeader, IndexOfColumn(columnKey, _columns.Get()));
@@ -177,14 +189,21 @@ public static partial class Primitive
                     info = info with { Table = table with { SortDirection = SemanticsOf(direction) } };
                 }
 
+                // A filtered column's header is read with its state after its name (design §13.1, "絞り込みの形").
+                if (filtered?.Get() == true)
+                {
+                    info = info with { Description = _strings!.Get().FilteredStateLabel };
+                }
+
                 Tree.SetPartAccessibility(node, info);
             });
             if (Sorts is { } sorts)
             {
                 NodeHandle gripNode = grip.Node;
+                NodeHandle filterNode = filter.Node;
                 _ = cell.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
                 {
-                    if (e.ClickCount > 0 && !Within(e.TargetNode, gripNode))
+                    if (e.ClickCount > 0 && !Within(e.TargetNode, gripNode) && (filterNode.IsNone || !Within(e.TargetNode, filterNode)))
                     {
                         sorts(columnKey, (e.Modifiers & KeyModifiers.Shift) != 0);
                     }
@@ -195,6 +214,8 @@ public static partial class Primitive
             {
                 _ = cell.ContextMenu(() => menu(columnKey));
             }
+
+            HeaderMade?.Invoke(columnKey, cell);
 
             Tree.SetTabStop(node, false);
             Scope.OnCleanup(() =>
@@ -238,6 +259,33 @@ public static partial class Primitive
         private void ClearSortOf(in ActionEvent<DataGridActions.ClearSort> e)
         {
             if (ClearsSort is not { } clears || HeaderOf(e.TargetNode) is not { } header || !clears(header.Key))
+            {
+                e.Propagate();
+            }
+        }
+
+        // Alt+Down and the column menu's "絞り込み…" on a header of a data grid open its column's filter.
+        private void OpenFilterOf(in ActionEvent<DataGridActions.OpenFilter> e)
+        {
+            if (OpensFilter is not { } opens || HeaderOf(e.TargetNode) is not { } header || !opens(header.Key))
+            {
+                e.Propagate();
+            }
+        }
+
+        // The column menu's "絞り込みを解除" on a header of a data grid.
+        private void ClearFilterOf(in ActionEvent<DataGridActions.ClearFilter> e)
+        {
+            if (ClearsFilter is not { } clears || HeaderOf(e.TargetNode) is not { } header || !clears(header.Key))
+            {
+                e.Propagate();
+            }
+        }
+
+        // The column menu's "すべての絞り込みを解除" on a header of a data grid.
+        private void ClearFiltersOf(in ActionEvent<DataGridActions.ClearAllFilters> e)
+        {
+            if (ClearsFilters is not { } clears || HeaderOf(e.TargetNode) is null || !clears())
             {
                 e.Propagate();
             }

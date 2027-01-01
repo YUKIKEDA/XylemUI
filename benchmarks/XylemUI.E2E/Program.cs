@@ -268,6 +268,10 @@
 //   datagrid-sort              no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, sorted by one
 //                              column and by three, rising and falling in turn: the milliseconds and the bytes of a sort with its
 //                              frame, and the frame that changes nothing (row DG1b, DataGridSortCost.cs)
+//   datagrid-filter            no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, filtered by
+//                              the bool column and by 100 names in turn, and the name column's value list of 50,000 texts opened:
+//                              the milliseconds and the bytes of each with its frame, and the frame that changes nothing (row DG1c,
+//                              DataGridFilterCost.cs)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -671,6 +675,7 @@ return SceneErrors.Finish(
         "table-scroll" => TableScrollCost.Run(),
         "table" => TableCost.Run(),
         "datagrid-sort" => DataGridSortCost.Run(),
+        "datagrid-filter" => DataGridFilterCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
         "propertygrid" => PropertyGridCost.Run(),

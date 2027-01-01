@@ -28,6 +28,11 @@ public sealed record TableColumn<T, TColumnKey>(
 
     bool IDataGridColumn<T, TColumnKey>.CanSort => false;
 
+    bool IDataGridColumn<T, TColumnKey>.CanFilter => false;
+
+    string IDataGridColumn<T, TColumnKey>.Text(T item, LocaleData locale, bool use24HourFormat) =>
+        throw new InvalidOperationException("A table's column has no value to filter by.");
+
     int IDataGridColumn<T, TColumnKey>.Compare(T x, T y) => 0;
 
     bool IDataGridColumn<T, TColumnKey>.Edits(T item) => false;
