@@ -28,19 +28,6 @@ internal static class DataGridSortCost
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         using var report = new Report("datagrid-sort");
-        if (Environment.GetEnvironmentVariable("SORT_PROBE") is not null)
-        {
-            using var probe = new SortScene(100_000);
-            Probe("unsorted", probe);
-            probe.Sort([new(0, SortDirection.Ascending)]);
-            probe.Sort([new(0, SortDirection.Ascending)]);
-            Probe("byid", probe);
-            probe.Sort([new(3, SortDirection.Ascending)]);
-            probe.Sort([new(3, SortDirection.Ascending)]);
-            Probe("byname", probe);
-            return 0;
-        }
-
         foreach ((int rows, string name, int samples) in new[] { (100_000, "rows100k", 11), (1_000_000, "rows1m", 5) })
         {
             using var scene = new SortScene(rows);
@@ -57,46 +44,6 @@ internal static class DataGridSortCost
         }
 
         return 0;
-    }
-
-    private static void Probe(string name, SortScene scene)
-    {
-        using var listener = new AllocListener();
-        for (int round = 0; round < 60; round++)
-        {
-            _ = scene.Frames(31);
-        }
-
-        foreach (KeyValuePair<string, long> type in listener.Bytes.OrderByDescending(p => p.Value).Take(20))
-        {
-            Console.Error.WriteLine($"{name} {type.Value / 1024} KB {type.Key}");
-        }
-    }
-
-    private sealed class AllocListener : System.Diagnostics.Tracing.EventListener
-    {
-        public Dictionary<string, long> Bytes { get; } = [];
-
-        protected override void OnEventSourceCreated(System.Diagnostics.Tracing.EventSource eventSource)
-        {
-            if (eventSource.Name == "Microsoft-Windows-DotNETRuntime")
-            {
-                EnableEvents(eventSource, System.Diagnostics.Tracing.EventLevel.Verbose, (System.Diagnostics.Tracing.EventKeywords)0x1);
-            }
-        }
-
-        protected override void OnEventWritten(System.Diagnostics.Tracing.EventWrittenEventArgs eventData)
-        {
-            if (eventData.EventName?.StartsWith("GCAllocationTick", StringComparison.Ordinal) == true && eventData.Payload is { } payload)
-            {
-                int at = eventData.PayloadNames!.IndexOf("TypeName");
-                string type = at >= 0 ? payload[at]?.ToString() ?? "?" : "?";
-                lock (Bytes)
-                {
-                    Bytes[type] = Bytes.GetValueOrDefault(type) + 100_000;
-                }
-            }
-        }
     }
 
     private static void Write(Report report, string prefix, SortScene scene, DataGridSort<int>[] sort, int samples)
