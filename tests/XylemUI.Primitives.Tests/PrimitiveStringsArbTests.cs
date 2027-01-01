@@ -309,6 +309,22 @@ public sealed class PrimitiveStringsArbTests
         "dockTopLabel",
         "dockRightLabel",
         "dockBottomLabel",
+        "dockCloseOthersLabel",
+        "dockCloseRightLabel",
+        "dockAutoHideLabel",
+        "dockMaximizeLabel",
+        "dockMoveLabel",
+        "dockLeftGroupLabel",
+        "dockRightGroupLabel",
+        "dockGroupAboveLabel",
+        "dockGroupBelowLabel",
+        "dockLeftEdgeLabel",
+        "dockTopEdgeLabel",
+        "dockRightEdgeLabel",
+        "dockBottomEdgeLabel",
+        "dockMovedMessage",
+        "dockClosedMessage",
+        "dockAutoHidMessage",
     ];
 
     /// <summary>

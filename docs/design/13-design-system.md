@@ -7630,6 +7630,12 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - **落とす先の見せ方（問い 1 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090668753)）:** 落とした時の形を、薄い色の面で見せる。区画の上では、ポインタのある所に応じて、上下左右の半分か、区画全体（タブにまとめる）が色付く。方位の印（Visual Studio の guide diamond、Dock の `PART_TopIndicator`）は出さない。窓全体の端にも、同じ面で的を出す（導いた。13 巡目の「窓全体の端に置く的」を、同じ見せ方で出す）
 - **面の分け方（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091184830)）:** 区画を、外側の 4 つの帯（区画の幅と高さの 4 分の 1）と、真ん中に分ける。帯の上では、その向きの半分が色付いて区画を分け、真ん中では区画全体が色付いてタブにまとめる
 - **タブの帯に落とす時（[2-22 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090948655)）:** 同じ帯の中の並べ替え（§13.1「並べ替え」の問い 1〜3）と同じにする。ポインタの下のタブに drag-over の見た目を付け、落とすとそのタブの位置に入る。帯の中でタブの外なら末尾に入る
+- **タブの帯と窓の端が重なる所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** タブの帯の上では、いつもタブを優先する。上の端の的は、帯のすぐ下の 40 に置く。区画の面とでは、前の決定どおり窓の端が勝つ。VS Code 1.151.1 も、タブの帯の分だけ落とす先の面を下げる（`editorDropTarget.ts` の `getOverlayOffsetHeight`）
+- **角（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 2 つの帯が重なる角では、近い方の辺に置く
+- **自分の区画（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 真ん中には落とせない。面を出さず、カーソルを禁止の印にする。帯の上では、ほかにタブがあれば、今の区画を分ける
+- **落とした後のフォーカス（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 落としたパネルの中身へ移す。同じ帯の中で並べ替えた時は動かさない。VS Code も、落とした先の区画へ移す（`editorDropTarget.ts` 591〜592 行目）
+- **畳んだ道具（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 畳んだ名前と、滑り出た道具は、ドラッグでは動かせない。端へ戻してから動かす
+- **広げている間のドラッグ（作り手の選択）:** 見えている区画だけを落とす先にし、窓の端の的は出さない。隠れている端の形を面で見せられないためである
 - **浮かせる・戻すの近道（問い 11 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090701355)）:** タブを Ctrl+ダブルクリックすると、浮かせると戻すを切り替える。Ctrl を押しながらドラッグすると、落とす先に吸い付かずに浮いた窓として動く。Visual Studio と同じ操作である。戻す先は、浮かせる前に覚えた場所である（導いた。閉じた道具を前と同じ場所に出す問い 4 と同じ）
 - **窓の外へ出す時（[2-20 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090938020)）:** 引き出した時の区画の大きさで、つかんだ所がポインタの下に来る位置に浮いた窓を作る。窓の外へ出た時から、放す前に、できる窓の輪郭を見せる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091755440)）
 - ドラッグを始める距離、Esc での取り消し、ドラッグの見た目のタブは、§7 のドラッグ＆ドロップ（行 DD1）と §13.1「並べ替え」の問い 3 と同じである（導いた）
@@ -7677,6 +7683,12 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 
 **右クリックのメニュー（問い 10 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090701033)、中身は [2-28 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)、文言は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** タブの右クリックと、メニューのキー（Shift+F10 とアプリケーション キー）で開く。上から、閉じる、ほかを閉じる、右側をすべて閉じる（この 2 つは文書だけ）、新しい窓に出す（浮いた窓の中では、元の窓に戻す）、自動的に隠す（道具だけ）、移動（左・右・上・下の区画と、4 つの端のサブメニュー）、区画を広げる、である。制限で使えない項目は、消さずに灰色にする。道具の区画の「…」のボタンは、同じメニューを開く（導いた）。
 
+- **開く所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** タブと、端に畳んだ道具の名前。パネルの中身の上では、右クリックでも Shift+F10 でも開かない。AvalonDock v5.1.0（`LayoutAnchorControl.cs` の `OnMouseRightButtonUp`）と Dock v12.2.0（`ToolPinItemControl`）も、畳んだ名前で開く
+- **選択（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 右クリックしたタブには切り替えない。メニューは、右クリックしたタブのパネルに働く。VS Code と同じである（`multiEditorTabsControl.ts`）
+- **「ほかを閉じる」「右側をすべて閉じる」（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 同じ区画の文書だけを閉じる。道具と、閉じられない文書は残す。`CloseRequested` は、文書ごとに 1 回ずつ呼ぶ
+- **「移動」で灰色にする項目（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 今いる端と、そのパネルを置けない向き、分けられない向き。畳んだ道具では、区画の 4 つの向きがどれも灰色になる
+- **広げている間（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 「区画を広げる」の代わりに「元に戻す」を出す。畳んだ道具では灰色にする（導いた。区画が無い）
+
 **見た目（Fluent。[2-21〜2-24 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090948655)、[2-25 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)）:**
 
 - **落とす先の面:** `colorBrandBackground2` の面に、1 px の `colorBrandStroke1` の線、角の丸みは 4。窓の端の的も同じである（導いた）。ハイコントラストでは面を塗らず、`Highlight` の 2 px の枠だけにする
@@ -7691,6 +7703,9 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - 区画は、今の `Tabs` と同じく、タブの一覧とタブの中身として読ませる（導いた）
 - 文書の区画と 4 つの端は、それぞれ名前の付いた区域（region）にする（[2-27 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)）。名前は下の文言の表のとおりである。F6 で移った時に、区域の名前が読まれる（導いた）。浮いた窓は窓なので、区域を足さない（導いた）
 - キー、メニュー、マウスのどれでパネルを動かしても、結果を読ませる。文は下の表のとおりで、知らせは、画面に出ない知らせの仕組み（行 AX5、#2050）で出す（導いた）
+- **「{1}」に入る言葉（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** キーとメニューでは、選んだ言葉（左の区画、左の端など）。ドラッグでは、落ちた区域の名前（左の端、文書など）。畳んだ道具を戻した時は、戻った端の名前
+- **読まない時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 同じ帯の中の並べ替え、区画を広げる・戻す、アプリのコードだけで変えた時
+- **閉じた時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)）:** 閉じる要求を出した時でなく、アプリが本当に閉じた時に読む。続けて閉じた時は、最初の 1 つをすぐ読み、止まってから最後の 1 つを読む（`BurstAnnouncer`）
 - 畳んだ道具の名前は、ボタンとして読ませ、開いているかを `Expanded` で伝える（導いた。押すと滑り出る形は、開け閉めのボタンである）
 
 **文言（行 LC4 の辞書に足すもの。英語と日本語）:** メニューの言葉は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)、読み上げの文は 2-27 の 2 つの例とメニューの言葉から導いた。`{0}` はパネルの題名である。

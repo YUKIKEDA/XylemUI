@@ -11,7 +11,7 @@ namespace XylemUI.Primitives.Tests;
 // focusable boxes of 50 × 20, "x" over "y". The panels: "d…" are documents, "t…" tools (left by default), "b…" tools that go only to the
 // bottom and the documents' area, "l…" tools locked to the left (no close, no move, no fold), and "n…" documents that cannot be
 // closed or moved.
-public sealed class DockTests
+public sealed partial class DockTests
 {
     private static readonly string[] PanelsOfTheAreas = ["t1", "t2", "t3", "t4", "d1"];
 
@@ -1218,12 +1218,15 @@ public sealed class DockTests
     private sealed class Scene : IAsyncDisposable
     {
         private Element _box;
+        private Element _face;
 
         public HeadlessApp App { get; private set; } = null!;
 
         public Signal<DockLayout> Layout { get; private set; } = null!;
 
         public DockLayout Now => Layout.Peek();
+
+        private int _read;
 
         public int PassedOn { get; private set; }
 
@@ -1252,7 +1255,8 @@ public sealed class DockTests
             string NameOf(DockPanelLook look) => look.Title.Get();
             var dress = new DockDress(
                 (panel, _) => scene.Tabs[NameOf(panel)] = Box().Width(40).Height(20),
-                (panel, _, _) => scene.Folded[NameOf(panel)] = Box().Width(30).Height(20)
+                (panel, _, _) => scene.Folded[NameOf(panel)] = Box().Width(30).Height(20),
+                dropFace: () => scene._face = Box()
             );
             scene.App = await HeadlessApp.StartAsync(
                 () =>
@@ -1335,6 +1339,91 @@ public sealed class DockTests
             _ = App.PumpAndSettle();
         }
 
+        // Presses a panel's tab and drags it to a point, with the button still down.
+        public void DragTab(string id, int x, int y)
+        {
+            Rect tab = App.Tree.WindowBoxOf(Tabs[id].Node);
+            App.Pointer.Move((int)tab.X + 5, (int)tab.Y + 5);
+            App.Pointer.Down();
+            App.Pointer.Move((int)tab.X + 20, (int)tab.Y + 5);
+            _ = App.PumpAndSettle();
+            Hover(x, y);
+        }
+
+        public void Hover(int x, int y)
+        {
+            App.Pointer.Move(x, y);
+            _ = App.PumpAndSettle();
+        }
+
+        public void Drop()
+        {
+            App.Pointer.Up();
+            _ = App.PumpAndSettle();
+        }
+
+        // The face that shows where the drop puts the tab, or null while none does.
+        public Rect? Face() => App.Tree.WrittenStyleOf(_face.Node).Hidden ? null : App.Tree.WindowBoxOf(_face.Node);
+
+        // The layout in short: "|" splits left and right, "/" top and bottom, and the edges with a panel follow the documents.
+        public string Shape()
+        {
+            DockLayout now = Now;
+            static string Of(DockNode node) =>
+                node switch
+                {
+                    DockGroup group => string.Join(',', group.Panels),
+                    DockSplit split => $"({string.Join(split.Axis == SemanticsOrientation.Horizontal ? '|' : '/', split.Children.Select(Of))})",
+                    _ => "?",
+                };
+            return Of(now.Documents)
+                + string.Concat(
+                    new[] { ("left", now.Left), ("top", now.Top), ("right", now.Right), ("bottom", now.Bottom) }.Select(e =>
+                        (e.Item2.Content is { } content ? $" {e.Item1}:{Of(content)}" : string.Empty)
+                        + (e.Item2.AutoHidden.Count > 0 ? $" {e.Item1}!{string.Join(',', e.Item2.AutoHidden)}" : string.Empty)
+                    )
+                );
+        }
+
+        // Opens the menu of a tab or a folded name with the right button, and returns its items (Items).
+        public string[] OpenMenu(Element target)
+        {
+            App.Pointer.Click(target, PointerButton.Right);
+            _ = App.PumpAndSettle();
+            return Items();
+        }
+
+        // The items of the open menus: the name, "-" before a disabled one, and "+" before a checked one.
+        public string[] Items() =>
+            [
+                .. MenuNodes()
+                    .Select(n =>
+                        (n.Info.IsDisabled ? "-" : string.Empty) + ((n.Info.States & SemanticsStates.Checked) != 0 ? "+" : string.Empty) + n.Info.Name
+                    ),
+            ];
+
+        // Chooses an item of an open menu, or opens its submenu.
+        public void Choose(string name)
+        {
+            App.Pointer.Click(MenuNodes().Single(n => n.Info.Name == name).Element);
+            _ = App.PumpAndSettle();
+        }
+
+        // What was read since the last call.
+        public string[] Said()
+        {
+            string[] said = [.. App.Announcements.Skip(_read).Select(a => a.Message)];
+            _read = App.Announcements.Count;
+            return said;
+        }
+
+        private IEnumerable<(Element Element, AccessibilityNodeInfo Info)> MenuNodes() =>
+            App.FindByRole(SemanticsRole.MenuItem)
+                .Concat(App.FindByRole(SemanticsRole.MenuItemCheckBox))
+                .Select(e => (e, App.AccessibilityOf(e)))
+                .OrderBy(n => n.Item2.Bounds.X)
+                .ThenBy(n => n.Item2.Bounds.Y);
+
         // The group of the layout that holds a panel.
         public DockGroup GroupOf(string id)
         {
@@ -1385,7 +1474,12 @@ public sealed class DockTests
                 : "other";
         }
 
-        public ValueTask DisposeAsync() => App.DisposeAsync();
+        // What waits to be read has its time: an app that ends with a timer due throws.
+        public ValueTask DisposeAsync()
+        {
+            _ = App.PumpAndSettle();
+            return App.DisposeAsync();
+        }
 
         private static IEnumerable<DockGroup> Groups(DockNode? node) =>
             node switch

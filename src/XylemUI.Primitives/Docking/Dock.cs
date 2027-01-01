@@ -74,6 +74,9 @@ public static partial class Primitive
         private readonly Signal<GroupView?> _zoomShown = Signal.Create<GroupView?>(null);
         private readonly Dictionary<string, NodeHandle> _buttons = [];
 
+        // The column between the left and the right edge: the top edge, the documents, the bottom edge, and the names folded to the two.
+        private NodeHandle _down;
+
         public DockState(Signal<DockLayout> layout, DockOptions options, DockDress dress)
         {
             (_layout, _options, _dress) = (layout, options, dress);
@@ -85,6 +88,7 @@ public static partial class Primitive
             Element front = Row().FlexGrow(1).MinWidth(0);
             (_tree, _root, _main, _front) = (root.Tree!, root.Node, main.Node, front.Node);
             Hide(_front, true);
+            _announcer = BurstAnnouncer.Use(_tree, AnnouncePriority.Normal, strings => _said(strings));
             _empty = new EmptyView(this);
             _ = Effect.Create(Changed);
             _ = Effect.Create(CommitEdges);
@@ -96,6 +100,7 @@ public static partial class Primitive
             Computed<IReadOnlyList<GroupView>> zoomed = Computed.Create<IReadOnlyList<GroupView>>(() => _zoomShown.Get() is { } group ? [group] : []);
             _ = front.For(zoomed, static g => g, static g => g.Get().View.Place().FlexGrow(1).MinWidth(0));
             _tree.AppendChild(_root, _front);
+            TakeDrops(root);
 
             Element = root.PartKeyContext(PrimitiveKeyBindings.DockContext)
                 .OnActionsOf<DockAction>(Act)
@@ -136,7 +141,9 @@ public static partial class Primitive
                 static p => p.Get().Render().HeightFraction(1),
                 new SplitViewOptions { Orientation = SemanticsOrientation.Vertical, Splitter = Line(_edgeDrag) }
             );
-            return Column(Strip(_edges[1]), Body(view, _edges[1], _edges[3]), Strip(_edges[3]));
+            Element down = Column(Strip(_edges[1]), Body(view, _edges[1], _edges[3]), Strip(_edges[3]));
+            _down = down.Node;
+            return down;
         }
 
         private readonly Signal<double> _middle = Signal.Create(1.0);
@@ -183,6 +190,7 @@ public static partial class Primitive
             );
             Element region = Row().For(shown, static v => v, static v => v.Get().Build().FlexGrow(1).MinWidth(0));
             NodeHandle node = region.Node;
+            area.Region = node;
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Region, Name = NameOf(area, _strings.Get()) })
             );
@@ -219,10 +227,14 @@ public static partial class Primitive
             };
 
         // The names of the tools folded to an edge; nothing while there is none.
-        private Element Strip(Area edge) =>
-            Show(Computed.Create(() => edge.Folded.Get().Count > 0), () =>
-                (edge.IsAcross ? Column() : Row()).For(edge.Folded, static id => id, id => FoldedButton(edge, id.Get())).FlexShrink(0)
-            );
+        private Element Strip(Area edge) => Show(Computed.Create(() => edge.Folded.Get().Count > 0), () =>
+            {
+                Element strip = (edge.IsAcross ? Column() : Row())
+                    .For(edge.Folded, static id => id, id => FoldedButton(edge, id.Get()))
+                    .FlexShrink(0);
+                edge.Strip = strip.Node;
+                return strip;
+            });
 
         // The button of a folded tool, which slides it out and back in.
         private Element FoldedButton(Area edge, string id)
@@ -231,7 +243,8 @@ public static partial class Primitive
             Computed<bool> open = Computed.Create(() => _slid.Get() == id);
             Element button = Button(_dress.Folded?.Invoke(panel.Look, edge.Side!.Value, open) ?? PlainLook(panel.Look), () => ToggleSlide(id))
                 .OnExpand(() => SetSlide(id, open: true))
-                .OnCollapse(() => SetSlide(id, open: false));
+                .OnCollapse(() => SetSlide(id, open: false))
+                .ContextMenu(() => MenuOf(id));
             NodeHandle node = button.Node;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, (open.Get() ? SlidInfo : FoldedInfo) with { Name = panel.Title.Get() }));
             _buttons[id] = node;
@@ -247,8 +260,9 @@ public static partial class Primitive
 
         private Element TabLook(TabLook<string> look)
         {
-            DockPanelLook panel = _panels[look.Item.Get()].Look;
-            return _dress.Tab?.Invoke(panel, look) ?? PlainLook(panel);
+            string id = look.Item.Get();
+            DockPanelLook panel = _panels[id].Look;
+            return (_dress.Tab?.Invoke(panel, look) ?? PlainLook(panel)).ContextMenu(() => MenuOf(id));
         }
 
         private static Element PlainLook(DockPanelLook panel)
@@ -321,6 +335,11 @@ public static partial class Primitive
 
             // The size the layout had last.
             public double Written { get; set; } = 1;
+
+            // The node that shows the area's tree, and the names of the tools folded to the edge.
+            public NodeHandle Region { get; set; }
+
+            public NodeHandle Strip { get; set; }
 
             // The box of the slid-out tool, while there is one.
             public NodeHandle Slide { get; set; }
