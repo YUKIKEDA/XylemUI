@@ -104,6 +104,11 @@ internal sealed partial class TextRuns
         return Folded(Mix(MemoryMarshal.AsBytes(CharacterWidths(run)), hash));
     }
 
+    // The same for a run of a line whose characters each reach to the next (ITextRunLines.PlaceCharacters): the places and the end tell
+    // the widths too.
+    private int HashOfLine(in Run run, int content, float end) =>
+        Folded(Mix(MemoryMarshal.AsBytes(CharacterPositions(run)), ((ulong)BitConverter.SingleToUInt32Bits(end) << 32) | (uint)content));
+
     private static int Folded(ulong hash) => (int)(hash ^ (hash >> 32));
 
     // Four numbers of 64 bits at a time, in place of HashCode, which takes one of 32 bits: of a page of 40 lines of 10,000 characters,

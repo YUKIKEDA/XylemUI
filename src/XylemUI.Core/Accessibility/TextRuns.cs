@@ -371,7 +371,7 @@ internal sealed partial class TextRuns
             {
                 Placed = true,
                 Bounds = new Rect(left, run.Bounds.Y, right - left, run.Bounds.Height),
-                Hash = HashOfPlaces(run, run.Hash),
+                Hash = HashOfLine(run, run.Hash, right),
             };
         }
 

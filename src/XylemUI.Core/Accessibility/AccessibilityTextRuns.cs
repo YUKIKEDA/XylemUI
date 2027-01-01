@@ -60,8 +60,8 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     /// </summary>
     public const int GroupSize = 100;
 
-    // The most nodes of runs taken away that are kept for runs added: those of five very long lines.
-    private const int MostSpares = 200;
+    // The most nodes of runs taken away that are kept for runs added: those of a page of very long lines.
+    private const int MostSpares = 2_000;
 
     // The nodes of runs taken away, for the next runs added: a caret that moves down very long lines takes a line away and adds one.
     private readonly List<AccessibilityNode> _spares = [];
