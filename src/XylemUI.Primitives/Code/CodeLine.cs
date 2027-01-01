@@ -182,7 +182,22 @@ internal sealed class CodeLine
         int tab = 0;
         int added = 0;
         float x = 0;
-        for (int i = 0; i <= offsets.Length; i++)
+        int from = 0;
+        if (_tabs.Count == 0)
+        {
+            // The characters of one code unit and one glyph each, which most code is: no search for the glyphs of a character.
+            int most = Math.Min(Math.Min(offsets.Length, glyphs.Length), _drawn) - 1;
+            for (; from < most && offsets[from + 1] == from + 1 && glyphs[from].Cluster == from && glyphs[from + 1].Cluster == from + 1; from++)
+            {
+                positions[from] = x;
+                x += glyphs[from].Advance;
+                widths[from] = x - positions[from];
+            }
+
+            glyph = from;
+        }
+
+        for (int i = from; i <= offsets.Length; i++)
         {
             int offset = i < offsets.Length ? offsets[i] : end;
             while (tab < _tabs.Count && _tabs[tab].At < offset)
@@ -196,7 +211,7 @@ internal sealed class CodeLine
                 x += glyphs[glyph++].Advance;
             }
 
-            if (i > 0)
+            if (i > from)
             {
                 widths[i - 1] = x - positions[i - 1];
             }

@@ -272,6 +272,65 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
+    /// The sample's Club, on two days of each month, opens with the day of its start as text, for its times and as whole days: the NVDA
+    /// test walks to both with these keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The root function of samples/Schedule: Club at 16:00 on the 6th and the 20th of each month, from Thursday 2000-01-06.
+    ///
+    /// Steps:
+    /// - Tab five times, to Review; Right twice; Enter; Down and Enter, for all, the second of two choices on the first of a series; Tab twice.
+    /// - Shift+Tab, to the switch; Space; Shift+Tab, to the title; Enter, to save. Enter; Down and Enter, for all.
+    ///
+    /// Expected:
+    /// - The focus is on the hour of the start, whose group is described by the 6th.
+    /// - The editor is open again with no hour, and the group of the start is described by the 6th.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sample_ShowsTheDayThatARuleHolds()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => global::Schedule.ScheduleApp.Root(),
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        Key[] keys = [.. Enumerable.Repeat(Key.Tab, 5), Key.Right, Key.Right, Key.Enter, Key.Down, Key.Enter, Key.Tab, Key.Tab];
+        foreach (Key key in keys)
+        {
+            app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal(app.FindByRole(SemanticsRole.SpinButton, "Hour")[0].Node, app.Tree.Focus.Focused);
+        Assert.Equal("1/6/2000", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Start Date"))).Description);
+
+        Press(Key.Tab, KeyModifiers.Shift);
+        Press(Key.Space);
+        Press(Key.Tab, KeyModifiers.Shift);
+        Press(Key.Enter);
+        Assert.Empty(app.FindByRole(SemanticsRole.Group, "Start Date"));
+        Press(Key.Enter);
+        Press(Key.Down);
+        Press(Key.Enter);
+
+        Assert.Empty(app.FindByRole(SemanticsRole.SpinButton, "Hour"));
+        Assert.Equal("1/6/2000", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Start Date"))).Description);
+
+        void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = app.Keyboard.Press(key, modifiers);
+            _ = app.PumpAndSettle();
+        }
+    }
+
+    /// <summary>
     /// The sample keeps the occurrence that was changed alone when all the others move to another hour, as the docs recommend.
     /// </summary>
     /// <remarks>
