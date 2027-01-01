@@ -295,6 +295,44 @@ public sealed class ScheduleTimelineDragTests
     }
 
     /// <summary>
+    /// When the app changes the dragged appointment during the drag, a slot the pointer comes back to gives the changed appointment,
+    /// not the one the drag made there before.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - m of Ann, 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Press m; move 60 pixels right, then 90; the app renames m to m2; move back to 60 and release.
+    ///
+    /// Expected:
+    /// - One change, whose appointment is m2, moved from 9:00.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DataChange_DuringTheDrag_GivesTheChangedAppointment()
+    {
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a")]);
+        (int x, int y) = Inside(scene, "m", 0);
+
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x + 60, y);
+        scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        scene.App.Pointer.Move(x + 90, y);
+        scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        scene.Data.Set([Of(At("m", 9, 10), "a") with { Title = "m2" }]);
+        scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        scene.App.Pointer.Move(x + 60, y);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        Appointment<string> after = Assert.Single(scene.Changes).After;
+
+        Assert.Equal("m2", after.Title);
+        Assert.NotEqual(new DateTime(2000, 1, 3, 9, 0, 0), after.Start);
+    }
+
+    /// <summary>
     /// A release where the drag started, or on the same slot of the same row, asks for no change.
     /// </summary>
     /// <remarks>

@@ -21,6 +21,9 @@ public static partial class Primitive
 
         private const float DraggedOpacity = 0.4f;
 
+        // The cells and rows whose appointments the table of a drag keeps room for after the drag: a short drag's.
+        private const int KeptCells = 256;
+
         // How long a pointer stands at the left or the right edge before the schedule turns to the days before or after, and again
         // while it stays (design §13.1, "予定表", "ドラッグ").
         private static readonly TimeSpan TurnDelay = TimeSpan.FromSeconds(1);
@@ -1178,6 +1181,9 @@ public static partial class Primitive
 
             _given |= now is not null;
             _before = now ?? _before;
+
+            // What the drag made came from the appointment as it was.
+            _madeAt.Clear();
             if (_dragging.Peek())
             {
                 MarkDragged(DraggedOpacity);
@@ -1238,6 +1244,10 @@ public static partial class Primitive
 
             _traced.Set(null);
             (_before, _after, _input) = (null, null, null);
+
+            // What the drag made goes with it; after a long drag, the table shrinks back to what a short one needs.
+            _madeAt.Clear();
+            _madeAt.TrimExcess(KeptCells);
         }
 
         private void StopScroller()
