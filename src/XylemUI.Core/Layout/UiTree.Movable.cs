@@ -79,6 +79,7 @@ internal sealed partial class UiTree
         b.FirstChild = root;
         b.LastChild = root;
         b.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, box);
         ref UiNode r = ref Nodes.GetRef(root);
         r.Parent = box;
         if (!r.Layout.Style.IsInFlow)

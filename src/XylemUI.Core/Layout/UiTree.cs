@@ -3751,6 +3751,7 @@ internal sealed partial class UiTree
 
         p.LastChild = child;
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         if (!c.Layout.Style.IsInFlow)
         {
             p.Layout.OutOfFlowChildren++;
@@ -3830,6 +3831,7 @@ internal sealed partial class UiTree
         }
 
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         if (!c.Layout.Style.IsInFlow)
         {
             p.Layout.OutOfFlowChildren++;
@@ -3956,6 +3958,7 @@ internal sealed partial class UiTree
         p.LastChild = default;
         p.Layout.OutOfFlowChildren = 0;
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         Invalidation.MarkChildrenChanged(this, parent);
 
         // The route of an action from a focused node of a subtree ends at its child now, and the order of Tab is without them.
@@ -4116,6 +4119,7 @@ internal sealed partial class UiTree
         changed.Layout.IsPlainGridItem = style.IsPlainGridItem;
         changed.Layout.IsSubgrid = style.IsSubgrid;
         changed.Versions.LayoutStyle++;
+        LayoutCacheKey.ForgetHeightReads(this, node);
         NodeHandle parent = changed.Parent;
         Invalidation.Invalidate(this, node, ChangeKind.Size);
 
@@ -4446,6 +4450,7 @@ internal sealed partial class UiTree
         }
 
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         if (!inFlow)
         {
             p.Layout.OutOfFlowChildren--;
