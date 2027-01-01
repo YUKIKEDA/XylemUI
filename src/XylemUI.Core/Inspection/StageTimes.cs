@@ -11,7 +11,7 @@ internal struct StageTimes
     /// <summary>
     /// The number of stages.
     /// </summary>
-    public const int Count = 7;
+    public const int Count = 8;
 
     private float _first;
 }

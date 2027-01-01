@@ -28,6 +28,7 @@ public abstract class LocaleData
     internal LocaleData(Locale locale, DayOfWeek firstDayOfWeek, int minimalDaysInFirstWeek, DayOfWeek weekendStart, DayOfWeek weekendEnd)
     {
         Locale = locale;
+        IsRightToLeft = Localization.DirectionOf(locale) == Direction.Rtl;
         FirstDayOfWeek = firstDayOfWeek;
         MinimalDaysInFirstWeek = minimalDaysInFirstWeek;
         WeekendStart = weekendStart;
@@ -44,6 +45,11 @@ public abstract class LocaleData
     /// Gets the locale the tables are for.
     /// </summary>
     public Locale Locale { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the locale's language is written right to left (<see cref="Localization.DirectionOf"/>).
+    /// </summary>
+    internal bool IsRightToLeft { get; }
 
     /// <summary>
     /// Gets the plural rules, made when first read.

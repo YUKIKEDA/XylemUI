@@ -209,6 +209,7 @@ internal static class LocaleWrapCost
         private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
         private readonly ThemeFollowCost.NoWindow _window;
         private readonly WindowCore _core;
+        private readonly GlyphAtlas _atlas;
         private readonly UiTree _tree;
         private readonly bool _own;
         private readonly string[] _labels;
@@ -236,7 +237,8 @@ internal static class LocaleWrapCost
             _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
             _build = () => _scope = Scope.Create(() => _tree.AppendChild(_holder.Node, MakeRows().Node));
-            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF));
+            _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF));
             _window.Attach();
             _core.Mount(Root, null, Os, "locale-wrap", new Size(Width, Height), 1);
             _window.RootMounted();
@@ -357,6 +359,7 @@ internal static class LocaleWrapCost
         {
             // The core disposes the root scope, which owns the rows and the locale effects, then the window and the atlas.
             _core.Dispose();
+            _atlas.Dispose();
             _text.Dispose();
             _fonts.Dispose();
         }

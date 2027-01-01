@@ -108,7 +108,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, width, height, titleBar, mica, position, state, owner);
+            Window = new Win32Window(title, width, height, titleBar, mica, position, state, owner) { IsTool = core.IsTool };
             Window.SettingsMessageReceived = settings.ReadAgain;
             var fileDialogs = new Win32FileDialogs(Window);
             FileDialogs = fileDialogs;
@@ -295,6 +295,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public void Activate() => Window.Activate();
+
+    /// <inheritdoc/>
+    public void BringToFront() => Window.BringToFront();
 
     /// <inheritdoc/>
     public bool HearsAnnouncements => _accessibility?.HearsAnnouncements == true;

@@ -18,6 +18,9 @@ namespace XylemUI.Primitives;
 /// <see langword="null"/> for none.</param>
 /// <param name="timesFrom">The height from which the look of an appointment shows its times, in logical pixels: a drag's target of
 /// less has them next to it.</param>
+/// <param name="editor">Opens the theme's standard editor, which a schedule without the app's own opens; <see langword="null"/> for
+/// none.</param>
+/// <param name="scope">The look of the choices in the dialog that asks which occurrences a change applies to; <see langword="null"/> for a radio with no look.</param>
 /// <param name="reusesLooks">Whether the look of an appointment is the theme's own, which holds nothing of the appointment it was made
 /// for: its box may then show another one.</param>
 internal sealed class ScheduleDress(
@@ -32,6 +35,8 @@ internal sealed class ScheduleDress(
     float weekWidth = 40,
     Action<Element, IReadOnlySignal<bool>>? target = null,
     float timesFrom = float.PositiveInfinity,
+    Action<AppointmentEditing>? editor = null,
+    ScheduleScopeLook? scope = null,
     bool reusesLooks = false
 )
 {
@@ -89,6 +94,16 @@ internal sealed class ScheduleDress(
     /// Gets the height from which the look of an appointment shows its times.
     /// </summary>
     public float TimesFrom { get; } = timesFrom;
+
+    /// <summary>
+    /// Gets what opens the theme's standard editor.
+    /// </summary>
+    public Action<AppointmentEditing>? Editor { get; } = editor;
+
+    /// <summary>
+    /// Gets the look of the choices of the occurrences a change applies to.
+    /// </summary>
+    public ScheduleScopeLook? Scope { get; } = scope;
 
     /// <summary>
     /// Gets a value indicating whether the look of an appointment may show another one.
