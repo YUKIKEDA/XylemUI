@@ -1814,11 +1814,12 @@ public sealed class SampleSpeechTests
     /// <remarks>
     /// Preconditions:
     /// - samples/Schedule, whose Monday 2000-01-03 has Review and Dentist and whose Tuesday has Lunch, 12:00 to 13:00, and Design,
-    ///   12:30 to 14:00 of the category Work; the week is chosen in the bar.
+    ///   12:30 to 14:00 of the category Work; the week is chosen in the bar. Review repeats every Monday from 1999-12-27.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to the choice of the view and Right to the month; Tab to the appointments; Down; Right; Tab to the day; Down; Page Down.
+    /// - Tab to the choice of the view and Right to the month; Tab to the appointments, the first of which is the Review of
+    ///   December 27; Right; Down; Right; Tab to the day; Down; Page Down.
     ///
     /// Expected:
     /// - Review with its date, the first of two; Dentist; Design, the nearest to its time of Tuesday. January 1, a week later, and February 8, each
@@ -1834,7 +1835,8 @@ public sealed class SampleSpeechTests
         _ = keys.Add("tab", 4);
         _ = keys.Add("right");
         _ = keys.Add("wait:400");
-        int review = keys.Add("tab");
+        _ = keys.Add("tab");
+        int review = keys.Add("right");
         int dentist = keys.Add("down");
         int design = keys.Add("right");
         int day = keys.Add("tab");
@@ -1915,14 +1917,14 @@ public sealed class SampleSpeechTests
     /// <remarks>
     /// Preconditions:
     /// - samples/Schedule, as in <see cref="Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot"/>, in a window of 960 by 640:
-    ///   Review's box is of Monday's column, from 193 to 320 across and 267 to 315 down.
+    ///   Dentist's box is of Monday's column, from 193 to 320 across and 507 to 555 down.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Drag Review an hour down with the mouse; wait 400 ms.
+    /// - Drag Dentist an hour up with the mouse; wait 400 ms.
     ///
     /// Expected:
-    /// - Review with 10:00 to 11:00, and never with 9:30 to 10:30, which the target passed.
+    /// - Dentist with 13:00 to 14:00, and never with 13:30 to 14:30, which the target passed.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -1931,7 +1933,7 @@ public sealed class SampleSpeechTests
     public void Schedule_AppointmentDragged_ReadsItsNewTimes(string locale)
     {
         var keys = new KeySteps();
-        int drag = keys.Add("drag:256:285:256:333");
+        int drag = keys.Add("drag:256:525:256:477");
         int wait = keys.Add("wait:400");
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
@@ -1939,10 +1941,50 @@ public sealed class SampleSpeechTests
         log.AssertSaid(
             drag,
             wait,
-            "Review、10時00分～11時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
-            "Review, 10:00\u2009–\u200911:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+            "Dentist、13時00分～14時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 1:00\u2009–\u20092:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
         );
-        log.AssertNotSaid(drag, log.InLocale("9時30分～", "9:30\u2009–"));
+        log.AssertNotSaid(drag, log.InLocale("13時30分～", "1:30\u2009–"));
+    }
+
+    /// <summary>
+    /// Row SC7's question which occurrences to delete reads its title and its first choice with the place among them, the next choice,
+    /// and the appointment again once it closes (design §13.1, "予定表の繰り返し", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, as in <see cref="Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot"/>: Review repeats every Monday
+    ///   from the week before.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Review; Delete; Down; Escape.
+    ///
+    /// Expected:
+    /// - The dialog's title, and "this appointment" chosen as the first of 3; "this and following appointments" as the second; Review.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_OccurrenceDeleted_ReadsTheQuestion(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int asked = keys.Add("delete");
+        int next = keys.Add("down");
+        int closed = keys.Add("escape");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(asked, "どの回を削除しますか？ ダイアログ", "Which appointments do you want to delete? dialog");
+        log.AssertSaid(asked, "この回だけ ラジオボタン チェック 1の3", "This appointment radio button checked 1 of 3");
+        log.AssertSaid(next, "これ以降 ラジオボタン チェック 2の3", "This and following appointments radio button checked 2 of 3");
+        log.AssertSaid(
+            closed,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
     }
 
     /// <summary>
@@ -2505,15 +2547,16 @@ public sealed class SampleSpeechTests
     /// <remarks>
     /// Preconditions:
     /// - samples/Code: the code field "Source" of 20,003 lines, more than 100,000 characters: "first line", "second line", five lines of
-    ///   6,000 characters, of which the 25,000 characters read after the caret hold four, and "// middle" after them.
+    ///   6,000 characters, which are more than the 25,000 characters read after the caret, and "// middle" after them: the 20 lines after
+    ///   the caret's are read, and the line for those left out is the 22nd.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA, in NVDA's laptop layout.
     /// - NVDA's silent synthesizer never tells that a line was spoken, so NVDA stops after the 10 lines it reads ahead
-    ///   (<c>sayAll.py</c>, <c>MAX_BUFFERED_LINES</c>): the sample has the line for those left out among them, and reading on with the
-    ///   caret is checked with no window (<c>CodeFieldReadingTests</c>).
+    ///   (<c>sayAll.py</c>, <c>MAX_BUFFERED_LINES</c>): the reading starts some lines before the one for those left out, and reading on
+    ///   with the caret is checked with no window (<c>CodeFieldReadingTests</c>).
     ///
     /// Steps:
-    /// - Tab to Source; turn the wheel down over it by thousands of lines; read the current line (NVDA+L); read all from the review
-    ///   cursor (NVDA+Shift+A).
+    /// - Tab to Source; turn the wheel down over it by thousands of lines; read the current line (NVDA+L); move the review cursor
+    ///   down by 16 lines (NVDA+Down); read all from it (NVDA+Shift+A).
     ///
     /// Expected:
     /// - The current line is "first line". The reading says "…" and then "// middle".
@@ -2529,6 +2572,7 @@ public sealed class SampleSpeechTests
         _ = keys.Add("wheel:200:200:200", 5);
         _ = keys.Add("wait:400");
         int current = keys.Add("nvda+l");
+        _ = keys.Add("nvda+down", 16);
         int review = keys.Add("nvda+shift+a");
         int reviewEnd = keys.Add("wait:1000");
 

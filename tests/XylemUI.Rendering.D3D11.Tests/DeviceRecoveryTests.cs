@@ -1,5 +1,7 @@
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
+using XylemUI.Platform.Windows;
+using XylemUI.Text;
 using static TerraFX.Interop.Windows.Windows;
 
 namespace XylemUI.Rendering.D3D11.Tests;
@@ -564,6 +566,72 @@ public sealed class DeviceRecoveryTests(UiThreadFixture ui)
 
             Assert.False(renderer.IsLost);
             Assert.False(renderer.MeasuresFrames);
+        });
+
+    /// <summary>
+    /// After a loss, every renderer draws its glyphs right from the one atlas the windows share: the textures made again take the pages
+    /// from the atlas, also those of glyphs that were sent before the loss, and those another renderer's frame rasterized while lost.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two offscreen renderers of the shared device on WARP, with a test clock, one atlas, and the test font. The first drew "H日", the
+    ///   second "日W".
+    ///
+    /// Steps:
+    /// - Make the next checked call fail, and draw the first's frame. Write a list with the new glyph "語" and draw it with the second,
+    ///   which drops it. Advance the clock by 350 ms. Draw the first's frame with the second and the list of "語" with the first.
+    ///
+    /// Expected:
+    /// - Both frames are equal to those a renderer of the size that was never lost draws from an atlas of its own.
+    /// </remarks>
+    [Fact]
+    public void LossWithASharedAtlas_EveryRendererDrawsItsGlyphsAfter() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var device = new D3D11SharedDevice(useWarp: true, time);
+            using D3D11Renderer first = device.CreateRenderer(0, 120, 60, composed: false);
+            using D3D11Renderer second = device.CreateRenderer(0, 120, 60, composed: false);
+            using var alone = D3D11Renderer.CreateOffscreen(120, 60);
+            using var font = new Font(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestSans.ttf")));
+            using var shaper = new TextShaper();
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            using var atlas = new GlyphAtlas(rasterizer);
+            using var aloneAtlas = new GlyphAtlas(rasterizer);
+            first.Draw(Write(atlas, "H日"), Clear, atlas);
+            second.Draw(Write(atlas, "日W"), Clear, atlas);
+
+            DeviceLossFaults.FailNextCall();
+            first.Draw(Write(atlas, "H日"), Clear, atlas);
+            Assert.True(first.IsLost && second.IsLost);
+            DisplayList written = Write(atlas, "語");
+            second.Draw(written, Clear, atlas);
+            time.Advance(TimeSpan.FromMilliseconds(350));
+            Assert.False(first.IsLost || second.IsLost);
+
+            Assert.Equal(DrawAlone("H日"), Read(second, Write(atlas, "H日")));
+            Assert.Equal(DrawAlone("語"), Read(first, written));
+
+            DisplayList Write(GlyphAtlas glyphs, string text)
+            {
+                glyphs.BeginFrame();
+                var list = new DisplayList();
+                _ = list.DrawText(shaper.Shape(font, text, TextLanguage.FromTag("ja")), font, 32, glyphs, 10, 40, Red);
+                list.ResolveGlyphs(glyphs);
+                return list;
+            }
+
+            Color[] Read(D3D11Renderer renderer, DisplayList list)
+            {
+                renderer.Draw(list, Clear, atlas);
+                return renderer.CaptureFrame();
+            }
+
+            Color[] DrawAlone(string text)
+            {
+                alone.Draw(Write(aloneAtlas, text), Clear, aloneAtlas);
+                return alone.CaptureFrame();
+            }
         });
 
     /// <summary>
