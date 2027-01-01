@@ -1709,7 +1709,8 @@ public sealed class SampleSpeechTests
     /// <remarks>
     /// Preconditions:
     /// - samples/DataGrid with "--wide": the Fluent data grid of four files, 420 wide at 24 from the window's corner, with the columns
-    ///   Name, Kind, Size, and Note 1 to Note 12, each 140 wide (2,100 in all).
+    ///   Name, Kind, Size, and Note 1 to Note 12, each 140 wide (2,100 in all). It announces "Name column: only the current cell" when
+    ///   the grid lets go of every Name cell but the current one, which happens only when the column leaves the range of columns made.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -1717,8 +1718,9 @@ public sealed class SampleSpeechTests
     ///   grid's end), and wait; NVDA+Tab; Right.
     ///
     /// Expected:
-    /// - Tab into the rows reads notes.txt as a data item; NVDA+Tab after the scroll reads notes.txt as a data item again, the current
-    ///   cell whose column is out of view; Right reads Text as a data item.
+    /// - Tab into the rows reads notes.txt as a data item; the scroll is followed by the announcement, so Name has left the range (with
+    ///   no turn of the wheel, this fails); NVDA+Tab then reads notes.txt as a data item again, the current cell whose column is out of
+    ///   view; Right reads Text as a data item.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -1729,14 +1731,15 @@ public sealed class SampleSpeechTests
         var keys = new KeySteps();
         _ = keys.Add("tab");
         int rows = keys.Add("tab");
-        _ = keys.Add("hwheel:200:120:20");
-        _ = keys.Add("wait:400");
+        int wheel = keys.Add("hwheel:200:120:20");
+        int wait = keys.Add("wait:400");
         int focus = keys.Add("nvda+tab");
         int right = keys.Add("right");
 
         SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text, ["--wide"]);
 
         log.AssertSaid(rows, "notes.txt データ項目", "notes.txt data item");
+        log.AssertSaid(wheel, wait, "Name column: only the current cell", "Name column: only the current cell");
         log.AssertSaid(focus, "notes.txt データ項目", "notes.txt data item");
         log.AssertSaid(right, "Text データ項目", "Text data item");
     }
