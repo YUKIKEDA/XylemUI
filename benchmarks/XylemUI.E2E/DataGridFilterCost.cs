@@ -8,12 +8,13 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.E2E;
 
 // The filter of a data grid's rows by its headers (row DG1c, design §13.1, "絞り込みの形", "測ること"): Primitive.DataGrid over 100,000
-// and 1,000,000 rows of five typed columns (int, double, DateTime, string, bool) in a window of 800 x 600 with text and no GPU, en.
+// and 1,000,000 rows of five typed columns (int, double, DateTime, string, bool) in a window of 800 x 600 with text and no GPU (the
+// theme-follow scene's window tier), en.
 // A sample of the filter writes it, in turn hiding "False" in the bool column (half the rows) and 100 of the 50,000 names, and runs
-// the frame, so that each sample filters all the rows again. A sample of the value list opens the filter of the name column, which
-// lists its 50,000 texts in order, runs the frame, and closes it with a frame. For each, the median and the largest milliseconds of
-// a sample and the bytes a sample allocates on the thread, the frames included; and the median microseconds of a frame that changes
-// nothing, as the baseline.
+// the frame, so that each sample filters all the rows again. A sample of the value list focuses the name column's header and opens
+// its filter with Alt+Down, which lists its 50,000 texts in order, and runs the frame; Escape closes the panel between the samples,
+// outside the time. For each, the median and the largest milliseconds of a sample and the bytes a sample allocates on the thread,
+// the frames included; and the median microseconds of a frame that changes nothing, as the baseline.
 internal static class DataGridFilterCost
 {
     private const int Width = 800;
@@ -30,7 +31,7 @@ internal static class DataGridFilterCost
             report.Number(name + "_idle_frame_us_p50", scene.Idle(31));
             Measure(report, name + "_filter_", scene.Filter, samples);
             report.Number(name + "_filter_shown_rows", scene.Shown());
-            Measure(report, name + "_values_", scene.OpenValues, samples);
+            Measure(report, name + "_values_", scene.OpenValues, samples, scene.CloseValues);
             report.Number(name + "_values_popups", scene.Popups());
             scene.CloseValues();
         }
@@ -38,15 +39,22 @@ internal static class DataGridFilterCost
         return 0;
     }
 
-    private static void Measure(Report report, string prefix, Action sample, int samples)
+    private static void Measure(Report report, string prefix, Action sample, int samples, Action? reset = null)
     {
-        // Two samples to warm the code and the arrays.
+        // Two samples to warm the code and the arrays; the reset, outside the time, undoes a sample.
         sample();
+        reset?.Invoke();
         sample();
+        reset?.Invoke();
         var times = new double[samples];
         long bytes = 0;
         for (int i = 0; i < samples; i++)
         {
+            if (i > 0)
+            {
+                reset?.Invoke();
+            }
+
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
             sample();
@@ -62,13 +70,17 @@ internal static class DataGridFilterCost
 
     private sealed class FilterScene : IDisposable
     {
+        private static readonly SystemAppearance Os = new(ColorScheme.Light, false, Color.FromRgb(0x0078D4), null);
+
         private readonly DirectWriteFontProvider _fonts = new();
-        private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
+        private readonly TextContext _text;
+        private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
+        private readonly ThemeFollowCost.NoWindow _window;
+        private readonly WindowCore _core;
+        private readonly GlyphAtlas _atlas;
+        private readonly UiTree _tree;
         private readonly SceneTime _time = new();
         private readonly Signal<IReadOnlyList<DataGridFilter<int>>> _filter = Signal.Create<IReadOnlyList<DataGridFilter<int>>>([]);
-        private readonly UiTree _tree;
-        private readonly WindowFrames _frames;
-        private readonly ScopeHandle _scope;
         private readonly Item[] _rows;
         private readonly DataGridFilter<int> _halves = new(4, new HashSet<string>(["False"], StringComparer.Ordinal));
         private readonly DataGridFilter<int> _names;
@@ -85,36 +97,27 @@ internal static class DataGridFilterCost
             }
 
             _names = new DataGridFilter<int>(3, names);
-            _tree = new UiTree(new TextContext(_fonts));
-            NodeHandle root = _tree.CreateNode(new LayoutStyle());
-            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _time);
-            _frames.Resize(new Size(Width, Height), 1);
-            UiTree.Current = _tree;
-            try
-            {
-                _scope = Scope.Create(() =>
-                {
-                    Element Grid() =>
-                        Primitive
-                            .DataGrid(
-                                Signal.Create<IReadOnlyList<Item>>(_rows),
-                                static row => row.Id,
-                                Signal.Create<IReadOnlyList<IDataGridColumn<Item, int>>>(Columns()),
-                                new SelectionModel<int>(SelectionMode.Single),
-                                new DataGridOptions<Item, int, int> { Filter = _filter, Cell = static cell => Elements.Row(cell.Content).Height(20) }
-                            )
-                            .Width(Width)
-                            .Height(Height);
-                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Grid).Node);
-                });
-            }
-            finally
-            {
-                UiTree.Current = null;
-            }
 
-            _frames.RunFrame();
-            _frames.RunFrame();
+            // The theme-follow scene's window tier, as CommandBarFlyoutCost's: a window core with no GPU, whose popups the flyout opens.
+            _text = new TextContext(_fonts);
+            _window = new ThemeFollowCost.NoWindow(_scheduler);
+            _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
+            _tree = _core.Tree;
+            _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF), _time);
+            _window.Attach();
+            _core.Mount(
+                Grid,
+                static root => Localization.Provide(Signal.Create(CldrLocales.En), root),
+                Os,
+                "datagrid-filter",
+                new Size(Width, Height),
+                1
+            );
+            _window.RootMounted();
+            _core.Input.SetActive(true);
+            _core.Frames.RunFrame();
+            _core.Frames.RunFrame();
         }
 
         // The median microseconds of a frame that changes nothing.
@@ -125,7 +128,7 @@ internal static class DataGridFilterCost
             {
                 _time.Advance(TimeSpan.FromMilliseconds(16));
                 long start = Stopwatch.GetTimestamp();
-                _frames.RunFrame();
+                _core.Frames.RunFrame();
                 times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
             }
 
@@ -153,18 +156,26 @@ internal static class DataGridFilterCost
             return shown;
         }
 
-        // Opens the name column's filter, and runs the frame; closes it first with a frame when it is open.
+        // Opens the name column's filter from its focused header, as Alt+Down does, and runs the frame that lays out and draws the
+        // list of the texts of the column's cells.
         public void OpenValues()
         {
             if (_tree.Popups.Count != 0)
             {
-                CloseValues();
+                throw new InvalidOperationException("The filter's panel is open already.");
             }
 
             UiTree.Current = _tree;
             try
             {
-                _ = _nameHeader.Dispatch(new DataGridActions.OpenFilter());
+                NodeHandle header = _nameHeader.Node;
+                while (_tree.Nodes.GetRef(header).Input is not { Focusable: true })
+                {
+                    header = _tree.Nodes.GetRef(header).Parent;
+                }
+
+                _ = _tree.Focus.Focus(header);
+                _ = _core.Input.Handle(new KeyInput(KeyEventKind.Down, Key.Down, PhysicalKey.None, default, KeyModifiers.Alt, false, TimeSpan.Zero));
             }
             finally
             {
@@ -172,6 +183,10 @@ internal static class DataGridFilterCost
             }
 
             Frame();
+            if (_tree.Popups.Count != 1)
+            {
+                throw new InvalidOperationException("The filter's panel did not open.");
+            }
         }
 
         public void CloseValues()
@@ -179,29 +194,42 @@ internal static class DataGridFilterCost
             UiTree.Current = _tree;
             try
             {
-                _ = new Element(_tree, _tree.Focus.Focused).Dispatch(new DialogActions.Cancel());
+                _ = _core.Input.Handle(
+                    new KeyInput(KeyEventKind.Down, Key.Escape, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero)
+                );
             }
             finally
             {
                 UiTree.Current = null;
             }
 
-            Frame();
+            // The panel's closing motion takes frames; the clock steps 16 ms a frame.
+            for (int i = 0; i < 120 && _tree.Popups.Count != 0; i++)
+            {
+                Frame();
+            }
+
+            if (_tree.Popups.Count != 0)
+            {
+                string at = _tree.Popups.PopupContaining(_tree.Focus.Focused) is null ? "outside" : "inside";
+                throw new InvalidOperationException($"The filter's panel did not close; the focus is {at} it.");
+            }
         }
 
         public int Popups() => _tree.Popups.Count;
 
         public void Dispose()
         {
-            Scope.Dispose(_scope);
+            _core.Dispose();
             _atlas.Dispose();
+            _text.Dispose();
             _fonts.Dispose();
         }
 
         private void Frame()
         {
             _time.Advance(TimeSpan.FromMilliseconds(16));
-            _frames.RunFrame();
+            _core.Frames.RunFrame();
         }
 
         private static string NameOf(uint value) => "Name " + (value % 50_000).ToString("D5", System.Globalization.CultureInfo.InvariantCulture);
@@ -222,6 +250,18 @@ internal static class DataGridFilterCost
 
             return rows;
         }
+
+        private Element Grid() =>
+            Primitive
+                .DataGrid(
+                    Signal.Create<IReadOnlyList<Item>>(_rows),
+                    static row => row.Id,
+                    Signal.Create<IReadOnlyList<IDataGridColumn<Item, int>>>(Columns()),
+                    new SelectionModel<int>(SelectionMode.Single),
+                    new DataGridOptions<Item, int, int> { Filter = _filter, Cell = static cell => Elements.Row(cell.Content).Height(20) }
+                )
+                .Width(Width)
+                .Height(Height);
 
         private IDataGridColumn<Item, int>[] Columns() =>
             [
@@ -253,19 +293,5 @@ internal static class DataGridFilterCost
         public override long GetTimestamp() => _ticks;
 
         public void Advance(TimeSpan time) => _ticks += time.Ticks;
-    }
-
-    private sealed class NoTarget : IRenderTarget
-    {
-        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
-
-        public PresentResult Present() => PresentResult.Shown;
-    }
-
-    private sealed class NoScheduler : IFrameScheduler
-    {
-        public void RequestFrame(Action callback) { }
-
-        public void CancelFrame() { }
     }
 }
