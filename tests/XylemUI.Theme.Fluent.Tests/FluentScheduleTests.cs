@@ -272,6 +272,44 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
+    /// The sample's timeline of the week is walked as the NVDA test walks it: a change of the sample's appointments shows here first.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule in a window of 960 x 640.
+    ///
+    /// Steps:
+    /// - Tab four times, to the choice of the view; Right twice, to the timeline; Tab twice; Right; Down; Tab.
+    ///
+    /// Expected:
+    /// - The head of the names; Review, the first appointment that shows; Dentist; Lunch; the slot at 6:00 of Sunday.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sample_TheTimelineIsWalkedWithTheKeys()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => global::Schedule.ScheduleApp.Root(),
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        List<string> names = [];
+        foreach (Key key in new[] { Key.Tab, Key.Tab, Key.Tab, Key.Tab, Key.Right, Key.Right, Key.Tab, Key.Tab, Key.Right, Key.Down, Key.Tab })
+        {
+            app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+            names.Add(app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name!.Split(',')[0].Replace('\u202F', ' '));
+        }
+
+        Assert.Equal(["Timeline (week)", "Name", "Review", "Dentist", "Lunch", "6:00 AM"], names.Skip(5));
+    }
+
+    /// <summary>
     /// The sample's Club, on two days of each month, opens with the day of its start as text, for its times and as whole days: the NVDA
     /// test walks to both with these keys.
     /// </summary>
