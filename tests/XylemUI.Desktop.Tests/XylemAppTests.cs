@@ -471,6 +471,10 @@ public sealed class XylemAppTests(UiThreadFixture ui)
 
         public void SetState(WindowState state) => inner.SetState(state);
 
+        public WindowSizeLimits SizeLimits => inner.SizeLimits;
+
+        public void SetSizeLimits(WindowSizeLimits limits) => inner.SetSizeLimits(limits);
+
         public TextRenderingParameters TextRendering => inner.TextRendering;
 
         public IRenderTarget Target => inner.Target;
