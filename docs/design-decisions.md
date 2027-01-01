@@ -2570,6 +2570,9 @@ Decision（実装の 2 つ目の PR #1137 の問い 1〜4、2026-12-07 にオー
 Decision（設計の PR #1396 の問い 1〜3（スパイク S4 の残り）、2026-12-19 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1396#issuecomment-7845773448）:
   問い 1: Fluent のテーマは、壊す印（`IsDestructive`）のボタンの色を変えない。壊す印のボタンも、既定なら `Primary`、ほかは `Standard` で、壊す印が働くのは最初のフォーカスだけである。問い 2: `Fluent.Flyout` の面の大きさは Fluent v9 の既定の medium（余白 16 px）の 1 つで、大きさの引数を持たない。問い 3: Flyout とホバーカードの面は、Fluent v9 のとおり出の動きを持たず、閉じたらすぐ消える。
 
+Decision（スクロールできなくなった箱のフォーカス、オーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/2271#issuecomment-8281712424）:
+  長いダイアログのスクロールの箱がフォーカスを持つ間に、中身が全部入ってスクロールできなくなったら、利用者がフォーカスを動かすまで箱が持ち続ける（設計書 §13.1 のダイアログの「長い中身」）。スクロールできる間だけフォーカスを取る、という PR #1264 の問い 7 の例外である。同じ場面は上流に無い。近い場面（フォーカスのある物が、フォーカスを受けなくなった時）では、WinUI は残し（microsoft-ui-xaml `5864dd48` の `controls/dev/TabView/TabView.cpp` 1496〜1514 行目は、`IsTabStop` を true にして `Focus()` を呼び、false に戻す）、Avalonia 12.1.4 の `InputElement.OnPropertyChanged` も `Focusable` の変化では動かさない（`src/Avalonia.Base/Input/InputElement.cs` 972〜1003 行目）。どれもソースを読んだもので、動かしてはいない
+
 Reason:
   ボタンの値を型で受ければ、3 つより多いボタンも、アプリの列挙の値もそのまま返せる。閉じたことは利用者の正しい操作で、例外にすると `ConfirmAsync` を呼ぶたびに try が要る。窓の中のモーダルは、Flutter と GPUI が安定版で出荷している形で、WinUI の `ContentDialog` の既定でもある。モーダルが遮るのは持ち主の窓の中身なので、フォーカスの閉じ込め（設計書 §7.2）と a11y の木が 1 つの木に収まる。キーマップはキーのハンドラより先に試すので（設計書 §7「キーと文字の入力の順」）、A1 の除外が無いと、ダイアログの Enter の行が、フォーカスしたボタンより先に既定のボタンを押す。WinUI（`ContentDialog_Partial.cpp` 1772〜1789 行目）と Avalonia（`Button.cs` 307・699 行目）は、フォーカスしたボタンが自分の Enter を受ける。
 
@@ -2627,6 +2630,8 @@ Rejected:
   - `Fluent.Flyout`・`Fluent.Popconfirm`・`Fluent.HoverCard` を拡張メソッドのままにし、静的な呼び方をドキュメントで案内する、または名前を変える（#1429 のマージ後の問いの (c)・(b)）（前者は Primitives と両方の名前空間を using したファイルで `anchor.Flyout(…)` が CS0121 で曖昧になり、後者は §13.1 の部品の名前が Primitives とテーマで食い違う）
   - 題の無い Flyout と Popconfirm を、今までどおり既定の「Dialog」（`dialogLabel`）で呼ぶ（https://github.com/YUKIKEDA/XylemUI/pull/1443#issuecomment-7866329251）（NVDA が役と同じ言葉を続けて読み（「ダイアログ ダイアログ Saved to the cloud.」）、どの Flyout が開いたかを伝えない）
   - 題の無い Flyout と Popconfirm に名前を付けない（Fluent v9 の popover の面は役だけを付ける、microsoft/fluentui `1f59fc2` の `react-popover/library/src/components/PopoverSurface/usePopoverSurface.ts` 57〜58 行目）（同じコメント）（ARIA 1.2 は役 dialog に名前を求め（「Accessible Name Required」）、読み上げは「ダイアログ Saved to the cloud.」でどの Flyout かを伝えない）
+  - スクロールできなくなった箱のフォーカスを外す（Chromium は、スクロールできる間だけ Tab で止まる箱を持ち、フォーカスできなくなった要素の `blur()` を呼ぶ。chromium `4d7466f1` の `third_party/blink/renderer/core/dom/element.cc` 9540〜9561 行目と `document.cc` 3419〜3439 行目）（XylemUI では次の Tab が先頭から始まり、読み上げソフトの今いる所も無くなる。https://github.com/YUKIKEDA/XylemUI/issues/2271#issuecomment-8281712424）
+  - スクロールできなくなった箱のフォーカスを、既定のボタンへ移す（Flutter 3.47.8 は、フォーカスを受けなくなったノードから、スコープで前にフォーカスのあったノードへ移す。`packages/flutter/lib/src/widgets/focus_manager.dart` 549〜559・949〜959 行目）（本文を読んでいた利用者の Enter が、ダイアログのボタンを押してしまう。同じ決定）
 
 ---
 
