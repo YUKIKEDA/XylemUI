@@ -30,6 +30,12 @@ public sealed record HeadlessOptions
     public TitleBarKind TitleBar { get; init; } = TitleBarKind.System;
 
     /// <summary>
+    /// Gets the smallest and the largest size of the client area, as <see cref="WindowOptions.SizeLimits"/> of a desktop window
+    /// (design §6.0.1, "窓の大きさの範囲"); none by default.
+    /// </summary>
+    public WindowSizeLimits SizeLimits { get; init; }
+
+    /// <summary>
     /// Gets what the window shows behind its tree, as <c>WindowOptions.Backdrop</c> of a desktop window (design §6.0.2,
     /// "ヘッドレス"): <see cref="WindowBackdrop.Solid"/> by default. A headless window draws no Mica, so
     /// <see cref="WindowSurface.UsesMica"/> is <see langword="false"/> with either value.

@@ -164,6 +164,54 @@ public sealed class TitleBarTests
     }
 
     /// <summary>
+    /// The maximize button is disabled while the user cannot change the window's size, also for assistive technology, and follows the
+    /// limits while the window is open; one that is maximized at that moment can still be restored.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The bar, in a window with no size limits.
+    ///
+    /// Steps:
+    /// - After each of these, pump, click the maximize button, pump, and read whether the button is disabled before the click, and the
+    ///   requests and the maximized state after it: no change; limits of 800 × 600 for both sizes; none again; the limits again, now
+    ///   maximized; a second click.
+    ///
+    /// Expected:
+    /// - Enabled, and the click maximizes; then, restored by the test, disabled, and the click asks for nothing; enabled, and it
+    ///   maximizes; enabled, and it restores; disabled, and nothing.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MaximizeButton_IsDisabled_WhileTheSizeIsFixed()
+    {
+        Element[] buttons = [];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Bar(Box(), made => buttons = made), Custom);
+        var log = new List<(bool Disabled, int Requests, bool Maximized)>();
+        void Click()
+        {
+            _ = app.PumpAndSettle();
+            bool disabled = app.AccessibilityOf(buttons[1]).IsDisabled;
+            app.Pointer.Click(230, 15);
+            _ = app.PumpAndSettle();
+            log.Add((disabled, app.ToggleMaximizeRequests, app.IsMaximized));
+        }
+
+        WindowHandle window = app.Windows[0].Handle!;
+        var size = new WindowSizeLimits(800, 600, 800, 600);
+        Click();
+        app.SetMaximized(false);
+        window.SetSizeLimits(size);
+        Click();
+        window.SetSizeLimits(default);
+        Click();
+        window.SetSizeLimits(size);
+        Click();
+        Click();
+
+        Assert.Equal([(false, 1, true), (true, 1, false), (false, 2, true), (false, 3, false), (true, 3, false)], log);
+    }
+
+    /// <summary>
     /// The buttons take no focus from Tab or from a press, and a press on one leaves the focus where it was.
     /// </summary>
     /// <remarks>

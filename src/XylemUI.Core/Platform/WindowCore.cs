@@ -531,6 +531,20 @@ internal sealed class WindowCore : IDisposable
     public void SetMaximized(bool maximized) => Controls.SetMaximized(maximized);
 
     /// <summary>
+    /// Gives the window its size limits, and tells <see cref="WindowControls.CanMaximize"/> first, so that the frame of a new size
+    /// draws with the new value. Equal limits do nothing.
+    /// </summary>
+    /// <param name="limits">The limits.</param>
+    public void SetSizeLimits(WindowSizeLimits limits)
+    {
+        if (limits != Window.SizeLimits)
+        {
+            Controls.SetCanMaximize(!limits.IsFixed);
+            Window.SetSizeLimits(limits);
+        }
+    }
+
+    /// <summary>
     /// Takes another appearance of the OS (design §13.2, "置き方"): the readers of <see cref="SystemAppearance.Current"/> run again
     /// when the value changed, and only then. Before <see cref="Mount"/> it does nothing: <see cref="Mount"/> takes the appearance of
     /// that time.

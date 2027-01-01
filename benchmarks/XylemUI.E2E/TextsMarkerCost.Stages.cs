@@ -102,6 +102,10 @@ internal static partial class TextsMarkerCost
 
         public void SetState(WindowState state) { }
 
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
+
         public void Detach() { }
 
         public void Activate() { }
