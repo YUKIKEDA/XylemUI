@@ -4,7 +4,7 @@ using System.IO.Compression;
 namespace XylemUI;
 
 /// <summary>
-/// Writes the PNG files of the screenshots and the goldens (design §12.3, "PNG", and §12.6): RGBA, 8 bits a channel, not interlaced,
+/// Writes the PNG files of the screenshots, the goldens, and the images copied to the clipboard (design §12.3, "PNG", §12.6, and §6.0): RGBA, 8 bits a channel, not interlaced,
 /// deflated with the BCL's <see cref="ZLibStream"/>; no dependency.
 /// </summary>
 internal static class PngWriter
@@ -26,8 +26,9 @@ internal static class PngWriter
     /// <param name="pixels">The colors from the top left, row by row.</param>
     /// <param name="width">The width.</param>
     /// <param name="height">The height.</param>
+    /// <param name="level">How hard to deflate.</param>
     /// <returns>The file's bytes.</returns>
-    public static byte[] Encode(ReadOnlySpan<Color> pixels, int width, int height)
+    public static byte[] Encode(ReadOnlySpan<Color> pixels, int width, int height, CompressionLevel level = CompressionLevel.Optimal)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
@@ -51,7 +52,7 @@ internal static class PngWriter
 
         // Each row starts with its filter, 0 (none).
         using var raw = new MemoryStream();
-        using (var deflate = new ZLibStream(raw, CompressionLevel.Optimal, leaveOpen: true))
+        using (var deflate = new ZLibStream(raw, level, leaveOpen: true))
         {
             var row = new byte[1 + (width * 4)];
             for (int y = 0; y < height; y++)

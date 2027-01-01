@@ -15,7 +15,7 @@ namespace XylemUI.Platform.Windows;
 /// scrolls), and its bounds are in its own coordinates, so that a move or a scroll changes that node alone; the window's node scales
 /// by the window's DPI, as AccessKit takes physical pixels.
 /// </summary>
-internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposable
+internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, IDisposable
 {
     // The name of the toolkit the tree comes from, which UIA reads as its framework (UTF-8).
     private static ReadOnlySpan<byte> ToolkitName => "XylemUI"u8;
@@ -171,6 +171,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         _disposed = true;
+        _messageTimer?.Dispose();
         _window?.ScaleChanged -= OnScaleChanged;
         if (_tree.HasAccessibilityTree && ReferenceEquals(_tree.Accessibility.Bridge, this))
         {
@@ -305,7 +306,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     internal static byte RoleOf(AccessibilityNode node) =>
         node.TextPart switch
         {
-            TextRunPart.Container => AccessKit.RoleGenericContainer,
+            TextRunPart.Container or TextRunPart.Group => AccessKit.RoleGenericContainer,
             TextRunPart.Run => AccessKit.RoleTextRun,
             _ => RoleOfRole(node),
         };
@@ -380,6 +381,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             SemanticsRole.Code => AccessKit.RoleCode,
             SemanticsRole.Figure => AccessKit.RoleFigure,
             SemanticsRole.Pane => AccessKit.RolePane,
+            SemanticsRole.Blockquote => AccessKit.RoleBlockquote,
             _ => AccessKit.RoleUnknown,
         };
 
@@ -472,6 +474,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         AccessKit.TreeUpdateSetTreeInfo(update, info);
         PushTree(update, root);
+        PushMessageNodes(update);
         _pending.Clear();
         return update;
     }
@@ -545,6 +548,11 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         {
             _whole = false;
             return MakeWholeTree(_tree.Accessibility.Root!);
+        }
+
+        if (_handsMessages)
+        {
+            return MakeMessagesUpdate();
         }
 
         AccessibilityTree accessibility = _tree.Accessibility;
@@ -750,10 +758,15 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 )
             );
             AccessKit.NodeAddAction(made, AccessKit.ActionSetTextSelection);
+
+            // The runs take it from the field. Without it, AccessKit gives no boxes for their characters and finds none at a point
+            // (accesskit_consumer's `text.rs`, lines 761 to 766 and 957 to 962). Runs are left to right until row P03b (design §4.4.1,
+            // question 14).
+            AccessKit.NodeSetTextDirection(made, AccessKit.TextDirectionLeftToRight);
             return;
         }
 
-        if (node.TextPart != TextRunPart.Run || node.Parent?.Parent?.TextRuns is not { } runs)
+        if (node.TextPart != TextRunPart.Run || node.RunsOfField is not { } runs)
         {
             return;
         }
@@ -784,8 +797,9 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             AccessKit.NodeSetWordStarts(made, (nuint)words.Length, word);
         }
 
-        // A password field's runs give no characters' places: their widths would tell the characters a shown text has.
-        if (!built.Masked)
+        // A password field's runs give no characters' places: their widths would tell the characters a shown text has. A line that has
+        // not been on the screen has none.
+        if (!built.Masked && run.Placed)
         {
             fixed (float* position = &MemoryMarshal.GetReference(positions))
             {
@@ -1030,7 +1044,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         // The window's clock, which the pointer's and the keys' input carries: a click of assistive technology after a pointer's
         // click measures the interval on one clock.
-        TimeSpan now = _window!.Now();
+        TimeSpan now = _window?.Now() ?? default;
         switch (request->Action)
         {
             case AccessKit.ActionClick when node.LinkIndex >= 0:
@@ -1056,6 +1070,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 accessibility.Decrement(node);
                 break;
             case AccessKit.ActionScrollIntoView:
+                accessibility.ScrollToRun(node);
                 _tree.Focus.BringIntoView(handle);
                 break;
             case AccessKit.ActionScrollUp:
@@ -1220,7 +1235,8 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         || (node.Role == SemanticsRole.ComboBox && (node.States & AccessibilityStates.Editable) != 0);
 
     // The node's transform moves to its origin in its parent's coordinates, plus its children's offset (minus its scroll position),
-    // which also moves its own bounds: the bounds take the offset back. The window's node scales by the window's DPI.
+    // and scales by a zoom, which also moves its own bounds: the bounds take the offset and the scale back. The window's node scales
+    // by the window's DPI.
     private void SetPlace(nint made, AccessibilityNode node)
     {
         Rect bounds = node.Bounds;
@@ -1238,9 +1254,14 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             bounds = _tree.Accessibility.KeptButtons[kept].Bounds;
         }
 
-        Vector2 offset = node.ChildOffset;
-        AccessKit.NodeSetTransform(made, new AccessKit.Affine(1, 0, 0, 1, bounds.X + offset.X, bounds.Y + offset.Y));
-        AccessKit.NodeSetBounds(made, new AccessKit.Rect(-offset.X, -offset.Y, bounds.Width - offset.X, bounds.Height - offset.Y));
+        // A box that zooms scales its children too (design §7, "Gestures"): its own bounds take the scale back.
+        Vector2 offset = node.ChildOffset + node.ChildShift;
+        double zoom = node.ChildScale;
+        AccessKit.NodeSetTransform(made, new AccessKit.Affine(zoom, 0, 0, zoom, bounds.X + offset.X, bounds.Y + offset.Y));
+        AccessKit.NodeSetBounds(
+            made,
+            new AccessKit.Rect(-offset.X / zoom, -offset.Y / zoom, (bounds.Width - offset.X) / zoom, (bounds.Height - offset.Y) / zoom)
+        );
     }
 
     // The place of a node among the window's buttons that a modal popup leaves, or -1.
@@ -1266,7 +1287,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     {
         ReadOnlySpan<AccessibilityTree.KeptNode> kept = _tree.Accessibility.KeptButtons;
         int content = _tree.Accessibility.ContentCount;
-        int count = 1 + kept.Length + root.Children.Count - content;
+        int count = 2 + kept.Length + root.Children.Count - content;
         GrowChildren(count);
         int at = 0;
         _children[at++] = ContentId;
@@ -1280,6 +1301,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             _children[at++] = root.Children[i].Id.Value;
         }
 
+        _children[at] = MessagesId;
         fixed (ulong* ids = _children)
         {
             AccessKit.NodeSetChildren(made, (nuint)count, ids);

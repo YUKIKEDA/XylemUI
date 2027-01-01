@@ -52,7 +52,7 @@ namespace XylemUI.Rendering.D3D11;
 /// drawn with its texture bound, so the draws split at each image, and sampled between its mipmaps (trilinear).
 /// </para>
 /// </remarks>
-public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
+public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 {
     // The rows of one command in the shape buffer, and the kinds QuadShaders' ShapeColor tells apart (row R4). Brushed text's rows
     // have the kind of text, which only the text shaders read.
@@ -87,6 +87,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // In a path's second row, in place of its gradient: the paint is a layer's texture (WriteLayerPath).
     private const float LayerPaint = -2;
 
+    // And a hole's: it fades what is drawn before it.
+    private const int CutKey = 1 << 10;
+
+    // The layer of the draw of an app's first surface (design §5.0.5), the next ones after it: past every slot of the images, and
+    // within the bits a draw's key has for a layer.
+    private const int SurfaceLayer = 1 << 17;
+
     private const uint SwapChainFlags = (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
     private const DXGI_FORMAT BackBufferFormat = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
 
@@ -98,10 +105,6 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // The place the captures' drops are reported at, apart from the draws': a capture that keeps failing while the frames fit is
     // reported once, and a fitting capture clears its own record only.
     private readonly object _captureReports = new();
-
-    private readonly AtlasTextures _grayAtlas = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
-    private readonly AtlasTextures _rgbAtlas = new(GlyphCoverage.Rgb, DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM);
-    private readonly AtlasTextures _colorAtlas = new(GlyphCoverage.Color, DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM);
 
     // The layers of opacity groups (row R4c). 32 MB holds two layers of a 2,560 x 1,440 window.
     private readonly LayerPool _layers = new(32L << 20);
@@ -117,17 +120,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private ID3D11Device* _device;
     private ID3D11DeviceContext* _context;
     private IDXGISwapChain2* _swapChain;
-    private IDCompositionDevice* _composition;
-    private IDCompositionTarget* _compositionTarget;
-    private IDCompositionVisual* _compositionVisual;
     private ID3D11VertexShader* _vertexShader;
     private ID3D11InputLayout* _inputLayout;
     private ID3D11VertexShader* _statedVertexShader;
     private ID3D11InputLayout* _statedInputLayout;
-    private ID3D11VertexShader* _pathVertexShader;
-    private ID3D11InputLayout* _pathInputLayout;
-    private ID3D11VertexShader* _statedPathVertexShader;
-    private ID3D11InputLayout* _statedPathInputLayout;
+
+    // The textures of the glyph atlas, borrowed with the device's other resources (Borrow); null while the device is lost.
+    private AtlasTextures? _grayAtlas;
+    private AtlasTextures? _rgbAtlas;
+    private AtlasTextures? _colorAtlas;
 
     // D3D11DeviceResources.PixelShaders: one of each kind, and after them those of the commands in a state.
     private ID3D11PixelShader*[]? _pixelShaders;
@@ -135,10 +136,36 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private ID3D11Buffer* _targetConstants;
     private ID3D11BlendState* _blend;
     private ID3D11BlendState* _clearTypeBlend;
+    private ID3D11BlendState* _cutBlend;
+    private ID3D11BlendState* _keepBlend;
+
+    // Whether the list being drawn goes under native views in the compositor, so that its groups have holes for them.
+    private bool _cutsHoles;
     private HANDLE _frameLatencyWaitable;
+
+    // The window's DirectComposition tree: a Mica window's, and that of a window a native view was put in, which moved to it (design
+    // §5.0.6). It outlives a lost device. The swap chain the move replaced stays until the new one's first frame shows.
+    private WindowComposition? _composition;
+    private bool _moved;
+    private IDXGISwapChain2* _replacedSwapChain;
+    private HANDLE _replacedWaitable;
+
+    // Whether the window could not move on this device, and the native views told so.
+    private bool _refusesViews;
+    private List<INativeView>? _refusedViews;
 
     // The device's resources the renderer made for itself; null when it borrows a host's.
     private D3D11DeviceResources? _owned;
+
+    // The resources the renderer draws with, its own or borrowed; null while the device is lost.
+    private D3D11DeviceResources? _resources;
+
+    // The window's completion marks (design §2.11, "完了の印"): the fence's value of the frame drawn last, whether the frame presented
+    // last has a mark, and the manual-reset event set when the GPU has finished it, kept over a loss. A renderer with no swap chain,
+    // or on a device that cannot mark, has none.
+    private ulong _drawnValue;
+    private bool _presentedMarked;
+    private HANDLE _doneEvent;
 
     // The device that makes the renderer again after a loss (design §5.0.2); null for a renderer that owns its device or borrows
     // resources nobody recovers, which throws GpuDeviceLostException as before.
@@ -221,6 +248,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private uint _lastReportedPresent;
     private bool _disposed;
 
+    // The copies of the apps' pictures that this renderer's lists draw (design §5.0.5); null until a list draws one.
+    private SurfaceViews? _surfaces;
+
     // The color last given to the opaque window's swap chain as its background (design §2.11.1, "画面に出る時期", row RS1); null
     // before the first frame and without such a swap chain.
     private Color? _background;
@@ -262,6 +292,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// the opaque swap chain, also when the composition one was asked for and could not be made.
     /// </summary>
     public bool IsComposed { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a native view moved the opaque window to DirectComposition (design §5.0.6), for the benchmarks.
+    /// </summary>
+    internal bool IsMoved => _moved;
 
     /// <summary>
     /// Gets or sets a value indicating whether the renderers made from here on refuse a composition swap chain, as if
@@ -355,6 +390,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     public nint FrameLatencyWaitableObject => _frameLatencyWaitable;
 
     /// <summary>
+    /// Gets or sets what runs when a native view moved the window to another swap chain (design §5.0.6): the host gives its frame clock
+    /// the new <see cref="FrameLatencyWaitableObject"/>, as the one before is closed when this returns.
+    /// </summary>
+    internal Action? SwapChainReplaced { get; set; }
+
+    /// <summary>
     /// Gets the refresh rate, in Hz, of the monitor the window was on when the swap chain was made; 60 when it could not be read
     /// or there is no window. The frame clock uses it until it derives the period from the swap chain's statistics.
     /// </summary>
@@ -424,27 +465,27 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <summary>
     /// Gets the number of slices of the grayscale atlas texture array, for the tests of the atlas upload; 0 before the first glyph.
     /// </summary>
-    internal int AtlasSlices => _grayAtlas.Slices;
+    internal int AtlasSlices => _grayAtlas?.Slices ?? 0;
 
     /// <summary>
     /// Gets the number of slices of the ClearType atlas texture array; 0 before the first ClearType glyph.
     /// </summary>
-    internal int ClearTypeAtlasSlices => _rgbAtlas.Slices;
+    internal int ClearTypeAtlasSlices => _rgbAtlas?.Slices ?? 0;
 
     /// <summary>
     /// Gets the number of slices of the color atlas texture array; 0 before the first color glyph.
     /// </summary>
-    internal int ColorAtlasSlices => _colorAtlas.Slices;
+    internal int ColorAtlasSlices => _colorAtlas?.Slices ?? 0;
 
     /// <summary>
     /// Gets the number of whole pages uploaded so far, of both kinds, for the tests of the atlas upload.
     /// </summary>
-    internal int AtlasPageUploads => _grayAtlas.PageUploads + _rgbAtlas.PageUploads + _colorAtlas.PageUploads;
+    internal int AtlasPageUploads => (_grayAtlas?.PageUploads ?? 0) + (_rgbAtlas?.PageUploads ?? 0) + (_colorAtlas?.PageUploads ?? 0);
 
     /// <summary>
     /// Gets the number of dirty regions uploaded so far, of both kinds, for the tests of the atlas upload.
     /// </summary>
-    internal int AtlasRegionUploads => _grayAtlas.RegionUploads + _rgbAtlas.RegionUploads + _colorAtlas.RegionUploads;
+    internal int AtlasRegionUploads => (_grayAtlas?.RegionUploads ?? 0) + (_rgbAtlas?.RegionUploads ?? 0) + (_colorAtlas?.RegionUploads ?? 0);
 
     /// <summary>
     /// Gets the number of images' textures the renderer holds (row IM1).
@@ -716,40 +757,47 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         ReleaseOwn();
+        _resources = null;
+        _presentedMarked = false;
         _device = null;
         _context = null;
         _vertexShader = null;
         _inputLayout = null;
         _statedVertexShader = null;
         _statedInputLayout = null;
-        _pathVertexShader = null;
-        _pathInputLayout = null;
-        _statedPathVertexShader = null;
-        _statedPathInputLayout = null;
+        _stretchedVertexShader = null;
         _pixelShaders = null;
         _trilinear = null;
         _blend = null;
         _clearTypeBlend = null;
+        _cutBlend = null;
+        _keepBlend = null;
+        _grayAtlas = null;
+        _rgbAtlas = null;
+        _colorAtlas = null;
         _lost = true;
     }
 
     // Borrowed: the renderer keeps its own copies of the pointers, so a draw reads them as it reads its other fields.
     private void Borrow(D3D11DeviceResources shared)
     {
+        _resources = shared;
         _device = shared.Device;
         _context = shared.Context;
         _vertexShader = shared.VertexShader;
         _inputLayout = shared.InputLayout;
         _statedVertexShader = shared.StatedVertexShader;
         _statedInputLayout = shared.StatedInputLayout;
-        _pathVertexShader = shared.PathVertexShader;
-        _pathInputLayout = shared.PathInputLayout;
-        _statedPathVertexShader = shared.StatedPathVertexShader;
-        _statedPathInputLayout = shared.StatedPathInputLayout;
+        _stretchedVertexShader = shared.StretchedVertexShader;
         _pixelShaders = shared.PixelShaders;
         _trilinear = shared.Trilinear;
         _blend = shared.Blend;
         _clearTypeBlend = shared.ClearTypeBlend;
+        _cutBlend = shared.CutBlend;
+        _keepBlend = shared.KeepBlend;
+        _grayAtlas = shared.GrayAtlas;
+        _rgbAtlas = shared.RgbAtlas;
+        _colorAtlas = shared.ColorAtlas;
         IsWarp = shared.IsWarp;
         FeatureLevel = shared.FeatureLevel;
     }
@@ -760,6 +808,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         Borrow(shared);
         ID3D11Device* device = _device;
         IsComposed = false;
+        _refusesViews = false;
         if (_window == HWND.NULL)
         {
             _offscreen = CreateOffscreenTexture(device, Width, Height);
@@ -768,29 +817,23 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         {
             // A Mica window that cannot have a composition swap chain gets the opaque one, and the host draws the theme's color
             // (design §6.0.2, "寿命"), also when it is made again after a loss (design §5.0.2).
-            if (
-                _composedAsked
-                && TryCreateComposition(
-                    device,
-                    _window,
-                    Width,
-                    Height,
-                    out _composition,
-                    out _compositionTarget,
-                    out _compositionVisual,
-                    out _swapChain
-                )
-            )
+            // A window that moved for a native view stays moved (§5.0.6).
+            if (_composedAsked || _moved)
             {
-                IsComposed = true;
+                _swapChain = TryCompose(device, _moved ? DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE : DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_PREMULTIPLIED);
+            }
+
+            if (_swapChain is null)
+            {
+                _moved = false;
+                _swapChain = CreateSwapChain(device, _window, Width, Height);
             }
             else
             {
-                _swapChain = CreateSwapChain(device, _window, Width, Height);
+                IsComposed = !_moved;
             }
 
-            _ = _swapChain->SetMaximumFrameLatency(1);
-            _frameLatencyWaitable = _swapChain->GetFrameLatencyWaitableObject();
+            TakeSwapChainClock();
             RefreshRate = ReadRefreshRate(_window);
         }
 
@@ -818,14 +861,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _gpuTimer?.Dispose();
         _gpuTimer = null;
         _measuring = false;
+        _surfaces?.Dispose();
+        _surfaces = null;
         foreach (ref ImageTexture image in _images.AsSpan())
         {
             ReleaseImage(ref image);
         }
 
-        _grayAtlas.Dispose();
-        _rgbAtlas.Dispose();
-        _colorAtlas.Dispose();
         ComReference.Release((IUnknown*)_instances);
         _instances = null;
         ComReference.Release((IUnknown*)_stateStream);
@@ -835,6 +877,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _stateRows.Dispose();
         _brushRows.Dispose();
         _pathEdges.Dispose();
+        _painted.Dispose();
         ComReference.Release((IUnknown*)_targetConstants);
         _targetConstants = null;
         _layers.Dispose();
@@ -846,16 +889,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _frameLatencyWaitable = HANDLE.NULL;
         }
 
-        // DirectComposition's objects after the swap chain they show (design §6.0.2, "寿命"): the visual, the target, then the
-        // device. A renderer made again for the window binds a new target only after this one is let go.
+        // The window's DirectComposition tree lets the swap chain go and stays, with its native views, for the renderer made again
+        // on the next device (design §5.0.6); Dispose releases it.
+        ReleaseReplaced();
+        _composition?.ReleaseSwapChains();
         ComReference.Release((IUnknown*)_swapChain);
         _swapChain = null;
-        ComReference.Release((IUnknown*)_compositionVisual);
-        _compositionVisual = null;
-        ComReference.Release((IUnknown*)_compositionTarget);
-        _compositionTarget = null;
-        ComReference.Release((IUnknown*)_composition);
-        _composition = null;
         ComReference.Release((IUnknown*)_offscreen);
         _offscreen = null;
         _background = null;
@@ -993,6 +1032,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         ReleaseOwn();
+        _composition?.Dispose();
+        _composition = null;
 
         // Released, the views, buffers, and swap chains of the flip model are destroyed only when the context next flushes
         // (Microsoft's page of ID3D11DeviceContext::Flush, "Deferred Destruction Issues with Flip Presentation Swap Chains"). The
@@ -1003,6 +1044,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _owned?.Dispose();
+        _resources = null;
+        _presentedMarked = false;
+        if (_doneEvent != HANDLE.NULL)
+        {
+            _ = CloseHandle(_doneEvent);
+            _doneEvent = HANDLE.NULL;
+        }
     }
 
     /// <inheritdoc/>
@@ -1010,7 +1058,19 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         Draw(lists, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    SurfaceHost? IRenderTarget.SurfaceHost => _lost ? null : SurfaceRelay.For(_device, _shared);
+
+    /// <inheritdoc/>
     bool IRenderTarget.DroppedLastDraw => _dropped;
+
+    /// <inheritdoc/>
+    bool IRenderTarget.DrewStandIns => _painted.View is not null;
+
+    /// <inheritdoc/>
+    bool IRenderTarget.CanReplaceStandIns => _resources is not null && _resources.Paths.IsReady;
+
+    /// <inheritdoc/>
+    nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
 
     /// <inheritdoc/>
     bool IRenderTarget.DroppedLastCapture => _droppedCapture;
@@ -1047,7 +1107,21 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         width = Width;
         height = Height;
-        return CaptureFrame();
+        if (_lost)
+        {
+            return null;
+        }
+
+        // A loss found here has the shared device make the renderers again, as one found in a draw does.
+        try
+        {
+            return CaptureFrame();
+        }
+        catch (GpuDeviceLostException lost) when (_shared is not null)
+        {
+            _shared.DeviceLost(lost);
+            return null;
+        }
     }
 
     /// <summary>
@@ -1058,7 +1132,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="clearColor">The color of the area no command covers.</param>
     /// <param name="atlas">
     /// The glyph atlas the glyph runs of <paramref name="list"/> were written from; null when it has none. Its dirty regions are
-    /// cleared after the upload, so an atlas is drawn by one renderer only.
+    /// cleared after the upload, so an atlas is drawn only by renderers that share one device's resources.
     /// </param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentException">The list has glyph runs and <paramref name="atlas"/> is null.</exception>
@@ -1077,7 +1151,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="clearColor">The color of the area no command covers.</param>
     /// <param name="atlas">
     /// The glyph atlas the glyph runs of the lists were written from; null when they have none. Its dirty regions are cleared after
-    /// the upload, so an atlas is drawn by one renderer only.
+    /// the upload, so an atlas is drawn only by renderers that share one device's resources.
     /// </param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentException">A list has glyph runs and <paramref name="atlas"/> is null.</exception>
@@ -1115,6 +1189,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         try
         {
             DrawLists(lists, clearColor, atlas, images);
+            if (!_dropped && _swapChain is not null && _resources is not null && _resources.CanMarkDone)
+            {
+                _drawnValue = _resources.Signal();
+            }
         }
         catch (GpuDeviceLostException lost) when (_shared is not null)
         {
@@ -1131,10 +1209,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             ThrowNoRenderTarget();
         }
 
+        bool views = false;
         foreach (DisplayList list in lists)
         {
             ArgumentNullException.ThrowIfNull(list, nameof(lists));
-            if (atlas is null && list.GlyphCount > 0)
+            views |= list.NativeViews.Length > 0;
+            if (atlas is null && list.GlyphCount + list.StretchedGlyphCount > 0)
             {
                 throw new ArgumentException("The display list has glyph runs; pass the glyph atlas they were written from.", nameof(atlas));
             }
@@ -1145,7 +1225,25 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             }
         }
 
+        if (views && _composition is null && !_refusesViews)
+        {
+            MoveToComposition();
+        }
+
         _dropped = false;
+        if (_painted.View is not null)
+        {
+            FreePainted();
+        }
+
+        foreach (DisplayList list in lists)
+        {
+            if (list.Paths.Length > 0)
+            {
+                PreparePaths(list, atlas);
+            }
+        }
+
         BeginGpuWork(atlas, images);
         try
         {
@@ -1170,14 +1268,24 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         StartRoot(clearColor);
         SetBackground(clearColor);
         int drawCalls = 0;
+        _cutsHoles = views && _composition is not null;
         foreach (DisplayList list in lists)
         {
             drawCalls += DrawList(list);
         }
 
+        _cutsHoles = false;
+
         LastDrawCount = drawCalls;
+        _pathImages?.EndFrame();
+        _surfaces?.LetUndrawnGo();
         _gpuTimer?.End();
         _measuring = false;
+        if (views || _composition is { HasViews: true })
+        {
+            PlaceViews(lists);
+        }
+
         if (_picturesReleased)
         {
             // The driver keeps the memory of released textures: over 60 openings and closings of a tab overview of 20 tabs it grew to
@@ -1222,6 +1330,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private void CaptureList(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
     {
         images.GetSize(image, out int width, out int height);
+        if (list.Paths.Length > 0)
+        {
+            PreparePaths(list, atlas);
+        }
+
         BeginGpuWork(atlas, images);
         _droppedCapture = false;
         try
@@ -1251,7 +1364,15 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _rootSize = new Vector4(0, 0, width, height);
         WriteTargetConstants(_rootSize);
         StartRoot(clearColor);
-        _ = DrawList(list);
+        _capturing = true;
+        try
+        {
+            _ = DrawList(list);
+        }
+        finally
+        {
+            _capturing = false;
+        }
 
         // The constants are the back buffer's between frames, and the texture is not left as the target: the frame's list reads it.
         WriteTargetConstants();
@@ -1296,9 +1417,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         PathCellBuilder.Shared.BeginFrame();
         if (atlas is not null)
         {
-            _grayAtlas.Upload(_device, _context, atlas);
-            _rgbAtlas.Upload(_device, _context, atlas);
-            _colorAtlas.Upload(_device, _context, atlas);
+            _grayAtlas!.Upload(_device, _context, atlas);
+            _rgbAtlas!.Upload(_device, _context, atlas);
+            _colorAtlas!.Upload(_device, _context, atlas);
             atlas.ClearDirtyRegions();
         }
 
@@ -1325,16 +1446,38 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _context->ClearRenderTargetView(_root, clear);
     }
 
-    // One list over the back buffer: its instances written, and its draws recorded. Returns the number of draw calls.
+    // One list over the back buffer, with the apps' pictures it draws taken from the thread that copies them for as long as its
+    // draws are recorded (design §5.0.5). Returns the number of draw calls.
     private int DrawList(DisplayList list)
     {
+        if (list.Surfaces.Length == 0)
+        {
+            return DrawCommands(list);
+        }
+
+        _surfaces ??= new SurfaceViews(_device);
+        try
+        {
+            _surfaces.Take(list.Surfaces);
+            return DrawCommands(list);
+        }
+        finally
+        {
+            _surfaces.GiveBack();
+        }
+    }
+
+    // One list: its instances written, and its draws recorded.
+    private int DrawCommands(DisplayList list)
+    {
         // The buffers were grown for the list before the target was cleared (Reserve).
-        int bound = list.CommandCount + list.GlyphCount;
-        bool paths = list.Paths.Length > 0;
+        int bound = InstancesOf(list);
+        int cells = PathCellsOf(list, out int edgeCount);
+        bool paths = cells > 0;
         if (paths)
         {
-            bound += PathCellsOf(list, out int edges);
-            WritePathEdges(list, edges);
+            bound += cells;
+            WritePathEdges(list, edgeCount);
         }
 
         int draws = bound > 0 ? WriteInstances(list, bound) : 0;
@@ -1361,9 +1504,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _context->PSSetConstantBuffers(0, 1, &constants);
         ID3D11ShaderResourceView** atlasViews = stackalloc ID3D11ShaderResourceView*[5]
         {
-            _grayAtlas.View,
-            _rgbAtlas.View,
-            _colorAtlas.View,
+            _grayAtlas!.View,
+            _rgbAtlas!.View,
+            _colorAtlas!.View,
             _shapeRows.View,
             _brushRows.View,
         };
@@ -1395,8 +1538,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _context->IASetVertexBuffers(1, 1, &stream, &streamStride, &offset);
         }
 
-        bool statedBound = false;
-        bool pathBound = false;
+        var vertexBound = VertexKind.Plain;
         int targets = 0;
         float* transparent = stackalloc float[4];
         foreach (DrawRange draw in _draws.AsSpan(0, draws))
@@ -1429,28 +1571,24 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 continue;
             }
 
-            bool path = draw.Pixel == PixelKind.Path;
-            if (draw.Stated != statedBound || path != pathBound)
+            if (VertexOf(draw) != vertexBound)
             {
-                statedBound = draw.Stated;
-                pathBound = path;
-                if (path)
-                {
-                    _context->IASetInputLayout(statedBound ? _statedPathInputLayout : _pathInputLayout);
-                    _context->VSSetShader(statedBound ? _statedPathVertexShader : _pathVertexShader, null, 0);
-                }
-                else
-                {
-                    _context->IASetInputLayout(statedBound ? _statedInputLayout : _inputLayout);
-                    _context->VSSetShader(statedBound ? _statedVertexShader : _vertexShader, null, 0);
-                }
+                vertexBound = VertexOf(draw);
+                BindVertex(vertexBound);
             }
 
             ID3D11PixelShader* shader = _pixelShaders![(int)draw.Pixel + (draw.Stated ? QuadShaderBytecode.PixelKinds : 0)];
             bool clearType = draw.Pixel is PixelKind.ClearType or PixelKind.ClearTypeText;
             _context->PSSetShader(shader, null, 0);
-            _context->OMSetBlendState(clearType ? _clearTypeBlend : _blend, null, uint.MaxValue);
-            if (draw.Pixel == PixelKind.Layer || (path && draw.Layer >= 0))
+            _context->OMSetBlendState(
+                clearType ? _clearTypeBlend
+                    : draw.Cut ? _cutBlend
+                    : draw.Keep ? _keepBlend
+                    : _blend,
+                null,
+                uint.MaxValue
+            );
+            if (draw.Pixel == PixelKind.Layer || (draw.Pixel == PixelKind.Path && draw.Layer >= 0))
             {
                 ID3D11ShaderResourceView* layer = _layers.View(draw.Layer);
                 _context->PSSetShaderResources(5, 1, &layer);
@@ -1462,8 +1600,14 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
             if (draw.Pixel == PixelKind.Image)
             {
-                ID3D11ShaderResourceView* image = _images[draw.Layer].View;
+                ID3D11ShaderResourceView* image = draw.Layer >= SurfaceLayer ? _surfaces!.View(draw.Layer - SurfaceLayer) : _images[draw.Layer].View;
                 _context->PSSetShaderResources(ImageRegister, 1, &image);
+            }
+
+            if (draw.Pixel == PixelKind.Painted && draw.Layer >= 0)
+            {
+                DrawPainted(list, draw, targets == 0 ? _rootSize : _targetStack[targets - 1]);
+                continue;
             }
 
             _context->DrawInstanced(4, (uint)draw.Count, 0, (uint)draw.Start);
@@ -1495,33 +1639,73 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     /// <summary>
+    /// Gets the event the GPU sets when it has finished the frame presented last, for the frame clock to read and to wait on with
+    /// the window's messages (design §2.11, "待つ順"); 0 with no mark: an offscreen renderer, a window before its first present or
+    /// after a loss, or a device that cannot mark. The renderer closes it.
+    /// </summary>
+    internal nint LastFrameDoneEvent => _presentedMarked && _resources is not null ? (nint)_doneEvent : 0;
+
+    // After a present: the frame presented is the one the next present waits for (design §2.11, "完了の印"); a window's frame
+    // only, on a device that can mark.
+    private void MarkPresented()
+    {
+        if (_resources is null || !_resources.CanMarkDone)
+        {
+            return;
+        }
+
+        if (_doneEvent == HANDLE.NULL)
+        {
+            _doneEvent = CreateEventW(null, BOOL.TRUE, BOOL.FALSE, null);
+            if (_doneEvent == HANDLE.NULL)
+            {
+                return;
+            }
+        }
+
+        _resources.SetDoneEvent(_drawnValue, _doneEvent);
+        _presentedMarked = true;
+    }
+
+    /// <summary>
     /// Presents the back buffer, waiting for the display's refresh.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
     [UiThreadOnly]
-    public void Present()
+    public void Present() => _ = PresentAndTell();
+
+    /// <inheritdoc/>
+    PresentResult IRenderTarget.Present() => PresentAndTell();
+
+    // The present, and what it did (design §2.11, "Present が返す状態"): a loss goes to the shared device as before, and the frame
+    // is not counted.
+    private PresentResult PresentAndTell()
     {
         UiThread.VerifyAccess();
+        if (_lost)
+        {
+            return PresentResult.Lost;
+        }
 
-        // An offscreen renderer's frame is in its texture already; nothing shows it. A lost renderer has no swap chain either, and a
-        // dropped draw shows nothing new.
+        // An offscreen renderer's frame is in its texture already; nothing shows it. A dropped draw shows nothing new.
         if (_swapChain is null || _dropped)
         {
-            return;
+            return PresentResult.Shown;
         }
 
         try
         {
-            PresentFrame();
+            return PresentFrame() == DXGI.DXGI_STATUS_OCCLUDED ? PresentResult.Occluded : PresentResult.Shown;
         }
         catch (GpuDeviceLostException lost) when (_shared is not null)
         {
             _shared.DeviceLost(lost);
+            return PresentResult.Lost;
         }
     }
 
-    private void PresentFrame()
+    private HRESULT PresentFrame()
     {
         // The time of the call, only while frames are measured (the frame path makes no call for the measurement otherwise).
         LARGE_INTEGER called = default;
@@ -1532,6 +1716,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
         HRESULT result = _swapChain->Present(1, 0);
         HResults.ThrowIfFailed(result, "IDXGISwapChain::Present", RemovedReason(result));
+        MarkPresented();
         if (_gpuTimer is not null)
         {
             uint count;
@@ -1540,6 +1725,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 _presents[count % (uint)_presents.Length] = (count, called.QuadPart);
             }
         }
+
+        if (_composition is { IsChanged: true })
+        {
+            ShowComposition();
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -1670,10 +1862,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(x, Width);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(y, Height);
-        ID3D11Texture2D* staging = CaptureBackBuffer();
+
+        // The pixel alone, so that a scene that ends each frame with it does not time a copy of the whole back buffer.
+        ID3D11Texture2D* staging = CaptureBackBuffer(new D3D11_BOX(x, y, 0, x + 1, y + 1, 1));
         try
         {
-            return ReadCapturedPixel(staging, x, y);
+            return ReadCapturedPixel(staging, 0, 0);
         }
         finally
         {
@@ -1686,8 +1880,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <see cref="ReadCapturedPixel"/> later, a test sees what the draws recorded before the capture produced, even when later
     /// work changed what they read.
     /// </summary>
-    /// <returns>The staging texture.</returns>
-    internal ID3D11Texture2D* CaptureBackBuffer()
+    /// <param name="part">The part to copy; the whole back buffer when <see langword="null"/>.</param>
+    /// <returns>The staging texture, of the part's size.</returns>
+    internal ID3D11Texture2D* CaptureBackBuffer(D3D11_BOX? part = null)
     {
         if (_lost)
         {
@@ -1701,11 +1896,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         description.BindFlags = 0;
         description.CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_READ;
         description.MiscFlags = 0;
+        D3D11_BOX box = part ?? new D3D11_BOX(0, 0, 0, (int)description.Width, (int)description.Height, 1);
+        (description.Width, description.Height) = ((uint)(box.right - box.left), (uint)(box.bottom - box.top));
         try
         {
             ID3D11Texture2D* staging;
             HResults.ThrowIfFailed(_device->CreateTexture2D(&description, null, &staging), "ID3D11Device::CreateTexture2D");
-            _context->CopyResource((ID3D11Resource*)staging, (ID3D11Resource*)backBuffer);
+            _context->CopySubresourceRegion((ID3D11Resource*)staging, 0, 0, 0, 0, (ID3D11Resource*)backBuffer, 0, &box);
             return staging;
         }
         finally
@@ -1780,11 +1977,19 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     // The opaque window's swap chain shows the area its frame does not cover, while a resize waits for its frame, in its background
     // color: the color behind the tree. It is given only when it changes, and takes effect with the frame's present (design
-    // §2.11.1, "画面に出る時期", row RS1). The Mica window's swap chain is cleared transparent and has none.
+    // §2.11.1, "画面に出る時期", row RS1). A window that moved to DirectComposition has a layer of that color under its frame. The Mica
+    // window's swap chain is cleared transparent and has none.
     private void SetBackground(Color color)
     {
-        if (_swapChain is null || _composition is not null || _background == color)
+        if (_swapChain is null || IsComposed || _background == color)
         {
+            return;
+        }
+
+        if (_moved)
+        {
+            _composition!.SetBacking(_device, _context, color);
+            _background = color;
             return;
         }
 
@@ -1852,97 +2057,122 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
     }
 
-    // A composition swap chain as the content of a visual bound to the window, committed (design §6.0.2, "スワップチェーン"; GPUI's
-    // directx_renderer.rs lines 1017 and 1300 to 1330). Microsoft Learn's page of CreateSwapChainForComposition requires
-    // FLIP_SEQUENTIAL and STRETCH. Anything that fails releases what was made and returns false.
-    private static bool TryCreateComposition(
-        ID3D11Device* device,
-        HWND window,
-        int width,
-        int height,
-        out IDCompositionDevice* madeComposition,
-        out IDCompositionTarget* madeTarget,
-        out IDCompositionVisual* madeVisual,
-        out IDXGISwapChain2* madeSwapChain
-    )
+    // A composition swap chain in the window's DirectComposition tree (design §6.0.2, "スワップチェーン"; GPUI's directx_renderer.rs
+    // lines 1017 and 1300 to 1330), made and committed; the tree of a renderer made again is still there. Anything that fails leaves
+    // neither and returns null.
+    private IDXGISwapChain2* TryCompose(ID3D11Device* device, DXGI_ALPHA_MODE alpha)
     {
-        madeComposition = null;
-        madeTarget = null;
-        madeVisual = null;
-        madeSwapChain = null;
-        if (RefuseComposition)
+        IDXGISwapChain2* swapChain = TryPutInTree(device, alpha);
+        if (swapChain is not null)
         {
-            return false;
+            _composition!.Commit(wait: false);
         }
 
-        IDXGIDevice* dxgiDevice = null;
-        IDXGIAdapter* adapter = null;
-        IDXGIFactory2* factory = null;
-        IDXGISwapChain1* swapChain1 = null;
-        IDXGISwapChain2* swapChain = null;
-        IDCompositionDevice* composition = null;
-        IDCompositionTarget* target = null;
-        IDCompositionVisual* visual = null;
-        bool made = false;
-        try
+        return swapChain;
+    }
+
+    // The same, shown only with the next commit.
+    private IDXGISwapChain2* TryPutInTree(ID3D11Device* device, DXGI_ALPHA_MODE alpha)
+    {
+        if (!RefuseComposition)
         {
-            if (
-                device->QueryInterface(__uuidof<IDXGIDevice>(), (void**)&dxgiDevice) < 0
-                || dxgiDevice->GetAdapter(&adapter) < 0
-                || adapter->GetParent(__uuidof<IDXGIFactory2>(), (void**)&factory) < 0
-            )
+            _composition ??= WindowComposition.TryCreate(_window);
+            IDXGISwapChain2* swapChain = _composition is null
+                ? null
+                : WindowComposition.TryCreateSwapChain(device, Width, Height, alpha, SwapChainFlags);
+            if (swapChain is not null)
             {
-                return false;
-            }
+                if (_composition!.TrySetFrame(swapChain))
+                {
+                    return swapChain;
+                }
 
-            var description = new DXGI_SWAP_CHAIN_DESC1
-            {
-                Width = (uint)width,
-                Height = (uint)height,
-                Format = BackBufferFormat,
-                SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
-                BufferUsage = DXGI.DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                BufferCount = 2,
-                Scaling = DXGI_SCALING.DXGI_SCALING_STRETCH,
-                SwapEffect = DXGI_SWAP_EFFECT.DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                AlphaMode = DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_PREMULTIPLIED,
-                Flags = SwapChainFlags,
-            };
-            if (
-                factory->CreateSwapChainForComposition((IUnknown*)device, &description, null, &swapChain1) < 0
-                || swapChain1->QueryInterface(__uuidof<IDXGISwapChain2>(), (void**)&swapChain) < 0
-                || DCompositionCreateDevice(dxgiDevice, __uuidof<IDCompositionDevice>(), (void**)&composition) < 0
-                || composition->CreateTargetForHwnd(window, BOOL.TRUE, &target) < 0
-                || composition->CreateVisual(&visual) < 0
-                || visual->SetContent((IUnknown*)swapChain) < 0
-                || target->SetRoot((IDCompositionVisual*)visual) < 0
-                || composition->Commit() < 0
-            )
-            {
-                return false;
+                _ = swapChain->Release();
             }
-
-            madeComposition = composition;
-            madeTarget = target;
-            madeVisual = visual;
-            madeSwapChain = swapChain;
-            made = true;
-            return true;
         }
-        finally
-        {
-            if (!made)
-            {
-                ComReference.Release((IUnknown*)visual);
-                ComReference.Release((IUnknown*)target);
-                ComReference.Release((IUnknown*)composition);
-                ComReference.Release((IUnknown*)swapChain);
-            }
 
-            ComReference.Release((IUnknown*)swapChain1);
-            ComReference.Release((IUnknown*)factory);
-            ComReference.Release((IUnknown*)adapter);
-            ComReference.Release((IUnknown*)dxgiDevice);
+        _composition?.Dispose();
+        _composition = null;
+        return null;
+    }
+
+    // Moves an opaque window to DirectComposition for its first native view (design §5.0.6, "DirectComposition に移す所"): this frame
+    // is drawn into a new swap chain, whose alpha the compositor ignores, and the window's own shows until ShowComposition. A window
+    // that cannot move draws as before.
+    private void MoveToComposition()
+    {
+        IDXGISwapChain2* swapChain = _window == HWND.NULL ? null : TryPutInTree(_device, DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE);
+        if (swapChain is null)
+        {
+            _refusesViews = true;
+            return;
+        }
+
+        _moved = true;
+        _replacedSwapChain = _swapChain;
+        _replacedWaitable = _frameLatencyWaitable;
+        _swapChain = swapChain;
+        TakeSwapChainClock();
+        _presents.AsSpan().Clear();
+        _lastReportedPresent = 0;
+        _background = null;
+        _context->OMSetRenderTargets(0, null, null);
+        ComReference.Release((IUnknown*)_renderTarget);
+        _renderTarget = null;
+        CreateRenderTarget();
+    }
+
+    private void TakeSwapChainClock()
+    {
+        _ = _swapChain->SetMaximumFrameLatency(1);
+        _frameLatencyWaitable = _swapChain->GetFrameLatencyWaitableObject();
+    }
+
+    // Shows what changed in the window's tree with the frame just presented. With the first frame after the move, the compositor has
+    // taken the tree before the window's own swap chain goes, and the host's frames wait on the new one's object from here on.
+    private void ShowComposition()
+    {
+        bool replaces = _replacedSwapChain is not null;
+        _composition!.Commit(wait: replaces);
+        if (replaces)
+        {
+            SwapChainReplaced?.Invoke();
+            ReleaseReplaced();
+            _context->Flush();
+        }
+    }
+
+    private void ReleaseReplaced()
+    {
+        ComReference.Release((IUnknown*)_replacedSwapChain);
+        _replacedSwapChain = null;
+        if (_replacedWaitable != HANDLE.NULL)
+        {
+            _ = CloseHandle(_replacedWaitable);
+            _replacedWaitable = HANDLE.NULL;
+        }
+    }
+
+    // Gives the frame's native views their layers, or tells those that were not told before that this window has none.
+    private void PlaceViews(ReadOnlySpan<DisplayList> lists)
+    {
+        if (_composition is not null)
+        {
+            _composition.Place(lists);
+            return;
+        }
+
+        _refusedViews ??= [];
+        foreach (DisplayList list in lists)
+        {
+            foreach (ref readonly NativeViewEntry entry in list.NativeViews)
+            {
+                if (!_refusedViews.Contains(entry.View))
+                {
+                    _refusedViews.Add(entry.View);
+                    entry.View.Refused();
+                }
+            }
         }
     }
 
@@ -2077,7 +2307,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             Span<Vector4> stateRows = TMode.States && list.StateCount > 0 ? _stateRows.Map(_context, StateRowsOf(list)) : default;
 
             // The empty state after the others, for a shape outside every state that a state's draw takes in (AddToStated).
-            _empty = list.StateCount + list.GroupCount;
+            _empty = list.StateCount + list.GroupCount + list.Holes.Length;
             if (!stateRows.IsEmpty)
             {
                 WriteEmptyState(stateRows, _empty);
@@ -2185,11 +2415,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                     );
                     continue;
                 }
-                else if (TMode.Scoped ? tag <= CommandTag.Sector : tag < CommandTag.Image)
+                else if (tag <= CommandTag.Sector)
                 {
-                    // Without groups every tag left but an image is a curve, so a curve is compared once more than before images,
-                    // and the command goes straight to WriteCurve: a local copy of it cost a Memmove per curve (R4c profile of the
-                    // curves scene).
+                    // Every tag up to Sector left here is a curve. Without groups the command goes straight to WriteCurve: a local
+                    // copy of it cost a Memmove per curve (R4c profile of the curves scene).
                     if (TMode.Scoped)
                     {
                         CurveCommand command = Moved(tag, reader.ReadCurve(), at);
@@ -2213,8 +2442,13 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 }
                 else if (tag == CommandTag.Path)
                 {
-                    i = WritePath<TMode>(ref reader, destination, i, shapes, shape, ref draws, alpha, at, stream, state);
+                    i = WritePath<TMode>(ref reader, destination, i, shapes, shape, ref draws, alpha, at, stream, state, target);
                     shape += ShapeRows;
+                    continue;
+                }
+                else if (tag == CommandTag.StretchedGlyphs)
+                {
+                    i = WriteStretched<TMode>(ref reader, destination, i, ref draws, alpha, at, stream, state, textScale);
                     continue;
                 }
                 else if (TMode.Scoped && tag == CommandTag.PushOpacity)
@@ -2234,6 +2468,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                         SavedTarget = target,
                         Layer = -1,
                         Path = group.Path,
+                        Record = reader.LastGroup,
                     };
                     if (!group.Layer)
                     {
@@ -2247,8 +2482,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                     float top = MathF.Max(MathF.Floor(group.Y), target.Y);
                     float right = MathF.Min(MathF.Ceiling(group.X + group.Width), target.X + target.Z);
                     float bottom = MathF.Min(MathF.Ceiling(group.Y + group.Height), target.Y + target.W);
-                    bool isEmpty = group.Path >= 0 && list.Paths[group.Path].Cells is not { Cells.Length: > 0 };
-                    if (isEmpty || group.Width <= 0 || group.Height <= 0 || right <= left || bottom <= top)
+                    if (group.Path >= 0)
+                    {
+                        CutToPainted(list.Paths[group.Path], ref left, ref top, ref right, ref bottom);
+                    }
+
+                    if (group.Width <= 0 || group.Height <= 0 || right <= left || bottom <= top)
                     {
                         depth--;
                         scopes--;
@@ -2333,14 +2572,26 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                         continue;
                     }
 
+                    if (_cutsHoles && list.Holes.Length > 0)
+                    {
+                        i = WriteHoles<TMode>(list, reader, popped, destination, i, ref draws, stream, stateRows, ref states, floor);
+                    }
+
                     // The composite, in the pixels of the target outside the layer: in a state, with the clips around the group,
                     // which its children were drawn without, where it is in physical pixels (row R4d).
                     layers--;
                     floor = popped.SavedFloor;
                     move = layers > 0 ? new Vector4(target.X, target.Y, 0, 0) : default;
                     at = TMode.States && state >= 0 ? default : move;
+                    bool hasCells = popped.Path >= 0 && list.Paths[popped.Path].Form == PathForm.Cells;
+                    if (popped.Path >= 0 && !hasCells)
+                    {
+                        i = WriteKept(list, popped, destination, i, shapes, shape, ref draws);
+                        shape += ShapeRows;
+                    }
+
                     draws = AddOp(draws, i, DrawOp.EndLayer, popped.Layer, default);
-                    if (popped.Path >= 0)
+                    if (hasCells)
                     {
                         Vector2 corner = new(popped.Bounds.X - target.X, popped.Bounds.Y - target.Y);
                         i = WriteLayerPath<TMode>(list, popped, destination, i, shapes, shape, ref draws, alpha, at, corner, stream, state);
@@ -2394,6 +2645,73 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
     }
 
+    // The holes of a group that ends, over all that its layer holds: in the place of each opaque native view in it, the layer is faded by
+    // the hole's part (design §5.0.6). Each is a rectangle in the view's state, less the clips around the group, which the composite
+    // applies, and less those that cut out, which the view does not take. Returns the next instance.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int WriteHoles<TMode>(
+        DisplayList list,
+        in DisplayListReader reader,
+        in GroupState group,
+        Span<QuadInstance> destination,
+        int i,
+        ref int draws,
+        Span<StateRef> stream,
+        Span<Vector4> stateRows,
+        ref int states,
+        int floor
+    )
+        where TMode : struct, IListMode
+    {
+        ref readonly GroupRecord record = ref list.Groups[group.Record];
+        Span<ClipCommand> kept = stackalloc ClipCommand[DisplayList.MaxRoundedClips];
+        foreach (NativeViewHole hole in list.Holes.Slice(record.HoleStart, record.HoleCount))
+        {
+            ref readonly NativeViewEntry entry = ref list.NativeViews[hole.View];
+            bool stated = TMode.States && entry.State >= 0;
+            int state = -1;
+            if (stated)
+            {
+                StateCommand command = reader.GetState(entry.State, out ReadOnlySpan<ClipCommand> clips);
+                int count = 0;
+                foreach (ClipCommand clip in clips)
+                {
+                    if (!clip.Outside)
+                    {
+                        kept[count++] = clip;
+                    }
+                }
+
+                state = WriteState(stateRows, states++, command, kept[..count], floor);
+            }
+
+            draws = AddRange(
+                draws,
+                i,
+                new DrawRange
+                {
+                    Start = i,
+                    Pixel = PixelKind.Main,
+                    Layer = -1,
+                    Key = DrawKey(DrawOp.Draw, PixelKind.Main, -1) | CutKey | (stated ? StatedKey : 0),
+                    Stated = stated,
+                    Cut = true,
+                }
+            );
+            Stated<TMode>(stream, i, state, 1);
+            Vector4 box = new(entry.Left, entry.Top, entry.Width, entry.Height);
+            destination[i++] = new QuadInstance
+            {
+                Rect = stated ? box : box - new Vector4(group.Bounds.X, group.Bounds.Y, 0, 0),
+                Color = new Color(255, 255, 255, (byte)MathF.Round(255 * hole.Cut)).Packed,
+                Page = QuadInstance.SolidPage,
+                Shape = QuadInstance.NoShape,
+            };
+        }
+
+        return i;
+    }
+
     // The six rows of a rounded rectangle, as QuadShaders' ShapeColor reads them: the radii, the border's widths, the border's
     // color, the kind with the rows of the fill's and the border's gradients, the rectangle, and nothing.
     private QuadInstance WriteShape<TMode>(in ShapeCommand command, Span<Vector4> rows, int row, float alpha, in Vector4 move)
@@ -2440,12 +2758,17 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         where TMode : struct, IListMode
     {
         ImageCommand command = reader.ReadImage();
-        draws =
-            TMode.States && state >= 0
-                ? AddToStated(draws, i, PixelKind.Image, stream, command.Image.Index)
-                : AddToDraw(draws, i, PixelKind.Image, command.Image.Index);
-        Stated<TMode>(stream, i, state, 1);
         ImageHandle handle = command.Image;
+        int surface = DisplayList.SurfaceOf(handle);
+        int layer = surface >= 0 ? SurfaceLayer + surface : handle.Index;
+        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Image, stream, layer) : AddToDraw(draws, i, PixelKind.Image, layer);
+        Stated<TMode>(stream, i, state, 1);
+        if (surface >= 0)
+        {
+            WriteSurface<TMode>(command, surface, rows, row, alpha, move, out destination[i]);
+            return draws;
+        }
+
         if ((uint)handle.Index >= (uint)_images.Length || _images[handle.Index].View is null || _images[handle.Index].Generation != handle.Generation)
         {
             Invariant.Fail("A display list draws an image the renderer has no texture of.");
@@ -2477,6 +2800,35 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             Shape = (uint)row,
         };
         return draws;
+    }
+
+    // The picture of an app's surface (design §5.0.5), as an image's instance. One the surface no longer shows (its device was lost,
+    // or it was closed, while this list was not built again) has no area.
+    private void WriteSurface<TMode>(
+        in ImageCommand command,
+        int surface,
+        Span<Vector4> rows,
+        int row,
+        float alpha,
+        Vector4 move,
+        out QuadInstance instance
+    )
+        where TMode : struct, IListMode
+    {
+        bool shown = _surfaces!.SizeOf(surface, out int width, out int height);
+        Vector4 rect = shown ? Moved<TMode>(new Vector4(command.X, command.Y, command.Width, command.Height), move) : default;
+        Vector4 source = command.Source;
+        rows[row] = rect;
+        rows[row + 1] = shown
+            ? new Vector4(source.X / width, source.Y / height, (source.X + source.Z) / width, (source.Y + source.W) / height)
+            : default;
+        instance = new QuadInstance
+        {
+            Rect = rect,
+            Color = Faded<TMode>(command.Color, alpha),
+            Page = QuadInstance.SolidPage,
+            Shape = (uint)row,
+        };
     }
 
     // The six rows of a shadow: the radii of the blurred rectangle, the shape's rectangle, nothing, the kind with the sigma, the
@@ -2706,6 +3058,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 break;
             case CommandTag.Path:
                 _ = reader.ReadPath();
+                break;
+            case CommandTag.StretchedGlyphs:
+                _ = reader.ReadStretchedGlyphs(out _);
                 break;
             default:
                 _ = reader.ReadCurve();
@@ -3157,10 +3512,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     }
 
     // Grows every buffer a list writes before the target is cleared: one that cannot grow leaves the target as it was and no buffer
-    // mapped. A glyph run is one command and one instance per glyph, so the commands and the glyphs bound the instances.
+    // mapped. A run of glyphs is one command and one instance per glyph, so the commands and the glyphs bound the instances.
     private void Reserve(DisplayList list)
     {
-        int bound = list.CommandCount + list.GlyphCount;
+        int bound = InstancesOf(list);
         if (list.Paths.Length > 0)
         {
             bound += ReservePaths(list);
@@ -3193,7 +3548,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         PathCellBuilder builder = PathCellBuilder.Shared;
         builder.Prepare(list);
-        _pathEdges.Reserve(_device, Math.Max(builder.EdgeCount, 64), BufferLimit, "path");
+        if (builder.CellCount > 0)
+        {
+            _pathEdges.Reserve(_device, Math.Max(builder.EdgeCount, 64), BufferLimit, "path");
+        }
+
         return builder.CellCount;
     }
 
@@ -3244,12 +3603,18 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         float alpha,
         Vector4 move,
         Span<StateRef> stream,
-        int state
+        int state,
+        in Vector4 target
     )
         where TMode : struct, IListMode
     {
         PathCommand command = reader.ReadPath();
         ref readonly PathRecord record = ref command.Record;
+        if (record.Form != PathForm.Cells)
+        {
+            return WritePainted<TMode>(command, destination, i, rows, row, ref draws, alpha, move, stream, state, target);
+        }
+
         if (record.Cells is not { } cells || cells.Cells.IsEmpty)
         {
             return i;
@@ -3328,8 +3693,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         return i;
     }
 
-    // A state's rows, and those of a copy of it for each layer that starts in it, and the empty state after them.
-    private static int StateRowsOf(DisplayList list) => (list.StateCount + list.GroupCount + 1) * StateRows;
+    // A state's rows, and those of a copy of it for each layer that starts in it and for each hole, and the empty state after them.
+    private static int StateRowsOf(DisplayList list) => (list.StateCount + list.GroupCount + list.Holes.Length + 1) * StateRows;
+
+    // The most instances a list writes: one a command, a glyph, and a hole.
+    private static int InstancesOf(DisplayList list) => list.CommandCount + list.GlyphCount + list.StretchedGlyphCount + list.Holes.Length;
 
     // A range of the instance buffer drawn with one pixel shader and one blend state; or the start of a layer, which makes the
     // layer's texture the target, or its end, which makes its parent the target again (row R4c). A composite's draw names its layer.
@@ -3343,6 +3711,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         public Vector4 Bounds;
         public int Key;
         public bool Stated;
+        public bool Cut;
+        public bool Keep;
     }
 
     /// <summary>
@@ -3406,6 +3776,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         public int Path;
         public bool Refused;
         public int SavedFloor;
+        public int Record;
     }
 
     // An image's texture, its view, its size, and the generation of the slot's image it was made of (row IM1); the target of an
@@ -3426,138 +3797,5 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     {
         public uint State;
         public float TextScale;
-    }
-
-    // The texture array of one kind of the atlas's pages, a slice per page, and the id of the page each slice holds.
-    private sealed class AtlasTextures(GlyphCoverage coverage, DXGI_FORMAT format)
-    {
-        private ID3D11Texture2D* _texture;
-        private int _pageSize;
-        private long[] _pageIds = [];
-
-        public ID3D11ShaderResourceView* View { get; private set; }
-
-        public int Slices { get; private set; }
-
-        public int PageUploads { get; private set; }
-
-        public int RegionUploads { get; private set; }
-
-        // The kind's changes since the last upload (design §5.0.3). The array is made again, keeping the slices that are still
-        // valid, when the kind has more pages than slices, or when its extra pages were dropped (so that the GPU memory goes back to
-        // MaxPages pages, design §5.3).
-        public void Upload(ID3D11Device* device, ID3D11DeviceContext* context, GlyphAtlas atlas)
-        {
-            int pages = atlas.GetPageCount(coverage);
-            if (pages == 0)
-            {
-                return;
-            }
-
-            int pageSize = atlas.GetPageSize(coverage);
-            int slices = Math.Max(pages, atlas.GetMaxPages(coverage));
-            if (_texture is null || pageSize != _pageSize || pages > Slices || Slices > slices)
-            {
-                Resize(device, context, pageSize, _texture is null || pages > Slices ? pages : slices);
-            }
-
-            UploadPages(context, atlas, pages);
-        }
-
-        public void Dispose()
-        {
-            ComReference.Release((IUnknown*)View);
-            ComReference.Release((IUnknown*)_texture);
-            View = null;
-            _texture = null;
-        }
-
-        private void UploadPages(ID3D11DeviceContext* context, GlyphAtlas atlas, int pages)
-        {
-            int rowBytes = _pageSize * GlyphAtlas.BytesPerPixel(coverage);
-            int bytesPerPixel = GlyphAtlas.BytesPerPixel(coverage);
-
-            // Whole pages first: a page whose id changed is another page (new, or dropped and added again); its regions are in it.
-            ulong wholePages = 0;
-            for (int page = 0; page < pages; page++)
-            {
-                long id = atlas.GetPageId(coverage, page);
-                if (_pageIds[page] == id)
-                {
-                    continue;
-                }
-
-                fixed (byte* pixels = atlas.GetPagePixels(coverage, page))
-                {
-                    context->UpdateSubresource((ID3D11Resource*)_texture, (uint)page, null, pixels, (uint)rowBytes, 0);
-                }
-
-                _pageIds[page] = id;
-                wholePages |= page < 64 ? 1UL << page : 0;
-                PageUploads++;
-            }
-
-            foreach (AtlasRegion region in atlas.DirtyRegions)
-            {
-                if (region.Coverage != coverage || (region.Page < 64 && (wholePages & (1UL << region.Page)) != 0))
-                {
-                    continue;
-                }
-
-                var box = new D3D11_BOX(region.X, region.Y, 0, region.X + region.Width, region.Y + region.Height, 1);
-                fixed (byte* pixels = atlas.GetPagePixels(coverage, region.Page))
-                {
-                    byte* first = pixels + ((long)region.Y * rowBytes) + ((long)region.X * bytesPerPixel);
-                    context->UpdateSubresource((ID3D11Resource*)_texture, (uint)region.Page, &box, first, (uint)rowBytes, 0);
-                }
-
-                RegionUploads++;
-            }
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private void Resize(ID3D11Device* device, ID3D11DeviceContext* context, int pageSize, int slices)
-        {
-            var description = new D3D11_TEXTURE2D_DESC
-            {
-                Width = (uint)pageSize,
-                Height = (uint)pageSize,
-                MipLevels = 1,
-                ArraySize = (uint)slices,
-                Format = format,
-                SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
-                Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
-                BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE,
-            };
-            ID3D11Texture2D* texture;
-            HResults.ThrowIfFailed(device->CreateTexture2D(&description, null, &texture), "ID3D11Device::CreateTexture2D");
-            ID3D11ShaderResourceView* view;
-            HRESULT result = device->CreateShaderResourceView((ID3D11Resource*)texture, null, &view);
-            if (result < 0)
-            {
-                _ = texture->Release();
-                HResults.ThrowIfFailed(result, "ID3D11Device::CreateShaderResourceView");
-            }
-
-            // The slices that stay valid are copied on the GPU; the others are uploaded whole by UploadPages (their id is 0).
-            long[] ids = new long[slices];
-            if (_texture is not null && pageSize == _pageSize)
-            {
-                int kept = Math.Min(slices, Slices);
-                for (int slice = 0; slice < kept; slice++)
-                {
-                    context->CopySubresourceRegion((ID3D11Resource*)texture, (uint)slice, 0, 0, 0, (ID3D11Resource*)_texture, (uint)slice, null);
-                }
-
-                Array.Copy(_pageIds, ids, kept);
-            }
-
-            Dispose();
-            _texture = texture;
-            View = view;
-            _pageSize = pageSize;
-            Slices = slices;
-            _pageIds = ids;
-        }
     }
 }

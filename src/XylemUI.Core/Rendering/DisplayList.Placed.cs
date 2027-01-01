@@ -26,7 +26,7 @@ public sealed partial class DisplayList
             : TryDrawPlaced<Outside>(line, atlas, x, baseline, color, coverage, aliased);
 
     /// <summary>
-    /// Appends a line as <see cref="DrawLine(ReadOnlySpan{LaidGlyph}, ReadOnlySpan{FontRun}, ReadOnlySpan{RunStyle}, GlyphAtlas, float, float, Color, GlyphCoverage, bool)"/>
+    /// Appends a line as <see cref="DrawLine(ReadOnlySpan{LaidGlyph}, ReadOnlySpan{FontRun}, ReadOnlySpan{RunStyle}, GlyphAtlas, float, float, Color, GlyphCoverage, bool, float)"/>
     /// does, and keeps its quads for <see cref="TryDrawPlaced(PlacedLine, GlyphAtlas, float, float, Color, GlyphCoverage, bool)"/>.
     /// It keeps nothing while a glyph waits for <see cref="ResolveGlyphs"/> or was refused, or when the line mixes kinds of coverage.
     /// </summary>
@@ -40,6 +40,7 @@ public sealed partial class DisplayList
     /// <param name="color">The text's color.</param>
     /// <param name="coverage">Grayscale, or ClearType where the window allows it.</param>
     /// <param name="aliased">Whether the glyphs are bilevel.</param>
+    /// <param name="near">The glyphs that can show inside the clip (<see cref="TryGetClipAlong"/>): the only ones drawn.</param>
     internal void DrawLineAndKeep(
         PlacedLine line,
         ReadOnlySpan<LaidGlyph> glyphs,
@@ -50,13 +51,14 @@ public sealed partial class DisplayList
         float baseline,
         Color color,
         GlyphCoverage coverage,
-        bool aliased
+        bool aliased,
+        in GlyphWindow near
     )
     {
         int first = GlyphCount;
         int firstRun = _usedRuns;
         int pending = _pendingCount;
-        DrawLine(glyphs, runs, styles, atlas, x, baseline, color, coverage, aliased);
+        DrawLine(glyphs[near.Start..near.End], runs, styles, atlas, x, baseline, color, coverage, aliased, near.Pen);
 
         line.Atlas = null;
         bool inScope = _mode != 0;
@@ -107,6 +109,8 @@ public sealed partial class DisplayList
         line.Aliased = aliased;
         line.Color = color.Packed;
         line.Single = single;
+        line.LeftOut = near.End - near.Start < glyphs.Length;
+        line.Clip = line.LeftOut ? TextClip() : default;
         if (single)
         {
             LaidGlyph glyph = glyphs[0];
@@ -139,6 +143,13 @@ public sealed partial class DisplayList
 
         Vector2 origin = PlaceInPixels(TScope.In, x, baseline, ref coverage, out float toPixels);
         if (line.ToPixels != toPixels || line.Asked != coverage || (line.Coverage == GlyphCoverage.Color && line.Color != color.Packed))
+        {
+            return false;
+        }
+
+        // The quads without the glyphs beside the clip are the line's only under the same clip; at another place a line of
+        // several glyphs is drawn anew below.
+        if (line.LeftOut && line.Clip != (TScope.In ? TextClip() : NoClip))
         {
             return false;
         }

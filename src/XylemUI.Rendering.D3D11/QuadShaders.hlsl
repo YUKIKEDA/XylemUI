@@ -641,6 +641,25 @@ float4 PSImage(VS_OUT input) : SV_Target
 #endif
     return Image.Sample(Trilinear, lerp(part.xy, part.zw, at)) * alpha CLIPPED;
 }
+// A path painted on the CPU (design §5.0, "Small paths painted once"): the coverage of each pixel, from the grayscale atlas or a texture
+// of its own, on whole pixels in a state too, whose transform it was painted with. Its rows are a path's (below), but the first is the
+// way back from physical pixels to the commands' for the gradient, with its move in the second row after the gradient's row.
+float4 PSPainted(VS_OUT input) : SV_Target
+{
+    STATE_BEGIN(input)
+    float2 p = AT(input);
+    float4 more = Shapes.Load(input.shape + 1);
+#ifdef STATED
+    int2 texel = int2(p - input.rect.xy) + input.atlas.xy;
+    float4 inverse = Shapes.Load(input.shape);
+    p = float2(dot(p, inverse.xz), dot(p, inverse.yw)) + more.yz;
+#else
+    int2 texel = int2(p) + input.atlas.xy;
+#endif
+    float4 color = Premultiply(input.color);
+    [branch] if (more.x >= 0) { color = GradientColor(int(more.x), p, Shapes.Load(input.shape + 2)) * input.color.a; }
+    return color * Atlas.Load(int4(texel, input.atlas.z, 0)) CLIPPED;
+}
 // A path (row R5): one quad for each of its cells of 16 by 16 units, or for a run of cells it covers whole. Three rows from the
 // instance's shape row, as D3D11Renderer.WritePath writes them: the origin of the grid, the size of a unit, and the fill rule
 // plus 2 for a fill without smooth edges; the gradient's row; the gradient's box. The instance has the cell's column, its row, the number of columns, and the turns around
@@ -891,3 +910,50 @@ StatedOut VSStated(VertexIn input, uint state : STATE, float texelScale : TEXELS
     return output;
 }
 #endif
+// A stretched glyph (row T14: the shadows of text, and design §5.0.3, "Text whose scale moves"): an image of the grayscale atlas
+// over a quad of any size, read between its four nearest texels. The place read is kept from the middle of the image's first texel
+// to the middle of its last: a neighbor on the page is not read, and the edge does not fade. The coverage is not corrected for the
+// color, as text's is (design §4.8). The instance's shape holds the image's width in the low 16 bits and its height in the high 16.
+#ifdef STATED
+#define STRETCHED_IN StatedOut
+float2 PlaceIn(StatedOut input) { return (input.local - input.rect.xy) / input.rect.zw; }
+#else
+#define STRETCHED_IN StretchedOut
+struct StretchedOut
+{
+    float4 position : SV_Position; float4 color : COLOR; nointerpolation int4 atlas : ATLAS; nointerpolation uint shape : SHAPE;
+    float2 place : PLACE;
+};
+StretchedOut VSStretched(VertexIn input)
+{
+    float2 corner = float2(input.vertexId & 1, input.vertexId >> 1);
+    float2 pixel = input.rect.xy + corner * input.rect.zw;
+    StretchedOut output;
+    output.position = float4(pixel.x * InverseSize.x * 2 - 1, 1 - pixel.y * InverseSize.y * 2, 0, 1);
+    uint c = input.color;
+    output.color = float4(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF, c >> 24) / 255.0;
+    output.atlas = int4(input.atlasOrigin & 0xFFFF, input.atlasOrigin >> 16, input.page, 0);
+    output.shape = input.shape;
+    output.place = corner;
+    return output;
+}
+float2 PlaceIn(StretchedOut input) { return input.place; }
+#endif
+float ImageTexel(STRETCHED_IN input, int2 texel) { return Atlas.Load(int4(texel + input.atlas.xy, input.atlas.z, 0)); }
+float4 PSStretched(STRETCHED_IN input) : SV_Target
+{
+    STATE_BEGIN(input)
+    float2 size = float2(input.shape & 0xFFFF, input.shape >> 16);
+    float2 t = clamp(PlaceIn(input) * size - 0.5, 0, size - 1);
+    int2 i = int2(t);
+    int2 j = min(i + 1, int2(size) - 1);
+    float2 f = t - i;
+    float top = lerp(ImageTexel(input, i), ImageTexel(input, int2(j.x, i.y)), f.x);
+    float bottom = lerp(ImageTexel(input, int2(i.x, j.y)), ImageTexel(input, j), f.x);
+    float alpha = input.color.a * lerp(top, bottom, f.y);
+#ifdef STATED
+    alpha *= Coverage(input.local, input.rect, 0);
+#endif
+    alpha = alpha CLIPPED;
+    return float4(input.color.rgb * alpha, alpha);
+}

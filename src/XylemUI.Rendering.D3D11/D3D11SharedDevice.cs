@@ -50,6 +50,9 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
     private readonly Action<SendOrPostCallback, object?>? _post;
     private D3D11DeviceResources? _resources;
     private ITimer? _timer;
+    private ITimer? _surfaceTimer;
+    private int _surfaceRun;
+    private long _lastSurfaceLoss = long.MinValue;
     private bool _recovering;
     private bool _tryWarp;
     private int _tries;
@@ -86,6 +89,11 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
     /// (<see cref="D3D11DeviceResources.CreateWarpAsHardware"/>).
     /// </summary>
     internal Func<bool, D3D11DeviceResources?> CreateHardware { get; set; } = D3D11DeviceResources.TryCreateHardware;
+
+    /// <summary>
+    /// Gets how long the driver is given to make the paths' shaders ready (<see cref="PathShaders.Wait"/>).
+    /// </summary>
+    internal TimeSpan PathWait { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>Gets the device's resources; <see langword="null"/> before the first renderer and while the device is lost.</summary>
     public D3D11DeviceResources? Resources => _resources;
@@ -188,7 +196,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
                 out D3D11DeviceResources made,
                 CreateHardware
             );
-            _resources = made;
+            _resources = Clocked(made);
             WatchAdapters();
             LossEventChanged?.Invoke();
         }
@@ -218,6 +226,47 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         ArgumentNullException.ThrowIfNull(lost);
         int reason = lost.RemovedReason != 0 ? lost.RemovedReason : lost.HResult;
         Lose(reason, lost.Message);
+    }
+
+    /// <summary>
+    /// Tells of the loss of the device that copies the pictures of the external surfaces (<see cref="SurfaceRelay"/>; design §5.0.5,
+    /// "GPU の喪失"). When this device was removed too, the loss is this one's. Otherwise the windows go on: the surfaces are lost
+    /// now, and have a new device after <see cref="FirstWait"/>; more than <see cref="RunLimit"/> such losses in a run leave them
+    /// lost until this device is made again.
+    /// </summary>
+    internal void SurfacesLost()
+    {
+        if (_resources is null || _ended || _disposed)
+        {
+            // Lost already: the surfaces are made again with the device.
+            return;
+        }
+
+        int reason = _resources.RemovedReason();
+        if (reason != 0)
+        {
+            Lose(reason, "The device of the external surfaces was removed.");
+            return;
+        }
+
+        ExternalSurface.LoseAll();
+        _surfaceRun = Count(ref _lastSurfaceLoss, _surfaceRun, _time.GetTimestamp());
+        if (_surfaceRun > RunLimit)
+        {
+            ErrorReporting.Report(
+                new GpuDeviceLostException($"The device that copies the pictures of external surfaces was lost more than {RunLimit} times in a run."),
+                ExceptionSource.Window
+            );
+            return;
+        }
+
+        _surfaceTimer?.Dispose();
+        _surfaceTimer = _time.CreateTimer(
+            static state => ((D3D11SharedDevice)state!).Post(static device => device.RestoreSurfaces()),
+            this,
+            FirstWait,
+            Timeout.InfiniteTimeSpan
+        );
     }
 
     /// <summary>
@@ -274,6 +323,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         }
 
         _resources = null;
+        ExternalSurface.LoseAll();
         warp.Dispose();
         try
         {
@@ -298,7 +348,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
             return;
         }
 
-        _resources = hardware;
+        _resources = Clocked(hardware);
         ReturnsToHardware++;
         StopWatchingAdapters();
         Trace.TraceInformation("XylemUI: the renderers went back from WARP to the GPU.");
@@ -307,6 +357,8 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         {
             Tell(RendererRecreated, renderer);
         }
+
+        RestoreSurfaces();
     }
 
     /// <summary>
@@ -356,6 +408,8 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         _disposed = true;
         _timer?.Dispose();
         _timer = null;
+        _surfaceTimer?.Dispose();
+        _surfaceTimer = null;
         StopWatchingAdapters();
         _resources?.Dispose();
         _resources = null;
@@ -432,6 +486,13 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         _adaptersCookie = 0;
     }
 
+    // Each device gives the paths' shaders the device's clock and wait: a new device makes them anew.
+    private D3D11DeviceResources Clocked(D3D11DeviceResources made)
+    {
+        (made.Paths.Time, made.Paths.Wait) = (_time, PathWait);
+        return made;
+    }
+
     // Counts a loss of a run: one more when it is within RunWindow of the run's last, else the first of a new run.
     private int Count(ref long last, int run, long now)
     {
@@ -471,6 +532,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
 
         _resources.Dispose();
         _resources = null;
+        ExternalSurface.LoseAll();
         _recovering = true;
         _lostAt = now;
         LossEventChanged?.Invoke();
@@ -502,15 +564,44 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
     }
 
     // On the timer's thread, or on the UI thread under a test clock.
-    private void TimerRang()
+    private void TimerRang() => Post(static device => device.Try());
+
+    // Runs a function on the UI thread, from a timer's callback.
+    private void Post(Action<D3D11SharedDevice> run)
     {
         if (_post is null)
         {
-            Try();
+            run(this);
         }
         else
         {
-            _post(static state => ((D3D11SharedDevice)state!).Try(), this);
+            _post(
+                static state =>
+                {
+                    (D3D11SharedDevice device, Action<D3D11SharedDevice> posted) = ((D3D11SharedDevice, Action<D3D11SharedDevice>))state!;
+                    posted(device);
+                },
+                (this, run)
+            );
+        }
+    }
+
+    // Gives the surfaces that were lost the device that copies for the renderers' adapter, and tells the app (design §5.0.5, "GPU の
+    // 喪失"). The renderers were told before, and one of them may have found the next loss: then the surfaces wait for that one's end.
+    private void RestoreSurfaces()
+    {
+        if (_resources is not { } resources || _ended || _disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            ExternalSurface.Restore(() => SurfaceRelay.For(resources.Device, this));
+        }
+        catch (GpuDeviceLostException lost)
+        {
+            DeviceLost(lost);
         }
     }
 
@@ -568,7 +659,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
             return;
         }
 
-        _resources = made;
+        _resources = Clocked(made);
         _recovering = false;
         Recoveries++;
         WatchAdapters();
@@ -581,6 +672,8 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         {
             Tell(RendererRecreated, renderer);
         }
+
+        RestoreSurfaces();
     }
 
     private void End(GpuDeviceLostException exception)

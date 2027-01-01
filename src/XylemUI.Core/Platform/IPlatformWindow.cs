@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -129,11 +130,52 @@ internal interface IPlatformWindow : IDisposable
     void Activate();
 
     /// <summary>
+    /// Puts the window over the app's others and leaves the keyboard where it is; a minimized window is restored first. A platform that
+    /// cannot leaves it where it is.
+    /// </summary>
+    void BringToFront() { }
+
+    /// <summary>
     /// Changes how the window is shown, and activates it unless it is minimized. Before the window shows, it is the state it opens
     /// with. The OS tells the app's windows of the change inside the call, so it is not called in the reactive flow or in a frame.
     /// </summary>
     /// <param name="state">The state, another than the window has.</param>
     void SetState(WindowState state);
+
+    /// <summary>
+    /// Sets whether the window takes the pointer and the keyboard, which it does from the start: its owner does not while a modal
+    /// window is open (design §6.0.1, "モーダルの持ち主のある窓"). After the window closed it does nothing.
+    /// </summary>
+    /// <param name="enabled">Whether it does.</param>
+    void SetEnabled(bool enabled);
+
+    /// <summary>
+    /// Returns a point of the client area as a point of the screen, both in physical pixels.
+    /// </summary>
+    /// <param name="clientPoint">The point, from the client area's top left.</param>
+    /// <returns>The point of the screen.</returns>
+    Vector2 ClientToScreen(Vector2 clientPoint);
+
+    /// <summary>
+    /// Returns a point of the screen as a point of the client area, both in physical pixels.
+    /// </summary>
+    /// <param name="screenPoint">The point of the screen.</param>
+    /// <returns>The point, from the client area's top left; outside the area too.</returns>
+    Vector2 ScreenToClient(Vector2 screenPoint);
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="Announce"/> does anything now: a message that has to be put together first is not
+    /// when nothing listens.
+    /// </summary>
+    bool HearsAnnouncements { get; }
+
+    /// <summary>
+    /// Has assistive technology read a message, when any listens (design §4.4.1, "命令で読ませる口"). The core calls it for a window
+    /// that is open, in front or not.
+    /// </summary>
+    /// <param name="message">The message, not empty.</param>
+    /// <param name="priority">How much it matters.</param>
+    void Announce(string message, AnnouncePriority priority);
 
     /// <summary>
     /// Asks the window to close, as its close button does.

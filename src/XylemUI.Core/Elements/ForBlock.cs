@@ -92,14 +92,19 @@ internal sealed class ForBlock<T, TKey>
     {
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
-        _tree.Focus.HoldMoves();
+        FocusManager focus = _tree.WindowOf(_container).Focus;
+        focus.HoldMoves();
         try
         {
             Reconcile(items);
+            if (TriedStyles.IsActive)
+            {
+                _tree.TellItemsChanged(_container, key => key is TKey wanted && Array.IndexOf(_now.Keys, wanted, 0, _now.Count) >= 0);
+            }
         }
         finally
         {
-            _tree.Focus.ReleaseMoves();
+            focus.ReleaseMoves();
             ReactiveRuntime.Current = running;
         }
     }
@@ -403,7 +408,7 @@ internal sealed class ForBlock<T, TKey>
     private void Remove(int old, NodeHandle previous)
     {
         NodeHandle node = _now.Nodes[old];
-        _tree.Focus.Lose(node);
+        _tree.WindowOf(node).Focus.Lose(node);
         _tree.DetachAfter(_container, previous, node);
         _removed[_removedCount++] = old;
     }
@@ -454,7 +459,7 @@ internal sealed class ForBlock<T, TKey>
         }
 
         // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").
-        if (KeptSignals.IsActive)
+        if (HotReloadPlaces.KeepsRows)
         {
             HotReloadPlaces.MarkRow(_tree, element.Node, _key(item), 0);
         }

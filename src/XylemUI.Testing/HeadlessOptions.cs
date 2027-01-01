@@ -50,6 +50,25 @@ public sealed record HeadlessOptions
     public QuitMode QuitMode { get; init; } = QuitMode.LastWindowClosed;
 
     /// <summary>
+    /// Gets the app's ID for its notifications, as <see cref="AppOptions.AppId"/> of a desktop app; <see langword="null"/> by default,
+    /// with which showing a notification throws.
+    /// </summary>
+    public string? AppId { get; init; }
+
+    /// <summary>
+    /// Gets what a press of one of the app's notifications runs, as <see cref="AppOptions.NotificationActivated"/> of a desktop app
+    /// (<see cref="HeadlessApp.Activate"/>); <see langword="null"/> by default, which drops the presses.
+    /// </summary>
+    public Action<NotificationActivation>? NotificationActivated { get; init; }
+
+    /// <summary>
+    /// Gets the arguments of a notification whose press started the app; <see langword="null"/> by default. Given, the start of
+    /// <see cref="HeadlessApp.StartAsync"/> is followed by one press with these arguments and
+    /// <see cref="NotificationActivation.LaunchedByNotification"/> true, as a desktop app started by a press gets.
+    /// </summary>
+    public string? LaunchedByNotification { get; init; }
+
+    /// <summary>
     /// Gets how far one frame of <see cref="HeadlessApp.PumpAndSettle"/> advances the clock; 1/60 of a second by default.
     /// </summary>
     public TimeSpan FrameInterval { get; init; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);

@@ -89,7 +89,7 @@ public static partial class Primitive
         public Element Build(ListBoxState<T, TKey> rows, Func<Element> makeBody, Func<int, int, AccessibilityInfo> info, Func<int> rowCount)
         {
             _rows = rows;
-            _cells = new VirtualColumns(rows.List);
+            _cells = new VirtualColumns(rows.List) { FrozenCount = _options.FrozenCount };
             _strings = PrimitiveStrings.Use();
             _ = Effect.Create(() => _columnList = _columns.Get());
             if (_options.Cell is not null || _options.HeaderCell is not null || MarksLast)
@@ -107,7 +107,7 @@ public static partial class Primitive
             _body = body.Node;
             _ = Effect.Create(TrackFit);
             _ = Effect.Create(ResolveWidths);
-            Tree.SetStyle(_body, Tree.Nodes.GetRef(_body).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0), MinWidth = Length.Px(0) });
+            Tree.SetStyle(_body, Tree.WrittenStyleOf(_body) with { FlexGrow = 1, MinHeight = Length.Px(0), MinWidth = Length.Px(0) });
             Element header = MakeHeader();
 
             // The column the table is in would else keep it as tall as its rows, past the height it has.

@@ -474,6 +474,118 @@ public sealed class DateTimeFieldTests
     }
 
     /// <summary>
+    /// A field under a clipboard the app provided for a part of the tree uses that one, and leaves the window's as it was (design
+    /// §4.9, "The clipboard").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of no value inside a <see cref="HeadlessClipboard"/> provided for it, which holds "2/3/2000, 1:05 PM"; "window" on
+    ///   the window's clipboard.
+    ///
+    /// Steps:
+    /// - Focus the month; press Control+V, then Enter; read the value. Put "x" on the provided one and press Control+C.
+    ///
+    /// Expected:
+    /// - The value is 2000-02-03 13:05; the provided one holds "2/3/2000, 1:05 PM" (en's U+202F before PM); the window's still holds
+    ///   "window".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Clipboard_ProvidedForAPartOfTheTree_IsTheOneTheFieldUses()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(null);
+        var part = new HeadlessClipboard { Text = "2/3/2000, 1:05 PM" };
+        await using Scene scene = await Scene.StartAsync(() => Clipboard.Current.Provide(part, () => DateTimeField(value)));
+        scene.App.Clipboard.Text = "window";
+        _ = scene.App.Focus(scene.Segment(0));
+
+        _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        part.Text = "x";
+        _ = scene.App.Keyboard.Press(Key.C, KeyModifiers.Control);
+
+        Assert.Equal(new DateTime(2000, 2, 3, 13, 5, 0), value.Peek());
+        Assert.Equal(("2/3/2000, 1:05\u202FPM", "window"), (part.Text, scene.App.Clipboard.Text));
+    }
+
+    /// <summary>
+    /// A press on a field's blank part, the app's look around the segments or the pattern's text between them, gives its first
+    /// segment the focus and starts its typing again; in a range it is the field on the side of the press; the right button, and a
+    /// disabled field, do nothing (design §13.1, "余白の押下", Issue #2091).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05 in an app's look with 60 of room after the segments, a range of no value in the same look, and a
+    ///   disabled field in it.
+    ///
+    /// Steps:
+    /// - Press the field's room with the right button, then with the left one; type 1, press the room again, and type 2, then Enter;
+    ///   read the focus after each press and the value.
+    /// - Press the "/" after the range's start month, then the one after its end month, then the room after the range; read the
+    ///   focus after each. Press the disabled field's room; read the focus.
+    ///
+    /// Expected:
+    /// - No focus; the month; 2000-02-05 13:05 (the press started the month again; without it, 12 would be typed).
+    /// - The start's month; the end's month twice; the focus stays there.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task BlankPress_FocusesTheFirstSegment()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
+        var looks = new List<Element>();
+        var options = new DateTimeFieldOptions
+        {
+            Field = row =>
+            {
+                Element look = Row(row).Padding(0, 0, 60, 0).AlignSelf(AlignItems.FlexStart);
+                looks.Add(look);
+                return look;
+            },
+        };
+        await using Scene scene = await Scene.StartAsync(() =>
+            Column(
+                DateTimeField(value, options),
+                DateTimeRangeField(Signal.Create<DateTime?>(null), Signal.Create<DateTime?>(null), options),
+                DateTimeField(Signal.Create<DateTime?>(null), options).Disabled(true)
+            )
+        );
+        void Press(int look, PointerButton button = PointerButton.Left)
+        {
+            Rect box = scene.App.Tree.WindowBoxOf(looks[look].Node);
+            scene.App.Pointer.Click((int)(box.X + box.Width - 20), (int)(box.Y + (box.Height / 2)), button);
+        }
+
+        // The pattern's text after a segment: the node beside it.
+        void PressAfter(Element segment) =>
+            scene.App.Pointer.Click(new Element(scene.App.Tree, scene.App.Tree.Nodes.GetRef(segment.Node).NextSibling));
+        Handle<UiNode> Focused() => scene.App.Tree.Focus.Focused;
+
+        Press(0, PointerButton.Right);
+        Handle<UiNode> right = Focused();
+        Press(0);
+        Handle<UiNode> left = Focused();
+        _ = scene.App.Keyboard.Type("1");
+        Press(0);
+        _ = scene.App.Keyboard.Type("2");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        PressAfter(scene.Segment(6));
+        Handle<UiNode> start = Focused();
+        PressAfter(scene.Segment(12));
+        Handle<UiNode> end = Focused();
+        _ = scene.App.Focus(scene.Before);
+        Press(1);
+        Handle<UiNode> room = Focused();
+        Press(2);
+
+        Assert.True(right.IsNone);
+        Assert.Equal(scene.Segment(0).Node, left);
+        Assert.Equal(new DateTime(2000, 2, 5, 13, 5, 0), value.Peek());
+        Assert.Equal((scene.Segment(6).Node, scene.Segment(12).Node), (start, end));
+        Assert.Equal((scene.Segment(12).Node, scene.Segment(12).Node), (room, Focused()));
+    }
+
+    /// <summary>
     /// Control+V and Shift+Insert read the text of a date and a time into the segments, and text that is not one leaves them and is
     /// unreadable; Control+C and Control+Insert write the value of the segments as the field's text, and nothing while they make none; a field with seconds reads
     /// and writes them (design §13.1, "文字の解析の使い所"; Issue #1002, PR 3's questions 5 and 11).
@@ -698,7 +810,8 @@ public sealed class DateTimeFieldTests
     /// <summary>
     /// What assistive technology reads, in the shape chosen after spike S3 (design §13.1, "区切られた欄", "a11y"; Issue #1002, comment 7643323527):
     /// the field a group, required and invalid as it is; each segment a spin button named by its kind, its text the value, its
-    /// number in its range; a range's fields named Start Date and End Date; Increment and Decrement step a segment.
+    /// number in its range; a range's fields named Start Date and End Date; Increment and Decrement step a segment. The pattern's text between the segments is not
+    /// read (Issue #2094: NVDA read each "/" and ":" as a dialog that has the field opened).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -712,7 +825,7 @@ public sealed class DateTimeFieldTests
     /// Expected:
     /// - A group, required; Month 1 [1..12], Day 5 [1..31], Year 2000 [1..9999], Hour 1 [1..12], Minute 05 [0..59], AM/PM PM
     ///   [0..1]; the range's empty start month Month mm [1..12] at 1, its least, as a rating with no value gives 0; Start Date
-    ///   and End Date; after the increment, 2.
+    ///   and End Date; after the increment, 2. No text is in the accessibility tree.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -749,6 +862,7 @@ public sealed class DateTimeFieldTests
         Assert.Equal(("Month", "mm", 1d, 1d, 12d), (empty.Name, empty.Value, empty.Range?.Value, empty.Range?.Minimum, empty.Range?.Maximum));
         Assert.Contains("Start Date", names);
         Assert.Contains("End Date", names);
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Text));
         Assert.Equal("2", scene.App.AccessibilityOf(scene.Segment(0)).Value);
     }
 
@@ -857,7 +971,7 @@ public sealed class DateTimeFieldTests
     /// - Type 09 into the end's day and 07 into the start's, press Enter; read the start, the message, and the days seen.
     ///
     /// Expected:
-    /// - The outer group labelled by "Stay" and invalid, the end's group invalid and the start's not; "Invalid range.".
+    /// - The outer group labelled by "Stay" and invalid, the end's group invalid and the start's not; "The end is before the start.".
     /// - 2000-01-07 13:05 and "Taken"; 5 (the first Enter, which reads no range) and then 7 once.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -898,7 +1012,7 @@ public sealed class DateTimeFieldTests
         Assert.Equal([parts.Label!.Value], outer.LabelledBy);
         Assert.True(outer.States.HasFlag(SemanticsStates.Invalid));
         Assert.Equal((false, true), sides);
-        Assert.Equal("Invalid range.", range);
+        Assert.Equal("The end is before the start.", range);
         Assert.Equal((new DateTime(2000, 1, 7, 13, 5, 0), "Taken"), (start.Peek(), Message(scene, parts)));
         Assert.Equal([5, 7], seen);
     }
@@ -1138,10 +1252,9 @@ public sealed class DateTimeFieldTests
             var texts = new List<string>();
             for (Handle<UiNode> child = App.Tree.Nodes.GetRef(row).FirstChild; !child.IsNone; child = App.Tree.Nodes.GetRef(child).NextSibling)
             {
-                AccessibilityNodeInfo info = App.AccessibilityOf(new Element(App.Tree, child));
-                if (info.Role == SemanticsRole.Text && info.Name is { } text)
+                if (App.Tree.Nodes.GetRef(child).Text is { } leaf)
                 {
-                    texts.Add(text);
+                    texts.Add(leaf.Text.ToString());
                 }
             }
 

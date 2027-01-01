@@ -26,6 +26,7 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
     private static Win32SessionWindow? _current;
 
     private readonly Win32SessionAnswer _answer;
+    private readonly Win32Clipboard? _clipboard;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Win32SessionWindow"/> class: registers its class and makes the window on the
@@ -33,12 +34,15 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
     /// </summary>
     /// <param name="sessionEnd">What gives the app's answer to the session's end; it may give <see langword="null"/>, which lets the
     /// session end and closes nothing. <see langword="null"/> for a window that serves the tray only.</param>
+    /// <param name="clipboard">The clipboard whose clear is done when the session ends and checked again when the PC wakes (design
+    /// §6.0, "時間で消す（行 PL6）"); <see langword="null"/> for none.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the class could not be registered or
     /// the window could not be made.</exception>
     [UiThreadOnly]
-    public Win32SessionWindow(Func<ISessionEnd?>? sessionEnd = null)
+    public Win32SessionWindow(Func<ISessionEnd?>? sessionEnd = null, Win32Clipboard? clipboard = null)
     {
         UiThread.VerifyAccess();
+        _clipboard = clipboard;
         _answer = new Win32SessionAnswer(sessionEnd ?? (static () => null), TimeProvider.System, Win32SessionAnswer.Win32Reasons.Instance);
         HINSTANCE instance = GetModuleHandleW(null);
         fixed (char* name = ClassName)
@@ -127,6 +131,12 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
         else
         {
             window._answer.End(wParam != 0);
+
+            // After the app's end, before the answer: the process may end at any time after it (design §6.0, "サインアウトとシャットダウン").
+            if (wParam != 0)
+            {
+                window._clipboard?.End();
+            }
         }
 
         return true;
@@ -174,6 +184,12 @@ internal sealed unsafe class Win32SessionWindow : IDisposable
                 if (HandleMessage(message, wParam, lParam, out LRESULT result))
                 {
                     return result;
+                }
+
+                // Broadcast to the top-level windows, as this one is; the answer is DefWindowProcW's.
+                if (message == WM.WM_POWERBROADCAST && wParam == PBT.PBT_APMRESUMEAUTOMATIC)
+                {
+                    window._clipboard?.Resumed();
                 }
 
                 if (message == TrayMessage)

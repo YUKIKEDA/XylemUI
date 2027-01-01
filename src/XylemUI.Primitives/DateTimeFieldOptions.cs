@@ -85,9 +85,10 @@ public sealed record DateTimeFieldOptions
 
     /// <summary>
     /// Gets what a theme runs to give one field its box: given the field's index, 0 for the first and 1 for a range's end, and the
-    /// row of its segments, it returns a node that holds the row, made again with the segments. <see langword="null"/> for none.
+    /// row of its segments, and a time picker's button or <see langword="null"/>, it returns a node that holds them, made again with
+    /// the segments. <see langword="null"/> for none.
     /// </summary>
-    internal Func<int, Element, Element>? SideDress { get; init; }
+    internal Func<int, Element, Element?, Element>? SideDress { get; init; }
 
     /// <summary>
     /// Gets what a theme runs to give a segment its look: given the node that takes the segment's focus and whether the segment is
@@ -100,4 +101,22 @@ public sealed record DateTimeFieldOptions
     /// look reads; <see langword="null"/> for none.
     /// </summary>
     internal (Signal<bool> Start, Signal<bool> End)? Invalid { get; init; }
+
+    /// <summary>
+    /// Gets the signal the field writes the text of what it found wrong to, <see langword="null"/> when nothing: a data grid's editor,
+    /// which refuses to commit while there is one (design §13.1, "編集の公開の形"); <see langword="null"/> for none.
+    /// </summary>
+    internal Signal<string?>? InputError { get; init; }
+
+    /// <summary>
+    /// Gets what runs after Enter read the field's text: a data grid's editor, which commits on Enter (design §13.1, "列の型ごとの既定の
+    /// 編集の部品"); <see langword="null"/> for nothing.
+    /// </summary>
+    internal Action? Submitted { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a range's end moves along when its start is changed, so that the length stays: the standard
+    /// editor of a schedule (design §13.1, "予定表", "入力の画面").
+    /// </summary>
+    internal bool MovesEnd { get; init; }
 }

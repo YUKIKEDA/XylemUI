@@ -14,39 +14,38 @@ internal sealed partial class WindowFrames
     // backgrounds, the text, then the decorations. The line's glyphs are cut where the look's range changes, and for the text and
     // the decorations also where the font run does, as the decorations take the metrics of their run's font. The room of an inline
     // object takes its range's background, as CSS's inline-block does and SkParagraph's placeholder; it draws no glyph, and the
-    // decorations stop at it, as they do at an inline-block (Avalonia draws neither).
+    // decorations stop at it, as they do at an inline-block (Avalonia draws neither). Of the text, only the glyphs near the clip.
     private void DrawRanges(
         TextRanges ranges,
         ShapingResult result,
         ReadOnlySpan<LaidGlyph> glyphs,
+        in GlyphWindow near,
         float x,
         float top,
         float height,
         float baseline,
-        Color color
+        Color color,
+        bool backgrounds
     )
     {
         ReadOnlySpan<PaintRun> paint = ranges.Paint;
-        var pieces = new Pieces(glyphs, paint, byFont: false);
-        while (pieces.Next(out int _, out int _, out PaintRun run, out float left, out float right))
+        if (backgrounds && ranges.HasBackgrounds)
         {
-            if (Look(ranges, run).Background is { } background && right > left)
-            {
-                _building.FillRect(x + left, top, right - left, height, background);
-            }
+            DrawBackgrounds(ranges, glyphs[..near.End], near, x, top, height);
         }
 
         // The text: one glyph run for each piece of one color, whatever else changes along it.
-        pieces = new Pieces(glyphs, paint, byFont: false);
-        int from = 0;
-        float at = 0;
+        ReadOnlySpan<LaidGlyph> shown = glyphs[..near.End];
+        var pieces = new Pieces(shown, paint, byFont: false, near);
+        int from = near.Start;
+        float at = near.Pen;
         Color? current = null;
         while (pieces.Next(out int start, out int _, out PaintRun run, out float left, out float _))
         {
             Color ink = Look(ranges, run).Color ?? color;
             if (current is { } open && open != ink)
             {
-                DrawGlyphs(ranges, result, glyphs[from..start], x + at, baseline, open);
+                DrawGlyphs(ranges, result, shown[from..start], x, at, baseline, open);
                 from = start;
                 at = left;
             }
@@ -56,7 +55,12 @@ internal sealed partial class WindowFrames
 
         if (current is { } last)
         {
-            DrawGlyphs(ranges, result, glyphs[from..], x + at, baseline, last);
+            DrawGlyphs(ranges, result, shown[from..], x, at, baseline, last);
+        }
+
+        if (!ranges.HasDecorations)
+        {
+            return;
         }
 
         pieces = new Pieces(glyphs, paint, byFont: true);
@@ -71,8 +75,30 @@ internal sealed partial class WindowFrames
                 (float lineLeft, float lineRight) = Inset(decoration, glyphs, start, end, run, left, right);
                 if (lineRight > lineLeft)
                 {
-                    DrawDecoration(decoration, result.GlyphRuns[font].Font, size, glyphs[start..end], x + lineLeft, x + lineRight, baseline, ink);
+                    DrawDecoration(
+                        decoration,
+                        result.GlyphRuns[font].Font,
+                        size,
+                        glyphs[start..end],
+                        x + lineLeft,
+                        x + lineRight,
+                        baseline,
+                        new LineInk(ink)
+                    );
                 }
+            }
+        }
+    }
+
+    // The backgrounds of a line's ranges, from the first glyph of `near` on.
+    private void DrawBackgrounds(TextRanges ranges, ReadOnlySpan<LaidGlyph> glyphs, in GlyphWindow near, float x, float top, float height)
+    {
+        var pieces = new Pieces(glyphs, ranges.Paint, byFont: false, near);
+        while (pieces.Next(out int _, out int _, out PaintRun run, out float left, out float right))
+        {
+            if (Look(ranges, run).Background is { } background && right > left)
+            {
+                _building.FillRect(x + left, top, right - left, height, background);
             }
         }
     }
@@ -88,21 +114,24 @@ internal sealed partial class WindowFrames
         ShapingResult result,
         in TrimmedText trim,
         ReadOnlySpan<LaidGlyph> glyphs,
+        in GlyphWindow near,
         float x,
         float top,
         float height,
         float baseline,
-        Color color
+        Color color,
+        bool backgrounds
     )
     {
         // The colors the selection has, or Windows' as the tree reads them now (design §4.10, "Drawing").
         Color selectedBackground = selection.Background ?? _tree.TextEditing.SelectionBackground;
         Color selectedInk = selection.Foreground ?? _tree.TextEditing.SelectionForeground;
         ReadOnlySpan<PaintRun> paint = ranges is null ? default : ranges.Paint;
-        var pieces = new SelectedPieces(glyphs, paint, selection, result, trim);
+        ReadOnlySpan<LaidGlyph> shown = glyphs[..near.End];
+        var pieces = new SelectedPieces(shown, paint, selection, result, trim, near);
         while (pieces.Next(out int _, out PaintRun run, out bool selected, out float left, out float right))
         {
-            if (ranges is not null && Look(ranges, run).Background is { } background && right > left)
+            if (backgrounds && ranges is not null && Look(ranges, run).Background is { } background && right > left)
             {
                 _building.FillRect(x + left, top, right - left, height, background);
             }
@@ -113,16 +142,16 @@ internal sealed partial class WindowFrames
             }
         }
 
-        pieces = new SelectedPieces(glyphs, paint, selection, result, trim);
-        int from = 0;
-        float at = 0;
+        pieces = new SelectedPieces(shown, paint, selection, result, trim, near);
+        int from = near.Start;
+        float at = near.Pen;
         Color? current = null;
         while (pieces.Next(out int start, out PaintRun run, out bool selected, out float left, out float _))
         {
             Color ink = selected ? selectedInk : (ranges is null ? null : Look(ranges, run).Color) ?? color;
             if (current is { } open && open != ink)
             {
-                DrawSelectedGlyphs(ranges, result, glyphs[from..start], x + at, baseline, open);
+                DrawSelectedGlyphs(ranges, result, shown[from..start], x, at, baseline, open);
                 from = start;
                 at = left;
             }
@@ -132,10 +161,10 @@ internal sealed partial class WindowFrames
 
         if (current is { } last)
         {
-            DrawSelectedGlyphs(ranges, result, glyphs[from..], x + at, baseline, last);
+            DrawSelectedGlyphs(ranges, result, shown[from..], x, at, baseline, last);
         }
 
-        if (ranges is null)
+        if (ranges is not { HasDecorations: true })
         {
             return;
         }
@@ -152,7 +181,16 @@ internal sealed partial class WindowFrames
                 (float lineLeft, float lineRight) = Inset(decoration, glyphs, start, end, run, left, right);
                 if (lineRight > lineLeft)
                 {
-                    DrawDecoration(decoration, result.GlyphRuns[font].Font, size, glyphs[start..end], x + lineLeft, x + lineRight, baseline, ink);
+                    DrawDecoration(
+                        decoration,
+                        result.GlyphRuns[font].Font,
+                        size,
+                        glyphs[start..end],
+                        x + lineLeft,
+                        x + lineRight,
+                        baseline,
+                        new LineInk(ink)
+                    );
                 }
             }
         }
@@ -186,35 +224,43 @@ internal sealed partial class WindowFrames
     private static bool InRun(in PaintRun run, int cluster) => cluster >= run.Start && cluster < run.Start + run.Length;
 
     // A glyph run of one color of a selected line: with ranges, around the rooms of the inline objects.
-    private void DrawSelectedGlyphs(TextRanges? ranges, ShapingResult result, ReadOnlySpan<LaidGlyph> glyphs, float x, float baseline, Color color)
+    private void DrawSelectedGlyphs(
+        TextRanges? ranges,
+        ShapingResult result,
+        ReadOnlySpan<LaidGlyph> glyphs,
+        float x,
+        float pen,
+        float baseline,
+        Color color
+    )
     {
         if (ranges is null)
         {
-            DrawGlyphs(result, glyphs, x, baseline, color);
+            DrawGlyphs(result, glyphs, x, pen, baseline, color);
         }
         else
         {
-            DrawGlyphs(ranges, result, glyphs, x, baseline, color);
+            DrawGlyphs(ranges, result, glyphs, x, pen, baseline, color);
         }
     }
 
-    // A glyph run of one color; with inline objects, a run on each side of each one's room, which has no glyph to draw.
-    private void DrawGlyphs(TextRanges ranges, ShapingResult result, ReadOnlySpan<LaidGlyph> glyphs, float x, float baseline, Color color)
+    // A glyph run of one color, `pen` from the left edge of its line at `x`; with inline objects, a run on each side of each one's
+    // room, which has no glyph to draw.
+    private void DrawGlyphs(TextRanges ranges, ShapingResult result, ReadOnlySpan<LaidGlyph> glyphs, float x, float pen, float baseline, Color color)
     {
         if (!ranges.HasInlines)
         {
-            DrawGlyphs(result, glyphs, x, baseline, color);
+            DrawGlyphs(result, glyphs, x, pen, baseline, color);
             return;
         }
 
         int from = 0;
-        float at = 0;
-        float pen = 0;
+        float at = pen;
         for (int g = 0; g < glyphs.Length; g++)
         {
             if (glyphs[g].IsPlaceholder)
             {
-                DrawGlyphs(result, glyphs[from..g], x + at, baseline, color);
+                DrawGlyphs(result, glyphs[from..g], x, at, baseline, color);
                 from = g + 1;
                 at = pen + glyphs[g].Advance;
             }
@@ -222,10 +268,10 @@ internal sealed partial class WindowFrames
             pen += glyphs[g].Advance;
         }
 
-        DrawGlyphs(result, glyphs[from..], x + at, baseline, color);
+        DrawGlyphs(result, glyphs[from..], x, at, baseline, color);
     }
 
-    private void DrawGlyphs(ShapingResult result, ReadOnlySpan<LaidGlyph> glyphs, float x, float baseline, Color color) =>
+    private void DrawGlyphs(ShapingResult result, ReadOnlySpan<LaidGlyph> glyphs, float x, float pen, float baseline, Color color) =>
         _building.DrawLine(
             glyphs,
             result.GlyphRuns,
@@ -235,13 +281,14 @@ internal sealed partial class WindowFrames
             baseline,
             color,
             _textRendering.Coverage,
-            _textRendering.IsAliased
+            _textRendering.IsAliased,
+            pen
         );
 
     // A range's look: its own fields, under those of its link's hovered style while a pointer is over the link.
     private static SpanStyle Look(TextRanges ranges, in PaintRun run)
     {
-        var own = new SpanStyle(Color: run.Color, Background: run.Background, Decoration: run.Decoration, Shadow: run.Shadow);
+        var own = new SpanStyle(Color: run.Color, Background: run.Background, Decoration: run.Decoration, Shadows: ranges.ShadowsOf(run));
         return run.Link >= 0 && run.Link == ranges.HoveredLink ? ranges.Links[run.Link].Hovered.Over(own) : own;
     }
 
@@ -256,7 +303,7 @@ internal sealed partial class WindowFrames
         float left,
         float right,
         float baseline,
-        Color color
+        in LineInk ink
     )
     {
         DecorationMetrics metrics = font.Decorations;
@@ -283,10 +330,10 @@ internal sealed partial class WindowFrames
                 _ => metrics.StrikeoutOffset is int offset ? -offset * units : -(metrics.XHeight ?? 0) * units / 2,
             };
             bool skips = line != DecorationLines.LineThrough && !decoration.Composition;
-            DrawDecorationLine(decoration.Style, font, size, glyphs, left, right, baseline, center, thickness, skips, color);
+            DrawDecorationLine(decoration.Style, font, size, glyphs, left, right, baseline, center, thickness, skips, ink);
             if (decoration.Style == DecorationStyle.Double)
             {
-                DrawDecorationLine(decoration.Style, font, size, glyphs, left, right, baseline, center + DoubleSpacing, thickness, skips, color);
+                DrawDecorationLine(decoration.Style, font, size, glyphs, left, right, baseline, center + DoubleSpacing, thickness, skips, ink);
             }
         }
     }
@@ -305,13 +352,13 @@ internal sealed partial class WindowFrames
         float center,
         float thickness,
         bool skips,
-        Color color
+        in LineInk ink
     )
     {
         float y = baseline + center;
         if (!skips || _tree.Text is not { } text)
         {
-            DrawDecorationPiece(style, size, left, left, right, y, thickness, color);
+            DrawDecorationPiece(style, size, left, left, right, y, thickness, ink);
             return;
         }
 
@@ -332,7 +379,7 @@ internal sealed partial class WindowFrames
                 float end = origin + (to * size) + thickness;
                 if (start > last && last + (size / 12) < start)
                 {
-                    DrawDecorationPiece(style, size, left, last, start, y, thickness, color);
+                    DrawDecorationPiece(style, size, left, last, start, y, thickness, ink);
                 }
 
                 last = MathF.Max(last, end);
@@ -343,7 +390,7 @@ internal sealed partial class WindowFrames
 
         if (last < right)
         {
-            DrawDecorationPiece(style, size, left, last, right, y, thickness, color);
+            DrawDecorationPiece(style, size, left, last, right, y, thickness, ink);
         }
     }
 
@@ -359,15 +406,23 @@ internal sealed partial class WindowFrames
         float to,
         float center,
         float thickness,
-        Color color
+        in LineInk ink
     )
     {
+        if (ink.Shadow is { } shadow)
+        {
+            // The parts of the line on each side of the selection.
+            DrawDecorationShadow(style, size, origin, from, MathF.Min(to, ink.CutFrom), center, thickness, shadow);
+            DrawDecorationShadow(style, size, origin, MathF.Max(from, ink.CutTo), to, center, thickness, shadow);
+            return;
+        }
+
         if (style == DecorationStyle.Wavy)
         {
             if (thickness > 0 && to > from)
             {
                 _building.PushTransform(Matrix3x2.CreateTranslation(from, center));
-                _building.DrawPath(_building.Waves.Get(thickness, from - origin, to - from), new Stroke(new Paint(color), thickness));
+                _building.DrawPath(_building.Waves.Get(thickness, from - origin, to - from), new Stroke(new Paint(ink.Color), thickness));
                 _building.Pop();
             }
 
@@ -381,19 +436,19 @@ internal sealed partial class WindowFrames
             DecorationStyle.Dashed => new Dash(4 * unit, 2 * unit, from - origin),
             _ => null,
         };
-        _building.DrawLine(from, center, to, center, new Stroke(new Paint(color), thickness, LineCap.Flat, dash));
+        _building.DrawLine(from, center, to, center, new Stroke(new Paint(ink.Color), thickness, LineCap.Flat, dash));
     }
 
     // The pieces of a line's glyphs that share a range of the look, and with byFont a font run too: their glyphs, their range,
     // and where they start and end from the line's left edge. The glyphs of a line are left to right, so their clusters do not go
-    // back, and the ranges are walked once.
-    private ref struct Pieces(ReadOnlySpan<LaidGlyph> glyphs, ReadOnlySpan<PaintRun> paint, bool byFont)
+    // back, and the ranges are walked once, from the first glyph of `near` on.
+    private ref struct Pieces(ReadOnlySpan<LaidGlyph> glyphs, ReadOnlySpan<PaintRun> paint, bool byFont, GlyphWindow near = default)
     {
         private readonly ReadOnlySpan<LaidGlyph> _glyphs = glyphs;
         private readonly ReadOnlySpan<PaintRun> _paint = paint;
-        private int _next;
-        private int _range;
-        private float _pen;
+        private int _next = near.Start;
+        private int _range = near.Start == 0 ? 0 : RangeAt(paint, glyphs[near.Start].Cluster);
+        private float _pen = near.Pen;
 
         public bool Next(out int start, out int end, out PaintRun run, out float left, out float right)
         {
@@ -434,21 +489,22 @@ internal sealed partial class WindowFrames
         }
     }
 
-    // The pieces of a line that a selection reaches: the glyphs that share a range of the look (when there are ranges) and whether
+    // The pieces of a line that a selection may reach: the glyphs that share a range of the look (when there are ranges) and whether
     // the selection holds them, with their range, and where they start and end from the line's left edge.
     private ref struct SelectedPieces(
         ReadOnlySpan<LaidGlyph> glyphs,
         ReadOnlySpan<PaintRun> paint,
-        LeafSelection selection,
+        LeafSelection? selection,
         ShapingResult result,
-        TrimmedText trim
+        TrimmedText trim,
+        GlyphWindow near = default
     )
     {
         private readonly ReadOnlySpan<LaidGlyph> _glyphs = glyphs;
         private readonly ReadOnlySpan<PaintRun> _paint = paint;
-        private int _next;
-        private int _range;
-        private float _pen;
+        private int _next = near.Start;
+        private int _range = near.Start == 0 ? 0 : RangeAt(paint, glyphs[near.Start].Cluster);
+        private float _pen = near.Pen;
 
         public bool Next(out int start, out PaintRun run, out bool selected, out float left, out float right)
         {
@@ -478,9 +534,12 @@ internal sealed partial class WindowFrames
         // Whether the selection holds a glyph: the one of a cluster it holds, not the room of an inline object. The ellipsis of a
         // trimmed line stands for the text it hid, and is selected where the selection reaches that text (design §4.13).
         private readonly bool Selected(in LaidGlyph glyph) =>
-            result.IsEllipsis(glyph)
-                ? selection.Start < trim.HiddenEnd && selection.End > trim.HiddenStart
-                : !glyph.IsPlaceholder && selection.Holds(glyph.Cluster);
+            selection is not null
+            && (
+                result.IsEllipsis(glyph)
+                    ? selection.Start < trim.HiddenEnd && selection.End > trim.HiddenStart
+                    : !glyph.IsPlaceholder && selection.Holds(glyph.Cluster)
+            );
 
         // The range of a cluster, from the one the last piece was in on; 0 with no ranges.
         private int RangeOf(int cluster)
@@ -493,5 +552,35 @@ internal sealed partial class WindowFrames
 
             return range;
         }
+    }
+
+    // The glyphs of a line that can show inside the clip (design §5.0, "Glyphs beside the clip"): all of a line that is not long.
+    private GlyphWindow Near(LineLayoutResult layout, int index, ShapingResult result, float x)
+    {
+        int count = layout.Lines[index].GlyphCount;
+        return count >= LineLayoutResult.LongLine && _building.TryGetClipAlong(x, out float from, out float to)
+            ? layout.Near(index, result.GlyphRuns, result.GlyphStyles, from, to)
+            : new GlyphWindow(0, count, 0);
+    }
+
+    // The range of the look that holds a cluster in the middle of a line, which a walk from the line's start would reach.
+    private static int RangeAt(ReadOnlySpan<PaintRun> paint, int cluster)
+    {
+        int low = 0;
+        int high = paint.Length - 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) >>> 1;
+            if (paint[middle].Start <= cluster)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return low;
     }
 }

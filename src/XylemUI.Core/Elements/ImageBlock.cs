@@ -103,7 +103,7 @@ internal sealed class ImageBlock
             () =>
             {
                 ImageBlock made = null!;
-                NodeHandle node = tree.CreateNode(new LayoutStyle(), (_, _) => made.Measure());
+                NodeHandle node = tree.CreateNode(new LayoutStyle(), (known, _) => made.Measure(known));
                 made = new ImageBlock(tree, node, options, Scope.CurrentRef);
                 block = made;
                 Scope.OnCleanup(() =>
@@ -130,7 +130,31 @@ internal sealed class ImageBlock
     // is not a leaf and this is not asked.
     // While it is decoded again after a loss of the device, the size of the image shown before (design §5.0.2, "画像"): the
     // loading part is out of the flow, so the node stays a leaf.
-    private MeasureResult Measure() => _image.IsNone && !_reloading ? MeasureResult.Of(0, 0) : MeasureResult.Of(_width, _height);
+    // A side the layout has already decided, as a container's stretch decides it, gives the other through the box's ratio, as a
+    // box given one side takes the other (IM1's Grill, Q12) and as CSS takes a content size through the preferred aspect ratio
+    // (CSS Sizing 4, §5.1; CSS Flexbox §4.5's content size suggestion). The box's ratio is the image's unless the app set one.
+    private MeasureResult Measure(OptionalSize known)
+    {
+        if (_image.IsNone && !_reloading)
+        {
+            return MeasureResult.Of(0, 0);
+        }
+
+        bool width = !float.IsNaN(known.Width);
+        bool height = !float.IsNaN(known.Height);
+        if (width == height)
+        {
+            return width ? MeasureResult.Of(known.Width, known.Height) : MeasureResult.Of(_width, _height);
+        }
+
+        float ratio = _tree.Nodes.GetRef(Node).Layout.Style.AspectRatio;
+        if (!(ratio > 0))
+        {
+            ratio = (float)_width / _height;
+        }
+
+        return width ? MeasureResult.Of(known.Width, known.Width / ratio) : MeasureResult.Of(known.Height * ratio, known.Height);
+    }
 
     // A source to show. An equal one changes nothing; another lets the image or the decode waited for go and asks the window's
     // cache for the new one (IM1's Grill, Q20): an image the cache holds is shown at once, with no loading part in between, and a
@@ -256,7 +280,7 @@ internal sealed class ImageBlock
 
         // The image's ratio, so that a box given one side takes the other from it (IM1's Grill, Q12), unless the app set a ratio.
         // An image decoded again after a loss of the device gives its ratio again, as its file may have changed.
-        LayoutStyle style = _tree.Nodes.GetRef(Node).Layout.Style;
+        LayoutStyle style = _tree.WrittenStyleOf(Node);
         float ratio = (float)_width / _height;
         if (_ratioSet && style.AspectRatio == ratio)
         {
@@ -291,7 +315,7 @@ internal sealed class ImageBlock
         if (_ratioSet && _tree.Nodes.IsAlive(Node))
         {
             _ratioSet = false;
-            _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { AspectRatio = float.NaN });
+            _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { AspectRatio = float.NaN });
         }
     }
 
@@ -317,7 +341,7 @@ internal sealed class ImageBlock
             if (_ratioSet)
             {
                 _ratioSet = false;
-                _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { AspectRatio = float.NaN });
+                _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { AspectRatio = float.NaN });
             }
         }
     }
@@ -349,7 +373,7 @@ internal sealed class ImageBlock
             return;
         }
 
-        _tree.Focus.Lose(_partNode);
+        _tree.WindowOf(_partNode).Focus.Lose(_partNode);
         ScopeHandle old = _part;
         _part = default;
         _partNode = default;
@@ -422,16 +446,7 @@ internal sealed class ImageBlock
             return;
         }
 
-        ref UiNode node = ref _tree.Nodes.GetRef(Node);
-        float basis = node.Layout.LastInput.ParentSize.Width;
-        Edges padding = EdgeInsets.ResolveOrZero(node.Layout.Style.Padding, float.IsNaN(basis) ? 0 : basis);
-        Edges border = node.Layout.Border;
-        var box = new Vector4(
-            bounds.X + border.Left + padding.Left,
-            bounds.Y + border.Top + padding.Top,
-            bounds.Width - border.Left - border.Right - padding.Left - padding.Right,
-            bounds.Height - border.Top - border.Bottom - padding.Top - padding.Bottom
-        );
+        Vector4 box = ImageFitting.ContentBox(_tree, Node, bounds);
         if (box.Z <= 0 || box.W <= 0)
         {
             return;

@@ -90,6 +90,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                     return counting = new CountingTarget(target);
                 },
             };
+            using var atlas = new GlyphAtlas(app.CreateRasterizer, threads: 1);
             using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             var spec = new WindowSpec
             {
@@ -98,7 +99,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 Height = 100,
             };
             var window = (Win32PlatformWindow)app.OpenWindow(core, spec);
-            core.Connect(window, new GlyphAtlas(app.CreateRasterizer, threads: 1), Color.FromRgb(0xFFFFFF));
+            core.Connect(window, atlas, Color.FromRgb(0xFFFFFF));
             window.Attach();
             (int width, int height) = window.ClientSize;
             float scale = window.ScaleFactor;
@@ -767,24 +768,25 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         try
         {
             var window = new Win32PlatformWindow(core, settings, "host window", 200, 100, titleBar: titleBar);
-            GlyphAtlas atlas;
-            try
-            {
-                atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
-            }
-            catch
-            {
-                // Not yet the core's: it owns the window from Connect on, as in XylemApp.OpenWindow.
-                window.Dispose();
-                throw;
-            }
-
+            var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
             core.Connect(window, atlas, Color.FromRgb(0xFFFFFF));
             window.Attach();
             (int width, int height) = window.ClientSize;
             float scale = window.ScaleFactor;
             var size = new Size(width / scale, height / scale);
-            core.Mount(root, wrapper, settings.Appearance, "Win32PlatformWindowTests", size, scale);
+            core.Mount(
+                () =>
+                {
+                    // The caller holds the core alone: the atlas goes with its root, after which it draws nothing.
+                    Scope.OnCleanup(atlas.Dispose);
+                    return root();
+                },
+                wrapper,
+                settings.Appearance,
+                "Win32PlatformWindowTests",
+                size,
+                scale
+            );
             window.RootMounted();
             return (core, window, settings);
         }
@@ -812,10 +814,12 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
             inner.CaptureInto(list, image, clearColor, atlas, images);
 
-        public void Present()
+        public nint LastFrameDoneEvent => inner.LastFrameDoneEvent;
+
+        public PresentResult Present()
         {
             Presents++;
-            inner.Present();
+            return inner.Present();
         }
     }
 

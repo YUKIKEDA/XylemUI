@@ -50,6 +50,12 @@ internal interface ITextInputClient
     NodeHandle ShownText => default;
 
     /// <summary>
+    /// Gets the lines the field's text runs are made from, for a field that has no leaf of its whole text; <see langword="null"/> for
+    /// one that has (<see cref="ShownText"/>). The positions of the runs' text are then those of <see cref="ITextRunLines.Text"/>.
+    /// </summary>
+    ITextRunLines? RunLines => null;
+
+    /// <summary>
     /// Gets the text that stands for a password field's text, one bullet for each cluster, which the field's runs give in place of the
     /// leaf's text whether the leaf shows the text or not, with no word starts and no characters' places; <see langword="null"/> for a
     /// field that hides nothing.
@@ -68,6 +74,14 @@ internal interface ITextInputClient
     /// </summary>
     /// <param name="selection">The selection, in the runs' text's positions.</param>
     void SelectShown(TextSelection selection) => Select(selection);
+
+    /// <summary>
+    /// Scrolls the field's text by the least that shows a box of the leaf that shows it (<see cref="ShownText"/>), as assistive
+    /// technology's ScrollIntoView of a part of the text asks; the start of a box longer than the field. The selection stays, and so
+    /// does a field that does not scroll or whose text is masked, as the runs of its bullets have no places.
+    /// </summary>
+    /// <param name="box">The box, from the leaf's border box.</param>
+    void RevealShown(in Rect box) { }
 
     /// <summary>
     /// Copies a range of the text.
