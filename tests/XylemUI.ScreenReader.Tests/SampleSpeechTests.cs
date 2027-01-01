@@ -1409,11 +1409,11 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("Docking", locale, keys.Text);
 
         string edit = log.InLocale("エディット", "edit");
-        AssertSaidWith(log, explorer, log.InLocale("左", "Left"), "");
+        AssertSaidWith(log, explorer, log.InLocale("左", "Left"), string.Empty);
         AssertSaidWith(log, explorer, "Explorer", log.InLocale("1の2", "1 of 2"));
-        AssertSaidWith(log, output, log.InLocale("下", "Bottom"), "");
+        AssertSaidWith(log, output, log.InLocale("下", "Bottom"), string.Empty);
         AssertSaidWith(log, output, "Note of Output", edit);
-        AssertSaidWith(log, readme, log.InLocale("文書", "Documents"), "");
+        AssertSaidWith(log, readme, log.InLocale("文書", "Documents"), string.Empty);
         AssertSaidWith(log, readme, "Note of README.md", edit);
         log.AssertSaid(folded, "Properties ボタン 折りたたみ", "Properties button collapsed");
         log.AssertSaid(slid, "Properties グループ", "Properties grouping");
