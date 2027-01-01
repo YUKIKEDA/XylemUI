@@ -13,15 +13,17 @@ namespace XylemUI.Platform.Windows;
 /// The loop is <see cref="Win32MessageLoop"/>, which is static: the process has one UI thread. The exceptions that callbacks throw
 /// go to Core's <see cref="ErrorReporting"/> (design §2.2.2, "未処理の例外の行き先").
 /// </remarks>
-internal sealed class Win32PlatformApp : IPlatformApp
+internal sealed partial class Win32PlatformApp : IPlatformApp
 {
     private readonly IUiDispatcher? _previousDispatcher;
     private readonly SynchronizationContext? _previousContext;
     private readonly Action<string>? _previousStandardError;
     private readonly Win32PlatformSettings _settings;
     private readonly DirectWriteFontProvider _fonts;
+    private readonly Win32Clipboard _clipboard = new();
     private Win32Graphics? _graphics;
     private Win32SessionWindow? _session;
+    private Win32Notifications? _notifications;
     private Win32TrayIcons? _trayIcons;
     private bool _disposed;
 
@@ -101,7 +103,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
     public IPlatformSettings Settings => _settings;
 
     /// <inheritdoc />
-    public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
+    public IClipboard Clipboard => _clipboard;
 
     /// <inheritdoc />
     public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
@@ -166,12 +168,12 @@ internal sealed class Win32PlatformApp : IPlatformApp
     /// with <see cref="WindowBackdrop.Mica"/> shows the OS's material from build 22621 on (design §6.0.2, "Mica の描き方").
     /// </remarks>
     [UiThreadOnly]
-    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
+    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null)
     {
         UiThread.VerifyAccess();
         ArgumentNullException.ThrowIfNull(spec);
         _graphics ??= new Win32Graphics(UseWarp);
-        return new Win32PlatformWindow(
+        var window = new Win32PlatformWindow(
             core,
             _settings,
             spec.Title,
@@ -182,8 +184,11 @@ internal sealed class Win32PlatformApp : IPlatformApp
             backdrop: spec.Backdrop,
             graphics: _graphics,
             position: spec.Position,
-            state: spec.State
+            state: spec.State,
+            owner: (owner as Win32PlatformWindow)?.Window
         );
+        Keep(window.Window, core);
+        return window;
     }
 
     /// <inheritdoc />
@@ -213,9 +218,12 @@ internal sealed class Win32PlatformApp : IPlatformApp
         return (_trayIcons ??= new Win32TrayIcons(Session(), _settings)).Add(icon);
     }
 
+    /// <inheritdoc />
+    public IPlatformNotifications Notifications => _notifications ??= new Win32Notifications(NotificationRegistration.User);
+
     // The hidden window, made when first needed: at the start of the loop, or for a tray icon that the app's start function adds
     // before it (作り手の選択: the start function runs before the loop).
-    private Win32SessionWindow Session() => _session ??= new Win32SessionWindow(() => SessionEnd);
+    private Win32SessionWindow Session() => _session ??= new Win32SessionWindow(() => SessionEnd, _clipboard);
 
     /// <inheritdoc />
     [UiThreadOnly]
@@ -248,6 +256,8 @@ internal sealed class Win32PlatformApp : IPlatformApp
 
         // The windows and their renderers are gone by now (design §6.0, "The order of creation", step 8). The app removed its tray
         // icons as it ended; what is left goes with the window that receives their messages.
+        // What the app asked to clear goes as it ends (design §6.0, "アプリを終える時").
+        _clipboard.End();
         _graphics?.Dispose();
         _trayIcons?.Dispose();
         _session?.Dispose();

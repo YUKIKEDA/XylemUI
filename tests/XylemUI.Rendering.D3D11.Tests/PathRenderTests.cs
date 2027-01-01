@@ -1,5 +1,6 @@
 using System.Numerics;
 using TerraFX.Interop.DirectX;
+using XylemUI.Text;
 
 namespace XylemUI.Rendering.D3D11.Tests;
 
@@ -700,7 +701,7 @@ public sealed class PathRenderTests(UiThreadFixture ui)
     public void SteadyState_Paths_AllocateNothing() =>
         ui.Invoke(() =>
         {
-            using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            using var renderer = Offscreen(isReady: true);
             var list = new DisplayList();
             PathGeometry star = Polygons(FillRule.NonZero, Star);
             var wave = new PathGeometry();
@@ -784,10 +785,18 @@ public sealed class PathRenderTests(UiThreadFixture ui)
 
     private static int Difference(Color a, Color b) => Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
 
-    // Draws white on black and compares each pixel with the reference. Of the pixels on an edge, 95 % are within the second limit.
+    // Draws white on black in each form a path takes, and compares each pixel with the reference. Returns the pixels of the shaders' form.
     private static Color[] Compare(Action<DisplayList> write, PathReference reference, int tolerance, float mostTolerance = Most)
     {
-        Color[] pixels = Draw(write);
+        _ = Compare(write, reference, tolerance, mostTolerance, PathForm.Painted);
+        _ = Compare(write, reference, tolerance, mostTolerance, PathForm.Image);
+        return Compare(write, reference, tolerance, mostTolerance, PathForm.Cells);
+    }
+
+    // Of the pixels on an edge, 95 % are within the second limit.
+    private static Color[] Compare(Action<DisplayList> write, PathReference reference, int tolerance, float mostTolerance, PathForm form)
+    {
+        Color[] pixels = Draw(write, form);
         float[] shares = reference.Coverage(Width, Height);
         var differences = new List<float>();
         int worst = 0;
@@ -811,18 +820,32 @@ public sealed class PathRenderTests(UiThreadFixture ui)
         float most = differences[differences.Count * 95 / 100];
         Assert.True(
             largest <= tolerance + 0.5f && most <= mostTolerance,
-            $"95 % are within {most}; pixel ({worst % Width}, {worst / Width}): expected {shares[worst] * 255}, got {pixels[worst].R}"
+            $"{form}: 95 % are within {most}; pixel ({worst % Width}, {worst / Width}): expected {shares[worst] * 255}, got {pixels[worst].R}"
         );
         return pixels;
     }
 
-    private static Color[] Draw(Action<DisplayList> write)
+    // Without an atlas there is no image, and before the shaders are ready no cells.
+    private static Color[] Draw(Action<DisplayList> write, PathForm form = PathForm.Cells)
     {
-        using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+        using D3D11Renderer renderer = Offscreen(form == PathForm.Cells);
+        using GlyphAtlas? atlas = form == PathForm.Image ? new GlyphAtlas(new NoGlyphs()) : null;
         var list = new DisplayList();
         write(list);
-        renderer.Draw(list, Black);
+        renderer.Draw(list, Black, atlas);
+        foreach (ref readonly PathRecord record in list.Paths)
+        {
+            Assert.Equal(form, record.Form);
+        }
+
         return Read(renderer);
+    }
+
+    private static D3D11Renderer Offscreen(bool isReady)
+    {
+        var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+        renderer.PathShaders.Wait = isReady ? TimeSpan.Zero : Timeout.InfiniteTimeSpan;
+        return renderer;
     }
 
     private static unsafe Color[] Read(D3D11Renderer renderer)
@@ -836,5 +859,12 @@ public sealed class PathRenderTests(UiThreadFixture ui)
         {
             _ = capture->Release();
         }
+    }
+
+    private sealed class NoGlyphs : IGlyphRasterizer
+    {
+        public GlyphBox Measure(in GlyphKey glyph) => default;
+
+        public void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride) { }
     }
 }

@@ -1,5 +1,6 @@
 using System.Numerics;
 using TerraFX.Interop.DirectX;
+using XylemUI.Text;
 
 namespace XylemUI.Rendering.D3D11.Tests;
 
@@ -19,7 +20,8 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
     private static readonly Vector2[] Shape = [new(30.3f, 20.7f), new(200.1f, 42.4f), new(171.9f, 140.2f), new(63.6f, 121.5f)];
 
     /// <summary>
-    /// Two shapes, one over the other, in a clip are cut as one: at the clip's edge nothing of the lower one shows.
+    /// Two shapes, one over the other, in a clip are cut as one: at the clip's edge nothing of the lower one shows. So it is in each form of
+    /// the path: its cells, its picture in the atlas, and a picture painted for the draw while the paths' shaders are not ready.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -33,10 +35,15 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
     /// - Each pixel is the reference's share of blue, times the opacity, within 3 of 255 on each channel. One layer, and none refused.
     /// </remarks>
     /// <param name="alpha">The clip's opacity.</param>
+    /// <param name="form">The form of the path.</param>
     [Theory]
-    [InlineData(1)]
-    [InlineData(0.5f)]
-    public void Clip_OverlappingShapes_AreCutAsOne(float alpha) =>
+    [InlineData(1, nameof(PathForm.Cells))]
+    [InlineData(0.5f, nameof(PathForm.Cells))]
+    [InlineData(1, nameof(PathForm.Image))]
+    [InlineData(0.5f, nameof(PathForm.Image))]
+    [InlineData(1, nameof(PathForm.Painted))]
+    [InlineData(0.5f, nameof(PathForm.Painted))]
+    public void Clip_OverlappingShapes_AreCutAsOne(float alpha, string form) =>
         ui.Invoke(() =>
             Compare(
                 list =>
@@ -47,7 +54,8 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
                     list.Pop();
                 },
                 Shares(Shape).Select(share => share * alpha).ToArray(),
-                Blue
+                Blue,
+                form: Enum.Parse<PathForm>(form)
             )
         );
 
@@ -66,8 +74,12 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
     /// Expected:
     /// - Each pixel is the product of the two shares, within 3 of 255, and white in the last ten rows. Two layers, and none refused.
     /// </remarks>
-    [Fact]
-    public void Clip_InAnotherAndATransform_LeavesTheInsideOfBoth() =>
+    /// <param name="form">The form of the clips' paths.</param>
+    [Theory]
+    [InlineData(nameof(PathForm.Cells))]
+    [InlineData(nameof(PathForm.Image))]
+    [InlineData(nameof(PathForm.Painted))]
+    public void Clip_InAnotherAndATransform_LeavesTheInsideOfBoth(string form) =>
         ui.Invoke(() =>
         {
             Vector2[] triangle = [new(20, 10), new(220, 60), new(60, 148)];
@@ -90,7 +102,8 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
                 },
                 both,
                 White,
-                layers: 2
+                layers: 2,
+                form: Enum.Parse<PathForm>(form)
             );
 
             // The share of the pixels the same path covers when it is filled.
@@ -190,9 +203,17 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
         );
 
     // Draws over black and compares each pixel with the reference's share of a color.
-    private static void Compare(Action<DisplayList> write, float[] shares, Color color, int tolerance = 3, int layers = 1, int refused = 0)
+    private static void Compare(
+        Action<DisplayList> write,
+        float[] shares,
+        Color color,
+        int tolerance = 3,
+        int layers = 1,
+        int refused = 0,
+        PathForm form = PathForm.Cells
+    )
     {
-        Color[] pixels = Draw(write, out int made, out int left, hasRoom: refused == 0);
+        Color[] pixels = Draw(write, out int made, out int left, hasRoom: refused == 0, form);
         for (int i = 0; i < pixels.Length; i++)
         {
             Color got = pixels[i];
@@ -206,9 +227,18 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
         Assert.Equal((layers, refused), (made, left));
     }
 
-    private static unsafe Color[] Draw(Action<DisplayList> write, out int layers, out int refused, bool hasRoom = true)
+    private static unsafe Color[] Draw(
+        Action<DisplayList> write,
+        out int layers,
+        out int refused,
+        bool hasRoom = true,
+        PathForm form = PathForm.Cells
+    )
     {
+        // Without an atlas there is no image, and before the shaders are ready no cells.
         using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+        using GlyphAtlas? atlas = form == PathForm.Image ? new GlyphAtlas(new NoGlyphs()) : null;
+        renderer.PathShaders.Wait = form == PathForm.Cells ? TimeSpan.Zero : Timeout.InfiniteTimeSpan;
         if (!hasRoom)
         {
             renderer.LayerCapacityBytes = 0;
@@ -216,7 +246,12 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
 
         var list = new DisplayList();
         write(list);
-        renderer.Draw(list, Black);
+        renderer.Draw(list, Black, atlas);
+        foreach (ref readonly PathRecord record in list.Paths)
+        {
+            Assert.Equal(form, record.Form);
+        }
+
         (layers, refused) = (renderer.LayerCount, renderer.LayersRefused);
         ID3D11Texture2D* capture = renderer.CaptureBackBuffer();
         try
@@ -240,5 +275,12 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
         }
 
         return builder.Close().Build();
+    }
+
+    private sealed class NoGlyphs : IGlyphRasterizer
+    {
+        public GlyphBox Measure(in GlyphKey glyph) => default;
+
+        public void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride) { }
     }
 }

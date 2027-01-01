@@ -91,7 +91,7 @@ public sealed class AccessibilityLiveTests(UiThreadFixture ui)
         {
             Tree = new UiTree();
             _root = Tree.CreateNode(new LayoutStyle());
-            Tree.SetRoot(_root);
+            Tree.SetRoot(Tree.MainWindow, _root);
         }
 
         public UiTree Tree { get; }

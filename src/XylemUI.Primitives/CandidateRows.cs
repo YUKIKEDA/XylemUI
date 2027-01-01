@@ -109,7 +109,7 @@ internal sealed class CandidateRows(
             .ScrollBars(bars);
         List = list.Node;
         tree.SetPartAccessibility(List, Roles.ListBox);
-        tree.SetStyle(List, tree.Nodes.GetRef(List).Layout.Style with { MinWidth = minWidth, MaxHeight = Length.Px(maxHeight) });
+        tree.SetStyle(List, tree.WrittenStyleOf(List) with { MinWidth = minWidth, MaxHeight = Length.Px(maxHeight) });
         return list;
     }
 
@@ -238,7 +238,7 @@ internal sealed class CandidateRows(
                 tree.SetAccessibilityPlace(row, index + 1, count: 0);
             }
 
-            LayoutStyle style = tree.Nodes.GetRef(row).Layout.Style;
+            LayoutStyle style = tree.WrittenStyleOf(row);
             if (style.Hidden == used)
             {
                 tree.SetStyle(row, style with { Hidden = !used });
@@ -333,7 +333,7 @@ internal sealed class CandidateRows(
 
     private void Spacer(NodeHandle node, float height)
     {
-        LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
+        LayoutStyle style = tree.WrittenStyleOf(node);
         Length length = Length.Px(height);
         if (style.Height != length)
         {

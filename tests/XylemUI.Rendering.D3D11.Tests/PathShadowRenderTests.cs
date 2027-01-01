@@ -38,24 +38,37 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
     /// - Each pixel is the shape's shares convolved with the Gaussian, times the part of the pixel outside the shape: within 3 of 255 where
     ///   the standard deviation is more than a pixel; for a narrower one, whose weights are of whole pixels, within 5 at one pixel and 12
     ///   below it (11 is the most the weights' own difference at a straight edge comes to, see PathBlur.Taps, and 1 is the rounding).
-    /// - Three layers with a blur and one without, and none refused.
+    /// - Three layers with a blur and one without, and none refused; none at all for the shadow that is painted on the CPU while the
+    ///   paths' shaders are not ready.
     /// </remarks>
     /// <param name="star">Whether the shape is the star.</param>
     /// <param name="blur">The blur radius.</param>
+    /// <param name="painted">Whether the paths' shaders are not ready.</param>
     [Theory]
-    [InlineData(false, 0)]
-    [InlineData(false, 0.7f)]
-    [InlineData(false, 2)]
-    [InlineData(false, 7.9f)]
-    [InlineData(false, 8)]
-    [InlineData(false, 20)]
-    [InlineData(false, 33)]
-    [InlineData(true, 3)]
-    [InlineData(true, 12)]
-    public void Shadow_OfAShape_IsItsConvolutionOutsideIt(bool star, float blur) =>
+    [InlineData(false, 0, false)]
+    [InlineData(false, 0, true)]
+    [InlineData(false, 0.7f, false)]
+    [InlineData(false, 0.7f, true)]
+    [InlineData(false, 2, false)]
+    [InlineData(false, 2, true)]
+    [InlineData(false, 7.9f, false)]
+    [InlineData(false, 7.9f, true)]
+    [InlineData(false, 8, false)]
+    [InlineData(false, 8, true)]
+    [InlineData(false, 20, false)]
+    [InlineData(false, 20, true)]
+    [InlineData(false, 33, false)]
+    [InlineData(false, 33, true)]
+    [InlineData(true, 3, false)]
+    [InlineData(true, 3, true)]
+    [InlineData(true, 12, false)]
+    [InlineData(true, 12, true)]
+    public void Shadow_OfAShape_IsItsConvolutionOutsideIt(bool star, float blur, bool painted) =>
         ui.Invoke(() =>
         {
             Vector2[] corners = star ? Star : Shape;
+            int blurred = blur > 0 ? 3 : 1;
+            int layers = painted ? 0 : blurred;
 
             // The tolerance where a pixel's mean is all the picture has. A straight edge at the place e in a pixel covers r(n - e) of the
             // pixel n, with r(x) = clamp(x + 1/2, 0, 1); the renderer gives the sum of w(n) r(n - e), and the Gaussian g gives the integral
@@ -70,7 +83,8 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
                     2 => 5,
                     _ => 3,
                 },
-                layers: blur > 0 ? 3 : 1
+                layers: layers,
+                painted: painted
             );
         });
 
@@ -92,12 +106,17 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
     /// <param name="turn">The angle, in radians.</param>
     /// <param name="across">The scale across, before the turn.</param>
     /// <param name="down">The scale down.</param>
+    /// <param name="painted">Whether the paths' shaders are not ready.</param>
     [Theory]
-    [InlineData(0, 1, 1)]
-    [InlineData(0.4f, 1, 1)]
-    [InlineData(0, 1.2f, 0.6f)]
-    [InlineData(0.5f, 1.2f, 0.7f)]
-    public void Shadow_InATransform_IsTurnedAndStretchedWithTheShape(float turn, float across, float down) =>
+    [InlineData(0, 1, 1, false)]
+    [InlineData(0, 1, 1, true)]
+    [InlineData(0.4f, 1, 1, false)]
+    [InlineData(0.4f, 1, 1, true)]
+    [InlineData(0, 1.2f, 0.6f, false)]
+    [InlineData(0, 1.2f, 0.6f, true)]
+    [InlineData(0.5f, 1.2f, 0.7f, false)]
+    [InlineData(0.5f, 1.2f, 0.7f, true)]
+    public void Shadow_InATransform_IsTurnedAndStretchedWithTheShape(float turn, float across, float down, bool painted) =>
         ui.Invoke(() =>
         {
             var middle = new Vector2(120, 80);
@@ -117,7 +136,8 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
                 },
                 out _,
                 out _,
-                scale: 1.25f
+                scale: 1.25f,
+                painted: painted
             );
             float[] shadow = Blurred([.. corners.Select(corner => corner + offset)], 6, physical);
 
@@ -129,7 +149,9 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
                     list.Pop();
                 },
                 [.. shadow.Select((share, i) => share * (1 - (fill[i].R / 255f)))],
-                scale: 1.25f
+                layers: painted ? 0 : 3,
+                scale: 1.25f,
+                painted: painted
             );
         });
 
@@ -148,14 +170,17 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
     /// - In each pixel wholly inside the quadrangle, the first is black, and the second is the third.
     /// - Just below the quadrangle, at (120, 112), the first is lighter than 100 of 255.
     /// </remarks>
-    [Fact]
-    public void Shadow_InsideTheShape_IsNotDrawn() =>
+    /// <param name="painted">Whether the paths' shaders are not ready.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shadow_InsideTheShape_IsNotDrawn(bool painted) =>
         ui.Invoke(() =>
         {
             var shadow = new PathShadow(White, Offset, 12);
             var red = new Color(0xE0, 0x20, 0x20, 0x80);
             PathGeometry path = Path(Shape);
-            Color[] alone = Draw(list => list.DrawShadow(path, shadow), out _, out _);
+            Color[] alone = Draw(list => list.DrawShadow(path, shadow), out _, out _, painted: painted);
             Color[] under = Draw(
                 list =>
                 {
@@ -163,9 +188,10 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
                     list.FillPath(path, red);
                 },
                 out _,
-                out _
+                out _,
+                painted: painted
             );
-            Color[] fill = Draw(list => list.FillPath(path, red), out _, out _);
+            Color[] fill = Draw(list => list.FillPath(path, red), out _, out _, painted: painted);
             float[] shares = new PathReference().Polygon(Shape).Coverage(Width, Height);
 
             int inside = 0;
@@ -196,8 +222,11 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
     /// Expected:
     /// - Each pixel in the clip is, within 3 of 255, half of the two shadows over each other, and each other one is black.
     /// </remarks>
-    [Fact]
-    public void Shadow_InAClipAndAGroup_IsCutAndFaded() =>
+    /// <param name="painted">Whether the paths' shaders are not ready.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shadow_InAClipAndAGroup_IsCutAndFaded(bool painted) =>
         ui.Invoke(() =>
         {
             float[] once = Outside(Shape, Blurred([.. Shape.Select(corner => corner + Offset)], 6));
@@ -219,7 +248,8 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
                     list.Pop();
                 },
                 both,
-                layers: null
+                layers: null,
+                painted: painted
             );
         });
 
@@ -237,16 +267,29 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
     /// - Each pixel of the first is the convolution within 3 of 255, and the first column is lighter than 40 of 255 in its middle.
     /// - The second is black, with no layer.
     /// </remarks>
-    [Fact]
-    public void Shadow_OfAShapeOutsideTheWindow_ReachesIntoIt() =>
+    /// <param name="painted">Whether the paths' shaders are not ready.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shadow_OfAShapeOutsideTheWindow_ReachesIntoIt(bool painted) =>
         ui.Invoke(() =>
         {
             Vector2[] beside = [new(-50, 20), new(-5, 20), new(-5, 120), new(-50, 120)];
             float[] shares = Blurred(beside, 8);
             Assert.InRange(shares[70 * Width], 40 / 255f, 0.5f);
 
-            Compare(list => list.DrawShadow(Path(beside), new PathShadow(White, Vector2.Zero, 16)), shares);
-            Compare(list => list.DrawShadow(Path(beside), new PathShadow(White, new Vector2(-40, 0), 16)), new float[Width * Height], layers: 0);
+            Compare(
+                list => list.DrawShadow(Path(beside), new PathShadow(White, Vector2.Zero, 16)),
+                shares,
+                layers: painted ? 0 : 3,
+                painted: painted
+            );
+            Compare(
+                list => list.DrawShadow(Path(beside), new PathShadow(White, new Vector2(-40, 0), 16)),
+                new float[Width * Height],
+                layers: 0,
+                painted: painted
+            );
         });
 
     /// <summary>
@@ -297,11 +340,15 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
     /// Expected:
     /// - 0 bytes, and the count of cells made does not change.
     /// </remarks>
-    [Fact]
-    public void Shadow_DrawnAgain_AllocatesNothing() =>
+    /// <param name="painted">Whether the paths' shaders are not ready.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shadow_DrawnAgain_AllocatesNothing(bool painted) =>
         ui.Invoke(() =>
         {
             using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            renderer.PathShaders.Wait = painted ? Timeout.InfiniteTimeSpan : TimeSpan.Zero;
             var list = new DisplayList();
             PathGeometry shape = Path(Shape);
             PathGeometry star = Path(Star);
@@ -426,10 +473,11 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
         int? layers = 3,
         int refused = 0,
         long? capacity = null,
-        float scale = 1
+        float scale = 1,
+        bool painted = false
     )
     {
-        Color[] pixels = Draw(write, out int made, out int left, capacity, scale);
+        Color[] pixels = Draw(write, out int made, out int left, capacity, scale, painted);
         float worst = 0;
         int where = 0;
         for (int i = 0; i < pixels.Length; i++)
@@ -448,9 +496,17 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
         Assert.Equal((layers ?? made, refused), (made, left));
     }
 
-    private static unsafe Color[] Draw(Action<DisplayList> write, out int layers, out int refused, long? capacity = null, float scale = 1)
+    private static unsafe Color[] Draw(
+        Action<DisplayList> write,
+        out int layers,
+        out int refused,
+        long? capacity = null,
+        float scale = 1,
+        bool painted = false
+    )
     {
         using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+        renderer.PathShaders.Wait = painted ? Timeout.InfiniteTimeSpan : TimeSpan.Zero;
         renderer.LayerCapacityBytes = capacity ?? renderer.LayerCapacityBytes;
         var list = new DisplayList();
         list.Reset(scale);

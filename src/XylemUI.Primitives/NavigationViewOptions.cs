@@ -285,6 +285,16 @@ public sealed record NavigationViewOptions<T, TKey>
     public Func<Element>? MoreIcon { get; init; }
 
     /// <summary>
+    /// Gets what lies in the content's place while the selection is <see langword="null"/>, such as a page of search results that
+    /// no item has; <see langword="null"/>, the default, shows nothing there. No item shows the selection meanwhile. The view makes it
+    /// once, the first time the selection is <see langword="null"/> (when the view is made, if it is so from the start), and keeps it,
+    /// hidden and paused, while an item is selected, as it keeps an item's content; it is never made while the selection never is
+    /// <see langword="null"/>. The function takes nothing: what the page shows comes from the app's signals. A swipe of the content
+    /// neither leaves it nor comes to it.
+    /// </summary>
+    public Func<Element>? NoSelectionContent { get; init; }
+
+    /// <summary>
     /// Gets the look of the pane's box, which takes the form now and the pane's content and returns the box that holds it, the top
     /// form's band included; <see langword="null"/>, the default, takes the content as it is.
     /// </summary>

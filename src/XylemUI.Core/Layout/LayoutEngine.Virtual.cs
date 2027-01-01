@@ -23,13 +23,13 @@ internal static partial class LayoutEngine
         IVirtualHost? host = tree.VirtualHostOf(handle);
         bool horizontal = props.Horizontal;
         OptionalSize parent = input.ParentSize;
-        Edges paddingBorder = PaddingBorder(in style, parent.Width);
+        Edges paddingBorder = PaddingBorder(tree, in style, parent.Width);
         Size inset = paddingBorder.Sum();
         Edges content = style.HasScrollbarGutter ? WithGutter(paddingBorder, in style) : paddingBorder;
         Size contentInset = content.Sum();
         OptionalSize min = MinSize(in style, parent);
         OptionalSize max = MaxSize(in style, parent);
-        OptionalSize styleSize = StyleSize(in style, parent);
+        OptionalSize styleSize = StyleSize(tree, in style, parent);
         OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? styleSize.Clamp(min, max) : OptionalSize.None;
         OptionalSize known = input.KnownDimensions.Or(MinMaxDefinite(min, max)).Or(clampedStyleSize).AtLeast(inset);
 
@@ -49,7 +49,7 @@ internal static partial class LayoutEngine
         float innerCross = Math.Max(0, cross - crossInset);
         float innerMainBasis = horizontal ? known.Width - contentInset.Width : known.Height - contentInset.Height;
         Edges padding = EdgeInsets.ResolveOrZero(style.Padding, parent.Width);
-        Edges border = EdgeInsets.ResolveOrZero(style.Border, parent.Width);
+        Edges border = BorderOf(tree, in style, parent.Width);
         float gap = props.Gap.ResolveOrZero(Maybe.Or(innerMainBasis, 0));
         host?.BeginLayout(gap, horizontal ? padding.Left : padding.Top, horizontal ? padding.Right : padding.Bottom, innerMainBasis);
         TileLines? tiles = host?.Tiles;
@@ -99,7 +99,20 @@ internal static partial class LayoutEngine
         }
         else
         {
-            LayOutRows(tree, host, firstChild, horizontal, innerCross, width, fixedExtent, crossScrolls, startMain, startCross, ref widest);
+            LayOutRows(
+                tree,
+                host,
+                firstChild,
+                horizontal,
+                innerCross,
+                width,
+                fixedExtent,
+                crossScrolls,
+                startMain,
+                startCross,
+                Math.Max(0, main - mainInset),
+                ref widest
+            );
         }
 
         // A box whose length this pass took from its content compares its content length before and after the rows are measured, in
@@ -146,7 +159,8 @@ internal static partial class LayoutEngine
     }
 
     // The rows of a list: each laid out across the content box (or as long as its content asks, in a box that also scrolls across)
-    // and measured along the axis, then placed at the position its index has.
+    // and measured along the axis, then placed at the position its index has, after the space a list that keeps to its bottom leaves
+    // over rows shorter than the content box.
     private static void LayOutRows(
         UiTree tree,
         IVirtualHost host,
@@ -158,9 +172,11 @@ internal static partial class LayoutEngine
         bool crossScrolls,
         float startMain,
         float startCross,
+        float content,
         ref float widest
     )
     {
+        bool given = host.GivesExtents;
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
             if (!host.LaysOut(child, out int index))
@@ -172,7 +188,8 @@ internal static partial class LayoutEngine
             float marginCross = horizontal ? margin.Vertical : margin.Horizontal;
             float marginMain = horizontal ? margin.Horizontal : margin.Vertical;
             float rowCross = Math.Max(0, innerCross - marginCross);
-            float rowMain = fixedExtent is { } length ? Math.Max(0, length - marginMain) : float.NaN;
+            float? extent = given ? host.LengthOf(index) : fixedExtent;
+            float rowMain = extent is { } length ? Math.Max(0, length - marginMain) : float.NaN;
             if (crossScrolls)
             {
                 rowCross = Math.Max(rowCross, WantedCross(tree, child, horizontal, rowMain));
@@ -189,6 +206,7 @@ internal static partial class LayoutEngine
             host.Measured(index, (horizontal ? laid.Width : laid.Height) + marginMain);
         }
 
+        host.SetContent(content);
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
             if (!host.LaysOut(child, out int index))
@@ -292,7 +310,7 @@ internal static partial class LayoutEngine
         {
             // The limits are copied out of the style first: no ref into the arena is held across the measuring runs (design §2.5).
             KeywordLimits limits = KeywordLimits.Of(in style);
-            OptionalSize size = StyleSize(in style, parent);
+            OptionalSize size = StyleSize(tree, in style, parent);
             Size stretch = horizontal ? new Size(float.NaN, cross) : new Size(cross, float.NaN);
             ResolveKeywordLimits(tree, child, limits, size, parent, stretch, heightIsFlexMain: false, heightStretched: horizontal, ref min, ref max);
         }
@@ -316,7 +334,7 @@ internal static partial class LayoutEngine
             return;
         }
 
-        Edges border = WithGutter(EdgeInsets.ResolveOrZero(style.Border, parentWidth), in style);
+        Edges border = WithGutter(BorderOf(tree, in style, parentWidth), in style);
         var x = new StaticPosition(new StaticArea(border.Left, border.Left), StaticEdge.Start, Safe: false);
         var y = new StaticPosition(new StaticArea(border.Top, border.Top), StaticEdge.Start, Safe: false);
         LayOutAbsoluteChild(tree, overlay, in s, size, border, x, y);
@@ -328,7 +346,7 @@ internal static partial class LayoutEngine
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void LayOutPinned(UiTree tree, IVirtualHost host, NodeHandle firstChild, Size size, in LayoutStyle style, float parentWidth)
     {
-        Edges frame = EdgeInsets.ResolveOrZero(style.Border, parentWidth);
+        Edges frame = BorderOf(tree, in style, parentWidth);
         for (NodeHandle child = firstChild; !child.IsNone; )
         {
             ref UiNode c = ref tree.Nodes.GetRef(child);

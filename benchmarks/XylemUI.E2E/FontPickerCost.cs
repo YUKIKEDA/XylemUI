@@ -14,9 +14,15 @@ namespace XylemUI.E2E;
 //
 // The picker's value is the first family. Enter opens the list; then the focus goes to the end, a row a frame (Down), or a page a
 // frame (--pages, PageDown). Each frame is timed whole, the input and the frame.
-// - families, open_fonts_first, open_fonts_end: the families of the list; the fonts open after the first open, and at the end.
-// - make_us: the picker made and its first frame, which reads the families; open_first_us, open_first_bytes: the first open.
+// - families, open_fonts_first, open_fonts_end: the rows of the list; the fonts open after the first open, and at the end. same_names:
+//   the families left out of the list because one with the same name, whatever its case, is in it. list: the rows' names in order.
+//   A key's frames are its own and those after it in which names take their turns (FontTurns): every one is timed by itself, and
+//   key_frames_max is the most that one key had.
+// - make_us: the picker made and its first frame, which reads the families; open_first_us, open_first_bytes: the first open's frame;
+//   open_next_us_max, open_next_over_16_7: the longest of the frames after it, and how many took longer than a frame of 60 Hz.
 // - new_us_p50, _p95, _max, new_frames: the frames in which a font was opened; kept_us_p50, _p95, _max, kept_frames: the others.
+// - slowest: the five longest of the frames after the first open, as key/turn us, of them the time in the fonts' provider and
+//   from the first call of the glyph rasterizers to the end of the last (on whichever threads), and the fonts it opened: key 1 is the first Down or PageDown, and turn 0 its own frame.
 // - new_over_16_7: how many frames took longer than a frame of 60 Hz.
 // - private_mb, working_mb, managed_mb: the process's memory after the end less that before the picker was made, with the window, the
 //   theme, and the provider there (and "A" drawn).
@@ -42,18 +48,28 @@ internal static class FontPickerCost
         (double privateBefore, double workingBefore, double managedBefore) = Memory(process);
         report.Number("make_us", PickerScene.Time(scene.Make).Us);
         report.Number("families", scene.Families);
+        report.Number("same_names", scene.SameNames);
+
+        // The atlas takes half of them for its threads, and a run pinned to one processor may read them before or after the pin.
+        report.Number("processors", Environment.ProcessorCount);
         (double openUs, long openBytes) = PickerScene.Time(() => scene.Press(Key.Enter));
         scene.CheckOpen();
         report.Number("open_first_us", openUs);
         report.Number("open_first_bytes", openBytes);
+        List<double> next = scene.Turns();
+        report.Number("open_next_us_max", next.Count == 0 ? 0 : next.Max());
+        report.Number("open_next_over_16_7", next.Count(us => us > 16_700));
         report.Number("open_fonts_first", scene.OpenFonts);
 
         var opened = new List<double>();
         var kept = new List<double>();
+        var slow = new List<(double Us, string Text)>();
         int moved = 0;
+        int frames = 0;
         while (true)
         {
             int fonts = scene.OpenFonts;
+            scene.StartFrame();
             double us = PickerScene.Time(() => scene.Press(pages ? Key.PageDown : Key.Down)).Us;
             if (!scene.Moved)
             {
@@ -61,8 +77,15 @@ internal static class FontPickerCost
             }
 
             moved++;
+            Note(0, us, scene.ResolveUs, scene.RasterUs, scene.OpenFonts - fonts);
             (scene.OpenFonts > fonts ? opened : kept).Add(us);
+            List<double> turns = scene.Turns(Note);
+            opened.AddRange(turns);
+            frames = Math.Max(frames, turns.Count + 1);
         }
+
+        void Note(int turn, double us, double resolveUs, double rasterUs, int fonts) =>
+            slow.Add((us, FormattableString.Invariant($"{moved}/{turn} {us:0} {resolveUs:0} {rasterUs:0} {fonts}")));
 
         if (!pages && moved != scene.Families - 1)
         {
@@ -70,6 +93,8 @@ internal static class FontPickerCost
         }
 
         report.Number("new_over_16_7", opened.Concat(kept).Count(us => us > 16_700));
+        report.Number("key_frames_max", frames);
+        report.Text("slowest", string.Join('|', slow.OrderByDescending(frame => frame.Us).Take(5).Select(frame => frame.Text)));
         Write(report, "new", opened);
         Write(report, "kept", kept);
         report.Number("open_fonts_end", scene.OpenFonts);
@@ -116,6 +141,7 @@ internal static class FontPickerCost
 
         Write(report, "open_again", again);
         report.Number("open_again_bytes", againBytes);
+        report.Text("list", scene.List);
         return 0;
     }
 
@@ -138,7 +164,9 @@ internal static class FontPickerCost
     private sealed class PickerScene : IDisposable
     {
         private readonly DirectWriteFontProvider _fonts = new();
-        private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
+        private readonly TimedFonts _timed;
+        private readonly RasterClock _raster = new();
+        private readonly GlyphAtlas _atlas;
         private readonly UiTree _tree;
         private readonly NodeHandle _root;
         private readonly WindowFrames _frames;
@@ -151,7 +179,9 @@ internal static class FontPickerCost
 
         public PickerScene()
         {
-            _tree = new UiTree(new TextContext(_fonts));
+            _timed = new TimedFonts(_fonts);
+            _atlas = new GlyphAtlas(() => new TimedRasterizer(new DirectWriteGlyphRasterizer(), _raster));
+            _tree = new UiTree(new TextContext(_timed));
             _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, _root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
@@ -188,7 +218,22 @@ internal static class FontPickerCost
 
         public int OpenFonts => _fonts.OpenFonts;
 
-        public int Families => _fonts.FontFamilies(TextLanguage.FromTag("en")).Count;
+        // The time in the provider since the frame's start.
+        public double ResolveUs => Stopwatch.GetElapsedTime(0, _timed.Ticks).TotalMicroseconds;
+
+        // The time from the first call of the glyph rasterizers since the frame's start to the end of the last.
+        public double RasterUs => _raster.Us;
+
+        public void StartFrame()
+        {
+            _timed.Ticks = 0;
+            _raster.Clear();
+        }
+
+        public int Families => Rows().Count();
+
+        // The families whose name the list has already, in another case: the list has one row for both.
+        public int SameNames => _fonts.FontFamilies(TextLanguage.FromTag("en")).Count - Families;
 
         // Whether the last key moved the focus to another row.
         public bool Moved { get; private set; }
@@ -196,7 +241,7 @@ internal static class FontPickerCost
         // The picker made, and its frame. The value is the first family, whose row the list opens at.
         public void Make()
         {
-            _value.Set(_fonts.FontFamilies(TextLanguage.FromTag("en")).Select(family => family.Name).Order(StringComparer.Ordinal).First());
+            _value.Set(Sorted().First().Name);
             _shown.Set(true);
             _frames.RunFrame();
             if (!_tree.Focus.Focus(_box))
@@ -206,6 +251,17 @@ internal static class FontPickerCost
 
             _frames.RunFrame();
         }
+
+        /// <summary>Gets the shown names of the list's rows, in its order.</summary>
+        public string List => string.Join('|', Sorted().Select(family => family.DisplayName));
+
+        // The list's rows, by the picker's rules (FontPicker.FontList): one for each name, whatever its case, sorted by the shown name.
+        // "ADLaM Display" comes after "Abadi" in it, and before by the code points of the letters.
+        private IEnumerable<FontFamilyName> Rows() =>
+            _fonts.FontFamilies(TextLanguage.FromTag("en")).DistinctBy(family => family.Name, StringComparer.OrdinalIgnoreCase);
+
+        private IOrderedEnumerable<FontFamilyName> Sorted() =>
+            Rows().OrderBy(family => family.DisplayName, StringComparer.OrdinalIgnoreCase).ThenBy(family => family.Name, StringComparer.Ordinal);
 
         public void CheckOpen()
         {
@@ -221,6 +277,30 @@ internal static class FontPickerCost
             _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
             _frames.RunFrame();
             Moved = _tree.Focus.Focused != focused;
+        }
+
+        // The times of the frames after a key's in which a font was opened, until four in a row open none.
+        public List<double> Turns(Action<int, double, double, double, int>? note = null)
+        {
+            var times = new List<double>();
+            for (int idle = 0; idle < 4; )
+            {
+                int fonts = OpenFonts;
+                StartFrame();
+                double us = Time(_frames.RunFrame).Us;
+                if (OpenFonts > fonts)
+                {
+                    times.Add(us);
+                    note?.Invoke(times.Count, us, ResolveUs, RasterUs, OpenFonts - fonts);
+                    idle = 0;
+                }
+                else
+                {
+                    idle++;
+                }
+            }
+
+            return times;
         }
 
         // The pointer between two rows in view.
@@ -278,11 +358,80 @@ internal static class FontPickerCost
         }
     }
 
+    // The provider of the OS's fonts, with the time in it counted.
+    private sealed class TimedFonts(DirectWriteFontProvider fonts) : IFontProvider
+    {
+        public event Action? FontsChanged
+        {
+            add => fonts.FontsChanged += value;
+            remove => fonts.FontsChanged -= value;
+        }
+
+        public long Ticks { get; set; }
+
+        public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
+        {
+            long from = Stopwatch.GetTimestamp();
+            FontMatch match = fonts.ResolveFont(text, start, language, request);
+            Ticks += Stopwatch.GetTimestamp() - from;
+            return match;
+        }
+
+        public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => fonts.FontFamilies(language);
+    }
+
+    // When the rasterizers of a frame were first called, and when the last call of theirs ended.
+    private sealed class RasterClock
+    {
+        private readonly Lock _lock = new();
+        private long _first = long.MaxValue;
+        private long _last;
+
+        public double Us => _last == 0 ? 0 : Stopwatch.GetElapsedTime(_first, _last).TotalMicroseconds;
+
+        public void Clear() => (_first, _last) = (long.MaxValue, 0);
+
+        public void Add(long from)
+        {
+            long to = Stopwatch.GetTimestamp();
+            lock (_lock)
+            {
+                _first = Math.Min(_first, from);
+                _last = Math.Max(_last, to);
+            }
+        }
+    }
+
+    private sealed class TimedRasterizer(DirectWriteGlyphRasterizer rasterizer, RasterClock clock)
+        : IGlyphRasterizer,
+            IFontForgettingRasterizer,
+            IDisposable
+    {
+        public GlyphBox Measure(in GlyphKey glyph)
+        {
+            long from = Stopwatch.GetTimestamp();
+            GlyphBox box = rasterizer.Measure(glyph);
+            clock.Add(from);
+            return box;
+        }
+
+        public void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride)
+        {
+            long from = Stopwatch.GetTimestamp();
+            rasterizer.Rasterize(glyph, destination, stride);
+            clock.Add(from);
+        }
+
+        public void Forget(IReadOnlyCollection<Font> fonts) => ((IFontForgettingRasterizer)rasterizer).Forget(fonts);
+
+        public void Dispose() => rasterizer.Dispose();
+    }
+
     private sealed class NoTarget : IRenderTarget
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

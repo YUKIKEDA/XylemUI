@@ -151,6 +151,8 @@ public sealed partial class DisplayList
         cast.Span /= blur.Step;
         cast.LongSpan /= blur.Step;
         shape.IsCutOut = true;
+        shape.Shadow = _usedPathShadows;
+        cast.IsCast = true;
         GrowthCount += Room(ref _paths, _usedPaths, 2) + Room(ref _pathShadows, _usedPathShadows, 1);
         _paths[_usedPaths++] = shape;
         _paths[_usedPaths++] = cast;
@@ -341,6 +343,7 @@ public sealed partial class DisplayList
             Offset = _shift,
             Span = _transform.GetDeterminant() == 0 ? 0 : MathF.Max(MathF.Min(across, down), MathF.Sqrt(across * down) / 2),
             LongSpan = MathF.Max(across, down),
+            Transform = Physical,
         };
         if (path.IsRewritable)
         {

@@ -55,8 +55,11 @@ public sealed class MovableContent : IDisposable
     /// <summary>Gets or sets a value indicating whether the content has yet to take what its new ancestors give.</summary>
     internal bool Arriving { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the content waits for the frame's end (<see cref="Settle"/>).</summary>
-    internal bool IsNoted { get; set; }
+    /// <summary>
+    /// Gets or sets the rows of the window whose frame's end the content waits for (<see cref="Settle"/>); <see langword="null"/> when it
+    /// waits for none.
+    /// </summary>
+    internal WindowRows? NotedIn { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the last move disabled or enabled the content.</summary>
     internal bool DisabledChanged { get; set; }
@@ -225,13 +228,14 @@ public sealed class MovableContent : IDisposable
         }
 
         UiTree tree = _tree!;
+        UiWindow window = tree.WindowOf(Root);
         NodeHandle waited = FocusWaitsIn;
         FocusWaitsIn = default;
         if (Box.IsNone)
         {
             if (_makerGone)
             {
-                tree.Focus.Lose(Root);
+                window.Focus.Lose(Root);
                 Dispose();
                 return;
             }
@@ -240,15 +244,15 @@ public sealed class MovableContent : IDisposable
             {
                 _paused = true;
                 Scope.Pause(_scope);
-                tree.Focus.Lose(Root);
-                tree.LosePointer?.Invoke(Root);
+                window.Focus.Lose(Root);
+                window.LosePointer?.Invoke(Root);
             }
         }
-        else if (waited == Box || !tree.Focus.CanFocus(tree.Focus.Focused))
+        else if (waited == Box || !window.Focus.CanFocus(window.Focus.Focused))
         {
             // It stayed where it was hidden, or came to where nobody sees it or where it is disabled: as if its page had been hidden or
             // disabled around it. Nothing is lost when the focus is elsewhere.
-            tree.Focus.Lose(Root);
+            window.Focus.Lose(Root);
         }
 
         if (DisabledChanged)

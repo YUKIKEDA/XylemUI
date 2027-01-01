@@ -40,4 +40,10 @@ internal struct GroupRecord
 
     /// <summary>The path a clip's layer is cut to, as an index into the list's paths, or -1 for none.</summary>
     public int Path;
+
+    /// <summary>The index of the group's first hole for a native view (<see cref="NativeViewHole"/>).</summary>
+    public int HoleStart;
+
+    /// <summary>The number of the group's holes.</summary>
+    public int HoleCount;
 }

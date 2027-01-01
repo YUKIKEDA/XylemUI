@@ -27,6 +27,10 @@ internal static partial class WindowsPipe
     private const int TokenIntegrityLevel = 25;
     private const int ErrorAccessDenied = 5;
 
+    // winerror.h: ERROR_PIPE_CONNECTED, ERROR_IO_PENDING.
+    private const int ErrorPipeConnected = 535;
+    private const int ErrorIOPending = 997;
+
     /// <summary>
     /// Opens an instance of a pipe.
     /// </summary>
@@ -35,7 +39,7 @@ internal static partial class WindowsPipe
     /// <returns>The instance, waiting for no one yet.</returns>
     /// <exception cref="IOException">The pipe cannot be opened.</exception>
     /// <exception cref="UnauthorizedAccessException">Another program has a pipe of this name.</exception>
-    public static unsafe NamedPipeServerStream Open(string name, bool first)
+    public static unsafe SafePipeHandle Open(string name, bool first)
     {
         string rights;
         using (WindowsIdentity user = WindowsIdentity.GetCurrent())
@@ -70,12 +74,47 @@ internal static partial class WindowsPipe
                 throw failure;
             }
 
-            return new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConnected: false, handle);
+            return handle;
         }
         finally
         {
             _ = LocalFree(descriptor);
         }
+    }
+
+    /// <summary>
+    /// Waits on the calling thread until a program connects to an instance.
+    /// </summary>
+    /// <param name="pipe">The instance, which no stream has yet.</param>
+    /// <param name="stop">Ends the wait.</param>
+    /// <returns>Whether one is connected; <see langword="false"/> when it left again before.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="stop"/> ended the wait.</exception>
+    public static unsafe bool WaitForConnection(SafePipeHandle pipe, CancellationToken stop)
+    {
+        using var connected = new ManualResetEvent(false);
+
+        // The OS writes to it until the wait is over, so nothing below leaves before that; the event lives as long.
+        var wait = new NativeOverlapped { EventHandle = connected.SafeWaitHandle.DangerousGetHandle() };
+        if (ConnectNamedPipe(pipe, &wait))
+        {
+            return true;
+        }
+
+        int error = Marshal.GetLastPInvokeError();
+        if (error != ErrorIOPending)
+        {
+            return error == ErrorPipeConnected;
+        }
+
+        bool stopped = WaitHandle.WaitAny([connected, stop.WaitHandle]) == 1;
+        if (stopped)
+        {
+            _ = CancelIoEx(pipe, &wait);
+        }
+
+        bool isConnected = GetOverlappedResult(pipe, &wait, out _, wait: true);
+        stop.ThrowIfCancellationRequested();
+        return isConnected;
     }
 
     /// <summary>
@@ -129,6 +168,26 @@ internal static partial class WindowsPipe
         uint inBufferSize,
         uint defaultTimeout,
         SecurityAttributes* attributes
+    );
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool ConnectNamedPipe(SafePipeHandle pipe, NativeOverlapped* wait);
+
+    [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool CancelIoEx(SafePipeHandle file, NativeOverlapped* wait);
+
+    [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool GetOverlappedResult(
+        SafePipeHandle file,
+        NativeOverlapped* overlapped,
+        out uint bytes,
+        [MarshalAs(UnmanagedType.Bool)] bool wait
     );
 
     [LibraryImport("kernel32.dll")]
