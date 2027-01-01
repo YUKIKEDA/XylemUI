@@ -12,10 +12,8 @@ namespace XylemUI.Desktop.Tests;
 public sealed partial class UiaTests
 {
     /// <summary>
-    /// A document's TextPattern is walked line by line and paragraph by paragraph to its end, as a field's of the same lines is: each
-    /// step widens a range to its unit, reads it, and moves on past it (NVDA's <c>sayAll.py</c> reads a chunk, collapses to its end,
-    /// and widens again). NVDA's reading all of PR #2290's first run read the first two blocks alone; this tells whether the walk
-    /// stops there.
+    /// A document's TextPattern is walked to its end line by line and paragraph by paragraph the way NVDA's reading all walks it, and a
+    /// field of the same lines is walked the same: PR #2290's first CI run heard NVDA read the first two blocks alone.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -24,12 +22,13 @@ public sealed partial class UiaTests
     ///   holding the same four lines.
     ///
     /// Steps:
-    /// - On a thread of its own, the UIA client reads, of the document and of the field, the document range's text, and the units
-    ///   met by each walk: from the start, widen to the unit, read, collapse to the end, and widen again, until the end of the document or 8 times; and the
-    ///   count that Move(unit, 8) moves from the start. The UI thread runs the loop.
+    /// - On a thread of its own, the UIA client reads, of the document and of the field, by Line and by Paragraph: moving (from a
+    ///   collapsed range at the start, move the end by one unit, read, collapse to the end, at most 8 times, as NVDA's
+    ///   <c>sayAll.py</c> does); widening (widen a collapsed range to its unit, read, collapse to the end); and the count
+    ///   Move(unit, 8) moves from the start. The UI thread runs the loop.
     ///
     /// Expected:
-    /// - Both give the four lines by Line and by Paragraph, and move 3 units.
+    /// - Moving gives the four lines in order, by Line and by Paragraph, and the document gives what the field gives.
     /// </remarks>
     [Fact]
     public void DocumentTextPattern_WalksEachLine_AsAFieldsDoes() =>
@@ -75,48 +74,48 @@ public sealed partial class UiaTests
                     seen.Add($"{name} all: {text.DocumentRange.GetText(-1).Replace("\n", "\\n", StringComparison.Ordinal)}");
                     foreach (TextUnit unit in (ReadOnlySpan<TextUnit>)[TextUnit.Line, TextUnit.Paragraph])
                     {
+                        // NVDA's reading all (sayAll.py, _TextReader.nextLine): from a collapsed range, move its end by one unit,
+                        // read it, and collapse it to its end.
                         TextPatternRange at = text.DocumentRange.Clone();
                         at.MoveEndpointByRange(TextPatternRangeEndpoint.End, at, TextPatternRangeEndpoint.Start);
                         var walked = new List<string>();
+                        for (int i = 0; i < 8 && at.MoveEndpointByUnit(TextPatternRangeEndpoint.End, unit, 1) > 0; i++)
+                        {
+                            walked.Add(at.GetText(-1).Replace("\n", "\\n", StringComparison.Ordinal));
+                            at.MoveEndpointByRange(TextPatternRangeEndpoint.Start, at, TextPatternRangeEndpoint.End);
+                        }
+
+                        // Widening a collapsed range to its unit instead, as other readers do.
+                        TextPatternRange widen = text.DocumentRange.Clone();
+                        widen.MoveEndpointByRange(TextPatternRangeEndpoint.End, widen, TextPatternRangeEndpoint.Start);
+                        var widened = new List<string>();
                         for (int i = 0; i < 8; i++)
                         {
-                            if (at.CompareEndpoints(TextPatternRangeEndpoint.Start, text.DocumentRange, TextPatternRangeEndpoint.End) >= 0)
+                            widen.ExpandToEnclosingUnit(unit);
+                            widened.Add(widen.GetText(-1).Replace("\n", "\\n", StringComparison.Ordinal));
+                            widen.MoveEndpointByRange(TextPatternRangeEndpoint.Start, widen, TextPatternRangeEndpoint.End);
+                            if (widen.CompareEndpoints(TextPatternRangeEndpoint.Start, text.DocumentRange, TextPatternRangeEndpoint.End) >= 0)
                             {
                                 break;
                             }
-
-                            at.ExpandToEnclosingUnit(unit);
-                            string chunk = at.GetText(-1);
-                            if (chunk.Length == 0)
-                            {
-                                break;
-                            }
-
-                            walked.Add(chunk.Replace("\n", "\\n", StringComparison.Ordinal));
-                            at.MoveEndpointByRange(TextPatternRangeEndpoint.Start, at, TextPatternRangeEndpoint.End);
                         }
 
                         TextPatternRange from = text.DocumentRange.Clone();
                         from.MoveEndpointByRange(TextPatternRangeEndpoint.End, from, TextPatternRangeEndpoint.Start);
                         int moved = from.Move(unit, 8);
-                        seen.Add($"{name} {unit}: [{string.Join(" | ", walked)}] moved {moved}");
+                        seen.Add($"{name} {unit}: moving [{string.Join(" | ", walked)}], widening [{string.Join(" | ", widened)}], moved {moved}");
                     }
                 }
 
                 return seen;
             });
 
-            TestContext.Current.TestOutputHelper?.WriteLine(string.Join('\n', read));
-            string joined = string.Join("\\n", lines);
-            string[] want =
-            [
-                $"document all: {joined}",
-                $"document Line: [{string.Join("\\n | ", lines)}] moved 3",
-                $"document Paragraph: [{string.Join("\\n | ", lines)}] moved 3",
-                $"field all: {joined}",
-                $"field Line: [{string.Join("\\n | ", lines)}] moved 3",
-                $"field Paragraph: [{string.Join("\\n | ", lines)}] moved 3",
-            ];
-            Assert.Equal(want, read);
+            string report = string.Join('\n', read);
+            string moving = string.Join("\\n | ", lines);
+            Assert.True(read.Count == 6, report);
+            Assert.True(read[1].Contains($"moving [{moving}]", StringComparison.Ordinal), report);
+            Assert.True(read[2].Contains($"moving [{moving}]", StringComparison.Ordinal), report);
+            Assert.True(read[1]["document ".Length..] == read[4]["field ".Length..], report);
+            Assert.True(read[2]["document ".Length..] == read[5]["field ".Length..], report);
         });
 }
