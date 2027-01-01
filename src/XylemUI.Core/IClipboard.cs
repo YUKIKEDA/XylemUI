@@ -8,7 +8,8 @@ namespace XylemUI;
 /// <remarks>
 /// Every member is called on the UI thread, and throws <see cref="InvalidOperationException"/> on another. No member waits: when
 /// another program holds the clipboard open, a member that reads gives <see langword="null"/>, one that writes gives
-/// <see langword="false"/> and leaves the clipboard as it was, and neither tries again or throws.
+/// <see langword="false"/> and leaves the clipboard as it was, and neither tries again or throws. Only the clear that
+/// <see cref="ClearAfter"/> asks for tries again, later and on the UI thread's queue.
 /// </remarks>
 public interface IClipboard
 {
@@ -117,6 +118,39 @@ public interface IClipboard
     /// <returns>Whether the clipboard holds text.</returns>
     [UiThreadOnly]
     bool HasText();
+
+    /// <summary>
+    /// Asks to clear what this clipboard wrote last (the last <c>SetText</c> or <c>SetImage</c> that returned <see langword="true"/>)
+    /// after <paramref name="delay"/>, and only if the clipboard still holds it then: what the user or another program copied since
+    /// stays (design §6.0, "時間で消す（行 PL6）"). A password manager copies a password with <see cref="ClipboardPrivacy.Secret"/> and
+    /// asks for this.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// One request is held: a second call replaces the time of the first, and a later write of this clipboard drops it, so that
+    /// what was written then stays unless asked for again. Nothing is cleared inside the call; with 0 it is cleared at the next item
+    /// of the UI thread's queue. The time goes on while the PC sleeps, and what is due is cleared when it wakes. When another program
+    /// holds the clipboard open at the time, the clear tries again every 100 milliseconds until it clears or the clipboard holds
+    /// something else.
+    /// </para>
+    /// <para>
+    /// When the app ends before the time, normally or because the user signs out or Windows shuts down, it clears then, trying for
+    /// up to 1 second; a crash or a killed process cannot. Whether what was written is still on the clipboard is told by the OS's
+    /// count of the clipboard's changes, not by its content: when the user copies the same text again, it is theirs and stays.
+    /// </para>
+    /// <para>
+    /// Clearing empties the clipboard only: what was written with <see cref="ClipboardPrivacy.Normal"/> stays in Windows' clipboard
+    /// history (Win+V) and in its sync to other devices. Write what must not stay there with <see cref="ClipboardPrivacy.Private"/>
+    /// or <see cref="ClipboardPrivacy.Secret"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="delay">The time, from 0 to 4,294,967,294 milliseconds, as for <c>Task.Delay</c>.</param>
+    /// <returns>Whether the request is held: <see langword="false"/>, with none held, when this clipboard wrote nothing yet, its last
+    /// write failed, or the clipboard holds something else now.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="delay"/> is negative, <see cref="Timeout.InfiniteTimeSpan"/>
+    /// among them, or longer than 4,294,967,294 milliseconds; the request held does not change.</exception>
+    [UiThreadOnly]
+    bool ClearAfter(TimeSpan delay);
 }
 
 /// <summary>
