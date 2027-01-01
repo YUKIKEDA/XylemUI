@@ -720,7 +720,8 @@ public static class PrimitiveKeyBindings
     /// <summary>
     /// The rows of a segmented date and time field (design §13.1, "区切られた欄", "キーと文字"; Issue #1002, PR 3's question 12): the
     /// actions of a text field and a slider that do the same there. The arrows move between the segments and step one, Backspace and
-    /// Delete empty it, Enter reads the field, and the clipboard's keys paste and copy its text.
+    /// Delete empty it, Enter reads the field, the clipboard's keys paste and copy its text, and Alt+Down, Alt+Up, and F4 open and close
+    /// its calendar (design §13.1, "カレンダーのボタン（行 B12a）"), or a time picker's columns.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
     internal static void AddDateTimeField(Keymap keymap)
@@ -737,6 +738,9 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-insert", new TextActions.Paste(), Field);
         _ = keymap.Bind("ctrl-c", new TextActions.Copy(), Field);
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), Field);
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), Field);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), Field);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), Field);
     }
 
     /// <summary>

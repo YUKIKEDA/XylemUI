@@ -2089,6 +2089,49 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row B12a's calendar of a segmented field (design §13.1, "カレンダーのボタン（行 B12a）") opens from a segment on Alt+Down as a
+    /// dialog named as a calendar date picker's, at the field's day in the grid; the day chosen closes it, and the focus goes back to
+    /// the segment it came from, read with the time kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: its last part, a segmented field of 2000-01-05 13:05 in 24 hours. Tab has stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab, which enters the field at the minutes; press Alt+Down; press Right, then Enter; move the navigator one
+    ///   object back (NVDA+Shift+Left).
+    ///
+    /// Expected:
+    /// - Alt+Down reads the dialog "日付の選択" ("Select date") and the 5th, a data item; Right reads the 6th; Enter reads the
+    ///   minutes, a spin button at 05; the object before them is the hour at 13, the time kept.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_DateTimeFieldsCalendar_OpensAtTheDay_AndGivesTheFocusBack(string locale)
+    {
+        var day = new DateOnly(2000, 1, 5);
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab");
+        int open = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int next = keys.Add("right");
+        int chosen = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        int read = keys.Add("nvda+shift+left");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
+        log.AssertSaid(open, $"5日、{JapaneseDate(day)} データ項目", $"5, {EnglishDate(day)} data item");
+        log.AssertSaid(next, $"6日、{JapaneseDate(day.AddDays(1))} データ項目", $"6, {EnglishDate(day.AddDays(1))} data item");
+        log.AssertSaid(chosen, "分 スピンボタン 05", "Minute spin button 05");
+        AssertSaidWith(log, read, log.InLocale("時 スピンボタン", "Hour spin button"), "13");
+    }
+
+    /// <summary>
     /// Row B12's date and time pickers are read with their names and values (design §13.1, spike S4, "DatePicker と TimePicker"): the date
     /// picker's field, a button, with its date after the role; its popup as a dialog whose columns are lists named by their parts; and
     /// the time picker's field as a group of spin buttons.

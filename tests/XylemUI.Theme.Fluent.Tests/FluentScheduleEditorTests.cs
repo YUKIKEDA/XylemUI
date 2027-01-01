@@ -190,6 +190,39 @@ public sealed class FluentScheduleEditorTests
     }
 
     /// <summary>
+    /// The start and the end have a calendar's button each (design §13.1, "カレンダーのボタン（行 B12a）", "予定表の標準の入力の画面"):
+    /// a day chosen in the start's calendar keeps the start's time and moves the end along, so that the length stays, as a start
+    /// typed does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A on Monday, 9:00 to 10:00, its editor open.
+    ///
+    /// Steps:
+    /// - Count the buttons "Open calendar"; press the start's; press Right and Enter (Tuesday); press Save.
+    ///
+    /// Expected:
+    /// - Two buttons; the change is to Tuesday, 9:00 to 10:00.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task StartsCalendar_KeepsTheTime_AndMovesTheEnd()
+    {
+        await using Scene scene = await Scene.StartAsync([At("A", 9, 10)]);
+        scene.OpenBox("A");
+
+        IReadOnlyList<Element> buttons = scene.App.FindByRole(SemanticsRole.Button, "Open calendar");
+        scene.App.Pointer.Click(buttons[0]);
+        scene.Settle();
+        scene.Press(Key.Right);
+        scene.Press(Key.Enter);
+        scene.PressButton("Save");
+
+        Assert.Equal(2, buttons.Count);
+        Assert.Equal([At("A", 9, 10, day: 1)], scene.Changes.Select(static change => change.After));
+    }
+
+    /// <summary>
     /// The first day of whole days typed anew moves the last one along.
     /// </summary>
     /// <remarks>

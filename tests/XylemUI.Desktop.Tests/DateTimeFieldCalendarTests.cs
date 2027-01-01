@@ -1,0 +1,493 @@
+using XylemUI.Primitives;
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Desktop.Tests;
+
+// The calendar of the segmented date and time fields (row B12a, design §13.1, "カレンダーのボタン（行 B12a）") in a headless window of
+// the "en" locale, whose clock starts on Saturday 2000-01-01 00:00 (TestTime.Start): the button after each field's segments, the keys
+// that open and close the calendar, the day chosen with the time kept or left empty, a range's two buttons, the days the calendar
+// takes, and what assistive technology reads. A focusable box comes before the field and one after it. en's pattern is M/d/y, h:mm a.
+public sealed class DateTimeFieldCalendarTests
+{
+    private static readonly DateTime Afternoon = new(2000, 1, 5, 13, 5, 0);
+
+    /// <summary>
+    /// The button opens a calendar of one day at the field's day, with the focus on that day; the day chosen writes the date's
+    /// segments and keeps the typed time, the popup closes, and the focus goes back to the segment it came from (the owner's
+    /// decisions 1 and 2, Issue #2289).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05; its hour segment focused.
+    ///
+    /// Steps:
+    /// - Press the button; read the dialog and the focused cell. Press Right and Enter.
+    ///
+    /// Expected:
+    /// - One dialog "Select date" with the 5th focused; after Enter no dialog, the value 2000-01-06 13:05, the hour focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Button_OpensTheCalendar_AndADayKeepsTheTime()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value));
+        _ = scene.App.Focus(scene.Segment(3));
+        scene.App.Pointer.Click(scene.Button());
+        _ = scene.App.PumpAndSettle();
+        int dialogs = scene.App.FindByRole(SemanticsRole.Dialog, "Select date").Count;
+        string? entry = scene.FocusedName();
+
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(1, dialogs);
+        Assert.StartsWith("5, Wednesday, January 5, 2000", entry, StringComparison.Ordinal);
+        Assert.False(scene.IsOpen());
+        Assert.Equal(new DateTime(2000, 1, 6, 13, 5, 0), value.Peek());
+        Assert.Equal("Hour", scene.FocusedName());
+    }
+
+    /// <summary>
+    /// A day chosen while the time is empty leaves the time empty and the value unwritten, finds nothing wrong, and gives the focus
+    /// to the first empty segment, the hour; a time typed then and Enter write the value (the owner's decision 3, Issue #2289).
+    /// Opening the calendar reads nothing, so Esc after it finds nothing wrong either.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of no value, writing to a signal of problems; its month segment focused.
+    ///
+    /// Steps:
+    /// - Type 01, 03, 2000 in the date's segments; press Alt+Down and Esc; read the problem. Press Alt+Down, then Enter on the entry day
+    ///   (the typed 3rd); read the segments, the value, the problem, the invalid mark, and the focused segment. Type 9, 3, 0, a and
+    ///   press Enter.
+    ///
+    /// Expected:
+    /// - No problem after Esc; 1, 3, 2000, --, --, --, no value, no problem, not invalid, the hour focused; then 2000-01-03 09:30.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EmptyTime_StaysEmpty_AndTheHourTakesTheFocus()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(null);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value, new DateTimeFieldOptions { Problem = problem }));
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("01032000");
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+        DateInputProblem? afterEsc = problem.Peek();
+
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        string[] texts = scene.Texts();
+        (DateTime? written, DateInputProblem? found, bool invalid, string focused) = (
+            value.Peek(),
+            problem.Peek(),
+            scene.IsInvalid(0),
+            scene.FocusedName()
+        );
+        _ = scene.App.Keyboard.Type("930a");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+
+        Assert.Null(afterEsc);
+        Assert.Equal(["1", "3", "2000", "--", "--", "--"], texts);
+        Assert.Equal((null, null, false, "Hour"), (written, found, invalid, focused));
+        Assert.Equal(new DateTime(2000, 1, 3, 9, 30, 0), value.Peek());
+    }
+
+    /// <summary>
+    /// Alt+Down, Alt+Up, and F4 open and close the calendar from any segment; Esc closes it without a change and gives the focus back
+    /// to the segment; Tab past the grid closes it and the focus goes on past the field (design §13.1, "CalendarDatePicker から導いた
+    /// こと").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05; its minutes focused.
+    ///
+    /// Steps:
+    /// - Press F4, F4; Alt+Up, Alt+Up; Alt+Down, Right, Esc; Alt+Down, Tab, reading after each whether the popup is open and, after Esc
+    ///   and Tab, the value and the focused node.
+    ///
+    /// Expected:
+    /// - Open, closed, open, closed; after Esc closed, the value kept, the minutes focused; after Tab closed and the box after the
+    ///   field focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Keys_OpenAndClose_EscKeeps_TabGoesOn()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value));
+        _ = scene.App.Focus(scene.Segment(4));
+        var open = new List<bool>();
+        foreach (
+            (Key key, KeyModifiers modifiers) in new[]
+            {
+                (Key.F4, KeyModifiers.None),
+                (Key.F4, KeyModifiers.None),
+                (Key.Up, KeyModifiers.Alt),
+                (Key.Up, KeyModifiers.Alt),
+            }
+        )
+        {
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            _ = scene.App.PumpAndSettle();
+            open.Add(scene.IsOpen());
+        }
+
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+        (bool afterEsc, DateTime? kept, string focused) = (scene.IsOpen(), value.Peek(), scene.FocusedName());
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([true, false, true, false], open);
+        Assert.Equal((false, Afternoon, "Minute"), (afterEsc, kept, focused));
+        Assert.False(scene.IsOpen());
+        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// The focus leaving the fields while the calendar is open reads them, as the focus leaving them reads them, with the calendar's
+    /// day still unchosen: an empty time is then found wrong (the owner's answer, Issue #2289's comment 8282269502). A field of no
+    /// date and no value opens at today's month.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of no value, writing to a signal of problems.
+    ///
+    /// Steps:
+    /// - Focus the month; press Alt+Down; read the focused day. Press the box before the field; read the problem, the invalid mark,
+    ///   and whether the popup is open. Then focus the month, type 01, 03, 2000, press Alt+Down, Tab past the grid, and read the
+    ///   problem again.
+    ///
+    /// Expected:
+    /// - Today, January 1, 2000; the press closes the popup and is taken by it (ConsumeOutsidePress), so the focus comes back to the
+    ///   month and nothing is read; after Tab, Unreadable, the field invalid, the popup closed, and the box after the field focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusLeaving_WithTheCalendarOpen_ReadsTheField()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(null);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value, new DateTimeFieldOptions { Problem = problem }));
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        string entry = scene.FocusedName();
+        scene.App.Pointer.Click(scene.Before);
+        _ = scene.App.PumpAndSettle();
+        (DateInputProblem? empty, bool closed, string back) = (problem.Peek(), !scene.IsOpen(), scene.FocusedName());
+
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("01032000");
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.StartsWith("1, Saturday, January 1, 2000", entry, StringComparison.Ordinal);
+        Assert.Equal(((DateInputProblem?)null, true, "Month"), (empty, closed, back));
+        Assert.Equal((DateInputError.Unreadable, true, false), (problem.Peek()?.Kind, scene.IsInvalid(0), scene.IsOpen()));
+        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// The button takes no focus and is no stop of Tab; to assistive technology it is a button named "Open calendar", expandable,
+    /// expanded while its calendar is open; the popup is a dialog that is not modal.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of no value.
+    ///
+    /// Steps:
+    /// - Focus the box before the field; press Tab and read the focused name, press Tab again and read whether the box after the
+    ///   field has the focus. Read the button; press F4 from the first segment and read the button and the dialog.
+    ///
+    /// Expected:
+    /// - Tab reaches the month, the next Tab the box after; the button collapsed and expandable; open, it is expanded and the dialog
+    ///   is not modal.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_ButtonAndDialog()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(null);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value));
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        string first = scene.FocusedName();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        bool after = scene.App.Tree.Focus.Focused == scene.After.Node;
+        AccessibilityNodeInfo closed = scene.App.AccessibilityOf(scene.Button());
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.F4);
+        _ = scene.App.PumpAndSettle();
+        AccessibilityNodeInfo opened = scene.App.AccessibilityOf(scene.Button());
+        AccessibilityNodeInfo dialog = scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.Dialog)[0]);
+
+        Assert.Equal(("Month", true), (first, after));
+        Assert.Equal((SemanticsRole.Button, "Open calendar", false), (closed.Role, closed.Name, closed.IsExpanded));
+        Assert.True(opened.IsExpanded);
+        Assert.Equal(("Select date", SemanticsStates.None), (dialog.Name, dialog.States & SemanticsStates.Modal));
+    }
+
+    /// <summary>
+    /// A range has a button on each side, each opening a calendar of one day that changes its own side's date alone; an empty end
+    /// opens at the month of the start (the owner's decision 4, Issue #2289, and the author's choice of the month).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range of 2000-03-10 09:00 to no end.
+    ///
+    /// Steps:
+    /// - Count the buttons. Press the end's button; read the focused cell; press Escape. Press the start's button, Right, Enter; read
+    ///   the start and the end.
+    ///
+    /// Expected:
+    /// - Two buttons; the end's calendar at March 1, 2000; the start 2000-03-11 09:00 is not written while the end is empty (its
+    ///   segments show 3, 11, 2000, 9, 00, AM), and the end stays empty.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_ButtonOnEachSide_AndAnEmptyEndOpensAtTheStart()
+    {
+        Signal<DateTime?> start = Signal.Create<DateTime?>(new DateTime(2000, 3, 10, 9, 0, 0));
+        Signal<DateTime?> end = Signal.Create<DateTime?>(null);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeRangeField(start, end));
+        int buttons = scene.App.FindByRole(SemanticsRole.Button, "Open calendar").Count;
+        scene.App.Pointer.Click(scene.Button(1));
+        _ = scene.App.PumpAndSettle();
+        string? entry = scene.FocusedName();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Click(scene.Button(0));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(2, buttons);
+        Assert.Contains("March 1, 2000", entry, StringComparison.Ordinal);
+        Assert.Equal(["3", "11", "2000", "9", "00", "AM", "mm", "dd", "yyyy", "--", "--", "--"], scene.Texts());
+        Assert.Equal((new DateTime(2000, 3, 10, 9, 0, 0), (DateTime?)null), (start.Peek(), end.Peek()));
+    }
+
+    /// <summary>
+    /// With both sides filled, a day chosen reads the range as Enter does: a start after the end is found wrong and written nowhere,
+    /// and a day before the end writes both.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range of 2000-01-05 09:00 to 2000-01-06 10:00, writing to a signal of problems.
+    ///
+    /// Steps:
+    /// - Press the start's button, Right twice, Enter; read the problem and the start. Press the start's button, Left three times,
+    ///   Enter.
+    ///
+    /// Expected:
+    /// - The end before the start and the start kept; then, three days back from the 7th the segments show, no problem and the
+    ///   range 2000-01-04 09:00 to 2000-01-06 10:00.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_BothFilled_ADayChosenReadsTheRange()
+    {
+        Signal<DateTime?> start = Signal.Create<DateTime?>(new DateTime(2000, 1, 5, 9, 0, 0));
+        Signal<DateTime?> end = Signal.Create<DateTime?>(new DateTime(2000, 1, 6, 10, 0, 0));
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeRangeField(start, end, new DateTimeFieldOptions { Problem = problem }));
+        scene.App.Pointer.Click(scene.Button(0));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        (DateInputError? error, DateTime? kept) = (problem.Peek()?.Kind, start.Peek());
+        scene.App.Pointer.Click(scene.Button(0));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Left);
+        _ = scene.App.Keyboard.Press(Key.Left);
+        _ = scene.App.Keyboard.Press(Key.Left);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((DateInputError.EndBeforeStart, new DateTime(2000, 1, 5, 9, 0, 0)), (error, kept));
+        Assert.Null(problem.Peek());
+        Assert.Equal((new DateTime(2000, 1, 4, 9, 0, 0), new DateTime(2000, 1, 6, 10, 0, 0)), (start.Peek(), end.Peek()));
+    }
+
+    /// <summary>
+    /// The calendar takes the field's days: a disabled day cannot be chosen and no day past the field's Max is reached, and a
+    /// calendar given a
+    /// Min, a Max, or a DayDisabled of its own is refused when the field is made (the owner's decision 6, Issue #2289).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05 whose Max is 2000-01-07 and which disables the 6th.
+    ///
+    /// Steps:
+    /// - Open the calendar; press Right and Enter (the 6th); read whether it is open and the value. Press Right twice more (toward
+    ///   the 8th); read the focused day; press Enter. Then make fields whose Calendar gives each of Min, Max, and DayDisabled.
+    ///
+    /// Expected:
+    /// - After the 6th, still open and the value kept; the two Rights stop at the 7th, and Enter writes 2000-01-07 13:05 and closes;
+    ///   each of the three fields throws ArgumentException.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TheFieldsDays_AreTheCalendars()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
+        var options = new DateTimeFieldOptions { Max = new DateOnly(2000, 1, 7), DayDisabled = static d => d.Day == 6 };
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value, options));
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.F4);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        (bool sixth, DateTime? keptSixth) = (scene.IsOpen(), value.Peek());
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Right);
+        string reached = scene.FocusedName();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((true, Afternoon), (sixth, keptSixth));
+        Assert.StartsWith("7, Friday, January 7, 2000", reached, StringComparison.Ordinal);
+        Assert.Equal((false, new DateTime(2000, 1, 7, 13, 5, 0)), (scene.IsOpen(), value.Peek()));
+        foreach (
+            CalendarOptions calendar in new[]
+            {
+                new CalendarOptions { Min = new DateOnly(2000, 1, 1) },
+                new CalendarOptions { Max = new DateOnly(2000, 1, 1) },
+                new CalendarOptions { DayDisabled = static _ => false },
+            }
+        )
+        {
+            _ = Assert.Throws<ArgumentException>(() =>
+                Scope.Run(Scope.Create(() => { }, "throw"), () => DateTimeField(value, new DateTimeFieldOptions { Calendar = calendar }))
+            );
+        }
+    }
+
+    /// <summary>
+    /// The button shows by default and not with ShowCalendarButton false (the owner's decision 5, Issue #2289); a time picker's
+    /// field, a field of a time alone, has none of its own, only the picker's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with the defaults, one with ShowCalendarButton false, and a time picker.
+    ///
+    /// Steps:
+    /// - Count the buttons named "Open calendar" in each scene; press F4 on the second field's month.
+    ///
+    /// Expected:
+    /// - 1, 0, 0; F4 opens nothing.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Button_ShowsByDefault_AndNotForATime()
+    {
+        int shown;
+        await using (Scene scene = await Scene.StartAsync(() => DateTimeField(Signal.Create<DateTime?>(null))))
+        {
+            shown = scene.App.FindByRole(SemanticsRole.Button, "Open calendar").Count;
+        }
+
+        int off;
+        bool opened;
+        await using (
+            Scene scene = await Scene.StartAsync(() =>
+                DateTimeField(Signal.Create<DateTime?>(null), new DateTimeFieldOptions { ShowCalendarButton = false })
+            )
+        )
+        {
+            off = scene.App.FindByRole(SemanticsRole.Button, "Open calendar").Count;
+            _ = scene.App.Focus(scene.Segment(0));
+            _ = scene.App.Keyboard.Press(Key.F4);
+            _ = scene.App.PumpAndSettle();
+            opened = scene.IsOpen();
+        }
+
+        int time;
+        await using (Scene scene = await Scene.StartAsync(() => TimePicker(Signal.Create<TimeOnly?>(null))))
+        {
+            time = scene.App.FindByRole(SemanticsRole.Button, "Open calendar").Count;
+        }
+
+        Assert.Equal((1, 0, false, 0), (shown, off, opened, time));
+    }
+
+    private sealed class Scene : IAsyncDisposable
+    {
+        private Scene(HeadlessApp app, Element before, Element after) => (App, Before, After) = (app, before, after);
+
+        public HeadlessApp App { get; }
+
+        public Element Before { get; }
+
+        public Element After { get; }
+
+        public static async Task<Scene> StartAsync(Func<Element> field)
+        {
+            Element before = default;
+            Element after = default;
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () =>
+                {
+                    before = Box()
+                        .Width(20)
+                        .Height(20)
+                        .Focusable()
+                        .Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "before" });
+                    Element made = field();
+                    after = Box().Width(20).Height(20).Focusable().Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "after" });
+                    return Column(before, made, after);
+                },
+                new HeadlessOptions
+                {
+                    SupportedLocales = [CldrLocales.En],
+                    Width = 900,
+                    Height = 700,
+                }
+            );
+            _ = app.PumpAndSettle();
+            return new Scene(app, before, after);
+        }
+
+        public Element Segment(int index) => App.FindByRole(SemanticsRole.SpinButton)[index];
+
+        public Element Button(int index = 0) => App.FindByRole(SemanticsRole.Button, "Open calendar")[index];
+
+        public string[] Texts() => [.. App.FindByRole(SemanticsRole.SpinButton).Select(s => App.AccessibilityOf(s).Value ?? string.Empty)];
+
+        public bool IsOpen() => App.FindByRole(SemanticsRole.Dialog).Count > 0;
+
+        public bool IsInvalid(int field) => (App.AccessibilityOf(App.FindByRole(SemanticsRole.Group)[field]).States & SemanticsStates.Invalid) != 0;
+
+        public string FocusedName() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
+
+        public ValueTask DisposeAsync()
+        {
+            _ = App.PumpAndSettle();
+            return App.DisposeAsync();
+        }
+    }
+}
