@@ -85,9 +85,10 @@ internal static partial class NvdaRun
     /// logical pixels, <c>wheel:&lt;x&gt;:&lt;y&gt;:&lt;notches&gt;</c>, a turn of the wheel down over a point, at most 273 notches,
     /// or <c>wait:&lt;ms&gt;</c>.
     /// </param>
+    /// <param name="option">An argument of the sample after the locale, as <c>--hold-copy</c>; empty for none.</param>
     /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
     /// <returns>The speech, by step.</returns>
-    public static SpeechLog Run(string sample, string locale, string steps, [CallerMemberName] string test = "")
+    public static SpeechLog Run(string sample, string locale, string steps, string option = "", [CallerMemberName] string test = "")
     {
         if (locale is not ("ja" or "en"))
         {
@@ -120,7 +121,7 @@ internal static partial class NvdaRun
         // A window of a person at the machine can take the foreground; such a run reads nothing about the sample, and runs again.
         for (int attempt = 1; ; attempt++)
         {
-            SpeechLog speech = RunOnce(sample, locale, parsed, test, out string? lost);
+            SpeechLog speech = RunOnce(sample, locale, option, parsed, test, out string? lost);
             if (lost is null)
             {
                 return speech;
@@ -135,7 +136,7 @@ internal static partial class NvdaRun
         }
     }
 
-    private static SpeechLog RunOnce(string sample, string locale, string[] parsed, string test, out string? lost)
+    private static SpeechLog RunOnce(string sample, string locale, string option, string[] parsed, string test, out string? lost)
     {
         lost = null;
         string root = RepositoryRoot();
@@ -161,6 +162,7 @@ internal static partial class NvdaRun
             Exception? failed = Drive(
                 sample,
                 locale,
+                option,
                 parsed,
                 exe,
                 nvda,
@@ -191,6 +193,7 @@ internal static partial class NvdaRun
     private static Exception? Drive(
         string sample,
         string locale,
+        string option,
         string[] parsed,
         string exe,
         string nvda,
@@ -215,7 +218,11 @@ internal static partial class NvdaRun
             // The sample takes its locale from the argument, not from the user's languages, which are English alone on a CI runner
             // (Windows has no Japanese UI language there without a 28-minute install).
             app = Process.Start(
-                new ProcessStartInfo(exe, ["--locale", locale]) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }
+                new ProcessStartInfo(exe, option.Length > 0 ? ["--locale", locale, option] : ["--locale", locale])
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = Path.GetDirectoryName(exe),
+                }
             )!;
             process.Sample = app.Id;
             HWND window = MainWindow(app);
