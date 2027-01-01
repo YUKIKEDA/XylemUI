@@ -86,6 +86,14 @@ internal static partial class LayoutEngine
             return;
         }
 
+        JustifyAgain(context, leaf, result, cache, justify);
+    }
+
+    // Lays the committed lines of a leaf that is or was justified out again when their width changed. Not inlined: every layout pass
+    // calls the method above for every text leaf, which would then save the registers and clear the stack this one needs.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void JustifyAgain(TextContext context, TextLeaf leaf, ShapingResult result, LineBreakCache cache, bool justify)
+    {
         LineBreakEntry entry = cache[cache.Committed];
         float width = justify ? cache.ContentWidth : float.NaN;
         if (width.Equals(entry.JustifiedWidth))
@@ -290,11 +298,14 @@ internal static partial class LayoutEngine
             shaped.FontGeneration = generation;
         }
 
-        if (shaped.Valid)
-        {
-            return shaped;
-        }
+        return shaped.Valid ? shaped : ShapeText(context, leaf, shaped);
+    }
 
+    // Shapes the text of a leaf whose cache holds none. Not inlined: every measurement of every text leaf calls the method above,
+    // which would then clear the stack this one needs.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ShapedTextCache ShapeText(TextContext context, TextLeaf leaf, ShapedTextCache shaped)
+    {
         // The lines of a text that only its direction changed are still there (TextLeaf.SetPlacement).
         leaf.LineBreaks?.Drop();
 
