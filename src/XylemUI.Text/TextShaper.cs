@@ -201,6 +201,7 @@ public sealed unsafe class TextShaper : IDisposable
 
         if (_buffer == 0)
         {
+            Padding = Pad((uint)_glyphs.Length);
             _buffer = HarfBuzz.BufferCreate();
         }
 
@@ -286,4 +287,20 @@ public sealed unsafe class TextShaper : IDisposable
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void Grow(int needed) => _glyphs = new ShapedGlyph[Math.Max(needed, _glyphs.Length * 2)];
+
+    /// <summary>Gets a value nothing uses: the method that makes it moves the code after it.</summary>
+    internal uint Padding { get; private set; }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static uint Pad(uint seed)
+    {
+        for (int i = 0; i < 9; i++)
+        {
+            seed = (seed * 1664525) + 1013904223 + (seed >> (i + 3));
+            seed ^= seed << 7;
+            seed = System.Numerics.BitOperations.RotateLeft(seed, 11) + (uint)i;
+        }
+
+        return seed;
+    }
 }
