@@ -155,4 +155,11 @@ public sealed record DateTimeFieldOptions
     /// editor of a schedule (design §13.1, "予定表", "入力の画面").
     /// </summary>
     internal bool MovesEnd { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a range's start keeps its day: its field is then of the time alone, and the group of its
+    /// segments is described by the day, which the theme shows beside it. The standard editor of a schedule asks for it where a rule that
+    /// its fields cannot show holds the start (design §13.1, "予定表の繰り返し").
+    /// </summary>
+    internal bool KeepsStartDay { get; init; }
 }

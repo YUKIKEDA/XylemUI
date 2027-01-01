@@ -327,6 +327,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
 
+        public IPlatformNotifications Notifications => throw new NotSupportedException();
+
         public void Dispose() => _fonts.Dispose();
     }
 
@@ -409,6 +411,10 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public void Announce(string message, AnnouncePriority priority) { }
 
         public void SetState(WindowState state) { }
+
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
 
         public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
 

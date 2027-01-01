@@ -36,6 +36,7 @@
     <Project Path="samples/DataGrid/DataGrid.csproj" />
     <Project Path="samples/Recurrence/Recurrence.csproj" />
     <Project Path="samples/Schedule/Schedule.csproj" />
+    <Project Path="samples/Chat/Chat.csproj" />
     <Project Path="samples/Documents/Documents.csproj" />
     <Project Path="samples/Table/Table.csproj" />
     <Project Path="samples/ExternalPlot/ExternalPlot.csproj" />
@@ -77,6 +78,7 @@
     <Project Path="tests/Fixtures/XylemUI.Fixtures.DevToolsPublish/XylemUI.Fixtures.DevToolsPublish.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.MessageTranslations/XylemUI.Fixtures.MessageTranslations.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.Messages/XylemUI.Fixtures.Messages.csproj" />
+    <Project Path="tests/Fixtures/XylemUI.Fixtures.Notifications/XylemUI.Fixtures.Notifications.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.PartGroups/XylemUI.Fixtures.PartGroups.csproj" />
     <Project Path="tests/XylemUI.Analyzers.Tests/XylemUI.Analyzers.Tests.csproj" />
     <Project Path="tests/XylemUI.Core.Tests/XylemUI.Core.Tests.csproj" />

@@ -13,15 +13,21 @@ namespace DataGrid;
 internal static class Program
 {
     // XylemApp.Run needs the UI thread in COM's single-threaded apartment (design §7, "Touch and pen", I1c). "--locale <tag>" fixes
-    // the window's locale whatever the user's languages are: the NVDA tests pass "--locale ja" and "--locale en".
+    // the window's locale whatever the user's languages are: the NVDA tests pass "--locale ja" and "--locale en". "--wide" adds the
+    // columns that make the grid scroll across.
     [STAThread]
-    private static int Main(string[] args) =>
-        XylemApp.Run(
-            DataGridApp.Root,
+    private static int Main(string[] args)
+    {
+        int at = Array.IndexOf(args, "--locale");
+        string? tag = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        bool wide = Array.IndexOf(args, "--wide") >= 0;
+        return XylemApp.Run(
+            () => DataGridApp.Root(wide),
             new WindowOptions("DataGrid", 480, 320)
             {
                 SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
-                ResolveLocale = args is ["--locale", string tag] ? (_, _) => Locale.Parse(tag) : null,
+                ResolveLocale = tag is null ? null : (_, _) => Locale.Parse(tag),
             }
         );
+    }
 }

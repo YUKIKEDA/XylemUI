@@ -23,6 +23,7 @@ internal sealed partial class Win32PlatformApp : IPlatformApp
     private readonly Win32Clipboard _clipboard = new();
     private Win32Graphics? _graphics;
     private Win32SessionWindow? _session;
+    private Win32Notifications? _notifications;
     private Win32TrayIcons? _trayIcons;
     private bool _disposed;
 
@@ -184,7 +185,8 @@ internal sealed partial class Win32PlatformApp : IPlatformApp
             graphics: _graphics,
             position: spec.Position,
             state: spec.State,
-            owner: (owner as Win32PlatformWindow)?.Window
+            owner: (owner as Win32PlatformWindow)?.Window,
+            sizeLimits: spec.SizeLimits
         );
         Keep(window.Window, core);
         return window;
@@ -216,6 +218,9 @@ internal sealed partial class Win32PlatformApp : IPlatformApp
         UiThread.VerifyAccess();
         return (_trayIcons ??= new Win32TrayIcons(Session(), _settings)).Add(icon);
     }
+
+    /// <inheritdoc />
+    public IPlatformNotifications Notifications => _notifications ??= new Win32Notifications(NotificationRegistration.User);
 
     // The hidden window, made when first needed: at the start of the loop, or for a tray icon that the app's start function adds
     // before it (作り手の選択: the start function runs before the loop).
