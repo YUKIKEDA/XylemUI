@@ -6,10 +6,10 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// The lines of a code field that assistive technology reads (design §13.1, "コードの欄", "読み上げる範囲"): all of a text of up to
 /// <see cref="Whole"/> code units, and of a longer one the lines on the screen with up to <see cref="Around"/> lines, or half of
-/// <see cref="Whole"/>, before and after them, and the caret's line with half of that room. Where the two are apart, a line with an
-/// ellipsis stands for the lines between. The lines given move with those on the screen and the caret only when half of a room is used
-/// up, and they move by steps that each leave out or add lines at one place, so that those that stay keep their nodes. A line of a long
-/// text is cut where the field cuts it (<see cref="CodeLine.Longest"/>).
+/// <see cref="Whole"/>, before and after them, and the caret's line with half of that room, but at least <see cref="Near"/> lines on each
+/// side of it, however long. Where the two are apart, a line with an ellipsis stands for the lines between. The lines given move with
+/// those on the screen and the caret only when half of a room is used up, and they move by steps that each leave out or add lines at one
+/// place, so that those that stay keep their nodes. A line of a long text is cut where the field cuts it (<see cref="CodeLine.Longest"/>).
 /// </summary>
 /// <param name="buffer">The text.</param>
 internal sealed class CodeWindow(TextBuffer buffer)
@@ -19,6 +19,12 @@ internal sealed class CodeWindow(TextBuffer buffer)
 
     /// <summary>The most lines before and after those on the screen; half as many before and after the caret's.</summary>
     public const int Around = 1_000;
+
+    /// <summary>
+    /// The lines always given before and after the caret's, whatever their length: NVDA reads 10 lines ahead of the one it speaks and
+    /// takes the caret to (<c>sayAll.py</c>, <c>MAX_BUFFERED_LINES</c>), and would come to the end of what is given.
+    /// </summary>
+    public const int Near = 20;
 
     /// <summary>The line that stands for lines left out between others.</summary>
     public const string Gap = "\u2026\n";
@@ -356,6 +362,11 @@ internal sealed class CodeWindow(TextBuffer buffer)
         Span<Part> least = stackalloc Part[2];
         least = least[..Rooms(top, bottom, caret, 2, least)];
         int characters = 0;
+        foreach (Part room in least)
+        {
+            characters -= EndOf(room.Last) - buffer.LineStart(room.First);
+        }
+
         int held = 0;
         int last = -3;
         foreach (Part part in given)
@@ -380,7 +391,7 @@ internal sealed class CodeWindow(TextBuffer buffer)
             characters += EndOf(part.Last) - buffer.LineStart(part.First);
         }
 
-        return held == least.Length && characters - (EndOf(bottom) - buffer.LineStart(top)) <= 2 * Whole;
+        return held == least.Length && characters <= 2 * Whole;
     }
 
     // Writes the lines to give: those on the screen and the caret's, each with its room or a part of it, in order. Returns 1 for one
@@ -395,6 +406,7 @@ internal sealed class CodeWindow(TextBuffer buffer)
 
         Part screen = Room(top, bottom, share);
         Part around = Room(caret, caret, share * 2);
+        around = new Part(Math.Min(around.First, Math.Max(0, caret - Near)), Math.Max(around.Last, Math.Min(buffer.LineCount - 1, caret + Near)));
         (Part first, Part second) = screen.First <= around.First ? (screen, around) : (around, screen);
         if (second.First <= first.Last + 2)
         {

@@ -2225,17 +2225,19 @@ internal sealed partial class WindowFrames
         placed.BreakWidth = entry.Width;
         placed.LineWidth = line.Width;
         placed.Baseline = LayoutEngine.TextLine(text, result, line.Span).Baseline;
+        float left = x + text.LineLeft(line.Width);
         _building.DrawLineAndKeep(
             placed,
             entry.Layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
             result.Runs,
             result.Styles,
             _atlas,
-            x + text.LineLeft(line.Width),
+            left,
             y + placed.Baseline,
             color,
             coverage,
-            aliased
+            aliased,
+            Near(entry.Layout, 0, result, left)
         );
     }
 
@@ -2261,32 +2263,35 @@ internal sealed partial class WindowFrames
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs;
         LeafSelection? selection = text.Selection is { IsEmpty: false } selected ? selected : null;
         float top = y;
-        foreach (LaidLine line in layout.Lines)
+        ReadOnlySpan<LaidLine> lines = layout.Lines;
+        for (int i = 0; i < lines.Length; i++)
         {
+            LaidLine line = lines[i];
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
 
             // Each line from its left edge, which the alignment places (design §4.12).
             float x = left + text.LineLeft(line.Width);
+            GlyphWindow near = Near(layout, i, result, x);
 
             // The last line of a text trimmed at its end holds the lines hidden after it too, behind its ellipsis (design §4.13).
             int reach = trim.Trimmed ? Math.Max(line.Span.End, trim.HiddenEnd) : line.Span.End;
             if (selection is not null && selection.Start < reach && selection.End > line.Span.Start)
             {
                 ReadOnlySpan<LaidGlyph> on = glyphs.Slice(line.GlyphStart, line.GlyphCount);
-                DrawSelected(text.Ranges, selection, result, trim, on, x, top, height, top + baseline, color, !under);
+                DrawSelected(text.Ranges, selection, result, trim, on, near, x, top, height, top + baseline, color, !under);
                 top += height;
                 continue;
             }
 
             if (text.Ranges is { } ranges)
             {
-                DrawRanges(ranges, result, glyphs.Slice(line.GlyphStart, line.GlyphCount), x, top, height, top + baseline, color, !under);
+                DrawRanges(ranges, result, glyphs.Slice(line.GlyphStart, line.GlyphCount), near, x, top, height, top + baseline, color, !under);
                 top += height;
                 continue;
             }
 
             _building.DrawLine(
-                glyphs.Slice(line.GlyphStart, line.GlyphCount),
+                glyphs.Slice(line.GlyphStart + near.Start, near.End - near.Start),
                 result.GlyphRuns,
                 result.GlyphStyles,
                 _atlas,
@@ -2294,7 +2299,8 @@ internal sealed partial class WindowFrames
                 top + baseline,
                 color,
                 _textRendering.Coverage,
-                _textRendering.IsAliased
+                _textRendering.IsAliased,
+                near.Pen
             );
             top += height;
         }

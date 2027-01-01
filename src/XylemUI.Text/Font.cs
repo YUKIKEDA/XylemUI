@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.CompilerServices;
 using XylemUI.RecordTextSwitches.Text;
@@ -28,6 +29,10 @@ public sealed unsafe class Font : IDisposable
     private const int Empty = 2;
     private const int Disposed = 3;
 
+    private const uint HeadTag = ('h' << 24) | ('e' << 16) | ('a' << 8) | 'd';
+    private const int HeadXMinOffset = 36;
+    private const int HeadXMaxOffset = 40;
+
     private static int _nextId;
 
     // Taken by the reads that open a closed font again: the atlas's workers may read the same font at once.
@@ -51,6 +56,9 @@ public sealed unsafe class Font : IDisposable
     // The clock that stamps the reads of a font that can be closed (design §4.5, "使っている、の見方"); null for the others.
     private TimeProvider? _clock;
     private long _lastRead;
+
+    // The glyphs whose ink box is in the reach, a bit for each; empty until a long line is drawn in part.
+    private ulong[] _covered = [];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Font"/> class from the bytes of a TrueType or OpenType font.
@@ -229,6 +237,62 @@ public sealed unsafe class Font : IDisposable
     /// Gets the space the font asks for between two lines, in font units.
     /// </summary>
     public int LineGap { get; private set; }
+
+    /// <summary>
+    /// Gets how far left of its origin a glyph of the font can draw, in ems, for the glyphs given to <see cref="Cover"/>. It starts
+    /// with the box of all glyphs in the font's <c>head</c> table and one em more, and grows where a glyph reaches farther than the
+    /// table says. Infinity where the table tells no box.
+    /// </summary>
+    internal float ReachLeft { get; private set; }
+
+    /// <summary>
+    /// Gets how far right of its origin a glyph of the font can draw, in ems, as <see cref="ReachLeft"/>.
+    /// </summary>
+    internal float ReachRight { get; private set; }
+
+    /// <summary>
+    /// Makes <see cref="ReachLeft"/> and <see cref="ReachRight"/> cover a glyph's own ink box, which is read once for each glyph.
+    /// </summary>
+    /// <param name="glyph">The glyph's index in the font.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Cover(uint glyph)
+    {
+        ulong[] covered = _covered;
+        uint word = glyph >> 6;
+        if (word >= (uint)covered.Length || (covered[word] & (1UL << (int)(glyph & 63))) == 0)
+        {
+            CoverNew(glyph);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CoverNew(uint glyph)
+    {
+        HarfBuzz.GlyphExtents extents;
+        if (HarfBuzz.FontGetGlyphExtents(HarfBuzzFont, glyph, &extents) == 0)
+        {
+            ReachLeft = float.PositiveInfinity;
+            ReachRight = float.PositiveInfinity;
+        }
+        else
+        {
+            ReachLeft = MathF.Max(ReachLeft, -extents.XBearing / (float)UnitsPerEm);
+            ReachRight = MathF.Max(ReachRight, (extents.XBearing + extents.Width) / (float)UnitsPerEm);
+        }
+
+        // Through HarfBuzzFace, which opens closed contents again (design §4.5, "開き直す"); a font without glyphs has no glyph to mark,
+        // and its reach stays infinite from the extents it has not.
+        if (_covered.Length == 0)
+        {
+            _covered = new ulong[(HarfBuzz.FaceGetGlyphCount(HarfBuzzFace) + 63) / 64];
+        }
+
+        uint word = glyph >> 6;
+        if (word < (uint)_covered.Length)
+        {
+            _covered[word] |= 1UL << (int)(glyph & 63);
+        }
+    }
 
     /// <summary>
     /// Gets the lines of a text decoration as the font asks for them, in font units (design §4.8).
@@ -490,6 +554,7 @@ public sealed unsafe class Font : IDisposable
             Metric(HarfBuzz.MetricsStrikeoutSize),
             Metric(HarfBuzz.MetricsXHeight)
         );
+        ReadReach();
         return FontNames.Family(_face);
     }
 
@@ -519,6 +584,36 @@ public sealed unsafe class Font : IDisposable
         int unitsPerEm = (int)HarfBuzz.FaceGetUpem(_face);
         HarfBuzz.FontSetScale(_font, unitsPerEm, unitsPerEm);
         return true;
+    }
+
+    // The box of all glyphs from the font's head table (OpenType 1.9.1, "head": xMin and xMax).
+    private void ReadReach()
+    {
+        ReachLeft = float.PositiveInfinity;
+        ReachRight = float.PositiveInfinity;
+        nint table = HarfBuzz.FaceReferenceTable(_face, HeadTag);
+        try
+        {
+            uint length;
+            byte* data = HarfBuzz.BlobGetData(table, &length);
+            if (length < HeadXMaxOffset + 2)
+            {
+                return;
+            }
+
+            var head = new ReadOnlySpan<byte>(data, (int)length);
+            int left = BinaryPrimitives.ReadInt16BigEndian(head[HeadXMinOffset..]);
+            int right = BinaryPrimitives.ReadInt16BigEndian(head[HeadXMaxOffset..]);
+            if (left < right)
+            {
+                ReachLeft = 1 + Math.Max(0, -left / (float)UnitsPerEm);
+                ReachRight = 1 + Math.Max(0, right / (float)UnitsPerEm);
+            }
+        }
+        finally
+        {
+            HarfBuzz.BlobDestroy(table);
+        }
     }
 
     /// <summary>

@@ -84,8 +84,9 @@
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
-//   code-field N [--a11y]      no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
-//                              the frame's end; --a11y: with the tree for assistive technology active (row DV3, CodeFieldCost.cs)
+//   code-field N [--a11y] [--long]  no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//                              the frame's end; --a11y: with the tree for assistive technology active; --long: lines of
+//                              10,000 characters (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -636,7 +637,8 @@ return SceneErrors.Finish(
         ),
         "code-field" => CodeFieldCost.Run(
             args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000,
-            a11y: args.Contains("--a11y")
+            a11y: args.Contains("--a11y"),
+            longLines: args.Contains("--long")
         ),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
