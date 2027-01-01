@@ -317,9 +317,9 @@ public sealed class ScheduleTimelineTests
     /// - Tab from the box before it; Alt+Right, Alt+Shift+Left; Right, Right; Alt+Right, and Alt+Shift+Right three times; Home; Tab.
     ///
     /// Expected:
-    /// - The head "Name", with the time where it was, whose column goes to 170 and to 130; the head "Seats", where the second Right stays; its column goes to 90,
-    ///   130, 170, and 200, with which the columns have half of the view; "Name" again; then the slot. Each width is announced. Where
-    ///   the app keeps all, Tab goes to the slot.
+    /// - The head "Name", whose column goes to 170 and to 130; the head "Seats", where the second Right stays; the time stays where it
+    ///   was at both. The column of "Seats" goes to 90, 130, 170, and 200, with which the columns have half of the view; "Name" again;
+    ///   then the slot. Each width is announced. Where the app keeps all, Tab goes to the slot.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -347,6 +347,7 @@ public sealed class ScheduleTimelineTests
         Change(Key.Right, KeyModifiers.Alt);
         Change(Key.Left, KeyModifiers.Alt | KeyModifiers.Shift);
         focused.Add(scene.Press(Key.Right));
+        float movedAt = scene.Offset.X;
         focused.Add(scene.Press(Key.Right));
         Change(Key.Right, KeyModifiers.Alt);
         for (int i = 0; i < 3; i++)
@@ -360,7 +361,7 @@ public sealed class ScheduleTimelineTests
         await using Scene kept = await Scene.StartAsync(static _ => [], options with { IsResourceNameResizable = false, ResourceColumns = [floor] });
         _ = kept.App.Tree.Focus.Focus(kept.Before.Node);
 
-        Assert.Equal(across, focusedAt);
+        Assert.Equal((across, across), (focusedAt, movedAt));
         Assert.Equal(["Name", "Seats", "Seats", "Name"], focused);
         Assert.Equal([(170f, 80f), (130f, 80f), (130f, 90f), (130f, 130f), (130f, 170f), (130f, 200f)], widths);
         Assert.Equal(
@@ -708,10 +709,10 @@ public sealed class ScheduleTimelineTests
     ///   focusable box before and after each.
     ///
     /// Steps:
-    /// - Tab from the box before to the one after; focus the heading, and press Down and Up.
+    /// - Tab from the box before to the one after; scroll 100 across, focus the heading, and press Down and Up.
     ///
     /// Expected:
-    /// - Four stops, the selected appointment one of them; three without groups. Ops, then Sales.
+    /// - Four stops, the selected appointment one of them; three without groups. Ops, then Sales, with the time where it was.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -742,10 +743,14 @@ public sealed class ScheduleTimelineTests
         Assert.Equal(["Name", "two", "Sales", "6:00 AM"], Stops(scene));
         Assert.Equal(["Name", "two", "6:00 AM"], Stops(flat));
         Element sales = scene.Group("Sales");
+        scene.Wheel(-100, 0);
+        float across = scene.Offset.X;
         _ = scene.App.Tree.Focus.Focus(sales.Node);
         Assert.StartsWith("Ops", scene.Press(Key.Down), StringComparison.Ordinal);
         Assert.StartsWith("Ops", scene.Press(Key.Down), StringComparison.Ordinal);
         Assert.StartsWith("Sales", scene.Press(Key.Up), StringComparison.Ordinal);
+        Assert.NotEqual(0, across);
+        Assert.Equal(across, scene.Offset.X);
     }
 
     /// <summary>
