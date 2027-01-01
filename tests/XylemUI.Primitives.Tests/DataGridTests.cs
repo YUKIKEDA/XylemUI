@@ -311,7 +311,7 @@ public sealed class DataGridTests
 
     /// <summary>
     /// A cell the grid cannot make current, of a row no item has or of a column the grid does not have, is written back to the
-    /// current one; a column that leaves the columns gives way to the first column.
+    /// current one; a column that leaves the columns gives way to the next column that is still shown.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -321,11 +321,11 @@ public sealed class DataGridTests
     /// - Write (x, 1); settle; read the current cell. Write (r0, 40); settle; read it. Take column 2 out of the columns; settle; read it.
     ///
     /// Expected:
-    /// - (r0, 2). (r0, 2). (r0, 0).
+    /// - (r0, 2). (r0, 2). (r0, 3).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task CellNotThere_IsWrittenBack_AndAGoneColumnGivesWayToTheFirst()
+    public async Task CellNotThere_IsWrittenBack_AndAGoneColumnGivesWayToTheNext()
     {
         await using Scene scene = await Scene.StartAsync();
         _ = scene.App.Focus(scene.RowElement("r0"));
@@ -344,7 +344,7 @@ public sealed class DataGridTests
 
         Assert.Equal(new DataGridCellKey<string, int>("r0", 2), noRow);
         Assert.Equal(new DataGridCellKey<string, int>("r0", 2), noColumn);
-        Assert.Equal(new DataGridCellKey<string, int>("r0", 0), scene.Current.Get());
+        Assert.Equal(new DataGridCellKey<string, int>("r0", 3), scene.Current.Get());
     }
 
     /// <summary>
