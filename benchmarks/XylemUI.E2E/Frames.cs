@@ -114,6 +114,7 @@ internal static class Frames
         var interval = new List<double>(frames);
         var gpu = new List<double>(frames);
         var latency = new List<double>(frames);
+        var displayed = new DisplayedRefreshes();
 
         // A resize drag that starts while a frame waits for its late start (--resizes-late N, PR #695's review): N presents on the
         // synchronous resize path at the first loop iteration after frame 300 that finds the late start waiting, as WM_SIZE would
@@ -180,6 +181,11 @@ internal static class Frames
             if (scene.Renderer.TryReadPresentLatency(out double latencyMs, out _))
             {
                 latency.Add(latencyMs);
+            }
+
+            if (frame >= Warm)
+            {
+                displayed.Read(scene.Renderer);
             }
 
             if (++frame < frames)
@@ -391,6 +397,8 @@ internal static class Frames
         report.Series("present_latency_ms", [.. latency.Skip(Warm)]);
         report.Series("interval_ms", [.. interval.Skip(Warm)]);
         report.Number("missed_frames", missed);
+        report.Number("missed_refreshes", displayed.Missed);
+        report.Number("refresh_answers", displayed.Answers);
 
         // Whether the window had the foreground at the end, one of the window states Issue #184 compares against missed frames.
         report.Number(
