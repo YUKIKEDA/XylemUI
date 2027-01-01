@@ -231,6 +231,53 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A pen lifted away from its last place moves there first, with the pressure it last had, as a pen in contact has one; a pen whose
+    /// capture was lost moves nothing (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) logs its moves, ups, and clicks with the place, the buttons, and the pressure.
+    ///
+    /// Steps:
+    /// - The pen goes down at (20, 20) at half pressure, and up at (40, 30) at none. It goes down at (20, 20), loses the capture, and
+    ///   goes up at (40, 30).
+    ///
+    /// Expected:
+    /// - A move to (40, 30) with the left button at 0.5, an up and a click at 0. An up alone.
+    /// </remarks>
+    [Fact]
+    public void PenLifted_AwayFromItsLastMove_MovesThereFirst() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            var log = new List<(PointerEventKind, Vector2, PointerButtons, float)>();
+            foreach (PointerEventKind kind in (PointerEventKind[])[PointerEventKind.Move, PointerEventKind.Up, PointerEventKind.Click])
+            {
+                scene.Tree.AddPointerHandler(box, kind, EventPhase.Bubble, (in PointerEvent e) => log.Add((kind, e.Position, e.Buttons, e.Pressure)));
+            }
+
+            scene.Draw();
+
+            scene.Send(Scene.Pen(PointerInputKind.Down, 20, 20, PointerButton.Left, PointerButtons.Left));
+            scene.Send(Scene.Pen(PointerInputKind.Up, 40, 30, PointerButton.Left));
+            scene.Send(Scene.Pen(PointerInputKind.Down, 20, 20, PointerButton.Left, PointerButtons.Left));
+            scene.Send(Scene.Pen(PointerInputKind.CaptureLost, 0, 0));
+            scene.Send(Scene.Pen(PointerInputKind.Up, 40, 30, PointerButton.Left));
+
+            var end = new Vector2(40, 30);
+            Assert.Equal(
+                [
+                    (PointerEventKind.Move, end, PointerButtons.Left, 0.5f),
+                    (PointerEventKind.Up, end, PointerButtons.None, 0),
+                    (PointerEventKind.Click, end, PointerButtons.None, 0),
+                    (PointerEventKind.Up, end, PointerButtons.None, 0),
+                ],
+                log
+            );
+        });
+
+    /// <summary>
     /// A tap's click carries the count the platform gave its press, and a click made from a key gives the mouse's number, primary,
     /// no pressure, tilt, twist, or marks, and no intermediate points.
     /// </summary>
