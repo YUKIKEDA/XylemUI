@@ -13,7 +13,7 @@ public sealed class TimePickerTests
 {
     /// <summary>
     /// The field is a segmented field of the time whose group is expandable, expanded while the popup is open; Alt+Down reads the
-    /// field before the popup opens, and opening it announces "Select time" once; the popup's columns follow the locale's jm with
+    /// field before the popup opens, and the popup's columns, the first named with the popup's "Select time", follow the locale's jm with
     /// the value's rows in the middle.
     /// </summary>
     /// <remarks>
@@ -22,10 +22,10 @@ public sealed class TimePickerTests
     ///
     /// Steps:
     /// - Read the group's Expanded. Paste "3:05 PM" into the hour segment and press Alt+Down; read the value, the group's Expanded,
-    ///   the announcements, the columns' names and chosen rows, and the focus. Press Esc; read the group's Expanded and the focus.
+    ///   the columns' names and chosen rows, and the focus. Press Esc; read the group's Expanded and the focus.
     ///
     /// Expected:
-    /// - False; 15:05, true, "Select time", Hour, Minute, AM/PM, 3, 05, PM, the Hour column focused; false, the hour segment focused.
+    /// - False; 15:05, true, Select time Hour, Minute, AM/PM, 3, 05, PM, the Hour column focused; false, the hour segment focused.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -41,7 +41,6 @@ public sealed class TimePickerTests
         _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
         _ = scene.App.PumpAndSettle();
         (TimeOnly? read, bool? open) = (value.Peek(), scene.Expanded());
-        HeadlessAnnouncement[] said = [.. scene.App.Announcements];
         (string?[] names, string?[] chosen) = (scene.ColumnNames(), scene.Chosen());
         bool column = scene.App.Tree.Focus.Focused == scene.Columns()[0].Node;
         _ = scene.App.Keyboard.Press(Key.Escape);
@@ -49,8 +48,7 @@ public sealed class TimePickerTests
 
         Assert.Equal(false, closed);
         Assert.Equal((new TimeOnly(15, 5), true), (read, open));
-        Assert.Equal([new HeadlessAnnouncement("Select time", AnnouncePriority.Normal)], said);
-        Assert.Equal(["Hour", "Minute", "AM/PM"], names);
+        Assert.Equal(["Select time Hour", "Minute", "AM/PM"], names);
         Assert.Equal(["3", "05", "PM"], chosen);
         Assert.True(column);
         Assert.Equal((false, true), (scene.Expanded(), scene.App.Tree.Focus.Focused == hour.Node));
@@ -99,7 +97,7 @@ public sealed class TimePickerTests
         }
 
         Assert.Equal(new TimeOnly(0, 30), midnight);
-        Assert.Equal(["Hour", "Minute", "Second"], names);
+        Assert.Equal(["Select time Hour", "Minute", "Second"], names);
         Assert.Equal(["23", "59", "58"], chosen);
         Assert.Equal(new TimeOnly(0, 59, 0), other.Peek());
     }

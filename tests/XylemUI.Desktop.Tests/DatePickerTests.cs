@@ -62,7 +62,7 @@ public sealed class DatePickerTests
     ///   Esc. Open the second and read its chosen rows.
     ///
     /// Expected:
-    /// - Month, Day, Year; January, 1, 2000; the Month column focused. Each key opens and each closes. The
+    /// - Select date Month, Day, Year; January, 1, 2000; the Month column focused. Each key opens and each closes. The
     ///   second: March, 4, 2000.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -113,54 +113,58 @@ public sealed class DatePickerTests
         _ = scene.App.PumpAndSettle();
 
         Assert.True(focused);
-        Assert.Equal(["Month", "Day", "Year"], names);
+        Assert.Equal(["Select date Month", "Day", "Year"], names);
         Assert.Equal(["January", "1", "2000"], chosen);
         Assert.Equal([(true, true), (true, true), (true, true), (true, true), (true, true)], toggles);
         Assert.Equal(["March", "4", "2000"], scene.Chosen());
     }
 
     /// <summary>
-    /// Opening the popup announces "Select date" once, moving through it announces nothing, and its surface is a group without a
-    /// name: Narrator reads on through the rows of a dialog that nobody chose (Issue #1934).
+    /// The popup's name, "Select date", is before the first column's name when the popup opens, and gone once the focus has left the
+    /// column; the surface is a group without a name, and not a dialog, whose rows Narrator reads on through (Issue #1934).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A picker of 2000-01-05.
     ///
     /// Steps:
-    /// - Read the announcements; count the groups; open the popup and read the announcements, the dialogs, and the names
-    ///   of the groups; press Down, Right, and Left; press Esc; open it again.
+    /// - Count the groups; open the popup, and read the columns' names, the dialogs, and the names of the groups. Press Down and read
+    ///   the first column's name; press Right and Left and read the columns' names; press Esc, open it again, and read them.
     ///
     /// Expected:
-    /// - No announcement before; "Select date" once after the opening, still once after the keys and Esc, twice after the second
-    ///   opening. No dialog; one group more, none with a name.
+    /// - "Select date Month", Day, Year, also after Down and at the second opening; Month, Day, Year after Right and Left. No dialog
+    ///   and no announcement; one group more, none with a name.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Open_AnnouncesTheNameOnce_AndMakesNoDialog()
+    public async Task Open_NamesTheFirstColumnWithThePopup_UntilTheFocusLeavesIt()
     {
         await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 5))));
-        int before = scene.App.Announcements.Count;
         int others = scene.App.FindByRole(SemanticsRole.Group).Count;
-        scene.Open();
-        HeadlessAnnouncement[] opened = [.. scene.App.Announcements];
-        int dialogs = scene.App.FindByRole(SemanticsRole.Dialog).Count;
-        string?[] groups = [.. scene.App.FindByRole(SemanticsRole.Group).Select(g => scene.App.AccessibilityOf(g).Name)];
-        foreach (Key key in (Key[])[Key.Down, Key.Right, Key.Left, Key.Escape])
+        string?[] After(Key key)
         {
             _ = scene.App.Keyboard.Press(key);
             _ = scene.App.PumpAndSettle();
+            return scene.ColumnNames();
         }
 
-        int closed = scene.App.Announcements.Count;
+        scene.Open();
+        string?[] opened = scene.ColumnNames();
+        int dialogs = scene.App.FindByRole(SemanticsRole.Dialog).Count;
+        string?[] groups = [.. scene.App.FindByRole(SemanticsRole.Group).Select(g => scene.App.AccessibilityOf(g).Name)];
+        string?[] turned = After(Key.Down);
+        _ = After(Key.Right);
+        string?[] back = After(Key.Left);
+        _ = After(Key.Escape);
         scene.Open();
 
-        Assert.Equal(0, before);
-        Assert.Equal([new HeadlessAnnouncement("Select date", AnnouncePriority.Normal)], opened);
-        Assert.Equal(0, dialogs);
-        Assert.Equal(others + 1, groups.Length);
+        Assert.Equal(["Select date Month", "Day", "Year"], opened);
+        Assert.Equal(opened, turned);
+        Assert.Equal(["Month", "Day", "Year"], back);
+        Assert.Equal(opened, scene.ColumnNames());
+        Assert.Equal((0, others + 1), (dialogs, groups.Length));
         Assert.All(groups, static name => Assert.True(string.IsNullOrEmpty(name)));
-        Assert.Equal((1, 2), (closed, scene.App.Announcements.Count));
+        Assert.Empty(scene.App.Announcements);
     }
 
     /// <summary>
@@ -213,7 +217,7 @@ public sealed class DatePickerTests
         }
 
         Assert.Equal(["February", "June", "May", "January", "December", "January", "December", "November", "January"], months);
-        Assert.Equal(["Month", "Day", "Year", "Year"], columns);
+        Assert.Equal(["Select date Month", "Day", "Year", "Year"], columns);
         Assert.Equal(["2001", "2001", "1997", "1993", "1989", "2001", "1900"], years);
     }
 
