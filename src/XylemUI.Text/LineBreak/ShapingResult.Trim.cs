@@ -128,7 +128,7 @@ internal sealed partial class ShapingResult
         }
 
         int kept = BeforeBreaks(0, firstEnd);
-        return _x[kept] - _x[0] + glyphs.Ellipsis(this, RunAt(kept > 0 ? kept - 1 : 0)).Advance;
+        return Width(0, kept) + glyphs.Ellipsis(this, RunAt(kept > 0 ? kept - 1 : 0)).Advance;
     }
 
     /// <summary>
@@ -278,7 +278,7 @@ internal sealed partial class ShapingResult
 
             run = next;
             ellipsis = glyphs.Ellipsis(this, run);
-            cut = FirstFit(0, end, width - ellipsis.Advance, glyphs);
+            cut = FirstFit(0, end, width - ellipsis.Advance, glyphs, ellipsis.Advance);
         }
 
         if (width + Tolerance < ellipsis.Advance)
@@ -296,7 +296,7 @@ internal sealed partial class ShapingResult
             float withSpaces = 0;
             if (cut < Length)
             {
-                (kept, withSpaces) = LayJoinedPart(cut, Length, shaper, glyphs, layout);
+                (kept, withSpaces) = LayJoinedPart(cut, Length, shaper, glyphs, layout, ellipsis.Advance);
             }
 
             if (kept + ellipsis.Advance <= width + (2 * Tolerance) || cut >= end)
@@ -329,7 +329,8 @@ internal sealed partial class ShapingResult
             ellipsis = glyphs.Ellipsis(this, run);
             float room = width - ellipsis.Advance;
             front = LastFit(0, end, MathF.Floor(2 * room / 3), glyphs, joined: true);
-            back = FirstFit(front, end, room - Joined(0, front, glyphs), glyphs);
+            float before = Joined(0, front, glyphs);
+            back = FirstFit(front, end, room - before, glyphs, before + ellipsis.Advance);
         }
 
         if (width + Tolerance < ellipsis.Advance)
@@ -353,7 +354,7 @@ internal sealed partial class ShapingResult
             float withSpaces = 0;
             if (back < Length)
             {
-                (after, withSpaces) = LayJoinedPart(back, Length, shaper, glyphs, layout);
+                (after, withSpaces) = LayJoinedPart(back, Length, shaper, glyphs, layout, before + ellipsis.Advance);
             }
 
             float lineWidth = before + ellipsis.Advance + after;
@@ -376,12 +377,22 @@ internal sealed partial class ShapingResult
     }
 
     // A part of the joined line laid out, its hard line breaks given a space's advance for the first of each run of them and none
-    // for the rest; their glyphs become the space, which draws nothing (design §4.13, "How it is drawn"). Returns its width without
-    // the spaces at its end and with them.
-    private (float Width, float WithSpaces) LayJoinedPart(int start, int end, TextShaper shaper, TrimGlyphs glyphs, LineLayoutResult layout)
+    // for the rest; their glyphs become the space, which draws nothing (design §4.13, "How it is drawn"). Its tabs go to the stops
+    // of the line it is in, `origin` past the line's start (design §4.12, "Tab stops"). Returns its width without the spaces at its
+    // end and with them.
+    private (float Width, float WithSpaces) LayJoinedPart(
+        int start,
+        int end,
+        TextShaper shaper,
+        TrimGlyphs glyphs,
+        LineLayoutResult layout,
+        float origin = 0
+    )
     {
         int first = layout.NextGlyph;
+        _lineOrigin = origin;
         (float width, float withSpaces) = LayLine(new LineSpan(start, end, false, false, false), shaper, layout);
+        _lineOrigin = 0;
         if (_breakCount == 0 || !HasHardBreak(start, end))
         {
             return (width, withSpaces);
@@ -400,6 +411,12 @@ internal sealed partial class ShapingResult
                 TrimGlyph space = glyphs.Space(this, glyph.Run);
                 bool takes = cluster != previousCluster && (cluster == 0 || !IsHardBreak(_text[cluster - 1]));
                 glyph = new LaidGlyph(space.GlyphId, cluster, takes ? space.Advance : 0, 0, 0, glyph.Run);
+                layout.SetGlyph(g, glyph);
+            }
+            else if (_tabCount > 0 && _text[cluster] == '\t' && cluster != previousCluster)
+            {
+                // A tab after a break whose advance changed goes to its stop again, from the joined line's start.
+                glyph = glyph with { Advance = TabAdvance(origin + withSpaces, _x[cluster + 1] - _x[cluster]) };
                 layout.SetGlyph(g, glyph);
             }
 
@@ -453,7 +470,7 @@ internal sealed partial class ShapingResult
         while (low < high)
         {
             int middle = low + ((high - low + 1) / 2);
-            float advance = joined ? Joined(start, middle, glyphs) : _x[middle] - _x[start];
+            float advance = joined ? Joined(start, middle, glyphs) : Width(start, middle);
             if (advance <= room + Tolerance)
             {
                 low = middle;
@@ -473,8 +490,9 @@ internal sealed partial class ShapingResult
         return low;
     }
 
-    // The first grapheme boundary from `start` to `end` whose part to `end` of the joined line fits the room; `end` when none does.
-    private int FirstFit(int start, int end, float room, TrimGlyphs glyphs)
+    // The first grapheme boundary from `start` to `end` whose part to `end` of the joined line fits the room, the part's tabs taken
+    // to the stops of the line it is in, `origin` past the line's start; `end` when none does.
+    private int FirstFit(int start, int end, float room, TrimGlyphs glyphs, float origin)
     {
         if (room < 0)
         {
@@ -486,7 +504,7 @@ internal sealed partial class ShapingResult
         while (low < high)
         {
             int middle = low + ((high - low) / 2);
-            if (Joined(middle, end, glyphs) <= room + Tolerance)
+            if (Joined(middle, end, glyphs, origin) <= room + Tolerance)
             {
                 high = middle;
             }
@@ -505,9 +523,30 @@ internal sealed partial class ShapingResult
         return low;
     }
 
-    // The advance of a part of the joined line: as shaped once, with the first hard line break of each run a space and the rest
-    // none.
-    private float Joined(int start, int end, TrimGlyphs glyphs)
+    // The advance of a part of the joined line, `origin` past the line's start: as shaped once, with the first hard line break of
+    // each run a space and the rest none, and each tab taken to its stop (design §4.12, "Tab stops").
+    private float Joined(int start, int end, TrimGlyphs glyphs, float origin = 0)
+    {
+        if (_tabCount == 0)
+        {
+            return JoinedSpaces(start, end, glyphs);
+        }
+
+        float x = origin;
+        int from = start;
+        for (int t = FirstTab(start); t < _tabCount && _tabs[t] < end; t++)
+        {
+            int tab = _tabs[t];
+            x += JoinedSpaces(from, tab, glyphs);
+            x += TabAdvance(x, _x[tab + 1] - _x[tab]);
+            from = tab + 1;
+        }
+
+        return x + JoinedSpaces(from, end, glyphs) - origin;
+    }
+
+    // Joined with each tab a space, as shaped once.
+    private float JoinedSpaces(int start, int end, TrimGlyphs glyphs)
     {
         float advance = _x[end] - _x[start];
         for (int c = start; c < end; c++)

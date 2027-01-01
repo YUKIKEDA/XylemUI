@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using XylemUI.Text.Bidi;
 using XylemUI.Text.Unicode;
 
@@ -44,6 +45,27 @@ internal sealed partial class ShapingResult
     private float[] _x = [];
     private LineBreakOpportunity[] _breaks = [];
     private int _runCount;
+
+    // The tabs of the text, in order, and the distance between two tab stops (design §4.12, "Tab stops"): the table stays empty
+    // for a text without a tab, which then takes none of the tab stops' work.
+    private int[] _tabs = [];
+    private int _tabCount;
+    private float _tabInterval;
+
+    // Whether the line LayLine lays has a tab, found once a line, and how far past the line's start its first glyph is: 0, or for a
+    // part of a trimmed line after its ellipsis, the width before the part.
+    private bool _lineTabs;
+    private float _lineOrigin;
+
+    // The tab whose stop the line took last: a mark that HarfBuzz merges into a tab's cluster is a second glyph of it, which takes
+    // no advance (Hidden), and the tab goes to its stop once.
+    private int _lineTab;
+
+    // What Width took to the stops last: the line's start, the end of its last tab, the width to there, and the next tab.
+    private int _widthStart = -1;
+    private int _widthFrom;
+    private float _widthX;
+    private int _widthTab;
 
     // The runs of the ellipses after the text's runs (design §4.13, "The ellipsis"): a run of a font and a style the lines of a
     // trimmed text draw U+2026 in, which no character of the text has. Shaping the text again forgets them.
@@ -111,6 +133,8 @@ internal sealed partial class ShapingResult
     /// <param name="placeholders">The positions of the rooms of inline objects (design §4.8), in order: each is a font run of its own
     /// of one code unit, which is not shaped but takes one glyph of <see cref="LaidGlyph.Placeholder"/> as wide as its width.</param>
     /// <param name="widths">The width of each room, in logical pixels.</param>
+    /// <param name="tabInterval">The distance between two tab stops, in logical pixels: four times the leaf's font size (design §4.12,
+    /// "Tab stops"). 0 keeps each tab a space: as wide as one, and in the line at its end.</param>
     /// <exception cref="ArgumentException">The runs do not cover the text in order, there is not one style for each run, or a room is
     /// not a font run of its own or has no width.</exception>
     public void Shape(
@@ -120,7 +144,8 @@ internal sealed partial class ShapingResult
         TextShaper shaper,
         LineBreaker breaker,
         ReadOnlySpan<int> placeholders = default,
-        ReadOnlySpan<float> widths = default
+        ReadOnlySpan<float> widths = default,
+        float tabInterval = 0
     )
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -144,6 +169,9 @@ internal sealed partial class ShapingResult
         _runCount = 0;
         _ellipsisRunCount = 0;
         _glyphCount = 0;
+        _tabCount = 0;
+        _lineTabs = false;
+        _tabInterval = tabInterval;
 
         // The opportunities are found first: their walk tells whether the text has a pair of punctuation marks that may be trimmed.
         ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
@@ -224,6 +252,10 @@ internal sealed partial class ShapingResult
             if (invisible && HasInvisible(text.Slice(run.Start, run.Length)))
             {
                 HideInvisible(runGlyphs, _glyphCount);
+                if (tabInterval > 0)
+                {
+                    AddTabs(text, run.Start, run.Start + run.Length);
+                }
             }
         }
 
@@ -266,6 +298,21 @@ internal sealed partial class ShapingResult
     {
         ArgumentNullException.ThrowIfNull(result);
         result.Reset(width);
+        if (_tabCount == 0)
+        {
+            Wrap<NoTabs>(width, shaper, result);
+        }
+        else
+        {
+            Wrap<WithTabs>(width, shaper, result);
+        }
+    }
+
+    // Wrap, made once for a text without a tab and once for one with tabs, so that the first runs the loop it ran before the tab
+    // stops (PR #2097: a test for the tabs in each width made wrapping 6 to 21 % slower for a text without one).
+    private void Wrap<T>(float width, TextShaper shaper, LineBreakResult result)
+        where T : struct, ITabStops
+    {
         int lineStart = 0;
         int lastFit = -1;
         bool lastFitHyphen = false;
@@ -274,7 +321,7 @@ internal sealed partial class ShapingResult
         {
             LineBreakOpportunity opportunity = _breaks[k];
             bool hyphen = !opportunity.Mandatory && EndsWithSoftHyphen(opportunity.Position);
-            float lineWidth = TrimmedWidth(lineStart, opportunity.Position) + (hyphen ? HyphenWidth(opportunity.Position - 1, shaper) : 0);
+            float lineWidth = TrimmedWidth<T>(lineStart, opportunity.Position) + (hyphen ? HyphenWidth(opportunity.Position - 1, shaper) : 0);
             if (lineWidth <= width + Tolerance)
             {
                 if (opportunity.Mandatory)
@@ -374,7 +421,7 @@ internal sealed partial class ShapingResult
     /// Widens the wrapped lines just laid out until each fills a width (design §4.12, "Justified text"): the room past a line is
     /// shared equally by the gaps <see cref="LineBreaker.FindGaps"/> gives between two of its glyphs. A line a hard line break or the
     /// text's end ends, one with no gap, and one with no room keep their glyphs. Spaces at a line's start (an indent) and at its end
-    /// do not widen.
+    /// do not widen, nor do the gaps before a line's last tab.
     /// </summary>
     /// <param name="lines">The lines, from <see cref="Lay"/> and not widened since.</param>
     /// <param name="count">The number of lines to widen, from the first one.</param>
@@ -405,6 +452,13 @@ internal sealed partial class ShapingResult
             while (start < end && _text[start] is ' ' or '\u00A0' or '\u3000')
             {
                 start++;
+            }
+
+            // Only the gaps after the line's last tab widen, so that the columns the tabs line up stay (design §4.12, "Tab stops").
+            if (HasTab(start, end))
+            {
+                int last = FirstTab(end) - 1;
+                start = _tabs[last] + 1;
             }
 
             int widened = 0;
@@ -527,7 +581,11 @@ internal sealed partial class ShapingResult
 
     // One line's glyphs: the head and the tail shaped again where needed, the rest as shaped once. Returns its widths; with no
     // result, only measures them.
-    private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult? result)
+    private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult? result) =>
+        _tabCount == 0 ? LayLine<NoTabs>(line, shaper, result) : LayLine<WithTabs>(line, shaper, result);
+
+    private (float Width, float WithSpaces) LayLine<T>(in LineSpan line, TextShaper shaper, LineLayoutResult? result)
+        where T : struct, ITabStops
     {
         int headEnd = line.Start;
         if (line.Start > 0 && IsUnsafe(line.Start))
@@ -547,7 +605,16 @@ internal sealed partial class ShapingResult
         }
 
         tailStart = Math.Max(tailStart, headEnd);
-        int trimmed = TrimEnd(line.Start, line.End);
+        int trimmed = TrimEnd<T>(line.Start, line.End);
+
+        // A text without a tab writes neither: Shape cleared _lineTabs, and _lineTab is read only for a tab. The two writes of
+        // each line took lay 1.8 % longer on text without a tab (PR #2234, on the Intel N100).
+        if (T.Any)
+        {
+            _lineTabs = HasTab(line.Start, line.End);
+            _lineTab = -1;
+        }
+
         float width = 0;
         float withSpaces = 0;
 
@@ -572,11 +639,22 @@ internal sealed partial class ShapingResult
             );
         }
 
-        // The middle, as shaped once.
+        // The middle, as shaped once. A line with a tab tests its glyphs up to its last tab, and lays the rest in the loop of a line
+        // without one, which tests nothing more for each glyph.
         int from = Math.Max(headEnd, line.Start);
-        for (int g = FirstGlyphAt(from); g < _glyphCount && _glyphs[g].Cluster < tailStart; g++)
+        int g = FirstGlyphAt(from);
+        if (T.Any && _lineTabs)
         {
-            Append(_glyphs[g], result, trimmed, ref width, ref withSpaces);
+            int lastTab = _tabs[FirstTab(line.End) - 1];
+            for (; g < _glyphCount && _glyphs[g].Cluster < tailStart && _glyphs[g].Cluster <= lastTab; g++)
+            {
+                AppendTab(_glyphs[g], result, trimmed, ref width, ref withSpaces);
+            }
+        }
+
+        for (; g < _glyphCount && _glyphs[g].Cluster < tailStart; g++)
+        {
+            Append(in _glyphs[g], result, trimmed, ref width, ref withSpaces);
         }
 
         // The tail: shaped up to the line's end, with no text after it as context.
@@ -666,7 +744,14 @@ internal sealed partial class ShapingResult
                     laid = Hidden(laid, g == 0 || shaped[g - 1].Cluster != glyph.Cluster);
                 }
 
-                Append(laid, result, trimmed, ref width, ref withSpaces);
+                if (_lineTabs)
+                {
+                    AppendTab(laid, result, trimmed, ref width, ref withSpaces);
+                }
+                else
+                {
+                    Append(in laid, result, trimmed, ref width, ref withSpaces);
+                }
             }
 
             position = runEnd;
@@ -682,6 +767,19 @@ internal sealed partial class ShapingResult
         && !BidiParagraph.IsMark(text[shaped[index].Cluster])
             ? spacing
             : 0;
+
+    // A glyph of a line with a tab, `withSpaces` from the line's start; a tab is taken to its stop from there. A line without a tab
+    // calls Append alone, so that it pays nothing for the stops (PR #2097: lay took 50 % longer when every line came here).
+    private void AppendTab(LaidGlyph glyph, LineLayoutResult? result, int trimmed, ref float width, ref float withSpaces)
+    {
+        if (_text[glyph.Cluster] == '\t' && glyph.Cluster != _lineTab)
+        {
+            _lineTab = glyph.Cluster;
+            glyph = glyph with { Advance = TabAdvance(_lineOrigin + withSpaces, glyph.Advance) };
+        }
+
+        Append(in glyph, result, trimmed, ref width, ref withSpaces);
+    }
 
     private static void Append(in LaidGlyph glyph, LineLayoutResult? result, int trimmed, ref float width, ref float withSpaces)
     {
@@ -737,10 +835,104 @@ internal sealed partial class ShapingResult
         return _glyphCount;
     }
 
-    private float TrimmedWidth(int start, int end) => _x[TrimEnd(start, end)] - _x[start];
+    private float TrimmedWidth(int start, int end) => _tabCount == 0 ? TrimmedWidth<NoTabs>(start, end) : TrimmedWidth<WithTabs>(start, end);
 
-    // The end of a line without the spaces and hard line breaks at it, which hang past the line (UAX #14's SP, BK, CR, LF, NL).
-    private int TrimEnd(int start, int end)
+    // A text without a tab takes the difference of the running sums alone, and the trim of before the tab stops. Inlined, as the
+    // method it replaces was: NativeAOT called it from Wrap<NoTabs> without the hint, and wrapping took 8 to 13 % longer (PR #2097).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float TrimmedWidth<T>(int start, int end)
+        where T : struct, ITabStops => T.Any ? Width(start, TrimSpacesAndTabs(start, end)) : _x[TrimSpaces(start, end)] - _x[start];
+
+    // The width of a line's text from its start: the difference of the running sums, and with tabs, each tab taken to its stop.
+    // Wrap asks it for each break opportunity of a line, from the same start and with a later end: the tabs it has taken to their
+    // stops are kept (_widthStart to _widthFrom, _widthX wide, the next tab _widthTab), and a call takes only the tabs after them.
+    private float Width(int start, int end)
+    {
+        if (start != _widthStart || end < _widthFrom)
+        {
+            _widthStart = start;
+            _widthFrom = start;
+            _widthX = 0;
+            _widthTab = FirstTab(start);
+        }
+
+        int t = _widthTab;
+        float x = _widthX;
+        int from = _widthFrom;
+        for (; t < _tabCount && _tabs[t] < end; t++)
+        {
+            int tab = _tabs[t];
+            x += _x[tab] - _x[from];
+            x += TabAdvance(x, _x[tab + 1] - _x[tab]);
+            from = tab + 1;
+        }
+
+        (_widthTab, _widthX, _widthFrom) = (t, x, from);
+        return x + (_x[end] - _x[from]);
+    }
+
+    // The first tab at a position or after it; the count of tabs when none.
+    private int FirstTab(int position)
+    {
+        int found = Array.BinarySearch(_tabs, 0, _tabCount, position);
+        return found >= 0 ? found : ~found;
+    }
+
+    // Whether a line has a tab: one search of the table, none for a text without a tab.
+    private bool HasTab(int start, int end)
+    {
+        if (_tabCount == 0)
+        {
+            return false;
+        }
+
+        int t = FirstTab(start);
+        return t < _tabCount && _tabs[t] < end;
+    }
+
+    // The positions of the tabs of a run, which has a character that draws nothing.
+    private void AddTabs(ReadOnlySpan<char> text, int start, int end)
+    {
+        for (int i = text.Slice(start, end - start).IndexOf('\t'); i >= 0; )
+        {
+            int at = start + i;
+            if (_tabCount == _tabs.Length)
+            {
+                // Grown with the tabs found so far kept: Ensure gives a new array, empty.
+                Array.Resize(ref _tabs, Math.Max(4, 2 * _tabCount));
+            }
+
+            _tabs[_tabCount++] = at;
+            int next = text.Slice(at + 1, end - at - 1).IndexOf('\t');
+            i = next < 0 ? -1 : at + 1 + next - start;
+        }
+    }
+
+    // The advance of a tab whose line's text before it is `x` wide (design §4.12, "Tab stops"): to the first stop past x, or to the
+    // one after it when that is less than half a space away. The space is the tab's own glyph before it reaches a stop, the space
+    // of its run's font with the letter spacing.
+    private float TabAdvance(float x, float space)
+    {
+        float stop = (MathF.Floor(x / _tabInterval) + 1) * _tabInterval;
+        if (stop - x < space / 2)
+        {
+            stop += _tabInterval;
+        }
+
+        return stop - x;
+    }
+
+    // The end of a line without the spaces, tabs, and hard line breaks at it, which hang past the line (UAX #14's SP, BK, CR, LF,
+    // NL, and the tab; design §4.12, "Tab stops"). A tab hangs when the text has tab stops: shaped with no interval, it is a space's
+    // width that stays in the line, as before the stops.
+    private int TrimEnd(int start, int end) => _tabCount == 0 ? TrimSpaces(start, end) : TrimSpacesAndTabs(start, end);
+
+    // Inlined for the same reason as TrimmedWidth<T>: LayLine<NoTabs> called it without the hint.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int TrimEnd<T>(int start, int end)
+        where T : struct, ITabStops => T.Any ? TrimSpacesAndTabs(start, end) : TrimSpaces(start, end);
+
+    private int TrimSpaces(int start, int end)
     {
         while (
             end > start
@@ -756,6 +948,57 @@ internal sealed partial class ShapingResult
         }
 
         return end;
+    }
+
+    private int TrimSpacesAndTabs(int start, int end)
+    {
+        while (
+            end > start
+            && (
+                _text[end - 1] == '\t'
+                || UnicodeData.LineBreak(UnicodeData.Properties(_text[end - 1]))
+                    is LineBreakClass.SP
+                        or LineBreakClass.BK
+                        or LineBreakClass.CR
+                        or LineBreakClass.LF
+                        or LineBreakClass.NL
+            )
+        )
+        {
+            end--;
+        }
+
+        return end;
+    }
+
+    /// <summary>
+    /// Whether a text has tab stops, as a type: a method made for each of <see cref="NoTabs"/> and <see cref="WithTabs"/> is compiled
+    /// with the branch taken, so that the code of a text without a tab is the code of before the stops.
+    /// </summary>
+    private interface ITabStops
+    {
+        /// <summary>
+        /// Gets a value indicating whether the text has a tab, whose stops its lines take.
+        /// </summary>
+        static abstract bool Any { get; }
+    }
+
+    /// <summary>
+    /// A text without a tab.
+    /// </summary>
+    private readonly struct NoTabs : ITabStops
+    {
+        /// <inheritdoc/>
+        public static bool Any => false;
+    }
+
+    /// <summary>
+    /// A text with a tab.
+    /// </summary>
+    private readonly struct WithTabs : ITabStops
+    {
+        /// <inheritdoc/>
+        public static bool Any => true;
     }
 
     /// <summary>
@@ -881,6 +1124,7 @@ internal sealed partial class ShapingResult
     // after it, so the width of a range between clusters is one subtraction.
     private void SumAdvances()
     {
+        _widthStart = -1;
         Array.Fill(_x, 0, 0, Length + 1);
         for (int g = 0; g < _glyphCount; g++)
         {
