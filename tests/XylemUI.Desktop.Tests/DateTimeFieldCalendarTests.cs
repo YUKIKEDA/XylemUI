@@ -165,20 +165,21 @@ public sealed class DateTimeFieldCalendarTests
     /// The focus leaving the fields while the calendar is open reads them, as the focus leaving them reads them, with the calendar's
     /// day still unchosen: an empty time is then found wrong (decided, Issue #2289's comment 8282269502). It holds for Tab past the
     /// grid and for the focus taken from the popup to a node outside the fields (the popup's focus-out). A field of no date and no
-    /// value opens at today's month.
+    /// value opens at today, which is not selected; a field of a typed date opens at that day, selected (the day the calendar is given,
+    /// design §13.1, "開いた時の月").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A field of no value, writing to a signal of problems.
     ///
     /// Steps:
-    /// - Focus the month; press Alt+Down; read the focused day. Focus the box after the field from the code; read the problem, the
-    ///   invalid mark, whether the popup is open, and the focus. Clear the problem; focus the month; type 01, 03, 2000 over the
-    ///   segments; press Alt+Down, then Tab past the grid; read the same.
+    /// - Focus the month; press Alt+Down; read the focused day and whether it is selected; press Esc. Type 01, 03, 2000 over the
+    ///   date's segments; press Alt+Down; read the same; focus the box after the field from the code; read the problem, whether the popup is open, and the focus. Clear the problem;
+    ///   focus the month; press Alt+Down, then Tab past the grid; read the same.
     ///
     /// Expected:
-    /// - Today, January 1, 2000. After the focus is taken: no problem (every segment is empty, which is no value), the popup closed,
-    ///   the box after the field focused. After Tab: Unreadable, the field invalid, the popup closed, the box after the field focused.
+    /// - Today, January 1, 2000, not selected; then January 3, 2000, selected. After the focus is taken: Unreadable (the time is empty), the popup closed, the box after the field
+    ///   focused. After Tab: Unreadable, the field invalid, the popup closed, the box after the field focused.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -191,22 +192,74 @@ public sealed class DateTimeFieldCalendarTests
         _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
         _ = scene.App.PumpAndSettle();
         string entry = scene.FocusedName();
+        bool entrySelected = scene.FocusedIsSelected();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("01032000");
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        (string Name, bool Selected) typed = (scene.FocusedName(), scene.FocusedIsSelected());
         _ = scene.App.Focus(scene.After);
         _ = scene.App.PumpAndSettle();
-        (DateInputProblem? Problem, bool Open, bool After) taken = (problem.Peek(), scene.IsOpen(), scene.App.Tree.Focus.Focused == scene.After.Node);
+        (DateInputError? Problem, bool Open, bool After) taken = (
+            problem.Peek()?.Kind,
+            scene.IsOpen(),
+            scene.App.Tree.Focus.Focused == scene.After.Node
+        );
 
         problem.Set(null);
         _ = scene.App.Focus(scene.Segment(0));
-        _ = scene.App.Keyboard.Type("01032000");
         _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
         _ = scene.App.PumpAndSettle();
         _ = scene.App.Keyboard.Press(Key.Tab);
         _ = scene.App.PumpAndSettle();
 
         Assert.StartsWith("1, Saturday, January 1, 2000", entry, StringComparison.Ordinal);
-        Assert.Equal(((DateInputProblem?)null, false, true), taken);
+        Assert.False(entrySelected);
+        Assert.Equal(("3, Monday, January 3, 2000", true), typed);
+        Assert.Equal(((DateInputError?)DateInputError.Unreadable, false, true), taken);
         Assert.Equal((DateInputError.Unreadable, true, false), (problem.Peek()?.Kind, scene.IsInvalid(0), scene.IsOpen()));
         Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// A press in the field itself while the calendar is open, on its calendar button or on a segment, closes the calendar and reads
+    /// nothing: the focus has not left the field (derived from "as on leaving them", Issue #2289's comment 8284296075).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of no value, writing to a signal of problems.
+    ///
+    /// Steps:
+    /// - Type 01, 03, 2000 over the date's segments; press Alt+Down; press the calendar button; read the problem and whether the popup
+    ///   is open. Press Alt+Down; press the year's segment; read the same.
+    ///
+    /// Expected:
+    /// - Both times, no problem and the popup closed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PressInTheField_ClosesTheCalendar_AndReadsNothing()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(null);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value, new DateTimeFieldOptions { Problem = problem }));
+        Element button = Assert.Single(scene.App.FindByRole(SemanticsRole.Button, "Open calendar"));
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("01032000");
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Click(button);
+        _ = scene.App.PumpAndSettle();
+        (DateInputProblem? Problem, bool Open) onButton = (problem.Peek(), scene.IsOpen());
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Click(scene.Segment(2));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(((DateInputProblem?)null, false), onButton);
+        Assert.Equal(((DateInputProblem?)null, false), (problem.Peek(), scene.IsOpen()));
     }
 
     /// <summary>
@@ -620,6 +673,9 @@ public sealed class DateTimeFieldCalendarTests
         public bool IsInvalid(int field) => (App.AccessibilityOf(App.FindByRole(SemanticsRole.Group)[field]).States & SemanticsStates.Invalid) != 0;
 
         public string FocusedName() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
+
+        public bool FocusedIsSelected() =>
+            (App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).States & SemanticsStates.Selected) != 0;
 
         public ValueTask DisposeAsync()
         {

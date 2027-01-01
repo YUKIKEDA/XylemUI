@@ -57,8 +57,15 @@ public static partial class Primitive
             );
 
             // A press outside closes the calendar alone, consumed as a calendar date picker's, and the fields are read then, as on
-            // leaving them (decided, Issue #2289's comment 8284296075); Esc reads nothing.
-            _block.OutsidePressed = Read;
+            // leaving them (decided, Issue #2289's comment 8284296075); Esc reads nothing. A press in the field itself (a segment, or a
+            // calendar button) does not leave it, so it reads nothing either.
+            _block.OutsidePressed = hit =>
+            {
+                if (hit.IsNone || !Within(hit, _root))
+                {
+                    Read();
+                }
+            };
         }
 
         // The button of a field: as a calendar date picker's, it takes no focus and is no stop of Tab, and assistive technology's

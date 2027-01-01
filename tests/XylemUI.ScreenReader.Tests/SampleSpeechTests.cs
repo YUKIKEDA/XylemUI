@@ -2103,7 +2103,8 @@ public sealed class SampleSpeechTests
     ///   object back (NVDA+Shift+Left).
     ///
     /// Expected:
-    /// - Alt+Down reads the dialog "日付の選択" ("Select date") and the 5th, a data item; Right reads the 6th; Enter reads the
+    /// - Alt+Down reads the dialog "日付の選択" ("Select date") and the 5th, a data item, selected (the field's day); Right reads the
+    ///   6th; Enter reads the
     ///   minutes, a spin button at 05; the object before them is the hour at 13, the time kept.
     /// </remarks>
     /// <param name="locale">The locale.</param>
@@ -2125,7 +2126,7 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
 
         log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
-        log.AssertSaid(open, $"5日、{JapaneseDate(day)} データ項目", $"5, {EnglishDate(day)} data item");
+        log.AssertSaid(open, $"5日、{JapaneseDate(day)} データ項目 選択", $"5, {EnglishDate(day)} data item selected");
         log.AssertSaid(next, $"6日、{JapaneseDate(day.AddDays(1))} データ項目", $"6, {EnglishDate(day.AddDays(1))} data item");
         log.AssertSaid(chosen, "分 スピンボタン 05", "Minute spin button 05");
         AssertSaidWith(log, read, log.InLocale("時 スピンボタン", "Hour spin button"), "13");
