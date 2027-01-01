@@ -110,7 +110,6 @@ public static partial class Primitive
 
         private readonly IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> _columns;
         private readonly RowOrder<T, TColumnKey> _order;
-        private readonly Func<T, TKey> _rowKey;
         private readonly DataGridOptions<T, TKey, TColumnKey> _options;
 
         // The parts the default editors are made of, from the options.
@@ -146,6 +145,9 @@ public static partial class Primitive
         private readonly Signal<string?> _editError = Signal.Create<string?>(null);
         private readonly Signal<bool> _errorShown = Signal.Create(false);
 
+        // The index of the current row before a sort or a filter ordered the rows again, until the list takes them (Reshaping); -1 otherwise.
+        private int _reshapeAt = -1;
+
         // The editing, while a cell is in it: the cell, its column's editing, the editor's scope, and the editor.
         private DataGridEdit? _edit;
         private DataGridCellKey<TKey, TColumnKey> _editAt;
@@ -174,6 +176,9 @@ public static partial class Primitive
         // The columns as the grid last showed them, to find where a column that leaves was.
         private IReadOnlyList<TableColumn<T, TColumnKey>> _shownColumns = [];
         private DataGridCellKey<TKey, TColumnKey>? _written;
+
+        // Tells a screen reader that the cell F2 was pressed on is read-only; null where nothing reads.
+        private BurstAnnouncer? _readOnly;
 
         public DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -217,7 +222,7 @@ public static partial class Primitive
             : base(items, key, selection, NoLook, ListOptions(options, keep))
         {
             _order = order;
-            _rowKey = key;
+            order.Reshaping = Reshaping;
             _columns = columns;
             _options = options;
             _editors = new DataGridEditors(
@@ -254,6 +259,7 @@ public static partial class Primitive
             BuildFilter(root);
             _ = Effect.Create(ColumnsChanged);
             _ = Effect.Create(Asked);
+            _readOnly = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, static strings => strings.ReadOnlyCellMessage);
             return root;
         }
 
@@ -364,11 +370,26 @@ public static partial class Primitive
 
         // The focus came to another row, or the current row's item went: the current cell follows, at the current column, or at the
         // first column before any.
-        protected override void CurrentRowChanged()
+        protected override void CurrentRowChanged() => Write();
+
+        // A sort or a filter orders the rows again (the owner's decision on Issue #1822's comment 8287837275, for both): the list
+        // keeps its scroll position, and the current cell stays at its row's index and its column, on the row that comes there, the
+        // last row when there are fewer; a focus in a row goes with it (VirtualListState.KeepPlace). The selection stays with its
+        // rows, by their keys; a row the filter hides leaves it.
+        private void Reshaping()
         {
-            if (!KeepCurrentAfterFilter())
+            _reshapeAt = TryCurrentRow(out TKey k) && TryIndexOf(k, out int at) ? at : -1;
+            KeepPlace();
+        }
+
+        // The list took the rows in their new order: the current row is the one at the index the current row had.
+        protected override void TookItems()
+        {
+            int at = _reshapeAt;
+            _reshapeAt = -1;
+            if (at >= 0 && ItemCountRead > 0)
             {
-                Write();
+                SetCurrent(KeyAt(Math.Min(at, ItemCountRead - 1)));
             }
         }
 
@@ -407,6 +428,11 @@ public static partial class Primitive
                 case DataGridStep.Edit:
                     if (_edit is not null || _written is not { } currentCell || !Begin(currentCell, atEnd: true))
                     {
+                        if (_edit is null && _written is { } shown && IsReadOnly(shown))
+                        {
+                            _readOnly?.Changed();
+                        }
+
                         e.Propagate();
                     }
 
@@ -1056,6 +1082,17 @@ public static partial class Primitive
             return null;
         }
 
+        // Whether no editing can ever start in a cell now: its column has no commit, or the column refuses the row (design §13.1, "読むだけの
+        // セル"). A check box's cell is not read-only, though F2 starts no editing there: a press or Space turns it.
+        private bool IsReadOnly(DataGridCellKey<TKey, TColumnKey> at)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            int column = _grid.IndexOfColumn(at.Column, list);
+            return column >= 0
+                && TryIndexOf(at.Row, out int row)
+                && !(_dataOf.TryGetValue(list[column], out IDataGridColumn<T, TColumnKey>? data) && data.Edits(Items.Get()[row]));
+        }
+
         // The focus leaving the grid commits the editing (the owner's decision on Issue #1822's comment 8066284800; WCT's DataGrid.cs
         // lines 5782 to 5788); a refused value stays in the cell with its reason, and the focus goes on.
         private void FocusLeft(in FocusEvent e)
@@ -1169,6 +1206,12 @@ public static partial class Primitive
         private readonly IReadOnlySignal<bool>? _use24;
         private readonly Signal<int> _commits = Signal.Create(0);
 
+        // The sort the rows were ordered by last, to tell a change of it from the other changes.
+        private IReadOnlyList<DataGridSort<TColumnKey>>? _sorted;
+
+        // The filter the rows were last filtered by, to tell a new one from an items change.
+        private IReadOnlyList<DataGridFilter<TColumnKey>>? _filtered;
+
         public RowOrder(
             IReadOnlySignal<IReadOnlyList<T>> items,
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
@@ -1199,21 +1242,9 @@ public static partial class Primitive
 
         public IReadOnlySignal<IReadOnlyList<DataGridFilter<TColumnKey>>> Filter => _filter;
 
-        // Whether the items hold a row's key, which the filter may hide; in proportion to the items.
-        public bool Holds<TKey>(TKey k, Func<T, TKey> key)
-        {
-            IReadOnlyList<T> items = PeekOf(_items);
-            EqualityComparer<TKey> keys = EqualityComparer<TKey>.Default;
-            for (int i = 0; i < items.Count; i++)
-            {
-                if (keys.Equals(key(items[i]), k))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
+        // Called as Rows orders the rows again because the sort or the filter changed, before anything reads the new order: the grid keeps its
+        // place (the owner's decision on Issue #1822's comment 8287837275). Another change, the items' or a commit's, does not call it.
+        public Action? Reshaping { get; set; }
 
         public static RowOrder<T, TColumnKey> Of<TKey>(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -1464,15 +1495,24 @@ public static partial class Primitive
                     order[at++] = (pair.Key, pair.Value);
                 }
 
-                Array.Sort(order, (x, y) =>
+                // The texts in the order of their first items' values, as the column's sort compares them; equal values by their texts.
+                var firsts = new T[order.Length];
+                int[] indexes = new int[order.Length];
+                for (int i = 0; i < order.Length; i++)
                 {
-                    int compared = column.Compare(left[x.Item], left[y.Item]);
-                    return compared != 0 ? compared : string.CompareOrdinal(x.Text, y.Text);
+                    (firsts[i], indexes[i]) = (left[order[i].Item], i);
+                }
+
+                DataGridSortKeys keys = column.SortKeys(firsts);
+                Array.Sort(indexes, (x, y) =>
+                {
+                    int compared = keys.Compare(x, y);
+                    return compared != 0 ? compared : string.CompareOrdinal(order[x].Text, order[y].Text);
                 });
                 values.Capacity = order.Length + 1;
-                foreach ((string text, _) in order)
+                foreach (int index in indexes)
                 {
-                    values.Add(text);
+                    values.Add(order[index].Text);
                 }
             }
 
@@ -1612,6 +1652,15 @@ public static partial class Primitive
             IReadOnlyList<DataGridFilter<TColumnKey>> filter = _filter.Get();
             Func<T, bool>? condition = _rowFilter?.Get();
             _ = _commits.Get();
+
+            // A sort or a filter that the app or a press writes anew orders the rows again: the grid keeps its place and the current
+            // row's index (Reshaping); a change of the items does not.
+            if ((_sorted is not null && !ReferenceEquals(sort, _sorted)) || (_filtered is not null && !ReferenceEquals(filter, _filtered)))
+            {
+                Reshaping?.Invoke();
+            }
+
+            (_sorted, _filtered) = (sort, filter);
             ItemCount = items.Count;
             Shapes = false;
             Filters = false;
@@ -1656,14 +1705,14 @@ public static partial class Primitive
             }
 
             IReadOnlyList<IDataGridColumn<T, TColumnKey>> columns = _columns.Get();
-            var by = new List<(IDataGridColumn<T, TColumnKey> Column, int Sign)>(sort.Count);
+            var by = new List<(DataGridSortKeys Keys, int Sign)>(sort.Count);
             foreach (DataGridSort<TColumnKey> one in sort)
             {
                 foreach (IDataGridColumn<T, TColumnKey> column in columns)
                 {
                     if (column.CanSort && ColumnKeys.Equals(column.Key, one.Column))
                     {
-                        by.Add((column, one.Direction == SortDirection.Ascending ? 1 : -1));
+                        by.Add((column.SortKeys(left), one.Direction == SortDirection.Ascending ? 1 : -1));
                         break;
                     }
                 }
@@ -1680,12 +1729,14 @@ public static partial class Primitive
                 indexes[i] = i;
             }
 
-            // Array.Sort is not stable; the indexes break the ties, so that equal rows keep the items' order.
+            // Each column's values are read once, and the comparisons compare them by the rows' indexes. Array.Sort is not stable;
+            // the indexes break the ties, so that equal rows keep the items' order.
+            (DataGridSortKeys Keys, int Sign)[] keys = [.. by];
             Array.Sort(indexes, (x, y) =>
             {
-                foreach ((IDataGridColumn<T, TColumnKey> column, int sign) in by)
+                foreach ((DataGridSortKeys column, int sign) in keys)
                 {
-                    int compared = column.Compare(left[x], left[y]);
+                    int compared = column.Compare(x, y);
                     if (compared != 0)
                     {
                         return compared * sign;

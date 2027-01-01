@@ -33,7 +33,8 @@ public sealed record TableColumn<T, TColumnKey>(
     string IDataGridColumn<T, TColumnKey>.Text(T item, LocaleData locale, bool use24HourFormat) =>
         throw new InvalidOperationException("A table's column has no value to filter by.");
 
-    int IDataGridColumn<T, TColumnKey>.Compare(T x, T y) => 0;
+    DataGridSortKeys IDataGridColumn<T, TColumnKey>.SortKeys(IReadOnlyList<T> items) =>
+        throw new InvalidOperationException("A table's column only shows its cells; it does not sort.");
 
     bool IDataGridColumn<T, TColumnKey>.Edits(T item) => false;
 

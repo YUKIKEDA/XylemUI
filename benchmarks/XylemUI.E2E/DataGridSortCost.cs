@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
@@ -11,8 +12,13 @@ namespace XylemUI.E2E;
 // 100,000 and 1,000,000 rows of five typed columns (int, double, DateTime, string, bool) in a window of 800 x 600 with text and no
 // GPU, en. The rows come in an order no column sorts. A sample writes the grid's sort, by one column (the string, Ordinal) or by
 // three (the bool, the DateTime, the string), rising and falling in turn, so that each sample sorts all the rows again; and runs
-// the frame. For each, the median milliseconds of a sample and the bytes a sample allocates on the thread, the frame included; and
-// the median microseconds of a frame that changes nothing, as the baseline the sort adds to.
+// the frame. For each, the median milliseconds of a sample and the bytes a sample allocates on the thread, the frame included; then,
+// over the rows as the last sample sorted them, the median microseconds of a frame that changes nothing and of a frame that scrolls
+// the rows by 40 px, and the bytes each allocates (the frame stage of the sorted view); and, before any sort, the same frames over
+// the rows in the app's order, as the baseline the sorted view adds to. Then the stages of a sort, each timed on its own: reading the
+// sort columns' values through the columns' functions, comparing the rows by them, and moving the rows; and Array.Sort of the
+// strings with the indexes by the ordinal comparer, the floor of the comparisons; and one index of the rows' keys, which the frame
+// after a sort builds twice.
 internal static class DataGridSortCost
 {
     private const int Width = 800;
@@ -27,6 +33,7 @@ internal static class DataGridSortCost
         {
             using var scene = new SortScene(rows);
             report.Number(name + "_idle_frame_us_p50", scene.Idle(31));
+            Frames(report, name + "_unsorted_", scene);
             Write(report, name + "_one_", scene, [new(3, SortDirection.Ascending)], samples);
             Write(
                 report,
@@ -61,6 +68,47 @@ internal static class DataGridSortCost
         report.Number(prefix + "sort_ms_max", times[^1]);
         report.Number(prefix + "bytes_per_sort", (double)bytes / samples);
         report.Number(prefix + "first_shown_id", scene.FirstShown());
+        Frames(report, prefix + "sorted_", scene);
+        Stages(report, prefix, scene, sort, samples);
+    }
+
+    // The stages of a sort as the grid runs them, each on its own: reading each sort column's values through the column's
+    // function, comparing the rows by those values, and moving the rows into the sorted view; and, as the floor the comparisons
+    // come down to, Array.Sort of the string column's values with the indexes by the ordinal comparer, which is not stable; and one
+    // index of the keys of the sorted rows, built as the frame after the sort builds it twice (the virtualized list's and the list
+    // box's: Dictionary.Clear, then the key function and TryAdd for each row).
+    private static void Stages(Report report, string prefix, SortScene scene, DataGridSort<int>[] sort, int samples)
+    {
+        var keys = new double[samples];
+        var compare = new double[samples];
+        var move = new double[samples];
+        var floor = new double[samples];
+        var index = new double[samples];
+        for (int i = 0; i < samples; i++)
+        {
+            (keys[i], compare[i], move[i], floor[i], index[i]) = scene.Stages(sort);
+        }
+
+        Array.Sort(keys);
+        Array.Sort(compare);
+        Array.Sort(move);
+        Array.Sort(floor);
+        Array.Sort(index);
+        report.Number(prefix + "keys_ms_p50", keys[samples / 2]);
+        report.Number(prefix + "compare_ms_p50", compare[samples / 2]);
+        report.Number(prefix + "move_ms_p50", move[samples / 2]);
+        report.Number(prefix + "floor_ms_p50", floor[samples / 2]);
+        report.Number(prefix + "index_ms_p50", index[samples / 2]);
+    }
+
+    // The frames over the rows as they are ordered now: one that changes nothing and one that scrolls, with the bytes of each.
+    private static void Frames(Report report, string prefix, SortScene scene)
+    {
+        (double idle, double scroll, double idleBytes, double scrollBytes) = scene.Frames(31);
+        report.Number(prefix + "idle_frame_us_p50", idle);
+        report.Number(prefix + "idle_frame_bytes", idleBytes);
+        report.Number(prefix + "scroll_frame_us_p50", scroll);
+        report.Number(prefix + "scroll_frame_bytes", scrollBytes);
     }
 
     private sealed class SortScene : IDisposable
@@ -72,7 +120,11 @@ internal static class DataGridSortCost
         private readonly UiTree _tree;
         private readonly WindowFrames _frames;
         private readonly ScopeHandle _scope;
+        private readonly ScrollState _scroll;
         private readonly Item[] _rows;
+        private readonly IDataGridColumn<Item, int>[] _columns = Columns();
+        private readonly Dictionary<int, int> _index = [];
+        private readonly Func<Item, int> _key = static row => row.Id;
         private bool _falls;
 
         public SortScene(int count)
@@ -92,7 +144,7 @@ internal static class DataGridSortCost
                             .DataGrid(
                                 Signal.Create<IReadOnlyList<Item>>(_rows),
                                 static row => row.Id,
-                                Signal.Create<IReadOnlyList<IDataGridColumn<Item, int>>>(Columns()),
+                                Signal.Create<IReadOnlyList<IDataGridColumn<Item, int>>>(_columns),
                                 new SelectionModel<int>(SelectionMode.Single),
                                 new DataGridOptions<Item, int, int> { Sort = _sort, Cell = static cell => Elements.Row(cell.Content).Height(20) }
                             )
@@ -108,6 +160,41 @@ internal static class DataGridSortCost
 
             _frames.RunFrame();
             _frames.RunFrame();
+            _scroll = ScrollOf(root) ?? throw new InvalidOperationException("The data grid's rows do not scroll.");
+        }
+
+        // Over the rows as they are ordered now: the median microseconds of a frame that changes nothing and of a frame that
+        // scrolls the rows down by 40 px (two rows), and the bytes a frame of each allocates on the thread. The scroll goes back to
+        // the top after.
+        public (double Idle, double Scroll, double IdleBytes, double ScrollBytes) Frames(int samples)
+        {
+            var idle = new double[samples];
+            var scroll = new double[samples];
+            long idleBytes = 0;
+            long scrollBytes = 0;
+            for (int i = 0; i < samples; i++)
+            {
+                _time.Advance(TimeSpan.FromMilliseconds(16));
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                long start = Stopwatch.GetTimestamp();
+                _frames.RunFrame();
+                idle[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                idleBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+                _ = _scroll.SetOffset(new Vector2(0, (i + 1) * 40));
+                _time.Advance(TimeSpan.FromMilliseconds(16));
+                before = GC.GetAllocatedBytesForCurrentThread();
+                start = Stopwatch.GetTimestamp();
+                _frames.RunFrame();
+                scroll[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                scrollBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+
+            _ = _scroll.SetOffset(Vector2.Zero);
+            _time.Advance(TimeSpan.FromMilliseconds(16));
+            _frames.RunFrame();
+            Array.Sort(idle);
+            Array.Sort(scroll);
+            return (idle[samples / 2], scroll[samples / 2], (double)idleBytes / samples, (double)scrollBytes / samples);
         }
 
         // The median microseconds of a frame that changes nothing.
@@ -141,6 +228,71 @@ internal static class DataGridSortCost
             _frames.RunFrame();
         }
 
+        // The milliseconds of each stage of a sort of the rows, the grid's own (DataGrid's RowOrder), and of the floor.
+        public (double Keys, double Compare, double Move, double Floor, double Index) Stages(DataGridSort<int>[] sort)
+        {
+            IReadOnlyList<Item> items = _rows;
+            long start = Stopwatch.GetTimestamp();
+            var by = new (DataGridSortKeys Keys, int Sign)[sort.Length];
+            for (int i = 0; i < sort.Length; i++)
+            {
+                by[i] = (_columns[sort[i].Column].SortKeys(items), sort[i].Direction == SortDirection.Ascending ? 1 : -1);
+            }
+
+            double keys = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            int[] indexes = new int[items.Count];
+            for (int i = 0; i < indexes.Length; i++)
+            {
+                indexes[i] = i;
+            }
+
+            start = Stopwatch.GetTimestamp();
+            Array.Sort(indexes, (x, y) =>
+            {
+                foreach ((DataGridSortKeys column, int sign) in by)
+                {
+                    int compared = column.Compare(x, y);
+                    if (compared != 0)
+                    {
+                        return compared * sign;
+                    }
+                }
+
+                return x.CompareTo(y);
+            });
+            double compare = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            start = Stopwatch.GetTimestamp();
+            var sorted = new Item[indexes.Length];
+            for (int i = 0; i < sorted.Length; i++)
+            {
+                sorted[i] = items[indexes[i]];
+            }
+
+            double move = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            start = Stopwatch.GetTimestamp();
+            _index.Clear();
+            for (int i = 0; i < sorted.Length; i++)
+            {
+                if (!_index.TryAdd(_key(sorted[i]), i))
+                {
+                    throw new InvalidOperationException("A key comes twice.");
+                }
+            }
+
+            double index = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            var values = new string[_rows.Length];
+            var order = new int[_rows.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = _rows[i].Name;
+                order[i] = i;
+            }
+
+            start = Stopwatch.GetTimestamp();
+            Array.Sort(values, order, StringComparer.Ordinal);
+            return (keys, compare, move, Stopwatch.GetElapsedTime(start).TotalMilliseconds, index);
+        }
+
         // The id of the first row the grid shows, read from the sort the scene wrote, so that the report says the rows moved.
         public int FirstShown()
         {
@@ -162,6 +314,25 @@ internal static class DataGridSortCost
             Scope.Dispose(_scope);
             _atlas.Dispose();
             _fonts.Dispose();
+        }
+
+        // The first node under the root, depth first, that scrolls: the grid's rows.
+        private ScrollState? ScrollOf(NodeHandle node)
+        {
+            if (_tree.ScrollStateOf(node) is { } state)
+            {
+                return state;
+            }
+
+            for (NodeHandle child = _tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (ScrollOf(child) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
         }
 
         private static bool Before(Item x, Item y, IReadOnlyList<DataGridSort<int>> sort)

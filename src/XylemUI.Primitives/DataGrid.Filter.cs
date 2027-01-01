@@ -32,11 +32,6 @@ public static partial class Primitive
         // What tells assistive technology how many rows show after the filter changed; none in a tree with no window.
         private BurstAnnouncer? _countAnnouncer;
 
-        // The index the current row had in the rows before they changed, which a row the filter hid leaves to the row that takes its
-        // place; -1 while there is no current row.
-        private int _rowBefore = -1;
-        private TKey _keyBefore = default!;
-
         // The column of a key that can filter; null for none.
         private IDataGridColumn<T, TColumnKey>? FilterColumn(TColumnKey columnKey)
         {
@@ -396,55 +391,6 @@ public static partial class Primitive
             {
                 _ = Filtered(_order.SetFilter(columnKey, next));
             }
-        }
-
-        // The rows change: the index of the current row in the rows before, which the row that takes its place takes when the
-        // filter hid it (TakeItems runs before the list reads the new rows).
-        protected override void TakeItems(IReadOnlyList<T> list)
-        {
-            base.TakeItems(list);
-            _rowBefore = -1;
-            if (!TryCurrentRow(out TKey k))
-            {
-                return;
-            }
-
-            _keyBefore = k;
-            if (KeepsIndex)
-            {
-                _rowBefore = IndexOf(k);
-                return;
-            }
-
-            // A list signal's index is the new rows': the old ones are searched only when the key left them.
-            if (IndexOf(k) >= 0)
-            {
-                return;
-            }
-
-            for (int i = 0; i < ItemCountRead; i++)
-            {
-                if (RowKeys.Equals(KeyAt(i), k))
-                {
-                    _rowBefore = i;
-                    return;
-                }
-            }
-        }
-
-        // The current row's item left the rows while the items still hold it, so the filter hid it: the current cell goes to the row
-        // that took its place, at the same column, or with none to the last row (the owner's decision on Issue #1822's comment
-        // 8016645501).
-        private bool KeepCurrentAfterFilter()
-        {
-            int before = _rowBefore;
-            _rowBefore = -1;
-            if (before < 0 || TryCurrentRow(out _) || ItemCountRead == 0 || !_order.Holds(_keyBefore, _rowKey))
-            {
-                return false;
-            }
-
-            return PlaceCurrent(KeyAt(Math.Min(before, ItemCountRead - 1)));
         }
     }
 }
