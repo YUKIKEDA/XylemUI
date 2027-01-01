@@ -81,17 +81,17 @@ public sealed class DataGridCopyTests
     }
 
     /// <summary>
-    /// Selecting all and leaving one out copies every other row, also those out of view.
+    /// Selecting all and leaving one out copies every other row, also those out of view, and in the new order once the app sorted them.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - An extended grid of 10 rows, of which the height shows 3; all selected but r1; r0 focused.
     ///
     /// Steps:
-    /// - Press Control+C.
+    /// - Press Control+C. Turn the app's list of rows around; press it again.
     ///
     /// Expected:
-    /// - The lines of r0 and r2 to r9.
+    /// - The lines of r0 and r2 to r9; then those of r9 to r2 and r0.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -104,11 +104,15 @@ public sealed class DataGridCopyTests
         _ = scene.App.PumpAndSettle();
 
         scene.Press(Key.C, KeyModifiers.Control);
+        string[] before = Names();
+        scene.Rows.Set([.. scene.Rows.Peek().Reverse()]);
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.C, KeyModifiers.Control);
 
-        Assert.Equal(
-            ["r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9"],
-            scene.App.Clipboard.Text!.Split("\r\n").Select(line => line.Split('\t')[0])
-        );
+        Assert.Equal(["r0", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9"], before);
+        Assert.Equal(["r9", "r8", "r7", "r6", "r5", "r4", "r3", "r2", "r0"], Names());
+
+        string[] Names() => [.. scene.App.Clipboard.Text!.Split("\r\n").Select(line => line.Split('\t')[0])];
     }
 
     /// <summary>
@@ -272,17 +276,18 @@ public sealed class DataGridCopyTests
 
         public Signal<DataGridCellKey<string, int>?> Current { get; } = Signal.Create<DataGridCellKey<string, int>?>(null);
 
+        public Signal<IReadOnlyList<string>> Rows { get; } = Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, 10).Select(i => $"r{i}")]);
+
         public Signal<IReadOnlyList<IDataGridColumn<string, int>>> Columns { get; private set; } = null!;
 
         public static async Task<Scene> StartAsync(SelectionMode mode = SelectionMode.Extended, IDataGridColumn<string, int>[]? columns = null)
         {
             var scene = new Scene(new SelectionModel<string>(mode));
             scene.Columns = Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns ?? All());
-            IReadOnlyList<string> rows = [.. Enumerable.Range(0, 10).Select(i => $"r{i}")];
             scene.App = await HeadlessApp.StartAsync(
                 () =>
                     DataGrid(
-                            Signal.Create(rows),
+                            scene.Rows,
                             s => s,
                             scene.Columns,
                             scene.Selection,
