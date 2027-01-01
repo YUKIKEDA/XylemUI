@@ -271,14 +271,15 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - A Windows host and a hidden window on the UI thread; a folder of the test's own under the temporary folder, with one file in
-    ///   it; the watchdog stops the loop 5 s after the dialog's first folder.
+    ///   it; the watchdog stops the loop 5 s after the dialog's first folder, and does not count the time in which the dialog's thread
+    ///   answers no message.
     ///
     /// Steps:
     /// - Open a save dialog owned by the window in that folder, with the file's name and the question on. Once the dialog has
     ///   reported its first folder and its Save button (the child with the ID <c>IDOK</c>) shows and is enabled, press the button as
     ///   its own click tells the dialog (<c>WM_COMMAND</c> with <c>BN_CLICKED</c> and the button's window), again every 250 ms while
-    ///   the dialog is enabled and alone; once a second window shows on the dialog's thread, cancel the token. Run the loop until the
-    ///   task completes.
+    ///   the dialog is enabled, alone, and answers a message; once a second window shows on the dialog's thread, cancel the token.
+    ///   Run the loop until the task completes.
     ///
     /// Expected:
     /// - The second window showed.
@@ -321,6 +322,14 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
                     () =>
                     {
                         List<HWND> shownWindows = trace.Windows();
+                        if (shownWindows.Count > 0 && !trace.Answers(shownWindows[0]))
+                        {
+                            // A press now would only wait in the thread's queue. Each of them would open a question of its own once
+                            // the thread goes on (Issue #2311), and the one that waits there already gets its time first.
+                            nextPress = Environment.TickCount64 + 250;
+                            return trace.Completed(shown);
+                        }
+
                         if (!close.IsCancellationRequested)
                         {
                             // The Save button is pressed as its own click tells the dialog: the button's ID with BN_CLICKED, and
@@ -549,6 +558,7 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
         private int _windowCount = -1;
         private bool _completed;
         private int _cancelsPosted;
+        private bool _silent;
         private LoopWatchdog? _watchdog;
 
         // The host, whose dialog's thread and every close are marked; started runs on the dialog's thread first.
@@ -611,6 +621,28 @@ public sealed class Win32FileDialogsTests(UiThreadFixture ui)
             }
 
             return windows;
+        }
+
+        // Whether the dialog's thread handles messages now: it gets 10 ms to answer one that does nothing. While it does not, the
+        // watchdog's 5 s start again, as nothing that the test asks of the dialog can happen; LoadLimit, from the start of the
+        // trace, bounds that. On a runner of GitHub Actions no press was handled for 5.9 s after the dialog showed (Issue #2311).
+        // The start and the end of a silence are marked.
+        public unsafe bool Answers(HWND window)
+        {
+            nuint result;
+            bool answers = SendMessageTimeoutW(window, WM.WM_NULL, 0, 0, SMTO_NORMAL, 10, &result) != 0;
+            if (answers == _silent)
+            {
+                _silent = !answers;
+                Mark(answers ? "the dialog's thread answers again" : "the dialog's thread does not answer");
+            }
+
+            if (!answers && _clock.Elapsed < LoadLimit)
+            {
+                Volatile.Read(ref _watchdog)?.Restart();
+            }
+
+            return answers;
         }
 
         // Whether the task has completed; its completion is marked.
