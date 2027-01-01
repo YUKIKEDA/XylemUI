@@ -18,6 +18,10 @@ namespace XylemUI.E2E;
 // - scroll3_: a scroll by 3 lines, so that 3 lines come in; scroll_page_: by 40 lines, so that all are new.
 // - paint_: the same lines drawn again.
 // - widen_: a character typed in the widest line, which makes the box of the text wider with each.
+// - down_: the caret walked on from the start by one line a sample, which scrolls the field once the caret is past the lines shown; over
+//   fewer than 420 lines it stops at the last.
+//
+// With --long each line has 10,000 characters: the most a line gives to assistive technology, for the most lines given around the caret.
 // *_us is the whole of a sample; *_input_us_p50 the delivery of its input; *_bytes the bytes it allocates on this thread, the median.
 // With --a11y the tree for assistive technology is active, and each frame makes the update AccessKit takes, freed at once: no
 // adapter and no client. *_nodes is the number of nodes of the last sample's update.
@@ -41,25 +45,28 @@ internal static class CodeFieldCost
         "    }",
     ];
 
-    public static int Run(int lines, bool a11y)
+    private static readonly string Long = string.Concat(Enumerable.Repeat("total = Add(12, name); ", 435))[..10_000];
+
+    public static int Run(int lines, bool a11y, bool longLines)
     {
         UiThread.Initialize();
         using var report = new Report("code-field");
         report.Number("lines", lines);
         report.Number("a11y", a11y ? 1 : 0);
+        report.Number("long", longLines ? 1 : 0);
         SynchronizationContext? previous = SynchronizationContext.Current;
         var posts = new Posts();
         SynchronizationContext.SetSynchronizationContext(posts);
         try
         {
-            using var scene = new Scene(report, lines, posts, a11y);
+            using var scene = new Scene(report, lines, posts, a11y, longLines);
             Measure(report, "type", _ => scene.Type("a"), scene.Erase);
             Measure(report, "enter", _ => scene.Press(Key.Enter), scene.Undo);
             Measure(report, "scroll3", i => scene.ScrollTo(i * 3), null);
             Measure(report, "scroll_page", i => scene.ScrollTo(i * 40), null);
             Measure(report, "paint", _ => scene.Repaint(), null);
 
-            // The line is the widest of the text before the samples: the others have 60 characters at most.
+            // The line is the widest of the text before the samples: the others have as many characters as it had, or fewer than 80.
             for (int i = 0; i < 80; i++)
             {
                 scene.Type("a");
@@ -67,6 +74,9 @@ internal static class CodeFieldCost
             }
 
             Measure(report, "widen", _ => scene.Type("a"), null);
+            scene.Press(Key.Home, KeyModifiers.Control);
+            scene.Settle();
+            Measure(report, "down", _ => scene.Press(Key.Down), null);
 
             void Measure(Report into, string name, Action<int> input, Action? after)
             {
@@ -135,10 +145,10 @@ internal static class CodeFieldCost
         private readonly InputClock _clock = new();
         private readonly Win32Accessibility? _accessibility;
 
-        public Scene(Report report, int lines, Posts posts, bool a11y)
+        public Scene(Report report, int lines, Posts posts, bool a11y, bool longLines)
         {
             _posts = posts;
-            _buffer = new TextBuffer(string.Join('\n', Enumerable.Range(0, lines).Select(static i => Code[i % Code.Length])));
+            _buffer = new TextBuffer(string.Join('\n', Enumerable.Range(0, lines).Select(i => longLines ? Long : Code[i % Code.Length])));
             _length = _buffer.Length;
             long start = Stopwatch.GetTimestamp();
             _atlas = new GlyphAtlas(_rasterizer);
