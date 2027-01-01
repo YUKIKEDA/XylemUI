@@ -243,7 +243,7 @@ internal sealed partial class WindowFrames
         }
     }
 
-    // A glyph run of one color, `pen` from the left edge of its line at `x`; with inline objects, a run on each side of each one's
+    // A glyph run of one color, `pen` from the first glyph of its line, at `x`; with inline objects, a run on each side of each one's
     // room, which has no glyph to draw.
     private void DrawGlyphs(TextRanges ranges, ShapingResult result, ReadOnlySpan<LaidGlyph> glyphs, float x, float pen, float baseline, Color color)
     {
@@ -408,9 +408,14 @@ internal sealed partial class WindowFrames
     {
         if (ink.Shadow is { } shadow)
         {
-            // The parts of the line on each side of the selection.
-            DrawDecorationShadow(style, size, origin, from, MathF.Min(to, ink.CutFrom), center, thickness, shadow);
-            DrawDecorationShadow(style, size, origin, MathF.Max(from, ink.CutTo), to, center, thickness, shadow);
+            // The parts of the line between those selected.
+            foreach ((float left, float right) in _selectedParts)
+            {
+                DrawDecorationShadow(style, size, origin, from, MathF.Min(to, left), center, thickness, shadow);
+                from = MathF.Max(from, right);
+            }
+
+            DrawDecorationShadow(style, size, origin, from, to, center, thickness, shadow);
             return;
         }
 
@@ -425,8 +430,9 @@ internal sealed partial class WindowFrames
     }
 
     // The pieces of a line's glyphs that share a range of the look, and with byFont a font run too: their glyphs, their range,
-    // and where they start and end from the line's left edge. The glyphs of a line are left to right, so their clusters do not go
-    // back, and the ranges are walked once, from the first glyph of `near` on.
+    // and where they start and end from the line's first glyph. The glyphs are in the order they are drawn, so the clusters go back
+    // only where a part runs right to left, and the ranges are walked from the last one found, at first that of the first glyph of
+    // `near`.
     private ref struct Pieces(ReadOnlySpan<LaidGlyph> glyphs, ReadOnlySpan<PaintRun> paint, bool byFont, GlyphWindow near = default)
     {
         private readonly ReadOnlySpan<LaidGlyph> _glyphs = glyphs;
@@ -465,6 +471,11 @@ internal sealed partial class WindowFrames
         private int RangeOf(int cluster)
         {
             int range = _range;
+            while (range > 0 && cluster < _paint[range].Start)
+            {
+                range--;
+            }
+
             while (range + 1 < _paint.Length && cluster >= _paint[range + 1].Start)
             {
                 range++;
@@ -530,6 +541,11 @@ internal sealed partial class WindowFrames
         private int RangeOf(int cluster)
         {
             int range = _range;
+            while (range > 0 && cluster < _paint[range].Start)
+            {
+                range--;
+            }
+
             while (range + 1 < _paint.Length && cluster >= _paint[range + 1].Start)
             {
                 range++;

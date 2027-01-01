@@ -2399,6 +2399,7 @@ internal sealed class AccessibilityTree(UiWindow window)
             {
                 _ = _byId.Remove(nodes[i].Id.Value);
                 _changes.Add(new AccessibilityChange(nodes[i].Id, AccessibilityChangeKind.Removed));
+                runs.Spare(nodes[i]);
             }
 
             nodes.RemoveRange(at, gone);
@@ -2417,7 +2418,7 @@ internal sealed class AccessibilityTree(UiWindow window)
             all[at..before].CopyTo(all[(at + more)..]);
             for (int i = at; i < at + more; i++)
             {
-                var run = new AccessibilityNode(new AccessibilityNodeId(_nextId++), runs.Container.Node) { TextPart = TextRunPart.Run };
+                AccessibilityNode run = runs.MakeRun(new AccessibilityNodeId(_nextId++));
                 run.Stamp = _stamp;
                 _byId[run.Id.Value] = run;
                 _changes.Add(new AccessibilityChange(run.Id, AccessibilityChangeKind.Added));
@@ -4803,7 +4804,8 @@ internal sealed class AccessibilityTree(UiWindow window)
         Edges edges = leaf.PaddingBorder;
         if (first.Y == last.Y)
         {
-            return new Rect(edges.Left + first.X, edges.Top + first.Y, last.X - first.X, first.Height);
+            (float left, float right) = TextCaret.TurnedExtent(leaf, start, end) ?? (first.X, last.X);
+            return new Rect(edges.Left + left, edges.Top + first.Y, right - left, first.Height);
         }
 
         Rect box = tree.Nodes.GetRef(node).Layout.Rect;
