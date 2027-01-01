@@ -349,6 +349,11 @@ public static partial class Primitive
 
             // The box of the slid-out tool, while there is one.
             public NodeHandle Slide { get; set; }
+
+            // The tool that box shows, or showed last, and the number of times the box was taken away for it (DropSlides).
+            public string? SlideOf { get; set; }
+
+            public Signal<int> SlideTurn { get; } = Signal.Create(0);
         }
 
         // A panel the layout holds: its definition, asked for at each layout, and its content, made once.

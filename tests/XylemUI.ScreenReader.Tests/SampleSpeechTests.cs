@@ -1369,6 +1369,65 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row DK3's dock (design §13.1, "ドッキング") is read as F6 goes through its regions, as a folded tool slides out, and as its Auto
+    /// Hide puts it back at the edge.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Docking. DockingSampleTests checks where the same keys go.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the tools' tabs; F6 to Output and to README.md, and three times more; Tab three times to the folded name "Properties"
+    ///   and press Enter; Shift+Tab three times to Auto Hide and press Space; wait 1.5 seconds.
+    ///
+    /// Expected:
+    /// - "Explorer" is a tab, the first of 2, in the region 左 (Left). F6 reads the region 下 (Bottom) with Output's field, and the region
+    ///   文書 (Documents) with README.md's.
+    /// - "Properties" is a collapsed button. Enter reads its field in the group "Properties".
+    /// - The title row's buttons are 閉じる (Close) and 自動的に隠す (Auto Hide), a toggle button that is pressed.
+    /// - Space reads that Properties moved to the right edge, and its field.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Docking_WalkedWithTheKeys_ReadsTheRegionsTheFoldedToolAndItsReturn(string locale)
+    {
+        var keys = new KeySteps();
+        int explorer = keys.Add("tab");
+        int output = keys.Add("f6");
+        int readme = keys.Add("f6");
+        _ = keys.Add("f6", 3);
+        int folded = keys.Add("tab", 3);
+        int slid = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        int close = keys.Add("shift+tab");
+        int autoHide = keys.Add("shift+tab", 2);
+        int back = keys.Add("space");
+        int settled = keys.Add("wait:1500");
+
+        SpeechLog log = NvdaRun.Run("Docking", locale, keys.Text);
+
+        string edit = log.InLocale("エディット", "edit");
+        AssertSaidWith(log, explorer, log.InLocale("左", "Left"), "");
+        AssertSaidWith(log, explorer, "Explorer", log.InLocale("1の2", "1 of 2"));
+        AssertSaidWith(log, output, log.InLocale("下", "Bottom"), "");
+        AssertSaidWith(log, output, "Note of Output", edit);
+        AssertSaidWith(log, readme, log.InLocale("文書", "Documents"), "");
+        AssertSaidWith(log, readme, "Note of README.md", edit);
+        log.AssertSaid(folded, "Properties ボタン 折りたたみ", "Properties button collapsed");
+        log.AssertSaid(slid, "Properties グループ", "Properties grouping");
+        AssertSaidWith(log, slid, "Note of Properties", edit);
+        log.AssertSaid(close, "閉じる ボタン", "Close button");
+        log.AssertSaid(autoHide, "自動的に隠す トグルボタン 押されています", "Auto Hide toggle button pressed");
+        log.AssertSaid(back, settled, "Properties を右の端に移しました", "Moved Properties to the Right Edge");
+        Assert.True(
+            log[back].Concat(log[settled]).Any(said => said.StartsWith("Note of Properties", StringComparison.Ordinal)),
+            $"The field of Properties was not read.\n{log}"
+        );
+    }
+
+    /// <summary>
     /// Row B7's openers and the modal dialogs (PR #1440's checklist, items 1 to 7 and 10) are read with their names, descriptions,
     /// and buttons, and Tab stays inside a modal dialog.
     /// </summary>

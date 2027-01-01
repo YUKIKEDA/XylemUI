@@ -17,11 +17,13 @@ public sealed class DockingSampleTests
     /// - samples/Docking's root in a wrapped app of 900 by 560 in English, with no focus.
     ///
     /// Steps:
-    /// - Press Tab and F6 five times; Shift+Tab to the folded name, Enter, Shift+Tab three times, and Space, and read the role and
-    ///   the name of the focus after each.
+    /// - Press Tab once, F6 five times, Tab three times, Enter on the folded name, Shift+Tab three times, and Space on Auto Hide; read
+    ///   the role and the name of the focus after each.
     ///
     /// Expected:
-    /// - The parts named in the test, in its order.
+    /// - Tab: the tab "Explorer". F6: the fields of Output, README.md, and Theme.cs, the tab "Explorer" again, and the field of Output.
+    /// - Tab: the two splitters, and the folded name "Properties". Enter: the field of Properties. Shift+Tab: Close, More, and Auto Hide
+    ///   of its title row. Space: the field of Properties, in the group at the edge.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -41,7 +43,10 @@ public sealed class DockingSampleTests
         [
             (Key.Tab, default),
             .. Enumerable.Repeat((Key.F6, default(KeyModifiers)), 5),
-            .. Enumerable.Repeat((Key.Tab, default(KeyModifiers)), 9),
+            .. Enumerable.Repeat((Key.Tab, default(KeyModifiers)), 3),
+            (Key.Enter, default),
+            .. Enumerable.Repeat((Key.Tab, KeyModifiers.Shift), 3),
+            (Key.Space, default),
         ];
 
         var seen = new List<string>();
@@ -53,6 +58,24 @@ public sealed class DockingSampleTests
             seen.Add($"{key}: {focus.Role} {focus.Name}");
         }
 
-        Assert.Fail(string.Join("\n", seen));
+        Assert.Equal(
+            [
+                "Tab: TabItem Explorer",
+                "F6: Edit Note of Output",
+                "F6: Edit Note of README.md",
+                "F6: Edit Note of Theme.cs",
+                "F6: TabItem Explorer",
+                "F6: Edit Note of Output",
+                "Tab: Separator Bottom",
+                "Tab: Separator Documents",
+                "Tab: Button Properties",
+                "Enter: Edit Note of Properties",
+                "Tab: Button Close",
+                "Tab: Button More",
+                "Tab: Button Auto Hide",
+                "Space: Edit Note of Properties",
+            ],
+            seen
+        );
     }
 }

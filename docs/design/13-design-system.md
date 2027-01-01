@@ -7793,6 +7793,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - **道具の区画:** 上に `Tabs`（Fluent 2 の TabList の形、下線の印）、右に「畳む」（`Pin`）、「…」（`MoreHorizontal`）、「閉じる」（`Dismiss`）の順のボタン（順は [2-24 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090948655)。アイコンは導いた。Fluent の同じ意味のアイコン）。パネルが 1 つの時もタブを出す（導いた。名前がいつも同じ所にある）。制限で使えないボタン（`CanClose` が false の「閉じる」、`CanAutoHide` が false の「畳む」）は出さない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091184830)。メニューの項目は灰色で残すが、ボタンは消しても並びが崩れない）
 - **畳んだ道具の名前:** 左右の端は 90 度回した文字、上下の端は横の文字。アイコンがあれば、文字の前に出す
 - **滑り出た道具の題名の行（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8285502987)）:** 中身の上に 1 行を出す。左に題名、右に道具の区画と同じ 3 つのボタン（「畳む」「…」「閉じる」）を置く。「畳む」のボタンを押すと、道具は元の端へ戻り、出たままになる。使えないボタンは、道具の区画と同じく出さない。AvalonDock v5.1.0 も、滑り出た道具に題名の行（`AnchorablePaneTitle`）を出す（`generic.xaml`、`LayoutAutoHideWindowControl.cs`）
+- **端へ戻した時の滑り（作り手の選択）:** 滑り出た道具を、ピンやアプリが端へ戻した時と、ほかの端へ移した時は、滑り戻る動きを出さず、すぐに消す。中身は 1 か所にしか置けないので、動きの間も中身を持つと、戻した先と 2 か所になるためである
 - **「畳む」のボタンの読み方（導いた）:** 切り替えのボタンとして読ませ、畳んだ道具ではオンにする。メニューの「自動的に隠す」が、同じ言葉のままオンの印を出すためである
 - **区画の間の線:** SplitView の Fluent の線（`Fluent.SplitView`）と同じ（導いた）
 

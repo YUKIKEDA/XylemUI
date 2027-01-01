@@ -152,7 +152,10 @@ public sealed class FluentDockTests
         dock.Press(SemanticsRole.Button, "Properties");
         int groups = dock.App.FindByRole(SemanticsRole.Group, "Properties").Count;
         string[] buttons = dock.ButtonsIn(568, 0, 299, 32, "Properties");
-        Element[] pins = [.. dock.App.FindByRole(SemanticsRole.Button, "Auto Hide").Where(e => dock.App.AccessibilityOf(e).Bounds.X > 567)];
+        Element[] pins =
+        [
+            .. dock.App.FindByRole(SemanticsRole.Button, "Auto Hide").Where(e => dock.App.AccessibilityOf(e).Bounds is { X: > 567, Y: < 32 }),
+        ];
         bool[] pressed = [.. pins.Select(e => (dock.App.AccessibilityOf(e).States & SemanticsStates.Checked) != 0)];
         bool focused = dock.IsFocused("Properties");
         float pin = dock.App.AccessibilityOf(pins[0]).Bounds.Y;
@@ -295,6 +298,60 @@ public sealed class FluentDockTests
         Assert.Equal(!less, during < after);
         Assert.Equal(!less, leaving > 0);
         Assert.Equal(0, left);
+    }
+
+    /// <summary>
+    /// A tool put back at its edge while it slides out or back in is shown there at once: its slide does not go on under or over it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The dock of the goldens, drawn by WARP; the same dock with "Properties" put back at its edge, which never slid.
+    ///
+    /// Steps:
+    /// - Press the folded name of "Properties"; pump 0 and 100 ms; for the second case settle, press Escape, and pump 0 and 50 ms. Put
+    ///   the tool back at its edge in the layout, move the focus and the pointer as in the other dock, and pump one frame.
+    ///
+    /// Expected:
+    /// - Nothing is reported, such as a content in two places, and the frame is that of the dock that never slid.
+    /// </remarks>
+    /// <param name="leaving">Whether the tool is on its way back in.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ToolPutBackWhileItSlides_LeavesNoSlide(bool leaving)
+    {
+        async Task<Color[]> After(bool slides)
+        {
+            await using Scene dock = await Scene.StartAsync(Light, warp: true);
+            if (slides)
+            {
+                (int x, int y) = dock.At(SemanticsRole.Button, "Properties");
+                dock.App.Pointer.Move(x, y);
+                dock.App.Pointer.Down();
+                dock.App.Pointer.Up();
+                dock.App.Pump(TimeSpan.Zero);
+                dock.App.Pump(TimeSpan.FromMilliseconds(100));
+                if (leaving)
+                {
+                    _ = dock.App.PumpAndSettle();
+                    _ = dock.App.Keyboard.Press(Key.Escape);
+                    dock.App.Pump(TimeSpan.Zero);
+                    dock.App.Pump(TimeSpan.FromMilliseconds(50));
+                }
+            }
+
+            dock.Layout.Set(dock.Layout.Get().AutoHide("Properties", false));
+            dock.App.Pump(TimeSpan.Zero);
+            dock.Focus("README.md", settle: false);
+            dock.App.Pointer.Move(600, 200);
+            dock.App.Pump(TimeSpan.Zero);
+            Color[] frame = dock.App.Capture(out _, out _);
+            _ = dock.App.PumpAndSettle();
+            return frame;
+        }
+
+        Assert.Equal(await After(slides: false), await After(slides: true));
     }
 
     /// <summary>
@@ -450,10 +507,13 @@ public sealed class FluentDockTests
         public bool IsUnder(Element part, string id) =>
             App.FindByRole(SemanticsRole.Group, id).Any(group => App.Tree.IsInSubtree(part.Node, group.Node));
 
-        public void Focus(string id)
+        public void Focus(string id, bool settle = true)
         {
             Assert.True(App.Focus(_contents[id]), id);
-            _ = App.PumpAndSettle();
+            if (settle)
+            {
+                _ = App.PumpAndSettle();
+            }
         }
 
         public void Change(Func<DockLayout, DockLayout> change)

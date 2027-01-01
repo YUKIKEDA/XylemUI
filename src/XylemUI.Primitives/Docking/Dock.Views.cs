@@ -136,6 +136,7 @@ public static partial class Primitive
                 _slid.Set(null);
             }
 
+            DropSlides();
             if (slide is not null)
             {
                 Reveal(slide);
