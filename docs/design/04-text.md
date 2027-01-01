@@ -144,7 +144,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 
 - **`Layout`:** 中身を見ず、配置の向きを段落の向きにする。ファイルのパスや製品番号のように、中身で向きが変わると困る文に使う。WinUI の `TextReadingOrder` の `UseFlowDirection` に当たる
 - **受け継ぎ（導いた）:** 揃え方（§4.12）と同じである。葉が自分で付けた値、近い容器の値、遠い容器の値、既定の順に決まる
-- **変えた時（導いた）:** 並びが変わると、字の形と行の折り返しも変わりうる。そのため、文字の変化と同じ印を付け、整形からやり直す。段落の向きは `LineBreakCache` の鍵に入れる
+- **変えた時（導いた）:** 並びが変わると、字の形と行の折り返しも変わりうる。そのため、文字の変化と同じ印を付け、整形からやり直す。配置の向きが変わった時は、整形の結果を捨てて作り直す（向きを `LineBreakCache` の鍵には入れない）
 
 #### 組む流れ
 
@@ -169,7 +169,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 
 #### 選択と、ほかの層
 
-- **選択（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 混ざった文を選ぶと、選択の色は画面で 2 つ以上に分かれることがある。コピーする文字は文字の順である
+- **選択（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 混ざった文を選ぶと、選択の色は画面で 2 つ以上に分かれることがある。コピーする文字は文字の順である。文字の影（§4.8）は選んだ部分のそれぞれを外し、コードの欄も同じに塗る。コードの欄で行末の改行まで選んだ時の改行の幅は、行の右の端に塗る（導いた）
 - **ドラッグの位置（導いた）:** 点の下の字を画面の順で探し、その字の半分のどちら側かで位置を決める。行の外の点は、読み始めの側なら行の始め、読み終わりの側なら行の終わりになる
 - **リンク（導いた）:** 1 つのリンクが画面で 2 つ以上に分かれる時、当たり判定はそれぞれの部分で行い、a11y の矩形は全部を囲む
 - **IME（導いた）:** 候補の窓の位置は、変換中の範囲を囲む矩形から決める
@@ -679,6 +679,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   - 文（決定。2026-12-26 にオーナーが推奨の案を選んで決定、[PR #2057 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2057#issuecomment-8090641210)。英語は WinUI の `Strings/en-us/Resources.resw` と `Microsoft.UI.Xaml.Common.rc` の文と同じで、日本語は XylemUI の訳）: 「InfoBar dismissed」「通知を閉じました」。「Navigation pane opened」「ナビゲーションのペインを開きました」と「Navigation pane closed」「ナビゲーションのペインを閉じました」。「not added because the maximum character count was reached.」「文字数の上限に達したため、追加されませんでした。」。「Column Name width: 150 pixels.」「列 Name の幅: 150 ピクセル」。
   - ペインの開閉で出す時（導いた）: 利用者が開閉した時だけである（開閉のボタン、Esc と背景、仕切りの Enter）。アプリの書き込み、窓の幅で形が変わった時、項目を選んで引き出しが閉じた時は出さない。WinUI も同じ分け方である（`NavigationView.cpp` 1885〜1888・4959〜4968 行目。仕切りは WinUI に無い）。
   - 列の幅で出す時（導いた。決めた場面が「キーで変えた時」なので）: Alt+左右、「列の幅を変更」の間の左右、Esc で戻した時、「内容に合わせる」をキーで選んだ時である。ドラッグでは出さない。WinUI は、ドラッグを離した時にも出す（`TableView_Keyboard.cpp` 207〜222 行目）。
+  - 表の外の場面（決定、行 DG1h）: 編集できる表の、直せないセルで F2 を押した時に「読み取り専用」と読ませる（§13.1「読むだけのセル」）。重さは普通で、同じ `BurstAnnouncer` を使う。
 
   ライブリージョンのまま: PropertyGrid・TabOverview（と、PR #1765 の TreeSelect・Cascader）の「見つからない」、StatusPage（§13.1）、Status・Alert・Log の役の節。通知の口へ移す部品は、前のライブリージョン（TeachingTip の Polite、Calendar の見出しの文字の Polite）をやめる。
 - **呼び方（2026-12-23 にオーナーが推奨の案「先に引いておく」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）:** 決定: ファイルのダイアログと同じく、窓の根が鍵 `Announcer.Current`（`Context<IAnnouncer>`、既定値なし）に、その窓へ出す `IAnnouncer` を置く。`IAnnouncer` のメソッドは `Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` の 1 つで、`AnnouncePriority` は `Normal`・`Important` の列挙である。アプリは、`FileDialogs.Current`・`Launcher.Current` と同じく、部品を作る時か、ハンドラの中の `await` の前に引き（§6.0「ファイルのダイアログ」の「持ち主」、§2.13「引ける所」）、引いた物は `await` の後も呼べる。窓の外のコード（`XylemApp.Run` の `start` など）からは `WindowHandle.Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` で呼ぶ。呼ぶのは UI スレッドだけで、フレームの道には入らない。決定: 型と鍵の名前は `Announcer.Current`・`IAnnouncer.Announce`・`AnnouncePriority`（`Normal`・`Important`）である（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8088126048)）。空の文字は知らせにしない（導いた。読む物が無い）。決定: 閉じた窓の `IAnnouncer` と `WindowHandle` の `Announce` は、何もしない（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。閉じた後の `WindowHandle.SetState` が何もしないのと揃う（§6.0.1 の `WindowHandle`）。
@@ -2622,7 +2623,7 @@ a = \begin{cases} p - x & (p - x \ge s / 2) \\ p + T - x & (p - x < s / 2) \end{
 $$
 
 - **数え始め（決定）:** 行の頭から数える。折り返した 2 行目のタブは、2 行目の頭から数える（CSS Text 3 と同じ）
-- **右から左（決定）:** 文の始まりの端（右から左の段落では右）から数える。UAX #9 でタブは区切り（S）で、段落の段に戻るので、タブの間の部分は始まりの端から順に並ぶ。複数の向きが混ざる行の並べ替えは、行 P03b で確かめる
+- **右から左（決定）:** 文の始まりの端（右から左の段落では右）から数える。UAX #9 でタブは区切り（S）で、段落の段に戻るので、タブの間の部分は始まりの端から順に並ぶ。タブの前までの幅は、始まりの端からの距離と同じになり、進む先の式は向きによらない。向きの混ざる行、折り返した行、両端揃え、省略した行は、`BidiTextTests.Tab_GoesToAStopFromTheParagraphsStart` で確かめる
 - **行の終わりのタブ（決定）:** 行の終わり（後ろに空白、タブ、強制改行しか無い所）のタブは、行の末の空白と同じく行の幅に数えず、行の外にはみ出させる。右揃えと中央揃えの行は寄らない
 - **両端揃え（決定）:** 最後のタブより後の広げる所だけを広げる（上の「両端揃え」）。タブより前を広げると、そろえた列がずれる
 - **省略（決定）:** 「…」で切った行の中のタブも、行の頭から数えた同じ位置にそろえる（§4.13）。末尾で切った行（End）のタブは、切らない行と同じ位置に来る。先頭（Start）と中央（Middle）で切った行の「…」より後ろのタブは、行の頭から「…」と前の部分を含めて数える

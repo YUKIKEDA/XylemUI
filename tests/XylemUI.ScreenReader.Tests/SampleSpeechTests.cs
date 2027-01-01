@@ -1734,11 +1734,11 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to the header and Tab to the rows; Right; End; Down.
+    /// - Tab to the header and Tab to the rows; Right; End; Down; F2.
     ///
     /// Expected:
     /// - Tab into the rows reads the first row's first cell, notes.txt, as a data item of the data grid; Right reads Text, End
-    ///   4 KB, and Down 2 MB, each as a data item.
+    ///   4 KB, and Down 2 MB, each as a data item. F2, in a column that does not edit, reads that the cell is read-only.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -1751,6 +1751,7 @@ public sealed class SampleSpeechTests
         int right = keys.Add("right");
         int end = keys.Add("end");
         int down = keys.Add("down");
+        int edit = keys.Add("f2");
 
         SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text);
 
@@ -1759,6 +1760,49 @@ public sealed class SampleSpeechTests
         log.AssertSaid(right, "Text データ項目", "Text data item");
         log.AssertSaid(end, "4 KB データ項目", "4 KB data item");
         log.AssertSaid(down, "2 MB データ項目", "2 MB data item");
+        log.AssertSaid(edit, "読み取り専用", "Read-only");
+    }
+
+    /// <summary>
+    /// Row V2D's data grid keeps its current cell after a scroll across takes the cell's column out of the range of columns it
+    /// makes, and the cell stays what the screen reader reads as the focus (design §3.4, "2 軸の仮想化の残り", and Issue #2021).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/DataGrid with "--wide": the Fluent data grid of four files, 420 wide at 24 from the window's corner, with the columns
+    ///   Name, Kind, Size, and Note 1 to Note 12, each 140 wide (2,100 in all). It announces "Name column: only the current cell" when
+    ///   the grid lets go of every Name cell but the current one, which happens only when the column leaves the range of columns made.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the header and Tab to the rows; turn the sideways wheel 20 notches to the right over the rows (2,000 pixels, past the
+    ///   grid's end), and wait; NVDA+Tab; Right.
+    ///
+    /// Expected:
+    /// - Tab into the rows reads notes.txt as a data item; the scroll is followed by the announcement, so Name has left the range (with
+    ///   no turn of the wheel, this fails); NVDA+Tab then reads notes.txt as a data item again, the current cell whose column is out of
+    ///   view; Right reads Text as a data item.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void DataGrid_CurrentCellScrolledOut_IsStillReadAsTheFocus(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int rows = keys.Add("tab");
+        int wheel = keys.Add("hwheel:200:120:20");
+        int wait = keys.Add("wait:400");
+        int focus = keys.Add("nvda+tab");
+        int right = keys.Add("right");
+
+        SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text, ["--wide"]);
+
+        log.AssertSaid(rows, "notes.txt データ項目", "notes.txt data item");
+        log.AssertSaid(wheel, wait, "Name column: only the current cell", "Name column: only the current cell");
+        log.AssertSaid(focus, "notes.txt データ項目 フォーカス", "notes.txt data item focused");
+        log.AssertSaid(right, "Text データ項目", "Text data item");
     }
 
     /// <summary>
