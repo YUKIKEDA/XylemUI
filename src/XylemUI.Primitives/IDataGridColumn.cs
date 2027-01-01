@@ -118,6 +118,8 @@ internal abstract class DataGridSortKeys
 /// (<see cref="StringComparer.Ordinal"/>), else the type's own order.
 /// </summary>
 /// <typeparam name="TValue">The type of the column's value.</typeparam>
+/// <param name="keys">The rows' values, in the items' order.</param>
+/// <param name="comparer">The column's comparer; <see langword="null"/> for the type's own order.</param>
 internal sealed class DataGridSortKeys<TValue>(TValue[] keys, IComparer<TValue>? comparer) : DataGridSortKeys
 {
     /// <inheritdoc/>
