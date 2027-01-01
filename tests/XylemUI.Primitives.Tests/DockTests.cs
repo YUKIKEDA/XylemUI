@@ -1310,7 +1310,7 @@ public sealed partial class DockTests
             scene.Layout = Signal.Create(layout(DockLayout.Create(scene.Define)));
             string NameOf(DockPanelLook look) => look.Title.Get();
             var dress = new DockDress(
-                (panel, _) => scene.Tabs[NameOf(panel)] = Box().Width(40).Height(20),
+                group => new DockGroupDress(look => scene.Tabs[NameOf(group.PanelOf(look.Item.Get()))] = Box().Width(40).Height(20)),
                 (panel, _, _) => scene.Folded[NameOf(panel)] = Box().Width(30).Height(20),
                 dropFace: () => scene._face = Box()
             );

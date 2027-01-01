@@ -72,6 +72,9 @@ public static partial class Primitive
         // The tool slid out over the content, or null.
         private readonly Signal<string?> _slid = Signal.Create<string?>(null);
         private readonly Signal<GroupView?> _zoomShown = Signal.Create<GroupView?>(null);
+
+        // The group the focus is in, or null.
+        private readonly Signal<GroupView?> _active = Signal.Create<GroupView?>(null);
         private readonly Dictionary<string, NodeHandle> _buttons = [];
 
         // The column between the left and the right edge: the top edge, the documents, the bottom edge, and the names folded to the two.
@@ -105,7 +108,8 @@ public static partial class Primitive
             Element = root.PartKeyContext(PrimitiveKeyBindings.DockContext)
                 .OnActionsOf<DockAction>(Act)
                 .OnActionsOf<PopupActions.Dismiss>(Dismiss, _ => _slid.Get() is not null)
-                .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn);
+                .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
+                .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
         }
 
         public Element Element { get; }
@@ -179,7 +183,9 @@ public static partial class Primitive
             Element slides = Row(view.FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0).MinHeight(0);
             _tree.AppendChild(slides.Node, Slide(first).Node);
             _tree.AppendChild(slides.Node, Slide(last).Node);
-            return slides;
+
+            // A tool on its way in or out goes behind the edge, not over the names folded there.
+            return _dress.Slide is null ? slides : slides.Overflow(Overflow.Clip, Overflow.Clip);
         }
 
         // A named region that shows what an area holds.
@@ -233,6 +239,7 @@ public static partial class Primitive
                     .For(edge.Folded, static id => id, id => FoldedButton(edge, id.Get()))
                     .FlexShrink(0);
                 edge.Strip = strip.Node;
+                _dress.Strip?.Invoke(edge.Side!.Value, strip);
                 return strip;
             });
 
@@ -244,7 +251,7 @@ public static partial class Primitive
             Element button = Button(_dress.Folded?.Invoke(panel.Look, edge.Side!.Value, open) ?? PlainLook(panel.Look), () => ToggleSlide(id))
                 .OnExpand(() => SetSlide(id, open: true))
                 .OnCollapse(() => SetSlide(id, open: false));
-            _ = ContextMenu(button, () => MenuOf(id), leavesState: true);
+            _ = AttachContextMenu(button, () => MenuOf(id), leavesState: true);
             NodeHandle node = button.Node;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, (open.Get() ? SlidInfo : FoldedInfo) with { Name = panel.Title.Get() }));
             _buttons[id] = node;
@@ -258,11 +265,10 @@ public static partial class Primitive
             return button;
         }
 
-        private Element TabLook(TabLook<string> look)
+        private Element TabLook(TabLook<string> look, DockGroupDress? dress)
         {
             string id = look.Item.Get();
-            DockPanelLook panel = _panels[id].Look;
-            return (_dress.Tab?.Invoke(panel, look) ?? PlainLook(panel)).ContextMenu(() => MenuOf(id));
+            return (dress?.Tab(look) ?? PlainLook(_panels[id].Look)).ContextMenu(() => MenuOf(id));
         }
 
         private static Element PlainLook(DockPanelLook panel)
@@ -366,6 +372,9 @@ public static partial class Primitive
 
             // The layout pass that saw the panel last (_generation).
             public int Generation { get; set; }
+
+            // The box of the content while the tool is slid out, under its title row.
+            public NodeHandle SlidContent { get; set; }
 
             // The node of the slid-out content that had the focus last.
             public NodeHandle LastFocused { get; set; }

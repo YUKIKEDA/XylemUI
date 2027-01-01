@@ -17,7 +17,7 @@ public static partial class Primitive
         private Element Slide(Area edge)
         {
             Computed<bool> open = Computed.Create(() => _slid.Get() is { } id && edge.Folded.Get().Contains(id));
-            return Show(open, () => SlidOut(edge));
+            return Show(open, () => SlidOut(edge), motion: _dress.Slide?.Motion(edge.Side!.Value));
         }
 
         // The tool slid out at an edge, of the edge's size, with the band that changes it at its inner side. A press anywhere else in the
@@ -37,6 +37,7 @@ public static partial class Primitive
             var most = Length.Percent(1);
             _tree.SetStyle(box.Node, edge.IsAcross ? style with { MaxWidth = most } : style with { MaxHeight = most });
             _ = box.For(shown, static id => id, id => SlidPanel(id.Get()));
+            _dress.Slide?.Surface(edge.Side!.Value, box);
             _ = Effect.Create(() =>
             {
                 float size = (float)edge.Size.Get();
@@ -64,14 +65,34 @@ public static partial class Primitive
         private Element SlidPanel(string id)
         {
             Panel panel = _panels[id];
-            Element group = Row(panel.Content.Place().FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0);
+            Element content = Row(panel.Content.Place().FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0);
+            panel.SlidContent = content.Node;
+            Element group = content;
+            if (_dress.Slide is { } dress)
+            {
+                var tool = new DockToolLook
+                {
+                    Panel = panel.Look,
+                    IsFolded = true,
+                    CanFold = Computed.Create(() => panel.Definition.Get().CanAutoHide),
+                    CanClose = Computed.Create(() => panel.Definition.Get().CanClose),
+                    ToggleFold = () => _ = Unfold(id),
+                    Close = () => _ = TryClose(id),
+                    Menu = () => MenuOf(id),
+                };
+                group = Column(dress.Header(tool).FlexShrink(0), content.MinHeight(0)).FlexGrow(1).MinWidth(0);
+            }
+
             NodeHandle node = group.Node;
             _ = Effect.Create(() => _tree.SetPartAccessibility(node, Roles.Group with { Name = panel.Title.Get() }));
             return group;
         }
 
         // Whether a node is in the tool slid out.
-        private bool IsSlid(NodeHandle node) => _slid.Peek() is not null && Array.Exists(_edges, e => IsWithin(node, e.Slide));
+        private bool IsSlid(NodeHandle node) => _slid.Peek() is { } id && IsWithin(node, SlideOf(id));
+
+        // The box of the tool slid out, or none: one on its way back at another edge has a box too.
+        private NodeHandle SlideOf(string id) => Array.Find(_edges, e => e.Folded.Peek().Contains(id))?.Slide ?? default;
 
         // A folded tool's button slides the tool out with the focus in its content, and back in; another one's takes its place.
         private void ToggleSlide(string id) => SetSlide(id, _slid.Peek() != id);
@@ -115,14 +136,16 @@ public static partial class Primitive
         // The content of the tool slid out takes the focus, where it was last; false when nothing of it does.
         private bool FocusSlid(string id)
         {
-            if (Array.Find(_edges, e => !e.Slide.IsNone) is not { } edge || !_panels.TryGetValue(id, out Panel? panel))
+            NodeHandle slide = SlideOf(id);
+            if (slide.IsNone || !_panels.TryGetValue(id, out Panel? panel))
             {
                 return false;
             }
 
             NodeHandle last = panel.LastFocused;
-            return (!last.IsNone && _tree.Nodes.IsAlive(last) && _tree.IsInSubtree(last, edge.Slide) && _tree.Focus.Focus(last))
-                || _tree.Focus.FocusFirstIn(_tree.Nodes.GetRef(edge.Slide).FirstChild);
+            return (!last.IsNone && _tree.Nodes.IsAlive(last) && _tree.IsInSubtree(last, slide) && _tree.Focus.Focus(last))
+                || (_tree.Nodes.IsAlive(panel.SlidContent) && _tree.Focus.FocusFirstIn(panel.SlidContent))
+                || _tree.Focus.FocusFirstIn(_tree.Nodes.GetRef(slide).FirstChild);
         }
 
         private void SlideIn()

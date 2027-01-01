@@ -7782,9 +7782,12 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 
 - **落とす先の面:** `colorBrandBackground2` の面に、1 px の `colorBrandStroke1` の線、角の丸みは 4。窓の端の的も同じである（導いた）。ハイコントラストでは面を塗らず、`Highlight` の 2 px の枠だけにする
 - **今の区画:** フォーカスのある区画の、選んでいるタブの印をブランドの色にし、ほかの区画の選んでいるタブの印は灰色（`colorNeutralStroke1`、[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091184830)）にする。キーのフォーカスの輪は、今までどおり別に出す
+- **文書のタブの印（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8285502987)）:** 選んでいる文書のタブの上の端に、太さ 2（`strokeWidthThick`）の線を引く。色は上の「今の区画」と同じである。線は、左右の丸い角（8）の内側だけに引く。VS Code 1.151.1 にも、選んだタブの上の線の色の設定がある（`theme.ts` の `tab.activeBorderTop` と、使っていない区画の `tab.unfocusedActiveBorderTop`）。ドックの外の `Fluent.DocumentTabs` には引かない（導いた。区画が 1 つなので、見分ける物が無い）
 - **文書の区画:** `Fluent.DocumentTabs`（WinUI の TabView の形）
 - **道具の区画:** 上に `Tabs`（Fluent 2 の TabList の形、下線の印）、右に「畳む」（`Pin`）、「…」（`MoreHorizontal`）、「閉じる」（`Dismiss`）の順のボタン（順は [2-24 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090948655)。アイコンは導いた。Fluent の同じ意味のアイコン）。パネルが 1 つの時もタブを出す（導いた。名前がいつも同じ所にある）。制限で使えないボタン（`CanClose` が false の「閉じる」、`CanAutoHide` が false の「畳む」）は出さない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091184830)。メニューの項目は灰色で残すが、ボタンは消しても並びが崩れない）
 - **畳んだ道具の名前:** 左右の端は 90 度回した文字、上下の端は横の文字。アイコンがあれば、文字の前に出す
+- **滑り出た道具の題名の行（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8285502987)）:** 中身の上に 1 行を出す。左に題名、右に道具の区画と同じ 3 つのボタン（「畳む」「…」「閉じる」）を置く。「畳む」のボタンを押すと、道具は元の端へ戻り、出たままになる。使えないボタンは、道具の区画と同じく出さない。AvalonDock v5.1.0 も、滑り出た道具に題名の行（`AnchorablePaneTitle`）を出す（`generic.xaml`、`LayoutAutoHideWindowControl.cs`）
+- **「畳む」のボタンの読み方（導いた）:** 切り替えのボタンとして読ませ、畳んだ道具ではオンにする。メニューの「自動的に隠す」が、同じ言葉のままオンの印を出すためである
 - **区画の間の線:** SplitView の Fluent の線（`Fluent.SplitView`）と同じ（導いた）
 
 **読み上げ（[2-27 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)）:**

@@ -150,6 +150,28 @@ public static partial class Fluent
         public bool Circular => Appearance is TabListAppearance.SubtleCircular or TabListAppearance.FilledCircular;
 
         /// <summary>
+        /// Gets whether the set of tabs is the one in use among several (a dock's groups), whose indicator alone has the brand's color;
+        /// <see langword="null"/> for a set of its own, whose indicator always has it.
+        /// </summary>
+        public IReadOnlySignal<bool>? IsActive { get; private set; }
+
+        /// <summary>
+        /// Makes the indicator follow whether the set is the one in use.
+        /// </summary>
+        /// <param name="isActive">Whether it is.</param>
+        /// <returns>This strip.</returns>
+        public TabStripDress Following(IReadOnlySignal<bool> isActive)
+        {
+            IsActive = isActive;
+            _ = Effect.Create(() =>
+            {
+                _ = isActive.Get();
+                _selected?.Redraw();
+            });
+            return this;
+        }
+
+        /// <summary>
         /// Makes the look of a strip, after checking its appearance and its size.
         /// </summary>
         /// <param name="appearance">The appearance.</param>
@@ -519,6 +541,7 @@ public static partial class Fluent
 
             Color selected =
                 disabled ? looks.IndicatorDisabled
+                : _strip.IsActive is { } active ? DockLooks.MarkOf(theme, active.Get())
                 : (states & PartStates.Pressed) != 0 ? looks.IndicatorPressed
                 : (states & PartStates.Hovered) != 0 ? looks.IndicatorHovered
                 : looks.Indicator;
