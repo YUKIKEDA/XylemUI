@@ -20,9 +20,9 @@ internal abstract class ScheduleScopes<TKey>
     /// </summary>
     /// <param name="options">The options of the schedule.</param>
     /// <param name="series">The series and the occurrence.</param>
-    /// <param name="deletes">Whether the change is a deletion.</param>
+    /// <param name="takesOne">Whether the app takes the occurrence alone.</param>
     /// <returns>The choices; empty when the app takes none.</returns>
-    public abstract RecurrenceScope[] ScopesOf(ScheduleOptions<TKey> options, AppointmentSeries series, bool deletes);
+    public abstract RecurrenceScope[] ScopesOf(ScheduleOptions<TKey> options, AppointmentSeries series, bool takesOne);
 
     /// <summary>
     /// Returns whether a change moves the days of a rule that the fields cannot show, whose new days are not known.
