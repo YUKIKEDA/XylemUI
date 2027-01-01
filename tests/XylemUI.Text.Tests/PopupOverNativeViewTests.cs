@@ -60,8 +60,8 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A ClearType window on a target that shows native views, with two open popups that have a text; the first has a box that draws
-    ///   a native view while a signal is true.
+    /// - A ClearType window on a target that shows native views, with an open popup that has a text, a box that draws a native view while
+    ///   a signal is true, and an anchor with another open popup, which has a text.
     ///
     /// Steps:
     /// - Show the view, then hide it; after each, read the coverage of the two popups' texts and how often the window's list was built.
@@ -78,10 +78,13 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
             var open = Signal.Create(true);
             var view = new Part();
             scene.Mount(() =>
-                Column(
-                    Box().Width(10).Height(10).Popup(open, () => Column(Elements.Text("W"), View(view, shows))),
-                    Box().Width(10).Height(10).Popup(open, () => Elements.Text("H"))
-                )
+                Box()
+                    .Width(10)
+                    .Height(10)
+                    .Popup(
+                        open,
+                        () => Column(Elements.Text("W"), View(view, shows), Box().Width(10).Height(10).Popup(open, () => Elements.Text("H")))
+                    )
             );
             Settle(scene);
             int builds = scene.Window.MainBuilds;
@@ -104,9 +107,49 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
             }
         });
 
+    /// <summary>
+    /// The text of the developer tools' overlay is gray while the window has a native view, as the overlay is then drawn over it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A ClearType window with a text and a box that draws a native view while a signal is true, on a target that shows native views;
+    ///   an overlay that draws a letter.
+    ///
+    /// Steps:
+    /// - Read the coverage of the window's text and of the overlay's with no view, with the view, and with no view again.
+    ///
+    /// Expected:
+    /// - The window's is ClearType in all three. The overlay's is ClearType, gray, ClearType.
+    /// </remarks>
+    [Fact]
+    public void OverlayText_IsGrayOverAViewOfTheWindow() =>
+        ui.Invoke(() =>
+        {
+            using TextScene scene = Scene(layers: true);
+            var shows = Signal.Create(false);
+            var view = new Part();
+            scene.Mount(() => Column(Elements.Text("W"), View(view, shows)));
+            var overlay = new LetterOverlay();
+            scene.Window.SetOverlay(overlay);
+            Settle(scene);
+
+            var read = new List<(GlyphCoverage Window, GlyphCoverage Overlay)>();
+            foreach (bool show in (bool[])[false, true, false])
+            {
+                shows.Set(show);
+                Settle(scene);
+                read.Add((CoverageOf(scene.Window.List), CoverageOf(overlay.List!)));
+            }
+
+            Assert.Equal(
+                [(GlyphCoverage.Rgb, GlyphCoverage.Rgb), (GlyphCoverage.Rgb, GlyphCoverage.Gray), (GlyphCoverage.Rgb, GlyphCoverage.Rgb)],
+                read
+            );
+        });
+
     private TextScene Scene(bool layers)
     {
-        var scene = new TextScene(_font, new Target { LayersNativeViews = layers });
+        var scene = new TextScene(_font, target: new Target { LayersNativeViews = layers });
         scene.Window.TextRendering = ClearType;
         return scene;
     }
@@ -166,8 +209,29 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
         public PresentResult Present() => PresentResult.Shown;
     }
 
+    private sealed class LetterOverlay : IWindowOverlay
+    {
+        private readonly TextLayout _letter = new(
+            "X",
+            new TextStyle(FontRequest.Default, 24, TextLanguage.FromTag("en"), float.NaN, Color.FromRgb(0))
+        );
+
+        public DisplayList? List { get; private set; }
+
+        public Handle<UiNode> Draw(WindowFrames frames, DisplayList list)
+        {
+            List = list;
+            var context = new DrawingContext(list, default, frames, Color.FromRgb(0));
+            _ = context.LayoutText(_letter, float.PositiveInfinity);
+            context.DrawText(_letter, 0, 0);
+            return default;
+        }
+    }
+
     private sealed class Part : INativeView
     {
+        public bool IsOpaque => true;
+
         public void Attached(nint layer) { }
 
         public void Resized(int width, int height) { }

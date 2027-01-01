@@ -381,6 +381,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             SemanticsRole.Code => AccessKit.RoleCode,
             SemanticsRole.Figure => AccessKit.RoleFigure,
             SemanticsRole.Pane => AccessKit.RolePane,
+            SemanticsRole.Blockquote => AccessKit.RoleBlockquote,
             _ => AccessKit.RoleUnknown,
         };
 
@@ -1043,7 +1044,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
 
         // The window's clock, which the pointer's and the keys' input carries: a click of assistive technology after a pointer's
         // click measures the interval on one clock.
-        TimeSpan now = _window!.Now();
+        TimeSpan now = _window?.Now() ?? default;
         switch (request->Action)
         {
             case AccessKit.ActionClick when node.LinkIndex >= 0:

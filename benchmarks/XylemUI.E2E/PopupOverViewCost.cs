@@ -169,6 +169,8 @@ internal static unsafe class PopupOverViewCost
 
     private sealed class EmptyView : INativeView
     {
+        public bool IsOpaque => true;
+
         public void Attached(nint layer) { }
 
         public void Resized(int width, int height) { }

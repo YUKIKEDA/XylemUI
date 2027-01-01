@@ -219,6 +219,14 @@ internal sealed class HeadlessPlatformWindow(
     }
 
     /// <summary>
+    /// Gets the number of times the window was put over the others without the keyboard.
+    /// </summary>
+    public int BroughtToFront { get; private set; }
+
+    /// <inheritdoc/>
+    public void BringToFront() => BroughtToFront++;
+
+    /// <summary>
     /// Takes that the OS made the window active or inactive.
     /// </summary>
     /// <param name="value">Whether the window is active.</param>
@@ -306,6 +314,12 @@ internal sealed class HeadlessPlatformWindow(
     /// Gets the number of times <see cref="SetState"/> was called: the changes asked of the OS.
     /// </summary>
     public int SetStateCalls { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <see langword="true"/> at the start: the headless window records every message, as a window that assistive technology reads.
+    /// </remarks>
+    public bool HearsAnnouncements { get; set; } = true;
 
     /// <inheritdoc/>
     public void Announce(string message, AnnouncePriority priority) => _announcements.Add(new HeadlessAnnouncement(message, priority));

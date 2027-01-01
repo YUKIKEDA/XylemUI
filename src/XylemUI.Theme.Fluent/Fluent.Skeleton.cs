@@ -85,7 +85,7 @@ public static partial class Fluent
             (_one, _other) = (Paint, PaintAgain);
             (_shape, _animation, _translucent) = (shape, animation, appearance == SkeletonAppearance.Translucent);
             Element item = Elements.Box().Height(size).Draw(_one).Accessible(new AccessibilityInfo { Excluded = true });
-            _ = shape == SkeletonShape.Rectangle ? item.WidthFraction(1) : item.Width(size);
+            _ = shape == SkeletonShape.Rectangle ? item.WidthFraction(1) : item.Width(size).FlexShrink(0);
             Element = item;
             MotionLoop motion = MotionLoop.Share(animation == SkeletonAnimation.Wave ? SkeletonWaveRound : SkeletonPulseRound);
             _ = Effect.Create(() =>

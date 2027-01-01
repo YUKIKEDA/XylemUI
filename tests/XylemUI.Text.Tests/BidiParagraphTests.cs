@@ -289,6 +289,100 @@ public sealed class BidiParagraphTests
                 .All(i => levels[i] == "x" || actual[starts[i]] == int.Parse(levels[i], CultureInfo.InvariantCulture)) && places.SequenceEqual(order);
     }
 
+    /// <summary>
+    /// The values a message leaves without isolates are drawn where they would be with them (design §4.2, "文言に差し込む名前や数"): in a
+    /// message written left to right, a value with no character that turns the text, when the message's own text has none either.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Patterns of two values with Latin, kana, no letters, or Hebrew around them, with numbers, signs, and brackets next to the values;
+    ///   values of Latin, digits, signs, brackets, Hebrew, Arabic with digits, and nothing.
+    ///
+    /// Steps:
+    /// - Fill each pattern with each pair of values, once with every value between U+2068 and U+2069, and once with those alone that the
+    ///   rule isolates; order both, the paragraph's direction by its content and else left to right.
+    ///
+    /// Expected:
+    /// - Both orders show the same characters, the marks left aside. The rule does isolate the numbers of the Hebrew patterns, whose
+    ///   order is another without: the range 3-5 in the Hebrew "from {0}-{1}" reads 5-3 with isolates and 3-5 without.
+    /// </remarks>
+    [Fact]
+    public void Order_OfAMessageWithTheIsolatesItNeeds_IsThatWithAll()
+    {
+        const string hebrew = "\u05E9\u05DC\u05D5\u05DD";
+        string[] patterns =
+        [
+            "Hello {0}, {1}!",
+            "{0} ({1})",
+            "{0}-{1}",
+            "+{0} 7 {1}% 8",
+            "{0}: {1}",
+            "{0} さんから {1} 件",
+            "[{0}] 1/{1}/2 x",
+            $"{{0}} {hebrew} {{1}}",
+            $"{hebrew} {{0}}-{{1}}",
+            $"a {hebrew} {{0}} ({{1}}) 7",
+            $"{{0}}, {{1}} - {hebrew}.",
+        ];
+        string[] values = [string.Empty, "Ann", "3", "1,234.5", "-5", "%", "(", "a) b", "田中", hebrew, $"{hebrew} 12", "\u0633 4-5", $"C {hebrew}"];
+        var paragraph = new BidiParagraph();
+        var wrong = new List<string>();
+        foreach (string pattern in patterns)
+        {
+            foreach (string first in values)
+            {
+                foreach (string second in values)
+                {
+                    string all = string.Format(CultureInfo.InvariantCulture, pattern, Isolated(first), Isolated(second));
+                    string needed = string.Format(CultureInfo.InvariantCulture, pattern, IfNeeded(pattern, first), IfNeeded(pattern, second));
+                    if (Shown(paragraph, all) != Shown(paragraph, needed))
+                    {
+                        wrong.Add($"{pattern} | {first} | {second}");
+                    }
+                }
+            }
+        }
+
+        Assert.Empty(wrong);
+        Assert.NotEqual(Shown(paragraph, $"{hebrew} {Isolated("3")}-{Isolated("5")}"), Shown(paragraph, $"{hebrew} 3-5"));
+
+        static string Isolated(string value) => $"\u2068{value}\u2069";
+        static string IfNeeded(string pattern, string value) =>
+            BidiParagraph.CanTurn(pattern) || BidiParagraph.CanTurn(value) ? Isolated(value) : value;
+    }
+
+    // The characters from left to right as they are drawn, a mirrored bracket as the other one, without the marks of direction.
+    private static string Shown(BidiParagraph paragraph, string text)
+    {
+        paragraph.Resolve(text, Math.Max(0, BidiParagraph.FirstStrong(text)));
+        var shown = new StringBuilder();
+        foreach (BidiRun run in paragraph.LineRuns(0, text.Length))
+        {
+            bool turned = (run.Level & 1) != 0;
+            for (int i = 0; i < run.Length; i++)
+            {
+                char c = text[turned ? run.Start + run.Length - 1 - i : run.Start + i];
+                if (!BidiParagraph.IsMark(c))
+                {
+                    _ = shown.Append(
+                        turned
+                            ? c switch
+                            {
+                                '(' => ')',
+                                ')' => '(',
+                                '[' => ']',
+                                ']' => '[',
+                                _ => c,
+                            }
+                            : c
+                    );
+                }
+            }
+        }
+
+        return shown.ToString();
+    }
+
     private static IEnumerable<string> Lines(string name)
     {
         using FileStream file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Unicode", name));

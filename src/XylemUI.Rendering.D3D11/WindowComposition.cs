@@ -8,7 +8,8 @@ namespace XylemUI.Rendering.D3D11;
 /// <summary>
 /// The DirectComposition tree of a window (design §5.0.6 and §6.0.2, "Mica の描き方"). Under its root, back to front: a color behind
 /// the frame, for a window that is not transparent; the frame, a composition swap chain; the native views, each in a layer of its
-/// own; and over a list's native views, the picture of the popups after it, before their own native views. The DirectComposition device is bound to no Direct3D device, so the tree and the native views outlive a lost one: only the
+/// own; and over a list's native views, the picture of the popups after it, before their own native
+/// views. The DirectComposition device is bound to no Direct3D device, so the tree and the native views outlive a lost one: only the
 /// swap chains are made again and put back (design §5.0.2, "デバイスの喪失からの復帰").
 /// </summary>
 internal sealed unsafe class WindowComposition : IDisposable
@@ -290,14 +291,7 @@ internal sealed unsafe class WindowComposition : IDisposable
                 }
 
                 PlacedView placed = _views[count++];
-                if (placed.Left != entry.Left || placed.Top != entry.Top)
-                {
-                    HResults.ThrowIfFailed(placed.Layer->SetOffsetX(entry.Left), "IDCompositionVisual::SetOffsetX");
-                    HResults.ThrowIfFailed(placed.Layer->SetOffsetY(entry.Top), "IDCompositionVisual::SetOffsetY");
-                    (placed.Left, placed.Top) = (entry.Left, entry.Top);
-                    IsChanged = true;
-                }
-
+                IsChanged |= placed.Layer!.Place(list, entry);
                 (int Width, int Height) size = ((int)MathF.Round(entry.Width), (int)MathF.Round(entry.Height));
                 if (placed.Size != size)
                 {
@@ -473,17 +467,17 @@ internal sealed unsafe class WindowComposition : IDisposable
         {
             placed = _views[from];
             _views.RemoveAt(from);
-            HResults.ThrowIfFailed(_root->RemoveVisual(placed.Layer), "IDCompositionVisual::RemoveVisual (popups)");
+            HResults.ThrowIfFailed(_root->RemoveVisual(placed.Visual), "IDCompositionVisual::RemoveVisual (popups)");
         }
         else
         {
-            placed = new PlacedView(picture, picture.Visual);
+            placed = new PlacedView(picture, null);
         }
 
-        IDCompositionVisual* below = _views[to - 1].Layer;
+        IDCompositionVisual* below = _views[to - 1].Visual;
         _views.Insert(to, placed);
         IsChanged = true;
-        HResults.ThrowIfFailed(_root->AddVisual(placed.Layer, BOOL.TRUE, below), "IDCompositionVisual::AddVisual (popups)");
+        HResults.ThrowIfFailed(_root->AddVisual(placed.Visual, BOOL.TRUE, below), "IDCompositionVisual::AddVisual (popups)");
     }
 
     // Releases the pictures from an index on, which are in no place of the order any more.
@@ -506,26 +500,20 @@ internal sealed unsafe class WindowComposition : IDisposable
         {
             placed = _views[from];
             _views.RemoveAt(from);
-            HResults.ThrowIfFailed(_root->RemoveVisual(placed.Layer), "IDCompositionVisual::RemoveVisual");
+            HResults.ThrowIfFailed(_root->RemoveVisual(placed.Visual), "IDCompositionVisual::RemoveVisual");
         }
         else
         {
-            IDCompositionVisual* layer = NewVisual();
-            if (layer is null)
-            {
-                throw new InvalidOperationException("IDCompositionDevice2::CreateVisual failed (native view).");
-            }
-
-            placed = new PlacedView(view, layer);
+            placed = new PlacedView(view, NativeViewLayer.Create((IDCompositionDevice2*)_device));
         }
 
-        IDCompositionVisual* below = to == 0 ? _frame : _views[to - 1].Layer;
+        IDCompositionVisual* below = to == 0 ? _frame : _views[to - 1].Visual;
         _views.Insert(to, placed);
         IsChanged = true;
-        HResults.ThrowIfFailed(_root->AddVisual(placed.Layer, BOOL.TRUE, below), "IDCompositionVisual::AddVisual");
+        HResults.ThrowIfFailed(_root->AddVisual(placed.Visual, BOOL.TRUE, below), "IDCompositionVisual::AddVisual");
         if (from < 0)
         {
-            Tell(view, (nint)placed.Layer, static (part, layer) => part.Attached(layer));
+            Tell(view, (nint)placed.Layer!.Content, static (part, layer) => part.Attached(layer));
         }
     }
 
@@ -536,17 +524,17 @@ internal sealed unsafe class WindowComposition : IDisposable
         IsChanged = true;
         if (placed.View is not { } view)
         {
-            _ = _root->RemoveVisual(placed.Layer);
+            _ = _root->RemoveVisual(placed.Visual);
             return;
         }
 
         Tell(view, 0, static (part, _) => part.Detached());
-        _ = _root->RemoveVisual(placed.Layer);
-        _ = ((IUnknown*)placed.Layer)->Release();
+        _ = _root->RemoveVisual(placed.Visual);
+        placed.Layer!.Dispose();
     }
 
-    // A native view with its layer, and the place and the size it has now; or a picture, which releases its layer itself.
-    private sealed class PlacedView(object content, IDCompositionVisual* layer)
+    // A native view with its layer, and the size it has now; or a picture, which releases its visual itself.
+    private sealed class PlacedView(object content, NativeViewLayer? layer)
     {
         public object Content { get; } = content;
 
@@ -554,11 +542,10 @@ internal sealed unsafe class WindowComposition : IDisposable
 
         public PictureLayer? Picture => Content as PictureLayer;
 
-        public IDCompositionVisual* Layer { get; } = layer;
+        public NativeViewLayer? Layer { get; } = layer;
 
-        public float Left { get; set; }
-
-        public float Top { get; set; }
+        // The visual in the window's tree.
+        public IDCompositionVisual* Visual => Layer is null ? Picture!.Visual : Layer.Outer;
 
         public (int Width, int Height) Size { get; set; } = (-1, -1);
     }

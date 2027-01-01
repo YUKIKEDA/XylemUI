@@ -128,9 +128,10 @@ internal sealed class PopupHandle
 /// Puts popups over the window (design §7.3, <c>OverlayPopupHost</c>): each one's root is a render root of the window's tree, laid
 /// out at the window's size and drawn into a display list of its own over the window's list. It keeps the open popups, back to front.
 /// </summary>
-/// <param name="tree">The window's tree.</param>
-internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
+/// <param name="window">The window.</param>
+internal sealed class OverlayPopupHost(UiWindow window) : IPopupHost
 {
+    private readonly UiTree _tree = window.Tree;
     private readonly List<PopupHandle> _open = [];
     private readonly Stack<DisplayList> _lists = new();
     private readonly List<PopupBlock> _waiting = [];
@@ -203,24 +204,24 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         if (options.IsAttachedShow)
         {
             AttachedCount++;
-            tree.SetKeepsFocusOnPress(frame, keeps: true);
+            _tree.SetKeepsFocusOnPress(frame, keeps: true);
         }
 
         // Whether popup::Dismiss can run may be another answer now (HasFront), here and where a popup starts to leave.
-        tree.Actions.PopupsChanged();
+        window.Actions.PopupsChanged();
 
-        tree.AttachRoot(root);
-        Rect laid = tree.Root.IsNone ? default : tree.Nodes.GetRef(tree.Root).Layout.Rect;
+        _tree.AttachRoot(window, root);
+        Rect laid = window.Root.IsNone ? default : _tree.Nodes.GetRef(window.Root).Layout.Rect;
         Resize(popup, _window ?? new Size(laid.Width, laid.Height));
         if (options.IsStandard)
         {
-            tree.Focus.PushScope(root, options.IsModal);
+            window.Focus.PushScope(root, options.IsModal);
         }
 
         // The anchor shows that its popup is open (design §7.3, "The anchor's Open"); the window's root does not.
-        if (options.MarksAnchor && tree.Nodes.IsAlive(anchor))
+        if (options.MarksAnchor && _tree.Nodes.IsAlive(anchor))
         {
-            tree.SetPseudoState(anchor, PseudoState.Open, on: true);
+            _tree.SetPseudoState(anchor, PseudoState.Open, on: true);
         }
 
         if (options.IsModal)
@@ -230,10 +231,10 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             // The keys do not reach what is behind either (design §7.2, IsModal): the node focused there loses the focus now, so that
             // a popup with nothing to focus, or one opened while the window is not active, does not leave the keys and the input
             // method to it. Its scope, pushed above, gives the focus back when the popup closes.
-            tree.Focus.Lose(tree.Focus.Focused, subtree: false);
+            window.Focus.Lose(window.Focus.Focused, subtree: false);
         }
 
-        tree.NoteWork();
+        window.NoteWork();
         return popup;
     }
 
@@ -263,9 +264,9 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
 
         popup.Options = options;
         TransientCount--;
-        tree.Focus.MakeScopeStandard(popup.Root);
-        tree.Actions.PopupsChanged();
-        tree.NoteWork();
+        window.Focus.MakeScopeStandard(popup.Root);
+        window.Actions.PopupsChanged();
+        window.NoteWork();
         return true;
     }
 
@@ -285,7 +286,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             _waiting.Add(block);
         }
 
-        tree.NoteWork();
+        window.NoteWork();
     }
 
     /// <summary>
@@ -357,7 +358,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         _lists.Push(popup.List);
 
         // The main list is drawn again without the popup's.
-        tree.RebuildWindow();
+        window.RebuildWindow();
     }
 
     /// <summary>
@@ -368,15 +369,15 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     public void BeginClose(PopupHandle popup)
     {
         popup.Closing = true;
-        tree.Actions.PopupsChanged();
-        tree.SetInert(popup.Root, inert: true);
-        tree.Focus.PopScope(popup.Root);
+        window.Actions.PopupsChanged();
+        _tree.SetInert(popup.Root, inert: true);
+        window.Focus.PopScope(popup.Root);
 
         // A popup with no scope, a tooltip's, can hold the focus too (Issue #1167).
-        tree.Focus.Lose(popup.Root);
-        if (popup.Options.MarksAnchor && tree.Nodes.IsAlive(popup.Anchor) && !OpenAgainst(popup.Anchor))
+        window.Focus.Lose(popup.Root);
+        if (popup.Options.MarksAnchor && _tree.Nodes.IsAlive(popup.Anchor) && !OpenAgainst(popup.Anchor))
         {
-            tree.SetPseudoState(popup.Anchor, PseudoState.Open, on: false);
+            _tree.SetPseudoState(popup.Anchor, PseudoState.Open, on: false);
         }
     }
 
@@ -432,18 +433,29 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     /// <returns>The popup.</returns>
     public PopupHandle? PopupContaining(NodeHandle node)
     {
-        if (_open.Count == 0 || !tree.Nodes.IsAlive(node))
+        if (_open.Count == 0 || !_tree.Nodes.IsAlive(node))
         {
             return null;
         }
 
         NodeHandle at = node;
-        while (!tree.Nodes.GetRef(at).Parent.IsNone)
+        while (!_tree.Nodes.GetRef(at).Parent.IsNone)
         {
-            at = tree.Nodes.GetRef(at).Parent;
+            at = _tree.Nodes.GetRef(at).Parent;
         }
 
         return PopupOf(at);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the popups stay open when a press outside them, the window's deactivation, or the focus
+    /// that leaves would close them: the developer tools' "Keep popups open" (design §12.6, "画面で選ぶ"). It is always
+    /// <see langword="false"/> in a publish without the tools.
+    /// </summary>
+    internal bool KeepsOpen
+    {
+        get => field && DevToolsSupport.IsSupported;
+        set;
     }
 
     /// <summary>
@@ -463,7 +475,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         {
             // A popup not drawn yet is not closed (design §7.3, "Closing", the owner's decision on PR #1734): its root is hit
             // everywhere then, and a dialog the user has not seen would be gone without being shown.
-            if (pressed.List.Build != 0 && pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
+            if (!KeepsOpen && pressed.List.Build != 0 && pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
             {
                 pressed.Block.Dismiss();
             }
@@ -495,6 +507,11 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             }
 
             consumed |= popup.Options.ConsumeOutsidePress;
+            if (KeepsOpen)
+            {
+                continue;
+            }
+
             popup.Block.ClosedByAnchorPress = !hit.IsNone && InSubtree(hit, popup.Anchor);
             popup.Block.Dismiss();
         }
@@ -509,7 +526,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     {
         get
         {
-            tree.Actions.TrackPopups();
+            window.Actions.TrackPopups();
             return Front(track: true) is not null;
         }
     }
@@ -532,7 +549,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     /// <param name="focused">The node that has the focus now; none for no node.</param>
     public void FocusMoved(NodeHandle focused)
     {
-        if (AttachedCount == 0)
+        if (AttachedCount == 0 || KeepsOpen)
         {
             return;
         }
@@ -542,7 +559,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             if (
                 i < _open.Count
                 && _open[i] is { Closing: false, Options.IsAttachedShow: true } popup
-                && (focused.IsNone || !tree.Nodes.IsAlive(focused) || !InSubtree(focused, popup.Anchor))
+                && (focused.IsNone || !_tree.Nodes.IsAlive(focused) || !InSubtree(focused, popup.Anchor))
             )
             {
                 popup.Block.Dismiss();
@@ -561,7 +578,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     // Whether a node is the anchor or one of its descendants, in the anchor's own root.
     private bool InSubtree(NodeHandle node, NodeHandle anchor)
     {
-        for (NodeHandle at = node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+        for (NodeHandle at = node; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
         {
             if (at == anchor)
             {
@@ -588,7 +605,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
 
         if (front.Options.IsTransientShow && !front.Options.IsLightDismissEnabled)
         {
-            tree.Focus.PopScope(front.Root);
+            window.Focus.PopScope(front.Root);
             return true;
         }
 
@@ -621,10 +638,10 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             {
                 if (track)
                 {
-                    tree.Actions.TrackFocus();
+                    window.Actions.TrackFocus();
                 }
 
-                if (!tree.Focus.HasScope(popup.Root))
+                if (!window.Focus.HasScope(popup.Root))
                 {
                     continue;
                 }
@@ -642,6 +659,11 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     /// </summary>
     public void CloseNonModal()
     {
+        if (KeepsOpen)
+        {
+            return;
+        }
+
         for (int i = _open.Count - 1; i >= 0; i--)
         {
             if (i < _open.Count && _open[i].Options.ClosesOnDeactivation && !_open[i].Closing)
@@ -666,16 +688,16 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     public void MoveDragImage(PopupHandle? popup, Vector2 topLeft)
     {
         DragImageAt = topLeft;
-        if (popup is null || popup.Closing || !tree.Nodes.IsAlive(popup.Frame))
+        if (popup is null || popup.Closing || !_tree.Nodes.IsAlive(popup.Frame))
         {
             return;
         }
 
-        ref LayoutState frame = ref tree.Nodes.GetRef(popup.Frame).Layout;
+        ref LayoutState frame = ref _tree.Nodes.GetRef(popup.Frame).Layout;
         if (frame.Rect.X != topLeft.X || frame.Rect.Y != topLeft.Y)
         {
             frame.Rect = frame.Rect with { X = topLeft.X, Y = topLeft.Y };
-            Invalidation.Invalidate(tree, popup.Root, ChangeKind.Color);
+            Invalidation.Invalidate(_tree, popup.Root, ChangeKind.Color);
         }
     }
 
@@ -707,12 +729,12 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     /// <returns>Whether a modal popup is in front of it.</returns>
     public bool IsBehindModal(NodeHandle node)
     {
-        if (TopModalBelow(_open.Count) is not int modal || !tree.Nodes.IsAlive(node) || tree.Nodes.GetRef(node).Input is { IsWindowButton: true })
+        if (TopModalBelow(_open.Count) is not int modal || !_tree.Nodes.IsAlive(node) || _tree.Nodes.GetRef(node).Input is { IsWindowButton: true })
         {
             return false;
         }
 
-        NodeHandle top = tree.TopOf(node);
+        NodeHandle top = _tree.TopOf(node);
         for (int i = modal; i < _open.Count; i++)
         {
             if (_open[i].Root == top)
@@ -783,7 +805,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     private void Resize(PopupHandle popup, Size size)
     {
         PopupAdjustment adjust = popup.Options.Placement.Adjustment;
-        ref readonly LayoutStyle written = ref tree.WrittenStyleOf(popup.Frame);
+        ref readonly LayoutStyle written = ref _tree.WrittenStyleOf(popup.Frame);
         LayoutStyle style = written with
         {
             MaxWidth = (adjust & PopupAdjustment.ResizeX) != 0 ? Length.Px(size.Width) : default,
@@ -791,9 +813,9 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         };
         if (style != written)
         {
-            tree.SetStyle(popup.Frame, style);
+            _tree.SetStyle(popup.Frame, style);
         }
 
-        Invalidation.NotifyPopupResized(tree, popup.Root, size);
+        Invalidation.NotifyPopupResized(_tree, popup.Root, size);
     }
 }

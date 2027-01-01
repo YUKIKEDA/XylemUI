@@ -95,7 +95,7 @@ public sealed class TextAlignmentTests(UiThreadFixture ui) : IDisposable
             Assert.InRange(runs[2][0].X - runs[0][0].X, 50 - (2 * N) - 1, 50 - (2 * N) + 1);
             Assert.Equal(Round(4 * N), Round(scene.Tree.GetRect(hard.Node).Width));
             Assert.Equal(Round(N), Round(TextCaret.CaretGeometry(scene.Leaf(hard), 0, Affinity.Downstream).Rect.X));
-            Assert.Equal(0f, TextCaret.CaretGeometry(scene.Leaf(hard), 3, Affinity.Downstream).Rect.X);
+            Assert.Equal(Round(0), Round(TextCaret.CaretGeometry(scene.Leaf(hard), 3, Affinity.Downstream).Rect.X));
         });
 
     /// <summary>

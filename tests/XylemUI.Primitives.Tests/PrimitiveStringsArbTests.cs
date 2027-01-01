@@ -238,6 +238,15 @@ public sealed class PrimitiveStringsArbTests
         "scheduleWorkWeekLabel",
         "scheduleMonthLabel",
         "scheduleDaysLabel",
+        "scheduleNewLabel",
+        "scheduleEditLabel",
+        "scheduleTitleLabel",
+        "scheduleStartLabel",
+        "scheduleEndLabel",
+        "scheduleCategoryLabel",
+        "scheduleNoCategoryLabel",
+        "scheduleSaveLabel",
+        "scheduleDeleteLabel",
         "recurrenceWeekdayText",
         "recurrenceWeekText",
         "recurrenceDaysPairText",
@@ -294,6 +303,7 @@ public sealed class PrimitiveStringsArbTests
         "navigationPaneClosedMessage",
         "textLimitReachedMessage",
         "columnWidthMessage",
+        "documentQuoteLabel",
     ];
 
     /// <summary>
