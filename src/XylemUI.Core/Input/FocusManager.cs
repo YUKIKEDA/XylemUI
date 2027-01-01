@@ -578,6 +578,13 @@ internal sealed class FocusManager
                 continue;
             }
 
+            // A frozen column's cell is drawn at the viewport's start and not at its place in the row: it shows already, and the list is
+            // not scrolled across for it (design §3.4).
+            if (layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { FrozenCells: > 0 } cells })
+            {
+                start.X += cells.ShiftOf(below);
+            }
+
             // A pinned child does not move with its container's content: the container is not scrolled for it (design §13.1).
             if ((x >= Overflow.Hidden || y >= Overflow.Hidden) && !Tree.Nodes.GetRef(below).Layout.Style.Pinned)
             {

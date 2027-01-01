@@ -59,6 +59,43 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// The focus that comes to a frozen cell does not scroll the rows across, as the cell shows where it is; one that comes to another
+    /// cell past the viewport does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns"/>, whose cells of row 0 take the focus, its first 2
+    ///   columns frozen, scrolled to 2,000 across; settled.
+    ///
+    /// Steps:
+    /// - Focus the cell of column 1; settle; read the position. Focus the last cell made in the range, and do the same.
+    ///
+    /// Expected:
+    /// - 2,000; then further.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Frozen_TheFocusInACell_DoesNotScrollAcross()
+    {
+        var table = new TableScene(decorate: static (row, _, cell) => row == 0 ? cell.Focusable() : cell);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        _ = app.PumpAndSettle();
+        table.Columns.FrozenCount = 2;
+        table.State.Scroll.ScrollTo(new Vector2(2_000, 0));
+        _ = app.PumpAndSettle();
+
+        _ = app.Tree.Focus.Focus(app.Find("c0_1").Node);
+        _ = app.PumpAndSettle();
+        float frozen = table.State.Scroll.OffsetValue.X;
+        IndexRange range = table.Columns.Range.Get();
+        _ = app.Tree.Focus.Focus(app.Find($"c0_{range.End - 1}").Node);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(2_000, frozen);
+        Assert.True(table.State.Scroll.OffsetValue.X > 2_000, $"The position is {table.State.Scroll.OffsetValue.X}.");
+    }
+
+    /// <summary>
     /// Frozen columns exactly as wide as the viewport freeze nothing, and one pixel narrower they freeze; the position across stays
     /// the same when that changes.
     /// </summary>

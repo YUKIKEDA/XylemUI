@@ -155,6 +155,11 @@ public static partial class Primitive
                     return;
                 }
 
+                if (ColumnFocusIn(node))
+                {
+                    return;
+                }
+
                 foreach ((string group, NodeHandle head) in _heads)
                 {
                     if (head == node)

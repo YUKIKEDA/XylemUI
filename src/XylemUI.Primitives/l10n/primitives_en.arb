@@ -433,6 +433,8 @@
   "@scheduleDaysLabel": {"description": "The choice of a number of days in the bar over a schedule (design §13.1, \"予定表\"); English and Japanese only.", "placeholders": {"count": {"type": "int"}}},
   "scheduleUnassignedLabel": "Unassigned",
   "@scheduleUnassignedLabel": {"description": "The row of a schedule's timeline with the appointments given to nobody (design §13.1, \"予定表のタイムライン\"); English and Japanese only."},
+  "scheduleResourceNameLabel": "Name",
+  "@scheduleResourceNameLabel": {"description": "What a screen reader reads for the head of the column of the resources' names in a schedule's timeline, which shows no text (design §13.1, \"予定表のタイムライン\"); English and Japanese only."},
   "scheduleTimelineDayLabel": "Timeline (day)",
   "@scheduleTimelineDayLabel": {"description": "The choice of the timeline of a day in the bar over a schedule (design §13.1, \"予定表のタイムライン\"); English and Japanese only."},
   "scheduleTimelineWeekLabel": "Timeline (week)",
