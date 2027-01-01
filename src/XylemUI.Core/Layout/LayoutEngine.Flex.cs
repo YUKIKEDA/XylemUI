@@ -32,10 +32,11 @@ internal static partial class LayoutEngine
         baselineItem = default;
         measuredBaseline = commit ? float.NaN : BaselineNotMeasured;
         OptionalSize parent = input.ParentSize;
-        Size inset = PaddingBorder(in style, parent.Width).Sum();
+        Size inset = PaddingBorder(tree, in style, parent.Width).Sum();
         OptionalSize min = MinSize(in style, parent);
         OptionalSize max = MaxSize(in style, parent);
-        OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? StyleSize(in style, parent).Clamp(min, max) : OptionalSize.None;
+        OptionalSize clampedStyleSize =
+            input.SizingMode == SizingMode.InherentSize ? StyleSize(tree, in style, parent).Clamp(min, max) : OptionalSize.None;
         OptionalSize given = input.KnownDimensions;
         OptionalSize fixedByLimits = MinMaxDefinite(min, max);
 
@@ -68,7 +69,7 @@ internal static partial class LayoutEngine
         bool widthIsDefinite = input.KnownWidthIsDefinite || float.IsNaN(input.KnownDimensions.Width);
         bool heightIsDefinite = input.KnownHeightIsDefinite || float.IsNaN(input.KnownDimensions.Height);
 
-        FlexConstants constants = FlexConstantsOf(in style, props, known, widthIsDefinite, heightIsDefinite, input, min, max);
+        FlexConstants constants = FlexConstantsOf(tree, in style, props, known, widthIsDefinite, heightIsDefinite, input, min, max);
         constants.ContentHeight = contentHeight;
         constants.ContainerStyleVersion = tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Versions.LayoutStyle;
         int count = 0;
@@ -241,6 +242,7 @@ internal static partial class LayoutEngine
     }
 
     private static FlexConstants FlexConstantsOf(
+        UiTree tree,
         in LayoutStyle style,
         FlexProps props,
         OptionalSize known,
@@ -256,7 +258,7 @@ internal static partial class LayoutEngine
         // The content box is inside the scrollbars' room too (Taffy's content_box_inset of the padding, the border, and the
         // scrollbar gutter); the floors of the container's sizes are the padding and border alone (GutterMain, GutterCross).
         Size gutter = style.ScrollbarGutter;
-        Edges inset = WithGutter(PaddingBorder(in style, input.ParentSize.Width), in style);
+        Edges inset = WithGutter(PaddingBorder(tree, in style, input.ParentSize.Width), in style);
         bool mainIsDefinite = row ? widthIsDefinite : heightIsDefinite;
         bool crossIsDefinite = row ? heightIsDefinite : widthIsDefinite;
         bool hasDefiniteCross = crossIsDefinite && !float.IsNaN(known.Cross(row));
@@ -345,11 +347,11 @@ internal static partial class LayoutEngine
             }
             else
             {
-                item.Size = StyleSize(in s, percentBasis);
+                item.Size = StyleSize(tree, in s, percentBasis);
                 item.Min = MinSize(in s, percentBasis);
                 item.Max = MaxSize(in s, percentBasis);
                 item.Margin = EdgeInsets.ResolveOrZero(s.Margin, innerWidth);
-                item.PaddingBorder = PaddingBorder(in s, innerWidth);
+                item.PaddingBorder = PaddingBorder(tree, in s, innerWidth);
             }
 
             item.MainStyle = row ? s.Width : s.Height;

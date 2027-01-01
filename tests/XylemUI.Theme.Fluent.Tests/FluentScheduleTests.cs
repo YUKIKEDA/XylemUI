@@ -3,6 +3,7 @@ using XylemUI.Testing;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Theme.Fluent.Tests;
 
@@ -155,6 +156,78 @@ public sealed class FluentScheduleTests
         {
             Assert.Equal(1152, hours, 0.01);
             Assert.True(height > hours, $"The schedule is {height} tall.");
+        }
+    }
+
+    /// <summary>
+    /// The lines of the hours and of their halves take a whole number of pixels, the same wherever the hours lie (design §6.1.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A schedule of the theme with hours of 48, as tall as its hours.
+    ///
+    /// Steps:
+    /// - Run the draw function of the box of the hours into a display list at the scale, on a box whose top goes from 0 to 1.75 in steps
+    ///   of a quarter.
+    ///
+    /// Expected:
+    /// - 48 rectangles each time, of 1 pixel at 125 % and of 2 at 150 %.
+    /// </remarks>
+    /// <param name="scale">The screen's scale.</param>
+    /// <param name="pixels">The lines' pixels.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(1.25f, 1)]
+    [InlineData(1.5f, 2)]
+    public async Task HourLines_AreWholePixelsThick(float scale, int pixels)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Elements.Column(Fluent.Schedule<string>(static _ => [])),
+            Options(Light) with
+            {
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        List<DrawFunc> hours = [];
+        NodeHandle root = app.FindByRole(SemanticsRole.Grid)[0].Node;
+        while (!app.Tree.Nodes.GetRef(root).Parent.IsNone)
+        {
+            root = app.Tree.Nodes.GetRef(root).Parent;
+        }
+
+        Find(root);
+
+        // The first is the box around the days; those in it draw the time now.
+        DrawFunc draw = hours[0];
+
+        for (float top = 0; top < 2; top += 0.25f)
+        {
+            var list = new DisplayList();
+            list.Reset(scale);
+            draw(new DrawingContext(list, default), new Rect(0, top, 700, 1152));
+            DisplayListReader reader = list.GetReader();
+            int lines = 0;
+            for (; reader.TryNext(out CommandTag tag); lines++)
+            {
+                Assert.Equal(CommandTag.FillRect, tag);
+                Assert.Equal(pixels, reader.ReadFillRect().Height);
+            }
+
+            Assert.Equal(48, lines);
+        }
+
+        void Find(NodeHandle node)
+        {
+            if (app.Tree.Nodes.GetRef(node).Visual?.Draw is { } lines && app.Tree.Nodes.GetRef(node).Layout.Rect.Height > 1000)
+            {
+                hours.Add(lines);
+            }
+
+            for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                Find(child);
+            }
         }
     }
 
