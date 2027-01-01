@@ -160,6 +160,35 @@ public sealed class TriedStylesTests : IDisposable
             Assert.Equal(EdgeInsets.Px(5, 5, 5, 5), Shown(tree, next.Node).Padding);
         });
 
+    /// <summary>
+    /// Another scale of the window, which lays the boxes with a border out again, leaves the app's values the app's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window at 100 %, and a box with the padding 8 and a border of 1.
+    ///
+    /// Steps:
+    /// - Try the padding 12, set the scale to 150 %, and take the tried padding away.
+    ///
+    /// Expected:
+    /// - The box has the padding 12, and the app's code still reads 8; then it has 8.
+    /// </remarks>
+    [Fact]
+    public void Scale_ChangedOverATriedPadding_LeavesTheAppsPadding() =>
+        _ui.Invoke(() =>
+        {
+            (UiTree tree, Element box) = NewBox();
+            _ = box.Padding(8).Border(new BorderWidths(1), new Paint(Blue));
+            TryPadding(tree, box.Node, 12);
+
+            tree.MainWindow.Scale = 1.5f;
+
+            Assert.Equal(EdgeInsets.Px(12, 12, 12, 12), Shown(tree, box.Node).Padding);
+            Assert.Equal(EdgeInsets.Px(8, 8, 8, 8), tree.WrittenStyleOf(box.Node).Padding);
+            UndoPadding(tree, box.Node);
+            Assert.Equal(EdgeInsets.Px(8, 8, 8, 8), Shown(tree, box.Node).Padding);
+        });
+
     private static (UiTree Tree, Element Box) NewBox()
     {
         var tree = new UiTree();

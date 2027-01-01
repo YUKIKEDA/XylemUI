@@ -586,6 +586,62 @@ public sealed class DockTests
     }
 
     /// <summary>
+    /// A split takes a third group of its direction on each side of each of its groups, and gives it up again; the groups it had keep
+    /// their panels' content.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "d1" and "d2" side by side, or "d2" under "d1".
+    ///
+    /// Steps:
+    /// - Open "d3" at a side of "d1" or of "d2", in the direction of the split; close it.
+    ///
+    /// Expected:
+    /// - The three groups fill the dock one after the other, in the order of the case; then "d1" and "d2" do. Each panel's content
+    ///   was made once.
+    /// </remarks>
+    /// <param name="beside">The panel "d3" opens beside.</param>
+    /// <param name="side">The side.</param>
+    /// <param name="order">The panels from the left, or from the top.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("d1", DockSide.Left, "d3,d1,d2")]
+    [InlineData("d1", DockSide.Right, "d1,d3,d2")]
+    [InlineData("d2", DockSide.Left, "d1,d3,d2")]
+    [InlineData("d2", DockSide.Right, "d1,d2,d3")]
+    [InlineData("d1", DockSide.Top, "d3,d1,d2")]
+    [InlineData("d1", DockSide.Bottom, "d1,d3,d2")]
+    [InlineData("d2", DockSide.Top, "d1,d3,d2")]
+    [InlineData("d2", DockSide.Bottom, "d1,d2,d3")]
+    public async Task Split_TakesAThirdGroup_AndGivesItUp(string beside, DockSide side, string order)
+    {
+        bool across = side is DockSide.Left or DockSide.Right;
+        await using Scene scene = await Scene.StartAsync(l =>
+            l.Open("d1").Open("d2", DockTarget.Split("d1", across ? DockSide.Right : DockSide.Bottom))
+        );
+
+        scene.Change(l => l.Open("d3", DockTarget.Split(beside, side)));
+        Rect[] three = [.. order.Split(',').Select(scene.GroupBox)];
+        scene.Change(l => l.Close("d3"));
+        Rect[] two = [scene.GroupBox("d1"), scene.GroupBox("d2")];
+
+        foreach (Rect[] boxes in (Rect[][])[three, two])
+        {
+            float end = 0;
+            foreach (Rect box in boxes)
+            {
+                Assert.Equal(end, across ? box.X : box.Y, 0.5f);
+                Assert.True((across ? box.Width : box.Height) > 0);
+                end += across ? box.Width : box.Height;
+            }
+
+            Assert.Equal(across ? 800 : 600, end, 0.5f);
+        }
+
+        Assert.Equal((1, 1, 1), (scene.Made["d1"], scene.Made["d2"], scene.Made["d3"]));
+    }
+
+    /// <summary>
     /// The other groups keep their nodes and are not built again when a panel moves between groups or a group is split.
     /// </summary>
     /// <remarks>
