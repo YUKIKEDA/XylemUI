@@ -263,6 +263,19 @@ internal static partial class LayoutEngine
         entry.Width = space.Kind == AvailableSpaceKind.MinContent ? MinContentBreak(context, leaf, shaped) : float.PositiveInfinity;
         return Fill(context, leaf, shaped.Result, entry).Size.Width;
     }
+
+    // A text leaf's widest piece as Pass2 lays it out alone, for the Debug check of its content widths: 0 for an empty text. A
+    // trimmed leaf's least content width is its laid width already (ContentWidths), so its piece is that width.
+    private static float LaidPieceWidth(TextContext context, TextLeaf leaf)
+    {
+        ShapedTextCache shaped = Shape(context, leaf);
+        if (shaped.Result is not { } result)
+        {
+            return 0;
+        }
+
+        return leaf.Trimming == TextTrimming.None ? result.LaidPieceWidth(context.Shaper) : ContentWidths(context, leaf, shaped).Min;
+    }
 #endif
 
     /// <summary>

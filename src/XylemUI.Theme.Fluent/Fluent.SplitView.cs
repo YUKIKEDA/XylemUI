@@ -59,6 +59,9 @@ public static partial class Fluent
 
         // The line fills its slot along the splitter, which the split view stretches across the panes.
         _ = across ? line.HeightFraction(1) : line.WidthFraction(1);
+        LineAxis thickness = across ? LineAxis.Width : LineAxis.Height;
+        _ = line.PixelThickness(thickness);
+        _ = strong.PixelThickness(thickness);
         _ = Effect.Create(() =>
         {
             FluentTheme t = theme.Get();

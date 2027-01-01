@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.DevTools\XylemUI.DevTools.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.Testing\XylemUI.Testing.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Testing.D3D11\XylemUI.Testing.D3D11.csproj" />
   </ItemGroup>
   <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
 </Project>
