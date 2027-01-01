@@ -327,6 +327,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
 
+        public IPlatformNotifications Notifications => throw new NotSupportedException();
+
         public void Dispose() => _fonts.Dispose();
     }
 
@@ -410,6 +412,10 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public void SetState(WindowState state) { }
 
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
+
         public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
 
         public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
@@ -444,10 +450,17 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public bool HasText() => false;
 
+        public bool ClearAfter(TimeSpan delay) => false;
+
         public bool SetText(string text) => false;
 
         public bool SetText(string text, string? html) => false;
 
-        public bool SetImage(ClipboardImage image, string? text = null, string? html = null) => false;
+        public bool SetText(string text, ClipboardPrivacy privacy) => false;
+
+        public bool SetText(string text, string? html, ClipboardPrivacy privacy) => false;
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null, ClipboardPrivacy privacy = ClipboardPrivacy.Normal) =>
+            false;
     }
 }

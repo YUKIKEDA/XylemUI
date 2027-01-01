@@ -143,9 +143,11 @@ internal sealed class TriedValue(InspectedWindow window, PseudoState state, Styl
             Path = Tree.PathOf(node) ?? Path;
         }
 
-        Id = NodeWriter.IdOf(node);
-        Place = Tree.PlaceOf(node);
-        TestId = Tree.TestIdOf(node);
+        // A value for the parts of a line goes by the first of them, whichever of them was shown last.
+        NodeHandle named = ForAll && Nodes.Count > 0 && Tree.Nodes.IsAlive(Nodes[0]) ? Nodes[0] : node;
+        Id = NodeWriter.IdOf(named);
+        Place = Tree.PlaceOf(named);
+        TestId = Tree.TestIdOf(named);
         _ = _appValues.Add(Value.AppValueOf(Tree, node));
     }
 

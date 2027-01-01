@@ -128,11 +128,64 @@ internal sealed partial class WindowInput
     internal CursorKind Cursor => _cursor;
 
     /// <summary>
+    /// Gets what takes the pointers in the place of the app; <see langword="null"/> but while the developer tools pick a part.
+    /// </summary>
+    internal IPointerTaker? Taker { get; private set; }
+
+    // Whether the developer tools pick a part of the window (design §12.6, "画面で選ぶ").
+    private bool IsPicking => DevToolsSupport.IsSupported && Taker is { IsPicking: true };
+
+    /// <summary>
+    /// Sets what takes the pointers in the place of the app.
+    /// </summary>
+    /// <param name="taker">What takes them; <see langword="null"/> for the app itself.</param>
+    internal void SetTaker(IPointerTaker? taker)
+    {
+        Taker = taker;
+        UpdateCursor();
+
+        // The app gets the pointers back where they are now: its hover stood still while they were taken.
+        Rehit();
+    }
+
+    // Where a pointer that is taken goes, for the app's hover after it.
+    private void NoteTaken(in PointerInput input)
+    {
+        if (input.PointerId >= _pointers.Length || !_pointers[input.PointerId].Live)
+        {
+            return;
+        }
+
+        PointerState pointer = _pointers[input.PointerId];
+        if (input.Kind is PointerInputKind.Move or PointerInputKind.Down)
+        {
+            pointer.Inside = true;
+            pointer.Last = input;
+        }
+        else if (input.Kind == PointerInputKind.Leave)
+        {
+            pointer.Inside = false;
+            pointer.Hit = default;
+        }
+    }
+
+    /// <summary>
     /// Delivers one input of a pointer.
     /// </summary>
     /// <param name="input">The input, in the window's physical pixels.</param>
     public void Handle(in PointerInput input)
     {
+        if (IsPicking && DevToolsSupport.IsSupported)
+        {
+            NoteTaken(input);
+        }
+
+        if (Taker is not null && DevToolsSupport.IsSupported && Taker.Takes(input))
+        {
+            _altAlone &= input.Kind != PointerInputKind.Down;
+            return;
+        }
+
         ReactiveRuntime.EnterBatch();
         _dispatch = ++_nextDispatch;
         try
@@ -234,6 +287,11 @@ internal sealed partial class WindowInput
     /// </summary>
     internal void Rehit()
     {
+        if (IsPicking && DevToolsSupport.IsSupported)
+        {
+            return;
+        }
+
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -524,12 +582,13 @@ internal sealed partial class WindowInput
         {
             case PointerInputKind.Move:
                 _window.Focus.SetLastInputWasKeyboard(false);
-                Move(pointer, input);
+                Move(pointer, input, released: false);
                 break;
             case PointerInputKind.Down:
                 Down(pointer, input);
                 break;
             case PointerInputKind.Up:
+                MoveToRelease(pointer, input);
                 Up(pointer, input);
                 break;
             case PointerInputKind.Leave:
@@ -551,6 +610,15 @@ internal sealed partial class WindowInput
                 break;
             case PointerInputKind.PanEnd:
                 PanEnd(pointer, input);
+                break;
+            case PointerInputKind.PinchStart:
+                TouchpadPinchStart(pointer, input);
+                break;
+            case PointerInputKind.PinchUpdate:
+                TouchpadPinchUpdate(pointer, input);
+                break;
+            case PointerInputKind.PinchEnd:
+                TouchpadPinchEnd(pointer, input);
                 break;
             default:
                 break;
@@ -588,6 +656,7 @@ internal sealed partial class WindowInput
             pointer.PressedCount = 0;
             pointer.Pressing = false;
             pointer.PastSlop = false;
+            pointer.Canceled = false;
             pointer.Drag = null;
             pointer.InPinch = false;
             pointer.LinkLeaf = default;
@@ -623,6 +692,7 @@ internal sealed partial class WindowInput
         _window.Focus.SetLastPress(input.PointerType);
         _window.HideAccessKeyCues();
         _altAlone = false;
+        pointer.Canceled = false;
         Point(pointer, input);
 
         // A press outside a popup closes it, and goes on to the node under it unless the popup consumes it (design §7.3, "Closing").
@@ -672,6 +742,31 @@ internal sealed partial class WindowInput
         PinchDown(pointer, input);
     }
 
+    // A release away from the pointer's last place moves it there first, with the button still held, as when the OS had sent the move
+    // (Flutter's pointer_data_packet_converter.cc makes the same move, lines 253 to 262): what follows a drag reads the moves alone,
+    // and would end short of the release (Issue #2279). A press whose capture was lost has ended: its release moves nothing. A move has
+    // no click count, and has the pressure of the contact, which the release no longer has.
+    private void MoveToRelease(PointerState pointer, in PointerInput input)
+    {
+        PointerButtons held = pointer.Last.Buttons;
+        if (pointer.Canceled || held == PointerButtons.None || (pointer.Last.X == input.X && pointer.Last.Y == input.Y))
+        {
+            return;
+        }
+
+        _window.Focus.SetLastInputWasKeyboard(false);
+        PointerInput move = input with
+        {
+            Kind = PointerInputKind.Move,
+            Button = PointerButton.None,
+            Buttons = held,
+            ClickCount = 0,
+            Pressure = pointer.Last.Pressure,
+            HistoryCount = 1,
+        };
+        Move(pointer, move, released: true);
+    }
+
     private void Up(PointerState pointer, in PointerInput input)
     {
         Point(pointer, input);
@@ -713,7 +808,7 @@ internal sealed partial class WindowInput
             if (!pointer.Capture.IsNone)
             {
                 pointer.Capture = default;
-                _tree.NotePointerLetGo(_window);
+                UiTree.NotePointerLetGo(_window);
 
                 // The hover followed the capture until now.
                 UpdateHover(pointer, input);
@@ -770,12 +865,13 @@ internal sealed partial class WindowInput
 
         NodeHandle captured = CapturedNode(pointer);
         pointer.Capture = default;
-        _tree.NotePointerLetGo(_window);
+        UiTree.NotePointerLetGo(_window);
 
         // The window no longer holds the capture: the OS took it, or the caller released it before.
         pointer.OsCaptured = false;
         pointer.ClickOrigin = default;
         pointer.Pressing = false;
+        pointer.Canceled = true;
         pointer.PressedLink = -1;
         ClearPressed(pointer);
         if (!captured.IsNone)
@@ -1115,6 +1211,11 @@ internal sealed partial class WindowInput
                 cursor = CursorKind.IBeam;
                 break;
             }
+        }
+
+        if (IsPicking && DevToolsSupport.IsSupported)
+        {
+            cursor = CursorKind.Arrow;
         }
 
         if (cursor != _cursor)
@@ -2005,6 +2106,9 @@ internal sealed partial class WindowInput
         public bool HoverPending;
         public bool Pressing;
         public bool PastSlop;
+
+        // Whether the press lost its capture, until the next one: its release makes no move (Issue #2279).
+        public bool Canceled;
         public Vector2 DownAt;
 
         // A touch's or a pen's positions since its press, for the velocity of a drag; made at its first press (row I1b).
@@ -2018,6 +2122,11 @@ internal sealed partial class WindowInput
 
         // Whether the touch is one of those a pinch is counted from (row I2).
         public bool InPinch;
+
+        // Whether a touchpad's pinch was left to the pan a scroll container took first, and where its last update was, in physical
+        // pixels (row I2).
+        public bool PinchScrolls;
+        public Vector2 PinchAt;
 
         // The link the pointer is over (its leaf, and its index in the leaf's ranges or -1) and that link's leave; and the link the
         // left button was pressed over (row T12).

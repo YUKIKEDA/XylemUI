@@ -244,6 +244,17 @@ internal sealed class TextRanges
     public bool HasShadows { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a range, or the hovered style of a link, has a background: the draw stage walks a line for them
+    /// only then.
+    /// </summary>
+    public bool HasBackgrounds { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a range, or the hovered style of a link, has a decoration, as <see cref="HasBackgrounds"/>.
+    /// </summary>
+    public bool HasDecorations { get; private set; }
+
+    /// <summary>
     /// Gets a value indicating whether the text has an inline object.
     /// </summary>
     public bool HasInlines => _inlineCount > 0;
@@ -302,6 +313,8 @@ internal sealed class TextRanges
         HoveredLink = -1;
         HitBuild = 0;
         HasShadows = false;
+        HasBackgrounds = false;
+        HasDecorations = false;
     }
 
     /// <summary>
@@ -354,6 +367,8 @@ internal sealed class TextRanges
 
         _links[_linkCount] = link;
         HasShadows |= link.Hovered.Shadows is not null;
+        HasBackgrounds |= link.Hovered.Background is not null;
+        HasDecorations |= link.Hovered.Decoration is not null;
         return _linkCount++;
     }
 
@@ -383,6 +398,8 @@ internal sealed class TextRanges
         }
         else
         {
+            HasBackgrounds |= style.Background is not null;
+            HasDecorations |= style.Decoration is not null;
             Grow(ref _paint, _paintCount);
             _paint[_paintCount++] = new PaintRun(start, length, style.Color, style.Background, style.Decoration, AddShadows(style.Shadows), link);
         }

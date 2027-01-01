@@ -43,7 +43,7 @@ internal sealed class HeadlessPlatformWindow(
         ?? new ScreenPoint((int)screen.X, (int)screen.Y);
 
     // The size the window has or returns to, in logical pixels, and the state it returns to from the minimized one.
-    private Size _normal = new(options.Width, options.Height);
+    private Size _normal = options.SizeLimits.Clamp(new Size(options.Width, options.Height));
     private WindowState _unminimized = options.State == WindowState.Minimized ? WindowState.Normal : options.State;
     private WindowState _state = options.State;
 
@@ -58,9 +58,19 @@ internal sealed class HeadlessPlatformWindow(
     public (int Width, int Height) ClientSize => ((int)MathF.Ceiling(Size.Width * scale), (int)MathF.Ceiling(Size.Height * scale));
 
     /// <summary>
-    /// Gets the size of the client area, in logical pixels: the screen's when the window is maximized or over the full screen.
+    /// Gets the size of the client area, in logical pixels: the screen's when the window is over the full screen, and as much of it as
+    /// the size limits allow when it is maximized.
     /// </summary>
-    public Size Size => _unminimized == WindowState.Normal ? _normal : new Size(screen.Width / scale, screen.Height / scale);
+    public Size Size =>
+        _unminimized switch
+        {
+            WindowState.Normal => _normal,
+            WindowState.Maximized => SizeLimits.Clamp(new Size(screen.Width / scale, screen.Height / scale)),
+            _ => new Size(screen.Width / scale, screen.Height / scale),
+        };
+
+    /// <inheritdoc/>
+    public WindowSizeLimits SizeLimits { get; private set; } = options.SizeLimits;
 
     /// <inheritdoc/>
     public WindowPlacement Placement => new(_position, _normal.Width, _normal.Height, _wanted ?? _state);
@@ -219,6 +229,14 @@ internal sealed class HeadlessPlatformWindow(
     }
 
     /// <summary>
+    /// Gets the number of times the window was put over the others without the keyboard.
+    /// </summary>
+    public int BroughtToFront { get; private set; }
+
+    /// <inheritdoc/>
+    public void BringToFront() => BroughtToFront++;
+
+    /// <summary>
     /// Takes that the OS made the window active or inactive.
     /// </summary>
     /// <param name="value">Whether the window is active.</param>
@@ -337,8 +355,26 @@ internal sealed class HeadlessPlatformWindow(
         }
     }
 
+    /// <inheritdoc/>
+    public void SetSizeLimits(WindowSizeLimits limits)
+    {
+        Size before = Size;
+        Size normal = _normal;
+        SizeLimits = limits;
+        _normal = limits.Clamp(normal);
+        if (Size != before)
+        {
+            window.SizeTo(Size);
+        }
+
+        if (_normal != normal)
+        {
+            window.Core.PlacementChanged();
+        }
+    }
+
     /// <summary>
-    /// Moves the window and changes its size and its state, as the user does, and tells the core once when something changed.
+    /// Moves the window and changes its size, inside the size limits, and its state, as the user does, and tells the core once when something changed.
     /// </summary>
     /// <param name="placement">The placement.</param>
     public void MoveTo(WindowPlacement placement)
@@ -355,13 +391,13 @@ internal sealed class HeadlessPlatformWindow(
     }
 
     /// <summary>
-    /// Gives the window the size it has when it is normal.
+    /// Gives the window the size it has when it is normal: the nearest one inside its size limits, as the OS does.
     /// </summary>
     /// <param name="size">The size, in logical pixels.</param>
     public void SetNormalSize(Size size)
     {
         Size before = Size;
-        _normal = size;
+        _normal = SizeLimits.Clamp(size);
         if (Size != before)
         {
             window.SizeTo(Size);
@@ -405,12 +441,12 @@ internal sealed class HeadlessPlatformWindow(
     /// <inheritdoc/>
     /// <remarks>
     /// It counts the request (<see cref="ToggleMaximizeRequests"/>) and changes the state at once, as the OS does when it handles
-    /// the request.
+    /// the request. A window whose size the user cannot change is not maximized.
     /// </remarks>
     public void ToggleMaximize()
     {
         ToggleMaximizeRequests++;
-        SetMaximized(!IsMaximized);
+        SetMaximized(!IsMaximized && !SizeLimits.IsFixed);
     }
 
     /// <summary>

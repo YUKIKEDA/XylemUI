@@ -33,7 +33,6 @@ public sealed unsafe partial class Win32Window : IDisposable
     private const uint WmDwmColorizationColorChanged = WM.WM_DWMCOLORIZATIONCOLORCHANGED;
     private const uint WmDpiChanged = WM.WM_DPICHANGED;
     private const uint WmWindowPosChanged = WM.WM_WINDOWPOSCHANGED;
-    private const uint Style = WS.WS_OVERLAPPEDWINDOW;
     private const float BaseDpi = 96;
     private const nuint SizeMinimized = SIZE_MINIMIZED;
     private const nuint SizeMaximized = SIZE_MAXIMIZED;
@@ -98,6 +97,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// <param name="state">How <see cref="Show"/> shows the window; the size and the position are the ones it returns to.</param>
     /// <param name="owner">The window that owns this one: Windows keeps this one above it and hides it when the owner is minimized. With
     /// no position, the window is centered on it.</param>
+    /// <param name="sizeLimits">The smallest and the largest size of the client area, which the size is inside.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither of the values of
     /// <see cref="TitleBarKind"/>.</exception>
@@ -114,7 +114,8 @@ public sealed unsafe partial class Win32Window : IDisposable
         bool mica = false,
         XylemUI.ScreenPoint? position = null,
         WindowState state = WindowState.Normal,
-        Win32Window? owner = null
+        Win32Window? owner = null,
+        WindowSizeLimits sizeLimits = default
     )
     {
         ArgumentNullException.ThrowIfNull(title);
@@ -126,6 +127,7 @@ public sealed unsafe partial class Win32Window : IDisposable
 
         // Before the window exists: its WM_NCCALCSIZE and WM_CREATE come from inside CreateWindowExW.
         _titleBar = titleBar;
+        SizeLimits = sizeLimits;
         _mica = mica;
         _owner = owner;
         _openState = state;
@@ -390,6 +392,27 @@ public sealed unsafe partial class Win32Window : IDisposable
     }
 
     /// <summary>
+    /// Puts the window over the others and activates none; a minimized window is restored first.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void BringToFront()
+    {
+        UiThread.VerifyAccess();
+        if (!_shown)
+        {
+            return;
+        }
+
+        if (IsIconic(_hwnd) != BOOL.FALSE)
+        {
+            _ = ShowWindow(_hwnd, SW.SW_SHOWNOACTIVATE);
+        }
+
+        _ = SetWindowPos(_hwnd, HWND.HWND_TOP, 0, 0, 0, 0, SWP.SWP_NOMOVE | SWP.SWP_NOSIZE | SWP.SWP_NOACTIVATE | SWP.SWP_NOOWNERZORDER);
+    }
+
+    /// <summary>
     /// Sets whether the window takes the pointer and the keyboard (<c>EnableWindow</c>): not while a modal window that it owns is open.
     /// </summary>
     /// <param name="enabled">Whether it does.</param>
@@ -508,9 +531,15 @@ public sealed unsafe partial class Win32Window : IDisposable
 
     // WmToggleMaximize, handled: the state is read now, so that the requests posted before it have already run. The command goes
     // through WM_SYSCOMMAND, as the system menu's does, in the window procedure and not inside the input's dispatch. A minimized
-    // window has no IsZoomed state; its placement keeps whether it returns maximized, and the toggle sets the other one.
+    // window has no IsZoomed state; its placement keeps whether it returns maximized, and the toggle sets the other one. A window whose
+    // size the user cannot change is only restored.
     private void ToggleMaximizeNow()
     {
+        if (SizeLimits.IsFixed && !_wasMaximized)
+        {
+            return;
+        }
+
         if (IsIconic(_hwnd) == BOOL.FALSE)
         {
             _ = SendMessageW(_hwnd, WmSysCommand, (nuint)(IsZoomed(_hwnd) != BOOL.FALSE ? SC.SC_RESTORE : SC.SC_MAXIMIZE), default);
@@ -899,7 +928,7 @@ public sealed unsafe partial class Win32Window : IDisposable
             || HandleTitleBarMessage(hwnd, message, wParam, lParam, ref result)
             || HandlePointerMessage(hwnd, message, wParam, lParam, ref result)
             || HandleKeyMessage(message, wParam, lParam, ref result)
-            || HandlePlacementMessage(hwnd, message, wParam)
+            || HandlePlacementMessage(hwnd, message, wParam, lParam)
         )
         {
             return true;

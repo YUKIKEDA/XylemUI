@@ -2334,14 +2334,23 @@ internal sealed class AccessibilityTree(UiWindow window)
     public void ScrollToRun(AccessibilityNode run)
     {
         if (
-            run.TextPart == TextRunPart.Run
-            && run.RunsOfField is { } runs
-            && _tree.TextInputClientOf(run.Node)?.RunLines is { } lines
-            && runs.Builder.OffsetOf(run.TextRunIndex, 0) is >= 0 and int offset
+            run.TextPart != TextRunPart.Run
+            || run.RunsOfField is not { } runs
+            || _tree.TextInputClientOf(run.Node) is not { } client
+            || runs.Builder.OffsetOf(run.TextRunIndex, 0) is not (>= 0 and int offset)
         )
+        {
+            return;
+        }
+
+        if (client.RunLines is { } lines)
         {
             int line = lines.Starts.BinarySearch(offset);
             lines.ScrollTo(line >= 0 ? line : ~line - 1);
+        }
+        else
+        {
+            client.RevealShown(runs.Builder[run.TextRunIndex].Bounds);
         }
     }
 
@@ -2383,6 +2392,7 @@ internal sealed class AccessibilityTree(UiWindow window)
             {
                 _ = _byId.Remove(nodes[i].Id.Value);
                 _changes.Add(new AccessibilityChange(nodes[i].Id, AccessibilityChangeKind.Removed));
+                runs.Spare(nodes[i]);
             }
 
             nodes.RemoveRange(at, gone);
@@ -2401,7 +2411,7 @@ internal sealed class AccessibilityTree(UiWindow window)
             all[at..before].CopyTo(all[(at + more)..]);
             for (int i = at; i < at + more; i++)
             {
-                var run = new AccessibilityNode(new AccessibilityNodeId(_nextId++), runs.Container.Node) { TextPart = TextRunPart.Run };
+                AccessibilityNode run = runs.MakeRun(new AccessibilityNodeId(_nextId++));
                 run.Stamp = _stamp;
                 _byId[run.Id.Value] = run;
                 _changes.Add(new AccessibilityChange(run.Id, AccessibilityChangeKind.Added));
@@ -3411,8 +3421,7 @@ internal sealed class AccessibilityTree(UiWindow window)
 
     // Whether a node is under a virtualized list that has its new items read itself (VirtualOptions.FollowEnd): a row made again by a
     // scroll would otherwise be read again, as a live region of a list of the role Log (design §3.4, "下にそろえる一覧").
-    private bool IsReadByItsList(AccessibilityNode node) =>
-        _tree.HasVirtualHosts && node.Parent is { } parent && _tree.VirtualHostOf(parent.Node) is { ReadsNewItems: true };
+    private bool IsReadByItsList(AccessibilityNode node) => node.Parent is { } parent && _tree.VirtualHostOf(parent.Node) is { ReadsNewItems: true };
 
     // The setting a role's node gives a change of its name when the app gives none (WAI-ARIA 1.2's implicit aria-live of alert, status,
     // and log): AccessKit makes none from the role, and a node with none takes its parent's.

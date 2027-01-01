@@ -9,7 +9,7 @@ namespace XylemUI.Tests;
 // the root scope with the tree current and the locale provided, the first frame runs at the size given, the host's resize and text
 // rendering reach the frames, a notice of the app tier's settings (IPlatformSettings) reaches the tree once, what the window's surface
 // is told is painted, and closing and disposing cancel the frame, dispose the root, stop following the settings, and, for disposing,
-// dispose the window and the atlas it owns.
+// dispose the window it owns.
 [Collection(UiThreadGroup.Name)]
 public sealed partial class WindowCoreTests(UiThreadFixture ui)
 {
@@ -491,26 +491,26 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// Disposing the core cancels the frame asked for, disposes the root, then disposes the window and then the atlas it owns, and
-    /// raises no <see cref="WindowCore.Closed"/>; a second disposal does nothing.
+    /// Disposing the core cancels the frame asked for, disposes the root, then disposes the window it owns, and raises
+    /// no <see cref="WindowCore.Closed"/>; a second disposal does nothing.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A core connected to a window and an atlas that each record their disposal in one list, mounted with a box; a handler counts
+    /// - A core connected to a window and an atlas that would each record their disposal in one list, mounted with a box; a handler counts
     ///   <see cref="WindowCore.Closed"/>.
     ///
     /// Steps:
     /// - Set the box's background red, which asks for a frame. Dispose the core twice.
     ///
     /// Expected:
-    /// - No frame is pending, the root scope is none, the list is "window", "atlas", and the handler did not run.
+    /// - No frame is pending, the root scope is none, the list is "window" alone, and the handler did not run.
     /// </remarks>
     [Fact]
-    public void Dispose_CancelsTheFrame_DisposesTheRoot_ThenTheWindowAndTheAtlasOnce() =>
+    public void Dispose_CancelsTheFrame_DisposesTheRoot_ThenTheWindowOnce() =>
         ui.Invoke(() =>
         {
             var order = new List<string>();
-            var atlas = new GlyphAtlas(() => new DisposalGlyphs(order), threads: 1);
+            using var atlas = new GlyphAtlas(() => new DisposalGlyphs(order), threads: 1);
             var window = new FakeWindow(order);
             var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
             core.Connect(window, atlas, Gray);
@@ -525,12 +525,13 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
             Assert.False(window.Scheduler.Pending);
             Assert.True(core.RootScope.IsNone);
-            Assert.Equal(["window", "atlas"], order);
+            Assert.Equal(["window"], order);
             Assert.Equal(0, closed);
         });
 
     /// <summary>
-    /// The core owns the window and the atlas from Connect on, also when Connect throws: disposing it then disposes both.
+    /// The core owns the window from Connect on, also when Connect throws: disposing it then disposes the window, and not the atlas,
+    /// which every window of the app shares.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -541,14 +542,14 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     /// - Connect a core to them; dispose the core.
     ///
     /// Expected:
-    /// - Connect throws <see cref="ArgumentException"/>; the list is "window", "atlas".
+    /// - Connect throws <see cref="ArgumentException"/>; the list is "window" alone.
     /// </remarks>
     [Fact]
-    public void Connect_Throws_TheCoreStillDisposesTheWindowAndTheAtlas() =>
+    public void Connect_Throws_TheCoreStillDisposesTheWindow() =>
         ui.Invoke(() =>
         {
             var order = new List<string>();
-            var atlas = new GlyphAtlas(() => new DisposalGlyphs(order), threads: 1);
+            using var atlas = new GlyphAtlas(() => new DisposalGlyphs(order), threads: 1);
             var window = new FakeWindow(order)
             {
                 TextRendering = TextRenderingParameters.Default with { Coverage = GlyphCoverage.Rgb, IsAliased = true },
@@ -558,13 +559,13 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             _ = Assert.Throws<ArgumentException>(() => core.Connect(window, atlas, Gray));
             core.Dispose();
 
-            Assert.Equal(["window", "atlas"], order);
+            Assert.Equal(["window"], order);
         });
 
     /// <summary>
     /// A core is connected once (PR #948's review): a second call throws, takes neither its window nor its atlas, and leaves the
     /// first window's frames and one handler of the settings, so that disposing the root stops following them and disposing the core
-    /// disposes the first window and atlas alone.
+    /// disposes the first window alone.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -573,12 +574,11 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Connect the core to the second window and atlas. Dispose the root; read whether the settings have a handler. Dispose the
-    ///   core, then the second atlas.
+    ///   core.
     ///
     /// Expected:
     /// - The second call throws <see cref="InvalidOperationException"/>, and the core's frames are those of before it. After the
-    ///   root is disposed, the settings have no handler. The first list is "window", "atlas"; the second is "atlas" alone, from the
-    ///   test's own disposal of the second atlas.
+    ///   root is disposed, the settings have no handler. The first list is "window" alone, and the second is empty.
     /// </remarks>
     [Fact]
     public void Connect_Twice_ThrowsAndKeepsTheFirstWindow() =>
@@ -588,21 +588,21 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             var second = new List<string>();
             var settings = new FakeSettings();
             var core = new WindowCore(null, settings, null, null, null, null);
-            core.Connect(new FakeWindow(first), new GlyphAtlas(() => new DisposalGlyphs(first), threads: 1), Gray);
+            using var firstAtlas = new GlyphAtlas(() => new DisposalGlyphs(first), threads: 1);
+            core.Connect(new FakeWindow(first), firstAtlas, Gray);
             WindowFrames frames = core.Frames;
-            var secondAtlas = new GlyphAtlas(() => new DisposalGlyphs(second), threads: 1);
+            using var secondAtlas = new GlyphAtlas(() => new DisposalGlyphs(second), threads: 1);
 
             _ = Assert.Throws<InvalidOperationException>(() => core.Connect(new FakeWindow(second), secondAtlas, Gray));
             WindowFrames framesAfter = core.Frames;
             core.DisposeRoot();
             bool followed = settings.HasHandlers;
             core.Dispose();
-            secondAtlas.Dispose();
 
             Assert.Same(frames, framesAfter);
             Assert.False(followed);
-            Assert.Equal(["window", "atlas"], first);
-            Assert.Equal(["atlas"], second);
+            Assert.Equal(["window"], first);
+            Assert.Empty(second);
         });
 
     /// <summary>
@@ -2089,6 +2089,10 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public void SetState(WindowState state) { }
 
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
+
         public TextRenderingParameters TextRendering { get; init; } = TextRenderingParameters.Default;
 
         public ITextInputPlatform? TextInput { get; init; }
@@ -2188,11 +2192,18 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public bool HasText() => false;
 
+        public bool ClearAfter(TimeSpan delay) => false;
+
         public bool SetText(string text) => false;
 
         public bool SetText(string text, string? html) => false;
 
-        public bool SetImage(ClipboardImage image, string? text = null, string? html = null) => false;
+        public bool SetText(string text, ClipboardPrivacy privacy) => false;
+
+        public bool SetText(string text, string? html, ClipboardPrivacy privacy) => false;
+
+        public bool SetImage(ClipboardImage image, string? text = null, string? html = null, ClipboardPrivacy privacy = ClipboardPrivacy.Normal) =>
+            false;
     }
 
     private sealed class NoPlatform : IPointerPlatform

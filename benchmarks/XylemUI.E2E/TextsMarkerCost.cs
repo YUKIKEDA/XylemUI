@@ -36,15 +36,26 @@ internal static partial class TextsMarkerCost
     private static readonly SystemAppearance OsDark = new(ColorScheme.Dark, false, Color.FromRgb(0x0078D4), null);
     private static readonly SystemAppearance OsLight = new(ColorScheme.Light, false, Color.FromRgb(0x0078D4), null);
 
-    public static int Run(bool language, string accessibility)
+    // texts: "none" (the marker alone), "all" (every leaf's text, the C key), or "one" (the first leaf's text) (#2053).
+    public static int Run(bool language, string accessibility, string texts)
     {
         Start();
         using var report = new Report("texts-marker");
         report.Number("language", language ? 1 : 0);
         report.Text("accessibility", accessibility);
+        report.Text("texts", texts);
+        Signal<bool> other = Signal.Create(false);
+        Signal<bool> first = texts == "one" ? Signal.Create(false) : other;
+        Action? change = texts switch
+        {
+            "none" => null,
+            "all" => () => other.Set(!other.Peek()),
+            "one" => () => first.Set(!first.Peek()),
+            _ => throw new ArgumentException($"--texts is none, all, or one, not '{texts}'."),
+        };
         using var scene = new MarkerScene(
-            marked => WidgetApps.TextsTree(language, marked, Signal.Create(false)),
-            change: null,
+            marked => WidgetApps.TextsTree(language, marked, other, first),
+            change,
             OsDark,
             TextsScale,
             "texts-marker",
@@ -132,6 +143,7 @@ internal static partial class TextsMarkerCost
     {
         private readonly DirectWriteFontProvider _fonts = new();
         private readonly TextContext _text;
+        private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
         private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
         private readonly OffscreenWindow _window;
         private readonly ThemeFollowCost.SceneSettings _settings;
@@ -157,7 +169,7 @@ internal static partial class TextsMarkerCost
             Target = new TimedTarget(Renderer);
             _window = new OffscreenWindow(_scheduler, Target, scale, title);
             _core = new WindowCore(_text, _settings, null, null, null, null);
-            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0x000000));
+            _core.Connect(_window, _atlas, Color.FromRgb(0x000000));
             _window.Attach();
             long start = Stopwatch.GetTimestamp();
             _core.Mount(() => tree(_marked), FluentRoot.Wrap, appearance, title, new Size(Width, Height), scale);
@@ -232,6 +244,7 @@ internal static partial class TextsMarkerCost
         {
             StopAccessibility();
             _core.Dispose();
+            _atlas.Dispose();
             Renderer.Dispose();
             _text.Dispose();
             _fonts.Dispose();

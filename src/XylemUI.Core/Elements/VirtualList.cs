@@ -207,10 +207,12 @@ public sealed record VirtualOptions
     public Func<int, int>? AccessibleRowIndex { get; init; }
 
     /// <summary>
-    /// Gets the function that gives the accessibility information of an item whose row the list does not lay out, when a row it lays
-    /// out is below the item in <see cref="AccessibleParent"/>'s outline: its role, name, states, and level, and a place and a count
-    /// that win over <see cref="AccessiblePlace"/>'s and <see cref="AccessibleCount"/>'s. It is read
-    /// only with <see cref="AccessibleParent"/>; with <see langword="null"/> there, such an item's node is a group with no name. It is
+    /// Gets the function that gives the accessibility information of an item whose row the list does not lay out. It is read in two
+    /// places. With <see cref="AccessibleParent"/>, when a row the list lays out is below the item in the outline, it writes the
+    /// item's node: its role, name, states, and level, and a place and a count that win over <see cref="AccessiblePlace"/>'s and
+    /// <see cref="AccessibleCount"/>'s; with <see langword="null"/> there, such an item's node is a group with no name. With
+    /// <see cref="FollowEnd"/>, with or without <see cref="AccessibleParent"/>, its name is what assistive technology reads for an item
+    /// that comes below the last one, or ends growing, while the list does not lay out its row (design §3.4, "下にそろえる一覧"). It is
     /// called in each frame whose accessibility tree writes such a node again (a scroll moves its box), so it returns information the
     /// app keeps rather than making it: a new <see cref="AccessibilityInfo"/> and name at each call allocate on the frame path.
     /// </summary>
@@ -450,10 +452,16 @@ public sealed class VirtualListState
         });
 
     /// <summary>
-    /// Gets or sets a value indicating whether columns follow the state (<see cref="VirtualColumns"/>), which a grid of tiles does not
-    /// take.
+    /// Gets or sets the columns that follow the state (<see cref="VirtualColumns"/>), which a grid of tiles does not take, and whose
+    /// frozen part a strip of spans in the rows leaves out of its range; <see langword="null"/> for none.
     /// </summary>
-    internal bool HasColumns { get; set; }
+    internal VirtualColumns? Columns { get; set; }
+
+    /// <summary>
+    /// Gets or sets where the last strip of spans in the rows was across in the list's content (<see cref="SpansHost"/>), which a strip
+    /// made since takes until its first layout: the strips of a list's rows are mostly at the same place.
+    /// </summary>
+    internal float SpanStripLeft { get; set; }
 
     /// <summary>
     /// Gets the length before and after the viewport whose rows the list makes (<see cref="VirtualOptions.CacheExtent"/>), which

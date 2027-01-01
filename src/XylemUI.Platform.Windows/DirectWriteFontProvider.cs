@@ -61,6 +61,9 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
     private readonly Func<WaitHandle?>? _expiration;
     private readonly SendOrPostCallback _onExpiredOnUiThread;
     private readonly Dictionary<TextLanguage, char[]> _locales = [];
+
+    // What DirectWrite picked for the characters asked about, and the generation of the app's fonts it was picked in.
+    private readonly FontPicks _picks = new();
     private readonly char[] _defaultFamily;
 
     // The app font files given to the in-memory loader (IDWriteFontFile*) and their reference keys, by the index of the file in
@@ -71,6 +74,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
     private IDWriteInMemoryFontFileLoader* _loader;
     private IDWriteFontCollection1* _appCollection;
     private int _appGeneration;
+    private int _picksGeneration;
     private IDWriteFontFallback* _fallback;
     private IDWriteFontCollection* _collection;
     private IDWriteTextAnalysisSource* _sourcePointer;
@@ -167,10 +171,44 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
     public string DefaultFamily { get; }
 
     /// <summary>
-    /// Gets how many fonts the provider has open: every font a text took stays open while the provider lives, which the measurement of
-    /// a list of every family counts (design §13.1, "フォントの選択（FontPicker）").
+    /// Gets how many fonts the provider has made: every font a text took stays in the provider while it lives, with its contents
+    /// open or closed (design §4.5, "使っていないフォントを閉じる"), which the measurement of a list of every family counts (design §13.1,
+    /// "フォントの選択（FontPicker）").
     /// </summary>
     internal int OpenFonts => _fonts.Count;
+
+    /// <summary>
+    /// Gets how many of the provider's fonts have their contents closed, which the measurement of the closing counts.
+    /// </summary>
+    internal int ClosedFonts
+    {
+        get
+        {
+            int closed = 0;
+            foreach ((_, _, Font font) in _fonts)
+            {
+                closed += font.IsClosed ? 1 : 0;
+            }
+
+            return closed;
+        }
+    }
+
+    /// <summary>
+    /// Gets how many times the provider asked DirectWrite's fallback for a font, which the tests of the memory count.
+    /// </summary>
+    internal long FallbackCalls { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the provider remembers what DirectWrite picked (<see cref="FontPicks"/>); only a test or a
+    /// measurement that compares with DirectWrite's own answers turns it off.
+    /// </summary>
+    internal bool RemembersPicks { get; init; } = true;
+
+    /// <summary>
+    /// Gets what the provider remembers.
+    /// </summary>
+    internal FontPicks Picks => _picks;
 
     /// <inheritdoc />
     public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
@@ -198,9 +236,35 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
             return MatchEmoji(text, start, end, language, request);
         }
 
-        FontMatch match = Match(text, start, text.Length, language, request, request.Family, app);
+        FontMatch match = PickOf(text, start, language, request, app);
         int emoji = EmojiPresentation.Find(text, start, start + match.Length);
         return emoji < start + match.Length ? match with { Length = emoji - start } : match;
+    }
+
+    // The font of the characters from start that are no emoji: what DirectWrite picked before, or its answer now. Core asks for the
+    // text again after the app registers fonts, so the picks made before are forgotten then.
+    private FontMatch PickOf(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request, bool app)
+    {
+        if (_picksGeneration != AppFontSet.Generation)
+        {
+            _picks.Clear();
+            _picksGeneration = AppFontSet.Generation;
+        }
+
+        if (RemembersPicks && _picks.TryFind(text, start, language, request, out FontMatch match))
+        {
+            return match;
+        }
+
+        match = Match(text, start, text.Length, language, request, request.Family, app);
+        if (RemembersPicks)
+        {
+            // An emoji in the match belongs to another font, which this one does not say.
+            int emoji = EmojiPresentation.Find(text, start, start + match.Length);
+            _picks.Add(text, start, language, request, match with { Length = Math.Min(match.Length, emoji - start) });
+        }
+
+        return match;
     }
 
     // The font of a run of emoji: the emoji font of Windows when it has every character of them, as DirectWrite answers with it as the
@@ -237,6 +301,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
     // Asks the system's fallback for the font of the characters from start, with a family that comes first, null for the default one.
     private FontMatch Match(ReadOnlySpan<char> text, int start, int end, TextLanguage language, in FontRequest request, string? first, bool app)
     {
+        FallbackCalls++;
         uint mappedLength;
         IDWriteFont* mapped;
         float scale;
@@ -350,6 +415,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
         _fonts.Clear();
         ((IRetiringFontProvider)this).CloseRetired();
         _emoji = null;
+        _picks.Clear();
         _families = null;
         Release(ref _appCollection);
         foreach (nint file in _appFiles)
@@ -379,13 +445,41 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
     /// <inheritdoc/>
     void IRetiringFontProvider.CloseRetired()
     {
+        // An app may still hold one: it becomes a font without glyphs, not one that throws (design §4.5, "アプリが直に持つ Font").
         foreach (Font font in _retiredFonts)
         {
-            font.Dispose();
+            font.Retire();
         }
 
         _retired.Clear();
         _retiredFonts.Clear();
+    }
+
+    /// <inheritdoc/>
+    bool IRetiringFontProvider.CloseUnused(List<Font> closed, int most)
+    {
+        long before = Time.GetTimestamp() - (long)(Time.TimestampFrequency * FontCloser.Unused.TotalSeconds);
+        bool open = false;
+        foreach ((_, _, Font font) in _fonts)
+        {
+            if (font.IsClosed)
+            {
+                continue;
+            }
+
+            if (most > 0 && font.LastRead < before)
+            {
+                font.CloseContents();
+                closed.Add(font);
+                most--;
+            }
+            else
+            {
+                open = true;
+            }
+        }
+
+        return open;
     }
 
     // Waits once for the next change, on the thread pool's wait thread, which waits on many handles and uses no CPU meanwhile.
@@ -493,6 +587,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
         _collection = collection;
 
         _families = null;
+        _picks.Clear();
 
         // The emoji font is one of the fonts retired here: the next emoji asks DirectWrite for it again in the new collection.
         _emoji = null;
@@ -719,24 +814,27 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
         return locale;
     }
 
-    // Takes the reference MapCharacters returned, and releases it. A font whose file is not on the disk (a cloud font Windows has not downloaded: its loader is not the local one) cannot be
-    // mapped, so it counts as no font, and the range goes to the bundled font: the fallback still ends (design §4.5), where
-    // throwing would stop every split of such a text (PR #152's review). When the request's base collection was the app fonts'
-    // (app), a registered file is mapped back to its registered font.
+    // Takes the reference MapCharacters returned, and releases it. A font whose file is not on the disk (a cloud font Windows has not
+    // downloaded: its loader is not the local one) cannot be mapped, so it counts as no font, and the range goes to the bundled font:
+    // the fallback still ends (design §4.5), where throwing would stop every split of such a text (PR #152's review). When the
+    // request's base collection was the app fonts' (app), a registered file is mapped back to its registered font. The file is read
+    // from the font's reference, not from its face: making a face took about 60 µs of each call (roadmap row T23).
     private Font? FontOf(IDWriteFont* mapped, bool app)
     {
-        IDWriteFontFace* face = null;
+        IDWriteFont3* font3 = null;
+        IDWriteFontFaceReference* reference = null;
         IDWriteFontFile* file = null;
         try
         {
-            ThrowIfFailed(mapped->CreateFontFace(&face), "IDWriteFont::CreateFontFace");
-            uint files = 1;
-            ThrowIfFailed(face->GetFiles(&files, &file), "IDWriteFontFace::GetFiles");
+            Guid iid = IID.IID_IDWriteFont3;
+            ThrowIfFailed(mapped->QueryInterface(&iid, (void**)&font3), "IDWriteFont::QueryInterface(IDWriteFont3)");
+            ThrowIfFailed(font3->GetFontFaceReference(&reference), "IDWriteFont3::GetFontFaceReference");
+            ThrowIfFailed(reference->GetFontFile(&file), "IDWriteFontFaceReference::GetFontFile");
             void* key;
             uint keySize;
             ThrowIfFailed(file->GetReferenceKey(&key, &keySize), "IDWriteFontFile::GetReferenceKey");
             var keyBytes = new ReadOnlySpan<byte>(key, (int)keySize);
-            uint index = face->GetIndex();
+            uint index = reference->GetFontFaceIndex();
 
             // Only a request with the app fonts as its base collection can get one of them back: the system's fallback maps to
             // the OS's fonts, so a request of another family asks the file nothing more (PR #713's review).
@@ -773,13 +871,15 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
             }
 
             var opened = Font.FromFile(path, (int)index);
+            opened.MakeClosable(Time);
             _fonts.Add((keyBytes.ToArray(), index, opened));
             return opened;
         }
         finally
         {
             Release(ref file);
-            Release(ref face);
+            Release(ref reference);
+            Release(ref font3);
             _ = mapped->Release();
         }
     }

@@ -18,9 +18,6 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         /// <summary>The host opens no window.</summary>
         Open,
 
-        /// <summary>The host makes no rasterizer for the atlas.</summary>
-        Rasterizer,
-
         /// <summary>The window does not follow the OS's notices.</summary>
         Attach,
 
@@ -58,7 +55,6 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
     /// <param name="step">The step that throws.</param>
     [Theory]
     [InlineData(Step.Open)]
-    [InlineData(Step.Rasterizer)]
     [InlineData(Step.Attach)]
     [InlineData(Step.Wrapper)]
     [InlineData(Step.Draw)]
@@ -74,8 +70,9 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
                 using var app = new AppCore("OpenWindowFailureTests");
                 using var host = new FakeHost();
                 using var text = new TextContext(host.Fonts);
+                using var atlas = new GlyphAtlas(host.CreateRasterizer);
                 (int, int, int, int) none = Registered(host);
-                WindowCore first = Open(host, text);
+                WindowCore first = Open(host, text, atlas);
                 FakeWindow firstWindow = host.Windows[0];
                 (int, int, int, int) before = Registered(host);
 
@@ -84,7 +81,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
                 StepException thrown;
                 try
                 {
-                    thrown = Assert.Throws<StepException>(() => Open(host, text));
+                    thrown = Assert.Throws<StepException>(() => Open(host, text, atlas));
                 }
                 finally
                 {
@@ -102,7 +99,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
                 firstWindow.Scheduler.RunFrame();
                 Assert.Equal(draws + 1, firstWindow.Drawing.Draws);
 
-                WindowCore third = Open(host, text);
+                WindowCore third = Open(host, text, atlas);
                 Assert.Equal(1, host.Windows[^1].Drawing.Draws);
 
                 third.Dispose();
@@ -136,7 +133,6 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
     /// <param name="step">The step that throws.</param>
     [Theory]
     [InlineData(Step.Open)]
-    [InlineData(Step.Rasterizer)]
     [InlineData(Step.Attach)]
     [InlineData(Step.Wrapper)]
     [InlineData(Step.Draw)]
@@ -154,7 +150,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             {
                 using var host = new FakeHost();
                 using var text = new TextContext(host.Fonts);
-                var fakeApp = new FakeAppHost(host, text);
+                using var atlas = new GlyphAtlas(host.CreateRasterizer);
+                var fakeApp = new FakeAppHost(host, text, atlas);
                 using var app = new AppCore("OpenWindowFailureTests", fakeApp);
                 Signal<bool> open = Signal.Create(false);
                 WindowHandle owner = app.OpenWindow(
@@ -199,8 +196,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             }
         });
 
-    private static WindowCore Open(FakeHost host, TextContext text) =>
-        XylemApp.OpenWindow(host, text, Box, new WindowOptions("fake", 320, 200), show: true);
+    private static WindowCore Open(FakeHost host, TextContext text, GlyphAtlas atlas) =>
+        XylemApp.OpenWindow(host, text, atlas, Box, new WindowOptions("fake", 320, 200), show: true);
 
     // What an opened window registers outside itself: its scopes, its handler of the settings, its window, and its rasterizers.
     private static (int Scopes, int Handlers, int Windows, int Rasterizers) Registered(FakeHost host)
@@ -216,12 +213,12 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
     }
 
     // Opens the windows of an app on the fake host, and keeps what is posted until the test runs it.
-    private sealed class FakeAppHost(FakeHost host, TextContext text) : IAppHost
+    private sealed class FakeAppHost(FakeHost host, TextContext text, GlyphAtlas atlas) : IAppHost
     {
         private readonly Queue<Action> _posted = new();
 
         public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned) =>
-            XylemApp.OpenWindow(host, text, root, options ?? new WindowOptions(), show: true, owned: owned);
+            XylemApp.OpenWindow(host, text, atlas, root, options ?? new WindowOptions(), show: true, owned: owned);
 
         public WindowCore OpenToolWindow(ToolWindow tool) => throw new NotSupportedException();
 
@@ -230,6 +227,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public void Quit(int exitCode) { }
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
+        public bool ShowNotification(AppNotification notification) => throw new NotSupportedException();
+
+        public void RemoveNotificationRegistration() => throw new NotSupportedException();
 
         public void Post(Action callback) => _posted.Enqueue(callback);
 
@@ -274,7 +275,6 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public IGlyphRasterizer CreateRasterizer()
         {
-            ThrowAt(Step.Rasterizer);
             Rasterizers++;
             return new FakeGlyphs(this);
         }
@@ -298,6 +298,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public ISessionEnd? SessionEnd { get; set; }
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
+        public IPlatformNotifications Notifications => throw new NotSupportedException();
 
         public void Dispose() => _fonts.Dispose();
 
@@ -339,6 +341,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public WindowPlacement Placement => default;
 
         public void SetState(WindowState state) { }
+
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
 
         public IRenderTarget Target => Drawing;
 

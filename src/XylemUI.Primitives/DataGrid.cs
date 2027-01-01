@@ -327,6 +327,7 @@ public static partial class Primitive
             }
 
             _ = _grid.MarkCell(cell, columnKey);
+
             NodeHandle node = cell.Node;
             _cellOf[at] = cell;
             _cellAt[node] = at;
@@ -665,12 +666,26 @@ public static partial class Primitive
             ShowActive();
         }
 
-        // The made element of the current cell, for the current row's active descendant.
+        // The made element of the current cell, for the current row's active descendant. The current cell alone is kept when its
+        // column scrolls out of the range (design §3.4, "2 軸の仮想化の残り"): its editing, and the row's active descendant that
+        // assistive technology reads, stay with it. One mark on the current cell, and none on the others, so that a cell costs no
+        // binding of its own.
         private void ShowActive()
         {
             Element active = _written is { } cell && _cellOf.TryGetValue(cell, out Element made) ? made : default;
-            if (active.Node != _active.Peek().Node)
+            NodeHandle before = _active.Peek().Node;
+            if (active.Node != before)
             {
+                if (Tree.Nodes.IsAlive(before))
+                {
+                    Tree.SetKeepAlive(before, false);
+                }
+
+                if (!active.Node.IsNone)
+                {
+                    Tree.SetKeepAlive(active.Node, true);
+                }
+
                 _active.Set(active);
             }
         }
@@ -799,17 +814,18 @@ public static partial class Primitive
         // A press that is cancelled (the capture lost) clicks nothing.
         private void PressCancelled(in PointerEvent e) => (_pressInEditor, _pressedCurrent, _pressedTurn) = (false, null, null);
 
-        // Space on the current cell of a check box turns it, in place of selecting the row; with Shift or Ctrl it selects as in a list
-        // (WCT's DataGridCheckBoxColumn.cs lines 316 to 327, which turns the current cell's CheckBox on Space).
+        // Space on the current cell of a check box turns it, in place of selecting the row: the capture stops it before the list
+        // selects. With Shift or Ctrl, and on a row the column's CanEdit refuses, it selects as in a list (WCT's
+        // DataGridCheckBoxColumn.cs lines 316 to 327, which turns the current cell's CheckBox on Space).
         private void SpaceTurns(in ActionEvent<ListActions.SelectFocused> e)
         {
-            if (_edit is not null || e.Action.Extend || e.Action.Keep || _written is not { } at || !TurnAt(at))
+            if (_edit is null && !e.Action.Extend && !e.Action.Keep && _written is { } at && TurnAt(at))
             {
-                e.Propagate();
+                e.StopPropagation();
             }
         }
 
-        // Turns a cell of a check box and commits it; false when the cell is no check box's that edits.
+        // Turns a cell of a check box and commits it; false when the cell is no check box's that edits, or its row is refused.
         private bool TurnAt(DataGridCellKey<TKey, TColumnKey> at)
         {
             if (!_editableOf.TryGetValue(at, out EditableCell cell) || !cell.Column.Turns)
@@ -819,12 +835,13 @@ public static partial class Primitive
 
             // A row the column refuses is read-only: its press and Space do no more than on a column with no commit.
             T item = cell.Item.Get();
-            if (cell.Column.Edits(item))
+            if (!cell.Column.Edits(item))
             {
-                cell.Column.Turn(item);
-                _order.Written();
+                return false;
             }
 
+            cell.Column.Turn(item);
+            _order.Written();
             return true;
         }
 

@@ -63,7 +63,7 @@ public sealed class VirtualColumns
         }
 
         _list = list;
-        list.HasColumns = true;
+        list.Columns = this;
         _ = Effect.Create(FindRange);
         _ = Effect.Create(MarkFrozen);
         Scope.OnCleanup(Detach);
@@ -261,6 +261,23 @@ public sealed class VirtualColumns
     internal int FrozenValue => _frozenNow.Peek();
 
     /// <summary>
+    /// Gets the width of the columns frozen now, 0 for none, read by the draw, which tracks no signal.
+    /// </summary>
+    internal float FrozenWidthValue => _frozenNow.Peek() is int frozen and > 0 ? (float)Prefix(frozen) : 0;
+
+    /// <summary>
+    /// Returns the width of the columns frozen now, 0 for none, and tracks it: a strip of spans in the rows (<see cref="SpansHost"/>)
+    /// leaves it out of its range.
+    /// </summary>
+    /// <returns>The width.</returns>
+    internal float FrozenWidth()
+    {
+        _ = _widthVersion.Get();
+        _ = _frozenNow.Get();
+        return FrozenWidthValue;
+    }
+
+    /// <summary>
     /// Gets how far the draw and the hit test move the frozen columns' cells across: the list's position across while a column is
     /// frozen, which keeps them where they are at the position 0; else 0.
     /// </summary>
@@ -276,14 +293,41 @@ public sealed class VirtualColumns
         if (_tree is null)
         {
             _tree = host.Tree;
-            _tree.AddColumns(this);
+            Rows = _tree.MarkRows(host.Node);
+            Rows.Columns.Add(this);
         }
         else if (_tree != host.Tree)
         {
             throw new InvalidOperationException("The cells of the columns are in the tree of their first row.");
         }
 
+        // Marked, for a table that moves to another window to take the columns with it.
+        _ = _tree.MarkRows(host.Node);
         _hosts.Add(host);
+    }
+
+    /// <summary>
+    /// Gets or sets the rows of the window the cells are in, whose frames write the columns' widths; <see langword="null"/> before the first
+    /// row and after the columns end.
+    /// </summary>
+    internal WindowRows? Rows { get; set; }
+
+    /// <summary>
+    /// Returns whether a node is a row whose cells are the columns'.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool HasCellsIn(NodeHandle node)
+    {
+        foreach (CellsHost host in _hosts)
+        {
+            if (host.Node == node)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -497,7 +541,8 @@ public sealed class VirtualColumns
 
     private void Detach()
     {
-        _tree?.RemoveColumns(this);
+        _ = Rows?.Columns.Remove(this);
+        Rows = null;
         _tree = null;
     }
 
