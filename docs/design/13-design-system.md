@@ -5970,7 +5970,7 @@ public sealed record DateTimeFieldOptions
 - **IME（決定（PR #1003 の問い 18））:** 欄を IME の相手（TextField）にしない。IME が on の時の全角の数字のキーも、数字として受ける（行 LC2 の解析も全角の数字を読む、§4.11「短い日付の解析」）。TSF の入力の種類を数字にした時のふるまいを、スパイク S5 で確かめる
 - **日付と時刻の範囲（1 巡目でオーナーが決定）:** `DateTimeRangeField` は、始まりと終わりの 2 つの区切られた欄を並べる。終わりが始まりより前なら、終わりの欄を Invalid にする（上の `EndBeforeStart`、PR #1003 の問い 12）。入れ替えはしない
 - **範囲（決定（PR #1003 の問い 31））:** `DateTimeFieldOptions.Min`・`Max` は日付の範囲（`DateOnly?`、既定は Calendar と同じ今日の ±100 年）で、時刻の下限と上限は持たない。範囲の外の誤りは、`y` が 1 つの読み方で年を読み違えたことを伝えるためのもので（§4.11「年の読み方」）、日付で足りる。時刻の範囲（営業時間など）は、アプリの検証として行 B9 のフォームの枠の誤りで出す。`DateTime?` の範囲は採らない（`DateInputProblem` に読めた日時の欄が要る）。比べた 2 つは日時の範囲を持つ。Qt 6.10.3 の `QDateTimeEdit::minimumDateTime`・`maximumDateTime` は `QDateTime` で、日付と時刻の部分が `minimumDate`・`minimumTime` に分かれて入る（`qdatetimeedit.cpp` 342〜350 行目）。Windows Forms の `DateTimePicker.MinDate`・`MaxDate` は `DateTime` で、"Gets or sets the minimum date and time that can be selected in the control." と書く（dotnet-api-docs の `DateTimePicker.xml` の `MinDate` は 1734・1756 行目、`MaxDate` は 1595・1617 行目）
-- **ポップアップ（決定（PR #1003 の問い 19））:** `DateTimeField` はポップアップを開かない。カレンダーと時刻の列で選ばせたいアプリは、CalendarDatePicker と TimePicker を並べる。比べた 2 つはカレンダーを開ける。Windows Forms の `DateTimePicker` は、下向きの矢印を押すとカレンダーを開き（`DateTimePicker.xml` 66 行目の "a calendar that appears when you click the down-arrow next to the list"）、`ShowUpDown` を true にすると開かずに上下のボタンで区切りを変える（70 行目）。Qt の `QDateTimeEdit` は `calendarPopup` を立てると矢印のボタンでカレンダーを開く（`qdatetimeedit.cpp` 973〜981 行目）
+- **ポップアップ（決定（PR #1003 の問い 19）。行 B12a で改めた）:** `DateTimeField` と `DateTimeRangeField` は、カレンダーだけを開くボタンを持つ（下の「カレンダーのボタン（行 B12a）」）。時刻の列は開かない。時刻も列で選ばせたいアプリは、TimePicker を並べる。問い 19 は「ポップアップを開かない」と決めていた（退けた案として `docs/design-decisions.md`「日付と時刻の欄のカレンダーのボタン（行 B12a）」に残す）。比べた 2 つはカレンダーを開ける。Windows Forms の `DateTimePicker` は、下向きの矢印を押すとカレンダーを開き（`DateTimePicker.xml` 66 行目の "a calendar that appears when you click the down-arrow next to the list"）、`ShowUpDown` を true にすると開かずに上下のボタンで区切りを変える（70 行目）。Qt の `QDateTimeEdit` は、`calendarPopup` を立てると矢印のボタンでカレンダーを開く（`qdatetimeedit.cpp` 973〜981 行目）
 - **実装の 3 つ目で決めた細部（決定（問い 3〜12、2026-12-12、オーナーが推奨のとおりに決定、[Issue #1002 のコメント 7642719853](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7642719853)））:** 設計が決めていなかった所を、次のようにした
   - Tab で欄に入る区切りは、Tab なら最初、Shift+Tab なら最後である（問い 3）。Qt 6.10.3 の `QDateTimeEdit::focusInEvent`（`qdatetimeedit.cpp` 1312〜1358 行目）も、Backtab で最後の区切りを選び、マウスでは区切りを変えない。作り方は、フォーカスが欄の外にある間は最初と最後の区切りを `.TabStop(true)` にし、中にある間はフォーカスのある区切りだけを `.TabStop(true)` にする
   - 午前午後の区切りは、午前と午後の名前が初めて違う位置の文字を、大文字と小文字を区別せずに受ける（問い 4）。`jm` に `a` を持つ CLDR 49 の 165 ロケールのうち 11（ak、ko、ko-KP、ms、ms-BN、ms-SG、ps-PK、so、so-DJ、so-ET、tr-CY）は、最初の文字が同じである。片方がもう片方の頭と同じ時（ak の AN と ANW）は、最初の文字で短い方を選ぶ
@@ -5986,6 +5986,74 @@ public sealed record DateTimeFieldOptions
   - 決定（問い 13・14、2026-12-12、オーナーが推奨のとおりに決定、[PR #1240 のコメント 7646996674](https://github.com/YUKIKEDA/XylemUI/pull/1240#issuecomment-7646996674)）: 区切りの名前は、問い 10 が後の PR に回した文言から外し、区切られた欄を出す 3 つ目の PR に入れる（問い 13）。a11y の形 (a) の SpinButton は、名前が無いとどの区切りかが読まれない。Chromium も区切りを作る時に名前を付ける（`date_time_field_elements.cc` の `IDS_AX_*_FIELD_TEXT`）。名前は行 LC4 の文言 `dateTimeYearLabel`・`dateTimeMonthLabel`・`dateTimeDayLabel`・`timePickerHourLabel`・`timePickerMinuteLabel`・`dateTimeSecondLabel`・`dateTimeDayPeriodLabel` で、時と分は Flutter の `timePickerHourLabel`・`timePickerMinuteLabel` の訳を取り込む。範囲の 2 つの欄の名前は CalendarDatePicker と同じ `dateRangeStartLabel`・`dateRangeEndLabel` である（問い 14）。Flutter 3.47.8 の `material_en.arb` は 372・377 行目に時と分の名前を持ち、年・月・日・秒・午前午後の名前は持たない
   - 確定の時（Enter とフォーカスが欄を離れた時）に値を書くのは、区切りを編集した欄だけである（[PR #1240 のレビュー](https://github.com/YUKIKEDA/XylemUI/pull/1240)の B3 で直した）。区切りは欄の精度（`ShowSeconds` が無ければ分まで）しか見せないので、編集していない欄を読んで書くと、フォーカスが通り過ぎただけで、アプリが書いた秒やミリ秒を黙って捨てることになる。編集は、数字、午前午後の文字、上下キー、支援技術の Increment と Decrement、Backspace と Delete、貼り付けである。アプリが値を書いた時と、ロケールか時の形が変わって区切りを作り直した時は、編集していないことに戻す。誤りを出した欄は編集したままなので、次の確定でまた読む
   - 時刻だけの区切られた欄は TimePicker の欄で、日付の区切りを持たない。貼り付けは `TryParse(out TimeOnly)` で読む。3 つ目の PR では Primitives の内部の欄だったが、行 B12 の実装の 4 つ目で TimePicker に入れ、内部の口を外した。`XylemUI.Desktop.Tests` に Primitives の内部を見せる設定は残す。`DateTimeField` のテストが、期待する誤りを `DateInputProblem` の内部のコンストラクターで作るためである
+
+**カレンダーのボタン（行 B12a、Issue #2289。2026-12-26 にオーナーが決定、[1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121179693)、[2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121231698)）:** `DateTimeField` と `DateTimeRangeField` に、カレンダーから日付を選ぶボタンを付ける。予定表の標準の入力の画面（行 SC5）で、時刻つきの予定の日付もカレンダーから選べるようにするためである（[行 SC5 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8098139669)）。下の上流の行は次の版で読んだ。どれも動かしては確かめていない。
+
+- Chromium: chromium/chromium の `3a467fc6`。パスは `third_party/blink/renderer/core/` の下で、`html/forms/resources/` を `res/` と書く
+- Qt: qtbase の tag `v6.10.3` の `src/widgets/widgets/qdatetimeedit.cpp`
+- Fluent UI React v9: microsoft/fluentui の `f9720c35`
+- Flutter: tag `3.47.8` の `packages/flutter/lib/src/material/`
+- WinUI: microsoft-ui-xaml の `3f2cbed9` の `dxaml/xcp/dxaml/lib/calendardatepicker_partial.cpp`
+- Avalonia: 12.1.4 の `src/Avalonia.Controls/CalendarDatePicker/CalendarDatePicker.cs`
+
+決めたこと:
+
+- **開く物（決定）:** カレンダーだけを開く。時刻は今のとおり、区切りで打つか上下キーで変える。
+  - 同じ区切られた欄の Qt と Windows Forms も、カレンダーだけを開く（Qt の `initCalendarPopup`、2659〜2669 行目。Windows Forms は上の「ポップアップ」）。
+  - Chromium の `datetime-local` は、カレンダーと時刻の列を 1 つの面に並べる（`res/datetimelocal_picker.js` 26〜36 行目）。
+  - WinUI と Fluent UI React v9 は、日付と時刻を別の部品にする。WinUI の CalendarDatePicker は、日を選ぶと閉じて日付を書く（`calendardatepicker_partial.cpp` 269〜271 行目）。Fluent UI React v9 の見本は、DatePicker と TimePicker を 2 つの欄に並べる（`react-timepicker-compat/stories/src/TimePicker/TimePickerWithDatePicker.stories.tsx` 55〜67 行目）。
+  - Flutter も、日付と時刻を別のダイアログで選ぶ（`date_picker.dart` 196 行目の `showDatePicker`、`time_picker.dart` 3248 行目の `showTimePicker`）。
+- **打ってある時刻（決定）:** 日を選ぶと、日付の区切りだけを書き換え、時刻の区切りはそのまま残す。
+  - Chromium は、カレンダーの日付と時刻の列の今の値をつなぐ（`res/datetimelocal_picker.js` 128〜132 行目）。
+  - Qt の `setDate` は、今の時刻を残して日付を替える（265〜278・1770〜1773 行目）。
+  - Fluent UI React v9 の見本も、日付を選ぶと時と分を残す（同じ見本の 29〜42 行目）。
+  - Flutter と Avalonia には、日付と時刻を 1 つで持つ欄が無い。Flutter の `showDatePicker` は時刻を落とし（`date_picker.dart` 227 行目）、Avalonia の CalendarDatePicker はカレンダーの日付をそのまま書く（`CalendarDatePicker.cs` 564 行目）。
+- **空の時刻（決定）:** 時刻の区切りが空のまま日を選ぶと、時刻は空のまま残し、フォーカスを最初の空の時刻の区切り（ふつうは「時」）へ移す。
+  - その時は欄を読まず、誤りも出さない。値は、時刻を打って Enter を押すか、フォーカスが欄を離れた時に決まる（今の読み方）。
+  - 時と分のどちらが空でも、最初の空の区切りへ移す（導いた）。
+  - Chromium は、値の無い欄を開くと、今の時刻を列に出す（`res/time_picker.js` 393〜397・168〜173 行目）。Fluent UI React v9 の見本は、時刻が選ばれている時だけ時刻を書く（同じ見本の 31 行目）。
+- **選んだ時に読む（導いた）:** 日を選んだ後に区切りが全部埋まっていれば、Enter と同じく欄を読んで値を書く。
+  - CalendarDatePicker が、日を選ぶと値を書いて閉じるのと同じである。
+  - 範囲の欄で終わりが始まりより前になれば、Enter と同じく `EndBeforeStart` になる。
+  - カレンダーでは選べる日しか押せないので、範囲の外と使えない日の誤りは起きない。
+- **範囲の欄（決定）:** `DateTimeRangeField` は、始まりと終わりの側に 1 つずつボタンを持つ。どちらのボタンも 1 日を選ぶカレンダーを開き、その側の日付だけを変える。
+  - 比べた上流（Qt、Windows Forms、WinUI、Fluent UI React v9、Chromium）に、日付と時刻の範囲を 1 つで打つ欄は無い（担当の調べ）。Outlook と Google カレンダーは調べていない。
+  - `MovesEnd` の欄では、始まりの側で選んだ日でも、長さを保って終わりが動く（導いた。行 SC5 の「始まりを変えると、長さを保って終わりも動く」）。
+  - 終わりの側が空の時は、始まりの日の月を開く（作り手の選択）。終わりは始まりの近くの日であることが多く、1 回の押下で選べるからである。
+- **既定（決定）:** アプリが何も指定しなくてもボタンを出す。`ShowCalendarButton = false` で出さない。
+  - 上の「ポップアップ」の問い 19 の決定を改めた。
+  - Chromium は欄の右にボタンを出す（`html/forms/picker_indicator_element.cc`）。Windows Forms も、`ShowUpDown` が既定の false の時はカレンダーを開ける。Qt の `calendarPopup` は、既定では立っていない。
+- **名前（決定）:** `DateTimeFieldOptions` に次の 4 つを足す。CalendarDatePickerOptions と同じ名前と形である。
+
+  ```csharp
+  public bool ShowCalendarButton { get; init; } = true;   // カレンダーのボタンを出すか
+  public CalendarOptions? Calendar { get; init; }          // 開くカレンダーの設定（週の始まり、週番号、セルの見た目）
+  public Func<Element, Element>? Panel { get; init; }     // ポップアップの枠
+  public ShowMotion? Motion { get; init; }                 // ポップアップの開き方
+  ```
+
+  - 選べる日は、欄の `Min`・`Max`・`DayDisabled` で決める。
+  - `Calendar` の `Min`・`Max`・`DayDisabled` のどれかを渡すと、欄を作る時に `ArgumentException` にする（決定）。2 か所で決めると、欄が受ける日とカレンダーで押せる日が食い違うからである。
+  - TimePicker の欄（時刻だけの区切られた欄）には、日付が無いのでボタンを付けない（導いた）。
+- **CalendarDatePicker から導いたこと（導いた）:**
+  - ボタンは区切りの後に置く。フォーカスを取らず、Tab で止まらない（CalendarDatePicker の「実装の 2 つ目で決めた細部」の問い 6）。Chromium のボタンは `tabindex="0"` で Tab で止まる（`picker_indicator_element.cc` 182〜188 行目）が、CalendarDatePicker と揃える。
+  - ボタンは役 Button で、名前は行 LC4 の「カレンダーを開く」である。開閉は Expandable と Expanded で出し、`OnExpand`・`OnCollapse` で開閉を受ける。
+  - どの区切りでも、Alt＋Down・Alt＋Up・F4 で開閉する（`select::Toggle`。文脈 `PrimitiveKeyBindings.DateTimeFieldContext` に足す）。
+  - Esc は値を変えずに閉じる。ポップアップの端の Tab と Shift+Tab は、閉じて次と前へ移る（`select::CloseAndFocusNext`・`CloseAndFocusPrevious`）。
+  - 区切られた欄では、Space も Enter も区切りのキーなので、開くキーにしない。
+  - 上流のキーは次のとおりである。Chromium は Alt＋Down・F4・Space（`html/forms/multiple_fields_temporal_input_type_view.cc` 474〜482 行目）。Fluent UI React v9 は下キー（`react-datepicker-compat/library/src/components/DatePicker/useDatePicker.tsx` 300〜305 行目）。WinUI は Enter と Space（`calendardatepicker_partial.cpp` 620〜623 行目）。Qt は押下だけで開く（1580〜1597 行目）。
+  - 開くと、格子にフォーカスを移す。日を選ぶと閉じ、開く前にフォーカスがあった区切りへ戻す。時刻が空の時は、上の「空の時刻」の区切りへ移す。
+  - ボタンの押下で開いた時、フォーカスが欄に無ければ、先に最初の区切りへ移す。
+  - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」である。`Modal` は付けない。
+  - ポップアップは §7.3 のモーダルでないポップアップである。外の押下（`ConsumeOutsidePress`）、窓が非活性になった時、アンカーの祖先のスクロール、ほかのポップアップが開いた時、フォーカスが欄とポップアップの外へ移った時に閉じる。
+  - ポップアップの中は Calendar で、CalendarDatePicker と同じ部品を使う。回る列（DatePicker・TimePicker）のポップアップは使わない。
+- **開いた時の月（作り手の選択）:** 開く時は欄を読まず、値も書かない。
+  - 日付の区切りが読めればその日を、読めなければ値の日を、どちらも無ければ今日を選び、その月を開く。
+  - CalendarDatePicker は開く前に欄を読む。区切られた欄で同じように読むと、空の時刻が、日を選ぶ前に誤りになるからである。
+- **テーマと見本（導いた）:** `Fluent.DateTimeField` と `Fluent.DateTimeRangeField` は、`Fluent.CalendarDatePicker` と同じボタンの字形とポップアップの枠を持つ。明・暗・ハイコントラストの golden と、NVDA の読み上げの確かめ（ja と en）を、同じ PR で入れる。
+- **予定表の標準の入力の画面（導いた）:** 時刻つきの予定の始まりと終わりの欄に、既定でボタンが出る。画面の側では設定を変えない。
+- **測ること:** `DateTimeField` を使うアプリの実行ファイルの大きさ。ボタンとカレンダーのコードが加わる。使わないアプリは変わらない。
+- **PR:** 設計の PR（この節）と、実装の PR 1 つ（Primitives、Fluent の見た目と golden、予定表の標準の入力の画面、NVDA の確かめ）に分ける。
 
 **行 B9 とつなぐ PR で決めた細部（CalendarDatePicker と区切られた欄。決定（問い 1〜6、2026-12-12、オーナーがすべて推奨のとおりに決定、[Issue #1002 のコメント 7647650741](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7647650741)））:** 実装の 2 つ目の問い 2 と 3 つ目の問い 10 が後の PR に回した、誤りの文と行 B9 の `Field` とのつなぎを、この PR で入れた。
 
@@ -6936,7 +7004,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - 保存を押すと、新しい予定なら `Create`、編集なら `Change` を呼ぶ。文字が返ったら、画面を開いたまま、その文を出す。題名が空でも保存でき、格子では「（無題）」と描く
 - 並びは、題名、終日、開始と終了、（行 SC7 の「繰り返し」）、分類、断られた文、ボタンの順で、初めのフォーカスは題名に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094302298)）。文言は「新しい予定」「予定の編集」「題名」「開始」「終了」「分類」「なし」「保存」「削除」である（導いた。この節の語をそのまま使う）
 - 始まりを変えると、長さを保って終わりも動く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094302298)）。終わりが始まりより前の時は、欄に誤りを出し、保存しない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）。日付と時刻の欄の Enter は値を決めるだけで、題名の Enter は保存する（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）
-- 時刻つきの予定では、日付はキーで打つか上下の矢印で変える。カレンダーから選ぶボタンは、行 B12a で足す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8098139669)）
+- 時刻つきの予定でも、日付をカレンダーから選べる。始まりと終わりの欄（`DateTimeRangeField`）は、既定でカレンダーのボタンを持つ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8098139669)、§13.1「カレンダーのボタン（行 B12a）」）
 - 終日を切ると、終日にする前の時刻へ戻す。初めから終日の予定は 9:00〜10:00 にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）
 - 削除は、もう一度聞かずに `Delete` を呼ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094302298)）。取り返しのつかないボタンの印は付けない。付けると初めのフォーカスが取り消しへ移る（導いた）
 - 何も変えずに保存すると、`Change` を呼ばずに閉じる。分類の先頭は「なし」で、`Categories` に無い分類の付いた予定では、その分類も選べる。断られた文は、ボタンの上の InfoBar に出し、読み上げる。閉じた後のフォーカスは、編集した予定か、開く前のマスへ戻る。開いている間に予定が無くなっても、画面は開いたままにする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）
