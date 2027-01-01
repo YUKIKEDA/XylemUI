@@ -37,7 +37,8 @@ public static partial class Primitive
     /// <see cref="WindowControls.Close"/>, as assistive technology's invoke does. It has the hovered and pressed pseudo-states of a
     /// box that takes clicks, takes no focus from Tab or from a press, and leaves the focus where it is (design §6.0.2, "a11y").
     /// Assistive technology sees a button named from <see cref="PrimitiveStrings"/> in the window's locale; the maximize button is
-    /// named restore while the window is maximized. In a window with the OS's title bar, whose buttons the OS draws, it is a box of
+    /// named restore while the window is maximized, and is disabled when the user may neither maximize
+    /// (<see cref="WindowControls.CanMaximize"/>) nor restore it. In a window with the OS's title bar, whose buttons the OS draws, it is a box of
     /// size 0 that is not shown, takes no input, and is left out of the accessibility tree.
     /// </summary>
     /// <param name="area">Which button: <see cref="WindowControlArea.Minimize"/>, <see cref="WindowControlArea.Maximize"/>, or
@@ -76,6 +77,11 @@ public static partial class Primitive
         };
         Element button = Box(content).OnClick(click).KeepsFocusOnPress().WindowControlArea(area);
         var names = new ButtonNames(button.Tree!, button.Node, area);
+        if (area == WindowControlArea.Maximize)
+        {
+            _ = button.Disabled(Computed.Create(() => !controls.CanMaximize.Get() && !controls.IsMaximized.Get()));
+        }
+
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         _ =
             area == WindowControlArea.Maximize
