@@ -607,7 +607,7 @@ public static partial class Primitive
                 for (int i = 0; i < children.Length; i++)
                 {
                     Share? kept = old.FirstOrDefault(s => s.View == children[i]);
-                    same &= kept is not null && old[i] == kept;
+                    same = same && kept is not null && old[i] == kept;
                     shares[i] = kept ?? new Share(children[i], model.Sizes[i]);
                     if (shares[i].Written != model.Sizes[i])
                     {
