@@ -29,7 +29,7 @@ public sealed class InkListTests
         DisplayList list = Gathering(2);
 
         list.DrawShadow(50, 50, 20, 20, default, new BoxShadow(Red, default, 10));
-        list.PushClip(60, 60, 40, 10);
+        list.PushClip(60, 60, 40, 10, default);
         list.FillRect(60, 60, 500, 10, Red);
         list.Pop();
         list.PushTransform(Matrix3x2.CreateTranslation(55, 90));
