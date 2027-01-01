@@ -537,7 +537,7 @@ public static partial class Fluent
                         {
                             context.FillRect(bounds.X, bounds.Y - 2, bounds.Width, 4, ground);
                             context.FillEllipse(bounds.X, bounds.Y, 5, 5, ground);
-                            context.FillRect(bounds.X, bounds.Y - 1, bounds.Width, 2, now);
+                            context.FillLine(bounds.X, bounds.Y - 1, bounds.Width, 2, LineAxis.Height, now);
                             context.FillEllipse(bounds.X, bounds.Y, 4, 4, now);
                         }
                     );
@@ -585,12 +585,12 @@ public static partial class Fluent
             {
                 for (int week = 0; week < 6; week++)
                 {
-                    context.FillRect(bounds.X, bounds.Y + (bounds.Height * week / 6), bounds.Width, stroke, color);
+                    context.FillLine(bounds.X, bounds.Y + (bounds.Height * week / 6), bounds.Width, stroke, LineAxis.Height, color);
                 }
 
                 for (int day = 0; day < 7; day++)
                 {
-                    context.FillRect(bounds.X + (bounds.Width * day / 7), bounds.Y, stroke, bounds.Height, color);
+                    context.FillLine(bounds.X + (bounds.Width * day / 7), bounds.Y, stroke, bounds.Height, LineAxis.Width, color);
                 }
             };
 
@@ -601,8 +601,8 @@ public static partial class Fluent
                 for (int i = 0; i < 24; i++)
                 {
                     float top = bounds.Y + (i * hour);
-                    context.FillRect(bounds.X, top, bounds.Width, stroke, whole);
-                    context.FillRect(bounds.X, top + (hour / 2), bounds.Width, stroke, half);
+                    context.FillLine(bounds.X, top, bounds.Width, stroke, LineAxis.Height, whole);
+                    context.FillLine(bounds.X, top + (hour / 2), bounds.Width, stroke, LineAxis.Height, half);
                 }
             };
     }
