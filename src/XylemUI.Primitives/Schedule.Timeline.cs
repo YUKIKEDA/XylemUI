@@ -117,6 +117,9 @@ public static partial class Primitive
                 (_wholeDays, _showsDays) = (view.IsTimelineMonth, view.IsTimelineMonth || view.IsWeek);
                 _besides = _options.Resources is null ? 0 : 1 + _options.ResourceColumns.Count;
                 _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, _besides + 1)]);
+                _cells = new VirtualColumns(_list) { FrozenCount = _besides };
+                _cells.SetWidths(new float[_besides + 1]);
+                _beside = Computed.Create(() => _cells.PositionOf(_besides));
                 _dayWidth = Computed.Create(() =>
                     _s
                         ._axis.Get()
@@ -125,9 +128,6 @@ public static partial class Primitive
                             _wholeDays ? _options.TimelineDayWidth : 24 * _options.TimelineHourWidth
                         )
                 );
-                _cells = new VirtualColumns(_list) { FrozenCount = _besides };
-                _cells.SetWidths(new float[_besides + 1]);
-                _beside = Computed.Create(() => _cells.PositionOf(_besides));
                 for (int i = 0; i < _besides; i++)
                 {
                     int column = i;

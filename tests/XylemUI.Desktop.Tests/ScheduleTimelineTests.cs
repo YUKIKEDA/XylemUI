@@ -191,13 +191,13 @@ public sealed class ScheduleTimelineTests
     /// - A timeline of a week with the column Seats and the group Sales, each width the default's own signal.
     ///
     /// Steps:
-    /// - Scroll 60 across; write 200 to the names' width, then 50 to the seats'; then −1, not a number, and infinity to it. Then widen
-    ///   the names to fill the view.
+    /// - Scroll 60 across; write 200 to the names' width, then 50 to the seats'; then −1, not a number, and infinity to it, each with
+    ///   50 after it. Then widen the names to fill the view, and scroll to 60.
     ///
     /// Expected:
     /// - The seats go from 160 to 200, and the time's first hour that shows, from 240 to 280 and to 250; the rows show as far across as
-    ///   before. With no room left for the time, the columns stay no more: the scroll moves them too. Each width that is no width is
-    ///   reported once, and the columns stay as they were.
+    ///   before. With no room left for the time, the columns stay no more: the scroll moves them too, and the seats are at 700. Each
+    ///   width that is no width is reported once, and the columns stay as they were.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -224,16 +224,21 @@ public sealed class ScheduleTimelineTests
             seats.Width.Set(width);
             _ = scene.App.PumpAndSettle();
             _ = Assert.IsType<ArgumentOutOfRangeException>(Assert.Single(scene.App.TakeExceptions()).Exception);
-            Assert.Equal(200, scene.TextOf("8").X);
+            Assert.Equal((200f, seen[2].Nine), (scene.TextOf("8").X, scene.BoxOf("nine").X));
+            seats.Width.Set(50);
+            _ = scene.App.PumpAndSettle();
         }
 
         options.ResourceNameWidth.Set(760);
-        See();
+        _ = scene.App.PumpAndSettle();
+        (float Nine, float Offset) whole = (scene.BoxOf("nine").X, scene.Offset.X);
+        scene.Wheel(1800, 0);
 
-        float offset = seen[0].Offset;
-        float nine = (9 * 60) - offset;
-        Assert.Equal([(160f, 240 + nine, offset), (200f, 280 + nine, offset), (200f, 250 + nine, offset)], seen[..3]);
-        Assert.Equal((760f - seen[3].Offset, 810 + (9 * 60) - seen[3].Offset), (seen[3].Seats, seen[3].Nine));
+        // Monday is the second day.
+        float nine = ((24 + 9) * 60) - 1860;
+        Assert.Equal([(160f, 240 + nine, 1860f), (200f, 280 + nine, 1860f), (200f, 250 + nine, 1860f)], seen);
+        Assert.Equal((810 + nine, 1860f), whole);
+        Assert.Equal((760f - 60, 60f), (scene.TextOf("8").X, scene.Offset.X));
     }
 
     /// <summary>
