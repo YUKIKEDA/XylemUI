@@ -51,6 +51,9 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
 
         /// <summary>The backgrounds of a range and of the selection, which end with their line.</summary>
         Backgrounds,
+
+        /// <summary>The background of the spaces at the end of a line that runs right to left, which hang on its left.</summary>
+        HangingSpaces,
     }
 
     /// <summary>Gets each thing drawn past a line, for a text moved up and down and one moved sideways.</summary>
@@ -134,6 +137,7 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
             {
                 Past.Glyph or Past.DoubleUnderline or Past.Overline => !sideways,
                 Past.Backgrounds => false,
+                Past.HangingSpaces => sideways,
                 _ => true,
             };
             Assert.True(reached || !reaches);
@@ -212,6 +216,7 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
                 {
                     Past.Glyph or Past.DoubleUnderline or Past.Overline => !sideways,
                     Past.Backgrounds => false,
+                    Past.HangingSpaces => sideways,
                     _ => true,
                 };
                 Assert.True(reached || !reaches);
@@ -561,7 +566,7 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
 
     private static TextLayout Layout(Past past)
     {
-        var layout = new TextLayout(Text, Style);
+        var layout = new TextLayout(TextOf(past), Style);
         if (LookOf(past) != default)
         {
             _ = Range(layout, LookOf(past));
@@ -575,6 +580,9 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
         return layout;
     }
 
+    // The text that draws this. A right-to-left mark gives a line its direction.
+    private static string TextOf(Past past) => past == Past.HangingSpaces ? "\u200FnHg            \n\u200FHn" : Text;
+
     // The look of the whole text that draws this.
     private static SpanStyle LookOf(Past past) =>
         past switch
@@ -587,7 +595,7 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
                 Decoration: new TextDecoration(DecorationLines.Underline),
                 Shadows: [new TextShadow(Red, new Vector2(-45, 35), 20)]
             ),
-            Past.Backgrounds => new SpanStyle(Background: Color.FromRgb(0xFFFF00)),
+            Past.Backgrounds or Past.HangingSpaces => new SpanStyle(Background: Color.FromRgb(0xFFFF00)),
             _ => default,
         };
 
@@ -612,13 +620,13 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
                     {
                         if (look == default)
                         {
-                            w.Write(Text);
+                            w.Write(TextOf(past));
                             return;
                         }
 
                         using (w.Style(look))
                         {
-                            w.Write(Text);
+                            w.Write(TextOf(past));
                         }
                     }
                 )
@@ -649,8 +657,8 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
         var writer = new TextRangeWriter();
         writer.Reset();
         writer.Open(0, look, -1);
-        writer.Close(Text.Length);
-        writer.Finish(Text.Length);
+        writer.Close(leaf.Length);
+        writer.Finish(leaf.Length);
         _ = leaf.TakeRanges(writer, out bool layout);
         return layout;
     }
