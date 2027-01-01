@@ -26,6 +26,10 @@ internal sealed class FrameLog
     private long _allocated;
     private bool _taken;
 
+    // What times the nodes while the window is measured, which the tree holds in this window's frames alone, and what it held before.
+    private NodeTimes? _nodes;
+    private NodeTimes? _outerNodes;
+
     // The app's code since the frame before, from what asked for the next one on.
     private float _outsideTotal;
     private float _outsideLongest;
@@ -95,6 +99,8 @@ internal sealed class FrameLog
     internal void Begin()
     {
         _work.FrameStarts(this);
+        _outerNodes = _frames.Tree.NodeTimes;
+        _frames.Tree.NodeTimes = _nodes;
         _frame = new FrameRecord
         {
             Number = Written + 1,
@@ -155,6 +161,8 @@ internal sealed class FrameLog
     {
         // Without what the tools draw over the window: an app is not slower for being looked at.
         _frame.Total = MathF.Max(0, _work.Between(_start, _work.Now()) - _frame.Stages[(int)FrameStage.Tools]);
+        _frames.Tree.NodeTimes = _outerNodes;
+        _outerNodes = null;
         _frame.Allocated = GC.GetAllocatedBytesForCurrentThread() - _allocated;
         _frame.Layouts = layouts;
         _frame.Interval = Interval;
@@ -179,7 +187,7 @@ internal sealed class FrameLog
     {
         IsDetailed = true;
         _draws = 0;
-        _frames.Tree.NodeTimes = _work.MeasureNodes();
+        _nodes = _work.MeasureNodes();
         _frames.Target.MeasureGpu(true);
     }
 
@@ -191,8 +199,8 @@ internal sealed class FrameLog
     {
         ReadGpu();
         _frames.Target.MeasureGpu(false);
-        NodeTimes nodes = _frames.Tree.NodeTimes!;
-        _frames.Tree.NodeTimes = null;
+        NodeTimes nodes = _nodes!;
+        _nodes = null;
         IsDetailed = false;
         return nodes;
     }
