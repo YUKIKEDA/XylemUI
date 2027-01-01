@@ -265,6 +265,13 @@ internal sealed partial class WindowFrames
     internal bool IsFrameRequested { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a frame was asked for that the window will run: it is shown and its target has a device. A
+    /// hidden or minimized window keeps <see cref="IsFrameRequested"/> until it shows, and runs no frame meanwhile (design §4.5,
+    /// "いつ閉じるか": such a window does not keep the UI thread busy).
+    /// </summary>
+    internal bool RunsRequestedFrame => IsFrameRequested && _visible && !_targetLost;
+
+    /// <summary>
     /// Gets or sets where the frames write their times (design §12.6): the developer tools set it, and <see langword="null"/>
     /// writes none.
     /// </summary>
@@ -668,6 +675,9 @@ internal sealed partial class WindowFrames
             {
                 _tree.Text?.FontChanges.Drew(this);
             }
+
+            // Fonts that were not used close after a frame, not inside it (design §4.5, "使っていないフォントを閉じる").
+            _tree.Text?.FontChanges.Framed();
         }
 
         // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
@@ -2249,7 +2259,15 @@ internal sealed partial class WindowFrames
         if (
             placed?.Atlas is not null
             && placed.BreakWidth == entry.Width
-            && _building.TryDrawPlaced(placed, _atlas, x + text.LineLeft(placed.LineWidth), y + placed.Baseline, color, coverage, aliased)
+            && _building.TryDrawPlaced(
+                placed,
+                _atlas,
+                x + text.LineLeft(placed.LineWidth) - placed.HangsLeft,
+                y + placed.Baseline,
+                color,
+                coverage,
+                aliased
+            )
         )
         {
             return;
@@ -2267,8 +2285,9 @@ internal sealed partial class WindowFrames
         placed ??= layout.Placed = new PlacedLine();
         placed.BreakWidth = entry.Width;
         placed.LineWidth = line.Width;
+        placed.HangsLeft = line.HangsLeft;
         placed.Baseline = LayoutEngine.TextLine(text, result, line.Span).Baseline;
-        float left = x + text.LineLeft(line.Width);
+        float left = x + text.FirstPen(line);
         _building.DrawLineAndKeep(
             placed,
             entry.Layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
@@ -2313,7 +2332,7 @@ internal sealed partial class WindowFrames
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
 
             // Each line from its left edge, which the alignment places (design §4.12).
-            float x = left + text.LineLeft(line.Width);
+            float x = left + text.FirstPen(line);
             GlyphWindow near = Near(layout, i, result, x);
 
             // The last line of a text trimmed at its end holds the lines hidden after it too, behind its ellipsis (design §4.13).

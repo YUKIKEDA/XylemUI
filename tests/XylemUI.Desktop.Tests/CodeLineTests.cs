@@ -1,5 +1,9 @@
+using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
+using XylemUI.Testing.XUnit;
 using XylemUI.Text;
+using XylemUI.Text.LineBreak;
+using XylemUI.Text.Unicode;
 
 namespace XylemUI.Desktop.Tests;
 
@@ -79,6 +83,121 @@ public sealed class CodeLineTests
         line.Write("\0\f\u007F\u0085\u2028", tabSize: 4);
 
         Assert.Equal("\u2400\u240C\u2421\uFFFD\uFFFD", line.Text.Leaf.Text.ToString());
+    }
+
+    /// <summary>
+    /// The places and the widths of a line's characters are to the last bit those found by searching the glyphs of each.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Windows' fonts, and 600 random lines: ASCII alone, ASCII with pieces of other kinds (combining marks, surrogate pairs, kana,
+    ///   Devanagari, Arabic, Hebrew, controls), and the same with tabs. One in 50 goes past the 10,000 characters drawn.
+    ///
+    /// Steps:
+    /// - Lay each line out, and place its characters, the line break with them; for one line in four, only some of
+    ///   them, and for another, each code unit as a character, so that one glyph stands for several.
+    /// - Place them again by walking the glyphs for each character.
+    ///
+    /// Expected:
+    /// - The same bits in every place and width.
+    /// - Some line has a glyph for two of the characters asked for, some has two glyphs of one, and some has a tab.
+    /// </remarks>
+    [UiFact]
+    public void Places_AreThoseFoundOneByOne()
+    {
+        string[] others =
+        [
+            "e\u0301",
+            "\u0301",
+            "\U0001F600",
+            "\u3042\u6F22",
+            "\u0644\u0627",
+            "\u0915\u094D\u0937",
+            "\u05D0\u05D1 \u05D2",
+            "\u0001",
+            "fi",
+            "\u200D",
+        ];
+        using var fonts = new DirectWriteFontProvider();
+        using var context = new TextContext(fonts);
+        var random = new Random(2296);
+        (bool joined, bool doubled, bool tabbed) = (false, false, false);
+        for (int i = 0; i < 600; i++)
+        {
+            var written = new System.Text.StringBuilder();
+            int length = i % 50 == 49 ? CodeLine.Longest + 30 : random.Next(0, 120);
+            while (written.Length < length)
+            {
+                _ = random.Next(i % 3 == 0 ? 6 : 10) switch
+                {
+                    < 6 => written.Append((char)random.Next(' ', '\u007F'), random.Next(1, 5)),
+                    6 when i % 3 == 2 => written.Append('\t'),
+                    _ => written.Append(others[random.Next(others.Length)]),
+                };
+            }
+
+            string text = written.ToString();
+            CodeLine line = Make();
+            line.Write(text, tabSize: 4);
+            _ = LayoutEngine.LayOutText(context, line.Text.Leaf, float.PositiveInfinity);
+            var all = new List<int>();
+            for (int at = 0; at < text.Length; at = i % 4 == 2 ? at + 1 : Graphemes.NextBoundary(text, at))
+            {
+                all.Add(at);
+            }
+
+            all.Add(text.Length);
+            int[] offsets = [.. all.Where(_ => i % 4 != 3 || random.Next(4) > 0)];
+            float[] positions = new float[offsets.Length];
+            float[] widths = new float[offsets.Length];
+            line.PlaceCharacters(offsets, text.Length + 1, positions, widths);
+
+            (float[] expectedPositions, float[] expectedWidths) = PlacedOneByOne(line, offsets, text.Length + 1);
+            Assert.Equal(expectedPositions.Select(BitConverter.SingleToUInt32Bits), positions.Select(BitConverter.SingleToUInt32Bits));
+            Assert.Equal(expectedWidths.Select(BitConverter.SingleToUInt32Bits), widths.Select(BitConverter.SingleToUInt32Bits));
+
+            int[] clusters = [.. Glyphs(line).ToArray().Select(glyph => glyph.Cluster)];
+            doubled |= clusters.Zip(clusters.Skip(1)).Any(pair => pair.Second == pair.First);
+            joined |= clusters.Length > 0 && offsets.Any(at => at < text.Length && Array.IndexOf(clusters, line.ToShown(at)) < 0);
+            tabbed |= text.Contains('\t');
+        }
+
+        Assert.True(joined && doubled && tabbed, $"joined {joined}, doubled {doubled}, tabbed {tabbed}");
+    }
+
+    private static ReadOnlySpan<LaidGlyph> Glyphs(CodeLine line) => TextCaret.CommittedLayout(line.Text.Leaf) is { } layout ? layout.Glyphs : default;
+
+    // Each character from the glyphs whose cluster is before it: the rule that CodeLine.PlaceCharacters takes a short way to for the
+    // characters of one code unit and one glyph.
+    private static (float[] Positions, float[] Widths) PlacedOneByOne(CodeLine line, int[] offsets, int end)
+    {
+        ReadOnlySpan<LaidGlyph> glyphs = Glyphs(line);
+        float[] positions = new float[offsets.Length];
+        float[] widths = new float[offsets.Length];
+        int drawn = line.FromShown(int.MaxValue);
+        int glyph = 0;
+        float x = 0;
+        for (int i = 0; i <= offsets.Length; i++)
+        {
+            int offset = i < offsets.Length ? offsets[i] : end;
+            int shown = offset > drawn ? line.Text.Leaf.Length : line.ToShown(offset);
+            for (; glyph < glyphs.Length && glyphs[glyph].Cluster < shown; glyph++)
+            {
+                x += glyphs[glyph].Advance;
+            }
+
+            if (i > 0)
+            {
+                widths[i - 1] = x - positions[i - 1];
+            }
+
+            if (i < offsets.Length)
+            {
+                positions[i] = x;
+            }
+        }
+
+        return (positions, widths);
     }
 
     private static CodeLine Make() => new(Elements.DefaultTextStyle(TextLanguage.FromTag("und")));

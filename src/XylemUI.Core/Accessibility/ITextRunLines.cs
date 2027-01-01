@@ -57,7 +57,7 @@ internal interface ITextRunLines
     bool Advance();
 
     /// <summary>
-    /// Writes where characters of a line on the screen start, from the line's left, and how wide they are.
+    /// Writes where characters of a line on the screen start, from the line's left, and how wide they are: each reaches to the next.
     /// </summary>
     /// <param name="line">The line.</param>
     /// <param name="offsets">The characters' places from the line's start, in order.</param>

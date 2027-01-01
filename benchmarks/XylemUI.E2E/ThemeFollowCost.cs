@@ -847,6 +847,10 @@ internal static class ThemeFollowCost
 
         public void SetState(WindowState state) { }
 
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
+
         public TextRenderingParameters TextRendering => TextRenderingParameters.Default;
 
         public IRenderTarget Target { get; } = new NoTarget();

@@ -8,7 +8,8 @@ namespace XylemUI.ScreenReader.Tests;
 /// </summary>
 /// <remarks>
 /// A step is finished when NVDA has logged the key as its input, every focus event it took has come to its end (spoken, or dropped
-/// with the reason NVDA logs), and its log has then stayed still for <see cref="Quiet"/>. A step that is silent on purpose is one
+/// with the reason NVDA logs), a key of NVDA's own (one with the NVDA key) has been spoken, and its log has then stayed still for
+/// <see cref="Quiet"/>. A step that is silent on purpose is one
 /// whose key NVDA logged and after which nothing came: it ends <see cref="Quiet"/> after its last entry, not at <see cref="Limit"/>.
 /// <para>
 /// The quiet time comes from the logs that CI kept of the failed NVDA tests from 2026-12-20 to 2026-12-22 (38 logs, 670 steps whose
@@ -23,6 +24,14 @@ namespace XylemUI.ScreenReader.Tests;
 /// step waits for the speech: of the 619 queued focus events in those logs, every one was spoken before the next key. On 2026-12-22
 /// NVDA's check of the focus waited 1.33 s for its answer, and the key sent 0.6 s after the last went before it: the focus had moved,
 /// and NVDA dropped the event (run 51083101811).
+/// </para>
+/// <para>
+/// A key of NVDA's own, such as the object navigation of <c>nvda+shift+right</c>, <c>nvda+tab</c>, or <c>nvda+period</c>, moves no
+/// focus: NVDA speaks from its command. Its input is <c>kb(laptop):NVDA+shift+rightArrow</c> (NVDA 546abb2e,
+/// <c>inputCore.py</c> 619 logs <c>gesture.identifiers[0]</c>, which <c>keyboardHandler.py</c> 674 and 774 build with
+/// <c>NVDA</c>), and the step waits for the speech after it. On 2027-01-01 NVDA spoke nothing for 0.67 s after such a key, and the
+/// two next keys went before its speech (Issue #2318, job 164595297033). Each key of NVDA's own that the tests send speaks; one that
+/// does not ends at <see cref="Limit"/> and is marked in the transcript.
 /// </para>
 /// </remarks>
 internal sealed partial class StepWatch
@@ -59,6 +68,7 @@ internal sealed partial class StepWatch
     // What NVDA speaks of the window, while the watch waits for its reading at the start; null in a step.
     private string? _window;
     private bool _speechPending;
+    private bool _commandPending;
     private string? _thread;
     private string _partial = string.Empty;
 
@@ -84,6 +94,7 @@ internal sealed partial class StepWatch
         _last = now;
         _received = !isKey;
         _speechPending = false;
+        _commandPending = false;
         _open.Clear();
     }
 
@@ -130,7 +141,7 @@ internal sealed partial class StepWatch
     /// </summary>
     /// <param name="now">The time.</param>
     /// <returns>Whether the next key can go.</returns>
-    public bool IsDone(TimeSpan now) => _received && _open.Count == 0 && !_speechPending && now - _last >= Quiet;
+    public bool IsDone(TimeSpan now) => _received && _open.Count == 0 && !_speechPending && !_commandPending && now - _last >= Quiet;
 
     /// <summary>
     /// Gets whether the step has waited for <see cref="Limit"/>.
@@ -146,6 +157,7 @@ internal sealed partial class StepWatch
         !_received ? (_window is null ? "NVDA's input of the key" : "NVDA's reading of the window")
         : _open.Count > 0 ? "the end of a focus event NVDA took"
         : _speechPending ? "the speech of a focus event NVDA queued"
+        : _commandPending ? "the speech of NVDA's command"
         : "a still log";
 
     private void Read(string line, TimeSpan now)
@@ -159,10 +171,12 @@ internal sealed partial class StepWatch
         if (line.StartsWith("Input: ", StringComparison.Ordinal))
         {
             _received |= _window is null;
+            _commandPending |= _window is null && line.Contains(":NVDA+", StringComparison.Ordinal);
         }
         else if (line.StartsWith("Speaking [", StringComparison.Ordinal))
         {
             _speechPending = false;
+            _commandPending = false;
             _received |= _window is not null && line.Contains(_window, StringComparison.Ordinal);
         }
         else if (line.StartsWith("handleFocusChangedEvent called with element", StringComparison.Ordinal))
