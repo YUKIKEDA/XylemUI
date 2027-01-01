@@ -2219,10 +2219,10 @@ internal sealed class AccessibilityTree(UiWindow window)
     private bool SyncTextRuns(AccessibilityNode node)
     {
         ITextInputClient? client = node.Role == SemanticsRole.Edit && node.ChildKey is null ? _tree.TextInputClientOf(node.Node) : null;
-        ITextRunLines? lines = client?.RunLines;
+        ITextRunLines? lines = client is null ? (node.ChildKey is null ? _tree.TextRunLinesOf(node.Node) : null) : client.RunLines;
         NodeHandle shown = client is null || lines is not null ? default : client.ShownText;
         TextLeaf? leaf = !shown.IsNone && _tree.Nodes.IsAlive(shown) ? _tree.Nodes.GetRef(shown).Text : null;
-        if (client is null || (leaf is null && lines is null))
+        if (lines is null && (client is null || leaf is null))
         {
             if (node.TextRuns is not { } gone)
             {
@@ -2249,13 +2249,13 @@ internal sealed class AccessibilityTree(UiWindow window)
         if (lines is not null)
         {
             SyncLines(node, runs, lines);
-            return Locate(runs, client.ShownSelection, lines.Text.Length) || changed;
+            return Locate(runs, client?.ShownSelection ?? default, lines.Text.Length) || changed;
         }
 
         // A password field's runs are its bullets, with no word starts and no characters' places, whether its part shows the text or
         // not, and their box is the field's: the leaf's is as wide as the text, so its change would tell the width of each character
         // typed (design §4.4.1, question 9).
-        string? masked = client.MaskedText;
+        string? masked = client!.MaskedText;
         Rect box = masked is null ? BoundsIn(shown, node.Node) : new Rect(0, 0, node.Bounds.Width, node.Bounds.Height);
         if (runs.Container.Bounds != box)
         {

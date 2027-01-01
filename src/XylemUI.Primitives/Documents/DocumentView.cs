@@ -42,10 +42,13 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(look);
         RequireScope(nameof(DocumentView));
         var parts = new DocumentParts(look, linkClicked);
-        return Box()
+        var lines = new DocumentRunLines(document);
+        Element view = Box()
             .Overflow(Overflow.Visible, Overflow.Scroll)
             .Accessible(DocumentBlocks.DocumentInfo)
             .VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, parts), state)
             .Gap(look.BlockGap);
+        lines.View = view;
+        return view.TextRunLines(lines);
     }
 }

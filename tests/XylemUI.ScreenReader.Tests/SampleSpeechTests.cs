@@ -27,6 +27,9 @@ public sealed class SampleSpeechTests
         "December",
     ];
 
+    // The blocks of samples/Documents, in order, for Documents_ShortDocument_ReadsEachBlock.
+    private static readonly string[] ShortDocumentBlocks = ["Notes", "Before the quote.", "Quoted words.", "After the quote."];
+
     /// <summary>
     /// Row B1's buttons (PR #1100's checklist) are read with their roles and states, and the split buttons open and close.
     /// </summary>
@@ -2923,9 +2926,48 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// The control of <see cref="Documents_LongDocument_ReadsPastTheBlocksMade"/>: reading all from a short document, whose blocks
+    /// are all made, reads each of them, so that the steps of reading all are not what stops the long one (PR #2290's review). The
+    /// document's text reaches NVDA as text runs made from the document (PR #2290's prototype, Issue #1999's "文字だけ全部渡す").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Documents: the button "Start", and after it a document of the heading "Notes", the paragraph "Before the quote.", a
+    ///   quote of the paragraph "Quoted words.", and the paragraph "After the quote.", all made.
+    /// - The locale en, for the sample (--locale) and for NVDA, in NVDA's laptop layout.
+    ///
+    /// Steps:
+    /// - Tab, to Start; with NVDA's object navigation, the next object (the document); read all from the review cursor
+    ///   (NVDA+Shift+A); wait.
+    ///
+    /// Expected:
+    /// - Reading all says "Notes", "Before the quote.", "Quoted words.", and "After the quote.".
+    /// </remarks>
+    [Fact]
+    public void Documents_ShortDocument_ReadsEachBlock()
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("nvda+shift+right");
+        int all = keys.Add("nvda+shift+a");
+        int allEnd = keys.Add("wait:4000");
+
+        SpeechLog log = NvdaRun.Run("Documents", "en", keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        string read = string.Join('\n', Enumerable.Range(all, allEnd - all + 1).SelectMany(step => log[step]));
+        string[] missing = [.. ShortDocumentBlocks.Where(part => !read.Contains(part, StringComparison.Ordinal))];
+        if (missing.Length > 0)
+        {
+            log.Fail($"Reading all did not say {string.Join(", ", missing.Select(part => $"\"{part}\""))}.");
+        }
+    }
+
+    /// <summary>
     /// How far NVDA reads a long document of which the view makes only the first blocks (row DV4's question on "全文を読む", design
     /// §13.1, "文書の表示", a11y): reading all from the review cursor, and the object navigation from block to block. This is the
-    /// check that the question waits for; it states what a reader needs, the whole document, and its log shows where NVDA stops.
+    /// check that the question waited for; it states what a reader needs, the whole document, and its log shows where NVDA stops.
+    /// With PR #2290's prototype, the document's text reaches NVDA as text runs made from the document, not from the blocks made.
     /// </summary>
     /// <remarks>
     /// Preconditions:
