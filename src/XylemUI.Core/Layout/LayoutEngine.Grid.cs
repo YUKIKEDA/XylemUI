@@ -170,12 +170,17 @@ internal static partial class LayoutEngine
         float rowGap = !TKind.Subgrids ? 0 : EffectiveGap(props.RowGap, in sharedRows, gapBasis.Height);
 
         // Where no child is hidden or absolutely positioned, the usual case, every child is an item and no child's style is read
-        // to find them (LayoutState.OutOfFlowChildren).
-        bool anyOutOfFlow = !firstChild.IsNone && tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0;
+        // to find them (LayoutState.OutOfFlowChildren). A grid measured with no child (ComputeContained) skips the count, whose
+        // test of the child then stays outside the loop.
+        bool anyOutOfFlow = false;
         int count = 0;
-        for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        if (!firstChild.IsNone)
         {
-            count += !anyOutOfFlow || tree.Nodes.GetRef(child).Layout.Style.IsInFlow ? 1 : 0;
+            anyOutOfFlow = tree.Nodes.GetRef(tree.Nodes.GetRef(firstChild).Parent).Layout.OutOfFlowChildren > 0;
+            for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+            {
+                count += !anyOutOfFlow || tree.Nodes.GetRef(child).Layout.Style.IsInFlow ? 1 : 0;
+            }
         }
 
         ScratchStack<GridItemState> itemScratch = _gridItemScratch ??= new ScratchStack<GridItemState>();

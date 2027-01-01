@@ -94,14 +94,14 @@ internal static partial class LayoutEngine
 
         if (hasIntrinsicWidths)
         {
-            if (kept.TryGetAnyHeightWidths(out IntrinsicWidths any) && !SameWidths(ComputeIntrinsicWidths(tree, handle, float.NaN), any))
+            if (kept.TryGetAnyHeightWidths(out IntrinsicWidths any) && !SameWidths(IntrinsicWidthsOf(tree, handle, float.NaN), any))
             {
                 return false;
             }
 
             if (
                 kept.TryGetAtHeightWidths(out float knownHeight, out IntrinsicWidths atHeight)
-                && !SameWidths(ComputeIntrinsicWidths(tree, handle, knownHeight), atHeight)
+                && !SameWidths(IntrinsicWidthsOf(tree, handle, knownHeight), atHeight)
             )
             {
                 return false;

@@ -687,8 +687,15 @@ internal static partial class LayoutEngine
         n.Layout.WasLaidOut = true;
         n.Layout.FirstBaseline = baseline;
         n.BaselineChild = baselineChild;
-        n.Layout.BaselineFromFirstChildWithOne = block && !(TKind.MayContain && style.ContainsLayout);
+        n.Layout.BaselineFromFirstChildWithOne = block;
         n.Layout.CachedComputedBoundary = input.IsExact;
+
+        // Layout containment takes no baseline from the first child either: tested apart from the store above, so that a node without
+        // containment stores block as it is and not a value made from it.
+        if (TKind.MayContain && style.ContainsLayout)
+        {
+            n.Layout.BaselineFromFirstChildWithOne = false;
+        }
 
         // Marked again while it was laid out: the flags stay, and its new request runs in the next cycle.
         if (n.Dirty.Epoch == epochBefore)
