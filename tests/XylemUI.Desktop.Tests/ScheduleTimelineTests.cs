@@ -540,10 +540,10 @@ public sealed class ScheduleTimelineTests
     ///   focusable box before and after each.
     ///
     /// Steps:
-    /// - Tab from the box before to the one after; focus the heading, and press Down and Up.
+    /// - Tab from the box before to the one after; scroll 100 across, focus the heading, and press Down and Up.
     ///
     /// Expected:
-    /// - Three stops, the selected appointment one of them; two without groups. Ops, then Sales.
+    /// - Three stops, the selected appointment one of them; two without groups. Ops, then Sales, with the time where it was.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -574,10 +574,14 @@ public sealed class ScheduleTimelineTests
         Assert.Equal(["two", "Sales", "6:00 AM"], Stops(scene));
         Assert.Equal(["two", "6:00 AM"], Stops(flat));
         Element sales = scene.Group("Sales");
+        scene.Wheel(-100, 0);
+        float across = scene.Offset.X;
         _ = scene.App.Tree.Focus.Focus(sales.Node);
         Assert.StartsWith("Ops", scene.Press(Key.Down), StringComparison.Ordinal);
         Assert.StartsWith("Ops", scene.Press(Key.Down), StringComparison.Ordinal);
         Assert.StartsWith("Sales", scene.Press(Key.Up), StringComparison.Ordinal);
+        Assert.NotEqual(0, across);
+        Assert.Equal(across, scene.Offset.X);
     }
 
     /// <summary>
