@@ -31,6 +31,7 @@ public sealed partial class Win32PlatformWindowTests
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
+            using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
             var first = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             using var second = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             (string, TitleBarKind) custom;
@@ -48,7 +49,7 @@ public sealed partial class Win32PlatformWindowTests
                         TitleBar = TitleBarKind.Custom,
                     }
                 );
-                first.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Color.FromRgb(0xFFFFFF));
+                first.Connect(window, atlas, Color.FromRgb(0xFFFFFF));
                 custom = (window.Title, window.TitleBar);
                 customNative = (window.Title, ((Win32PlatformWindow)window).Window.TitleBar);
                 customControls = (first.Controls.Title, first.Controls.TitleBar);
@@ -63,7 +64,7 @@ public sealed partial class Win32PlatformWindowTests
                     Height = 100,
                 }
             );
-            second.Connect(plain, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Color.FromRgb(0xFFFFFF));
+            second.Connect(plain, atlas, Color.FromRgb(0xFFFFFF));
 
             Assert.Equal(("Notes", TitleBarKind.Custom), custom);
             Assert.Equal(("Notes", TitleBarKind.Custom), customNative);

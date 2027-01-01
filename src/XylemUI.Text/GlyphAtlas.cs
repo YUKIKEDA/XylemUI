@@ -31,8 +31,9 @@ namespace XylemUI.Text;
 /// <para>
 /// The regions changed since the last <see cref="ClearDirtyRegions"/> are listed in <see cref="DirtyRegions"/>, for the GPU upload
 /// after the display list is built (design §5.0.3). Each page is a pinned array: the rasterizer writes the coverage straight in,
-/// and the upload reads it in place. One atlas belongs to one thread, and its changes go to one renderer: the renderer clears the dirty
-/// regions after uploading them, so a second renderer of the same atlas would miss them (sharing is decided in roadmap row P10).
+/// and the upload reads it in place. One atlas belongs to one thread, and serves every window of it (design §6.0.1, "グリフアトラス").
+/// Its changes go to one set of textures: the upload clears the dirty regions, so the renderers that draw from one atlas share its
+/// textures.
 /// </para>
 /// <para>
 /// <see cref="GetMany"/> rasterizes the new glyphs of a frame together: on worker threads when the atlas was made with a function
@@ -210,6 +211,12 @@ public sealed partial class GlyphAtlas : IDisposable
     internal bool RefusedInFrame => _batch.RefusedFrame == Frame;
 
     /// <summary>
+    /// Gets a value indicating whether a glyph was refused in the current frame for want of room (<see cref="RefusedCount"/>): the
+    /// next frame, in which plots of this one may be evicted, may have the glyph.
+    /// </summary>
+    internal bool FullInFrame => _batch.FullFrame == Frame;
+
+    /// <summary>
     /// The most glyphs with no plot (no ink, or a key that stands for a color glyph) the atlas keeps from one frame to the next: over
     /// it, <see cref="BeginFrame"/> forgets them all, and a frame measures again the ones it asks for. A frame of text asks for few
     /// (a space, a tab, each color glyph once a size); a zoom asks for new sizes each frame, and they would add up without it.
@@ -326,7 +333,8 @@ public sealed partial class GlyphAtlas : IDisposable
 
     /// <summary>
     /// Starts a new frame: glyphs asked for from now on protect their plots from eviction until the next call. Pages beyond
-    /// the kind's maximum that the frame just ended did not use are dropped, last first.
+    /// the kind's maximum that the frame just ended did not use are dropped, last first. Windows that share the atlas draw in one
+    /// frame of it until one of them draws again.
     /// </summary>
     public void BeginFrame()
     {
@@ -879,6 +887,7 @@ public sealed partial class GlyphAtlas : IDisposable
         if (plotIndex < 0)
         {
             RefusedCount++;
+            _batch.FullFrame = Frame;
             Refuse(key);
             glyph = default;
             found = false;
@@ -1010,6 +1019,7 @@ public sealed partial class GlyphAtlas : IDisposable
         if (plotIndex < 0)
         {
             RefusedCount++;
+            _batch.FullFrame = Frame;
             Refuse(key);
             glyph = default;
             return false;
@@ -1041,6 +1051,7 @@ public sealed partial class GlyphAtlas : IDisposable
         public readonly HashSet<GlyphKey> Refused = [];
         public readonly Dictionary<int, int> OfFont = [];
         public long RefusedFrame;
+        public long FullFrame;
         public int ParallelFrom = ParallelThreshold;
         public Func<int, GlyphWorkers?> StartWorkers = TryStartWorkers;
         public Action<int> MeasureStep = static _ => { };

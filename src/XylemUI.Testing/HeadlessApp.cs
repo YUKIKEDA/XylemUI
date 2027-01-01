@@ -1056,8 +1056,8 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         _disposed = true;
 
         // The app disposes its root scope, then the windows still open, as after a desktop app's loop; each core cancels its frame and
-        // disposes its root, the window, and the atlas. The atlases' rasterizers, and the renderers behind the targets and that made
-        // the rasterizers, go after.
+        // disposes its root and the window. The atlases, their rasterizers, and the renderers behind the targets and that made the
+        // rasterizers go after.
         // What the app set on the thread goes back, and what it made is disposed, even when a cleanup of a root throws, so that
         // the next app on the thread reads neither this one's source of the keys' characters nor its scope tracker.
         try

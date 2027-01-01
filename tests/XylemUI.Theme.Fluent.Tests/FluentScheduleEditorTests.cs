@@ -549,7 +549,8 @@ public sealed class FluentScheduleEditorTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A on Monday, read only or not, in a schedule with the functions of the case.
+    /// - A on Monday, read only or not, in a schedule with the functions of the case, and with those of a series, which open nothing:
+    ///   the editor saves with the function for a change.
     ///
     /// Steps:
     /// - Press A twice; close a dialog there is; press Tuesday 9:00 twice.
@@ -582,6 +583,8 @@ public sealed class FluentScheduleEditorTests
                 Change = change ? o.Change : null,
                 Create = create ? o.Create : null,
                 OpenEditor = own ? asked.Add : null,
+                Series = static _ => null,
+                ChangeSeries = static _ => null,
             }
         );
         (int x, int y) = scene.TuesdayNine();
