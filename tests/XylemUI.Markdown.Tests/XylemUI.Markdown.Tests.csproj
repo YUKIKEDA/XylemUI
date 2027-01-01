@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>XylemUI.Markdown.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.Markdown\XylemUI.Markdown.csproj" />
+    <!-- A document is made on the UI thread, so the tests are [UiFact] tests. -->
+    <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The examples of CommonMark 0.31.2 (NOTICE.md), which CommonMarkExamplesTests reads. -->
+    <None Include="CommonMark\spec.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

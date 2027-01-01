@@ -736,7 +736,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             var target = new PictureTarget();
-            using var scene = new TextScene(_font, target);
+            using var scene = new TextScene(_font, target: target);
             Element inner = default;
             Element text = default;
             scene.Mount(() => Column(inner = Column(text = Elements.Text("n")).Opacity(0.5f)).TextShadows(RedShadow));
