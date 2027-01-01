@@ -129,6 +129,11 @@ internal static unsafe class PathCost
         return 0;
     }
 
+    public static OtherDevice Other(string[] args) =>
+        args.Contains("--other-kept") ? OtherDevice.Kept
+        : args.Contains("--other") ? OtherDevice.Closed
+        : OtherDevice.None;
+
     private static int First(bool warp, int adapter, int wait, OtherDevice other)
     {
         UiThread.Initialize();

@@ -675,9 +675,7 @@ return SceneErrors.Finish(
             args.Contains("--idle"),
             Option("--wait", -1),
             args.Contains("--small-first"),
-            args.Contains("--other-kept") ? PathCost.OtherDevice.Kept
-                : args.Contains("--other") ? PathCost.OtherDevice.Closed
-                : PathCost.OtherDevice.None
+            PathCost.Other(args)
         ),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
