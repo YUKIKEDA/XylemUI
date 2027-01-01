@@ -19,7 +19,7 @@ namespace XylemUI;
 /// after them keep their places in the text less one shift, so that a character typed touches no run below it.
 /// </para>
 /// </summary>
-internal sealed class TextRuns
+internal sealed partial class TextRuns
 {
     /// <summary>The most characters a run holds, and the most bytes a character takes: AccessKit counts both in a byte.</summary>
     public const int MaxCharacters = 255;
@@ -348,10 +348,7 @@ internal sealed class TextRuns
         {
             Run run = _runs[i];
             int start = StartOf(i) - lineStart;
-            for (int c = run.CharacterStart; c < run.CharacterStart + run.CharacterCount; c++)
-            {
-                _lineOffsets[c - from] = start + _starts[c];
-            }
+            AddTo(_starts.AsSpan(run.CharacterStart, run.CharacterCount), start, _lineOffsets.AsSpan(run.CharacterStart - from));
         }
 
         Span<float> positions = _positions.AsSpan(from, count);
@@ -366,14 +363,16 @@ internal sealed class TextRuns
                 int last = run.CharacterStart + run.CharacterCount - 1;
                 left = _positions[run.CharacterStart];
                 right = _positions[last] + _widths[last];
-                for (int c = run.CharacterStart; c <= last; c++)
-                {
-                    _positions[c] -= left;
-                }
+                Span<float> own = _positions.AsSpan(run.CharacterStart, run.CharacterCount);
+                AddTo(own, -left, own);
             }
 
-            run = run with { Placed = true, Bounds = new Rect(left, run.Bounds.Y, right - left, run.Bounds.Height) };
-            run = run with { Hash = HashOf(run) };
+            run = run with
+            {
+                Placed = true,
+                Bounds = new Rect(left, run.Bounds.Y, right - left, run.Bounds.Height),
+                Hash = HashOfLine(run, run.Hash, right),
+            };
         }
 
         Touched += next - index;
@@ -602,23 +601,8 @@ internal sealed class TextRuns
         return low;
     }
 
-    // A hash of what a run shows assistive technology but its box: its value, lengths, word starts, places, and widths. Two runs with
-    // the same hash are taken for the same run, which keeps its node and its id.
-    private int HashOf(in Run run)
-    {
-        var hash = default(HashCode);
-        hash.AddBytes(Value(run));
-        hash.AddBytes(CharacterLengths(run));
-        hash.AddBytes(WordStarts(run));
-        hash.AddBytes(MemoryMarshal.AsBytes(CharacterPositions(run)));
-        hash.AddBytes(MemoryMarshal.AsBytes(CharacterWidths(run)));
-        hash.Add(run.ContinuesOnNext);
-        return hash.ToHashCode();
-    }
-
     // Each run's box, and its characters' places from the box's left and widths: the glyphs of the run's line, a cluster's advances
-    // summed into the character that holds it, and a character with no glyph (a line break) at the pen with no width. Runs are left to
-    // right until row P03 (design §4.4.1, question 14).
+    // summed into the character that holds it, and a character with no glyph (a line break) at the pen with no width.
     // It places the runs added, `top` being the top of the first one's line, and returns the bottom of the last one's.
     private float Place(TextLeaf leaf, LineLayoutResult layout, float top)
     {
@@ -630,6 +614,7 @@ internal sealed class TextRuns
         float pen = 0;
         int glyph = 0;
         int glyphEnd = 0;
+        bool turned = false;
         for (int i = Count; i < Count + Added; i++)
         {
             ref Run run = ref _runs[i];
@@ -644,9 +629,17 @@ internal sealed class TextRuns
                 }
 
                 LaidLine laid = lines[line];
-                pen = leaf.LineLeft(laid.Width);
+                pen = leaf.FirstPen(laid);
+                turned = laid.Span.Turned;
                 glyph = laid.GlyphStart;
                 glyphEnd = laid.GlyphStart + laid.GlyphCount;
+            }
+
+            if (turned)
+            {
+                (float from, float to) = PlaceTurned(run, glyphs[glyph..glyphEnd], leaf.FirstPen(lines[line]));
+                run = run with { Top = top, Bounds = new Rect(edges.Left + from, edges.Top + top, to - from, height) };
+                continue;
             }
 
             float left = pen;
@@ -669,6 +662,47 @@ internal sealed class TextRuns
         }
 
         return top + height;
+    }
+
+    // The places of a run's characters on a line that is not drawn in the text's order, from the run's leftmost glyph, and the sides of
+    // the run. A character with no glyph is where the one before it is.
+    private (float Left, float Right) PlaceTurned(in Run run, ReadOnlySpan<LaidGlyph> glyphs, float pen)
+    {
+        Span<float> positions = _positions.AsSpan(run.CharacterStart, run.CharacterCount);
+        Span<float> widths = _widths.AsSpan(run.CharacterStart, run.CharacterCount);
+        ReadOnlySpan<int> starts = _starts.AsSpan(run.CharacterStart, run.CharacterCount);
+        positions.Fill(float.NaN);
+        widths.Clear();
+        float left = float.PositiveInfinity;
+        float right = float.NegativeInfinity;
+        foreach (LaidGlyph glyph in glyphs)
+        {
+            if (glyph.Cluster >= run.Start && glyph.Cluster < run.End && !starts.IsEmpty)
+            {
+                int at = starts.BinarySearch(glyph.Cluster - run.Start);
+                at = at < 0 ? Math.Max(~at - 1, 0) : at;
+                positions[at] = float.IsNaN(positions[at]) ? pen : positions[at];
+                widths[at] += glyph.Advance;
+                left = Math.Min(left, pen);
+                right = Math.Max(right, pen + glyph.Advance);
+            }
+
+            pen += glyph.Advance;
+        }
+
+        if (left > right)
+        {
+            left = right = pen;
+        }
+
+        float last = 0;
+        foreach (ref float position in positions)
+        {
+            position = float.IsNaN(position) ? last : position - left;
+            last = position;
+        }
+
+        return (left, right);
     }
 
     // The line that holds a place: the last whose start is at or before it, and the last line for the text's end.
@@ -711,10 +745,16 @@ internal sealed class TextRuns
             // A word never goes over a line feed, so the boundaries from a paragraph's start are those from the text's.
             for (int start = lineStarts[0]; start < end; )
             {
+                Grow(ref _wordOffsets, offsets + end - start);
+                start = Words.AsciiStarts(text, start, end, _wordOffsets, ref offsets);
+                if (start >= end)
+                {
+                    break;
+                }
+
                 int next = Words.NextBoundary(text, start);
                 if (!Words.IsSpaceOrPunctuation(text[start..next]))
                 {
-                    Grow(ref _wordOffsets, offsets + 1);
                     _wordOffsets[offsets++] = start;
                 }
 
@@ -751,6 +791,14 @@ internal sealed class TextRuns
         int position = start;
         while (position < end)
         {
+            int ascii = AsciiAhead(text[position..end]);
+            if (ascii > 0)
+            {
+                word = AddAscii(text.Slice(position, ascii), position, wordStarts, word);
+                position += ascii;
+                continue;
+            }
+
             int next = Math.Min(Graphemes.NextBoundary(text, position), end);
             ReadOnlySpan<char> cluster = text[position..next];
             int bytes = Encoding.UTF8.GetByteCount(cluster);

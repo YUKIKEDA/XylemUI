@@ -16,6 +16,11 @@ internal static unsafe partial class HarfBuzz
     /// <summary><c>HB_DIRECTION_LTR</c>.</summary>
     public const int DirectionLtr = 4;
 
+    /// <summary>
+    /// <c>HB_DIRECTION_RTL</c>: right to left.
+    /// </summary>
+    public const int DirectionRtl = 5;
+
     /// <summary><c>HB_SCRIPT_COMMON</c> (<c>'Zyyy'</c>): the script of a character that many scripts use, such as a digit.</summary>
     public const uint ScriptCommon = 0x5A797979;
 
@@ -77,6 +82,11 @@ internal static unsafe partial class HarfBuzz
     [LibraryImport(Library, EntryPoint = "hb_face_create")]
     public static partial nint FaceCreate(nint blob, uint index);
 
+    /// <summary>Gets HarfBuzz's empty face, which has no glyphs and is never destroyed (<c>hb_face_get_empty</c>).</summary>
+    /// <returns>The empty face.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_face_get_empty")]
+    public static partial nint FaceGetEmpty();
+
     /// <summary>Releases a reference to a face (<c>hb_face_destroy</c>).</summary>
     /// <param name="face">The face.</param>
     [LibraryImport(Library, EntryPoint = "hb_face_destroy")]
@@ -130,6 +140,11 @@ internal static unsafe partial class HarfBuzz
     /// <returns>The new font, which the caller destroys with <see cref="FontDestroy"/>.</returns>
     [LibraryImport(Library, EntryPoint = "hb_font_create")]
     public static partial nint FontCreate(nint face);
+
+    /// <summary>Gets HarfBuzz's empty font, which is never destroyed (<c>hb_font_get_empty</c>).</summary>
+    /// <returns>The empty font.</returns>
+    [LibraryImport(Library, EntryPoint = "hb_font_get_empty")]
+    public static partial nint FontGetEmpty();
 
     /// <summary>Finds the glyph a font's character map gives a code point (<c>hb_font_get_nominal_glyph</c>).</summary>
     /// <param name="font">The font.</param>
