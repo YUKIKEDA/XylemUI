@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Text.Tests;
 
@@ -137,7 +138,8 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             var atlas = SmallAtlas();
-            var shown = Signal.Create(false);
+            bool shown = false;
+            NodeHandle drawn = default;
             var open = Signal.Create(true);
             PathGeometry triangle = PathGeometry.Parse("M0 0L24 0L0 24Z");
             using var first = new TextScene(_font, atlas, target: new PaintingTarget()) { UiLocale = Locale.Parse("ja") };
@@ -148,19 +150,19 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
                         .Width(10)
                         .Height(10)
                         .Popup(open, () =>
-                            Box()
-                                .Width(24)
-                                .Height(24)
-                                .Draw(
-                                    (context, _) =>
+                        {
+                            Element box = Box().Width(24).Height(24);
+                            drawn = box.Node;
+                            return box.Draw(
+                                (context, _) =>
+                                {
+                                    if (shown)
                                     {
-                                        if (shown.Get())
-                                        {
-                                            context.FillPath(triangle, Color.FromRgb(0));
-                                        }
+                                        context.FillPath(triangle, Color.FromRgb(0));
                                     }
-                                )
-                        )
+                                }
+                            );
+                        })
                 )
             );
             Settle(first);
@@ -168,7 +170,8 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
             int before = atlas.EvictionCount;
             int builds = first.Window.MainBuilds;
 
-            shown.Set(true);
+            shown = true;
+            Invalidation.Invalidate(first.Tree, drawn, ChangeKind.Color);
             first.Draw();
 
             Assert.Equal(0, before);
