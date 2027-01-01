@@ -11,6 +11,7 @@ namespace XylemUI.DevToolsScreenTests;
 public sealed class ToolGraphTests
 {
     private static readonly Color White = Color.FromRgb(0xFFFFFF);
+    private static readonly Color Green = Color.FromRgb(0x2E8B57);
 
     /// <summary>
     /// The graph has the frames that the command <c>frames</c> counts, with its numbers, and turns to the window of the part that is
@@ -349,13 +350,13 @@ public sealed class ToolGraphTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window 200 wide, with an open popup at its top; 100 frames, the last of which is slow.
+    /// - A window 200 wide, with a green popup of 150 by 50 for its top left; 100 frames, the last of which is slow.
     ///
     /// Steps:
-    /// - Put the graph over the app, and draw it.
+    /// - Put the graph over the app, open the popup, and draw the window.
     ///
     /// Expected:
-    /// - The golden picture.
+    /// - The popup's green beside the graph, and the graph where both are: the golden picture.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -378,7 +379,13 @@ public sealed class ToolGraphTests
         app.Toggle();
         ToggleOverlay(app);
 
+        // The press of the tools' button closed a popup that was open.
+        scene.IsPopupOpen.Set(true);
+        Settle(app);
+
         Color[] pixels = app.App.Windows[0].Capture(out int width, out int height);
+        Assert.Equal(Green, pixels[(20 * width) + 4]);
+        Assert.NotEqual(Green, pixels[(12 * width) + 100]);
         await Goldens.MatchAsync("tool-graph-over-popup.png", pixels, width, height, GoldenTolerance.Default);
     }
 
@@ -591,6 +598,8 @@ public sealed class ToolGraphTests
 
         public bool HasPopup { get; init; }
 
+        public Signal<bool> IsPopupOpen { get; } = Signal.Create(false);
+
         public int Clicks { get; private set; }
 
         public Element Root()
@@ -615,8 +624,8 @@ public sealed class ToolGraphTests
             return HasPopup
                 ? Column(
                     box.Popup(
-                        Signal.Create(true),
-                        static () => Box().Width(150).Height(50).Background(Color.FromRgb(0x2E8B57)),
+                        IsPopupOpen,
+                        static () => Box().Width(150).Height(50).Background(Green),
                         new PopupOptions { Placement = new PopupPlacement(PopupAnchor.TopLeft, PopupAnchor.BottomRight) }
                     )
                 )

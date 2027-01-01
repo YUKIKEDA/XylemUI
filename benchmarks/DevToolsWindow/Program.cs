@@ -271,6 +271,7 @@ static async Task MeasureGraph(int frames)
             $"{{\"graph\":\"window\",\"readings\":{read.Length},\"read_us_p50\":{read[read.Length / 2]:F2},\"frame_us_p50\":{drawn[read.Length / 2]:F2},\"frame_us_max\":{drawn[^1]:F2}}}"
         )
     );
+    _ = app.PumpAndSettle();
     await app.DisposeAsync();
     host.RunEnded();
     DevToolsSupport.Host = null;
