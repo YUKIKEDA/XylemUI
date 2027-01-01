@@ -1590,8 +1590,12 @@ internal static partial class LayoutEngine
                 int index = constants.Reverse ? lineItems.Length - 1 - i : i;
                 ref FlexItem item = ref lineItems[index];
                 LayoutInput input = FinalItemInput(in item, containerSize, in constants);
+
+                // HasKeywordLimits first: it is false for nearly every item, so the common item takes one test that falls through
+                // to LayoutChild. Tested after row and Stretched, a stretched row item (each of the wrap scene's 10,000) ran eight
+                // more instructions, two of them jumps out of line and back (PR #1983).
                 Size size =
-                    row && item.Stretched && item.HasKeywordLimits && CrossKeywordLimited(tree, item.Node)
+                    item.HasKeywordLimits && row && item.Stretched && CrossKeywordLimited(tree, item.Node)
                         ? LayoutWithPercentHeight(tree, item.Node, in input, PercentCross(tree, in item, line.CrossSize, in constants))
                         : LayoutChild(tree, item.Node, in input, commit: true);
                 float main = totalMain + item.OffsetMain + item.Margin.MainStart(row);
