@@ -797,6 +797,57 @@ public sealed class ScheduleMonthTests
     }
 
     /// <summary>
+    /// A second press and Enter on an appointment in the popup of "+N more" select it, ask the app to open it, and close the popup.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Four appointments on Wednesday the 5th, from 9:00 on, in weeks with room for 2 lines, so that three have no line. The app has
+    ///   an editor.
+    ///
+    /// Steps:
+    /// - Press the button "+3 more"; press the popup's last appointment twice.
+    /// - Press the button again; press Enter on the popup's third appointment.
+    ///
+    /// Expected:
+    /// - The first press selects the last one, asks for nothing, and leaves the popup open; the second asks for it and closes the
+    ///   popup. Enter selects the third, asks for it, and closes the popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task More_OpensAnAppointmentOfThePopup()
+    {
+        List<AppointmentRequest<string>> asked = [];
+        ScheduleOptions<string> options = Month() with { OpenEditor = asked.Add, Selected = Signal.Create<Appointment<string>?>(null) };
+        Appointment<string>[] data = [.. Enumerable.Range(9, 4).Select(static hour => At($"h{hour}", 5, hour, hour + 1))];
+        await using Scene scene = await Scene.StartAsync(data, 6 * 64, options);
+        const string Day = "Wednesday, January 5, 2000";
+        bool IsOpen() => scene.App.FindByRole(SemanticsRole.List, Day).Count > 0;
+        Element[] OpenPopup()
+        {
+            scene.App.Pointer.Click(Assert.Single(scene.App.FindByRole(SemanticsRole.Button)));
+            _ = scene.App.PumpAndSettle();
+            Assert.True(IsOpen());
+            return [.. scene.App.FindByRole(SemanticsRole.ListItem).TakeLast(4)];
+        }
+
+        Element last = OpenPopup()[3];
+        scene.App.Pointer.Click(last);
+        _ = scene.App.PumpAndSettle();
+        (int first, string? selected, bool open) = (asked.Count, options.Selected!.Peek()?.Key, IsOpen());
+        scene.App.Pointer.Down(clickCount: 2);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        bool afterPresses = IsOpen();
+        _ = scene.App.Focus(OpenPopup()[2]);
+        _ = scene.Press(Key.Enter);
+
+        Assert.Equal((0, "h12", true), (first, selected, open));
+        Assert.Equal((false, false), (afterPresses, IsOpen()));
+        Assert.Equal("h11", options.Selected.Peek()?.Key);
+        Assert.Equal([data[3], data[2]], asked.Select(static request => request.Existing));
+    }
+
+    /// <summary>
     /// Delete asks the app to delete the appointment that has the focus, and the focus goes to the next one shown of the day, then to
     /// the day.
     /// </summary>
