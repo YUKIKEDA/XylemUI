@@ -2341,14 +2341,23 @@ internal sealed class AccessibilityTree(UiWindow window)
     public void ScrollToRun(AccessibilityNode run)
     {
         if (
-            run.TextPart == TextRunPart.Run
-            && run.RunsOfField is { } runs
-            && _tree.TextInputClientOf(run.Node)?.RunLines is { } lines
-            && runs.Builder.OffsetOf(run.TextRunIndex, 0) is >= 0 and int offset
+            run.TextPart != TextRunPart.Run
+            || run.RunsOfField is not { } runs
+            || _tree.TextInputClientOf(run.Node) is not { } client
+            || runs.Builder.OffsetOf(run.TextRunIndex, 0) is not (>= 0 and int offset)
         )
+        {
+            return;
+        }
+
+        if (client.RunLines is { } lines)
         {
             int line = lines.Starts.BinarySearch(offset);
             lines.ScrollTo(line >= 0 ? line : ~line - 1);
+        }
+        else
+        {
+            client.RevealShown(runs.Builder[run.TextRunIndex].Bounds);
         }
     }
 

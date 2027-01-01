@@ -17,6 +17,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
     private UiWork? _work;
     private int _lastWindow;
     private ToolScreen? _screen;
+    private TriedParts? _tried;
 
     // The key that opened or closed the window is still down: its repeats and its release are the tools' too.
     private Key _held;
@@ -40,6 +41,11 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
     /// </summary>
     internal string Folder { get; init; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XylemUI", "DevTools");
+
+    /// <summary>
+    /// Gets the values that are tried on the app, from the tools' window and by the commands.
+    /// </summary>
+    internal TriedParts Tried => _tried ??= new TriedParts(() => _windows);
 
     /// <summary>
     /// Gets what starts the editor; the tests give their own.
@@ -76,7 +82,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
 
     private void StartServer(UiDispatcher dispatcher)
     {
-        var server = new DevToolsServer(PipeName(Environment.ProcessId), dispatcher, () => _windows);
+        var server = new DevToolsServer(PipeName(Environment.ProcessId), dispatcher, () => _windows, tried: Tried);
         try
         {
             server.Start();
@@ -167,7 +173,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
             return;
         }
 
-        var screen = new ToolScreen(() => _windows, _dispatcher!, Editors, Folder);
+        var screen = new ToolScreen(() => _windows, _dispatcher!, Editors, Folder, Tried);
         _screen = screen;
         screen.Closed += () => _screen = null;
         try
