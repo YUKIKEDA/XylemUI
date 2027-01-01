@@ -133,7 +133,7 @@ internal sealed class CellsHost
         int frozen = Math.Min(Columns.Frozen.Get(), items.Count);
 
         // The cells the row holds now are the For's children, one for each item of the last window, in its order.
-        CellWindow<T>? last = _window as CellWindow<T>;
+        IndexWindow<T>? last = _window as IndexWindow<T>;
         int count = 0;
         int kept = 0;
         NodeHandle child = last is null ? default : Tree.Nodes.GetRef(Node).FirstChild;
@@ -148,7 +148,7 @@ internal sealed class CellsHost
                 continue;
             }
 
-            if (Held(child) && IndexOf(items, last.ItemAt(k), _columns[k], key) is int index && index >= frozen && !In(made, index))
+            if (Tree.HoldsKept(child) && IndexOf(items, last.ItemAt(k), _columns[k], key) is int index && index >= frozen && !In(made, index))
             {
                 // A held cell outside the range takes its place among the range's columns, in the columns' order.
                 AddUpTo(ref count, ref column, index, frozen, start, end);
@@ -174,9 +174,9 @@ internal sealed class CellsHost
 
         _kept = kept;
         (_window, _otherWindow) = (_otherWindow, _window);
-        if (_window is not CellWindow<T> window)
+        if (_window is not IndexWindow<T> window)
         {
-            window = new CellWindow<T>();
+            window = new IndexWindow<T>();
             _window = window;
         }
 
@@ -198,7 +198,7 @@ internal sealed class CellsHost
         NodeHandle child = Tree.Nodes.GetRef(Node).FirstChild;
         for (int k = 0; k < _count && !child.IsNone; k++, child = Tree.Nodes.GetRef(child).NextSibling)
         {
-            if (!InWindow(_columns[k]) && !Held(child))
+            if (!InWindow(_columns[k]) && !Tree.HoldsKept(child))
             {
                 _keptVersion.Set(_keptVersion.Peek() + 1);
                 return;
@@ -289,13 +289,18 @@ internal sealed class CellsHost
         }
     }
 
-    private static bool In(IndexRange range, int column) => column >= range.Start && column < range.End;
-
-    private bool InWindow(int column) => column < _frozen || In(_range, column);
-
-    // Where a cell's item is among the columns' items now: at its column when the item there has the same key, as after a scroll;
-    // else found by its key, as after a change of the columns. Null when the column left the items.
-    private static int? IndexOf<T, TKey>(IReadOnlyList<T> items, T item, int column, Func<T, TKey> key)
+    /// <summary>
+    /// Returns where an item a row made a node for is among the items now: at its last index when the item there has the same key,
+    /// as after a scroll; else found by its key, as after a change of the items.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    /// <param name="items">The items now.</param>
+    /// <param name="item">The item the node was made for.</param>
+    /// <param name="column">Its index when the node was made.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <returns>The index, or <see langword="null"/> when the item left the items.</returns>
+    internal static int? IndexOf<T, TKey>(IReadOnlyList<T> items, T item, int column, Func<T, TKey> key)
         where TKey : notnull
     {
         TKey wanted = key(item);
@@ -315,14 +320,9 @@ internal sealed class CellsHost
         return null;
     }
 
-    // A cell outside the range stays while it holds the focus, the pointer's capture, or a drag's source, or while its KeepAlive
-    // signal is true: a list's rule for its rows (VirtualBlock.Held, design §3.4, "範囲の外へ出た行").
-    private bool Held(NodeHandle cell)
-    {
-        UiWindow window = Tree.WindowOf(cell);
-        NodeHandle focused = window.Focus.Focused;
-        return (Tree.Nodes.IsAlive(focused) && Tree.IsInSubtree(focused, cell)) || window.HoldsPointer?.Invoke(cell) == true || Tree.KeepsAlive(cell);
-    }
+    private static bool In(IndexRange range, int column) => column >= range.Start && column < range.End;
+
+    private bool InWindow(int column) => column < _frozen || In(_range, column);
 
     // Adds the columns made before a limit: the frozen ones, then the range's from its start.
     private void AddUpTo(ref int count, ref int column, int limit, int frozen, int start, int end)
@@ -345,38 +345,5 @@ internal sealed class CellsHost
         }
 
         _nextColumns[count++] = column;
-    }
-
-    // The items of the cells' columns, as a For reads them: by index and count. The host writes it again for a later window.
-    private sealed class CellWindow<T> : IReadOnlyList<T>
-    {
-        private IReadOnlyList<T> _items = [];
-        private int[] _columns = [];
-        private int _count;
-
-        public int Count => _count;
-
-        public IReadOnlyList<T> Items => _items;
-
-        public T this[int index] => (uint)index < (uint)_count ? _items[_columns[index]] : throw new ArgumentOutOfRangeException(nameof(index));
-
-        public T ItemAt(int index) => _items[_columns[index]];
-
-        public void Set(IReadOnlyList<T> items, int[] columns, int count)
-        {
-            _items = items;
-            _columns = columns;
-            _count = count;
-        }
-
-        public IEnumerator<T> GetEnumerator()
-        {
-            for (int i = 0; i < _count; i++)
-            {
-                yield return _items[_columns[i]];
-            }
-        }
-
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

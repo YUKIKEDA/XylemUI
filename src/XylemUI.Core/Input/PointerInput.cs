@@ -22,8 +22,9 @@ namespace XylemUI;
 /// <param name="Delta">For a <see cref="PointerInputKind.Wheel"/>, how far the wheel scrolls, in logical pixels: positive moves the
 /// scroll position down and to the right (design §3.4.1). For a <see cref="PointerInputKind.PanUpdate"/>, how far the fingers moved
 /// on the touchpad since the last update, in logical pixels: positive to the right and down, the way the content moves (row I1c).
-/// Zero for the other kinds. One field holds both, as an input is one kind or the other: a field of its own would make the record
-/// 72 bytes, past the 64 that keep NativeAOT's copy of it inline (design §7, "Touch and pen").</param>
+/// For the three kinds of a touchpad's pinch, its scale since the pan started in X and its turn in Y, which a touchpad does not
+/// have (row I2). Zero for the other kinds. One field holds them all, as an input is one kind or another: a field of its own would
+/// make the record 72 bytes, past the 64 that keep NativeAOT's copy of it inline (design §7, "Touch and pen").</param>
 /// <param name="PointerId">The pointer's number (design §7, "Touch and pen"): 0 for the mouse; 1 and up for touches and pens, which
 /// the platform gives back when the pointer leaves.</param>
 /// <param name="IsPrimary">Whether the pointer is the primary one: the mouse always; a touch or a pen that came first among those of
@@ -168,6 +169,22 @@ internal enum PointerInputKind : byte
     /// The fingers left the touchpad, or the pan stopped otherwise.
     /// </summary>
     PanEnd,
+
+    /// <summary>
+    /// The touchpad's pan scaled past the threshold of a pinch (row I2, design §7, "Gestures"): the position is the cursor's,
+    /// moved by the pan since, and <see cref="PointerInput.Delta"/> holds the scale. A <see cref="PanEnd"/> still ends the pan.
+    /// </summary>
+    PinchStart,
+
+    /// <summary>
+    /// The touchpad's pinch moved or scaled: the position and the scale as at the <see cref="PinchStart"/>.
+    /// </summary>
+    PinchUpdate,
+
+    /// <summary>
+    /// The fingers of the touchpad's pinch left it, or the pan stopped otherwise; the <see cref="PanEnd"/> comes next.
+    /// </summary>
+    PinchEnd,
 }
 
 /// <summary>

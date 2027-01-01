@@ -1,5 +1,6 @@
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
+using XylemUI.Text;
 using static TerraFX.Interop.DirectX.D3D_DRIVER_TYPE;
 using static TerraFX.Interop.DirectX.D3D_FEATURE_LEVEL;
 using static TerraFX.Interop.DirectX.DirectX;
@@ -8,9 +9,9 @@ using static TerraFX.Interop.Windows.Windows;
 namespace XylemUI.Rendering.D3D11;
 
 /// <summary>
-/// A Direct3D 11 device, its immediate context, and the objects of the device that do not change once made: the shaders, the sampler,
-/// and the blend states (design §6.0.1, "デバイスの共有の物"). The renderers of the windows of a process borrow one, so the second
-/// window makes no shader.
+/// A Direct3D 11 device, its immediate context, the objects of the device that do not change once made (the shaders, the sampler, and
+/// the blend states, design §6.0.1, "デバイスの共有の物"), and the textures of the glyph atlas ("グリフアトラス"). The renderers of the
+/// windows of a process borrow one, so the second window makes no shader and sends no glyph the first one sent.
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread, which alone uses the immediate context. The owner disposes it after the last renderer that borrows
@@ -54,8 +55,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             }
 
             Trilinear = CreateTrilinearSampler(device);
-            Blend = CreateBlendState(device);
+            Blend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ONE);
             ClearTypeBlend = CreateClearTypeBlendState(device);
+            CutBlend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ZERO);
             LossEvent = RegisterLossEvent(device, out _lossCookie);
             _fence = FenceRefused ? null : CreateFence(device, context, out _context4);
             if (_fence is null)
@@ -114,6 +116,18 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the blend state of the ClearType glyphs' draws.</summary>
     public ID3D11BlendState* ClearTypeBlend { get; }
+
+    /// <summary>Gets the blend state that only fades the target, by the source's alpha: the hole of a native view (design §5.0.6).</summary>
+    public ID3D11BlendState* CutBlend { get; }
+
+    /// <summary>Gets the textures of the atlas's grayscale pages.</summary>
+    public AtlasTextures GrayAtlas { get; } = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
+
+    /// <summary>Gets the textures of the atlas's ClearType pages.</summary>
+    public AtlasTextures RgbAtlas { get; } = new(GlyphCoverage.Rgb, DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM);
+
+    /// <summary>Gets the textures of the atlas's pages of color glyphs.</summary>
+    public AtlasTextures ColorAtlas { get; } = new(GlyphCoverage.Color, DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM);
 
     /// <summary>
     /// Gets the auto-reset event the driver sets when it removes the device; <see cref="HANDLE.NULL"/> when the device takes none.
@@ -269,9 +283,13 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             _ = CloseHandle(LossEvent);
         }
 
+        GrayAtlas.Dispose();
+        RgbAtlas.Dispose();
+        ColorAtlas.Dispose();
         ComReference.Release((IUnknown*)_dxgiDevice);
         ComReference.Release((IUnknown*)_fence);
         ComReference.Release((IUnknown*)_context4);
+        ComReference.Release((IUnknown*)CutBlend);
         ComReference.Release((IUnknown*)ClearTypeBlend);
         ComReference.Release((IUnknown*)Blend);
         ComReference.Release((IUnknown*)Trilinear);
@@ -389,17 +407,18 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         return result;
     }
 
-    // Premultiplied "over": the pixel shader multiplies the color by its alpha (the color's alpha times a glyph's coverage).
-    private static ID3D11BlendState* CreateBlendState(ID3D11Device* device)
+    // Premultiplied "over", with a source of ONE: the pixel shader multiplies the color by its alpha (the color's alpha times a glyph's
+    // coverage). With a source of ZERO, the target loses the part the source would have covered.
+    private static ID3D11BlendState* CreateBlendState(ID3D11Device* device, D3D11_BLEND source)
     {
         var description = default(D3D11_BLEND_DESC);
         description.RenderTarget[0] = new D3D11_RENDER_TARGET_BLEND_DESC
         {
             BlendEnable = true,
-            SrcBlend = D3D11_BLEND.D3D11_BLEND_ONE,
+            SrcBlend = source,
             DestBlend = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
             BlendOp = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
-            SrcBlendAlpha = D3D11_BLEND.D3D11_BLEND_ONE,
+            SrcBlendAlpha = source,
             DestBlendAlpha = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
             BlendOpAlpha = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
             RenderTargetWriteMask = (byte)D3D11_COLOR_WRITE_ENABLE.D3D11_COLOR_WRITE_ENABLE_ALL,

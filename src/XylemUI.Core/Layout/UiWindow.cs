@@ -38,6 +38,7 @@ internal sealed class UiWindow
     {
         _tree = tree;
         Number = tree.AddWindow(this);
+        Rows = new WindowRows(this);
         Focus = new FocusManager(this);
         Actions = new ActionDispatch(tree);
         Animations = new AnimationClock(this);
@@ -54,6 +55,16 @@ internal sealed class UiWindow
     /// Gets the window's number in the tree, which its nodes keep (<see cref="DirtyState.Window"/>).
     /// </summary>
     public ushort Number { get; }
+
+    /// <summary>
+    /// Gets what a frame of the window goes through after its layout.
+    /// </summary>
+    internal WindowRows Rows { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window is neither hidden nor minimized (<see cref="SetVisible"/>).
+    /// </summary>
+    internal bool IsVisible { get; private set; } = true;
 
     /// <summary>
     /// Gets or sets the core of the window; <see langword="null"/> for a tree without one.
@@ -113,9 +124,37 @@ internal sealed class UiWindow
 
     /// <summary>
     /// Gets or sets the window's scale, from logical to physical pixels, which the window's frames set at each resize; 1 before. A
-    /// scroll bar's step on a snapping container reads it for the snap's slack of one physical pixel (design §3.4.1, "スナップ").
+    /// scroll bar's step on a snapping container reads it for the snap's slack of one physical pixel (design §3.4.1, "スナップ"), and
+    /// the layout gives borders and lines whole physical pixels by it (row W3, design §6.1.1): another scale marks each node that has
+    /// one for layout, since the logical size alone may stay the same on a move to another monitor.
     /// </summary>
-    internal float Scale { get; set; } = 1;
+    internal float Scale
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            for (int i = 0; i < _tree.Nodes.SlotCount; i++)
+            {
+                if (!_tree.Nodes.TryGetHandleAt(i, out NodeHandle node))
+                {
+                    continue;
+                }
+
+                // Written again as the app wrote it: the setter lays the values the developer tools try over it.
+                ref readonly LayoutStyle shown = ref _tree.Nodes.GetRef(node).Layout.Style;
+                if (shown.IsLine || shown.HasBorder)
+                {
+                    _tree.SetStyle(node, _tree.WrittenStyleOf(node));
+                }
+            }
+        }
+    } = 1;
 
     /// <summary>
     /// Gets or sets the clock of the tree's window, which its frames read and a text field's caret blinks by (design §4.9, "The
@@ -442,6 +481,37 @@ internal sealed class UiWindow
     }
 
     /// <summary>
+    /// Tells the surfaces the window shows whether it is neither hidden nor minimized (design §5.0.5, "窓が見えているか").
+    /// </summary>
+    /// <param name="visible">Whether it is.</param>
+    internal void SetVisible(bool visible)
+    {
+        if (visible == IsVisible)
+        {
+            return;
+        }
+
+        IsVisible = visible;
+        if (Rows.Surfaces.Count == 0)
+        {
+            return;
+        }
+
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (ExternalSurfaceBlock view in Rows.Surfaces)
+            {
+                view.Surface.PublishShown();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
     /// Takes a node of another window of the tree with the work that waits for it: its layout request, its paint update, and its content
     /// snapshot wait for this window's next frame. What the other window's queues still hold for the node, its frame passes over.
     /// </summary>
@@ -451,6 +521,11 @@ internal sealed class UiWindow
     {
         UiWindow before = _tree.WindowOf(in node);
         node.Dirty.Window = Number;
+        if (node.Dirty.HasWindowRows)
+        {
+            Rows.Take(before.Rows, handle, node.Text);
+        }
+
         if (before.MadeAccessibility is { IsActive: true, HiddenCount: > 0 } hidden)
         {
             hidden.ForgetHidden(handle);

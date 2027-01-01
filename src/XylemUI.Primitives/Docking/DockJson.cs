@@ -113,7 +113,7 @@ internal static class DockJson
                 return null;
             }
 
-            var layout = new DockLayout(panels, documents, edges!, windows, hidden, returns, data.Active);
+            var layout = new DockLayout(panels, documents, edges!, windows, hidden, returns, data.Active, null);
             var draft = new DockDraft(layout);
             draft.Tidy();
             return draft.Freeze();

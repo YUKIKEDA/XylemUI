@@ -107,7 +107,8 @@ public static partial class Fluent
     // A list's frame: 1 in colorNeutralStroke1 with the corners 4 over colorNeutralBackground1 (C lines 165 and 256 to 262; Ant's
     // frame, S lines 149 and 150); the header 40 high, 12 in from the ends, over a line of colorNeutralStroke2 (D lines 92 to 100; S
     // lines 163 to 189), the title at its end; the search field 12 in (S lines 212 to 215); the list; and the text of an empty list
-    // in its middle (S lines 295 to 301). A one-way target list, which has no check box, shows its count before its title.
+    // in its middle (S lines 295 to 301). A one-way target list, which has no check box, shows its count before its title. The header
+    // and the search field keep their heights while the list holds more rows than fit: the list's rows scroll instead.
     private static Element TransferPanel(
         IReadOnlySignal<FluentTheme> theme,
         IReadOnlySignal<PrimitiveStrings> strings,
@@ -134,11 +135,12 @@ public static partial class Fluent
                 .AlignItems(AlignItems.Center)
                 .JustifyContent(JustifyContent.SpaceBetween)
                 .Height(40)
+                .FlexShrink(0)
                 .Padding(4, 0, 12, 0)
                 .Border(new BorderWidths(0, 0, 0, 1), default(Color));
         }
 
-        Element search = look.Search.IsNone ? default : Elements.Box(look.Search).Padding(12);
+        Element search = look.Search.IsNone ? default : Elements.Box(look.Search).Padding(12).FlexShrink(0);
         IReadOnlySignal<int> number = look.Count;
         Element empty = Elements
             .Column(Elements.Show(Computed.Create(() => number.Get() == 0), () => Elements.Text(() => strings.Get().TransferEmptyLabel)))

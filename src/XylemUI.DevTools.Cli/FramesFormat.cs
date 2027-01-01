@@ -17,11 +17,12 @@ internal static class FramesFormat
         ("accessibility", "A11Y"),
         ("displayList", "LIST"),
         ("glyphs", "GLYPHS"),
+        ("tools", "TOOLS"),
         ("submit", "SUBMIT"),
         ("present", "PRESENT"),
     ];
 
-    private static readonly string[] Marks = ["slow", "notDrawn", "captured", "detailed"];
+    private static readonly string[] Marks = ["slow", "notDrawn", "captured", "detailed", "toolsOnly"];
 
     /// <summary>
     /// Returns the result as text.
@@ -35,7 +36,8 @@ internal static class FramesFormat
         string interval = result.TryGetProperty("interval", out JsonElement value) ? " (over " + Time(value) + " ms)" : string.Empty;
         text.Append(Count(summary, "frames")).Append(" frames, ").Append(Count(summary, "slow")).Append(" slow").Append(interval);
         text.Append("; not counted: ").Append(Count(summary, "notDrawn")).Append(" drew nothing, ");
-        text.Append(Count(summary, "captured")).Append(" with a screenshot, ").Append(Count(summary, "detailed")).AppendLine(" with details");
+        text.Append(Count(summary, "captured")).Append(" with a screenshot, ").Append(Count(summary, "detailed")).Append(" with details, ");
+        text.Append(Count(summary, "toolsOnly")).AppendLine(" of the tools alone");
         if (summary.TryGetProperty("total", out _))
         {
             string[] names = ["total", .. Stages.Select(stage => stage.Name), "outside"];

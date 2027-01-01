@@ -23,6 +23,12 @@ internal struct DirtyState
     public bool LayoutQueued;
 
     /// <summary>
+    /// Whether the node's window has entries for it in its <see cref="WindowRows"/>, which follow the node to another window. Set where
+    /// an entry is added, never cleared; it fits the padding before <see cref="Epoch"/>.
+    /// </summary>
+    public bool HasWindowRows;
+
+    /// <summary>
     /// The number of the node's window in the tree (<see cref="UiTree.WindowOf(in UiNode)"/>): the queues, the focus, and the popups a
     /// change of the node goes to. It fits the padding before <see cref="Epoch"/>, beside the flags that every mark reads.
     /// </summary>

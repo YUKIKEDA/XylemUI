@@ -94,6 +94,42 @@ public sealed class CodeWindowTests
     }
 
     /// <summary>
+    /// The 20 lines on each side of the caret are given however long they are, at every line the caret comes to.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text of 300 lines of 10,000 characters and LF, the caret at line 100; the screen at the caret, or at line 250.
+    ///
+    /// Steps:
+    /// - Move the caret down by a line, 60 times, the screen with it in the first case; take steps until none follows after each.
+    ///
+    /// Expected:
+    /// - Each time every line from 20 above the caret to 20 below it is given, and no more than 41 of them and those of the screen with
+    ///   50,000 characters on each side.
+    /// </remarks>
+    /// <param name="away">Whether the screen is away from the caret.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Advance_GivesTheLinesNearTheCaret_HoweverLong(bool away)
+    {
+        var buffer = new TextBuffer(string.Join('\n', Enumerable.Repeat(new string('w', 10_000), 300)));
+        var window = new CodeWindow(buffer);
+        var copy = new Copy();
+        for (int caret = 100; caret <= 160; caret++)
+        {
+            int top = away ? 250 : caret;
+            Settle(window, buffer, top, top + 2, caret, copy);
+            for (int line = caret - CodeWindow.Near; line <= caret + CodeWindow.Near; line++)
+            {
+                Assert.Equal(line, window.First + window.Rows[window.IndexOf(line)]);
+            }
+
+            Assert.InRange(window.Starts.Length, 41, away ? 41 + 1 + 3 + 10 : 61);
+        }
+    }
+
+    /// <summary>
     /// The lines given follow the text through random edits and scrolls, and a place in them goes to the whole text and back.
     /// </summary>
     /// <remarks>
