@@ -85,7 +85,7 @@ internal static class CodeFieldCost
                 List<double> bytes = new(Samples);
                 int nodes = 0;
                 int collected = 0;
-                double longest = 0;
+                (double Us, int Number, int Collections, long Bytes, int Nodes) slowest = default;
                 for (int i = 0; i < Samples + Warm; i++)
                 {
                     int collections = GC.CollectionCount(0);
@@ -96,7 +96,7 @@ internal static class CodeFieldCost
                     scene.Frame();
                     long drawn = Stopwatch.GetTimestamp();
                     long made = GC.GetAllocatedBytesForCurrentThread() - allocated;
-                    bool clean = GC.CollectionCount(0) == collections;
+                    collections = GC.CollectionCount(0) - collections;
                     nodes = scene.UpdateNodes;
                     after?.Invoke();
                     scene.Settle();
@@ -105,13 +105,10 @@ internal static class CodeFieldCost
                         total.Add(Stopwatch.GetElapsedTime(start, drawn).TotalMicroseconds);
                         delivered.Add(Stopwatch.GetElapsedTime(start, sent).TotalMicroseconds);
                         bytes.Add(made);
-                        if (clean)
+                        collected += collections > 0 ? 1 : 0;
+                        if (total[^1] > slowest.Us)
                         {
-                            longest = Math.Max(longest, total[^1]);
-                        }
-                        else
-                        {
-                            collected++;
+                            slowest = (total[^1], i - Warm, collections, made, nodes);
                         }
                     }
                 }
@@ -120,12 +117,15 @@ internal static class CodeFieldCost
                 into.Number(name + "_input_us_p50", Median(delivered));
                 into.Number(name + "_bytes", Median(bytes));
 
-                // A garbage collection inside a frame is its own cause of a long one: how many frames had one, and the longest without.
+                // What the longest frame did: a collection, arrays that grew, or more nodes than the others.
                 into.Number(name + "_collected_frames", collected);
-                into.Number(name + "_us_max_uncollected", longest);
+                into.Number(name + "_slowest_number", slowest.Number);
+                into.Number(name + "_slowest_collections", slowest.Collections);
+                into.Number(name + "_slowest_bytes", slowest.Bytes);
                 if (a11y)
                 {
                     into.Number(name + "_nodes", nodes);
+                    into.Number(name + "_slowest_nodes", slowest.Nodes);
                 }
             }
         }
