@@ -35,7 +35,7 @@ internal static class DockCost
         {
             report.Number("many_first_frame_us", many.FirstFrame);
             report.Number("many_nodes", many.Nodes);
-            many.Write(report, "many_resize", many.Resize, Frames, Sweep);
+            many.Write(report, "many_resize", many.Resize, Frames, 2 * Sweep);
         }
 
         foreach (int rows in new[] { 100, 1_000 })
@@ -45,7 +45,7 @@ internal static class DockCost
             report.Number(name + "_nodes", two.Nodes);
             two.Write(report, name + "_move_even", two.Move, 100);
             two.Press();
-            two.Write(report, name + "_drag", two.DragStep, Frames, Sweep);
+            two.Write(report, name + "_drag", two.DragStep, Frames, 2 * Sweep);
             two.Release();
             two.Write(report, name + "_move_uneven", two.Move, 100);
         }
@@ -150,7 +150,8 @@ internal static class DockCost
         public int Nodes => Count(_root);
 
         // Times the stages of an input's frame over the samples, after a warm-up; then the bytes of a number of frames. The warm-up of a
-        // sweep is the whole of it: a text allocates at the first width that gives it more lines.
+        // sweep is two of them: a text keeps its lines at the last four widths, and each of the four grows when it first meets a width
+        // that gives the text more lines. From the third sweep on, the drag allocates nothing.
         public void Write(Report report, string name, Action input, int frames, int warmUp = 40)
         {
             for (int i = 0; i < warmUp; i++)
