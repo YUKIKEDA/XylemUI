@@ -448,10 +448,10 @@ public sealed unsafe class Font : IDisposable
                 return;
             }
         }
-        // A file that is gone or cannot be read (IOException, UnauthorizedAccessException), one that was emptied (ArgumentException from
-        // Map), or one too long for a span (OverflowException).
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or OverflowException)
         {
+            // A file that is gone or cannot be read (IOException, UnauthorizedAccessException), one that was emptied (ArgumentException
+            // from Map), or one too long for a span (OverflowException).
             ReleaseContents();
             _state = Empty;
             return;
