@@ -5429,6 +5429,18 @@ Rejected:
   - 頁の中身を窓の UIA の木に入れるために、子の窓（HWND）に置く形へ戻す（2026-12-25 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557 。visual の形を選んだ時の「provider をノードの下に置けば頁が木に入る」という前提は、行 NV0 の測りで成り立たなかった。WinUI 3 の `WebView2` も、頁を窓の木に入れず、ブラウザーのプロセスの別の最上位の要素に出す。子の窓にすると、頁は窓の木の子として入るが、上の理由のとおり、メニューとポップアップを頁の上に開けず、角の丸みと不透明度も効かない。NVDA は visual の形でも頁を読んだ。ナレーターが読めない時は改めて伺う。設計書 §5.0.6 の 8 の「前提の訂正」と 12）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
 
+## ネイティブの部品の上に出すポップアップの層（行 NV1、Issue #1809）
+
+Decision:
+  部品の上のポップアップは、1 つずつ、描く範囲だけの大きさの `IDCompositionSurface` で見せる（§5.0.6「ポップアップの層の持ち方」）。層の絵、置く場所、大きさ、下の暗幕を、1 回の `Commit` で出す。
+Reason:
+  1 回の `Commit` の変更は、必ず同じ 1 フレームに出る（Microsoft Learn の「Basic concepts (DirectComposition)」）。ダイアログの暗幕は、層の絵と、その外側の 4 枚の visual に分かれるので、別のフレームに出ると境目に段差が見える。大きさを範囲だけにするのは、下の測った値による。内蔵 GPU のノート PC（60 Hz）で、2027-01-02 に NativeAOT の試作を測った。
+Rejected:
+  - 層を窓と同じ大きさにする（3840×2160 の窓でメニューを 1 つ開くと、開いている間の `Present` が中央値 16.5 ms、最大 21.6 ms かかる。範囲だけの層では 0.4 ms と 0.7 ms。GPU のメモリは 66 MB から 195 MB になる。範囲だけの層では 74 MB）
+  - 層を、ポップアップごとの透明のスワップチェーンにする（`Present` には、`Commit` と同時に出る保証が無い。段差は、薄くなる暗幕を約 2,400 枚読んでも 1 枚も無かったので、退ける理由は測った値ではなく仕様である。開くフレームの描く時間も、中央値で 1.5〜3.1 ms と、面の 0.5〜1.0 ms より長い。GPU のメモリは、3840×2160 で 70〜74 MB と、面の 74〜85 MB より少ない）
+
+---
+
 ## XylemUI Gallery の作り（行 G1、Issue #1795）
 
 Decision（2026-12-23 にオーナーが決定、[Issue #1795 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8001030936) ほか。設計書 §13.3「G1 の実装の Grill」）:

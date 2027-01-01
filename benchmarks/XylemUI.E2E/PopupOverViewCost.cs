@@ -16,7 +16,9 @@ namespace XylemUI.E2E;
 // waits for it. Times in ms on the UI thread, of the draw and of the present with the tree's commit:
 //   open, open2, opened         the first frame with the popups, the second, and the 18 after them
 //   close, close2, closed       the same without them
-//   opened_gpu, closed_gpu      the GPU's time of those 18
+//   *_gpu                       the GPU's time of the frame
+//   *_interval                  from the frame's start to the next one's: a frame that held the compositor up has a longer one
+//   missed_frames               the intervals longer than 1.5 refreshes of the monitor, of `frames`
 //   steady_bytes                the bytes the UI thread allocated in those 18
 //   remakes_per_opening         how often a picture got another place or size while open
 //   video_*_mb                  the process's video memory before the first opening, open, and after the last closing
@@ -93,10 +95,10 @@ internal static unsafe class PopupOverViewCost
         {
             times[part + "_draw"] = new(rounds * Frames);
             times[part + "_present"] = new(rounds * Frames);
+            times[part + "_gpu"] = new(rounds * Frames);
+            times[part + "_interval"] = new(rounds * Frames);
         }
 
-        times["opened_gpu"] = new(rounds * Frames);
-        times["closed_gpu"] = new(rounds * Frames);
         for (int i = 0; i < 30; i++)
         {
             _ = Frame(renderer, closed);
@@ -107,6 +109,10 @@ internal static unsafe class PopupOverViewCost
         target.MeasureGpu(true);
         var parts = new List<string>(rounds * Frames * 2);
         long allocated = 0;
+        int missed = 0;
+        long started = 0;
+        string shownPart = string.Empty;
+        double longest = 1_500.0 / MonitorChoice.RefreshHz;
         for (int round = 0; round < rounds; round++)
         {
             Frameset(null, "open");
@@ -144,6 +150,8 @@ internal static unsafe class PopupOverViewCost
 
         report.Number("pictures", pictures);
         report.Number("remakes_per_opening", remakes);
+        report.Number("frames", rounds * Frames * 2);
+        report.Number("missed_frames", missed);
         report.Number("steady_bytes", allocated);
         report.Number("video_before_mb", before.Video);
         report.Number("video_after_mb", after.Video);
@@ -157,7 +165,7 @@ internal static unsafe class PopupOverViewCost
             for (int i = 0; i < Frames; i++)
             {
                 long start = GC.GetAllocatedBytesForCurrentThread();
-                (double draw, double present) = Frame(renderer, lists ?? open[i]);
+                (double draw, double present, long at) = Frame(renderer, lists ?? open[i]);
                 if (i > 1)
                 {
                     allocated += GC.GetAllocatedBytesForCurrentThread() - start;
@@ -170,22 +178,28 @@ internal static unsafe class PopupOverViewCost
                     _ => first == "open" ? "opened" : "closed",
                 };
                 parts.Add(part);
+                if (started != 0)
+                {
+                    double interval = Stopwatch.GetElapsedTime(started, at).TotalMilliseconds;
+                    times[shownPart + "_interval"].Add(interval);
+                    missed += interval > longest ? 1 : 0;
+                }
+
+                started = at;
+                shownPart = part;
                 times[part + "_draw"].Add(draw);
                 times[part + "_present"].Add(present);
 
                 while (target.TryReadGpu(out int measured, out double gpu))
                 {
-                    if (parts[measured] is var of && (of == "opened" || of == "closed"))
-                    {
-                        times[of + "_gpu"].Add(gpu);
-                    }
+                    times[parts[measured] + "_gpu"].Add(gpu);
                 }
             }
         }
     }
 
     // One frame once the compositor took the one before: the time of the draw, and of the present with the tree's commit.
-    private static (double Draw, double Present) Frame(D3D11Renderer renderer, DisplayList[] lists)
+    private static (double Draw, double Present, long Start) Frame(D3D11Renderer renderer, DisplayList[] lists)
     {
         _ = WaitForSingleObject((HANDLE)renderer.FrameLatencyWaitableObject, 1_000);
         MSG message;
@@ -198,7 +212,7 @@ internal static unsafe class PopupOverViewCost
         renderer.Draw(lists, Clear);
         long drawn = Stopwatch.GetTimestamp();
         renderer.Present();
-        return (Stopwatch.GetElapsedTime(start, drawn).TotalMilliseconds, Stopwatch.GetElapsedTime(drawn).TotalMilliseconds);
+        return (Stopwatch.GetElapsedTime(start, drawn).TotalMilliseconds, Stopwatch.GetElapsedTime(drawn).TotalMilliseconds, start);
     }
 
     private static void Rectangles(DisplayList list, int count, float left, float top, float width, float height, uint color)
