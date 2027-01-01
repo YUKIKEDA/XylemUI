@@ -68,6 +68,8 @@
   </ItemGroup>
   <!-- The image element's tests read the decoders' test images, from files, and one as a resource (row IM1, 1b-2). -->
   <ItemGroup>
+    <!-- The dock of 800 × 600 that the tests of the dock share; those that open its menu, which holds text, are here. -->
+    <Compile Include="..\XylemUI.Primitives.Tests\DockScene.cs" Link="DockScene.cs" />
     <None Include="..\XylemUI.Imaging.Tests\Images\baseline.jpg" Link="Images\baseline.jpg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\XylemUI.Imaging.Tests\Images\lossless.webp" Link="Images\lossless.webp" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\XylemUI.Imaging.Tests\Images\first-frame.gif" Link="Images\first-frame.gif" CopyToOutputDirectory="PreserveNewest" />

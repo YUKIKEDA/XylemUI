@@ -556,7 +556,7 @@ public static partial class Primitive
                     _shown,
                     static id => id,
                     TabStripState<string, string>.LookOf(look => _dock.TabLook(look, dress)),
-                    id => _dock._panels[id.Get()].Content.Place(),
+                    id => _dock.Used(id.Get(), _dock._panels[id.Get()].Content.Place()),
                     dress?.Strip?.Invoke(options) ?? options,
                     null
                 );

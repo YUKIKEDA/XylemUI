@@ -1,12 +1,13 @@
-using XylemUI.Testing;
+using XylemUI.Primitives;
 using XylemUI.Testing.XUnit;
-using static XylemUI.Elements;
+using Scene = XylemUI.Primitives.Tests.DockScene;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The menu of the dock's tabs and folded tools, and what the dock has read (the second PR of row DK3; design §13.1, "ドッキング",
-// "右クリックのメニュー" and "読み上げ").
-public sealed partial class DockTests
+// "右クリックのメニュー" and "読み上げ"). They are here and not with the dock's other tests, as the items of the menu hold text, which Linux and
+// macOS cannot lay out.
+public sealed class DockMenuTests
 {
     /// <summary>
     /// The right button on a tab opens the menu of that panel without selecting it: a document's has the closes of the others, a tool's

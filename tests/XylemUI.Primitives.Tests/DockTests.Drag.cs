@@ -1,6 +1,7 @@
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
+using Scene = XylemUI.Primitives.Tests.DockScene;
 
 namespace XylemUI.Primitives.Tests;
 

@@ -184,6 +184,13 @@ public static partial class Primitive
             }
         }
 
+        // A press or a key in a document the user asked to close tells that the app kept it: a close from the app's code later is not the
+        // one they asked for.
+        private Element Used(string id, Element content) =>
+            content
+                .On(PointerEventKind.Down, EventPhase.Capture, (in PointerEvent _) => _closing.Remove(id))
+                .On(KeyEventKind.Down, EventPhase.Capture, (in KeyEvent _) => _closing.Remove(id));
+
         private void Say(Func<PrimitiveStrings, string> text)
         {
             _said = text;
