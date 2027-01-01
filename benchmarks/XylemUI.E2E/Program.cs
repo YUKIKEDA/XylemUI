@@ -84,11 +84,14 @@
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
-//   code-field N [--a11y]      no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
-//                              the frame's end; --a11y: with the tree for assistive technology active (row DV3, CodeFieldCost.cs)
+//   code-field N [--a11y] [--long]  no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//                              the frame's end; --a11y: with the tree for assistive technology active; --long: lines of
+//                              10,000 characters (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
+//   font-picks [rows] [passes] [--ask]  no window: a layout pass over N rows (500) of new texts of mixed scripts, with the fonts
+//                              DirectWrite picked remembered, or asked for each time (Issue #1968, FontPicksCost.cs)
 //   text-style-buttons [buttons] [passes]  no window: the three setters Fluent.Button's effect writes on N centering rows (1,000
 //                              by default), with the values they hold and with others: their time, the leaves resolved (three
 //                              walks a button) and marked, and the layout pass after a change of the typography (row TS1)
@@ -228,7 +231,7 @@
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
-//   texts-marker [nolanguage] [--a11y none|tree|accesskit]
+//   texts-marker [nolanguage] [--a11y none|tree|accesskit] [--texts none|all|one]
 //                              no window: row M1b's texts window on the hardware's device, 200 frames that switch its marker
 //                              alone: whole, to the draw, the draw, the GPU, the bytes, and the frame log's stages; --a11y starts
 //                              the accessibility tree, or AccessKit's provider of a hidden window (TextsMarkerCost.cs)
@@ -401,9 +404,11 @@
 //                              WindowFrames, the path of an app (row R3), in a window of the Windows host (row PL1); --mica
 //                              with --tree shows Mica behind it (row TB1); --beside with --tree opens a second window of the
 //                              host whose scene moves all the time, to the right (row MW1)
-//   atlas-windows N [frames]   no window: N copies of the todo sample's window, each with a tree, an atlas, and an offscreen
+//   atlas-windows N [frames]   no window: N copies of the todo sample's window with one glyph atlas, each with a tree and an offscreen
 //                              renderer on one device: their memory, and the time of a Draw that sends 20 new glyphs (row MW1,
 //                              AtlasCost.cs)
+//   atlas-rest [rounds]        no window: a frame of such a window with its glyphs in the atlas, and after another window's glyphs
+//                              took their room (row MW1)
 //   app --buttons | --texts    the windows of row M1b (WidgetApps.cs): 1,000 small Fluent.Buttons whose theme the T key
 //                              switches, or 10,000 Japanese text leaves whose texts the C key changes, with the marker of `app`
 //                              [--trace <file>]: the key and frame times of the window, in QPC ticks (WidgetTrace.cs)
@@ -630,7 +635,8 @@ return SceneErrors.Finish(
         ),
         "code-field" => CodeFieldCost.Run(
             args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000,
-            a11y: args.Contains("--a11y")
+            a11y: args.Contains("--a11y"),
+            longLines: args.Contains("--long")
         ),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
@@ -661,7 +667,11 @@ return SceneErrors.Finish(
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
-        "texts-marker" => TextsMarkerCost.Run(language: !args.Contains("nolanguage"), External.Option(args, "--a11y") ?? "none"),
+        "texts-marker" => TextsMarkerCost.Run(
+            language: !args.Contains("nolanguage"),
+            External.Option(args, "--a11y") ?? "none",
+            External.Option(args, "--texts") ?? "none"
+        ),
         "buttons-theme" => TextsMarkerCost.RunButtons(Number(1, 100)),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
@@ -710,6 +720,7 @@ return SceneErrors.Finish(
         "sort-bytes" => SortCost.Run(),
         "resize-long-text" => CoreCosts.ResizeLongText(Number(1, 10_000), Number(2, 51)),
         "text-style" => TextStyleCost.Run(Number(1, 21)),
+        "font-picks" => FontPicksCost.Run(Number(1, 500), Number(2, 51), args.Contains("--ask")),
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
@@ -770,6 +781,7 @@ return SceneErrors.Finish(
         "text-capture" => TextCapture.Run(args[1], args[2], string.Join(' ', args.Skip(3))),
         "app" => RunApp(),
         "atlas-windows" => AtlasCost.Run(Number(1, 2), Number(2, 200)),
+        "atlas-rest" => AtlasCost.Rest(Number(1, 30)),
         "external" => External.Run(args),
         "app-startup" => AppStartup.Run(args),
         "input-latency" => InputLatency.Run(args),

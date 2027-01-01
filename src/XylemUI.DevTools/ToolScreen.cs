@@ -14,7 +14,14 @@ namespace XylemUI;
 /// <param name="dispatcher">The queue of the UI thread.</param>
 /// <param name="editors">What starts the editor.</param>
 /// <param name="folder">The folder the window's place is kept in.</param>
-internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, UiDispatcher dispatcher, IEditorPrograms editors, string folder)
+/// <param name="tried">The values that are tried on the app, also by the commands.</param>
+internal sealed partial class ToolScreen(
+    Func<IReadOnlyList<InspectedWindow>> windows,
+    UiDispatcher dispatcher,
+    IEditorPrograms editors,
+    string folder,
+    TriedParts tried
+)
 {
     // The space at the sides of the values, as wide as the padding of a hyperlink button: the link's text starts where the others do.
     private const float Inset = 12;
@@ -101,6 +108,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     {
         UiTree app = from.Core.Tree;
         _time = app.Time;
+        tried.Changed += TriedChanged;
         Read();
         Follow();
         NodeHandle focused = app.Focus.Focused;
@@ -292,6 +300,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
     {
         Picker.Close();
         KeepPopups(false);
+        tried.Changed -= TriedChanged;
         _timer?.Dispose();
         _timer = null;
         foreach (InspectedWindow window in windows())
@@ -424,6 +433,8 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
 
     private void ShowSelected()
     {
+        ShowChanges();
+        _styles.Show(_selected);
         if (_selected is not { } row)
         {
             return;
@@ -506,7 +517,7 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
             panes,
             static pane => pane,
             static pane => new SplitPane(Signal.Create(1d)) { Minimum = 160, Name = pane == "parts" ? "Parts" : "Values" },
-            pane => pane.Get() == "parts" ? _tree.WidthFraction(1).HeightFraction(1) : ValuesPane(quiet)
+            pane => pane.Get() == "parts" ? _tree.WidthFraction(1).HeightFraction(1) : DetailsPane(quiet)
         );
         return Column(
                 Row(
@@ -560,7 +571,14 @@ internal sealed class ToolScreen(Func<IReadOnlyList<InspectedWindow>> windows, U
                 Show(hasMessage, () =>
                     Elements.Text(() => _message.Get()).Accessible(new AccessibilityInfo { Live = SemanticsLive.Polite }).TestId("message")
                 ),
-                ScrollView(Primitive.SelectionArea(lines).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Values" }))
+                ScrollView(
+                        Column(
+                                StyleGroup(quiet),
+                                Primitive.SelectionArea(lines).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Values" })
+                            )
+                            .Gap(12)
+                            .Padding(0, 8, 0, 0)
+                    )
                     .ScrollBars(Fluent.ScrollBarOptions())
                     .FlexGrow(1)
                     .FlexShrink(1)

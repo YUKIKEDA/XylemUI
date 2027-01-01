@@ -346,6 +346,72 @@ public sealed class ToolPickTests
     }
 
     /// <summary>
+    /// The frame of a part in a popup is drawn over that popup, and under a popup that opened over it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A popup with a part that has a margin of 12, a border of 2, and a padding of 8; under the part's content, over its lower edge, a
+    ///   second popup that belongs to the first. The tools' window open.
+    ///
+    /// Steps:
+    /// - Open both popups; select the part by a search; draw the app's window.
+    ///
+    /// Expected:
+    /// - Both popups are open, and the golden picture: the three colors over the first popup, and the second one over them.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Frame_OfAPartInAPopup_IsOverThatPopup()
+    {
+        var options = new HeadlessOptions
+        {
+            Width = 260,
+            Height = 180,
+            Renderer = () => new WarpRenderer(),
+        };
+        var first = Signal.Create(false);
+        var second = Signal.Create(false);
+        Element Part() =>
+            Box(
+                    Box()
+                        .Width(90)
+                        .Height(40)
+                        .Background(Color.FromRgb(0x336699))
+                        .Popup(second, () => Box().Width(40).Height(50).Background(Color.FromRgb(0xCC9933)))
+                )
+                .TestId("part")
+                .Margin(12)
+                .Border(2, Color.FromRgb(0x000000))
+                .Padding(8);
+        await using ScreenApp app = await ScreenApp.StartAsync(
+            () =>
+                Box(
+                        Box()
+                            .Width(60)
+                            .Height(16)
+                            .Background(Color.FromRgb(0x999999))
+                            .Popup(first, () => Box(Part()).Background(Color.FromRgb(0xDDEEDD)))
+                    )
+                    .Padding(20)
+                    .Background(Color.FromRgb(0xFFFFFF)),
+            options: options
+        );
+        app.Toggle();
+        first.Set(true);
+        _ = app.App.PumpAndSettle();
+        second.Set(true);
+        _ = app.App.PumpAndSettle();
+        app.Window.Focus(app.Window.FindByRole(SemanticsRole.SearchBox)[0]);
+        _ = app.Window.Keyboard.Type("part");
+        _ = app.Window.Keyboard.Press(Key.Enter);
+        _ = app.App.PumpAndSettle();
+
+        Assert.True(first.Peek() && second.Peek());
+        Color[] pixels = app.App.Windows[0].Capture(out int width, out int height);
+        await Goldens.MatchAsync("tool-frame-popup.png", pixels, width, height, GoldenTolerance.Default);
+    }
+
+    /// <summary>
     /// The parts of a Fluent button are found as the tree shows them: a press on its text picks the text the app gave it.
     /// </summary>
     /// <remarks>

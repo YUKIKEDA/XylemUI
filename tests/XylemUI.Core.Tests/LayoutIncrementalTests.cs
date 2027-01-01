@@ -955,19 +955,24 @@ public sealed class LayoutIncrementalTests(UiThreadFixture ui)
 
     /// <summary>
     /// The Debug check lets a text leaf's lines be up to twice the line breaking's tolerance wider than its content widths, the
-    /// bound Pass2 lays a line out uncut at, and no more: a line 1/64 px wider still fails it as an overflow; other leaves keep
-    /// 0.01 px (Issue #2019).
+    /// bound Pass2 lays a line out uncut at, and no more: a line 1/64 px wider still fails it as an overflow. Its lines at its least
+    /// content width may be narrower, down to its widest piece as Pass2 lays it out alone, where Pass2 lays a piece out narrower
+    /// than Pass1 measures it, and no further. Other leaves keep 0.01 px (Issues #2019 and #2288).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Debug build. Content widths (87.19922, 302.9414), the ones of the leaf that found Issue #2019.
+    /// - Debug build. Content widths (87.19922, 302.9414), the ones of the leaf that found Issue #2019, whose widest piece Pass2
+    ///   lays out as wide. Content widths (93.1, 769.13184) of a URL in the test font at 14 px, whose widest piece Pass2 lays out
+    ///   at 93.00201, without the kerning across its end that Pass1 counts (Issue #2288).
     ///
     /// Steps:
-    /// - Compare them with a min-content width one font unit wider (87.21094, Yu Gothic UI at 24 px), with one 2/64 px wider, and
-    ///   with one 2/64 + 1/64 px wider, as a text leaf and as another leaf.
+    /// - Compare the first with a min-content width one font unit wider (87.21094, Yu Gothic UI at 24 px), with one 2/64 px wider,
+    ///   and with one 2/64 + 1/64 px wider, as a text leaf and as another leaf. Compare the second with a min-content width of
+    ///   93.00201, and of 93.00201 less 3/64 px, as a text leaf; and the first with one 3/64 px narrower than its own.
     ///
     /// Expected:
-    /// - A text leaf: the first two agree, the third does not. Another leaf: only the widths themselves agree.
+    /// - The first, a text leaf: the first two agree, the third does not; another leaf: only the widths themselves agree. The
+    ///   second: 93.00201 agrees, the narrower one does not. The first, 3/64 px narrower: it does not.
     /// </remarks>
     [Fact]
     public void ContentWidths_OfATextLeaf_AgreeWithinTwiceTheLineBreakingsTolerance()
@@ -976,14 +981,20 @@ public sealed class LayoutIncrementalTests(UiThreadFixture ui)
         Assert.Skip("The check is compiled in the Debug configuration only.");
 #else
         var widths = new IntrinsicWidths(87.19922f, 302.9414f, DependsOnHeight: false);
+        var url = new IntrinsicWidths(93.1f, 769.13184f, DependsOnHeight: false);
         const float Tolerance = 1f / 64; // ShapingResult.Tolerance, internal to XylemUI.Text
+        const float Piece = 87.19922f;
+        const float UrlPiece = 93.00201f;
 
-        Assert.True(LayoutEngine.IntrinsicWidthsAgree(widths, 87.21094f, 302.9414f, text: true));
-        Assert.True(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f + (2 * Tolerance), 302.9414f, text: true));
-        Assert.False(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f + (3 * Tolerance), 302.9414f, text: true));
-        Assert.False(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f, 302.9414f + (3 * Tolerance), text: true));
-        Assert.True(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f, 302.9414f, text: false));
-        Assert.False(LayoutEngine.IntrinsicWidthsAgree(widths, 87.21094f, 302.9414f, text: false));
+        Assert.True(LayoutEngine.IntrinsicWidthsAgree(widths, 87.21094f, 302.9414f, Piece));
+        Assert.True(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f + (2 * Tolerance), 302.9414f, Piece));
+        Assert.False(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f + (3 * Tolerance), 302.9414f, Piece));
+        Assert.False(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f, 302.9414f + (3 * Tolerance), Piece));
+        Assert.True(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f, 302.9414f, float.NaN));
+        Assert.False(LayoutEngine.IntrinsicWidthsAgree(widths, 87.21094f, 302.9414f, float.NaN));
+        Assert.True(LayoutEngine.IntrinsicWidthsAgree(url, UrlPiece, 769.13184f, UrlPiece));
+        Assert.False(LayoutEngine.IntrinsicWidthsAgree(url, UrlPiece - (3 * Tolerance), 769.13184f, UrlPiece));
+        Assert.False(LayoutEngine.IntrinsicWidthsAgree(widths, 87.19922f - (3 * Tolerance), 302.9414f, Piece));
 #endif
     }
 

@@ -146,6 +146,43 @@ public static partial class Fluent
     )
     {
         ArgumentNullException.ThrowIfNull(value);
+        return Primitive.NumberBox(value, DressNumberBox(options, appearance, size));
+    }
+
+    /// <summary>
+    /// Makes a number box of a <see cref="decimal"/> value (<see cref="Primitive.NumberBox(Signal{decimal?}, NumberBoxOptions?)"/>)
+    /// drawn as Fluent v9's SpinButton, as
+    /// <see cref="NumberBox(Signal{double?}, NumberBoxOptions?, InputAppearance, NumberBoxSize)"/> draws one of a double.
+    /// </summary>
+    /// <param name="value">The value, <see langword="null"/> for none, written both ways.</param>
+    /// <param name="options">The range, the steps, the format, and the looks; the defaults when <see langword="null"/>. The look of
+    /// a button the app gives takes the button the theme dressed.</param>
+    /// <param name="appearance">The look of the box.</param>
+    /// <param name="size">The size.</param>
+    /// <returns>The box.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum; or the options'
+    /// <see cref="NumberBoxOptions.Min"/> is above their <see cref="NumberBoxOptions.Max"/>.</exception>
+    /// <exception cref="ArgumentException">The options give <see cref="NumberBoxOptions.Range"/> with
+    /// <see cref="NumberBoxOptions.Min"/> or <see cref="NumberBoxOptions.Max"/>, or give <see cref="NumberBoxOptions.Parse"/> or
+    /// <see cref="NumberBoxOptions.Format"/>.</exception>
+    /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
+    /// no current scope.</exception>
+    [UiThreadOnly]
+    public static Element NumberBox(
+        Signal<decimal?> value,
+        NumberBoxOptions? options = null,
+        InputAppearance appearance = InputAppearance.Outline,
+        NumberBoxSize size = NumberBoxSize.Medium
+    )
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return Primitive.NumberBox(value, DressNumberBox(options, appearance, size));
+    }
+
+    // The options of a number box with the theme's look of its field and its buttons.
+    private static NumberBoxOptions DressNumberBox(NumberBoxOptions? options, InputAppearance appearance, NumberBoxSize size)
+    {
         CheckAppearance(appearance);
         if (size > NumberBoxSize.Medium)
         {
@@ -165,20 +202,17 @@ public static partial class Fluent
             invalid
         );
         Func<NumberBoxButton, Element, Element>? app = options.SpinButton;
-        return Primitive.NumberBox(
-            value,
-            options with
+        return options with
+        {
+            Dress = dress.Dress,
+            Invalid = invalid,
+            ButtonContent = static _ => Elements.Box(),
+            SpinButton = (which, button) =>
             {
-                Dress = dress.Dress,
-                Invalid = invalid,
-                ButtonContent = static _ => Elements.Box(),
-                SpinButton = (which, button) =>
-                {
-                    Element dressed = dress.SpinButton(which, button);
-                    return app?.Invoke(which, dressed) ?? dressed;
-                },
-            }
-        );
+                Element dressed = dress.SpinButton(which, button);
+                return app?.Invoke(which, dressed) ?? dressed;
+            },
+        };
     }
 
     private static InputSize InputSizeOf(InputAppearance appearance, InputSize? size)

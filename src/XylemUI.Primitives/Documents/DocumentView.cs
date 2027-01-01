@@ -26,25 +26,26 @@ public static partial class Primitive
     /// <returns>The view's box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element DocumentView(Document document, DocumentViewOptions? options = null) =>
-        DocumentView(document, options?.Look ?? DocumentLook.Plain, null);
+        DocumentView(document, options?.Look ?? DocumentLook.Plain, options?.LinkClicked, null);
 
     /// <summary>
     /// Makes the view of a document with a look and the list's state, which the tests read.
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="look">The look.</param>
+    /// <param name="linkClicked">What a click on a link calls; <see langword="null"/> for the default.</param>
     /// <param name="state">The list's state; <see langword="null"/> for a new one.</param>
     /// <returns>The view's box.</returns>
-    internal static Element DocumentView(Document document, DocumentLook look, VirtualListState? state)
+    internal static Element DocumentView(Document document, DocumentLook look, Action<string>? linkClicked, VirtualListState? state)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(look);
         RequireScope(nameof(DocumentView));
-        IReadOnlySignal<AccessibilityInfo> quote = DocumentBlocks.UseQuoteInfo();
+        var parts = new DocumentParts(look, linkClicked);
         return Box()
             .Overflow(Overflow.Visible, Overflow.Scroll)
             .Accessible(DocumentBlocks.DocumentInfo)
-            .VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, look, quote), state)
+            .VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, parts), state)
             .Gap(look.BlockGap);
     }
 }

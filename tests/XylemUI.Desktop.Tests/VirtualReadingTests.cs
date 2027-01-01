@@ -239,6 +239,44 @@ public sealed class VirtualReadingTests
     }
 
     /// <summary>
+    /// An item that is written after it came, but has no mark of it, is read once, with the text it came with.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of "a" with FollowEnd, and with a Growing that is false for every item or with none; the text of a row is a signal.
+    ///
+    /// Steps:
+    /// - Put "answer" after the last item, its text "The". Lengthen the text twice, a frame each.
+    ///
+    /// Expected:
+    /// - "The" when it comes; nothing while the text grows.
+    /// </remarks>
+    /// <param name="marks">Whether the list has a Growing.</param>
+    /// <param name="splices">Whether the items are a list signal.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task AnItemWithoutTheMark_IsReadOnce_AsItCame(bool marks, bool splices)
+    {
+        VirtualOptions options = marks ? Follow with { Growing = static _ => false } : Follow;
+        await using Scene scene = await Scene.StartAsync(options, splices, ["a"]);
+        scene.TextOf("answer").Set("The");
+
+        string[] came = scene.Set(["a", "answer"]);
+        foreach (string text in (string[])["The answer", "The answer is 42."])
+        {
+            scene.TextOf("answer").Set(text);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Assert.Equal(["The"], came);
+        Assert.Empty(scene.Read());
+    }
+
+    /// <summary>
     /// Growing finds the items by their indices now, also when the change that ends one moves it.
     /// </summary>
     /// <remarks>

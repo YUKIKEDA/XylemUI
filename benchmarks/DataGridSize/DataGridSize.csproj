@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The app of the size check of a data grid's columns of the types it knows (row DG1a, design §13.1, "列の型ごとの既定の編集の部品"):
+    a window with a Fluent data grid of five columns that edit. DataGridSizeVariant picks them: text (five columns of string, the
+    grid's text field alone) and typed (int, double, DateTime, string, and bool, with the grid's default text and editors). measure.ps1
+    publishes each with NativeAOT and the map file.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <RootNamespace>DataGridSize</RootNamespace>
+    <DataGridSizeVariant Condition="'$(DataGridSizeVariant)' == ''">typed</DataGridSizeVariant>
+    <DefineConstants Condition="'$(DataGridSizeVariant)' == 'typed'">$(DefineConstants);TYPED</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+  <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
+  <Import Project="..\..\samples\PlatformHost.targets" />
+</Project>

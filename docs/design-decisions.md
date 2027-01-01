@@ -907,7 +907,7 @@ Rejected:
   - 選べなければ `false` を返し、何も開かない（問い 8 の (b)）。比べた中で、この形をとるものは無い。GPUI もポータルも、親のフォルダを開く
   - macOS の開く口を `open` のプロセスにする（問い 9 の (b)、GPUI の `crates/gpui_macos/src/platform.rs` 1043〜1061 行目、Avalonia の `BclLauncher.cs` 60〜74 行目）。`Process` は禁じてあり、結果も「プロセスが起きた」ことしか分からない
   - Linux の示す口を v0.4 では出さず（`false` を返し）、v0.5 から入れる（問い 9 の (c)）。GPUI もポータルも、選べない時は親のフォルダを開く形で、何もしない形はとらない
-  - 示す口でパスの形をそろえない（実装の PR #1102 の問 1 の (a)。決定は (b)、https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7456642255 ）。CI の runner で `SHParseDisplayName` は `/` の区切りと `\\?\` 付きのパスを解析せず、開く口は同じパスを開いたので、同じ `ILauncher` の 2 つのメソッドで同じパスの結果が食い違う。両方の口の入口でそろえる（同 (c)）は、開く口が今のまま開くので変える理由が無い
+  - 示す口でパスの形をそろえない（実装の PR #1102 の問 1 の (a)。決定は (b)、https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7456642255 ）。CI の runner で `SHParseDisplayName` は `/` の区切りと `\\?` 付きのパスを解析せず、開く口は同じパスを開いたので、同じ `ILauncher` の 2 つのメソッドで同じパスの結果が食い違う。両方の口の入口でそろえる（同 (c)）は、開く口が今のまま開くので変える理由が無い
   - パスの形の振る舞いを期待値として固定せず、ホストがパスを変えずに渡すことだけを確かめる（実装の PR #1102 の問 2 の (b)）。Windows の版で OS の振る舞いが変わっても、テストが見つけられない
   - レジストリに書くテストを手元のゲートでも走らせる（実装の PR #1102 の問 3 の (a)）か、レジストリに書かない形に作り直す（同 (c)）。前者は開発者の機械のファイルの関連付けに触れ、後者は本物の `ShellExecuteExW` が種類の扱い手で開く道を確かめられない
   - テストで本物の `SHOpenFolderAndSelectItems` を呼び、`IShellWindows` で開いたエクスプローラの窓を探し、`IFolderView` で選んだ項目を確かめてから閉じる（問い 10 の (a)）。`./build.ps1` のテストのたびに、オーナーの画面にエクスプローラの窓が出る。オーナーは、テストでオーナーの画面に窓を出さないと決めている
@@ -1906,6 +1906,26 @@ Rejected:
   - 安定でない並べ替え（.NET の `Array.Sort` と `List<T>.Sort` は安定でない）（同じ値の行が、見出しを押すたびに並びを変える。元の位置で順を決める。同じ Grill）
   - 表示した文字で比べる（zed v1.25.3 は、セルの表示の文字をバイトの順で比べる（`crates/tabular_data_preview/src/table_data_engine/sorting_by_column.rs` 38〜41 行目））（数の列で「10」が「9」より前に来る。列の型の比べ方で比べる。同じ Grill）
 
+Decision（PR #1937、オーナーが 2026-12-27 に決めた。[PR #1937 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1937#issuecomment-8114361496)）:
+  表が受ける列の共通の型は、インターフェイス `IDataGridColumn<T, TColumnKey>` にする。`TableColumn` と `DataGridColumn` がこれを持ち、編集のメンバーは internal で、アプリは自分の列の型を作らない（§13.1「編集できる表」）。
+
+Reason:
+  今の `TableColumn` の一覧が、共変でそのまま渡せる。読むだけの表から編集できる表に移るアプリは、呼び出しを変えなくてよい。
+
+Rejected:
+  - 抽象の基底の class `DataGridColumnBase`（Windows Community Toolkit の `DataGridColumn.cs` 27 行目は抽象の class）（今の `TableColumn` は基底を持たないので、その一覧がそのまま渡せなくなる）
+
+Decision（行 DG1a、オーナーが 2026-12-27 に決めた。[Issue #1822 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8115301048)）:
+  テーマとアプリが既定の編集の部品を差し替える所は、`DataGridOptions` の `NumberEditor`・`DecimalEditor`・`DateEditor`・`DateTimeEditor` と、チェックボックスの列の `CheckCell` にする（`TextEditor` と同じ形）。`decimal` の数の欄は、`Primitive.NumberBox(Signal<decimal?>, NumberBoxOptions?)` と `Fluent.NumberBox(Signal<decimal?>, ...)` の重ねで、設定は同じ `NumberBoxOptions` である。`double` で読み書きする `Parse` と `Format` は、`decimal` の欄では `ArgumentException` にする（§13.1「列の型ごとの既定の編集の部品」「NumberBox」）。
+
+Reason:
+  型ごとの口は、今の `TextEditor` と同じ形にそろい、アプリは差し替えたい型の口だけを書けばよい。重ねにすると、今の `double` の数の欄の呼び出しが変わらない。
+
+Rejected:
+  - 既定の部品を差し替える口を、1 つの `Func<Type, ...>` にまとめる（型の数だけ、分岐がアプリに要る）
+  - 既定の部品をテーマの側だけに持つ（アプリが既定の部品を変えられない）
+  - 型引数を持つ `NumberBox<TNumber>` と `NumberBoxOptions<TNumber>`（設定を型ごとに書けるが、今の `double` の呼び出しの形が変わる）
+  - 別の部品 `DecimalNumberBox`（Avalonia の `NumericUpDown` に近いが、部品の数が増える）
 
 Decision（行 DG1i、オーナーが 2026-12-27 に決めた。[Issue #1822 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8116220848)）:
   見出しで列を動かす間は、つかんだ見出しがポインタについて動き、ほかの見出しが 200 ms でずれて場所を空ける（TV の形）。ドラッグが端を越えたら表を横にスクロールする。行の詳細には、窓の背景より一段濃い面を敷き、選択とポインタの色はセルの所だけに付ける。詳細を開け閉めする UI は表に持たない（§13.1「追加の機能」）。
@@ -2404,7 +2424,7 @@ Decision（行 B12 の Grill の 1 巡目、Issue #1002）:
   Calendar は選択のモードごとの関数の組（`Calendar(Signal<DateOnly?>)`・`Calendar(Signal<DateRange?>)`・`Calendar(Signal<IReadOnlySet<DateOnly>>)`・`Calendar()`）にする。CalendarDatePicker を開くと格子にフォーカスを移し、Esc で欄に戻す。最小と最大の既定は今日の ±100 年で、使えない日は述語で受ける。誤りは 4 つの種類の列挙で出し、範囲の外の文は読んだ日を 4 桁の年で入れる。暦はグレゴリオ暦だけにする（設計書 §13.1「日付と時刻の組」）。
 
 Decision（行 B12 の設計の PR #1003 の問い 0〜32、2026-12-05 にオーナーがすべて推奨のとおりに決定。Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430349762 ）:
-  回る列は年と午前午後を回さず、月・日・時・分・秒を回す。実装の PR は、Calendar、CalendarDatePicker、区切られた欄（`DateTimeField`・`DateTimeRangeField`）、回る列と DatePicker・TimePicker の順にし、Calendar の PR は行 B1 の実装の 1 つ目（`.TabStop(bool)` と `.FocusableWhenDisabled()`）の後に入れる。`Min`・`Max` は `DateOnly?` で、`null` を今日の ±100 年とする。`DateRange` は Primitives のふつうの `readonly struct` にする。年と 10 年の表示は 4 列 3 段にする。CalendarDatePicker の欄は打てる形を既定にする。誤りは `EndBeforeStart` を足した 5 つの種類で、範囲の外の文は `DateFormatter.WithMinimumYearDigits(4)` の書式で書いた 3 つの文字を差し込む。`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)` を足す。回る列は役 ListBox、ポップアップは `Modal` の無い Dialog にする。`DateTimeField` の範囲は日付だけで、ポップアップを開かない（設計書 §13.1「日付と時刻の組」）。
+  回る列は年と午前午後を回さず、月・日・時・分・秒を回す。実装の PR は、Calendar、CalendarDatePicker、区切られた欄（`DateTimeField`・`DateTimeRangeField`）、回る列と DatePicker・TimePicker の順にし、Calendar の PR は行 B1 の実装の 1 つ目（`.TabStop(bool)` と `.FocusableWhenDisabled()`）の後に入れる。`Min`・`Max` は `DateOnly?` で、`null` を今日の ±100 年とする。`DateRange` は Primitives のふつうの `readonly struct` にする。年と 10 年の表示は 4 列 3 段にする。CalendarDatePicker の欄は打てる形を既定にする。誤りは `EndBeforeStart` を足した 5 つの種類で、範囲の外の文は `DateFormatter.WithMinimumYearDigits(4)` の書式で書いた 3 つの文字を差し込む。`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)` を足す。回る列は役 ListBox、ポップアップは `Modal` の無い Dialog にする。`DateTimeField` の範囲は日付だけで、ポップアップを開かない（設計書 §13.1「日付と時刻の組」。ポップアップは行 B12a で改めた。下の「日付と時刻の欄のカレンダーのボタン（行 B12a）」）。
 
 Reason:
   時間帯を持たない型なら、日付の部品に夏時間の曖昧さが入らない。行と列の位置は、格子の役でしか支援技術に伝わらない。XylemUI のアプリは `InvariantGlobalization` で動かせる（設計書 §0.1）。
@@ -2530,6 +2550,28 @@ Rejected:
 
 ---
 
+## 日付と時刻の欄のカレンダーのボタン（行 B12a）
+
+Decision（Issue #2289、2026-12-26 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121179693 、https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121231698 、PR #2293 のレビューで挙がった 7 点は https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502 ）:
+  `DateTimeField` と `DateTimeRangeField` は、既定でカレンダーのボタンを持ち、カレンダーだけを開く。日を選ぶと、日付の区切りだけを書き換えて時刻を残す。時刻が空なら、空のまま最初の空の時刻の区切りへフォーカスを移し、その時は読まない。範囲の欄は、両側に 1 つずつボタンを持ち、それぞれ 1 日を選ぶ。足す名前は `ShowCalendarButton`・`Calendar`・`Panel`・`Motion` で、`Calendar` の `Min`・`Max`・`DayDisabled` は `ArgumentException` にする（設計書 §13.1「カレンダーのボタン（行 B12a）」）。
+
+Rejected:
+  - `DateTimeField` はポップアップを開かず、カレンダーで選ばせたいアプリは CalendarDatePicker と TimePicker を並べる（行 B12 の設計の PR #1003 の問い 19 の決定。予定表の標準の入力の画面で、時刻つきの予定の日付をカレンダーから選べない。行 SC5 で、後の PR で足すと決めた）
+  - カレンダーと時刻の列を 1 つの面に並べる（Chromium の `datetime-local`、chromium `3a467fc6` の `third_party/blink/renderer/core/html/forms/resources/datetimelocal_picker.js` 26〜36 行目）（時刻は欄の区切りで打てる。同じ区切られた欄の Qt と Windows Forms は、カレンダーだけを開く。同じ問いの選択肢）
+  - 日を選んだ時に、時刻を 0:00 にする（打ってある時刻が消える。Chromium・Qt・Fluent UI React v9 の見本は時刻を残す。同じ問いの選択肢）
+  - 時刻が空の時に、今の時刻か 0:00 を入れる（Chromium は今の時刻を列に出す、`res/time_picker.js` 393〜397 行目）（利用者が選んでいない時刻を、値に入れることになる。同じ問いの選択肢）
+  - 範囲の欄のボタンを 1 つにし、始まりと終わりの 2 日を 1 つのカレンダーで選ぶ（1 日の予定でも同じ日を 2 回押すことになる。各側は自分の時刻を持つ。同じ問いの選択肢）
+  - ボタンを、アプリが指定した時だけ出す（Qt の `calendarPopup` の既定）（予定表の標準の入力の画面などが、毎回指定することになる。同じ問いの選択肢）
+  - 開く時に、CalendarDatePicker と同じく欄を読む（空の時刻が、日を選ぶ前に誤りになる。2026-12-26 のオーナーの答え https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502 ）
+  - 開いた時に、フォーカスを欄の区切りに残す（日を選ぶには、先にカレンダーへ移る操作が要る。同じ答え）
+  - 開いたままフォーカスが欄の外へ移った時に、欄を読まない（打った区切りが値にならないまま残る。同じ答え）
+  - Esc で閉じた時も欄を読む（Fluent UI React v9 の DatePicker の動き。時刻が空なら、閉じた途端に誤りが出る。同じ答え）
+  - 範囲の欄で、日を選んだ側の区切りが埋まれば読む（終わりが空の間は、選んだ直後に `Unreadable` の誤りが出る。同じ答え）
+  - 開いた時に、打ってある日付を見せず、値の日か今日を見せる（打ちかけの日付から選び直せない。同じ答え）
+  - 範囲の欄で、空の終わりのカレンダーを今日の月で開く（始まりが先の月だと、月を送る操作が要る。同じ答え）
+
+---
+
 ## ダイアログとフライアウト（行 B7）
 
 Decision（行 B7 の Grill の 1 巡目、2026-12-05 にオーナーが 20 の問いすべてを推奨のとおりに決定、Issue #1065）:
@@ -2549,6 +2591,9 @@ Decision（実装の 2 つ目の PR #1137 の問い 1〜4、2026-12-07 にオー
 
 Decision（設計の PR #1396 の問い 1〜3（スパイク S4 の残り）、2026-12-19 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1396#issuecomment-7845773448）:
   問い 1: Fluent のテーマは、壊す印（`IsDestructive`）のボタンの色を変えない。壊す印のボタンも、既定なら `Primary`、ほかは `Standard` で、壊す印が働くのは最初のフォーカスだけである。問い 2: `Fluent.Flyout` の面の大きさは Fluent v9 の既定の medium（余白 16 px）の 1 つで、大きさの引数を持たない。問い 3: Flyout とホバーカードの面は、Fluent v9 のとおり出の動きを持たず、閉じたらすぐ消える。
+
+Decision（スクロールできなくなった箱のフォーカス、オーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/2271#issuecomment-8281712424）:
+  長いダイアログのスクロールの箱がフォーカスを持つ間に、中身が全部入ってスクロールできなくなったら、利用者がフォーカスを動かすまで箱が持ち続ける（設計書 §13.1 のダイアログの「長い中身」）。スクロールできる間だけフォーカスを取る、という PR #1264 の問い 7 の例外である。同じ場面は上流に無い。近い場面（フォーカスのある物が、フォーカスを受けなくなった時）では、WinUI は残し（microsoft-ui-xaml `5864dd48` の `controls/dev/TabView/TabView.cpp` 1496〜1514 行目は、`IsTabStop` を true にして `Focus()` を呼び、false に戻す）、Avalonia 12.1.4 の `InputElement.OnPropertyChanged` も `Focusable` の変化では動かさない（`src/Avalonia.Base/Input/InputElement.cs` 972〜1003 行目）。どれもソースを読んだもので、動かしてはいない
 
 Reason:
   ボタンの値を型で受ければ、3 つより多いボタンも、アプリの列挙の値もそのまま返せる。閉じたことは利用者の正しい操作で、例外にすると `ConfirmAsync` を呼ぶたびに try が要る。窓の中のモーダルは、Flutter と GPUI が安定版で出荷している形で、WinUI の `ContentDialog` の既定でもある。モーダルが遮るのは持ち主の窓の中身なので、フォーカスの閉じ込め（設計書 §7.2）と a11y の木が 1 つの木に収まる。キーマップはキーのハンドラより先に試すので（設計書 §7「キーと文字の入力の順」）、A1 の除外が無いと、ダイアログの Enter の行が、フォーカスしたボタンより先に既定のボタンを押す。WinUI（`ContentDialog_Partial.cpp` 1772〜1789 行目）と Avalonia（`Button.cs` 307・699 行目）は、フォーカスしたボタンが自分の Enter を受ける。
@@ -2607,6 +2652,8 @@ Rejected:
   - `Fluent.Flyout`・`Fluent.Popconfirm`・`Fluent.HoverCard` を拡張メソッドのままにし、静的な呼び方をドキュメントで案内する、または名前を変える（#1429 のマージ後の問いの (c)・(b)）（前者は Primitives と両方の名前空間を using したファイルで `anchor.Flyout(…)` が CS0121 で曖昧になり、後者は §13.1 の部品の名前が Primitives とテーマで食い違う）
   - 題の無い Flyout と Popconfirm を、今までどおり既定の「Dialog」（`dialogLabel`）で呼ぶ（https://github.com/YUKIKEDA/XylemUI/pull/1443#issuecomment-7866329251）（NVDA が役と同じ言葉を続けて読み（「ダイアログ ダイアログ Saved to the cloud.」）、どの Flyout が開いたかを伝えない）
   - 題の無い Flyout と Popconfirm に名前を付けない（Fluent v9 の popover の面は役だけを付ける、microsoft/fluentui `1f59fc2` の `react-popover/library/src/components/PopoverSurface/usePopoverSurface.ts` 57〜58 行目）（同じコメント）（ARIA 1.2 は役 dialog に名前を求め（「Accessible Name Required」）、読み上げは「ダイアログ Saved to the cloud.」でどの Flyout かを伝えない）
+  - スクロールできなくなった箱のフォーカスを外す（Chromium は、スクロールできる間だけ Tab で止まる箱を持ち、フォーカスできなくなった要素の `blur()` を呼ぶ。chromium `4d7466f1` の `third_party/blink/renderer/core/dom/element.cc` 9540〜9561 行目と `document.cc` 3419〜3439 行目）（XylemUI では次の Tab が先頭から始まり、読み上げソフトの今いる所も無くなる。https://github.com/YUKIKEDA/XylemUI/issues/2271#issuecomment-8281712424）
+  - スクロールできなくなった箱のフォーカスを、既定のボタンへ移す（Flutter 3.47.8 は、フォーカスを受けなくなったノードから、スコープで前にフォーカスのあったノードへ移す。`packages/flutter/lib/src/widgets/focus_manager.dart` 549〜559・949〜959 行目）（本文を読んでいた利用者の Enter が、ダイアログのボタンを押してしまう。同じ決定）
 
 ---
 
@@ -5056,6 +5103,7 @@ Rejected:
   - run を段落ごとに 1 つにする（作り手が退けた案。問い 2 は内部の作り）。UIA の 1 行ずつの読み上げが、段落ごとになる
   - run の id を行の番号から作る（作り手が退けた案。問い 7）。Enter の時間は鍵の id と同じ桁だったが、下の run のすべての文字が変わったことになり、adapter が TextChanged を出す
   - スクロールのたびに run の変形を全部書き直す（作り手が退けた案。問い 8）。1 万行の欄で、1 行のスクロールが 6〜12 ms かかった。入れ物の節を置くと 9〜28 µs になった（spike `spike/p02g2-textruns`、設計書 §4.4.1「run の形」）
+  - 見える所まで動かす要求で、欄より長い run の始まりをいつも見せる（問い 12）。AccessKit は、run の中のどの文字かを知らせない。run の途中を読んでいる時も、求められるたびに始まりへ戻る。Flutter に入っている Chromium のコードは、範囲を左上にそろえるが、範囲の文字を知っている（`ax_platform_node_textrangeprovider_win.cc` 1020〜1057 行目）。オーナーは「見えていれば動かさない」を選んだ（[2026-12-27 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2085#issuecomment-8116960501)）
 
 ## 色の選択のテーマ（行 B2b）
 
@@ -5374,6 +5422,8 @@ Rejected:
   - WebView2 の COM を source-generated COM（`[GeneratedComInterface]`、`[GeneratedComClass]` と `StrategyBasedComWrappers`）で宣言する（行 F1 と同じ理由。インターフェイスの属性をリフレクションで読み、F1 では実行ファイルが 0.43 MB 増え、値を `object` に箱詰めした。上の「OS から呼ばれる COM を source-generated COM で書く」と「source-generated COM（Avalonia の形）」、`.cursor/rules/interop.mdc` 23 行目。設計書 §5.0.6 の 11）
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
+  - `ClipOut` の中の頁を出さない（2026-12-27 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8115300356 。くり抜けないので全体を見せる。出さない形は、見た目の誤りは無いが、頁が使えなくなる）
+  - 薄くなる箱の中で重なる 2 つの頁を、下の頁が透けないようにまとめて薄くする（同じ決定。箱ごとに visual をまとめ、出入りのたびに木を組み替えることになる。起きるのは、重なった頁が薄くなる間だけである）
   - 頁の中身を窓の UIA の木に入れるために、子の窓（HWND）に置く形へ戻す（2026-12-25 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557 。visual の形を選んだ時の「provider をノードの下に置けば頁が木に入る」という前提は、行 NV0 の測りで成り立たなかった。WinUI 3 の `WebView2` も、頁を窓の木に入れず、ブラウザーのプロセスの別の最上位の要素に出す。子の窓にすると、頁は窓の木の子として入るが、上の理由のとおり、メニューとポップアップを頁の上に開けず、角の丸みと不透明度も効かない。NVDA は visual の形でも頁を読んだ。ナレーターが読めない時は改めて伺う。設計書 §5.0.6 の 8 の「前提の訂正」と 12）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
 
@@ -5615,6 +5665,16 @@ Rejected:
   - スクロールにアニメーションを付ける。長い文書では、移るまでに時間がかかる
   - フォーカスを動かさない。スクリーンリーダーは、リンクの所から読み続け、移った先の見出しを読まない
   - 見出しを Tab の順に入れる。Tab で、文書のすべての見出しを通ることになる
+
+Decision（2026-12-27 にオーナーが決定、[Issue #2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8118160291)。設計書 §13.1「Markdown としてコピー」）:
+  「Markdown としてコピー」は、大きさ（`Width` と `Height`）を持つ画像を `<img src alt width height>` で書く。大きさの無い画像は `![代わりの文字](番地)` のままである。
+
+Reason:
+  画像の大きさは HTML の img からしか来ないので、HTML で書き戻せば、元の文の大きさが残り、読み直すと同じ文書になる。Markdown の画像の書き方には大きさを書く所が無く、標準の書き方で大きさを残せるのは `<img>` だけである。Typora も、大きさを変えた画像を `<img>` で書く。
+
+Rejected:
+  - いつも `![代わりの文字](番地)` で書き、大きさを捨てる（prosemirror-markdown の `src/to_markdown.ts` と turndown の `src/commonmark-rules.js` の形）。どこに貼っても画像として出るが、読み直すと画像はもとの大きさで出る
+  - super_editor の `![代わりの文字](番地 =幅x高さ)` で書く（`super_editor_markdown` の `document_to_markdown_serializer.dart`）。ほかの Markdown のアプリはこの形を読めない
 
 ---
 
@@ -6156,6 +6216,20 @@ Rejected:
 
 ---
 
+## アイコンだけのトグルのボタン（行 CT1b、Issue #2189）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2189#issuecomment-8117371878)。設計書 §13.1「中身」）:
+  `Fluent.ToggleIconButton(icon, label, isChecked, ..., checkedIcon)` を足す。`label` は名前とツールチップで、必ず渡す。`checkedIcon` はオンの間のアイコンで、省ける。大きさは `IconButton` と同じ正方形である。
+
+Reason:
+  Fluent v9 の ToggleButton は、アイコンだけを渡すとアイコンだけの正方形になる（`useButton.ts` 48 行目）。XylemUI の `ToggleButton` は中身を受ける形で、文字を入れる前提の最小の幅（小さい形で 64）が付く。`IconButton` と同じく、名前の無いアイコンだけのボタンを型で作れなくする。
+
+Rejected:
+  - `Fluent.ToggleButton` に、アイコンだけの形を足す（`icon` の引数と、中身を省く多重定義）。名前の `label` を省ける形が残り、`IconButton` と `Button` を分けた決まり（PR #997 の問い 3）と食い違う
+  - 見本の中だけで直す（`ToggleButton` の幅をアプリが詰める）。ほかのアプリが同じボタンを作るたびに、同じ手直しが要る
+
+---
+
 ## クリップボードの履歴に残さない書き方（行 PL5、Issue #2202）
 
 Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2202#issuecomment-8114480066)。設計書 §6.0「履歴に残さない書き方」）:
@@ -6187,6 +6261,68 @@ Rejected:
   - 既定の時間（たとえば 30 秒）を持つ。製品ごとに 10 秒から 90 秒まで違い、決める根拠が無い
   - 中身の文字を比べて確かめる。利用者が同じ文字をコピーし直した時に、利用者の物を消す
   - 眠っている間は時間を止める（.NET のタイマーのまま）。夜に眠らせると、朝まで残る
+
+## 書式のある文字を編集する欄の、文書を変える口と元に戻す（行 RT1、Issue #2026）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。名前と `Id` は[次の答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118464418)。設計書 §13.1「文書を変える口」）:
+  アプリは `Document.Replace(int index, int count, ReadOnlySpan<Block> blocks)` で、いちばん外のブロックの範囲を置き換える。変わったことは `event Action<DocumentChange> Changed` で知らせる。欄の編集と作り手の読み直しも、同じ道を通る。`DocumentChange` は `(int Index, int OldCount, int NewCount)` と `OldEnd`・`NewEnd` である。置き換えたブロックは、渡したブロックの `Id` を持つ。
+
+Reason:
+  Issue #931 で、変える口は行 RT1 で公開すると決めている。今は作り手しか変えられないので、チャットのアプリは送った後に欄を空にできない。行 DV3 の `TextBuffer.Replace` と `Changed` と同じ形で、設計の「変更の単位」（いちばん外のブロックの範囲の置き換え）と同じ粒度である。比べた編集器は、どれもアプリからの編集を公開している。
+
+Rejected:
+  - 編集の命令の列まで公開する（文字の挿入、印の付け外し、分割などを 1 つずつ命令にする）。super_editor（`068a20d3`）は `Editor.execute(List<EditRequest>)`（`super_editor/lib/src/core/editor.dart` 253 行目）と `EditListener.onEdit`（1032〜1033 行目）を公開し、Lexical（`327711e5`）は `editor.update`（`packages/lexical/src/LexicalEditor.ts` 2079 行目）を公開する。欄の命令の名前が、すべて公開の契約になる。範囲の置き換えがあれば、アプリはどの編集も書ける
+  - 知らせの名前を `DocumentChange(Index, Removed, Added)` にする。`TextBufferChange`（`Start`・`OldLength`・`NewLength`）と並べた時に、同じ物が別の言葉になる
+  - 置き換えたブロックが、前のブロックの `Id` を位置で受け継ぐ（作り手の `internal` の置き換えの形）。数の違う置き換えで、どのブロックが受け継ぐかが決まらない。`Id` を保つ時は、下の `Replace(BlockId, Block)` で名指す
+  - 欄の `RichTextState` の命令だけを公開し、`Document` は作り手だけが変える。欄の無い所（送った後の文書、見るだけの `DocumentView`）を変えられない
+  - Avalonia（OSS）には、編集できる書式付きの欄が無い（GitHub の Issue #4625 が開いたまま）。比べる物にしなかった
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。設計書 §13.1「文書を渡す形」）:
+  欄が開いている間にアプリや作り手が文書を替えたら、欄の元に戻すとやり直すの記録を捨てる。
+
+Reason:
+  §4.9 の `TextField` と、行 DV3 の `CodeField` と同じである。元に戻すは前のブロックの参照を戻す形なので、記録を残すと、アプリが替えたブロックを古い参照で上書きする。
+
+Rejected:
+  - アプリの変更も 1 回分として履歴に入れる。Lexical は、印の無い更新を履歴に積む（`packages/lexical-history/src/index.ts` 443 行目 `return HISTORY_PUSH;`、685 行目 `undoStack.push(undoEntry)`）。送った後に空にした欄で Ctrl+Z を押すと、送った文が戻る
+  - 履歴を残し、アプリの変更は戻さずに、前の記録の位置をずらす。ProseMirror の `addToHistory: false` は、変更を位置の写しとしてだけ記録し、前の記録をずらす（prosemirror-history `445409bc` の `src/history.ts` 277 行目と 294〜296 行目）。ブロックの中の位置を写す仕組み（prosemirror-transform `662b7a93` の `src/map.ts` 172 行目の `Mapping`）が新しく要る。WinUI の `RichEditTextDocument` は、アプリが `ClearUndoRedoHistory()` で履歴を消す（Microsoft Learn の頁。1809 で追加）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。設計書 §13.1「IME」）:
+  変換中の、まだ決めていない文字は、欄の文字の葉にだけ見せ、`Document` には書かない。確定した時に 1 回の編集として書く。
+
+Reason:
+  §4.9 の `TextField` も、変換中の文字を Signal に出さない。同じ文書を見るほかの `DocumentView`、`Changed` を聞く自動保存、`SourceOf` に、決めていない文字が出ない。変換を 1 回の元に戻すにまとめることとも合う。
+
+Rejected:
+  - 変換中も文書に書く。super_editor は、変換中の差分を文書の編集として書き（`super_editor/lib/src/default_editor/document_ime/document_delta_editing.dart` 80〜81 行目、180 行目）、変換の範囲を別に持つ（104〜109 行目の `ChangeComposingRegionRequest`）。編集の部品では、書く側が多い。文書を聞くほかの読み手に、決めていない文字と、変換の 1 打ごとの知らせが届く
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)。設計書 §13.1「区切りの線の位置」）:
+  区切りの線（`RuleBlock`）の位置は、`DocumentPosition` の `Offset` が 0（前）と 1（後）の 2 つである。0 から 1 までの選択が、線の全体を選ぶ。
+
+Reason:
+  9 巡目で、区切りの線は選んで消せると決めた。公開の型が増えず、決定済みの `RichTextState.Selection`（`DocumentSelection`）の型を変えずに済む。super_editor も、線や画像のような箱を upstream と downstream の 2 つの位置で持つ（`super_editor/lib/src/default_editor/box_component.dart` 17・25・28 行目）。
+
+Rejected:
+  - ブロックを選ぶ、別の選択の型を足す。ProseMirror は、文字の選択（prosemirror-state `ffad5d94` の `src/selection.ts` 229 行目の `TextSelection`）とは別に、1 つのノードを選ぶ `NodeSelection`（325 行目）を持つ。`RichTextState.Selection` が 2 つの型を持つことになる
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118632940)。設計書 §13.1「文書を変える口」の「`Id` を保って中身を替える口」）:
+  `Document.Replace(BlockId id, Block block)` を足す。文書の中のどの深さのブロックでも、`id` のブロックを `block` に替え、`block` が `id` を受け継ぐ。渡せるのは、どの文書にも入っていないブロックだけである。`Changed` は、それを含むいちばん外のブロック 1 つの置き換えとして呼ぶ。
+
+Reason:
+  置き換えたブロックは渡したブロックの `Id` を持つと決めたので、アプリが打っている段落の文字だけを直すと、キャレットがすぐ前のブロックの終わりへ飛ぶ。アプリは選択の `DocumentPosition.Block` から `BlockId` を持っているので、一覧の項目の中の段落や表のセルも、外側を作り直さずに 1 回で替えられる。作り手の `internal` の置き換えと同じ規則である。
+
+Rejected:
+  - 型ごとに、`Id` を保った写しを返す口（`ParagraphBlock.WithText(InlineText)` など）。super_editor（`068a20d3`）の `ParagraphNode.copyParagraphWith` は、`id ?? this.id` で id を保ったまま中身を替える（`super_editor/lib/src/default_editor/paragraph.dart` 45〜56 行目）。入れ子の段落を直すには、外側の一覧と項目まで作り直す口が要り、公開の名前が型の数だけ増える
+  - アプリが `Id` を指定してブロックを作る。super_editor の node は、作る時に id を受け（`paragraph.dart` 29〜30 行目）、アプリが `Editor.createNodeId()`（`super_editor/lib/src/core/editor.dart` 46 行目）で作る。`ReplaceNodeRequest` は新しい node の id をそのまま使い（`default_editor/multi_node_editing.dart` 645 行目と 668 行目）、前の id を保つのは、アプリが同じ id で作った時だけである（同じファイルの 719 行目）。行 DV4 の「番号の中身はアプリから見えない」を改めることになる。Lexical（`327711e5`）の `replace` も新しい node の key を使い（`packages/lexical/src/LexicalNode.ts` 2015 行目）、前の node の中の選択を新しい node の終わりへ移す（2073 行目）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118632940)。設計書 §13.1 の `DocumentSelection`）:
+  選択は `DocumentSelection(DocumentPosition Anchor, DocumentPosition Focus)` で表す。`Anchor` は選び始めた側の動かない端、`Focus` はキャレットのある動く端である。
+
+Reason:
+  Web の選択の API（`Selection.anchorNode` と `focusNode`）と同じ言葉で、Lexical も選択の 2 つの端を `anchor` と `focus` と呼ぶ（`packages/lexical/src/LexicalNode.ts` 2064 行目の `selection.anchor, selection.focus`）。ProseMirror は `anchor` と `head`（prosemirror-state `ffad5d94` の `src/selection.ts` 29・32 行目）、super_editor は `base` と `extent`（`super_editor/lib/src/core/document_selection.dart` 51・62 行目）で、動かない端を最初に置く形は同じである。
+
+Rejected:
+  - `Anchor` と `Active`。WinUI は、動く端を「active end」と呼ぶ（Microsoft Learn の `SelectionOptions` の頁、`StartActive`）。ただし同じ列挙の `Active` は「欄がフォーカスを持つ」の意味でもあり、読んだ編集器（Lexical、ProseMirror、super_editor）に、端の名前に `Active` を使う物は無い
 
 ## 伸ばした辺から絵の高さを決める（Issue #2270）
 

@@ -93,6 +93,12 @@ internal sealed partial class WindowFrames
     private DisplayList[] _drawn = new DisplayList[4];
     private float _scale = 1;
     private TextRenderingParameters _textRendering;
+
+    // The atlas's frame the window's lists were last built in, all of them, and the generation of the atlas when they were last drawn:
+    // another window's glyphs may have taken the room of theirs since (design §6.0.1, "フレームの番号").
+    private long _atlasFrame;
+    private long _atlasGeneration;
+
     private bool _resizing;
 
     // Whether a frame is drawn and not presented yet (design §2.11, "描いて出していないフレーム"), and whether the frame's stages run now.
@@ -150,6 +156,7 @@ internal sealed partial class WindowFrames
         _root = root;
         _target = target;
         _atlas = atlas;
+        _atlasFrame = atlas.Frame;
         _scheduler = scheduler;
         ClearColor = clearColor;
         _textRendering = CheckTextRendering(textRendering ?? TextRenderingParameters.Default, nameof(textRendering));
@@ -398,7 +405,7 @@ internal sealed partial class WindowFrames
             _running--;
         }
 
-        _tree.SettleContents();
+        _tree.SettleContents(_window);
         if (AfterFrame is { } after)
         {
             AfterFrame = null;
@@ -440,7 +447,7 @@ internal sealed partial class WindowFrames
         ExternalSurface.SendHeldBack();
 
         // The pictures of apps that are copied by now, before the layout: one of another size marks its node in this frame.
-        bool pictures = _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
+        bool pictures = _window.Rows.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_window.Rows.Surfaces);
 
         // Before the layout pass: a touchpad's pan scrolls with this frame's time, and its changes are this frame's (row I1c). The
         // next frame it needs is asked for once a resize's frame no longer holds the requests back.
@@ -520,7 +527,7 @@ internal sealed partial class WindowFrames
         Mark(FrameStage.Accessibility);
 
         // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
-        pictures |= _tree.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_tree.Surfaces);
+        pictures |= _window.Rows.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_window.Rows.Surfaces);
         bool rootsChanged = _window.TakePopupsChanged();
         bool changed = layout || _window.PaintUpdates.Count > 0 || rootsChanged || captured;
         bool overlay = _overlayChanged && DevToolsSupport.IsSupported;
@@ -707,7 +714,7 @@ internal sealed partial class WindowFrames
     public void SetVisible(bool visible)
     {
         _visible = visible;
-        _tree.SetWindowVisible(visible);
+        _window.SetVisible(visible);
 
         // A window hidden before it drew after a change of the OS's fonts is not waited for (design §4.5, "退いたフォント").
         if (!visible && FontsPending)
@@ -774,12 +781,12 @@ internal sealed partial class WindowFrames
             int requests = _window.LayoutRequestsMade;
             if (laidOut)
             {
-                _tree.PublishLayoutValues();
-                _tree.PublishOverflow();
+                _tree.PublishLayoutValues(_window);
+                _tree.PublishOverflow(_window);
             }
             else
             {
-                _tree.NoteVirtualPositions();
+                UiTree.NoteVirtualPositions(_window);
             }
 
             if (requests == _window.LayoutRequestsMade || LayoutPasses == MaxLayoutPasses)
@@ -806,8 +813,8 @@ internal sealed partial class WindowFrames
     private bool LayOut(bool popups, ref bool mainLayout)
     {
         SkipToMark();
-        _tree.ArriveContents();
-        _ = _tree.Materialize(0);
+        _tree.ArriveContents(_window);
+        _ = _tree.Materialize(_window, 0);
         bool layout = _window.LayoutRoots.Count > 0;
         mainLayout |= layout && (!popups || NoteLayoutRoots());
         LayoutEngine.RunLayoutPass(_window);
@@ -815,7 +822,7 @@ internal sealed partial class WindowFrames
         // Rows shorter than their estimate may leave a list's range unfilled: the list makes more and lays its box out again, in
         // this frame (design §3.4, "The frame's stages"). Each round makes twice as many more rows as the one before. A box whose
         // length the pass took from its content's, which its measured rows changed, is laid out again from its parent too.
-        for (int round = 1; round <= MaxMaterializationRounds && _tree.Materialize(round); round++)
+        for (int round = 1; round <= MaxMaterializationRounds && _tree.Materialize(_window, round); round++)
         {
             LayoutEngine.RunLayoutPass(_window);
             MaterializationRounds++;
@@ -827,7 +834,7 @@ internal sealed partial class WindowFrames
         // that next frame lays out and draws nothing (design §3.4.1).
         if (layout)
         {
-            _tree.TellWatchersAfterLayout();
+            UiTree.TellWatchersAfterLayout(_window);
         }
 
         Mark(FrameStage.Layout);
@@ -836,8 +843,8 @@ internal sealed partial class WindowFrames
 
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
-    // with stay in it (design §7.3, "Display lists"). With `redraw`, they are drawn also when none changed. Returns whether they were
-    // drawn.
+    // with stay in it (design §7.3, "Display lists"). When another window's glyphs took the room of this one's since, every list is
+    // built again (design §6.0.1, "追い出し"). With `redraw`, they are drawn also when none changed. Returns whether they were drawn.
     private bool Build(bool main, bool redraw)
     {
         IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
@@ -848,62 +855,142 @@ internal sealed partial class WindowFrames
             Array.Resize(ref _drawn, Math.Max(count + 1, _drawn.Length * 2));
         }
 
+        // Until another window starts a frame of the atlas, the plots of this window's lists are used in the current one, and none of
+        // them can be evicted.
         int refused = _atlas.RefusedCount;
+        bool shared = _atlas.Frame != _atlasFrame;
         bool built = false;
         _motion.Begin(FrameTime);
-        if (main)
+        if (!main && !(shared && _atlas.Generation != _atlasGeneration))
         {
-            _atlas.BeginFrame();
-            BuildList(_list, _root, RootText);
-            MainBuilds++;
-            built = true;
-        }
-
-        _drawn[0] = _list;
-        for (int i = 0; i < open.Count; i++)
-        {
-            PopupHandle popup = open[i];
-            if (main || popup.NeedsBuild)
+            built = BuildPopups(open, all: false);
+            if (!built && !redraw)
             {
-                popup.NeedsBuild = false;
-                BuildList(popup.List, popup.Root, _popupText);
-                built = true;
+                return false;
             }
 
-            _drawn[i + 1] = popup.List;
+            // The popups' new glyphs may have taken the room of the lists that were not built.
+            main = shared && _atlas.Generation != _atlasGeneration;
         }
-
-        if (!built && !redraw)
+        else
         {
-            return false;
+            // The lists that a redraw sends again hold the places of glyphs that may be gone.
+            main = main || redraw || AnyToBuild(open);
+            if (!main)
+            {
+                return false;
+            }
         }
 
         if (main)
         {
-            _motion.EndWindowBuild();
+            BuildAll(open, shared);
         }
 
-        ArmSettle();
+        CollectDrawn(open);
 
         // Not in the picture the tools take.
         if (Overlay is not null && _capture is null && DevToolsSupport.IsSupported)
         {
-            count = AddOverlay(Overlay, count);
+            int lists = count;
+            long before = _atlas.Generation;
+            count = AddOverlay(Overlay, lists);
+            built = true;
+            if (!main && shared && _atlas.Generation != before)
+            {
+                // The overlay's new glyphs may have taken the room of the window's lists.
+                main = true;
+                BuildAll(open, shared);
+                CollectDrawn(open);
+                count = AddOverlay(Overlay, lists);
+            }
         }
 
-        // Without a frame of the atlas, the plots the window's list used cannot be evicted, and an atlas at its page limit refuses
-        // the popup's new glyphs until the next one; the next frame builds the window's list, which starts it, and draws them (PR
-        // #552's review).
-        if (!main && _atlas.RefusedCount != refused)
+        // Without a frame of the atlas, the plots the window's list used cannot be evicted, and an atlas at its page limit refuses the
+        // popup's new glyphs until the next one; the next frame builds the window's list, which starts it, and draws them (PR #552's
+        // review). A glyph refused to another window in the same frame of the atlas is refused here without being counted.
+        if (!main && built && (_atlas.RefusedCount != refused || (shared && _atlas.FullInFrame)))
         {
             _window.RebuildWindow();
         }
+
+        _atlasGeneration = _atlas.Generation;
+        ArmSettle();
 
         SkipToMark();
         _target.Draw(_drawn.AsSpan(0, count), ClearColor, _atlas, _window.Images);
         Mark(FrameStage.Submit);
         _drawn.AsSpan(0, count).Clear();
         return true;
+    }
+
+    // Builds every list of the window. A window starts a frame of the atlas when it drew in the current one, and joins it when another
+    // window started it: so the windows that draw in turn keep their glyphs from each other, and the atlas grows over its maximum
+    // instead of rasterizing each window's glyphs again in every frame. A window that finds the atlas full in a frame it shares starts
+    // one of its own, in which the other windows' glyphs give their room.
+    private void BuildAll(IReadOnlyList<PopupHandle> open, bool shared)
+    {
+        if (!shared)
+        {
+            _atlas.BeginFrame();
+        }
+
+        BuildLists(open);
+        if (shared && _atlas.FullInFrame)
+        {
+            _atlas.BeginFrame();
+            BuildLists(open);
+        }
+
+        _atlasFrame = _atlas.Frame;
+        MainBuilds++;
+        _motion.EndWindowBuild();
+    }
+
+    // Puts the window's lists in the order they are drawn: its own, then the popups'.
+    private void CollectDrawn(IReadOnlyList<PopupHandle> open)
+    {
+        _drawn[0] = _list;
+        for (int i = 0; i < open.Count; i++)
+        {
+            _drawn[i + 1] = open[i].List;
+        }
+    }
+
+    private void BuildLists(IReadOnlyList<PopupHandle> open)
+    {
+        BuildList(_list, _root, RootText);
+        _ = BuildPopups(open, all: true);
+    }
+
+    private bool BuildPopups(IReadOnlyList<PopupHandle> open, bool all)
+    {
+        bool built = false;
+        for (int i = 0; i < open.Count; i++)
+        {
+            PopupHandle popup = open[i];
+            if (all || popup.NeedsBuild)
+            {
+                popup.NeedsBuild = false;
+                BuildList(popup.List, popup.Root, _popupText);
+                built = true;
+            }
+        }
+
+        return built;
+    }
+
+    private static bool AnyToBuild(IReadOnlyList<PopupHandle> open)
+    {
+        for (int i = 0; i < open.Count; i++)
+        {
+            if (open[i].NeedsBuild)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void BuildList(DisplayList list, NodeHandle root, Color text)
@@ -2135,17 +2222,19 @@ internal sealed partial class WindowFrames
         placed.BreakWidth = entry.Width;
         placed.LineWidth = line.Width;
         placed.Baseline = LayoutEngine.TextLine(text, result, line.Span).Baseline;
+        float left = x + text.LineLeft(line.Width);
         _building.DrawLineAndKeep(
             placed,
             entry.Layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
             result.Runs,
             result.Styles,
             _atlas,
-            x + text.LineLeft(line.Width),
+            left,
             y + placed.Baseline,
             color,
             coverage,
-            aliased
+            aliased,
+            Near(entry.Layout, 0, result, left)
         );
     }
 
@@ -2171,32 +2260,35 @@ internal sealed partial class WindowFrames
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs;
         LeafSelection? selection = text.Selection is { IsEmpty: false } selected ? selected : null;
         float top = y;
-        foreach (LaidLine line in layout.Lines)
+        ReadOnlySpan<LaidLine> lines = layout.Lines;
+        for (int i = 0; i < lines.Length; i++)
         {
+            LaidLine line = lines[i];
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
 
             // Each line from its left edge, which the alignment places (design §4.12).
             float x = left + text.LineLeft(line.Width);
+            GlyphWindow near = Near(layout, i, result, x);
 
             // The last line of a text trimmed at its end holds the lines hidden after it too, behind its ellipsis (design §4.13).
             int reach = trim.Trimmed ? Math.Max(line.Span.End, trim.HiddenEnd) : line.Span.End;
             if (selection is not null && selection.Start < reach && selection.End > line.Span.Start)
             {
                 ReadOnlySpan<LaidGlyph> on = glyphs.Slice(line.GlyphStart, line.GlyphCount);
-                DrawSelected(text.Ranges, selection, result, trim, on, x, top, height, top + baseline, color, !under);
+                DrawSelected(text.Ranges, selection, result, trim, on, near, x, top, height, top + baseline, color, !under);
                 top += height;
                 continue;
             }
 
             if (text.Ranges is { } ranges)
             {
-                DrawRanges(ranges, result, glyphs.Slice(line.GlyphStart, line.GlyphCount), x, top, height, top + baseline, color, !under);
+                DrawRanges(ranges, result, glyphs.Slice(line.GlyphStart, line.GlyphCount), near, x, top, height, top + baseline, color, !under);
                 top += height;
                 continue;
             }
 
             _building.DrawLine(
-                glyphs.Slice(line.GlyphStart, line.GlyphCount),
+                glyphs.Slice(line.GlyphStart + near.Start, near.End - near.Start),
                 result.GlyphRuns,
                 result.GlyphStyles,
                 _atlas,
@@ -2204,7 +2296,8 @@ internal sealed partial class WindowFrames
                 top + baseline,
                 color,
                 _textRendering.Coverage,
-                _textRendering.IsAliased
+                _textRendering.IsAliased,
+                near.Pen
             );
             top += height;
         }

@@ -195,10 +195,10 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Touch down at (40, 40) physical, move to (76, 40) (36 physical, 18 logical), up. Touch down at (40, 40), move to (77, 40),
-    ///   back to (40, 40), up.
+    ///   back to (40, 40), up. Touch down at (40, 40), up at (77, 40) with no move; the same up at (76, 40).
     ///
     /// Expected:
-    /// - One click, from the first.
+    /// - One click, from the first; none from the release past the slop, and one from the last.
     /// </remarks>
     [Fact]
     public void TouchTap_WithinTheSlop_Clicks_PastIt_DoesNot() =>
@@ -220,6 +220,61 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
             scene.TouchMove(1, 40, 40);
             scene.TouchUp(1, 40, 40);
             Assert.Equal(1, clicks);
+
+            scene.TouchDown(1, 40, 40);
+            scene.TouchUp(1, 77, 40);
+            Assert.Equal(1, clicks);
+
+            scene.TouchDown(1, 40, 40);
+            scene.TouchUp(1, 76, 40);
+            Assert.Equal(2, clicks);
+        });
+
+    /// <summary>
+    /// A pen lifted away from its last place moves there first, with the pressure it last had, as a pen in contact has one; a pen whose
+    /// capture was lost moves nothing (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) logs its moves, ups, and clicks with the place, the buttons, and the pressure.
+    ///
+    /// Steps:
+    /// - The pen goes down at (20, 20) at half pressure, and up at (40, 30) at none. It goes down at (20, 20), loses the capture, and
+    ///   goes up at (40, 30).
+    ///
+    /// Expected:
+    /// - A move to (40, 30) with the left button at 0.5, an up and a click at 0. An up alone.
+    /// </remarks>
+    [Fact]
+    public void PenLifted_AwayFromItsLastMove_MovesThereFirst() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            var log = new List<(PointerEventKind, Vector2, PointerButtons, float)>();
+            foreach (PointerEventKind kind in (PointerEventKind[])[PointerEventKind.Move, PointerEventKind.Up, PointerEventKind.Click])
+            {
+                scene.Tree.AddPointerHandler(box, kind, EventPhase.Bubble, (in PointerEvent e) => log.Add((kind, e.Position, e.Buttons, e.Pressure)));
+            }
+
+            scene.Draw();
+
+            scene.Send(Scene.Pen(PointerInputKind.Down, 20, 20, PointerButton.Left, PointerButtons.Left));
+            scene.Send(Scene.Pen(PointerInputKind.Up, 40, 30, PointerButton.Left));
+            scene.Send(Scene.Pen(PointerInputKind.Down, 20, 20, PointerButton.Left, PointerButtons.Left));
+            scene.Send(Scene.Pen(PointerInputKind.CaptureLost, 0, 0));
+            scene.Send(Scene.Pen(PointerInputKind.Up, 40, 30, PointerButton.Left));
+
+            var end = new Vector2(40, 30);
+            Assert.Equal(
+                [
+                    (PointerEventKind.Move, end, PointerButtons.Left, 0.5f),
+                    (PointerEventKind.Up, end, PointerButtons.None, 0),
+                    (PointerEventKind.Click, end, PointerButtons.None, 0),
+                    (PointerEventKind.Up, end, PointerButtons.None, 0),
+                ],
+                log
+            );
         });
 
     /// <summary>

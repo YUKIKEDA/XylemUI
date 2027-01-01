@@ -12,13 +12,9 @@ internal sealed class TextScene : IDisposable
     private ScopeHandle _scope;
     private WindowInput? _input;
 
-    // The atlas, when given, is the scene's to dispose; the clock, when given, is the tree's.
-    public TextScene(Font font, GlyphAtlas? atlas = null, TimeProvider? time = null)
-        : this(new TestFontProvider(font), atlas, time) { }
-
-    // With a target of the test's own.
-    public TextScene(Font font, IRenderTarget target)
-        : this(new TestFontProvider(font), target: target) { }
+    // The atlas, when given, is the scene's to dispose; the clock, when given, is the tree's; the target draws nothing when none is given.
+    public TextScene(Font font, GlyphAtlas? atlas = null, TimeProvider? time = null, IRenderTarget? target = null)
+        : this(new TestFontProvider(font), atlas, time, target) { }
 
     public TextScene(IFontProvider fonts, GlyphAtlas? atlas = null, TimeProvider? time = null, IRenderTarget? target = null)
     {

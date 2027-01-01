@@ -31,8 +31,9 @@ namespace XylemUI.Text;
 /// <para>
 /// The regions changed since the last <see cref="ClearDirtyRegions"/> are listed in <see cref="DirtyRegions"/>, for the GPU upload
 /// after the display list is built (design §5.0.3). Each page is a pinned array: the rasterizer writes the coverage straight in,
-/// and the upload reads it in place. One atlas belongs to one thread, and its changes go to one renderer: the renderer clears the dirty
-/// regions after uploading them, so a second renderer of the same atlas would miss them (sharing is decided in roadmap row P10).
+/// and the upload reads it in place. One atlas belongs to one thread, and serves every window of it (design §6.0.1, "グリフアトラス").
+/// Its changes go to one set of textures: the upload clears the dirty regions, so the renderers that draw from one atlas share its
+/// textures.
 /// </para>
 /// <para>
 /// <see cref="GetMany"/> rasterizes the new glyphs of a frame together: on worker threads when the atlas was made with a function
@@ -60,10 +61,17 @@ public sealed partial class GlyphAtlas : IDisposable
     private const int ColorGlyphInTextColor = -3;
     private const uint OpaqueBlack = 0xFF000000;
 
+    /// <summary>
+    /// The number of slots of the table of glyphs found last, in front of the dictionary (Issue #2053): a power of 2, so that a
+    /// key's slot is its hash masked. 1,024 slots of <see cref="Recent"/> (80 bytes) are 81,920 bytes an atlas, below the 85,000
+    /// bytes from which an array goes to the large object heap.
+    /// </summary>
+    internal const int RecentCount = 1024;
+
     private static long _lastPageId;
 
     private readonly IGlyphRasterizer _rasterizer;
-    private readonly Dictionary<GlyphKey, (AtlasGlyph Glyph, int Plot)> _glyphs = [];
+    private readonly Dictionary<GlyphKey, (AtlasGlyph Glyph, int Plot)> _glyphs = new(GlyphKeyComparer.Instance);
     private readonly List<AtlasRegion> _dirty = [];
 
     private readonly Pages _gray;
@@ -73,6 +81,10 @@ public sealed partial class GlyphAtlas : IDisposable
     // What only GetMany, the refusals, and Dispose use, so that a frame whose glyphs are all in the atlas reads the same fields as
     // before (row T5).
     private readonly Batch _batch;
+
+    // The glyphs found last, one for each slot of the key's hash, in front of the dictionary: a frame that draws the same texts
+    // again finds most glyphs here with one comparison, not a dictionary's lookup (Issue #2053).
+    private readonly Recent[] _recent = new Recent[RecentCount];
 
     // The glyphs cached with no plot, which no eviction forgets: those with no ink and the keys that stand for a color glyph. Over
     // PlotlessLimit, the next frame forgets them all (ForgetPlotless).
@@ -199,6 +211,12 @@ public sealed partial class GlyphAtlas : IDisposable
     internal bool RefusedInFrame => _batch.RefusedFrame == Frame;
 
     /// <summary>
+    /// Gets a value indicating whether a glyph was refused in the current frame for want of room (<see cref="RefusedCount"/>): the
+    /// next frame, in which plots of this one may be evicted, may have the glyph.
+    /// </summary>
+    internal bool FullInFrame => _batch.FullFrame == Frame;
+
+    /// <summary>
     /// The most glyphs with no plot (no ink, or a key that stands for a color glyph) the atlas keeps from one frame to the next: over
     /// it, <see cref="BeginFrame"/> forgets them all, and a frame measures again the ones it asks for. A frame of text asks for few
     /// (a space, a tab, each color glyph once a size); a zoom asks for new sizes each frame, and they would add up without it.
@@ -315,7 +333,8 @@ public sealed partial class GlyphAtlas : IDisposable
 
     /// <summary>
     /// Starts a new frame: glyphs asked for from now on protect their plots from eviction until the next call. Pages beyond
-    /// the kind's maximum that the frame just ended did not use are dropped, last first.
+    /// the kind's maximum that the frame just ended did not use are dropped, last first. Windows that share the atlas draw in one
+    /// frame of it until one of them draws again.
     /// </summary>
     public void BeginFrame()
     {
@@ -419,11 +438,26 @@ public sealed partial class GlyphAtlas : IDisposable
     public GlyphLookup Lookup(in GlyphKey key, uint textColor, out AtlasGlyph glyph)
     {
         Validate(key);
+        ref Recent recent = ref _recent[GlyphKeyComparer.Hash(in key) & (RecentCount - 1)];
+        if (recent.Generation == Generation && GlyphKeyComparer.Same(in recent.Key, in key))
+        {
+            PagesOf(key.Coverage).PlotAt(recent.Plot).LastUsedFrame = Frame;
+            glyph = recent.Glyph;
+            return GlyphLookup.Found;
+        }
+
         if (_glyphs.TryGetValue(key, out (AtlasGlyph Glyph, int Plot) cached))
         {
             if (cached.Plot >= 0)
             {
                 PagesOf(key.Coverage).PlotAt(cached.Plot).LastUsedFrame = Frame;
+                recent = new Recent
+                {
+                    Key = key,
+                    Glyph = cached.Glyph,
+                    Plot = cached.Plot,
+                    Generation = Generation,
+                };
             }
             else if (cached.Plot <= ColorGlyph)
             {
@@ -853,6 +887,7 @@ public sealed partial class GlyphAtlas : IDisposable
         if (plotIndex < 0)
         {
             RefusedCount++;
+            _batch.FullFrame = Frame;
             Refuse(key);
             glyph = default;
             found = false;
@@ -984,6 +1019,7 @@ public sealed partial class GlyphAtlas : IDisposable
         if (plotIndex < 0)
         {
             RefusedCount++;
+            _batch.FullFrame = Frame;
             Refuse(key);
             glyph = default;
             return false;
@@ -1015,6 +1051,7 @@ public sealed partial class GlyphAtlas : IDisposable
         public readonly HashSet<GlyphKey> Refused = [];
         public readonly Dictionary<int, int> OfFont = [];
         public long RefusedFrame;
+        public long FullFrame;
         public int ParallelFrom = ParallelThreshold;
         public Func<int, GlyphWorkers?> StartWorkers = TryStartWorkers;
         public Action<int> MeasureStep = static _ => { };
@@ -1025,6 +1062,26 @@ public sealed partial class GlyphAtlas : IDisposable
         public bool Disposed;
         public Item[] Items = new Item[64];
         public int ItemCount;
+    }
+
+    /// <summary>
+    /// A glyph found in the dictionary, with a plot, which holds while the generation does: every removal of such a glyph changes
+    /// it, but for those that a failed GetMany forgets, which that call placed and so no lookup has found yet. A glyph with no plot
+    /// (no ink, or a key that stands for a color glyph) is not kept here: ForgetPlotless drops those without a new generation.
+    /// </summary>
+    internal struct Recent
+    {
+        /// <summary>The glyph's key.</summary>
+        public GlyphKey Key;
+
+        /// <summary>The glyph's region.</summary>
+        public AtlasGlyph Glyph;
+
+        /// <summary>The plot that holds the region.</summary>
+        public int Plot;
+
+        /// <summary>The <see cref="GlyphAtlas.Generation"/> in which the glyph was found; another one makes the slot empty.</summary>
+        public long Generation;
     }
 
     // A new glyph of a GetMany call: its request, the thread that draws it, its key and the color key it stands for, its box, and the
