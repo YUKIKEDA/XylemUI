@@ -78,12 +78,7 @@ public sealed partial class AccessibilityTests
 
         owner.Set(b);
         _ = app.PumpAndSettle();
-        (string, string, string, bool) toB = (
-            Text(tree.Find(a.Node)!),
-            Text(tree.Find(b.Node)!),
-            Text(tree.Root!),
-            tree.Find(x.Node)!.Id == id
-        );
+        (string, string, string, bool) toB = (Text(tree.Find(a.Node)!), Text(tree.Find(b.Node)!), Text(tree.Root!), tree.Find(x.Node)!.Id == id);
         AssertSameAsATreeMadeFromScratch(app);
         owner.Set(default);
         _ = app.PumpAndSettle();
