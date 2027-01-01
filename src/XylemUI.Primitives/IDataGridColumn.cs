@@ -38,6 +38,11 @@ public interface IDataGridColumn<T, TColumnKey>
     internal bool CanSort { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the user can grab the column's header and move it with the keys.
+    /// </summary>
+    internal bool CanMove { get; }
+
+    /// <summary>
     /// Reads the column's value of each row once, for the grid's sort, which then compares the rows by their indexes.
     /// </summary>
     /// <param name="items">The rows' items.</param>

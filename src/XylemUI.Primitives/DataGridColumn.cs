@@ -95,6 +95,14 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     public bool CanSort { get; init; } = true;
 
     /// <summary>
+    /// Gets a value indicating whether the user can move the column (design §13.1, "列の順"; the owner's answers on Issue #1822's
+    /// comments 8088157260 and 8088229329): a header of a column that cannot is not grabbed, and Control with Shift and the arrows
+    /// across on it ask for no move. It still moves along when another column moves past it; a column that keeps its place is a
+    /// frozen one. <see langword="true"/> by default. The grid moves columns only with <c>MoveColumnRequested</c>.
+    /// </summary>
+    public bool CanMove { get; init; } = true;
+
+    /// <summary>
     /// Gets the narrowest the column is, in logical pixels; 0 by default.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative or not a finite number.</exception>
@@ -144,6 +152,8 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     bool IDataGridColumn<T, TColumnKey>.IsEditable => Commit is not null;
 
     bool IDataGridColumn<T, TColumnKey>.CanSort => CanSort;
+
+    bool IDataGridColumn<T, TColumnKey>.CanMove => CanMove;
 
     DataGridSortKeys IDataGridColumn<T, TColumnKey>.SortKeys(IReadOnlyList<T> items)
     {

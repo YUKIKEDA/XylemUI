@@ -915,11 +915,20 @@ internal sealed class FocusManager
         int bestIndex = 0;
         NodeHandle end = default;
         int endIndex = 0;
+
+        // The outermost node the walk is below whose subtree Tab passes (UiTree.SetTabSkipsInside), and its depth: a node no deeper is
+        // past its subtree.
+        NodeHandle skipping = default;
+        int skippingDepth = 0;
         NodeHandle node = root;
         while (!node.IsNone)
         {
             ref UiNode n = ref Tree.Nodes.GetRef(node);
             bool enabled = (n.Pseudo & PseudoState.Disabled) == 0;
+            if (!skipping.IsNone && n.Depth <= skippingDepth)
+            {
+                skipping = default;
+            }
 
             // A disabled subtree is passed over, but for its top node when it takes the focus while disabled (design §13.1); so is one
             // that takes no input (UiTree.SetInert), whose nodes CanFocus refuses. A hidden subtree is passed over, but for its top
@@ -932,8 +941,9 @@ internal sealed class FocusManager
                     bool isCurrent = node == current;
                     passed |= isCurrent;
 
-                    // A node that is no stop of Tab is passed, as the current one is, but Tab does not stop at it (design §13.1).
-                    if (input.TabStop)
+                    // A node that is no stop of Tab is passed, as the current one is, but Tab does not stop at it (design §13.1); so is
+                    // a node below one whose subtree Tab passes.
+                    if (input.TabStop && skipping.IsNone)
                     {
                         int index = input.TabIndex;
                         if (!backward)
@@ -969,6 +979,11 @@ internal sealed class FocusManager
 
                 if (shown && enabled && !n.FirstChild.IsNone)
                 {
+                    if (skipping.IsNone && n.Input is { TabSkipsInside: true })
+                    {
+                        (skipping, skippingDepth) = (node, n.Depth);
+                    }
+
                     node = n.FirstChild;
                     continue;
                 }
