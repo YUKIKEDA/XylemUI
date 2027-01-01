@@ -169,6 +169,44 @@ public sealed partial class TableTests
     }
 
     /// <summary>
+    /// Each key that moves from row to row leaves the position across of a table wider than its view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single table, r5 focused, the box scrolled to 300 across.
+    ///
+    /// Steps:
+    /// - The key; read the focus and the position across.
+    ///
+    /// Expected:
+    /// - A row other than r5 has the focus; 300.
+    /// </remarks>
+    /// <param name="key">The key.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(Key.Up)]
+    [InlineData(Key.Down)]
+    [InlineData(Key.PageUp)]
+    [InlineData(Key.PageDown)]
+    [InlineData(Key.Home)]
+    [InlineData(Key.End)]
+    public async Task EachKeyToAnotherRow_KeepsThePositionAcross(Key key)
+    {
+        await using Scene scene = await Scene.StartAsync();
+        ScrollState scroll = scene.Scroll;
+        _ = scene.App.Focus(scene.RowElement("r5"));
+        _ = scene.App.PumpAndSettle();
+        scroll.ScrollTo(new Vector2(300, 0));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(key);
+
+        Assert.StartsWith("row r", scene.Focused(), StringComparison.Ordinal);
+        Assert.NotEqual("row r5", scene.Focused());
+        Assert.Equal(300, scroll.OffsetValue.X);
+    }
+
+    /// <summary>
     /// Tab into a part of a row that is out of the view across scrolls the table to the part, though the move from row to row does
     /// not.
     /// </summary>
