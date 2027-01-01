@@ -670,7 +670,9 @@ return SceneErrors.Finish(
             Number(2, 600),
             args.Contains("--warp"),
             Option("--adapter", -1),
-            args.Contains("--idle")
+            args.Contains("--idle"),
+            Option("--wait", -1),
+            args.Contains("--small-first")
         ),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),

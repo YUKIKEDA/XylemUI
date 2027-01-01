@@ -31,6 +31,9 @@ namespace XylemUI.E2E;
 // frame allocates, and the bytes of the cells kept. Before the frames come the first draws of the process with a path: the first one, in
 // and outside a clip, each drawn again; then the scene until the paths' shaders are ready ("waiting"), once each 16 ms or, with --idle, not
 // at all; and the first frame with them ("switch"). "paint_ms" is the first draw of the scene once they are ready with no image of its paths.
+// "switch_cpu_ms" is the part of the switch in which the thread ran: the rest it waited, for the driver. --small-first draws one path of three
+// edges before that frame ("switch_small"), which tells the first use of the shaders from the work of the scene; --wait <ms> changes how
+// long the driver is given.
 // `paths machine` writes what the figures of another computer need: its GPUs in their order, each with its driver, whether it runs on its
 // battery, its processor, and its screens. --adapter takes one of those GPUs. Neither writes a name of the computer, of its user, or a path.
 internal static unsafe class PathCost
@@ -38,7 +41,7 @@ internal static unsafe class PathCost
     // Past the first turns of the scenes whose shapes change: their arrays have grown to the largest shape by then.
     private const int Warm = 400;
 
-    public static int Run(string scene, int frames, bool warp, int adapter, bool idle)
+    public static int Run(string scene, int frames, bool warp, int adapter, bool idle, int wait, bool smallFirst)
     {
         if (scene == "machine")
         {
@@ -56,12 +59,18 @@ internal static unsafe class PathCost
         }
 
         using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(1920, 1200, warp, (IDXGIAdapter*)gpu1.Get());
+        if (wait >= 0)
+        {
+            renderer.PathShaders.Wait = TimeSpan.FromMilliseconds(wait);
+            report.Number("wait_ms", (long)wait);
+        }
+
         renderer.StartMeasuringFrames();
         var list = new DisplayList();
         using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
         using var shapes = new Shapes(scene);
         TimeFirstPaths(report, renderer, list, atlas);
-        TimeSwitch(report, renderer, list, atlas, shapes, idle);
+        TimeSwitch(report, renderer, list, atlas, shapes, idle, smallFirst);
         List<double> points = [];
         List<double> writes = [];
         List<double> draws = [];
@@ -155,10 +164,20 @@ internal static unsafe class PathCost
     }
 
     // The scene while the paths' shaders are not ready, and its first frame with them.
-    private static void TimeSwitch(Report report, D3D11Renderer renderer, DisplayList list, GlyphAtlas atlas, Shapes shapes, bool idle)
+    private static void TimeSwitch(
+        Report report,
+        D3D11Renderer renderer,
+        DisplayList list,
+        GlyphAtlas atlas,
+        Shapes shapes,
+        bool idle,
+        bool smallFirst
+    )
     {
         List<double> waiting = [];
         int frame = 0;
+        double processor = 0;
+        double cyclesPerMillisecond = CyclesPerMillisecond();
         while (waiting.Count == 0 || !renderer.PathShaders.IsReady)
         {
             waiting.Add(Draw());
@@ -169,7 +188,14 @@ internal static unsafe class PathCost
         report.Number("waiting_first_ms", waiting[0]);
         report.Number("waiting_frames", (long)waiting.Count);
         Write(report, "waiting_ms", waiting);
+        if (smallFirst)
+        {
+            report.Number("switch_small_ms", DrawSmall());
+            report.Number("switch_small_cpu_ms", processor);
+        }
+
         report.Number("switch_ms", Draw());
+        report.Number("switch_cpu_ms", processor);
         report.Number("after_switch_ms", Draw());
 
         // The same shapes as other objects, whose images are not in the atlas.
@@ -184,15 +210,48 @@ internal static unsafe class PathCost
             list.Reset(1);
             atlas.BeginFrame();
             shapes.Write(list, atlas, frame++);
+            return Time();
+        }
+
+        // One path, too large to be painted into the atlas: three edges, so that what it takes is the first use of the shaders.
+        double DrawSmall()
+        {
+            list.Reset(1);
+            atlas.BeginFrame();
+            list.FillPath(PathGeometry.Parse("M0 0L300 0L0 300Z"), Color.FromRgb(0xCC3333));
+            return Time();
+        }
+
+        double Time()
+        {
             list.ResolveGlyphs(atlas);
+            ulong cycles = Cycles();
             long start = Stopwatch.GetTimestamp();
             renderer.Draw(list, Color.FromRgb(0x202020), atlas);
             double time = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            processor = (Cycles() - cycles) / cyclesPerMillisecond;
             _ = renderer.ReadPixel(0, 0);
             while (renderer.TryReadGpuMilliseconds(out _)) { }
 
             return time;
         }
+    }
+
+    private static double CyclesPerMillisecond()
+    {
+        ulong cycles = Cycles();
+        long start = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(start).TotalMilliseconds < 50) { }
+
+        return (Cycles() - cycles) / Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    private static ulong Cycles()
+    {
+        ulong cycles;
+        return QueryThreadCycleTime(GetCurrentThread(), &cycles)
+            ? cycles
+            : throw new InvalidOperationException("QueryThreadCycleTime did not return the thread's cycles.");
     }
 
     // Writes the computer's parts, and returns the number of its GPUs.
