@@ -16,8 +16,10 @@ namespace XylemUI.E2E;
 // waits for it. Times in ms on the UI thread, of the draw and of the present with the tree's commit:
 //   open, open2, opened         the first frame with the popups, the second, and the 18 after them
 //   close, close2, closed       the same without them
-//   *_gpu                       the GPU's time of the frame; null where the GPU's clock changed in every frame, as on an idle laptop's
-//   *_done                      in frames of their own: from the end of the draw until the GPU had finished the frame
+//   *_gpu                       the GPU's time of the frame; null where the GPU gave none: gpu_frames_skipped counts the frames not
+//                               measured while older ones had no result yet, gpu_clock_changes those whose clock changed
+//   *_done                      in frames of their own: from the end of the draw, with the present, until the GPU had finished the
+//                               frame; it may hold a wait for the display
 //   *_interval                  from the frame's start to the next one's: a frame that held the compositor up has a longer one
 //   missed_frames               the intervals longer than 1.5 refreshes of the monitor, of `frames`
 //   steady_bytes                the bytes the UI thread allocated in those 18

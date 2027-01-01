@@ -58,7 +58,7 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
     public int Skipped { get; private set; }
 
     /// <summary>
-    /// Gets the number of finished frames with no time because the GPU's clock changed in them, as on a laptop whose GPU has little to do.
+    /// Gets the number of finished frames with no time because the GPU's clock changed in them.
     /// </summary>
     public int ClockChanges { get; private set; }
 
