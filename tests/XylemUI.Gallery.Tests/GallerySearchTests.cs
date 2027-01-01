@@ -34,7 +34,13 @@ public sealed class GallerySearchTests
         GalleryStrings en = strings.Get();
 
         Assert.Equal(
-            ["ToggleButton", "ToggleSplitButton", "A toggle button — ToggleButton", "A toggle split button with a menu — ToggleSplitButton"],
+            [
+                "ToggleButton",
+                "ToggleSplitButton",
+                "A toggle button of an icon — ToggleButton",
+                "A toggle button — ToggleButton",
+                "A toggle split button with a menu — ToggleSplitButton",
+            ],
             GallerySearch.Find("toggle", en).Select(static h => h.Label)
         );
         Assert.Equal(

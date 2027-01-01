@@ -50,7 +50,8 @@ public sealed class SampleSourceTests
     ///
     /// Expected:
     /// - Each path names a file under the repository's root; each address is https://github.com/YUKIKEDA/XylemUI/blob/main/ and the
-    ///   path; the control's file holds "public static Element " and the name after "Fluent.", then "(" or "&lt;".
+    ///   path; the control's file holds "public static Element " and the name after the last dot (such as "Fluent." or
+    ///   "Primitive."), then "(" or "&lt;".
     /// </remarks>
     [Fact]
     public void SourcePaths_EachControl_AreFilesOfTheRepository()
@@ -61,7 +62,7 @@ public sealed class SampleSourceTests
             Assert.Equal("https://github.com/YUKIKEDA/XylemUI/blob/main/" + part.SourcePath, part.SourceUri.ToString());
             string control = Path.Combine(RepositoryRoot(), part.ControlPath);
             Assert.True(File.Exists(control), part.ControlPath);
-            string declaration = "public static Element " + part.Api["Fluent.".Length..];
+            string declaration = "public static Element " + part.Api[(part.Api.LastIndexOf('.') + 1)..];
             string text = File.ReadAllText(control);
             Assert.True(
                 text.Contains(declaration + "(", StringComparison.Ordinal) || text.Contains(declaration + "<", StringComparison.Ordinal),
