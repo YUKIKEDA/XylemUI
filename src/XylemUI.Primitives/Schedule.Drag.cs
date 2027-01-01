@@ -1247,7 +1247,10 @@ public static partial class Primitive
 
             // What the drag made goes with it; after a long drag, the table shrinks back to what a short one needs.
             _madeAt.Clear();
-            _madeAt.TrimExcess(KeptCells);
+            if (_madeAt.Capacity > KeptCells)
+            {
+                _madeAt.TrimExcess(KeptCells);
+            }
         }
 
         private void StopScroller()
