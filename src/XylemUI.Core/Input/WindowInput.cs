@@ -582,12 +582,13 @@ internal sealed partial class WindowInput
         {
             case PointerInputKind.Move:
                 _window.Focus.SetLastInputWasKeyboard(false);
-                Move(pointer, input);
+                Move(pointer, input, released: false);
                 break;
             case PointerInputKind.Down:
                 Down(pointer, input);
                 break;
             case PointerInputKind.Up:
+                MoveToRelease(pointer, input);
                 Up(pointer, input);
                 break;
             case PointerInputKind.Leave:
@@ -655,6 +656,7 @@ internal sealed partial class WindowInput
             pointer.PressedCount = 0;
             pointer.Pressing = false;
             pointer.PastSlop = false;
+            pointer.Canceled = false;
             pointer.Drag = null;
             pointer.InPinch = false;
             pointer.LinkLeaf = default;
@@ -690,6 +692,7 @@ internal sealed partial class WindowInput
         _window.Focus.SetLastPress(input.PointerType);
         _window.HideAccessKeyCues();
         _altAlone = false;
+        pointer.Canceled = false;
         Point(pointer, input);
 
         // A press outside a popup closes it, and goes on to the node under it unless the popup consumes it (design §7.3, "Closing").
@@ -737,6 +740,31 @@ internal sealed partial class WindowInput
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
         ArmLongPress(pointer, input, target);
         PinchDown(pointer, input);
+    }
+
+    // A release away from the pointer's last place moves it there first, with the button still held, as when the OS had sent the move
+    // (Flutter's pointer_data_packet_converter.cc makes the same move, lines 253 to 262): what follows a drag reads the moves alone,
+    // and would end short of the release (Issue #2279). A press whose capture was lost has ended: its release moves nothing. A move has
+    // no click count, and has the pressure of the contact, which the release no longer has.
+    private void MoveToRelease(PointerState pointer, in PointerInput input)
+    {
+        PointerButtons held = pointer.Last.Buttons;
+        if (pointer.Canceled || held == PointerButtons.None || (pointer.Last.X == input.X && pointer.Last.Y == input.Y))
+        {
+            return;
+        }
+
+        _window.Focus.SetLastInputWasKeyboard(false);
+        PointerInput move = input with
+        {
+            Kind = PointerInputKind.Move,
+            Button = PointerButton.None,
+            Buttons = held,
+            ClickCount = 0,
+            Pressure = pointer.Last.Pressure,
+            HistoryCount = 1,
+        };
+        Move(pointer, move, released: true);
     }
 
     private void Up(PointerState pointer, in PointerInput input)
@@ -843,6 +871,7 @@ internal sealed partial class WindowInput
         pointer.OsCaptured = false;
         pointer.ClickOrigin = default;
         pointer.Pressing = false;
+        pointer.Canceled = true;
         pointer.PressedLink = -1;
         ClearPressed(pointer);
         if (!captured.IsNone)
@@ -2077,6 +2106,9 @@ internal sealed partial class WindowInput
         public bool HoverPending;
         public bool Pressing;
         public bool PastSlop;
+
+        // Whether the press lost its capture, until the next one: its release makes no move (Issue #2279).
+        public bool Canceled;
         public Vector2 DownAt;
 
         // A touch's or a pen's positions since its press, for the velocity of a drag; made at its first press (row I1b).
