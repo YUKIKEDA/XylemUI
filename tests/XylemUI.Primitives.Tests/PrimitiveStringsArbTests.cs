@@ -247,6 +247,12 @@ public sealed class PrimitiveStringsArbTests
         "scheduleNoCategoryLabel",
         "scheduleSaveLabel",
         "scheduleDeleteLabel",
+        "scheduleScopeChangeTitle",
+        "scheduleScopeDeleteTitle",
+        "scheduleScopeThisLabel",
+        "scheduleScopeFollowingLabel",
+        "scheduleScopeAllLabel",
+        "scheduleScopeFixedDaysMessage",
         "recurrenceWeekdayText",
         "recurrenceWeekText",
         "recurrenceDaysPairText",
@@ -304,6 +310,11 @@ public sealed class PrimitiveStringsArbTests
         "textLimitReachedMessage",
         "columnWidthMessage",
         "documentQuoteLabel",
+        "dockDocumentsLabel",
+        "dockLeftLabel",
+        "dockTopLabel",
+        "dockRightLabel",
+        "dockBottomLabel",
     ];
 
     /// <summary>

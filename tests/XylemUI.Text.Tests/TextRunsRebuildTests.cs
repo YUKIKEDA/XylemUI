@@ -228,6 +228,67 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
             Assert.Equal((3, 1, 1), (first, runs.Builder.First, runs.Builder.Added));
         });
 
+    /// <summary>
+    /// Edits that replace as many characters as the text has pack the runs' buffers in place: the runs stay those of a whole build, and
+    /// nothing is allocated.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text of 60 paragraphs of 100 letters, 120 px wide; the runs built, and 200 edits made before the bytes are counted.
+    ///
+    /// Steps:
+    /// - 200 edits, each of the last letter of another paragraph, going back and forth through the text; build the runs after each.
+    ///
+    /// Expected:
+    /// - An edit packed the buffers: it touched as many runs as the text has. After each such edit the runs are those of a build of the
+    ///   whole text. The builds allocate 0 bytes.
+    /// </remarks>
+    [Fact]
+    public void Edits_PackTheBuffersInPlace() =>
+        ui.Invoke(() =>
+        {
+            const int Paragraphs = 60;
+            const int Length = 101;
+            char[] letters = string.Concat(Enumerable.Repeat(new string('m', Length - 1) + "\n", Paragraphs)).ToCharArray();
+            using var scene = new TextScene(_font);
+            Signal<string> shown = Signal.Create(new string(letters));
+            Element node = default;
+            scene.Mount(() => node = Elements.Text(() => shown.Get()).Width(120));
+            TextLeaf leaf = scene.Leaf(node);
+            AccessibilityTextRuns runs = New();
+            runs.Build(leaf, null, default);
+
+            long allocated = 0;
+            int packed = 0;
+            for (int step = 0; step < 400; step++)
+            {
+                int paragraph = (step * 37) % Paragraphs;
+                int at = (paragraph * Length) + Length - 2;
+                letters[at] = letters[at] == 'm' ? 'n' : 'm';
+                string text = new(letters);
+                shown.Set(text);
+                scene.Draw();
+                int touched = runs.Builder.Touched;
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                runs.Build(leaf, null, default);
+                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                if (step >= 200)
+                {
+                    allocated += bytes;
+                    if (runs.Builder.Touched - touched >= runs.Builder.Count)
+                    {
+                        packed++;
+                        var expected = new TextRuns();
+                        expected.Build(leaf, words: true);
+                        AssertSame(expected, runs.Builder, text, $"step {step}");
+                    }
+                }
+            }
+
+            Assert.InRange(packed, 1, 199);
+            Assert.Equal(0, allocated);
+        });
+
     private static string Escaped(string text) =>
         text.Length > 400 ? $"{text.Length} characters" : string.Concat(text.Select(c => c is > ' ' and < '\x7F' ? c.ToString() : $"\\u{(int)c:X4}"));
 
