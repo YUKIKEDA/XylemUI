@@ -13,10 +13,13 @@ namespace XylemUI.E2E;
 // change (the document's call, whose effects make the changed row again at once), the layout pass, and the rest of the frame.
 // The bytes of the change and of the frame are counted too, as the mean of the samples. The edit is undone after each sample,
 // untimed, so that every sample starts from the same document. After each edit, the scene checks that the document holds the new
-// text, and stops when it does not. A frame with no edit is timed the same way, with the same mark on the root, as the base that
-// the edit's frame is read against: the scene draws to no target, so the rest of the frame is this process's work alone. Last, the
+// text, and stops when it does not. The mark on the root makes those frames rewrite the whole display list; a frame with no edit is
+// timed the same way, as the base of that full rewrite: the scene draws to no target, so the rest of the frame is this process's
+// work alone. Last, the
 // document's editor types one character in the middle block per sample, each more than 300 ms after the last so that each is a
-// step of undo of its own, and the scene reports the bytes that stay reachable per step: the history's share of the memory.
+// step of undo of its own, and the scene reports the bytes that stay reachable per step: the history's share of the memory. That
+// frame has no mark on the root: the frame after the editor's change lays out and draws only what the change marked, what a user
+// typing pays.
 internal static class DocumentEditCost
 {
     private const int Count = 10_000;
@@ -98,8 +101,8 @@ internal static class DocumentEditCost
             }
         }
 
-        report.Number($"{name}_idle_draw_stage_us_p50", Median(idle));
-        report.Number($"{name}_idle_frame_bytes", (double)idleBytes / Samples);
+        report.Number($"{name}_full_rewrite_no_edit_draw_stage_us_p50", Median(idle));
+        report.Number($"{name}_full_rewrite_no_edit_frame_bytes", (double)idleBytes / Samples);
         var change = new double[Samples];
         var layout = new double[Samples];
         var draw = new double[Samples];
@@ -139,8 +142,8 @@ internal static class DocumentEditCost
     {
         using var editor = new DocumentEditor(document);
         var typed = new double[Samples];
-        var layout = new double[Samples];
-        var draw = new double[Samples];
+        var frame = new double[Samples];
+        long frameBytes = 0;
         var now = TimeSpan.Zero;
         long kept = 0;
         for (int i = -3; i < Samples; i++)
@@ -155,7 +158,7 @@ internal static class DocumentEditCost
             _ = editor.Select(new DocumentSelection(caret, caret));
             now += TimeSpan.FromSeconds(1);
             TimeSpan at = now;
-            (double c, double l, double d, _, _) = scene.Time(() =>
+            (double c, double f, long fb) = scene.TimeTyping(() =>
             {
                 if (!editor.Insert("x", at))
                 {
@@ -164,14 +167,15 @@ internal static class DocumentEditCost
             });
             if (i >= 0)
             {
-                (typed[i], layout[i], draw[i]) = (c, l, d);
+                (typed[i], frame[i]) = (c, f);
+                frameBytes += fb;
             }
         }
 
         long after = GC.GetTotalMemory(forceFullCollection: true);
         report.Number($"{name}_typed_us_p50", Median(typed));
-        report.Number($"{name}_typed_layout_us_p50", Median(layout));
-        report.Number($"{name}_typed_draw_stage_us_p50", Median(draw));
+        report.Number($"{name}_typed_frame_us_p50", Median(frame));
+        report.Number($"{name}_typed_frame_bytes", (double)frameBytes / Samples);
         report.Number($"{name}_undo_step_bytes", (double)(after - kept) / Samples);
         while (editor.CanUndo)
         {
@@ -244,6 +248,24 @@ internal static class DocumentEditCost
                 Stopwatch.GetElapsedTime(laidOut, drawn).TotalMicroseconds,
                 between - before,
                 after - between
+            );
+        }
+
+        // The microseconds of a change and of the frame after it, with no mark of its own: the layout pass and the display list of
+        // only what the change marked; the bytes of the frame.
+        public (double Change, double Frame, long FrameBytes) TimeTyping(Action change)
+        {
+            long start = Stopwatch.GetTimestamp();
+            change();
+            long changed = Stopwatch.GetTimestamp();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            _frames.RunFrame();
+            long drawn = Stopwatch.GetTimestamp();
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            return (
+                Stopwatch.GetElapsedTime(start, changed).TotalMicroseconds,
+                Stopwatch.GetElapsedTime(changed, drawn).TotalMicroseconds,
+                after - before
             );
         }
 
