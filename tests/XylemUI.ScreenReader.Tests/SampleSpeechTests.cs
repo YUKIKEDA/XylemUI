@@ -1871,16 +1871,16 @@ public sealed class SampleSpeechTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Schedule: Design, on Tuesday from 12:30 to 14:00, of no room; Review and Dentist of Room 1, which has 8 seats; Lunch
-    ///   of Room 2, which has 20. The timeline of the week is chosen in the bar.
+    /// - samples/Schedule: Design, on Tuesday, and Club, on Thursday, of no room; Review and Dentist, on Monday, of Room 1, which has 8
+    ///   seats; Lunch of Room 2, which has 20. The timeline of the week is chosen in the bar, and shows Monday from 6:00 on.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to the choice of the view and Right to the timeline; Tab to the appointments; Down; Left; Down; Tab to the slot.
+    /// - Tab to the choice of the view and Right to the timeline; Tab to the appointments; Right; Down; Tab to the slot.
     ///
     /// Expected:
-    /// - The row of nobody's and Design; Room 1 with its two appointments and its seats, and Dentist, the nearest in time; Review
-    ///   without the room; Room 2 and Lunch; the slot at 6:00 of the day of Lunch, in the first row.
+    /// - Room 1 with its two appointments and its seats, and Review, the first that shows; Dentist without the room; Room 2 and Lunch;
+    ///   the row of nobody's with its two appointments, and the slot at 6:00 of Sunday in it.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -1892,34 +1892,28 @@ public sealed class SampleSpeechTests
         _ = keys.Add("tab", 4);
         _ = keys.Add("right", 2);
         _ = keys.Add("wait:400");
-        int design = keys.Add("tab");
-        int dentist = keys.Add("down");
-        int review = keys.Add("left");
+        int review = keys.Add("tab");
+        int dentist = keys.Add("right");
         int lunch = keys.Add("down");
         int slot = keys.Add("tab");
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
 
-        log.AssertSaid(design, "割り当てなし、予定 1 件 リスト", "Unassigned, 1 appointment list");
-        log.AssertSaid(
-            design,
-            "Design、12時30分～14時00分、2000年1月4日火曜日、Work 1の1",
-            "Design, 12:30\u2009–\u20092:00\u202fPM, Tuesday, January 4, 2000, Work 1 of 1"
-        );
-        log.AssertSaid(dentist, "Room 1、予定 2 件、Seats 8 リスト", "Room 1, 2 appointments, Seats 8 list");
-        log.AssertSaid(
-            dentist,
-            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
-            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
-        );
+        log.AssertSaid(review, "Room 1、予定 2 件、Seats 8 リスト", "Room 1, 2 appointments, Seats 8 list");
         log.AssertSaid(
             review,
             "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
             "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
         );
-        log.AssertNotSaid(review, "Room 1");
+        log.AssertSaid(
+            dentist,
+            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
+        );
+        log.AssertNotSaid(dentist, "Room 1");
         log.AssertSaid(lunch, "Room 2、予定 1 件、Seats 20 リスト", "Room 2, 1 appointment, Seats 20 list");
-        log.AssertSaid(slot, "6:00、2000年1月4日火曜日 データ項目", "6:00\u202fAM, Tuesday, January 4, 2000 data item");
+        log.AssertSaid(slot, "割り当てなし、予定 2 件 リスト", "Unassigned, 2 appointments list");
+        log.AssertSaid(slot, "6:00、2000年1月2日日曜日 データ項目", "6:00\u202fAM, Sunday, January 2, 2000 data item");
     }
 
     /// <summary>
