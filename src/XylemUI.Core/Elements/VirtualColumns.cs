@@ -66,6 +66,7 @@ public sealed class VirtualColumns
         list.Columns = this;
         _ = Effect.Create(FindRange);
         _ = Effect.Create(MarkFrozen);
+        _ = Effect.Create(MarkPins);
         Scope.OnCleanup(Detach);
     }
 
@@ -284,6 +285,11 @@ public sealed class VirtualColumns
     internal float FrozenShift => _frozenNow.Peek() > 0 ? _list.Scroll.OffsetValue.X : 0;
 
     /// <summary>
+    /// Gets where the viewport starts across, from where the list's rows start, read by the draw, which tracks no signal.
+    /// </summary>
+    internal float VisibleStart => _list.Scroll.OffsetValue.X - _list.Scroll.RowsStartX;
+
+    /// <summary>
     /// Takes in the cells of a row, whose layout reads the widths and whose cells' content the columns measure.
     /// </summary>
     /// <param name="host">The row's cells.</param>
@@ -489,6 +495,24 @@ public sealed class VirtualColumns
         foreach (CellsHost host in _hosts)
         {
             host.MarkFirstCells(marked);
+        }
+    }
+
+    // The children of cells that stay at the visible start of their column move with each scroll across, and with the frozen columns'
+    // end (design §3.4, "項目の中の子を、見えている始まりの端に留める"); a table with none looks at no row.
+    private void MarkPins()
+    {
+        _ = _list.Scroll.Offset.Get();
+        _ = _rowsStart.Get();
+        _ = FrozenWidth();
+        if (_tree is not { SpanPins: > 0 })
+        {
+            return;
+        }
+
+        foreach (CellsHost host in _hosts)
+        {
+            host.MarkPins();
         }
     }
 

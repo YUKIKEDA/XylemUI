@@ -120,27 +120,10 @@ internal sealed class SpansHost
     internal bool IsKeptAt(int child) => child < _count && !Meets(_indices[child], _low, _high);
 
     /// <summary>
-    /// Returns how far the draw, the hit test, and the accessibility tree move a child of a strip's item across: one marked to stay
-    /// at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>) by min(edge − the item's start, the item's
-    /// length − the child's length), and at least 0 (design §3.4, "項目の中の子を、見えている始まりの端に留める"); the edge is the
-    /// viewport's start, or the frozen columns' end when columns are frozen. Any other node is not moved.
+    /// Gets where the visible part starts across in the strip's border box, where a child marked to stay at the visible start of its
+    /// span stays (<see cref="SpanPin.ShiftOf"/>): the viewport's start, or the frozen columns' end when columns are frozen.
     /// </summary>
-    /// <param name="tree">The tree.</param>
-    /// <param name="child">A live node with the mark.</param>
-    /// <returns>The shift, in logical pixels.</returns>
-    internal static float PinShiftOf(UiTree tree, NodeHandle child)
-    {
-        NodeHandle item = tree.Nodes.GetRef(child).Parent;
-        NodeHandle strip = item.IsNone ? default : tree.Nodes.GetRef(item).Parent;
-        if (strip.IsNone || tree.Nodes.GetRef(strip).Layout.Style.Algorithm is not LayoutAlgorithm.Spans { Host: { } host })
-        {
-            return 0;
-        }
-
-        Rect box = tree.Nodes.GetRef(item).Layout.Rect;
-        float edge = host.List.Scroll.OffsetValue.X + host.FrozenEdgeValue() - host._left;
-        return Math.Max(0, Math.Min(edge - box.X, box.Width - tree.Nodes.GetRef(child).Layout.Rect.Width));
-    }
+    internal float PinEdge => List.Scroll.OffsetValue.X + FrozenEdgeValue() - _left;
 
     /// <summary>
     /// Returns the items to make: those whose span meets the range, and those outside it that the strip holds now (design §3.4, "2
@@ -308,25 +291,9 @@ internal sealed class SpansHost
         _ = List.Scroll.Offset.Get();
         _ = _placeVersion.Get();
         _ = List.Columns?.FrozenWidth();
-        if (Tree.SpanPins == 0 || !Tree.Nodes.IsAlive(Node))
+        if (Tree.SpanPins > 0 && Tree.Nodes.IsAlive(Node))
         {
-            return;
-        }
-
-        for (NodeHandle item = Tree.Nodes.GetRef(Node).FirstChild; !item.IsNone; item = Tree.Nodes.GetRef(item).NextSibling)
-        {
-            for (NodeHandle child = Tree.Nodes.GetRef(item).FirstChild; !child.IsNone; child = Tree.Nodes.GetRef(child).NextSibling)
-            {
-                if (Tree.SpanPinOf(child) is { } pin)
-                {
-                    float shift = PinShiftOf(Tree, child);
-                    if (!shift.Equals(pin.Marked))
-                    {
-                        pin.Marked = shift;
-                        Tree.MarkAccessibilitySelf(child);
-                    }
-                }
-            }
+            SpanPin.MarkIn(Tree, Node);
         }
     }
 
