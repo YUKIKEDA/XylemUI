@@ -27,6 +27,8 @@
     <ProjectReference Include="..\..\samples\Recurrence\Recurrence.csproj" />
     <!-- A test walks samples/Docking with the keys of the NVDA test. -->
     <ProjectReference Include="..\..\samples\Docking\Docking.csproj" />
+    <!-- A test scrolls samples/DataGrid's wide grid across, as the NVDA test does (Issue #2021). -->
+    <ProjectReference Include="..\..\samples\DataGrid\DataGrid.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

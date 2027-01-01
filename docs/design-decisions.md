@@ -5878,6 +5878,7 @@ Rejected:
   - 欄の誤りを、欄の中で見せるだけにする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071201)）。欄を自分の画面に置いたアプリが、誤りのまま保存できる
   - `WeekOfMonth` と `MonthOfYear`（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071593)）。`Week` の型が `RecurrenceWeek` なので、短い名前でも週の番号と読み違えない
   - 週の区切りを `FirstDayOfWeek` と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072003)）。予定表の同じ名前の欄は、並べ方だけを変える
+  - 終日で、画面で表せない決まりの予定の始まりの日を、「終了」の欄で読まない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2259#issuecomment-8285031635)）。始まりの日は文字なので、Tab だけで進む人には聞く所が無い
   - 1 日より細かい決まりを、読む時に断る（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072424)）。元の決まりを、そのまま書き戻せない
   - `excludedDates` や `convertUntil` のような長い名前（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090073048)）。短い名前でも、呼ぶ所で意味が読める
 
@@ -6346,3 +6347,16 @@ Reason:
 
 Rejected:
   - `Anchor` と `Active`。WinUI は、動く端を「active end」と呼ぶ（Microsoft Learn の `SelectionOptions` の頁、`StartActive`）。ただし同じ列挙の `Active` は「欄がフォーカスを持つ」の意味でもあり、読んだ編集器（Lexical、ProseMirror、super_editor）に、端の名前に `Active` を使う物は無い
+
+## 伸ばした辺から絵の高さを決める（Issue #2270）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8120361434)。設計書 §5「大きさ」）:
+  大きさを指定しない `Image` は、容器が伸ばして決めた辺（Flex の交差軸の stretch、Block の auto の幅）を指定した辺と数え、もう一方を比から決める。幅 30 の Block の中の 40×20 の絵は 30×15、幅 60 の Block の中では 60×30 になる（広い Block で広がるのは、[2027-01-01 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8283696513)）。広げたくない時は、`Width` か `MaxWidth` を指定する。絵の測る関数は、レイアウトの時にも決まった大きさを受け取る。ほかの測る関数と文字の葉は、今までどおり Taffy の形で、レイアウトの時は空きだけで測る（Taffy の fixture の、文字に似た測る関数が Chrome と合うため）。
+
+Reason:
+  伸ばした Flex の列の中の絵（CSS も 30×15）と、Block の中の絵が同じ大きさになる。Flutter の `Image`（きつい幅の制約で比を保つ）と Avalonia の `Image`（`Stretch.Uniform`）も比を保つ。今の 30×20 は、絵の上下に空きを作り、比とも CSS とも合わない。
+
+Rejected:
+  - Chromium の `img` の形（置き換え要素の auto の幅は、絵の幅のまま。40×20 で Block からはみ出す）。伸ばした Flex の列の中の絵（30×15）と値が変わる
+  - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
+  - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る

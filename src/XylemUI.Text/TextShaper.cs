@@ -235,6 +235,18 @@ public sealed unsafe class TextShaper : IDisposable
             Grow(count);
         }
 
+        // A font without glyphs (design §4.5, "開き直す") shapes with HarfBuzz's empty font, which leaves each code point in place of
+        // its glyph: every glyph is glyph 0, with no advance.
+        if (font.IsEmpty)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                _glyphs[i] = new ShapedGlyph(0, (int)infos[i].Cluster, 0, 0, 0);
+            }
+
+            return count;
+        }
+
         for (int i = 0; i < count; i++)
         {
             _glyphs[i] = new ShapedGlyph(
