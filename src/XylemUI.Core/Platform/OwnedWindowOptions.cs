@@ -47,6 +47,12 @@ public sealed record OwnedWindowOptions(string Title = "", float Width = 400, fl
     public Signal<WindowState>? State { get; init; }
 
     /// <summary>
+    /// Gets the signal of the smallest and the largest size of the client area, as <see cref="WindowOptions.SizeLimits"/>: the window
+    /// follows it while it is open. <see langword="null"/>, the default, sets no limit.
+    /// </summary>
+    public Signal<WindowSizeLimits>? SizeLimits { get; init; }
+
+    /// <summary>
     /// Gets what receives the window's placement once at the end of a move or a change of the size by the user, and once for each
     /// change of the window's state. It runs in the scope where <see cref="Elements.Window"/> was called.
     /// </summary>
@@ -78,6 +84,7 @@ public sealed record OwnedWindowOptions(string Title = "", float Width = 400, fl
         {
             Position = Position,
             State = State?.Peek() ?? WindowState.Normal,
+            SizeLimits = SizeLimits?.Peek() ?? default,
             TitleBar = TitleBar,
             Backdrop = Backdrop,
         };

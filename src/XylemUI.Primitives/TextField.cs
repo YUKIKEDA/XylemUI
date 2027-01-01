@@ -1669,6 +1669,14 @@ public static partial class Primitive
             float left = Math.Min(first.X, last.X);
             float top = Math.Min(first.Y, last.Y);
             float right = Math.Max(first.X + first.Width, last.X + last.Width);
+            if (
+                first.Y == last.Y
+                && TextCaret.TurnedExtent(leaf, ToShown(Math.Clamp(start, 0, length)), ToShown(Math.Clamp(end, 0, length))) is { } parts
+            )
+            {
+                (left, right) = parts;
+            }
+
             float bottom = Math.Max(first.Y + first.Height, last.Y + last.Height);
             bounds = new Rect(origin.X + (left * scale), origin.Y + (top * scale), Math.Max((right - left) * scale, 1), (bottom - top) * scale);
             return true;
