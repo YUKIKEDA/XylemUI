@@ -189,7 +189,7 @@
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
-//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits]
+//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits] [--character-only] [--native-padding N]
 //                              a focused field of 10,000 lines: the accessibility stage after a scroll, a caret move, a character,
 //                              and Enter, in a hidden window's tree; with --a11y-tree, in the tree alone; with --no-edits, only the
 //                              first two (row P02g2, TextRunCost.cs)
@@ -608,7 +608,9 @@ return SceneErrors.Finish(
             lines: Option("--lines", 10_000),
             samples: Option("--samples", 101),
             treeOnly: args.Contains("--a11y-tree"),
-            edits: !args.Contains("--no-edits")
+            edits: !args.Contains("--no-edits"),
+            characterOnly: args.Contains("--character-only"),
+            nativePadding: Option("--native-padding", 0)
         ),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),

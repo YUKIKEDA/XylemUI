@@ -22,6 +22,9 @@ namespace XylemUI.E2E;
 //   whole of it out) after 10 unmeasured; *_bytes, the managed bytes the stage allocates in all of them; *_nodes, the nodes the last update handed AccessKit (0 with --a11y-tree); *_layout_us_p50, the layout pass before the
 //   stage, for comparison.
 //   With --no-edits, the character, the Enter, and the parts of the layout below are left out: each lays the whole text out.
+//   With --character-only, the character alone is timed, and its samples are written in their order (character_samples).
+//   With --native-padding N, N bytes of native memory are allocated, and kept, before the tree is made, which moves what AccessKit
+//   allocates after them: a time that changes with N comes from where the memory is, not from the work (Issue #2291).
 // - first_gc_us, first_gcs, first_bytes: the pauses and the number of the collections, and the bytes allocated, in first_us.
 // - text_font_matches: the calls to the font provider that text_fonts makes.
 // - text_fonts, text_shape, text_widths, text_wrap, text_lay: the parts of the layout of the field's whole text, which each edit does
@@ -34,7 +37,7 @@ internal static class TextRunCost
     // UIA's object id of the provider of a window's root (UiaRootObjectId, UIAutomationCoreApi.h).
     private const int UiaRootObjectId = -25;
 
-    public static int Run(int lines, int samples, bool treeOnly, bool edits)
+    public static int Run(int lines, int samples, bool treeOnly, bool edits, bool characterOnly, int nativePadding)
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
@@ -83,6 +86,12 @@ internal static class TextRunCost
 
         using Win32Window? window = treeOnly ? null : new Win32Window("textruns", 800, 600);
         using Win32Accessibility? provider = window is null ? null : new Win32Accessibility(window, tree);
+        report.Number("native_padding", nativePadding);
+        unsafe
+        {
+            _ = nativePadding > 0 ? NativeMemory.AllocZeroed((nuint)nativePadding) : null;
+        }
+
         long firstBytes = GC.GetAllocatedBytesForCurrentThread();
         int firstCollections = GC.CollectionCount(0);
         TimeSpan firstPause = GC.GetTotalPauseDuration();
@@ -155,6 +164,11 @@ internal static class TextRunCost
             }
 
             double mean = stage.Average();
+            if (characterOnly)
+            {
+                report.Values(name + "_samples", stage);
+            }
+
             Array.Sort(stage);
             Array.Sort(layout);
             report.Number(name + "_us_p50", stage[samples / 2]);
@@ -162,6 +176,13 @@ internal static class TextRunCost
             report.Number(name + "_us_max", stage[^1]);
             report.Number(name + "_bytes", bytes);
             report.Number(name + "_layout_us_p50", layout[samples / 2]);
+        }
+
+        if (characterOnly)
+        {
+            MeasureCharacter();
+            Scope.Dispose(scope);
+            return 0;
         }
 
         ScrollState scroll = tree.ScrollStateOf(field)!;
@@ -174,11 +195,13 @@ internal static class TextRunCost
             return 0;
         }
 
-        Measure("character", i => _ = input.Handle(new TextInput("x", Next())), () => Press(Key.Back));
+        MeasureCharacter();
         Measure("enter", i => Press(Key.Enter), () => Press(Key.Back));
         MeasureLayout(report, tree, fonts, field, samples);
         Scope.Dispose(scope);
         return 0;
+
+        void MeasureCharacter() => Measure("character", _ => input.Handle(new TextInput("x", Next())), () => Press(Key.Back));
     }
 
     // The parts of the layout that a changed text needs, as LayoutEngine.Text.cs does them for a leaf of one style.
