@@ -11,11 +11,13 @@ namespace XylemUI.E2E;
 // --shapes, --curves, and --groups change the scene's rectangles (rows R4a, R4b, and R4c, Scene.Build), and
 // --cross-fade gives those of --shapes a gradient halfway to one of another kind (row AN2); --scopes puts them in clips
 // and transforms (row R4d), or draws avatars in place of them (row R11, Scene.BuildAvatars); --images draws them as images (row
-// IM1). --view none, rest, scroll, or turn adds a scrolling area with a native view in it (row NV1, ViewScene). The plain scene's report adds the last frame's instances, commands, and states, and frame_bytes, the bytes its frames
-// allocate from the build to the present. --view adds to it the thread's time on the processor in each frame, which a wait adds nothing
-// to (QueryThreadCycleTime): thread_kcycles from one present's end to the next, present_kcycles in Present alone (the commit of the
+// IM1). --view none, rest, scroll, or turn adds a scrolling area with a native view in it (row NV1, ViewScene). The plain scene's
+// report adds the last frame's instances, commands, and states, and frame_bytes, the bytes its frames allocate from the build to
+// the present. --view adds to it the thread's time on the processor in each frame, which a wait adds nothing to
+// (QueryThreadCycleTime): thread_kcycles from one present's end to the next, present_kcycles in Present alone (the commit of the
 // view's place included), and kcycles_per_ms, the rate to read them as time; and the places in the run of the frames that came late
-// (late_at), that allocated (allocated_at), and that made a layer (layer_at). --tree draws the plain scene from a UI tree with WindowFrames (row V1b, TreeScene): build_ms is then the
+// (late_at), that allocated (allocated_at), and that made a layer (layer_at). --tree draws the plain scene from a UI tree with
+// WindowFrames (row V1b, TreeScene): build_ms is then the
 // draw stage (the display list from the tree and its glyphs), layout_ms the layout pass after the boxes moved, and cpu_frame_ms
 // leaves the layout out. --no-text leaves the line of text out of either scene, so that the draw stages compare the boxes alone.
 // --hover (with --tree, row V1c) keeps the boxes still with a hovered background and moves the pointer between two of them each
