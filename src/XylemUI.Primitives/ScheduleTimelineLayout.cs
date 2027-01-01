@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace XylemUI.Primitives;
 
 /// <summary>
@@ -33,7 +35,8 @@ internal sealed class ScheduleTimelineLayout<TKey>
         int? maxStack
     )
     {
-        ScheduleTimelineItem<TKey>[] placed = Place(appointments, axis);
+        ReadOnlySpan<ScheduleTimelineItem<TKey>> placed = CollectionsMarshal.AsSpan(Place(appointments, axis));
+        var ends = new List<float>();
         if (resources is null)
         {
             var every = new List<int>(placed.Length);
@@ -42,14 +45,14 @@ internal sealed class ScheduleTimelineLayout<TKey>
                 every.Add(i);
             }
 
-            return new ScheduleTimelineLayout<TKey>([RowOf(ScheduleTimelineRowKind.All, null, -1, placed, every, maxStack)]);
+            return new ScheduleTimelineLayout<TKey>([RowOf(ScheduleTimelineRowKind.All, null, -1, placed, every, maxStack, ends)]);
         }
 
         List<int>[] given = Give(placed, resources, out List<int> unassigned);
         var rows = new List<ScheduleTimelineRow<TKey>>(resources.Count + 1);
         if (unassigned.Count > 0)
         {
-            rows.Add(RowOf(ScheduleTimelineRowKind.Unassigned, null, -1, placed, unassigned, maxStack));
+            rows.Add(RowOf(ScheduleTimelineRowKind.Unassigned, null, -1, placed, unassigned, maxStack, ends));
         }
 
         // The groups in the order they first come in, after the rows in none.
@@ -59,7 +62,7 @@ internal sealed class ScheduleTimelineLayout<TKey>
         {
             if (resources[i].Group is not { } name)
             {
-                rows.Add(RowOf(ScheduleTimelineRowKind.Resource, resources[i], -1, placed, given[i], maxStack));
+                rows.Add(RowOf(ScheduleTimelineRowKind.Resource, resources[i], -1, placed, given[i], maxStack, ends));
                 continue;
             }
 
@@ -73,14 +76,15 @@ internal sealed class ScheduleTimelineLayout<TKey>
             members.Add(i);
         }
 
+        int[] counted = new int[placed.Length];
         foreach (string name in names)
         {
             List<int> members = groups[name];
             int heading = rows.Count;
-            rows.Add(HeadingOf(name, members, given));
+            rows.Add(HeadingOf(name, members, given, counted, heading + 1));
             foreach (int member in members)
             {
-                rows.Add(RowOf(ScheduleTimelineRowKind.Resource, resources[member], heading, placed, given[member], maxStack));
+                rows.Add(RowOf(ScheduleTimelineRowKind.Resource, resources[member], heading, placed, given[member], maxStack, ends));
             }
         }
 
@@ -259,7 +263,7 @@ internal sealed class ScheduleTimelineLayout<TKey>
 
     // The appointments with a part in the days shown, in the order they take their lines: the all-day ones, then by the earlier start,
     // then the longer, then the app's order. A row's appointments are in that order too, so that no row sorts its own.
-    private static ScheduleTimelineItem<TKey>[] Place(IReadOnlyList<Appointment<TKey>> appointments, ScheduleTimelineAxis axis)
+    private static List<ScheduleTimelineItem<TKey>> Place(IReadOnlyList<Appointment<TKey>> appointments, ScheduleTimelineAxis axis)
     {
         var keys = new HashSet<TKey>(appointments.Count);
         var placed = new List<ScheduleTimelineItem<TKey>>(appointments.Count);
@@ -282,11 +286,15 @@ internal sealed class ScheduleTimelineLayout<TKey>
                 return order != 0 ? order : x.Lane.CompareTo(y.Lane);
             }
         );
-        return [.. placed];
+        return placed;
     }
 
     // The appointments of each resource, and those that name none there is.
-    private static List<int>[] Give(ScheduleTimelineItem<TKey>[] placed, IReadOnlyList<ScheduleResource> resources, out List<int> unassigned)
+    private static List<int>[] Give(
+        ReadOnlySpan<ScheduleTimelineItem<TKey>> placed,
+        IReadOnlyList<ScheduleResource> resources,
+        out List<int> unassigned
+    )
     {
         var rows = new Dictionary<string, int>(resources.Count);
         var given = new List<int>[resources.Count];
@@ -303,10 +311,13 @@ internal sealed class ScheduleTimelineLayout<TKey>
         for (int i = 0; i < placed.Length; i++)
         {
             bool found = false;
-            foreach (string key in placed[i].Appointment.Resources)
+
+            // By the index: an enumerator of the list would be an object for each appointment.
+            IReadOnlyList<string> keys = placed[i].Appointment.Resources;
+            for (int at = 0; at < keys.Count; at++)
             {
                 // A key named twice puts the appointment in the row once: it is the last one there then.
-                if (rows.TryGetValue(key, out int row))
+                if (rows.TryGetValue(keys[at], out int row))
                 {
                     found = true;
                     if (given[row].Count == 0 || given[row][^1] != i)
@@ -331,14 +342,16 @@ internal sealed class ScheduleTimelineLayout<TKey>
         ScheduleTimelineRowKind kind,
         ScheduleResource? resource,
         int heading,
-        ScheduleTimelineItem<TKey>[] placed,
+        ReadOnlySpan<ScheduleTimelineItem<TKey>> placed,
         List<int> members,
-        int? maxStack
+        int? maxStack,
+        List<float> ends
     )
     {
         int most = maxStack ?? int.MaxValue;
-        var ends = new List<float>();
-        var items = new List<ScheduleTimelineItem<TKey>>(members.Count);
+        ends.Clear();
+        ScheduleTimelineItem<TKey>[] items = members.Count == 0 ? [] : new ScheduleTimelineItem<TKey>[members.Count];
+        int count = 0;
         var over = new List<ScheduleTimelineItem<TKey>>();
         int top = 0;
         bool timed = false;
@@ -369,8 +382,10 @@ internal sealed class ScheduleTimelineLayout<TKey>
             }
 
             ends[lane] = item.Span.End;
-            items.Add(item with { Lane = lane });
+            items[count++] = item with { Lane = lane };
         }
+
+        Array.Resize(ref items, count);
 
         ScheduleTimelineMore<TKey>[] more = Chains(over);
         return new ScheduleTimelineRow<TKey>
@@ -379,19 +394,23 @@ internal sealed class ScheduleTimelineLayout<TKey>
             Resource = resource,
             Heading = heading,
             Appointments = members.Count,
-            Items = [.. items],
+            Items = items,
             More = more,
             Lanes = Math.Max(1, ends.Count + (more.Length > 0 ? 1 : 0)),
         };
     }
 
-    // The heading of a group: how much is in it.
-    private static ScheduleTimelineRow<TKey> HeadingOf(string name, List<int> members, List<int>[] given)
+    // The heading of a group: how much is in it. An appointment counted has the group's mark, so that one in two rows counts once.
+    private static ScheduleTimelineRow<TKey> HeadingOf(string name, List<int> members, List<int>[] given, int[] counted, int mark)
     {
-        var all = new HashSet<int>();
+        int all = 0;
         foreach (int member in members)
         {
-            all.UnionWith(given[member]);
+            foreach (int one in given[member])
+            {
+                all += counted[one] == mark ? 0 : 1;
+                counted[one] = mark;
+            }
         }
 
         return new ScheduleTimelineRow<TKey>
@@ -399,7 +418,7 @@ internal sealed class ScheduleTimelineLayout<TKey>
             Kind = ScheduleTimelineRowKind.Group,
             Group = name,
             Resources = members.Count,
-            Appointments = all.Count,
+            Appointments = all,
         };
     }
 
