@@ -2424,7 +2424,7 @@ Decision（行 B12 の Grill の 1 巡目、Issue #1002）:
   Calendar は選択のモードごとの関数の組（`Calendar(Signal<DateOnly?>)`・`Calendar(Signal<DateRange?>)`・`Calendar(Signal<IReadOnlySet<DateOnly>>)`・`Calendar()`）にする。CalendarDatePicker を開くと格子にフォーカスを移し、Esc で欄に戻す。最小と最大の既定は今日の ±100 年で、使えない日は述語で受ける。誤りは 4 つの種類の列挙で出し、範囲の外の文は読んだ日を 4 桁の年で入れる。暦はグレゴリオ暦だけにする（設計書 §13.1「日付と時刻の組」）。
 
 Decision（行 B12 の設計の PR #1003 の問い 0〜32、2026-12-05 にオーナーがすべて推奨のとおりに決定。Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430349762 ）:
-  回る列は年と午前午後を回さず、月・日・時・分・秒を回す。実装の PR は、Calendar、CalendarDatePicker、区切られた欄（`DateTimeField`・`DateTimeRangeField`）、回る列と DatePicker・TimePicker の順にし、Calendar の PR は行 B1 の実装の 1 つ目（`.TabStop(bool)` と `.FocusableWhenDisabled()`）の後に入れる。`Min`・`Max` は `DateOnly?` で、`null` を今日の ±100 年とする。`DateRange` は Primitives のふつうの `readonly struct` にする。年と 10 年の表示は 4 列 3 段にする。CalendarDatePicker の欄は打てる形を既定にする。誤りは `EndBeforeStart` を足した 5 つの種類で、範囲の外の文は `DateFormatter.WithMinimumYearDigits(4)` の書式で書いた 3 つの文字を差し込む。`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)` を足す。回る列は役 ListBox、ポップアップは `Modal` の無い Dialog にする。`DateTimeField` の範囲は日付だけで、ポップアップを開かない（設計書 §13.1「日付と時刻の組」）。
+  回る列は年と午前午後を回さず、月・日・時・分・秒を回す。実装の PR は、Calendar、CalendarDatePicker、区切られた欄（`DateTimeField`・`DateTimeRangeField`）、回る列と DatePicker・TimePicker の順にし、Calendar の PR は行 B1 の実装の 1 つ目（`.TabStop(bool)` と `.FocusableWhenDisabled()`）の後に入れる。`Min`・`Max` は `DateOnly?` で、`null` を今日の ±100 年とする。`DateRange` は Primitives のふつうの `readonly struct` にする。年と 10 年の表示は 4 列 3 段にする。CalendarDatePicker の欄は打てる形を既定にする。誤りは `EndBeforeStart` を足した 5 つの種類で、範囲の外の文は `DateFormatter.WithMinimumYearDigits(4)` の書式で書いた 3 つの文字を差し込む。`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)` を足す。回る列は役 ListBox、ポップアップは `Modal` の無い Dialog にする。`DateTimeField` の範囲は日付だけで、ポップアップを開かない（設計書 §13.1「日付と時刻の組」。ポップアップは行 B12a で改めた。下の「日付と時刻の欄のカレンダーのボタン（行 B12a）」）。
 
 Reason:
   時間帯を持たない型なら、日付の部品に夏時間の曖昧さが入らない。行と列の位置は、格子の役でしか支援技術に伝わらない。XylemUI のアプリは `InvariantGlobalization` で動かせる（設計書 §0.1）。
@@ -2547,6 +2547,28 @@ Rejected:
   - 列の幅を、見た行の中で一番広いものまで広げるだけにする（初めて広い文字が出た時に、列が動く）
   - 列の幅を、一番長い文字の項目だけを測って決める（字ごとに幅が違うので、一番広い項目とは限らず、回すと文字が列からはみ出すことがある）
   - 回る列の行への ScrollIntoView（UIA の ScrollItem）で、頼まれた行を真ん中へ回す（WinUI 3f2cbed9 の `dxaml/phone/lib/LoopingSelectorItemAutomationPeer_Partial.cpp` 276〜299 行目と `LoopingSelector_Partial.cpp` 2306〜2325 行目）（真ん中の行が値なので、見せるだけの頼みで値が変わる。読み上げソフトが行を順にたどると、2000 年が 1990 年になる。Issue #1934 の終わりの条件「開いた時、ナレーターが動いている時も、今の値が真ん中にある」から導いた。設計書 §3.4「行を使い回す列」）
+
+---
+
+## 日付と時刻の欄のカレンダーのボタン（行 B12a）
+
+Decision（Issue #2289、2026-12-26 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121179693 、https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121231698 、PR #2293 のレビューで挙がった 7 点は https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502 ）:
+  `DateTimeField` と `DateTimeRangeField` は、既定でカレンダーのボタンを持ち、カレンダーだけを開く。日を選ぶと、日付の区切りだけを書き換えて時刻を残す。時刻が空なら、空のまま最初の空の時刻の区切りへフォーカスを移し、その時は読まない。範囲の欄は、両側に 1 つずつボタンを持ち、それぞれ 1 日を選ぶ。足す名前は `ShowCalendarButton`・`Calendar`・`Panel`・`Motion` で、`Calendar` の `Min`・`Max`・`DayDisabled` は `ArgumentException` にする（設計書 §13.1「カレンダーのボタン（行 B12a）」）。
+
+Rejected:
+  - `DateTimeField` はポップアップを開かず、カレンダーで選ばせたいアプリは CalendarDatePicker と TimePicker を並べる（行 B12 の設計の PR #1003 の問い 19 の決定。予定表の標準の入力の画面で、時刻つきの予定の日付をカレンダーから選べない。行 SC5 で、後の PR で足すと決めた）
+  - カレンダーと時刻の列を 1 つの面に並べる（Chromium の `datetime-local`、chromium `3a467fc6` の `third_party/blink/renderer/core/html/forms/resources/datetimelocal_picker.js` 26〜36 行目）（時刻は欄の区切りで打てる。同じ区切られた欄の Qt と Windows Forms は、カレンダーだけを開く。同じ問いの選択肢）
+  - 日を選んだ時に、時刻を 0:00 にする（打ってある時刻が消える。Chromium・Qt・Fluent UI React v9 の見本は時刻を残す。同じ問いの選択肢）
+  - 時刻が空の時に、今の時刻か 0:00 を入れる（Chromium は今の時刻を列に出す、`res/time_picker.js` 393〜397 行目）（利用者が選んでいない時刻を、値に入れることになる。同じ問いの選択肢）
+  - 範囲の欄のボタンを 1 つにし、始まりと終わりの 2 日を 1 つのカレンダーで選ぶ（1 日の予定でも同じ日を 2 回押すことになる。各側は自分の時刻を持つ。同じ問いの選択肢）
+  - ボタンを、アプリが指定した時だけ出す（Qt の `calendarPopup` の既定）（予定表の標準の入力の画面などが、毎回指定することになる。同じ問いの選択肢）
+  - 開く時に、CalendarDatePicker と同じく欄を読む（空の時刻が、日を選ぶ前に誤りになる。2026-12-26 のオーナーの答え https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502 ）
+  - 開いた時に、フォーカスを欄の区切りに残す（日を選ぶには、先にカレンダーへ移る操作が要る。同じ答え）
+  - 開いたままフォーカスが欄の外へ移った時に、欄を読まない（打った区切りが値にならないまま残る。同じ答え）
+  - Esc で閉じた時も欄を読む（Fluent UI React v9 の DatePicker の動き。時刻が空なら、閉じた途端に誤りが出る。同じ答え）
+  - 範囲の欄で、日を選んだ側の区切りが埋まれば読む（終わりが空の間は、選んだ直後に `Unreadable` の誤りが出る。同じ答え）
+  - 開いた時に、打ってある日付を見せず、値の日か今日を見せる（打ちかけの日付から選び直せない。同じ答え）
+  - 範囲の欄で、空の終わりのカレンダーを今日の月で開く（始まりが先の月だと、月を送る操作が要る。同じ答え）
 
 ---
 
