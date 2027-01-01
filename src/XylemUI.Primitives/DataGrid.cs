@@ -145,6 +145,9 @@ public static partial class Primitive
         private readonly Signal<string?> _editError = Signal.Create<string?>(null);
         private readonly Signal<bool> _errorShown = Signal.Create(false);
 
+        // The index of the current row before a sort ordered the rows again, until the list takes them (Reshaping); -1 otherwise.
+        private int _reshapeAt = -1;
+
         // The editing, while a cell is in it: the cell, its column's editing, the editor's scope, and the editor.
         private DataGridEdit? _edit;
         private DataGridCellKey<TKey, TColumnKey> _editAt;
@@ -216,6 +219,7 @@ public static partial class Primitive
             : base(items, key, selection, NoLook, ListOptions(options, keep))
         {
             _order = order;
+            order.Reshaping = Reshaping;
             _columns = columns;
             _options = options;
             _editors = new DataGridEditors(
@@ -356,6 +360,26 @@ public static partial class Primitive
         // The focus came to another row, or the current row's item went: the current cell follows, at the current column, or at the
         // first column before any.
         protected override void CurrentRowChanged() => Write();
+
+        // A sort orders the rows again (the owner's decision on Issue #1822's comment 8287837275): the list keeps its scroll
+        // position, and the current cell stays at its row's index and its column, on the row that comes there, the last row when there
+        // are fewer; a focus in a row goes with it (VirtualListState.KeepPlace). The selection stays with its rows, by their keys.
+        private void Reshaping()
+        {
+            _reshapeAt = TryCurrentRow(out TKey k) && TryIndexOf(k, out int at) ? at : -1;
+            KeepPlace();
+        }
+
+        // The list took the rows in their new order: the current row is the one at the index the current row had.
+        protected override void TookItems()
+        {
+            int at = _reshapeAt;
+            _reshapeAt = -1;
+            if (at >= 0 && ItemCountRead > 0)
+            {
+                SetCurrent(KeyAt(Math.Min(at, ItemCountRead - 1)));
+            }
+        }
 
         // Control with Home and End, the list's moves to the first and the last row, take the current column to the first and the
         // last (PrimitiveKeyBindings.AddDataGrid); the list then moves the row.
@@ -1140,6 +1164,9 @@ public static partial class Primitive
         private readonly Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? _sortRows;
         private readonly Signal<int> _commits = Signal.Create(0);
 
+        // The sort the rows were ordered by last, to tell a change of it from the other changes.
+        private IReadOnlyList<DataGridSort<TColumnKey>>? _sorted;
+
         public RowOrder(
             IReadOnlySignal<IReadOnlyList<T>> items,
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
@@ -1155,6 +1182,10 @@ public static partial class Primitive
 
         // Whether the rows were in an order of their own when Rows last read them.
         public bool Sorts { get; private set; }
+
+        // Called as Rows orders the rows again because the sort changed, before anything reads the new order: the grid keeps its
+        // place (the owner's decision on Issue #1822's comment 8287837275). Another change, the items' or a commit's, does not call it.
+        public Action? Reshaping { get; set; }
 
         public static RowOrder<T, TColumnKey> Of<TKey>(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -1272,6 +1303,12 @@ public static partial class Primitive
             IReadOnlyList<T> items = _items.Get();
             IReadOnlyList<DataGridSort<TColumnKey>> sort = _sort.Get();
             _ = _commits.Get();
+            if (_sorted is not null && !ReferenceEquals(sort, _sorted))
+            {
+                Reshaping?.Invoke();
+            }
+
+            _sorted = sort;
             Sorts = false;
             if (sort.Count == 0)
             {
