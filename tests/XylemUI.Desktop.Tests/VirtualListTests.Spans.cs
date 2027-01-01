@@ -42,6 +42,36 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// A strip with a border puts its items inside the whole pixels the border is drawn with (row W3, design §6.1.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The strips of <see cref="Spans_StripMakesTheItemsThatMeetTheRange_AtTheirPlaces"/> at 150 %, each with a border of 1, which is
+    ///   2 pixels: 4/3.
+    ///
+    /// Steps:
+    /// - Settle; read the box of strip 0's item 3, and strip 0's width.
+    ///
+    /// Expected:
+    /// - The item is 4/3 to the right of x 300 and 4/3 below the strip's top, 50 wide; the strip is 99,950 and two borders wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Spans_StripWithABorder_PutsItsItemsInsideTheBordersPixels()
+    {
+        var scene = new SpanScene(border: 1);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(scene.Build, new HeadlessAppOptions { Scale = 1.5f });
+        _ = app.PumpAndSettle();
+
+        Rect item = RectOf(app, "e0_3");
+
+        Assert.Equal(300 + (4 / 3f), item.X, 0.001f);
+        Assert.Equal(4 / 3f, item.Y, 0.001f);
+        Assert.Equal(50, item.Width);
+        Assert.Equal(99_950 + (8 / 3f), RectOf(app, "s0").Width, 0.02f);
+    }
+
+    /// <summary>
     /// A scroll across that makes the same items makes and lays out nothing, and allocates nothing.
     /// </summary>
     /// <remarks>
@@ -664,7 +694,8 @@ public sealed partial class VirtualListTests
         Func<int, int, SpanPlace>? place = null,
         Func<int, int, Element, Element>? decorate = null,
         Func<Element>? title = null,
-        bool frozen = false
+        bool frozen = false,
+        float border = 0
     )
     {
         private readonly Signal<IReadOnlyList<int>> _rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 50)]);
@@ -711,22 +742,22 @@ public sealed partial class VirtualListTests
         {
             int count = items?.Invoke(r) ?? 1_000;
             IReadOnlySignal<IReadOnlyList<int>> all = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, count)]);
-            return Box()
-                .TestId($"s{r}")
-                .VirtualSpans(
-                    State,
-                    all,
-                    static i => i,
-                    i => place?.Invoke(r, i) ?? new SpanPlace(i * 100, 50),
-                    item =>
-                    {
-                        int i = item.Get();
-                        Made++;
-                        Element made = title is null || r != 0 ? Box().Height(10) : Box(title()).Height(10);
-                        made = made.TestId($"e{r}_{i}");
-                        return decorate is null ? made : decorate(r, i, made);
-                    }
-                );
+            Element strip = Box().TestId($"s{r}");
+            strip = border > 0 ? strip.Border(new BorderWidths(border), new Paint(Color.FromRgb(0))) : strip;
+            return strip.VirtualSpans(
+                State,
+                all,
+                static i => i,
+                i => place?.Invoke(r, i) ?? new SpanPlace(i * 100, 50),
+                item =>
+                {
+                    int i = item.Get();
+                    Made++;
+                    Element made = title is null || r != 0 ? Box().Height(10) : Box(title()).Height(10);
+                    made = made.TestId($"e{r}_{i}");
+                    return decorate is null ? made : decorate(r, i, made);
+                }
+            );
         }
     }
 }

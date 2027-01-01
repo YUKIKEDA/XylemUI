@@ -135,10 +135,11 @@ internal sealed class UiWindow
                     continue;
                 }
 
-                LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
-                if (style.IsLine || style.HasBorder)
+                // Written again as the app wrote it: the setter lays the values the developer tools try over it.
+                ref readonly LayoutStyle shown = ref _tree.Nodes.GetRef(node).Layout.Style;
+                if (shown.IsLine || shown.HasBorder)
                 {
-                    _tree.SetStyle(node, style);
+                    _tree.SetStyle(node, _tree.WrittenStyleOf(node));
                 }
             }
         }
