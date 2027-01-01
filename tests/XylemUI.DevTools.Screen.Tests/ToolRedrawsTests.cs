@@ -121,6 +121,55 @@ public sealed class ToolRedrawsTests
     }
 
     /// <summary>
+    /// A recording keeps the window it started on when a part of another window is selected while it records.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two windows of four boxes each, the second "Other"; the tools' window open, on the tab "Redraws", a part of the first selected.
+    ///
+    /// Steps:
+    /// - Press "Record redraws"; search "b2" until the box of the second window is selected; change the color of both; press "Stop".
+    ///
+    /// Expected:
+    /// - The recording is of the first window: the first window above the list, and the color's line with its four boxes alone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Recording_StaysOnItsWindow_WhenAPartOfAnotherIsSelected()
+    {
+        var scene = new RedrawScene();
+        var second = new RedrawScene();
+        await using ScreenApp app = await StartAsync(scene);
+        HeadlessWindow other = app.OpenWindow(second.Root, "Other");
+        Settle(app);
+        WindowCore first = app.Screen.Selected!.Window.Core;
+        Assert.NotSame(other.Core, first);
+
+        // The window that opened took the activation, and with it the keys.
+        other.SetActive(false);
+        app.Window.SetActive(true);
+        Press(app, "Record redraws");
+        app.Window.Focus(app.Window.FindByRole(SemanticsRole.SearchBox)[0]);
+        _ = app.Window.Keyboard.Type("b2");
+        Settle(app);
+        for (int press = 0; press < 3 && app.Screen.Selected!.Window.Core != other.Core; press++)
+        {
+            _ = app.Window.Keyboard.Press(Key.Enter);
+            Settle(app);
+        }
+
+        Assert.Same(other.Core, app.Screen.Selected!.Window.Core);
+        Assert.Same(first, app.Screen.Recording!.Window.Core);
+        scene.Paint();
+        second.Paint();
+        _ = app.App.PumpAndSettle();
+        Press(app, "Stop");
+
+        Assert.StartsWith("Window \"XylemUI\": ", Text(app, "recorded"), StringComparison.Ordinal);
+        Assert.Equal("1 write, 4 parts, 1 frame: paint 4", app.Screen.Redraws[0].Counts);
+    }
+
+    /// <summary>
     /// A press on a part selects it in the tree; one that is gone by then says that it is not shown now, and cannot be pressed.
     /// </summary>
     /// <remarks>
@@ -338,6 +387,13 @@ public sealed class ToolRedrawsTests
         changes();
         _ = app.App.PumpAndSettle();
         Press(app, "Stop");
+    }
+
+    // Lets the tools read the app, which they do at most five times a second.
+    private static void Settle(ScreenApp app)
+    {
+        app.App.Pump(TimeSpan.FromSeconds(1));
+        _ = app.App.PumpAndSettle();
     }
 
     private static void Press(ScreenApp app, string button)
