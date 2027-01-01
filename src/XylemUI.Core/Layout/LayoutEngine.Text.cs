@@ -125,9 +125,9 @@ internal static partial class LayoutEngine
     private static void LayLines(TextContext context, TextLeaf leaf, ShapingResult result, LineBreakEntry entry)
     {
         LayInTextOrder(context, leaf, result, entry);
-        context.Order.Order(result, entry.Trim, entry.Layout);
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static void LayInTextOrder(TextContext context, TextLeaf leaf, ShapingResult result, LineBreakEntry entry)
     {
         if (leaf.Trimming == TextTrimming.None)
