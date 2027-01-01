@@ -78,7 +78,8 @@ public sealed class TextRunsAsciiTests
     /// - 1,000 random lines as above, and for each a random width of every character, 0 for one in eight, and a random line start.
     ///
     /// Steps:
-    /// - Build the runs of each line and place them; take the same places from the run's left one by one.
+    /// - Build the runs of each line and place them; take the same places one by one from the run's left, or from its
+    ///   right when it runs right to left.
     ///
     /// Expected:
     /// - The line is asked for the characters' places from its start, in order, and for its end.
@@ -101,20 +102,24 @@ public sealed class TextRunsAsciiTests
             Assert.True(runs.PlaceLine(first, lines, 1, out int next));
 
             Assert.Equal(text.Length - start, lines.End);
+            bool turned = Enumerable.Range(first, next - first).Any(run => runs[run].RightToLeft);
             int at = 0;
             for (int index = first; index < next; index++)
             {
                 TextRuns.Run run = runs[index];
-                float left = lines.Positions[at];
+                int[] own = [.. Enumerable.Range(at, run.CharacterCount)];
+                float left = turned ? own.Min(c => lines.Positions[c]) : lines.Positions[at];
+                float right = turned ? own.Max(c => lines.Positions[c] + lines.Widths[c]) : lines.Positions[own[^1]] + lines.Widths[own[^1]];
                 for (int character = 0; character < run.CharacterCount; character++, at++)
                 {
                     Assert.Equal(runs.OffsetOf(index, character) - start, lines.Offsets[at]);
-                    AssertBits(lines.Positions[at] - left, runs.CharacterPositions(run)[character]);
+                    float place = lines.Positions[at] - left;
+                    AssertBits(run.RightToLeft ? right - left - place - lines.Widths[at] : place, runs.CharacterPositions(run)[character]);
                     AssertBits(lines.Widths[at], runs.CharacterWidths(run)[character]);
                 }
 
                 AssertBits(left, run.Bounds.X);
-                AssertBits(lines.Positions[at - 1] + lines.Widths[at - 1] - left, run.Bounds.Width);
+                AssertBits(right - left, run.Bounds.Width);
             }
 
             Assert.Equal(lines.Offsets.Length, at);
