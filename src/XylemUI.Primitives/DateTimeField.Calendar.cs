@@ -216,7 +216,7 @@ public static partial class Primitive
         // §13.1, "CalendarDatePicker から導いたこと"). A time picker's field passes them on to the picker, which opens its columns.
         private void FieldSelectAct(in ActionEvent<SelectAction> e)
         {
-            if (!HasCalendar || e.Action.Step != SelectStep.Toggle || !Find(e.TargetNode, out Side? side))
+            if (!HasCalendar || e.Action.Step != SelectStep.Toggle || !Find(e.TargetNode, out Side? side) || side.KeepsDay)
             {
                 e.Propagate();
                 return;

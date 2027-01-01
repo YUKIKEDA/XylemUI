@@ -289,7 +289,9 @@ public static partial class Primitive
 
             Element field = Row(pieces);
             side.Root = field.Node;
-            Element? button = HasCalendar ? CalendarButton(side) : Button?.Invoke();
+
+            // A side that keeps its day shows the time alone, so it has no calendar to open (Issue #2289, with #2300's editor).
+            Element? button = HasCalendar ? (side.KeepsDay ? null : CalendarButton(side)) : Button?.Invoke();
             side.Button = button?.Node ?? default;
             Element boxed =
                 _options.SideDress is { } box ? box(index, field, button)
