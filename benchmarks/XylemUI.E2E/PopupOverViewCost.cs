@@ -16,7 +16,8 @@ namespace XylemUI.E2E;
 // waits for it. Times in ms on the UI thread, of the draw and of the present with the tree's commit:
 //   open, open2, opened         the first frame with the popups, the second, and the 18 after them
 //   close, close2, closed       the same without them
-//   *_gpu                       the GPU's time of the frame
+//   *_gpu                       the GPU's time of the frame; null where the GPU's clock changed in every frame, as on an idle laptop's
+//   *_done                      in frames of their own: from the end of the draw until the GPU had finished the frame
 //   *_interval                  from the frame's start to the next one's: a frame that held the compositor up has a longer one
 //   missed_frames               the intervals longer than 1.5 refreshes of the monitor, of `frames`
 //   steady_bytes                the bytes the UI thread allocated in those 18
@@ -99,6 +100,8 @@ internal static unsafe class PopupOverViewCost
             times[part + "_interval"] = new(rounds * Frames);
         }
 
+        times["opened_done"] = new(rounds * Frames);
+        times["closed_done"] = new(rounds * Frames);
         for (int i = 0; i < 30; i++)
         {
             _ = Frame(renderer, closed);
@@ -143,6 +146,20 @@ internal static unsafe class PopupOverViewCost
         }
 
         (double Video, double Private) shown = TabOverviewCost.Read();
+        for (int round = 0; round < rounds; round++)
+        {
+            for (int i = 0; i < Frames * 2; i++)
+            {
+                (_, double present, _) = Frame(renderer, i < Frames ? open[i] : closed);
+                long presented = Stopwatch.GetTimestamp();
+                _ = WaitForSingleObject((HANDLE)renderer.LastFrameDoneEvent, 1_000);
+                if (i % Frames > 1)
+                {
+                    times[i < Frames ? "opened_done" : "closed_done"].Add(present + Stopwatch.GetElapsedTime(presented).TotalMilliseconds);
+                }
+            }
+        }
+
         foreach ((string part, List<double> values) in times)
         {
             report.Series(part, values);
@@ -152,6 +169,8 @@ internal static unsafe class PopupOverViewCost
         report.Number("remakes_per_opening", remakes);
         report.Number("frames", rounds * Frames * 2);
         report.Number("missed_frames", missed);
+        report.Number("gpu_clock_changes", renderer.GpuClockChanges);
+        report.Number("gpu_frames_skipped", renderer.GpuFramesSkipped);
         report.Number("steady_bytes", allocated);
         report.Number("video_before_mb", before.Video);
         report.Number("video_after_mb", after.Video);

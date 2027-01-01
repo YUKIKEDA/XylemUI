@@ -463,6 +463,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     internal int GpuFramesSkipped => _gpuTimer?.Skipped ?? 0;
 
     /// <summary>
+    /// Gets the number of finished frames with no GPU time because the GPU's clock changed in them.
+    /// </summary>
+    internal int GpuClockChanges => _gpuTimer?.ClockChanges ?? 0;
+
+    /// <summary>
     /// Gets the number of slices of the grayscale atlas texture array, for the tests of the atlas upload; 0 before the first glyph.
     /// </summary>
     internal int AtlasSlices => _grayAtlas?.Slices ?? 0;
