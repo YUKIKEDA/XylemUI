@@ -1910,6 +1910,26 @@ Rejected:
   - 安定でない並べ替え（.NET の `Array.Sort` と `List<T>.Sort` は安定でない）（同じ値の行が、見出しを押すたびに並びを変える。元の位置で順を決める。同じ Grill）
   - 表示した文字で比べる（zed v1.25.3 は、セルの表示の文字をバイトの順で比べる（`crates/tabular_data_preview/src/table_data_engine/sorting_by_column.rs` 38〜41 行目））（数の列で「10」が「9」より前に来る。列の型の比べ方で比べる。同じ Grill）
 
+Decision（PR #1937、オーナーが 2026-12-27 に決めた。[PR #1937 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1937#issuecomment-8114361496)）:
+  表が受ける列の共通の型は、インターフェイス `IDataGridColumn<T, TColumnKey>` にする。`TableColumn` と `DataGridColumn` がこれを持ち、編集のメンバーは internal で、アプリは自分の列の型を作らない（§13.1「編集できる表」）。
+
+Reason:
+  今の `TableColumn` の一覧が、共変でそのまま渡せる。読むだけの表から編集できる表に移るアプリは、呼び出しを変えなくてよい。
+
+Rejected:
+  - 抽象の基底の class `DataGridColumnBase`（Windows Community Toolkit の `DataGridColumn.cs` 27 行目は抽象の class）（今の `TableColumn` は基底を持たないので、その一覧がそのまま渡せなくなる）
+
+Decision（行 DG1a、オーナーが 2026-12-27 に決めた。[Issue #1822 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8115301048)）:
+  テーマとアプリが既定の編集の部品を差し替える所は、`DataGridOptions` の `NumberEditor`・`DecimalEditor`・`DateEditor`・`DateTimeEditor` と、チェックボックスの列の `CheckCell` にする（`TextEditor` と同じ形）。`decimal` の数の欄は、`Primitive.NumberBox(Signal<decimal?>, NumberBoxOptions?)` と `Fluent.NumberBox(Signal<decimal?>, ...)` の重ねで、設定は同じ `NumberBoxOptions` である。`double` で読み書きする `Parse` と `Format` は、`decimal` の欄では `ArgumentException` にする（§13.1「列の型ごとの既定の編集の部品」「NumberBox」）。
+
+Reason:
+  型ごとの口は、今の `TextEditor` と同じ形にそろい、アプリは差し替えたい型の口だけを書けばよい。重ねにすると、今の `double` の数の欄の呼び出しが変わらない。
+
+Rejected:
+  - 既定の部品を差し替える口を、1 つの `Func<Type, ...>` にまとめる（型の数だけ、分岐がアプリに要る）
+  - 既定の部品をテーマの側だけに持つ（アプリが既定の部品を変えられない）
+  - 型引数を持つ `NumberBox<TNumber>` と `NumberBoxOptions<TNumber>`（設定を型ごとに書けるが、今の `double` の呼び出しの形が変わる）
+  - 別の部品 `DecimalNumberBox`（Avalonia の `NumericUpDown` に近いが、部品の数が増える）
 
 Decision（行 DG1i、オーナーが 2026-12-27 に決めた。[Issue #1822 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8116220848)）:
   見出しで列を動かす間は、つかんだ見出しがポインタについて動き、ほかの見出しが 200 ms でずれて場所を空ける（TV の形）。ドラッグが端を越えたら表を横にスクロールする。行の詳細には、窓の背景より一段濃い面を敷き、選択とポインタの色はセルの所だけに付ける。詳細を開け閉めする UI は表に持たない（§13.1「追加の機能」）。
@@ -5620,6 +5640,16 @@ Rejected:
   - スクロールにアニメーションを付ける。長い文書では、移るまでに時間がかかる
   - フォーカスを動かさない。スクリーンリーダーは、リンクの所から読み続け、移った先の見出しを読まない
   - 見出しを Tab の順に入れる。Tab で、文書のすべての見出しを通ることになる
+
+Decision（2026-12-27 にオーナーが決定、[Issue #2076 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2076#issuecomment-8118160291)。設計書 §13.1「Markdown としてコピー」）:
+  「Markdown としてコピー」は、大きさ（`Width` と `Height`）を持つ画像を `<img src alt width height>` で書く。大きさの無い画像は `![代わりの文字](番地)` のままである。
+
+Reason:
+  画像の大きさは HTML の img からしか来ないので、HTML で書き戻せば、元の文の大きさが残り、読み直すと同じ文書になる。Markdown の画像の書き方には大きさを書く所が無く、標準の書き方で大きさを残せるのは `<img>` だけである。Typora も、大きさを変えた画像を `<img>` で書く。
+
+Rejected:
+  - いつも `![代わりの文字](番地)` で書き、大きさを捨てる（prosemirror-markdown の `src/to_markdown.ts` と turndown の `src/commonmark-rules.js` の形）。どこに貼っても画像として出るが、読み直すと画像はもとの大きさで出る
+  - super_editor の `![代わりの文字](番地 =幅x高さ)` で書く（`super_editor_markdown` の `document_to_markdown_serializer.dart`）。ほかの Markdown のアプリはこの形を読めない
 
 ---
 
