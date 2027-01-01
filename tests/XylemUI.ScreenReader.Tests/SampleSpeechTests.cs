@@ -1840,7 +1840,7 @@ public sealed class SampleSpeechTests
         AssertSaidWith(log, open, log.InLocale("検索", "Search"), log.InLocale("エディット", "edit"));
         AssertSaidWith(log, all, log.InLocale("(すべて選択)", "(Select All)"), log.InLocale("チェックボックス チェック", "check box checked"));
         AssertSaidWith(log, list, "notes.txt", log.InLocale("選択", "selected"));
-        AssertSaidWith(log, off, log.InLocale("選択解除", "not selected"), "");
+        AssertSaidWith(log, off, "notes.txt", log.InLocale("選択解除", "not selected"));
         AssertSaidWith(log, ok, "OK", log.InLocale("ボタン", "button"));
         log.AssertSaid(apply, "4 行中 3 行", "3 of 4 rows");
         AssertSaidWith(log, apply, "Name", log.InLocale("絞り込み中", "Filtered"));

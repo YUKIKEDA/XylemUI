@@ -330,9 +330,9 @@ public sealed class FluentDataGridTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app of 480 × 420 of the grid; r1 selected and focused, the current cell (r1, 1). The scene "buttons" has no filter;
+    /// - A wrapped app of 480 × 480 of the grid; r1 selected and focused, the current cell (r1, 1). The scene "buttons" has no filter;
     ///   "filtered" hides "r2" in Name; "open" hides "r2" in Name and opens Name's filter with Alt+Down on its header; "empty" hides
-    ///   "r0.1" to "r7.1" in Size.
+    ///   "r0.1" to "r7.1" in Size, and its header takes the focus.
     ///
     /// Steps:
     /// - Settle; compare the window with the golden.
@@ -364,7 +364,7 @@ public sealed class FluentDataGridTests
             "empty" => [new DataGridFilter<int>(1, new HashSet<string>(Enumerable.Range(0, 8).Select(i => $"r{i}.1"), StringComparer.Ordinal))],
             _ => [new DataGridFilter<int>(0, new HashSet<string>(["r2"], StringComparer.Ordinal))],
         };
-        await using HeadlessApp app = await StartEditingAsync(variant, 100, renders: true, filter: filter, size: new Size(480, 420));
+        await using HeadlessApp app = await StartEditingAsync(variant, 100, renders: true, filter: filter, size: new Size(480, 480));
         if (scene == "open")
         {
             NodeHandle header = app.FindByRole(SemanticsRole.ColumnHeader).First(h => app.AccessibilityOf(h).Name == "Name").Node;
@@ -660,7 +660,15 @@ public sealed class FluentDataGridTests
         selection.Select("r1");
         current.Set(new DataGridCellKey<string, int>("r1", 1));
         _ = app.PumpAndSettle();
-        _ = app.Focus(new Element(app.Tree, FocusedRow(app)));
+
+        // A filter that hides every row leaves no row to focus: the grid's header takes the focus then.
+        NodeHandle focused =
+            filter is { Count: > 0 }
+            && app.FindByRole(SemanticsRole.Row)
+                .All(r => !app.AccessibilityOf(r).IsFocusable || !app.AccessibilityOf(r).States.HasFlag(SemanticsStates.Selected))
+                ? app.FindByRole(SemanticsRole.ColumnHeader)[0].Node
+                : FocusedRow(app);
+        _ = app.Focus(new Element(app.Tree, focused));
         _ = app.PumpAndSettle();
         return app;
     }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives;
 
@@ -56,7 +57,7 @@ public static partial class Primitive
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
             Computed<bool> none = Computed.Create(() => _order.Rows.Get().Count == 0 && _order.Filters);
             Element message = Show(none, () => Elements.Text(() => strings.Get().NoMatchingRowsLabel));
-            Element overlay = Box(message).Absolute(0, 0, 0, 0).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center);
+            Element overlay = Column(message).Absolute(0, 0, 0, 0).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center);
             _ = overlay.HitTestVisible(false);
             Tree.AppendChild(root.Node, overlay.Node);
             _countAnnouncer = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, s =>
@@ -335,7 +336,26 @@ public static partial class Primitive
             var options = new CheckboxOptions();
             Element made = mark?.Invoke(box, options) ?? Checkbox(Box(), box, options);
             _ = made.Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().FilterSelectAllLabel }));
-            return Elements.Row(made, Elements.Text(() => strings.Get().FilterSelectAllLabel)).AlignItems(AlignItems.Center);
+
+            // A press on the words turns the check as a press on the check does: from mixed or unchecked it checks, from checked it
+            // unchecks.
+            UiTree tree = made.Tree!;
+            NodeHandle check = made.Node;
+            return Elements
+                .Row(made, Elements.Text(() => strings.Get().FilterSelectAllLabel))
+                .AlignItems(AlignItems.Center)
+                .On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
+                {
+                    for (NodeHandle at = e.TargetNode; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+                    {
+                        if (at == check)
+                        {
+                            return;
+                        }
+                    }
+
+                    box.Set(box.Peek() != true);
+                });
         }
 
         // OK: the texts the column hides become those the list leaves unchecked, or while the search has text, all but the ones it shows

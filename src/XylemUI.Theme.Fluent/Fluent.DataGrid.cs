@@ -165,7 +165,8 @@ public static partial class Fluent
         private Element FilterPanel(DataGridFilterLook look)
         {
             Element search = Fluent.TextField(look.Query, look.Search, size: InputSize.Medium);
-            Element buttons = Fluent.DialogButtons(look.Buttons, look.Choose);
+            // The dialog's buttons side by side: a dialog stacks them in a window of 480 or less, which a popover of 240 does not follow.
+            Element buttons = Primitive.DialogButtons(look.Buttons, look.Choose, new DialogButtonsOptions { Button = DialogButton }).Gap(DialogGap);
             Element list = look.List.Height(240);
             return PopoverSurface(theme, Elements.Column(search, look.SelectAll, list, buttons).Width(240).Gap(8));
         }

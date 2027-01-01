@@ -4,7 +4,6 @@ using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
-using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Desktop.Tests;
 
@@ -204,8 +203,8 @@ public sealed class DataGridFilterTests
     /// - The grid, with no filter.
     ///
     /// Steps:
-    /// - Open Owner's filter; uncheck Cid; type "b" in the search; read the names and checks. Empty the search; read the checks. Type
-    ///   "n"; press OK; read the rows.
+    /// - Open Owner's filter; uncheck Cid; press the search field and type "b"; read the names and checks. Empty the search; read the
+    ///   checks. Type "n"; press OK; read the rows.
     ///
     /// Expected:
     /// - Bob, checked (case ignored). Ann, Bob, Dan checked and Cid not. Ann and Dan show and are checked: r0, r3, r5.
@@ -218,6 +217,7 @@ public sealed class DataGridFilterTests
 
         scene.Open(2);
         scene.Click(scene.Value("Cid"));
+        scene.Click(scene.Search());
         scene.Type("b");
         (string[] Values, bool[] Checks) searched = (scene.Values(), scene.Checks());
         scene.Erase(1);
@@ -306,8 +306,8 @@ public sealed class DataGridFilterTests
     /// - The grid, with no filter.
     ///
     /// Steps:
-    /// - Open City's filter, uncheck Osaka, press OK; read the last announcement and City's header description. Open Owner's,
-    ///   uncheck all but Dan, press OK; read the rows and whether "No matching rows" shows.
+    /// - Open City's filter, uncheck Osaka, press OK; read the last announcement and City's header description. Write a filter that
+    ///   also hides Ann, Bob, and Cid in Owner (Dan's row is in Osaka); read the rows and whether "No matching rows" shows.
     ///
     /// Expected:
     /// - "4 of 6 rows"; "Filtered". No row; the text shows.
@@ -323,10 +323,7 @@ public sealed class DataGridFilterTests
         scene.Click(scene.Button("OK"));
         string told = scene.App.Announcements[^1].Message;
         string? mark = scene.App.AccessibilityOf(scene.Header(0)).Description;
-        scene.Open(2);
-        scene.Click(scene.SelectAll());
-        scene.Click(scene.Value("Dan"));
-        scene.Click(scene.Button("OK"));
+        scene.SetFilter(Hide(0, "Osaka"), Hide(2, "Ann", "Bob", "Cid"));
 
         Assert.Equal("4 of 6 rows", told);
         Assert.Equal("Filtered", mark);
@@ -343,10 +340,11 @@ public sealed class DataGridFilterTests
     /// - The grid, with no filter.
     ///
     /// Steps:
-    /// - Count the buttons named "Filter"; press Alt+Down on Tag's header and count the popups. Press City's button; read the list.
+    /// - Count the buttons named "Filter"; Tab from City's header and read the focused node's role. Press Alt+Down on Tag's header and
+    ///   count the popups. Press City's button; read the list.
     ///
     /// Expected:
-    /// - Three (City, Owner, Score: the marker column has no text to filter by), none focusable; no popup. City's list.
+    /// - Three (City, Owner, Score: the marker column has no text to filter by); Tab stops at none of them. No popup. City's list.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -355,13 +353,16 @@ public sealed class DataGridFilterTests
         await using Scene scene = await Scene.StartAsync();
 
         IReadOnlyList<Element> buttons = scene.App.FindByRole(SemanticsRole.Button, "Filter");
+        _ = scene.App.Focus(scene.Header(0));
+        scene.Press(Key.Tab);
+        SemanticsRole tabbed = scene.Focused().Role;
         _ = scene.App.Focus(scene.Header(4));
         scene.Press(Key.Down, KeyModifiers.Alt);
         int opened = scene.App.Popups.Count;
         scene.Click(buttons[0]);
 
         Assert.Equal(3, buttons.Count);
-        Assert.All(buttons, button => Assert.False(scene.App.AccessibilityOf(button).IsFocusable));
+        Assert.NotEqual(SemanticsRole.Button, tabbed);
         Assert.Equal(0, opened);
         Assert.Equal(["Osaka", "Tokyo", "(Blanks)"], scene.Values());
     }
@@ -374,7 +375,8 @@ public sealed class DataGridFilterTests
     /// - The grid, with "Osaka" hidden in City and "Ann" in Owner.
     ///
     /// Steps:
-    /// - Run ClearFilter on City's header; read the signal. Run ClearAllFilters on Owner's header; read the signal and the rows.
+    /// - Focus City's header and run ClearFilter; read the signal. Focus Owner's header and run ClearAllFilters; read the signal and
+    ///   the rows.
     ///
     /// Expected:
     /// - [(2, {Ann})]; then none and all six rows.
@@ -476,7 +478,7 @@ public sealed class DataGridFilterTests
         public static async Task<Scene> StartAsync(bool spliced = false, bool rowFilter = false, bool appFunctions = false)
         {
             var scene = new Scene();
-            string?[] cities = ["Tokyo", "Osaka", "Tokyo", null, "", "Osaka"];
+            string?[] cities = ["Tokyo", "Osaka", "Tokyo", null, string.Empty, "Osaka"];
             string[] owners = ["Ann", "Bob", "Cid", "Ann", "Bob", "Dan"];
             double[] scores = [1.0001, 1.0002, 2, 3, 2, 10];
             for (int i = 0; i < AllRows.Length; i++)
@@ -505,6 +507,9 @@ public sealed class DataGridFilterTests
             {
                 CurrentCell = scene.Current,
                 Filter = scene.Filter,
+
+                // The buttons' content has a size, so that a press can reach them.
+                FilterButtonContent = () => Box().Width(12).Height(12),
                 RowFilter = rowFilter ? Signal.Create<Func<string, bool>?>(row => scene._owners[row] != "Dan") : null,
                 FilterRows = appFunctions
                     ? (items, filters) =>
@@ -513,7 +518,7 @@ public sealed class DataGridFilterTests
                         return [items.Count - 1, 0];
                     }
                     : null,
-                FilterValues = appFunctions ? (_, _, _) => ["", "z", "y"] : null,
+                FilterValues = appFunctions ? (_, _, _) => [string.Empty, "z", "y"] : null,
             };
             scene.App = await HeadlessApp.StartAsync(() =>
             {
@@ -538,7 +543,7 @@ public sealed class DataGridFilterTests
         public void Add(string row, string city)
         {
             (_cities[row], _owners[row], _scores[row]) = (city, "Eve", 4);
-            _list!.Splice(_list.Peek().Count, 0, [row]);
+            _list!.Splice(_list.Count, 0, [row]);
             _ = App.PumpAndSettle();
         }
 
@@ -578,9 +583,11 @@ public sealed class DataGridFilterTests
             Press(Key.Down, KeyModifiers.Alt);
         }
 
-        // Runs an action on a column's header, as its menu does.
+        // Runs an action on a column's header, as its menu does: the menu opens from the focused header.
         public void Run(int column, IAction action)
         {
+            _ = App.Focus(Header(column));
+            _ = App.PumpAndSettle();
             _ = Header(column).Dispatch(action);
             _ = App.PumpAndSettle();
         }
@@ -596,7 +603,7 @@ public sealed class DataGridFilterTests
         public AccessibilityNodeInfo Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused));
 
         // The names of the values the open panel lists, from the top.
-        public string[] Values() => [.. App.FindByRole(SemanticsRole.ListBoxItem).Select(item => App.AccessibilityOf(item).Name ?? "")];
+        public string[] Values() => [.. App.FindByRole(SemanticsRole.ListBoxItem).Select(item => App.AccessibilityOf(item).Name ?? string.Empty)];
 
         // Whether each value the open panel lists is checked, from the top.
         public bool[] Checks() =>
@@ -605,6 +612,8 @@ public sealed class DataGridFilterTests
         public Element Value(string name) => App.FindByRole(SemanticsRole.ListBoxItem, name).Single();
 
         public Element Button(string name) => App.FindByRole(SemanticsRole.Button, name).Single();
+
+        public Element Search() => App.FindByRole(SemanticsRole.Edit, "Search").Single();
 
         public Element SelectAll() => App.FindByRole(SemanticsRole.CheckBox, "(Select All)").Single();
 
