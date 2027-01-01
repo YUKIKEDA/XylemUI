@@ -516,3 +516,20 @@ ctrl-m | TextField && CodeField | code::ToggleTabMovesFocus
 ctrl-g | CodeField | code::GoToLine
 enter | GoToLineBar | code::ConfirmLine
 escape | GoToLineBar | code::CloseGoToLine
+ctrl-w | Dock | dock::Close
+alt-1 | Dock | dock::SelectTab Number=1
+alt-2 | Dock | dock::SelectTab Number=2
+alt-3 | Dock | dock::SelectTab Number=3
+alt-4 | Dock | dock::SelectTab Number=4
+alt-5 | Dock | dock::SelectTab Number=5
+alt-6 | Dock | dock::SelectTab Number=6
+alt-7 | Dock | dock::SelectTab Number=7
+alt-8 | Dock | dock::SelectTab Number=8
+alt-9 | Dock | dock::SelectTab Number=9
+alt-0 | Dock | dock::SelectLastTab
+f6 | Dock | dock::NextPart
+shift-f6 | Dock | dock::PreviousPart
+ctrl-alt-left | Dock | dock::MoveLeft
+ctrl-alt-right | Dock | dock::MoveRight
+ctrl-alt-up | Dock | dock::MoveUp
+ctrl-alt-down | Dock | dock::MoveDown

@@ -6,7 +6,8 @@ namespace XylemUI.Platform.Windows;
 
 // A touchpad's pan through DirectManipulation (design §7, "Touch and pen", row I1c): the window hands a touchpad's contact to its
 // viewport on DM_POINTERHITTEST, polls the viewport once a frame from the interaction's begin to its end, and delivers the pan's
-// start, updates, and end with the frame's time, at the cursor where the pan started.
+// start, updates, and end with the frame's time, at the cursor where the pan started. A pinch inside the pan (row I2, design §7,
+// "Gestures") goes at the cursor where it started, moved by the pan since, with its scale.
 public sealed unsafe partial class Win32Window
 {
     // winuser.h line 2424 (Windows SDK 10.0.26100); TerraFX does not name it.
@@ -19,6 +20,10 @@ public sealed unsafe partial class Win32Window
     private int _panNumber;
     private int _panX;
     private int _panY;
+
+    // Where a pinch's translation of 0 is, in physical pixels: the cursor at the pinch's start, less the pan's translation then.
+    private float _pinchX;
+    private float _pinchY;
 
     /// <summary>
     /// Gets or sets what asks for the window's next frame when a touchpad's interaction begins (design §7, "Touch and pen", I1c);
@@ -59,9 +64,9 @@ public sealed unsafe partial class Win32Window
             touchpad.CheckReset();
         }
 
-        while (touchpad.TryDequeue(out TouchpadPanKind kind, out float x, out float y))
+        while (touchpad.TryDequeue(out TouchpadPanKind kind, out float x, out float y, out float scale))
         {
-            DeliverPan(kind, x, y, frameTime);
+            DeliverPan(kind, x, y, scale, frameTime);
         }
 
         return touchpad.Polling;
@@ -76,11 +81,12 @@ public sealed unsafe partial class Win32Window
         _touchpad?.OnStatusChanged(current, previous);
 
     /// <summary>
-    /// Takes a new translation of the viewport's content, from its handler.
+    /// Takes a new transform of the viewport's content, from its handler.
     /// </summary>
     /// <param name="x">The translation along x, in physical pixels.</param>
     /// <param name="y">The translation along y, in physical pixels.</param>
-    internal void TouchpadContentUpdated(float x, float y) => _touchpad?.OnContentUpdated(x, y);
+    /// <param name="scale">The content's scale.</param>
+    internal void TouchpadContentUpdated(float x, float y, float scale = 1) => _touchpad?.OnContentUpdated(x, y, scale);
 
     /// <summary>
     /// Takes an interaction's begin or end, from its handler: a begin asks for a frame, which polls the viewport.
@@ -145,14 +151,15 @@ public sealed unsafe partial class Win32Window
     }
 
     // A queued input of the pan: the start takes a number and the cursor's position, which the updates and the end keep; an
-    // update's change goes from physical to logical pixels; the end gives the number back.
-    private void DeliverPan(TouchpadPanKind kind, float x, float y, TimeSpan frameTime)
+    // update's change goes from physical to logical pixels; the end gives the number back. A pinch starts at the cursor, and its
+    // inputs go where the pan's translation since moved it, with the scale.
+    private void DeliverPan(TouchpadPanKind kind, float x, float y, float scale, TimeSpan frameTime)
     {
         PointerInputKind input;
+        POINT cursor;
         switch (kind)
         {
             case TouchpadPanKind.Start:
-                POINT cursor;
                 _ = GetCursorPos(&cursor);
                 (_panX, _panY) = ToClient(cursor);
                 _panNumber = NumberOf(PanWin32Id, PointerType.Touchpad);
@@ -160,6 +167,18 @@ public sealed unsafe partial class Win32Window
                 break;
             case TouchpadPanKind.Update:
                 input = PointerInputKind.PanUpdate;
+                break;
+            case TouchpadPanKind.PinchStart:
+                _ = GetCursorPos(&cursor);
+                (int cursorX, int cursorY) = ToClient(cursor);
+                (_pinchX, _pinchY) = (cursorX - x, cursorY - y);
+                input = PointerInputKind.PinchStart;
+                break;
+            case TouchpadPanKind.PinchUpdate:
+                input = PointerInputKind.PinchUpdate;
+                break;
+            case TouchpadPanKind.PinchEnd:
+                input = PointerInputKind.PinchEnd;
                 break;
             default:
                 input = PointerInputKind.PanEnd;
@@ -171,12 +190,16 @@ public sealed unsafe partial class Win32Window
             return;
         }
 
-        var delta = input == PointerInputKind.PanUpdate ? new System.Numerics.Vector2(x, y) / ScaleFactor : default;
+        bool pinch = input is PointerInputKind.PinchStart or PointerInputKind.PinchUpdate or PointerInputKind.PinchEnd;
+        var delta =
+            input == PointerInputKind.PanUpdate ? new System.Numerics.Vector2(x, y) / ScaleFactor
+            : pinch ? new System.Numerics.Vector2(scale, 0)
+            : default;
         Deliver(
             new PointerInput(
                 input,
-                _panX,
-                _panY,
+                pinch ? (int)MathF.Round(_pinchX + x) : _panX,
+                pinch ? (int)MathF.Round(_pinchY + y) : _panY,
                 PointerButton.None,
                 PointerButtons.None,
                 KeyModifiers.None,
