@@ -271,6 +271,9 @@
 //   datagrid-edit              no window: Primitive.DataGrid over the same rows and columns set 3 px a frame across, then down,
 //                              with read-only columns and, when built with them, editable ones, each with a cell look and with
 //                              none: the same figures (row DG1, Issue #1822, TableCost.cs)
+//   datagrid-copy              no window: text::Copy on a data grid of 100,000 rows and 10 columns with 1,000, 10,000, and 100,000
+//                              rows selected, with all, and with the last alone: the time, the bytes, and the characters of a copy
+//                              (row DG1f, Issue #2331, GridCopyCost.cs)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -683,6 +686,7 @@ return SceneErrors.Finish(
         "table" => TableCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
+        "datagrid-copy" => GridCopyCost.Run(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),

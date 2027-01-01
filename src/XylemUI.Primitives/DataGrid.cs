@@ -101,7 +101,7 @@ public static partial class Primitive
 
     // One data grid: a table's list box and columns, with the current cell. The current row is the row focused last (the list's);
     // the grid keeps the current column, and writes the pair to the signal of the current cell, which the app may write too.
-    private sealed class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
+    private sealed partial class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
         where TKey : notnull
         where TColumnKey : notnull
     {
@@ -213,6 +213,7 @@ public static partial class Primitive
                 MarksLast = options.Cell is not null,
             };
             _current = options.CurrentCell ?? Signal.Create<DataGridCellKey<TKey, TColumnKey>?>(null);
+            FindCopyParts();
         }
 
         public Element BuildGrid()
@@ -227,6 +228,7 @@ public static partial class Primitive
         private Element BuildRows() =>
             Build()
                 .OnActionsOf<DataGridAction>(Act)
+                .OnActionsOf<TextAction>(Copy, CanCopy)
                 .OnAction<ListActions.SelectFocused>(SpaceTurns, EventPhase.Capture)
                 .On(PointerEventKind.Down, EventPhase.Capture, CellDown)
                 .On(PointerEventKind.Cancel, EventPhase.Capture, PressCancelled)

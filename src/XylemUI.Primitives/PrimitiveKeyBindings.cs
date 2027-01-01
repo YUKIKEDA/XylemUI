@@ -1002,6 +1002,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-shift-home", new ListActions.SelectFirst { Extend = true }, Grid);
         _ = keymap.Bind("ctrl-shift-end", new ListActions.SelectLast { Extend = true }, Grid);
         _ = keymap.Bind("f2", new DataGridActions.Edit(), Grid);
+        _ = keymap.Bind("ctrl-c", new TextActions.Copy(), Grid);
+        _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), Grid);
 
         // In an editor (design §13.1, "編集の終わり方"): Enter, Tab, and Shift with Tab commit and move; Esc cancels. An editor's own
         // keys win over these, as a text field's Enter does, which commits through the editor's look.
