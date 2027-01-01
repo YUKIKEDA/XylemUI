@@ -971,6 +971,13 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Returns whether the accessibility tree of a node's window is made and read: marks for it are taken only then.
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool IsAccessibilityRead(NodeHandle node) => WindowOf(node).MadeAccessibility is { IsActive: true };
+
+    /// <summary>
     /// Marks a node drawn in another place with no layout, once the tree is made: its own node of the accessibility tree, whose
     /// descendants' boxes count from it, or, for a node with none, the nodes its subtree gives.
     /// </summary>
@@ -1554,8 +1561,8 @@ internal sealed partial class UiTree
     internal void UnpinFromSpanStart(NodeHandle node) => _ = _spanPins.Remove(node);
 
     /// <summary>
-    /// Marks a child of a strip's item or of a cell to stay at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>), and
-    /// counts it.
+    /// Marks a child of a strip's item or of a cell to stay at the visible start of its span (<see
+    /// cref="ElementExtensions.PinToSpanStart"/>), and counts it.
     /// </summary>
     /// <param name="node">The child.</param>
     /// <returns>Whether the node had no mark before.</returns>

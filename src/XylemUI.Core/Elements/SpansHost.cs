@@ -291,7 +291,7 @@ internal sealed class SpansHost
         _ = List.Scroll.Offset.Get();
         _ = _placeVersion.Get();
         _ = List.Columns?.FrozenWidth();
-        if (Tree.SpanPins > 0 && Tree.Nodes.IsAlive(Node))
+        if (Tree.SpanPins > 0 && Tree.Nodes.IsAlive(Node) && Tree.IsAccessibilityRead(Node))
         {
             SpanPin.MarkIn(Tree, Node);
         }

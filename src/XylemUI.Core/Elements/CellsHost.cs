@@ -239,18 +239,6 @@ internal sealed class CellsHost
     }
 
     /// <summary>
-    /// Marks the children of the cells that stay at the visible start of their column for the accessibility tree, when their shift
-    /// changed.
-    /// </summary>
-    internal void MarkPins()
-    {
-        if (Tree.Nodes.IsAlive(Node))
-        {
-            SpanPin.MarkIn(Tree, Node);
-        }
-    }
-
-    /// <summary>
     /// Lays the row out again with the columns' new widths.
     /// </summary>
     internal void WidthsChanged()

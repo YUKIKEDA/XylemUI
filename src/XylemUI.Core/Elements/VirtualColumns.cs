@@ -65,8 +65,7 @@ public sealed class VirtualColumns
         _list = list;
         list.Columns = this;
         _ = Effect.Create(FindRange);
-        _ = Effect.Create(MarkFrozen);
-        _ = Effect.Create(MarkPins);
+        _ = Effect.Create(MarkMoved);
         Scope.OnCleanup(Detach);
     }
 
@@ -480,10 +479,33 @@ public sealed class VirtualColumns
     }
 
     // The frozen cells move with each scroll across, and their nodes of the accessibility tree take their boxes again where they are
-    // drawn (design §3.4, "先頭の列の固定"); so do the cells that were frozen, when the columns stop freezing.
-    private void MarkFrozen()
+    // drawn (design §3.4, "先頭の列の固定"); so do the cells that were frozen, when the columns stop freezing. The children of cells
+    // that stay at the visible start of their column move with the scroll too, and with the frozen columns' end ("項目の中の子を、見え
+    // ている始まりの端に留める").
+    private void MarkMoved()
     {
         _ = _list.Scroll.Offset.Get();
+        _ = _rowsStart.Get();
+        _ = FrozenWidth();
+        if (_tree is { SpanPins: > 0 } tree)
+        {
+            foreach (CellsHost host in _hosts)
+            {
+                if (!tree.Nodes.IsAlive(host.Node))
+                {
+                    continue;
+                }
+
+                // The rows are all in one window: while nobody reads it, none is looked at.
+                if (!tree.IsAccessibilityRead(host.Node))
+                {
+                    break;
+                }
+
+                SpanPin.MarkIn(tree, host.Node);
+            }
+        }
+
         int frozen = _frozenNow.Get();
         int marked = Math.Max(frozen, _frozenMarked);
         _frozenMarked = frozen;
@@ -495,24 +517,6 @@ public sealed class VirtualColumns
         foreach (CellsHost host in _hosts)
         {
             host.MarkFirstCells(marked);
-        }
-    }
-
-    // The children of cells that stay at the visible start of their column move with each scroll across, and with the frozen columns'
-    // end (design §3.4, "項目の中の子を、見えている始まりの端に留める"); a table with none looks at no row.
-    private void MarkPins()
-    {
-        _ = _list.Scroll.Offset.Get();
-        _ = _rowsStart.Get();
-        _ = FrozenWidth();
-        if (_tree is not { SpanPins: > 0 })
-        {
-            return;
-        }
-
-        foreach (CellsHost host in _hosts)
-        {
-            host.MarkPins();
         }
     }
 
