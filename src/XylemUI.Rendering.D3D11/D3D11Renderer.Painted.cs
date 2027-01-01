@@ -115,7 +115,7 @@ public sealed unsafe partial class D3D11Renderer
         ID3D11ShaderResourceView* view = _painted.View;
         _context->PSSetShaderResources(0, 1, &view);
         _context->DrawInstanced(4, (uint)draw.Count, 0, (uint)draw.Start);
-        view = _grayAtlas.View;
+        view = _grayAtlas!.View;
         _context->PSSetShaderResources(0, 1, &view);
     }
 }
