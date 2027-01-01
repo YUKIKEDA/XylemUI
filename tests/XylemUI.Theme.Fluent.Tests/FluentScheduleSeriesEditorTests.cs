@@ -420,10 +420,10 @@ public sealed class FluentScheduleSeriesEditorTests
     /// - WARP; a schedule in a window of 960 by 800 with a series from Monday 1999-12-27, or from the first Monday of that month.
     ///
     /// Steps:
-    /// - Open its editor for all; for the error, press the one weekday chosen.
+    /// - Open its editor for all; for the error, press the one weekday chosen, and move the pointer off it.
     ///
     /// Expected:
-    /// - The frame matches the golden.
+    /// - The frame matches the golden; for the error, the weekday is not checked.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
     /// <param name="name">The case.</param>
@@ -457,6 +457,10 @@ public sealed class FluentScheduleSeriesEditorTests
         if (name == "error")
         {
             scene.PressButton("Monday");
+            scene.App.Pointer.Move(2, 798);
+            scene.Settle();
+            Element monday = Assert.Single(scene.App.FindByRole(SemanticsRole.Button, "Monday"));
+            Assert.Equal(SemanticsStates.Checkable, scene.App.AccessibilityOf(monday).States & (SemanticsStates.Checkable | SemanticsStates.Checked));
         }
 
         await scene.App.MatchesGoldenAsync($"fluent-schedule-series-editor-{name}.png");
