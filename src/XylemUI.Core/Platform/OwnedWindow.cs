@@ -77,6 +77,15 @@ internal sealed class OwnedWindow
                     });
                 }
 
+                if (options.SizeLimits is { } limits)
+                {
+                    _ = Effect.Create(() =>
+                    {
+                        WindowSizeLimits wanted = limits.Get();
+                        window._handle?.SetSizeLimits(wanted);
+                    });
+                }
+
                 _ = Effect.Create(() => window.Change(isOpen.Get()));
             },
             "Window"
@@ -188,9 +197,13 @@ internal sealed class OwnedWindow
             {
                 CloseWithoutAsking();
             }
-            else if (Options.State?.Peek() is { } state && state != handle.Placement.State)
+            else
             {
-                handle.SetState(state);
+                handle.SetSizeLimits(Options.SizeLimits?.Peek() ?? default);
+                if (Options.State?.Peek() is { } state && state != handle.Placement.State)
+                {
+                    handle.SetState(state);
+                }
             }
         }
     }

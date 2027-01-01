@@ -139,7 +139,7 @@ public static partial class Primitive
                 _use24 = use24;
             }
 
-            _sides = second is null ? [new Side(first, time)] : [new Side(first, null), new Side(second, null)];
+            _sides = second is null ? [new Side(first, time)] : [new Side(first, null) { KeepsDay = _options.KeepsStartDay }, new Side(second, null)];
 
             // The segments are made again when the locale or the hours change, so that they follow the new pattern.
             IReadOnlySignal<IReadOnlyList<FormatKey>> key = Computed.Create<IReadOnlyList<FormatKey>>(() =>
@@ -225,7 +225,7 @@ public static partial class Primitive
             LocaleData locale = key.Locale;
             string time = _options.ShowSeconds ? "jms" : "jm";
             DateFormatter format =
-                _mode == SegmentedFieldMode.Time
+                _mode == SegmentedFieldMode.Time || side.KeepsDay
                     ? DateFormatter.FromSkeleton(locale, time, key.Use24HourFormat)
                     : DateFormatter.FromSkeletons(locale, "yMd", time, key.Use24HourFormat);
             var segments = new DateTimeSegments(format, locale.Names);
@@ -342,13 +342,14 @@ public static partial class Primitive
 
         // Takes the start shown as the one the length counts from.
         private void KeepStart() =>
-            _movedFrom = _options.MovesEnd && _sides[0].Segments?.Read(out DateTime start) == SegmentsRead.Value ? start : null;
+            _movedFrom =
+                _options.MovesEnd && _sides[0] is { Segments: not null } side && side.Read(out DateTime start) == SegmentsRead.Value ? start : null;
 
         // Moves the end by as much as the start was changed since the last time, so that the length stays (design §13.1, "予定表",
         // "入力の画面"). A side that is empty or incomplete moves nothing; the next start that is a time counts from the same one.
         private void MoveEnd()
         {
-            if (!_options.MovesEnd || !_sides[0].Edited || _sides[0].Segments!.Read(out DateTime start) != SegmentsRead.Value)
+            if (!_options.MovesEnd || !_sides[0].Edited || _sides[0].Read(out DateTime start) != SegmentsRead.Value)
             {
                 return;
             }
@@ -356,13 +357,13 @@ public static partial class Primitive
             DateTime? from = _movedFrom;
             _movedFrom = start;
             Side side = _sides[1];
-            if (from is not { } before || start == before || side.Segments!.Read(out DateTime end) != SegmentsRead.Value)
+            if (from is not { } before || start == before || side.Read(out DateTime end) != SegmentsRead.Value)
             {
                 return;
             }
 
             long moved = Math.Clamp(end.Ticks + (start - before).Ticks, 0, DateTime.MaxValue.Ticks);
-            side.Segments.Load(new DateTime(moved));
+            side.Segments!.Load(new DateTime(moved));
             side.Edited = true;
             Render(side);
         }
@@ -439,6 +440,10 @@ public static partial class Primitive
                 {
                     Role = SemanticsRole.Group,
                     Name = name,
+                    Description =
+                        side.KeepsDay && side.Peek() is { } kept
+                            ? DateFormatter.FromSkeleton(Untracked(_locale), "yMd", use24HourFormat: false).Format(kept)
+                            : null,
                     States = states,
                 }
             );
@@ -592,7 +597,7 @@ public static partial class Primitive
             }
 
             DateTime? read = null;
-            if (_mode == SegmentedFieldMode.Time)
+            if (_mode == SegmentedFieldMode.Time || side.KeepsDay)
             {
                 if (side.Format!.TryParse(text, out TimeOnly time))
                 {
@@ -619,12 +624,15 @@ public static partial class Primitive
         // nothing.
         private void Copy(Side side)
         {
-            if (side.Segments!.Read(out DateTime value) != SegmentsRead.Value)
+            if (side.Read(out DateTime value) != SegmentsRead.Value)
             {
                 return;
             }
 
-            string text = _mode == SegmentedFieldMode.Time ? side.Format!.Of(TimeOnly.FromDateTime(value)).ToString() : side.Format!.Format(value);
+            string text =
+                _mode == SegmentedFieldMode.Time || side.KeepsDay
+                    ? side.Format!.Of(TimeOnly.FromDateTime(value)).ToString()
+                    : side.Format!.Format(value);
             _ = _clipboard?.SetText(text);
         }
 
@@ -691,7 +699,7 @@ public static partial class Primitive
         {
             value = null;
             empty = false;
-            switch (side.Segments!.Read(out DateTime read))
+            switch (side.Read(out DateTime read))
             {
                 case SegmentsRead.Empty:
                     empty = true;
@@ -1000,6 +1008,21 @@ public static partial class Primitive
             // Whether a segment was edited since the segments last showed the value: a reading writes only an edited field, so that
             // the focus passing through keeps the value the app wrote, though the segments show less of it.
             public bool Edited { get; set; }
+
+            // Whether the segments are of the time alone, and the day is the value's (DateTimeFieldOptions.KeepsStartDay).
+            public bool KeepsDay { get; init; }
+
+            // Reads the segments, with the day of the value where they have none.
+            public SegmentsRead Read(out DateTime value)
+            {
+                SegmentsRead read = Segments!.Read(out value);
+                if (KeepsDay && read == SegmentsRead.Value && Peek() is { } kept)
+                {
+                    value = kept.Date + value.TimeOfDay;
+                }
+
+                return read;
+            }
 
             public DateTime? Get() => dateTime is not null ? dateTime.Get() : ToClock(time!.Get());
 
