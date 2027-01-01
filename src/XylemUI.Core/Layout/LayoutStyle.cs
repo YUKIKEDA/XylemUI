@@ -10,14 +10,19 @@ namespace XylemUI;
 internal readonly record struct LayoutStyle
 {
     // Pinned is the high bit of the byte that holds Position, and ScrollbarGutterAtStart the next: a bool of its own took the struct
-    // over an 8-byte boundary and made every node 8 bytes larger (UiNode 592 to 600 bytes). The three bits of Contain follow them.
+    // over an 8-byte boundary and made every node 8 bytes larger (UiNode 592 to 600 bytes).
     private const int PinnedBit = 0x80;
     private const int GutterAtStartBit = 0x40;
-    private const int ContainShift = 3;
+    private const int Flags = PinnedBit | GutterAtStartBit;
+
+    // Hidden is the low bit of the byte that holds Contain in the next three: the layout tests the byte once for both, where it
+    // tested Hidden alone, so that a node with no containment pays no test of its own for it (row L11, Issue #2009).
+    private const int HiddenBit = 0x01;
+    private const int ContainShift = 1;
     private const int ContainBits = 0x07 << ContainShift;
-    private const int Flags = PinnedBit | GutterAtStartBit | ContainBits;
 
     private readonly byte _position;
+    private readonly byte _display;
 
     /// <inheritdoc/>
     public override string ToString()
@@ -75,7 +80,11 @@ internal readonly record struct LayoutStyle
     /// L2): they are not laid out, take no room, and get an empty rectangle. Leaving it out of the algorithm keeps the
     /// algorithm for when the node is shown again.
     /// </summary>
-    public bool Hidden { get; init; }
+    public bool Hidden
+    {
+        get => (_display & HiddenBit) != 0;
+        init => _display = (byte)(value ? _display | HiddenBit : _display & ~HiddenBit);
+    }
 
     /// <summary>
     /// Gets a value indicating whether an absolutely positioned child of a scroll container stays in place while the content
@@ -97,8 +106,8 @@ internal readonly record struct LayoutStyle
     /// </summary>
     public Containment Contain
     {
-        get => (Containment)((_position & ContainBits) >> ContainShift);
-        init => _position = (byte)((_position & ~ContainBits) | (((int)value << ContainShift) & ContainBits));
+        get => (Containment)((_display & ContainBits) >> ContainShift);
+        init => _display = (byte)((_display & ~ContainBits) | (((int)value << ContainShift) & ContainBits));
     }
 
     /// <summary>
@@ -108,7 +117,7 @@ internal readonly record struct LayoutStyle
     public bool ContainsWidth
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => (_position & ((int)(Containment.Size | Containment.InlineSize) << ContainShift)) != 0;
+        get => (_display & ((int)(Containment.Size | Containment.InlineSize) << ContainShift)) != 0;
     }
 
     /// <summary>
@@ -117,7 +126,7 @@ internal readonly record struct LayoutStyle
     public bool ContainsHeight
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => (_position & ((int)Containment.Size << ContainShift)) != 0;
+        get => (_display & ((int)Containment.Size << ContainShift)) != 0;
     }
 
     /// <summary>
@@ -126,7 +135,17 @@ internal readonly record struct LayoutStyle
     public bool ContainsLayout
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => (_position & ((int)Containment.Layout << ContainShift)) != 0;
+        get => (_display & ((int)Containment.Layout << ContainShift)) != 0;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node is <see cref="Hidden"/> or has a kind of <see cref="Contain"/>: one test for both,
+    /// which a node with neither passes at the cost <see cref="Hidden"/> alone had.
+    /// </summary>
+    public bool IsHiddenOrContained
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _display != 0;
     }
 
     /// <summary>
@@ -139,7 +158,7 @@ internal readonly record struct LayoutStyle
         get
         {
             const int both = (int)(Containment.Size | Containment.Layout) << ContainShift;
-            return (_position & both) == both;
+            return (_display & both) == both;
         }
     }
 

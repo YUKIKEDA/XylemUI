@@ -315,7 +315,6 @@ internal static partial class LayoutEngine
             && input.Axis == RequestedAxis.Horizontal
             && (node.Layout.IntrinsicWidths is not null || node.Text is not null)
             && node.FirstChild.IsNone
-            && !node.Layout.Style.ContainsWidth
             && float.IsNaN(input.KnownDimensions.Width)
             && input.Available.Width.Kind is AvailableSpaceKind.MinContent or AvailableSpaceKind.MaxContent
         )
@@ -512,7 +511,7 @@ internal static partial class LayoutEngine
     private static Size Compute(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit, bool wantsBaseline, out float measuredBaseline) =>
         tree.NodeTimes is { } times && DevToolsSupport.IsSupported
             ? ComputeTimed(times, tree, handle, in input, commit, wantsBaseline, out measuredBaseline)
-            : ComputeNow(tree, handle, in input, commit, wantsBaseline, out measuredBaseline);
+            : ComputeNow<Uncontained>(tree, handle, in input, commit, wantsBaseline, out measuredBaseline);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Size ComputeTimed(
@@ -528,7 +527,7 @@ internal static partial class LayoutEngine
         times.Enter(handle);
         try
         {
-            return ComputeNow(tree, handle, in input, commit, wantsBaseline, out measuredBaseline);
+            return ComputeNow<Uncontained>(tree, handle, in input, commit, wantsBaseline, out measuredBaseline);
         }
         finally
         {
@@ -536,7 +535,52 @@ internal static partial class LayoutEngine
         }
     }
 
-    private static Size ComputeNow(UiTree tree, NodeHandle handle, in LayoutInput input, bool commit, bool wantsBaseline, out float measuredBaseline)
+    // A node with containment: ComputeNow's code for it, apart from the code every other node runs.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Size ComputeContainedNow(
+        UiTree tree,
+        NodeHandle handle,
+        in LayoutInput input,
+        bool commit,
+        bool wantsBaseline,
+        out float measuredBaseline
+    ) => ComputeNow<Contained>(tree, handle, in input, commit, wantsBaseline, out measuredBaseline);
+
+    /// <summary>
+    /// Whether <c>ComputeNow</c> runs the steps of containment: each kind is a struct, so that each has its own code, and a node
+    /// without containment runs none of their tests.
+    /// </summary>
+    private interface IContainmentKind
+    {
+        /// <summary>
+        /// Gets a value indicating whether the node may have containment.
+        /// </summary>
+        static abstract bool MayContain { get; }
+    }
+
+    // A node with no containment, as nearly every node.
+    private readonly struct Uncontained : IContainmentKind
+    {
+        public static bool MayContain => false;
+    }
+
+    // A node with size, inline-size, or layout containment.
+    private readonly struct Contained : IContainmentKind
+    {
+        public static bool MayContain => true;
+    }
+
+    // Without TKind.MayContain, the node has no containment, and the code for one is left out: a node with some is sent to the other
+    // kind by the test of Hidden, which reads containment in the same byte (row L11, Issue #2009).
+    private static Size ComputeNow<TKind>(
+        UiTree tree,
+        NodeHandle handle,
+        in LayoutInput input,
+        bool commit,
+        bool wantsBaseline,
+        out float measuredBaseline
+    )
+        where TKind : struct, IContainmentKind
     {
         measuredBaseline = BaselineNotMeasured;
 
@@ -549,8 +593,13 @@ internal static partial class LayoutEngine
         NodeHandle firstChild = before.FirstChild;
 
         // A hidden node takes no room and lays out nothing (row L2).
-        if (style.Hidden)
+        if (TKind.MayContain ? style.Hidden : style.IsHiddenOrContained)
         {
+            if (!TKind.MayContain && !style.Hidden)
+            {
+                return ComputeContainedNow(tree, handle, in input, commit, wantsBaseline, out measuredBaseline);
+            }
+
             if (commit)
             {
                 HideSubtree(tree, handle);
@@ -578,11 +627,25 @@ internal static partial class LayoutEngine
         Size size =
             style.HeightFactor != 1 && input.Axis != RequestedAxis.Horizontal && HeightFromContent(in style, in input)
                 ? ComputeScaled(tree, handle, in style, measure, text, firstChild, in input, commit, wantsBaseline, out baseline, out baselineChild)
-                : Dispatch(tree, handle, in style, measure, text, firstChild, in input, commit, wantsBaseline, out baseline, out baselineChild);
+            : TKind.MayContain && style.ContainsWidth
+                ? ComputeContained(
+                    tree,
+                    handle,
+                    in style,
+                    measure,
+                    text,
+                    firstChild,
+                    in input,
+                    commit,
+                    wantsBaseline,
+                    out baseline,
+                    out baselineChild
+                )
+            : Dispatch(tree, handle, in style, measure, text, firstChild, in input, commit, wantsBaseline, out baseline, out baselineChild);
 
         // Layout containment: the node has no baseline for its parent's alignment (Taffy's suppresses_baseline, design §3.2,
         // "containment"), which then takes it as a box without one.
-        if (style.ContainsLayout)
+        if (TKind.MayContain && style.ContainsLayout)
         {
             baseline = baseline == BaselineNotMeasured ? baseline : float.NaN;
             baselineChild = default;
@@ -624,7 +687,7 @@ internal static partial class LayoutEngine
         n.Layout.WasLaidOut = true;
         n.Layout.FirstBaseline = baseline;
         n.BaselineChild = baselineChild;
-        n.Layout.BaselineFromFirstChildWithOne = block && !style.ContainsLayout;
+        n.Layout.BaselineFromFirstChildWithOne = block && !(TKind.MayContain && style.ContainsLayout);
         n.Layout.CachedComputedBoundary = input.IsExact;
 
         // Marked again while it was laid out: the flags stay, and its new request runs in the next cycle.
@@ -667,32 +730,14 @@ internal static partial class LayoutEngine
     )
     {
         LayoutInput unscaled = input with { KnownDimensions = input.KnownDimensions with { Height = float.NaN } };
-        Size size = Dispatch(tree, handle, in style, measure, text, firstChild, in unscaled, commit, wantsBaseline, out baseline, out baselineChild);
+        Size size = style.ContainsWidth
+            ? ComputeContained(tree, handle, in style, measure, text, firstChild, in unscaled, commit, wantsBaseline, out baseline, out baselineChild)
+            : Dispatch(tree, handle, in style, measure, text, firstChild, in unscaled, commit, wantsBaseline, out baseline, out baselineChild);
 
         // The node's own limits and a height the parent gave win over the factor, as Flutter constrains the scaled height
         // (shifted_box.dart, lines 483 to 489).
         return new Size(size.Width, ScaledHeight(in style, in input, size.Height));
     }
-
-    // Runs the node's algorithm, or measures the node as if it had no content where it has size containment (design §3.2,
-    // "containment").
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Size Dispatch(
-        UiTree tree,
-        NodeHandle handle,
-        in LayoutStyle style,
-        MeasureFunc? measure,
-        TextLeaf? text,
-        NodeHandle firstChild,
-        in LayoutInput input,
-        bool commit,
-        bool wantsBaseline,
-        out float baseline,
-        out NodeHandle baselineChild
-    ) =>
-        style.ContainsWidth
-            ? ComputeContained(tree, handle, in style, measure, text, firstChild, in input, commit, wantsBaseline, out baseline, out baselineChild)
-            : DispatchAlgorithm(tree, handle, in style, measure, text, firstChild, in input, commit, wantsBaseline, out baseline, out baselineChild);
 
     // A node with size containment (CSS Containment 2 §3.1, design §3.2, "containment"): its size on a contained axis is that of a
     // box with no content, the stand-in size of ContainIntrinsicSize where there is one, so that a measuring run reads none of its
@@ -723,19 +768,7 @@ internal static partial class LayoutEngine
         }
 
         LayoutInput inner = ContainedInput(in style, in input, empty.Width, height ? empty.Height : float.NaN);
-        Size size = DispatchAlgorithm(
-            tree,
-            handle,
-            in style,
-            measure,
-            text,
-            firstChild,
-            in inner,
-            commit,
-            wantsBaseline,
-            out baseline,
-            out baselineChild
-        );
+        Size size = Dispatch(tree, handle, in style, measure, text, firstChild, in inner, commit, wantsBaseline, out baseline, out baselineChild);
         return height ? empty : new Size(empty.Width, size.Height);
     }
 
@@ -815,8 +848,10 @@ internal static partial class LayoutEngine
         };
     }
 
-    // Runs the node's algorithm.
-    private static Size DispatchAlgorithm(
+    // Runs the node's algorithm. It is inlined in ComputeNow, which every layout run enters: as a call of its own, with its eleven
+    // arguments, it held 1 % of the samples of the E2E layout run (Issue #2009).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Size Dispatch(
         UiTree tree,
         NodeHandle handle,
         in LayoutStyle style,
@@ -845,7 +880,7 @@ internal static partial class LayoutEngine
                 KnownDimensions = input.KnownDimensions with { Height = float.NaN },
                 SizingMode = SizingMode.ContentSize,
             };
-            Size measured = DispatchAlgorithm(
+            Size measured = Dispatch(
                 tree,
                 handle,
                 in style,

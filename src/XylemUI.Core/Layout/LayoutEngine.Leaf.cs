@@ -195,17 +195,29 @@ internal static partial class LayoutEngine
         TextLeaf? text = node.Text;
         tree.LayoutRunHook?.Invoke(handle);
         IntrinsicWidths widths;
-        try
+
+        // A leaf whose width has size containment has the content widths of its stand-in width, or none (design §3.2,
+        // "containment"): tested here, where the widths are computed once, and not where LayoutChild reads them for each node.
+        if (node.Layout.Style.ContainsWidth)
         {
-            widths = text is not null ? TextIntrinsicWidths(tree.Text!, text) : intrinsic!(knownHeight);
+            float width = Maybe.Or(tree.ContainIntrinsicSizeOf(handle).Width, 0);
+            widths = new IntrinsicWidths(width, width, DependsOnHeight: false);
         }
-        catch (Exception exception) when (exception is not InvariantViolationException)
+        else
         {
-            throw new LeafMeasureException(handle, exception);
-        }
+            try
+            {
+                widths = text is not null ? TextIntrinsicWidths(tree.Text!, text) : intrinsic!(knownHeight);
+            }
+            catch (Exception exception) when (exception is not InvariantViolationException)
+            {
+                throw new LeafMeasureException(handle, exception);
+            }
 #if DEBUG
-        VerifyIntrinsicWidths(tree, measure, text, knownHeight, widths);
+            VerifyIntrinsicWidths(tree, measure, text, knownHeight, widths);
 #endif
+        }
+
         if (tree.MeasuresOf(handle).StoreIntrinsicWidths(knownHeight, widths))
         {
             NoteOverwrite(tree, handle);
