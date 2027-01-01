@@ -2089,6 +2089,10 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public void SetState(WindowState state) { }
 
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
+
         public TextRenderingParameters TextRendering { get; init; } = TextRenderingParameters.Default;
 
         public ITextInputPlatform? TextInput { get; init; }
@@ -2187,6 +2191,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         public bool HasImage() => false;
 
         public bool HasText() => false;
+
+        public bool ClearAfter(TimeSpan delay) => false;
 
         public bool SetText(string text) => false;
 

@@ -35,7 +35,8 @@ public sealed unsafe class DrawStageRenderTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Run the frames' resize; draw the frame's display list and read the pixels. Write the same commands, in the same order, at
-    ///   the absolute positions the layout gives, into another list; draw it and read the pixels.
+    ///   the absolute positions the layout gives, into another list; draw it and read the pixels. A's border of 3 is 3.75 physical
+    ///   pixels, drawn and laid out as 4, which are 3.2 logical ones: B is at 13.2 (row W3, design §6.1.1).
     ///
     /// Expected:
     /// - The two images are the same, pixel for pixel; A's draw function received A's absolute bounds (10, 10, 120, 60), and D's
@@ -125,7 +126,7 @@ public sealed unsafe class DrawStageRenderTests(UiThreadFixture ui)
             direct.DrawShadow(10, 10, 120, 60, new CornerRadii(8), shadow);
             direct.FillRect(10, 10, 120, 60, new Paint(Red), new CornerRadii(8), new Border(new BorderWidths(3, 3, 3, 3), new Paint(Ink)));
             direct.FillRect(15, 15, 10, 10, Ink);
-            direct.FillRect(13, 13, 40, 20, new Paint(Green), default);
+            direct.FillRect(13.2f, 13.2f, 40, 20, new Paint(Green), default);
             direct.FillRect(100, 50, 60, 40, new Paint(Ink), default);
             direct.ResolveGlyphs(atlas);
             Color[] written = Draw(renderer, direct, width, height, atlas);
@@ -251,8 +252,9 @@ public sealed unsafe class DrawStageRenderTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Set the button's states (none, hovered, pressed, both); run the frames' resize; read the pixels. Write the background and
-    ///   border the states resolve, and the text in the color they resolve at the leaf's content box (22, 22 + 23.2), into another
-    ///   list; read its pixels.
+    ///   border the states resolve, and the text in the color they resolve at the leaf's content box (22.4, 22.4 + 23.2), into
+    ///   another list; read its pixels. The border of 2 is 2.5 physical pixels, drawn and laid out as 3, which are 2.4 logical ones
+    ///   (row W3, design §6.1.1).
     ///
     /// Expected:
     /// - The same pixels: none gray, ink, ink; hovered red, green, white; pressed green, ink, ink; both green, green, white.
@@ -315,7 +317,7 @@ public sealed unsafe class DrawStageRenderTests(UiThreadFixture ui)
             var direct = new DisplayList();
             direct.Reset(Scale);
             direct.FillRect(20, 20, 120, 40, new Paint(background), new CornerRadii(6), new Border(new BorderWidths(2, 2, 2, 2), new Paint(border)));
-            _ = direct.DrawText(context.Shaper.Shape(font, "nn", Japanese), font, 20, atlas, 22, 22 + 23.2f, text);
+            _ = direct.DrawText(context.Shaper.Shape(font, "nn", Japanese), font, 20, atlas, 22.4f, 22.4f + 23.2f, text);
             direct.ResolveGlyphs(atlas);
             Color[] written = Draw(renderer, direct, width, height, atlas);
 

@@ -14,6 +14,8 @@ public sealed class UiWorkEntryTests
     // - AutoHideScrollBarsHandler.Invoke and Win32Accessibility.OnAction run on another thread: what they queue is timed when the UI
     //   thread runs it. OnActivate and OnUpdate run inside WM_GETOBJECT, or inside a frame.
     // - FileDialogEvents' and Win32FileDialog's run on the dialog's own thread, and its result comes through the queue.
+    // - NotificationActivator's count their references and answer COM from their own tables, and Activate copies the arguments
+    //   and queues them: the app's handler is timed when the UI thread runs it.
     // - Win32PlatformApp.FindFront runs inside the call that looks for the window at a point, and compares windows.
     // - GpuDoneWatch.Done runs on a thread of the pool and only stores the counter (row R2's 2 ms rule).
     // - TextAnalysisSource answers while DirectWrite lays a text out, and TsfInputScope as TSF asks what a text field takes.
@@ -24,6 +26,8 @@ public sealed class UiWorkEntryTests
         .. Of("FileDialogEvents", "QueryInterface", "AddRef", "Release"),
         .. Of("FileDialogEvents", "Accept", "Default", "FolderChange", "FolderChanging"),
         .. Of("Win32FileDialog", "OnTimer"),
+        .. Of("NotificationActivator", "FactoryQueryInterface", "CallbackQueryInterface", "AddRef", "Release"),
+        .. Of("NotificationActivator", "CreateInstance", "LockServer", "Activate"),
         .. Of("Win32PlatformApp", "FindFront"),
         .. Of("GpuDoneWatch", "Done"),
         .. Of("FontDataOwner", "QueryInterface", "AddRef", "Release"),
