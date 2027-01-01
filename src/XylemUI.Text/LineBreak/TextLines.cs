@@ -47,15 +47,37 @@ internal readonly record struct LaidGlyph(uint GlyphId, int Cluster, float Advan
 /// <param name="Emergency">Whether the line was cut at a grapheme cluster boundary because no break opportunity fit.</param>
 internal readonly record struct LineSpan(int Start, int End, bool Hyphenated, bool Mandatory, bool Emergency)
 {
-    private readonly byte _order;
+    // The three of the constructor, and the two below, in one field: a line is then three fields, which the JIT keeps in registers.
+    private readonly int _flags = (Hyphenated ? 1 : 0) | (Mandatory ? 2 : 0) | (Emergency ? 4 : 0);
+
+    /// <summary>Gets a value indicating whether the line ends at a soft hyphen, drawn as a hyphen.</summary>
+    public bool Hyphenated
+    {
+        get => (_flags & 1) != 0;
+        init => _flags = value ? _flags | 1 : _flags & ~1;
+    }
+
+    /// <summary>Gets a value indicating whether the line ends at a hard line break or the end of the text.</summary>
+    public bool Mandatory
+    {
+        get => (_flags & 2) != 0;
+        init => _flags = value ? _flags | 2 : _flags & ~2;
+    }
+
+    /// <summary>Gets a value indicating whether the line was cut at a grapheme cluster boundary because no break opportunity fit.</summary>
+    public bool Emergency
+    {
+        get => (_flags & 4) != 0;
+        init => _flags = value ? _flags | 4 : _flags & ~4;
+    }
 
     /// <summary>
     /// Gets a value indicating whether the paragraph of a line laid out runs right to left: the spaces at its end hang on its left.
     /// </summary>
     public bool RightToLeft
     {
-        get => (_order & 1) != 0;
-        init => _order = (byte)(value ? _order | 1 : _order & ~1);
+        get => (_flags & 8) != 0;
+        init => _flags = value ? _flags | 8 : _flags & ~8;
     }
 
     /// <summary>
@@ -63,8 +85,8 @@ internal readonly record struct LineSpan(int Start, int End, bool Hyphenated, bo
     /// </summary>
     public bool Turned
     {
-        get => (_order & 2) != 0;
-        init => _order = (byte)(value ? _order | 2 : _order & ~2);
+        get => (_flags & 16) != 0;
+        init => _flags = value ? _flags | 16 : _flags & ~16;
     }
 
     /// <inheritdoc/>
