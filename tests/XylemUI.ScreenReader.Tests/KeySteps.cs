@@ -8,12 +8,12 @@ internal sealed class KeySteps
     private readonly List<string> _steps = [];
 
     /// <summary>
-    /// Gets the steps, comma-separated, as <see cref="NvdaRun.Run"/> takes them.
+    /// Gets the steps, comma-separated, as <see cref="NvdaRun.Run(string, string, string, string)"/> takes them.
     /// </summary>
     public string Text => string.Join(',', _steps);
 
     /// <summary>
-    /// Adds a step: a key chord, one held down, a drag, a turn of the wheel, or a wait (<see cref="NvdaRun.Run"/>).
+    /// Adds a step: a key chord, one held down, a drag, a turn of either wheel, or a wait (<see cref="NvdaRun.Run(string, string, string, string)"/>).
     /// </summary>
     /// <param name="step">The step.</param>
     /// <returns>The step's number, from 1.</returns>

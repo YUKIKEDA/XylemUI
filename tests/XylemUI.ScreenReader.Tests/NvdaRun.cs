@@ -63,6 +63,7 @@ internal static partial class NvdaRun
         ["ctrl"] = 0x11,
         ["alt"] = 0x12,
         ["period"] = 0xBE,
+        ["f2"] = 0x71,
         ["f10"] = 0x79,
 
         // NVDA's modifier: Insert, in the desktop and the laptop layouts.
@@ -83,12 +84,25 @@ internal static partial class NvdaRun
     /// character in the laptop layout), <c>hold:&lt;downs&gt;:&lt;chord&gt;</c>, a chord held while its last key goes down that many times,
     /// <c>drag:&lt;x&gt;:&lt;y&gt;:&lt;x&gt;:&lt;y&gt;</c>, a drag with the left button from one point of the sample's client area to another in
     /// logical pixels, <c>wheel:&lt;x&gt;:&lt;y&gt;:&lt;notches&gt;</c>, a turn of the wheel down over a point, at most 273 notches,
+    /// <c>hwheel:&lt;x&gt;:&lt;y&gt;:&lt;notches&gt;</c>, a turn of the sideways wheel to the right over a point, at most 273 notches,
     /// or <c>wait:&lt;ms&gt;</c>.
     /// </param>
-    /// <param name="arguments">The sample's arguments after its locale, or none.</param>
     /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
     /// <returns>The speech, by step.</returns>
-    public static SpeechLog Run(string sample, string locale, string steps, string[]? arguments = null, [CallerMemberName] string test = "")
+    public static SpeechLog Run(string sample, string locale, string steps, [CallerMemberName] string test = "") =>
+        Run(sample, locale, steps, [], test);
+
+    /// <summary>
+    /// Runs the sample with more arguments after its locale, sends the steps, and returns what NVDA spoke at the start and after
+    /// each step.
+    /// </summary>
+    /// <param name="sample">The sample's name: its folder under <c>samples/</c> and its executable.</param>
+    /// <param name="locale">The run's locale, <c>ja</c> or <c>en</c> (<see cref="Run(string, string, string, string)"/>).</param>
+    /// <param name="steps">The steps (<see cref="Run(string, string, string, string)"/>).</param>
+    /// <param name="arguments">The sample's arguments after <c>--locale</c>, such as <c>--wide</c>.</param>
+    /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
+    /// <returns>The speech, by step.</returns>
+    public static SpeechLog Run(string sample, string locale, string steps, IReadOnlyList<string> arguments, [CallerMemberName] string test = "")
     {
         if (locale is not ("ja" or "en"))
         {
@@ -108,7 +122,7 @@ internal static partial class NvdaRun
             {
                 _ = ToDrag(step);
             }
-            else if (step.StartsWith("wheel:", StringComparison.Ordinal))
+            else if (step.StartsWith("wheel:", StringComparison.Ordinal) || step.StartsWith("hwheel:", StringComparison.Ordinal))
             {
                 _ = ToWheel(step);
             }
@@ -121,7 +135,7 @@ internal static partial class NvdaRun
         // A window of a person at the machine can take the foreground; such a run reads nothing about the sample, and runs again.
         for (int attempt = 1; ; attempt++)
         {
-            SpeechLog speech = RunOnce(sample, locale, arguments ?? [], parsed, test, out string? lost);
+            SpeechLog speech = RunOnce(sample, locale, arguments, parsed, test, out string? lost);
             if (lost is null)
             {
                 return speech;
@@ -136,7 +150,7 @@ internal static partial class NvdaRun
         }
     }
 
-    private static SpeechLog RunOnce(string sample, string locale, string[] arguments, string[] parsed, string test, out string? lost)
+    private static SpeechLog RunOnce(string sample, string locale, IReadOnlyList<string> arguments, string[] parsed, string test, out string? lost)
     {
         lost = null;
         string root = RepositoryRoot();
@@ -193,7 +207,7 @@ internal static partial class NvdaRun
     private static Exception? Drive(
         string sample,
         string locale,
-        string[] arguments,
+        IReadOnlyList<string> arguments,
         string[] parsed,
         string exe,
         string nvda,
@@ -283,7 +297,12 @@ internal static partial class NvdaRun
                 }
                 else if (parsed[i].StartsWith("wheel:", StringComparison.Ordinal))
                 {
-                    SendWheel(window, ToWheel(parsed[i]));
+                    SendWheel(window, ToWheel(parsed[i]), across: false);
+                    step.Start(clock.Elapsed, isKey: false);
+                }
+                else if (parsed[i].StartsWith("hwheel:", StringComparison.Ordinal))
+                {
+                    SendWheel(window, ToWheel(parsed[i]), across: true);
                     step.Start(clock.Elapsed, isKey: false);
                 }
                 else
@@ -539,11 +558,12 @@ internal static partial class NvdaRun
         int[] parts = [.. step.Split(':').Skip(1).Select(static part => int.Parse(part, CultureInfo.InvariantCulture))];
         return parts is [_, _, > 0 and <= Most]
             ? parts
-            : throw new ArgumentException($"The step '{step}' is not wheel:<x>:<y>:<1 to {Most}>.", nameof(step));
+            : throw new ArgumentException($"The step '{step}' is not wheel:<x>:<y>:<1 to {Most}> or hwheel:<x>:<y>:<1 to {Most}>.", nameof(step));
     }
 
-    // Turns the wheel down over the point, and puts the pointer back in the screen's corner when the window has taken the turn.
-    private static unsafe void SendWheel(HWND window, int[] turn)
+    // Turns the wheel down, or the sideways wheel to the right, over the point, and puts the pointer back in the screen's corner when
+    // the window has taken the turn.
+    private static unsafe void SendWheel(HWND window, int[] turn, bool across)
     {
         const int TakeMs = 100;
         float scale = GetDpiForWindow(window) / 96f;
@@ -554,8 +574,10 @@ internal static partial class NvdaRun
         _ = SetCursorPos(at.x, at.y);
         INPUT input = default;
         input.type = INPUT.INPUT_MOUSE;
-        input.mi.dwFlags = MOUSEEVENTF.MOUSEEVENTF_WHEEL;
-        input.mi.mouseData = unchecked((uint)(-120 * turn[2]));
+
+        // WM_MOUSEWHEEL counts a turn toward the user as negative, and WM_MOUSEHWHEEL a turn to the right as positive.
+        input.mi.dwFlags = across ? (uint)MOUSEEVENTF.MOUSEEVENTF_HWHEEL : (uint)MOUSEEVENTF.MOUSEEVENTF_WHEEL;
+        input.mi.mouseData = unchecked((uint)((across ? 120 : -120) * turn[2]));
         if (SendInput(1, &input, sizeof(INPUT)) != 1)
         {
             throw new InvalidOperationException("The desktop refused the mouse's wheel.");

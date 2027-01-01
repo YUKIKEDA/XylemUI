@@ -74,12 +74,7 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
     /// <returns><see langword="null"/>: every appointment is taken.</returns>
     public string? Create(AppointmentDraft draft)
     {
-        var made = new Appointment<string>($"made-{++_made}", draft.Title, draft.Start, draft.End)
-        {
-            AllDay = draft.AllDay,
-            Category = draft.Category,
-        };
-        _ones.Set([.. _ones.Get(), made]);
+        Add($"made-{++_made}", draft, []);
         return null;
     }
 
@@ -111,6 +106,14 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
     public string? ChangeSeries(AppointmentSeriesChange<string> change)
     {
         (Series? series, DateOnly from) = Find(change.Occurrence);
+        if (series is null)
+        {
+            // An appointment of one time that the user gave a rule.
+            _ones.Set([.. _ones.Get().Where(one => one.Key != change.Occurrence.Key)]);
+            Add($"made-{++_made}", change.After!, []);
+            return null;
+        }
+
         if (change.Scope == RecurrenceScope.All)
         {
             from = DateOnly.MinValue;
@@ -119,20 +122,40 @@ internal sealed class ScheduleData(IReadOnlyList<Appointment<string>> ones, IRea
         var made = new List<Series>();
         if (change.Earlier is { } earlier)
         {
-            made.Add(new Series(series!.Name, earlier, series.Alone.Where(one => one.Key < from).ToDictionary()));
+            made.Add(new Series(series.Name, earlier, series.Alone.Where(one => one.Key < from).ToDictionary()));
         }
 
         if (change.After is { } after)
         {
-            // The dates left out move with the others, so that the rule still skips them. What this sample repeats is weekly.
-            string name = change.Earlier is null ? series!.Name : $"{series!.Name}+{++_split}";
+            string name = change.Earlier is null ? series.Name : $"{series.Name}+{++_split}";
             int first = change.Earlier is null ? DateOnly.FromDateTime(change.Before.Start).DayNumber : from.DayNumber;
-            int days = DateOnly.FromDateTime(after.Start).DayNumber - first;
-            made.Add(Named(name, after, series.Alone.Where(one => one.Key >= from).Select(one => (one.Key.AddDays(days), one.Value))));
+
+            // The dates left out move with the others of days and weeks, so that the rule still skips them. Those of months, and of a
+            // rule of another kind, have no such move, and stay.
+            RecurrenceFrequency? kind = after.Recurrence?.Frequency;
+            bool shifts = kind is RecurrenceFrequency.Daily or RecurrenceFrequency.Weekly && kind == change.Before.Recurrence!.Frequency;
+            int days = shifts ? DateOnly.FromDateTime(after.Start).DayNumber - first : 0;
+            Replace(series, [.. made]);
+            Add(name, after, series.Alone.Where(one => one.Key >= from).Select(one => (one.Key.AddDays(days), one.Value)));
+            return null;
         }
 
-        Replace(series!, [.. made]);
+        Replace(series, [.. made]);
         return null;
+    }
+
+    // An appointment of one time, or a series where it has a rule. A series that lost its rule keeps none of those changed alone.
+    private void Add(string name, AppointmentDraft draft, IEnumerable<(DateOnly Date, Appointment<string>? One)> alone)
+    {
+        if (draft.Recurrence is null)
+        {
+            var one = new Appointment<string>(name, draft.Title, draft.Start, draft.End) { AllDay = draft.AllDay, Category = draft.Category };
+            _ones.Set([.. _ones.Get(), one]);
+        }
+        else
+        {
+            _series.Set([.. _series.Get(), Named(name, draft, alone)]);
+        }
     }
 
     private static string KeyOf(Series series, DateOnly date) => $"{series.Name} {date.ToString(DateFormat, CultureInfo.InvariantCulture)}";
