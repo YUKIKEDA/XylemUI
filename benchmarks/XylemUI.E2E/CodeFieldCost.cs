@@ -25,6 +25,7 @@ namespace XylemUI.E2E;
 // *_us is the whole of a sample; *_input_us_p50 the delivery of its input; *_bytes the bytes it allocates on this thread, the median.
 // With --a11y the tree for assistive technology is active, and each frame makes the update AccessKit takes, freed at once: no
 // adapter and no client. *_nodes is the number of nodes of the last sample's update.
+// *_slowest_* tell what the longest sample did; *_slowest_cycles beside *_cycles_p50 tells work from a wait, which adds no cycles.
 // make_ms is the time from the text to the first frame; read_ms from there until the tokenizer has read all lines.
 internal static class CodeFieldCost
 {
@@ -83,18 +84,21 @@ internal static class CodeFieldCost
                 List<double> total = new(Samples);
                 List<double> delivered = new(Samples);
                 List<double> bytes = new(Samples);
+                List<double> cycles = new(Samples);
                 int nodes = 0;
                 int collected = 0;
-                (double Us, int Number, int Collections, long Bytes, int Nodes) slowest = default;
+                (double Us, int Number, int Collections, long Bytes, int Nodes, double Cycles) slowest = default;
                 for (int i = 0; i < Samples + Warm; i++)
                 {
                     int collections = GC.CollectionCount(0);
                     long allocated = GC.GetAllocatedBytesForCurrentThread();
+                    ulong ran = ThreadCycleTime.Now();
                     long start = Stopwatch.GetTimestamp();
                     input(i % Math.Max(1, (lines / 40) - 1));
                     long sent = Stopwatch.GetTimestamp();
                     scene.Frame();
                     long drawn = Stopwatch.GetTimestamp();
+                    ran = ThreadCycleTime.Now() - ran;
                     long made = GC.GetAllocatedBytesForCurrentThread() - allocated;
                     collections = GC.CollectionCount(0) - collections;
                     nodes = scene.UpdateNodes;
@@ -105,10 +109,11 @@ internal static class CodeFieldCost
                         total.Add(Stopwatch.GetElapsedTime(start, drawn).TotalMicroseconds);
                         delivered.Add(Stopwatch.GetElapsedTime(start, sent).TotalMicroseconds);
                         bytes.Add(made);
+                        cycles.Add(ran);
                         collected += collections > 0 ? 1 : 0;
                         if (total[^1] > slowest.Us)
                         {
-                            slowest = (total[^1], i - Warm, collections, made, nodes);
+                            slowest = (total[^1], i - Warm, collections, made, nodes, ran);
                         }
                     }
                 }
@@ -116,12 +121,14 @@ internal static class CodeFieldCost
                 into.Series(name + "_us", total);
                 into.Number(name + "_input_us_p50", Median(delivered));
                 into.Number(name + "_bytes", Median(bytes));
+                into.Number(name + "_cycles_p50", Median(cycles));
 
                 // What the longest frame did: a collection, arrays that grew, or more nodes than the others.
                 into.Number(name + "_collected_frames", collected);
                 into.Number(name + "_slowest_number", slowest.Number);
                 into.Number(name + "_slowest_collections", slowest.Collections);
                 into.Number(name + "_slowest_bytes", slowest.Bytes);
+                into.Number(name + "_slowest_cycles", slowest.Cycles);
                 if (a11y)
                 {
                     into.Number(name + "_nodes", nodes);
