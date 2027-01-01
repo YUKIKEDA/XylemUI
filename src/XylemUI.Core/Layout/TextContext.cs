@@ -1,4 +1,5 @@
 using XylemUI.Text;
+using XylemUI.Text.Bidi;
 using XylemUI.Text.LineBreak;
 
 namespace XylemUI;
@@ -45,6 +46,11 @@ internal sealed class TextContext : IDisposable
     /// Gets the shaper.
     /// </summary>
     public TextShaper Shaper { get; } = new();
+
+    /// <summary>
+    /// Gets what orders the texts with parts that run right to left (design §4.2).
+    /// </summary>
+    public TextOrder Order { get; } = new();
 
     /// <summary>
     /// Gets the line breaker.
