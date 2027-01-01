@@ -302,7 +302,7 @@ GitHub Issue は着手中の作業単位だけ切る。完了条件の詳細は 
 | DG1b | 編集できる表の見出しを押しての並べ替え（行 DG1 の決定の並べ替えの形）。アプリが一覧から外した列の並べ替えは解く（設計 §13.1「列を隠す」）。残っていることの 2（10 万行と 100 万行の並べる時間と割り当て）はこの行で行う | not-started | #2024 | — |
 | DG1c | 編集できる表の絞り込み（見出しの絞り込みのボタン、表が持つ見え方の索引）。アプリが一覧から外した列の絞り込みは解く（設計 §13.1「列を隠す」） | not-started | — | — |
 | DG1d | 編集できる表の列の固定（`FrozenCount`。設計は行 V2D の PR #2023） | not-started | — | — |
-| DG1e | 編集できる表の行のグループ | not-started | — | — |
+| DG1e | 編集できる表の行のグループ | in-progress | #2361 | — |
 | DG1f | 編集できる表の Ctrl+C の写し（チェックボックスの列は True と False。[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8087930978)）。Ctrl+V は持たない（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1937#issuecomment-8087931332)） | not-started | — | — |
 | DG1g | 編集できる表の追加の機能の 1 つ目（Grill の 1〜3 巡目、Issue #1822 で決定）: 列の `CanEdit`（行ごとに直せるか）、編集中の列が一覧から外れた時の確定と取り消しと、今のセルの移動。見出しで列の順を変えることと行の詳細は、行 DG1i に分けた（見出しの口は行 DG1b が足すので、その上に作る） | in-progress | #1822 | §13.1 |
 | DG1i | 編集できる表の追加の機能の 2 つ目（行 DG1g から分けた。行 DG1b の見出しの口の上に作る）: 見出しのドラッグと Ctrl+Shift+左右で列の順を変える（順はアプリの一覧が持ち、列の `CanMove`）、行の詳細（WCT の形）。名前と見た目と細かい動きは、オーナーの答え（[型ごとの既定の 3 つ](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8115301048)、[列の順と行の詳細](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8116220848)）で決めた。設計は PR #2229 | not-started | #1822 | §13.1 |
