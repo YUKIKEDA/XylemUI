@@ -1899,7 +1899,7 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
 
-        log.AssertSaid(review, "Room 1、予定 2 件、Seats 8 リスト", "Room 1, 2 appointments, Seats 8 list");
+        log.AssertSaid(review, "Room 1、予定 2 件、Seats 8 リスト 2の3", "Room 1, 2 appointments, Seats 8 list 2 of 3");
         log.AssertSaid(
             review,
             "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
@@ -1911,8 +1911,8 @@ public sealed class SampleSpeechTests
             "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
         );
         log.AssertNotSaid(dentist, "Room 1");
-        log.AssertSaid(lunch, "Room 2、予定 1 件、Seats 20 リスト", "Room 2, 1 appointment, Seats 20 list");
-        log.AssertSaid(slot, "割り当てなし、予定 2 件 リスト", "Unassigned, 2 appointments list");
+        log.AssertSaid(lunch, "Room 2、予定 1 件、Seats 20 リスト 3の3", "Room 2, 1 appointment, Seats 20 list 3 of 3");
+        log.AssertSaid(slot, "割り当てなし、予定 2 件 リスト 1の3", "Unassigned, 2 appointments list 1 of 3");
         log.AssertSaid(slot, "6:00、2000年1月2日日曜日 データ項目", "6:00\u202fAM, Sunday, January 2, 2000 data item");
     }
 
