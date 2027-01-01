@@ -92,8 +92,7 @@ public sealed class FluentDataGridFrozenTests
         _ = app.PumpAndSettle();
         selection.Select("r1");
         current.Set(new DataGridCellKey<string, int>("r1", 2));
-        Element row = app.FindByRole(SemanticsRole.Row)
-            .First(r => app.AccessibilityOf(r).IsFocusable && app.AccessibilityOf(r).PositionInSet == 2);
+        Element row = app.FindByRole(SemanticsRole.Row).First(r => app.AccessibilityOf(r).IsFocusable && app.AccessibilityOf(r).PositionInSet == 2);
         _ = app.Focus(row);
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Right);

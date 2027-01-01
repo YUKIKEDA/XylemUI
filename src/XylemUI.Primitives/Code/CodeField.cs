@@ -623,7 +623,7 @@ public static partial class Primitive
                     CodeLine line = _shown[caretLine - first]!;
                     float x = textLeft - offset.X + XOf(line, selection.Caret - _buffer.LineStart(caretLine));
                     float y = bounds.Y + (float)(top + ((double)caretLine * height));
-                    context.FillRect(x, y, CaretWidth, height, ForegroundOf(_tree, _field));
+                    context.FillLine(x, y, CaretWidth, height, LineAxis.Width, ForegroundOf(_tree, _field));
                 }
             }
 

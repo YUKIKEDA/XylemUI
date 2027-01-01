@@ -70,6 +70,12 @@ internal struct LayoutState
     public bool ContentOverflows;
 
     /// <summary>
+    /// The side that is the thickness of a line (<see cref="LayoutStyle.Line"/>), kept when the style is set: the draw stage reads it
+    /// for each node it draws.
+    /// </summary>
+    public LineAxis Line;
+
+    /// <summary>
     /// The number of children that are hidden or absolutely positioned (row L2), kept by <see cref="UiTree.AppendChild"/> and
     /// <see cref="UiTree.SetStyle"/>. Where it is 0, the usual case, a container's algorithm reads no child's style to find its
     /// items: reading it cost the relayout after one change of row L1a's scene about 5 % (another part of each child's node).

@@ -601,6 +601,14 @@ internal sealed class FocusManager
                 bool down = y >= Overflow.Hidden;
                 if (Tree.VirtualHostOf(parent) is { } list)
                 {
+                    // A row wider than the viewport, a table's, shows a part of itself wherever the list is across: the focus that
+                    // goes from row to row leaves that position (design §7, "Bring into view").
+                    if (below == node && !center)
+                    {
+                        across &= list.Horizontal || size.X <= viewport.Width;
+                        down &= !list.Horizontal || size.Y <= viewport.Height;
+                    }
+
                     // The frozen cells stay and cover the start of the viewport, past which any other node comes into view.
                     if (frozen)
                     {
@@ -823,7 +831,7 @@ internal sealed class FocusManager
     // Tells the lists that keep to their bottom which of their rows a node that took the focus is in.
     private void NoteInLists(NodeHandle node)
     {
-        if (!Tree.HasVirtualHosts || !Tree.Nodes.IsAlive(node))
+        if (_window.Rows.VirtualHosts.Count == 0 || !Tree.Nodes.IsAlive(node))
         {
             return;
         }

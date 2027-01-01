@@ -912,7 +912,7 @@ public static partial class Primitive
 
             if (_blink.Shown)
             {
-                context.FillRect(bounds.X + x, bounds.Y + y, width, caret.Height, options.CaretColor ?? ForegroundOf(_tree, _field));
+                context.FillLine(bounds.X + x, bounds.Y + y, width, caret.Height, LineAxis.Width, options.CaretColor ?? ForegroundOf(_tree, _field));
             }
         }
 

@@ -354,14 +354,11 @@ public sealed class DataGridFrozenTests
         scene.Frozen.Set(1);
         _ = scene.App.PumpAndSettle();
 
-        _ = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            i =>
-            {
-                scene.Scroll.ScrollTo(new System.Numerics.Vector2(300 + (i & 1), 0));
-                _ = scene.App.PumpAndSettle();
-            }
-        );
+        _ = PerformanceAssert.DoesNotAllocate(1_000, i =>
+        {
+            scene.Scroll.ScrollTo(new System.Numerics.Vector2(300 + (i & 1), 0));
+            _ = scene.App.PumpAndSettle();
+        });
     }
 
     private sealed class Scene : IAsyncDisposable
@@ -417,13 +414,7 @@ public sealed class DataGridFrozenTests
             scene.Columns = Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns);
             var options = new DataGridOptions<string, string, int> { CurrentCell = scene.Current, FrozenCount = scene.Frozen };
             scene.App = await HeadlessApp.StartAsync(() =>
-                DataGrid(
-                        Signal.Create<IReadOnlyList<string>>(rows),
-                        s => s,
-                        scene.Columns,
-                        new SelectionModel<string>(SelectionMode.Single),
-                        options
-                    )
+                DataGrid(Signal.Create<IReadOnlyList<string>>(rows), s => s, scene.Columns, new SelectionModel<string>(SelectionMode.Single), options)
                     .Width(400)
                     .Height(300)
             );

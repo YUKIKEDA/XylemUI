@@ -229,6 +229,229 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             Assert.Null(first.Accessibility.Find(b));
         });
 
+    /// <summary>
+    /// What a frame writes and tells after its layout is the window's own: another window's scroll range, size, and watcher wait for that
+    /// window's frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows. Each has a root with a scroll container of 100 x 50 that holds a box of 100 x 80, and the container has a
+    ///   scroll state, a size state, and a watcher.
+    ///
+    /// Steps:
+    /// - Lay out both windows. Write and tell for the second window, then for the first.
+    ///
+    /// Expected:
+    /// - After the second's, its range is 30, its size is 100 x 50, and its watcher was told once; the first's are 0, 0 x 0, and not told.
+    /// - After the first's, both have the same.
+    /// </remarks>
+    [Fact]
+    public void AfterLayout_RunsTheWindowsOwnNodesAlone() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            UiWindow first = tree.MainWindow;
+            var second = new UiWindow(tree);
+            var a = new Watched(first);
+            var b = new Watched(second);
+
+            Publish(second);
+            Assert.Equal((0f, new Size(0, 0), 0), a.Values);
+            Assert.Equal((30f, new Size(100, 50), 1), b.Values);
+
+            Publish(first);
+            Assert.Equal((30f, new Size(100, 50), 1), a.Values);
+            Assert.Equal((30f, new Size(100, 50), 1), b.Values);
+        });
+
+    /// <summary>
+    /// A subtree put under another window's root takes its states and its watcher along, and a node freed there is forgotten there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows. The first has the container of <see cref="AfterLayout_RunsTheWindowsOwnNodesAlone"/>, laid out and written.
+    ///
+    /// Steps:
+    /// - Move the container to the second window's root and make its box 100 x 90. Lay out and write the first, then the second. Remove the
+    ///   container.
+    ///
+    /// Expected:
+    /// - The tree finds the same states by the node all along.
+    /// - The first's frame leaves the range at 30 and tells no watcher; the second's makes it 40 and tells it.
+    /// - After the removal, neither window has an entry, and the scroll state is attached to no tree.
+    /// </remarks>
+    [Fact]
+    public void MovedSubtree_TakesItsStatesToTheOtherWindow() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            UiWindow first = tree.MainWindow;
+            var second = new UiWindow(tree);
+            var watched = new Watched(first);
+            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            LayOut(second, secondRoot);
+            Publish(first);
+
+            tree.DetachAfter(watched.Root, default, watched.Container);
+            tree.AppendChild(secondRoot, watched.Container);
+            tree.SetStyle(watched.Content, Fixed(100, 90));
+            Assert.Same(watched.Scroll, tree.ScrollStateOf(watched.Container));
+            Assert.Same(watched.Size, tree.LayoutSizeStateOf(watched.Container));
+
+            LayoutEngine.RunLayoutPass(first);
+            Publish(first);
+            Assert.Equal((30f, new Size(100, 50), 1), watched.Values);
+
+            LayoutEngine.RunLayoutPass(second);
+            Publish(second);
+            Assert.Equal((40f, new Size(100, 50), 2), watched.Values);
+
+            tree.Remove(watched.Container);
+            Assert.Null(watched.Scroll.Tree);
+            foreach (UiWindow window in (UiWindow[])[first, second])
+            {
+                Assert.Empty(window.Rows.ScrollStates);
+                Assert.Empty(window.Rows.LayoutSizeStates);
+                Assert.Empty(window.Rows.Watchers);
+            }
+        });
+
+    /// <summary>
+    /// A strip of spans put under another window's root is that window's: its frames write the strip's place and let go of the items it
+    /// keeps, and a strip whose node is freed there is forgotten there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows, each laid out. The first's root has two strips of spans, both keeping an item outside their range.
+    ///
+    /// Steps:
+    /// - Move the first strip to the second window's root. End a pointer's capture in the second window. Let go of the second strip's item,
+    ///   and end a capture in the first window. Remove the moved strip, and end its scope.
+    ///
+    /// Expected:
+    /// - Each window has its own strip, and keeps it. The capture's end asks the second window for a frame, and not the first; with nothing
+    ///   kept in the first, its own asks for none.
+    /// - After the removal the second window has no strip, and the end of the scope finds none.
+    /// </remarks>
+    [Fact]
+    public void MovedStripOfSpans_IsTheOtherWindows() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            UiWindow first = tree.MainWindow;
+            var second = new UiWindow(tree);
+            NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            var moved = new SpansHost(tree, Box(tree, firstRoot, Fixed(100, 20)), new VirtualListState());
+            var stays = new SpansHost(tree, Box(tree, firstRoot, Fixed(100, 20)), new VirtualListState());
+            LayOut(first, firstRoot);
+            LayOut(second, secondRoot);
+            foreach (SpansHost spans in (SpansHost[])[moved, stays])
+            {
+                tree.AddSpans(spans);
+                tree.KeepsSpans(spans, true);
+            }
+
+            tree.DetachAfter(firstRoot, default, moved.Node);
+            tree.AppendChild(secondRoot, moved.Node);
+            Assert.Same(stays, Assert.Single(first.Rows.Spans.Values));
+            Assert.Same(stays, Assert.Single(first.Rows.KeepingSpans));
+            Assert.Same(moved, Assert.Single(second.Rows.Spans.Values));
+            Assert.Same(moved, Assert.Single(second.Rows.KeepingSpans));
+
+            (int inFirst, int inSecond) = (0, 0);
+            first.FrameNeeded = () => inFirst++;
+            second.FrameNeeded = () => inSecond++;
+            first.ClearFrameRequest();
+            second.ClearFrameRequest();
+            UiTree.NotePointerLetGo(second);
+            Assert.Equal((0, 1), (inFirst, inSecond));
+
+            tree.KeepsSpans(stays, false);
+            UiTree.NotePointerLetGo(first);
+            Assert.Equal((0, 1), (inFirst, inSecond));
+            Assert.Same(stays, Assert.Single(first.Rows.Spans.Values));
+
+            tree.Remove(moved.Node);
+            tree.RemoveSpans(moved);
+            Assert.Empty(second.Rows.Spans);
+            Assert.Empty(second.Rows.KeepingSpans);
+        });
+
+    /// <summary>
+    /// The materialization stage makes the rows of the window's own lists: a list in another window makes none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows, each laid out. A virtualized list of 100 rows, 20 high each, in a box of 100 x 60, put under the second
+    ///   window's root and laid out.
+    ///
+    /// Steps:
+    /// - Run the stage for the first window, then for the second.
+    ///
+    /// Expected:
+    /// - The first makes no row. The second makes some.
+    /// </remarks>
+    [Fact]
+    public void Materialize_MakesTheRowsOfTheWindowsOwnLists() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            UiWindow first = tree.MainWindow;
+            var second = new UiWindow(tree);
+            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            LayOut(first, tree.CreateNode(new LayoutStyle()));
+            LayOut(second, secondRoot);
+            int made = 0;
+            UiTree.Current = tree;
+            ScopeHandle scope;
+            try
+            {
+                scope = Scope.Create(() =>
+                {
+                    Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
+                    Element list = Elements
+                        .Box()
+                        .Overflow(Overflow.Visible, Overflow.Scroll)
+                        .Width(100)
+                        .Height(60)
+                        .VirtualFor(
+                            items,
+                            static i => i,
+                            _ =>
+                            {
+                                made++;
+                                return Elements.Box().Height(20);
+                            },
+                            new VirtualListState(),
+                            new VirtualOptions()
+                        );
+                    tree.AppendChild(secondRoot, list.Node);
+                });
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            LayoutEngine.RunLayoutPass(second);
+            made = 0;
+            _ = tree.Materialize(first, 0);
+            Assert.Equal(0, made);
+
+            _ = tree.Materialize(second, 0);
+            Assert.NotEqual(0, made);
+            Scope.Dispose(scope);
+        });
+
+    // What a frame writes and tells after its layout.
+    private static void Publish(UiWindow window)
+    {
+        window.Tree.PublishLayoutValues(window);
+        window.Tree.PublishOverflow(window);
+        UiTree.TellWatchersAfterLayout(window);
+    }
+
     private static void LayOut(UiWindow window, NodeHandle root)
     {
         Invalidation.NotifyWindowResized(window, root, new Size(400, 300));
@@ -248,5 +471,39 @@ public sealed class UiWindowTests(UiThreadFixture ui)
         {
             Assert.Empty(window.LayoutRoots);
         }
+    }
+
+    // A root with a scroll container that has the states and the watcher a frame runs after its layout.
+    private sealed class Watched : INodeWatcher
+    {
+        private int _told;
+
+        public Watched(UiWindow window)
+        {
+            UiTree tree = window.Tree;
+            Root = tree.CreateNode(new LayoutStyle());
+            Container = Box(tree, Root, Fixed(100, 50) with { OverflowY = Overflow.Scroll });
+            Content = Box(tree, Container, Fixed(100, 80));
+            tree.SetScrollState(Container, Scroll);
+            tree.SetLayoutSizeState(Container, Size);
+            tree.SetNodeWatcher(Container, this);
+            LayOut(window, Root);
+        }
+
+        public NodeHandle Root { get; }
+
+        public NodeHandle Container { get; }
+
+        public NodeHandle Content { get; }
+
+        public ScrollState Scroll { get; } = new();
+
+        public LayoutSizeState Size { get; } = new();
+
+        public (float Range, Size Size, int Told) Values => (Scroll.MaxOffsetValue.Y, Size.Size.Get(), _told);
+
+        public void AfterLayout() => _told++;
+
+        public void DisabledChanged() { }
     }
 }
