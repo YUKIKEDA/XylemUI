@@ -1969,8 +1969,9 @@ public sealed class SampleSpeechTests
         log.AssertSaid(asked, "どの回を変更しますか？ ダイアログ", "Which appointments do you want to change? dialog");
 
         // NVDA reads a dialog's plain texts as its message: with the unit of the interval among them, it said the title twice and then
-        // the unit (PR #2300).
-        log.AssertSaid(open, "予定の編集 ダイアログ", "Edit appointment dialog");
+        // the unit (PR #2300). The editor opens after the question closes, and its first opening came after the step of Enter had ended
+        // (run 53161781362), so the wait after it counts too.
+        log.AssertSaid(open, open + 1, "予定の編集 ダイアログ", "Edit appointment dialog");
         AssertSaidWith(log, repeats, log.InLocale("繰り返し グループ", "Repeat grouping"), log.InLocale("毎週月曜", "Every week on Monday"));
         AssertSaidWith(log, repeats, log.InLocale("繰り返し コンボボックス", "Repeat combo box"), log.InLocale("毎週", "Weekly"));
         log.AssertSaid(interval, "間隔 スピンボタン 1 週ごと", "Every spin button 1 week");
@@ -1998,7 +1999,8 @@ public sealed class SampleSpeechTests
     /// Expected:
     /// - The dialog Edit appointment, with its name once and neither the 6th nor the sentence of the rule; one utterance with the group
     ///   Start Date and the 6th; then the hour, the first segment.
-    /// - Of whole days, the dialog the same way, without the 6th, which is the start's text; then the field of the end with the 6th.
+    /// - Of whole days, the dialog the same way, without the 6th, which is the start's text; then the field of the end, with Start Date and the
+    ///   6th in its utterance.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -2032,9 +2034,9 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
 
-        log.AssertSaid(open, "予定の編集 ダイアログ", "Edit appointment dialog");
-        log.AssertSaid(wholeDays, "予定の編集 ダイアログ", "Edit appointment dialog");
-        AssertSaidWith(log, end, log.InLocale("終了", "End"), log.InLocale("2000/1/6", "1/6/2000"));
+        log.AssertSaid(open, open + 1, "予定の編集 ダイアログ", "Edit appointment dialog");
+        log.AssertSaid(wholeDays, wholeDays + 1, "予定の編集 ダイアログ", "Edit appointment dialog");
+        AssertSaidWith(log, end, log.InLocale("終了 エディット", "End edit"), log.InLocale("開始日 2000/1/6", "Start Date 1/6/2000"));
         AssertSaidWith(log, start, log.InLocale("開始日 グループ 必須", "Start Date grouping required"), log.InLocale("2000/1/6", "1/6/2000"));
         log.AssertSaid(start, "時 スピンボタン 16", "Hour spin button 4");
     }

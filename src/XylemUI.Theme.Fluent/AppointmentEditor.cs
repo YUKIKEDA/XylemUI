@@ -296,18 +296,22 @@ internal sealed class AppointmentEditor
                 _days.Set(new DateRange(_openedDay, day));
             }
         });
+        IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
+
+        // The start has nothing that takes the focus, so the field of the end reads its day too.
         Element end = Fluent.Field(Elements.Text(_strings.ScheduleEndLabel), () =>
-            Fluent.CalendarDatePicker(
-                last,
-                new CalendarDatePickerOptions
-                {
-                    Required = true,
-                    Calendar = new CalendarOptions { Min = _openedDay },
-                }
-            )
+            Fluent
+                .CalendarDatePicker(
+                    last,
+                    new CalendarDatePickerOptions
+                    {
+                        Required = true,
+                        Calendar = new CalendarOptions { Min = _openedDay },
+                    }
+                )
+                .Accessible(Computed.Create(() => new AccessibilityInfo { Description = $"{_strings.DateRangeStartLabel} {StartDay(locale.Get())}" }))
         );
         _ = Effect.Create(() => end.Margin(_theme.Get().Spacing.SpacingHorizontalS, 0, 0, 0));
-        IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
         Element start = Side(0, StartText())
             .Accessible(
                 Computed.Create(() =>

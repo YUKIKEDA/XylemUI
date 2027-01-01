@@ -356,7 +356,8 @@ public sealed class FluentScheduleSeriesEditorTests
     /// - Read the group of the start; type 1999-12-28 in the one date field, and press Save.
     ///
     /// Expected:
-    /// - The group "Start Date" is described by the 27th, and no text is the 27th.
+    /// - The group "Start Date" is described by the 27th, and no text is the 27th. The field of the end is described by the name of that
+    ///   group and the 27th, for a user who goes by Tab and reaches nothing in the group.
     /// - One change: two days from the 27th, with the same rule.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -370,14 +371,16 @@ public sealed class FluentScheduleSeriesEditorTests
         series.Answer(2);
         string? kept = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Group, "Start Date"))).Description;
         int texts = scene.App.FindByRole(SemanticsRole.Text, "12/27/1999").Count;
-        _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Edit, "End")).Focus();
+        Element end = Assert.Single(scene.App.FindByRole(SemanticsRole.Edit, "End"));
+        string? described = scene.App.AccessibilityOf(end).Description;
+        _ = end.Focus();
         scene.Settle();
         scene.Press(Key.A, KeyModifiers.Control);
         scene.Type("12/28/1999");
         scene.Press(Key.Enter);
         scene.PressButton("Save");
 
-        Assert.Equal(("12/27/1999", 0), (kept, texts));
+        Assert.Equal(("12/27/1999", 0, "Start Date 12/27/1999"), (kept, texts, described));
         Assert.Equal(first with { End = first.End.AddDays(1) }, Assert.Single(series.Changes).After);
     }
 
