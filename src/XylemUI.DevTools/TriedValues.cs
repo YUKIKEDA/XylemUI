@@ -6,10 +6,10 @@ namespace XylemUI;
 /// The commands that try values on the running app (design §12.6, "動いているアプリの値を変えて試す"), and the values that are tried now. They
 /// run on the UI thread.
 /// </summary>
-/// <param name="windows">The open windows.</param>
-internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
+/// <param name="parts">The values that are tried now.</param>
+internal sealed class TriedValues(TriedParts parts)
 {
-    private readonly TriedParts _parts = new(windows);
+    private readonly TriedParts _parts = parts;
 
     /// <summary>
     /// Returns whether a command changes values, so that its reply waits for the frame that shows them.
@@ -56,7 +56,7 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
         }
 
         json.WriteStartArray("values");
-        foreach (StyleValue value in ValuesOf(state))
+        foreach (StyleValue value in StyleValues.Of(state))
         {
             json.WriteStartObject();
             json.WriteString("name", value.Name);
@@ -82,10 +82,9 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
     {
         json.WriteStartObject();
         json.WriteStartArray("parts");
-        var left = new List<TriedValue>(_parts.Values());
-        while (left.Count > 0)
+        foreach (IReadOnlyList<TriedValue> part in _parts.ByPart())
         {
-            TriedValue first = left[0];
+            TriedValue first = part[0];
             json.WriteStartObject();
             WritePart(first, json);
             if (first.ForAll)
@@ -100,7 +99,7 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
             }
 
             json.WriteStartArray("values");
-            foreach (TriedValue value in left.FindAll(first.HasPartOf))
+            foreach (TriedValue value in part)
             {
                 json.WriteStartObject();
                 WriteValue(value, value.AppValue(), json);
@@ -109,7 +108,6 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
 
             json.WriteEndArray();
             json.WriteEndObject();
-            _ = left.RemoveAll(first.HasPartOf);
         }
 
         json.WriteEndArray();
@@ -176,12 +174,9 @@ internal sealed class TriedValues(Func<IReadOnlyList<InspectedWindow>> windows)
         throw new DevToolsException(DevToolsError.BadRequest, "\"" + name + "\" is no state whose look can be tried; they are " + states + ".");
     }
 
-    private static IReadOnlyList<StyleValue> ValuesOf(PseudoState state) =>
-        state == PseudoState.None ? StyleValues.All : StyleValues.OfStates.First(look => look.State == state).Values;
-
     private static StyleValue ValueOf(string name, PseudoState state)
     {
-        IReadOnlyList<StyleValue> values = ValuesOf(state);
+        IReadOnlyList<StyleValue> values = StyleValues.Of(state);
         return values.FirstOrDefault(value => string.Equals(value.Name, name, StringComparison.OrdinalIgnoreCase))
             ?? throw new DevToolsException(
                 DevToolsError.BadRequest,

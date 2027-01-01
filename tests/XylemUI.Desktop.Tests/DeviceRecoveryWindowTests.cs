@@ -113,6 +113,7 @@ public sealed class DeviceRecoveryWindowTests(UiThreadFixture ui)
             using WindowCore second = XylemApp.OpenWindow(
                 first.Host,
                 text,
+                first.Host.Atlas,
                 Box,
                 new WindowOptions("recovery with Mica", 160, 120) { Backdrop = WindowBackdrop.Mica },
                 show: false

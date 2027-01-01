@@ -24,7 +24,7 @@ Then add a row to the Dependency Decision Matrix in `docs/design/00-goals.md` §
 
 - A new version is taken once it has been out for two weeks. A security fix is the exception: it is taken at once. HarfBuzz (and FreeType, on Linux from row P04) read fonts, which are untrusted input.
 - `vendor/` is outside Dependabot. Before each milestone row (M1a, C0, P02, and so on) and when an advisory is published, compare `vendor/versions.lock` with the upstream releases and security advisories of each library (GitHub's advisories for `harfbuzz/harfbuzz`, FreeType's `NEWS` and CVE list), and write what was found on the row's Issue.
-- A line of `versions.lock` lists a mirror after the main URL when the main host is a single server; the SHA-256 checks whichever answers.
+- A line of `versions.lock` lists a mirror after the main URL when the main host is a single server; the SHA-256 checks whichever answers. A file from `raw.githubusercontent.com` lists its jsDelivr address too: the host answered 503 to CI through all nine rounds of `vendor/build.ps1`, so more rounds alone did not help (PR #2231).
 
 ## Already decided
 
