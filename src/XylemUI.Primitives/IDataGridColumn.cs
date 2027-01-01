@@ -26,6 +26,13 @@ public interface IDataGridColumn<T, TColumnKey>
     internal bool IsEditable { get; }
 
     /// <summary>
+    /// Gets whether a row's cell of the column can be edited now: the column <see cref="IsEditable"/>, and its row allows it.
+    /// </summary>
+    /// <param name="item">The row's item.</param>
+    /// <returns>Whether the cell can be edited.</returns>
+    internal bool Edits(T item);
+
+    /// <summary>
     /// Gets a value indicating whether a press or Space on a cell turns its value, a check box's, and commits it, with no editing.
     /// </summary>
     internal bool Turns { get; }
