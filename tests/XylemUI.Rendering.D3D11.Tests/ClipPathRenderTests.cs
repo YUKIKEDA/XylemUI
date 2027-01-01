@@ -67,7 +67,8 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
     /// - An offscreen WARP renderer and a display list at scale 1.
     ///
     /// Steps:
-    /// - Fill the triangle and the quadrangle alone in white, turned by 0.3 about (120, 80), for their shares of each pixel.
+    /// - Fill the triangle and the quadrangle alone in white, in the same form, turned by 0.3 about (120, 80), for their shares of each
+    ///   pixel.
     /// - In a clip to a triangle, turned by 0.3 about (120, 80) with its content, push the clip to the quadrangle and fill the window white.
     ///   After both, fill (0, 150, 240, 10) white. Read every pixel.
     ///
@@ -106,7 +107,7 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
                 form: Enum.Parse<PathForm>(form)
             );
 
-            // The share of the pixels the same path covers when it is filled.
+            // The share of the pixels the same path covers when it is filled. The forms differ from each other by a few of 255 on an edge.
             float[] Filled(Vector2[] corners) =>
                 [
                     .. Draw(
@@ -117,7 +118,8 @@ public sealed class ClipPathRenderTests(UiThreadFixture ui)
                                 list.Pop();
                             },
                             out _,
-                            out _
+                            out _,
+                            form: Enum.Parse<PathForm>(form)
                         )
                         .Select(pixel => pixel.R / 255f),
                 ];
