@@ -215,7 +215,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         }
 
         pointer.Capture = node;
-        _tree.NotePointerLetGo(_window);
+        UiTree.NotePointerLetGo(_window);
 
         // Between presses too, the moves outside the window come while the window holds the OS's capture (Avalonia's Pointer.Capture asks
         // the platform). With a button down, the press took it, and its release gives it back.
@@ -342,8 +342,8 @@ internal sealed partial class WindowInput : IExternalDropTarget
     }
 
     // A pointer's move while a drag is armed or runs: a mouse past the drag size starts the drag; a touch or a pen past the slop
-    // before its long press disarms it; a running drag moves.
-    private void DragMove(PointerState pointer, in PointerInput input)
+    // before its long press disarms it; a running drag moves. The move of a release hands no drag to the OS: its button is up.
+    private void DragMove(PointerState pointer, in PointerInput input, bool released)
     {
         if (_appDrag.Current is { } drag)
         {
@@ -351,6 +351,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
                 drag.From == this
                 && drag.PointerId == input.PointerId
                 && MoveDrag(drag, input)
+                && !released
                 && pointer.Type == PointerType.Mouse
                 && (input.Buttons & PointerButtons.Left) != 0
                 && !drag.ExternalRead
@@ -879,7 +880,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
 
         _appDrag.Current = null;
         WindowInput held = drag.From ?? this;
-        held._tree.NotePointerLetGo(held._window);
+        UiTree.NotePointerLetGo(held._window);
         DragEffects effect = drag.Over?.EndOver(drag, drop) ?? DragEffects.None;
 
         // The end of a drag the OS runs comes when the OS's drag ends (RunPromotion).

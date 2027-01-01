@@ -396,7 +396,7 @@ internal sealed partial class VirtualBlock<T, TKey>
     // window is hidden or minimized is never read: the window would read all of them when it is back (the owner's decision, Issue #1864).
     private void ReadAfter(int stays)
     {
-        if (stays == _count - 1 || !_tree.IsWindowVisible || !IsHeard)
+        if (stays == _count - 1 || !_tree.WindowOf(_box).IsVisible || !IsHeard)
         {
             return;
         }
@@ -448,7 +448,7 @@ internal sealed partial class VirtualBlock<T, TKey>
             }
 
             _ = _growing.Remove(key);
-            if (index >= 0 && _tree.IsWindowVisible)
+            if (index >= 0 && _tree.WindowOf(_box).IsVisible)
             {
                 written |= (_unread ??= []).Add(key);
             }

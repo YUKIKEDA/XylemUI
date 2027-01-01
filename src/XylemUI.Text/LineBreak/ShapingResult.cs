@@ -513,6 +513,32 @@ internal sealed partial class ShapingResult
         return (min, max);
     }
 
+    /// <summary>
+    /// Returns the widest piece between two break opportunities as Pass2 lays it out alone, the lower end of the width a text laid
+    /// out at its least content width can measure: where Pass2 lays a piece out narrower than Pass1 measures it, the least content
+    /// width is Pass1's (<see cref="IntrinsicWidths"/>) and the laid line is narrower (Issue #2019). For the Debug check of a leaf's
+    /// content widths against its measure.
+    /// </summary>
+    /// <param name="shaper">The shaper, of this thread, for the width of a hyphen and the ends shaped again.</param>
+    /// <returns>The width, in logical pixels.</returns>
+    internal float LaidPieceWidth(TextShaper shaper)
+    {
+        float widest = 0;
+        int piece = 0;
+        for (int k = 0; k < _breakCount; k++)
+        {
+            LineBreakOpportunity opportunity = _breaks[k];
+            bool hyphen = !opportunity.Mandatory && EndsWithSoftHyphen(opportunity.Position);
+            var line = new LineSpan(piece, opportunity.Position, hyphen, opportunity.Mandatory, false);
+            bool again = line.Hyphenated || (line.Start > 0 && IsUnsafe(line.Start)) || (line.End < Length && IsUnsafe(line.End));
+            float width = again ? LayLine(line, shaper, null).Width : TrimmedWidth(line.Start, line.End);
+            widest = MathF.Max(widest, width);
+            piece = opportunity.Position;
+        }
+
+        return widest;
+    }
+
     // The width that both passes fit a line of the span in: Pass1's difference of the running sums (and its soft hyphen), and
     // Pass2's width where it shapes the line's ends again, which loses the kerning across them. A content width of Pass1's alone
     // can be narrower than the line laid out at it, which Lay then cuts inside the piece; one of Pass2's alone can be narrower
