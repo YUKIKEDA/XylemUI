@@ -375,7 +375,7 @@ public sealed class DockLayoutTests
 
     /// <summary>
     /// AutoHide folds a tool to its edge and back into the edge's group; a tool outside an edge folds to its default edge; folding a
-    /// folded tool, or opening, showing, or selecting it, leaves the layout as it is.
+    /// folded tool leaves the layout as it is, and opening, showing, or selecting it leaves it folded.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -385,8 +385,8 @@ public sealed class DockLayoutTests
     /// - Fold "t1"; fold it again; open, show, and select it; unfold it; fold "t3".
     ///
     /// Expected:
-    /// - Folded: the left group t2 and the left edge's folded tools t1; the same layout object for the calls that change nothing;
-    ///   unfolded: t2, t1 at the left; t3 folded to the left edge, its default.
+    /// - Folded: the left group t2 and the left edge's folded tools t1; the same layout object for the second fold, and still
+    ///   folded, with nothing hidden, after the other calls; unfolded: t2, t1 at the left; t3 folded to the left edge, its default.
     /// </remarks>
     [Fact]
     public void AutoHide_FoldsAndUnfolds()
@@ -400,9 +400,12 @@ public sealed class DockLayoutTests
         Assert.Equal(["t2"], Group(folded.Left.Content!).Panels);
         Assert.Equal(["t1"], folded.Left.AutoHidden);
         Assert.Same(folded, folded.AutoHide("t1", true));
-        Assert.Same(folded, folded.Open("t1"));
-        Assert.Same(folded, folded.Show("t1"));
-        Assert.Same(folded, folded.Select("t1"));
+        Assert.All([folded.Open("t1"), folded.Show("t1"), folded.Select("t1")], static l =>
+        {
+            Assert.Equal(["t1"], l.Left.AutoHidden);
+            Assert.Equal(["t2"], Group(l.Left.Content!).Panels);
+            Assert.Empty(l.Hidden);
+        });
         Assert.Equal(["t2", "t1"], Group(open.Left.Content!).Panels);
         Assert.Empty(open.Left.AutoHidden);
         Assert.Equal(["t3"], third.Left.AutoHidden);
