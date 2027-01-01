@@ -165,7 +165,7 @@ internal sealed class LineBreakResult
 /// The lines of a text laid out for drawing (design §4.1, Pass2): each line's glyphs, its ends shaped again where the break changes
 /// the shaping, and a hyphen at a soft hyphen it ends at. Reused: a steady state allocates nothing.
 /// </summary>
-internal sealed class LineLayoutResult
+internal sealed partial class LineLayoutResult
 {
     // Empty until the first layout, which makes them at the size of its lines and glyphs (design §3.2, the memory of a leaf).
     private LaidLine[] _lines = [];
@@ -194,6 +194,7 @@ internal sealed class LineLayoutResult
     {
         LineCount = 0;
         GlyphCount = 0;
+        ForgetBlocks();
         if (_glyphs.Length < glyphs)
         {
             _glyphs = new LaidGlyph[Math.Max(glyphs, _glyphs.Length * 2)];
@@ -246,6 +247,7 @@ internal sealed class LineLayoutResult
     {
         ref LaidGlyph widened = ref _glyphs[glyph];
         widened = widened with { Advance = widened.Advance + room, OffsetX = widened.OffsetX + (rightToLeft ? room : 0) };
+        ForgetBlocks();
     }
 
     /// <summary>
@@ -267,6 +269,7 @@ internal sealed class LineLayoutResult
     {
         ref LaidLine laid = ref _lines[line];
         laid = laid with { Span = laid.Span with { RightToLeft = rightToLeft, Turned = turned } };
+        ForgetBlocks();
         return _glyphs.AsSpan(laid.GlyphStart, laid.GlyphCount);
     }
 
