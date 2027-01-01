@@ -3,9 +3,9 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.Primitives;
 
 /// <content>
-/// The times a user traces in a schedule, the requests for an editor, and the deletion of an appointment (design §13.1, "予定表",
-/// "ドラッグ" and "キーと a11y"). The pointer's part is the drag's (Schedule.Drag.cs): a press on a free time is one that holds no
-/// appointment.
+/// The times a user traces in a schedule, the requests for an editor, what the theme's editor asks for, and the deletion of an
+/// appointment (design §13.1, "予定表", "ドラッグ" and "キーと a11y"). The pointer's part is the drag's (Schedule.Drag.cs): a press on a
+/// free time is one that holds no appointment.
 /// </content>
 public static partial class Primitive
 {
@@ -25,7 +25,19 @@ public static partial class Primitive
         // The appointment the app deleted, whose box had the focus, and the one that takes the focus once the data has no more of it.
         private (NodeHandle Box, TKey Key, Appointment<TKey>? Next)? _deleted;
 
-        private bool Opens => _options.OpenEditor is not null;
+        // Whether the theme's standard editor is open: what it saved or deleted waits for the focus it gives back.
+        private bool _editing;
+
+        // The appointment in the standard editor, whose box the focus comes back to: the box is not given to another one meanwhile.
+        private Appointment<TKey>? _edited;
+
+        // Whether an editor opens for a new appointment, and for one there is: the app's own, or the theme's for what the app takes.
+        private bool OpensNew => _options.OpenEditor is not null || (_dress.Editor is not null && _options.Create is not null);
+
+        private bool OpensExisting => _options.OpenEditor is not null || (_dress.Editor is not null && _options.Change is not null);
+
+        // The app's own editor opens for an appointment that is read only too, to show it; the standard one saves, and does not.
+        private bool CanOpen(Appointment<TKey> appointment) => OpensExisting && (_options.OpenEditor is not null || !appointment.ReadOnly);
 
         // The look of the times traced or stretched: a box in each of their days, or one over whole days.
         private Element RangeLayer(bool allDay)
@@ -110,7 +122,7 @@ public static partial class Primitive
         // The cell a press on a free place starts a trace from, or none where the press is on a part that takes it.
         private bool TakesTrace(NodeHandle target)
         {
-            if (!Opens)
+            if (!OpensNew)
             {
                 return false;
             }
@@ -161,21 +173,88 @@ public static partial class Primitive
             }
         }
 
-        private void Request(in ScheduleRange range)
+        // A new appointment of a whole day, from the day of a month.
+        private void RequestDay(DateOnly date)
         {
-            ClearStretch();
-            _options.OpenEditor?.Invoke(
-                new AppointmentRequest<TKey>(null, new AppointmentDraft(string.Empty, range.Start, range.End, range.AllDay, null))
-            );
+            var cell = new ScheduleCell(date, -1);
+            Request(ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes));
         }
 
-        private void Request(Appointment<TKey> appointment) =>
-            _options.OpenEditor?.Invoke(
-                new AppointmentRequest<TKey>(
-                    appointment,
-                    new AppointmentDraft(appointment.Title, appointment.Start, appointment.End, appointment.AllDay, appointment.Category)
-                )
-            );
+        private void Request(in ScheduleRange range)
+        {
+            _ = ClearStretch();
+            var draft = new AppointmentDraft(string.Empty, range.Start, range.End, range.AllDay, null);
+            if (_options.OpenEditor is { } open)
+            {
+                open(new AppointmentRequest<TKey>(null, draft));
+            }
+            else if (_options.Create is { } create)
+            {
+                Edit(new AppointmentEditing(draft, isNew: true, _options.Categories, create, delete: null, Edited));
+            }
+        }
+
+        private void Request(Appointment<TKey> appointment)
+        {
+            var draft = new AppointmentDraft(appointment.Title, appointment.Start, appointment.End, appointment.AllDay, appointment.Category);
+            if (_options.OpenEditor is { } open)
+            {
+                open(new AppointmentRequest<TKey>(appointment, draft));
+            }
+            else if (CanOpen(appointment))
+            {
+                Func<string?>? delete = _options.Delete is null ? null : () => AskToDelete(appointment, _options.Delete);
+                _edited = appointment;
+                Edit(new AppointmentEditing(draft, isNew: false, _options.Categories, saved => Save(appointment, saved), delete, Edited));
+            }
+        }
+
+        private void Edit(AppointmentEditing editing)
+        {
+            if (_dress.Editor is { } editor)
+            {
+                _editing = true;
+                editor(editing);
+            }
+        }
+
+        // Asks the app for what the standard editor saved, and returns why it refused; what is as it was asks nothing.
+        private string? Save(Appointment<TKey> before, AppointmentDraft saved)
+        {
+            Appointment<TKey> after = before with
+            {
+                Title = saved.Title,
+                Start = saved.Start,
+                End = saved.End,
+                AllDay = saved.AllDay,
+                Category = saved.Category,
+            };
+            if (after == before)
+            {
+                return null;
+            }
+
+            var change = new AppointmentChange<TKey>(before, after);
+            if (_options.Change!(change) is { } reason)
+            {
+                return reason;
+            }
+
+            (_landed, _landedIn) = (change, null);
+            _slotForDrag = false;
+            return null;
+        }
+
+        // The standard editor has closed and has given the focus back.
+        private void Edited()
+        {
+            _editing = false;
+            _edited = null;
+            if (!_disposed)
+            {
+                _landing.Set(_landing.Peek() + 1);
+            }
+        }
 
         private ScheduleCell SlotCell() => new(_dates.Get()[SlotDay(_dates.Get())], _slotIndex.Peek() * _options.SlotMinutes);
 
@@ -212,19 +291,20 @@ public static partial class Primitive
         // Opens the slot, with the times stretched from it, or the appointment that has the focus. Returns whether the action was its.
         private bool Open(NodeHandle target)
         {
-            if (!Opens)
+            if (target == _slot && OpensNew && _view.Peek().IsMonth)
             {
-                return false;
+                RequestDay(_dates.Get()[MonthSlotDay(_dates.Get())]);
+                return true;
             }
 
-            if (target == _slot)
+            if (target == _slot && OpensNew)
             {
                 ScheduleCell cell = SlotCell();
                 Request(_stretched.Peek() ?? ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes));
                 return true;
             }
 
-            if (_boxes.TryGetValue(target, out ScheduleSegment<TKey> at))
+            if (_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) && CanOpen(at.Appointment))
             {
                 Request(at.Appointment);
                 return true;
@@ -236,34 +316,72 @@ public static partial class Primitive
         // Asks the app to delete the appointment that has the focus. Returns whether the action was its.
         private bool Delete(NodeHandle target)
         {
-            if (_options.Delete is not { } delete || !_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) || at.Appointment.ReadOnly)
+            if (!_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) || !CanDelete(at.Appointment))
             {
                 return false;
             }
 
-            // The focus goes to the next one of the day, else to the one before (ListBox's).
-            ScheduleLayout<TKey> layout = _layout.Get();
-            List<ScheduleSegment<TKey>> order = OrderOf(layout, Math.Max(IndexOf(layout.Dates, _activeDate), 0));
-            int place = order.IndexOf(at);
-            Appointment<TKey>? next =
-                place >= 0 && place + 1 < order.Count ? order[place + 1].Appointment
-                : place > 0 ? order[place - 1].Appointment
-                : null;
-            if (delete(at.Appointment) is { } reason)
+            if (SeriesOf(at.Appointment) is { } series)
             {
-                ShowReason(at.Appointment.Key, reason);
-                return true;
+                ChooseScope(series, at.Appointment, null);
+            }
+            else
+            {
+                Delete(at.Appointment, _options.Delete!);
             }
 
-            _deleted = (target, at.Appointment.Key, next);
-            _landing.Set(_landing.Peek() + 1);
             return true;
+        }
+
+        // Asks the app to delete an appointment, or occurrences of its series, and shows why it refused.
+        private void Delete(Appointment<TKey> appointment, Func<Appointment<TKey>, string?> delete)
+        {
+            if (AskToDelete(appointment, delete) is { } reason)
+            {
+                ShowReason(appointment.Key, reason);
+                return;
+            }
+
+            _landing.Set(_landing.Peek() + 1);
+        }
+
+        // Asks the app to delete an appointment, or occurrences of its series, and returns why it refused. The focus of its box waits for
+        // the data without it.
+        private string? AskToDelete(Appointment<TKey> appointment, Func<Appointment<TKey>, string?> delete)
+        {
+            (NodeHandle box, Appointment<TKey>? next) = (default, null);
+            foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
+            {
+                if (Keys.Equals(at.Appointment.Key, appointment.Key) && (box.IsNone || node == _tree.Focus.Focused))
+                {
+                    (box, next) = (node, NextOf(at));
+                }
+            }
+
+            if (delete(appointment) is { } reason)
+            {
+                return reason;
+            }
+
+            _deleted = (box, appointment.Key, next);
+            return null;
+        }
+
+        // The appointment that takes the focus once another is deleted: the next one of the day, else the one before (ListBox's).
+        private Appointment<TKey>? NextOf(ScheduleSegment<TKey> at)
+        {
+            int day = Math.Max(IndexOf(_dates.Get(), _activeDate), 0);
+            List<ScheduleSegment<TKey>> order = _view.Peek().IsMonth ? ShownInMonth(day) : OrderOf(_layout.Get(), day);
+            int place = order.FindIndex(one => Keys.Equals(one.Appointment.Key, at.Appointment.Key));
+            return place >= 0 && place + 1 < order.Count ? order[place + 1].Appointment
+                : place > 0 ? order[place - 1].Appointment
+                : null;
         }
 
         // Once the app's data has no more of the appointment deleted: the focus its box had goes to the next, or to the slot at its time.
         private void LeaveDeleted()
         {
-            if (_deleted is not { } deleted || InLayout(_layout.Get(), deleted.Key) is not null)
+            if (_deleted is not { } deleted || Given(deleted.Key) is not null)
             {
                 return;
             }

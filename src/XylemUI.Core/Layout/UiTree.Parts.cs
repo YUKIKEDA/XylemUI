@@ -50,6 +50,32 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Finds the part a path leads to now.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <returns>Its node; no node when there is none, or when its popup closed and cannot be told from the others.</returns>
+    internal NodeHandle Find(PartPath path)
+    {
+        if (Nodes.IsAlive(path.Root) && IsRoot(path.Root))
+        {
+            return FindFrom(path.Root, path);
+        }
+
+        if (path.HasCall)
+        {
+            foreach (PopupHandle popup in Popups.Opened)
+            {
+                if (FindFrom(popup.Root, path) is { IsNone: false } node)
+                {
+                    return node;
+                }
+            }
+        }
+
+        return default;
+    }
+
+    /// <summary>
     /// Returns whether a node is in the tree, or in one of its popups: a node that was taken out is not, though it may come back.
     /// </summary>
     /// <param name="node">The node, which is alive.</param>
@@ -98,6 +124,40 @@ internal sealed partial class UiTree
     /// <param name="list">The node that has the rows.</param>
     /// <param name="has">Returns whether an item has a key.</param>
     internal void TellItemsChanged(NodeHandle list, Func<object, bool> has) => PartWatcher?.ItemsChanged(list, has);
+
+    private NodeHandle FindFrom(NodeHandle root, PartPath path)
+    {
+        if (PlaceOf(root)?.Id != path.Steps[0].Made)
+        {
+            return default;
+        }
+
+        NodeHandle at = root;
+        for (int i = 1; i < path.Steps.Count && !at.IsNone; i++)
+        {
+            at = ChildAt(at, path.Steps[i]);
+        }
+
+        return at;
+    }
+
+    private NodeHandle ChildAt(NodeHandle parent, in PartPath.Step step)
+    {
+        int order = 0;
+        for (NodeHandle child = Nodes.GetRef(parent).FirstChild; !child.IsNone; child = Nodes.GetRef(child).NextSibling)
+        {
+            string? made = PlaceOf(child)?.Id;
+            bool isIt = HotReloadPlaces.RowOf(this, child) is { Key: { } key } row
+                ? step.IsSame(new PartPath.Step(made, 0, key, row.Copy, parent))
+                : made == step.Made && step.IsSame(new PartPath.Step(made, order++, null, 0, default));
+            if (isIt)
+            {
+                return child;
+            }
+        }
+
+        return default;
+    }
 
     // Of a node with no parent. A popup's root is attached too; one that was taken out keeps its attachment and also its depth, by which it
     // is told from them.

@@ -217,6 +217,56 @@ public static partial class Fluent
     }
 
     /// <summary>
+    /// Makes a toggle button that holds an icon alone (design §13.1, "中身"): the square of <see cref="IconButton"/>, whose name for
+    /// assistive technology and whose tooltip are <paramref name="label"/>, which a press turns on and off as
+    /// <see cref="ToggleButton"/> does, with the checked look of Fluent v9's toggle button while it is on. Fluent v9's toggle button
+    /// is a square of icon alone when it is given an icon and no content (<c>useButton.ts</c>, line 48).
+    /// </summary>
+    /// <param name="icon">The icon, drawn at the size's icon size; while the button is on, <paramref name="checkedIcon"/> if there
+    /// is one.</param>
+    /// <param name="label">The button's name and its tooltip's text.</param>
+    /// <param name="isChecked">Whether the button is on, which a press turns.</param>
+    /// <param name="onClick">What a click runs after the value turns; <see langword="null"/> for nothing.</param>
+    /// <param name="appearance">The look among Fluent's buttons.</param>
+    /// <param name="style">The values of the look the app sets; <see langword="null"/> for the theme's alone.</param>
+    /// <param name="size">The size.</param>
+    /// <param name="shape">The shape of the corners.</param>
+    /// <param name="checkedIcon">The icon while the button is on, such as the filled form of <paramref name="icon"/>;
+    /// <see langword="null"/> for <paramref name="icon"/> at all times.</param>
+    /// <returns>The toggle button.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="label"/> or <paramref name="isChecked"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
+    /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
+    /// no current scope.</exception>
+    [UiThreadOnly]
+    public static Element ToggleIconButton(
+        IconGlyph icon,
+        string label,
+        Signal<bool> isChecked,
+        Action? onClick = null,
+        ButtonAppearance appearance = ButtonAppearance.Standard,
+        ButtonStyle? style = null,
+        ButtonSize size = ButtonSize.Medium,
+        ButtonShape shape = ButtonShape.Rounded,
+        IconGlyph? checkedIcon = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(isChecked);
+        Check(appearance, size, shape);
+        IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
+        float iconSize = IconSizeOf(size);
+        Color? color = style?.IconColor;
+        Element glyph = checkedIcon is { } on
+            ? Elements.Show(isChecked, () => Primitive.Icon(on, iconSize, color), () => Primitive.Icon(icon, iconSize, color))
+            : Primitive.Icon(icon, iconSize, color);
+        Element button = Primitive.ToggleButton(Centered(glyph), isChecked, onClick).Accessible(new AccessibilityInfo { Name = label });
+        ButtonDress.Dress(theme, button, default, appearance, style, size, shape, ButtonKind.IconOnly, checks: true);
+        return Tooltip(button, label);
+    }
+
+    /// <summary>
     /// Makes a repeat button (<see cref="Primitive.RepeatButton(Element, Action, RepeatButtonOptions?)"/>) with the look of
     /// <see cref="Button"/>.
     /// </summary>
@@ -564,7 +614,13 @@ public static partial class Fluent
         );
     }
 
-    private static ButtonJoin JoinOf(int index, int count) =>
+    /// <summary>
+    /// Returns how a segment joins its neighbors.
+    /// </summary>
+    /// <param name="index">The segment's index.</param>
+    /// <param name="count">The number of segments.</param>
+    /// <returns>The join.</returns>
+    internal static ButtonJoin JoinOf(int index, int count) =>
         count == 1 ? ButtonJoin.None
         : index == 0 ? ButtonJoin.First
         : index == count - 1 ? ButtonJoin.Last
@@ -655,11 +711,18 @@ public static partial class Fluent
         }
     }
 
-    // Puts the content in the middle of the button, as Fluent's button centers it (design §13.2, "中身の位置"): a row that centers
-    // its children on both axes (row P02h1). The row fills the button's content box: its width as a block child, its height as a
-    // fraction, which resolves only when the button's height is definite (a button a row stretches), and is the content's height
-    // otherwise. A row, not a grid, because the flex layout is in every app and the grid's added 114,936 bytes (Issue #952).
-    private static Element Centered(params ReadOnlySpan<Element> content) =>
+    /// <summary>
+    /// Puts the content in the middle of the button, as Fluent's button centers it (design §13.2, "中身の位置"): a row that centers
+    /// its children on both axes (row P02h1).
+    /// </summary>
+    /// <remarks>
+    /// The row fills the button's content box: its width as a block child, its height as a fraction, which resolves only when the
+    /// button's height is definite (a button a row stretches), and is the content's height otherwise. A row, not a grid, because the
+    /// flex layout is in every app and the grid's added 114,936 bytes (Issue #952).
+    /// </remarks>
+    /// <param name="content">The content.</param>
+    /// <returns>The row.</returns>
+    internal static Element Centered(params ReadOnlySpan<Element> content) =>
         Elements.Row(content).JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center).HeightFraction(1);
 
     // The bar of a hold button's progress (PR #1072's review, B2): Fluent's progress bar of medium thickness, 2 high, along the

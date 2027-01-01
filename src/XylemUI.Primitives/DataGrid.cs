@@ -18,13 +18,18 @@ public static partial class Primitive
     /// and End move it to the row's first and last cells; and Control with Home and End to the first and the last row's. A press on a
     /// cell makes it the current cell. The app reads and writes the current cell through the options'
     /// <see cref="DataGridOptions{T, TKey, TColumnKey}.CurrentCell"/>. The header, the columns' widths, and the looks are a table's.
+    /// F2, or a press on the current cell, edits it when its column is a <see cref="DataGridColumn{T, TColumnKey, TValue}"/> with a
+    /// commit function (design §13.1, "編集できる表", "編集の始め方"): the column's editor takes the cell's place and the focus.
+    /// Enter commits and moves down, Tab commits and edits the next editable cell (Shift with Tab the one before), Esc cancels, and
+    /// the focus leaving the grid or a press on another cell commits; a value the column refuses keeps the cell in editing.
     /// </summary>
     /// <typeparam name="T">The type of a row's item.</typeparam>
     /// <typeparam name="TKey">The type of a row's key, which tells the rows apart.</typeparam>
     /// <typeparam name="TColumnKey">The type of a column's key, which tells the columns apart.</typeparam>
     /// <param name="items">The items of the rows, in their order.</param>
     /// <param name="key">The function that gives an item's key; the keys of the items differ.</param>
-    /// <param name="columns">The columns, in their order across; the keys of the columns differ.</param>
+    /// <param name="columns">The columns, in their order across, which only show their cells (<see cref="TableColumn{T, TColumnKey}"/>)
+    /// or can edit them (<see cref="DataGridColumn{T, TColumnKey, TValue}"/>); the keys of the columns differ.</param>
     /// <param name="selection">The selection of the rows, whose mode the grid follows.</param>
     /// <param name="options">The current cell, how the columns change width, the column menu, typing, invoking, and how the rows are
     /// made; the defaults when <see langword="null"/>.</param>
@@ -33,7 +38,7 @@ public static partial class Primitive
     public static Element DataGrid<T, TKey, TColumnKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,
-        IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> columns,
+        IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
         SelectionModel<TKey> selection,
         DataGridOptions<T, TKey, TColumnKey>? options = null
     )
@@ -56,14 +61,15 @@ public static partial class Primitive
 
     /// <summary>
     /// Makes a data grid of the items of a list signal, as
-    /// <see cref="DataGrid{T, TKey, TColumnKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{IReadOnlyList{TableColumn{T, TColumnKey}}}, SelectionModel{TKey}, DataGridOptions{T, TKey, TColumnKey}?)"/>
+    /// <see cref="DataGrid{T, TKey, TColumnKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{IReadOnlyList{IDataGridColumn{T, TColumnKey}}}, SelectionModel{TKey}, DataGridOptions{T, TKey, TColumnKey}?)"/>
     /// does, with the list's keys. A splice of the list costs in proportion to the rows it changes.
     /// </summary>
     /// <typeparam name="T">The type of a row's item.</typeparam>
     /// <typeparam name="TKey">The type of a row's key.</typeparam>
     /// <typeparam name="TColumnKey">The type of a column's key.</typeparam>
     /// <param name="items">The items of the rows, in their order.</param>
-    /// <param name="columns">The columns, in their order across; the keys of the columns differ.</param>
+    /// <param name="columns">The columns, in their order across, which only show their cells (<see cref="TableColumn{T, TColumnKey}"/>)
+    /// or can edit them (<see cref="DataGridColumn{T, TColumnKey, TValue}"/>); the keys of the columns differ.</param>
     /// <param name="selection">The selection of the rows, whose mode the grid follows.</param>
     /// <param name="options">The current cell, how the columns change width, the column menu, typing, invoking, and how the rows are
     /// made; the defaults when <see langword="null"/>.</param>
@@ -71,7 +77,7 @@ public static partial class Primitive
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element DataGrid<T, TKey, TColumnKey>(
         ListSignal<T, TKey> items,
-        IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> columns,
+        IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
         SelectionModel<TKey> selection,
         DataGridOptions<T, TKey, TColumnKey>? options = null
     )
@@ -102,8 +108,18 @@ public static partial class Primitive
         private static readonly EqualityComparer<TKey> RowKeys = EqualityComparer<TKey>.Default;
         private static readonly EqualityComparer<TColumnKey> ColumnKeys = EqualityComparer<TColumnKey>.Default;
 
-        private readonly IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> _columns;
+        // What the grid asks the field inside an editor before it commits, which holds nothing.
+        private static readonly EditorActions.ReadInput ReadInput = new();
+
+        private readonly IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> _columns;
         private readonly DataGridOptions<T, TKey, TColumnKey> _options;
+
+        // The parts the default editors are made of, from the options.
+        private readonly DataGridEditors _editors;
+
+        // The columns as a table's, which the grid lays out, and each table's column's own column, by its instance.
+        private readonly Computed<IReadOnlyList<TableColumn<T, TColumnKey>>> _tableColumns;
+        private readonly Dictionary<TableColumn<T, TColumnKey>, IDataGridColumn<T, TColumnKey>> _dataOf = new(ReferenceEqualityComparer.Instance);
         private readonly TableGrid<T, TKey, TColumnKey> _grid;
         private readonly Signal<DataGridCellKey<TKey, TColumnKey>?> _current;
 
@@ -111,27 +127,87 @@ public static partial class Primitive
         private readonly Dictionary<DataGridCellKey<TKey, TColumnKey>, Element> _cellOf = [];
         private readonly Dictionary<NodeHandle, DataGridCellKey<TKey, TColumnKey>> _cellAt = [];
 
+        // The made cells of the columns that edit: the box that holds the content or the editor, the content, the cell's scope, under
+        // which an editor is made, and the row's item.
+        private readonly Dictionary<DataGridCellKey<TKey, TColumnKey>, EditableCell> _editableOf = [];
+
+        // The key context of an editable cell, read once: each cell made sets it, and reading its text again would make a context
+        // for each cell (PR #1937's review, B2).
+        private readonly XylemUI.KeyContext _editContext = XylemUI.KeyContext.Parse(PrimitiveKeyBindings.DataGridEditContext);
+
         // The made element of the current cell, which the current row tells assistive technology as its active descendant; none while
         // the cell is not made.
         private readonly Signal<Element> _active = Signal.Create<Element>(default);
 
+        // The row the list keeps made while it scrolls out of view, the editing row (design §13.1, "編集の途中の行が見えなくなる時").
+        private readonly EditKeep _keep;
+
+        // The reason the editing's last commit was refused, while the editing keeps it (design §13.1, "受け付けられない値の見せ方"): set
+        // by a refused commit, cleared when the editing ends. Whether the reason's tooltip shows follows it.
+        private readonly Signal<string?> _editError = Signal.Create<string?>(null);
+        private readonly Signal<bool> _errorShown = Signal.Create(false);
+
+        // The editing, while a cell is in it: the cell, its column's editing, the editor's scope, and the editor.
+        private DataGridEdit? _edit;
+        private DataGridCellKey<TKey, TColumnKey> _editAt;
+        private ScopeHandle _editScope;
+        private NodeHandle _editor;
+
+        // The node the editor stands in, and the least height it had before the editing held it at its height.
+        private NodeHandle _editHolder;
+        private Length _heldMin;
+
+        // The cell that was current when a press came down on it, which the click then edits (design §13.1, "編集の始め方").
+        private DataGridCellKey<TKey, TColumnKey>? _pressedCurrent;
+
+        // The cell of a check box the press came down on, which the click turns.
+        private DataGridCellKey<TKey, TColumnKey>? _pressedTurn;
+
+        // Whether the press came down in the editor, which its click reads: a click on an option of a select's list closes the list
+        // before the click comes to the row, so the click's target is then in no popup and below no editor. Each press in the rows
+        // writes it, and its click, a cancel, or a click with no press (of a key or of assistive technology) clears it.
+        private bool _pressInEditor;
+
         // The current column, and the cell the grid wrote to the signal last, which tells the app's writes from its own.
         private TColumnKey _column = default!;
         private bool _hasColumn;
+
+        // The columns as the grid last showed them, to find where a column that leaves was.
+        private IReadOnlyList<TableColumn<T, TColumnKey>> _shownColumns = [];
         private DataGridCellKey<TKey, TColumnKey>? _written;
 
         public DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
             Func<T, TKey> key,
-            IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> columns,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
             SelectionModel<TKey> selection,
             DataGridOptions<T, TKey, TColumnKey> options
         )
-            : base(items, key, selection, NoLook, ListOptions(options))
+            : this(items, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex)) { }
+
+        private DataGridState(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            Func<T, TKey> key,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            SelectionModel<TKey> selection,
+            DataGridOptions<T, TKey, TColumnKey> options,
+            EditKeep keep
+        )
+            : base(items, key, selection, NoLook, ListOptions(options, keep))
         {
             _columns = columns;
             _options = options;
-            _grid = new TableGrid<T, TKey, TColumnKey>(columns, TableOptionsOf(options))
+            _editors = new DataGridEditors(
+                options.TextEditor,
+                options.NumberEditor,
+                options.DecimalEditor,
+                options.DateEditor,
+                options.DateTimeEditor
+            );
+            _keep = keep;
+            _keep.Editing = EditingIndex;
+            _tableColumns = Computed.Create(TableColumns);
+            _grid = new TableGrid<T, TKey, TColumnKey>(_tableColumns, TableOptionsOf(options))
             {
                 CellRole = SemanticsRole.GridCell,
                 MarksLast = options.Cell is not null,
@@ -141,14 +217,20 @@ public static partial class Primitive
 
         public Element BuildGrid()
         {
-            Element root = _grid.Build(this, BuildRows, GridInfo, ItemCount);
+            Element root = DataGridDefaults.CheckCell.Provide(_options.CheckCell, () => _grid.Build(this, BuildRows, GridInfo, ItemCount));
             _ = Effect.Create(ColumnsChanged);
             _ = Effect.Create(Asked);
             return root;
         }
 
         // The box of the rows, which takes the moves along a row, and a press that makes a cell current before the row takes it.
-        private Element BuildRows() => Build().OnActionsOf<DataGridAction>(Act).On(PointerEventKind.Down, EventPhase.Capture, CellDown);
+        private Element BuildRows() =>
+            Build()
+                .OnActionsOf<DataGridAction>(Act)
+                .OnAction<ListActions.SelectFocused>(SpaceTurns, EventPhase.Capture)
+                .On(PointerEventKind.Down, EventPhase.Capture, CellDown)
+                .On(PointerEventKind.Cancel, EventPhase.Capture, PressCancelled)
+                .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusLeft);
 
         // The rows' keys add the grid's own to the list's.
         protected override string KeyContext => base.KeyContext + " " + PrimitiveKeyBindings.DataGridContext;
@@ -198,7 +280,18 @@ public static partial class Primitive
             TColumnKey columnKey = column.Get().Key;
             var at = new DataGridCellKey<TKey, TColumnKey>(row, columnKey);
             Element content = _grid.MadeCell(column, item);
-            Element cell = _options.Cell is { } look ? LookCell(look, content, at) : content;
+            bool editable = _dataOf.TryGetValue(column.Get(), out IDataGridColumn<T, TColumnKey>? data) && data.IsEditable;
+
+            // An editor takes the content's place in its parent: the look's cell, or with no look a box that holds the content, since
+            // the content is then the cell itself. The cell's keys end the editing.
+            Element inner = editable && _options.Cell is null ? Elements.Column(content) : content;
+            Element cell = _options.Cell is { } look ? LookCell(look, inner, at) : inner;
+            if (editable)
+            {
+                Tree.SetPartKeyContext(cell.Node, _editContext);
+                _editableOf[at] = new EditableCell(content.Node, Scope.Current, item, data!);
+            }
+
             _ = _grid.MarkCell(cell, columnKey);
             NodeHandle node = cell.Node;
             _cellOf[at] = cell;
@@ -209,9 +302,18 @@ public static partial class Primitive
                 if (_cellOf.TryGetValue(at, out Element kept) && kept.Node == node)
                 {
                     _ = _cellOf.Remove(at);
+                    _ = _editableOf.Remove(at);
                 }
 
                 _ = _cellAt.Remove(node);
+                if (_edit is not null && _editAt.Equals(at))
+                {
+                    // The row went (its item left the items): its editing goes with its scope, which held the editor's.
+                    (_edit, _editScope, _editor, _editHolder) = (null, default, default, default);
+                    _errorShown.Set(false);
+                    _editError.Set(null);
+                }
+
                 ShowActive();
             });
             return cell;
@@ -247,6 +349,38 @@ public static partial class Primitive
         // The moves along the current row: to the column before and after, stopping at the ends, and to the first and the last.
         private void Act(in ActionEvent<DataGridAction> e)
         {
+            // A key that ends the editing from inside a popup of the editor (a select's list, a date picker's calendar) is the popup's
+            // first: Esc closes the popup alone, as the window's popup::Dismiss after this row does, and the editing goes on. The popup
+            // that holds the grid (a dialog, a flyout) is not one: its keys are the editing's.
+            if (
+                e.Action.Step is DataGridStep.CommitDown or DataGridStep.CommitNext or DataGridStep.CommitPrevious or DataGridStep.Cancel
+                && InEditorsPopup(e.TargetNode)
+            )
+            {
+                e.Propagate();
+                return;
+            }
+
+            switch (e.Action.Step)
+            {
+                case DataGridStep.Edit:
+                    if (_edit is not null || _written is not { } currentCell || !Begin(currentCell, atEnd: true))
+                    {
+                        e.Propagate();
+                    }
+
+                    return;
+                case DataGridStep.CommitDown:
+                    CommitDown();
+                    return;
+                case DataGridStep.CommitNext or DataGridStep.CommitPrevious:
+                    CommitAcross(e.Action.Step == DataGridStep.CommitPrevious);
+                    return;
+                case DataGridStep.Cancel:
+                    _ = End(commit: false);
+                    return;
+            }
+
             IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
             if (!TryRowKey(e.TargetNode, out TKey k) || list.Count == 0)
             {
@@ -277,10 +411,35 @@ public static partial class Primitive
         // across the pressed row by the pointer's place.
         private void CellDown(in PointerEvent e)
         {
+            _pressedCurrent = null;
+            _pressInEditor = false;
             if (!CellAt(e.TargetNode, e.Position, out DataGridCellKey<TKey, TColumnKey> at))
             {
                 return;
             }
+
+            if (_edit is not null)
+            {
+                // A press in the editing cell is the editor's; a press on another cell commits first, and a refused value keeps the
+                // editing and the press goes nowhere (the owner's decision on Issue #1822's comment 8016568816).
+                if (_editAt.Equals(at))
+                {
+                    return;
+                }
+
+                if (!End(commit: true))
+                {
+                    e.StopPropagation();
+                    return;
+                }
+            }
+
+            if (Nullable.Equals(_written, at))
+            {
+                _pressedCurrent = at;
+            }
+
+            _pressedTurn = _editableOf.TryGetValue(at, out EditableCell turning) && turning.Column.Turns ? at : null;
 
             (_column, _hasColumn) = (at.Column, true);
             if (TryCurrentRow(out TKey current) && RowKeys.Equals(current, at.Row))
@@ -322,15 +481,66 @@ public static partial class Primitive
             return false;
         }
 
-        // A column the current cell is at that leaves the columns gives way to the first column.
+        // A column the current cell is at that leaves the columns (the app hides it, design §13.1, "列を隠す") ends its editing first:
+        // the value is committed, and a value the column refuses is dropped (the owner's decision on Issue #1822's comment
+        // 8088229631; WCT's DataGridColumns.cs lines 770 to 777). The current cell then goes to the column that came after it, or with
+        // none the one before it (the owner's decision on PR #2037's comment 8089186678; WCT's DataGridColumns.cs lines 715 to 760).
         private void ColumnsChanged()
         {
-            IReadOnlyList<TableColumn<T, TColumnKey>> list = _columns.Get();
-            if (_hasColumn && _grid.IndexOfColumn(_column, list) < 0)
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _tableColumns.Get();
+            IReadOnlyList<TableColumn<T, TColumnKey>> before = _shownColumns;
+            _shownColumns = list;
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
             {
-                _hasColumn = false;
-                Write();
+                if (_edit is not null && _grid.IndexOfColumn(_editAt.Column, list) < 0 && !End(commit: true))
+                {
+                    _ = End(commit: false);
+                }
+
+                if (_hasColumn && _grid.IndexOfColumn(_column, list) < 0)
+                {
+                    _hasColumn = ColumnBeside(_column, before, list, out _column);
+                    Write();
+                }
             }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
+        }
+
+        // The first column after a column that left, in the columns before the change, that is still shown; with none, the last one
+        // before it.
+        private bool ColumnBeside(
+            TColumnKey gone,
+            IReadOnlyList<TableColumn<T, TColumnKey>> before,
+            IReadOnlyList<TableColumn<T, TColumnKey>> now,
+            out TColumnKey beside
+        )
+        {
+            int at = _grid.IndexOfColumn(gone, before);
+            for (int i = at + 1; at >= 0 && i < before.Count; i++)
+            {
+                if (_grid.IndexOfColumn(before[i].Key, now) >= 0)
+                {
+                    beside = before[i].Key;
+                    return true;
+                }
+            }
+
+            for (int i = at - 1; i >= 0; i--)
+            {
+                if (_grid.IndexOfColumn(before[i].Key, now) >= 0)
+                {
+                    beside = before[i].Key;
+                    return true;
+                }
+            }
+
+            beside = default!;
+            return false;
         }
 
         // A cell the app writes becomes the current cell: its row is the current row, taking the focus when the grid holds it, and
@@ -396,13 +606,411 @@ public static partial class Primitive
             }
         }
 
+        // The columns as a table's, and each one's own column by the table's column, rebuilt when the columns change.
+        private IReadOnlyList<TableColumn<T, TColumnKey>> TableColumns()
+        {
+            IReadOnlyList<IDataGridColumn<T, TColumnKey>> list = _columns.Get();
+            var tables = new TableColumn<T, TColumnKey>[list.Count];
+            _dataOf.Clear();
+            for (int i = 0; i < list.Count; i++)
+            {
+                IDataGridColumn<T, TColumnKey> column = list[i] ?? throw new InvalidOperationException("A data grid's column is null.");
+                tables[i] = column.Table;
+                _dataOf[tables[i]] = column;
+            }
+
+            return tables;
+        }
+
+        // The index of the editing row, which the list keeps made out of view; -1 while no cell is in editing.
+        private int EditingIndex() => _edit is not null && TryIndexOf(_editAt.Row, out int index) ? index : -1;
+
+        // The list's keys pass by the editor to its own keys and its text input; the grid's moves along the row pass by it too.
+        protected override bool PassesKeys(NodeHandle target) => _edit is not null && Within(target, _editor);
+
+        // A press in the editor is the editor's: the list neither selects nor moves the focus.
+        protected override bool PressPart(TKey k, in PointerEvent e) => _pressInEditor = _edit is not null && Within(e.TargetNode, _editor);
+
+        // A click on the cell that was current when the press came down edits it (design §13.1, "編集の始め方"; WCT's DataGrid.cs lines
+        // 8645 to 8649), with its text all selected; the click then selects nothing more.
+        // A click of a key or of assistive technology (a click count of 0) follows no press, so it reads neither.
+        protected override bool ClickPart(TKey k, in PointerEvent e)
+        {
+            bool pointer = e.ClickCount > 0;
+            bool inEditor = pointer && _pressInEditor;
+            DataGridCellKey<TKey, TColumnKey>? pressedCurrent = pointer ? _pressedCurrent : null;
+            DataGridCellKey<TKey, TColumnKey>? pressedTurn = pointer ? _pressedTurn : null;
+            (_pressInEditor, _pressedCurrent, _pressedTurn) = (false, null, null);
+            if (_edit is not null)
+            {
+                return inEditor || Within(e.TargetNode, _editor);
+            }
+
+            // One press on a check box's cell turns it, current or not, and the row is selected as by any press (the owner's answer,
+            // Issue #1822's comment 8087930676).
+            if (pressedTurn is { } turn && RowKeys.Equals(turn.Row, k))
+            {
+                _ = TurnAt(turn);
+                return false;
+            }
+
+            return pressedCurrent is { } pressed && RowKeys.Equals(pressed.Row, k) && Begin(pressed, atEnd: false);
+        }
+
+        // The reason's tooltip, under the editing's scope (design §13.1, "編集の公開の形"): near the editor, while a refused commit's
+        // reason stands, in the frame the theme gives tooltips; the editor is described by its text while it shows, as WCT's cell shows
+        // its error near it. The tooltip does not take the focus, and stays until the value is taken or the editing ends.
+        private void ShowsReason(Element editor, ScopeHandle scope, Func<Element, Element>? frame)
+        {
+            UiTree? previousTree = UiTree.Current;
+            UiTree.Current = Tree;
+            try
+            {
+                _ = Scope.Run(scope, () =>
+                    editor.Popup(
+                        _errorShown,
+                        () =>
+                        {
+                            Element text = Elements.Text(() => _editError.Get() ?? string.Empty);
+                            NodeHandle described = editor.Node;
+                            Tree.AddAccessibilityRelation(described, AccessibilityRelation.DescribedBy, text.Node);
+                            Scope.OnCleanup(() =>
+                            {
+                                if (Tree.Nodes.IsAlive(described))
+                                {
+                                    Tree.RemoveAccessibilityRelation(described, AccessibilityRelation.DescribedBy, text.Node);
+                                }
+                            });
+                            return frame?.Invoke(text) ?? text;
+                        },
+                        ReasonOptions
+                    )
+                );
+            }
+            finally
+            {
+                UiTree.Current = previousTree;
+            }
+        }
+
+        // The frame of a refused value the theme gives (design §13.1, "受け付けられない値の見せ方"), made for the editing cell alone
+        // under the editing's scope, over the cell's other children (WCT's InvalidVisualElement after the focus visual, DataGrid.xaml
+        // lines 484 to 499): the scope's end takes it out, so that a cell that is not edited holds no node for it.
+        private void FramesError(DataGridCellKey<TKey, TColumnKey> at, ScopeHandle scope)
+        {
+            if (_options.ErrorFrame is not { } frame || !_cellOf.TryGetValue(at, out Element cell))
+            {
+                return;
+            }
+
+            UiTree? previousTree = UiTree.Current;
+            Computation? running = ReactiveRuntime.Current;
+            UiTree.Current = Tree;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                _ = Scope.Run(scope, () =>
+                {
+                    Element made = frame(_errorShown);
+                    ErrorNode.Verify(Tree, made, "The error frame of a data grid must be a node of the same tree with no parent.");
+                    Tree.AppendChild(cell.Node, made.Node);
+                });
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+                UiTree.Current = previousTree;
+            }
+        }
+
+        // Whether the node is in a popup the editor opened: one that is open, and not the popup that holds the editor itself.
+        private bool InEditorsPopup(NodeHandle node) =>
+            _edit is not null && Tree.Popups.PopupContaining(node) is { } popup && popup != Tree.Popups.PopupContaining(_editor);
+
+        // A press that is cancelled (the capture lost) clicks nothing.
+        private void PressCancelled(in PointerEvent e) => (_pressInEditor, _pressedCurrent, _pressedTurn) = (false, null, null);
+
+        // Space on the current cell of a check box turns it, in place of selecting the row: the capture stops it before the list
+        // selects. With Shift or Ctrl, and on a row the column's CanEdit refuses, it selects as in a list (WCT's
+        // DataGridCheckBoxColumn.cs lines 316 to 327, which turns the current cell's CheckBox on Space).
+        private void SpaceTurns(in ActionEvent<ListActions.SelectFocused> e)
+        {
+            if (_edit is null && !e.Action.Extend && !e.Action.Keep && _written is { } at && TurnAt(at))
+            {
+                e.StopPropagation();
+            }
+        }
+
+        // Turns a cell of a check box and commits it; false when the cell is no check box's that edits, or its row is refused.
+        private bool TurnAt(DataGridCellKey<TKey, TColumnKey> at)
+        {
+            if (!_editableOf.TryGetValue(at, out EditableCell cell) || !cell.Column.Turns)
+            {
+                return false;
+            }
+
+            // A row the column refuses is read-only: its press and Space do no more than on a column with no commit.
+            T item = cell.Item.Get();
+            if (!cell.Column.Edits(item))
+            {
+                return false;
+            }
+
+            cell.Column.Turn(item);
+            return true;
+        }
+
+        // Starts editing a cell of an editable column that is made: its column's editor, made under the cell's scope so that it reads
+        // the cell's contexts, takes the content's place in its parent, and the focus. False when the cell cannot edit.
+        private bool Begin(DataGridCellKey<TKey, TColumnKey> at, bool atEnd)
+        {
+            // A check box's cell has no editor: a press or Space turns it (TurnAt).
+            if (_edit is not null || !_editableOf.TryGetValue(at, out EditableCell cell) || cell.Column.Turns || !cell.Column.Edits(cell.Item.Get()))
+            {
+                return false;
+            }
+
+            DataGridEdit? edit = null;
+            ScopeHandle made = default;
+            Func<Element, Element>? frame = null;
+            UiTree? previousTree = UiTree.Current;
+            Computation? running = ReactiveRuntime.Current;
+            UiTree.Current = Tree;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                T item = cell.Item.Get();
+                _ = Scope.Run(cell.Scope, () =>
+                    made = Scope.Create(
+                        () =>
+                        {
+                            frame = TooltipFrame.Use();
+                            edit = cell.Column.Edit(item, atEnd, CommitDown, CancelEdit, _editors);
+                        },
+                        "Data grid editor"
+                    )
+                );
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+                UiTree.Current = previousTree;
+            }
+
+            Element editor = edit!.Editor;
+            ErrorNode.Verify(Tree, editor, "The editor of a data grid's column must be a node of the same tree with no parent.");
+            Hold(cell.Content);
+            Tree.ReplaceChild(cell.Content, editor.Node);
+            (_edit, _editAt, _editScope, _editor) = (edit, at, made, editor.Node);
+            ShowsReason(editor, made, frame);
+            FramesError(at, made);
+            if (!Tree.Focus.Focus(editor.Node))
+            {
+                _ = Tree.Focus.FocusFirstIn(editor.Node);
+            }
+
+            edit.Focused();
+            return true;
+        }
+
+        // Ends the editing: a commit the column refuses keeps it, with the reason, and returns false. Otherwise the content takes the
+        // editor's place again, and the focus, when the editor held it, goes back to the row.
+        private bool End(bool commit)
+        {
+            if (_edit is not { } edit)
+            {
+                return true;
+            }
+
+            // The field inside the editor reads what was typed first, as it would when the focus left it, so that a number box, a
+            // date picker, or a date and time field of the app's own does not lose it on Tab or a press on another cell (design
+            // §13.1, "確定の前に読む").
+            if (commit && Within(Tree.Focus.Focused, _editor))
+            {
+                _ = Tree.Actions.Dispatch(Tree.Focus.KeyTarget, ReadInput);
+            }
+
+            if (commit && !edit.Commit())
+            {
+                string? reason = edit.Error.Get();
+                _editError.Set(reason);
+                _errorShown.Set(reason is not null);
+                return false;
+            }
+
+            _errorShown.Set(false);
+            _editError.Set(null);
+            bool had = Within(Tree.Focus.Focused, _editor);
+            if (_editableOf.TryGetValue(_editAt, out EditableCell cell))
+            {
+                Tree.ReplaceChild(_editor, cell.Content);
+                Release();
+            }
+
+            _editHolder = default;
+
+            ScopeHandle scope = _editScope;
+            (_edit, _editScope, _editor) = (null, default, default);
+            Scope.Dispose(scope);
+            if (had && _cellOf.TryGetValue(_editAt, out Element made) && TryRowAt(made.Node, out _, out NodeHandle row))
+            {
+                _ = Tree.Focus.Focus(row);
+            }
+
+            return true;
+        }
+
+        // The node the content stands in keeps at least the height it was laid out at while the editor stands in it, so that a row
+        // does not shrink when an editing begins and no other row moves (the owner's answer, PR #1937's comment 8086111827: a row
+        // that is high because its text wraps keeps its height); an editor higher than the row still makes it higher while it stands
+        // (the owner's decision, Issue #1822's comment 8066329112). A node not laid out yet is left free.
+        private void Hold(NodeHandle content)
+        {
+            NodeHandle holder = Tree.Nodes.GetRef(content).Parent;
+            float height = holder.IsNone ? 0 : Tree.Nodes.GetRef(holder).Layout.Rect.Height;
+            if (height <= 0)
+            {
+                return;
+            }
+
+            LayoutStyle style = Tree.WrittenStyleOf(holder);
+            (_editHolder, _heldMin) = (holder, style.MinHeight);
+            Tree.SetStyle(holder, style with { MinHeight = Length.Px(height) });
+        }
+
+        // The editing ended: the node the content stands in takes its own least height again, so that a row whose committed text
+        // needs another height takes it.
+        private void Release()
+        {
+            if (_editHolder.IsNone)
+            {
+                return;
+            }
+
+            LayoutStyle style = Tree.WrittenStyleOf(_editHolder);
+            Tree.SetStyle(_editHolder, style with { MinHeight = _heldMin });
+        }
+
+        private void CancelEdit() => _ = End(commit: false);
+
+        // Enter: commits and moves to the cell below, as the list's Down does from the row (design §13.1, "編集の終わり方").
+        private void CommitDown()
+        {
+            if (_edit is null)
+            {
+                return;
+            }
+
+            DataGridCellKey<TKey, TColumnKey> at = _editAt;
+            if (End(commit: true) && _cellOf.TryGetValue(at, out Element made) && TryRowAt(made.Node, out _, out NodeHandle row))
+            {
+                _ = new Element(Tree, row).Dispatch(new ListActions.SelectNext());
+            }
+        }
+
+        // Tab: commits and edits the next editable cell along the row, then the next row's first; past the last, the focus leaves the
+        // grid (design §13.1, "編集の終わり方"; WCT's DataGrid.cs lines 7664, 7728 to 7730, and 7743 to 7746). Shift with Tab goes back.
+        private void CommitAcross(bool backward)
+        {
+            if (_edit is null)
+            {
+                return;
+            }
+
+            DataGridCellKey<TKey, TColumnKey> from = _editAt;
+            if (!End(commit: true))
+            {
+                return;
+            }
+
+            if (NextEditable(from, backward) is not { } to)
+            {
+                _ = Tree.Focus.MoveInTabOrder(backward);
+                return;
+            }
+
+            (_column, _hasColumn) = (to.Column, true);
+            if (!RowKeys.Equals(to.Row, from.Row))
+            {
+                _ = PlaceCurrent(to.Row);
+            }
+
+            Write();
+            _grid.RevealColumn(_grid.IndexOfColumn(to.Column, _grid.ColumnList));
+            _ = Begin(to, atEnd: false);
+        }
+
+        // The next editable cell after a cell, along its row and then the rows after it (before, going back); none past the end.
+        private DataGridCellKey<TKey, TColumnKey>? NextEditable(DataGridCellKey<TKey, TColumnKey> from, bool backward)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            IReadOnlyList<T> items = Items.Get();
+            if (!TryIndexOf(from.Row, out int row))
+            {
+                return null;
+            }
+
+            int step = backward ? -1 : 1;
+            int column = _grid.IndexOfColumn(from.Column, list) + step;
+            for (; row >= 0 && row < items.Count; row += step, column = backward ? list.Count - 1 : 0)
+            {
+                for (; column >= 0 && column < list.Count; column += step)
+                {
+                    if (_dataOf.TryGetValue(list[column], out IDataGridColumn<T, TColumnKey>? data) && !data.Turns && data.Edits(items[row]))
+                    {
+                        return new DataGridCellKey<TKey, TColumnKey>(KeyAt(row), list[column].Key);
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        // The focus leaving the grid commits the editing (the owner's decision on Issue #1822's comment 8066284800; WCT's DataGrid.cs
+        // lines 5782 to 5788); a refused value stays in the cell with its reason, and the focus goes on.
+        private void FocusLeft(in FocusEvent e)
+        {
+            if (_edit is not null && !Within(Tree.Focus.Focused, BoxNode))
+            {
+                _ = End(commit: true);
+            }
+        }
+
+        // Whether a node is a given node or below it, counting a popup as below the node that opened it (its key parent): a popup of
+        // an editor, as a select's list or a date picker's calendar, is inside the editing (design §13.1, "編集の公開の形").
+        private bool Within(NodeHandle node, NodeHandle root)
+        {
+            for (; !node.IsNone && Tree.Nodes.IsAlive(node); node = Tree.KeyParent(node))
+            {
+                if (node == root)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // A made cell of an editable column: its content, which an editor replaces in its parent, the cell's scope, the row's item, and
+        // the column.
+        private readonly struct EditableCell(NodeHandle content, ScopeHandle scope, IReadOnlySignal<T> item, IDataGridColumn<T, TColumnKey> column)
+        {
+            public NodeHandle Content { get; } = content;
+
+            public ScopeHandle Scope { get; } = scope;
+
+            public IReadOnlySignal<T> Item { get; } = item;
+
+            public IDataGridColumn<T, TColumnKey> Column { get; } = column;
+        }
+
         // The grid's settings as a list box's: the rows run down, and the box takes the grid's scroll bars.
-        private static ListBoxOptions<T, TKey> ListOptions(DataGridOptions<T, TKey, TColumnKey> options) =>
+        private static ListBoxOptions<T, TKey> ListOptions(DataGridOptions<T, TKey, TColumnKey> options, EditKeep keep) =>
             new()
             {
                 TextOf = options.TextOf,
                 OnInvoke = options.OnInvoke,
-                Virtual = (options.Virtual ?? new VirtualOptions()) with { Axis = ScrollAxis.Vertical },
+                Virtual = (options.Virtual ?? new VirtualOptions()) with { Axis = ScrollAxis.Vertical, KeptIndex = keep.Kept },
                 ScrollBars = options.ScrollBars,
             };
 
@@ -428,6 +1036,9 @@ public static partial class Primitive
 
         private static readonly AccessibilityInfo NoInfo = new();
 
+        // The reason's tooltip: below the editor, attached to it as it keeps the focus, and not closed by a press outside it.
+        private static readonly PopupOptions ReasonOptions = new() { ShowMode = PopupShowMode.Attached, DismissOnOutsidePress = false };
+
         private static readonly AccessibilityInfo SelectableRowInfo = new() { Role = SemanticsRole.Row, States = SemanticsStates.Selectable };
 
         private static readonly AccessibilityInfo SelectedRowInfo = new()
@@ -435,5 +1046,13 @@ public static partial class Primitive
             Role = SemanticsRole.Row,
             States = SemanticsStates.Selectable | SemanticsStates.Selected,
         };
+
+        // The row the list keeps made out of view: the editing row, else the app's.
+        private sealed class EditKeep(Func<int>? app)
+        {
+            public Func<int>? Editing { get; set; }
+
+            public int Kept() => Editing?.Invoke() is int index and >= 0 ? index : app?.Invoke() ?? -1;
+        }
     }
 }

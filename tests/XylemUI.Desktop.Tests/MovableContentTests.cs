@@ -134,6 +134,57 @@ public sealed class MovableContentTests
     }
 
     /// <summary>
+    /// A content that holds another keeps the focus inside the inner one when it moves out of a place that is hidden in the same frame; the
+    /// inner one loses it when the outer one stays there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An inner content, a focused box, placed in an outer content; a page with a place of the outer one, and another place beside it,
+    ///   which a signal switches.
+    ///
+    /// Steps:
+    /// - Hide the page and show the other place in one frame. Show the page and hide the other place in one frame. Hide
+    ///   the page alone; settle.
+    ///
+    /// Expected:
+    /// - The box has the focus after the first two, with no focus-out, and none has it after the last.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Move_OfAContentInAContent_OutOfAHiddenPage_KeepsTheFocus()
+    {
+        var beside = Signal.Create(false);
+        Element box = default;
+        Element page = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            var inner = MovableContent.Create(() => box = Box().Width(20).Height(20).Focusable(), "Inner");
+            var outer = MovableContent.Create(() => Column(inner.Place()), "Outer");
+            return Column(page = Column(Show(Computed.Create(() => !beside.Get()), () => outer.Place())), Show(beside, () => outer.Place()));
+        });
+        void Hide(bool hidden) => app.Tree.SetStyle(page.Node, app.Tree.WrittenStyleOf(page.Node) with { Hidden = hidden });
+        int lost = 0;
+        app.Tree.AddFocusHandler(box.Node, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => lost++);
+        Assert.True(app.Focus(box));
+
+        Hide(true);
+        beside.Set(true);
+        _ = app.PumpAndSettle();
+        NodeHandle beyond = app.Tree.Focus.Focused;
+        Hide(false);
+        beside.Set(false);
+        _ = app.PumpAndSettle();
+        NodeHandle back = app.Tree.Focus.Focused;
+        int lostWhileMoved = lost;
+        Hide(true);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((box.Node, box.Node, 0), (beyond, back, lostWhileMoved));
+        Assert.True(app.Tree.Focus.Focused.IsNone);
+        Assert.Equal(1, lost);
+    }
+
+    /// <summary>
     /// A content placed nowhere at the end of a frame is kept: its effects wait, run once when it is placed again, and the focus in it is
     /// lost.
     /// </summary>

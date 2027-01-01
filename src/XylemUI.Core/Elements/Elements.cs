@@ -487,14 +487,15 @@ public static class Elements
         }
 
         // A move a focus handler asks for waits until the children kept are back in the tree.
-        tree.Focus.HoldMoves();
+        FocusManager focus = tree.WindowOf(node).Focus;
+        focus.HoldMoves();
         try
         {
             for (child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
             {
                 if (ranges?.HasInline(child) != true)
                 {
-                    tree.Focus.Lose(child);
+                    focus.Lose(child);
                 }
             }
 
@@ -508,7 +509,7 @@ public static class Elements
         }
         finally
         {
-            tree.Focus.ReleaseMoves();
+            focus.ReleaseMoves();
         }
     }
 
@@ -520,13 +521,13 @@ public static class Elements
             throw new InvalidOperationException("Elements are made inside a scope, which owns them; there is no current scope.");
         }
 
-        TextLanguage language = tree.DefaultTextLanguage(out IReadOnlySignal<Locale>? locale, out bool rightToLeft);
+        TextLanguage language = tree.LeafTextLanguage(out UiTree.LocaleLeaves? locale, out bool rightToLeft);
 
         // No field is the leaf's own: it takes the text style of the containers it is put under (design §2.13, "The text style a
         // container gives"), and the defaults where none gives one.
         NodeHandle node = tree.CreateTextNode(new LayoutStyle(), DefaultTextStyle(language), TextStyleFields.None);
         var leaf = tree.Nodes.GetRef(node).Text!;
-        leaf.Locale = locale;
+        tree.RememberLocale(node, locale);
         _ = leaf.SetPlacement(TextAlignment.Start, rightToLeft);
         Own(tree, node);
         return new Element(tree, node);
