@@ -81,9 +81,8 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
                 Box()
                     .Width(10)
                     .Height(10)
-                    .Popup(
-                        open,
-                        () => Column(Elements.Text("W"), View(view, shows), Box().Width(10).Height(10).Popup(open, () => Elements.Text("H")))
+                    .Popup(open, () =>
+                        Column(Elements.Text("W"), View(view, shows), Box().Width(10).Height(10).Popup(open, () => Elements.Text("H")))
                     )
             );
             Settle(scene);
