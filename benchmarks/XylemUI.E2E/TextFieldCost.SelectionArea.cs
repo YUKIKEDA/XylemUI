@@ -198,6 +198,8 @@ internal static partial class TextFieldCost
 
         public bool HasText() => !string.IsNullOrEmpty(Text);
 
+        public bool ClearAfter(TimeSpan delay) => false;
+
         public bool SetText(string text) => SetText(text, null);
 
         public bool SetText(string text, string? html)

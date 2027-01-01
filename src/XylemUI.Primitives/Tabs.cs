@@ -70,6 +70,17 @@ public static partial class Primitive
         private StackState<T, TKey> _stack = null!;
         private UiTree _tree = null!;
 
+        /// <summary>
+        /// Gets the strip, once the set is built.
+        /// </summary>
+        public TabStripState<T, TKey> Strip => _strip;
+
+        /// <summary>
+        /// Gives the focus to the content of the selected key: to the node of it that had the focus last, else its first node that can
+        /// take it, else the selected tab.
+        /// </summary>
+        public void FocusContent() => _stack.FocusShown();
+
         public Element Build(
             IReadOnlySignal<IReadOnlyList<T>> items,
             Func<T, TKey> key,
@@ -129,7 +140,18 @@ public static partial class Primitive
                 return;
             }
 
-            NodeHandle focused = _tree.WindowOfPart(_strip.List).Focus.Focused;
+            Select(next, tab);
+        }
+
+        /// <summary>
+        /// Selects a key's tab, and moves the focus with it: from the content to the new content, and from the strip to the new tab.
+        /// </summary>
+        /// <param name="next">The key.</param>
+        /// <param name="tab">The node of its tab.</param>
+        public void Select(TKey next, NodeHandle tab)
+        {
+            FocusManager focus = _tree.WindowOfPart(_strip.List).Focus;
+            NodeHandle focused = focus.Focused;
             bool onStrip = _tree.IsInSubtree(focused, _strip.List);
             if (_tree.IsInSubtree(focused, _stack.Element.Node))
             {
@@ -137,9 +159,9 @@ public static partial class Primitive
             }
 
             selected.Set(next);
-            if (onStrip && _tree.WindowOfPart(_strip.List).Focus.Focused != tab && _tree.WindowOfPart(_strip.List).Focus.CanFocus(tab))
+            if (onStrip && focus.Focused != tab && focus.CanFocus(tab))
             {
-                _ = _tree.WindowOfPart(_strip.List).Focus.Focus(tab);
+                _ = focus.Focus(tab);
             }
         }
     }

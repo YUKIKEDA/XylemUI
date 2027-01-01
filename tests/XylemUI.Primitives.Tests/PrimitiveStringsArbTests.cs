@@ -310,6 +310,11 @@ public sealed class PrimitiveStringsArbTests
         "textLimitReachedMessage",
         "columnWidthMessage",
         "documentQuoteLabel",
+        "dockDocumentsLabel",
+        "dockLeftLabel",
+        "dockTopLabel",
+        "dockRightLabel",
+        "dockBottomLabel",
     ];
 
     /// <summary>
