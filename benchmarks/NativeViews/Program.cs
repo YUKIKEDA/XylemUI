@@ -9,6 +9,7 @@ namespace NativeViews;
 //   webview  3. opacity, a rounded clip and a transform on the WebView2's visual
 //   keys     4. where keys and Japanese input go
 //   uia      5. the UIA tree as it is
+//   follow   (row NV1) how far a moving visual is from the window's picture, for the two orders of Present and Commit
 // Parts webview, keys and uia need --loader <WebView2Loader.dll>; uia also needs --dump <uia-dump.ps1>.
 internal static class Program
 {
@@ -59,6 +60,9 @@ internal static class Program
                     break;
                 case "overlay":
                     OverlayPart.Run(until);
+                    break;
+                case "follow":
+                    FollowPart.Run(until);
                     break;
                 case "webview":
                     WebViewPart.Run(until, loader ?? throw new ArgumentException("--loader is needed."));
