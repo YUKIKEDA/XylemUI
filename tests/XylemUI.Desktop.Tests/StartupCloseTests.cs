@@ -327,6 +327,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
 
+        public IPlatformNotifications Notifications => throw new NotSupportedException();
+
         public void Dispose() => _fonts.Dispose();
     }
 
@@ -443,6 +445,8 @@ public sealed class StartupCloseTests(UiThreadFixture ui)
         public bool HasImage() => false;
 
         public bool HasText() => false;
+
+        public bool ClearAfter(TimeSpan delay) => false;
 
         public bool SetText(string text) => false;
 

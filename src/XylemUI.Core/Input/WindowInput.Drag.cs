@@ -198,8 +198,8 @@ internal sealed partial class WindowInput
 
     // A pointer's move: its position and hover, the tap's slop, the velocity's position, the route, and, for the finger that
     // drives a drag that ran before this move, the container's position by the move's difference (Flutter's latestPointer). The
-    // move that starts a drag moves nothing: the pointer had no drag before it.
-    private void Move(PointerState pointer, in PointerInput input)
+    // move that starts a drag moves nothing: the pointer had no drag before it. Released marks the move that a release makes.
+    private void Move(PointerState pointer, in PointerInput input, bool released)
     {
         int previousX = pointer.Last.X;
         int previousY = pointer.Last.Y;
@@ -217,7 +217,7 @@ internal sealed partial class WindowInput
         // drag starts.
         if (_arm.Active || Dragging)
         {
-            DragMove(pointer, input);
+            DragMove(pointer, input, released);
         }
 
         Route(PointerEventKind.Move, Target(pointer), input, bubbleOnly: false);
