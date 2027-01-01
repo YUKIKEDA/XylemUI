@@ -171,10 +171,28 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
     public string DefaultFamily { get; }
 
     /// <summary>
-    /// Gets how many fonts the provider has open: every font a text took stays open while the provider lives, which the measurement of
-    /// a list of every family counts (design §13.1, "フォントの選択（FontPicker）").
+    /// Gets how many fonts the provider has made: every font a text took stays in the provider while it lives, with its contents
+    /// open or closed (design §4.5, "使っていないフォントを閉じる"), which the measurement of a list of every family counts (design §13.1,
+    /// "フォントの選択（FontPicker）").
     /// </summary>
     internal int OpenFonts => _fonts.Count;
+
+    /// <summary>
+    /// Gets how many of the provider's fonts have their contents closed, which the measurement of the closing counts.
+    /// </summary>
+    internal int ClosedFonts
+    {
+        get
+        {
+            int closed = 0;
+            foreach ((_, _, Font font) in _fonts)
+            {
+                closed += font.IsClosed ? 1 : 0;
+            }
+
+            return closed;
+        }
+    }
 
     /// <summary>
     /// Gets how many times the provider asked DirectWrite's fallback for a font, which the tests of the memory count.
@@ -427,13 +445,41 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
     /// <inheritdoc/>
     void IRetiringFontProvider.CloseRetired()
     {
+        // An app may still hold one: it becomes a font without glyphs, not one that throws (design §4.5, "アプリが直に持つ Font").
         foreach (Font font in _retiredFonts)
         {
-            font.Dispose();
+            font.Retire();
         }
 
         _retired.Clear();
         _retiredFonts.Clear();
+    }
+
+    /// <inheritdoc/>
+    bool IRetiringFontProvider.CloseUnused(List<Font> closed, int most)
+    {
+        long before = Time.GetTimestamp() - (long)(Time.TimestampFrequency * FontCloser.Unused.TotalSeconds);
+        bool open = false;
+        foreach ((_, _, Font font) in _fonts)
+        {
+            if (font.IsClosed)
+            {
+                continue;
+            }
+
+            if (most > 0 && font.LastRead < before)
+            {
+                font.CloseContents();
+                closed.Add(font);
+                most--;
+            }
+            else
+            {
+                open = true;
+            }
+        }
+
+        return open;
     }
 
     // Waits once for the next change, on the thread pool's wait thread, which waits on many handles and uses no CPU meanwhile.
@@ -825,6 +871,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
             }
 
             var opened = Font.FromFile(path, (int)index);
+            opened.MakeClosable(Time);
             _fonts.Add((keyBytes.ToArray(), index, opened));
             return opened;
         }
