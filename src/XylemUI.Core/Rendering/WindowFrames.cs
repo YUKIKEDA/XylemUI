@@ -2218,11 +2218,22 @@ internal sealed partial class WindowFrames
         }
 
         LaidLine line = lines[0];
+        (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
+        float left = x + text.LineLeft(line.Width);
+        Vector4 clip = _building.ClipOfText();
+        LineReach? reach = null;
+        if (
+            IsBeside(clip, left, y, left + line.Width, y + height)
+            && IsLineBeside(clip, text, result, entry.Layout, ref reach, left, y, height, baseline)
+        )
+        {
+            return;
+        }
+
         placed ??= layout.Placed = new PlacedLine();
         placed.BreakWidth = entry.Width;
         placed.LineWidth = line.Width;
-        placed.Baseline = LayoutEngine.TextLine(text, result, line.Span).Baseline;
-        float left = x + text.LineLeft(line.Width);
+        placed.Baseline = baseline;
         _building.DrawLineAndKeep(
             placed,
             entry.Layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
@@ -2234,7 +2245,7 @@ internal sealed partial class WindowFrames
             color,
             coverage,
             aliased,
-            Near(entry.Layout, 0, result, left)
+            Near(entry.Layout, 0, result, left, clip)
         );
     }
 
@@ -2260,6 +2271,8 @@ internal sealed partial class WindowFrames
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs;
         LeafSelection? selection = text.Selection is { IsEmpty: false } selected ? selected : null;
         float top = y;
+        Vector4 clip = _building.ClipOfText();
+        LineReach? drawn = null;
         ReadOnlySpan<LaidLine> lines = layout.Lines;
         for (int i = 0; i < lines.Length; i++)
         {
@@ -2268,7 +2281,13 @@ internal sealed partial class WindowFrames
 
             // Each line from its left edge, which the alignment places (design §4.12).
             float x = left + text.LineLeft(line.Width);
-            GlyphWindow near = Near(layout, i, result, x);
+            if (IsBeside(clip, x, top, x + line.Width, top + height) && IsLineBeside(clip, text, result, layout, ref drawn, x, top, height, baseline))
+            {
+                top += height;
+                continue;
+            }
+
+            GlyphWindow near = Near(layout, i, result, x, clip);
 
             // The last line of a text trimmed at its end holds the lines hidden after it too, behind its ellipsis (design §4.13).
             int reach = trim.Trimmed ? Math.Max(line.Span.End, trim.HiddenEnd) : line.Span.End;

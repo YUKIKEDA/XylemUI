@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using XylemUI.Text;
 using XylemUI.Text.LineBreak;
 
@@ -540,12 +542,107 @@ internal sealed partial class WindowFrames
     }
 
     // The glyphs of a line that can show inside the clip (design §5.0, "Glyphs beside the clip"): all of a line that is not long.
-    private GlyphWindow Near(LineLayoutResult layout, int index, ShapingResult result, float x)
+    private static GlyphWindow Near(LineLayoutResult layout, int index, ShapingResult result, float x, in Vector4 clip)
     {
         int count = layout.Lines[index].GlyphCount;
-        return count >= LineLayoutResult.LongLine && _building.TryGetClipAlong(x, out float from, out float to)
-            ? layout.Near(index, result.GlyphRuns, result.GlyphStyles, from, to)
+        return count >= LineLayoutResult.LongLine && (float.IsFinite(clip.X) || float.IsFinite(clip.Z))
+            ? layout.Near(index, result.GlyphRuns, result.GlyphStyles, clip.X - x, clip.Z - x)
             : new GlyphWindow(0, count, 0);
+    }
+
+    // Whether a rectangle is wholly outside the clip (DisplayList.ClipOfText). An edge that is not a number is not.
+    private static bool IsBeside(in Vector4 clip, float left, float top, float right, float bottom) =>
+        bottom < clip.Y || top > clip.W || right < clip.X || left > clip.Z;
+
+    // Whether nothing a line draws can show inside the clip (design §5.0, "Lines beside the clip"): its box with what its glyphs, its
+    // decorations, and its shadows reach past it. Asked only for a line whose box is outside, so that a line inside pays for four
+    // comparisons. `drawn` is what the leaf's lines draw, made for the first line asked about.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool IsLineBeside(
+        in Vector4 clip,
+        TextLeaf text,
+        ShapingResult result,
+        LineLayoutResult layout,
+        ref LineReach? drawn,
+        float x,
+        float top,
+        float height,
+        float baseline
+    )
+    {
+        LineReach reach = drawn ??= DrawnReach(text, result, layout);
+        return IsBeside(
+            clip,
+            x + reach.Left,
+            MathF.Min(top, top + baseline) - reach.Above,
+            x + reach.Right,
+            MathF.Max(top + height, top + baseline) + reach.Below
+        );
+    }
+
+    // What the glyphs, the decorations, and the shadows of a leaf's lines can cover.
+    private LineReach DrawnReach(TextLeaf text, ShapingResult result, LineLayoutResult layout)
+    {
+        LineReach glyphs = layout.Reach(result.GlyphRuns, result.GlyphStyles);
+        float above = glyphs.Above;
+        float below = glyphs.Below;
+        TextRanges? ranges = text.Ranges;
+        if (ranges is { HasDecorations: true })
+        {
+            float thickness = 0;
+            foreach (PaintRun run in ranges.Paint)
+            {
+                thickness = MathF.Max(thickness, Look(ranges, run).Decoration?.Thickness ?? 0);
+            }
+
+            for (int i = 0; i < result.GlyphRuns.Length; i++)
+            {
+                FontRun run = result.GlyphRuns[i];
+                float far = DecorationReach(run.Font, result.GlyphStyles[i].Size * run.Scale, thickness);
+                above = MathF.Max(above, far);
+                below = MathF.Max(below, far);
+            }
+        }
+
+        Vector2 cast = HasShadows(text) ? ShadowReach(text, ranges) : default;
+        return new LineReach(glyphs.Left - cast.X, glyphs.Right + cast.X, above + cast.Y, below + cast.Y);
+    }
+
+    // How far from the baseline a decoration of a font can draw, above or below: the farthest of the three lines DrawDecoration
+    // places, half the thickness more, and the second line of a double one.
+    private static float DecorationReach(Font font, float size, float factor)
+    {
+        DecorationMetrics metrics = font.Decorations;
+        float units = size / font.UnitsPerEm;
+        float thickness = MathF.Max(size / 14, Math.Max(metrics.UnderlineSize ?? 0, metrics.StrikeoutSize ?? 0) * units) * factor;
+        int center = Math.Max(Math.Abs(metrics.UnderlineOffset ?? 0), Math.Max(Math.Abs(metrics.StrikeoutOffset ?? 0), Math.Abs(font.Ascent)));
+        return (Math.Max(center, Math.Abs(metrics.XHeight ?? 0)) * units) + (1.5f * thickness) + DoubleSpacing;
+    }
+
+    // How far past the text its shadows go, on each side: the farthest offset, and twice the blur's radius, which is four standard
+    // deviations; the image of a glyph's shadow ends at three.
+    private Vector2 ShadowReach(TextLeaf text, TextRanges? ranges)
+    {
+        Vector2 reach = ReachOf(OwnShadows(text), default);
+        if (ranges is { HasShadows: true })
+        {
+            foreach (PaintRun run in ranges.Paint)
+            {
+                reach = ReachOf(Look(ranges, run).Shadows, reach);
+            }
+        }
+
+        return reach;
+
+        static Vector2 ReachOf(TextShadows? shadows, Vector2 reach)
+        {
+            for (int i = 0; i < (shadows?.Count ?? 0); i++)
+            {
+                reach = Vector2.Max(reach, Vector2.Abs(shadows![i].Offset) + new Vector2(2 * shadows[i].BlurRadius));
+            }
+
+            return reach;
+        }
     }
 
     // The range of the look that holds a cluster in the middle of a line, which a walk from the line's start would reach.

@@ -23,6 +23,28 @@ internal readonly record struct GlyphWindow(int Start, int End, float Pen)
     }
 }
 
+/// <summary>
+/// The edges of what the glyphs of any line of a text and their backgrounds can cover, in logical pixels.
+/// </summary>
+/// <param name="left">The left edge, from a line's left edge: 0 or less.</param>
+/// <param name="right">The right edge, from a line's left edge.</param>
+/// <param name="above">How far above a line's baseline.</param>
+/// <param name="below">How far below a line's baseline.</param>
+internal readonly struct LineReach(float left, float right, float above, float below)
+{
+    /// <summary>Gets the left edge, from a line's left edge: 0 or less.</summary>
+    public float Left { get; } = left;
+
+    /// <summary>Gets the right edge, from a line's left edge.</summary>
+    public float Right { get; } = right;
+
+    /// <summary>Gets how far above a line's baseline the glyphs reach.</summary>
+    public float Above { get; } = above;
+
+    /// <summary>Gets how far below a line's baseline the glyphs reach.</summary>
+    public float Below { get; } = below;
+}
+
 /// <content>
 /// Which glyphs of a long line are near the clip (design §5.0, "Glyphs beside the clip"), without walking the line: where each block
 /// of its glyphs starts, and how far left and right the block can draw. A font without a box has no edges, and its blocks are drawn.
@@ -42,6 +64,25 @@ internal sealed partial class LineLayoutResult
     // Null until a long line is drawn in part: most texts have none, and each pays for this reference only (design §3.2, the memory
     // of a leaf).
     private LongLines? _long;
+
+    // Its left edge is not a number until a line is first found beside the clip after a layout.
+    private LineReach _reach = new(float.NaN, 0, 0, 0);
+
+    /// <summary>
+    /// Returns what the glyphs of any of the lines can cover. Kept until the next layout: the first call after one walks the glyphs.
+    /// </summary>
+    /// <param name="runs">The text's font runs, with the ellipsis's.</param>
+    /// <param name="styles">What each run was shaped with.</param>
+    /// <returns>The edges, which are the widest of the lines.</returns>
+    public LineReach Reach(ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles)
+    {
+        if (float.IsNaN(_reach.Left))
+        {
+            _reach = ReadReach(runs, styles);
+        }
+
+        return _reach;
+    }
 
     /// <summary>
     /// Returns the glyphs of a line that can draw inside a part of it: whole blocks, none of whose glyphs outside the window reaches
@@ -85,8 +126,49 @@ internal sealed partial class LineLayoutResult
 
     private static int BlocksOf(int glyphs) => glyphs < LongLine ? 0 : (glyphs + BlockLength - 1) / BlockLength;
 
-    // The lines or their glyphs changed: the blocks are made again when they are next asked for.
-    private void ForgetBlocks() => _long?.IsMade = false;
+    private LineReach ReadReach(ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles)
+    {
+        float left = 0;
+        float right = 0;
+        float above = 0;
+        float below = 0;
+        foreach (LaidLine line in Lines)
+        {
+            float pen = 0;
+            foreach (LaidGlyph glyph in Glyphs.Slice(line.GlyphStart, line.GlyphCount))
+            {
+                if (!glyph.IsPlaceholder)
+                {
+                    FontRun run = runs[glyph.Run];
+                    Font font = run.Font;
+                    float size = styles[glyph.Run].Size * run.Scale;
+                    float at = pen + glyph.OffsetX;
+                    font.Cover(glyph.GlyphId);
+                    left = MathF.Min(left, at - (font.ReachLeft * size));
+                    right = MathF.Max(right, at + (font.ReachRight * size));
+                    above = MathF.Max(above, (font.ReachUp * size) + glyph.OffsetY);
+                    below = MathF.Max(below, (font.ReachDown * size) - glyph.OffsetY);
+                }
+
+                // The advance too, which a background fills.
+                pen += glyph.Advance;
+                left = MathF.Min(left, pen);
+                right = MathF.Max(right, pen);
+            }
+        }
+
+        // An edge that is not a number is no edge: the lines are drawn.
+        return float.IsNaN(left + right + above + below)
+            ? new LineReach(float.NegativeInfinity, float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity)
+            : new LineReach(left, right, above, below);
+    }
+
+    // The lines or their glyphs changed: the blocks and the reach are made again when they are next asked for.
+    private void ForgetBlocks()
+    {
+        _long?.IsMade = false;
+        _reach = new LineReach(float.NaN, 0, 0, 0);
+    }
 
     // The blocks of a text's long lines, line after line, and each line's first one, made when one is first asked for after a layout.
     private sealed class LongLines

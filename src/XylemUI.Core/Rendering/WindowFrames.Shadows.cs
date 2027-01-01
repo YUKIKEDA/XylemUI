@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using XylemUI.Text;
 using XylemUI.Text.LineBreak;
@@ -110,20 +111,23 @@ internal sealed partial class WindowFrames
         LineLayoutResult layout = entry.Layout;
         TrimmedText trim = cache.IsTrimmed ? entry.Trim : default;
         LeafSelection? selection = text.Selection is { IsEmpty: false } selected ? selected : null;
+        Vector4 clip = _building.ClipOfText();
+        LineReach? drawn = null;
         if (ranges is not null)
         {
             float top = y;
             foreach (LaidLine line in layout.Lines)
             {
-                float height = LayoutEngine.TextLine(text, result, line.Span).Height;
-                DrawBackgrounds(
-                    ranges,
-                    layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
-                    default,
-                    left + text.LineLeft(line.Width),
-                    top,
-                    height
-                );
+                (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
+                float x = left + text.LineLeft(line.Width);
+                if (
+                    !IsBeside(clip, x, top, x + line.Width, top + height)
+                    || !IsLineBeside(clip, text, result, layout, ref drawn, x, top, height, baseline)
+                )
+                {
+                    DrawBackgrounds(ranges, layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount), default, x, top, height);
+                }
+
                 top += height;
             }
         }
@@ -132,8 +136,13 @@ internal sealed partial class WindowFrames
         foreach (LaidLine line in layout.Lines)
         {
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
-            ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
-            DrawLineShadows(ranges, own, selection, result, trim, glyphs, left + text.LineLeft(line.Width), at + baseline);
+            float x = left + text.LineLeft(line.Width);
+            if (!IsBeside(clip, x, at, x + line.Width, at + height) || !IsLineBeside(clip, text, result, layout, ref drawn, x, at, height, baseline))
+            {
+                ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
+                DrawLineShadows(ranges, own, selection, result, trim, glyphs, x, at + baseline);
+            }
+
             at += height;
         }
 

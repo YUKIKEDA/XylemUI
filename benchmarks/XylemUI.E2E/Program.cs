@@ -706,6 +706,7 @@ return SceneErrors.Finish(
         "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
         "scroll-frames" => ScrollFrameCost.Run(args.Contains("--zoom") ? ScrollFrameZoom.Set : null),
+        "text-scroll" => TextScrollCost.Run(),
         "frame-times" => FrameTimesCost.Run(),
         "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),

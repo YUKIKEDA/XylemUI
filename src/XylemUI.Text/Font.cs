@@ -20,7 +20,9 @@ public sealed unsafe class Font : IDisposable
 {
     private const uint HeadTag = ('h' << 24) | ('e' << 16) | ('a' << 8) | 'd';
     private const int HeadXMinOffset = 36;
+    private const int HeadYMinOffset = 38;
     private const int HeadXMaxOffset = 40;
+    private const int HeadYMaxOffset = 42;
 
     private static int _nextId;
 
@@ -227,7 +229,17 @@ public sealed unsafe class Font : IDisposable
     internal float ReachRight { get; private set; }
 
     /// <summary>
-    /// Makes <see cref="ReachLeft"/> and <see cref="ReachRight"/> cover a glyph's own ink box, which is read once for each glyph.
+    /// Gets how far above its origin a glyph of the font can draw, in ems, as <see cref="ReachLeft"/>.
+    /// </summary>
+    internal float ReachUp { get; private set; }
+
+    /// <summary>
+    /// Gets how far below its origin a glyph of the font can draw, in ems, as <see cref="ReachLeft"/>.
+    /// </summary>
+    internal float ReachDown { get; private set; }
+
+    /// <summary>
+    /// Makes <see cref="ReachLeft"/> and the three others cover a glyph's own ink box, which is read once for each glyph.
     /// </summary>
     /// <param name="glyph">The glyph's index in the font.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -247,13 +259,15 @@ public sealed unsafe class Font : IDisposable
         HarfBuzz.GlyphExtents extents;
         if (HarfBuzz.FontGetGlyphExtents(HarfBuzzFont, glyph, &extents) == 0)
         {
-            ReachLeft = float.PositiveInfinity;
-            ReachRight = float.PositiveInfinity;
+            ReachEverywhere();
         }
         else
         {
+            // The height goes down from the top, so it is negative.
             ReachLeft = MathF.Max(ReachLeft, -extents.XBearing / (float)UnitsPerEm);
             ReachRight = MathF.Max(ReachRight, (extents.XBearing + extents.Width) / (float)UnitsPerEm);
+            ReachUp = MathF.Max(ReachUp, extents.YBearing / (float)UnitsPerEm);
+            ReachDown = MathF.Max(ReachDown, -(extents.YBearing + extents.Height) / (float)UnitsPerEm);
         }
 
         if (_covered.Length == 0)
@@ -384,17 +398,24 @@ public sealed unsafe class Font : IDisposable
         return FontNames.Family(_face);
     }
 
-    // The box of all glyphs from the font's head table (OpenType 1.9.1, "head": xMin and xMax).
-    private void ReadReach()
+    private void ReachEverywhere()
     {
         ReachLeft = float.PositiveInfinity;
         ReachRight = float.PositiveInfinity;
+        ReachUp = float.PositiveInfinity;
+        ReachDown = float.PositiveInfinity;
+    }
+
+    // The box of all glyphs from the font's head table (OpenType 1.9.1, "head": xMin, yMin, xMax, and yMax).
+    private void ReadReach()
+    {
+        ReachEverywhere();
         nint table = HarfBuzz.FaceReferenceTable(_face, HeadTag);
         try
         {
             uint length;
             byte* data = HarfBuzz.BlobGetData(table, &length);
-            if (length < HeadXMaxOffset + 2)
+            if (length < HeadYMaxOffset + 2)
             {
                 return;
             }
@@ -406,6 +427,14 @@ public sealed unsafe class Font : IDisposable
             {
                 ReachLeft = 1 + Math.Max(0, -left / (float)UnitsPerEm);
                 ReachRight = 1 + Math.Max(0, right / (float)UnitsPerEm);
+            }
+
+            int bottom = BinaryPrimitives.ReadInt16BigEndian(head[HeadYMinOffset..]);
+            int top = BinaryPrimitives.ReadInt16BigEndian(head[HeadYMaxOffset..]);
+            if (bottom < top)
+            {
+                ReachUp = 1 + Math.Max(0, top / (float)UnitsPerEm);
+                ReachDown = 1 + Math.Max(0, -bottom / (float)UnitsPerEm);
             }
         }
         finally
