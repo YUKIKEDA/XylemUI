@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using XylemUI.Text;
+using XylemUI.Text.LineBreak;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -675,9 +676,29 @@ public static partial class Primitive
 
             if (any)
             {
-                float left = XOf(line, Math.Max(0, from));
-                float right = XOf(line, Math.Min(length, to)) + (to > length ? _digit : 0);
-                context.FillRect(x + left, y, right - left, height, _tree.TextEditing.SelectionBackground);
+                Color background = _tree.TextEditing.SelectionBackground;
+                if (TextCaret.CommittedLayout(line.Text.Leaf) is { Lines: [{ Span.Turned: true } or { Span.RightToLeft: true }, ..] } layout)
+                {
+                    // The parts of the line that hold the selection, and the line break's room right of them all.
+                    LaidLine laid = layout.Lines[0];
+                    int glyph = 0;
+                    float right = line.Text.Leaf.FirstPen(laid);
+                    while (TextCaret.NextPart(line.Text.Leaf, laid, shownFrom, shownTo, ref glyph, ref right, out float left))
+                    {
+                        context.FillRect(x + left, y, right - left, height, background);
+                    }
+
+                    if (to > length)
+                    {
+                        context.FillRect(x + right, y, _digit, height, background);
+                    }
+                }
+                else
+                {
+                    float left = XOf(line, Math.Max(0, from));
+                    float right = XOf(line, Math.Min(length, to)) + (to > length ? _digit : 0);
+                    context.FillRect(x + left, y, right - left, height, background);
+                }
             }
         }
 
@@ -1196,6 +1217,13 @@ public static partial class Primitive
             int last = _buffer.LineAt(end);
             float left = XOf(LineOf(first), start - _buffer.LineStart(first));
             float right = XOf(LineOf(last), end - _buffer.LineStart(last));
+            if (first == last && end > start)
+            {
+                CodeLine line = LineOf(first);
+                int at = _buffer.LineStart(first);
+                (left, right) = TextCaret.TurnedExtent(line.Text.Leaf, line.ToShown(start - at), line.ToShown(end - at)) ?? (left, right);
+            }
+
             float height = LineHeight;
             Vector2 origin = TextOrigin();
             bounds = new Rect(

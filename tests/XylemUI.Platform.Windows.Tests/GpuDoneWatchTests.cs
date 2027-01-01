@@ -68,6 +68,49 @@ public sealed unsafe class GpuDoneWatchTests
     }
 
     /// <summary>
+    /// A time the callback stores after the caller read the counter reads as the caller's, and one before it as it is, also when the
+    /// counter's low 48 bits, which are what is stored, started again between the two.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A watch armed on an event that is not set.
+    ///
+    /// Steps:
+    /// - Store a time the given number of ticks from the counter that the caller read, and read it with that counter.
+    ///
+    /// Expected:
+    /// - The caller's counter for a time after it; the stored time for one before it.
+    /// </remarks>
+    /// <param name="now">The counter the caller read.</param>
+    /// <param name="after">The ticks from it to the stored time.</param>
+    /// <param name="read">The ticks from it to the time that is read.</param>
+    [Theory]
+    [InlineData(5_184_759_791, 218, 0)]
+    [InlineData(5_184_759_791, 0, 0)]
+    [InlineData(5_184_759_791, -30_000, -30_000)]
+    [InlineData((3L << 48) + 10, -20, -20)]
+    [InlineData((3L << 48) - 10, 20, 0)]
+    public void TimeStoredAroundTheRead_IsNotAWrapAway(long now, long after, long read)
+    {
+        HANDLE done = CreateEventW(null, BOOL.TRUE, BOOL.FALSE, null);
+        Assert.NotEqual(HANDLE.NULL, done);
+        try
+        {
+            using var watch = new GpuDoneWatch();
+            ushort frame = watch.Arm(done);
+            watch.Store(now + after);
+
+            Assert.True(watch.TryRead(frame, now, out long doneAt));
+
+            Assert.Equal(now + read, doneAt);
+        }
+        finally
+        {
+            _ = CloseHandle(done);
+        }
+    }
+
+    /// <summary>
     /// A watch armed on an event that is never set is taken off it by its disposal, after which the event can be closed.
     /// </summary>
     /// <remarks>

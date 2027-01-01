@@ -33,6 +33,9 @@ internal sealed class PlacedLine
     /// <inheritdoc cref="OriginX"/>
     public float OriginY;
 
+    /// <summary>How far left of the line's left edge its first glyph starts (<c>LaidLine.HangsLeft</c>).</summary>
+    public float HangsLeft;
+
     /// <summary>The coverage the line was asked for, and the coverage its glyphs have (color for an emoji).</summary>
     public GlyphCoverage Asked;
 
