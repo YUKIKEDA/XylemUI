@@ -1007,7 +1007,7 @@ XylemUI の規則:
 
 ポップアップごとに出す先を指定できる（Avalonia の `OverlayPopups` 相当）。
 
-**WebView の上（§5.0.6 の決定 2、2026-12-23 にオーナーが決定、[Issue #172 の記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979)）:** WebView のある窓では、窓の中に描くポップアップ（`OverlayPopupHost`）の根を、WebView の visual の上に置く 2 枚目の透明のスワップチェーンに描く。主の木の中で WebView より後に描く兄弟は、WebView の下になる。別ウィンドウのポップアップは、もともと上に出る。別ウィンドウを作れない環境では自動的にオーバーレイへフォールバックする（§11.2）。
+**WebView の上（§5.0.6 の決定 2、2026-12-23 にオーナーが決定、[Issue #172 の記録](https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7993550979)）:** WebView のある窓では、窓の中に描くポップアップ（`OverlayPopupHost`）の根を、WebView の visual の上に置く透明の層に描く。主の木の中で WebView より後に描く兄弟は、WebView の下になる。別ウィンドウのポップアップは、もともと上に出る。別ウィンドウを作れない環境では自動的にオーバーレイへフォールバックする（§11.2）。
 
 **3 つの OS とも v1.0 で別ウィンドウ（D3 の Grill、Issue #441）:** Windows で別ウィンドウを既定にした理由（メニューがウィンドウの端で切れる）は、どの OS にも当てはまる。Avalonia は 4 つのバックエンドすべてで別ウィンドウのポップアップを持つ（Win32 の `WindowImpl.cs` 654 行目、X11 の `X11Window.cs` 1431〜1432 行目、macOS の `native/.../OSX/PopupImpl.mm`、Wayland の `src/Avalonia.Wayland/PopupImpl.cs`）。Flutter 3.47.8 も、実験として 3 つのデスクトップに同時に入れた（`widgets/_window.dart` 779・921 行目）。GPUI は Wayland だけで、ほかは「まだ入れていない」として窓の中に描く（`crates/gpui_windows/src/window.rs` 443〜446 行目）。macOS は行 P06、Linux（Wayland の xdg_popup、X11）は行 P04 と P05 で、それぞれの OS の窓の扱いと一緒に入れる。行 P10 で既定にする。
 
