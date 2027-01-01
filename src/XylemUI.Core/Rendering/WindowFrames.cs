@@ -265,6 +265,13 @@ internal sealed partial class WindowFrames
     internal bool IsFrameRequested { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a frame was asked for that the window will run: it is shown and its target has a device. A
+    /// hidden or minimized window keeps <see cref="IsFrameRequested"/> until it shows, and runs no frame meanwhile (design §4.5,
+    /// "いつ閉じるか": such a window does not keep the UI thread busy).
+    /// </summary>
+    internal bool RunsRequestedFrame => IsFrameRequested && _visible && !_targetLost;
+
+    /// <summary>
     /// Gets or sets where the frames write their times (design §12.6): the developer tools set it, and <see langword="null"/>
     /// writes none.
     /// </summary>

@@ -142,10 +142,12 @@ internal sealed class FontChanges : IDisposable
     internal void LookForUnused()
     {
         _armed = false;
+        // Only a frame a window will run keeps the UI thread busy: a hidden or minimized window waits for none (review B1 of PR
+        // #2304).
         bool busy = false;
         foreach (WindowFrames frames in _windows)
         {
-            busy |= frames.IsFrameRequested;
+            busy |= frames.RunsRequestedFrame;
         }
 
         bool open;

@@ -90,6 +90,77 @@ public sealed class FontClosingTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A closed font whose file was emptied becomes a font without glyphs when it is read, as one whose file is gone: no exception
+    /// (design §4.5, "開き直す"; review B2 of PR #2304).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A copy of the test font opened from its file, made closable, and closed; its file then written with no bytes.
+    ///
+    /// Steps:
+    /// - Shape "Ab"; read the bytes.
+    ///
+    /// Expected:
+    /// - The font is empty and not disposed; the shaping gives two glyphs of id 0; the bytes are empty.
+    /// </remarks>
+    [Fact]
+    public void ClosedFontWithAnEmptyFile_HasNoGlyphs() =>
+        ui.Invoke(() =>
+        {
+            string path = Copy();
+            using Font font = Font.FromFile(path);
+            font.MakeClosable(new TestTime());
+            font.CloseContents();
+            File.WriteAllBytes(path, []);
+
+            ShapedGlyph[] glyphs = new TextShaper().Shape(font, "Ab", TestFont.Japanese).ToArray();
+
+            Assert.True(font.IsEmpty);
+            Assert.False(font.IsDisposed);
+            Assert.Equal([0u, 0u], glyphs.Select(glyph => glyph.GlyphId));
+            Assert.True(font.Data.IsEmpty);
+        });
+
+    /// <summary>
+    /// Covering a glyph's ink box (the reach of a long line drawn in part, PR #2265) reads a closed font's contents through the read
+    /// that opens them again, and a font without glyphs covers nothing and does not throw.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two copies of the test font opened from their files, the first made closable, the second retired; a third copy open, as
+    ///   the reference. The glyph of "A" shaped with the reference.
+    ///
+    /// Steps:
+    /// - Close the first's contents and cover the glyph with it; cover the same glyph with the reference; cover it with the retired
+    ///   font.
+    ///
+    /// Expected:
+    /// - The first is open again, not disposed, and its reach is the reference's; the retired font is empty and its reach is infinite on both
+    ///   sides.
+    /// </remarks>
+    [Fact]
+    public void ClosedOrEmptyFont_CoversAGlyph() =>
+        ui.Invoke(() =>
+        {
+            using Font closed = Font.FromFile(Copy());
+            closed.MakeClosable(new TestTime());
+            using Font retired = Font.FromFile(Copy());
+            retired.Retire();
+            using Font reference = Font.FromFile(Copy());
+            uint glyph = new TextShaper().Shape(reference, "A", TestFont.Japanese).ToArray()[0].GlyphId;
+
+            closed.CloseContents();
+            closed.Cover(glyph);
+            reference.Cover(glyph);
+            retired.Cover(glyph);
+
+            Assert.Equal((false, false), (closed.IsClosed, closed.IsDisposed));
+            Assert.Equal((reference.ReachLeft, reference.ReachRight), (closed.ReachLeft, closed.ReachRight));
+            Assert.True(retired.IsEmpty);
+            Assert.Equal((float.PositiveInfinity, float.PositiveInfinity), (retired.ReachLeft, retired.ReachRight));
+        });
+
+    /// <summary>
     /// A font the OS removed has no glyphs from then on, also with its file still there; one the app disposed keeps throwing
     /// (design §4.5, "アプリが直に持つ Font").
     /// </summary>
@@ -168,6 +239,44 @@ public sealed class FontClosingTests(UiThreadFixture ui) : IDisposable
             Assert.Equal(fonts.All.OrderBy(font => font.Id), rasterizer.Forgotten.OrderBy(font => font.Id));
             Assert.Empty(rasterizer.Measured);
             Assert.Equal(drawn, scene.GlyphRuns());
+        });
+
+    /// <summary>
+    /// A hidden or minimized window runs no frame, so a frame it asked for does not make the UI thread busy: the look closes fonts as
+    /// when no window waits (review B1 of PR #2304).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of the text "nn" drawn once with a provider of 3 closable fonts, on a test clock.
+    ///
+    /// Steps:
+    /// - Hide the window; change its text's color, which asks for a frame; run the scheduler; advance the clock 31 s; look for
+    ///   fonts to close.
+    ///
+    /// Expected:
+    /// - The window still waits for its frame, and the look closed the 3 fonts.
+    /// </remarks>
+    [Fact]
+    public void HiddenWindowWaitingForAFrame_IsNotBusy() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var fonts = new ClosableFonts(time, Enumerable.Range(0, 3).Select(_ => Copy()));
+            using var scene = new TextScene(fonts, new GlyphAtlas(new TestRasterizer()), time);
+            scene.Text.FontChanges.Time = time;
+            scene.Text.FontChanges.Attach(scene.Window);
+            var color = Signal.Create(Color.FromRgb(0));
+            scene.Mount(() => Elements.Text("nn").Foreground(color));
+            scene.Scheduler.Run();
+
+            scene.Window.SetVisible(false);
+            color.Set(Color.FromRgb(0x202020));
+            scene.Scheduler.Run();
+            time.Advance(TimeSpan.FromSeconds(31));
+            scene.Text.FontChanges.LookForUnused();
+
+            Assert.True(scene.Window.IsFrameRequested);
+            Assert.Equal(3, fonts.All.Count(font => font.IsClosed));
         });
 
     /// <summary>
