@@ -230,6 +230,15 @@ public static class NodeTextWriterExtensions
     }
 
     /// <summary>
+    /// Puts the links of the text in the order of Tab (design §4.8, "文書の表示だけの例外"): the leaf takes the focus at each of its
+    /// links in turn, in the text's order, and Tab and Shift+Tab move through them before they leave the leaf. A press on a link
+    /// focuses it too. <see cref="ElementExtensions.ClickFocusedLink"/> clicks the link that has the focus. A leaf that does not call it
+    /// keeps its links out of the order, as text does (§4.8), and a text with no link takes no focus.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    public static void LinksTakeFocus(this ref NodeTextWriter writer) => writer.Ranges.Ranges.LinksTakeFocus = true;
+
+    /// <summary>
     /// Places an element on the text's line, as an inline object (design §4.8): the text node takes it as a child, measures it
     /// under the line's width, and leaves it the room of one character, which the lines may break before and after. It takes the
     /// pointer, the focus, and the screen reader as any child does, and over a link it takes the pointer before the link.

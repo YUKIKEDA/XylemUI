@@ -9,6 +9,9 @@ internal sealed class DocumentParts
     // A link opens nothing of a kind the view does not open by itself; it still shows, and takes the pointer, as a link.
     private static readonly PointerHandler OpensNothing = static (in PointerEvent _) => { };
 
+    // The handler of the view's actions on a text with links, one for every text.
+    private static readonly ActionHandler<DocumentViewAction> OpensLink = OpenLink;
+
     private readonly Action<string>? _linkClicked;
 
     /// <summary>
@@ -67,6 +70,28 @@ internal sealed class DocumentParts
         }
 
         return Uri.TryCreate(link, UriKind.Absolute, out Uri? uri) && IsOpenedByDefault(uri) ? uri : OpensNothing;
+    }
+
+    /// <summary>
+    /// Makes a text that holds links the place of the keys of a link that has the focus: Enter, in the context
+    /// <see cref="PrimitiveKeyBindings.DocumentLinkContext"/>, opens it (design §13.1, "文書の表示", "キーボード"), and the look's ring
+    /// shows it (<see cref="DocumentLook.LinkFocus"/>).
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The same text.</returns>
+    public Element LinkText(Element text)
+    {
+        _ = text.PartKeyContext(PrimitiveKeyBindings.DocumentLinkContext).OnActionsOf(OpensLink);
+        return Look.LinkFocus is { } ring ? text.FocusVisible(new PaintStyle { InnerRing = ring }) : text;
+    }
+
+    // Enter on a link that has the focus clicks it; with none, the key goes on.
+    private static void OpenLink(in ActionEvent<DocumentViewAction> e)
+    {
+        if (!e.CurrentTarget.ClickFocusedLink())
+        {
+            e.Propagate();
+        }
     }
 
     // The kinds the view opens by itself (design §13.1, "リンク"): a document comes from outside the app, so no other kind opens.

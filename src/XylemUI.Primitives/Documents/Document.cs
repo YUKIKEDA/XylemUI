@@ -10,6 +10,11 @@ public sealed class Document
     private readonly ListSignal<Block, BlockId> _blocks;
     private readonly Signal<int> _version = Signal.Create(0);
 
+    // The indices of the top blocks that hold a link, in order, and the version they were found at (NextLinkBlock).
+    private int[] _linkBlocks = [];
+    private int _linkBlockCount;
+    private int _linksVersion = -1;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="Document"/> class, a document of the blocks.
     /// </summary>
@@ -40,6 +45,51 @@ public sealed class Document
     /// Gets the blocks at the top, as the view's virtualized list reads them.
     /// </summary>
     internal ListSignal<Block, BlockId> TopBlocks => _blocks;
+
+    /// <summary>
+    /// Returns the index of the next top block after an index, or before it, that holds a link; -1 when none does (design §13.1,
+    /// "作っていないブロックのリンク"): the document view's <see cref="VirtualOptions.NextTabStop"/>. The indices are found again at
+    /// the first call after <see cref="Version"/> changes, from what each block counted once, and each call is a binary search.
+    /// </summary>
+    /// <param name="index">The index of a top block.</param>
+    /// <param name="backward">Whether to look before it (Shift+Tab).</param>
+    /// <returns>The index, or -1.</returns>
+    internal int NextLinkBlock(int index, bool backward)
+    {
+        int version = _version.Peek();
+        if (_linksVersion != version)
+        {
+            FindLinkBlocks();
+            _linksVersion = version;
+        }
+
+        int at = Array.BinarySearch(_linkBlocks, 0, _linkBlockCount, index);
+        int next =
+            backward ? (at >= 0 ? at : ~at) - 1
+            : at >= 0 ? at + 1
+            : ~at;
+        return next >= 0 && next < _linkBlockCount ? _linkBlocks[next] : -1;
+    }
+
+    private void FindLinkBlocks()
+    {
+        _linkBlockCount = 0;
+        int count = _blocks.Count;
+        for (int i = 0; i < count; i++)
+        {
+            if (!_blocks[i].HasLinks)
+            {
+                continue;
+            }
+
+            if (_linkBlockCount == _linkBlocks.Length)
+            {
+                Array.Resize(ref _linkBlocks, Math.Max(8, _linkBlocks.Length * 2));
+            }
+
+            _linkBlocks[_linkBlockCount++] = i;
+        }
+    }
 
     /// <summary>
     /// Puts blocks at the top before the one at the index.

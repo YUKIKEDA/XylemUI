@@ -60,6 +60,7 @@ internal static class PrimitiveGroups
     private const int DataGridRows = 40;
     private const int ScheduleRows = 41;
     private const int CodeFieldRows = 42;
+    private const int DocumentViewRows = 43;
 
     private static readonly Lock Gate = new();
 
@@ -102,6 +103,7 @@ internal static class PrimitiveGroups
     private static bool _dataGrid;
     private static bool _schedule;
     private static bool _codeField;
+    private static bool _documentView;
 
     private static bool _breadcrumbBarActions;
     private static bool _calendarActions;
@@ -112,6 +114,7 @@ internal static class PrimitiveGroups
     private static bool _commandBarFlyoutActions;
     private static bool _dataGridActions;
     private static bool _codeFieldActions;
+    private static bool _documentViewActions;
     private static bool _dialogActions;
     private static bool _dropDownButtonActions;
     private static bool _editableLabelActions;
@@ -188,6 +191,7 @@ internal static class PrimitiveGroups
         DataGrid();
         Schedule();
         CodeField();
+        DocumentView();
     }
 
     /// <summary>
@@ -242,6 +246,7 @@ internal static class PrimitiveGroups
             (DataGridRows, PrimitiveKeyBindings.AddDataGrid),
             (ScheduleRows, PrimitiveKeyBindings.AddSchedule),
             (CodeFieldRows, PrimitiveKeyBindings.AddCodeField),
+            (DocumentViewRows, PrimitiveKeyBindings.AddDocumentView),
         ];
         if (reverse)
         {
@@ -688,6 +693,21 @@ internal static class PrimitiveGroups
     }
 
     /// <summary>
+    /// Registers the group of the actions of <c>DocumentView</c> once a process.
+    /// </summary>
+    internal static void DocumentView()
+    {
+        if (!Volatile.Read(ref _documentView))
+        {
+            Register(ref _documentView, static () =>
+            {
+                DocumentViewActions();
+                Rows(DocumentViewRows, PrimitiveKeyBindings.AddDocumentView);
+            });
+        }
+    }
+
+    /// <summary>
     /// Registers the group of the actions of <c>CodeField</c> once a process: its rows come after the text field's, whose keys it takes
     /// too.
     /// </summary>
@@ -910,6 +930,8 @@ internal static class PrimitiveGroups
     private static void ColorAreaActions() => Table(ref _colorAreaActions, XylemUI_PrimitivesActions.RegisterColorAreaActions);
 
     private static void CodeFieldActions() => Table(ref _codeFieldActions, XylemUI_PrimitivesActions.RegisterCodeFieldActions);
+
+    private static void DocumentViewActions() => Table(ref _documentViewActions, XylemUI_PrimitivesActions.RegisterDocumentViewActions);
 
     private static void DataGridActions() => Table(ref _dataGridActions, XylemUI_PrimitivesActions.RegisterDataGridActions);
 

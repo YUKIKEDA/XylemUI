@@ -198,6 +198,12 @@ public static class PrimitiveKeyBindings
     public const string CodeFieldContext = "CodeField";
 
     /// <summary>
+    /// The context of a link of a document view that has the focus (design §13.1, "文書の表示", "キーボード"): the text that holds it,
+    /// which takes the focus at its links alone.
+    /// </summary>
+    public const string DocumentLinkContext = "DocumentLink";
+
+    /// <summary>
     /// The context of a code field's bar that goes to a line.
     /// </summary>
     public const string GoToLineBarContext = "GoToLineBar";
@@ -583,6 +589,12 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("backspace", new TokenFieldActions.Remove(), Chips);
         _ = keymap.Bind("delete", new TokenFieldActions.Remove(), Chips);
     }
+
+    /// <summary>
+    /// The keys of a document view (design §13.1, "文書の表示", "キーボード"): Enter opens the link that has the focus, as a click does.
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddDocumentView(Keymap keymap) => _ = keymap.Bind("enter", new DocumentViewActions.OpenLink(), DocumentLinkContext);
 
     /// <summary>
     /// A code field (design §13.1, "文書とコードの表示", "キーと動作"): after the text field's rows. Tab and Shift+Tab indent (zed's

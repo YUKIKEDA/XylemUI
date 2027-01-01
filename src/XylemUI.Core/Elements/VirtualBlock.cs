@@ -993,6 +993,11 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
 
         int step = backward ? -1 : 1;
         int stop = next.IsNone || !_rowOf.TryGetValue(next, out Row? to) ? (backward ? -1 : _count) : to.Index;
+        if (_options.NextTabStop is { } nextStop)
+        {
+            return MakeNextStop(nextStop, from.Index, stop, backward);
+        }
+
         float length = 0;
         bool made = false;
         for (int index = from.Index + step; index != stop && index >= 0 && index < _count; index += step)
@@ -1024,6 +1029,49 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         }
 
         return made;
+    }
+
+    // The row of the next stop of Tab that NextTabStop names, made and scrolled to, when a row not made lies between the focused
+    // row and the stop the walk found (at stop, or past the end for none) and the named one is nearer (design §3.4.2, "作った行の先の
+    // 止まり所"). The rows made between are counted from the rows made, not walked index by index: a stop far away costs nothing.
+    private bool MakeNextStop(Func<int, bool, int> nextStop, int from, int stop, bool backward)
+    {
+        // A stop in the focused row is the nearest.
+        if (stop == from)
+        {
+            return false;
+        }
+
+        int low = Math.Min(from, stop);
+        int high = Math.Max(from, stop);
+        int between = 0;
+        foreach (Row row in _rowOf.Values)
+        {
+            between += row.Index > low && row.Index < high ? 1 : 0;
+        }
+
+        if (between >= high - low - 1)
+        {
+            return false;
+        }
+
+        int named = nextStop(from, backward);
+        bool nearer = backward ? named > stop && named < from : named < stop && named > from;
+        if (named < 0 || named >= _count || !nearer)
+        {
+            return false;
+        }
+
+        ScrollToIndex(named, ScrollAlign.Nearest);
+        if (_rows.ContainsKey(KeyAt(named)))
+        {
+            return false;
+        }
+
+        Make(named);
+        Relink();
+        Invalidation.MarkMaterialized(_tree, _box);
+        return true;
     }
 
     // Puts the anchor where an alignment puts a row: the row at the position the alignment gives, and how far into it.

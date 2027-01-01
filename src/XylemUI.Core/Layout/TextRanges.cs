@@ -270,6 +270,17 @@ internal sealed class TextRanges
     public bool HasLinks => _linkCount > 0;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the text's links are in the order of Tab (design §4.8, "文書の表示だけの例外"): the
+    /// leaf takes the focus at each of its links, which <see cref="NodeTextWriterExtensions.LinksTakeFocus"/> asks for.
+    /// </summary>
+    public bool LinksTakeFocus { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the leaf is a stop of Tab for its links: it has a link, and its writer asked for them.
+    /// </summary>
+    public bool IsLinkStop => LinksTakeFocus && _linkCount > 0;
+
+    /// <summary>
     /// Takes the hovered link and the hit region of the ranges a leaf held before these: a rewrite keeps the pointer's hover until
     /// the next hit test, and the region until the next frame. A hovered link these do not have is dropped.
     /// </summary>
@@ -302,6 +313,7 @@ internal sealed class TextRanges
         HoveredLink = -1;
         HitBuild = 0;
         HasShadows = false;
+        LinksTakeFocus = false;
     }
 
     /// <summary>
@@ -403,13 +415,18 @@ internal sealed class TextRanges
     public bool LayoutEquals(TextRanges other) => Layout.SequenceEqual(other.Layout) && Inlines.SequenceEqual(other.Inlines);
 
     /// <summary>
-    /// Returns whether the look's ranges and the links are the same as another's.
+    /// Returns whether the look's ranges and the links, with whether they take the focus, are the same as another's.
     /// </summary>
     /// <param name="other">The other ranges.</param>
     /// <returns><see langword="true"/> when they are.</returns>
     public bool LookEquals(TextRanges other)
     {
-        if (!Paint.SequenceEqual(other.Paint) || !Shadows.SequenceEqual(other.Shadows) || _linkCount != other._linkCount)
+        if (
+            !Paint.SequenceEqual(other.Paint)
+            || !Shadows.SequenceEqual(other.Shadows)
+            || _linkCount != other._linkCount
+            || LinksTakeFocus != other.LinksTakeFocus
+        )
         {
             return false;
         }

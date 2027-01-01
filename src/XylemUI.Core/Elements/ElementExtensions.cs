@@ -1773,6 +1773,34 @@ public static partial class ElementExtensions
     public static bool Focus(this Element element) => element.TreeOrThrow().Focus.Focus(element.Node);
 
     /// <summary>
+    /// Clicks the link of a text leaf that has the focus, as a click of the pointer on it does (design §4.8, "文書の表示だけの例外"):
+    /// its handler, and its URI given to the launcher. The leaf's links take the focus when its writer called
+    /// <see cref="NodeTextWriterExtensions.LinksTakeFocus"/>; a part's action for Enter calls it, so that an app can change the key.
+    /// </summary>
+    /// <param name="text">The text leaf.</param>
+    /// <returns>Whether a link of the leaf had the focus and was clicked; <see langword="false"/> when none had it.</returns>
+    /// <exception cref="InvalidOperationException">The element is not in a tree.</exception>
+    public static bool ClickFocusedLink(this Element text)
+    {
+        UiTree tree = text.TreeOrThrow();
+        NodeHandle node = text.Node;
+        if (!tree.Nodes.IsAlive(node))
+        {
+            return false;
+        }
+
+        UiWindow window = tree.WindowOf(node);
+        int link = window.Focus.Focused == node ? window.Focus.FocusedLink : -1;
+        if (link < 0 || window.Core?.Input is not { } input)
+        {
+            return false;
+        }
+
+        input.ClickLinkFromOutside(node, link, window.Time.GetElapsedTime(0));
+        return true;
+    }
+
+    /// <summary>
     /// Has the focused node take the keys as they come (design §7, "Taking the keys as they come"): until the capture ends, each
     /// key's down, up, and repeat, the modifier keys' own included, goes to <paramref name="onKey"/> alone. The keymap, the other key
     /// handlers, the access keys, the menu bar, and the OS do not get it: Tab does not move the focus, and Alt+F4 does not close the

@@ -125,6 +125,7 @@ internal static class Probe
                 )
             ),
             ["Schedule"] = ("schedule", static () => Schedule<int>(static _ => [])),
+            ["DocumentView"] = ("document", static () => DocumentView(new Document(new ParagraphBlock(new InlineText("a"))))),
             ["DataGrid"] = ("datagrid", static () =>
                 DataGrid(
                     Items(),

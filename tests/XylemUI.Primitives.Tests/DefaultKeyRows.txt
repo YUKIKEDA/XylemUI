@@ -513,3 +513,4 @@ ctrl-m | TextField && CodeField | code::ToggleTabMovesFocus
 ctrl-g | CodeField | code::GoToLine
 enter | GoToLineBar | code::ConfirmLine
 escape | GoToLineBar | code::CloseGoToLine
+enter | DocumentLink | document::OpenLink

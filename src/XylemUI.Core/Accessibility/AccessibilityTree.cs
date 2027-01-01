@@ -728,6 +728,13 @@ internal sealed class AccessibilityTree(UiWindow window)
         }
 #endif
 
+        // The focused link of a leaf whose links take the focus holds it, not the leaf's text (design §13.1, "読み上げのフォーカス").
+        int link = window.Focus.FocusedLink;
+        if (link >= 0 && Find(focused) is { } text && link < text.Links.Count)
+        {
+            return text.Links[link];
+        }
+
         for (NodeHandle at = focused; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
         {
             if (Find(at) is { } node)
@@ -4725,30 +4732,75 @@ internal sealed class AccessibilityTree(UiWindow window)
             _name.Length == 0 ? null
             : link.Name is { } before && _name.Equals(before.AsSpan()) ? before
             : _name.ToString();
-        Rect bounds = default;
-        if (start >= 0 && TextCaret.HasLines(leaf))
+        Rect bounds = BoxOf(_tree, link.Node, start, end);
+
+        string? url = ranges.Links[link.LinkIndex].Uri is { } uri ? Launcher.TextOf(uri) : null;
+
+        // A link that takes the focus is focusable, and has the focus of assistive technology while it has the leaf's (design §13.1,
+        // "文書の表示", "読み上げのフォーカス").
+        AccessibilityStates states = AccessibilityStates.Clickable;
+        if (ranges.IsLinkStop)
         {
-            Rect first = TextCaret.CaretGeometry(leaf, start, Affinity.Downstream).Rect;
-            Rect last = TextCaret.CaretGeometry(leaf, end, Affinity.Upstream).Rect;
-            Edges edges = leaf.PaddingBorder;
-            if (first.Y == last.Y)
+            states |= AccessibilityStates.Focusable;
+            if (window.Focus.Focused == link.Node && window.Focus.FocusedLink == link.LinkIndex)
             {
-                bounds = new Rect(edges.Left + first.X, edges.Top + first.Y, last.X - first.X, first.Height);
-            }
-            else
-            {
-                Rect box = _tree.Nodes.GetRef(link.Node).Layout.Rect;
-                float width = box.Width - edges.Left - edges.Right;
-                bounds = new Rect(edges.Left, edges.Top + first.Y, width, last.Y + last.Height - first.Y);
+                states |= AccessibilityStates.Focused;
             }
         }
 
-        string? url = ranges.Links[link.LinkIndex].Uri is { } uri ? Launcher.TextOf(uri) : null;
-        bool changed = link.Name != name || link.Bounds != bounds || link.Url != url;
+        bool changed = link.Name != name || link.Bounds != bounds || link.Url != url || link.States != states;
         link.Name = name;
         link.Bounds = bounds;
         link.Url = url;
+        link.States = states;
         return changed;
+    }
+
+    /// <summary>
+    /// Returns the box of a link of a text leaf in the leaf's border box: from the caret at the link's start to the caret at its end on
+    /// one line, and the lines it spans at the content's width on more (design §4.8, "a11y"). The node of the link has it, and a move of
+    /// Tab to a link brings it into view (design §13.1, "文書の表示").
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="leaf">The text leaf's node.</param>
+    /// <param name="link">The index of the link.</param>
+    /// <returns>The box; empty when the leaf has no lines or the link no text.</returns>
+    internal static Rect LinkBoxOf(UiTree tree, NodeHandle leaf, int link)
+    {
+        int start = -1;
+        int end = -1;
+        foreach (PaintRun run in tree.Nodes.GetRef(leaf).Text!.Ranges!.Paint)
+        {
+            if (run.Link == link)
+            {
+                start = start < 0 ? run.Start : start;
+                end = run.Start + run.Length;
+            }
+        }
+
+        return BoxOf(tree, leaf, start, end);
+    }
+
+    // The box of the text from start to end, in the leaf's border box, as LinkBoxOf says; empty for a start of -1.
+    private static Rect BoxOf(UiTree tree, NodeHandle node, int start, int end)
+    {
+        TextLeaf leaf = tree.Nodes.GetRef(node).Text!;
+        if (start < 0 || !TextCaret.HasLines(leaf))
+        {
+            return default;
+        }
+
+        Rect first = TextCaret.CaretGeometry(leaf, start, Affinity.Downstream).Rect;
+        Rect last = TextCaret.CaretGeometry(leaf, end, Affinity.Upstream).Rect;
+        Edges edges = leaf.PaddingBorder;
+        if (first.Y == last.Y)
+        {
+            return new Rect(edges.Left + first.X, edges.Top + first.Y, last.X - first.X, first.Height);
+        }
+
+        Rect box = tree.Nodes.GetRef(node).Layout.Rect;
+        float width = box.Width - edges.Left - edges.Right;
+        return new Rect(edges.Left, edges.Top + first.Y, width, last.Y + last.Height - first.Y);
     }
 
     // A node's role: the window's; the one its information gives (None leaves it out); a virtualized list's box and its rows; a box
@@ -4906,7 +4958,8 @@ internal sealed class AccessibilityTree(UiWindow window)
             states |= AccessibilityStates.Disabled;
         }
 
-        if (window.Focus.Focused == handle)
+        // A leaf whose links take the focus gives it to the node of its focused link (design §13.1, "読み上げのフォーカス").
+        if (window.Focus.Focused == handle && window.Focus.FocusedLink < 0)
         {
             states |= AccessibilityStates.Focused;
         }

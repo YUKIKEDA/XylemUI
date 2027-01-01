@@ -3622,7 +3622,13 @@ internal sealed partial class UiTree
         }
 
         n.Pseudo = next;
-        if (n.Visual?.States?.Has(state) == true || (n.Input is { GroupDependents: > 0 } && (state & ~PseudoState.Disabled) != 0))
+
+        // A leaf whose links take the focus draws the ring of its focused link (design §13.1, "文書の表示").
+        if (
+            n.Visual?.States?.Has(state) == true
+            || (n.Input is { GroupDependents: > 0 } && (state & ~PseudoState.Disabled) != 0)
+            || ((state & (PseudoState.Focused | PseudoState.FocusVisible)) != 0 && n.Text?.Ranges is { IsLinkStop: true })
+        )
         {
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
