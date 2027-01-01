@@ -201,23 +201,42 @@ internal sealed class FontChanges : IDisposable
         LookForUnused();
     }
 
-    // Closes up to `most` fonts that were not used, and makes the rasterizers of every window forget their faces; returns whether a
-    // font that can be closed is still open.
+    // Closes up to `most` fonts that were not used, and makes the rasterizers of each atlas forget their faces, once an atlas (the
+    // windows of an app share one, a headless window has its own); returns whether a font that can be closed is still open. It runs
+    // in a frame when the UI thread is busy, so it allocates nothing.
     private bool CloseUnused(int most)
     {
         var retiring = (IRetiringFontProvider)_fonts;
         bool open = retiring.CloseUnused(_closed, most);
         if (_closed.Count > 0)
         {
-            foreach (WindowFrames frames in _windows)
+            for (int i = 0; i < _windows.Count; i++)
             {
-                frames.Atlas.ForgetFaces(_closed);
+                if (!AtlasOfAnEarlierWindow(i))
+                {
+                    _windows[i].Atlas.ForgetFaces(_closed);
+                }
             }
 
             _closed.Clear();
         }
 
         return open;
+    }
+
+    // Whether a window before the i-th has the i-th's atlas.
+    private bool AtlasOfAnEarlierWindow(int i)
+    {
+        GlyphAtlas atlas = _windows[i].Atlas;
+        for (int j = 0; j < i; j++)
+        {
+            if (_windows[j].Atlas == atlas)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // On the UI thread, once for each change the provider raises.

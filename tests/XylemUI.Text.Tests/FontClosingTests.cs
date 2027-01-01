@@ -171,6 +171,48 @@ public sealed class FontClosingTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// The rasterizers of an atlas forget a closed font's face once, also when windows share the atlas (an app's windows share one,
+    /// PR #2154); a window with an atlas of its own has its rasterizers forget it too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of the text "nn" drawn once with a provider of 3 closable fonts, on a test clock; a second window over the same
+    ///   text tools and the first's atlas, and a third with an atlas of its own; all three attached.
+    ///
+    /// Steps:
+    /// - Advance the clock 31 s; look for fonts to close.
+    ///
+    /// Expected:
+    /// - The 3 fonts are closed; the shared atlas's rasterizer forgot each once, and the third atlas's rasterizer forgot each once.
+    /// </remarks>
+    [Fact]
+    public void SharedAtlas_ForgetsEachFaceOnce() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var fonts = new ClosableFonts(time, Enumerable.Range(0, 3).Select(_ => Copy()));
+            var shared = new TestRasterizer();
+            using var scene = new TextScene(fonts, new GlyphAtlas(shared), time);
+            scene.Text.FontChanges.Time = time;
+            scene.Text.FontChanges.Attach(scene.Window);
+            WindowFrames second = Window(scene, scene.Window.Atlas);
+            var own = new TestRasterizer();
+            using GlyphAtlas ownAtlas = new(own);
+            WindowFrames third = Window(scene, ownAtlas);
+            scene.Text.FontChanges.Attach(second);
+            scene.Text.FontChanges.Attach(third);
+            scene.Mount(() => Elements.Text("nn"));
+            scene.Scheduler.Run();
+
+            time.Advance(TimeSpan.FromSeconds(31));
+            scene.Text.FontChanges.LookForUnused();
+
+            Assert.Equal(3, fonts.All.Count(font => font.IsClosed));
+            Assert.Equal(fonts.All.OrderBy(font => font.Id), shared.Forgotten.OrderBy(font => font.Id));
+            Assert.Equal(fonts.All.OrderBy(font => font.Id), own.Forgotten.OrderBy(font => font.Id));
+        });
+
+    /// <summary>
     /// A font read in the last 30 s stays open, and a frame arms the look's timer again (design §4.5, "使っている、の見方").
     /// </summary>
     /// <remarks>
@@ -245,6 +287,16 @@ public sealed class FontClosingTests(UiThreadFixture ui) : IDisposable
             Assert.Equal((true, 0), looked);
             Assert.Equal((1, 2), (one, fonts.All.Count(font => font.IsClosed)));
         });
+
+    // Another window over the scene's text tools, drawing into the given atlas, as an app's second window does.
+    private static WindowFrames Window(TextScene scene, GlyphAtlas atlas)
+    {
+        var tree = new UiTree(scene.Text);
+        Handle<UiNode> root = tree.CreateNode(new LayoutStyle());
+        var frames = new WindowFrames(tree, root, new NoTarget(), atlas, new TextScene.Frames(), Color.FromRgb(0xFFFFFF));
+        frames.Resize(new Size(100, 100), 1);
+        return frames;
+    }
 
     private string Copy()
     {
