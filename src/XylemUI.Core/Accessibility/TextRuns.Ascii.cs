@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -13,11 +14,16 @@ internal sealed partial class TextRuns
     // Odd, with its bits spread: 2^64 over the golden ratio.
     private const ulong Mixer = 0x9E3779B97F4A7C15;
 
+    // Not IndexOfAnyExceptInRange: a Debug build compiles its copy for char without optimizing it, and the copy allocates at each call.
+    private static readonly SearchValues<char> Printable = SearchValues.Create(
+        " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    );
+
     // How many characters at the start of a text are printable ASCII, each a cluster of its own whatever follows: not the last of them
     // before a character that is not ASCII, which may be a mark on it.
     private static int AsciiAhead(ReadOnlySpan<char> text)
     {
-        int length = text.IndexOfAnyExceptInRange(' ', '~');
+        int length = text.IndexOfAnyExcept(Printable);
         return length < 0 ? text.Length
             : length == 0 || char.IsAscii(text[length]) ? length
             : length - 1;
