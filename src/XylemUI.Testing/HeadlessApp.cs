@@ -26,6 +26,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     private readonly UiDispatcher _dispatcher;
     private readonly AppCore _app;
     private readonly List<HeadlessTrayIcon> _trayIcons = [];
+    private readonly List<AppNotification> _notifications = [];
     private readonly bool _trackerWasEnabled;
 
     // Every window opened, whose renderers go with the app; those that are open, in the order they opened; and the open ones in the
@@ -53,6 +54,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     {
         Options = options;
         _dispatcher = HeadlessSession.Dispatcher;
+        Clipboard = new HeadlessClipboard(Time, _dispatcher.SynchronizationContext);
         _fonts = options.Fonts?.Invoke() ?? new TestFontProvider();
         Text = new TextContext(_fonts);
         Settings = new HeadlessSettings(options);
@@ -86,6 +88,12 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             };
             _app.Start(() => _ = _app.OpenWindow(root, window));
             _main = _made[0];
+
+            // A press that started the app comes after its start, as XylemApp.Run's does once the start function has returned.
+            if (options.LaunchedByNotification is { } arguments)
+            {
+                Activated(new NotificationActivation(arguments, LaunchedByNotification: true));
+            }
         }
         catch
         {
@@ -114,7 +122,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Gets the clipboard the windows provide at their roots under <see cref="XylemUI.Clipboard.Current"/>, which the text fields use
     /// too: one in memory, empty at the start (design §4.9, "The clipboard"; §6.0, "アプリから使うクリップボード").
     /// </summary>
-    public HeadlessClipboard Clipboard { get; } = new();
+    public HeadlessClipboard Clipboard { get; }
 
     /// <summary>
     /// Gets the launcher the window provides at its root under <see cref="XylemUI.Launcher.Current"/>: it records the URIs and the
@@ -194,6 +202,13 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Gets the app's tray icons, in the order it added them (<c>XylemApp.AddTrayIcon</c>), until each is removed or the app ends.
     /// </summary>
     public IReadOnlyList<HeadlessTrayIcon> TrayIcons => _trayIcons;
+
+    /// <summary>
+    /// Gets the notifications the app shows (<c>XylemApp.ShowNotification</c>), in the order it showed them, as the notification
+    /// center would hold them (design §6.0.3, "ヘッドレス"): one with the <see cref="AppNotification.Tag"/> of a shown one takes its
+    /// place, and <c>XylemApp.RemoveNotificationRegistration</c> clears them.
+    /// </summary>
+    public IReadOnlyList<AppNotification> Notifications => _notifications;
 
     /// <summary>
     /// Gets the code the app ended with, which <c>XylemApp.Run</c> would return; <see langword="null"/> while it runs. An app ends when
@@ -350,6 +365,66 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
         _trayIcons.Add(shown);
         return shown;
     }
+
+    /// <inheritdoc/>
+    bool IAppHost.ShowNotification(AppNotification notification)
+    {
+        _ = AppId(nameof(IAppHost.ShowNotification));
+        int shown = notification.Tag is { } tag ? _notifications.FindIndex(n => n.Tag == tag) : -1;
+        if (shown >= 0)
+        {
+            _notifications[shown] = notification;
+        }
+        else
+        {
+            _notifications.Add(notification);
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc/>
+    void IAppHost.RemoveNotificationRegistration()
+    {
+        _ = AppId(nameof(IAppHost.RemoveNotificationRegistration));
+        _notifications.Clear();
+    }
+
+    /// <summary>
+    /// Presses one of the app's notifications, as the user does in the notification center (design §6.0.3, "ヘッドレス"):
+    /// <see cref="HeadlessOptions.NotificationActivated"/> runs once with its arguments, from the queue, as a desktop app's does.
+    /// The notification stays in <see cref="Notifications"/>.
+    /// </summary>
+    /// <param name="notification">A notification of <see cref="Notifications"/>.</param>
+    /// <returns><see langword="false"/> when <see cref="Notifications"/> does not hold it, and nothing runs.</returns>
+    [UiThreadOnly]
+    public bool Activate(AppNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        UiThread.VerifyAccess();
+        if (!_notifications.Contains(notification))
+        {
+            return false;
+        }
+
+        Activated(new NotificationActivation(notification.Arguments, LaunchedByNotification: false));
+        return true;
+    }
+
+    // A press, which runs the app's handler from the queue.
+    private void Activated(NotificationActivation press)
+    {
+        if (Options.NotificationActivated is { } handler)
+        {
+            Post(() => handler(press));
+        }
+    }
+
+    private string AppId(string call) =>
+        Options.AppId
+        ?? throw new InvalidOperationException(
+            $"XylemApp.{call} needs AppOptions.AppId: the OS shows an app's notifications under its ID (HeadlessOptions.AppId)."
+        );
 
     /// <summary>
     /// Forgets a tray icon that was removed.
@@ -930,7 +1005,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <summary>
     /// Closes the window and frees what the app holds. A report the test did not take (<see cref="TakeExceptions"/>), and a frame
     /// or a timer that is still due, and a file dialog the test did not answer, fail the test (design §12.2, "The check at the end";
-    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock.
+    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock. What the app asked the clipboard to clear
+    /// (<see cref="IClipboard.ClearAfter"/>) is cleared first, as a desktop app's end clears it (§6.0, "アプリを終える時"), so its timer
+    /// is not one that is due.
     /// </summary>
     /// <returns>A task that has completed.</returns>
     /// <exception cref="AggregateException">Reports were left; what the app held is freed first.</exception>
@@ -943,6 +1020,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             return ValueTask.CompletedTask;
         }
 
+        Clipboard.End();
         bool frame = AnyFramePending();
         int timers = Time.PendingTimers;
         int dialogs = FileDialogs.Requests.Count;
