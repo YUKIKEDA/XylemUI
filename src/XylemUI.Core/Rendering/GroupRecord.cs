@@ -37,4 +37,10 @@ internal struct GroupRecord
 
     /// <summary>The clip's layer around the group, as an index into the list's groups, or -1 for none.</summary>
     public int ClipLayer;
+
+    /// <summary>The index of the group's first hole for a native view (<see cref="NativeViewHole"/>).</summary>
+    public int HoleStart;
+
+    /// <summary>The number of the group's holes.</summary>
+    public int HoleCount;
 }
