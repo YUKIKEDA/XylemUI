@@ -743,7 +743,8 @@ public sealed class DocumentEditorTests
 
     /// <summary>
     /// A rule counts as one character: Backspace after it and Delete before it delete it, from its own positions and from the
-    /// blocks of text beside it; Enter and typing on its sides put a paragraph there (design §13.1, "区切りの線の位置"; 導いた).
+    /// blocks of text beside it; Enter and typing on its sides put a paragraph there (design §13.1, "区切りの線の位置"; 導いた);
+    /// Backspace before it and Delete after it move the caret into the block of text beside it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -751,11 +752,13 @@ public sealed class DocumentEditorTests
     ///
     /// Steps:
     /// - Backspace at the rule's 1; Delete at its 0; Backspace at the start of "cd"; Delete at the end of "ab"; Enter at the rule's
-    ///   0 and at its 1; insert "x" at its 1.
+    ///   0 and at its 1; insert "x" at its 1; Backspace at its 0; Delete at its 1.
     ///
     /// Expected:
     /// - The rule deleted in the first four cases; an empty paragraph before it with the caret staying at the rule's 0; an empty
-    ///   paragraph after it with the caret in it; a paragraph "x" after it.
+    ///   paragraph after it with the caret in it; a paragraph "x" after it; with Backspace at the rule's 0, the caret at the end of
+    ///   "ab", and with Delete at its 1, at the start of "cd", the document unchanged and Delete false in both (decided by the
+    ///   owner, Issue #2026).
     /// </remarks>
     [UiFact]
     public void Edits_BesideARule_TreatItAsOneCharacter()
@@ -774,6 +777,16 @@ public sealed class DocumentEditorTests
         (text, caret, document) = Run(1, 1, static editor => editor.Insert("x", At(1)));
         Assert.Equal("p:ab | rule | p:x | p:cd", text);
         Assert.Equal(new DocumentPosition(document.Blocks[2].Id, 1), caret);
+
+        var beside = new Document(Paragraph("ab"), new RuleBlock(), Paragraph("cd"));
+        using var editor = new DocumentEditor(beside);
+        _ = editor.Select(Caret(beside.Blocks[1], 0));
+        Assert.False(editor.Delete(forward: false, At(1)));
+        Assert.Equal(Caret(beside.Blocks[0], 2), editor.Selection);
+        _ = editor.Select(Caret(beside.Blocks[1], 1));
+        Assert.False(editor.Delete(forward: true, At(2)));
+        Assert.Equal(Caret(beside.Blocks[2], 0), editor.Selection);
+        Assert.Equal("p:ab | rule | p:cd", Describe(beside));
 
         // The caret goes to the block at an index of "ab", the rule, "cd", at an offset.
         static (string Text, DocumentPosition Caret, Document Document) Run(int index, int offset, Func<DocumentEditor, bool> edit)

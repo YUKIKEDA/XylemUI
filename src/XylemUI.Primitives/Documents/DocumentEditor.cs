@@ -148,11 +148,13 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
 
     /// <summary>
     /// Deletes the selection, or with none the character before the caret (Backspace) or after it (Delete), joining two blocks at
-    /// their border by the table of design §13.1, "ブロックの分け方とつなぎ方"; a rule counts as one character.
+    /// their border by the table of design §13.1, "ブロックの分け方とつなぎ方"; a rule counts as one character. Backspace at a rule's
+    /// offset 0 or Delete at its offset 1, with a block of text beside it on that side, moves the caret to that block's end or start
+    /// and deletes nothing (decided by the owner, Issue #2026).
     /// </summary>
     /// <param name="forward">Whether to delete after the caret rather than before it.</param>
     /// <param name="now">The time of the input.</param>
-    /// <returns>Whether the document changed.</returns>
+    /// <returns>Whether the document changed; false when only the caret moved.</returns>
     public bool Delete(bool forward, TimeSpan now)
     {
         _now = now;
@@ -198,7 +200,9 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
             return false;
         }
 
-        // The rule is the character after its offset 0 and before its offset 1; at its other side, a rule next to it is.
+        // The rule is the character after its offset 0 and before its offset 1. At its other side, a block of text beside it takes the
+        // caret, at its end before the rule or its start after it, and nothing is deleted (decided by the owner, Issue #2026); a rule
+        // beside it is deleted (提案（オーナーの確認待ち）).
         int index = TopIndex(block.Id);
         if (forward == (caret.Offset == 0))
         {
@@ -206,7 +210,23 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
         }
 
         int other = forward ? index + 1 : index - 1;
-        return other >= 0 && other < _document.TopBlocks.Count && _document.TopBlocks[other] is RuleBlock && Remove(other, Selection, now);
+        if (other < 0 || other >= _document.TopBlocks.Count)
+        {
+            return false;
+        }
+
+        Block beside = _document.TopBlocks[other];
+        if (beside is RuleBlock)
+        {
+            return Remove(other, Selection, now);
+        }
+
+        if ((forward ? StartOf(beside) : EndOf(beside)) is { } moved)
+        {
+            _ = Move(Caret(moved));
+        }
+
+        return false;
     }
 
     /// <summary>

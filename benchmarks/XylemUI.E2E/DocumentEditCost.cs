@@ -13,7 +13,10 @@ namespace XylemUI.E2E;
 // change (the document's call, whose effects make the changed row again at once), the layout pass, and the rest of the frame.
 // The bytes of the change and of the frame are counted too, as the mean of the samples. The edit is undone after each sample,
 // untimed, so that every sample starts from the same document. After each edit, the scene checks that the document holds the new
-// text, and stops when it does not.
+// text, and stops when it does not. A frame with no edit is timed the same way, with the same mark on the root, as the base that
+// the edit's frame is read against: the scene draws to no target, so the rest of the frame is this process's work alone. Last, the
+// document's editor types one character in the middle block per sample, each more than 300 ms after the last so that each is a
+// step of undo of its own, and the scene reports the bytes that stay reachable per step: the history's share of the memory.
 internal static class DocumentEditCost
 {
     private const int Count = 10_000;
@@ -83,6 +86,20 @@ internal static class DocumentEditCost
         report.Number($"{name}_mount_ms", Stopwatch.GetElapsedTime(mountStart).TotalMilliseconds);
         string original = TextAt(document);
         string edited = original + "x";
+        var idle = new double[Samples];
+        long idleBytes = 0;
+        for (int i = -3; i < Samples; i++)
+        {
+            (_, _, double d, _, long fb) = scene.Time(static () => { });
+            if (i >= 0)
+            {
+                idle[i] = d;
+                idleBytes += fb;
+            }
+        }
+
+        report.Number($"{name}_idle_draw_stage_us_p50", Median(idle));
+        report.Number($"{name}_idle_frame_bytes", (double)idleBytes / Samples);
         var change = new double[Samples];
         var layout = new double[Samples];
         var draw = new double[Samples];
@@ -107,12 +124,61 @@ internal static class DocumentEditCost
             }
         }
 
+        Typed(report, name, document, scene);
         report.Number($"{name}_change_us_p50", Median(change));
         report.Number($"{name}_layout_us_p50", Median(layout));
         report.Number($"{name}_draw_stage_us_p50", Median(draw));
         report.Number($"{name}_change_us_max", change.Max());
         report.Number($"{name}_change_bytes", (double)changeBytes / Samples);
         report.Number($"{name}_frame_bytes", (double)frameBytes / Samples);
+    }
+
+    // One character typed by the editor at the end of the middle block, per sample, with no undo between: the time of each part,
+    // and the bytes still reachable after all the samples over those before, per step of undo.
+    private static void Typed(Report report, string name, Document document, DocumentScene scene)
+    {
+        using var editor = new DocumentEditor(document);
+        var typed = new double[Samples];
+        var layout = new double[Samples];
+        var draw = new double[Samples];
+        var now = TimeSpan.Zero;
+        long kept = 0;
+        for (int i = -3; i < Samples; i++)
+        {
+            if (i == 0)
+            {
+                kept = GC.GetTotalMemory(forceFullCollection: true);
+            }
+
+            Block block = document.Blocks[0] is ListBlock list ? list.Items[Count / 2].Blocks[0] : document.Blocks[Count / 2];
+            var caret = new DocumentPosition(block.Id, ((ParagraphBlock)block).Text.Text.Length);
+            _ = editor.Select(new DocumentSelection(caret, caret));
+            now += TimeSpan.FromSeconds(1);
+            TimeSpan at = now;
+            (double c, double l, double d, _, _) = scene.Time(() =>
+            {
+                if (!editor.Insert("x", at))
+                {
+                    throw new InvalidOperationException("The editor did not type.");
+                }
+            });
+            if (i >= 0)
+            {
+                (typed[i], layout[i], draw[i]) = (c, l, d);
+            }
+        }
+
+        long after = GC.GetTotalMemory(forceFullCollection: true);
+        report.Number($"{name}_typed_us_p50", Median(typed));
+        report.Number($"{name}_typed_layout_us_p50", Median(layout));
+        report.Number($"{name}_typed_draw_stage_us_p50", Median(draw));
+        report.Number($"{name}_undo_step_bytes", (double)(after - kept) / Samples);
+        while (editor.CanUndo)
+        {
+            _ = editor.Undo();
+        }
+
+        GC.KeepAlive(editor);
     }
 
     private static double Median(double[] values)

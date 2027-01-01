@@ -6744,6 +6744,8 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 
 **区切りの線の位置（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)））:** `RuleBlock` の位置は、`Offset` が 0（線の前）と 1（線の後）の 2 つである。0 から 1 までの選択が、線の全体を選ぶ。選択の型は `DocumentSelection` の 1 つのままで、9 巡目の「区切りの線は、選んで消せる」をこの形で行う。super_editor も、線や画像のような箱を upstream と downstream の 2 つの位置で持つ（`default_editor/box_component.dart` 17・25・28 行目）
 
+- 線の横のキー（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8285031252)））: 線の 0 で Backspace、線の 1 で Delete を押し、その側の隣が文字のブロックの時は、キャレットをそのブロックの終わり（前）か始まり（後）へ動かし、何も消さない。super_editor も、キャレットを隣のブロックへ動かす（`default_editor/common_editor_operations.dart` 1174・947〜953 行目）。隣も線の時は、その線を消す（提案（オーナーの確認待ち））。線の 1 で Backspace、線の 0 で Delete、線の後ろの段落の先頭で Backspace、前の段落の終わりで Delete は、線を消す（導いた。線を 1 文字として扱う）
+
 **編集の仕組み:**
 
 - **変更の単位:** 1 回の編集は、「いちばん外のブロックの、どこからいくつを、どの並びに替えたか」と、前と後の選択で表す。ブロックは変わらない値なので、触っていないブロックは参照を使い回す。元に戻す時は、前のブロックの参照を戻すだけで、文書の写しは作らない
