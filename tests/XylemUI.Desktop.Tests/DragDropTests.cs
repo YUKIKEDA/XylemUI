@@ -1189,6 +1189,82 @@ public sealed class DragDropTests
         Assert.Equal(1, asked);
     }
 
+    /// <summary>
+    /// A release at a place that no move went to does what the move and the release do: within the drag size it is a click; past it the
+    /// drag starts and drops there; a running drag released outside the window is not handed to the OS (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A source box 100 x 30 that counts clicks, drags "a", and gives a file to the OS; a target box 100 x 30 below it that logs.
+    ///
+    /// Steps:
+    /// - Press the source's center; release 4 px right. Press it; release at the target's center. Press it; move 10 px right; release at
+    ///   (-10, 40), outside the window.
+    ///
+    /// Expected:
+    /// - One click and no log. The target's enter and drop, and the end with Move; no click. The end with None; the OS is given no drag.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_ReleasedWhereNoMoveWent_EndsThere()
+    {
+        var log = new List<string>();
+        Element source = default;
+        Element target = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            source = Box()
+                .Width(100)
+                .Height(30)
+                .OnClick(() => log.Add("click"))
+                .DragSource(
+                    () => "a",
+                    new DragSourceOptions { External = () => new ExternalDragData([@"C:\a.txt"], null), Ended = effect => log.Add($"ended {effect}") }
+                );
+            target = Box().Width(100).Height(30).DropTarget(Logging(log));
+            return Column(source, target);
+        });
+        _ = app.PumpAndSettle();
+        app.Platform.ExternalEffect = DragEffects.Copy;
+        (int x, int y) = app.CenterOf(source);
+        (int tx, int ty) = app.CenterOf(target);
+
+        Press(4);
+        Press(tx - x, ty - y);
+        Start(app, source);
+        ReleaseAt(app, -10, 40);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(["click", "|", "enter a Move", "drop a Move", "ended Move", "|", "ended None"], log);
+        Assert.Empty(app.Platform.ExternalDrags);
+        Assert.False(app.Input.Dragging);
+
+        void Press(int right, int down = 0)
+        {
+            app.Pointer.Move(x, y);
+            app.Pointer.Down();
+            ReleaseAt(app, x + right, y + down);
+            _ = app.PumpAndSettle();
+            log.Add("|");
+        }
+    }
+
+    // Releases the left button at a place that no move went to.
+    private static void ReleaseAt(HeadlessApp app, int x, int y) =>
+        app.Input.Handle(
+            new PointerInput(
+                PointerInputKind.Up,
+                x,
+                y,
+                PointerButton.Left,
+                PointerButtons.None,
+                KeyModifiers.None,
+                1,
+                app.Time.Elapsed,
+                PointerType.Mouse
+            )
+        );
+
     private static DropTargetOptions<string> Logging(List<string> log) =>
         new()
         {

@@ -93,8 +93,88 @@ public sealed class NativeViewListTests
         Assert.Equal(0, list.NativeViews.Length);
     }
 
+    /// <summary>
+    /// A native view has the state and the clip's layer it is written in, also when nothing else is in the scope, and the product of the
+    /// opacities around it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A display list at a scale of 1.
+    ///
+    /// Steps:
+    /// - Write a view in a turn, a rounded clip, and the opacities 0.5 and 0.5, with nothing drawn; then a rectangle in a scale of 2.
+    ///
+    /// Expected:
+    /// - The view's opacity is 0.25, and its state has the turn and the clip, not the scale written after it.
+    /// </remarks>
+    [Fact]
+    public void NativeView_KeepsTheScopesAroundIt()
+    {
+        var turn = Matrix3x2.CreateRotation(0.5f);
+        var list = new DisplayList();
+
+        list.PushOpacity(0.5f);
+        list.PushTransform(turn);
+        list.PushClip(0, 0, 40, 40, new CornerRadii(8));
+        list.PushOpacity(0.5f);
+        list.NativeView(new Part(), 10, 10, 20, 20);
+        list.PopTo(0);
+        list.PushTransform(Matrix3x2.CreateScale(2));
+        list.FillRect(0, 0, 10, 10, Color.FromRgb(0xCC3333));
+        list.Pop();
+
+        NativeViewEntry entry = Assert.Single(list.NativeViews.ToArray());
+        StateRecord state = list.States[entry.State];
+        Assert.Equal((0.25f, turn), (entry.Opacity, state.Transform));
+        Assert.Equal(new CornerRadii(8), Assert.Single(list.Clips.Slice(state.ClipStart, state.ClipCount).ToArray()).Radii);
+        Assert.Equal(0, list.Holes.Length);
+    }
+
+    /// <summary>
+    /// A group that draws behind an opaque native view in it has a hole for the view, whose part follows the groups between them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A group of opacity 0.5 with a rectangle, and in it a group of 0.5 with a rectangle and a native view over both.
+    ///
+    /// Steps:
+    /// - Read the holes with a view that is opaque, with one that is not, and with an opaque one beside the rectangles.
+    ///
+    /// Expected:
+    /// - With the opaque view, the inner group has a hole of 1 and the outer one of 1 - (1 - 0.5) / (1 - 0.25), and both are layers.
+    ///   With each other view there is no hole.
+    /// </remarks>
+    [Fact]
+    public void Groups_HaveAHoleBehindAnOpaqueView()
+    {
+        DisplayList over = Faded(new Part(), 0);
+        DisplayList clear = Faded(new Part { IsOpaque = false }, 0);
+        DisplayList beside = Faded(new Part(), 50);
+
+        Assert.Equal([1, 1 - (0.5f / 0.75f)], over.Holes.ToArray().Select(static hole => hole.Cut));
+        Assert.Equal((1, 1), (over.Groups[0].HoleStart, over.Groups[0].HoleCount));
+        Assert.Equal((0, 1), (over.Groups[1].HoleStart, over.Groups[1].HoleCount));
+        Assert.True(over.Groups[0].Layer && over.Groups[1].Layer);
+        Assert.Equal((0, 0), (clear.Holes.Length, beside.Holes.Length));
+        Assert.Equal(0.25f, beside.NativeViews[0].Opacity);
+
+        static DisplayList Faded(Part view, float x)
+        {
+            var list = new DisplayList();
+            list.PushOpacity(0.5f);
+            list.FillRect(0, 0, 40, 40, Color.FromRgb(0x0000FF));
+            list.PushOpacity(0.5f);
+            list.FillRect(0, 0, 40, 40, Color.FromRgb(0x000000));
+            list.NativeView(view, x, 10, 20, 20);
+            list.PopTo(0);
+            return list;
+        }
+    }
+
     private sealed class Part : INativeView
     {
+        public bool IsOpaque { get; init; } = true;
+
         public void Attached(nint layer) { }
 
         public void Resized(int width, int height) { }

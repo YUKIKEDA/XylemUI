@@ -91,6 +91,9 @@ internal sealed unsafe class Composition : IDisposable
     public static void ClearClip(IDCompositionVisual3* visual) =>
         Native.Check(((IDCompositionVisual*)visual)->SetClip((IDCompositionClip*)null), "SetClip");
 
+    /// <summary>Commits, as a frame does.</summary>
+    public void CommitOnly() => Native.Check(((IDCompositionDevice2*)Device)->Commit(), "Commit");
+
     /// <summary>Commits and waits until DirectComposition has taken the batch.</summary>
     public void Commit()
     {
