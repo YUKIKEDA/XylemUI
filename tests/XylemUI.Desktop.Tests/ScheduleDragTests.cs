@@ -85,6 +85,46 @@ public sealed class ScheduleDragTests
     }
 
     /// <summary>
+    /// The appointment lands where the button is released, also when no move went there (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - a on Monday, 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Press its middle; move 24 down, a slot; release 48 down.
+    ///
+    /// Expected:
+    /// - One change, to 10:00 to 11:00.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Release_WhereNoMoveWent_LandsThere()
+    {
+        await using ScheduleScene scene = await ScheduleScene.StartAsync([At("a", 9, 10)]);
+        (int x, int y) = scene.Middle("a");
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x, y + 24);
+        var release = new PointerInput(
+            PointerInputKind.Up,
+            x,
+            y + 48,
+            PointerButton.Left,
+            PointerButtons.None,
+            KeyModifiers.None,
+            1,
+            scene.App.Time.Elapsed,
+            PointerType.Mouse
+        );
+        scene.App.Input.Handle(release);
+        _ = scene.App.PumpAndSettle();
+
+        AppointmentChange<string> change = Assert.Single(scene.Changes);
+        Assert.Equal(At("a", 10, 11), change.After);
+    }
+
+    /// <summary>
     /// The focus goes with the appointment to its new day when the app changes its data only later, and stays where the user has put it
     /// in the meantime.
     /// </summary>
@@ -751,7 +791,8 @@ public sealed class ScheduleDragTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - 500 appointments of the week, a of them on Monday, 9:00 to 11:00, dragged. The target went through every slot it comes to.
+    /// - 500 appointments of the week, a of them on Monday, 9:00 to 11:00, dragged. The target went through every slot it comes to. In the
+    ///   second case, a is an occurrence of a series, and the release would ask which occurrences move.
     ///
     /// Steps:
     /// - 200 times, move a pixel within the slot and pump a frame.
@@ -760,9 +801,12 @@ public sealed class ScheduleDragTests
     /// Expected:
     /// - Zero bytes in both.
     /// </remarks>
+    /// <param name="repeats">Whether the app tells the series of a.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Drag_FramesDoNotAllocate()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Drag_FramesDoNotAllocate(bool repeats)
     {
         var random = new Random(1956);
         var data = new List<Appointment<string>> { At("a", 9, 11) };
@@ -772,7 +816,10 @@ public sealed class ScheduleDragTests
             data.Add(At($"t{data.Count}", start, start + (random.Next(1, 4) / 2.0), random.Next(-1, 6)));
         }
 
-        await using ScheduleScene scene = await ScheduleScene.StartAsync(data);
+        var first = new AppointmentDraft("a", data[0].Start, data[0].End, AllDay: false, null) { Recurrence = new(RecurrenceFrequency.Daily) };
+        await using ScheduleScene scene = await ScheduleScene.StartAsync(data, options =>
+            repeats ? options with { Series = one => one.Key == "a" ? new(first, Monday) : null, ChangeSeries = static _ => null } : options
+        );
         (int x, int y) = scene.Middle("a");
         scene.App.Pointer.Move(x, y);
         scene.App.Pointer.Down();

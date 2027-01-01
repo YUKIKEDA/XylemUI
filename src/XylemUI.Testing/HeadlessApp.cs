@@ -53,6 +53,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     {
         Options = options;
         _dispatcher = HeadlessSession.Dispatcher;
+        Clipboard = new HeadlessClipboard(Time, _dispatcher.SynchronizationContext);
         _fonts = options.Fonts?.Invoke() ?? new TestFontProvider();
         Text = new TextContext(_fonts);
         Settings = new HeadlessSettings(options);
@@ -115,7 +116,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// Gets the clipboard the windows provide at their roots under <see cref="XylemUI.Clipboard.Current"/>, which the text fields use
     /// too: one in memory, empty at the start (design §4.9, "The clipboard"; §6.0, "アプリから使うクリップボード").
     /// </summary>
-    public HeadlessClipboard Clipboard { get; } = new();
+    public HeadlessClipboard Clipboard { get; }
 
     /// <summary>
     /// Gets the launcher the window provides at its root under <see cref="XylemUI.Launcher.Current"/>: it records the URIs and the
@@ -931,7 +932,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <summary>
     /// Closes the window and frees what the app holds. A report the test did not take (<see cref="TakeExceptions"/>), and a frame
     /// or a timer that is still due, and a file dialog the test did not answer, fail the test (design §12.2, "The check at the end";
-    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock.
+    /// §6.0.3, "ヘッドレス"): a timer left running moves another test's clock. What the app asked the clipboard to clear
+    /// (<see cref="IClipboard.ClearAfter"/>) is cleared first, as a desktop app's end clears it (§6.0, "アプリを終える時"), so its timer
+    /// is not one that is due.
     /// </summary>
     /// <returns>A task that has completed.</returns>
     /// <exception cref="AggregateException">Reports were left; what the app held is freed first.</exception>
@@ -944,6 +947,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             return ValueTask.CompletedTask;
         }
 
+        Clipboard.End();
         bool frame = AnyFramePending();
         int timers = Time.PendingTimers;
         int dialogs = FileDialogs.Requests.Count;

@@ -2192,6 +2192,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public bool HasText() => false;
 
+        public bool ClearAfter(TimeSpan delay) => false;
+
         public bool SetText(string text) => false;
 
         public bool SetText(string text, string? html) => false;
