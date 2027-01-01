@@ -16,12 +16,83 @@ internal static class Words
         "\uD83C\uDDE6\uDDE7\uDDE8\uDDE9\uDDEA\uDDEB\uDDEC\uDDED\uDDEE\uDDEF\uDDF0\uDDF1\uDDF2\uDDF3\uDDF4\uDDF5\uDDF6\uDDF7\uDDF8\uDDF9\uDDFA\uDDFB\uDDFC\uDDFD\uDDFE\uDDFF"
     );
 
+    // What AsciiStarts reads an ASCII character as.
+    private static readonly AsciiKind[] AsciiKinds = MakeAsciiKinds();
+
 #if DEBUG
     // The code points the rules have read on this thread: tests count the work of a walk with it. Only a debug build counts, so
     // that the shipped build has none of it.
     [ThreadStatic]
     private static long _read;
 #endif
+
+    /// <summary>
+    /// Writes where the words of an ASCII part of a text start (<see cref="NextBoundary"/>, without the segments that are
+    /// <see cref="IsSpaceOrPunctuation"/>), and stops at the first segment that the rules have to read: one with a character that is not
+    /// ASCII in it or after it, one with a mark between two letters or digits ("a.b"), and the text's last.
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <param name="start">A word boundary.</param>
+    /// <param name="end">A word boundary after it, where the part ends.</param>
+    /// <param name="into">Where the starts go, with room for one at each character.</param>
+    /// <param name="count">The number of starts in it.</param>
+    /// <returns>The boundary reached: the part's end, or the start of a segment that the rules have to read.</returns>
+    public static int AsciiStarts(ReadOnlySpan<char> text, int start, int end, Span<int> into, ref int count)
+    {
+        ReadOnlySpan<AsciiKind> kinds = AsciiKinds;
+        int found = count;
+        int last = Math.Min(end, text.Length - 1);
+        while (start < last && text[start] < kinds.Length)
+        {
+            AsciiKind kind = kinds[text[start]];
+            int next = start + 1;
+            if (kind == AsciiKind.Letter)
+            {
+                while (next < text.Length && text[next] < kinds.Length && (text[next] == '_' || kinds[text[next]] == AsciiKind.Letter))
+                {
+                    next++;
+                }
+
+                if (next == text.Length || text[next] >= kinds.Length)
+                {
+                    break;
+                }
+
+                // A mark in a word joins it to a letter or a digit after the mark, which may have marks of its own.
+                if (
+                    kinds[text[next]] == AsciiKind.Mark
+                    && (next + 1 == text.Length || text[next + 1] >= kinds.Length || kinds[text[next + 1]] is AsciiKind.Letter or AsciiKind.Joiner)
+                )
+                {
+                    break;
+                }
+
+                into[found++] = start;
+            }
+            else
+            {
+                while (text[start] == ' ' && next < text.Length && text[next] == ' ')
+                {
+                    next++;
+                }
+
+                if (kind == AsciiKind.Joiner || (next < text.Length && text[next] >= kinds.Length))
+                {
+                    break;
+                }
+
+                if (kind == AsciiKind.Symbol)
+                {
+                    into[found++] = start;
+                }
+            }
+
+            start = next;
+        }
+
+        count = found;
+        return start;
+    }
 
     /// <summary>
     /// Returns the next word boundary after a boundary.
@@ -396,5 +467,43 @@ internal static class Words
         }
 
         return true;
+    }
+
+    private static AsciiKind[] MakeAsciiKinds()
+    {
+        var kinds = new AsciiKind[128];
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            char c = (char)i;
+            kinds[i] = c switch
+            {
+                // CR stays with the LF after it, and an underscore with the letters on its sides.
+                '\r' or '_' => AsciiKind.Joiner,
+                ':' or '.' or ',' or ';' or '\'' or '"' => AsciiKind.Mark,
+                _ when char.IsAsciiLetterOrDigit(c) => AsciiKind.Letter,
+                _ when char.IsWhiteSpace(c) || char.IsPunctuation(c) => AsciiKind.Gap,
+                _ => AsciiKind.Symbol,
+            };
+        }
+
+        return kinds;
+    }
+
+    private enum AsciiKind : byte
+    {
+        // A space, a control that is one, or punctuation: no word, and a segment of its own but for a run of spaces.
+        Gap,
+
+        // Punctuation that may stand inside a word.
+        Mark,
+
+        // A letter or a digit.
+        Letter,
+
+        // What joins the character after it.
+        Joiner,
+
+        // Any other character: a word of its own.
+        Symbol,
     }
 }

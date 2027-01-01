@@ -157,6 +157,9 @@ public static partial class Primitive
         private TKey _tabRow = default!;
         private bool _hasTabRow;
 
+        // The index of the current row before a sort ordered the rows again, until the list takes them (Reshaping); -1 otherwise.
+        private int _reshapeAt = -1;
+
         // The editing, while a cell is in it: the cell, its column's editing, the editor's scope, and the editor.
         private DataGridEdit? _edit;
         private DataGridCellKey<TKey, TColumnKey> _editAt;
@@ -185,6 +188,9 @@ public static partial class Primitive
         // The columns as the grid last showed them, to find where a column that leaves was.
         private IReadOnlyList<TableColumn<T, TColumnKey>> _shownColumns = [];
         private DataGridCellKey<TKey, TColumnKey>? _written;
+
+        // Tells a screen reader that the cell F2 was pressed on is read-only; null where nothing reads.
+        private BurstAnnouncer? _readOnly;
 
         public DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -228,6 +234,7 @@ public static partial class Primitive
             : base(items, key, selection, NoLook, ListOptions(options, keep))
         {
             _order = order;
+            order.Reshaping = Reshaping;
             _columns = columns;
             _options = options;
             _editors = new DataGridEditors(
@@ -280,6 +287,7 @@ public static partial class Primitive
             Element root = DataGridDefaults.CheckCell.Provide(_options.CheckCell, () => _grid.Build(this, BuildRows, GridInfo, ItemCount));
             _ = Effect.Create(ColumnsChanged);
             _ = Effect.Create(Asked);
+            _readOnly = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, static strings => strings.ReadOnlyCellMessage);
             return root;
         }
 
@@ -509,6 +517,26 @@ public static partial class Primitive
         // first column before any.
         protected override void CurrentRowChanged() => Write();
 
+        // A sort orders the rows again (the owner's decision on Issue #1822's comment 8287837275): the list keeps its scroll
+        // position, and the current cell stays at its row's index and its column, on the row that comes there, the last row when there
+        // are fewer; a focus in a row goes with it (VirtualListState.KeepPlace). The selection stays with its rows, by their keys.
+        private void Reshaping()
+        {
+            _reshapeAt = TryCurrentRow(out TKey k) && TryIndexOf(k, out int at) ? at : -1;
+            KeepPlace();
+        }
+
+        // The list took the rows in their new order: the current row is the one at the index the current row had.
+        protected override void TookItems()
+        {
+            int at = _reshapeAt;
+            _reshapeAt = -1;
+            if (at >= 0 && ItemCountRead > 0)
+            {
+                SetCurrent(KeyAt(Math.Min(at, ItemCountRead - 1)));
+            }
+        }
+
         // Control with Home and End, the list's moves to the first and the last row, take the current column to the first and the
         // last (PrimitiveKeyBindings.AddDataGrid); the list then moves the row.
         protected override bool TakeAction(TKey k, ListAction action)
@@ -550,6 +578,11 @@ public static partial class Primitive
                 case DataGridStep.Edit:
                     if (_edit is not null || _written is not { } currentCell || !Begin(currentCell, atEnd: true))
                     {
+                        if (_edit is null && _written is { } shown && IsReadOnly(shown))
+                        {
+                            _readOnly?.Changed();
+                        }
+
                         e.Propagate();
                     }
 
@@ -1208,6 +1241,17 @@ public static partial class Primitive
             return null;
         }
 
+        // Whether no editing can ever start in a cell now: its column has no commit, or the column refuses the row (design §13.1, "読むだけの
+        // セル"). A check box's cell is not read-only, though F2 starts no editing there: a press or Space turns it.
+        private bool IsReadOnly(DataGridCellKey<TKey, TColumnKey> at)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            int column = _grid.IndexOfColumn(at.Column, list);
+            return column >= 0
+                && TryIndexOf(at.Row, out int row)
+                && !(_dataOf.TryGetValue(list[column], out IDataGridColumn<T, TColumnKey>? data) && data.Edits(Items.Get()[row]));
+        }
+
         // The focus leaving the grid commits the editing (the owner's decision on Issue #1822's comment 8066284800; WCT's DataGrid.cs
         // lines 5782 to 5788); a refused value stays in the cell with its reason, and the focus goes on.
         private void FocusLeft(in FocusEvent e)
@@ -1311,6 +1355,9 @@ public static partial class Primitive
         private readonly Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? _sortRows;
         private readonly Signal<int> _commits = Signal.Create(0);
 
+        // The sort the rows were ordered by last, to tell a change of it from the other changes.
+        private IReadOnlyList<DataGridSort<TColumnKey>>? _sorted;
+
         public RowOrder(
             IReadOnlySignal<IReadOnlyList<T>> items,
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
@@ -1326,6 +1373,10 @@ public static partial class Primitive
 
         // Whether the rows were in an order of their own when Rows last read them.
         public bool Sorts { get; private set; }
+
+        // Called as Rows orders the rows again because the sort changed, before anything reads the new order: the grid keeps its
+        // place (the owner's decision on Issue #1822's comment 8287837275). Another change, the items' or a commit's, does not call it.
+        public Action? Reshaping { get; set; }
 
         public static RowOrder<T, TColumnKey> Of<TKey>(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -1443,6 +1494,12 @@ public static partial class Primitive
             IReadOnlyList<T> items = _items.Get();
             IReadOnlyList<DataGridSort<TColumnKey>> sort = _sort.Get();
             _ = _commits.Get();
+            if (_sorted is not null && !ReferenceEquals(sort, _sorted))
+            {
+                Reshaping?.Invoke();
+            }
+
+            _sorted = sort;
             Sorts = false;
             if (sort.Count == 0)
             {

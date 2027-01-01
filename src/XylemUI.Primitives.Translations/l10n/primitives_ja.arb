@@ -227,6 +227,7 @@
   "ratingRoleDescription": "評価スライダー",
   "ratingUnsetLabel": "評価が設定されていません",
   "ratingValueLabel": "評価、{value} / {max}",
+  "readOnlyCellMessage": "読み取り専用",
   "recurrenceCountText": "{rule}、{count} 回",
   "recurrenceCustomLabel": "その他",
   "recurrenceDailyLabel": "毎日",

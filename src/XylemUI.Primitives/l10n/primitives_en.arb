@@ -513,6 +513,8 @@
   "@textLimitReachedMessage": {"description": "What a screen reader reads when a text field drops what was typed over its maximum length (design §4.4.1, \"命令で読ませる口\"), after the character it has read itself: \"k, not added because…\"; WinUI's UIA_TEXT_MAX_CHARACTER_COUNT_REACHED; English and Japanese only."},
   "columnWidthMessage": "Column {name} width: {width} pixels.",
   "@columnWidthMessage": {"description": "What a screen reader reads when a key changes the width of a table's column (design §4.4.1, \"命令で読ませる口\"): the header's text and the width; WinUI's TableViewColumnWidthChanged; English and Japanese only.", "placeholders": {"name": {"type": "String"}, "width": {"type": "int", "format": "decimalPattern"}}},
+  "readOnlyCellMessage": "Read-only",
+  "@readOnlyCellMessage": {"description": "What a screen reader reads when F2 is pressed on a data grid's cell that cannot be edited (design §13.1, \"読むだけのセル\"); English and Japanese only."},
   "recurrenceLabel": "Repeat",
   "@recurrenceLabel": {"description": "The label of the list of the kinds of a recurrence field, and the name of the field (design §13.1, \"予定表の繰り返し\"); English and Japanese only."},
   "recurrenceNoneLabel": "Never",

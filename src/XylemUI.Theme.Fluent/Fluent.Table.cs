@@ -306,9 +306,9 @@ public static partial class Fluent
                 .AlignItems(AlignItems.Center)
                 .Padding(12, padding, 12, padding - 1);
             _ = content.FlexGrow(1).MinWidth(0);
-            Element separator = Elements.Box().Width(1).Absolute(null, 0, 0, 0).HitTestVisible(false);
+            Element separator = Elements.Box().Width(1).PixelThickness(LineAxis.Width).Absolute(null, 0, 0, 0).HitTestVisible(false);
             Element ring = Elements.Box().Absolute(0, 0, 0, 0).CornerRadius(4).HitTestVisible(false);
-            Element line = Elements.Box().Width(1).Absolute(null, 0, 0, 0).HitTestVisible(false);
+            Element line = Elements.Box().Width(1).PixelThickness(LineAxis.Width).Absolute(null, 0, 0, 0).HitTestVisible(false);
             _ = ThemeLayout.Append(look.Grip, line).StateGroup(GripGroup);
             Element root = Elements.Row(content, separator, ring, look.Grip).MinHeight(Metrics.Height - 1).StateGroup(HeaderGroup);
             IReadOnlySignal<SortDirection?> sort = look.Sort;

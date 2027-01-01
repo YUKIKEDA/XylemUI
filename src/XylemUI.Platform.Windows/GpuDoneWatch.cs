@@ -75,8 +75,8 @@ internal sealed unsafe class GpuDoneWatch : IDisposable
     /// Reads when the GPU finished frame <paramref name="frame"/>, if the callback has stored it.
     /// </summary>
     /// <param name="frame">The frame's number from <see cref="Arm"/>.</param>
-    /// <param name="now">The counter now, which the stored counter is not after.</param>
-    /// <param name="doneAt">The counter when the event was set.</param>
+    /// <param name="now">The counter now, read before this call.</param>
+    /// <param name="doneAt">The counter when the event was set; <paramref name="now"/> when the callback ran after it was read.</param>
     /// <returns><see langword="true"/> when the frame's time is stored.</returns>
     public bool TryRead(ushort frame, long now, out long doneAt)
     {
@@ -87,13 +87,10 @@ internal sealed unsafe class GpuDoneWatch : IDisposable
             return false;
         }
 
-        // The high bits of the counter are now's, less one wrap when that puts the time after now.
-        doneAt = (now & ~CounterMask) | (stored & CounterMask);
-        if (doneAt > now)
-        {
-            doneAt -= CounterMask + 1;
-        }
-
+        // The low 48 bits of the difference, with their sign: the callback may store its time between the caller's read of now and the
+        // read above, so a time a little after now is no wrap of the counter (Issue #2333).
+        long since = ((now - stored) << (64 - FrameShift)) >> (64 - FrameShift);
+        doneAt = now - Math.Max(since, 0);
         return true;
     }
 

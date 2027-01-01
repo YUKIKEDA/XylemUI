@@ -22,7 +22,8 @@ public static partial class Fluent
     /// content on the left, in the theme's <see cref="FluentTypography.Caption1"/> where the content sets no text style of its own,
     /// and the minimize, maximize, and close buttons (<see cref="Primitive.TitleBarButton"/>), 46 wide and as high as the bar, on the
     /// right; in a narrow window the content is clipped at the buttons' left edge and the buttons stay. The maximize button shows
-    /// the restore glyph while the window is maximized. The title and the glyphs take the theme's foreground, and its disabled
+    /// the restore glyph while the window is maximized, and takes the theme's disabled foreground while it is
+    /// disabled (<see cref="WindowControls.CanMaximize"/>). The title and the glyphs take the theme's foreground, and its disabled
     /// foreground while the window is inactive; the bar paints no background, so the root box or Mica shows behind it. In a window
     /// with the OS's title bar the buttons take no room and the OS's show.
     /// </summary>
@@ -87,7 +88,7 @@ public static partial class Fluent
                     : style?.InactiveForeground ?? current.Colors.ColorNeutralForegroundDisabled
             );
             _ = minimize.Hovered(style?.ButtonHovered ?? looks.Hovered).Pressed(style?.ButtonPressed ?? looks.Pressed);
-            _ = maximize.Hovered(style?.ButtonHovered ?? looks.Hovered).Pressed(style?.ButtonPressed ?? looks.Pressed);
+            _ = maximize.Hovered(style?.ButtonHovered ?? looks.Hovered).Pressed(style?.ButtonPressed ?? looks.Pressed).Disabled(looks.Disabled);
             _ = close.Hovered(style?.CloseHovered ?? looks.CloseHovered).Pressed(style?.ClosePressed ?? looks.ClosePressed);
         });
         return bar;
@@ -106,13 +107,15 @@ public static partial class Fluent
     // background is Highlight, and the close glyph, whose token is ButtonText there, takes HighlightText, the color of
     // colorNeutralForeground1Hover and Pressed in that theme. The looks are made once for each theme, so that a bar's effect
     // allocates nothing when the theme or the window's activation changes.
-    private sealed class TitleBarLooks(PaintStyle hovered, PaintStyle pressed, PaintStyle closeHovered, PaintStyle closePressed)
+    private sealed class TitleBarLooks(PaintStyle hovered, PaintStyle pressed, PaintStyle disabled, PaintStyle closeHovered, PaintStyle closePressed)
     {
         private static readonly ConditionalWeakTable<FluentTheme, TitleBarLooks> _made = new();
 
         public PaintStyle Hovered => hovered;
 
         public PaintStyle Pressed => pressed;
+
+        public PaintStyle Disabled => disabled;
 
         public PaintStyle CloseHovered => closeHovered;
 
@@ -133,6 +136,7 @@ public static partial class Fluent
             new(
                 new PaintStyle { Background = c.ColorSubtleBackgroundHover, Foreground = c.ColorNeutralForeground1Hover },
                 new PaintStyle { Background = c.ColorSubtleBackgroundPressed, Foreground = c.ColorNeutralForeground1Pressed },
+                new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled },
                 new PaintStyle
                 {
                     Background = c.ColorStatusDangerBackground3Hover,

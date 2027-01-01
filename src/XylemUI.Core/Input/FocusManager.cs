@@ -664,6 +664,19 @@ internal sealed class FocusManager
         }
     }
 
+    /// <summary>
+    /// Forgets the scroll into view that the last move of the focus asked for, for a move that keeps the place: a virtualized list's
+    /// focus that goes to the row at its index after a change that keeps the place (<see cref="VirtualListState.KeepPlace"/>). A node
+    /// asked for by <see cref="BringIntoView"/> stays asked for.
+    /// </summary>
+    internal void ForgetReveal()
+    {
+        if (!_revealAny)
+        {
+            _reveal = default;
+        }
+    }
+
     // Asks the next frame to scroll the node into view, once the move is done (Tab and Focus; not a press, design §7).
     private void AskToReveal(NodeHandle node)
     {
@@ -800,7 +813,7 @@ internal sealed class FocusManager
     // Tells the lists that keep to their bottom which of their rows a node that took the focus is in.
     private void NoteInLists(NodeHandle node)
     {
-        if (!Tree.HasVirtualHosts || !Tree.Nodes.IsAlive(node))
+        if (_window.Rows.VirtualHosts.Count == 0 || !Tree.Nodes.IsAlive(node))
         {
             return;
         }

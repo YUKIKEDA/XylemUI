@@ -26,7 +26,8 @@
 //                              presence badge, over them or in a circle cut out of them, row R11; --images draws each rectangle
 //                              as one of 100 images of 64 x 64 at 16 x 16, row IM1; --scopes pinch|pinch-steps draws 40 lines of
 //                              text in a scale that goes from 1 to 4 and back every 120 frames, each frame at a new scale, at
-//                              its size or at the steps of the window's motion, row R13)
+//                              its size or at the steps of the window's motion, row R13; --view none|rest|scroll|turn adds a
+//                              scrolling area with a native view in it, row NV1)
 //                              (--tree draws the plain scene from a UI tree with WindowFrames, row V1b; --no-text leaves
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
@@ -78,6 +79,8 @@
 //   text-spacing [noto|meiryo] [plain|punct|sentence]  no window: resize-text's tree in a font with or without halt, of a text
 //                              without punctuation, with a trimmed pair, or with marks that do not pair: the first layout, the
 //                              resizes, their bytes, and reshapes (row T22, TextSpacingCost.cs)
+//   bidi-text [english|japanese|arabic|hebrew|mixed]  no window: 1,000 wrapped leaves of text of one direction or both: their
+//                              text replaced, new widths, and the draw stage, and their bytes (row P03a, BidiTextCost.cs)
 //   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
 //                              and 16, with a shadow whose blur moves, and 1,000 lines; --plain leaves the shadows out (row T14,
 //                              TextShadowCost.cs)
@@ -213,6 +216,8 @@
 //                              CandidateCost.cs)
 //   font-picker [--pages]      the Fluent font picker over the machine's fonts: the first open and one a row at a time to the end (or a
 //                              page at a time): the time of the frames that open a font, the bytes, and the memory after the end
+//   font-closing               the font picker's fonts opened, then 75 s with no frame and 75 s with a frame each tick: the looks and
+//                              the frames that close fonts not read for 30 s, and the private bytes (row T20, FontClosingCost.cs)
 //   mention-token              the @ field and the token field over 1,000 candidates: a keystroke with 10 atomic ranges, a word that
 //                              filters the list, a keystroke in the token field, and the frames that add and remove a chip (row B9,
 //                              MentionTokenCost.cs)
@@ -231,7 +236,7 @@
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
-//   texts-marker [nolanguage] [--a11y none|tree|accesskit]
+//   texts-marker [nolanguage] [--a11y none|tree|accesskit] [--texts none|all|one]
 //                              no window: row M1b's texts window on the hardware's device, 200 frames that switch its marker
 //                              alone: whole, to the draw, the draw, the GPU, the bytes, and the frame log's stages; --a11y starts
 //                              the accessibility tree, or AccessKit's provider of a hidden window (TextsMarkerCost.cs)
@@ -519,7 +524,8 @@ int RunFrames(bool wmSize)
             resizesLate: resizesLate,
             images: args.Contains("--images"),
             wmSize: wmSize,
-            mica: args.Contains("--mica")
+            mica: args.Contains("--mica"),
+            view: External.Option(args, "--view") ?? string.Empty
         );
 
     return tree ? StaThread.Run(Run) : Run();
@@ -657,6 +663,7 @@ return SceneErrors.Finish(
         "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
         "candidates" => CandidateCost.Run(),
         "font-picker" => FontPickerCost.Run(pages: args.Contains("--pages")),
+        "font-closing" => FontClosingCost.Run(),
         "mention-token" => MentionTokenCost.Run(),
         "button-press" => ButtonPressCost.Run(),
         "segmented-arrow" => SegmentedArrowCost.Run(),
@@ -670,7 +677,11 @@ return SceneErrors.Finish(
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
-        "texts-marker" => TextsMarkerCost.Run(language: !args.Contains("nolanguage"), External.Option(args, "--a11y") ?? "none"),
+        "texts-marker" => TextsMarkerCost.Run(
+            language: !args.Contains("nolanguage"),
+            External.Option(args, "--a11y") ?? "none",
+            External.Option(args, "--texts") ?? "none"
+        ),
         "buttons-theme" => TextsMarkerCost.RunButtons(Number(1, 100)),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
@@ -724,6 +735,7 @@ return SceneErrors.Finish(
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
+        "bidi-text" => BidiTextCost.Run(args.Length > 1 ? args[1] : null),
         "text-shadow-move" => TextShadowMoveCost.Run(),
         "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
@@ -737,7 +749,8 @@ return SceneErrors.Finish(
         "dpi-awareness" => DpiAwareness.Run(),
         "fill-rect" => GlyphResolve.FillRectCost(
             args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? float.Parse(args[1], CultureInfo.InvariantCulture) : 1,
-            grouped: args.Contains("--grouped")
+            grouped: args.Contains("--grouped"),
+            bordered: args.Contains("--bordered")
         ),
         "hit-region" => HitCost.Run(),
         "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),
