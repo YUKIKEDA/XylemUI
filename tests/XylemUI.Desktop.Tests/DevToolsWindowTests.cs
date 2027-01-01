@@ -1,10 +1,12 @@
+using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
+using static TerraFX.Interop.Windows.Windows;
 using static XylemUI.Elements;
 
 namespace XylemUI.Desktop.Tests;
 
-// What XylemApp tells the developer tools (design §12.6). The test opens a real window, so it is a class of its own: a run of
-// DevToolsTests on a machine in use opens none.
+// What XylemApp tells the developer tools, and where their window opens (design §12.6). The tests open real windows, so they are a class
+// of their own: a run of DevToolsTests on a machine in use opens none.
 [Collection(UiThreadGroup.Name)]
 public sealed class DevToolsWindowTests(UiThreadFixture ui)
 {
@@ -125,6 +127,84 @@ public sealed class DevToolsWindowTests(UiThreadFixture ui)
             Assert.False(watchdog!.Expired);
             Assert.Equal(["started", "opened", "opened owned", "closed owned", "closed", "ended"], host.Log);
         });
+
+    /// <summary>
+    /// The tools' window opens where it can be seen, with the size it had, when the place it kept is on no monitor any more.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools with a folder whose <c>window.json</c> says 640 by 480 at (-30000, -30000); an app with one window. The message loop's
+    ///   iteration hook presses F12 once, closes the app's window once the tools' window is shown, and quits 5 s after its first
+    ///   iteration.
+    ///
+    /// Steps:
+    /// - Run the app; read the rectangle and the placement of the tools' window when it is shown.
+    ///
+    /// Expected:
+    /// - The rectangle is on a monitor, and the size is 640 by 480.
+    /// </remarks>
+    [Fact]
+    public void ToolsWindow_KeptOnNoMonitor_OpensOnOne() =>
+        ui.Invoke(() =>
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "xylemui-test-" + Guid.NewGuid().ToString("N")[..12]);
+            _ = Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "window.json"), """{"x":-30000,"y":-30000,"width":640,"height":480,"maximized":false}""");
+            LoopWatchdog? watchdog = null;
+            var host = new DevToolsHost(new DevToolsOptions { AllowConnections = false }) { Folder = folder };
+            IDevToolsHost? before = DevToolsSupport.Host;
+            DevToolsSupport.Host = host;
+            bool pressed = false;
+            bool onMonitor = false;
+            WindowPlacement? shown = null;
+            try
+            {
+                Win32MessageLoop.IterationHook = () =>
+                {
+                    watchdog ??= new LoopWatchdog();
+                    if (shown is null && host.Screen?.Core?.Window is Win32PlatformWindow { Window: { } window } && IsWindowVisible(window.Hwnd))
+                    {
+                        shown = window.Placement;
+                        onMonitor = IsOnMonitor(window.Hwnd);
+                        host.Windows[0].Core.Controls.Close();
+                        return;
+                    }
+
+                    if (watchdog.Expired)
+                    {
+                        Win32MessageLoop.Quit(1);
+                        return;
+                    }
+
+                    if (!pressed && host.Windows.Count > 0)
+                    {
+                        pressed = host.TakesKey(
+                            host.Windows[0].Core.Tree,
+                            new KeyInput(KeyEventKind.Down, Key.F12, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero)
+                        );
+                    }
+                };
+                _ = XylemApp.Run(Box, new WindowOptions("Developer tools test", 100, 80));
+            }
+            finally
+            {
+                Win32MessageLoop.IterationHook = null;
+                DevToolsSupport.Host = before;
+                watchdog?.Dispose();
+                Directory.Delete(folder, recursive: true);
+            }
+
+            Assert.True(pressed);
+            Assert.Equal((640f, 480f), (shown?.Width, shown?.Height));
+            Assert.True(onMonitor);
+        });
+
+    private static unsafe bool IsOnMonitor(HWND window)
+    {
+        RECT rect;
+        Assert.NotEqual(0, (int)GetWindowRect(window, &rect));
+        return MonitorFromRect(&rect, MONITOR.MONITOR_DEFAULTTONULL) != HMONITOR.NULL;
+    }
 
     private sealed class RecordingHost : IDevToolsHost
     {
