@@ -150,8 +150,8 @@ public sealed partial class DisplayList
     /// transformed by <paramref name="transform"/> and then by the transforms pushed before it. A transform that only moves by
     /// whole physical pixels keeps the edges of rectangles on pixels and ClearType text; any other draws its text in grayscale, at
     /// the larger of its scales (design §5.0.3, "ClearType"). A turn by a right angle, or a mirroring, without a scale is moved to
-    /// the nearest whole physical pixel, so that its text is as sharp as text that is not turned. The identity records nothing. A transform that flattens the plane
-    /// (a scale of 0) draws nothing inside it, and a clip inside it shows nothing.
+    /// the nearest whole physical pixel, so that its text is as sharp as text that is not turned. The identity records nothing. A
+    /// transform that flattens the plane (a scale of 0) draws nothing inside it, and a clip inside it shows nothing.
     /// </summary>
     /// <remarks>
     /// Edges are smoothed over the distance a unit of the transform spans, the square root of its area's scale: exact for a turn and
