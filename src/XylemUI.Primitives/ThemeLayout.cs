@@ -80,6 +80,23 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Makes a box take the focus while it can scroll down, so that the keys scroll it. A box that has the focus when it can no longer
+    /// scroll keeps it until the focus leaves, so that the user does not lose their place (Issue #2271).
+    /// </summary>
+    /// <param name="box">The box.</param>
+    /// <param name="state">The box's scroll state.</param>
+    public static void FocusableWhileItScrolls(Element box, ScrollState state)
+    {
+        IReadOnlySignal<bool> focused = box.IsFocused();
+        _ = Effect.Create(() =>
+        {
+            // A window that is not active keeps its focused node, whose signal is then false.
+            bool keeps = focused.Get() || box.Tree!.Focus.Focused == box.Node;
+            _ = box.Focusable(state.MaxOffset.Get().Y > 0 || keeps);
+        });
+    }
+
+    /// <summary>
     /// Takes an element out of the layout, or puts it back: a hidden element takes no room and is not drawn, as CSS's
     /// <c>display: none</c> (a Fluent field's message while it has no text).
     /// </summary>
