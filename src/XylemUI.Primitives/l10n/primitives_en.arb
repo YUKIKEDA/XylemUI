@@ -576,5 +576,15 @@
   "recurrenceEndBeforeStartMessage": "The end is before the first date.",
   "@recurrenceEndBeforeStartMessage": {"description": "The error of a rule whose end is before its first date (design §13.1, \"予定表の繰り返し\"); English and Japanese only."},
   "documentQuoteLabel": "Quote",
-  "@documentQuoteLabel": {"description": "The name of a quote in a document, which a screen reader reads where the quote starts (design §13.1, \"文書の表示\"); English and Japanese only."}
+  "@documentQuoteLabel": {"description": "The name of a quote in a document, which a screen reader reads where the quote starts (design §13.1, \"文書の表示\"); English and Japanese only."},
+  "dockDocumentsLabel": "Documents",
+  "@dockDocumentsLabel": {"description": "The name of the region of a dock's documents, which a screen reader reads when the focus comes to it (design §13.1, \"ドッキング\"); English and Japanese only."},
+  "dockLeftLabel": "Left",
+  "@dockLeftLabel": {"description": "The name of the region at a dock's left edge (design §13.1, \"ドッキング\"); English and Japanese only."},
+  "dockTopLabel": "Top",
+  "@dockTopLabel": {"description": "The name of the region at a dock's top edge (design §13.1, \"ドッキング\"); English and Japanese only."},
+  "dockRightLabel": "Right",
+  "@dockRightLabel": {"description": "The name of the region at a dock's right edge (design §13.1, \"ドッキング\"); English and Japanese only."},
+  "dockBottomLabel": "Bottom",
+  "@dockBottomLabel": {"description": "The name of the region at a dock's bottom edge (design §13.1, \"ドッキング\"); English and Japanese only."}
 }

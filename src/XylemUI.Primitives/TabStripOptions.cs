@@ -108,6 +108,13 @@ public sealed record TabStripOptions<T>
     /// </summary>
     internal bool ShrinkTabs { get; init; }
 
+    /// <summary>
+    /// Gets whether a tab can be moved, for a strip with <see cref="MoveRequested"/>: one that cannot is no drag's source, and the keys
+    /// that move it go on to the strip's ancestors; <see langword="null"/>, the default, lets every tab move. A dock sets it from
+    /// <see cref="DockPanel.CanMove"/>.
+    /// </summary>
+    internal Func<T, bool>? IsMovable { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {

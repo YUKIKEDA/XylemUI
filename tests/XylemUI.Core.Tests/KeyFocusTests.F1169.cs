@@ -95,6 +95,36 @@ public sealed partial class KeyFocusTests
         });
 
     /// <summary>
+    /// A node that stops being focusable leaves the focus where it is when a descendant has it (Issue #2271).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable box with a focusable child, which has the focus and logs.
+    ///
+    /// Steps:
+    /// - Make the box not focusable.
+    ///
+    /// Expected:
+    /// - The child has the focus and its state, and got no event.
+    /// </remarks>
+    [Fact]
+    public void SetFocusable_FalseAroundTheFocus_KeepsIt() =>
+        ui.Invoke(() =>
+        {
+            (Scene scene, NodeHandle box, _, _) = ThreeBoxes();
+            NodeHandle child = scene.Focusable(box, 5, 5, 10, 10);
+            var log = new List<string>();
+            Assert.True(scene.Tree.Focus.Focus(child));
+            scene.LogFocus(child, "child", log);
+
+            scene.Tree.SetFocusable(box, false);
+
+            Assert.Equal(child, scene.Tree.Focus.Focused);
+            Assert.True(scene.Has(child, PseudoState.Focused));
+            Assert.Empty(log);
+        });
+
+    /// <summary>
     /// A node a handler focuses while the window's activation changes takes the focus: with its focus-in when the window becomes
     /// active, and kept until the window is active again when it stops being active.
     /// </summary>
