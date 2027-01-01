@@ -84,8 +84,11 @@ internal static class CodeFieldCost
                 List<double> delivered = new(Samples);
                 List<double> bytes = new(Samples);
                 int nodes = 0;
+                int collected = 0;
+                double longest = 0;
                 for (int i = 0; i < Samples + Warm; i++)
                 {
+                    int collections = GC.CollectionCount(0);
                     long allocated = GC.GetAllocatedBytesForCurrentThread();
                     long start = Stopwatch.GetTimestamp();
                     input(i % Math.Max(1, (lines / 40) - 1));
@@ -93,6 +96,7 @@ internal static class CodeFieldCost
                     scene.Frame();
                     long drawn = Stopwatch.GetTimestamp();
                     long made = GC.GetAllocatedBytesForCurrentThread() - allocated;
+                    bool clean = GC.CollectionCount(0) == collections;
                     nodes = scene.UpdateNodes;
                     after?.Invoke();
                     scene.Settle();
@@ -101,12 +105,24 @@ internal static class CodeFieldCost
                         total.Add(Stopwatch.GetElapsedTime(start, drawn).TotalMicroseconds);
                         delivered.Add(Stopwatch.GetElapsedTime(start, sent).TotalMicroseconds);
                         bytes.Add(made);
+                        if (clean)
+                        {
+                            longest = Math.Max(longest, total[^1]);
+                        }
+                        else
+                        {
+                            collected++;
+                        }
                     }
                 }
 
                 into.Series(name + "_us", total);
                 into.Number(name + "_input_us_p50", Median(delivered));
                 into.Number(name + "_bytes", Median(bytes));
+
+                // A garbage collection inside a frame is its own cause of a long one: how many frames had one, and the longest without.
+                into.Number(name + "_collected_frames", collected);
+                into.Number(name + "_us_max_uncollected", longest);
                 if (a11y)
                 {
                     into.Number(name + "_nodes", nodes);
