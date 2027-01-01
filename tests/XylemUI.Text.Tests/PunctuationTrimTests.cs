@@ -503,11 +503,13 @@ public sealed class PunctuationTrimTests : IDisposable
     /// <remarks>
     /// Preconditions:
     /// - 400 random texts in the punctuation test font, at 1,000 px or 13 px, the spacing of punctuation on: a kana or kanji (some
-    ///   that the font kerns before 。 and 、, such as ト and す) or a Latin word, a close mark (。, 、, 」, or ）), and 日日. Seeded,
-    ///   so a failure repeats.
+    ///   that the font kerns before 。 and 、, such as ト and す) or a Latin word, an optional close bracket (」 or ）, which the mark
+    ///   after it trims, so that the mark is unsafe to break before), a close mark (。, 、, 」, or ）), and 日日. Seeded, so a failure
+    ///   repeats.
     ///
     /// Steps:
-    /// - Shape the first line's text alone with halt on its mark, and wrap at that width; lay out.
+    /// - Shape the first line's text alone with halt on its mark, and on the bracket before it when there is one, and wrap at that
+    ///   width; lay out.
     ///
     /// Expected:
     /// - The first line ends after the mark, is not cut in an emergency, and has the glyphs of the line shaped alone with halt: the
@@ -517,6 +519,7 @@ public sealed class PunctuationTrimTests : IDisposable
     public void LineEnd_HalvedInPlace_HasTheGlyphsShapedAgainWithHalt()
     {
         string[] bodies = ["ト", "テ", "キ", "す", "ま", "で", "と", "う", "き", "日", "あ"];
+        string[] closes = [string.Empty, "」", "）"];
         string[] marks = ["。", "、", "」", "）"];
         const string Letters = "AVWTYfiklorvy";
         var random = new Random(2021);
@@ -526,11 +529,13 @@ public sealed class PunctuationTrimTests : IDisposable
                 random.Next(3) == 0
                     ? new string([.. Enumerable.Range(0, random.Next(1, 9)).Select(_ => Letters[random.Next(Letters.Length)])])
                     : bodies[random.Next(bodies.Length)];
-            string line = body + marks[random.Next(marks.Length)];
+            string close = closes[random.Next(closes.Length)];
+            string line = body + close + marks[random.Next(marks.Length)];
             string text = line + "日日";
             float size = random.Next(2) == 0 ? Size : 13;
             float scale = size / _font.UnitsPerEm;
-            ShapedGlyph[] halted = [.. _shaper.ShapeRange(_font, line, 0, line.Length, TestFont.Japanese, halt: [line.Length - 1])];
+            int[] halt = close.Length > 0 ? [line.Length - 2, line.Length - 1] : [line.Length - 1];
+            ShapedGlyph[] halted = [.. _shaper.ShapeRange(_font, line, 0, line.Length, TestFont.Japanese, halt: halt)];
             float width = halted.Sum(g => g.XAdvance) * scale;
             FontRun[] runs = [new FontRun(_font, 0, text.Length, 1)];
             _shaped.Shape(text, runs, [new RunStyle(size, TestFont.Japanese, 0, null, true)], _shaper, _breaker);

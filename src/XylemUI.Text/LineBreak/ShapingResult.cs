@@ -542,6 +542,8 @@ internal sealed partial class ShapingResult
     // result, only measures them. With `halfEnd`, the line's last close mark, before the hard break that ends it if any, is halved:
     // as shaped once, less what halt does to the mark alone, when it is in the part shaped once (halt is a single adjustment of
     // the one glyph, and FindEndMarks took only a mark of one glyph); shaped again with halt when the head or the tail takes it.
+    // A mark unsafe to break before (after a trimmed pair, or kerned to the glyph before it) is halved in place all the same: the
+    // line holds what comes before it, so its shaping once is the line's.
     private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult? result, bool halfEnd = false)
     {
         int headEnd = line.Start;
@@ -567,7 +569,7 @@ internal sealed partial class ShapingResult
         if (halfEnd)
         {
             halved = _endMarks[EndMarkAt(line.End)];
-            if (halved.Mark >= headEnd && halved.Mark < tailStart && !IsUnsafe(halved.Mark))
+            if (halved.Mark > line.Start && halved.Mark >= headEnd && halved.Mark < tailStart)
             {
                 halvedGlyph = _glyphAt[halved.Mark];
             }
