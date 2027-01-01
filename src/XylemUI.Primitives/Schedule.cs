@@ -221,6 +221,7 @@ public static partial class Primitive
             _dayTimeFormat = Computed.Create(() => DateFormatter.FromSkeletons(_locale.Get(), "yMMMMd", "jm", Use24));
             _dayFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false));
             _dateFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMEEEEd", use24HourFormat: false));
+            _dialogs = AsksScope ? _options.Scoping!.UseDialogs() : null;
         }
 
         // The least minutes a box covers.
@@ -554,14 +555,15 @@ public static partial class Primitive
             return segments;
         }
 
-        // Whether the user holds a box: it has the focus, a press, the mouse, a drag, or the standard editor. Such a box goes with its
-        // appointment.
+        // Whether the user holds a box: it has the focus, a press, the mouse, a drag, the standard editor, or a question about its
+        // appointment. Such a box goes with its appointment.
         private bool IsHeld(NodeHandle node) =>
             node == _tree.Focus.Focused
             || node == _edged
             || (_tree.Nodes.GetRef(node).Pseudo & PseudoState.Pressed) != 0
             || (_before is { } dragged && Keys.Equals(_boxes[node].Appointment.Key, dragged.Key))
-            || (_edited is { } edited && Keys.Equals(_boxes[node].Appointment.Key, edited.Key));
+            || (_edited is { } edited && Keys.Equals(_boxes[node].Appointment.Key, edited.Key))
+            || (_question is { } question && Keys.Equals(_boxes[node].Appointment.Key, question.Before.Key));
 
         // The boxes of the segments made of a list, filling the parent.
         private Element Boxes(
@@ -1211,14 +1213,15 @@ public static partial class Primitive
         // The clock wakes at the next minute while the line of now is shown, else at the next midnight; between, it runs no frame.
         private void StartClock()
         {
+            Scope.OnCleanup(() =>
+            {
+                _disposed = true;
+                _clock?.Dispose();
+            });
+
             // Without a SynchronizationContext the timer's thread would write the signals (as the calendar's).
             if (_tree.WatchesMidnight && _ui is not null)
             {
-                Scope.OnCleanup(() =>
-                {
-                    _disposed = true;
-                    _clock?.Dispose();
-                });
                 _clock = _tree.Time.CreateTimer(
                     static state => ((ScheduleState<TKey>)state!).Tick(),
                     this,

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
+using XylemUI.Text;
 
 namespace XylemUI.Rendering.D3D11.Tests;
 
@@ -268,6 +269,68 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             using var third = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
             Draw(third, Blue, x: 0);
             Assert.Equal((Red, Blue), (first.ReadPixel(4, 4), third.ReadPixel(4, 4)));
+        });
+
+    /// <summary>
+    /// Two renderers that borrow the device's resources draw from one set of the glyph atlas's textures (design §6.0.1,
+    /// "グリフアトラス"): the glyphs one sent are there for the other, and each draws what it draws alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two renderers on one WARP device, with one atlas and the test font; and one renderer of each size on a device of its own, with
+    ///   one atlas each.
+    ///
+    /// Steps:
+    /// - Draw "H日" with the first and then with the second. Draw "HW" with the second, whose "W" is new and whose "H" is at the same
+    ///   place (a glyph at another quarter of a pixel is a glyph of its own), and then with the first. Draw the same on the renderers of
+    ///   their own devices. Read every frame back.
+    ///
+    /// Expected:
+    /// - The second's first frame sends nothing, the frame with "W" sends one region, and the first's after it nothing.
+    /// - The frames are equal to those drawn alone, pixel by pixel.
+    /// </remarks>
+    [Fact]
+    public void Renderers_ShareTheGlyphTextures() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            using var first = D3D11Renderer.Create(shared, 0, 120, 60, composed: false);
+            using var second = D3D11Renderer.Create(shared, 0, 100, 50, composed: false);
+            using var firstAlone = D3D11Renderer.CreateOffscreen(120, 60);
+            using var secondAlone = D3D11Renderer.CreateOffscreen(100, 50);
+            using var font = new Font(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestSans.ttf")));
+            using var shaper = new TextShaper();
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            using var atlas = new GlyphAtlas(rasterizer);
+            using var firstAtlas = new GlyphAtlas(rasterizer);
+            using var secondAtlas = new GlyphAtlas(rasterizer);
+
+            Color[] firstFrame = Draw(first, atlas, "H日");
+            (int, int) sent = (first.AtlasPageUploads, first.AtlasRegionUploads);
+            Color[] secondFrame = Draw(second, atlas, "H日");
+            (int, int) sentBySecond = (second.AtlasPageUploads, second.AtlasRegionUploads);
+            Color[] secondNew = Draw(second, atlas, "HW");
+            (int, int) sentNew = (second.AtlasPageUploads, second.AtlasRegionUploads);
+            Color[] firstNew = Draw(first, atlas, "HW");
+
+            Assert.Equal(sent, sentBySecond);
+            Assert.Equal((sent.Item1, sent.Item2 + 1), sentNew);
+            Assert.Equal(sentNew, (first.AtlasPageUploads, first.AtlasRegionUploads));
+            Assert.Equal(Draw(firstAlone, firstAtlas, "H日"), firstFrame);
+            Assert.Equal(Draw(secondAlone, secondAtlas, "H日"), secondFrame);
+            Assert.Equal(Draw(secondAlone, secondAtlas, "HW"), secondNew);
+            Assert.Equal(Draw(firstAlone, firstAtlas, "HW"), firstNew);
+            Assert.NotEqual(secondFrame, secondNew);
+
+            Color[] Draw(D3D11Renderer renderer, GlyphAtlas glyphs, string text)
+            {
+                glyphs.BeginFrame();
+                var list = new DisplayList();
+                _ = list.DrawText(shaper.Shape(font, text, TextLanguage.FromTag("ja")), font, 32, glyphs, 10, 40, Red);
+                list.ResolveGlyphs(glyphs);
+                renderer.Draw(list, Clear, glyphs);
+                return renderer.CaptureFrame();
+            }
         });
 
     /// <summary>

@@ -147,6 +147,24 @@ public sealed record NumberBoxOptions
     /// </summary>
     internal Func<string>? DefaultName { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether the box shows every digit of its value and reads typed text with no rounding, whatever its
+    /// steps: a data grid's editor, which edits the value as the app holds it (design §13.1, "列の型ごとの既定の編集の部品").
+    /// </summary>
+    internal bool AllDigits { get; init; }
+
+    /// <summary>
+    /// Gets the signal the box writes the text of what it found wrong to, <see langword="null"/> when nothing: a data grid's editor,
+    /// which refuses to commit while there is one (design §13.1, "編集の公開の形"); <see langword="null"/> for none.
+    /// </summary>
+    internal Signal<string?>? InputError { get; init; }
+
+    /// <summary>
+    /// Gets what runs after Enter read the box's text: a data grid's editor, which commits on Enter (design §13.1, "列の型ごとの既定の
+    /// 編集の部品"); <see langword="null"/> for nothing.
+    /// </summary>
+    internal Action? Submitted { get; init; }
+
     private static double CheckStep(double value, string name) =>
         value > 0 && double.IsFinite(value)
             ? value
