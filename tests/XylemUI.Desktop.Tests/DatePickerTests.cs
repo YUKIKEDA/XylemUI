@@ -775,7 +775,7 @@ public sealed class DatePickerTests
     ///   with no column, and options with the month skeleton "MM".
     ///
     /// Expected:
-    /// - "1", "2000"; Month, Year; 2000-02-29. ArgumentException for each.
+    /// - "1", "2000"; Select date Month, Year; 2000-02-29. ArgumentException for each.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -792,7 +792,7 @@ public sealed class DatePickerTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(["1", "2000"], texts);
-        Assert.Equal(["Month", "Year"], names);
+        Assert.Equal(["Select date Month", "Year"], names);
         Assert.Equal(new DateOnly(2000, 2, 29), value.Peek());
         Assert.Throws<ArgumentException>(() =>
             Scope.Run(Scope.Create(() => { }, "throw"), () =>
