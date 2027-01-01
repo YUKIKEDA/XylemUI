@@ -73,6 +73,27 @@ internal sealed class ScreenApp : IAsyncDisposable
         window.Core.Closed += (_, _) => Host.WindowClosed(window.Core);
     }
 
+    // Begins the records of the first window's frames again. A test that compares a picture does so once the tools' text was drawn: the
+    // window's first text can make the app draw a frame of its own, in the first test of a run only.
+    public void ForgetFrames()
+    {
+        WindowFrames frames = App.Windows[0].Core.Frames;
+        UiWork work = UiWork.Current!;
+        work.Remove(frames.Log!);
+        frames.Log = new FrameLog(frames, work);
+        work.Add(frames.Log);
+    }
+
+    // Takes the picture of the tools' window with no frame in its graph.
+    public Color[] CaptureWithoutFrames(out int width, out int height)
+    {
+        _ = Window.Capture(out _, out _);
+        ForgetFrames();
+        Screen.Graph.Read(Host.Windows[0]);
+        _ = App.PumpAndSettle();
+        return Window.Capture(out width, out height);
+    }
+
     // Presses the key in the app's first window, and runs what it leads to.
     public void Toggle()
     {

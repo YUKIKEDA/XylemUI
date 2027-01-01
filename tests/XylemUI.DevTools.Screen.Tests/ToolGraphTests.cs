@@ -282,13 +282,14 @@ public sealed class ToolGraphTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - 100 frames of 2 to 11 ms, one of 20, one of 2 ms after a click of 26 ms, and one of 60, over the top of the axis.
+    /// - 100 frames of 2 to 11 ms, each after 1 to 4 ms of the app's code. Among them one of 14 ms after 11, which only the two together
+    ///   make slow, one of 2 ms after 26, and one of 50 after 8, over the top of the axis.
     ///
     /// Steps:
-    /// - Open the tools' window, put the graph over the app, select the frame after the click, and draw both windows.
+    /// - Open the tools' window, put the graph over the app, select the frame of 14 ms, and draw both windows.
     ///
     /// Expected:
-    /// - The golden pictures.
+    /// - The golden pictures: each bar has the frame below and the app's code above, in two colors, and the slow ones in two others.
     /// </remarks>
     /// <param name="name">The pictures' name.</param>
     /// <param name="scheme">The OS's color scheme.</param>
@@ -311,19 +312,36 @@ public sealed class ToolGraphTests
         };
         await using ScreenApp app = await ScreenApp.StartAsync(scene.Root, options: options);
         scene.Clock = app.Clock;
-        scene.Draw(app, [.. Enumerable.Range(0, 100).Select(static i => 2d + ((i * 7) % 10)), 20]);
-        scene.ClickTakes = 26;
-        app.App.Pointer.Click(app.App.Find("box"));
-        Settle(app);
-        scene.Draw(app, 60, 4);
         app.Toggle();
         ToggleOverlay(app);
-        PressBar(app, 2);
+        app.Toggle();
+        app.ForgetFrames();
+        DrawUsual(60);
+        scene.DrawAfter(app, 11, 14);
+        scene.DrawAfter(app, 4, 3);
+        scene.DrawAfter(app, 26, 2);
+        scene.DrawAfter(app, 4, 3);
+        scene.DrawAfter(app, 8, 50);
+        DrawUsual(40);
+        app.Toggle();
+        ToggleOverlay(app);
+        PressBar(app, 44);
+        FrameRecord selected = app.Screen.Graph.Frames[^45];
+        Assert.Equal((11f, 14f, true, app.Screen.Graph.Selected), (selected.OutsideLongest, selected.Total, selected.IsSlow, selected.Number));
+        Assert.Contains("\nBefore the frame: pointer 11.0 ms", app.Screen.Graph.Details, StringComparison.Ordinal);
 
         Color[] pixels = app.Window.Capture(out int width, out int height);
         await Goldens.MatchAsync($"tool-graph-{name}.png", pixels, width, height, GoldenTolerance.Default);
         pixels = app.App.Windows[0].Capture(out width, out height);
         await Goldens.MatchAsync($"tool-graph-over-{name}.png", pixels, width, height, GoldenTolerance.Default);
+
+        void DrawUsual(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                scene.DrawAfter(app, 1 + ((i * 3) % 4), 2 + ((i * 7) % 10));
+            }
+        }
     }
 
     /// <summary>
@@ -352,6 +370,10 @@ public sealed class ToolGraphTests
         };
         await using ScreenApp app = await ScreenApp.StartAsync(scene.Root, options: options);
         scene.Clock = app.Clock;
+        app.Toggle();
+        ToggleOverlay(app);
+        app.Toggle();
+        app.ForgetFrames();
         scene.Draw(app, [.. Enumerable.Range(0, 99).Select(static i => 2d + (i % 10)), 25]);
         app.Toggle();
         ToggleOverlay(app);
@@ -569,8 +591,6 @@ public sealed class ToolGraphTests
 
         public bool HasPopup { get; init; }
 
-        public double ClickTakes { get; set; }
-
         public int Clicks { get; private set; }
 
         public Element Root()
@@ -589,7 +609,6 @@ public sealed class ToolGraphTests
                 .OnClick(() =>
                 {
                     Clicks++;
-                    Clock?.Advance(ClickTakes);
                     Change(2);
                 })
                 .TestId("box");
@@ -609,6 +628,16 @@ public sealed class ToolGraphTests
         {
             _takes = milliseconds;
             _color.Set(Color.FromRgb(0xFFFFFF - (uint)(++_changes % 2)));
+        }
+
+        // A frame after a run of the app's code, which the OS's window begins and ends where its input comes in; a headless one does not.
+        public void DrawAfter(ScreenApp app, double before, double milliseconds)
+        {
+            Assert.True(UiWork.Begin(WorkKind.Pointer));
+            Clock!.Advance(before);
+            Change(milliseconds);
+            UiWork.End();
+            _ = app.App.PumpAndSettle();
         }
 
         public void Draw(ScreenApp app, params double[] milliseconds)

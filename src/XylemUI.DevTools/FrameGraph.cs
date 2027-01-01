@@ -416,12 +416,18 @@ internal sealed class FrameGraph
         bool highContrast = theme.Variant == ThemeVariant.HighContrast;
         Color frameColor = highContrast ? c.ColorBrandBackgroundHover : c.ColorCompoundBrandBackground;
         Color outside = highContrast ? c.ColorNeutralForeground1 : c.ColorNeutralStrokeAccessible;
+
+        // A tint of the slow frame's red in both themes: the light one's border color is that red itself.
+        Color lightRed =
+            highContrast ? outside
+            : theme.Variant == ThemeVariant.Dark ? c.ColorPaletteRedBorder2
+            : c.ColorPaletteRedBackground2;
         var colors = new FrameBars.BarColors
         {
             Frame = frameColor,
             Outside = outside,
             SlowFrame = highContrast ? frameColor : c.ColorPaletteRedBackground3,
-            SlowOutside = highContrast ? outside : c.ColorPaletteRedBorder2,
+            SlowOutside = lightRed,
         };
         Rect bars = BarsIn(bounds);
         float interval = Interval;

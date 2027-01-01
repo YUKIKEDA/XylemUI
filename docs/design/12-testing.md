@@ -454,18 +454,18 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 - **棒（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）:** 1 フレームに 1 本で、2 つに積む。下がフレームの時間、上がその前の一番長いアプリの処理 1 つである。足した高さが「遅い」の印と同じ時間なので、棒が線を超える時と、印が付く時が一致する
   - 青がフレーム、灰色がアプリの処理、赤が遅いフレームである（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。遅い棒も、下を濃い赤、上を薄い赤にして、どちらが長いかを見せる（作り手の選択）
 - **縦の目盛り（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）:** 画面の更新間隔の 2 倍で固定する。1 枚だけ長いフレームが来ても、ほかの棒と線が動かないからである。超えた棒は上の端で切り、切った印を付ける。更新間隔の高さに線を 1 本引く。間隔が分からない時は 33.3 ms までとし、線は引かない（作り手の選択）
-- **道具の窓のグラフ:** 下の端に幅いっぱいで、初めの高さは 160 である。境目をドラッグすると変わる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。96 より低くはならない（**提案、オーナーの確認待ち**）
+- **道具の窓のグラフ:** 下の端に幅いっぱいで、初めの高さは 160 である。境目をドラッグすると変わる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。96 より低くはならない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
   - 残している 600 枚の全部を出し、見えきらない分は横にスクロールする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。右端に居る間は新しいフレームに付いていき、ほかの所に居る間は、見ている棒が動かない（作り手の選択）
   - 更新は 1 秒に 5 回までで、変わっていなければ 0 回である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）
   - 棒を押すと、そのフレームを選び、流れを止めて `Pause` を入れる。下に、段ごとの時間、アプリの処理、GPU、割り当て、layout の回数を出す。`Pause` を切ると、今に戻る。止まるのは表示だけで、記録は続く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。別の窓の部品を選ぶと、止めていたのも終わる（作り手の選択）
-  - 棒にポインタを乗せると、番号と時間を出す。←と→、Home、End で選び、Esc で選ぶのをやめる（**提案、オーナーの確認待ち**）
-  - 支援技術には、名前 `Frames` のスライダーとして出し、値は `Frame 1234, 18.4 ms, slow` の形にする（**提案、オーナーの確認待ち**）
-  - ハイコントラストでは、システムの色だけを使い、遅い棒の下に印を付ける（**提案、オーナーの確認待ち**）
+  - 棒にポインタを乗せると、番号と時間を出す。←と→、Home、End で選び、Esc で選ぶのをやめる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
+  - 支援技術には、名前 `Frames` のスライダーとして出し、値は `Frame 1234, 18.4 ms, slow` の形にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
+  - ハイコントラストでは、システムの色だけを使い、遅い棒の下に印を付ける（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
 - **重ねるグラフ:** 選んだ部品の窓の右上に、360×64 で出す。新しい 120 枚を、暗い半透明の地に描く。95 % の値と最大を文字で付ける（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）。色は、枠と同じに、どのテーマでも同じである（作り手の選択）
-  - 窓が狭い時は、古いフレームから省く（**提案、オーナーの確認待ち**）
+  - 窓が狭い時は、古いフレームから省く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
   - ポップアップより手前に描く。文字は、棒の高さの値で、1 秒に 5 回まで新しくする（作り手の選択）
   - 出す時、消す時、別の窓へ移る時だけ、「道具」の印のフレームを 1 つ頼む。描いている途中のフレームの時間はまだ決まらないので、出るのは 1 つ前のフレームまでである（導いた。「自分ではフレームを頼まない」から）
-- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）:** 見出しは `Frames`、ボタンは `Pause`、フレームが無い時は `No frames yet` である。フレームの前のアプリの処理は `Before the frame` と出す（**提案、オーナーの確認待ち**）
+- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8282807222)）:** 見出しは `Frames`、ボタンは `Pause`、フレームが無い時は `No frames yet` である。フレームの前のアプリの処理は `Before the frame` と出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2299#issuecomment-8283752973)）
 
 比べたもの:
 
