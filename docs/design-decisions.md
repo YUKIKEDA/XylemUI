@@ -2552,7 +2552,7 @@ Rejected:
 
 ## 日付と時刻の欄のカレンダーのボタン（行 B12a）
 
-Decision（Issue #2289、2026-12-26 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121179693 と https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121231698 ）:
+Decision（Issue #2289、2026-12-26 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121179693 、https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121231698 、PR #2293 のレビューで挙がった 7 点は https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502 ）:
   `DateTimeField` と `DateTimeRangeField` は、既定でカレンダーのボタンを持ち、カレンダーだけを開く。日を選ぶと、日付の区切りだけを書き換えて時刻を残す。時刻が空なら、空のまま最初の空の時刻の区切りへフォーカスを移し、その時は読まない。範囲の欄は、両側に 1 つずつボタンを持ち、それぞれ 1 日を選ぶ。足す名前は `ShowCalendarButton`・`Calendar`・`Panel`・`Motion` で、`Calendar` の `Min`・`Max`・`DayDisabled` は `ArgumentException` にする（設計書 §13.1「カレンダーのボタン（行 B12a）」）。
 
 Rejected:
@@ -2562,7 +2562,13 @@ Rejected:
   - 時刻が空の時に、今の時刻か 0:00 を入れる（Chromium は今の時刻を列に出す、`res/time_picker.js` 393〜397 行目）（利用者が選んでいない時刻を、値に入れることになる。同じ問いの選択肢）
   - 範囲の欄のボタンを 1 つにし、始まりと終わりの 2 日を 1 つのカレンダーで選ぶ（1 日の予定でも同じ日を 2 回押すことになる。各側は自分の時刻を持つ。同じ問いの選択肢）
   - ボタンを、アプリが指定した時だけ出す（Qt の `calendarPopup` の既定）（予定表の標準の入力の画面などが、毎回指定することになる。同じ問いの選択肢）
-  - 開く時に、CalendarDatePicker と同じく欄を読む（空の時刻が、日を選ぶ前に誤りになる。作り手の選択）
+  - 開く時に、CalendarDatePicker と同じく欄を読む（空の時刻が、日を選ぶ前に誤りになる。2026-12-26 のオーナーの答え https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502 ）
+  - 開いた時に、フォーカスを欄の区切りに残す（日を選ぶには、先にカレンダーへ移る操作が要る。同じ答え）
+  - 開いたままフォーカスが欄の外へ移った時に、欄を読まない（打った区切りが値にならないまま残る。同じ答え）
+  - Esc で閉じた時も欄を読む（Fluent UI React v9 の DatePicker の動き。時刻が空なら、閉じた途端に誤りが出る。同じ答え）
+  - 範囲の欄で、日を選んだ側の区切りが埋まれば読む（終わりが空の間は、選んだ直後に `Unreadable` の誤りが出る。同じ答え）
+  - 開いた時に、打ってある日付を見せず、値の日か今日を見せる（打ちかけの日付から選び直せない。同じ答え）
+  - 範囲の欄で、空の終わりのカレンダーを今日の月で開く（始まりが先の月だと、月を送る操作が要る。同じ答え）
 
 ---
 
