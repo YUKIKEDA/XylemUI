@@ -1740,7 +1740,7 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(rows, "notes.txt データ項目", "notes.txt data item");
         log.AssertSaid(wheel, wait, "Name column: only the current cell", "Name column: only the current cell");
-        log.AssertSaid(focus, "notes.txt データ項目", "notes.txt data item");
+        log.AssertSaid(focus, "notes.txt データ項目 フォーカス", "notes.txt data item focused");
         log.AssertSaid(right, "Text データ項目", "Text data item");
     }
 
