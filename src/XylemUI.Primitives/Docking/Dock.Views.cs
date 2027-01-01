@@ -537,7 +537,7 @@ public static partial class Primitive
                     _shown,
                     static id => id,
                     TabStripState<string, string>.LookOf(_dock.TabLook),
-                    id => _dock._panels[id.Get()].Content.Place(),
+                    id => _dock.Used(id.Get(), _dock._panels[id.Get()].Content.Place()),
                     new TabStripOptions<string>
                     {
                         IsClosable = id => _dock.Allows(id, static p => p.CanClose),

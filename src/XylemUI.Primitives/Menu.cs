@@ -266,10 +266,13 @@ public static partial class Primitive
                     .OnActionsOf<MenuAction>(PanelAction);
             },
             options,
-            _ =>
+            root =>
             {
                 cues?.Hold();
-                opened?.Invoke(made);
+
+                // A panel that threw made no node, and a menu opened before has taken its own away: the popup's root, which holds the error
+                // node, takes the focus in place of the panel.
+                opened?.Invoke(tree.Nodes.IsAlive(made) ? made : root);
             },
             MenuMark
         );
