@@ -6323,3 +6323,14 @@ Reason:
 
 Rejected:
   - `Anchor` と `Active`。WinUI は、動く端を「active end」と呼ぶ（Microsoft Learn の `SelectionOptions` の頁、`StartActive`）。ただし同じ列挙の `Active` は「欄がフォーカスを持つ」の意味でもあり、読んだ編集器（Lexical、ProseMirror、super_editor）に、端の名前に `Active` を使う物は無い
+
+## 固定する列の数を後から変える（行 DG1d、Issue #2329）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285150033)。設計書 §13.1「編集できる表」の「列の固定」）:
+  `TableOptions` と `DataGridOptions` の `FrozenCount` を `IReadOnlySignal<int>?` にする。既定の null は何も固定しない。
+
+Reason:
+  アプリは「先頭の列を固定」のようなメニューを、表を作り直さずに作れる。Avalonia 12.1.2 の `FrozenColumnCount` も、表を出した後に変えられる（`DataGrid.cs` 305〜316 行目）。
+
+Rejected:
+  - 行 V2D の `int` のまま、表を作る時に 1 度だけ渡す。数を変えるには表を作り直すことになり、スクロールの位置と編集中の値を失う

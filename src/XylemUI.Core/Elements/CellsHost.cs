@@ -93,11 +93,18 @@ internal sealed class CellsHost
     /// </summary>
     /// <param name="child">The child.</param>
     /// <returns>The shift, in logical pixels.</returns>
-    internal float ShiftOf(NodeHandle child)
+    internal float ShiftOf(NodeHandle child) => IsFrozen(child) ? Columns.FrozenShift : 0;
+
+    /// <summary>
+    /// Returns whether a child of the row is one of its frozen cells.
+    /// </summary>
+    /// <param name="child">The child.</param>
+    /// <returns>Whether it is frozen now.</returns>
+    internal bool IsFrozen(NodeHandle child)
     {
         if (_frozen == 0 || !Tree.Nodes.IsAlive(Node))
         {
-            return 0;
+            return false;
         }
 
         NodeHandle cell = Tree.Nodes.GetRef(Node).FirstChild;
@@ -105,11 +112,11 @@ internal sealed class CellsHost
         {
             if (cell == child)
             {
-                return Columns.FrozenShift;
+                return true;
             }
         }
 
-        return 0;
+        return false;
     }
 
     /// <summary>

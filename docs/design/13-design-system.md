@@ -2192,6 +2192,7 @@ public static Element TreeTable<T, TKey, TColumnKey>(IReadOnlySignal<IReadOnlyLi
 public sealed record TableOptions<T, TKey, TColumnKey> where TKey : notnull where TColumnKey : notnull
 {
     public ColumnResizeMode ResizeMode { get; init; }
+    public IReadOnlySignal<int>? FrozenCount { get; init; }         // 先頭から固定する列の数（§3.4）。表を出した後でも変えられる（行 DG1d で決定）
     public ColumnChoice<TColumnKey> ExpanderColumn { get; init; }   // 列のあるツリーの開閉の印と字下げを置く列。選んでいない時と、どの列も持たないキーの時は最初の列（1 巡目の 14、実装の 8 つ目の問い 2 で決定）
     public Func<TreeRowLook<T>, Element>? Expander { get; init; }   // 列のあるツリーの行ごとに、ExpanderColumn のセルの中身の前に置く部分（字下げと、TreeDisclosure で印を付けた開閉の印）。null なら何も置かない（実装の 8 つ目の問い 3 で決定）
     public double KeyboardStep { get; init; } = 10;     // 「列の幅を変える」のモードの矢印 1 回（2 巡目の 6）
@@ -2354,6 +2355,10 @@ public sealed record CheckRowOptions
     - 決定（[7 巡目、提案 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016619164)）: 値の一覧の上に、一覧を文字で探す欄を置く
   - **行のグループ（決定（[1 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013631887)、[2 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013782144)））:** v1 に入れる。アプリが項目からグループの鍵を返す関数を渡し、使う人はグループを開閉する。TV も、アプリが `GroupBy(keySelector)` を渡し（`TableViewSource.idl` 26 行目）、表が開閉する（`TableView.idl` 347〜348 行目）
   - **列の固定（決定（[1 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013631887)、[2 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013781665)））:** v1 に入れる。アプリが列の定義で、先頭の側の列を固定する。使う人の操作は無い。Core の形（`VirtualColumns.FrozenCount`、境の見た目、固定した列が見える幅以上の時）は、行 V2D の §3.4「2 軸の仮想化の残り」にある。TV の `FrozenEdge` も None と Leading の 2 つだけで（`TableView.idl` 6〜10・109〜110 行目）、WCT も `FrozenColumnCount`（`DataGrid.cs` 965 行目）である
+    - 決定（[Issue #1822 のコメント 8285150033](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285150033)）: 固定する列の数は、表を出した後でも変えられる。`TableOptions` と `DataGridOptions` の `FrozenCount` は `IReadOnlySignal<int>?` で、既定の null は何も固定しない。数を変えないアプリは `FrozenCount = Signal.Create(2)` と書く。Avalonia の `FrozenColumnCount` もスタイルの付くプロパティで、出した後に変えられる（`DataGrid.cs` 305〜316 行目）
+    - 数を変えても、横のスクロールの位置、今のセル、編集中の値は残る（導いた: 変わるのは、どの列が左に残るかだけである）
+    - アプリが固定した列を一覧から外すと、その次の列が固定に入る（導いた: 固定するのは「先頭から何列」である）
+    - 境に専用の線は引かない（行 V2D の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087789248)）。見えるのは列のふつうの線だけで、隣の列の中身と今のセルの枠は境で切れる。3 つのテーマの絵も、このとおりに[決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285582454)
   - **編集の終わり方（決定（[3 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8014900039)））:** Enter は確定して下のセルへ、Tab は確定して右のセルへ（行の最後では次の行の最初の編集できるセルへ）、Esc は取り消しである。Enter・Esc・Tab で確定か取り消しをするのは WCT と同じである（`DataGrid.cs` 7069〜7116・7118〜7139・7664 行目）。行の最後の Tab は次の行の最初の編集できるセルへ、表の最後の Tab は表の外へ出る。WCT も、行の最後の Tab で次の行へ移り、最後の行では Tab を表の外へ渡す（`DataGrid.cs` 7664 行目からの `ProcessTabKey`、7728〜7730・7743〜7746 行目）
     - 決定（[7 巡目、提案 2](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016568816)）: 編集の途中でほかのセルを押すと、確定してからそのセルへ動く。値が誤っていて確定できない時は動かず、値はそのセルに残る
     - 導いた（前の部品の名前の付け方から。PR #1937）: 動作は `datagrid::Edit`（F2）・`datagrid::CommitDown`（Enter）・`datagrid::CommitNext`（Tab）・`datagrid::CommitPrevious`（Shift+Tab）・`datagrid::Cancel`（Esc）で、編集の部品の中のキーの文脈は `DataGridEdit` である。取り消しの名前は、文字を直す部品の `editablelabel::Cancel`（`PartActions.cs` 1199 行目）と同じに `Cancel` とし、`CancelEdit` としない。文脈の名前は、`TextField` などと同じに部品の名前から作る。Fluent の拒まれた値の枠の色の名前は `TableLooks.Invalid` で、WCT の `InvalidBrush`（`DataGrid.xaml` 20・37・54 行目）から取った
@@ -2411,7 +2416,6 @@ public sealed record CheckRowOptions
     - 決定: 列は `CanSort`（既定は true）を持つ。偽の列は、見出しを押しても、Enter と Space でも並べ替えない。TableView（`TableView.idl` 119 行目の `CanUserSort`）、WCT（`DataGridColumn.cs` 150 行目）、Avalonia（`DataGridColumn.cs` 329 行目）の 3 つとも列ごとに持つ
     - 導いた（「値の型を持つ列を足す」の決定から）: 値を持たない `TableColumn` の列は、並べ替えない
   - **固定の列が表より広い時（決定（[4 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015035559)））:** 固定の列の幅の和が表より広くなったら、固定を一時外して全部の列を横にスクロールできるようにし、収まればまた固定する。WCT は固定のままで、固定の列が表より広いと横のスクロールバーを出さない（`DataGrid.cs` 5222 行目の `needHorizScrollBar = totalVisibleWidth > cellsWidth && totalVisibleFrozenWidth < cellsWidth`）ので、残りの列へ動けない
-    - 提案（オーナーの確認待ち）、提案 6: 固定の列は横にスクロールしても左に残り、その右の端に区切りの線を引く（Fluent の見た目は B4 の表の線と同じ色）。見た目なので、実装の PR で、今のセルの見た目と一緒に golden の絵でオーナーに聞く
   - **グループの見出しの行（決定（[4 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015036026)））:** グループの鍵の文字と行の数を出し、開閉の印を持つ。TV のグループの見出しも行の数を出す（`TableView.xaml` 610〜611 行目の `<TextBlock x:Name="TableViewGroupHeaderItemCountText" Text="{Binding ItemCountText, Mode=OneWay}"`、`TableView.idl` 255〜260 行目の `Int32 ItemCount` と `String ItemCountText`）
     - 決定（[7 巡目、提案 7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016646000)）: 並べ替えはグループの中で行い、グループの順は変えない
     - 導いた（下の「キー」の表の、ツリーの節の左右、2 巡目の 4・5）: グループの見出しの行は、ツリーの節と同じく、右で開き、左で閉じる
@@ -2681,7 +2685,7 @@ public sealed record CheckRowOptions
   | フォーカスの輪 | 行に置く（セルにはフォーカスを置かない。上の「表」の 1 巡目の 17）。決定（[Issue #1095 のコメント 7994914944](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7994914944) の問い 2）: 一覧とツリーと同じく、行の地（横 3・縦 2 の内側、角 4）の周りに描く。WinUI は行の `FocusVisualMargin` の `0,-1,0,-1`（BX 292 行目、BR 186 行目）でシステムのフォーカスの輪を描き、輪は行の端まで広がって、行の地（BX 8 行目の `3,2,3,2`）は囲まない |
   | ハイコントラスト | 表の地と見出しは Window の地に WindowText、線と罫線と枠は GrayText（BR 122・144〜146・171〜172 行目）。行はどの状態でも地を塗らず、ホバー・押下・選んだ行は枠だけを Highlight で、選んだ行のホバーと押下は ButtonText で描く（BX 304〜334 行目、BW 1375〜1384 行目）。つまみの線は Highlight（GR 22 行目） |
 
-  - 表にはグループも、使えない行の設定も無い。並べ替えの印と固定した列の境目は、その仕組みが出る行で決める
+  - 表にはグループも、使えない行の設定も無い。並べ替えの印は、その仕組みが出る行で決める。固定した列の境目には専用の線を引かない（上の「編集できる表」の「列の固定」で決定）
   - Fluent の関数（作り手の選択。Fluent の部品が Primitives と同じ引数に最後の style を足す形）: `Fluent.Table` と `Fluent.TreeTable` は、Primitives の `Table` と `TreeTable` と同じ引数に、最後の `TableStyle? style` を足す。`TableStyle` は `Density`・`GridLines`・`Banded`・`Borderless` を持つ。テーマは `TableOptions` の `Row`・`Cell`・`HeaderCell`・`HeaderRow` と、列のあるツリーの `Expander` と、スクロールバーを渡す。アプリが options で渡した値は、テーマの既定より優先する（一覧とツリーと同じ）
 
 - **FlipView の値（実装の 13e。WinUI は `3f2cbed9f833c9ab660bb24172e98db9bf0f97d3`。FR は `controls/dev/CommonStyles/FlipView_themeresources.xaml`、FI は `controls/dev/CommonStyles/FlipViewItem_themeresources.xaml`、CA は `controls/dev/CommonStyles/Common_themeresources_any.xaml`。色は上の「WinUI から写す部品の色」の対応で Fluent 2 のトークンに写し、対応に無い色は ScrollBar（§13.1「棒を付ける部品」の Theme.Fluent の見た目）と同じ扱いにする）:**

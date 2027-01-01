@@ -43,10 +43,12 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
 
     /// <summary>
     /// Gets the number of columns from the first that stay at the start of the view while the rows scroll across (design §3.4, "先頭の列の
-    /// 固定"; <see cref="VirtualColumns.FrozenCount"/>); 0, the default, freezes none. While they are as wide as the view or wider, the
-    /// whole row scrolls.
+    /// 固定"; <see cref="VirtualColumns.FrozenCount"/>); <see langword="null"/>, the default, freezes none. While they are as wide as the
+    /// view or wider, the whole row scrolls. The app may write another number while the grid shows: the position across and the current
+    /// cell stay, and so does an editing. A negative number throws an <see cref="ArgumentOutOfRangeException"/>, and one past the
+    /// columns freezes them all.
     /// </summary>
-    public int FrozenCount { get; init; }
+    public IReadOnlySignal<int>? FrozenCount { get; init; }
 
     /// <summary>
     /// Gets how much a column's width changes at each key, in logical pixels, 10 by default (design §13.1, round 2's question 6): Alt

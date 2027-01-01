@@ -253,7 +253,7 @@ public sealed partial class TableTests
         await using Scene scene = await Scene.StartAsync(
             options: new()
             {
-                FrozenCount = 2,
+                FrozenCount = Signal.Create(2),
                 Virtual = new VirtualOptions { CacheExtent = 0 },
             }
         );

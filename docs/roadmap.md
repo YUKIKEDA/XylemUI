@@ -301,7 +301,7 @@ GitHub Issue は着手中の作業単位だけ切る。完了条件の詳細は 
 | DG1a | 編集できる表の列の型ごとの既定（行 DG1 を分けた 1 つ目、Issue #1822）: `int`・`double`・`decimal`・`DateOnly`・`DateTime`・`bool` と、その空にできる型の、セルの文字と編集の部品（§13.1「列の型ごとの既定の編集の部品」）。`decimal` の値を持つ NumberBox（§13.1「NumberBox」「decimal の値」）、確定の前に読む内部の命令。残っていることの 1（5 つの型の列の sample で NativeAOT の実行ファイルの大きさを測る）はこの行で行う | in-progress | #1822 | — |
 | DG1b | 編集できる表の見出しを押しての並べ替え（行 DG1 の決定の並べ替えの形）。アプリが一覧から外した列の並べ替えは解く（設計 §13.1「列を隠す」）。残っていることの 2（10 万行と 100 万行の並べる時間と割り当て）はこの行で行う | not-started | #2024 | — |
 | DG1c | 編集できる表の絞り込み（見出しの絞り込みのボタン、表が持つ見え方の索引）。アプリが一覧から外した列の絞り込みは解く（設計 §13.1「列を隠す」） | not-started | — | — |
-| DG1d | 編集できる表の列の固定（`FrozenCount`。設計は行 V2D の PR #2023） | not-started | — | — |
+| DG1d | 編集できる表の列の固定（`FrozenCount`。設計は行 V2D の PR #2023、固定その物は PR #2102）: 固定した列がある時の編集とキーの確かめ、数を後から変える口、Fluent の golden | done | #2329 | §3.4・§13.1 |
 | DG1e | 編集できる表の行のグループ | not-started | — | — |
 | DG1f | 編集できる表の Ctrl+C の写し（チェックボックスの列は True と False。[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8087930978)）。Ctrl+V は持たない（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1937#issuecomment-8087931332)） | not-started | — | — |
 | DG1g | 編集できる表の追加の機能の 1 つ目（Grill の 1〜3 巡目、Issue #1822 で決定）: 列の `CanEdit`（行ごとに直せるか）、編集中の列が一覧から外れた時の確定と取り消しと、今のセルの移動。見出しで列の順を変えることと行の詳細は、行 DG1i に分けた（見出しの口は行 DG1b が足すので、その上に作る） | in-progress | #1822 | §13.1 |
