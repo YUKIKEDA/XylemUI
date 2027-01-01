@@ -5,7 +5,7 @@ using static XylemUI.Elements;
 namespace XylemUI.Text.Tests;
 
 // Text with parts that run right to left (roadmap row P03a, design §4.2): the order of a line's glyphs, the paragraphs' direction,
-// the lines, the ellipsis, justified lines, the caret, the point, the selection, a link's box, an inline object, and the allocations.
+// the tabs, the lines, the ellipsis, justified lines, the caret, the point, the selection, a link's box, an inline object, and the allocations.
 // The Hebrew and Arabic fonts of the tests also hold printable ASCII, so that a text of two directions has one font. In the texts below
 // the Hebrew is written by its code points' names: A, B, and G are alef, bet, and gimel.
 [Collection(UiThreadGroup.Name)]
@@ -59,6 +59,77 @@ public sealed class BidiTextTests(UiThreadFixture ui) : IDisposable
             using (scene)
             {
                 Assert.Equal(shown, Shown(leaf));
+            }
+        });
+
+    /// <summary>
+    /// A tab divides a line: the parts between the tabs follow one another from the side its paragraph starts at, each ordered by
+    /// itself, and each tab ends at a stop counted from that side, the right one of a paragraph that runs right to left.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text of 14 px, whose stops are 56 apart, with tabs between Latin and Hebrew parts; whole, wrapped, justified, and trimmed.
+    ///
+    /// Steps:
+    /// - Lay it out; read its lines from left to right, and where each tab ends from the side its line starts at.
+    ///
+    /// Expected:
+    /// - The order UAX #9 gives, a tab having its paragraph's level. Each tab ends at a multiple of 56, in a wrapped line from that line's
+    ///   own start, and in a line trimmed before the tab with the ellipsis counted. A justified line fills its box.
+    /// </remarks>
+    [Theory]
+    [InlineData("AB\tab\t12", 400, TextTrimming.None, false, "12\tab\tBA")]
+    [InlineData("AB\tG ab\tBA", 400, TextTrimming.None, false, "AB\tab_G\tBA")]
+    [InlineData("ab\tAB cd\tG", 400, TextTrimming.None, false, "ab\tBA_cd\tG")]
+    [InlineData("ab\tAB\tG", 400, TextTrimming.None, false, "ab\tBA\tG")]
+    [InlineData("AB AB AB\tab AB\tG", 80, TextTrimming.None, false, null)]
+    [InlineData("AB\tab AB ab AB", 100, TextTrimming.None, true, null)]
+    [InlineData("ABGABG\tab\tG", 110, TextTrimming.Start, false, null)]
+    [InlineData("ABGABGABGABGABG\tab", 150, TextTrimming.Middle, false, null)]
+    [InlineData("AB\tabababababab", 90, TextTrimming.End, false, null)]
+    public void Tab_GoesToAStopFromTheParagraphsStart(string text, float width, TextTrimming trimming, bool justified, string? shown) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_hebrew);
+            Element node = default;
+            scene.Mount(() =>
+            {
+                node = Elements.Text(Hebrew(text)).Width(width);
+                _ = trimming == TextTrimming.None ? node : node.TextTrimming(trimming);
+                return Column(justified ? node.TextAlignment(TextAlignment.Justify) : node);
+            });
+            TextLeaf leaf = scene.Leaf(node);
+            LineLayoutResult layout = Layout(leaf);
+            int tabs = 0;
+            foreach (LaidLine line in layout.Lines)
+            {
+                float start = leaf.FirstPen(line) + (line.Span.RightToLeft ? line.WidthWithSpaces : 0);
+                foreach (LaidGlyph glyph in layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount))
+                {
+                    if (!leaf.Shaped!.Result!.IsEllipsis(glyph) && leaf.Text[glyph.Cluster] == '\t')
+                    {
+                        (float left, float right) = Box(leaf, glyph.Cluster);
+                        float stops = (line.Span.RightToLeft ? start - left : right - start) / 56;
+                        Assert.True(
+                            stops > 0.9f && Math.Abs(stops - MathF.Round(stops)) < 0.001f,
+                            $"The tab at {glyph.Cluster} ends at {stops} stops."
+                        );
+                        tabs++;
+                    }
+                }
+            }
+
+            Assert.InRange(tabs, 1, text.Count(c => c == '\t'));
+            Assert.Equal(trimming != TextTrimming.None, Shown(leaf).Contains('…'));
+            if (shown is not null)
+            {
+                Assert.Equal(shown, Shown(leaf));
+            }
+
+            if (justified)
+            {
+                Assert.True(layout.Lines.Length > 1);
+                Assert.Equal(width, layout.Lines[0].Width, 3);
             }
         });
 
@@ -333,6 +404,7 @@ public sealed class BidiTextTests(UiThreadFixture ui) : IDisposable
     [InlineData("AB 12 (G) ab.", 400)]
     [InlineData("AB ab BA cd AB 34 ef", 50)]
     [InlineData("ab\nAB cd\n12 AB\n", 400)]
+    [InlineData("AB\tab 12\tG\nab\tAB cd", 400)]
     public void Point_AndCaret_GoBackToEachOther(string text, float width) =>
         ui.Invoke(() =>
         {
@@ -552,7 +624,7 @@ public sealed class BidiTextTests(UiThreadFixture ui) : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Text of both directions with digits, brackets, isolates, spaces, and line feeds, 90 px wide.
+    /// - Text of both directions with digits, brackets, isolates, spaces, tabs, and line feeds, 90 px wide.
     ///
     /// Steps:
     /// - 300 times, from a random generator with a seed: put a random piece in a random place, or take a part out.
@@ -566,7 +638,7 @@ public sealed class BidiTextTests(UiThreadFixture ui) : IDisposable
     public void RandomEdits_GiveTheLinesOfAWholeLayout(int seed) =>
         ui.Invoke(() =>
         {
-            string[] pieces = ["AB", "G ", "ab", "cd ", "12", "(", ")", "\n", ". ", "\u2067", "\u2069", "BA G"];
+            string[] pieces = ["AB", "G ", "ab", "cd ", "12", "(", ")", "\n", ". ", "\u2067", "\u2069", "BA G", "\t"];
             var random = new Random(seed);
             string text = Hebrew("AB ab\ncd BA");
             using var scene = new TextScene(_hebrew);
