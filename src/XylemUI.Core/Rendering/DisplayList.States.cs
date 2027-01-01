@@ -512,9 +512,11 @@ public sealed partial class DisplayList
             : new Vector4((x * scale) + _shift.X, (y * scale) + _shift.Y, ((x + width) * scale) + _shift.X, ((y + height) * scale) + _shift.Y);
     }
 
+    // Whether a command's bounds are needed: inside an opacity group, or in a list that gathers its ink.
+    private bool Accumulates => _opacityDepth > 0 || _gathersInk;
+
     private void UpdateMode() =>
-        _mode =
-            (_opacityDepth > 0 ? InGroup : 0) | (_shift != default ? Shifted : 0) | (_transformed ? Transformed : 0) | (_state >= 0 ? Clipped : 0);
+        _mode = (Accumulates ? InGroup : 0) | (_shift != default ? Shifted : 0) | (_transformed ? Transformed : 0) | (_state >= 0 ? Clipped : 0);
 
     // The rectangle FillRect just wrote, inside a group, a clip, or a transform: moved by the scopes' move, on pixels while they keep
     // edges there, and added to its group's bounds. In groups alone it stays as written, as R4c wrote it.
@@ -526,6 +528,13 @@ public sealed partial class DisplayList
             // One call a rectangle, as R4c's AccumulateLastRect: through the general path, a rectangle in a group took 21 ns to
             // write against 15 ns (fill-rect --grouped, row R4d).
             ReadOnlySpan<float> written = _rects.AsSpan(_usedRects - FloatsPerRect, FloatsPerRect);
+            if (_gathersInk && IsFirstRect())
+            {
+                _firstRect = new Vector4(written[0], written[1], written[0] + written[2], written[1] + written[3]);
+                AccumulateInGroup(_firstRect.X, _firstRect.Y, _firstRect.Z, _firstRect.W);
+                return;
+            }
+
             Accumulate(written[0], written[1], written[0] + written[2], written[1] + written[3]);
             return;
         }
@@ -540,7 +549,7 @@ public sealed partial class DisplayList
             rect[3] = edges.W - edges.Y;
         }
 
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             AccumulateLastRect();
         }
@@ -626,7 +635,7 @@ public sealed partial class DisplayList
     // EndGlyphRun inside a scope: the glyphs' boxes, in the text's pixels, go to the group's bounds through the state.
     private void EndGlyphRunInScope(int count, Color color, GlyphCoverage coverage, int paint)
     {
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             MarkText();
             float unit = 1 / _textScale;

@@ -107,6 +107,48 @@ public sealed class PopupOverNativeViewTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// The ink of a popup over a native view holds its text, also in the frame that rasterizes the letters, where their boxes are known
+    /// only after the list is written.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window on a target that shows native views, with a native view and an open popup whose text is "H" alone.
+    ///
+    /// Steps:
+    /// - Draw the first frame, then build the popup again. After each, compare the popup's ink with the box of its glyph.
+    ///
+    /// Expected:
+    /// - The glyph's box, both times.
+    /// </remarks>
+    [Fact]
+    public void PopupInk_HoldsItsText() =>
+        ui.Invoke(() =>
+        {
+            using TextScene scene = Scene(layers: true);
+            var open = Signal.Create(true);
+            scene.Mount(() => Column(View(new Part(), Signal.Create(true)), Box().Width(10).Height(10).Popup(open, () => Elements.Text("H"))));
+
+            scene.Draw();
+            Check();
+            Settle(scene);
+            PopupHandle popup = Assert.Single(scene.Tree.Popups.Opened);
+            popup.NeedsBuild = true;
+            scene.Draw();
+            Check();
+
+            void Check()
+            {
+                DisplayList list = Assert.Single(scene.Tree.Popups.Opened).List;
+                GlyphInstance glyph = Assert.Single(list.Glyphs.ToArray());
+                Assert.True(glyph.Width > 0);
+                Assert.Equal(
+                    new System.Numerics.Vector4(glyph.X, glyph.Y, glyph.X + glyph.Width, glyph.Y + glyph.Height),
+                    list.Ink(1000, 1000, out _)
+                );
+            }
+        });
+
+    /// <summary>
     /// The text of the developer tools' overlay is gray while the window has a native view, as the overlay is then drawn over it.
     /// </summary>
     /// <remarks>

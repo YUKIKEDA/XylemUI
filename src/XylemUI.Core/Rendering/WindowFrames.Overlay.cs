@@ -190,6 +190,7 @@ internal sealed partial class WindowFrames
         {
             // The overlay may be drawn into a transparent picture over a native view, as a popup is.
             _listText = GrayText;
+            _overlayList.GatherInk();
         }
 
         try

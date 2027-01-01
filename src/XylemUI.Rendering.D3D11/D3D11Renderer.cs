@@ -294,6 +294,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     internal int PictureCount => _composition?.Pictures.Count ?? 0;
 
     /// <summary>
+    /// Gets the parts of the window the pictures of the popups over native views cover, back to front: for tests.
+    /// </summary>
+    internal Vector4[] PictureRegions => _composition is null ? [] : [.. _composition.Pictures.Select(static picture => picture.Region)];
+
+    /// <summary>
     /// Gets or sets a value indicating whether the renderers made from here on refuse a composition swap chain, as if
     /// DirectComposition had failed. A test seam, which the product never sets: for the tests of the opaque window a Mica window
     /// falls back to (design §6.0.2, "寿命").
@@ -1237,10 +1242,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _cutsHoles = views && _composition is not null;
         foreach (DisplayList list in lists)
         {
-            if (over && StartPicture(pictures))
+            if (over && StartPicture(pictures, list))
             {
                 pictures++;
-                over = false;
             }
 
             drawCalls += DrawList(list);
@@ -1248,6 +1252,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _cutsHoles = false;
+        if (pictures > 0)
+        {
+            StartWindow();
+            _composition!.UpdatePictures(_context, pictures);
+        }
 
         LastDrawCount = drawCalls;
         _surfaces?.LetUndrawnGo();
@@ -1391,6 +1400,13 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // already: writing them in each frame would be work for nothing.
     private void StartRoot(Color clearColor)
     {
+        BindRoot();
+        float* clear = stackalloc float[4] { clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f, clearColor.A / 255f };
+        _context->ClearRenderTargetView(_root, clear);
+    }
+
+    private void BindRoot()
+    {
         ID3D11RenderTargetView* target = _root;
         _context->OMSetRenderTargets(1, &target, null);
         var viewport = new D3D11_VIEWPORT
@@ -1400,8 +1416,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             MaxDepth = 1,
         };
         _context->RSSetViewports(1, &viewport);
-        float* clear = stackalloc float[4] { clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f, clearColor.A / 255f };
-        _context->ClearRenderTargetView(_root, clear);
     }
 
     // One list over the back buffer, with the apps' pictures it draws taken from the thread that copies them for as long as its
@@ -1650,7 +1664,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
         HRESULT result = _swapChain->Present(1, 0);
         HResults.ThrowIfFailed(result, "IDXGISwapChain::Present", RemovedReason(result));
-        _composition?.PresentPictures();
         MarkPresented();
         if (_gpuTimer is not null)
         {
@@ -1878,23 +1891,31 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     internal Color[] CaptureFrame()
     {
         UiThread.VerifyAccess();
-        Color[] colors = Read(CaptureBackBuffer());
+        Color[] colors = Read(CaptureBackBuffer(), Width, Height);
         for (int i = 0; i < _composition?.Pictures.Count; i++)
         {
-            Color[] over = Read(Capture(_composition.Pictures[i].Buffer(), null));
+            PictureLayer picture = _composition.Pictures[i];
+            Vector4 region = picture.Region;
+            (int left, int top, int width, int height) = ((int)region.X, (int)region.Y, (int)region.Z, (int)region.W);
+            _ = picture.Texture->AddRef();
+            Color[] over = Read(Capture(picture.Texture, null), width, height);
+            Color around = picture.BackdropPixel is var (x, y) ? over[(y * width) + x] : default;
             for (int at = 0; at < colors.Length; at++)
             {
-                colors[at] = Over(over[at], colors[at]);
+                (int row, int column) = Math.DivRem(at, Width);
+                (row, column) = (row - top, column - left);
+                bool inside = column >= 0 && column < width && row >= 0 && row < height;
+                colors[at] = Over(inside ? over[(row * width) + column] : around, colors[at]);
             }
         }
 
         return colors;
 
-        Color[] Read(ID3D11Texture2D* staging)
+        Color[] Read(ID3D11Texture2D* staging, int width, int height)
         {
             try
             {
-                return ReadCapturedPixels(staging, Width, Height);
+                return ReadCapturedPixels(staging, width, height);
             }
             finally
             {
@@ -2122,28 +2143,45 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
     }
 
-    // The lists after one with a native view, which are popups, are drawn into a transparent picture over the view (design §5.0.6,
-    // "層"). Returns whether they are: a window that has no such picture draws them into the picture before, under the view.
-    private bool StartPicture(int index)
+    // A list after one with a native view, which is a popup's, is drawn into a transparent picture of its own over the view (design
+    // §5.0.6, "層"). Returns whether it is: a window that cannot make one draws it and the lists after it into the window's picture,
+    // under the views.
+    private bool StartPicture(int index, DisplayList list)
     {
         if (_composition is null || _refusesPictures)
         {
             return false;
         }
 
-        if (_composition.TakePicture(index, _device, Width, Height) is not { } picture)
+        if (_composition.TakePicture(index, _device, list, Width, Height) is not { } picture)
         {
             _refusesPictures = true;
             ErrorReporting.Report(
-                new InvalidOperationException("The swap chain of the popups over a native view could not be made; they are drawn under it."),
+                new InvalidOperationException("The picture of the popups over a native view could not be made; they are drawn under it."),
                 ExceptionSource.Window
             );
+            if (index > 0)
+            {
+                StartWindow();
+            }
+
             return false;
         }
 
         _root = picture.Target;
+        _rootSize = picture.Region;
+        WriteTargetConstants(_rootSize);
         StartRoot(default);
         return true;
+    }
+
+    // Draws into the window's picture again after a popup's, over what it has. The constants are its own between frames.
+    private void StartWindow()
+    {
+        _root = _renderTarget;
+        _rootSize = new Vector4(0, 0, Width, Height);
+        WriteTargetConstants();
+        BindRoot();
     }
 
     // Gives the frame's native views their layers, or tells those that were not told before that this window has none.
@@ -2278,9 +2316,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // the layer's origin, and the states away: with them in the one loop, the Draw stage of frames took 2 us longer and that of
     // frames --curves 9 us (row R4c). A list with groups and no state takes a copy without the states: with them, the Draw stage of
     // frames --groups took about 7 us longer (row R4d).
+    // The picture of a popup, which has an origin of its own (design §5.0.6), is written as a layer is.
     private int WriteInstances(DisplayList list, int bound) =>
         list.StateCount > 0 ? WriteInstances<ScopedList>(list, bound)
-        : list.GroupCount > 0 ? WriteInstances<GroupList>(list, bound)
+        : list.GroupCount > 0 || _rootSize.X > 0 || _rootSize.Y > 0 ? WriteInstances<GroupList>(list, bound)
         : WriteInstances<PlainList>(list, bound);
 
     private int WriteInstances<TMode>(DisplayList list, int bound)
@@ -2319,8 +2358,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             int depth = 0;
             int layers = 0;
             float alpha = 1;
-            Vector4 move = default;
             Vector4 target = _rootSize;
+            Vector4 move = new(target.X, target.Y, 0, 0);
 
             // The state of the commands (row R4d): its index in the state buffer, -1 for none, and its text scale. A command in a state
             // is written where it is, which VSStated transforms, so `at` is the move of a command: the layer's origin outside a state,
@@ -2332,7 +2371,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             int refused = 0;
             int floor = 0;
             float textScale = 1;
-            Vector4 at = default;
+            Vector4 at = move;
 
             _lone = -1;
             _joins = 0;
@@ -2562,7 +2601,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     // which its children were drawn without, where it is in physical pixels (row R4d).
                     layers--;
                     floor = popped.SavedFloor;
-                    move = layers > 0 ? new Vector4(target.X, target.Y, 0, 0) : default;
+                    move = new Vector4(target.X, target.Y, 0, 0);
                     at = TMode.States && state >= 0 ? default : move;
                     draws = AddOp(draws, i, DrawOp.EndLayer, popped.Layer, default);
                     draws = AddToDraw(draws, i, PixelKind.Layer, popped.Layer, stated: TMode.States && state >= 0);

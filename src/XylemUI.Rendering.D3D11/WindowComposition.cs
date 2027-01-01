@@ -1,3 +1,4 @@
+using System.Numerics;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.DirectX.DirectX;
@@ -8,9 +9,9 @@ namespace XylemUI.Rendering.D3D11;
 /// <summary>
 /// The DirectComposition tree of a window (design §5.0.6 and §6.0.2, "Mica の描き方"). Under its root, back to front: a color behind
 /// the frame, for a window that is not transparent; the frame, a composition swap chain; the native views, each in a layer of its
-/// own; and over a list's native views, the picture of the popups after it, before their own native
+/// own; and over the first of these, a picture for each popup after it, before the popup's own native
 /// views. The DirectComposition device is bound to no Direct3D device, so the tree and the native views outlive a lost one: only the
-/// swap chains are made again and put back (design §5.0.2, "デバイスの喪失からの復帰").
+/// swap chains and the pictures are made again and put back (design §5.0.2, "デバイスの喪失からの復帰").
 /// </summary>
 internal sealed unsafe class WindowComposition : IDisposable
 {
@@ -20,12 +21,18 @@ internal sealed unsafe class WindowComposition : IDisposable
     // The layers over the frame, back to front: the native views, and the pictures over them, which _pictures has too.
     private readonly List<PlacedView> _views = [];
     private readonly List<PictureLayer> _pictures = [];
+
+    // The surfaces the tree shows no more, released after the next commit.
+    private readonly List<nint> _retired = [];
     private IDCompositionDesktopDevice* _device;
     private IDCompositionTarget* _target;
     private IDCompositionVisual* _root;
     private IDCompositionVisual* _frame;
     private IDCompositionVisual* _backing;
     private IDXGISwapChain2* _backingChain;
+
+    // Makes the surfaces of the pictures, for the Direct3D device they are drawn with.
+    private IDCompositionSurfaceFactory* _factory;
 
     /// <summary>
     /// Gets or sets a value indicating whether no picture over the native views can be made. A test seam, which the product never sets.
@@ -206,26 +213,37 @@ internal sealed unsafe class WindowComposition : IDisposable
     }
 
     /// <summary>
-    /// Returns a picture over the native views, at the window's size, for the frame being drawn: the one the last frame had, or a new
-    /// one. <see cref="Place"/> puts it in the tree.
+    /// Returns the picture over the native views for a list of the frame being drawn, of the size of what the list draws: the one the
+    /// last frame had, or a new one. <see cref="Place"/> puts it in the tree.
     /// </summary>
     /// <param name="index">Which picture it is, back to front: the next one after those of the frame so far.</param>
     /// <param name="device">The Direct3D device.</param>
+    /// <param name="list">The list drawn into it.</param>
     /// <param name="width">The window's width, in physical pixels.</param>
     /// <param name="height">The window's height, in physical pixels.</param>
     /// <returns>The picture; <see langword="null"/> when it could not be made.</returns>
-    /// <exception cref="InvalidOperationException">Direct3D could not resize the picture.</exception>
     /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
-    public PictureLayer? TakePicture(int index, ID3D11Device* device, int width, int height)
+    public PictureLayer? TakePicture(int index, ID3D11Device* device, DisplayList list, int width, int height)
     {
+        Vector4 ink = list.Ink(width, height, out bool hasBackdrop);
         if (index < _pictures.Count)
         {
-            _pictures[index].Resize(width, height);
-            return _pictures[index];
+            if (!RefusePictures && _pictures[index].TryFit(ink, hasBackdrop, width, height))
+            {
+                return _pictures[index];
+            }
+
+            int removed = device->GetDeviceRemovedReason();
+            HResults.ThrowIfFailed(removed, "IDCompositionSurfaceFactory::CreateSurface (popups)", removed);
+            return null;
         }
 
-        IDCompositionVisual* visual = RefusePictures ? null : NewVisual();
-        PictureLayer? picture = visual is null ? null : PictureLayer.TryCreate(device, visual, width, height);
+        if (RefusePictures || !TryMakeFactory(device))
+        {
+            return null;
+        }
+
+        var picture = PictureLayer.TryCreate(device, _factory, this, ink, hasBackdrop, width, height);
         if (picture is not null)
         {
             _pictures.Add(picture);
@@ -235,15 +253,31 @@ internal sealed unsafe class WindowComposition : IDisposable
     }
 
     /// <summary>
-    /// Presents the pictures over the native views, after the frame's own present.
+    /// Gives the surfaces over the native views what the frame drew. It shows with the next <see cref="Commit"/>.
     /// </summary>
-    /// <exception cref="InvalidOperationException">A present failed.</exception>
+    /// <param name="context">The device's context.</param>
+    /// <param name="pictures">How many pictures the frame drew.</param>
+    /// <exception cref="InvalidOperationException">DirectComposition refused it.</exception>
     /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
-    public void PresentPictures()
+    public void UpdatePictures(ID3D11DeviceContext* context, int pictures)
     {
-        for (int i = 0; i < _pictures.Count; i++)
+        for (int i = 0; i < pictures; i++)
         {
-            _pictures[i].Present();
+            _pictures[i].Update(context);
+            IsChanged = true;
+        }
+    }
+
+    /// <summary>
+    /// Takes the reference of a surface the tree shows no more, and releases it after the next <see cref="Commit"/>, until which the
+    /// compositor shows it.
+    /// </summary>
+    /// <param name="surface">The surface, or <see langword="null"/>.</param>
+    public void Retire(IUnknown* surface)
+    {
+        if (surface is not null)
+        {
+            _retired.Add((nint)surface);
         }
     }
 
@@ -253,7 +287,7 @@ internal sealed unsafe class WindowComposition : IDisposable
     /// changed.
     /// </summary>
     /// <param name="lists">The lists of the frame, back to front.</param>
-    /// <param name="pictures">How many pictures the frame drew: each starts at the first list after one with a native view.</param>
+    /// <param name="pictures">How many pictures the frame drew: one for each list after the first one with a native view.</param>
     /// <exception cref="InvalidOperationException">DirectComposition could not make or place a layer.</exception>
     public void Place(ReadOnlySpan<DisplayList> lists, int pictures)
     {
@@ -272,7 +306,6 @@ internal sealed unsafe class WindowComposition : IDisposable
                 }
 
                 count++;
-                over = false;
             }
 
             over |= list.NativeViews.Length > 0;
@@ -319,6 +352,7 @@ internal sealed unsafe class WindowComposition : IDisposable
     {
         IsChanged = false;
         HResults.ThrowIfFailed(((IDCompositionDevice2*)_device)->Commit(), "IDCompositionDevice2::Commit");
+        ReleaseRetired();
         if (wait)
         {
             HResults.ThrowIfFailed(((IDCompositionDevice2*)_device)->WaitForCommitCompletion(), "IDCompositionDevice2::WaitForCommitCompletion");
@@ -347,8 +381,11 @@ internal sealed unsafe class WindowComposition : IDisposable
         }
 
         _ = ((IDCompositionDevice2*)_device)->Commit();
+        ReleaseRetired();
         ComReference.Release((IUnknown*)_backingChain);
+        ComReference.Release((IUnknown*)_factory);
         _backingChain = null;
+        _factory = null;
     }
 
     /// <summary>
@@ -373,13 +410,16 @@ internal sealed unsafe class WindowComposition : IDisposable
             _ = ((IDCompositionDevice2*)_device)->Commit();
         }
 
+        ReleaseRetired();
         ComReference.Release((IUnknown*)_backingChain);
+        ComReference.Release((IUnknown*)_factory);
         ComReference.Release((IUnknown*)_backing);
         ComReference.Release((IUnknown*)_frame);
         ComReference.Release((IUnknown*)_root);
         ComReference.Release((IUnknown*)_target);
         ComReference.Release((IUnknown*)_device);
         _backingChain = null;
+        _factory = null;
         _backing = null;
         _frame = null;
         _root = null;
@@ -400,7 +440,11 @@ internal sealed unsafe class WindowComposition : IDisposable
         }
     }
 
-    private IDCompositionVisual* NewVisual()
+    /// <summary>
+    /// Makes a visual, which is in no tree yet.
+    /// </summary>
+    /// <returns>The visual, which the caller releases; <see langword="null"/> when it could not be made.</returns>
+    internal IDCompositionVisual* NewVisual()
     {
         IDCompositionVisual2* visual;
         return ((IDCompositionDevice2*)_device)->CreateVisual(&visual) >= 0 ? (IDCompositionVisual*)visual : null;
@@ -478,6 +522,37 @@ internal sealed unsafe class WindowComposition : IDisposable
         _views.Insert(to, placed);
         IsChanged = true;
         HResults.ThrowIfFailed(_root->AddVisual(placed.Visual, BOOL.TRUE, below), "IDCompositionVisual::AddVisual (popups)");
+    }
+
+    // DirectComposition takes the Direct3D device here and not for the whole tree, which outlives it.
+    private bool TryMakeFactory(ID3D11Device* device)
+    {
+        if (_factory is not null)
+        {
+            return true;
+        }
+
+        IDCompositionSurfaceFactory* factory;
+        IDXGIDevice* dxgiDevice;
+        if (device->QueryInterface(__uuidof<IDXGIDevice>(), (void**)&dxgiDevice) < 0)
+        {
+            return false;
+        }
+
+        HRESULT result = ((IDCompositionDevice2*)_device)->CreateSurfaceFactory((IUnknown*)dxgiDevice, &factory);
+        _ = dxgiDevice->Release();
+        _factory = result >= 0 ? factory : null;
+        return result >= 0;
+    }
+
+    private void ReleaseRetired()
+    {
+        foreach (nint surface in _retired)
+        {
+            _ = ((IUnknown*)surface)->Release();
+        }
+
+        _retired.Clear();
     }
 
     // Releases the pictures from an index on, which are in no place of the order any more.

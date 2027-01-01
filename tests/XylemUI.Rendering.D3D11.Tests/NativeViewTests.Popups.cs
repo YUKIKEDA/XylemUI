@@ -1,7 +1,7 @@
 namespace XylemUI.Rendering.D3D11.Tests;
 
 // The third PR of row NV1 (design §5.0.6, "層"): the popups of a window with a native view are drawn over it, into a transparent
-// picture of their own, which is there only while such a popup is open. The first list of a frame is the window's, the others are its
+// pictures, one for each of them and no larger than it needs, which are there only while such a popup is open. The first list of a frame is the window's, the others are its
 // popups'.
 public sealed unsafe partial class NativeViewTests
 {
@@ -245,37 +245,145 @@ public sealed unsafe partial class NativeViewTests
         });
 
     /// <summary>
+    /// A dialog's backdrop has one color over the whole window, inside the dialog's picture and around it, at each step of a fade, and
+    /// the copy of the frame has the same.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 400 by 300 pixels with a green frame and a red native view at (0, 0, 400, 100); a dialog in a group of the
+    ///   case's opacity: a backdrop of black at 77 of 255 over the window, and a white body at (150, 120, 100, 60). Its picture covers
+    ///   (128, 64) to (256, 192).
+    ///
+    /// Steps:
+    /// - Draw the dialog, copy the frame, and read the window on both sides of each edge of the picture.
+    ///
+    /// Expected:
+    /// - One picture, of 128 by 128 at (128, 64). The two sides of each edge have the same color, which is not the frame's nor the view's,
+    ///   in the window and in the copy.
+    /// </remarks>
+    /// <param name="opacity">The opacity of the dialog's group.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0.37f)]
+    public void Backdrop_IsOneColorAcrossThePicturesEdges(float opacity) =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(400, 300);
+            using var view = new ColorView(red: true);
+            DisplayList dialog = Popup(list =>
+            {
+                list.PushOpacity(opacity);
+                list.FillRect(0, 0, 400, 300, new Color(0, 0, 0, 77));
+                list.FillRect(150, 120, 100, 60, Color.FromRgb(White));
+                list.Pop();
+            });
+            shown.Renderer.Draw([Window(400, 300, list => list.NativeView(view, 0, 0, 400, 100)), dialog], Clear);
+            Color[] copy = shown.Renderer.CaptureFrame();
+            shown.Renderer.Present();
+
+            Assert.Equal([new System.Numerics.Vector4(128, 64, 128, 128)], shown.Renderer.PictureRegions);
+            uint[] screen = [];
+            Assert.True(
+                SpinWait.SpinUntil(
+                    () =>
+                    {
+                        screen = shown.ReadShown();
+                        return (screen[(150 * 400) + 200] & 0xFF) > 0;
+                    },
+                    TimeSpan.FromSeconds(5)
+                )
+            );
+            uint over = screen[(150 * 400) + 20];
+            Assert.NotEqual(Green, over);
+            Assert.NotEqual(Red, screen[(80 * 400) + 20]);
+            (int, int, int, int)[] edges = [(128, 150, 127, 150), (255, 150, 256, 150), (200, 64, 200, 63), (200, 191, 200, 192)];
+            foreach ((int inX, int inY, int outX, int outY) in edges)
+            {
+                Assert.Equal(screen[(outY * 400) + outX], screen[(inY * 400) + inX]);
+                Assert.Equal(copy[(outY * 400) + outX], copy[(inY * 400) + inX]);
+            }
+        });
+
+    /// <summary>
+    /// The picture of a popup follows it: a small move keeps the picture's place, and a far one gives it a new one, with nothing left
+    /// where the popup was.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 600 by 400 pixels with a red native view over all of it, and a popup that fills 10 by 10 pixels white.
+    ///
+    /// Steps:
+    /// - Draw the popup at (70, 70), (100, 100), and (500, 300). After each, read the picture's place and the window.
+    ///
+    /// Expected:
+    /// - The picture is at (64, 64) with 64 by 64 pixels twice; then it holds (500, 300) to (510, 310). White where the popup is and red
+    ///   where it was.
+    /// </remarks>
+    [Fact]
+    public void Picture_FollowsItsPopup() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(600, 400);
+            using var view = new ColorView(red: true);
+            DisplayList window = Window(600, 400, list => list.NativeView(view, 0, 0, 600, 400));
+            var small = new System.Numerics.Vector4(64, 64, 64, 64);
+
+            Assert.Equal(small, Move(70, 70, 300, 300));
+            Assert.Equal(small, Move(100, 100, 75, 75));
+            System.Numerics.Vector4 far = Move(500, 300, 105, 105);
+
+            Assert.True(far.X <= 500 && far.Y <= 300 && far.X + far.Z >= 510 && far.Y + far.W >= 310, $"{far}");
+            Assert.True(far.Z < 600, $"{far}");
+
+            System.Numerics.Vector4 Move(int x, int y, int wasX, int wasY)
+            {
+                Show(shown, window, Popup(list => list.FillRect(x, y, 10, 10, Color.FromRgb(White))));
+                Assert.True(shown.WaitFor((x + 5, y + 5, White), (wasX, wasY, Red)), $"({x}, {y})");
+                return Assert.Single(shown.Renderer.PictureRegions);
+            }
+        });
+
+    /// <summary>
     /// When no picture can be made over a native view, the popups are drawn into the window's, under the view, and the failure is
     /// reported once.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An opaque window whose renderer gets no picture; a red native view at (20, 20, 40, 40).
+    /// - An opaque window with a red native view at (20, 20, 40, 40) and a popup that fills (30, 30, 100, 10) white, drawn once with its
+    ///   picture when the case says so; then the renderer gets no picture.
     ///
     /// Steps:
-    /// - Draw a popup that fills (30, 30, 100, 10) white, two times.
+    /// - Draw the same popup moved to (30, 45), two times.
     ///
     /// Expected:
     /// - White beside the view and red in it; no picture; one report.
     /// </remarks>
-    [Fact]
-    public void PictureThatCannotBeMade_LeavesThePopupsUnderTheView() =>
+    /// <param name="shownBefore">Whether the popup had a picture before.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PictureThatCannotBeMade_LeavesThePopupsUnderTheView(bool shownBefore) =>
         ui.Invoke(() =>
         {
             Action<ErrorReport> previous = ErrorReporting.Handler;
             int reports = 0;
             ErrorReporting.Handler = _ => reports++;
-            WindowComposition.RefusePictures = true;
             try
             {
                 using var shown = new ShownWindow(200, 100);
                 using var view = new ColorView(red: true);
                 DisplayList window = Window(200, 100, list => list.NativeView(view, 20, 20, 40, 40));
-                DisplayList popup = Popup(list => list.FillRect(30, 30, 100, 10, Color.FromRgb(White)));
+                if (shownBefore)
+                {
+                    Show(shown, window, Popup(list => list.FillRect(30, 30, 100, 10, Color.FromRgb(White))));
+                    Assert.True(shown.WaitFor((35, 35, White)));
+                }
 
+                WindowComposition.RefusePictures = true;
+                DisplayList popup = Popup(list => list.FillRect(30, 45, 100, 10, Color.FromRgb(White)));
                 Show(shown, window, popup);
                 Show(shown, window, popup);
-                bool drawn = shown.WaitFor((35, 35, Red), (100, 35, White));
+                bool drawn = shown.WaitFor((35, 50, Red), (100, 50, White), (100, 35, Green));
 
                 Assert.True(drawn);
                 Assert.Equal((0, 1), (shown.Renderer.PictureCount, reports));
@@ -299,6 +407,7 @@ public sealed unsafe partial class NativeViewTests
     private static DisplayList Popup(Action<DisplayList> draw)
     {
         var list = new DisplayList();
+        list.GatherInk();
         draw(list);
         return list;
     }

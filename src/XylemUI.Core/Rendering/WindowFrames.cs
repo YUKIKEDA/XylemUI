@@ -1015,6 +1015,7 @@ internal sealed partial class WindowFrames
         if (grayText)
         {
             _listText = GrayText;
+            list.GatherInk();
         }
 
         IsBuilding = true;
