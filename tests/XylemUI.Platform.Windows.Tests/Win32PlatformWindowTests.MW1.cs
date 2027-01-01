@@ -113,8 +113,9 @@ public sealed partial class Win32PlatformWindowTests
     /// - A Windows host whose windows draw on WARP, with two hidden windows; the first's clock is an event that is never signaled.
     ///
     /// Steps:
-    /// - Run the loop with the second window animating and a frame asked for of the first. When that frame ran and the second presented
-    ///   nothing since it was asked for, ask for another: on a slow PC the second's own object may stay unsignaled for 50 ms.
+    /// - Run the loop with the second window animating and a frame asked for of the first, which tells that it presented. When that
+    ///   frame ran and the second presented nothing since it was asked for, ask for another: on a slow PC the second's own object may
+    ///   stay unsignaled for 50 ms.
     ///
     /// Expected:
     /// - By the watchdog's time, a frame of the first ran whose wait had a present of the second in it. Every frame of the first counts
@@ -146,6 +147,9 @@ public sealed partial class Win32PlatformWindowTests
                     {
                         waits.Add(Stopwatch.GetElapsedTime(asked));
                         presentedMeanwhile = animated.Presents > presents;
+
+                        // A frame that presents nothing puts the next one on the timer, which has no deadline and counts no timeout.
+                        still.Window.Frames.FramePresented();
                         if (!presentedMeanwhile)
                         {
                             Ask();
