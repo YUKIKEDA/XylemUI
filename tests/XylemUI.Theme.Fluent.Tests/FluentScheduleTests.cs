@@ -199,7 +199,8 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
-    /// The sample's Club, on two days of each month, opens with the day of its start as text: the NVDA test walks to it with these keys.
+    /// The sample's Club, on two days of each month, opens with the day of its start as text, for its times and as whole days: the NVDA
+    /// test walks to both with these keys.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -207,9 +208,11 @@ public sealed class FluentScheduleTests
     ///
     /// Steps:
     /// - Tab five times, to Review; Right twice; Enter; Down and Enter, for all, the second of two choices on the first of a series; Tab twice.
+    /// - Shift+Tab, to the switch; Space; Shift+Tab, to the title; Enter, to save. Enter; Down and Enter, for all.
     ///
     /// Expected:
     /// - The focus is on the hour of the start, whose group is described by the 6th.
+    /// - The editor is open again with no hour, and the group of the start is described by the 6th.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -234,6 +237,24 @@ public sealed class FluentScheduleTests
 
         Assert.Equal(app.FindByRole(SemanticsRole.SpinButton, "Hour")[0].Node, app.Tree.Focus.Focused);
         Assert.Equal("1/6/2000", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Start Date"))).Description);
+
+        Press(Key.Tab, KeyModifiers.Shift);
+        Press(Key.Space);
+        Press(Key.Tab, KeyModifiers.Shift);
+        Press(Key.Enter);
+        Assert.Empty(app.FindByRole(SemanticsRole.Group, "Start Date"));
+        Press(Key.Enter);
+        Press(Key.Down);
+        Press(Key.Enter);
+
+        Assert.Empty(app.FindByRole(SemanticsRole.SpinButton, "Hour"));
+        Assert.Equal("1/6/2000", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Start Date"))).Description);
+
+        void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = app.Keyboard.Press(key, modifiers);
+            _ = app.PumpAndSettle();
+        }
     }
 
     /// <summary>

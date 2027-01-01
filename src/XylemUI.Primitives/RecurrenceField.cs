@@ -104,7 +104,7 @@ public static partial class Primitive
             );
             Element interval = Part(
                 s => s.RecurrenceIntervalLabel,
-                () => _parts.Line(Number(_model.Interval, s => s.RecurrenceIntervalLabel, int.MaxValue), Elements.Text(UnitText)),
+                () => _parts.Line(Number(_model.Interval, s => s.RecurrenceIntervalLabel, int.MaxValue, UnitText), Unread(UnitText)),
                 () => IsWrong(_model.Interval)
             );
             Element days = Part(s => s.RecurrenceDaysLabel, Weekdays, () => _problem.Get() == RecurrenceProblem.NoDays);
@@ -114,7 +114,7 @@ public static partial class Primitive
                 () => _problem.Get() == RecurrenceProblem.NoDate || (_model.DayWay.Get() == RecurrenceDayWay.Date && IsWrong(_model.DayOfMonth))
             );
             Element end = Part(s => s.RecurrenceEndLabel, End, EndIsWrong);
-            Element sentence = Elements.Text(Sentence);
+            Element sentence = Unread(Sentence);
             Element root = _parts.Stack(kind, interval, days, day, end, sentence);
             _ = Effect.Create(() =>
             {
@@ -157,12 +157,16 @@ public static partial class Primitive
             );
         }
 
-        private Element Number(Signal<double?> value, Func<PrimitiveStrings, string> name, int max)
+        private Element Number(Signal<double?> value, Func<PrimitiveStrings, string> name, int max, Func<string>? unit = null)
         {
             Element box = _parts.Number(value, new NumberBoxOptions { Min = 1, Max = max });
-            _ = box.Accessible(Computed.Create(() => new AccessibilityInfo { Name = name(_strings.Get()) }));
+            _ = box.Accessible(Computed.Create(() => new AccessibilityInfo { Name = name(_strings.Get()), Description = unit?.Invoke() }));
             return box;
         }
+
+        // A text that assistive technology reads as the description of a part. NVDA takes a dialog's plain texts for its message, so a
+        // text of its own would be read when the dialog opens, without the part it belongs to.
+        private static Element Unread(Func<string> text) => Elements.Text(text).Accessible(Roles.Excluded);
 
         private Element Weekdays()
         {
@@ -238,8 +242,9 @@ public static partial class Primitive
                     _parts.Date(_model.EndDate, new CalendarDatePickerOptions { Required = true, Problem = _model.EndDateProblem }),
                     s => s.RecurrenceEndDateLabel
                 );
-                Element count = Number(_model.Count, s => s.RecurrenceEndCountLabel, int.MaxValue);
-                Element times = Elements.Text(() => _strings.Get().RecurrenceTimesLabel(Whole(_model.Count.Get())));
+                string Times() => _strings.Get().RecurrenceTimesLabel(Whole(_model.Count.Get()));
+                Element count = Number(_model.Count, s => s.RecurrenceEndCountLabel, int.MaxValue, Times);
+                Element times = Unread(Times);
                 ShowWhen(() => _model.EndWay.Get() == RecurrenceEndWay.Date, date);
                 ShowWhen(() => _model.EndWay.Get() == RecurrenceEndWay.Count, count, times);
                 return Column(

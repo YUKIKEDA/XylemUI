@@ -307,14 +307,29 @@ internal sealed class AppointmentEditor
             )
         );
         _ = Effect.Create(() => end.Margin(_theme.Get().Spacing.SpacingHorizontalS, 0, 0, 0));
-        return Elements.Row(Side(0, StartText()), end);
+        IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
+        Element start = Side(0, StartText())
+            .Accessible(
+                Computed.Create(() =>
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.Group,
+                        Name = _strings.DateRangeStartLabel,
+                        Description = StartDay(locale.Get()),
+                    }
+                )
+            );
+        return Elements.Row(start, end);
     }
 
-    // The day of the start as text, of the height of a field's box.
+    private string StartDay(LocaleData locale) => DateFormatter.FromSkeleton(locale, "yMd", use24HourFormat: false).Of(_openedDay).ToString();
+
+    // The day of the start as text, of the height of a field's box. Assistive technology reads it as the description of the start's
+    // group: as a text of its own, NVDA would read it with the dialog's name.
     private Element StartText()
     {
         IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
-        Element text = Elements.Text(() => DateFormatter.FromSkeleton(locale.Get(), "yMd", use24HourFormat: false).Of(_openedDay).ToString());
+        Element text = Elements.Text(() => StartDay(locale.Get())).Accessible(new AccessibilityInfo { Excluded = true });
         _ = Effect.Create(() => text.Margin(0, 0, _theme.Get().Spacing.SpacingHorizontalS, 0));
         return Elements.Row(text).AlignItems(AlignItems.Center).MinHeight(32);
     }

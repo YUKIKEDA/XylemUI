@@ -330,6 +330,7 @@ public sealed class FluentScheduleSeriesEditorTests
         series.Answer(2);
         int days = scene.App.FindByRole(SemanticsRole.SpinButton, "Day").Count;
         string? kept = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Group, "Start Date"))).Description;
+        int texts = scene.App.FindByRole(SemanticsRole.Text, "12/27/1999").Count;
         scene.PressSegment("Hour", 0);
         scene.Type("10");
         scene.Press(Key.Enter);
@@ -338,22 +339,24 @@ public sealed class FluentScheduleSeriesEditorTests
         series.Answer(2);
         series.ChooseKind(1);
 
-        Assert.Equal((1, "12/27/1999"), (days, kept));
+        Assert.Equal((1, "12/27/1999", 0), (days, kept, texts));
         Assert.Equal(first with { Start = first.Start.AddHours(1), End = first.End.AddHours(1) }, Assert.Single(series.Changes).After);
         Assert.Equal(2, scene.App.FindByRole(SemanticsRole.SpinButton, "Day").Count);
     }
 
     /// <summary>
-    /// Of whole days whose rule the fields cannot show, the last one alone is given.
+    /// Of whole days whose rule the fields cannot show, the last one alone is given. The first is text, which assistive technology reads
+    /// as the description of the start's group and not as a text of the dialog.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A of whole days on the 3rd and the 27th of each month, opened for all: from 1999-12-27.
     ///
     /// Steps:
-    /// - Type 1999-12-28 in the one date field, and press Save.
+    /// - Read the group of the start; type 1999-12-28 in the one date field, and press Save.
     ///
     /// Expected:
+    /// - The group "Start Date" is described by the 27th, and no text is the 27th.
     /// - One change: two days from the 27th, with the same rule.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -365,6 +368,8 @@ public sealed class FluentScheduleSeriesEditorTests
         AppointmentDraft first = series.First;
         scene.OpenBox("A");
         series.Answer(2);
+        string? kept = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Group, "Start Date"))).Description;
+        int texts = scene.App.FindByRole(SemanticsRole.Text, "12/27/1999").Count;
         _ = Assert.Single(scene.App.FindByRole(SemanticsRole.Edit, "End")).Focus();
         scene.Settle();
         scene.Press(Key.A, KeyModifiers.Control);
@@ -372,6 +377,7 @@ public sealed class FluentScheduleSeriesEditorTests
         scene.Press(Key.Enter);
         scene.PressButton("Save");
 
+        Assert.Equal(("12/27/1999", 0), (kept, texts));
         Assert.Equal(first with { End = first.End.AddDays(1) }, Assert.Single(series.Changes).After);
     }
 

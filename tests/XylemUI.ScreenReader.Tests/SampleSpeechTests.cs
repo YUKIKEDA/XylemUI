@@ -1818,8 +1818,8 @@ public sealed class SampleSpeechTests
     /// - Tab to the list, to the box of the interval, and to the weekdays; Right to Monday; Space. Right twice to Wednesday; Space.
     ///
     /// Expected:
-    /// - The field's group with the sentence and the list at "Weekly"; the box "Every" at 1; the button "Sunday" that is off, in the
-    ///   group of the weekdays; "Monday" that is on; the error, once no weekday is chosen; "Wednesday" that is off, and the new
+    /// - The field's group with the sentence and the list at "Weekly"; the box "Every" at 1 with its unit, week; the button "Sunday"
+    ///   that is off, in the group of the weekdays; "Monday" that is on; the error, once no weekday is chosen; "Wednesday" that is off, and the new
     ///   start, 2027-01-06, once it is chosen.
     /// </remarks>
     /// <param name="locale">The locale.</param>
@@ -1842,7 +1842,7 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(kind, "繰り返し グループ 毎週月曜", "Repeat grouping Every week on Monday");
         log.AssertSaid(kind, "繰り返し コンボボックス 毎週 折りたたみ", "Repeat combo box Weekly collapsed");
-        log.AssertSaid(interval, "間隔 スピンボタン 1", "Every spin button 1");
+        log.AssertSaid(interval, "間隔 スピンボタン 1 週ごと", "Every spin button 1 week");
         log.AssertSaid(sunday, "曜日 グループ", "On grouping");
         log.AssertSaid(sunday, "日曜日 トグルボタン 押されていません", "Sunday toggle button not pressed");
         log.AssertSaid(monday, "月曜日 トグルボタン 押されています", "Monday toggle button pressed");
@@ -1938,11 +1938,12 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to Review; Enter; Down twice and Enter, for all; Tab four times, to the list of the recurrence; Escape.
+    /// - Tab to Review; Enter; Down twice and Enter, for all; Tab four times, to the list of the recurrence, and once more, to the box of
+    ///   the interval; Escape.
     ///
     /// Expected:
-    /// - The question; the dialog Edit appointment; the group Repeat with "Every week on Monday", and the list with Weekly; then Review
-    ///   with its times.
+    /// - The question; the dialog Edit appointment, with its name once and no unit of the recurrence; the group Repeat with "Every week on
+    ///   Monday", and the list with Weekly; the box Every at 1 with its unit, week; then Review with its times.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -1959,15 +1960,20 @@ public sealed class SampleSpeechTests
         _ = keys.Add("wait:600");
         _ = keys.Add("tab", 3);
         int repeats = keys.Add("tab");
+        int interval = keys.Add("tab");
         int closed = keys.Add("escape");
         _ = keys.Add("wait:600");
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
 
         log.AssertSaid(asked, "どの回を変更しますか？ ダイアログ", "Which appointments do you want to change? dialog");
+
+        // NVDA reads a dialog's plain texts as its message: with the unit of the interval among them, it said the title twice and then
+        // the unit (PR #2300).
         log.AssertSaid(open, "予定の編集 ダイアログ", "Edit appointment dialog");
         AssertSaidWith(log, repeats, log.InLocale("繰り返し グループ", "Repeat grouping"), log.InLocale("毎週月曜", "Every week on Monday"));
         AssertSaidWith(log, repeats, log.InLocale("繰り返し コンボボックス", "Repeat combo box"), log.InLocale("毎週", "Weekly"));
+        log.AssertSaid(interval, "間隔 スピンボタン 1 週ごと", "Every spin button 1 week");
         log.AssertSaid(
             closed,
             "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
@@ -1986,10 +1992,13 @@ public sealed class SampleSpeechTests
     ///
     /// Steps:
     /// - Tab to Review; Right twice, to Club, the first of its series; Enter; Down and Enter, for all, the second of two choices; Tab to the
-    ///   switch and to the start; Escape.
+    ///   switch and to the start. Shift+Tab, to the switch; Space, for whole days; Shift+Tab and Enter, to save from the title.
+    /// - Enter; Down and Enter, for all; Tab twice, to the end; Escape.
     ///
     /// Expected:
-    /// - One utterance with the group Start Date and the 6th; then the hour, the first segment.
+    /// - The dialog Edit appointment, with its name once and neither the 6th nor the sentence of the rule; one utterance with the group
+    ///   Start Date and the 6th; then the hour, the first segment.
+    /// - Of whole days, the dialog the same way, without the 6th, which is the start's text; then the field of the end with the 6th.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -2003,15 +2012,29 @@ public sealed class SampleSpeechTests
         _ = keys.Add("enter");
         _ = keys.Add("wait:600");
         _ = keys.Add("down");
-        _ = keys.Add("enter");
+        int open = keys.Add("enter");
         _ = keys.Add("wait:600");
         _ = keys.Add("tab");
         int start = keys.Add("tab");
+        _ = keys.Add("shift+tab");
+        _ = keys.Add("space");
+        _ = keys.Add("shift+tab");
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("down");
+        int wholeDays = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        int end = keys.Add("tab", 2);
         _ = keys.Add("escape");
         _ = keys.Add("wait:600");
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
 
+        log.AssertSaid(open, "予定の編集 ダイアログ", "Edit appointment dialog");
+        log.AssertSaid(wholeDays, "予定の編集 ダイアログ", "Edit appointment dialog");
+        AssertSaidWith(log, end, log.InLocale("終了", "End"), log.InLocale("2000/1/6", "1/6/2000"));
         AssertSaidWith(log, start, log.InLocale("開始日 グループ 必須", "Start Date grouping required"), log.InLocale("2000/1/6", "1/6/2000"));
         log.AssertSaid(start, "時 スピンボタン 16", "Hour spin button 4");
     }
