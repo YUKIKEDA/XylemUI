@@ -69,6 +69,7 @@
   "colorNameWhite": "白",
   "colorNameYellow": "黄",
   "columnWidthMessage": "列 {name} の幅: {width} ピクセル",
+  "columnMovedMessage": "{name}を {place} 列目に移しました（全 {count} 列）",
   "commandPaletteHint": "コマンドを入力",
   "currentDateLabel": "今日",
   "@currentDateLabel": {"x-xylem-flutter": "material"},
