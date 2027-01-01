@@ -88,8 +88,12 @@ internal sealed partial class UiTree
     /// Returns the window of a control's part, as <see cref="WindowOf(NodeHandle)"/> does; for no node, <see cref="MainWindow"/>: a
     /// control's effects run while its parts are made, before its own node is.
     /// </summary>
+    /// <remarks>
+    /// It stays a call: inlined at the hundreds of places that ask, it made the E2E binary 66 KB larger (PR 1 of row RP1, Issue #1897).
+    /// </remarks>
     /// <param name="node">The node, which lives; or none.</param>
     /// <returns>The window.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     internal UiWindow WindowOfPart(NodeHandle node) => node.IsNone ? MainWindow : WindowOf(node);
 
     /// <summary>

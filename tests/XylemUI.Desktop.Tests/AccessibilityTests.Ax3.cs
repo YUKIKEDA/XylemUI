@@ -623,7 +623,7 @@ public sealed partial class AccessibilityTests
     private static List<string> ShapeOf(AccessibilityTree tree)
     {
         var lines = new List<string>();
-        Add(tree.MainWindow.Root!, 0);
+        Add(tree.Root!, 0);
         return lines;
 
         void Add(AccessibilityNode node, int depth)

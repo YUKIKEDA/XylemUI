@@ -968,7 +968,7 @@ public sealed partial class AccessibilityTests
 
         Assert.False(made);
         Assert.Equal(0, tree.MarkedCount);
-        Assert.Null(tree.MainWindow.Root);
+        Assert.Null(tree.Root);
         Assert.Equal(0, drawn);
         Scope.Dispose(others);
     }

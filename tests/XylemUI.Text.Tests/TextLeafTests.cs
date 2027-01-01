@@ -458,8 +458,8 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
 
             // The flex scratch of the thread grows to a row of 2 items once, in a tree of its own.
             (UiTree warm, NodeHandle _) = Build(context, Text, 400);
-            AddLeaf(warm, warm.Nodes.GetRef(warm.Root).FirstChild, Text);
-            LayOut(warm, warm.Root, 400);
+            AddLeaf(warm, warm.Nodes.GetRef(warm.MainWindow.Root).FirstChild, Text);
+            LayOut(warm, warm.MainWindow.Root, 400);
 
             var tree = new UiTree(context);
             NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });

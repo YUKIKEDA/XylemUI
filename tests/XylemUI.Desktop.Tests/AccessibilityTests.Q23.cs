@@ -50,7 +50,7 @@ public sealed partial class AccessibilityTests
         AccessibilityTree tree = app.AccessibilityTree();
         var bridge = new Recorder();
         tree.Bridge = bridge;
-        AccessibilityNodeId window = tree.MainWindow.Root!.Id;
+        AccessibilityNodeId window = tree.Root!.Id;
 
         shown[0].Set(string.Empty);
         _ = app.PumpAndSettle();
@@ -235,7 +235,7 @@ public sealed partial class AccessibilityTests
         void SetHidden(Element box, bool hidden) =>
             app.Tree.SetStyle(box.Node, app.Tree.Nodes.GetRef(box.Node).Layout.Style with { Hidden = hidden });
 
-        string Names() => string.Join(' ', tree.MainWindow.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
+        string Names() => string.Join(' ', tree.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
     }
 
     /// <summary>
@@ -333,7 +333,7 @@ public sealed partial class AccessibilityTests
         app.Tree.SetStyle(inner.Node, app.Tree.Nodes.GetRef(inner.Node).Layout.Style with { Hidden = false });
         _ = app.PumpAndSettle();
         int whole = tree.LastMadeWhole;
-        string names = string.Join(' ', tree.MainWindow.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
+        string names = string.Join(' ', tree.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
         AssertSameAsATreeMadeFromScratch(app);
 
         Assert.Equal(0, whole);
@@ -489,7 +489,7 @@ public sealed partial class AccessibilityTests
         content.Set("two");
         _ = app.PumpAndSettle();
         int whole = tree.LastMadeWhole;
-        string names = string.Join(' ', tree.MainWindow.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
+        string names = string.Join(' ', tree.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
         AssertSameAsATreeMadeFromScratch(app);
 
         Assert.Equal((2, "a two"), (whole, names));
@@ -573,7 +573,7 @@ public sealed partial class AccessibilityTests
         app.Tree.Remove(text.Node);
         _ = app.PumpAndSettle();
         int whole = tree.LastMadeWhole;
-        string names = string.Join(' ', tree.MainWindow.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
+        string names = string.Join(' ', tree.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
         AssertSameAsATreeMadeFromScratch(app);
 
         Assert.Equal((1, "a b"), (whole, names));
@@ -691,7 +691,7 @@ public sealed partial class AccessibilityTests
         _ = column.Width(120);
         app.Tree.SetStyle(inner.Node, app.Tree.Nodes.GetRef(inner.Node).Layout.Style with { Hidden = false });
         _ = app.PumpAndSettle();
-        string names = string.Join(' ', tree.MainWindow.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
+        string names = string.Join(' ', tree.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
         AssertSameAsATreeMadeFromScratch(app);
 
         Assert.Equal("a x inside z", names);

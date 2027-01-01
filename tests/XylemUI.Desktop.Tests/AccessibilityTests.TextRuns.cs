@@ -257,13 +257,13 @@ public sealed partial class AccessibilityTests
         Assert.True(app.Focus(field));
         _ = app.PumpAndSettle();
         var read = new List<string>();
-        var boxes = new List<string> { Boxes(tree.MainWindow.Root!) };
+        var boxes = new List<string> { Boxes(tree.Root!) };
         for (int i = 0; i < 60; i++)
         {
             app.Keyboard.Type(character);
             _ = app.PumpAndSettle();
-            read.Add(Read(tree.MainWindow.Root!));
-            boxes.Add(Boxes(tree.MainWindow.Root!));
+            read.Add(Read(tree.Root!));
+            boxes.Add(Boxes(tree.Root!));
         }
 
         NodeHandle leaf = app.Tree.TextInputClientOf(field.Node)!.ShownText;
@@ -616,7 +616,7 @@ public sealed partial class AccessibilityTests
         void Check(bool fields)
         {
             _ = app.PumpAndSettle();
-            (int all, int containers, int runs) = CountNodes(tree.MainWindow.Root!);
+            (int all, int containers, int runs) = CountNodes(tree.Root!);
             Assert.Equal(all, consumer.Count);
             Assert.Equal(fields ? 3 : 0, containers);
             Assert.True(fields ? runs >= 3 : runs == 0, $"The tree has {runs} runs.");

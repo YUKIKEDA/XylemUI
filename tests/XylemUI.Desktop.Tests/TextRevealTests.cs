@@ -44,7 +44,7 @@ public sealed class TextRevealTests
             return Column(field);
         });
         _ = app.PumpAndSettle();
-        using var provider = new Win32Accessibility(app.Tree, AccessKit.TreeUpdateFree);
+        using var provider = new Win32Accessibility(app.Tree.MainWindow, AccessKit.TreeUpdateFree);
         provider.StartIfAsked();
         _ = app.PumpAndSettle();
         AccessibilityTextRuns runs = app.Tree.MainWindow.Accessibility.Find(field.Node)!.TextRuns!;
@@ -97,7 +97,7 @@ public sealed class TextRevealTests
             return Column(field);
         });
         _ = app.PumpAndSettle();
-        using var provider = new Win32Accessibility(app.Tree, AccessKit.TreeUpdateFree);
+        using var provider = new Win32Accessibility(app.Tree.MainWindow, AccessKit.TreeUpdateFree);
         provider.StartIfAsked();
         _ = app.PumpAndSettle();
         TextSelection selection = app.Tree.TextInputClientOf(field.Node)!.Selection;
