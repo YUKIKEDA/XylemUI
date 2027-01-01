@@ -104,6 +104,7 @@ internal sealed class ImageBlock
             {
                 ImageBlock made = null!;
                 NodeHandle node = tree.CreateNode(new LayoutStyle(), (known, _) => made.Measure(known));
+                tree.Nodes.GetRef(node).Layout.MeasuresKnownSize = true;
                 made = new ImageBlock(tree, node, options, Scope.CurrentRef);
                 block = made;
                 Scope.OnCleanup(() =>
