@@ -318,6 +318,56 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The first frames that find a text partly and wholly outside the clip allocate nothing: how far it draws is kept in its leaf.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text node of seven lines, drawn inside the clip of its box. Another scene went through the steps before.
+    ///
+    /// Steps:
+    /// - Move it so that the clip cuts it between its lines, and draw; then wholly above the clip, and draw.
+    ///
+    /// Expected:
+    /// - 0 bytes in the two frames. The first writes some of the lines, the second none.
+    /// </remarks>
+    [Fact]
+    public void FirstFramesBesideTheClip_AllocateNothing() =>
+        ui.Invoke(() =>
+        {
+            using Font font = TestFont.Open();
+            _ = Allocated(font);
+            Assert.Equal(0, Allocated(font));
+
+            static long Allocated(Font font)
+            {
+                using var scene = new TextScene(font);
+                (Element mover, Element text) = MountNode(scene, Past.Glyph, Overflow.Hidden);
+                scene.Tree.SetText(text.Node, "n\nn\nn\nn\nn\nn\nn");
+                Redraw(scene);
+                Redraw(scene);
+                int whole = Read(scene).Count;
+                Assert.Equal(TextLeaf.UnknownOverhang, scene.Leaf(text).LineOverhang);
+                scene.Tree.SetTransform(mover.Node, Matrix3x2.Identity);
+                Redraw(scene);
+
+                PerformanceAssert.EndBackgroundGc();
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                scene.Tree.SetTransform(mover.Node, Matrix3x2.CreateTranslation(0, -58));
+                Redraw(scene);
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.NotEqual(TextLeaf.UnknownOverhang, scene.Leaf(text).LineOverhang);
+                Assert.InRange(Read(scene).Count, 1, whole - 1);
+
+                before = GC.GetAllocatedBytesForCurrentThread();
+                scene.Tree.SetTransform(mover.Node, Matrix3x2.CreateTranslation(0, -300));
+                Redraw(scene);
+                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Empty(Read(scene));
+                return allocated;
+            }
+        });
+
+    /// <summary>
     /// In a transform, a text moved across the clip draws everything that reaches into the clip, and nothing once it is far outside.
     /// </summary>
     /// <remarks>

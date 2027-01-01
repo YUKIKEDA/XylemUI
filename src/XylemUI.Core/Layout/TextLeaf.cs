@@ -30,12 +30,12 @@ internal sealed class TextLeaf
     private byte _spacing = (byte)TextSpacing.Default;
 
     /// <summary>
-    /// The <see cref="Overhang"/> of a leaf whose drawing was not measured since it last changed.
+    /// The <see cref="Overhang"/> or <see cref="LineOverhang"/> of a leaf whose drawing was not measured since it last changed.
     /// </summary>
     public const byte UnknownOverhang = byte.MaxValue;
 
     /// <summary>
-    /// The <see cref="Overhang"/> of a leaf that draws farther past its box than the byte holds.
+    /// The <see cref="Overhang"/> or <see cref="LineOverhang"/> of a leaf that draws farther out than the byte holds.
     /// </summary>
     public const byte FarOverhang = byte.MaxValue - 1;
 
@@ -296,6 +296,12 @@ internal sealed class TextLeaf
     public byte Overhang { get; set; } = UnknownOverhang;
 
     /// <summary>
+    /// Gets or sets how far past its own box any line of the leaf can draw on any side, as <see cref="Overhang"/> says it for the leaf:
+    /// for the lines of a leaf that is partly in the clip.
+    /// </summary>
+    public byte LineOverhang { get; set; } = UnknownOverhang;
+
+    /// <summary>
     /// Gets or sets the padding and border widths the leaf's last layout run resolved, in logical pixels: the draw stage places the
     /// lines in the content box, the border box less them, and does not resolve the style again (design §5.0, "The draw stage and
     /// the frame drive"). Only a text leaf keeps them, so that no other node grows by them.
@@ -408,7 +414,7 @@ internal sealed class TextLeaf
         }
 
         // Another decoration or shadow reaches another distance, with no layout.
-        Overhang = UnknownOverhang;
+        ForgetOverhang();
 
         if (layout)
         {
@@ -443,8 +449,17 @@ internal sealed class TextLeaf
         {
             Selection ??= new LeafSelection();
             Selection.Shadows = shadows;
-            Overhang = UnknownOverhang;
+            ForgetOverhang();
         }
+    }
+
+    /// <summary>
+    /// Forgets how far the text draws past its box and its lines': what they draw changed.
+    /// </summary>
+    public void ForgetOverhang()
+    {
+        Overhang = UnknownOverhang;
+        LineOverhang = UnknownOverhang;
     }
 
     /// <summary>

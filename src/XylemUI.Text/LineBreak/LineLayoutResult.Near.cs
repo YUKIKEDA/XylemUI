@@ -24,24 +24,24 @@ internal readonly record struct GlyphWindow(int Start, int End, float Pen)
 }
 
 /// <summary>
-/// The edges of what the glyphs of any line of a text and their backgrounds can cover, in logical pixels.
+/// The edges of what the glyphs of a line and their backgrounds can cover, in logical pixels.
 /// </summary>
-/// <param name="left">The left edge, from a line's left edge: 0 or less.</param>
-/// <param name="right">The right edge, from a line's left edge.</param>
-/// <param name="above">How far above a line's baseline.</param>
-/// <param name="below">How far below a line's baseline.</param>
+/// <param name="left">The left edge, from the line's left edge: 0 or less.</param>
+/// <param name="right">The right edge, from the line's left edge.</param>
+/// <param name="above">How far above the line's baseline.</param>
+/// <param name="below">How far below the line's baseline.</param>
 internal readonly struct LineReach(float left, float right, float above, float below)
 {
-    /// <summary>Gets the left edge, from a line's left edge: 0 or less.</summary>
+    /// <summary>Gets the left edge, from the line's left edge: 0 or less.</summary>
     public float Left { get; } = left;
 
-    /// <summary>Gets the right edge, from a line's left edge.</summary>
+    /// <summary>Gets the right edge, from the line's left edge.</summary>
     public float Right { get; } = right;
 
-    /// <summary>Gets how far above a line's baseline the glyphs reach.</summary>
+    /// <summary>Gets how far above the line's baseline the glyphs reach.</summary>
     public float Above { get; } = above;
 
-    /// <summary>Gets how far below a line's baseline the glyphs reach.</summary>
+    /// <summary>Gets how far below the line's baseline the glyphs reach.</summary>
     public float Below { get; } = below;
 }
 
@@ -61,33 +61,9 @@ internal sealed partial class LineLayoutResult
     /// </summary>
     internal const int LongLine = 256;
 
-    // Null until a long line is drawn in part, or a line of a text that is partly in the clip is beside it: most texts have neither,
-    // and each pays for this reference only (design §3.2, the memory of a leaf).
+    // Null until a long line is drawn in part: most texts have none, and each pays for this reference only (design §3.2, the memory
+    // of a leaf).
     private LongLines? _long;
-
-    /// <summary>
-    /// Returns what the glyphs of any of the lines can cover. The call walks the glyphs, unless a call since the last layout kept
-    /// the edges.
-    /// </summary>
-    /// <param name="runs">The text's font runs, with the ellipsis's.</param>
-    /// <param name="styles">What each run was shaped with.</param>
-    /// <param name="keep">Whether to keep the edges for the next frame, in an object that the text then has.</param>
-    /// <returns>The edges, which are the widest of the lines.</returns>
-    public LineReach Reach(ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles, bool keep)
-    {
-        if (_long?.Reach is { } kept)
-        {
-            return kept;
-        }
-
-        LineReach reach = ReadReach(runs, styles);
-        if (keep)
-        {
-            (_long ??= new LongLines()).Reach = reach;
-        }
-
-        return reach;
-    }
 
     /// <summary>
     /// Returns the glyphs of a line that can draw inside a part of it: whole blocks, none of whose glyphs outside the window reaches
@@ -131,64 +107,57 @@ internal sealed partial class LineLayoutResult
 
     private static int BlocksOf(int glyphs) => glyphs < LongLine ? 0 : (glyphs + BlockLength - 1) / BlockLength;
 
-    private LineReach ReadReach(ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles)
+    /// <summary>
+    /// Returns what the glyphs of a line can cover. The call walks them.
+    /// </summary>
+    /// <param name="line">The line, of <see cref="Lines"/>.</param>
+    /// <param name="runs">The text's font runs, with the ellipsis's.</param>
+    /// <param name="styles">What each run was shaped with.</param>
+    /// <returns>The edges; infinite ones where a font has no box.</returns>
+    public LineReach ReachOf(in LaidLine line, ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles)
     {
         float left = 0;
         float right = 0;
         float above = 0;
         float below = 0;
-        foreach (LaidLine line in Lines)
+        float pen = 0;
+        foreach (LaidGlyph glyph in Glyphs.Slice(line.GlyphStart, line.GlyphCount))
         {
-            float pen = 0;
-            foreach (LaidGlyph glyph in Glyphs.Slice(line.GlyphStart, line.GlyphCount))
+            if (!glyph.IsPlaceholder)
             {
-                if (!glyph.IsPlaceholder)
-                {
-                    FontRun run = runs[glyph.Run];
-                    Font font = run.Font;
-                    float size = styles[glyph.Run].Size * run.Scale;
-                    float at = pen + glyph.OffsetX;
-                    font.Cover(glyph.GlyphId);
-                    left = MathF.Min(left, at - (font.ReachLeft * size));
-                    right = MathF.Max(right, at + (font.ReachRight * size));
-                    above = MathF.Max(above, (font.ReachUp * size) + glyph.OffsetY);
-                    below = MathF.Max(below, (font.ReachDown * size) - glyph.OffsetY);
-                }
-
-                // The advance too, which a background fills.
-                pen += glyph.Advance;
-                left = MathF.Min(left, pen);
-                right = MathF.Max(right, pen);
+                FontRun run = runs[glyph.Run];
+                Font font = run.Font;
+                float size = styles[glyph.Run].Size * run.Scale;
+                float at = pen + glyph.OffsetX;
+                font.Cover(glyph.GlyphId);
+                left = MathF.Min(left, at - (font.ReachLeft * size));
+                right = MathF.Max(right, at + (font.ReachRight * size));
+                above = MathF.Max(above, (font.ReachUp * size) + glyph.OffsetY);
+                below = MathF.Max(below, (font.ReachDown * size) - glyph.OffsetY);
             }
+
+            // The advance too, which a background fills.
+            pen += glyph.Advance;
+            left = MathF.Min(left, pen);
+            right = MathF.Max(right, pen);
         }
 
-        // An edge that is not a number is no edge: the lines are drawn.
+        // An edge that is not a number is no edge: the line is drawn.
         return float.IsNaN(left + right + above + below)
             ? new LineReach(float.NegativeInfinity, float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity)
             : new LineReach(left, right, above, below);
     }
 
-    // The lines or their glyphs changed: the blocks and the reach are made again when they are next asked for.
-    private void ForgetBlocks()
-    {
-        if (_long is { } made)
-        {
-            made.IsMade = false;
-            made.Reach = null;
-        }
-    }
+    // The lines or their glyphs changed: the blocks are made again when they are next asked for.
+    private void ForgetBlocks() => _long?.IsMade = false;
 
-    // The blocks of a text's long lines, line after line, and each line's first one, made when one is first asked for after a layout; and
-    // what the lines can cover.
+    // The blocks of a text's long lines, line after line, and each line's first one, made when one is first asked for after a layout.
     private sealed class LongLines
     {
         private Block[] _blocks = [];
         private int[] _firstBlocks = [];
 
         public bool IsMade { get; set; }
-
-        // What any line can cover; null until it is asked for after a layout.
-        public LineReach? Reach { get; set; }
 
         public ReadOnlySpan<Block> Of(int line, int count) => _blocks.AsSpan(_firstBlocks[line], count);
 

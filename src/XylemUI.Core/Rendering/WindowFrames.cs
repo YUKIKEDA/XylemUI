@@ -2232,11 +2232,8 @@ internal sealed partial class WindowFrames
         (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
         float left = x + text.LineLeft(line.Width);
         Vector4 clip = _building.ClipOfText();
-        LineReach? reach = null;
-        if (
-            IsBeside(clip, left, y, left + line.Width, y + height)
-            && IsLineBeside(clip, text, result, entry.Layout, ref reach, left, y, height, baseline)
-        )
+        VerifyLineOverhang(text);
+        if (IsBeside(clip, left, y, left + line.Width, y + height) && IsLineBeside(clip, text, left, y, line.Width, height))
         {
             return;
         }
@@ -2274,6 +2271,7 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        VerifyLineOverhang(text);
         LineBreakEntry entry = cache[cache.Committed];
         LineLayoutResult layout = entry.Layout;
 
@@ -2282,7 +2280,6 @@ internal sealed partial class WindowFrames
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs;
         LeafSelection? selection = text.Selection is { IsEmpty: false } selected ? selected : null;
         float top = y;
-        LineReach? drawn = null;
         ReadOnlySpan<LaidLine> lines = layout.Lines;
         for (int i = 0; i < lines.Length; i++)
         {
@@ -2291,7 +2288,7 @@ internal sealed partial class WindowFrames
 
             // Each line from its left edge, which the alignment places (design §4.12).
             float x = left + text.LineLeft(line.Width);
-            if (IsBeside(clip, x, top, x + line.Width, top + height) && IsLineBeside(clip, text, result, layout, ref drawn, x, top, height, baseline))
+            if (IsBeside(clip, x, top, x + line.Width, top + height) && IsLineBeside(clip, text, x, top, line.Width, height))
             {
                 top += height;
                 continue;

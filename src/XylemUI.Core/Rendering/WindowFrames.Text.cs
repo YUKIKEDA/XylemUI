@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using XylemUI.Text;
@@ -555,15 +556,12 @@ internal sealed partial class WindowFrames
         bottom < clip.Y || top > clip.W || right < clip.X || left > clip.Z;
 
     // Whether nothing a leaf's text draws can show inside the clip, from the leaf's box and its overhang alone. A leaf inside the clip
-    // pays for the comparisons. Shadows that come from around the leaf, or that move, are not in the overhang: its lines are asked.
+    // pays for the comparisons.
     private bool IsTextBeside(in Vector4 clip, TextLeaf text, float x, float y, in Rect rect)
     {
         byte overhang = text.Overhang;
         float past = overhang == TextLeaf.UnknownOverhang ? 0 : overhang;
-        return IsBeside(clip, x - past, y - past, x + rect.Width + past, y + rect.Height + past)
-            && _textShadows is null
-            && !ReferenceEquals(text, _movingText)
-            && IsMeasuredTextBeside(clip, text, x, y, rect);
+        return IsBeside(clip, x - past, y - past, x + rect.Width + past, y + rect.Height + past) && IsMeasuredTextBeside(clip, text, x, y, rect);
     }
 
     // The same for a leaf whose box is outside: its overhang is measured when it is not known.
@@ -573,19 +571,67 @@ internal sealed partial class WindowFrames
         {
             text.Overhang = OverhangOf(text, rect);
         }
-#if DEBUG
-        else if (text.Overhang < OverhangOf(text, rect))
-        {
-            Invariant.Fail("A text draws farther past its box than it did when its overhang was measured; forget the overhang at the change.");
-        }
-#endif
-        float past = text.Overhang;
+
+        VerifyOverhang(text, rect);
+        float past = text.Overhang + OuterShadowReach(text);
         return text.Overhang != TextLeaf.FarOverhang && IsBeside(clip, x - past, y - past, x + rect.Width + past, y + rect.Height + past);
     }
 
-    // How far past its box a leaf's text draws on the side it reaches farthest: each line's box with its reach, as IsLineBeside takes it.
+    // Whether nothing a line draws can show inside the clip (design §5.0, "Lines beside the clip"): its box with what its glyphs, its
+    // decorations, and its shadows reach past it. Asked only for a line whose box is outside, so that a line inside pays for four
+    // comparisons.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private byte OverhangOf(TextLeaf text, in Rect rect)
+    private bool IsLineBeside(in Vector4 clip, TextLeaf text, float x, float top, float width, float height)
+    {
+        byte overhang = LineOverhangOf(text);
+        float past = overhang + OuterShadowReach(text);
+        return overhang != TextLeaf.FarOverhang && IsBeside(clip, x - past, top - past, x + width + past, top + height + past);
+    }
+
+    // How far past its box a leaf's text draws on the side it reaches farthest: what its lines draw past their own boxes, and how far
+    // these are past the leaf's.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte OverhangOf(TextLeaf text, in Rect rect)
+    {
+        if (text.Shaped?.Result is not { } result || text.LineBreaks is not { Committed: >= 0 } cache)
+        {
+            return 0;
+        }
+
+        byte each = LineOverhangOf(text);
+        if (each == TextLeaf.FarOverhang)
+        {
+            return each;
+        }
+
+        float outside = 0;
+        float top = text.PaddingBorder.Top;
+        foreach (LaidLine line in cache[cache.Committed].Layout.Lines)
+        {
+            float left = text.PaddingBorder.Left + text.LineLeft(line.Width);
+            outside = MathF.Max(outside, MathF.Max(-left, left + line.Width - rect.Width));
+            outside = MathF.Max(outside, -top);
+            top += LayoutEngine.TextLine(text, result, line.Span).Height;
+        }
+
+        return WholePixels(each + MathF.Max(outside, top - rect.Height));
+    }
+
+    // How far past its own box any of a leaf's committed lines draws: kept with the leaf until its lines or its look change.
+    private static byte LineOverhangOf(TextLeaf text)
+    {
+        if (text.LineOverhang == TextLeaf.UnknownOverhang)
+        {
+            text.LineOverhang = ReadLineOverhang(text);
+        }
+
+        return text.LineOverhang;
+    }
+
+    // The walk over the glyphs, the decorations, and the shadows the text says itself. Those around it, and those that move, are added
+    // when a clip is compared (OuterShadowReach): they change with no change to the text.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte ReadLineOverhang(TextLeaf text)
     {
         if (text.Shaped?.Result is not { } result || text.LineBreaks is not { Committed: >= 0 } cache)
         {
@@ -593,75 +639,68 @@ internal sealed partial class WindowFrames
         }
 
         LineLayoutResult layout = cache[cache.Committed].Layout;
-        LineReach reach = DrawnReach(text, result, layout, keep: false);
+        float decorated = DecorationReach(text, result);
         float past = 0;
-        float top = text.PaddingBorder.Top;
         foreach (LaidLine line in layout.Lines)
         {
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
-            float left = text.PaddingBorder.Left + text.LineLeft(line.Width);
-            past = MathF.Max(past, MathF.Max(-left - reach.Left, left + MathF.Max(line.Width, reach.Right) - rect.Width));
-            past = MathF.Max(past, reach.Above - MathF.Min(top, top + baseline));
-            past = MathF.Max(past, MathF.Max(top + height, top + baseline) + reach.Below - rect.Height);
-            top += height;
+            LineReach reach = layout.ReachOf(line, result.GlyphRuns, result.GlyphStyles);
+            past = MathF.Max(past, MathF.Max(-reach.Left, reach.Right - line.Width));
+            past = MathF.Max(past, MathF.Max(reach.Above, decorated) - baseline);
+            past = MathF.Max(past, MathF.Max(reach.Below, decorated) + baseline - height);
         }
 
-        // A distance that is not a number is far too.
-        return past < TextLeaf.FarOverhang - 1 ? (byte)MathF.Ceiling(past) : TextLeaf.FarOverhang;
+        return WholePixels(past + ShadowReach(text));
     }
 
-    // Whether nothing a line draws can show inside the clip (design §5.0, "Lines beside the clip"): its box with what its glyphs, its
-    // decorations, and its shadows reach past it. Asked only for a line whose box is outside, so that a line inside pays for four
-    // comparisons. `drawn` is what the leaf's lines draw, made for the first line asked about.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private bool IsLineBeside(
-        in Vector4 clip,
-        TextLeaf text,
-        ShapingResult result,
-        LineLayoutResult layout,
-        ref LineReach? drawn,
-        float x,
-        float top,
-        float height,
-        float baseline
-    )
-    {
-        LineReach reach = drawn ??= DrawnReach(text, result, layout, keep: true);
-        return IsBeside(
-            clip,
-            x + reach.Left,
-            MathF.Min(top, top + baseline) - reach.Above,
-            x + reach.Right,
-            MathF.Max(top + height, top + baseline) + reach.Below
-        );
-    }
+    // A distance in whole pixels, or FarOverhang: for one the byte does not hold, and for one that is not a number.
+    private static byte WholePixels(float distance) => distance <= TextLeaf.FarOverhang - 1 ? (byte)MathF.Ceiling(distance) : TextLeaf.FarOverhang;
 
-    // What the glyphs, the decorations, and the shadows of a leaf's lines can cover; that of the glyphs is kept with the lines, or not.
-    private LineReach DrawnReach(TextLeaf text, ShapingResult result, LineLayoutResult layout, bool keep)
+    // That the overhangs kept are still enough: a change that should have forgotten them fails at the next frame that draws the text.
+    [Conditional("DEBUG")]
+    private static void VerifyOverhang(TextLeaf text, in Rect rect)
     {
-        LineReach glyphs = layout.Reach(result.GlyphRuns, result.GlyphStyles, keep);
-        float above = glyphs.Above;
-        float below = glyphs.Below;
-        TextRanges? ranges = text.Ranges;
-        if (ranges is { HasDecorations: true })
+        VerifyLineOverhang(text);
+        if (OverhangOf(text, rect) > text.Overhang)
         {
-            float thickness = 0;
-            foreach (PaintRun run in ranges.Paint)
-            {
-                thickness = MathF.Max(thickness, Look(ranges, run).Decoration?.Thickness ?? 0);
-            }
+            FailOverhang();
+        }
+    }
 
-            for (int i = 0; i < result.GlyphRuns.Length; i++)
-            {
-                FontRun run = result.GlyphRuns[i];
-                float far = DecorationReach(run.Font, result.GlyphStyles[i].Size * run.Scale, thickness);
-                above = MathF.Max(above, far);
-                below = MathF.Max(below, far);
-            }
+    [Conditional("DEBUG")]
+    private static void VerifyLineOverhang(TextLeaf text)
+    {
+        if (text.LineOverhang != TextLeaf.UnknownOverhang && ReadLineOverhang(text) > text.LineOverhang)
+        {
+            FailOverhang();
+        }
+    }
+
+    private static void FailOverhang() =>
+        Invariant.Fail("A text draws farther out than it did when its overhang was measured; forget the overhang at the change.");
+
+    // How far from the baseline the decorations of a text's ranges can draw, above or below.
+    private static float DecorationReach(TextLeaf text, ShapingResult result)
+    {
+        if (text.Ranges is not { HasDecorations: true } ranges)
+        {
+            return 0;
         }
 
-        Vector2 cast = HasShadows(text) ? ShadowReach(text, ranges) : default;
-        return new LineReach(glyphs.Left - cast.X, glyphs.Right + cast.X, above + cast.Y, below + cast.Y);
+        float thickness = 0;
+        foreach (PaintRun run in ranges.Paint)
+        {
+            thickness = MathF.Max(thickness, Look(ranges, run).Decoration?.Thickness ?? 0);
+        }
+
+        float far = 0;
+        for (int i = 0; i < result.GlyphRuns.Length; i++)
+        {
+            FontRun run = result.GlyphRuns[i];
+            far = MathF.Max(far, DecorationReach(run.Font, result.GlyphStyles[i].Size * run.Scale, thickness));
+        }
+
+        return far;
     }
 
     // How far from the baseline a decoration of a font can draw, above or below: the farthest of the three lines DrawDecoration
@@ -675,30 +714,35 @@ internal sealed partial class WindowFrames
         return (Math.Max(center, Math.Abs(metrics.XHeight ?? 0)) * units) + (1.5f * thickness) + DoubleSpacing;
     }
 
-    // How far past the text its shadows go, on each side: the farthest offset, and twice the blur's radius, which is four standard
-    // deviations; the image of a glyph's shadow ends at three.
-    private Vector2 ShadowReach(TextLeaf text, TextRanges? ranges)
+    // How far past the text the shadows it says itself go, on the side they go farthest.
+    private static float ShadowReach(TextLeaf text)
     {
-        Vector2 reach = ReachOf(OwnShadows(text), default);
-        if (ranges is { HasShadows: true })
+        float reach = ShadowReach(text.Shadows);
+        if (text.Ranges is { HasShadows: true } ranges)
         {
             foreach (PaintRun run in ranges.Paint)
             {
-                reach = ReachOf(Look(ranges, run).Shadows, reach);
+                reach = MathF.Max(reach, ShadowReach(Look(ranges, run).Shadows));
             }
         }
 
         return reach;
+    }
 
-        static Vector2 ReachOf(TextShadows? shadows, Vector2 reach)
+    // The same for the shadows that come from around the text, or that move in this frame.
+    private float OuterShadowReach(TextLeaf text) => _textShadows is null && !ReferenceEquals(text, _movingText) ? 0 : ShadowReach(OwnShadows(text));
+
+    // The farthest offset, and twice the blur's radius, which is four standard deviations; the image of a glyph's shadow ends at three.
+    private static float ShadowReach(TextShadows? shadows)
+    {
+        float reach = 0;
+        for (int i = 0; i < (shadows?.Count ?? 0); i++)
         {
-            for (int i = 0; i < (shadows?.Count ?? 0); i++)
-            {
-                reach = Vector2.Max(reach, Vector2.Abs(shadows![i].Offset) + new Vector2(2 * shadows[i].BlurRadius));
-            }
-
-            return reach;
+            Vector2 offset = Vector2.Abs(shadows![i].Offset);
+            reach = MathF.Max(reach, MathF.Max(offset.X, offset.Y) + (2 * shadows[i].BlurRadius));
         }
+
+        return reach;
     }
 
     // The range of the look that holds a cluster in the middle of a line, which a walk from the line's start would reach.
