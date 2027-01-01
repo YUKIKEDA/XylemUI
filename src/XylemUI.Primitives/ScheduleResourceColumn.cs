@@ -10,18 +10,10 @@ namespace XylemUI.Primitives;
 public sealed record ScheduleResourceColumn(string Header, Func<ScheduleResource, string> Text)
 {
     /// <summary>
-    /// Gets the width of the column, in logical pixels; 80 by default.
+    /// Gets the signal of the column's width, in logical pixels; one of 80 by default. The timeline follows it; a width that is
+    /// negative or not a finite number is a mistake it reports, and the column stays as it was.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number above 0.</exception>
-    public float Width
-    {
-        get;
-        init =>
-            field =
-                float.IsFinite(value) && value > 0
-                    ? value
-                    : throw new ArgumentOutOfRangeException(nameof(Width), value, "The width of a column is a finite number above 0.");
-    } = 80;
+    public Signal<float> Width { get; init; } = Signal.Create(80f);
 
     /// <inheritdoc/>
     public override string ToString()

@@ -118,7 +118,7 @@ public static partial class Primitive
                 Rect body = input.Frames.WindowBox(_s._body);
                 Vector2 offset = _list.Scroll.OffsetValue;
                 IReadOnlyList<DateOnly> dates = _s._dates.Get();
-                float minute = (at.X - body.X - _beside + offset.X) / _dayWidth.Get() * DayMinutes;
+                float minute = (at.X - body.X - _beside.Get() + offset.X) / _dayWidth.Get() * DayMinutes;
                 minute = Math.Clamp(minute, 0, (dates.Count * DayMinutes) - 1);
                 DateOnly date = dates[(int)(minute / DayMinutes)];
                 ScheduleCell cell = ByDays

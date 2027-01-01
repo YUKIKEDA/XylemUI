@@ -85,6 +85,46 @@ public sealed class ScheduleDragTests
     }
 
     /// <summary>
+    /// The appointment lands where the button is released, also when no move went there (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - a on Monday, 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Press its middle; move 24 down, a slot; release 48 down.
+    ///
+    /// Expected:
+    /// - One change, to 10:00 to 11:00.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Release_WhereNoMoveWent_LandsThere()
+    {
+        await using ScheduleScene scene = await ScheduleScene.StartAsync([At("a", 9, 10)]);
+        (int x, int y) = scene.Middle("a");
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x, y + 24);
+        var release = new PointerInput(
+            PointerInputKind.Up,
+            x,
+            y + 48,
+            PointerButton.Left,
+            PointerButtons.None,
+            KeyModifiers.None,
+            1,
+            scene.App.Time.Elapsed,
+            PointerType.Mouse
+        );
+        scene.App.Input.Handle(release);
+        _ = scene.App.PumpAndSettle();
+
+        AppointmentChange<string> change = Assert.Single(scene.Changes);
+        Assert.Equal(At("a", 10, 11), change.After);
+    }
+
+    /// <summary>
     /// The focus goes with the appointment to its new day when the app changes its data only later, and stays where the user has put it
     /// in the meantime.
     /// </summary>

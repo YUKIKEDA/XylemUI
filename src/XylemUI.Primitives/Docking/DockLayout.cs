@@ -19,6 +19,7 @@ public sealed record DockLayout
     /// <param name="hidden">The closed tools.</param>
     /// <param name="returns">The places floating panels came from.</param>
     /// <param name="active">The panel whose group of the documents' area was used last.</param>
+    /// <param name="chosen">The panel put or selected last.</param>
     internal DockLayout(
         Func<string, DockPanel?> panels,
         DockNode documents,
@@ -26,7 +27,8 @@ public sealed record DockLayout
         IReadOnlyList<DockWindow> floating,
         IReadOnlyList<DockHidden> hidden,
         IReadOnlyList<DockHidden> returns,
-        string? active
+        string? active,
+        DockChoice? chosen
     )
     {
         Panels = panels;
@@ -36,6 +38,7 @@ public sealed record DockLayout
         Hidden = hidden;
         Returns = returns;
         Active = active;
+        Chosen = chosen;
     }
 
     /// <summary>
@@ -69,6 +72,12 @@ public sealed record DockLayout
 
     /// <summary>Gets the panel whose group of the documents' area was used last (answer 2-10), or <see langword="null"/>.</summary>
     internal string? Active { get; }
+
+    /// <summary>
+    /// Gets the panel a method put in a group or selected last, or <see langword="null"/>. A dock brings it into view, also when the
+    /// layout is otherwise the same: it ends a zoom that hides the panel and slides a folded tool out. It is not saved.
+    /// </summary>
+    internal DockChoice? Chosen { get; }
 
     /// <summary>
     /// Makes a layout with nothing placed: one empty group in the documents' area.
@@ -105,7 +114,7 @@ public sealed record DockLayout
     public string ToJson(int version) => DockJson.Write(this, version);
 
     /// <summary>
-    /// Puts a panel and selects it; selects it when it is already in a group.
+    /// Puts a panel and selects it; selects it when it is already placed (<see cref="Select"/>).
     /// </summary>
     /// <param name="id">The panel.</param>
     /// <param name="target">The place; by default the documents' group used last, directly right of its selected tab.</param>
@@ -117,14 +126,9 @@ public sealed record DockLayout
         var draft = new DockDraft(this);
         DockPanel panel = draft.Definition(id);
         DockDraft.Location at = draft.Find(id);
-        if (at.Group is { } group)
+        if (at.Spot != DockDraft.Spot.None)
         {
-            return Selected(draft, id, at, group);
-        }
-
-        if (at.Spot == DockDraft.Spot.Folded)
-        {
-            return this;
+            return Selected(draft, id, at);
         }
 
         draft.Check(panel, id, target);
@@ -158,7 +162,7 @@ public sealed record DockLayout
 
     /// <summary>
     /// Shows a panel: a closed tool comes back where it was, a panel never placed goes to its <see cref="DockPanel.DefaultPlace"/>
-    /// (a tool) or the documents' area (a document), and a panel in a group is selected.
+    /// (a tool) or the documents' area (a document), and a placed panel is selected (<see cref="Select"/>).
     /// </summary>
     /// <param name="id">The panel.</param>
     /// <returns>The new layout.</returns>
@@ -168,14 +172,9 @@ public sealed record DockLayout
         var draft = new DockDraft(this);
         DockPanel panel = draft.Definition(id);
         DockDraft.Location at = draft.Find(id);
-        if (at.Group is { } group)
+        if (at.Spot != DockDraft.Spot.None)
         {
-            return Selected(draft, id, at, group);
-        }
-
-        if (at.Spot == DockDraft.Spot.Folded)
-        {
-            return this;
+            return Selected(draft, id, at);
         }
 
         DockTarget fallback = panel.Kind == DockPanelKind.Tool ? DockTarget.Edge(panel.DefaultPlace) : DockTarget.Documents;
@@ -295,8 +294,9 @@ public sealed record DockLayout
     }
 
     /// <summary>
-    /// Selects a panel's tab, and makes its group the documents' group used last when it is in the documents' area. A folded tool
-    /// is left as it is.
+    /// Selects a panel's tab, and makes its group the documents' group used last when it is in the documents' area. The dock shows the
+    /// panel: a maximized group that hides it goes back to its size, and a tool folded to an edge slides out. The focus stays where it
+    /// is, unless it was in a tool that slides in for this one.
     /// </summary>
     /// <param name="id">The panel.</param>
     /// <returns>The new layout.</returns>
@@ -305,8 +305,7 @@ public sealed record DockLayout
     {
         var draft = new DockDraft(this);
         draft.Definition(id);
-        DockDraft.Location at = Placed(draft, id);
-        return at.Group is { } group ? Selected(draft, id, at, group) : this;
+        return Selected(draft, id, Placed(draft, id));
     }
 
     /// <inheritdoc/>
@@ -337,14 +336,15 @@ public sealed record DockLayout
         return target.Panel != id && (panel.Places & draft.PlaceOf(target)) != 0;
     }
 
-    private static DockLayout Selected(DockDraft draft, string id, DockDraft.Location at, DockDraft.Group group)
+    private static DockLayout Selected(DockDraft draft, string id, DockDraft.Location at)
     {
-        group.Select(id);
+        at.Group?.Select(id);
         if (at.Spot == DockDraft.Spot.Documents)
         {
             draft.Active = id;
         }
 
+        draft.Chosen = DockChoice.Of(id);
         return Done(draft);
     }
 

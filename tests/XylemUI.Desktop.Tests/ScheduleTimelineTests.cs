@@ -167,7 +167,7 @@ public sealed class ScheduleTimelineTests
             ResourceColumns =
             [
                 new ScheduleResourceColumn("Seats", static _ => "8"),
-                new ScheduleResourceColumn("Floor", static _ => "2F") { Width = 50 },
+                new ScheduleResourceColumn("Floor", static _ => "2F") { Width = Signal.Create(50f) },
             ],
         };
         await using Scene scene = await Scene.StartAsync(_ => [At("nine", 9, 10, "a")], options);
@@ -181,6 +181,64 @@ public sealed class ScheduleTimelineTests
         float[] after = [scene.TextOf("Ann").X, scene.TextOf("8").X, scene.TextOf("2F").X];
         Assert.Equal(before, after);
         Assert.Equal("Ann, 1 appointment, Seats 8, Floor 2F", scene.Names(SemanticsRole.List)[0]);
+    }
+
+    /// <summary>
+    /// The columns beside the time follow the widths the app writes, and the time starts after them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A timeline of a week with the column Seats and the group Sales, each width the default's own signal.
+    ///
+    /// Steps:
+    /// - Scroll 60 across; write 200 to the names' width, then 50 to the seats'; then −1, not a number, and infinity to it, each with
+    ///   50 after it. Then widen the names to fill the view, and scroll to 60.
+    ///
+    /// Expected:
+    /// - The seats go from 160 to 200, and the time's first hour that shows, from 240 to 280 and to 250; the rows show as far across as
+    ///   before. With no room left for the time, the columns stay no more: the scroll moves them too, and the seats are at 700. Each
+    ///   width that is no width is reported once, and the columns stay as they were.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_FollowTheirWidths()
+    {
+        var seats = new ScheduleResourceColumn("Seats", static _ => "8");
+        ScheduleOptions<string> options = Options(ScheduleView.TimelineWeek) with { Resources = static () => People, ResourceColumns = [seats] };
+        await using Scene scene = await Scene.StartAsync(_ => [At("nine", 9, 10, "a")], options);
+        scene.Wheel(-60, 0);
+        List<(float Seats, float Nine, float Offset)> seen = [];
+        void See()
+        {
+            _ = scene.App.PumpAndSettle();
+            seen.Add((scene.TextOf("8").X, scene.BoxOf("nine").X, scene.Offset.X));
+        }
+
+        See();
+        options.ResourceNameWidth.Set(200);
+        See();
+        seats.Width.Set(50);
+        See();
+        foreach (float width in new[] { -1, float.NaN, float.PositiveInfinity })
+        {
+            seats.Width.Set(width);
+            _ = scene.App.PumpAndSettle();
+            _ = Assert.IsType<ArgumentOutOfRangeException>(Assert.Single(scene.App.TakeExceptions()).Exception);
+            Assert.Equal((200f, seen[2].Nine), (scene.TextOf("8").X, scene.BoxOf("nine").X));
+            seats.Width.Set(50);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        options.ResourceNameWidth.Set(760);
+        _ = scene.App.PumpAndSettle();
+        (float Nine, float Offset) whole = (scene.BoxOf("nine").X, scene.Offset.X);
+        scene.Wheel(1800, 0);
+
+        // Monday is the second day.
+        float nine = ((24 + 9) * 60) - 1860;
+        Assert.Equal([(160f, 240 + nine, 1860f), (200f, 280 + nine, 1860f), (200f, 250 + nine, 1860f)], seen);
+        Assert.Equal((810 + nine, 1860f), whole);
+        Assert.Equal((760f - 60, 60f), (scene.TextOf("8").X, scene.Offset.X));
     }
 
     /// <summary>
@@ -844,8 +902,6 @@ public sealed class ScheduleTimelineTests
         {
             _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ScheduleOptions<string> { TimelineHourWidth = width });
             _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ScheduleOptions<string> { TimelineDayWidth = width });
-            _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ScheduleOptions<string> { ResourceNameWidth = width });
-            _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ScheduleResourceColumn("a", static _ => "b") { Width = width });
         }
 
         _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new ScheduleOptions<string> { TimelineMaxStack = 0 });

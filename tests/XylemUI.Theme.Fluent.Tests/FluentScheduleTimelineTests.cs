@@ -104,8 +104,8 @@ public sealed class FluentScheduleTimelineTests
             Resources = static () => Resources,
             ResourceColumns =
             [
-                new ScheduleResourceColumn("Seats", static one => one.Group == "Rooms" ? "8" : string.Empty) { Width = 56 },
-                new ScheduleResourceColumn("Floor", static one => one.Key == "blue" ? "2F" : "3F") { Width = 56 },
+                new ScheduleResourceColumn("Seats", static one => one.Group == "Rooms" ? "8" : string.Empty) { Width = Signal.Create(56f) },
+                new ScheduleResourceColumn("Floor", static one => one.Key == "blue" ? "2F" : "3F") { Width = Signal.Create(56f) },
             ],
             CollapsedGroups = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Support" }),
             TimelineMaxStack = view == 2 ? 2 : null,

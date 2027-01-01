@@ -97,7 +97,7 @@ public static partial class Primitive
             // The columns beside the time, their indices with the time's after them, and their width together.
             private readonly int _besides;
             private readonly IReadOnlySignal<IReadOnlyList<int>> _columns;
-            private readonly float _beside;
+            private readonly Computed<float> _beside;
             private readonly Computed<float> _dayWidth;
 
             // The first time in view, in pixels from the first shown: where a title stays whose appointment started before it.
@@ -116,24 +116,25 @@ public static partial class Primitive
                 (_s, _options, _dress, _tree) = (schedule, schedule._options, schedule._dress, schedule._tree);
                 (_wholeDays, _showsDays) = (view.IsTimelineMonth, view.IsTimelineMonth || view.IsWeek);
                 _besides = _options.Resources is null ? 0 : 1 + _options.ResourceColumns.Count;
-                float[] widths = new float[_besides + 1];
-                for (int i = 0; i < _besides; i++)
-                {
-                    widths[i] = i == 0 ? _options.ResourceNameWidth : _options.ResourceColumns[i - 1].Width;
-                    _beside += widths[i];
-                }
-
-                _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, widths.Length)]);
+                _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, _besides + 1)]);
+                _cells = new VirtualColumns(_list) { FrozenCount = _besides };
+                _cells.SetWidths(new float[_besides + 1]);
+                _beside = Computed.Create(() => _cells.PositionOf(_besides));
                 _dayWidth = Computed.Create(() =>
                     _s
                         ._axis.Get()
                         .DayWidth(
-                            _list.Scroll.Viewport.Get().Width - _beside,
+                            _list.Scroll.Viewport.Get().Width - _beside.Get(),
                             _wholeDays ? _options.TimelineDayWidth : 24 * _options.TimelineHourWidth
                         )
                 );
-                _cells = new VirtualColumns(_list) { FrozenCount = _besides };
-                _cells.SetWidths(widths);
+                for (int i = 0; i < _besides; i++)
+                {
+                    int column = i;
+                    Signal<float> width = i == 0 ? _options.ResourceNameWidth : _options.ResourceColumns[i - 1].Width;
+                    _ = Effect.Create(() => _cells.SetWidth(column, width.Get()));
+                }
+
                 _ = Effect.Create(() => _cells.SetWidth(_besides, _s._dates.Get().Count * _dayWidth.Get()));
                 _inView = Computed.Create(() => -StartOfTime());
                 _entries = Computed.Create(Entries);
@@ -408,7 +409,8 @@ public static partial class Primitive
                             Element count = Elements.Text(() =>
                                 folded.Get() ? _s._strings.Get().ScheduleRowsLabel(row.Get().Resources) : string.Empty
                             );
-                            Element heading = Row(_dress.Group?.Invoke(name, count, folded) ?? Row(name, count)).Width(_beside).FlexShrink(0);
+                            Element heading = Row(_dress.Group?.Invoke(name, count, folded) ?? Row(name, count)).FlexShrink(0);
+                            _ = Effect.Create(() => heading.Width(_beside.Get()));
                             _s.Tell(heading, SchedulePart.TimelineGroupName);
                             Element cell = Row(heading);
                             _tree.SetPartAccessibility(cell.Node, new AccessibilityInfo { Excluded = true });
@@ -751,10 +753,10 @@ public static partial class Primitive
             }
 
             // The width of the columns beside the time while they stay in place.
-            private float FrozenWidth() => _cells.Frozen.Get() > 0 ? _beside : 0;
+            private float FrozenWidth() => _cells.Frozen.Get() > 0 ? _beside.Get() : 0;
 
             // Where the first time shown starts in the layers.
-            private float StartOfTime() => _beside - FrozenWidth() - _list.Scroll.Offset.Get().X;
+            private float StartOfTime() => _beside.Get() - FrozenWidth() - _list.Scroll.Offset.Get().X;
         }
     }
 }
