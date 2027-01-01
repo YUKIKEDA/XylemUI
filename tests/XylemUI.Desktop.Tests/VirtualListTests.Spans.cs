@@ -60,7 +60,7 @@ public sealed partial class VirtualListTests
     public async Task Spans_StripWithABorder_PutsItsItemsInsideTheBordersPixels()
     {
         var scene = new SpanScene(border: 1);
-        await using HeadlessApp app = await HeadlessApp.StartAsync(scene.Build, new HeadlessAppOptions { Scale = 1.5f });
+        await using HeadlessApp app = await HeadlessApp.StartAsync(scene.Build, new HeadlessOptions { Scale = 1.5f });
         _ = app.PumpAndSettle();
 
         Rect item = RectOf(app, "e0_3");
