@@ -281,10 +281,9 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
             int pressed = -1;
             using var scene = new TextScene(font);
             scene.Mount(() =>
-                Box()
+                Column()
                     .Width(200)
                     .Height(100)
-                    .FlexColumn()
                     .Overflow(Overflow.Hidden, Overflow.Hidden)
                     .Children([
                         .. Enumerable
@@ -292,7 +291,8 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
                             .Select(row =>
                             {
                                 var layout = new TextLayout("nn", Style);
-                                return Text("HH")
+                                return Elements
+                                    .Text("HH")
                                     .FontSize(20)
                                     .Height(30)
                                     .FlexShrink(0)

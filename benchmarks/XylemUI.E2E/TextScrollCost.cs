@@ -60,7 +60,7 @@ internal static class TextScrollCost
             var times = new double[Samples];
             for (int i = -Warm; i < Samples; i++)
             {
-                _ = state.SetOffset(new Vector2(0, (i + Warm) * 3 % 1_000));
+                _ = state.SetOffset(new Vector2(0, ((i + Warm) * 3) % 1_000));
                 tree.MarkRootsToBuild();
                 long start = Stopwatch.GetTimestamp();
                 frames.RunFrame();
@@ -80,7 +80,8 @@ internal static class TextScrollCost
     }
 
     private static Element Line(int leaf, int lines) =>
-        Text(string.Join('\n', Enumerable.Range(leaf, lines).Select(i => $"line {i:D4}: the quick brown fox jumps over it")))
+        Elements
+            .Text(string.Join('\n', Enumerable.Range(leaf, lines).Select(i => $"line {i:D4}: the quick brown fox jumps over it")))
             .FontSize(14)
             .LineHeight(20);
 
