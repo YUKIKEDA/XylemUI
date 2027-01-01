@@ -8,7 +8,7 @@ internal interface INodeWatcher
 {
     /// <summary>
     /// Called after a frame's layout pass, before the frame's request is cleared and before the draw stage
-    /// (<see cref="UiTree.TellWatchersAfterLayout"/>), so that a transform written from the new boxes is drawn in the same frame and
+    /// (<see cref="UiTree.TellWatchersAfterLayout(UiWindow)"/>), so that a transform written from the new boxes is drawn in the same frame and
     /// asks for no frame after it. It writes paint alone: a layout it marks waits for the next frame something else asks for.
     /// </summary>
     void AfterLayout();

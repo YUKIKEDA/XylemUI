@@ -499,6 +499,65 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row CT1b's chat sample (design §13.1, "チャットの見本と吹き出し", "読み上げ") reads a sent message's answer: "Writing a response" once
+    /// when it starts, and the whole answer once when it ends, named by who said it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Chat, whose last stops of Tab are the message field, Attach, and Send, with no focus at the start; its first answer
+    ///   is "Here is a short plan." to "Would you like me to write the days out?", whose first word comes after 600 ms and the others
+    ///   40 ms apart (about 2.5 seconds in all).
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Shift+Tab three times, to the message field (from no focus, Shift+Tab starts at the last stop); type h and i; press Enter;
+    ///   wait 2.5 seconds, then 5 seconds.
+    ///
+    /// Expected:
+    /// - The field is read with its placeholder "Message".
+    /// - After Enter, NVDA speaks "Writing a response" once, and later one utterance that holds "Assistant said:" and the answer's
+    ///   last sentence. NVDA's speech is written to the test's output.
+    /// </remarks>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Chat_SentMessage_ReadsTheStartAndTheWholeAnswer(string locale)
+    {
+        var keys = new KeySteps();
+        int field = keys.Add("shift+tab", 3);
+        _ = keys.Add("h");
+        _ = keys.Add("i");
+        int send = keys.Add("enter");
+        _ = keys.Add("wait:2500");
+        int end = keys.Add("wait:5000");
+
+        SpeechLog log = NvdaRun.Run("Chat", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        if (!log[field].Any(utterance => utterance.Contains("Message", StringComparison.Ordinal)))
+        {
+            log.Fail("Shift+Tab three times did not read the message field \"Message\".");
+        }
+
+        int writing = 0;
+        int answer = 0;
+        for (int step = send; step <= end; step++)
+        {
+            writing += log[step].Count(utterance => utterance.Contains("Writing a response", StringComparison.Ordinal));
+            answer += log[step]
+                .Count(utterance =>
+                    utterance.Contains("Assistant said:", StringComparison.Ordinal)
+                    && utterance.Contains("Would you like me to write the days out?", StringComparison.Ordinal)
+                );
+        }
+
+        if (writing != 1 || answer != 1)
+        {
+            log.Fail($"After Enter, NVDA spoke \"Writing a response\" {writing} times and the whole answer {answer} times, not once each.");
+        }
+    }
+
+    /// <summary>
     /// Row B6's teaching tip (PR #1484) is announced once, with its title, when its button opens it: the teaching tip is a polite
     /// live region and the nodes in it are not (design §13.1, "TeachingTip"; PR #1303's question 15).
     /// </summary>

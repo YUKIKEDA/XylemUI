@@ -232,7 +232,7 @@
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
-//   texts-marker [nolanguage] [--a11y none|tree|accesskit]
+//   texts-marker [nolanguage] [--a11y none|tree|accesskit] [--texts none|all|one]
 //                              no window: row M1b's texts window on the hardware's device, 200 frames that switch its marker
 //                              alone: whole, to the draw, the draw, the GPU, the bytes, and the frame log's stages; --a11y starts
 //                              the accessibility tree, or AccessKit's provider of a hidden window (TextsMarkerCost.cs)
@@ -668,7 +668,11 @@ return SceneErrors.Finish(
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
-        "texts-marker" => TextsMarkerCost.Run(language: !args.Contains("nolanguage"), External.Option(args, "--a11y") ?? "none"),
+        "texts-marker" => TextsMarkerCost.Run(
+            language: !args.Contains("nolanguage"),
+            External.Option(args, "--a11y") ?? "none",
+            External.Option(args, "--texts") ?? "none"
+        ),
         "buttons-theme" => TextsMarkerCost.RunButtons(Number(1, 100)),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),
@@ -734,7 +738,8 @@ return SceneErrors.Finish(
         "dpi-awareness" => DpiAwareness.Run(),
         "fill-rect" => GlyphResolve.FillRectCost(
             args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? float.Parse(args[1], CultureInfo.InvariantCulture) : 1,
-            grouped: args.Contains("--grouped")
+            grouped: args.Contains("--grouped"),
+            bordered: args.Contains("--bordered")
         ),
         "hit-region" => HitCost.Run(),
         "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),

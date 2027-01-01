@@ -53,4 +53,38 @@ public sealed class TextContentWidthTests
 
         Assert.Equal(302.9414f, text.Width, 0.01f);
     }
+
+    /// <summary>
+    /// A URL in a row narrower than it, whose min-content width the row reads, lays out in a Debug build: at its min-content width,
+    /// its widest piece, which Pass2 lays out without the kerning across its end that Pass1 counts, is narrower than the
+    /// min-content width, and does not fail the check of the content widths (Issue #2288).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app of 400 × 400 with its test fonts: a column holding a row 120 px wide of
+    ///   "https://example.com/trips/2027/summer/the-coast/beaches/the-long-beach-by-the-old-harbour/photos/morning.png" at 14 px,
+    ///   the text of the chat bubble's test that found it. Its content widths are (93.1, 769.13184) px, and its widest piece lays
+    ///   out 93.00201 px wide.
+    ///
+    /// Steps:
+    /// - Start the app and settle it.
+    ///
+    /// Expected:
+    /// - No invariant fails. The text is no wider than the row, on more than one line.
+    /// </remarks>
+    [UiFact]
+    public async Task Url_WhosePieceLaysOutNarrowerThanItsMinContentWidth_LaysOut()
+    {
+        const string Url = "https://example.com/trips/2027/summer/the-coast/beaches/the-long-beach-by-the-old-harbour/photos/morning.png";
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            static () => Column(Row(Elements.Text(Url).FontSize(14).TestId("text")).Width(120)),
+            new HeadlessOptions { Width = 400, Height = 400 }
+        );
+
+        _ = app.PumpAndSettle();
+        Rect text = app.Tree.GetRect(app.Find("text").Node);
+
+        Assert.True(text.Width <= 120.01f, $"The text is {text.Width} wide.");
+        Assert.True(text.Height > 20, $"The text is {text.Height} high.");
+    }
 }

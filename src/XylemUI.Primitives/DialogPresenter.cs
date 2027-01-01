@@ -95,7 +95,7 @@ public abstract class DialogPresenter
 
             var state = new ScrollState();
             Element box = Shrinking(ScrollView(Column(parts[..count]), state).ScrollBars());
-            _ = Effect.Create(() => box.Focusable(state.MaxOffset.Get().Y > 0));
+            ThemeLayout.FocusableWhileItScrolls(box, state);
             return box;
         }
 
