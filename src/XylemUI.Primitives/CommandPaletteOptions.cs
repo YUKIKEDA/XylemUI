@@ -22,6 +22,7 @@ public sealed record CommandPaletteOptions
         "datagrid",
         "dialog",
         "dock",
+        "document",
         "dropdown",
         "editablelabel",
         "flipview",
