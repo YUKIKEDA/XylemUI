@@ -184,11 +184,11 @@ internal readonly record struct LayoutCacheKey(
             return node.Layout.IntrinsicWidths is null || node.Layout.WidthsReadHeight;
         }
 
+        // A wrapping column breaks its lines at its height, and a column that hides the children that do not fit
+        // (UiTree.SetOverflowRow) hides them by its height: either's width follows its height.
         return style.Algorithm switch
         {
             LayoutAlgorithm.Block => false,
-            // A wrapping column breaks its lines at its height, and a column that hides the children that do not fit
-            // (UiTree.SetOverflowRow) hides them by its height: either's width follows its height.
             LayoutAlgorithm.Flex flex => (flex.Props.Wrap != FlexWrap.NoWrap || node.IsOverflowRow)
                 && flex.Props.Direction is FlexDirection.Column or FlexDirection.ColumnReverse,
             _ => true,
