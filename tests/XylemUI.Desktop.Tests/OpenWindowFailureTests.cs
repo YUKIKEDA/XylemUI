@@ -228,6 +228,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
 
+        public bool ShowNotification(AppNotification notification) => throw new NotSupportedException();
+
+        public void RemoveNotificationRegistration() => throw new NotSupportedException();
+
         public void Post(Action callback) => _posted.Enqueue(callback);
 
         public void RunPosted()
@@ -295,6 +299,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
 
+        public IPlatformNotifications Notifications => throw new NotSupportedException();
+
         public void Dispose() => _fonts.Dispose();
 
         public void ThrowAt(Step step)
@@ -335,6 +341,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public WindowPlacement Placement => default;
 
         public void SetState(WindowState state) { }
+
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
 
         public IRenderTarget Target => Drawing;
 
