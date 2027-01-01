@@ -24,9 +24,11 @@ internal sealed class FontPunctuation
     private readonly PunctuationClass _semicolon;
     private readonly bool _fullWidthQuotes;
 
-    // The close marks whose halved advance was read (design §4.14, "行の終わり"), and what halt takes off each, in font units.
+    // The close marks whose halved advance was read (design §4.14, "行の終わり"), what halt takes off the advance of each, and how
+    // far it moves the glyph, in font units.
     private char[] _halved = [];
     private int[] _savings = [];
+    private int[] _shifts = [];
     private int _halvedCount;
 
     private FontPunctuation(
@@ -143,42 +145,50 @@ internal sealed class FontPunctuation
     }
 
     /// <summary>
-    /// Returns what <c>halt</c> takes off the advance of a close mark alone, in font units: the half a line's last mark gives up so
-    /// that the line fits (design §4.14, "行の終わり"). Shaped once for each mark, without and with <c>halt</c>, and kept.
+    /// Returns what <c>halt</c> does to a close mark alone, in font units: the half of its advance a line's last mark gives up so
+    /// that the line fits (design §4.14, "行の終わり"), and how far it moves the glyph. Shaped once for each mark, without and with
+    /// <c>halt</c>, and kept. <c>halt</c> is a single adjustment of the one glyph, so the mark halved in a line changes by the same.
     /// </summary>
     /// <param name="font">The font the classes were read for.</param>
     /// <param name="mark">The close mark.</param>
     /// <param name="shaper">The shaper, of this thread.</param>
-    /// <returns>The saving; 0 when the mark is not one glyph or <c>halt</c> does not narrow it.</returns>
-    public int SavingOf(Font font, char mark, TextShaper shaper)
+    /// <returns>The saving, 0 when the mark is not one glyph or <c>halt</c> does not narrow it, and the change of the glyph's x
+    /// offset.</returns>
+    public (int Saving, int Shift) HaltOf(Font font, char mark, TextShaper shaper)
     {
         for (int i = 0; i < _halvedCount; i++)
         {
             if (_halved[i] == mark)
             {
-                return _savings[i];
+                return (_savings[i], _shifts[i]);
             }
         }
 
         ReadOnlySpan<char> text = [mark];
         ReadOnlySpan<ShapedGlyph> full = shaper.ShapeRange(font, text, 0, 1, Language);
         int saving = 0;
+        int shift = 0;
         if (full.Length == 1)
         {
-            int advance = full[0].XAdvance;
+            (int advance, int offset) = (full[0].XAdvance, full[0].XOffset);
             ReadOnlySpan<ShapedGlyph> halved = shaper.ShapeRange(font, text, 0, 1, Language, null, halt: [0]);
-            saving = halved.Length == 1 ? Math.Max(0, advance - halved[0].XAdvance) : 0;
+            if (halved.Length == 1 && advance > halved[0].XAdvance)
+            {
+                (saving, shift) = (advance - halved[0].XAdvance, halved[0].XOffset - offset);
+            }
         }
 
         if (_halvedCount == _halved.Length)
         {
             Array.Resize(ref _halved, Math.Max(4, _halvedCount * 2));
             Array.Resize(ref _savings, _halved.Length);
+            Array.Resize(ref _shifts, _halved.Length);
         }
 
         _halved[_halvedCount] = mark;
-        _savings[_halvedCount++] = saving;
-        return saving;
+        _savings[_halvedCount] = saving;
+        _shifts[_halvedCount++] = shift;
+        return (saving, shift);
     }
 
     private static FontPunctuation With(TextLanguage language) =>

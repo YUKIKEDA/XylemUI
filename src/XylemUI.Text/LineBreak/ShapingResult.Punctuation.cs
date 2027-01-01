@@ -172,11 +172,11 @@ internal sealed partial class ShapingResult
                 continue;
             }
 
-            int saving = punctuation.SavingOf(font, _text[mark], shaper);
+            (int saving, int shift) = punctuation.HaltOf(font, _text[mark], shaper);
             if (saving > 0)
             {
                 Grow(ref _endMarks, _endMarkCount + 1);
-                _endMarks[_endMarkCount++] = new EndMark(end, mark, saving * _scales[run]);
+                _endMarks[_endMarkCount++] = new EndMark(end, mark, saving * _scales[run], shift * _scales[run]);
             }
         }
     }
@@ -282,9 +282,9 @@ internal sealed partial class ShapingResult
         }
     }
 
-    // A close mark at the end of a piece: the break opportunity after it (after a hard break that follows it), its position, and the
-    // width halt takes off it.
-    private readonly record struct EndMark(int Position, int Mark, float Saving)
+    // A close mark at the end of a piece: the break opportunity after it (after a hard break that follows it), its position, the
+    // width halt takes off it, and how far halt moves its glyph.
+    private readonly record struct EndMark(int Position, int Mark, float Saving, float Shift)
     {
         /// <inheritdoc/>
         public override string ToString()

@@ -539,8 +539,9 @@ internal sealed partial class ShapingResult
     }
 
     // One line's glyphs: the head and the tail shaped again where needed, the rest as shaped once. Returns its widths; with no
-    // result, only measures them. With `halfEnd`, the line's last close mark, before the hard break that ends it if any, is shaped
-    // again with halt.
+    // result, only measures them. With `halfEnd`, the line's last close mark, before the hard break that ends it if any, is halved:
+    // as shaped once, less what halt does to the mark alone, when it is in the part shaped once (halt is a single adjustment of
+    // the one glyph, and FindEndMarks took only a mark of one glyph); shaped again with halt when the head or the tail takes it.
     private (float Width, float WithSpaces) LayLine(in LineSpan line, TextShaper shaper, LineLayoutResult? result, bool halfEnd = false)
     {
         int headEnd = line.Start;
@@ -561,10 +562,20 @@ internal sealed partial class ShapingResult
         }
 
         int haltAt = -1;
+        int halvedGlyph = -1;
+        EndMark halved = default;
         if (halfEnd)
         {
-            haltAt = _endMarks[EndMarkAt(line.End)].Mark;
-            tailStart = Math.Min(tailStart, haltAt > line.Start && IsUnsafe(haltAt) ? PreviousSafe(haltAt, line.Start) : haltAt);
+            halved = _endMarks[EndMarkAt(line.End)];
+            if (halved.Mark >= headEnd && halved.Mark < tailStart && !IsUnsafe(halved.Mark))
+            {
+                halvedGlyph = _glyphAt[halved.Mark];
+            }
+            else
+            {
+                haltAt = halved.Mark;
+                tailStart = Math.Min(tailStart, haltAt > line.Start && IsUnsafe(haltAt) ? PreviousSafe(haltAt, line.Start) : haltAt);
+            }
         }
 
         tailStart = Math.Max(tailStart, headEnd);
@@ -598,7 +609,13 @@ internal sealed partial class ShapingResult
         int from = Math.Max(headEnd, line.Start);
         for (int g = FirstGlyphAt(from); g < _glyphCount && _glyphs[g].Cluster < tailStart; g++)
         {
-            Append(_glyphs[g], result, trimmed, ref width, ref withSpaces);
+            LaidGlyph glyph = _glyphs[g];
+            if (g == halvedGlyph)
+            {
+                glyph = glyph with { Advance = glyph.Advance - halved.Saving, OffsetX = glyph.OffsetX + halved.Shift };
+            }
+
+            Append(glyph, result, trimmed, ref width, ref withSpaces);
         }
 
         // The tail: shaped up to the line's end, with no text after it as context.

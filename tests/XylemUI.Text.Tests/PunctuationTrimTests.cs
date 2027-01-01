@@ -495,6 +495,59 @@ public sealed class PunctuationTrimTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// A line ended by a close mark it fits only halved takes the mark as shaped once, less what halt does to the mark alone, when
+    /// no shaping again reaches the mark: the glyphs are those of the line shaped again with the mark's halt (design §4.14, "行の終わり",
+    /// "費用").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 400 random texts in the punctuation test font, at 1,000 px or 13 px, the spacing of punctuation on: a kana or kanji (some
+    ///   that the font kerns before 。 and 、, such as ト and す) or a Latin word, a close mark (。, 、, 」, or ）), and 日日. Seeded,
+    ///   so a failure repeats.
+    ///
+    /// Steps:
+    /// - Shape the first line's text alone with halt on its mark, and wrap at that width; lay out.
+    ///
+    /// Expected:
+    /// - The first line ends after the mark, is not cut in an emergency, and has the glyphs of the line shaped alone with halt: the
+    ///   same glyphs, advances, and offsets (to 0.001 px).
+    /// </remarks>
+    [Fact]
+    public void LineEnd_HalvedInPlace_HasTheGlyphsShapedAgainWithHalt()
+    {
+        string[] bodies = ["ト", "テ", "キ", "す", "ま", "で", "と", "う", "き", "日", "あ"];
+        string[] marks = ["。", "、", "」", "）"];
+        const string Letters = "AVWTYfiklorvy";
+        var random = new Random(2021);
+        for (int i = 0; i < 400; i++)
+        {
+            string body =
+                random.Next(3) == 0
+                    ? new string([.. Enumerable.Range(0, random.Next(1, 9)).Select(_ => Letters[random.Next(Letters.Length)])])
+                    : bodies[random.Next(bodies.Length)];
+            string line = body + marks[random.Next(marks.Length)];
+            string text = line + "日日";
+            float size = random.Next(2) == 0 ? Size : 13;
+            float scale = size / _font.UnitsPerEm;
+            ShapedGlyph[] halted = [.. _shaper.ShapeRange(_font, line, 0, line.Length, TestFont.Japanese, halt: [line.Length - 1])];
+            float width = halted.Sum(g => g.XAdvance) * scale;
+            FontRun[] runs = [new FontRun(_font, 0, text.Length, 1)];
+            _shaped.Shape(text, runs, [new RunStyle(size, TestFont.Japanese, 0, null, true)], _shaper, _breaker);
+
+            LaidLine first = Lines(width)[0];
+            LaidGlyph[] glyphs = [.. _laid.Glyphs.Slice(first.GlyphStart, first.GlyphCount)];
+
+            Assert.True(first.Span.End == line.Length && !first.Span.Emergency, $"{text} at {size} px: ends at {first.Span.End}");
+            Assert.Equal(halted.Select(g => g.GlyphId), glyphs.Select(g => g.GlyphId));
+            for (int g = 0; g < glyphs.Length; g++)
+            {
+                Assert.True(MathF.Abs(glyphs[g].Advance - (halted[g].XAdvance * scale)) <= 0.001f, $"{text} at {size} px: glyph {g}");
+                Assert.True(MathF.Abs(glyphs[g].OffsetX - (halted[g].XOffset * scale)) <= 0.001f, $"{text} at {size} px: glyph {g}");
+            }
+        }
+    }
+
     private LaidLine[] Lines(float width)
     {
         _shaped.Wrap(width, _shaper, _lines);
