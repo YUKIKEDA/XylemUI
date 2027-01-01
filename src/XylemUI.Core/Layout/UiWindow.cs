@@ -124,9 +124,37 @@ internal sealed class UiWindow
 
     /// <summary>
     /// Gets or sets the window's scale, from logical to physical pixels, which the window's frames set at each resize; 1 before. A
-    /// scroll bar's step on a snapping container reads it for the snap's slack of one physical pixel (design §3.4.1, "スナップ").
+    /// scroll bar's step on a snapping container reads it for the snap's slack of one physical pixel (design §3.4.1, "スナップ"), and
+    /// the layout gives borders and lines whole physical pixels by it (row W3, design §6.1.1): another scale marks each node that has
+    /// one for layout, since the logical size alone may stay the same on a move to another monitor.
     /// </summary>
-    internal float Scale { get; set; } = 1;
+    internal float Scale
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            for (int i = 0; i < _tree.Nodes.SlotCount; i++)
+            {
+                if (!_tree.Nodes.TryGetHandleAt(i, out NodeHandle node))
+                {
+                    continue;
+                }
+
+                // Written again as the app wrote it: the setter lays the values the developer tools try over it.
+                ref readonly LayoutStyle shown = ref _tree.Nodes.GetRef(node).Layout.Style;
+                if (shown.IsLine || shown.HasBorder)
+                {
+                    _tree.SetStyle(node, _tree.WrittenStyleOf(node));
+                }
+            }
+        }
+    } = 1;
 
     /// <summary>
     /// Gets or sets the clock of the tree's window, which its frames read and a text field's caret blinks by (design §4.9, "The
