@@ -37,6 +37,7 @@ public sealed class FluentThemeSwitchTests
             "Stepper",
             "SplitView",
             "DocumentTabs",
+            "Dock",
             "MenuSeparator",
             "Tabs",
             "CircularTabs",
@@ -305,6 +306,26 @@ public sealed class FluentThemeSwitchTests
                 _ => Box().Height(40),
                 new TabStripOptions<string> { IsClosable = _ => true, CloseRequested = _ => { } }
             ),
+            "Dock" => Row(
+                    Fluent
+                        .Dock(
+                            Signal.Create(
+                                DockLayout
+                                    .Create(id => new DockPanel(Signal.Create(id), () => Box())
+                                    {
+                                        Kind = id == "Report" ? DockPanelKind.Document : DockPanelKind.Tool,
+                                        DefaultPlace = DockSide.Left,
+                                    })
+                                    .Open("Report")
+                                    .Show("Files")
+                                    .Show("Search")
+                                    .AutoHide("Search", true)
+                            )
+                        )
+                        .FlexGrow(1)
+                )
+                .Width(500)
+                .Height(300),
             "MenuSeparator" => Column(Fluent.MenuSeparator()).Width(100),
             "Tabs" or "CircularTabs" => Fluent.Tabs(
                 Signal.Create<IReadOnlyList<string>>(["Home", "Report"]),

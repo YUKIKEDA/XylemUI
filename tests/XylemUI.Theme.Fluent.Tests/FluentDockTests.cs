@@ -82,6 +82,287 @@ public sealed class FluentDockTests
         await dock.App.MatchesGoldenAsync($"fluent-dock-{scene}-{name}.png");
     }
 
+    /// <summary>
+    /// A group of tools has the buttons Auto Hide, More, and Close, in this order, without those the selected tool does not allow, and
+    /// a group of documents has Maximize alone, which becomes Restore while the group has the whole dock.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The dock of the goldens, without a renderer. "Search" cannot be folded, and "Output" cannot be closed.
+    ///
+    /// Steps:
+    /// - Read the buttons of each group; select "Search" and read its group's; press Maximize of the first group of documents, read the
+    ///   dock's buttons, and press Restore.
+    ///
+    /// Expected:
+    /// - "Explorer" has the three, Auto Hide not pressed; "Search" has More and Close; "Output" has Auto Hide and More.
+    /// - Each group of documents has Maximize; while the first has the whole dock, Restore is the one button besides the tabs'; after
+    ///   it, every group is back.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GroupButtons_AreThoseThePanelAllows()
+    {
+        await using Scene dock = await Scene.StartAsync(Light);
+
+        string[] explorer = dock.ButtonsIn(0, 0, 300, 32);
+        string[] output = dock.ButtonsIn(301, 360, 567, 32);
+        string[] first = dock.ButtonsIn(530, 0, 54, 40);
+        dock.Change(static l => l.Select("Search"));
+        string[] search = dock.ButtonsIn(0, 0, 300, 32);
+        dock.PressAt(567, 20);
+        string[] zoomed = dock.ButtonsIn(0, 0, 900, 560);
+        dock.Press(SemanticsRole.Button, "Restore");
+        int restored = dock.App.FindByRole(SemanticsRole.Button, "Maximize").Count;
+
+        Assert.Equal(["Auto Hide", "More", "Close"], explorer);
+        Assert.Equal(["Auto Hide", "More"], output);
+        Assert.Equal(["Maximize"], first);
+        Assert.Equal(["More", "Close"], search);
+        Assert.Contains("Restore", zoomed);
+        Assert.DoesNotContain("Auto Hide", zoomed);
+        Assert.DoesNotContain("Maximize", zoomed);
+        Assert.Equal(2, restored);
+    }
+
+    /// <summary>
+    /// A tool that slides out is a group named by its title, with a row of the title and the buttons Auto Hide, which is pressed, More,
+    /// and Close over its content; the focus goes to the content, not to a button, and Auto Hide puts the tool back at its edge, open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The dock of the goldens, without a renderer.
+    ///
+    /// Steps:
+    /// - Press the folded name of "Properties"; read its group, the buttons of its row, whether Auto Hide is pressed, and the focus;
+    ///   press Auto Hide.
+    /// - Slide "Outline" out and press Close.
+    ///
+    /// Expected:
+    /// - A group "Properties"; the three buttons in the row of 32 at the top, as high as those of "Explorer"; Auto Hide is checked; the focus is in the content.
+    /// - After Auto Hide, "Properties" is a tab at the right edge with its content shown, and "Outline" alone is folded.
+    /// - After Close, nothing is folded, and "Outline" is hidden.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SlidTool_HasATitleRow_WhoseButtonsActOnIt()
+    {
+        await using Scene dock = await Scene.StartAsync(Light);
+
+        dock.Press(SemanticsRole.Button, "Properties");
+        int groups = dock.App.FindByRole(SemanticsRole.Group, "Properties").Count;
+        string[] buttons = dock.ButtonsIn(568, 0, 299, 32, "Properties");
+        Element[] pins = [.. dock.App.FindByRole(SemanticsRole.Button, "Auto Hide").Where(e => dock.App.AccessibilityOf(e).Bounds.X > 567)];
+        bool[] pressed = [.. pins.Select(e => (dock.App.AccessibilityOf(e).States & SemanticsStates.Checked) != 0)];
+        bool focused = dock.IsFocused("Properties");
+        float pin = dock.App.AccessibilityOf(pins[0]).Bounds.Y;
+        float strips = dock
+            .App.AccessibilityOf(dock.App.FindByRole(SemanticsRole.Button, "Auto Hide").MinBy(e => dock.App.AccessibilityOf(e).Bounds.X))
+            .Bounds.Y;
+        dock.App.Pointer.Click(pins[0]);
+        _ = dock.App.PumpAndSettle();
+        DockLayout pinned = dock.Layout.Get();
+        bool shown = dock.IsShown("Properties");
+        dock.Press(SemanticsRole.Button, "Outline");
+        Element close = Assert.Single(dock.App.FindByRole(SemanticsRole.Button, "Close"), e =>
+            dock.App.AccessibilityOf(e).Bounds is { X: > 800, Y: < 32 } && dock.IsUnder(e, "Outline")
+        );
+        dock.App.Pointer.Click(close);
+        _ = dock.App.PumpAndSettle();
+        DockLayout closed = dock.Layout.Get();
+
+        Assert.Equal(1, groups);
+        Assert.Equal(["Auto Hide", "More", "Close"], buttons);
+        Assert.Equal([true], pressed);
+        Assert.True(focused);
+        Assert.Equal(strips, pin);
+        Assert.Equal(["Properties"], Assert.IsType<DockGroup>(pinned.Right.Content).Panels);
+        Assert.Equal(["Outline"], pinned.Right.AutoHidden);
+        Assert.True(shown);
+        Assert.Empty(closed.Right.AutoHidden);
+        Assert.Contains(closed.Hidden, h => h.Id == "Outline");
+    }
+
+    /// <summary>
+    /// The mark of the selected tab has the brand's color in the group the focus is in and is gray in the others, and in every group
+    /// while the focus is outside the dock. A document's mark is a line of 2 at the top of its tab, between the round corners of 8.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The dock of the goldens, drawn by WARP, in the light theme and in high contrast, with a button under the dock.
+    ///
+    /// Steps:
+    /// - Read the pixels of the marks of README.md, Theme.cs, and Explorer with the focus in README.md, then in Theme.cs, then in
+    ///   Explorer, then on the button.
+    /// - Read the pixels at the sides and below the line of README.md, whose tab starts 418 from the left and 8 from the top.
+    ///
+    /// Expected:
+    /// - The mark of the focused group is compoundBrandStroke (#0F6CBD; Highlight in high contrast), and the others are
+    ///   neutralStroke1 (#D1D1D1; the text's color in high contrast).
+    /// - The line covers 8 to 10 from the top, from 426, and not 424 and not 11 from the top.
+    /// </remarks>
+    /// <param name="highContrast">Whether the OS is in high contrast.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Marks_ShowTheGroupTheFocusIsIn(bool highContrast)
+    {
+        SystemAppearance os = highContrast ? new SystemAppearance(ColorScheme.Dark, true, null, Black) : Light;
+        await using Scene dock = await Scene.StartAsync(os, warp: true, below: true);
+        Color on = highContrast ? Black.Highlight : Color.FromRgb(0x0F6CBD);
+        Color off = highContrast ? Black.ButtonText : Color.FromRgb(0xD1D1D1);
+
+        Color[] Marks()
+        {
+            Color[] pixels = dock.App.Capture(out int width, out _);
+            return [pixels[(9 * width) + 470], pixels[(9 * width) + 640], pixels[(30 * width) + 40]];
+        }
+
+        Color[] inReadme = Marks();
+        Color[] all = dock.App.Capture(out int across, out _);
+        Color At(int x, int y) => all[(y * across) + x];
+        dock.Focus("Theme.cs");
+        Color[] inTheme = Marks();
+        dock.Focus("Explorer");
+        Color[] inExplorer = Marks();
+        Assert.True(dock.App.Focus(dock.Below));
+        _ = dock.App.PumpAndSettle();
+        Color[] outside = Marks();
+
+        Assert.Equal([on, off, off], inReadme);
+        Assert.Equal([off, on, off], inTheme);
+        Assert.Equal([off, off, on], inExplorer);
+        Assert.Equal([off, off, off], outside);
+        Assert.Equal([on, on], [At(428, 8), At(428, 9)]);
+        Assert.NotEqual(on, At(428, 11));
+        Assert.NotEqual(on, At(424, 9));
+    }
+
+    /// <summary>
+    /// A tool slides in from its edge over 250 ms and back out, and comes and goes at once when the OS asks for less motion.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The dock of the goldens, drawn by WARP, with and without the OS's setting for less motion; the pointer over the folded name of
+    ///   "Properties".
+    ///
+    /// Steps:
+    /// - Press the name, pump 0 and 30 ms, and count the pixels of the row 300 that the tool changes; pump until 300 ms and count; press
+    ///   Escape, pump 0 and 100 ms, and count; pump until 300 ms and count.
+    ///
+    /// Expected:
+    /// - With motion, the tool covers less at 30 ms than at 300 ms, some of the row 100 ms after Escape, and nothing after 300 ms. With
+    ///   less motion, it covers all of its place in the first frame and nothing in the first one after Escape.
+    /// </remarks>
+    /// <param name="less">Whether the OS asks for less motion.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SlidTool_MovesFromItsEdge(bool less)
+    {
+        await using Scene dock = await Scene.StartAsync(Light, warp: true, less: less);
+        Color[] before = [];
+        int width = 0;
+
+        // How many pixels of a row through the content are not as before the tool came: the part of the tool that shows, and its shadow.
+        int Covered()
+        {
+            Color[] now = dock.App.Capture(out _, out _);
+            return Enumerable.Range(300 * width, width).Count(i => now[i] != before[i]);
+        }
+
+        (int x, int y) = dock.At(SemanticsRole.Button, "Properties");
+        dock.App.Pointer.Move(x, y);
+        _ = dock.App.PumpAndSettle();
+        before = dock.App.Capture(out width, out _);
+        dock.App.Pointer.Down();
+        dock.App.Pointer.Up();
+        dock.App.Pump(TimeSpan.Zero);
+        dock.App.Pump(TimeSpan.FromMilliseconds(30));
+        int during = Covered();
+        dock.App.Pump(TimeSpan.FromMilliseconds(270));
+        int after = Covered();
+        _ = dock.App.Keyboard.Press(Key.Escape);
+        dock.App.Pump(TimeSpan.Zero);
+        dock.App.Pump(TimeSpan.FromMilliseconds(100));
+        int leaving = Covered();
+        dock.App.Pump(TimeSpan.FromMilliseconds(200));
+        int left = Covered();
+
+        Assert.True(during > 0 && after > 0, $"{during} {after}");
+        Assert.Equal(!less, during < after);
+        Assert.Equal(!less, leaving > 0);
+        Assert.Equal(0, left);
+    }
+
+    /// <summary>
+    /// A folded name runs down at the left and the right edge, with its icon upright above it, and lies flat at the top and the bottom.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The dock of the goldens, without a renderer.
+    ///
+    /// Steps:
+    /// - Read the boxes of the folded "Outline" and "Properties" at the right edge; fold "Explorer" to the left edge and "Output" to the
+    ///   bottom one, and read theirs.
+    ///
+    /// Expected:
+    /// - The names at the sides are 28 wide (a line of 20 and 4 on each side) and higher than wide; the one at the bottom is 28 high and
+    ///   wider than high. "Outline", with an icon, is higher than its text and the padding by the icon and the gap.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FoldedNames_RunDownAtTheSides()
+    {
+        await using Scene dock = await Scene.StartAsync(Light);
+
+        Rect Box(string id) => dock.App.Tree.WindowBoxOf(Assert.Single(dock.App.FindByRole(SemanticsRole.Button, id)).Node);
+        Rect outline = Box("Outline");
+        Rect properties = Box("Properties");
+        dock.Change(static l => l.AutoHide("Explorer", true).AutoHide("Output", true));
+        Rect explorer = Box("Explorer");
+        Rect output = Box("Output");
+
+        Assert.Equal([28f, 28f, 28f, 28f], [outline.Width, properties.Width, explorer.Width, output.Height]);
+        Assert.All([outline, properties, explorer], r => Assert.True(r.Height > r.Width, $"{r}"));
+        Assert.True(output.Width > output.Height, $"{output}");
+        Assert.True(outline.Y + outline.Height <= properties.Y, $"{outline} {properties}");
+    }
+
+    /// <summary>
+    /// A drag of a tab over the groups allocates nothing, the faces included.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The dock of the goldens, without a renderer.
+    ///
+    /// Steps:
+    /// - Press the tab of "Output" and move the pointer among four places of the dock, 1,000 times, each with a settled frame.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DragOfATab_AllocatesNothing()
+    {
+        await using Scene dock = await Scene.StartAsync(Light);
+        (int X, int Y)[] stops = [(600, 300), (800, 250), (400, 300), (20, 300)];
+
+        (int x, int y) = dock.At(SemanticsRole.TabItem, "Output");
+        dock.App.Pointer.Move(x, y);
+        dock.App.Pointer.Down();
+        dock.App.Pointer.Move(600, 300);
+        _ = dock.App.PumpAndSettle();
+        _ = PerformanceAssert.DoesNotAllocate(1_000, i =>
+        {
+            dock.App.Pointer.Move(stops[i & 3].X, stops[i & 3].Y);
+            _ = dock.App.PumpAndSettle();
+        });
+    }
+
     // A dock in an app, and what its panels are.
     private sealed class Scene : IAsyncDisposable
     {
@@ -91,7 +372,10 @@ public sealed class FluentDockTests
 
         public Signal<DockLayout> Layout { get; private set; } = null!;
 
-        public static async Task<Scene> StartAsync(SystemAppearance os, bool warp = false)
+        // A button under the dock, when one is asked for.
+        public Element Below { get; private set; }
+
+        public static async Task<Scene> StartAsync(SystemAppearance os, bool warp = false, bool below = false, bool less = false)
         {
             var scene = new Scene();
             scene.Layout = Signal.Create(
@@ -111,11 +395,17 @@ public sealed class FluentDockTests
                     .Select("README.md")
             );
             scene.App = await HeadlessApp.StartAsync(
-                () => Row(Fluent.Dock(scene.Layout).FlexGrow(1).MinWidth(0)).WidthFraction(1).HeightFraction(1),
+                () =>
+                {
+                    Element dock = Row(Fluent.Dock(scene.Layout).FlexGrow(1).MinWidth(0)).Height(560).FlexShrink(0);
+                    return below ? Column(dock, scene.Below = Box().Height(40).Focusable()) : Column(dock);
+                },
                 Options(os) with
                 {
+                    SupportedLocales = [CldrLocales.En],
                     Width = 900,
-                    Height = 560,
+                    Height = below ? 600 : 560,
+                    ReduceMotion = less,
                     Renderer = warp ? static () => new WarpRenderer() : null,
                 }
             );
@@ -132,9 +422,54 @@ public sealed class FluentDockTests
             return ((int)(box.X + (box.Width / 2)), (int)(box.Y + (box.Height / 2)));
         }
 
+        // The names of the buttons whose middle is in a part of the window, from the left, and in the group of a tool slid out when it is
+        // named; a tab's close button is not one of them.
+        public string[] ButtonsIn(float left, float top, float width, float height, string? of = null) =>
+            [
+                .. App.FindByRole(SemanticsRole.Button)
+                    .Where(e => of is null || IsUnder(e, of))
+                    .Select(App.AccessibilityOf)
+                    .Where(b =>
+                        b.Bounds.X + (b.Bounds.Width / 2) is float x
+                        && b.Bounds.Y + (b.Bounds.Height / 2) is float y
+                        && x >= left
+                        && x < left + width
+                        && y >= top
+                        && y < top + height
+                    )
+                    .OrderBy(b => b.Bounds.X)
+                    .Select(b => b.Name!),
+            ];
+
+        // Whether the content is in the window's tree, and not kept aside.
+        public bool IsShown(string id) => App.Tree.IsInSubtree(_contents[id].Node, App.RootNode);
+
+        public bool IsFocused(string id) => App.Tree.IsInSubtree(App.Tree.Focus.Focused, _contents[id].Node);
+
+        // Whether a button is in the group of a tool slid out.
+        public bool IsUnder(Element part, string id) =>
+            App.FindByRole(SemanticsRole.Group, id).Any(group => App.Tree.IsInSubtree(part.Node, group.Node));
+
+        public void Focus(string id)
+        {
+            Assert.True(App.Focus(_contents[id]), id);
+            _ = App.PumpAndSettle();
+        }
+
+        public void Change(Func<DockLayout, DockLayout> change)
+        {
+            Layout.Set(change(Layout.Get()));
+            _ = App.PumpAndSettle();
+        }
+
         public void Press(SemanticsRole role, string name)
         {
             (int x, int y) = At(role, name);
+            PressAt(x, y);
+        }
+
+        public void PressAt(int x, int y)
+        {
             App.Pointer.Move(x, y);
             App.Pointer.Down();
             App.Pointer.Up();
@@ -147,6 +482,8 @@ public sealed class FluentDockTests
             new(Signal.Create(id), () => _contents[id] = Box(Elements.Text($"The content of {id}")).Padding(12).Focusable())
             {
                 Kind = id.Contains('.') ? DockPanelKind.Document : DockPanelKind.Tool,
+                CanAutoHide = id != "Search",
+                CanClose = id != "Output",
                 Icon = id == "Explorer" || id == "Outline" ? () => Primitive.Icon(FluentIcons.Folder16Regular, 16) : null,
                 DefaultPlace = id switch
                 {

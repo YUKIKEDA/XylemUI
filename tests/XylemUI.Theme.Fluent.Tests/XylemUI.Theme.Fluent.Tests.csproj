@@ -25,6 +25,8 @@
     <ProjectReference Include="..\..\samples\Schedule\Schedule.csproj" />
     <!-- A test lays out samples/Recurrence's root function, whose parts the NVDA test walks. -->
     <ProjectReference Include="..\..\samples\Recurrence\Recurrence.csproj" />
+    <!-- A test walks samples/Docking with the keys of the NVDA test. -->
+    <ProjectReference Include="..\..\samples\Docking\Docking.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

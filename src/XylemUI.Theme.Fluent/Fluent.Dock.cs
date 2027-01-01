@@ -128,11 +128,14 @@ public static partial class Fluent
         {
             FluentTheme t = theme.Get();
             FluentTextStyle text = t.Typography.Body1Strong;
-            _ = row.Padding(t.Spacing.SpacingHorizontalMNudge, 0, 0, 0)
+            float line = t.Sizes.StrokeWidths.StrokeWidthThin;
+
+            // As much room above as the line takes below, so that the buttons are as high as those of a strip beside the row.
+            _ = row.Padding(t.Spacing.SpacingHorizontalMNudge, line, 0, 0)
                 .FontSize(text.FontSize)
                 .LineHeight(text.LineHeight)
                 .FontWeight(text.Weight)
-                .Border(new BorderWidths(0, 0, 0, t.Sizes.StrokeWidths.StrokeWidthThin), DockLooks.Of(t).Line);
+                .Border(new BorderWidths(0, 0, 0, line), DockLooks.Of(t).Line);
             Primitive.GapIcons(label, t.Spacing.SpacingHorizontalSNudge);
         });
         return row;
