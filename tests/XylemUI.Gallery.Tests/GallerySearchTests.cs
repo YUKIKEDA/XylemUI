@@ -96,6 +96,40 @@ public sealed class GallerySearchTests
     }
 
     /// <summary>
+    /// A text that matched a control and then matches nothing keeps the list open with the row that says so (Issue #2332: the row's
+    /// empty node was freed, and the process stopped).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English, on the home page, with the focus on the tile "Buttons".
+    ///
+    /// Steps:
+    /// - Press Ctrl+F; type "Hyperl"; read the candidates; type "q".
+    ///
+    /// Expected:
+    /// - A candidate "HyperlinkButton"; then the row "No results found", and no candidate.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SearchField_MatchThenNone_SaysNothingMatches()
+    {
+        (HeadlessApp app, _, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+        FocusInTheWindow(app);
+
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        _ = app.Keyboard.Type("Hyperl");
+        _ = app.PumpAndSettle();
+        int matches = app.FindByRole(SemanticsRole.ListBoxItem, "HyperlinkButton").Count;
+        _ = app.Keyboard.Type("q");
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(1, matches);
+        Assert.NotEmpty(app.FindAll("No results found"));
+        Assert.Empty(app.FindByRole(SemanticsRole.ListBoxItem));
+    }
+
+    /// <summary>
     /// A text that matches nothing opens a results page that says so, whose button opens the page of every control.
     /// </summary>
     /// <remarks>
