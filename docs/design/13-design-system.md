@@ -6047,7 +6047,9 @@ public sealed record DateTimeFieldOptions
   - ボタンの押下で開いた時、フォーカスが欄に無ければ、先に最初の区切りへ移す。
   - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」である。`Modal` は付けない。
   - ポップアップは §7.3 のモーダルでないポップアップである。外の押下（`ConsumeOutsidePress`）、窓が非活性になった時、アンカーの祖先のスクロール、ほかのポップアップが開いた時、フォーカスが欄とポップアップの外へ移った時に閉じる。
-  - 開いたまま、フォーカスが欄とポップアップの外へ移った時（Tab で先へ進む、ほかの所を押すなど）は、欄を離れた時と同じく欄を読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）。打った日時は値になり、足りなければ誤りが出る。フォーカスがポップアップへ入る時は読まない。Fluent UI React v9 の DatePicker も、閉じる時はいつも打った文字を読む（`useDatePicker.tsx` 223〜235 行目の `dismissDatePickerPopup`、外の押下の 438〜442 行目）。WinUI の CalendarDatePicker には打つ文字が無く、開くと値の日を選んで見せる（`calendardatepicker_partial.cpp` 974〜1004 行目の `SyncDate`）
+  - 開いたまま、フォーカスが欄とポップアップの外へ移った時（Tab で先へ進む、アプリがフォーカスを移すなど）は、欄を離れた時と同じく欄を読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）。打った日時は値になり、足りなければ誤りが出る。フォーカスがポップアップへ入る時は読まない。Fluent UI React v9 の DatePicker も、閉じる時はいつも打った文字を読む（`useDatePicker.tsx` 223〜235 行目の `dismissDatePickerPopup`、外の押下の 438〜442 行目）。WinUI の CalendarDatePicker には打つ文字が無く、開くと値の日を選んで見せる（`calendardatepicker_partial.cpp` 974〜1004 行目の `SyncDate`）
+  - 外の押下は、カレンダーを閉じるだけで、押した先には届かない（CalendarDatePicker と §7.3 の表のとおり、`ConsumeOutsidePress`）。フォーカスは区切りへ戻るが、閉じた時に、欄を離れた時と同じく欄を読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8284296075)）。打った日時が値になり、足りないか読めなければ、離れた時と同じ誤りが出る（導いた）。Esc は読まない（上のとおり）。押した先のボタンは、次の押下で働く
+  - 押下を押した先へも届ける形は採らない（Fluent UI React v9 の DatePicker の形。`docs/design-decisions.md`「日付と時刻の欄のカレンダーのボタン（行 B12a）」）
   - ポップアップの中は Calendar で、CalendarDatePicker と同じ部品を使う。回る列（DatePicker・TimePicker）のポップアップは使わない。
 - **開く時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）:** 開く時は欄を読まず、値も書かない。
   - 日付の区切りが読めればその日を、読めなければ値の日を、どちらも無ければ今日を選び、その月を開く。

@@ -111,6 +111,13 @@ internal sealed class PopupBlock
     internal bool ClosedByAnchorPress { get; set; }
 
     /// <summary>
+    /// Gets or sets what runs when a press outside the popup has closed it, after <see cref="Dismiss"/>: a date and time field
+    /// reads what was typed then, though the press is consumed and the focus comes back to the field (design §13.1,
+    /// "カレンダーのボタン（行 B12a）").
+    /// </summary>
+    internal Action? OutsidePressed { get; set; }
+
+    /// <summary>
     /// Gets the block whose popup's content is being made now, on the UI thread; <see langword="null"/> outside it. The content asks
     /// it for the motions of its own nodes (<see cref="Animate"/>).
     /// </summary>
