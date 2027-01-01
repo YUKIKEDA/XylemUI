@@ -1,5 +1,6 @@
 using System.Text;
 using XylemUI.Text.Unicode;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Text.Tests;
 
@@ -68,6 +69,60 @@ public sealed class TextRunsAsciiTests
             Assert.Equal(Expected(text, starts), Enumerable.Range(0, built.Count).Select(run => Shown(built, run)));
         }
     }
+
+    /// <summary>
+    /// The places, the widths, and the box of each run of a line are to the last bit those taken character by character.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 1,000 random lines as above, and for each a random width of every character, 0 for one in eight, and a random line start.
+    ///
+    /// Steps:
+    /// - Build the runs of each line and place them; take the same places from the run's left one by one.
+    ///
+    /// Expected:
+    /// - The line is asked for the characters' places from its start, in order, and for its end.
+    /// - The same bits in every place and width, and in the left and the width of every run's box.
+    /// </remarks>
+    [Fact]
+    public void Places_AreThoseTakenOneByOne()
+    {
+        var random = new Random(2296);
+        for (int i = 0; i < 1_000; i++)
+        {
+            string before = new('n', random.Next(0, 20));
+            string text = before + "\n" + Line(random, ascii: i % 3 == 0) + "\n";
+            int start = before.Length + 1;
+            var runs = new TextRuns();
+            runs.Build(text, [0, start], [0, 1], 0, text.Length, 0, 20);
+            int first = Enumerable.Range(0, runs.Count).First(run => runs[run].Start == start);
+            var lines = new RandomLines(random);
+
+            Assert.True(runs.PlaceLine(first, lines, 1, out int next));
+
+            Assert.Equal(text.Length - start, lines.End);
+            int at = 0;
+            for (int index = first; index < next; index++)
+            {
+                TextRuns.Run run = runs[index];
+                float left = lines.Positions[at];
+                for (int character = 0; character < run.CharacterCount; character++, at++)
+                {
+                    Assert.Equal(runs.OffsetOf(index, character) - start, lines.Offsets[at]);
+                    AssertBits(lines.Positions[at] - left, runs.CharacterPositions(run)[character]);
+                    AssertBits(lines.Widths[at], runs.CharacterWidths(run)[character]);
+                }
+
+                AssertBits(left, run.Bounds.X);
+                AssertBits(lines.Positions[at - 1] + lines.Widths[at - 1] - left, run.Bounds.Width);
+            }
+
+            Assert.Equal(lines.Offsets.Length, at);
+        }
+    }
+
+    private static void AssertBits(float expected, float actual) =>
+        Assert.Equal(BitConverter.SingleToUInt32Bits(expected), BitConverter.SingleToUInt32Bits(actual));
 
     private static string Line(Random random, bool ascii)
     {
@@ -155,11 +210,58 @@ public sealed class TextRunsAsciiTests
             }
         }
 
-        if (text[^1] == '\n')
+        // A text that ends with any line break has an empty line after it.
+        if (text[^1] is '\n' or '\r' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029')
         {
             runs.Add($"{text.Length}|{text.Length}|||||False");
         }
 
         return runs;
+    }
+
+    // A line whose characters have random widths, each reaching to the next; what it was asked for and what it gave.
+    private sealed class RandomLines(Random random) : ITextRunLines
+    {
+        public int[] Offsets { get; private set; } = [];
+
+        public float[] Positions { get; private set; } = [];
+
+        public float[] Widths { get; private set; } = [];
+
+        public int End { get; private set; }
+
+        public ReadOnlySpan<char> Text => throw new NotSupportedException();
+
+        public ReadOnlySpan<int> Starts => throw new NotSupportedException();
+
+        public ReadOnlySpan<int> Rows => throw new NotSupportedException();
+
+        public (int Start, int End, int ReplacedEnd)? Step => throw new NotSupportedException();
+
+        public int Looks => throw new NotSupportedException();
+
+        public float LineHeight => throw new NotSupportedException();
+
+        public (NodeHandle Node, Rect Box) Place => throw new NotSupportedException();
+
+        public (int First, int Last) Laid => throw new NotSupportedException();
+
+        public bool Advance() => throw new NotSupportedException();
+
+        public void ScrollTo(int line) => throw new NotSupportedException();
+
+        public void PlaceCharacters(int line, ReadOnlySpan<int> offsets, int end, Span<float> positions, Span<float> widths)
+        {
+            Assert.Equal(1, line);
+            float x = random.NextSingle() * 50;
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                positions[i] = x;
+                x += random.Next(8) == 0 ? 0 : random.NextSingle() * 20;
+                widths[i] = x - positions[i];
+            }
+
+            (Offsets, Positions, Widths, End) = (offsets.ToArray(), positions.ToArray(), widths.ToArray(), end);
+        }
     }
 }
