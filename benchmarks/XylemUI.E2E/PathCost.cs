@@ -246,13 +246,11 @@ internal static unsafe class PathCost
         return (Cycles() - cycles) / Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
-    private static ulong Cycles()
-    {
-        ulong cycles;
-        return QueryThreadCycleTime(GetCurrentThread(), &cycles)
+    // GetCurrentThread's pseudo handle is -2; TerraFX does not declare QueryThreadCycleTime.
+    private static ulong Cycles() =>
+        ThreadCycleTime.Query(-2, out ulong cycles)
             ? cycles
             : throw new InvalidOperationException("QueryThreadCycleTime did not return the thread's cycles.");
-    }
 
     // Writes the computer's parts, and returns the number of its GPUs.
     private static int Machine()
