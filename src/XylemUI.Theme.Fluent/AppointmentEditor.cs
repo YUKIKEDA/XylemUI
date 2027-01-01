@@ -5,7 +5,8 @@ namespace XylemUI.Theme.Fluent;
 
 /// <summary>
 /// The standard editor of <see cref="Fluent.Schedule{TKey}"/> (row SC5, design §13.1, "予定表", "入力の画面"): a dialog with the title, the
-/// switch of the whole days, the start and the end, the category, and the buttons that save, delete, and cancel.
+/// switch of the whole days, the start and the end, the resources of a timeline, the category, and the buttons that save, delete, and
+/// cancel.
 /// </summary>
 internal sealed class AppointmentEditor
 {
@@ -24,6 +25,9 @@ internal sealed class AppointmentEditor
     private readonly Signal<DateRange?> _days = Signal.Create<DateRange?>(null);
     private readonly Signal<AppointmentCategory?> _category;
 
+    // The resources chosen, of the timeline's; the draft's own keys of others stay with it.
+    private readonly SelectionModel<string> _resources = new(SelectionMode.Multiple);
+
     // Why the app refused, the last time alone. The number tells one refusal from another with the same text, so that each is read.
     private readonly Signal<IReadOnlyList<Refusal>> _refusals = Signal.Create<IReadOnlyList<Refusal>>([]);
 
@@ -40,6 +44,11 @@ internal sealed class AppointmentEditor
         _title = Signal.Create(draft.Title);
         _allDay = Signal.Create(draft.AllDay);
         _category = Signal.Create(draft.Category);
+        foreach (string key in draft.Resources)
+        {
+            _resources.Select(key);
+        }
+
         if (draft.AllDay)
         {
             _days.Set(DaysOf(draft.Start, draft.End));
@@ -129,9 +138,29 @@ internal sealed class AppointmentEditor
     {
         string title = _title.Get();
         AppointmentCategory? category = _category.Get();
-        return _allDay.Get()
+        AppointmentDraft draft = _allDay.Get()
             ? new AppointmentDraft(title, Midnight(_days.Get()!.Value.Start), MidnightAfter(_days.Get()!.Value.End), AllDay: true, category)
             : new AppointmentDraft(title, _start.Get()!.Value, _end.Get()!.Value, AllDay: false, category);
+        return draft with { Resources = Resources() };
+    }
+
+    // The keys chosen, in the order of the timeline's resources, after the draft's keys that the timeline does not have; the draft's
+    // own list while they are the same, so that an appointment saved with no change is equal to what it was.
+    private IReadOnlyList<string> Resources()
+    {
+        IReadOnlyList<string> had = _editing.Draft.Resources;
+        if (_editing.Resources.Count == 0)
+        {
+            return had;
+        }
+
+        var known = new HashSet<string>(_editing.Resources.Select(static resource => resource.Key));
+        List<string> keys =
+        [
+            .. had.Where(key => !known.Contains(key)),
+            .. _resources.SelectedKeys(_editing.Resources, static resource => resource.Key),
+        ];
+        return keys.SequenceEqual(had) ? had : keys;
     }
 
     private static DateTime Midnight(DateOnly day) => day.ToDateTime(TimeOnly.MinValue);
@@ -152,10 +181,19 @@ internal sealed class AppointmentEditor
         Element refusals = Elements.Column().For(_refusals, static refusal => refusal.Number, refusal => Reason(refusal.Get().Text));
 
         // The recurrence of row SC7 goes between the times and the category (design §13.1, "予定表の繰り返し").
-        Element fields =
-            _editing.Categories.Count > 0
-                ? Elements.Column(title, allDay, times, Category(), refusals)
-                : Elements.Column(title, allDay, times, refusals);
+        List<Element> all = [title, allDay, times];
+        if (_editing.Resources.Count > 0)
+        {
+            all.Add(ResourceField());
+        }
+
+        if (_editing.Categories.Count > 0)
+        {
+            all.Add(Category());
+        }
+
+        all.Add(refusals);
+        Element fields = Elements.Column([.. all]);
         _ = Effect.Create(() => fields.Gap(_theme.Get().Spacing.SpacingVerticalM));
         return fields;
     }
@@ -222,6 +260,19 @@ internal sealed class AppointmentEditor
         });
         return Elements.Column(label, box);
     }
+
+    // The timeline's resources, any of which may be chosen: a list with a check box on each row, in the order the app gives them.
+    private Element ResourceField() =>
+        Fluent.Field(Elements.Text(_strings.ScheduleResourcesLabel), () =>
+            Fluent
+                .ListBox(
+                    Signal.Create(_editing.Resources),
+                    static resource => resource.Key,
+                    _resources,
+                    static look => Elements.Text(() => look.Item.Get().Name).TextTrimming(TextTrimming.End)
+                )
+                .MaxHeight(160)
+        );
 
     private Element Category()
     {

@@ -1,0 +1,481 @@
+using XylemUI.Primitives;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Desktop.Tests.ScheduleScene;
+
+namespace XylemUI.Desktop.Tests;
+
+// The drag in a schedule's timeline (row SC9, design §13.1, "予定表のタイムライン", "選択とドラッグ") in a headless window of the "en"
+// locale: the timeline of Monday 2000-01-03, 764 × 500 at the window's corner. The names take 160, and the time from 6:00 is 60 an
+// hour, a slot of 30 minutes 30; the heads of the hours take 24, and a row of one line 36. The rows are those given to nobody, when an
+// appointment is, then Ann (a), Bob (b), and Cid (c). The app keeps the appointments in a signal and takes each change unless the test
+// says otherwise.
+public sealed class ScheduleTimelineDragTests
+{
+    private const int Row = 36;
+
+    // The place of 6:00 and the top of the first row.
+    private const int Six = 160;
+    private const int Top = 24;
+
+    private static readonly ScheduleResource[] People = [new("a", "Ann"), new("b", "Bob"), new("c", "Cid")];
+
+    /// <summary>
+    /// A drag to another row gives the appointment that row's resource in place of the one it was held in; a row it is already in, and
+    /// its own, change only the times; the row of nobody's takes the one held away.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - m of Ann and Bob, 9:00 to 10:00, and n of nobody, 12:00 to 13:00: the rows are nobody's, Ann, Bob, Cid.
+    ///
+    /// Steps:
+    /// - Press m in Ann's row, move an hour to the right and to the row, and release.
+    ///
+    /// Expected:
+    /// - One change, to 10:00 to 11:00, with the resources of the row.
+    /// </remarks>
+    /// <param name="rows">How many rows down from Ann's.</param>
+    /// <param name="resources">The resources after, joined by commas.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(2, "c,b")]
+    [InlineData(1, "a,b")]
+    [InlineData(-1, "b")]
+    [InlineData(0, "a,b")]
+    public async Task Move_ToARow_GivesItsResource(int rows, string resources)
+    {
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a", "b"), At("n", 12, 13)]);
+        (int x, int y) = Inside(scene, "m", 0);
+
+        scene.Drag((x, y), (x + 60, y + (rows * Row)));
+
+        AppointmentChange<string> change = Assert.Single(scene.Changes);
+        Assert.Equal((At("m", 10, 11).Start, At("m", 10, 11).End), (change.After.Start, change.After.End));
+        Assert.Equal(resources.Split(','), change.After.Resources);
+        if (resources == "a,b")
+        {
+            Assert.Same(change.Before.Resources, change.After.Resources);
+        }
+    }
+
+    /// <summary>
+    /// An appointment of nobody's dropped on a row becomes that row's alone, and every box of an appointment moves with its times.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - n of nobody, 12:00 to 13:00; m of Ann and Bob, 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Drag n to Bob's row, at the same times; drag m in Bob's row an hour to the right.
+    ///
+    /// Expected:
+    /// - n is Bob's; both boxes of m are 60 to the right, in Ann's row and in Bob's, and the focus is on the one in Bob's row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Moves_GiveTheRowAndMoveEveryBox()
+    {
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a", "b"), At("n", 12, 13)]);
+        (int x, int y) = Inside(scene, "n", 0);
+        scene.Drag((x, y), (x, y + (2 * Row)));
+        Rect[] before = Boxes(scene, "m");
+        (x, y) = Inside(scene, "m", 1);
+        scene.Drag((x, y), (x + 60, y));
+        Rect[] after = Boxes(scene, "m");
+
+        Assert.Equal(["b"], scene.Changes[0].After.Resources);
+        Assert.Equal([before[0].X + 60, before[1].X + 60], after.Select(static box => box.X));
+        Assert.Equal([before[0].Y, before[1].Y], after.Select(static box => box.Y));
+        Assert.Equal(after[1], scene.App.Tree.WindowBoxOf(scene.App.Tree.Focus.Focused));
+    }
+
+    /// <summary>
+    /// The app is asked once for each slot and each row the pointer comes to, and a row it refuses leaves the appointment as it was.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - m of Ann, 9:00 to 10:00; the app refuses any appointment of Cid's.
+    ///
+    /// Steps:
+    /// - Press m; move right a pixel at a time for 60; move down a pixel at a time for two rows; read the cursor; release.
+    ///
+    /// Expected:
+    /// - Asked about 9:30 and 10:00 in Ann's row, then Bob's and Cid's at 10:00; the cursor of a refused drop; no change.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CanChange_IsAskedOnceForEachPlace()
+    {
+        List<string> asked = [];
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a")], options =>
+            options with
+            {
+                CanChange = change =>
+                {
+                    asked.Add($"{change.After.Start:HH:mm} {string.Join(",", change.After.Resources)}");
+                    return !change.After.Resources.Contains("c");
+                },
+            }
+        );
+        (int x, int y) = Inside(scene, "m", 0);
+
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        for (int i = 1; i <= 60; i++)
+        {
+            scene.App.Pointer.Move(x + i, y);
+            scene.App.Pump(TimeSpan.Zero);
+        }
+
+        for (int i = 1; i <= 2 * Row; i++)
+        {
+            scene.App.Pointer.Move(x + 60, y + i);
+            scene.App.Pump(TimeSpan.Zero);
+        }
+
+        CursorKind cursor = scene.Cursor();
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["09:30 a", "10:00 a", "10:00 b", "10:00 c"], asked);
+        Assert.Equal(CursorKind.NotAllowed, cursor);
+        Assert.Empty(scene.Changes);
+    }
+
+    /// <summary>
+    /// The heading of a group takes no drop: it names no resource.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Ann in no group, and Bob and Cid in Sales, whose heading is the row under Ann's; m of Ann, 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Press m, move to the heading, read the cursor, and release.
+    ///
+    /// Expected:
+    /// - The cursor of a refused drop; the app is not asked, and there is no change.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Heading_TakesNoDrop()
+    {
+        int asked = 0;
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a")], options =>
+            options with
+            {
+                Resources = static () => [new("a", "Ann"), new("b", "Bob") { Group = "Sales" }, new("c", "Cid") { Group = "Sales" }],
+                CanChange = _ =>
+                {
+                    asked++;
+                    return true;
+                },
+            }
+        );
+        (int x, int y) = Inside(scene, "m", 0);
+
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x, y + 10);
+        scene.App.Pointer.Move(x, y + Row);
+        CursorKind cursor = scene.Cursor();
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((CursorKind.NotAllowed, 0), (cursor, asked));
+        Assert.Empty(scene.Changes);
+    }
+
+    /// <summary>
+    /// A drag of the left or the right edge changes the start or the end by the slots the pointer went, and the row stays the one the
+    /// drag started in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - m of Ann, 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Read the cursor over the edge; press 2 inside it, move by the amount and a row down, and release.
+    ///
+    /// Expected:
+    /// - The cursor that resizes across; the times; Ann's alone.
+    /// </remarks>
+    /// <param name="isStart">Whether the drag holds the start.</param>
+    /// <param name="by">How far across.</param>
+    /// <param name="start">The start after, in hours.</param>
+    /// <param name="end">The end after, in hours.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false, 60, 9, 11)]
+    [InlineData(true, -30, 8.5, 10)]
+    [InlineData(false, -90, 9, 9.5)]
+    public async Task Edge_ChangesTheLength_InItsRow(bool isStart, int by, double start, double end)
+    {
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a")]);
+        Rect box = Boxes(scene, "m")[0];
+        int x = (int)(isStart ? box.X + 2 : box.X + box.Width - 2);
+        int y = (int)(box.Y + (box.Height / 2));
+
+        scene.App.Pointer.Move(x, y);
+        CursorKind cursor = scene.Cursor();
+        scene.Drag((x, y), (x + by, y + Row));
+
+        AppointmentChange<string> change = Assert.Single(scene.Changes);
+        Assert.Equal(CursorKind.ResizeEW, cursor);
+        Assert.Equal((At("m", start, end).Start, At("m", start, end).End), (change.After.Start, change.After.End));
+        Assert.Same(change.Before.Resources, change.After.Resources);
+    }
+
+    /// <summary>
+    /// A drag over the free times of a row opens the editor for a new appointment of the row's resource, over the slots traced, which
+    /// stay in that row when the pointer leaves it; one in the row of nobody's gives nobody.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - n of nobody, 7:00 to 8:00; the app opens its own editor.
+    ///
+    /// Steps:
+    /// - Press a free time of the row at 11:00, move to 12:30 and a row down, and release.
+    ///
+    /// Expected:
+    /// - One request, for 11:00 to 13:00 with the row's resources.
+    /// </remarks>
+    /// <param name="row">The row, from nobody's at 0.</param>
+    /// <param name="resources">The resources, joined by commas.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(2, "b")]
+    [InlineData(0, "")]
+    public async Task Trace_OpensANewAppointmentOfTheRow(int row, string resources)
+    {
+        List<AppointmentRequest<string>> requests = [];
+        await using ScheduleScene scene = await StartAsync([At("n", 7, 8)], options => options with { OpenEditor = requests.Add });
+        int x = Six + (5 * 60) + 10;
+        int y = Top + (row * Row) + (Row / 2);
+
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x + 45, y);
+        scene.App.Pointer.Move(x + 90, y + Row);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        AppointmentRequest<string> request = Assert.Single(requests);
+        Assert.Null(request.Existing);
+        Assert.Equal((At("x", 11, 13).Start, At("x", 11, 13).End, false), (request.Draft.Start, request.Draft.End, request.Draft.AllDay));
+        Assert.Equal(resources.Split(',', StringSplitOptions.RemoveEmptyEntries), request.Draft.Resources);
+    }
+
+    /// <summary>
+    /// Enter on the slot opens the editor for a new appointment of the slot's row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - No appointment; the app opens its own editor.
+    ///
+    /// Steps:
+    /// - Press a free time of Bob's row at 11:00; press Enter.
+    ///
+    /// Expected:
+    /// - One request, for 11:00 to 11:30 of Bob's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Enter_OpensANewAppointmentOfTheSlotsRow()
+    {
+        List<AppointmentRequest<string>> requests = [];
+        await using ScheduleScene scene = await StartAsync([], options => options with { OpenEditor = requests.Add });
+
+        scene.App.Pointer.Click(Six + (5 * 60) + 10, Top + Row + (Row / 2));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        AppointmentRequest<string> request = Assert.Single(requests);
+        Assert.Equal((At("x", 11, 11.5).Start, At("x", 11, 11.5).End), (request.Draft.Start, request.Draft.End));
+        Assert.Equal(["b"], request.Draft.Resources);
+    }
+
+    /// <summary>
+    /// A release where the drag started, or on the same slot of the same row, asks for no change.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - m of Ann, 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Press m, move a row down and an hour across, come back to 10 pixels from the press, and release.
+    ///
+    /// Expected:
+    /// - No change.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SamePlace_ChangesNothing()
+    {
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a")]);
+        (int x, int y) = Inside(scene, "m", 0);
+
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x + 60, y + Row);
+        scene.App.Pointer.Move(x + 10, y);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Empty(scene.Changes);
+    }
+
+    /// <summary>
+    /// Near the right and the bottom edges, the rows scroll along the time and down at once; a resize scrolls only along the time.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 30 resources; m of the first, 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Press m, move to 5 from the right and the bottom edges, and let half a second go; release with Escape first. Then, in a new
+    ///   schedule of the same, hold the right edge of m and do the same.
+    ///
+    /// Expected:
+    /// - m's box went left and up; then only left.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Edges_ScrollBothWays()
+    {
+        static Task<ScheduleScene> Many() =>
+            StartAsync([Of(At("m", 9, 10), "0")], options =>
+                options with
+                {
+                    Resources = static () => [.. Enumerable.Range(0, 30).Select(static i => new ScheduleResource($"{i}", $"P{i}"))],
+                }
+            );
+
+        Rect before;
+        Rect moved;
+        await using (ScheduleScene scene = await Many())
+        {
+            before = Boxes(scene, "m")[0];
+            moved = Scroll(scene, (int)(before.X + 20), (int)(before.Y + (before.Height / 2)));
+        }
+
+        Rect resized;
+        await using (ScheduleScene scene = await Many())
+        {
+            resized = Scroll(scene, (int)(before.X + before.Width - 2), (int)(before.Y + (before.Height / 2)));
+        }
+
+        Assert.True(moved.X < before.X && moved.Y < before.Y, $"{before} to {moved}");
+        Assert.True(resized.X < before.X && resized.Y == before.Y, $"{before} to {resized}");
+    }
+
+    /// <summary>
+    /// A frame of a drag that comes to no other slot or row allocates nothing, and neither does one that comes back to a slot and a row
+    /// the target has been in, nor the move back itself.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 60 resources, each with 6 appointments on the day; m of the first two, 9:00 to 10:00, dragged. The target went through every
+    ///   slot and row it comes to.
+    ///
+    /// Steps:
+    /// - 200 times, move a pixel within the slot and pump a frame.
+    /// - 200 times, move to another slot or row, not measured, and pump a frame.
+    /// - 200 times, move back and forth between two slots it has been in, and pump a frame.
+    ///
+    /// Expected:
+    /// - Zero bytes in all three.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_FramesDoNotAllocate()
+    {
+        var random = new Random(2030);
+        var data = new List<Appointment<string>> { Of(At("m", 9, 10), "0", "1") };
+        for (int i = 0; data.Count < 361; i++)
+        {
+            double start = random.Next(0, 44) / 2.0;
+            data.Add(Of(At($"t{i}", start, start + (random.Next(1, 4) / 2.0)), $"{i % 60}"));
+        }
+
+        await using ScheduleScene scene = await StartAsync(data, options =>
+            options with
+            {
+                Resources = static () => [.. Enumerable.Range(0, 60).Select(static i => new ScheduleResource($"{i}", $"P{i}"))],
+            }
+        );
+        (int x, int y) = Inside(scene, "m", 0);
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        for (int i = 0; i < 8; i++)
+        {
+            scene.App.Pointer.Move(x + ((i % 4) * 30), y + ((i / 4) * Row));
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        void Stay(int i)
+        {
+            scene.App.Pointer.Move(x + (i & 1), y);
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        void Come(int i) => scene.App.Pointer.Move(x + ((i & 3) * 30), y + (((i >> 2) & 1) * Row));
+
+        void Back(int i)
+        {
+            scene.App.Pointer.Move(x + ((i & 1) * 30), y);
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(200, Stay);
+        _ = PerformanceAssert.DoesNotAllocate(200, Come, _ => scene.App.Pump(TimeSpan.FromMilliseconds(16)));
+        _ = PerformanceAssert.DoesNotAllocate(200, Back);
+        scene.App.Pointer.Up();
+    }
+
+    // The timeline of a day with Ann, Bob, and Cid.
+    private static Task<ScheduleScene> StartAsync(
+        IReadOnlyList<Appointment<string>> data,
+        Func<ScheduleOptions<string>, ScheduleOptions<string>>? options = null
+    ) => ScheduleScene.StartAsync(data, given =>
+        {
+            ScheduleOptions<string> timeline = given with { View = Signal.Create(ScheduleView.TimelineDay), Resources = static () => People };
+            return options?.Invoke(timeline) ?? timeline;
+        });
+
+    private static Appointment<string> Of(Appointment<string> appointment, params string[] resources) => appointment with { Resources = resources };
+
+    // The boxes of an appointment, one in each of its rows, from the top.
+    private static Rect[] Boxes(ScheduleScene scene, string title) =>
+        [
+            .. scene
+                .App.FindByRole(SemanticsRole.ListItem)
+                .Where(e => scene.App.AccessibilityOf(e).Name!.StartsWith(title + ", ", StringComparison.Ordinal))
+                .Select(e => scene.App.Tree.WindowBoxOf(e.Node))
+                .OrderBy(static box => box.Y),
+        ];
+
+    private static (int X, int Y) Inside(ScheduleScene scene, string title, int row)
+    {
+        Rect box = Boxes(scene, title)[row];
+        return ((int)(box.X + (box.Width / 4)), (int)(box.Y + (box.Height / 2)));
+    }
+
+    // Presses at a place, moves near the right and the bottom edges, waits half a second, and cancels: where the first box of m is then.
+    private static Rect Scroll(ScheduleScene scene, int x, int y)
+    {
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x + 10, y + 10);
+        scene.App.Pointer.Move(764 - 5, 500 - 5);
+        for (int i = 0; i < 30; i++)
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        Rect box = Boxes(scene, "m")[0];
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        return box;
+    }
+}

@@ -35,6 +35,12 @@ internal sealed class AppointmentEditing(
     public IReadOnlyList<AppointmentCategory> Categories { get; } = categories;
 
     /// <summary>
+    /// Gets the resources of the schedule's timeline, in the order the app gives them, of which the editor lets the user choose any
+    /// (design §13.1, "予定表のタイムライン", "入力の画面"); empty to leave the choice out.
+    /// </summary>
+    public IReadOnlyList<ScheduleResource> Resources { get; init; } = [];
+
+    /// <summary>
     /// Gets what saves the values entered.
     /// </summary>
     public Func<AppointmentDraft, string?> Save { get; } = save;

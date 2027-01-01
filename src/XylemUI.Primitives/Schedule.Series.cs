@@ -196,6 +196,20 @@ public static partial class Primitive
         private void FocusSeries(in AppointmentChange<TKey> landed)
         {
             NodeHandle focused = _tree.Focus.Focused;
+            if (_rows is { } rows)
+            {
+                bool had =
+                    !_tree.Nodes.IsAlive(focused)
+                    || (_slotForDrag && focused == _slot)
+                    || (rows.AppointmentAt(focused) is { } one && Keys.Equals(one.Key, landed.Before.Key));
+                if (had)
+                {
+                    rows.FocusSeries(landed);
+                }
+
+                return;
+            }
+
             bool holds =
                 !_tree.Nodes.IsAlive(focused)
                 || (_slotForDrag && focused == _slot)

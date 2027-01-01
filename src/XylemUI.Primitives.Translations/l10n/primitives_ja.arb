@@ -99,6 +99,7 @@
   "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "fitColumnLabel": "列の幅を内容に合わせる",
   "scheduleUnassignedLabel": "割り当てなし",
+  "scheduleResourcesLabel": "リソース",
   "scheduleTimelineDayLabel": "タイムライン（日）",
   "scheduleTimelineWeekLabel": "タイムライン（週）",
   "scheduleTimelineWorkWeekLabel": "タイムライン（平日）",

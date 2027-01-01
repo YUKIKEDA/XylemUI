@@ -37,6 +37,12 @@ public static partial class Primitive
         private readonly Signal<bool>[] _targetShown = new Signal<bool>[TargetParts];
         private readonly Signal<bool> _always = Signal.Create(true);
 
+        // What the drag makes at each cell and row the pointer has been in: a pointer that comes back finds it, with no new appointment.
+        private readonly Dictionary<
+            (ScheduleCell Cell, (ScheduleTimelineRowKind Kind, string Name) Row),
+            (Appointment<TKey> After, bool Refused)
+        > _madeAt = [];
+
         // The press that may become a drag, and the drag: what it holds of which appointment, from which cell, and the appointment it
         // would make now. The pointer is in the window's logical pixels.
         private NodeHandle _body;
@@ -47,6 +53,10 @@ public static partial class Primitive
         private Appointment<TKey>? _after;
         private ScheduleCell _from;
         private ScheduleCell _to;
+
+        // In a timeline, the rows of the press and of the pointer.
+        private (ScheduleTimelineRowKind Kind, string Name) _fromRow;
+        private (ScheduleTimelineRowKind Kind, string Name) _toRow;
         private Vector2 _pressedAt;
         private Vector2 _pointer;
         private int _pointerId;
@@ -73,8 +83,8 @@ public static partial class Primitive
 
         private bool Changes => _options.Change is not null || AsksScope;
 
-        // Whether the view shown takes a drag: the month has none yet (row SC4's rest, Issue #1956), nor has a timeline (row SC9).
-        private bool TakesDrags => !_view.Peek().IsMonth && !_view.Peek().IsTimeline;
+        // Whether the view shown takes a drag: the month has none yet (row SC4's rest, Issue #1956).
+        private bool TakesDrags => !_view.Peek().IsMonth;
 
         // What the drag puts on the root: the press, the moves, and the release of every box, so that a box costs no handler of its own.
         private Element WithDrag(Element root)
@@ -353,6 +363,12 @@ public static partial class Primitive
                 return;
             }
 
+            if (_rows is { } rows)
+            {
+                _ = rows.Arm(e);
+                return;
+            }
+
             NodeHandle box = BoxAt(e.TargetNode);
             if (box.IsNone && TakesTrace(e.TargetNode))
             {
@@ -375,6 +391,16 @@ public static partial class Primitive
         {
             if (!TakesDrags)
             {
+                return;
+            }
+
+            if (_rows is { } rows)
+            {
+                if (!Drags)
+                {
+                    _ = rows.ArmLong(e);
+                }
+
                 return;
             }
 
@@ -455,12 +481,23 @@ public static partial class Primitive
         // The resize cursor over an edge of a box, before a press.
         private void ShowEdge(in PointerEvent e)
         {
-            NodeHandle box = Changes && TakesDrags && e.PointerType == PointerType.Mouse ? BoxAt(e.TargetNode) : default;
-            CursorKind? cursor =
-                box.IsNone || !CanMove(_boxes[box].Appointment) || GripOf(box, e.Position, e.Input) == ScheduleGrip.Whole ? null
-                : IsInRow(_boxes[box]) ? CursorKind.ResizeEW
-                : CursorKind.ResizeNS;
-            if (!_edged.IsNone && _edged != box && _boxes.ContainsKey(_edged))
+            bool shows = Changes && TakesDrags && e.PointerType == PointerType.Mouse;
+            NodeHandle box = default;
+            CursorKind? cursor = null;
+            if (shows && _rows is { } rows)
+            {
+                cursor = rows.EdgeCursor(e.TargetNode, e.Position, e.Input, out box);
+            }
+            else if (shows)
+            {
+                box = BoxAt(e.TargetNode);
+                cursor =
+                    box.IsNone || !CanMove(_boxes[box].Appointment) || GripOf(box, e.Position, e.Input) == ScheduleGrip.Whole ? null
+                    : IsInRow(_boxes[box]) ? CursorKind.ResizeEW
+                    : CursorKind.ResizeNS;
+            }
+
+            if (!_edged.IsNone && _edged != box && _tree.Nodes.IsAlive(_edged))
             {
                 _tree.SetCursor(_edged, null);
             }
@@ -474,6 +511,7 @@ public static partial class Primitive
 
         private void Start()
         {
+            _toRow = _fromRow;
             _from = CellAt(_pressedAt);
             _to = _from;
             if (_before is not { } before)
@@ -481,19 +519,28 @@ public static partial class Primitive
                 _ = ClearStretch();
 
                 // The keys go to what has the focus, Escape for the trace included. The slot takes it where it is, with no scroll.
-                _slotDate.Set(_from.Date);
-                if (!_from.IsDay)
+                if (_rows is { } rows)
                 {
-                    _slotIndex.Set(_from.Minute / _options.SlotMinutes);
+                    rows.FocusTraceSlot(_from);
+                }
+                else
+                {
+                    _slotDate.Set(_from.Date);
+                    if (!_from.IsDay)
+                    {
+                        _slotIndex.Set(_from.Minute / _options.SlotMinutes);
+                    }
+
+                    _ = _tree.Focus.Focus(_slot);
                 }
 
-                _ = _tree.Focus.Focus(_slot);
-                _traced.Set(ScheduleDragMath.RangeOf(_from, _from, _options.SlotMinutes));
+                Trace(ScheduleDragMath.RangeOf(_from, _from, _options.SlotMinutes));
                 _input!.CapturePointer(_pointerId, _root);
                 return;
             }
 
             _after = before;
+            _madeAt.Clear();
             _refused.Set(false);
             for (int i = 0; i < TargetParts; i++)
             {
@@ -517,13 +564,14 @@ public static partial class Primitive
             CursorKind? cursor =
                 _refused.Peek() ? CursorKind.NotAllowed
                 : _grip == ScheduleGrip.Whole ? null
-                : _from.IsDay ? CursorKind.ResizeEW
+                : _from.IsDay || _rows is not null ? CursorKind.ResizeEW
                 : CursorKind.ResizeNS;
             _tree.SetCursor(_root, cursor);
         }
 
         private void MarkDragged(float opacity)
         {
+            _rows?.MarkDragged(_before!.Key, opacity);
             foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
                 if (Keys.Equals(at.Appointment.Key, _before!.Key))
@@ -537,6 +585,11 @@ public static partial class Primitive
         // itself, since the boxes follow it at the next layout.
         private ScheduleCell CellAt(Vector2 at)
         {
+            if (_rows is { } rows)
+            {
+                return rows.CellAt(at, out _toRow);
+            }
+
             IReadOnlyList<DateOnly> dates = _dates.Get();
             Rect days = _input!.Frames.WindowBox(_days);
             Rect body = _input.Frames.WindowBox(_body);
@@ -549,26 +602,37 @@ public static partial class Primitive
         // Follows the pointer to its cell. Nothing is done, and nothing allocated, while it stays in one.
         private void Follow()
         {
+            var row = _toRow;
             ScheduleCell to = CellAt(_pointer);
             if (Traces)
             {
-                to = TraceCell(to);
+                to = _rows is null ? TraceCell(to) : to;
                 if (to != _to)
                 {
                     _to = to;
-                    _traced.Set(ScheduleDragMath.RangeOf(_from, to, _options.SlotMinutes));
+                    Trace(ScheduleDragMath.RangeOf(_from, to, _options.SlotMinutes));
                 }
             }
-            else if (to != _to)
+            else if (to != _to || _toRow != row)
             {
                 _to = to;
-                Appointment<TKey> after = ScheduleDragMath.Apply(_before!, _grip, _from, to, _options.SlotMinutes);
-                if (after != _after)
+                if (!_madeAt.TryGetValue((to, _toRow), out (Appointment<TKey> After, bool Refused) made))
+                {
+                    bool refusedThere = false;
+                    made.After = _rows is { } rows
+                        ? rows.Apply(_before!, to, _toRow, out refusedThere)
+                        : ScheduleDragMath.Apply(_before!, _grip, _from, to, _options.SlotMinutes);
+                    made.Refused = refusedThere;
+                    _madeAt[(to, _toRow)] = made;
+                }
+
+                (Appointment<TKey> after, bool refused) = made;
+                if (after != _after || _toRow != row)
                 {
                     _after = after;
 
                     // Its own times are no change to ask about.
-                    bool refused = after != _before && _options.CanChange?.Invoke(new AppointmentChange<TKey>(_before!, after)) == false;
+                    refused = refused || (after != _before && _options.CanChange?.Invoke(new AppointmentChange<TKey>(_before!, after)) == false);
                     if (_dragging.Peek())
                     {
                         _refused.Set(refused);
@@ -578,13 +642,23 @@ public static partial class Primitive
                 }
             }
 
-            if (Drags && PastEdge() != 0)
+            if (Drags && EdgeScrolls())
             {
                 _scroller ??= new DragScroller(this);
                 _tree.Animations.Add(_scroller);
             }
 
-            WaitToTurn(_dragging.Peek() ? TurnAt() : 0);
+            WaitToTurn(_dragging.Peek() && _rows is null ? TurnAt() : 0);
+        }
+
+        // Whether the pointer is in the room at an edge that scrolls.
+        private bool EdgeScrolls() => _rows is { } rows ? rows.PastEdge(_pointer, _pressedAt, DragScrollMax) != Vector2.Zero : PastEdge() != 0;
+
+        // The times traced, shown in the grid or in the timeline's row.
+        private void Trace(in ScheduleRange range)
+        {
+            _traced.Set(range);
+            _rows?.ShowRange(range);
         }
 
         // The edge that the pointer is at, in the room inside it or past it. A press there counts only once the pointer has moved that
@@ -672,6 +746,12 @@ public static partial class Primitive
         // Puts the target's boxes where the schedule would show the appointment.
         private void ShowTarget(Appointment<TKey> appointment)
         {
+            if (_rows is { } rows)
+            {
+                rows.ShowTarget(appointment, _toRow);
+                return;
+            }
+
             IReadOnlyList<DateOnly> dates = _dates.Get();
             bool bar = ScheduleDragMath.IsBar(appointment);
             int part = 0;
@@ -755,6 +835,11 @@ public static partial class Primitive
 
         private bool ScrollAtEdge(TimeSpan elapsed)
         {
+            if (_rows is { } rows)
+            {
+                return ScrollTimeline(rows, elapsed);
+            }
+
             float past = Drags ? PastEdge() : 0;
             if (past == 0)
             {
@@ -778,6 +863,29 @@ public static partial class Primitive
             return Drags;
         }
 
+        // The scroll of a timeline at its edges, along the time and across the rows at once.
+        private bool ScrollTimeline(TimelineRows rows, TimeSpan elapsed)
+        {
+            Vector2 past = Drags ? rows.PastEdge(_pointer, _pressedAt, DragScrollMax) : Vector2.Zero;
+            if (past == Vector2.Zero)
+            {
+                return false;
+            }
+
+            if (elapsed == TimeSpan.Zero)
+            {
+                return true;
+            }
+
+            if (!rows.ScrollBy(past * DragScrollSpeed * (float)elapsed.TotalSeconds))
+            {
+                return false;
+            }
+
+            Follow();
+            return Drags;
+        }
+
         private void Up(in PointerEvent e)
         {
             if (!_armed || e.PointerId != _pointerId || e.Button != PointerButton.Left)
@@ -789,7 +897,17 @@ public static partial class Primitive
             {
                 ScheduleRange? traced = _traced.Peek();
                 EndDrag();
-                if (traced is { } range)
+                if (traced is not { } range)
+                {
+                    return;
+                }
+
+                if (_rows is { } rows)
+                {
+                    _wasTraced = true;
+                    rows.EndTrace(range);
+                }
+                else
                 {
                     EndTrace(range);
                 }
@@ -819,6 +937,7 @@ public static partial class Primitive
 
             if (series is not null)
             {
+                _rows?.StayInRow(_toRow);
                 ChooseScope(series, before, after);
             }
             else if (drops)
@@ -837,7 +956,11 @@ public static partial class Primitive
             }
 
             (_landed, _landedIn) = (change, null);
-            if (!_slotForDrag)
+            if (_rows is { } rows)
+            {
+                rows.FocusDropped(change.Before.Key);
+            }
+            else if (!_slotForDrag)
             {
                 FocusAppointment(change.Before.Key);
             }

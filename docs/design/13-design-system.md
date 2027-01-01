@@ -7084,6 +7084,7 @@ public sealed class PageUp; public sealed class PageDown;
 - **長さを変える（導いた）:** 予定の左と右の端をつかむ。当たりの大きさと、いちばん短い長さは、上の「長さを変える」と同じである。長さを変えている間は、行をまたいでも、行は変わらない
 - **空いた時間をなぞる（導いた）:** 1 つの行の中で左右になぞると、その行の人の新しい予定になる。月では、なぞった日の終日の予定になる。「割り当てなし」の行でなぞると、割り当ての無い予定になる。ほかの行へ出ても、範囲は始めた行のままである
 - **入力の画面（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604601)）:** 標準の画面は、`Resources` を渡した予定表でだけ、行を 2 つ以上選べる欄を出す。新しい予定の行は `AppointmentDraft.Resources` で渡す。欄が無いと、使う人は 2 人目を足せない
+  - **欄の見た目（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2294#issuecomment-8284630563)）:** Fluent の標準の画面では、開始と終了の下、分類の上に、ラベル「リソース」（英語は Resources。`PrimitiveStrings.ScheduleResourcesLabel`）と、印の付く一覧（`Fluent.ListBox`、複数選択）を置く。行は `Resources` を返した順に並べ、予定がもう持つ行に印を付ける。一覧は高さ 160 で止め、中をスクロールする。予定が持つ行のうち、`Resources` に無い物は、一覧に出さずに変えないまま残す
 - 端の自動スクロールは、縦（行）と横（時間）の両方で働く（導いた。§7「ドラッグ＆ドロップ」）
 
 **キーと a11y:**

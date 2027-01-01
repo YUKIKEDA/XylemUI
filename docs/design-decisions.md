@@ -6294,3 +6294,14 @@ Reason:
 
 Rejected:
   - `Anchor` と `Active`。WinUI は、動く端を「active end」と呼ぶ（Microsoft Learn の `SelectionOptions` の頁、`StartActive`）。ただし同じ列挙の `Active` は「欄がフォーカスを持つ」の意味でもあり、読んだ編集器（Lexical、ProseMirror、super_editor）に、端の名前に `Active` を使う物は無い
+
+## 予定表の標準の入力の画面の、リソースの欄（行 SC9、Issue #2294）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2294#issuecomment-8284630563)。設計書 §13.1「予定表のタイムライン」の「入力の画面」）:
+  開始と終了の下、分類の上に、ラベル「リソース」と、印の付く一覧（`Fluent.ListBox`、複数選択、高さは最大 160 でスクロール）を置く。
+
+Reason:
+  選べる行と選んだ行が、開かずに一度に見える。複数選ぶのに、開いて閉じる手間が無い。
+
+Rejected:
+  - 分類の欄と同じ、1 行の欄を開いて選ぶ形。画面は小さいが、選んだ行が 2 つ以上の時に 1 行に収まらず、選ぶたびに開く必要がある

@@ -714,9 +714,15 @@ public static partial class Primitive
                 _ = Effect.Create(SizeSlot);
                 _ = Effect.Create(MoveSlot);
                 _ = Effect.Create(NameSlot);
+                Element range = Elements.Row(Elements.Show(Computed.Create(() => _s._traced.Get() is not null), RangeBox));
+                Element target = Elements.Row(Elements.Show(_s._dragging, TargetBox));
+                _s.Fill(range.Node);
+                _s.Fill(target.Node);
+                _tree.SetPartAccessibility(range.Node, new AccessibilityInfo { Excluded = true });
+                _tree.SetPartAccessibility(target.Node, new AccessibilityInfo { Excluded = true });
                 if (_wholeDays || !_options.ShowNow)
                 {
-                    return Layer(slot);
+                    return Layer(range, target, slot);
                 }
 
                 Element now = Box().HitTestVisible(false);
@@ -730,7 +736,7 @@ public static partial class Primitive
                     float at = (day + ((float)_s._minute.Get() / DayMinutes)) * _dayWidth.Get();
                     _tree.SetTransform(now.Node, Matrix3x2.CreateTranslation(StartOfTime() + at, 0));
                 });
-                return Layer(now, slot);
+                return Layer(range, target, now, slot);
             }
 
             private static EdgeInsets<LengthPercentageAuto> NoInset =>

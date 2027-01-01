@@ -154,6 +154,72 @@ internal static class ScheduleDragMath
     }
 
     /// <summary>
+    /// Returns the resources of an appointment that a drag takes from one row of a timeline to another (design §13.1,
+    /// "予定表のタイムライン", "替わる人"): the one of the row it was held in gives way to the one of the row it is dropped on, in the
+    /// same place, and the others stay.
+    /// </summary>
+    /// <param name="resources">The appointment's resources.</param>
+    /// <param name="from">The key of the row the drag held it in; <see langword="null"/> for the row of those given to nobody.</param>
+    /// <param name="to">The key of the row it is over; <see langword="null"/> for the row of those given to nobody.</param>
+    /// <returns>The resources, <paramref name="resources"/> itself when they stay.</returns>
+    public static IReadOnlyList<string> ResourcesAfter(IReadOnlyList<string> resources, string? from, string? to)
+    {
+        if (from == to || (to is not null && IndexOf(resources, to) >= 0))
+        {
+            return resources;
+        }
+
+        if (to is null)
+        {
+            var left = new List<string>(resources.Count);
+            foreach (string one in resources)
+            {
+                if (one != from)
+                {
+                    left.Add(one);
+                }
+            }
+
+            return left;
+        }
+
+        // One in the row of nobody's has no resource the row stands for: it becomes the new one's alone.
+        int at = from is null ? -1 : IndexOf(resources, from);
+        if (at < 0)
+        {
+            return [to];
+        }
+
+        var after = new List<string>(resources.Count);
+        for (int i = 0; i < resources.Count; i++)
+        {
+            if (i == at)
+            {
+                after.Add(to);
+            }
+            else if (resources[i] != from)
+            {
+                after.Add(resources[i]);
+            }
+        }
+
+        return after;
+    }
+
+    private static int IndexOf(IReadOnlyList<string> resources, string key)
+    {
+        for (int i = 0; i < resources.Count; i++)
+        {
+            if (resources[i] == key)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
     /// Returns the times from one cell to another, both included, in whichever order they are.
     /// </summary>
     /// <param name="from">The cell the trace started in.</param>

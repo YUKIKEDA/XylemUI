@@ -747,7 +747,7 @@ public sealed class ScheduleDragTests
 
     /// <summary>
     /// With 500 appointments in the week, no frame of a drag allocates, whether the pointer stays in a slot or came to another, and
-    /// a move within a slot does not either.
+    /// neither a move within a slot nor a move back to a slot the drag has been in does.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -757,9 +757,10 @@ public sealed class ScheduleDragTests
     /// Steps:
     /// - 200 times, move a pixel within the slot and pump a frame.
     /// - 200 times, move to another slot, not measured, and pump a frame.
+    /// - 200 times, move back and forth between two slots it has been in, and pump a frame.
     ///
     /// Expected:
-    /// - Zero bytes in both.
+    /// - Zero bytes in all three.
     /// </remarks>
     /// <param name="repeats">Whether the app tells the series of a.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -797,8 +798,15 @@ public sealed class ScheduleDragTests
 
         void Come(int i) => scene.App.Pointer.Move(x, y + ((i & 3) * 24));
 
+        void Back(int i)
+        {
+            scene.App.Pointer.Move(x, y + ((i & 1) * 24));
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
         _ = PerformanceAssert.DoesNotAllocate(200, Stay);
         _ = PerformanceAssert.DoesNotAllocate(200, Come, _ => scene.App.Pump(TimeSpan.FromMilliseconds(16)));
+        _ = PerformanceAssert.DoesNotAllocate(200, Back);
         scene.App.Pointer.Up();
     }
 
