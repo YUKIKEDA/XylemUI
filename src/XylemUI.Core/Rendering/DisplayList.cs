@@ -372,7 +372,8 @@ public sealed partial class DisplayList
         frame.Recorded = true;
         frame.Command = CommandCount;
         frame.Record = _groupRecords;
-        frame.Hits = _hitCount;
+        frame.Placed = Placed;
+        frame.NativeViews = _nativeViewCount;
         frame.ClipLayer = _clipLayer;
         frame.Left = float.PositiveInfinity;
         frame.Top = float.PositiveInfinity;
@@ -406,10 +407,10 @@ public sealed partial class DisplayList
         _opacityDepth--;
         _clipLayer = frame.ClipLayer;
         UpdateMode();
-        if (CommandCount - 1 == frame.Command && _hitCount == frame.Hits)
+        if (CommandCount - 1 == frame.Command && Placed == frame.Placed)
         {
-            // Nothing was drawn in the group and no hit region was written: it leaves the list, as Avalonia rewinds an empty scope. A
-            // region's group and state stay (row R4e), and the renderer skips a layer with no bounds.
+            // Nothing was drawn in the group, and no hit region or native view was written: it leaves the list, as Avalonia rewinds an
+            // empty scope. The group and the state of a region or a view stay (row R4e), and the renderer skips a layer with no bounds.
             CommandCount--;
             _usedColors--;
             _groupRecords--;
@@ -422,6 +423,11 @@ public sealed partial class DisplayList
         record.Top = frame.Top;
         record.Right = frame.Right;
         record.Bottom = frame.Bottom;
+        if (_nativeViewCount > frame.NativeViews && !record.Clip)
+        {
+            FadeNativeViews(ref record, frame);
+        }
+
         if (CommandCount == _commands.Length)
         {
             Grow();
@@ -1810,7 +1816,8 @@ public sealed partial class DisplayList
         public float Bottom;
         public bool Overlap;
         public bool Text;
-        public int Hits;
+        public int Placed;
+        public int NativeViews;
         public int ClipLayer;
     }
 

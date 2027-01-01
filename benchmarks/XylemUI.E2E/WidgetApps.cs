@@ -89,7 +89,10 @@ internal static class WidgetApps
 
     // The tree of `app --texts`, with the signals of the marker and of the texts given, so that a scene with no window can switch
     // them as the keys do (TextsMarkerCost); without `language`, the leaves take no language of their own.
-    internal static Element TextsTree(bool language, Signal<bool> marked, Signal<bool> other)
+    internal static Element TextsTree(bool language, Signal<bool> marked, Signal<bool> other) => TextsTree(language, marked, other, other);
+
+    // The same tree whose first leaf reads `first` and the others `other` (#2053's measurement: a frame that changes one text).
+    internal static Element TextsTree(bool language, Signal<bool> marked, Signal<bool> other, Signal<bool> firstLeaf)
     {
         TextLanguage japanese = TextLanguage.FromTag("ja");
         var rows = new Element[TextRows + 1];
@@ -102,7 +105,8 @@ internal static class WidgetApps
                 int index = (r * TextColumns) + c;
                 string first = "日本語の文字" + KanjiDigits(index);
                 string second = "日本語の言葉" + KanjiDigits(index);
-                Element leaf = Elements.Text(() => other.Get() ? second : first).WidthFraction(0.01f);
+                Signal<bool> reads = index == 0 ? firstLeaf : other;
+                Element leaf = Elements.Text(() => reads.Get() ? second : first).WidthFraction(0.01f);
                 cells[c] = language ? leaf.Language(japanese) : leaf;
             }
 
