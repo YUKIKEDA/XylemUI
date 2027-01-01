@@ -1055,6 +1055,58 @@ public sealed class ScheduleTimelineTests
     }
 
     /// <summary>
+    /// A frame of a drag of a column's end that makes no box allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A timeline of a week with 30 rows of 20 appointments, scrolled 30 across, half an hour, and 10 down; the end of the head "Name"
+    ///   pressed.
+    ///
+    /// Steps:
+    /// - Move the pointer 1 to the right and back, a frame after each, 16 times; then 8 times while the allocations are read.
+    ///
+    /// Expected:
+    /// - The width follows; 0 bytes in each of the last 8.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_ThatMakesNothing_AllocatesNothing()
+    {
+        ScheduleOptions<string> options = Options(ScheduleView.TimelineWeek) with { Resources = static () => Many, Date = Signal.Create(Monday) };
+        await using Scene scene = await Scene.StartAsync(
+            _ => [.. Enumerable.Range(0, 30 * 20).Select(static i => At($"Appointment {i}", i % 20, (i % 20) + 1, 0, $"{i / 20}"))],
+            options
+        );
+        scene.Wheel(-30, -10);
+        Element head = scene.App.FindByRole(SemanticsRole.ColumnHeader).Single(one => scene.App.AccessibilityOf(one).Name == "Name");
+        Rect box = scene.App.AccessibilityOf(head).Bounds;
+        (int x, int y) = ((int)(box.X + box.Width) - 3, (int)(box.Y + (box.Height / 2)));
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        float from = options.ResourceNameWidth.Peek();
+        List<float> widths = new(32);
+        long Step(int i)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            scene.App.Pointer.Move(x + (i % 2), y);
+            scene.App.Pump(TimeSpan.Zero);
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            widths.Add(options.ResourceNameWidth.Peek());
+            return after - before;
+        }
+
+        for (int i = 1; i <= 16; i++)
+        {
+            _ = Step(i);
+        }
+
+        long[] bytes = [.. Enumerable.Range(1, 8).Select(Step)];
+
+        Assert.Equal([from + 1, from], widths.TakeLast(2).Order().Reverse());
+        Assert.All(bytes, static each => Assert.Equal(0, each));
+    }
+
+    /// <summary>
     /// The options of a timeline refuse a width that is not above 0 and a limit under 1, and two resources of one key.
     /// </summary>
     /// <remarks>
