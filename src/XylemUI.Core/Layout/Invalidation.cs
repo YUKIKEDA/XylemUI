@@ -369,7 +369,7 @@ internal static class Invalidation
     {
         tree.SetRoot(tree.MainWindow, root);
         MarkDirty(tree, root, DirtyFlags.Layout);
-        OverwriteLayoutRequest(tree, root, LayoutEngine.RootInput(tree.Nodes.GetRef(root).Layout.Style, viewport), LayoutReason.WindowResize);
+        OverwriteLayoutRequest(tree, root, LayoutEngine.RootInput(tree, tree.Nodes.GetRef(root).Layout.Style, viewport), LayoutReason.WindowResize);
     }
 
     /// <summary>

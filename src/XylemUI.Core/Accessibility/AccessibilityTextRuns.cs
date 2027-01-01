@@ -60,6 +60,11 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     /// </summary>
     public const int GroupSize = 100;
 
+    // The most nodes of runs taken away that are kept for runs added: those of a page of very long lines.
+    private const int MostSpares = 2_000;
+
+    // The nodes of runs taken away, for the next runs added: a caret that moves down very long lines takes a line away and adds one.
+    private readonly List<AccessibilityNode> _spares = [];
     private char[] _text = [];
     private int _length = -1;
     private FontRun[] _fonts = [];
@@ -110,6 +115,37 @@ internal sealed class AccessibilityTextRuns(AccessibilityNode container)
     /// Gets or sets the selection, as the field's node gives it.
     /// </summary>
     public TextRunSelection Selection { get; set; }
+
+    /// <summary>
+    /// Keeps the node of a run taken away, for a run added later (<see cref="MakeRun"/>).
+    /// </summary>
+    /// <param name="run">The node, which the tree holds no more.</param>
+    public void Spare(AccessibilityNode run)
+    {
+        if (_spares.Count < MostSpares)
+        {
+            _spares.Add(run);
+        }
+    }
+
+    /// <summary>
+    /// Returns a node for a run added: one kept, with nothing of what it held, or a new one.
+    /// </summary>
+    /// <param name="id">The node's id, which no node had.</param>
+    /// <returns>The node.</returns>
+    public AccessibilityNode MakeRun(AccessibilityNodeId id)
+    {
+        if (_spares.Count == 0)
+        {
+            return new AccessibilityNode(id, Container.Node) { TextPart = TextRunPart.Run };
+        }
+
+        AccessibilityNode run = _spares[^1];
+        _spares.RemoveAt(_spares.Count - 1);
+        run.Renew(id);
+        run.TextPart = TextRunPart.Run;
+        return run;
+    }
 
     /// <summary>
     /// Returns whether a leaf shows another text or layout than the runs were built from. The fonts are compared only for a leaf with

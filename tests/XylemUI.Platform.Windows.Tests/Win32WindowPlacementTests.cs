@@ -216,7 +216,8 @@ public sealed unsafe class Win32WindowPlacementTests(UiThreadFixture ui)
     /// - A shown window at (60, 70) in the full screen, which logs its state at each notice.
     ///
     /// Steps:
-    /// - Minimize it with <c>ShowWindow</c>, and restore it. Then maximize it, and dispatch what is posted.
+    /// - Minimize it and restore it with the taskbar button's commands (<c>SC_MINIMIZE</c>, <c>SC_RESTORE</c>). Then maximize it, and
+    ///   dispatch what is posted.
     ///
     /// Expected:
     /// - The log is minimized, full screen, maximized. At the end the window has its frame, is maximized, and keeps its rectangle.
@@ -231,8 +232,8 @@ public sealed unsafe class Win32WindowPlacementTests(UiThreadFixture ui)
             var log = new List<WindowState>();
             window.PlacementChanged = () => log.Add(window.Placement.State);
 
-            _ = ShowWindow(window.Hwnd, SW.SW_MINIMIZE);
-            _ = ShowWindow(window.Hwnd, SW.SW_RESTORE);
+            _ = SendMessageW(window.Hwnd, WM.WM_SYSCOMMAND, SC.SC_MINIMIZE, 0);
+            _ = SendMessageW(window.Hwnd, WM.WM_SYSCOMMAND, SC.SC_RESTORE, 0);
             _ = ShowWindow(window.Hwnd, SW.SW_MAXIMIZE);
             MSG message;
             while (PeekMessageW(&message, window.Hwnd, 0, 0, PM.PM_REMOVE) != BOOL.FALSE)
