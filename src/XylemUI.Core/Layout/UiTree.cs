@@ -3279,7 +3279,8 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Sets whether a node takes the focus (design §7, "Keys and the focus"); equal to the value there, nothing changes. Another marks
-    /// the node to be drawn again, as a focusable node writes a hit region; a focused node that stops being focusable loses the focus.
+    /// the node to be drawn again, as a focusable node writes a hit region; a focused node that stops being focusable loses the focus, and a
+    /// descendant that has it keeps it.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="focusable">Whether the node takes the focus.</param>
@@ -3293,7 +3294,7 @@ internal sealed partial class UiTree
 
             // A move of the focus has one node more or fewer to go to (FocusActions); so with Hidden below.
             WindowOf(node).Actions.OrderChanged();
-            if (!focusable)
+            if (!focusable && WindowOf(node).Focus.Focused == node)
             {
                 WindowOf(node).Focus.Lose(node, subtree: false);
             }

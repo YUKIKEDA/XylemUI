@@ -73,6 +73,39 @@ public sealed class ButtonTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A press and a release with no move between them click where the release is on the button, and not where it is outside (Issue
+    /// #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100 holding a button of a box of 40 x 20 at the top left, whose action counts.
+    ///
+    /// Steps:
+    /// - Press the left button at (10, 10) and release it at (15, 10). Press at (10, 10) and release at (150, 80).
+    ///
+    /// Expected:
+    /// - The action ran once after the first and not again; the button is not pressed at the end.
+    /// </remarks>
+    [Fact]
+    public void Button_ReleasedElsewhere_ClicksOnlyOnIt() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            int clicks = 0;
+            Element button = default;
+            scene.Mount(() => button = Button(Box().Width(40).Height(20), () => clicks++));
+
+            scene.Send(PointerInputKind.Down, 10, 10, PointerButtons.Left);
+            scene.Send(PointerInputKind.Up, 15, 10, PointerButtons.None);
+            int inside = clicks;
+            scene.Send(PointerInputKind.Down, 10, 10, PointerButtons.Left);
+            scene.Send(PointerInputKind.Up, 150, 80, PointerButtons.None);
+
+            Assert.Equal((1, 1), (inside, clicks));
+            Assert.False((scene.Tree.Nodes.GetRef(button.Node).Pseudo & PseudoState.Pressed) != 0);
+        });
+
+    /// <summary>
     /// A button takes the focus: Tab stops at it, and a press on its content gives it the focus (row K1a).
     /// </summary>
     /// <remarks>
