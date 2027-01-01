@@ -145,7 +145,8 @@ internal sealed class AppointmentEditor
     }
 
     // The keys chosen, in the order of the timeline's resources, after the draft's keys that the timeline does not have; the draft's
-    // own list while they are the same, so that an appointment saved with no change is equal to what it was.
+    // own list while they are the same keys in any order, so that an appointment saved with no change is equal to what it was, also
+    // where a drag put a key in the place of another.
     private IReadOnlyList<string> Resources()
     {
         IReadOnlyList<string> had = _editing.Draft.Resources;
@@ -160,7 +161,7 @@ internal sealed class AppointmentEditor
             .. had.Where(key => !known.Contains(key)),
             .. _resources.SelectedKeys(_editing.Resources, static resource => resource.Key),
         ];
-        return keys.SequenceEqual(had) ? had : keys;
+        return keys.Count == had.Count && new HashSet<string>(had).SetEquals(keys) ? had : keys;
     }
 
     private static DateTime Midnight(DateOnly day) => day.ToDateTime(TimeOnly.MinValue);

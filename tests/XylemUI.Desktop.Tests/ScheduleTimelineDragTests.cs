@@ -265,6 +265,138 @@ public sealed class ScheduleTimelineDragTests
     }
 
     /// <summary>
+    /// In the timeline of a month, a drag to another day and row changes the day and the resource and keeps the times; a trace over
+    /// free days opens the editor for a new appointment of the whole days traced, of the row's resource.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The timeline of January 2000: m of Ann on Monday the 3rd, 9:00 to 10:00; n of Bob on the 4th, 9:00 to 10:00; the app opens its
+    ///   own editor.
+    ///
+    /// Steps:
+    /// - Drag m from its box to n's, by the distance between them.
+    /// - Press Ann's row three days after m, move a day to the right, and release.
+    ///
+    /// Expected:
+    /// - One change: m on the 4th, 9:00 to 10:00, of Bob.
+    /// - One request: all of the 6th and the 7th, of Ann.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Month_MovesTheDay_AndTracesWholeDays()
+    {
+        List<AppointmentRequest<string>> requests = [];
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a"), Of(At("n", 9, 10, 1), "b")], options =>
+            options with
+            {
+                View = Signal.Create(ScheduleView.TimelineMonth),
+                OpenEditor = requests.Add,
+            }
+        );
+        (int x, int y) = Inside(scene, "m", 0);
+        (int nx, int ny) = Inside(scene, "n", 0);
+        int day = nx - x;
+
+        scene.Drag((x, y), (nx, ny));
+        int free = x + (3 * day);
+        scene.App.Pointer.Move(free, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(free + (day / 2), y);
+        scene.App.Pointer.Move(free + day, y);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        AppointmentChange<string> change = Assert.Single(scene.Changes);
+        Assert.Equal((At("m", 9, 10, 1).Start, At("m", 9, 10, 1).End, false), (change.After.Start, change.After.End, change.After.AllDay));
+        Assert.Equal(["b"], change.After.Resources);
+        AppointmentRequest<string> request = Assert.Single(requests);
+        Assert.Equal((AllDay("x", 3, 5).Start, AllDay("x", 3, 5).End, true), (request.Draft.Start, request.Draft.End, request.Draft.AllDay));
+        Assert.Equal(["a"], request.Draft.Resources);
+    }
+
+    /// <summary>
+    /// A drag does not turn an appointment of whole days into one of times, nor one of times into one of whole days.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The timeline of January 2000, with Ann's row: d, all of Monday the 3rd; t, the 3rd 9:00 to 10:00; n, the 4th 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Drag d, then t, by the distance from t's box to n's, in the row.
+    ///
+    /// Expected:
+    /// - d is of all of the 4th; t is of the 4th 9:00 to 10:00, and not of whole days.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WholeDaysAndTimes_StayWhatTheyAre()
+    {
+        await using ScheduleScene scene = await StartAsync(
+            [Of(AllDay("d", 0, 1), "a"), Of(At("t", 9, 10), "a"), Of(At("n", 9, 10, 1), "a")],
+            options => options with { View = Signal.Create(ScheduleView.TimelineMonth) }
+        );
+        (int tx, int ty) = Inside(scene, "t", 0);
+        (int nx, _) = Inside(scene, "n", 0);
+        (int dx, int dy) = Inside(scene, "d", 0);
+        int day = nx - tx;
+
+        scene.Drag((dx, dy), (dx + day, dy));
+        (tx, ty) = Inside(scene, "t", 0);
+        scene.Drag((tx, ty), (tx + day, ty));
+
+        Assert.Equal(2, scene.Changes.Count);
+        Appointment<string> d = scene.Changes[0].After;
+        Appointment<string> t = scene.Changes[1].After;
+        Assert.Equal((AllDay("d", 1, 2).Start, AllDay("d", 1, 2).End, true), (d.Start, d.End, d.AllDay));
+        Assert.Equal((At("t", 9, 10, 1).Start, At("t", 9, 10, 1).End, false), (t.Start, t.End, t.AllDay));
+    }
+
+    /// <summary>
+    /// A finger drags an appointment to another row after a long press alone; a finger that moves at once changes nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - m of Ann, 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Touch m, move an hour to the right and a row down at once, in six steps of 50 ms, and lift.
+    /// - Touch m for 500 ms, move an hour to the right and a row down, and lift.
+    ///
+    /// Expected:
+    /// - No change after the first; after the second, one change, to 10:00 to 11:00, of Bob.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Touch_MovesToARowAfterALongPress()
+    {
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a")]);
+        (int x, int y) = Inside(scene, "m", 0);
+        scene.Send(PointerInputKind.Down, x, y, PointerType.Touch);
+        for (int i = 1; i <= 6; i++)
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(50));
+            scene.Send(PointerInputKind.Move, x + (10 * i), y + (6 * i), PointerType.Touch);
+        }
+
+        scene.App.Pump(TimeSpan.FromMilliseconds(300));
+        scene.Send(PointerInputKind.Up, x + 60, y + Row, PointerType.Touch);
+        _ = scene.App.PumpAndSettle();
+        int none = scene.Changes.Count;
+
+        (x, y) = Inside(scene, "m", 0);
+        scene.Send(PointerInputKind.Down, x, y, PointerType.Touch);
+        scene.App.Pump(TimeSpan.FromMilliseconds(500));
+        scene.Send(PointerInputKind.Move, x + 60, y + Row, PointerType.Touch);
+        scene.Send(PointerInputKind.Up, x + 60, y + Row, PointerType.Touch);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(0, none);
+        AppointmentChange<string> change = Assert.Single(scene.Changes);
+        Assert.Equal((At("m", 10, 11).Start, At("m", 10, 11).End), (change.After.Start, change.After.End));
+        Assert.Equal(["b"], change.After.Resources);
+    }
+
+    /// <summary>
     /// Enter on the slot opens the editor for a new appointment of the slot's row.
     /// </summary>
     /// <remarks>

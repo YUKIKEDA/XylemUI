@@ -183,11 +183,12 @@ internal static class ScheduleDragMath
             return left;
         }
 
-        // One in the row of nobody's has no resource the row stands for: it becomes the new one's alone.
+        // One in the row of nobody's has no resource the row stands for: the keys it has, which no row stands for, stay, and the new
+        // one comes after them.
         int at = from is null ? -1 : IndexOf(resources, from);
         if (at < 0)
         {
-            return [to];
+            return [.. resources, to];
         }
 
         var after = new List<string>(resources.Count);

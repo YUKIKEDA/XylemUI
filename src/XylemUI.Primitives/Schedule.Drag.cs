@@ -21,9 +21,6 @@ public static partial class Primitive
 
         private const float DraggedOpacity = 0.4f;
 
-        // The cells and rows whose appointments the table of a drag keeps room for after the drag: a short drag's.
-        private const int KeptCells = 256;
-
         // How long a pointer stands at the left or the right edge before the schedule turns to the days before or after, and again
         // while it stays (design §13.1, "予定表", "ドラッグ").
         private static readonly TimeSpan TurnDelay = TimeSpan.FromSeconds(1);
@@ -41,10 +38,10 @@ public static partial class Primitive
         private readonly Signal<bool> _always = Signal.Create(true);
 
         // What the drag makes at each cell and row the pointer has been in: a pointer that comes back finds it, with no new appointment.
-        private readonly Dictionary<
+        private readonly ScheduleDragMemo<
             (ScheduleCell Cell, (ScheduleTimelineRowKind Kind, string Name) Row),
             (Appointment<TKey> After, bool Refused)
-        > _madeAt = [];
+        > _madeAt = new();
 
         // The press that may become a drag, and the drag: what it holds of which appointment, from which cell, and the appointment it
         // would make now. The pointer is in the window's logical pixels.
@@ -543,7 +540,7 @@ public static partial class Primitive
             }
 
             _after = before;
-            _madeAt.Clear();
+            _madeAt.Start();
             _refused.Set(false);
             for (int i = 0; i < TargetParts; i++)
             {
@@ -619,14 +616,14 @@ public static partial class Primitive
             else if (to != _to || _toRow != row)
             {
                 _to = to;
-                if (!_madeAt.TryGetValue((to, _toRow), out (Appointment<TKey> After, bool Refused) made))
+                if (!_madeAt.TryGet((to, _toRow), out (Appointment<TKey> After, bool Refused) made))
                 {
                     bool refusedThere = false;
                     made.After = _rows is { } rows
                         ? rows.Apply(_before!, to, _toRow, out refusedThere)
                         : ScheduleDragMath.Apply(_before!, _grip, _from, to, _options.SlotMinutes);
                     made.Refused = refusedThere;
-                    _madeAt[(to, _toRow)] = made;
+                    _madeAt.Add((to, _toRow), made);
                 }
 
                 (Appointment<TKey> after, bool refused) = made;
@@ -1245,12 +1242,8 @@ public static partial class Primitive
             _traced.Set(null);
             (_before, _after, _input) = (null, null, null);
 
-            // What the drag made goes with it; after a long drag, the table shrinks back to what a short one needs.
+            // What the drag made goes with it; the room stays for the next drag.
             _madeAt.Clear();
-            if (_madeAt.Capacity > KeptCells)
-            {
-                _madeAt.TrimExcess(KeptCells);
-            }
         }
 
         private void StopScroller()

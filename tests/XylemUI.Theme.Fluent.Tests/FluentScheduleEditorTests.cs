@@ -602,6 +602,54 @@ public sealed class FluentScheduleEditorTests
     }
 
     /// <summary>
+    /// An appointment whose resources a drag put in an order that is not the app's is saved unchanged with no change.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A of Ann and Bob, in a timeline of the week with Ann, Bob, and Cid.
+    ///
+    /// Steps:
+    /// - Drag A from Ann's row to Cid's and release; open A's editor and press Save.
+    ///
+    /// Expected:
+    /// - One change, from the drag, with Cid and Bob in that order; none from the editor, and no dialog.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Resources_InTheOrderOfADrag_AreSavedUnchanged()
+    {
+        await using Scene scene = await Scene.StartAsync([At("A", 9, 10) with { Resources = ["a", "b"] }], o =>
+            Timeline(o) with
+            {
+                Resources = static () => [new("a", "Ann"), new("b", "Bob"), new("c", "Cid")],
+            }
+        );
+        Rect[] boxes =
+        [
+            .. scene
+                .App.FindByRole(SemanticsRole.ListItem)
+                .Where(e => scene.App.AccessibilityOf(e).Name!.StartsWith("A, ", StringComparison.Ordinal))
+                .Select(e => scene.App.Tree.WindowBoxOf(e.Node))
+                .OrderBy(static box => box.Y),
+        ];
+        (int x, int y) = ((int)(boxes[0].X + (boxes[0].Width / 4)), (int)(boxes[0].Y + (boxes[0].Height / 2)));
+        int cid = y + (int)(2 * (boxes[1].Y - boxes[0].Y));
+
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x, y + 10);
+        scene.App.Pointer.Move(x, cid);
+        scene.App.Pointer.Up();
+        scene.Settle();
+        scene.OpenBox("A");
+        scene.PressButton("Save");
+
+        AppointmentChange<string> change = Assert.Single(scene.Changes);
+        Assert.Equal(["c", "b"], change.After.Resources);
+        Assert.Null(scene.Dialog);
+    }
+
+    /// <summary>
     /// The editor opens only for what the app takes, and not where the app has its own: each function lets its own part open.
     /// </summary>
     /// <remarks>
