@@ -21,6 +21,21 @@ internal static class ToggleSamples
     }
 
     /// <summary>
+    /// Makes a toggle button of an icon alone, which pins and unpins: the filled pin while it is on, and a line of whether it is.
+    /// </summary>
+    /// <returns>The sample.</returns>
+    public static Element Pin()
+    {
+        var pinned = Signal.Create(false);
+        return Row(
+                Fluent.ToggleIconButton(FluentIcons.Pin20Regular, "Pin", pinned, checkedIcon: FluentIcons.Pin20Filled),
+                Text(() => pinned.Get() ? "Pinned" : "Not pinned")
+            )
+            .Gap(16)
+            .AlignItems(AlignItems.Center);
+    }
+
+    /// <summary>
     /// Makes a segmented button that chooses one view.
     /// </summary>
     /// <returns>The sample.</returns>
