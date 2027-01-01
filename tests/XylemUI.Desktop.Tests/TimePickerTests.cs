@@ -67,7 +67,7 @@ public sealed class TimePickerTests
     ///   columns' names and chosen rows; press Down (0, round the end), Right twice, Down twice (0) and Enter; read the value.
     ///
     /// Expected:
-    /// - 00:30. Hour, Minute, Second; 23, 59, 58; 00:59:00.
+    /// - 00:30. Select time Hour, Minute, Second; 23, 59, 58; 00:59:00.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]

@@ -183,7 +183,8 @@ public sealed class DatePickerTests
     ///   times, then End and Home; read the year after each.
     ///
     /// Expected:
-    /// - February, June, May, January, December (round the end), January, December, November, January; Month, Day, Year, Year
+    /// - February, June, May, January, December (round the end), January, December, November, January; Select date Month (the focus
+    ///   has not left it), Day, Year, Year
     ///   (stopped at both ends); 2001 and 2001 (the end), then 1997, 1993, 1989, 2001, and 1900.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
