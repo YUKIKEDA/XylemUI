@@ -34,6 +34,9 @@ namespace XylemUI.E2E;
 // "switch_cpu_ms" is the part of the switch in which the thread ran: the rest it waited, for the driver. --small-first draws one path of three
 // edges before that frame ("switch_small"), which tells the first use of the shaders from the work of the scene; --wait <ms> changes how
 // long the driver is given.
+// `paths first` writes the first draws of the paths' shaders alone ("first_ms", and "first_stated_ms" inside a clip, each drawn again), with
+// no wait, or with the one of --wait. With --other another device of the process draws them first, and is closed before them; with
+// --other-kept it stays open. They tell whether what the driver made for one device serves another one.
 // `paths machine` writes what the figures of another computer need: its GPUs in their order, each with its driver, whether it runs on its
 // battery, its processor, and its screens. --adapter takes one of those GPUs. Neither writes a name of the computer, of its user, or a path.
 internal static unsafe class PathCost
@@ -41,11 +44,16 @@ internal static unsafe class PathCost
     // Past the first turns of the scenes whose shapes change: their arrays have grown to the largest shape by then.
     private const int Warm = 400;
 
-    public static int Run(string scene, int frames, bool warp, int adapter, bool idle, int wait, bool smallFirst)
+    public static int Run(string scene, int frames, bool warp, int adapter, bool idle, int wait, bool smallFirst, OtherDevice other)
     {
         if (scene == "machine")
         {
             return Machine();
+        }
+
+        if (scene == "first")
+        {
+            return First(warp, adapter, Math.Max(wait, 0), other);
         }
 
         UiThread.Initialize();
@@ -119,6 +127,107 @@ internal static unsafe class PathCost
         report.Number("edges", (long)PathCellBuilder.Shared.EdgeCount);
         report.Number("kept_bytes", PathCellBuilder.Shared.Bytes);
         return 0;
+    }
+
+    private static int First(bool warp, int adapter, int wait, OtherDevice other)
+    {
+        UiThread.Initialize();
+        using var report = new Report("paths");
+        report.Text("scene", "first");
+        report.Text("device", warp ? "warp" : "hardware");
+        report.Text("other", other.ToString());
+        report.Number("wait_ms", (long)wait);
+        using ComPtr<IDXGIAdapter1> gpu = adapter < 0 ? default : Adapter(adapter);
+        var list = new DisplayList();
+        using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+        PathGeometry large = PathGeometry.Parse("M0 0L300 0L0 300Z");
+        double cyclesPerMillisecond = CyclesPerMillisecond();
+        using D3D11Renderer renderer = Make(wait);
+
+        // The window drew before its first path.
+        _ = Draw(renderer, path: false, clipped: true);
+        D3D11Renderer? second = null;
+        try
+        {
+            if (other != OtherDevice.None)
+            {
+                long start = Stopwatch.GetTimestamp();
+                second = Make(wait: 0);
+                report.Number("other_device_ms", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                _ = Draw(second, path: false, clipped: true);
+                report.Number("other_first_ms", Draw(second, path: true, clipped: false).Time);
+                report.Number("other_first_stated_ms", Draw(second, path: true, clipped: true).Time);
+                if (other == OtherDevice.Closed)
+                {
+                    second.Dispose();
+                    second = null;
+                }
+            }
+
+            if (wait > 0)
+            {
+                // Makes the shaders, and is drawn without them until they have had their time.
+                while (!renderer.PathShaders.IsReady)
+                {
+                    _ = Draw(renderer, path: true, clipped: false);
+                    Thread.Sleep(16);
+                }
+            }
+
+            Write("first");
+            Write("second");
+            Write("first_stated", clipped: true);
+            Write("second_stated", clipped: true);
+        }
+        finally
+        {
+            second?.Dispose();
+        }
+
+        return 0;
+
+        void Write(string name, bool clipped = false)
+        {
+            (double time, double processor) = Draw(renderer, path: true, clipped);
+            report.Number(name + "_ms", time);
+            report.Number(name + "_cpu_ms", processor);
+        }
+
+        D3D11Renderer Make(int wait)
+        {
+            D3D11Renderer made = D3D11Renderer.CreateOffscreen(1920, 1200, warp, (IDXGIAdapter*)gpu.Get());
+            made.PathShaders.Wait = TimeSpan.FromMilliseconds(wait);
+            return made;
+        }
+
+        (double Time, double Processor) Draw(D3D11Renderer target, bool path, bool clipped)
+        {
+            list.Reset(1);
+            if (clipped)
+            {
+                list.PushClip(0, 0, 280, 280, default);
+            }
+
+            list.FillRect(0, 0, 16, 16, Color.FromRgb(0x404040));
+            if (path)
+            {
+                list.FillPath(large, Color.FromRgb(0xCC3333));
+            }
+
+            if (clipped)
+            {
+                list.Pop();
+            }
+
+            atlas.BeginFrame();
+            ulong cycles = Cycles();
+            long start = Stopwatch.GetTimestamp();
+            target.Draw(list, Color.FromRgb(0x202020), atlas);
+            double time = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            double processor = (Cycles() - cycles) / cyclesPerMillisecond;
+            _ = target.ReadPixel(0, 0);
+            return (time, processor);
+        }
     }
 
     // The first frame draws a rectangle in a clip and no path, so that the shaders of the other commands are there.
@@ -558,5 +667,18 @@ internal static unsafe class PathCost
 
             return _builder.Close().ArcAround(12, 12, 4.5f, 4.5f, 0, -360).Close().Build();
         }
+    }
+
+    /// <summary>What another device of the process does before the first draw of <c>paths first</c>.</summary>
+    internal enum OtherDevice
+    {
+        /// <summary>There is none.</summary>
+        None,
+
+        /// <summary>It draws the paths, and is closed.</summary>
+        Closed,
+
+        /// <summary>It draws the paths, and stays open.</summary>
+        Kept,
     }
 }
