@@ -184,8 +184,9 @@ internal static class Invalidation
     /// <param name="parent">The live node whose children changed.</param>
     public static void MarkChildrenChanged(UiTree tree, NodeHandle parent)
     {
-        tree.NoteTrimmedSubtreeChanged();
-        if (tree.WindowOf(parent).MadeAccessibility is { IsActive: true } accessibility)
+        UiWindow window = tree.WindowOf(parent);
+        UiTree.NoteTrimmedSubtreeChanged(window);
+        if (window.MadeAccessibility is { IsActive: true } accessibility)
         {
             accessibility.MarkChildren(parent);
         }

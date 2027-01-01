@@ -84,8 +84,9 @@
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
-//   code-field N [--a11y]      no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
-//                              the frame's end; --a11y: with the tree for assistive technology active (row DV3, CodeFieldCost.cs)
+//   code-field N [--a11y] [--long]  no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//                              the frame's end; --a11y: with the tree for assistive technology active; --long: lines of
+//                              10,000 characters (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -233,7 +234,7 @@
 //                              GPUs, screens, and processor
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
-//   texts-marker [nolanguage] [--a11y none|tree|accesskit]
+//   texts-marker [nolanguage] [--a11y none|tree|accesskit] [--texts none|all|one]
 //                              no window: row M1b's texts window on the hardware's device, 200 frames that switch its marker
 //                              alone: whole, to the draw, the draw, the GPU, the bytes, and the frame log's stages; --a11y starts
 //                              the accessibility tree, or AccessKit's provider of a hidden window (TextsMarkerCost.cs)
@@ -637,7 +638,8 @@ return SceneErrors.Finish(
         ),
         "code-field" => CodeFieldCost.Run(
             args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000,
-            a11y: args.Contains("--a11y")
+            a11y: args.Contains("--a11y"),
+            longLines: args.Contains("--long")
         ),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
@@ -677,7 +679,11 @@ return SceneErrors.Finish(
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
-        "texts-marker" => TextsMarkerCost.Run(language: !args.Contains("nolanguage"), External.Option(args, "--a11y") ?? "none"),
+        "texts-marker" => TextsMarkerCost.Run(
+            language: !args.Contains("nolanguage"),
+            External.Option(args, "--a11y") ?? "none",
+            External.Option(args, "--texts") ?? "none"
+        ),
         "buttons-theme" => TextsMarkerCost.RunButtons(Number(1, 100)),
         "page-stack" => PageStackCost.Run(),
         "slider" => SliderCost.Run(),

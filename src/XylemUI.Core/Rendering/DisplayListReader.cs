@@ -79,6 +79,11 @@ public ref struct DisplayListReader
     public ReadOnlySpan<GradientBrush> Brushes { get; }
 
     /// <summary>
+    /// Gets the index of the group read last among the list's groups.
+    /// </summary>
+    internal readonly int LastGroup => _group - 1;
+
+    /// <summary>
     /// Moves to the next command.
     /// </summary>
     /// <param name="tag">The kind of the command.</param>

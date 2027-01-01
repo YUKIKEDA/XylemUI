@@ -31,7 +31,7 @@ Details: `docs/conventions.md`. C# style: `.cursor/rules/csharp.mdc`. Tests: `.c
 
 ## Format and analyzers
 
-- CSharpier is the only formatter (`.config/dotnet-tools.json`, `.csharpierrc.json`). It also formats `.csproj` and `.props`. Run `dotnet csharpier format .` before a commit. A check is read by its exit code, not by the last lines of its output: in PR #951, `dotnet csharpier check <paths> | tail -2` showed only the count of files, the two files it did not accept were above it, and the gate failed on them.
+- CSharpier is the only formatter (`.config/dotnet-tools.json`, `.csharpierrc.json`). It also formats `.csproj` and `.props`. Run `dotnet csharpier format .` before a commit. A check is read by its exit code, not by the last lines of its output: in PR #951, `dotnet csharpier check <paths> | tail -2` showed only the count of files, the two files it did not accept were above it, and the gate failed on them. PR #2269 cut the check to one line the same way and first saw the file it refused in CI's format step.
 - StyleCop.Analyzers and the .NET analyzers at `latest-recommended` run in every build. `EnforceCodeStyleInBuild` is on.
 - Do not use an alignment in an interpolated string (`{x,5}`): CSharpier writes it `{x, 5}`, which StyleCop's SA1001 refuses. Pad with `PadLeft` instead (T1a, PR #285).
 - Do not put a comment between the items of a collection expression or initializer: CSharpier removes the blank line before it, and StyleCop's SA1515 asks for one, so no layout passes both. Write the reason in the XML `<remarks>` of the member instead. In #2249 a comment between two groups of `GalleryCatalog.Groups` failed CI's format check (PR #2249's retrospective).

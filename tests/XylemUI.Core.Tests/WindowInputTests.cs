@@ -61,6 +61,178 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A release away from the pointer's last place moves the pointer there first, once, with the buttons it held; one at the last
+    /// place, and one of a button that was not pressed, move nothing (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) logs its moves, ups, and clicks with the place and the buttons.
+    ///
+    /// Steps:
+    /// - Press at (20, 20); release there. Press at (20, 20); release at (40, 30). Press at (20, 20); lose the capture; release at
+    ///   (20, 20). Release at (30, 30), with nothing pressed. Press at (30, 30); release at (35, 30); press there; release at (150, 80),
+    ///   outside the box.
+    ///
+    /// Expected:
+    /// - An up and a click; a move to (40, 30) with the left button, an up, and a click; an up alone; an up alone. A move, an up,
+    ///   and a click at (35, 30); a move and an up at (150, 80), and no click.
+    /// </remarks>
+    [Fact]
+    public void Release_AwayFromTheLastMove_MovesThereFirst() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            var log = new List<string>();
+            foreach (PointerEventKind kind in (PointerEventKind[])[PointerEventKind.Move, PointerEventKind.Up, PointerEventKind.Click])
+            {
+                scene.Tree.AddPointerHandler(box, kind, EventPhase.Bubble, (in PointerEvent e) =>
+                    log.Add($"{kind} {e.Position.X},{e.Position.Y} {e.Buttons}")
+                );
+            }
+
+            scene.Draw();
+
+            scene.Press(20, 20);
+            scene.Release(20, 20);
+            scene.Press(20, 20);
+            scene.Release(40, 30);
+            scene.Move(20, 20);
+            log.Add("lost");
+            scene.Press(20, 20);
+            scene.Send(PointerInputKind.CaptureLost, 20, 20, PointerButton.None, PointerButtons.None);
+            scene.Release(20, 20);
+            scene.Release(20, 20);
+            scene.Release(30, 30);
+            scene.Press(30, 30);
+            scene.Release(35, 30);
+            scene.Press(35, 30);
+            scene.Release(150, 80);
+
+            Assert.Equal(
+                [
+                    "Up 20,20 None",
+                    "Click 20,20 None",
+                    "Move 40,30 Left",
+                    "Up 40,30 None",
+                    "Click 40,30 None",
+                    "Move 20,20 None",
+                    "lost",
+                    "Up 20,20 None",
+                    "Up 20,20 None",
+                    "Up 30,30 None",
+                    "Move 35,30 Left",
+                    "Up 35,30 None",
+                    "Click 35,30 None",
+                    "Move 150,80 Left",
+                    "Up 150,80 None",
+                ],
+                log
+            );
+        });
+
+    /// <summary>
+    /// The release of a press whose capture was lost moves nothing, wherever it is and whatever moves came since; the next press's
+    /// release moves again (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) logs its moves, ups, clicks, and cancels with the place and the buttons.
+    ///
+    /// Steps:
+    /// - Press at (20, 20); lose the capture; release at (40, 30). Press at (20, 20); lose the capture; move to (30, 30) with the button
+    ///   held; release at (40, 30). Press at (20, 20); release at (40, 30).
+    ///
+    /// Expected:
+    /// - A cancel and an up alone. A cancel, the move to (30, 30), and an up alone. A move to (40, 30), an up, and a click.
+    /// </remarks>
+    [Fact]
+    public void Release_AfterTheCaptureIsLost_MovesNothing() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            var log = new List<string>();
+            PointerEventKind[] kinds = [PointerEventKind.Move, PointerEventKind.Up, PointerEventKind.Click, PointerEventKind.Cancel];
+            foreach (PointerEventKind kind in kinds)
+            {
+                scene.Tree.AddPointerHandler(box, kind, EventPhase.Bubble, (in PointerEvent e) =>
+                    log.Add(kind == PointerEventKind.Cancel ? "Cancel" : $"{kind} {e.Position.X},{e.Position.Y} {e.Buttons}")
+                );
+            }
+
+            scene.Draw();
+
+            scene.Press(20, 20);
+            scene.Send(PointerInputKind.CaptureLost, 0, 0, PointerButton.None, PointerButtons.None);
+            scene.Release(40, 30);
+            scene.Press(20, 20);
+            scene.Send(PointerInputKind.CaptureLost, 0, 0, PointerButton.None, PointerButtons.None);
+            scene.Move(30, 30, PointerButtons.Left);
+            scene.Release(40, 30);
+            scene.Press(20, 20);
+            scene.Release(40, 30);
+
+            Assert.Equal(
+                ["Cancel", "Up 40,30 None", "Cancel", "Move 30,30 Left", "Up 40,30 None", "Move 40,30 Left", "Up 40,30 None", "Click 40,30 None"],
+                log
+            );
+        });
+
+    /// <summary>
+    /// The move that a double press's release makes has no click count, as a move of the OS has none; the release and the click keep
+    /// theirs (Issue #2279).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) logs its moves, ups, and clicks with the place and the click count.
+    ///
+    /// Steps:
+    /// - Press at (20, 20) and release there, count 1; press at (20, 20), count 2; release at (22, 20), count 2.
+    ///
+    /// Expected:
+    /// - An up and a click of 1; a move to (22, 20) of 0; an up and a click of 2.
+    /// </remarks>
+    [Fact]
+    public void Release_OfADoublePressElsewhere_MovesWithNoClickCount() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            var log = new List<string>();
+            foreach (PointerEventKind kind in (PointerEventKind[])[PointerEventKind.Move, PointerEventKind.Up, PointerEventKind.Click])
+            {
+                scene.Tree.AddPointerHandler(box, kind, EventPhase.Bubble, (in PointerEvent e) =>
+                    log.Add($"{kind} {e.Position.X},{e.Position.Y} {e.ClickCount}")
+                );
+            }
+
+            scene.Draw();
+
+            Send(PointerInputKind.Down, 20, 1);
+            Send(PointerInputKind.Up, 20, 1);
+            Send(PointerInputKind.Down, 20, 2);
+            Send(PointerInputKind.Up, 22, 2);
+
+            Assert.Equal(["Up 20,20 1", "Click 20,20 1", "Move 22,20 0", "Up 22,20 2", "Click 22,20 2"], log);
+
+            void Send(PointerInputKind kind, int x, int count) =>
+                scene.Input.Handle(
+                    new PointerInput(
+                        kind,
+                        x,
+                        20,
+                        PointerButton.Left,
+                        kind == PointerInputKind.Down ? PointerButtons.Left : PointerButtons.None,
+                        KeyModifiers.None,
+                        count,
+                        TimeSpan.Zero,
+                        PointerType.Mouse
+                    )
+                );
+        });
+
+    /// <summary>
     /// A press captures the pointer to the node hit: the moves and the release outside it still go to it, and the capture is
     /// released with the last button.
     /// </summary>
@@ -829,7 +1001,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: move in, run the frame asked for, press, release, move
-    ///   out, run the frame.
+    ///   out, run the frame. The release is 5 pixels from the press.
     ///
     /// Expected:
     /// - 0 bytes in every window; the iterations count one enter, one leave, one click, and two presents each; the button is
@@ -864,7 +1036,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
                 scene.Move(20, 20);
                 scene.Scheduler.Run();
                 scene.Press(20, 20);
-                scene.Release(20, 20);
+                scene.Release(25, 20);
                 scene.Move(150, 80);
                 scene.Scheduler.Run();
             }
