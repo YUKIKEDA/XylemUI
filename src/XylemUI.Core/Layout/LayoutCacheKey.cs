@@ -160,7 +160,7 @@ internal readonly record struct LayoutCacheKey(
     // What in a node's own style or content can turn a height input into a width: an aspect ratio; a leaf measured by a function
     // that gives no content widths, which may read anything it is given, or whose widths once depended on the height; an algorithm
     // that sizes rows and columns together (a grid, cells, a subgrid), places its children by the height (a virtualized list, a
-    // column that wraps), or scales its content into its box (a viewbox).
+    // column that wraps, or one that hides the children that do not fit), or scales its content into its box (a viewbox).
     private static bool ReadsHeightItself(in UiNode node)
     {
         if (EveryNodeReadsHeightForTests)
@@ -187,7 +187,9 @@ internal readonly record struct LayoutCacheKey(
         return style.Algorithm switch
         {
             LayoutAlgorithm.Block => false,
-            LayoutAlgorithm.Flex flex => flex.Props.Wrap != FlexWrap.NoWrap
+            // A wrapping column breaks its lines at its height, and a column that hides the children that do not fit
+            // (UiTree.SetOverflowRow) hides them by its height: either's width follows its height.
+            LayoutAlgorithm.Flex flex => (flex.Props.Wrap != FlexWrap.NoWrap || node.IsOverflowRow)
                 && flex.Props.Direction is FlexDirection.Column or FlexDirection.ColumnReverse,
             _ => true,
         };
