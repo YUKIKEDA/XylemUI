@@ -299,6 +299,7 @@ internal sealed partial class ToolScreen(
     private void Stop()
     {
         Picker.Close();
+        LeaveOverlay();
         KeepPopups(false);
         tried.Changed -= TriedChanged;
         _timer?.Dispose();
@@ -434,6 +435,7 @@ internal sealed partial class ToolScreen(
     private void ShowSelected()
     {
         ShowChanges();
+        ShowFrames();
         _styles.Show(_selected);
         if (_selected is not { } row)
         {
@@ -536,12 +538,13 @@ internal sealed partial class ToolScreen(
                                 Post(ReadAgain);
                             })
                             .Disabled(Computed.Create(() => !_tellsParts.Get()))
-                            .TestId("library")
+                            .TestId("library"),
+                        OverlayButton()
                     )
                     .Gap(8)
                     .Padding(8)
                     .AlignItems(AlignItems.Center),
-                split.FlexGrow(1).FlexShrink(1).MinHeight(0)
+                WithGraph(split, quiet).FlexGrow(1).FlexShrink(1).MinHeight(0)
             )
             .WidthFraction(1)
             .HeightFraction(1);

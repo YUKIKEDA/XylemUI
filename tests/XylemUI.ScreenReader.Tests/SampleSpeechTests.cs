@@ -1128,11 +1128,11 @@ public sealed class SampleSpeechTests
     ///
     /// Steps:
     /// - Tab to the button and press F12; Tab through the window's parts up to the first field of "Style"; Shift+Tab back to the search
-    ///   field, and over the bar between the halves to the values; read the first value with NVDA's keys for objects, and the text beside
+    ///   field, and over the frame graph and the bar between the halves to the values; read the first value with NVDA's keys for objects, and the text beside
     ///   it; Tab to the search field, type save, and press Enter; press F12.
     ///
     /// Expected:
-    /// - The search field, "Select in app", "Keep popups open", "Show library parts", the button's row in the tree "Parts", the tab
+    /// - The search field, "Select in app", "Keep popups open", "Show library parts", "Graph over app", the button's row in the tree "Parts", the tab
     ///   "Values", the link to InspectedApp.cs, the state "Normal", the box "All parts of this line", the field "Padding", and the group
     ///   "Values" are read; then the name of the first value, "id", and its text, a number.
     /// - Enter reads the search's result with the row of the part it found.
@@ -1152,17 +1152,18 @@ public sealed class SampleSpeechTests
         int select = keys.Add("tab");
         int keepOpen = keys.Add("tab");
         int library = keys.Add("tab");
+        int overlay = keys.Add("tab");
         int row = keys.Add("tab");
         int details = keys.Add("tab");
         int place = keys.Add("tab");
         int state = keys.Add("tab");
         int line = keys.Add("tab");
         int padding = keys.Add("tab");
-        _ = keys.Add("shift+tab", 10);
+        _ = keys.Add("shift+tab", 14);
         int values = keys.Add("shift+tab");
         int name = keys.Add("nvda+shift+down");
         int text = keys.Add("nvda+shift+right");
-        _ = keys.Add("tab", 2);
+        _ = keys.Add("tab", 5);
         foreach (char letter in "save")
         {
             _ = keys.Add(letter.ToString());
@@ -1179,6 +1180,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(select, "Select in app トグルボタン 押されていません", "Select in app toggle button not pressed");
         log.AssertSaid(keepOpen, "Keep popups open トグルボタン 押されていません", "Keep popups open toggle button not pressed");
         log.AssertSaid(library, "Show library parts トグルボタン 押されていません", "Show library parts toggle button not pressed");
+        log.AssertSaid(overlay, "Graph over app トグルボタン 押されていません", "Graph over app toggle button not pressed");
         AssertSaidWith(log, row, "Parts", log.InLocale("ツリービュー", "tree view"));
         AssertSaidWith(log, row, "Save", "save");
         log.AssertSaid(details, "Values タブ 選択 1の2", "Values tab selected 1 of 2");
@@ -1195,6 +1197,48 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(found, foundEnd, "1 of 1, Button \"Save\" #save");
         log.AssertSaid(closed, closedEnd, "Save ボタン", "Save button");
+    }
+
+    /// <summary>
+    /// The frame graph of the developer tools' window (row DT4c) is read as a slider whose value is the selected frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Inspected, in an app that enabled the tools. The app drew its first frames, whose times differ from run to run.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA. The tools' window is in English in both.
+    ///
+    /// Steps:
+    /// - Tab to the button and press F12; press Shift+Tab three times from the search field's place: over the bar above the graph to the
+    ///   graph; press End, then Shift+Tab to "Pause".
+    ///
+    /// Expected:
+    /// - "Frames" is read as a slider with "No frame selected".
+    /// - End reads the frame's number and its time in ms.
+    /// - "Pause" is read as a toggle button that is pressed, as the selection stopped the graph.
+    /// </remarks>
+    /// <param name="locale">The run's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Inspected_FrameGraph_ReadsTheSelectedFrame(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("f12");
+        _ = keys.Add("wait:2000");
+        _ = keys.Add("tab");
+        _ = keys.Add("shift+tab");
+        int graph = keys.Add("shift+tab");
+        int selected = keys.Add("end");
+        int pause = keys.Add("shift+tab");
+        _ = keys.Add("f12");
+
+        SpeechLog log = NvdaRun.Run("Inspected", locale, keys.Text);
+
+        AssertSaidWith(log, graph, "Frames", log.InLocale("スライダー", "slider"));
+        AssertSaidWith(log, graph, "Frames", "No frame selected");
+        AssertSaidWith(log, selected, "Frame ", " ms");
+        log.AssertSaid(pause, "Pause トグルボタン 押されています", "Pause toggle button pressed");
     }
 
     /// <summary>

@@ -153,7 +153,8 @@ internal sealed class FrameLog
     /// <param name="layouts">The number of its layout passes.</param>
     internal void End(bool drawn, int layouts)
     {
-        _frame.Total = _work.Between(_start, _work.Now());
+        // Without what the tools draw over the window: an app is not slower for being looked at.
+        _frame.Total = MathF.Max(0, _work.Between(_start, _work.Now()) - _frame.Stages[(int)FrameStage.Tools]);
         _frame.Allocated = GC.GetAllocatedBytesForCurrentThread() - _allocated;
         _frame.Layouts = layouts;
         _frame.Interval = Interval;

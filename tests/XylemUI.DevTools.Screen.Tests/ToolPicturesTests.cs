@@ -8,7 +8,7 @@ namespace XylemUI.DevToolsScreenTests;
 // The window of the developer tools in the OS's three appearances (design §12.6, "色"), drawn on WARP.
 public sealed class ToolPicturesTests
 {
-    private static readonly HighContrastColors Contrast = new(
+    internal static readonly HighContrastColors Contrast = new(
         Window: Color.FromRgb(0x000000),
         WindowText: Color.FromRgb(0xFFFFFF),
         Hotlight: Color.FromRgb(0x75E9FC),

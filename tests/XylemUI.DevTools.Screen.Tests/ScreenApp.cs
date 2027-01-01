@@ -11,7 +11,12 @@ internal sealed class ScreenApp : IAsyncDisposable
     {
         _keepsFolder = folder is not null;
         Folder = folder ?? Path.Combine(Path.GetTempPath(), "xylemui-test-" + Guid.NewGuid().ToString("N")[..12]);
-        Host = new DevToolsHost(options) { Folder = Folder, Editors = Editors };
+        Host = new DevToolsHost(options)
+        {
+            Folder = Folder,
+            Editors = Editors,
+            Time = Clock,
+        };
         DevToolsSupport.Host = Host;
         Host.RunStarted(HeadlessSession.Dispatcher);
     }
@@ -21,6 +26,9 @@ internal sealed class ScreenApp : IAsyncDisposable
     public string Folder { get; }
 
     public FakeEditors Editors { get; } = new();
+
+    // What times the frames, whose bars are the same in every run: it moves only when a test moves it.
+    public ManualClock Clock { get; } = new();
 
     public HeadlessApp App { get; private set; } = null!;
 
@@ -108,6 +116,17 @@ internal sealed class ScreenApp : IAsyncDisposable
                 Add(part.Rows, level + 1, rows);
             }
         }
+    }
+
+    internal sealed class ManualClock : TimeProvider
+    {
+        private long _now;
+
+        public override long TimestampFrequency => 1_000_000;
+
+        public override long GetTimestamp() => _now;
+
+        public void Advance(double milliseconds) => _now += (long)(milliseconds * 1000);
     }
 
     internal sealed class FakeEditors : IEditorPrograms
