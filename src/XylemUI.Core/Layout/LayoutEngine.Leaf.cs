@@ -24,7 +24,7 @@ internal static partial class LayoutEngine
         // the two agree (Issue #1161); otherwise its entry keeps none measured.
         bool measuresLikeALayout = commit || wantsBaseline;
         baseline = measuresLikeALayout ? float.NaN : BaselineNotMeasured;
-        Edges paddingBorder = PaddingBorder(in style, input.ParentSize.Width);
+        Edges paddingBorder = PaddingBorder(tree, in style, input.ParentSize.Width);
         Size inset = paddingBorder.Sum();
         Size contentInset = inset;
         if (style.HasScrollbarGutter)
@@ -39,7 +39,7 @@ internal static partial class LayoutEngine
         OptionalSize max = OptionalSize.None;
         if (input.SizingMode == SizingMode.InherentSize)
         {
-            nodeSize = nodeSize.Or(StyleSize(in style, input.ParentSize));
+            nodeSize = nodeSize.Or(StyleSize(tree, in style, input.ParentSize));
             min = MinSize(in style, input.ParentSize);
             max = MaxSizeIgnoringAspectRatio(in style, input.ParentSize);
 
@@ -154,7 +154,7 @@ internal static partial class LayoutEngine
         ref readonly LayoutStyle style = ref node.Layout.Style;
         bool hasBox = node.Layout.HasBox;
         ref readonly ResolvedBox box = ref tree.MeasuresOf(handle).Box;
-        Edges paddingBorder = hasBox ? box.PaddingBorder : PaddingBorder(in style, input.ParentSize.Width);
+        Edges paddingBorder = hasBox ? box.PaddingBorder : PaddingBorder(tree, in style, input.ParentSize.Width);
         float inset = paddingBorder.Horizontal;
 
         // The content widths are the content box's; a scrollbar's room is added to them, not to the floor of the padding and border.
@@ -164,7 +164,7 @@ internal static partial class LayoutEngine
         float max = float.NaN;
         if (input.SizingMode == SizingMode.InherentSize)
         {
-            width = hasBox ? box.Size.Width : StyleSize(in style, input.ParentSize).Width;
+            width = hasBox ? box.Size.Width : StyleSize(tree, in style, input.ParentSize).Width;
             min = hasBox ? box.Min.Width : MinSize(in style, input.ParentSize).Width;
             max = hasBox ? box.Max.Width : MaxSizeIgnoringAspectRatio(in style, input.ParentSize).Width;
         }
@@ -226,11 +226,13 @@ internal static partial class LayoutEngine
         var maxSpace = new AvailableSize(AvailableSpace.MaxContent, height);
         float min;
         float max;
+        float laid = float.NaN;
         if (text is not null)
         {
             // Measured apart from the leaf's cache, which the check must not fill with widths the layout never asked for.
             min = MeasureTextUncached(tree.Text!, text, AvailableSpace.MinContent);
             max = MeasureTextUncached(tree.Text!, text, AvailableSpace.MaxContent);
+            laid = LaidPieceWidth(tree.Text!, text);
         }
         else
         {
@@ -238,7 +240,7 @@ internal static partial class LayoutEngine
             max = measure!(known, maxSpace).Size.Width;
         }
 
-        if (!IntrinsicWidthsAgree(widths, min, max, text is not null))
+        if (!IntrinsicWidthsAgree(widths, min, max, laid))
         {
             Invariant.Fail(
                 FormattableString.Invariant(
@@ -252,17 +254,26 @@ internal static partial class LayoutEngine
     /// Returns whether a leaf's content widths agree with the widths its measure function lays it out at, as the Debug check reads
     /// them. A text leaf's lines may be up to twice the line breaking's tolerance wider: Pass1 takes a line up to one tolerance over
     /// its width, and Pass2 may measure it one font unit wider where it shapes the line's ends again, which it lays out uncut up to
-    /// twice the tolerance (<see cref="XylemUI.Text.LineBreak.ShapingResult.Tolerance"/>, Issue #2019). Other leaves agree within 0.01 px.
+    /// twice the tolerance (<see cref="XylemUI.Text.LineBreak.ShapingResult.Tolerance"/>, Issue #2019). Its lines at its least
+    /// content width may also be narrower, down to its widest piece as Pass2 lays it out alone: where Pass2 lays a piece out narrower
+    /// than Pass1 measures it, the least content width is Pass1's, which the pieces need to stay whole in Pass1 (Issue #2019's
+    /// second case). Other leaves agree within 0.01 px.
     /// </summary>
     /// <param name="widths">The content widths of the leaf.</param>
     /// <param name="min">The width the measure function gives at a min-content width.</param>
     /// <param name="max">The width the measure function gives at a max-content width.</param>
-    /// <param name="text">Whether the leaf is a text leaf.</param>
+    /// <param name="laidPiece">For a text leaf, its widest piece as Pass2 lays it out alone; NaN for another leaf.</param>
     /// <returns><see langword="true"/> when both widths agree.</returns>
-    internal static bool IntrinsicWidthsAgree(IntrinsicWidths widths, float min, float max, bool text)
+    internal static bool IntrinsicWidthsAgree(IntrinsicWidths widths, float min, float max, float laidPiece)
     {
-        float tolerance = text ? 2 * XylemUI.Text.LineBreak.ShapingResult.Tolerance : 0.01f;
-        return Math.Abs(min - widths.Min) <= tolerance && Math.Abs(max - widths.Max) <= tolerance;
+        if (float.IsNaN(laidPiece))
+        {
+            return Math.Abs(min - widths.Min) <= 0.01f && Math.Abs(max - widths.Max) <= 0.01f;
+        }
+
+        float tolerance = 2 * XylemUI.Text.LineBreak.ShapingResult.Tolerance;
+        float least = Math.Min(widths.Min, laidPiece) - tolerance;
+        return min >= least && min <= widths.Min + tolerance && Math.Abs(max - widths.Max) <= tolerance;
     }
 #endif
 
@@ -307,7 +318,7 @@ internal static partial class LayoutEngine
             {
                 // The tree counts the trimmed leaves, and writes its trimmed states again (design §4.13, cause 1).
                 text.IsTrimmed = !text.IsTrimmed;
-                tree.NoteLeafTrimmed(text.IsTrimmed);
+                tree.NoteLeafTrimmed(handle, text.IsTrimmed);
             }
 
             return result;

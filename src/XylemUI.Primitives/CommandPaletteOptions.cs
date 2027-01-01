@@ -21,6 +21,7 @@ public sealed record CommandPaletteOptions
         "commandbarflyout",
         "datagrid",
         "dialog",
+        "dock",
         "dropdown",
         "editablelabel",
         "flipview",

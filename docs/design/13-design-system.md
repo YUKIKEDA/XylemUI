@@ -4109,7 +4109,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - `PromptAsync` の `message`（問い 1）: 本文の `Field` のラベルにする。欄の名前（labelled-by）になり、ダイアログの説明（described-by）にはしない。`DialogSurface` の `Message` は `null` で、`Content` が `Field` である。Qt の `QInputDialog` もラベルを欄の buddy にし（qtbase v6.10.3 の `src/widgets/dialogs/qinputdialog.cpp` 212 行目。v6.12.1 でも同じ行）、欄の a11y の名前は buddy の文字である（`src/widgets/accessible/qaccessiblewidget.cpp` 43〜56・333 行目）。説明にもすると、開いた時と欄のフォーカスで 2 回読まれる
   - About の中身（問い 2）: 題は `aboutListTileTitle`（アプリの名前）で、中身では名前を繰り返さない。中身は、アイコンと、その横に縦に並べた版・細則・Web サイトである。版と細則の文字は `DialogDescription` で包み、開いた時に読まれる。Web サイトは §4.8「URI を開くリンク」の `Link(uri)` で、文字は `uri.OriginalString`、押すと `Launcher` で開く。Flutter の `AboutDialog` は題を持たず、中身に名前・版・細則を縦に並べる（`material/about.dart` 421〜443 行目）
   - About のボタン（問い 3）: 「閉じる」は `Cancel` の種類で、`IsDefault` も立てる。Enter と Esc で閉じ、`MessageAsync` の 1 つのボタンと同じである。「ライセンスを見る」は `Affirmative` である。Flutter の 2 つの `TextButton` は既定を持たない（`material/about.dart` 446〜469 行目）。重ねるライセンスのダイアログは、題が `licensesPageTitle`、中身がパッケージごとの名前と本文の文字、ボタンが「閉じる」（`Cancel`・既定）1 つで、役は Dialog である
-  - 長い中身（問い 4）: 見た目の無い presenter も、本文と中身をスクロールの箱に入れる（上の「大きさ」）。`await` の API のダイアログと About とライセンスのダイアログの全部に効く。箱はキーボードでもスクロールできるよう、スクロールできる間（中身が箱より高い間）だけフォーカスを取る（下の「フォーカスと返す文字」の問い 7）
+  - 長い中身（問い 4）: 見た目の無い presenter も、本文と中身をスクロールの箱に入れる（上の「大きさ」）。`await` の API のダイアログと About とライセンスのダイアログの全部に効く。箱はキーボードでもスクロールできるよう、スクロールできる間（中身が箱より高い間）だけフォーカスを取る（下の「フォーカスと返す文字」の問い 7）。箱がフォーカスを持つ間に、中身が短くなるか窓が広がってスクロールできなくなった時は、利用者がフォーカスを動かすまで箱が持ち続け、次の Tab は箱の続きへ進む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2271#issuecomment-8281712424)、問い 7 の例外）。その間は、スクロールできない箱にフォーカスの輪が見える。外すと、利用者は今いる所を失う
   - About の `options` が `null` の時（問い 5）: 宣言した場所の `DialogPresenter.Current` の `Dialog`、それも無ければ無しである（`await` の形の PR #1107 の問い 8 と同じ順）。`Kind` は読まず、どちらのダイアログも Dialog である。重ねるライセンスのダイアログも同じ値を使う。About の面とボタンも宣言した場所の `DialogPresenter.Current` で作る（Popconfirm の PR #1137 の問い 2 と同じ口）
   - 測ることと大きさ（問い 6）: E2E に場面 `prompt` を足して、下の「測ること」の 7 を測る。`PromptAsync` と About を使う sample は無いので、6 の大きさは E2E の実行ファイルの前後と ILC の map の内訳で書く
   - **フォーカスと返す文字（決定（PR #1264 の問い 7・8、2026-12-12、オーナーが推奨のとおりに決定、[PR #1264 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1264#issuecomment-7647423158)））:**
@@ -5970,7 +5970,7 @@ public sealed record DateTimeFieldOptions
 - **IME（決定（PR #1003 の問い 18））:** 欄を IME の相手（TextField）にしない。IME が on の時の全角の数字のキーも、数字として受ける（行 LC2 の解析も全角の数字を読む、§4.11「短い日付の解析」）。TSF の入力の種類を数字にした時のふるまいを、スパイク S5 で確かめる
 - **日付と時刻の範囲（1 巡目でオーナーが決定）:** `DateTimeRangeField` は、始まりと終わりの 2 つの区切られた欄を並べる。終わりが始まりより前なら、終わりの欄を Invalid にする（上の `EndBeforeStart`、PR #1003 の問い 12）。入れ替えはしない
 - **範囲（決定（PR #1003 の問い 31））:** `DateTimeFieldOptions.Min`・`Max` は日付の範囲（`DateOnly?`、既定は Calendar と同じ今日の ±100 年）で、時刻の下限と上限は持たない。範囲の外の誤りは、`y` が 1 つの読み方で年を読み違えたことを伝えるためのもので（§4.11「年の読み方」）、日付で足りる。時刻の範囲（営業時間など）は、アプリの検証として行 B9 のフォームの枠の誤りで出す。`DateTime?` の範囲は採らない（`DateInputProblem` に読めた日時の欄が要る）。比べた 2 つは日時の範囲を持つ。Qt 6.10.3 の `QDateTimeEdit::minimumDateTime`・`maximumDateTime` は `QDateTime` で、日付と時刻の部分が `minimumDate`・`minimumTime` に分かれて入る（`qdatetimeedit.cpp` 342〜350 行目）。Windows Forms の `DateTimePicker.MinDate`・`MaxDate` は `DateTime` で、"Gets or sets the minimum date and time that can be selected in the control." と書く（dotnet-api-docs の `DateTimePicker.xml` の `MinDate` は 1734・1756 行目、`MaxDate` は 1595・1617 行目）
-- **ポップアップ（決定（PR #1003 の問い 19））:** `DateTimeField` はポップアップを開かない。カレンダーと時刻の列で選ばせたいアプリは、CalendarDatePicker と TimePicker を並べる。比べた 2 つはカレンダーを開ける。Windows Forms の `DateTimePicker` は、下向きの矢印を押すとカレンダーを開き（`DateTimePicker.xml` 66 行目の "a calendar that appears when you click the down-arrow next to the list"）、`ShowUpDown` を true にすると開かずに上下のボタンで区切りを変える（70 行目）。Qt の `QDateTimeEdit` は `calendarPopup` を立てると矢印のボタンでカレンダーを開く（`qdatetimeedit.cpp` 973〜981 行目）
+- **ポップアップ（決定（PR #1003 の問い 19）。行 B12a で改めた）:** `DateTimeField` と `DateTimeRangeField` は、カレンダーだけを開くボタンを持つ（下の「カレンダーのボタン（行 B12a）」）。時刻の列は開かない。時刻も列で選ばせたいアプリは、TimePicker を並べる。問い 19 は「ポップアップを開かない」と決めていた（退けた案として `docs/design-decisions.md`「日付と時刻の欄のカレンダーのボタン（行 B12a）」に残す）。比べた 2 つはカレンダーを開ける。Windows Forms の `DateTimePicker` は、下向きの矢印を押すとカレンダーを開き（`DateTimePicker.xml` 66 行目の "a calendar that appears when you click the down-arrow next to the list"）、`ShowUpDown` を true にすると開かずに上下のボタンで区切りを変える（70 行目）。Qt の `QDateTimeEdit` は、`calendarPopup` を立てると矢印のボタンでカレンダーを開く（`qdatetimeedit.cpp` 973〜981 行目）
 - **実装の 3 つ目で決めた細部（決定（問い 3〜12、2026-12-12、オーナーが推奨のとおりに決定、[Issue #1002 のコメント 7642719853](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7642719853)））:** 設計が決めていなかった所を、次のようにした
   - Tab で欄に入る区切りは、Tab なら最初、Shift+Tab なら最後である（問い 3）。Qt 6.10.3 の `QDateTimeEdit::focusInEvent`（`qdatetimeedit.cpp` 1312〜1358 行目）も、Backtab で最後の区切りを選び、マウスでは区切りを変えない。作り方は、フォーカスが欄の外にある間は最初と最後の区切りを `.TabStop(true)` にし、中にある間はフォーカスのある区切りだけを `.TabStop(true)` にする
   - 午前午後の区切りは、午前と午後の名前が初めて違う位置の文字を、大文字と小文字を区別せずに受ける（問い 4）。`jm` に `a` を持つ CLDR 49 の 165 ロケールのうち 11（ak、ko、ko-KP、ms、ms-BN、ms-SG、ps-PK、so、so-DJ、so-ET、tr-CY）は、最初の文字が同じである。片方がもう片方の頭と同じ時（ak の AN と ANW）は、最初の文字で短い方を選ぶ
@@ -5986,6 +5986,76 @@ public sealed record DateTimeFieldOptions
   - 決定（問い 13・14、2026-12-12、オーナーが推奨のとおりに決定、[PR #1240 のコメント 7646996674](https://github.com/YUKIKEDA/XylemUI/pull/1240#issuecomment-7646996674)）: 区切りの名前は、問い 10 が後の PR に回した文言から外し、区切られた欄を出す 3 つ目の PR に入れる（問い 13）。a11y の形 (a) の SpinButton は、名前が無いとどの区切りかが読まれない。Chromium も区切りを作る時に名前を付ける（`date_time_field_elements.cc` の `IDS_AX_*_FIELD_TEXT`）。名前は行 LC4 の文言 `dateTimeYearLabel`・`dateTimeMonthLabel`・`dateTimeDayLabel`・`timePickerHourLabel`・`timePickerMinuteLabel`・`dateTimeSecondLabel`・`dateTimeDayPeriodLabel` で、時と分は Flutter の `timePickerHourLabel`・`timePickerMinuteLabel` の訳を取り込む。範囲の 2 つの欄の名前は CalendarDatePicker と同じ `dateRangeStartLabel`・`dateRangeEndLabel` である（問い 14）。Flutter 3.47.8 の `material_en.arb` は 372・377 行目に時と分の名前を持ち、年・月・日・秒・午前午後の名前は持たない
   - 確定の時（Enter とフォーカスが欄を離れた時）に値を書くのは、区切りを編集した欄だけである（[PR #1240 のレビュー](https://github.com/YUKIKEDA/XylemUI/pull/1240)の B3 で直した）。区切りは欄の精度（`ShowSeconds` が無ければ分まで）しか見せないので、編集していない欄を読んで書くと、フォーカスが通り過ぎただけで、アプリが書いた秒やミリ秒を黙って捨てることになる。編集は、数字、午前午後の文字、上下キー、支援技術の Increment と Decrement、Backspace と Delete、貼り付けである。アプリが値を書いた時と、ロケールか時の形が変わって区切りを作り直した時は、編集していないことに戻す。誤りを出した欄は編集したままなので、次の確定でまた読む
   - 時刻だけの区切られた欄は TimePicker の欄で、日付の区切りを持たない。貼り付けは `TryParse(out TimeOnly)` で読む。3 つ目の PR では Primitives の内部の欄だったが、行 B12 の実装の 4 つ目で TimePicker に入れ、内部の口を外した。`XylemUI.Desktop.Tests` に Primitives の内部を見せる設定は残す。`DateTimeField` のテストが、期待する誤りを `DateInputProblem` の内部のコンストラクターで作るためである
+
+**カレンダーのボタン（行 B12a、Issue #2289。2026-12-26 にオーナーが決定、[1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121179693)、[2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8121231698)、PR #2293 のレビューで挙がった 7 点は [3 つ目](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）:** `DateTimeField` と `DateTimeRangeField` に、カレンダーから日付を選ぶボタンを付ける。予定表の標準の入力の画面（行 SC5）で、時刻つきの予定の日付もカレンダーから選べるようにするためである（[行 SC5 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8098139669)）。下の上流の行は次の版で読んだ。どれも動かしては確かめていない。
+
+- Chromium: chromium/chromium の `3a467fc6`。パスは `third_party/blink/renderer/core/` の下で、`html/forms/resources/` を `res/` と書く
+- Qt: qtbase の tag `v6.10.3` の `src/widgets/widgets/qdatetimeedit.cpp`
+- Fluent UI React v9: microsoft/fluentui の `f9720c35`
+- Flutter: tag `3.47.8` の `packages/flutter/lib/src/material/`
+- WinUI: microsoft-ui-xaml の `3f2cbed9` の `dxaml/xcp/dxaml/lib/calendardatepicker_partial.cpp`
+- Avalonia: 12.1.4 の `src/Avalonia.Controls/CalendarDatePicker/CalendarDatePicker.cs`
+
+決めたこと:
+
+- **開く物（決定）:** カレンダーだけを開く。時刻は今のとおり、区切りで打つか上下キーで変える。
+  - 同じ区切られた欄の Qt と Windows Forms も、カレンダーだけを開く（Qt の `initCalendarPopup`、2659〜2669 行目。Windows Forms は上の「ポップアップ」）。
+  - Chromium の `datetime-local` は、カレンダーと時刻の列を 1 つの面に並べる（`res/datetimelocal_picker.js` 26〜36 行目）。
+  - WinUI と Fluent UI React v9 は、日付と時刻を別の部品にする。WinUI の CalendarDatePicker は、日を選ぶと閉じて日付を書く（`calendardatepicker_partial.cpp` 269〜271 行目）。Fluent UI React v9 の見本は、DatePicker と TimePicker を 2 つの欄に並べる（`react-timepicker-compat/stories/src/TimePicker/TimePickerWithDatePicker.stories.tsx` 55〜67 行目）。
+  - Flutter も、日付と時刻を別のダイアログで選ぶ（`date_picker.dart` 196 行目の `showDatePicker`、`time_picker.dart` 3248 行目の `showTimePicker`）。
+- **打ってある時刻（決定）:** 日を選ぶと、日付の区切りだけを書き換え、時刻の区切りはそのまま残す。
+  - Chromium は、カレンダーの日付と時刻の列の今の値をつなぐ（`res/datetimelocal_picker.js` 128〜132 行目）。
+  - Qt の `setDate` は、今の時刻を残して日付を替える（265〜278・1770〜1773 行目）。
+  - Fluent UI React v9 の見本も、日付を選ぶと時と分を残す（同じ見本の 29〜42 行目）。
+  - Flutter と Avalonia には、日付と時刻を 1 つで持つ欄が無い。Flutter の `showDatePicker` は時刻を落とし（`date_picker.dart` 227 行目）、Avalonia の CalendarDatePicker はカレンダーの日付をそのまま書く（`CalendarDatePicker.cs` 564 行目）。
+- **空の時刻（決定）:** 時刻の区切りが空のまま日を選ぶと、時刻は空のまま残し、フォーカスを最初の空の時刻の区切り（ふつうは「時」）へ移す。
+  - その時は欄を読まず、誤りも出さない。値は、時刻を打って Enter を押すか、フォーカスが欄を離れた時に決まる（今の読み方）。
+  - 時と分のどちらが空でも、最初の空の区切りへ移す（導いた）。
+  - Chromium は、値の無い欄を開くと、今の時刻を列に出す（`res/time_picker.js` 393〜397・168〜173 行目）。Fluent UI React v9 の見本は、時刻が選ばれている時だけ時刻を書く（同じ見本の 31 行目）。
+- **選んだ時に読む:** 日を選んだ後に、欄の区切りが全部埋まっていれば、Enter と同じく欄を読んで値を書く（導いた）。CalendarDatePicker が、日を選ぶと値を書いて閉じるのと同じである。
+  - 範囲の欄では、始まりと終わりの両側の区切りが全部埋まった時だけ読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）。片側だけの範囲は読めない（`Unreadable`、PR #1216 の問い 4）ので、選んだ側だけで読むと、終わりが空の間は選んだ直後に誤りが出るからである。日付と時刻の範囲を 1 つの欄で入れる部品は、Fluent UI React v9 にも WinUI にも無い。欄を離れた時と Enter は、今までどおり両側を読む
+  - 範囲の欄で終わりが始まりより前になれば、Enter と同じく `EndBeforeStart` になる。
+  - カレンダーでは選べる日しか押せないので、範囲の外と使えない日の誤りは起きない。
+- **範囲の欄（決定）:** `DateTimeRangeField` は、始まりと終わりの側に 1 つずつボタンを持つ。どちらのボタンも 1 日を選ぶカレンダーを開き、その側の日付だけを変える。
+  - 比べた上流（Qt、Windows Forms、WinUI、Fluent UI React v9、Chromium）に、日付と時刻の範囲を 1 つで打つ欄は無い（担当の調べ）。Outlook と Google カレンダーは調べていない。
+  - `MovesEnd` の欄では、始まりの側で選んだ日でも、長さを保って終わりが動く（導いた。行 SC5 の「始まりを変えると、長さを保って終わりも動く」）。
+  - 終わりの側が空の時は、始まりの日の月を開く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）。終わりは始まりの近くの日であることが多く、1 回の押下で選べるからである。
+- **既定（決定）:** アプリが何も指定しなくてもボタンを出す。`ShowCalendarButton = false` で出さない。
+  - 上の「ポップアップ」の問い 19 の決定を改めた。
+  - Chromium は欄の右にボタンを出す（`html/forms/picker_indicator_element.cc`）。Windows Forms も、`ShowUpDown` が既定の false の時はカレンダーを開ける。Qt の `calendarPopup` は、既定では立っていない。
+- **名前（決定）:** `DateTimeFieldOptions` に次の 4 つを足す。CalendarDatePickerOptions と同じ名前と形である。
+
+  ```csharp
+  public bool ShowCalendarButton { get; init; } = true;   // カレンダーのボタンを出すか
+  public CalendarOptions? Calendar { get; init; }          // 開くカレンダーの設定（週の始まり、週番号、セルの見た目）
+  public Func<Element, Element>? Panel { get; init; }     // ポップアップの枠
+  public ShowMotion? Motion { get; init; }                 // ポップアップの開き方
+  ```
+
+  - 選べる日は、欄の `Min`・`Max`・`DayDisabled` で決める。
+  - `Calendar` の `Min`・`Max`・`DayDisabled` のどれかを渡すと、欄を作る時に `ArgumentException` にする（決定）。2 か所で決めると、欄が受ける日とカレンダーで押せる日が食い違うからである。
+  - TimePicker の欄（時刻だけの区切られた欄）には、日付が無いのでボタンを付けない（導いた）。
+- **CalendarDatePicker から導いたこと（導いた）:**
+  - ボタンは区切りの後に置く。フォーカスを取らず、Tab で止まらない（CalendarDatePicker の「実装の 2 つ目で決めた細部」の問い 6）。Chromium のボタンは `tabindex="0"` で Tab で止まる（`picker_indicator_element.cc` 182〜188 行目）が、CalendarDatePicker と揃える。
+  - ボタンは役 Button で、名前は行 LC4 の「カレンダーを開く」である。開閉は Expandable と Expanded で出し、`OnExpand`・`OnCollapse` で開閉を受ける。
+  - どの区切りでも、Alt＋Down・Alt＋Up・F4 で開閉する（`select::Toggle`。文脈 `PrimitiveKeyBindings.DateTimeFieldContext` に足す）。
+  - Esc は値を変えずに閉じ、欄を読まない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）。フォーカスは区切りへ戻り、欄は、離れた時か Enter で今までどおり読む。Fluent UI React v9 の DatePicker は Esc で閉じた時も打った文字を読む（`useDatePicker.tsx` 247〜252・480〜481 行目の `calendarDismissed`）が、区切られた欄で読むと、時刻が空の時に閉じた途端に誤りが出る。
+  - ポップアップの端の Tab と Shift+Tab は、閉じて次と前へ移る（`select::CloseAndFocusNext`・`CloseAndFocusPrevious`）。
+  - 区切られた欄では、Space も Enter も区切りのキーなので、開くキーにしない。
+  - 上流のキーは次のとおりである。Chromium は Alt＋Down・F4・Space（`html/forms/multiple_fields_temporal_input_type_view.cc` 474〜482 行目）。Fluent UI React v9 は下キー（`react-datepicker-compat/library/src/components/DatePicker/useDatePicker.tsx` 300〜305 行目）。WinUI は Enter と Space（`calendardatepicker_partial.cpp` 620〜623 行目）。Qt は押下だけで開く（1580〜1597 行目）。
+  - 開くと、格子の日にフォーカスを移す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）。日を選ぶと閉じ、開く前にフォーカスがあった区切りへ戻す。時刻が空の時は、上の「空の時刻」の区切りへ移す。Fluent UI React v9 の DatePicker も、開くとカレンダーにフォーカスを移す（`useDatePicker.tsx` 451〜456 行目）。
+  - ボタンの押下で開いた時、フォーカスが欄に無ければ、先に最初の区切りへ移す。
+  - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」である。`Modal` は付けない。
+  - ポップアップは §7.3 のモーダルでないポップアップである。外の押下（`ConsumeOutsidePress`）、窓が非活性になった時、アンカーの祖先のスクロール、ほかのポップアップが開いた時、フォーカスが欄とポップアップの外へ移った時に閉じる。
+  - 開いたまま、フォーカスが欄とポップアップの外へ移った時（Tab で先へ進む、ほかの所を押すなど）は、欄を離れた時と同じく欄を読む（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）。打った日時は値になり、足りなければ誤りが出る。フォーカスがポップアップへ入る時は読まない。Fluent UI React v9 の DatePicker も、閉じる時はいつも打った文字を読む（`useDatePicker.tsx` 223〜235 行目の `dismissDatePickerPopup`、外の押下の 438〜442 行目）。WinUI の CalendarDatePicker には打つ文字が無く、開くと値の日を選んで見せる（`calendardatepicker_partial.cpp` 974〜1004 行目の `SyncDate`）
+  - ポップアップの中は Calendar で、CalendarDatePicker と同じ部品を使う。回る列（DatePicker・TimePicker）のポップアップは使わない。
+- **開く時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8282269502)）:** 開く時は欄を読まず、値も書かない。
+  - 日付の区切りが読めればその日を、読めなければ値の日を、どちらも無ければ今日を選び、その月を開く。
+  - CalendarDatePicker は開く前に欄を読む。区切られた欄で同じように読むと、空の時刻が、日を選ぶ前に誤りになるからである。
+- **テーマと見本（導いた）:** `Fluent.DateTimeField` と `Fluent.DateTimeRangeField` は、`Fluent.CalendarDatePicker` と同じボタンの字形とポップアップの枠を持つ。明・暗・ハイコントラストの golden と、NVDA の読み上げの確かめ（ja と en）を、同じ PR で入れる。
+- **予定表の標準の入力の画面（導いた）:** 時刻つきの予定の始まりと終わりの欄に、既定でボタンが出る。画面の側では設定を変えない。
+- **測ること:** `DateTimeField` を使うアプリの実行ファイルの大きさ。ボタンとカレンダーのコードが加わる。使わないアプリは変わらない。
+- **PR:** 設計の PR（この節）と、実装の PR 1 つ（Primitives、Fluent の見た目と golden、予定表の標準の入力の画面、NVDA の確かめ）に分ける。
 
 **行 B9 とつなぐ PR で決めた細部（CalendarDatePicker と区切られた欄。決定（問い 1〜6、2026-12-12、オーナーがすべて推奨のとおりに決定、[Issue #1002 のコメント 7647650741](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7647650741)））:** 実装の 2 つ目の問い 2 と 3 つ目の問い 10 が後の PR に回した、誤りの文と行 B9 の `Field` とのつなぎを、この PR で入れた。
 
@@ -6323,8 +6393,8 @@ public sealed class MarkdownDocument
   - Ctrl+M の切り替えは欄ごとに持ち、切り替えた時に新しい状態を読み上げる（下の「欄から出るキーの説明と知らせ」）
   - 読むだけの欄では、Tab はいつも次の部品へ移る
 - **読み上げる範囲:** コードの欄は、文字の全体を持つ葉が無いので、文字の範囲（§4.4.1「P02g2 が足す形」の run）を、葉からではなく、行から作る（`ITextRunLines`）。run の節、キャレットと選択、支援技術からの選択の受け方は、`TextField` と同じである
-  - **出す行（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** 10 万文字までの文字は、全部の行を出す。それより長い文字は、見える行と前後の 1,000 行ずつ（片側は 5 万文字まで）と、キャレットの行と前後の 500 行ずつを出す。1 行が長い文字でも、支援技術に渡す量を抑えるためである。見える行は、5 万文字を超えても出す。キャレットの前後は、片側を 2 万 5 千文字までにする（作り手の選択。行の数と同じく、見える行の半分）。VS Code 1.151.1 は、キャレットのある 500 行の固定の区切りだけを渡す（`src/vs/editor/common/config/editorOptions.ts` 6231〜6235 行目、`src/vs/editor/browser/controller/editContext/screenReaderUtils.ts` 40〜49 行目）
-  - **動かす時:** 残りが半分（見える行の前後は 500 行か 2 万 5 千文字、キャレットの前後は 250 行か 1 万 2,500 文字）を切るまでは、出す行を動かさない。動かす時は、1 か所ずつ、行を外すか足す。残る行の節は同じ物のままなので、支援技術が持っている位置が、途中で別の行を指さない
+  - **出す行（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** 10 万文字までの文字は、全部の行を出す。それより長い文字は、見える行と前後の 1,000 行ずつ（片側は 5 万文字まで）と、キャレットの行と前後の 500 行ずつを出す。1 行が長い文字でも、支援技術に渡す量を抑えるためである。見える行は、5 万文字を超えても出す。キャレットの前後は、片側を 2 万 5 千文字までにする（作り手の選択。行の数と同じく、見える行の半分）。ただし、キャレットの前後の 20 行ずつは、文字の数によらず必ず出す（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8098956582)、2026-12-27）。NVDA は、続けて読む時に 10 行先まで先に取り（`source/speech/sayAll.py` の `MAX_BUFFERED_LINES`）、キャレットは今読んでいる行に付いてくる。出す行がそれより早く尽きると、読みが途中で終わるか、「…」の後の離れた行へ飛ぶ。1 行は 10,000 文字で切るので、20 行ずつは最大で約 40 万文字である。VS Code 1.151.1 は、キャレットのある 500 行の固定の区切りだけを渡す（`src/vs/editor/common/config/editorOptions.ts` 6231〜6235 行目、`src/vs/editor/browser/controller/editContext/screenReaderUtils.ts` 40〜49 行目）
+  - **動かす時:** 残りが半分（見える行の前後は 500 行か 2 万 5 千文字、キャレットの前後は 250 行か 1 万 2,500 文字）を切るまでは、出す行を動かさない。1 行がとても長く、キャレットの前後が 20 行ちょうどの時は、キャレットが行を移るたびに動かす。動かす時は、1 か所ずつ、行を外すか足す。残る行の節は同じ物のままなので、支援技術が持っている位置が、途中で別の行を指さない
   - **見える行から離れたキャレット（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** ホイールなどでキャレットから遠くへスクロールした間も、選択はキャレットの所のままで、NVDA の「今の行を読む」はキャレットの行を読む。2 か所の間に飛ばした行がある時は、その所に「…」だけの行を 1 つ置く。飛ばした行が 1 行だけなら、「…」を置かずに出す。支援技術が「…」の行にキャレットを置いた時は、飛ばした最初の行の頭に置く。VS Code も、スクロールではキャレットの行を渡すのをやめない（`src/vs/editor/browser/controller/editContext/native/screenReaderSupport.ts` 118〜123 行目）
   - **長い行（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8093110595)、2026-12-26）:** 10 万文字を超える文字の中の、10,000 文字を超える行は、画面と同じ所で切って、改行を付けて出す。10 万文字までの文字では切らない。VS Code は、読み上げソフトを使っていると分かっている時は、行の全体を渡す（`screenReaderContentSimple.ts` 159〜165 行目）
   - **文字の位置:** 1 文字ずつの位置と幅は、画面に出た行にだけ付ける。ほかの行は整形していないためである。画面から出た行の位置は、その行の文字か、書体か、フォントが変わるまで残す。拡大鏡と読み上げの強調が要るのは、画面にある文字だけである
@@ -6936,7 +7006,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - 保存を押すと、新しい予定なら `Create`、編集なら `Change` を呼ぶ。文字が返ったら、画面を開いたまま、その文を出す。題名が空でも保存でき、格子では「（無題）」と描く
 - 並びは、題名、終日、開始と終了、（行 SC7 の「繰り返し」）、分類、断られた文、ボタンの順で、初めのフォーカスは題名に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094302298)）。文言は「新しい予定」「予定の編集」「題名」「開始」「終了」「分類」「なし」「保存」「削除」である（導いた。この節の語をそのまま使う）
 - 始まりを変えると、長さを保って終わりも動く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094302298)）。終わりが始まりより前の時は、欄に誤りを出し、保存しない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）。日付と時刻の欄の Enter は値を決めるだけで、題名の Enter は保存する（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）
-- 時刻つきの予定では、日付はキーで打つか上下の矢印で変える。カレンダーから選ぶボタンは、行 B12a で足す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8098139669)）
+- 時刻つきの予定でも、日付をカレンダーから選べる。始まりと終わりの欄（`DateTimeRangeField`）は、既定でカレンダーのボタンを持つ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8098139669)、§13.1「カレンダーのボタン（行 B12a）」）
 - 終日を切ると、終日にする前の時刻へ戻す。初めから終日の予定は 9:00〜10:00 にする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）
 - 削除は、もう一度聞かずに `Delete` を呼ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094302298)）。取り返しのつかないボタンの印は付けない。付けると初めのフォーカスが取り消しへ移る（導いた）
 - 何も変えずに保存すると、`Change` を呼ばずに閉じる。分類の先頭は「なし」で、`Categories` に無い分類の付いた予定では、その分類も選べる。断られた文は、ボタンの上の InfoBar に出し、読み上げる。閉じた後のフォーカスは、編集した予定か、開く前のマスへ戻る。開いている間に予定が無くなっても、画面は開いたままにする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2094#issuecomment-8094327833)）
@@ -7607,10 +7677,13 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - **置ける所と端の数（[2-6 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090900444)）:** 上下左右の 4 つの端と、文書の区画と、浮いた窓。Visual Studio、Qt（`Qt::DockWidgetArea`）、Dock、AvalonDock と同じである。`Places` の既定は、道具が `All`、文書が `Documents | Floating` である（問い 2 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090669248)から導いた: 道具は文書の区画にも入れ、文書は端へ出さない）。`Places` を書いた時も、文書の `Places` に端は入れられない（導いた。同じ決定。入れると `ArgumentException`）。`Places` に無い所には、ドラッグの間も落とす先の面と的を出さない（導いた）
 - **初めて出す端（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)、名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)の例で見せた）:** `DefaultPlace` は、道具を初めて `Show` した時の端で、既定は下である（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)で「書かなければ下の端」とした）。端の数と同じく `DockSide` で書く
 - **端の大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2073#issuecomment-8092023215)）:** 空の端に初めて道具を置く時、端の大きさ（`DockEdge.Size`）は、左右の端で幅 300、上下の端で高さ 200（論理画素）である。パネルの `MinimumSize` の方が大きい時は、そちらを使う。後から境の線をドラッグして変えられる
+- **四隅（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112462306)）:** 左右の端が、窓の角まで届く。上下の端は、左右の端の間に置く
+- **線のドラッグ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8118278976)）:** 画面の線はドラッグの間も動き、配置には、離した時に 1 回だけ書く。キーで動かした時は、押すたびに書く
 - **最小の大きさ（[2-29 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090957743)）:** パネルごとの `MinimumSize`（既定は幅も高さも 100）。区画は、中のパネルの一番大きい値を使い、`SplitPane.Minimum` に渡す。境の線はそこで止まる
 - **木の型（[2-7 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090900444)、欄の名前は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** 種類ごとの型（`DockSplit`、`DockGroup`、`DockEdge`、`DockWindow`）。アプリが `switch` で読め、分ける節にタブの欄があるような、ありえない形を作れない。一覧は `IReadOnlyList<T>` で、中身は変えられない物にする（作り手の選択。ほかの公開の型と同じ）。子が 1 つになった `DockSplit` は、メソッドが返す時にたたむ（13 巡目の決定）
 - **分ける向きの型（導いた）:** `DockSplit.Axis` は、SplitView と同じ `SemanticsOrientation` にする。SplitView に渡す値なので、新しい型を作ると変換が 1 つ増えるだけである。欄の名前は `Axis` のままにする
 - **浮いた窓の位置（導いた）:** `DockWindow.Bounds` は、`OwnedWindowOptions.Position` と同じ単位の、窓の左上と大きさである。`State` は `WindowState` である
+- **行 DK4 までの浮いた窓（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8118278976)）:** 配置の中に浮いた窓があっても描かない。配置のデータからは消さない
 - **配置を変えるメソッド（[2-8 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090900444)）:** `DockLayout` の、新しい配置を返す 7 つのメソッドである。`layout.Peek().Move(…).Select(…)` と続けて書ける
 
 | メソッド | すること |
@@ -7621,7 +7694,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 | `Move(id, target)` | 別の所へ移す |
 | `Float(id, bounds)` | 浮いた窓へ出す。`bounds` が無ければ、今の大きさで、持ち主の窓の中央に出す |
 | `AutoHide(id, hidden)` | 端へ畳む・戻す（問い 3 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090669679)） |
-| `Select(id)` | そのタブを選び、その区画を今の区画にする |
+| `Select(id)` | そのタブを選び、その区画を今の区画にする。畳んだ道具は畳んだままで、ドックが滑り出して見せる（下の「端へ畳む」） |
 
 - **メソッドと制限（作り手の選択）:** メソッドは、制限（`CanMove` など）を見ない。制限は利用者の操作を止めるもので、アプリは自分の配置を自由に組めなければならない。`Places` だけは見る。置けない所へ置いた配置は、保存して戻した時に、利用者が直せない形になるからである。定義の無い ID と置けない所には、`ArgumentException` を投げる。アプリの書き誤りなので、黙って直さない
 - **`Float` の既定の位置（導いた）:** `OwnedWindowOptions.Position` が null の時の既定（持ち主の中央、§6.0.1）と同じにする。キーとメニューで浮かせた時にも、この位置を使う（ドラッグの時は下の「窓の外へ出す時」）
@@ -7630,7 +7703,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - **外れた区画の大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2137#issuecomment-8111025311)）:** パネルが動いたり閉じたりして、分割の子の区画が空になって外れる時、その子の割合を、残りの子に今の割合に比例して分ける。たとえば `Sizes` が [0.5, 0.25, 0.25] の分割から 3 つ目が外れると、[2/3, 1/3] になる。残りの子どうしの比は変わらない。隣の子だけが受け取る形は採らない（`docs/design-decisions.md`「ドッキング（行 DK1）」）。子が 1 つになった分割はたたみ、残った子がその分割の割合をそのまま受け継ぐ（導いた。13 巡目の決定のたたみ方: 子が 1 つの節は、その子に置き換わる）。区画を分けて入れる時は、指した区画の割合を半分ずつにする（導いた。下の「落とす先の見せ方」の決定は、落とした時の形を面で見せ、区画の上では、その向きの半分を色付けて見せる。見せた形と落とした結果を同じにするには、半分ずつに分けるしかない）。行 DK2 の実装（PR #2137）がこの形で、`DockLayoutTests.Move_ToASide_Splits_AndAwayFoldsTheSplit` が確かめる
 - **初めて開く文書の行き先（[2-10 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090912679)）:** 最後にフォーカスのあった文書の区画へ（`DockTarget.Documents`）。`Open` の `target` を省いた時の行き先で、`layout.Open("main.cs")` と書ける（導いた。決定の例の形。`DockTarget` の既定の値を `Documents` にする）。今の区画は、`Select` とフォーカスで決まり、保存した最近使った順からも戻る（導いた）
 - **閉じる要求（導いた）:** 文書は、利用者がタブを閉じても、すぐには配置から外さない。`DockOptions.CloseRequested` に ID を渡し、アプリが `Close(id)` を呼ぶ。保存していない文書を、アプリが止められる。§13.1「Tabs」の `TabStripOptions.CloseRequested` と同じ形である。`CloseRequested` が無い時は、ドックが `Close(id)` を呼ぶ（導いた。Tabs と違い、ドックは配置のシグナルを持っているので、自分で閉じられる）。道具は、閉じる要求を出さずに隠す（導いた。隠すだけで、中身は残る）
-- **空の文書の区画（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** 文書が 1 つも無い時、文書の区画には `DockOptions.Empty` の中身を出す。渡さなければ何も描かない
+- **空の文書の区画（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** 文書が 1 つも無い時、文書の区画には `DockOptions.Empty` の中身を出す。渡さなければ何も描かない。その時は、タブの帯も出さない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8118278976)）
 - **広げる区画（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** `DockOptions.Zoomed` に、広げている区画のパネルの ID を書く。アプリが書けば広がり、利用者が広げるとドックが書く。null は広げていない。渡さなければ、ドックが自分で持つ（導いた。`Signal` を受けるほかの部品と同じ）。広げている区画から、そのパネルが外れた時は null に戻す（導いた）
 
 **保存と読み戻し:**
@@ -7653,10 +7726,16 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 **隠すことと閉じること:**
 
 - **端へ畳む（問い 3 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090669679)）:** 道具のパネルは、窓の端に名前だけ残して畳める。名前を押すと、最後の大きさ（`DockEdge.Size`）で中身の上に滑り出る（導いた）
+- **滑り出た道具の大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112462306)）:** 内側の線をドラッグして変えられる。`DockEdge.Size` に書く。内側の線は、Tab で止まり、`SplitView` の線と同じキーでも動かせる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8118278976)）
+- **滑り出た道具の高さ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8118278976)）:** 左右の端から滑り出た道具は、ドックの高さいっぱいになる。出ている間、下の端に畳んだ名前の一部を覆う
+- **滑り出る時と戻る時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8118278976)）:** 滑り出ると、フォーカスは中身へ移る。Esc で隠れて、名前のボタンへ戻る。名前をもう一度押しても隠れ、別の道具の名前を押すと、そちらに替わる
+- **畳んだ道具をアプリが選んだ時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8118343084)）:** `Open`、`Show`、`Select` で選ぶと、滑り出して見せる。フォーカスは今の所に残す。アプリがタブを選んだ時と同じである。替わりに隠れる道具の中にフォーカスがあった時だけ、新しい道具の中へ移す。AvalonDock v5.1.0 も、畳んだ道具の `IsSelected` か `IsActive` をアプリが true にすると滑り出す（`LayoutAnchorControl.cs`）
+- **畳んだ道具の「自動的に隠す」（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112462306)）:** 同じ言葉のまま、オンの印を出す。もう一度選ぶと、端へ戻る
 - **隠れる時（[2-26 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)）:** パネルの外のどこかを押した時と、Esc を押した時に隠れる。ポインタが外へ出ただけでは隠れない。動きは OS の動きを減らす設定に従い、その設定の時は動かさずに出し入れする（同じ決定）。滑る長さは `FluentMotion` の長さである（導いた。ほかの部品の動きと同じ）
 - **閉じた道具（問い 4 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090671115)）:** 隠して場所を覚え、`Show` で前と同じ場所に出す
 - **閉じた後のタブ（問い 6 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090692411)）:** ドックの中のタブは、直前に見ていたタブ（`DockGroup.Recent`）を選ぶ。§13.1「Tabs」の「次、無ければ前」は、ドックの外の Tabs の決まりのままである。VS Code の `workbench.editor.focusRecentEditorAfterClose`（既定 true、`workbench.contribution.ts` 392〜397 行目）と zed の既定と同じである
 - **最後のタブを閉じた区画（問い 7 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090692811)）:** 区画を消し、隣を広げる。最後の文書の区画だけは残し、`DockOptions.Empty` を出す。VS Code の `workbench.editor.closeEmptyGroups`（既定 true）と同じである。端が空になった時は、端そのものを描かない（導いた。空の区画を消す決定と同じ）
+- **消えた区画のフォーカス（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112497896)）:** 直前にフォーカスのあった区画の、最後にいた所へ移す
 
 **浮いた窓:**
 
@@ -7679,8 +7758,11 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - VS Code の Alt+数字（`editorCommands.ts` 652〜664 行目）、F6（`navigationActions.ts` 379〜400 行目）、Ctrl+Alt+←→（`editorActions.ts` 2141〜2167 行目）と同じキーである
 - ドックの外の `Tabs` には、Ctrl+W も Alt+数字も付けない（行 B3 の決定のまま）
 - Ctrl+Alt+矢印は、制限で動かせないパネルと、置けない向きでは何もせずに祖先へ渡す（導いた。上の「制限」）
+- F6 は、フォーカスを取らずに開いているポップアップがあれば、先にそこへ入る（`popup::ToggleFocus`、行 PP1）。無ければ、次の区画へ移る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8118278976)）
+- コマンドパレットは、ドックの動作（`dock::`）を既定で出さない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8118278976)）
+- そのパネルを置けない区画は、隣と数えない。文書を道具の端の向きへ動かすと、文書の区画を新しく作る（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112497896)）
 
-**1 つの区画を広げる（問い 13 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090718907)、キーは [2-17](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090938020)、ボタンは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** ほかの区画と端を一時的に隠し、今の区画だけを窓いっぱいにする。もう一度操作すると戻る。配置は変えずに、広げている区画の印（`Zoomed`）だけを持ち、保存しない。隠した区画は止めずに隠すだけで、戻す時に作り直さない。既定のキーは付けず、ボタン、右クリックのメニュー、タブの帯の空いた所のダブルクリックで切り替える。文書の区画のボタンは、タブの帯の右端に置き、アイコンは `Maximize`、広げている間は元に戻すアイコン `SquareMultiple` にする（元に戻すアイコンは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)、字形の名前は導いた）。道具の区画では、「…」のメニューから広げる（導いた。道具の区画のボタンは「畳む」「…」「閉じる」の 3 つと決まっている）
+**1 つの区画を広げる（問い 13 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090718907)、キーは [2-17](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090938020)、ボタンは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** ほかの区画と端を一時的に隠し、今の区画だけを窓いっぱいにする。もう一度操作すると戻る。配置は変えずに、広げている区画の印（`Zoomed`）だけを持ち、保存しない。隠した区画は止めずに隠すだけで、戻す時に作り直さない。既定のキーは付けず、ボタン、右クリックのメニュー、タブの帯の空いた所のダブルクリックで切り替える。文書の区画のボタンは、タブの帯の右端に置き、アイコンは `Maximize`、広げている間は元に戻すアイコン `SquareMultiple` にする（元に戻すアイコンは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)、字形の名前は導いた）。道具の区画では、「…」のメニューから広げる（導いた。道具の区画のボタンは「畳む」「…」「閉じる」の 3 つと決まっている）隠れている区画のパネルが、アプリの操作や F6 で選ばれた時は、広げるのをやめて見せる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8112497896)）。
 
 **右クリックのメニュー（問い 10 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090701033)、中身は [2-28 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)、文言は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** タブの右クリックと、メニューのキー（Shift+F10 とアプリケーション キー）で開く。上から、閉じる、ほかを閉じる、右側をすべて閉じる（この 2 つは文書だけ）、新しい窓に出す（浮いた窓の中では、元の窓に戻す）、自動的に隠す（道具だけ）、移動（左・右・上・下の区画と、4 つの端のサブメニュー）、区画を広げる、である。制限で使えない項目は、消さずに灰色にする。道具の区画の「…」のボタンは、同じメニューを開く（導いた）。
 
