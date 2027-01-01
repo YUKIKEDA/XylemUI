@@ -155,17 +155,17 @@ public sealed class DataGridCopyTests
     }
 
     /// <summary>
-    /// CopyText wins over a column's value and its Format, and the columns go in the order the grid shows them.
+    /// CopyText wins over a column's value and its Format, the columns go in the order the grid shows them, and one taken out is not copied.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Columns 1, with a Format and a CopyText, and 0, with the row's name; r3 selected.
     ///
     /// Steps:
-    /// - Press Control+C. Turn the columns around; press it again.
+    /// - Press Control+C. Turn the columns around; press it again. Take column 1 out; press it again.
     ///
     /// Expected:
-    /// - CopyText's text, then the name. The name, then CopyText's text.
+    /// - CopyText's text, then the name. The name, then CopyText's text. The name alone.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -186,9 +186,12 @@ public sealed class DataGridCopyTests
         scene.Columns.Set([name, number]);
         _ = scene.App.PumpAndSettle();
         scene.Press(Key.C, KeyModifiers.Control);
+        string? turned = scene.App.Clipboard.Text;
+        scene.Columns.Set([name]);
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.C, KeyModifiers.Control);
 
-        Assert.Equal("r3!\tr3", before);
-        Assert.Equal("r3\tr3!", scene.App.Clipboard.Text);
+        Assert.Equal(("r3!\tr3", "r3\tr3!", "r3"), (before, turned, scene.App.Clipboard.Text));
     }
 
     /// <summary>
