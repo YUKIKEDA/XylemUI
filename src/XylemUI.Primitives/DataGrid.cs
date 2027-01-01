@@ -176,6 +176,9 @@ public static partial class Primitive
         private IReadOnlyList<TableColumn<T, TColumnKey>> _shownColumns = [];
         private DataGridCellKey<TKey, TColumnKey>? _written;
 
+        // Tells a screen reader that the cell F2 was pressed on is read-only; null where nothing reads.
+        private BurstAnnouncer? _readOnly;
+
         public DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
             Func<T, TKey> key,
@@ -220,6 +223,7 @@ public static partial class Primitive
             Element root = DataGridDefaults.CheckCell.Provide(_options.CheckCell, () => _grid.Build(this, BuildRows, GridInfo, ItemCount));
             _ = Effect.Create(ColumnsChanged);
             _ = Effect.Create(Asked);
+            _readOnly = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, static strings => strings.ReadOnlyCellMessage);
             return root;
         }
 
@@ -367,6 +371,11 @@ public static partial class Primitive
                 case DataGridStep.Edit:
                     if (_edit is not null || _written is not { } currentCell || !Begin(currentCell, atEnd: true))
                     {
+                        if (_edit is null && _written is { } shown && IsReadOnly(shown))
+                        {
+                            _readOnly?.Changed();
+                        }
+
                         e.Propagate();
                     }
 
@@ -981,6 +990,17 @@ public static partial class Primitive
             }
 
             return null;
+        }
+
+        // Whether no editing can ever start in a cell now: its column has no commit, or the column refuses the row (design §13.1, "読むだけの
+        // セル"). A check box's cell is not read-only, though F2 starts no editing there: a press or Space turns it.
+        private bool IsReadOnly(DataGridCellKey<TKey, TColumnKey> at)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            int column = _grid.IndexOfColumn(at.Column, list);
+            return column >= 0
+                && TryIndexOf(at.Row, out int row)
+                && !(_dataOf.TryGetValue(list[column], out IDataGridColumn<T, TColumnKey>? data) && data.Edits(Items.Get()[row]));
         }
 
         // The focus leaving the grid commits the editing (the owner's decision on Issue #1822's comment 8066284800; WCT's DataGrid.cs
