@@ -37,6 +37,7 @@ public sealed class ToolGraphTests
         first.Clock = second.Clock = app.Clock;
         HeadlessWindow other = app.OpenWindow(second.Root, "Other");
         Settle(app);
+        app.DrawToolsFirst();
         first.Draw(app, 3, 20, 5);
         second.Draw(app, 7);
 
@@ -116,6 +117,7 @@ public sealed class ToolGraphTests
         var scene = new Scene();
         await using ScreenApp app = await ScreenApp.StartAsync(scene.Root);
         scene.Clock = app.Clock;
+        app.DrawToolsFirst();
         scene.Draw(app, 3, 20, 5);
         app.Toggle();
         FrameGraph graph = app.Screen.Graph;
@@ -161,6 +163,7 @@ public sealed class ToolGraphTests
         var scene = new Scene();
         await using ScreenApp app = await ScreenApp.StartAsync(scene.Root);
         scene.Clock = app.Clock;
+        app.DrawToolsFirst();
         scene.Draw(app, 3, 20, 5);
         app.Toggle();
         FrameGraph graph = app.Screen.Graph;
@@ -449,6 +452,7 @@ public sealed class ToolGraphTests
         var scene = new Scene();
         await using ScreenApp app = await ScreenApp.StartAsync(scene.Root);
         scene.Clock = app.Clock;
+        app.DrawToolsFirst();
         scene.Draw(app, [.. Enumerable.Repeat(1d, 650)]);
         app.Toggle();
         ScrollState scroll = app.Screen.Graph.Scroll;
