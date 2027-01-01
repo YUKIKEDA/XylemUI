@@ -2880,6 +2880,56 @@ public sealed class SampleSpeechTests
         }
     }
 
+    /// <summary>
+    /// How far NVDA reads a long document of which the view makes only the first blocks (row DV4's question on "全文を読む", design
+    /// §13.1, "文書の表示", a11y): reading all from the review cursor, and the object navigation from block to block. This is the
+    /// check that the question waits for; it states what a reader needs, the whole document, and its log shows where NVDA stops.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Documents with "--long": the button "Start", and after it a view 240 high of the heading "Long" and the paragraphs
+    ///   "Paragraph 1." to "Paragraph 12.", one line each, 400 apart, so that the view makes only the first blocks.
+    /// - The locale en, for the sample (--locale) and for NVDA, in NVDA's laptop layout.
+    /// - NVDA's silent synthesizer never tells that a line was spoken, so reading all stops after the 10 lines NVDA reads ahead
+    ///   (<c>sayAll.py</c>, <c>MAX_BUFFERED_LINES</c>): the heading and "Paragraph 1." to "Paragraph 9." are those 10 lines, and
+    ///   all of them stand past the blocks made but the first.
+    ///
+    /// Steps:
+    /// - Tab, to Start; with NVDA's object navigation, the next object (the document) and its first child (the heading); read all
+    ///   from the review cursor (NVDA+Shift+A); wait; then the next object 12 times.
+    ///
+    /// Expected:
+    /// - Reading all says "Paragraph 9.". The next object says "Paragraph 1." to "Paragraph 12." in turn.
+    /// </remarks>
+    [Fact]
+    public void Documents_LongDocument_ReadsPastTheBlocksMade()
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("nvda+shift+right");
+        int heading = keys.Add("nvda+shift+down");
+        int all = keys.Add("nvda+shift+a");
+        int allEnd = keys.Add("wait:4000");
+        int[] next = [.. Enumerable.Range(0, 12).Select(_ => keys.Add("nvda+shift+right"))];
+
+        SpeechLog log = NvdaRun.Run("Documents", "en", keys.Text, ["--long"]);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(heading, "Long level 1");
+        string read = string.Join('\n', Enumerable.Range(all, allEnd - all + 1).SelectMany(step => log[step]));
+        int lastRead = Enumerable.Range(1, 12).LastOrDefault(i => read.Contains($"Paragraph {i}.", StringComparison.Ordinal));
+        int lastReached = Enumerable
+            .Range(1, 12)
+            .TakeWhile(i => log[next[i - 1]].Any(said => said.Contains($"Paragraph {i}.", StringComparison.Ordinal)))
+            .LastOrDefault();
+        if (lastRead < 9 || lastReached < 12)
+        {
+            log.Fail(
+                $"Reading all read up to paragraph {lastRead} (of 9 within NVDA's 10 lines); the object navigation reached paragraph {lastReached} of 12."
+            );
+        }
+    }
+
     // Fails unless one utterance after the step holds both parts: NVDA reads an edit's name, role, states, and description in one
     // utterance, and the states between them (フォーカス, focused, on NVDA+Tab) depend on the key.
     private static void AssertSaidWith(SpeechLog log, int step, string first, string second)
