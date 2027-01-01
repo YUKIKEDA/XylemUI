@@ -14,6 +14,9 @@ internal sealed partial class WindowFrames
     // shadows its text has too.
     private const int ShadowsPushed = 4;
 
+    // The selected parts of the line whose shadows are drawn, from left to right: more than one where the direction changes (design §4.2).
+    private readonly List<(float Left, float Right)> _selectedParts = [];
+
     // The shadows the text leaves drawn now take when they have none of their own: those of the nearest node around that says so. A field,
     // as a parameter of DrawNode made each node's draw about 10 ns longer (the PR for Issue #551); a node that says it keeps the ones
     // around it in _outerShadows while its subtree is drawn.
@@ -120,7 +123,7 @@ internal sealed partial class WindowFrames
                 float x = left + text.LineLeft(line.Width);
                 if (!IsBeside(clip, x, top, x + line.Width, top + height) || !IsLineBeside(clip, text, x, top, line.Width, height))
                 {
-                    DrawBackgrounds(ranges, layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount), default, x, top, height);
+                    DrawBackgrounds(ranges, layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount), default, x - line.HangsLeft, top, height);
                 }
 
                 top += height;
@@ -135,7 +138,7 @@ internal sealed partial class WindowFrames
             if (!IsBeside(clip, x, at, x + line.Width, at + height) || !IsLineBeside(clip, text, x, at, line.Width, height))
             {
                 ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
-                DrawLineShadows(ranges, own, selection, result, trim, glyphs, x, at + baseline);
+                DrawLineShadows(ranges, own, selection, result, trim, glyphs, x - line.HangsLeft, at + baseline);
             }
 
             at += height;
@@ -162,8 +165,7 @@ internal sealed partial class WindowFrames
         int from = 0;
         float at = 0;
         TextShadows? current = null;
-        float cutFrom = float.PositiveInfinity;
-        float cutTo = float.PositiveInfinity;
+        _selectedParts.Clear();
         while (pieces.Next(out int start, out PaintRun run, out bool selected, out float left, out float right))
         {
             TextShadows? shadows = selected ? null : (ranges is null ? null : Look(ranges, run).Shadows) ?? own;
@@ -175,9 +177,7 @@ internal sealed partial class WindowFrames
 
             if (selected)
             {
-                // The glyphs of a line are left to right, so the selection is one stretch of it.
-                cutFrom = MathF.Min(cutFrom, x + left);
-                cutTo = x + right;
+                _selectedParts.Add((x + left, x + right));
             }
         }
 
@@ -207,7 +207,7 @@ internal sealed partial class WindowFrames
             {
                 if (shadows[i].Color.A > 0)
                 {
-                    var ink = new LineInk(default, shadows[i], cutFrom, cutTo);
+                    var ink = new LineInk(default, shadows[i]);
                     DrawDecoration(decoration, result.GlyphRuns[font].Font, size, glyphs[start..end], x + left, x + right, baseline, ink);
                 }
             }
@@ -292,21 +292,12 @@ internal sealed partial class WindowFrames
         }
     }
 
-    // What a decoration's lines are drawn as: the lines in a color, or one of their shadows, left out where the selection is, from CutFrom
-    // to CutTo. A plain struct, as RingEntry.
-    private readonly struct LineInk(
-        Color color,
-        TextShadow? shadow = null,
-        float cutFrom = float.PositiveInfinity,
-        float cutTo = float.PositiveInfinity
-    )
+    // What a decoration's lines are drawn as: the lines in a color, or one of their shadows, left out where the selection is
+    // (_selectedParts). A plain struct, as RingEntry.
+    private readonly struct LineInk(Color color, TextShadow? shadow = null)
     {
         public Color Color { get; } = color;
 
         public TextShadow? Shadow { get; } = shadow;
-
-        public float CutFrom { get; } = cutFrom;
-
-        public float CutTo { get; } = cutTo;
     }
 }

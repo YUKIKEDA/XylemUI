@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using XylemUI.Text.Interop;
 using XylemUI.Text.LineBreak;
 using XylemUI.Text.Unicode;
 
@@ -48,6 +50,45 @@ public sealed class ScriptRunsTests
     [InlineData("a\u093Fb", "Latn:a\u093Fb")]
     [InlineData("12 (3)\u2026", "0:12 (3)\u2026")]
     public void Runs_AreCutWhereTheScriptChanges(string text, string expected) => Assert.Equal(expected, Describe(text, 0, text.Length, 0));
+
+    /// <summary>
+    /// A run keeps the script and the embedding level it is given, which share four bytes, and is no larger than its other fields.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scripts of all code points, as HarfBuzz tells them, and 0.
+    ///
+    /// Steps:
+    /// - Give a run each script and a level, in both orders, and give it no script again.
+    ///
+    /// Expected:
+    /// - The run has the script and the level given last; without the script it has the level alone.
+    /// - A run is 24 bytes: the font's reference and four values of 4 bytes (design §3.2).
+    /// </remarks>
+    [Fact]
+    public void Run_KeepsItsScriptAndItsLevel_In24Bytes()
+    {
+        var scripts = new HashSet<uint> { 0 };
+        for (uint codePoint = 0; codePoint <= 0x10FFFF; codePoint++)
+        {
+            _ = scripts.Add(HarfBuzz.UnicodeScript(HarfBuzz.UnicodeFuncsGetDefault(), codePoint));
+        }
+
+        Assert.True(scripts.Count > 100);
+        foreach (uint script in scripts)
+        {
+            foreach (byte level in (byte[])[0, 1, 0x7F, 0x80, 0x81, 0xFF])
+            {
+                FontRun scriptFirst = new FontRun(null!, 1, 2, 1) { Script = script } with { Bidi = level };
+                FontRun levelFirst = new FontRun(null!, 1, 2, 1) { Bidi = level } with { Script = script };
+                Assert.Equal((script, level), (scriptFirst.Script, scriptFirst.Bidi));
+                Assert.Equal(scriptFirst, levelFirst);
+                Assert.Equal((0u, level), ((scriptFirst with { Script = 0 }).Script, (scriptFirst with { Script = 0 }).Bidi));
+            }
+        }
+
+        Assert.Equal(24, Unsafe.SizeOf<FontRun>());
+    }
 
     /// <summary>
     /// A part of a paragraph goes on in the script before it, and one with no script of its own reads the paragraph's.
