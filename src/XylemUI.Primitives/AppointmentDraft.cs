@@ -12,6 +12,12 @@ namespace XylemUI.Primitives;
 /// <param name="Category">The category; <see langword="null"/> for none.</param>
 public sealed record AppointmentDraft(string Title, DateTime Start, DateTime End, bool AllDay, AppointmentCategory? Category)
 {
+    /// <summary>
+    /// Gets the rule the appointment repeats by, of which it is the first; <see langword="null"/>, the default, for one that does not
+    /// repeat.
+    /// </summary>
+    public RecurrenceRule? Recurrence { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {
