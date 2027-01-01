@@ -114,7 +114,13 @@ internal static class TableScrollCost
 #pragma warning restore XYLEM110
 
                     Element Heading() => Box().Width(50).Height(10).Background(new Paint(Color.FromRgb(0x3333CC))).PinToSpanStart();
-                    Element HeaderCell(IReadOnlySignal<int> column) => pinned ? Cell(-1, column).Children(Heading()) : Cell(-1, column);
+                    Element PinnedCell()
+                    {
+                        _made++;
+                        return Box(Heading());
+                    }
+
+                    Element HeaderCell(IReadOnlySignal<int> column) => pinned ? PinnedCell() : Cell(-1, column);
                     Element header = Box().Height(24).VirtualCells(table, columns, static c => c, HeaderCell);
                     Element list = Box()
                         .Width(Width)
