@@ -183,7 +183,8 @@ internal sealed partial class Win32PlatformApp : IPlatformApp
             graphics: _graphics,
             position: spec.Position,
             state: spec.State,
-            owner: (owner as Win32PlatformWindow)?.Window
+            owner: (owner as Win32PlatformWindow)?.Window,
+            sizeLimits: spec.SizeLimits
         );
         Keep(window.Window, core);
         return window;

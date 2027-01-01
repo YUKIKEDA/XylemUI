@@ -336,6 +336,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void SetState(WindowState state) { }
 
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
+
         public IRenderTarget Target => Drawing;
 
         public IFrameScheduler FrameScheduler => Scheduler;

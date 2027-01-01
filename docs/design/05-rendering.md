@@ -120,6 +120,7 @@ public readonly record struct BoxShadow(Color Color, Vector2 Offset, float BlurR
   - 図形の塗りと枠の色は、続く層を 1 つのループで足す。動いていないグラデーションは、割合 1 の 1 層なので、ループは 1 回で終わる。新しいシェーダも、リストごとにシェーダを選ぶことも要らない。線と文字のグラデーションは重ねることが無いので、足すループを持たない
   - 塗りと枠の色の計算は、`[branch]` を付けた分岐の中に置く。`?:` で書くと、コンパイラは枠のある箱のすべてで、単色でも 2 つのグラデーションを計算する。分岐に入れると、枠のある単色の箱の GPU の時間は 2,332 µs から 959 µs になる（記録 `docs/benchmarks/an2-gradient-transitions.md`）
   - ループは途中で抜ける形（`for (;;)` と `break`）で書く。`do` で書くと、コンパイラが 1 回目を別に展開し、グラデーションの計算が 2 重になって、図形のシェーダが 1 つ約 7 KB 大きくなる（記録 `docs/benchmarks/an2-gradient-transitions.md`）
+  - このループがあると、NVIDIA のドライバーは GPU のメモリをプロセスで 1 回だけ約 1.8 MB 多く使う（GeForce RTX 3060 Ti で、Todo の窓 1 つが 11.0 → 12.8 MB）。グラデーションを使わないアプリでも同じである。Intel Iris Plus では増えず、AMD は測っていない。絵を変えない書き直しを 5 つ試したが、どれも消えなかった。1 回だけで増え続けないので、残す（2027-01-01 オーナーの[決定](https://github.com/YUKIKEDA/XylemUI/issues/2227#issuecomment-8282354297)、[計測](https://github.com/YUKIKEDA/XylemUI/issues/2227#issuecomment-8282337221)）
 - **グラデーションの位置:** 塗る形の箱に対する割合で持つ（CSS と Avalonia の `RelativePoint` の既定と同じ）。大きさの変わる部品に、そのまま使える
 - **グラデーションの細部（PR #243 のレビュー、オーナー決定）:**
   - 補間は、アルファを掛けた値（premultiplied）で行う（CSS と同じ）。透明へ向かうフェードが灰色にくすまない。Oklab を選んだときも、アルファを掛けた Oklab で補間する。Skia・Flutter・GPUI の既定は掛けない値で補間する
