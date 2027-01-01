@@ -1703,6 +1703,45 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row V2D's data grid keeps its current cell after a scroll across takes the cell's column out of the range of columns it
+    /// makes, and the cell stays what the screen reader reads as the focus (design §3.4, "2 軸の仮想化の残り", and Issue #2021).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/DataGrid with "--wide": the Fluent data grid of four files, 420 wide at 24 from the window's corner, with the columns
+    ///   Name, Kind, Size, and Note 1 to Note 12, each 140 wide (2,100 in all).
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the header and Tab to the rows; turn the sideways wheel 20 notches to the right over the rows (2,000 pixels, past the
+    ///   grid's end), and wait; NVDA+Tab; Right.
+    ///
+    /// Expected:
+    /// - Tab into the rows reads notes.txt as a data item; NVDA+Tab after the scroll reads notes.txt as a data item again, the current
+    ///   cell whose column is out of view; Right reads Text as a data item.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void DataGrid_CurrentCellScrolledOut_IsStillReadAsTheFocus(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int rows = keys.Add("tab");
+        _ = keys.Add("hwheel:200:120:20");
+        _ = keys.Add("wait:400");
+        int focus = keys.Add("nvda+tab");
+        int right = keys.Add("right");
+
+        SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text, ["--wide"]);
+
+        log.AssertSaid(rows, "notes.txt データ項目", "notes.txt data item");
+        log.AssertSaid(focus, "notes.txt データ項目", "notes.txt data item");
+        log.AssertSaid(right, "Text データ項目", "Text data item");
+    }
+
+    /// <summary>
     /// Row SC2's schedule reads an appointment's title, times, category, and repetition, and the slot's time and date (design §13.1,
     /// "予定表", "キーと a11y").
     /// </summary>
