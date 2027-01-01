@@ -206,7 +206,7 @@ public sealed class TabStopTests : IDisposable
         Lay(text, 0, 300);
 
         LaidGlyph[] glyphs = _laid.Glyphs.ToArray();
-        foreach (int tab in new[] { 1, 9 })
+        foreach (int tab in new[] { 1, 8 })
         {
             Assert.Equal(Space, glyphs.First(g => g.Cluster == tab).Advance, 3);
         }
