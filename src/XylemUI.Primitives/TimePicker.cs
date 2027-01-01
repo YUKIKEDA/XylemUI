@@ -16,9 +16,8 @@ public static partial class Primitive
         private IReadOnlySignal<bool>? _use24;
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
 
-        // What the open popup's columns are, and the format of the time they make.
+        // What the open popup's columns are.
         private SegmentKind[] _kinds = [];
-        private DateFormatter? _format;
 
         protected override Func<Element, bool, Element>? Item => options.Item;
 
@@ -83,7 +82,7 @@ public static partial class Primitive
                 States = SemanticsStates.Expandable | (IsOpenSignal.Get() ? SemanticsStates.Expanded : 0),
             };
 
-        protected override string DialogName(PrimitiveStrings strings) => strings.TimePickerDialHelpText;
+        protected override string OpeningName(PrimitiveStrings strings) => strings.TimePickerDialHelpText;
 
         // Opens the popup: the field is read first, so that the time typed is the one the columns show, and takes the focus, so that
         // the popup gives it back there.
@@ -107,7 +106,6 @@ public static partial class Primitive
         {
             bool use24 = options.Use24HourFormat ?? Untracked(_use24 ?? Signal.Create(false));
             DateFormatter format = DateFormatter.FromSkeleton(locale, options.ShowSeconds ? "jms" : "jm", use24);
-            _format = format;
             var segments = new DateTimeSegments(format, locale.Names);
             TimeOnly start = value.Peek() ?? TimeOnly.FromDateTime(Tree.Time.GetLocalNow().DateTime);
             _kinds = new SegmentKind[segments.Count];
@@ -162,11 +160,7 @@ public static partial class Primitive
 
         protected override bool CanConfirm(PickerColumn[] columns) => true;
 
-        protected override string TextOf(PickerColumn[] columns) => _format!.Of(Compose(columns)).ToString();
-
-        protected override void Write(PickerColumn[] columns) => value.Set(Compose(columns));
-
-        private TimeOnly Compose(PickerColumn[] columns)
+        protected override void Write(PickerColumn[] columns)
         {
             int hour = 0;
             int minute = 0;
@@ -200,7 +194,7 @@ public static partial class Primitive
                 hour += 12;
             }
 
-            return new TimeOnly(hour, minute, second);
+            value.Set(new TimeOnly(hour, minute, second));
         }
 
         // The rows' texts of a column: the segment's text for each item's time, in the field's digits and day period names.

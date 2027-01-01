@@ -13,8 +13,8 @@ public sealed class TimePickerTests
 {
     /// <summary>
     /// The field is a segmented field of the time whose group is expandable, expanded while the popup is open; Alt+Down reads the
-    /// field before the popup opens, and the popup is a dialog named "Select time" whose columns follow the locale's jm with the
-    /// value's rows in the middle.
+    /// field before the popup opens, and opening it announces "Select time" once; the popup's columns follow the locale's jm with
+    /// the value's rows in the middle.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -22,10 +22,10 @@ public sealed class TimePickerTests
     ///
     /// Steps:
     /// - Read the group's Expanded. Paste "3:05 PM" into the hour segment and press Alt+Down; read the value, the group's Expanded,
-    ///   the dialog's name and its first content, the columns' names and chosen rows, and the focus. Press Esc; read the group's Expanded and the focus.
+    ///   the announcements, the columns' names and chosen rows, and the focus. Press Esc; read the group's Expanded and the focus.
     ///
     /// Expected:
-    /// - False; 15:05, true, "Select time", the text of the time in the field's format (Issue #1934), Hour, Minute, AM/PM, 3, 05, PM, the Hour column focused; false, the hour segment focused.
+    /// - False; 15:05, true, "Select time", Hour, Minute, AM/PM, 3, 05, PM, the Hour column focused; false, the hour segment focused.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -40,17 +40,16 @@ public sealed class TimePickerTests
         _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
         _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
         _ = scene.App.PumpAndSettle();
-        (TimeOnly? read, bool? open, string? name) = (value.Peek(), scene.Expanded(), scene.DialogName());
+        (TimeOnly? read, bool? open) = (value.Peek(), scene.Expanded());
+        HeadlessAnnouncement[] said = [.. scene.App.Announcements];
         (string?[] names, string?[] chosen) = (scene.ColumnNames(), scene.Chosen());
         bool column = scene.App.Tree.Focus.Focused == scene.Columns()[0].Node;
-        AccessibilityNode first = scene.App.AccessibilityTree().Find(scene.App.FindByRole(SemanticsRole.Dialog)[0].Node)!.Children[0];
-        (SemanticsRole role, string? opened) = (first.Role, first.Name);
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(false, closed);
-        Assert.Equal((SemanticsRole.Text, "3:05\u202fPM"), (role, opened));
-        Assert.Equal((new TimeOnly(15, 5), true, "Select time"), (read, open, name));
+        Assert.Equal((new TimeOnly(15, 5), true), (read, open));
+        Assert.Equal([new HeadlessAnnouncement("Select time", AnnouncePriority.Normal)], said);
         Assert.Equal(["Hour", "Minute", "AM/PM"], names);
         Assert.Equal(["3", "05", "PM"], chosen);
         Assert.True(column);
@@ -650,9 +649,7 @@ public sealed class TimePickerTests
 
         public bool? Expanded() => App.AccessibilityOf(App.FindByRole(SemanticsRole.Group)[0]).IsExpanded;
 
-        public bool IsOpen() => App.FindByRole(SemanticsRole.Dialog).Count > 0;
-
-        public string? DialogName() => App.AccessibilityOf(App.FindByRole(SemanticsRole.Dialog)[0]).Name;
+        public bool IsOpen() => App.FindByRole(SemanticsRole.ListBox).Count > 0;
 
         public IReadOnlyList<Element> Columns() => App.FindByRole(SemanticsRole.ListBox);
 

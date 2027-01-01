@@ -100,9 +100,89 @@ public sealed class SpeechLogTests
     }
 
     /// <summary>
+    /// An announcement passes when it was spoken once and NVDA did not stop its speech after it, and fails when it was stopped,
+    /// spoken twice, spoken inside another utterance, or not spoken.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A log in NVDA's format of one step for each case: NVDA stops its speech for the key, then speaks "Select date" and "Month
+    ///   list" and, by the case, stops, speaks the name again alone, or in "Select date grouping"; or speaks "Month list" alone. The
+    ///   next step's key stops the speech.
+    ///
+    /// Steps:
+    /// - Read the log and check the step for "Select date".
+    ///
+    /// Expected:
+    /// - Only the first passes; the others fail with their reason.
+    /// </remarks>
+    /// <param name="after">What NVDA logs after the first utterance: nothing, a stop, or speech.</param>
+    /// <param name="said">Whether the first utterance is the name.</param>
+    /// <param name="failure">What the failure says, or none.</param>
+    [Theory]
+    [InlineData("", true, null)]
+    [InlineData("SpeechManager- Cancel", true, "NVDA stopped its speech after \"Select date\"")]
+    [InlineData("Speaking ['Select date']", true, "in 2 utterances")]
+    [InlineData("Speaking ['Select date', 'grouping']", true, "in 2 utterances")]
+    [InlineData("", false, "in 0 utterances")]
+    public void AssertSaidOnceAndNotCutOff_FailsForAStoppedARepeatedAndAMissingName(string after, bool said, string? failure)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "xylem-speechlog-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string text = $"""
+                DEBUG - speech.manager.SpeechManager.cancel (10:00:01.010) - MainThread (1):
+                SpeechManager- Cancel
+                IO - speech.speech.speak (10:00:01.100) - MainThread (1):
+                Speaking ['{(said ? "Select date" : "Month list")}']
+                DEBUG - speech.manager.SpeechManager.cancel (10:00:01.200) - MainThread (1):
+                {after}
+                IO - speech.speech.speak (10:00:01.300) - MainThread (1):
+                Speaking ['Month', 'list']
+                DEBUG - speech.manager.SpeechManager.cancel (10:00:03.010) - MainThread (1):
+                SpeechManager- Cancel
+                """;
+            string log = Path.Combine(folder, "nvda.log");
+            File.WriteAllText(log, text.ReplaceLineEndings("\n") + "\n");
+            List<(DateTime Time, int Step)> marks =
+            [
+                (Day.AddHours(10), 0),
+                (Day.AddHours(10).AddSeconds(1), 1),
+                (Day.AddHours(10).AddSeconds(2), 2),
+                (Day.AddHours(10).AddSeconds(3), 3),
+                (Day.AddHours(10).AddSeconds(6), -1),
+            ];
+
+            SpeechLog speech = SpeechLog.Read(
+                "Sample",
+                "en",
+                ["enter", "wait:400", "down"],
+                log,
+                Path.Combine(folder, "kept.log"),
+                marks,
+                Sample,
+                Reader
+            );
+            void Check() => speech.AssertSaidOnceAndNotCutOff(1, 2, "日付の選択", "Select date");
+
+            if (failure is null)
+            {
+                Check();
+            }
+            else
+            {
+                Assert.Contains(failure, Assert.Throws<FailException>(Check).Message, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// A character the review cursor spells is kept as the word NVDA's symbol table gave it, so a no-break space that the table did
-    /// not read as a space would differ from a space; the names of two texts that differ only in a space at their end would not
-    /// (the NVDA test of the date and time field, Issue #1538).
+    /// not read as a space would differ from a space; the names of two texts that differ only in a space at their end would not.
     /// </summary>
     /// <remarks>
     /// Preconditions:

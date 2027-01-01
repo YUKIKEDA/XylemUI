@@ -1,3 +1,4 @@
+using System.Numerics;
 using TerraFX.Interop.Windows;
 using XylemUI.Rendering.D3D11;
 using XylemUI.Text;
@@ -107,7 +108,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, width, height, titleBar, mica, position, state, owner);
+            Window = new Win32Window(title, width, height, titleBar, mica, position, state, owner) { IsTool = core.IsTool };
             Window.SettingsMessageReceived = settings.ReadAgain;
             var fileDialogs = new Win32FileDialogs(Window);
             FileDialogs = fileDialogs;
@@ -296,6 +297,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public void Activate() => Window.Activate();
 
     /// <inheritdoc/>
+    public void BringToFront() => Window.BringToFront();
+
+    /// <inheritdoc/>
+    public bool HearsAnnouncements => _accessibility?.HearsAnnouncements == true;
+
+    /// <inheritdoc/>
     public void Announce(string message, AnnouncePriority priority) => _accessibility?.Announce(message, priority);
 
     /// <inheritdoc/>
@@ -303,6 +310,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public void SetEnabled(bool enabled) => Window.SetEnabled(enabled);
+
+    /// <inheritdoc/>
+    public Vector2 ClientToScreen(Vector2 clientPoint) => Window.ToScreen(clientPoint);
+
+    /// <inheritdoc/>
+    public Vector2 ScreenToClient(Vector2 screenPoint) => Window.ToClient(screenPoint);
 
     /// <inheritdoc/>
     public void RequestClose() => Window.RequestClose();

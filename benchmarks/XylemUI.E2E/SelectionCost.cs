@@ -90,6 +90,7 @@ internal static class SelectionCost
         private readonly ThemeFollowCost.FlagScheduler _scheduler = new();
         private readonly ThemeFollowCost.NoWindow _window;
         private readonly WindowCore _core;
+        private readonly GlyphAtlas _atlas;
         private readonly UiTree _tree;
         private readonly Signal<double> _value = Signal.Create(0.0);
         private readonly Signal<SliderRange> _range = Signal.Create(new SliderRange(20, 80));
@@ -117,7 +118,8 @@ internal static class SelectionCost
             _window = new ThemeFollowCost.NoWindow(_scheduler);
             _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
-            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF));
+            _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF));
             _window.Attach();
             _core.Mount(Root, FluentRoot.Wrap, Os, "selection", new Size(Width, Height), 1);
             _window.RootMounted();
@@ -244,6 +246,7 @@ internal static class SelectionCost
         public void Dispose()
         {
             _core.Dispose();
+            _atlas.Dispose();
             _text.Dispose();
             _fonts.Dispose();
         }

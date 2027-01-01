@@ -80,7 +80,7 @@ public static partial class Primitive
             return field.PartKeyContext(PrimitiveKeyBindings.PickerFieldContext).OnClick(Toggle).OnActionsOf<SelectAction>(FieldAction);
         }
 
-        protected override string DialogName(PrimitiveStrings strings) => strings.DatePickerHelpText;
+        protected override string OpeningName(PrimitiveStrings strings) => strings.DatePickerHelpText;
 
         // Opens the popup from the field: the field takes the focus first, so that the popup gives it back to the field when it
         // closes (design §13.1, "開閉").
@@ -127,9 +127,6 @@ public static partial class Primitive
 
         // A date the columns make in the range; a day the month does not have (February 30th) makes none (design §13.1, "使える範囲").
         protected override bool CanConfirm(PickerColumn[] columns) => Compose(columns) is { } date && date >= _min && date <= _max;
-
-        // As the field's value to assistive technology (ShowValue).
-        protected override string TextOf(PickerColumn[] columns) => string.Join(' ', columns.Select(static column => column.Label));
 
         protected override void Write(PickerColumn[] columns)
         {

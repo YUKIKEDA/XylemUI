@@ -67,6 +67,7 @@ public static partial class Primitive
         private readonly List<WidestItem> _widest = [];
 
         private readonly Signal<bool> _open = Signal.Create(false);
+        private IAnnouncer? _announcer;
         private PopupBlock _block = null!;
         private PickerColumn[] _columns = [];
         private NodeHandle _popupRoot;
@@ -98,13 +99,11 @@ public static partial class Primitive
         // The columns, in their order, from the value or the window clock's now.
         protected abstract PickerColumn[] MakeColumns(LocaleData locale, PrimitiveStrings strings);
 
-        protected abstract string DialogName(PrimitiveStrings strings);
+        // What assistive technology reads when the popup opens.
+        protected abstract string OpeningName(PrimitiveStrings strings);
 
         // Whether the columns make a value the picker takes.
         protected abstract bool CanConfirm(PickerColumn[] columns);
-
-        // The columns' value as one text.
-        protected abstract string TextOf(PickerColumn[] columns);
 
         // Writes the columns' value.
         protected abstract void Write(PickerColumn[] columns);
@@ -114,6 +113,7 @@ public static partial class Primitive
             Tree = tree;
             Locale = Localization.Data.Use();
             Strings = PrimitiveStrings.Use();
+            _ = Announcer.Current.TryUse(out _announcer);
         }
 
         // The popup, placed below the field it opens from.
@@ -131,7 +131,13 @@ public static partial class Primitive
                     ConsumeOutsidePress = true,
                     Motion = Motion,
                 },
-                _ => FocusColumn(0)
+                _ =>
+                {
+                    // The popup's name is announced and not the surface's own: Narrator goes on through a dialog's rows by itself, and does
+                    // not read a group's name (Issue #1934).
+                    _announcer?.Announce(OpeningName(Untracked(Strings)));
+                    FocusColumn(0);
+                }
             );
         }
 
@@ -203,8 +209,7 @@ public static partial class Primitive
         // Left and Right: the column before or after, stopping at the ends.
         internal void MoveColumn(PickerColumn from, int step) => FocusColumn(Array.IndexOf(_columns, from) + step);
 
-        // The popup: the columns over the buttons, in the app's panel, a dialog named by the picker. It is not modal, as a calendar
-        // date picker's.
+        // The popup: the columns over the buttons, in the app's panel, a group without a name.
         private Element Popup()
         {
             LocaleData locale = Untracked(Locale);
@@ -220,15 +225,10 @@ public static partial class Primitive
             _confirm = confirm.Node;
             Element cancel = PopupButton(PickerButton.Cancel, strings.CancelButtonLabel, Close);
             _cancel = cancel.Node;
-
-            // The value the popup opens with comes first in the dialog, behind the columns and drawn as nothing: Narrator goes on to
-            // the first thing in a dialog that opens, which would be a row out of view above the first column's (Issue #1934).
-            Element opened = Box().Absolute(0, 0, 0, 0);
-            Tree.SetPartAccessibility(opened.Node, new AccessibilityInfo { Role = SemanticsRole.Text, Name = TextOf(_columns) });
-            Element content = Column(Row([opened, .. columns]), Row(confirm, cancel));
+            Element content = Column(Row(columns), Row(confirm, cancel));
             Element panel = Box(Panel?.Invoke(content) ?? content);
             _popupRoot = panel.Node;
-            Tree.SetPartAccessibility(_popupRoot, new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = DialogName(strings) });
+            Tree.SetPartAccessibility(_popupRoot, new AccessibilityInfo { Role = SemanticsRole.Group });
 
             // The confirm button follows the columns' values (design §13.1, "使える範囲").
             PickerColumn[] made = _columns;
@@ -404,8 +404,6 @@ public static partial class Primitive
         public Signal<int> Selected => _selected;
 
         public int Value => _selected.Peek();
-
-        public string Label => _labels[_selected.Peek()];
 
         public Element Build(RollingPickerState owner, int index, PickerLook? look, Func<Element, bool, Element>? item)
         {

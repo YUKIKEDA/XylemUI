@@ -166,10 +166,18 @@ public sealed partial class DialogHost
         );
     }
 
-    // Opens a dialog; a press of a button that the choice refuses keeps it open, and the choice may give another value to end with.
-    // A dialog that keeps open closes only through its token or a choice: neither a press on the backdrop, whatever its options say,
-    // nor Core's Esc closes it.
-    private Task<T> Show<T>(
+    /// <summary>
+    /// Opens a dialog whose choice may keep it open: a press of a button that the choice refuses leaves the dialog as it is, and the
+    /// choice may give another value to end with.
+    /// </summary>
+    /// <typeparam name="T">The type of the value a button gives.</typeparam>
+    /// <param name="request">What the dialog shows.</param>
+    /// <param name="choose">Runs as a button is pressed, with its value; <see langword="null"/> accepts every one.</param>
+    /// <param name="cancellationToken">Closes the dialog.</param>
+    /// <param name="keepsOpen">Whether the dialog closes only through its token or a choice: neither a press on the backdrop, whatever
+    /// its options say, nor Core's Esc closes it.</param>
+    /// <returns>The value chosen, once the dialog closes.</returns>
+    internal Task<T> Show<T>(
         DialogRequest<T> request,
         Func<T, (bool Accept, T Value)>? choose,
         CancellationToken cancellationToken,

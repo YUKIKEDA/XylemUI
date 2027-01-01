@@ -43,6 +43,10 @@ internal sealed partial class SpeechLog
     // The utterances of _speech that came after an event of the sample, which alone are shown.
     private readonly List<string>[] _shown;
 
+    // The count of utterances of _speech each time NVDA stopped its speech ("SpeechManager- Cancel", [debugLog] speechManager): those
+    // before it that the synthesizer had not finished are cut off.
+    private readonly List<int>[] _stopped;
+
     // The seconds NVDA's core stood still from each step, by its watchdog's "Recovered from ... freeze after X seconds."
     private readonly double[] _froze;
 
@@ -82,6 +86,7 @@ internal sealed partial class SpeechLog
         _reader = reader;
         _speech = new List<string>[steps.Length + 1];
         _shown = new List<string>[steps.Length + 1];
+        _stopped = new List<int>[steps.Length + 1];
         _froze = new double[steps.Length + 1];
         _received = new bool[steps.Length + 1];
         _sent = new bool[steps.Length + 1];
@@ -89,6 +94,7 @@ internal sealed partial class SpeechLog
         {
             _speech[i] = [];
             _shown[i] = [];
+            _stopped[i] = [];
         }
     }
 
@@ -181,6 +187,46 @@ internal sealed partial class SpeechLog
         if (_speech[step].Exists(said => said.Contains(text, StringComparison.Ordinal)))
         {
             Fail($"After step {step} ({StepName(step)}) of {_sample}, NVDA said \"{text}\".");
+        }
+    }
+
+    /// <summary>
+    /// Fails unless NVDA spoke the text of the run's locale, as a whole utterance, exactly once after the steps from the first to the
+    /// last, and did not stop its speech after it: for an announcement that a change of the focus follows, which must not cut it off.
+    /// </summary>
+    /// <param name="first">The first step's number.</param>
+    /// <param name="last">The last step's number.</param>
+    /// <param name="ja">The utterance in a run in <c>ja</c>.</param>
+    /// <param name="en">The utterance in a run in <c>en</c>.</param>
+    public void AssertSaidOnceAndNotCutOff(int first, int last, string ja, string en)
+    {
+        string text = InLocale(ja, en);
+        (int whole, int holding) = (0, 0);
+        bool cut = false;
+        for (int step = first; step <= last; step++)
+        {
+            int at = _speech[step].IndexOf(text);
+            holding += _speech[step].Count(said => said.Contains(text, StringComparison.Ordinal));
+            whole += at >= 0 ? 1 : 0;
+            cut |= whole > 0 && _stopped[step].Exists(count => count > at);
+        }
+
+        if (whole != 1 || holding != 1)
+        {
+            Fail(
+                $"After steps {first} to {last} of {_sample}, NVDA said \"{text}\" in {holding} utterances, not in one of its own.{DroppedIn(first, last)}"
+            );
+        }
+
+        // NVDA stops its speech at each key, so a run without one entry does not have them in its log.
+        if (Array.TrueForAll(_stopped, static at => at.Count == 0))
+        {
+            Fail("NVDA's log does not say when it stopped its speech ([debugLog] speechManager in nvda.ini).");
+        }
+
+        if (cut)
+        {
+            Fail($"After steps {first} to {last} of {_sample}, NVDA stopped its speech after \"{text}\".");
         }
     }
 
@@ -421,6 +467,11 @@ internal sealed partial class SpeechLog
         if (isInput)
         {
             _received[step] = true;
+        }
+
+        if (entry.StartsWith("SpeechManager- Cancel\n", StringComparison.Ordinal))
+        {
+            _stopped[step].Add(_speech[step].Count);
         }
 
         // Of the rest, the kept log has the sample's events, the keys sent, and the speech: NVDA's other entries name other processes

@@ -96,6 +96,63 @@ public sealed class FluentTransferTests
     }
 
     /// <summary>
+    /// A list's header stays 40 high and its search field keeps its height while the list holds more rows than fit: neither shrinks
+    /// to make room for the rows, which scroll instead.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped light app of a transfer of two ways with the search and the titles "Available" and "Chosen", of 100 items, one
+    ///   of them chosen: the left list holds 99 rows, more than fit in 240, and the right list one.
+    ///
+    /// Steps:
+    /// - Settle; read both headers' and both search fields' boxes.
+    ///
+    /// Expected:
+    /// - Both headers 40 high; the two search fields equally high, each 12 under its header.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ManyRows_HeaderAndSearch_KeepTheirHeights()
+    {
+        string[] items = [.. Enumerable.Range(0, 100).Select(static i => "Item " + i)];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent
+                    .Transfer(
+                        Signal.Create<IReadOnlyList<string>>(items),
+                        s => s,
+                        Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Item 0" }),
+                        s => s,
+                        look => Elements.Text(() => look.Item.Get()),
+                        new TransferOptions<string>
+                        {
+                            Search = true,
+                            SourceTitle = Elements.Text("Available"),
+                            TargetTitle = Elements.Text("Chosen"),
+                        }
+                    )
+                    .Width(520)
+                    .Height(240),
+            Options(Light) with
+            {
+                Width = 600,
+                Height = 300,
+            }
+        );
+        _ = app.PumpAndSettle();
+        (NodeHandle Frame, NodeHandle Header) left = FrameOf(app, 0);
+        (NodeHandle Frame, NodeHandle Header) right = FrameOf(app, 1);
+        Rect leftHeader = Box(app, left.Header);
+        Rect rightHeader = Box(app, right.Header);
+        Rect leftSearch = Box(app, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(left.Header).NextSibling).FirstChild);
+        Rect rightSearch = Box(app, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(right.Header).NextSibling).FirstChild);
+
+        Assert.Equal((40f, 40f), (leftHeader.Height, rightHeader.Height));
+        Assert.Equal(rightSearch.Height, leftSearch.Height);
+        Assert.Equal((Bottom(leftHeader) + 12, Bottom(rightHeader) + 12), (leftSearch.Y, rightSearch.Y));
+    }
+
+    /// <summary>
     /// A list that shows no item shows "No items" in colorNeutralForeground3 in its middle, and not while it shows one; a search
     /// that matches none empties the list. The Japanese text is tested in XylemUI.Desktop.Tests, whose app has Japanese.
     /// </summary>
