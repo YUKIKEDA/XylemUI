@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text;
 using XylemUI.RecordTextSwitches.Text;
 using XylemUI.Text.Unicode;
 using static XylemUI.Text.Unicode.LineBreakClass;
@@ -43,6 +45,9 @@ internal sealed class LineBreaker
     private const byte EastAsian = 2;
     private const byte Dotted = 4;
     private const byte EndsWithZwj = 8;
+
+    // The characters of ASCII of the classes BK, CR, and LF.
+    private static readonly SearchValues<char> HardBreaks = SearchValues.Create("\n\v\f\r");
 
     private int[] _starts = new int[64];
     private LineBreakClass[] _classes = new LineBreakClass[64];
@@ -100,6 +105,25 @@ internal sealed class LineBreaker
         // LB3: always break at the end of the text.
         _breaks[breaks++] = new LineBreakOpportunity(text.Length, true);
         return _breaks.AsSpan(0, breaks);
+    }
+
+    /// <summary>
+    /// Returns the line break opportunities of a text whose lines end only at the hard line breaks, as <see cref="Find"/> does: for a
+    /// text of ASCII alone without a hard line break, which most code is, its end, without a walk over the characters.
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <returns>The hard line breaks, and for another text the other opportunities too. Valid until the next call.</returns>
+    public ReadOnlySpan<LineBreakOpportunity> FindHard(ReadOnlySpan<char> text)
+    {
+        if (text.IsEmpty || !Ascii.IsValid(text) || text.ContainsAny(HardBreaks))
+        {
+            return Find(text);
+        }
+
+        // No punctuation mark of ASCII pairs with another.
+        HasPunctuationPair = false;
+        _breaks[0] = new LineBreakOpportunity(text.Length, true);
+        return _breaks.AsSpan(0, 1);
     }
 
     /// <summary>

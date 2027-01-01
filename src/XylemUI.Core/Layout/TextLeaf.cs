@@ -26,6 +26,9 @@ internal sealed class TextLeaf
 
     // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement.
     private const int OwnSpacingBit = 1 << 7;
+
+    // Whether the lines end only at the hard line breaks, in the same byte.
+    private const int NeverWrapsBit = 1 << 6;
     private byte _placement;
     private byte _spacing = (byte)TextSpacing.Default;
 
@@ -190,7 +193,7 @@ internal sealed class TextLeaf
     /// <summary>
     /// Gets the spacing of punctuation the text is shaped with (design §4.14).
     /// </summary>
-    public TextSpacing Spacing => (TextSpacing)(_spacing & ~OwnSpacingBit);
+    public TextSpacing Spacing => (TextSpacing)(_spacing & ~(OwnSpacingBit | NeverWrapsBit));
 
     /// <summary>
     /// Gets or sets a value indicating whether the leaf set its spacing of punctuation itself, which its ancestors do not change.
@@ -199,6 +202,16 @@ internal sealed class TextLeaf
     {
         get => (_spacing & OwnSpacingBit) != 0;
         set => _spacing = value ? (byte)(_spacing | OwnSpacingBit) : (byte)(_spacing & ~OwnSpacingBit);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the text is only laid out with all the room it wants, so that its lines end at its hard
+    /// line breaks alone: a line of a code field. Set before the text is first laid out.
+    /// </summary>
+    public bool NeverWraps
+    {
+        get => (_spacing & NeverWrapsBit) != 0;
+        set => _spacing = value ? (byte)(_spacing | NeverWrapsBit) : (byte)(_spacing & ~NeverWrapsBit);
     }
 
     /// <summary>
@@ -214,7 +227,7 @@ internal sealed class TextLeaf
             return false;
         }
 
-        _spacing = (byte)((_spacing & OwnSpacingBit) | (int)spacing);
+        _spacing = (byte)((_spacing & (OwnSpacingBit | NeverWrapsBit)) | (int)spacing);
         DropCaches();
         return true;
     }

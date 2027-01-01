@@ -388,7 +388,8 @@ internal static partial class LayoutEngine
             context.Breaker,
             CollectionsMarshal.AsSpan(context.Rooms),
             CollectionsMarshal.AsSpan(context.RoomWidths),
-            TabStops * style.Size
+            TabStops * style.Size,
+            wraps: !leaf.NeverWraps
         );
         shaped.FontsKnown = whole;
         (float min, float max) = result.IntrinsicWidths(context.Shaper);

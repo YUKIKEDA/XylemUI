@@ -135,6 +135,8 @@ internal sealed partial class ShapingResult
     /// <param name="widths">The width of each room, in logical pixels.</param>
     /// <param name="tabInterval">The distance between two tab stops, in logical pixels: four times the leaf's font size (design §4.12,
     /// "Tab stops"). 0 keeps each tab a space: as wide as one, and in the line at its end.</param>
+    /// <param name="wraps"><see langword="false"/> for a text whose lines end only at its hard line breaks: the other opportunities need
+    /// not be found.</param>
     /// <exception cref="ArgumentException">The runs do not cover the text in order, there is not one style for each run, or a room is
     /// not a font run of its own or has no width.</exception>
     public void Shape(
@@ -145,7 +147,8 @@ internal sealed partial class ShapingResult
         LineBreaker breaker,
         ReadOnlySpan<int> placeholders = default,
         ReadOnlySpan<float> widths = default,
-        float tabInterval = 0
+        float tabInterval = 0,
+        bool wraps = true
     )
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -174,7 +177,7 @@ internal sealed partial class ShapingResult
         _tabInterval = tabInterval;
 
         // The opportunities are found first: their walk tells whether the text has a pair of punctuation marks that may be trimmed.
-        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
+        ReadOnlySpan<LineBreakOpportunity> breaks = wraps ? breaker.Find(text) : breaker.FindHard(text);
         Ensure(ref _breaks, breaks.Length);
         breaks.CopyTo(_breaks);
         _breakCount = breaks.Length;

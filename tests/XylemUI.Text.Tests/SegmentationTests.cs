@@ -1,3 +1,4 @@
+using System.Text;
 using XylemUI.Text.LineBreak;
 using XylemUI.Text.Unicode;
 
@@ -41,6 +42,52 @@ public sealed class SegmentationTests
 
         Assert.Equal([new LineBreakOpportunity(2, true), new LineBreakOpportunity(3, true)], breaks);
         Assert.Equal([new LineBreakOpportunity(3, true), new LineBreakOpportunity(4, true)], crlf);
+    }
+
+    /// <summary>
+    /// A text that never wraps has the hard line breaks it has when all its opportunities are found.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty text, and 2,000 random ones of ASCII, controls and hard line breaks among them; one in five has other characters too.
+    ///
+    /// Steps:
+    /// - Find the opportunities of each, and the hard ones alone.
+    ///
+    /// Expected:
+    /// - The same mandatory ones, in both ways, and the same answer whether the text has a pair of punctuation marks.
+    /// - A text of ASCII without a hard line break has its end alone.
+    /// </remarks>
+    [Fact]
+    public void FindHard_HasTheMandatoryOnes()
+    {
+        string[] others = ["「", "」", "。", "\u2028", "\u0085", "“", "”", "漢"];
+        var random = new Random(2296);
+        var all = new LineBreaker();
+        var hard = new LineBreaker();
+        Assert.Equal(0, hard.FindHard(string.Empty).Length);
+        int plain = 0;
+        for (int i = 0; i < 2_000; i++)
+        {
+            char least = i % 3 == 0 ? '\0' : ' ';
+            string text = string.Concat(
+                Enumerable
+                    .Range(0, random.Next(1, 80))
+                    .Select(_ => i % 5 == 0 && random.Next(6) == 0 ? others[random.Next(others.Length)] : ((char)random.Next(least, 0x80)).ToString())
+            );
+
+            LineBreakOpportunity[] found = hard.FindHard(text).ToArray();
+
+            Assert.Equal(all.Find(text).ToArray().Where(one => one.Mandatory), found.Where(one => one.Mandatory));
+            Assert.Equal(all.HasPunctuationPair, hard.HasPunctuationPair);
+            if (Ascii.IsValid(text) && text.AsSpan().IndexOfAny("\n\v\f\r") < 0)
+            {
+                plain++;
+                Assert.Equal([new LineBreakOpportunity(text.Length, true)], found);
+            }
+        }
+
+        Assert.True(plain > 500);
     }
 
     /// <summary>
