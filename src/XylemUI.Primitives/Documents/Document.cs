@@ -81,6 +81,11 @@ public sealed class Document
     public IReadOnlySignal<int> Version => _version;
 
     /// <summary>
+    /// Gets the version now, read without making the running computation depend on it.
+    /// </summary>
+    internal int CurrentVersion => _version.Peek();
+
+    /// <summary>
     /// Gets the blocks at the top, as the view's virtualized list reads them.
     /// </summary>
     internal ListSignal<Block, BlockId> TopBlocks => _blocks;

@@ -26,12 +26,11 @@ internal enum DocumentRowKind : byte
 /// </summary>
 /// <param name="Id">The block's identity.</param>
 /// <param name="Kind">The block's kind: a list, an item, or a quote.</param>
-/// <param name="Place">The block's place among its parent's children, from 0; -1 at the top.</param>
 /// <param name="Count">The number of the block's children: a list's items, or an item's or a quote's blocks.</param>
 /// <param name="Start">A list's first number, or <see langword="null"/> for bullets and for the other kinds.</param>
 /// <param name="Checked">An item's check box, or <see langword="null"/> for none and for the other kinds.</param>
 /// <param name="Parent">The block around it, or <see langword="null"/> at the top.</param>
-internal sealed record DocumentRowParent(BlockId Id, DocumentRowKind Kind, int Place, int Count, int? Start, bool? Checked, DocumentRowParent? Parent)
+internal sealed record DocumentRowParent(BlockId Id, DocumentRowKind Kind, int Count, int? Start, bool? Checked, DocumentRowParent? Parent)
 {
     /// <summary>
     /// Gets the number of lists around the block, the block itself counted when it is one.
@@ -50,11 +49,9 @@ internal sealed record DocumentRowParent(BlockId Id, DocumentRowKind Kind, int P
 /// </summary>
 /// <param name="Key">The block's identity.</param>
 /// <param name="Content">The block of a row with content; <see langword="null"/> for a row of length 0.</param>
-/// <param name="Place">The block's place among its parent's children, from 0; -1 at the top, where a change of blocks would otherwise
-/// number every later row again.</param>
 /// <param name="Parent">The block around it, or <see langword="null"/> at the top.</param>
 /// <param name="Self">The block of a row of length 0, as the rows in it see it; <see langword="null"/> for a row with content.</param>
-internal readonly record struct DocumentRow(BlockId Key, Block? Content, int Place, DocumentRowParent? Parent, DocumentRowParent? Self)
+internal readonly record struct DocumentRow(BlockId Key, Block? Content, DocumentRowParent? Parent, DocumentRowParent? Self)
 {
     /// <summary>
     /// Gets the row's kind.
@@ -84,7 +81,7 @@ internal sealed class DocumentRows
     {
         for (int i = 0; i < blocks.Count; i++)
         {
-            _ = Add(blocks[i], -1, null);
+            _ = Add(blocks[i], null);
         }
 
         Rows = Signal.CreateList<DocumentRow, BlockId>(CollectionsMarshal.AsSpan(_made), static row => row.Key);
@@ -123,7 +120,7 @@ internal sealed class DocumentRows
         Forget(start, count);
         foreach (Block block in blocks)
         {
-            _ = Add(block, -1, null);
+            _ = Add(block, null);
         }
 
         Rows.Splice(start, count, CollectionsMarshal.AsSpan(_made));
@@ -132,7 +129,7 @@ internal sealed class DocumentRows
 
     /// <summary>
     /// Puts a block in the place of the block of its identity, at any depth, as <see cref="Document.Replace(BlockId, Block)"/> does: the
-    /// rows of the old block go, and those of the new one come in their place, with the same place and the same blocks around them.
+    /// rows of the old block go, and those of the new one come in their place, with the same blocks around them.
     /// The rows of the blocks around it stay; only the counts of their rows change.
     /// </summary>
     /// <param name="block">The block, which has the identity of the one it replaces.</param>
@@ -142,7 +139,7 @@ internal sealed class DocumentRows
         DocumentRow old = Rows[start];
         int count = _counts[block.Id];
         Forget(start, count);
-        int made = Add(block, old.Place, old.Parent);
+        int made = Add(block, old.Parent);
         Rows.Splice(start, count, CollectionsMarshal.AsSpan(_made));
         _made.Clear();
         if (made != count)
@@ -155,28 +152,28 @@ internal sealed class DocumentRows
     }
 
     // Adds the rows of a block and of the blocks in it to the rows made, depth first; returns their number.
-    private int Add(Block block, int place, DocumentRowParent? parent)
+    private int Add(Block block, DocumentRowParent? parent)
     {
         int first = _made.Count;
         switch (block)
         {
             case ListBlock list:
-                var self = new DocumentRowParent(list.Id, DocumentRowKind.List, place, list.Items.Count, list.Start, null, parent);
-                _made.Add(new DocumentRow(list.Id, null, place, parent, self));
+                var self = new DocumentRowParent(list.Id, DocumentRowKind.List, list.Items.Count, list.Start, null, parent);
+                _made.Add(new DocumentRow(list.Id, null, parent, self));
                 for (int i = 0; i < list.Items.Count; i++)
                 {
-                    _ = Add(list.Items[i], i, self);
+                    _ = Add(list.Items[i], self);
                 }
 
                 break;
             case ListItemBlock item:
-                AddChildren(item.Id, DocumentRowKind.Item, item.Blocks, item.Checked, place, parent);
+                AddChildren(item.Id, DocumentRowKind.Item, item.Blocks, item.Checked, parent);
                 break;
             case QuoteBlock quote:
-                AddChildren(quote.Id, DocumentRowKind.Quote, quote.Blocks, null, place, parent);
+                AddChildren(quote.Id, DocumentRowKind.Quote, quote.Blocks, null, parent);
                 break;
             default:
-                _made.Add(new DocumentRow(block.Id, block, place, parent, null));
+                _made.Add(new DocumentRow(block.Id, block, parent, null));
                 break;
         }
 
@@ -186,13 +183,13 @@ internal sealed class DocumentRows
     }
 
     // Adds the row of length 0 of an item or a quote, and then the rows of its blocks.
-    private void AddChildren(BlockId id, DocumentRowKind kind, IReadOnlyList<Block> children, bool? @checked, int place, DocumentRowParent? parent)
+    private void AddChildren(BlockId id, DocumentRowKind kind, IReadOnlyList<Block> children, bool? @checked, DocumentRowParent? parent)
     {
-        var self = new DocumentRowParent(id, kind, place, children.Count, null, @checked, parent);
-        _made.Add(new DocumentRow(id, null, place, parent, self));
+        var self = new DocumentRowParent(id, kind, children.Count, null, @checked, parent);
+        _made.Add(new DocumentRow(id, null, parent, self));
         for (int i = 0; i < children.Count; i++)
         {
-            _ = Add(children[i], i, self);
+            _ = Add(children[i], self);
         }
     }
 

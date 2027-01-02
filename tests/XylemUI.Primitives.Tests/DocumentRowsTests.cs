@@ -9,7 +9,8 @@ public sealed class DocumentRowsTests
 {
     /// <summary>
     /// The rows walk the tree depth first: a list, an item, and a quote each have a row of length 0 before their children's rows, and
-    /// each row knows its place, the blocks around it, and the depth of the lists and quotes around it (design §13.1, "行").
+    /// each row knows the blocks around it and the depth of the lists and quotes around it, and its place is counted when asked
+    /// (design §13.1, "行" and "後ろの番号").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -21,7 +22,7 @@ public sealed class DocumentRowsTests
     /// Expected:
     /// - The kinds Content, List, Item, Content, Quote, Content, Item, Content, Content in this order; "c" at place 0 in the quote at
     ///   place 1 of the first item, with one list and one quote around it; the second item at place 1, checked, in the list from 3;
-    ///   the top rows at place -1 with no parent; the list's count of rows 7, the first item's 4, and the rule's 1.
+    ///   the top rows at place -1 with no parent, the places asked for in any order; the list's count of rows 7, the first item's 4, and the rule's 1.
     /// </remarks>
     [UiFact]
     public void Rows_WalkTheTreeDepthFirst_WithARowOfLengthZeroForEachContainer()
@@ -50,17 +51,18 @@ public sealed class DocumentRowsTests
         );
         DocumentRow c = all[5];
         Assert.Equal("c", Text(c.Content!));
-        Assert.Equal(0, c.Place);
+        var places = new DocumentRowPlaces(document);
+        Assert.Equal(0, places.PlaceOf(c));
         Assert.Equal(DocumentRowKind.Quote, c.Parent!.Kind);
-        Assert.Equal(1, c.Parent.Place);
+        Assert.Equal(1, places.PlaceOf(all[4]));
         Assert.Equal(1, c.Parent.ListDepth);
         Assert.Equal(1, c.Parent.QuoteDepth);
         DocumentRowParent second = all[6].Self!;
-        Assert.Equal(1, second.Place);
+        Assert.Equal((1, 0, 1), (places.PlaceOf(all[6]), places.PlaceOf(all[2]), places.PlaceOf(all[6])));
         Assert.True(second.Checked);
         Assert.Equal(3, second.Parent!.Start);
         Assert.Equal(2, second.Parent.Count);
-        Assert.All([all[0], all[1], all[8]], row => Assert.Equal((-1, null), (row.Place, row.Parent)));
+        Assert.All([all[0], all[1], all[8]], row => Assert.Equal((-1, null), (places.PlaceOf(row), row.Parent)));
         Assert.Equal(7, rows.CountOf(list.Id));
         Assert.Equal(4, rows.CountOf(first.Id));
         Assert.Equal(1, rows.CountOf(rule.Id));
@@ -223,6 +225,78 @@ public sealed class DocumentRowsTests
         return blocks;
     }
 
+    /// <summary>
+    /// The place of a row is counted from its parent's children when asked, and is right whatever order the rows are asked in: down and
+    /// up a long list, as a scroll asks, alternating between the items and the blocks in them, at random, and after an item is put before
+    /// the others, which gives every item the next place (design §13.1, "後ろの番号").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of a list of 1,000 items, each with a paragraph.
+    ///
+    /// Steps:
+    /// - Ask the place of every row down the rows, then up them; then 2,000 rows at random.
+    /// - Put in the list's place one with an item before 1,000 new ones like the others, and ask again down the rows.
+    ///
+    /// Expected:
+    /// - Each place is the block's index among its parent's children; after the change, the first item is at 0 and the next at 1.
+    /// </remarks>
+    [UiFact]
+    public void Places_AreCountedWhenAsked_InAnyOrder()
+    {
+        var items = new ListItemBlock[1_000];
+        for (int i = 0; i < items.Length; i++)
+        {
+            items[i] = new ListItemBlock(null, Paragraph($"p{i}"));
+        }
+
+        var document = new Document(new ListBlock(null, items));
+        var rows = new DocumentRows(document.Blocks);
+        var places = new DocumentRowPlaces(document);
+        var random = new Random(2344);
+        int count = rows.Rows.Count;
+        IEnumerable<int> asked = Enumerable
+            .Range(0, count)
+            .Concat(Enumerable.Range(0, count).Reverse())
+            .Concat(Enumerable.Range(0, 2_000).Select(_ => random.Next(count)));
+        foreach (int i in asked)
+        {
+            Assert.Equal(Expected(document, rows.Rows[i]), places.PlaceOf(rows.Rows[i]));
+        }
+
+        var list = (ListBlock)document.Blocks[0];
+        var longer = new ListBlock(
+            null,
+            [new ListItemBlock(null, Paragraph("new")), .. Enumerable.Range(0, items.Length).Select(i => new ListItemBlock(null, Paragraph($"p{i}")))]
+        );
+        document.Replace(list.Id, longer);
+        rows.Replace(longer);
+        for (int i = 0; i < rows.Rows.Count; i++)
+        {
+            Assert.Equal(Expected(document, rows.Rows[i]), places.PlaceOf(rows.Rows[i]));
+        }
+
+        Assert.Equal((0, 1), (places.PlaceOf(rows.Rows[1]), places.PlaceOf(rows.Rows[3])));
+    }
+
+    // The place of a row's block as a walk over its parent's children from the start finds it.
+    private static int Expected(Document document, DocumentRow row)
+    {
+        if (row.Parent is not { } parent)
+        {
+            return -1;
+        }
+
+        _ = document.TryGetBlock(parent.Id, out Block? block);
+        IReadOnlyList<Block> children = block switch
+        {
+            ListBlock list => list.Items,
+            ListItemBlock item => item.Blocks,
+            _ => ((QuoteBlock)block!).Blocks,
+        };
+        return children.Select(child => child.Id).ToList().IndexOf(row.Key);
+    }
+
     private static void AssertSame(DocumentRows kept, DocumentRows made, string where)
     {
         Assert.True(kept.Rows.Violation() is null, $"{where}: {kept.Rows.Violation()}");
@@ -231,10 +305,7 @@ public sealed class DocumentRowsTests
         {
             DocumentRow a = kept.Rows[i];
             DocumentRow b = made.Rows[i];
-            Assert.True(
-                a.Key == b.Key && a.Place == b.Place && Equals(a.Parent, b.Parent) && Equals(a.Self, b.Self),
-                $"{where}: row {i} is {a}, not {b}"
-            );
+            Assert.True(a.Key == b.Key && Equals(a.Parent, b.Parent) && Equals(a.Self, b.Self), $"{where}: row {i} is {a}, not {b}");
             Assert.True(ReferenceEquals(a.Content, b.Content), $"{where}: row {i} holds another block");
             Assert.True(kept.CountOf(a.Key) == made.CountOf(b.Key), $"{where}: row {i} counts {kept.CountOf(a.Key)} rows");
         }
