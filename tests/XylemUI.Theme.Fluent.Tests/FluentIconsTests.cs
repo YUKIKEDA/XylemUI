@@ -34,7 +34,9 @@ public sealed class FluentIconsTests
     ///
     /// Expected:
     /// - The Regular font has the glyph of Add24Regular and not that of home_24_regular (U+F481); the Filled font has the glyph of
-    ///   Delete24Filled; each font is far smaller than the whole one (under 20 KB, of 2.8 and 2.5 MB).
+    ///   Delete24Filled; each font is less than a twentieth of the whole one. The whole ones are 2.8 and 2.5 MB, so a twentieth is
+    ///   room for about 800 glyphs of the 174 bytes a kept one takes, where this assembly reads 115 of the Regular font: the limit
+    ///   does not fall to a part that reads one more icon, and it does to a font that was not cut down.
     /// </remarks>
     [UiFact]
     public void KeptFonts_HoldTheGlyphsThisAssemblyReads()
@@ -45,8 +47,9 @@ public sealed class FluentIconsTests
         Assert.True(regular.HasGlyph(FluentIcons.Add24Regular.CodePoint));
         Assert.False(regular.HasGlyph(HomeRegular24));
         Assert.True(filled.HasGlyph(FluentIcons.Delete24Filled.CodePoint));
-        Assert.InRange(regular.Data.Length, 1, 20_000);
-        Assert.InRange(filled.Data.Length, 1, 20_000);
+        string fluent = Path.Combine(RepositoryRoot(), "vendor", "out", "fluent");
+        Assert.InRange(regular.Data.Length, 1, new FileInfo(Path.Combine(fluent, "FluentSystemIcons-Regular.ttf")).Length / 20);
+        Assert.InRange(filled.Data.Length, 1, new FileInfo(Path.Combine(fluent, "FluentSystemIcons-Filled.ttf")).Length / 20);
     }
 
     /// <summary>
