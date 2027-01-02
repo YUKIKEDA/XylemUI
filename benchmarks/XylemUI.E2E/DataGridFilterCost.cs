@@ -14,7 +14,8 @@ namespace XylemUI.E2E;
 // the frame, so that each sample filters all the rows again. A sample of the value list focuses the name column's header and opens
 // its filter with Alt+Down, which lists its 50,000 texts in order, and runs the frame; Escape closes the panel between the samples,
 // outside the time. For each, the median and the largest milliseconds of a sample and the bytes a sample allocates on the thread,
-// the frames included; and the median microseconds of a frame that changes nothing, as the baseline.
+// the frames included; and the median microseconds and the bytes of a frame that changes nothing, before the filter, as the
+// baseline, and while it hides rows (Issue #2347: the frame after the filter, and its 0 B).
 internal static class DataGridFilterCost
 {
     private const int Width = 800;
@@ -28,13 +29,20 @@ internal static class DataGridFilterCost
         foreach ((int rows, string name, int samples) in new[] { (100_000, "rows100k", 11), (1_000_000, "rows1m", 5) })
         {
             using var scene = new FilterScene(rows);
-            report.Number(name + "_idle_frame_us_p50", scene.Idle(31));
+            (double idle, double idleBytes) = scene.Idle(31);
+            report.Number(name + "_idle_frame_us_p50", idle);
+            report.Number(name + "_idle_frame_bytes", idleBytes);
 
             // The heap the filter keeps: the view, and the kinds of the two filtered columns' texts, which the first samples make.
             long heap = GC.GetTotalMemory(forceFullCollection: true);
             Measure(report, name + "_filter_", scene.Filter, samples);
             report.Number(name + "_filter_kept_mb", (GC.GetTotalMemory(forceFullCollection: true) - heap) / 1048576.0);
             report.Number(name + "_filter_shown_rows", scene.Shown());
+
+            // A frame that changes nothing while the filter hides rows: its time, and the bytes it allocates, which should be 0.
+            (double filtered, double filteredBytes) = scene.Idle(31);
+            report.Number(name + "_filtered_frame_us_p50", filtered);
+            report.Number(name + "_filtered_frame_bytes", filteredBytes);
             Measure(report, name + "_values_", scene.OpenValues, samples, scene.CloseValues);
             report.Number(name + "_values_popups", scene.Popups());
             scene.CloseValues();
@@ -132,19 +140,23 @@ internal static class DataGridFilterCost
         }
 
         // The median microseconds of a frame that changes nothing.
-        public double Idle(int samples)
+        // The median microseconds of a frame that changes nothing, and the bytes the frames allocate on the thread, per frame.
+        public (double Us, double Bytes) Idle(int samples)
         {
             var times = new double[samples];
+            long bytes = 0;
             for (int i = 0; i < samples; i++)
             {
                 _time.Advance(TimeSpan.FromMilliseconds(16));
+                long allocated = GC.GetAllocatedBytesForCurrentThread();
                 long start = Stopwatch.GetTimestamp();
                 _core.Frames.RunFrame();
                 times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                bytes += GC.GetAllocatedBytesForCurrentThread() - allocated;
             }
 
             Array.Sort(times);
-            return times[samples / 2];
+            return (times[samples / 2], (double)bytes / samples);
         }
 
         // Writes the filter, by the bool column or by the names in turn, and runs the frame.
