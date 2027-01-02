@@ -1,4 +1,5 @@
 using System.Globalization;
+using XylemUI.RecordTextSwitches.DevTools;
 
 namespace XylemUI;
 
@@ -13,6 +14,18 @@ namespace XylemUI;
 /// <param name="Examples">Up to three of the parts.</param>
 internal sealed record ToolRedraw(string Key, ChangePlace? Place, string Title, string Counts, IReadOnlyList<ToolRedrawExample> Examples)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ToolRedraw";
+        }
+
+        var text = RecordText.Begin("ToolRedraw");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns the entries of a recording that ended, in the order of the command <c>invalidations_stop</c>.
     /// </summary>
@@ -64,4 +77,17 @@ internal sealed record ToolRedraw(string Key, ChangePlace? Place, string Title, 
 /// <param name="Node">The part.</param>
 /// <param name="Label">Its text, as its row in the tree had it when the recording ended.</param>
 /// <param name="IsGone">Whether a press found it gone from the tree.</param>
-internal sealed record ToolRedrawExample(InspectedWindow Window, NodeHandle Node, string Label, Signal<bool> IsGone);
+internal sealed record ToolRedrawExample(InspectedWindow Window, NodeHandle Node, string Label, Signal<bool> IsGone)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ToolRedrawExample";
+        }
+
+        var text = RecordText.Begin("ToolRedrawExample");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
