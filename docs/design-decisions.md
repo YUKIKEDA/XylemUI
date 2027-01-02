@@ -6469,6 +6469,46 @@ Rejected:
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
 
+## WebView の新しい窓、開発者ツール、データの置き場所、ランタイムが無い時（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが 4 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)。設計書 §5.0.6「行 WV1 の作り」の決定 13〜16）:
+  頁が求めた新しい窓は開かず、アプリに知らせる。開発者ツールは初めは使えず、設定の項目 1 つで使えるようにする。データは人ごとに `%LOCALAPPDATA%` の下のアプリの名前のフォルダーに置き、アプリが別の場所を指定できる。ランタイムが無い時は、部品の箱に英語か日本語の 1 文と取りに行くリンクを出し、アプリが文を替えられる。
+
+Reason:
+  WebView2 の初めの値のままだと、頁が XylemUI の外の窓を開き、配った exe で誰でも開発者ツールを開け、データは exe の横に置かれる（EDGE `concepts/user-data-folder.md` 102〜114 行目）。`Program Files` の下の exe では、そこに書けない。ランタイムが無い時に何も出さないと、使う人には空の箱しか見えない。
+
+Rejected:
+  - 新しい窓を WebView2 のポップアップの窓で開く（WebView2 の初めの値、REF `icorewebview2.md` 421 行目。XylemUI の窓でなく、テーマも a11y の木も外れる）
+  - 開発者ツールを初めから使えるようにする（WebView2 の初めの値、REF `icorewebview2settings.md` 112〜118 行目。配った exe で頁の中を誰でも見て書き換えられる）
+  - データを exe の横に置く（WebView2 と WinUI 3 の初めの値、MUX `WebView2.cpp` 877〜899 行目。上の理由）
+  - ランタイムが無い時は、アプリに状態で知らせるだけにする（アプリが書き忘れると、空の箱だけが出る）
+
+## WebView の許可、ダウンロード、ホストのオブジェクト、読み込む間の色（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが 4 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297744350)。設計書 §5.0.6「行 WV1 の作り」の決定 17〜20）:
+  アプリが決めていない許可の求めは、WebView2 の窓で利用者に尋ねる。ダウンロードは WebView2 の表示を出し、アプリは止める、保存先を変える、隠すことができる。ホストのオブジェクトの口は作らず、WebView2 の設定も切る。読み込む間はテーマの窓の地の色を出し、アプリはほかの色か透明を選べる。
+
+Reason:
+  許可とダウンロードは、WebView2 の初めの動きが利用者に見える形で、WinUI 3 と Avalonia もそのままにする。アプリは知らせで先に決められる。ホストのオブジェクトは、頁の JavaScript にアプリの物を直に渡すので、頁が変わっても呼べてしまう。やりとりはメッセージで足りる。白の地は、暗いテーマの窓で読み込みのたびに光る。
+
+Rejected:
+  - アプリが決めていない許可の求めを、いつも断る（頁の機能が、知らせないまま動かなくなる）
+  - ダウンロードの表示を隠し、アプリに任せる（flutter-webview-windows の形、`webview.cc` 377〜384 行目。アプリが書かないと、利用者にはダウンロードが見えない）
+  - ホストのオブジェクトを使えるようにする（WinUI 3 の形。上の理由）
+  - 読み込む間を白にする（WinUI 3 の初めの値、MUX `WebView2.cpp` 42〜43 行目。上の理由）
+
+## WebView の名前と、頁を開けなかった時（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297769216)。設計書 §5.0.6「行 WV1 の作り」の決定 21・22）:
+  頁を持つ `WebViewController` と、見せる部品 `WebView` を分け、名前に `WebView2` を入れない。頁を開けなかった時は、WebView2 自身の失敗の頁を出し、アプリにも `NavigationCompleted` で知らせる。
+
+Reason:
+  `ExternalSurface` と `ExternalSurfaceView`（§5.0.5）と同じ分け方で、アプリは持ち主を木の外に持ち、部品を置き直せる。行 WV2・WV3 で macOS（WKWebView）と Linux（WebKitGTK）も同じ名前で出すので、Windows の部品の名前を入れない。失敗の頁は、WinUI 3、Avalonia、flutter-webview-windows も WebView2 の物をそのまま出す（担当の調べ）。
+
+Rejected:
+  - 名前に `WebView2` を入れる（`WebView2Controller` など。macOS と Linux で同じ名前が使えない）
+  - XylemUI の失敗の画面を出す（頁ごとの失敗の理由は WebView2 の頁の方が詳しく、言葉もランタイムが訳す。アプリが自分の画面を出したい時は、`NavigationCompleted` で出せる）
+
 ## 固定する列の数を後から変える（行 DG1d、Issue #2329）
 
 Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285150033)。設計書 §13.1「編集できる表」の「列の固定」）:
@@ -6490,3 +6530,28 @@ Reason:
 
 Rejected:
   - 見出しも表せる値にする（`CurrentCell` の型に見出しの鍵を足す）。公開の型が変わり、今のセルを読むアプリが全部、見出しの場合を扱う必要が出る。上流の 2 つにも、今のグループを渡す口は無い
+
+## WebView の頁の中の道具、答えを待つ口、Windows 以外、頁の言葉（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが 4 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297858535)。設計書 §5.0.6「行 WV1 の作り」の決定 23〜26）:
+  右クリックのメニュー、状態の帯、拡大、`alert` の窓は初めから使える。許可とダウンロードの知らせで、アプリは答えを待ってから決められる。Windows 以外では、対応するまで部品の箱に 1 文を出し、状態 `Unsupported` で知らせる。`Language` を指定しない時は、アプリの表示言語をブラウザーに伝える。
+
+Reason:
+  どれも WebView2 の初めの値か、WinUI 3 と Avalonia と同じ形で、頁を作る人が見込むブラウザーの動きになる。尋ねる画面はアプリの物なので、答えはその画面が閉じた後に来る。言葉は、アプリの画面と頁とメニューで揃う。
+
+Rejected:
+  - メニューと状態の帯を切る（flutter-webview-windows の形、`webview.cc` 82〜83 行目。リンクを新しいタブで開くなどの、使う人が見込む操作が消える）
+  - 許可とダウンロードは、知らせの関数の中で決めるだけにする（アプリが自分のダイアログで尋ねられない）
+  - Windows 以外では、部品ごとに形を決める（どのアプリも同じ所で同じ知らせを書くことになる）
+  - `Language` を指定しない時は、Windows の表示言語に任せる（アプリが Windows と別の言葉で動く時に、頁とメニューだけが別の言葉になる）
+
+## WebView の待つ口と、引数の型の名前（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが 2 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8298994966)。設計書 §5.0.6「行 WV1 の作り」の決定 27・28）:
+  答えを待つ口は、`WebPermissionRequest` と `WebDownload` の `GetDeferral()` で、`WebDeferral`（`IDisposable`、`Complete()` と `Dispose()`）を返す。部品は `Web.WebView(controller, options)` で置き、知らせの引数の型は `WebNavigationStarting`、`WebNavigationCompleted`、`WebPermissionRequest`、`WebDownload`、`WebMessage`、`WebNewWindowRequest`、`WebProcessFailure` とする。
+
+Reason:
+  WebView2 の COM と WinUI 3 が、同じ `GetDeferral` と `Complete` の形を使う。WebView2 を知る人は、説明を読まずに書ける。`using` で書けば、例外で抜けた時も待ちが終わる。
+
+Rejected:
+  - 知らせごとに、答えを返す async の関数を 1 つ渡す形（例: `Func<WebPermissionRequest, Task>`。WebView2 と WinUI 3 の形と違い、イベントに関数を何人も付けられない）
