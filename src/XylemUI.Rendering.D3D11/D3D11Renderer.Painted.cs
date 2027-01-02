@@ -83,7 +83,7 @@ public sealed unsafe partial class D3D11Renderer
 
         int layer = isImage ? -1 : command.Index;
         bool stated = TMode.States && state >= 0;
-        draws = stated ? AddToStated(draws, i, PixelKind.Painted, stream, layer) : AddToDraw(draws, i, PixelKind.Painted, layer);
+        draws = stated ? AddToStated(draws, i, PixelKind.Painted, stream, state, layer) : AddToDraw(draws, i, PixelKind.Painted, layer);
         _ = Matrix3x2.Invert(record.Transform, out Matrix3x2 inverse);
         rows[row] = new Vector4(inverse.M11, inverse.M12, inverse.M21, inverse.M22);
         rows[row + 1] = new Vector4(BrushRow(record.Brush), inverse.M31, inverse.M32, 0);

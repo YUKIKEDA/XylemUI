@@ -229,6 +229,69 @@ public sealed class UnevenScaleRenderTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// Only a state with different scales in x and y, its own or those of a clip around it, takes the shaders for uneven scales: clips,
+    /// turns, mirror images, and zooms stay in one draw, and the shader changes where such a state starts and ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Draw a rounded rectangle in a rounded clip; in 40 turns, each with a zoom of its own, every other one mirrored; then in the
+    ///   scale (1.2, 0.8); then in the clip again.
+    /// - Draw the rounded rectangle in the clip, then in a rounded clip pushed inside the scale (1.2, 0.8) whose scale is taken back
+    ///   inside it, then in the first clip again.
+    ///
+    /// Expected:
+    /// - Each list is three draws: before, in, and after the uneven state.
+    /// </remarks>
+    [Fact]
+    public void Draws_AreSplit_OnlyWhereTheScalesDiffer() =>
+        ui.Invoke(() =>
+        {
+            Matrix3x2 uneven = Matrix3x2.CreateScale(1.2f, 0.8f, Middle);
+            Assert.True(Matrix3x2.Invert(uneven, out Matrix3x2 back));
+            using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+
+            var turns = new DisplayList();
+            InClip(turns);
+            for (int i = 0; i < 40; i++)
+            {
+                float zoom = 0.3f + (0.17f * i);
+                turns.PushTransform(Matrix3x2.CreateScale(i % 2 == 0 ? zoom : -zoom, zoom) * Matrix3x2.CreateRotation(0.37f * i, Middle));
+                Write(turns, Shape.Rounded);
+                turns.Pop();
+            }
+
+            turns.PushTransform(uneven);
+            Write(turns, Shape.Rounded);
+            turns.Pop();
+            InClip(turns);
+            renderer.Draw(turns, Black);
+            Assert.Equal(3, renderer.LastDrawCount);
+
+            var clips = new DisplayList();
+            InClip(clips);
+            clips.PushTransform(uneven);
+            clips.PushClip(90, 50, 60, 60, new CornerRadii(8));
+            clips.PushTransform(back);
+            Write(clips, Shape.Rounded);
+            clips.Pop();
+            clips.Pop();
+            clips.Pop();
+            InClip(clips);
+            renderer.Draw(clips, Black);
+            Assert.Equal(3, renderer.LastDrawCount);
+
+            static void InClip(DisplayList list)
+            {
+                list.PushClip(90, 50, 60, 60, new CornerRadii(8));
+                Write(list, Shape.Rounded);
+                list.Pop();
+            }
+        });
+
     private static void Write(DisplayList list, Shape shape)
     {
         switch (shape)

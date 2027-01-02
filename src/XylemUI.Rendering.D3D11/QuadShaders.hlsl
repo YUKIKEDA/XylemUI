@@ -1,5 +1,5 @@
 // The shaders of the Direct3D 11 renderer. tools/ShaderGen compiles them into QuadShaderBytecode.g.cs: run it after every change
-// here (design §5.2, "シェーダーのコンパイル"). A shader is compiled with FADED, with STATED, with both, or with neither.
+// here (design §5.2, "シェーダーのコンパイル"). A shader is compiled with FADED, with STATED, with both, or with neither, and with UNEVEN besides STATED.
 //
 // Each instance is one quad; the vertex shader makes its four corners from SV_VertexID (a triangle strip of 4 vertices), so
 // there is no vertex buffer, only the instance buffer.
@@ -69,8 +69,8 @@ struct VertexOut { float4 position : SV_Position; float4 color : COLOR; nointerp
 struct ClearTypeOut { float4 foreground : SV_Target0; float4 alpha : SV_Target1; };
 // A command inside a clip or a transform (row R4d) reads its state: StateRows rows from its state's index in States, as
 // D3D11Renderer.WriteState writes them. The vertex shader transforms the quad's corners, grown by a physical pixel. The
-// pixel shaders take the command's own position (`local`) for its distances, turn each into physical pixels along its own
-// direction (SpanAlong), and multiply by the coverage of the state's rectangle and of each rounded clip. The rectangle is taken by
+// pixel shaders take the command's own position (`local`) for its distances, turn them into physical pixels, and multiply by
+// the coverage of the state's rectangle and of each rounded clip. The rectangle is taken by
 // the distance too: four SV_ClipDistance planes (GPUI's shaders.hlsl lines 111 to 115) made the GPU time of 100 clipped
 // cards 204 to 324 us against 118 to 174 us (frames --scopes rect). Shaders compiled without STATED read none of this:
 // the macros below expand to the code of the commands outside every state.
@@ -82,6 +82,11 @@ struct StatedOut
 #ifdef STATED
 // 3 + 4 * DisplayList.MaxRoundedClips: QuadShaders.StateRows.
 static const uint StateRows = 11;
+// The physical pixels a unit spans, alike in every direction: what a distance is multiplied by. A state whose transform, or the
+// transform of one of whose clips, scales x and y differently is drawn by the shaders compiled with UNEVEN (D3D11Renderer.IsUneven),
+// which turn each distance into physical pixels along its own direction. They are shaders of their own because that work made the GPU
+// time of 100 rounded clips 2.1 to 3.2 ms on an Iris Plus, and 2.7 ms with a branch past it (tile-clip, PR #1992).
+static float StateSpan = 1;
 // The transform the distances are in: what turns a distance's direction in it into its gradient in physical pixels (the
 // inverse, transposed), and the pixels between two vertical edges and two horizontal ones a unit apart.
 static float4 Normals = float4(1, 0, 0, 1);
@@ -104,8 +109,15 @@ float SpanAlong(float2 direction)
 }
 #define VS_OUT StatedOut
 #define AT(input) input.local
+#ifdef UNEVEN
+#define AA(d) (d)
 #define ALONG(d, direction) ((d) * SpanAlong(direction))
 #define EDGES(d) ((d) * AxisSpans)
+#else
+#define AA(d) ((d) * StateSpan)
+#define ALONG(d, direction) (d)
+#define EDGES(d) (d)
+#endif
 #define STATE_BEGIN(input) float clip = BeginState(input);
 #define CLIPPED * clip
 #define GRAY_AT(input) GrayAt(input)
@@ -115,6 +127,7 @@ float SpanAlong(float2 direction)
 #else
 #define VS_OUT VertexOut
 #define AT(input) input.position.xy
+#define AA(d) (d)
 #define ALONG(d, direction) (d)
 #define EDGES(d) (d)
 #define STATE_BEGIN(input)
@@ -155,7 +168,7 @@ float CornerArc(float d, float2 q, float radius, float2 mirror)
 // bottom-left) does: both of a pair can, when a radius passes half a side. While every radius fits half the shorter side,
 // this is GPUI's formula. It has no branch: a branch here, even one every pixel of a shape takes the same way, made the GPU
 // time of the shapes scene (frames --shapes) 6 to 10 % longer; this costs 5 % over the formula that cuts each radius at half.
-// Inside a state, it is in physical pixels, as every distance below.
+// With UNEVEN it is in physical pixels, as every distance below; else AA turns it into them.
 float RoundedRectDistance(float2 p, float4 rect, float4 radii)
 {
     float2 halfSize = rect.zw * 0.5;
@@ -170,7 +183,7 @@ float RoundedRectDistance(float2 p, float4 rect, float4 radii)
     float d = CornerArc(max(edge.x, edge.y), first, falling ? radii.x : radii.y, mirror);
     return CornerArc(d, second, falling ? radii.z : radii.w, mirror);
 }
-float Coverage(float2 p, float4 rect, float4 radii) { return saturate(0.5 - RoundedRectDistance(p, rect, radii)); }
+float Coverage(float2 p, float4 rect, float4 radii) { return saturate(0.5 - AA(RoundedRectDistance(p, rect, radii))); }
 float2 Erf(float2 x)
 {
     float2 s = sign(x);
@@ -300,7 +313,7 @@ float4 Premultiply(float4 c) { return float4(c.rgb * c.a, c.a); }
 // `side` are the unit vectors the two are measured along.
 float CapDistance(float along, float across, float half, float cap, float2 beyond, float2 side)
 {
-#ifdef STATED
+#ifdef UNEVEN
     beyond = PixelNormal(beyond);
     side = PixelNormal(side);
     float2 from = float2(max(along, 0), across != 0 ? across : 1e-6);
@@ -421,24 +434,28 @@ float SectorDistance(float2 p, float4 circle, float4 more)
 {
     float middle = more.y + more.z * 0.5;
     float2 q = p - circle.xy;
-    float2 x = float2(cos(middle), sin(middle));
-    float2 y = float2(sin(middle), -cos(middle));
-    float2 local = float2(abs(dot(q, x)), dot(q, y));
+    float2 local = float2(abs(dot(q, float2(cos(middle), sin(middle)))), dot(q, float2(sin(middle), -cos(middle))));
     float2 c = float2(sin(more.z * 0.5), cos(more.z * 0.5));
     float l = ALONG(length(local) - circle.z, q);
     float2 side = local - c * clamp(dot(local, c), 0, circle.z);
-    float m = ALONG(length(side), side.x * (dot(q, x) < 0 ? -x : x) + side.y * y);
+    float m = length(side);
+#ifdef UNEVEN
+    // The side's direction out of the sector's frame.
+    float2 x = float2(cos(middle), sin(middle));
+    m *= SpanAlong(side.x * (dot(q, x) < 0 ? -x : x) + side.y * float2(x.y, -x.x));
+#endif
     return max(l, m * sign(c.y * local.x - c.x * local.y));
 }
 #ifdef STATED
 // The state's clips at the pixel: the rectangle's coverage (a pixel of a rectangle on whole pixels is in or out), and each
-// rounded clip's, its distance taken in its own space and turned into physical pixels. Takes the transform the commands'
-// distances are in.
+// rounded clip's, its distance taken in its own space and turned into physical pixels. Takes the span, and with UNEVEN the
+// transform, that the commands' distances are in.
 float BeginState(StatedOut input)
 {
     uint row = input.state * StateRows;
     float4 move = States.Load(row + 1);
     float4 rect = States.Load(row + 2);
+    StateSpan = move.z;
     float2 physical = input.position.xy + TargetOrigin;
     float2 outside = max(rect.xy - physical, physical - rect.zw);
     float clip = saturate(0.5 - max(outside.x, outside.y));
@@ -449,10 +466,16 @@ float BeginState(StatedOut input)
         float4 inverse = States.Load(at);
         float4 more = States.Load(at + 1);
         float2 q = float2(dot(physical, inverse.xz) + more.x, dot(physical, inverse.yw) + more.y);
+#ifdef UNEVEN
         TakeNormals(inverse);
         clip *= saturate(0.5 - RoundedRectDistance(q, States.Load(at + 2), States.Load(at + 3)) * sign(more.z));
+#else
+        clip *= saturate(0.5 - RoundedRectDistance(q, States.Load(at + 2), States.Load(at + 3)) * more.z);
+#endif
     }
+#ifdef UNEVEN
     TakeTransform(States.Load(row));
+#endif
     return clip;
 }
 // A glyph's texel at the pixel, sampled between the four nearest texels (Flutter samples transformed glyphs so,
@@ -538,12 +561,11 @@ float4 PSCurve(VS_OUT input) : SV_Target
         across = 0;
         d = SectorDistance(p, geometry, more);
     }
-    float thick = ALONG(kind.z > 0 ? kind.z : 1e9, across);
-#ifdef STATED
+#ifdef UNEVEN
     // The round end of a line can be deeper on the screen than half the line's width there.
-    d = max(d, -0.5 * thick);
+    d = max(d, -0.5 * ALONG(kind.z > 0 ? kind.z : 1e9, across));
 #endif
-    float alpha = saturate(0.5 - d) - saturate(0.5 - d - thick);
+    float alpha = saturate(0.5 - AA(d)) - saturate(0.5 - AA(d) - AA(ALONG(kind.z > 0 ? kind.z : 1e9, across)));
     // A branch, and not `?:`, as in ShapeColor.
     float4 color = Premultiply(straight);
     [branch] if (kind.y >= 0) { color = GradientColor(int(kind.y), p, box) FADE(straight.a); }

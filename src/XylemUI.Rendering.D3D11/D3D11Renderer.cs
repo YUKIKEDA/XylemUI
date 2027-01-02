@@ -84,6 +84,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // The bit of a draw's key that tells the stated shaders' draws apart (row R4d), between the pixel shader's and the layer's.
     private const int StatedKey = 1 << 11;
 
+    // And those of the shaders for uneven scales (PixelSpace.Uneven), besides it.
+    private const int UnevenKey = 1 << 9;
+
     // And a hole's: it fades what is drawn before it.
     private const int CutKey = 1 << 10;
 
@@ -127,7 +130,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private AtlasTextures? _rgbAtlas;
     private AtlasTextures? _colorAtlas;
 
-    // D3D11DeviceResources.PixelShaders: one of each kind, and after them those of the commands in a state.
+    // D3D11DeviceResources.PixelShaders: one of each kind for each PixelSpace.
     private ID3D11PixelShader*[]? _pixelShaders;
     private ID3D11SamplerState* _trilinear;
     private ID3D11Buffer* _targetConstants;
@@ -221,6 +224,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // scale outside it.
     private bool[] _scopeIsState = new bool[8];
     private int[] _savedStates = new int[8];
+
+    // Whether each state of the list being written scales x and y differently, or has a clip that does (IsUneven).
+    private bool[] _unevenStates = new bool[8];
     private int[] _savedRecords = new int[8];
     private float[] _savedTextScales = new float[8];
     private RowBuffer _shapeRows;
@@ -1571,7 +1577,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 BindVertex(vertexBound);
             }
 
-            ID3D11PixelShader* shader = _pixelShaders![(int)draw.Pixel + (draw.Stated ? QuadShaderBytecode.PixelKinds : 0)];
+            ID3D11PixelShader* shader = _pixelShaders![ShaderOf(draw.Pixel, draw.Space)];
             bool clearType = draw.Pixel is PixelKind.ClearType or PixelKind.ClearTypeText;
             _context->PSSetShader(shader, null, 0);
             _context->OMSetBlendState(
@@ -2303,6 +2309,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             _empty = list.StateCount + list.GroupCount + list.Holes.Length;
             if (!stateRows.IsEmpty)
             {
+                if (_unevenStates.Length <= _empty)
+                {
+                    Array.Resize(ref _unevenStates, Math.Max(_empty + 1, 2 * _unevenStates.Length));
+                }
+
                 WriteEmptyState(stateRows, _empty);
             }
 
@@ -2343,7 +2354,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 // reading them back from the mapped buffers, which are write-combined, cost 120 us a frame for 1,000 rectangles in layers.
                 if (tag == CommandTag.FillRect)
                 {
-                    draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Main, stream) : AddToDraw(draws, i, PixelKind.Main);
+                    draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Main, stream, state) : AddToDraw(draws, i, PixelKind.Main);
                     FillRectCommand rect = reader.ReadFillRect();
                     Stated<TMode>(stream, i, state, 1);
                     destination[i] = new QuadInstance
@@ -2359,11 +2370,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     ShapeCommand command = reader.ReadShape();
                     if (TMode.Scoped && alpha < 1)
                     {
-                        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Faded, stream) : AddToDraw(draws, i, PixelKind.Faded);
+                        draws =
+                            TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Faded, stream, state) : AddToDraw(draws, i, PixelKind.Faded);
                     }
                     else if (TMode.States && state >= 0)
                     {
-                        draws = AddToStated(draws, i, PixelKind.Main, stream);
+                        draws = AddToStated(draws, i, PixelKind.Main, stream, state);
                     }
                     else
                     {
@@ -2379,7 +2391,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 {
                     if (TMode.States && state >= 0)
                     {
-                        draws = AddToStated(draws, i, PixelKind.Main, stream);
+                        draws = AddToStated(draws, i, PixelKind.Main, stream, state);
                     }
                     else
                     {
@@ -2416,7 +2428,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     {
                         CurveCommand command = Moved(tag, reader.ReadCurve(), at);
                         PixelKind pixel = alpha < 1 && command.Brush >= 0 ? PixelKind.CurveFaded : PixelKind.Curve;
-                        draws = TMode.States && state >= 0 ? AddToStated(draws, i, pixel, stream) : AddToDraw(draws, i, pixel);
+                        draws = TMode.States && state >= 0 ? AddToStated(draws, i, pixel, stream, state) : AddToDraw(draws, i, pixel);
                         Stated<TMode>(stream, i, state, 1);
                         destination[i] = WriteCurve<TMode>(tag, command, shapes, shape, alpha);
                     }
@@ -2571,7 +2583,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     move = layers > 0 ? new Vector4(target.X, target.Y, 0, 0) : default;
                     at = TMode.States && state >= 0 ? default : move;
                     draws = AddOp(draws, i, DrawOp.EndLayer, popped.Layer, default);
-                    draws = AddToDraw(draws, i, PixelKind.Layer, popped.Layer, stated: TMode.States && state >= 0);
+                    draws = AddToDraw(draws, i, PixelKind.Layer, popped.Layer, TMode.States && state >= 0 ? SpaceOf(state) : PixelSpace.Plain);
                     Stated<TMode>(stream, i, state, 0);
 
                     // The draws after the composite may clear and draw the texture again: a later sibling layer takes it, so
@@ -2656,6 +2668,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 state = WriteState(stateRows, states++, command, kept[..count], floor);
             }
 
+            PixelSpace space = stated ? SpaceOf(state) : PixelSpace.Plain;
+            MakeShader(PixelKind.Main, space);
             draws = AddRange(
                 draws,
                 i,
@@ -2664,8 +2678,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     Start = i,
                     Pixel = PixelKind.Main,
                     Layer = -1,
-                    Key = DrawKey(DrawOp.Draw, PixelKind.Main, -1) | CutKey | (stated ? StatedKey : 0),
-                    Stated = stated,
+                    Key = DrawKey(DrawOp.Draw, PixelKind.Main, -1) | CutKey | SpaceKey(space),
+                    Space = space,
                     Cut = true,
                 }
             );
@@ -2732,7 +2746,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ImageHandle handle = command.Image;
         int surface = DisplayList.SurfaceOf(handle);
         int layer = surface >= 0 ? SurfaceLayer + surface : handle.Index;
-        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Image, stream, layer) : AddToDraw(draws, i, PixelKind.Image, layer);
+        draws =
+            TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Image, stream, state, layer) : AddToDraw(draws, i, PixelKind.Image, layer);
         Stated<TMode>(stream, i, state, 1);
         if (surface >= 0)
         {
@@ -2948,7 +2963,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     : PixelKind.Text
                 )
                 : (clearType ? PixelKind.ClearType : PixelKind.Main);
-        draws = TMode.States && state >= 0 ? AddToStated(draws, i, pixel, stream) : AddToDraw(draws, i, pixel);
+        draws = TMode.States && state >= 0 ? AddToStated(draws, i, pixel, stream, state) : AddToDraw(draws, i, pixel);
         uint color = Faded<TMode>(run.Color, alpha);
         uint kind = run.Coverage == GlyphCoverage.Color ? QuadInstance.ColorPage : 0;
         float unit = TMode.States && state >= 0 ? 1 / textScale : 1;
@@ -3117,15 +3132,16 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // The draw of the instance at `start`: the last one when its pixel shader (and, for a composite, its layer) is the same, else
     // a new one that ends the last.
-    private int AddToDraw(int draws, int start, PixelKind pixel, int layer = -1, bool stated = false)
+    private int AddToDraw(int draws, int start, PixelKind pixel, int layer = -1, PixelSpace space = PixelSpace.Plain)
     {
-        // One comparison a command: the key holds the operation, the pixel shader, whether it is a state's, and a composite's layer.
-        int key = DrawKey(DrawOp.Draw, pixel, layer) | (stated ? StatedKey : 0);
+        // One comparison a command: the key holds the operation, the pixel shader, its space, and a composite's layer.
+        int key = DrawKey(DrawOp.Draw, pixel, layer) | SpaceKey(space);
         if (draws > 0 && _draws[draws - 1].Key == key)
         {
             return draws;
         }
 
+        MakeShader(pixel, space);
         return AddRange(
             draws,
             start,
@@ -3135,7 +3151,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 Pixel = pixel,
                 Layer = layer,
                 Key = key,
-                Stated = stated,
+                Space = space,
             }
         );
     }
@@ -3149,8 +3165,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // 1.01 ms with 2,003; for 1,000 image avatars, whose next draw is an image's, the GPU time went from 1.53 to 0.86 ms with the
     // same 2,002 draws (docs/benchmarks/r11-clip-out.md). A longer run outside states keeps its draw, and its pixels the shader
     // outside states.
-    private int AddToStated(int draws, int start, PixelKind pixel, Span<StateRef> stream, int layer = -1)
+    private int AddToStated(int draws, int start, PixelKind pixel, Span<StateRef> stream, int state, int layer = -1)
     {
+        PixelSpace space = SpaceOf(state);
         int main = DrawKey(DrawOp.Draw, PixelKind.Main, -1);
         if (_lone == start - 1 && draws > 0)
         {
@@ -3159,19 +3176,55 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             {
                 stream[_lone] = new StateRef { State = (uint)_empty, TextScale = 0 };
                 _joins++;
-                if (draws > 1 && _draws[draws - 2].Key == (main | StatedKey))
+                if (draws > 1 && _draws[draws - 2].Key == (main | SpaceKey(space)))
                 {
                     draws--;
                 }
                 else
                 {
-                    last.Key = main | StatedKey;
-                    last.Stated = true;
+                    MakeShader(PixelKind.Main, space);
+                    last.Key = main | SpaceKey(space);
+                    last.Space = space;
                 }
             }
         }
 
-        return AddToDraw(draws, start, pixel, layer, stated: true);
+        return AddToDraw(draws, start, pixel, layer, space);
+    }
+
+    private PixelSpace SpaceOf(int state) => _unevenStates[state] ? PixelSpace.Uneven : PixelSpace.Stated;
+
+    private static int SpaceKey(PixelSpace space) =>
+        space switch
+        {
+            PixelSpace.Plain => 0,
+            PixelSpace.Stated => StatedKey,
+            _ => StatedKey | UnevenKey,
+        };
+
+    private static int ShaderOf(PixelKind pixel, PixelSpace space) => (int)pixel + ((int)space * QuadShaderBytecode.PixelKinds);
+
+    // Makes the pixel shader of a draw if nothing drew with it before. Only those for uneven scales are made so late: few apps
+    // draw with one, and a window opens without waiting for them.
+    private void MakeShader(PixelKind pixel, PixelSpace space)
+    {
+        if (space == PixelSpace.Uneven)
+        {
+            ref ID3D11PixelShader* shader = ref _pixelShaders![ShaderOf(pixel, space)];
+            if (shader is null)
+            {
+                shader = QuadShaders.CreatePixelShader(_device, pixel, space);
+            }
+        }
+    }
+
+    // Whether a transform scales more along one direction than along another, by more than a thousandth of the scale: it is then not
+    // a turn or a mirror image with one scale, whose two axes are as long as each other and at a right angle.
+    private static bool IsUneven(in Matrix3x2 m)
+    {
+        float turned = MathF.Abs(m.M11 - m.M22) + MathF.Abs(m.M12 + m.M21);
+        float mirrored = MathF.Abs(m.M11 + m.M22) + MathF.Abs(m.M12 - m.M21);
+        return MathF.Min(turned, mirrored) > 1e-3f * (MathF.Abs(m.M11) + MathF.Abs(m.M12));
     }
 
     // The empty state: no transform, no rectangle, no clip; a span of 1.
@@ -3227,11 +3280,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // The rows of the state `index`, as VSStated and BeginState read them; returns the index. Inside a layer, the clips around its
     // group (fewer groups than `floor`) are left out: the layer's composite applies them, once to the children as one.
-    private static int WriteState(Span<Vector4> rows, int index, in StateCommand state, ReadOnlySpan<ClipCommand> clips, int floor)
+    private int WriteState(Span<Vector4> rows, int index, in StateCommand state, ReadOnlySpan<ClipCommand> clips, int floor)
     {
         Matrix3x2 m = state.Transform;
         int row = index * StateRows;
         int count = 0;
+        bool uneven = IsUneven(m);
         foreach (ClipCommand clip in clips)
         {
             count += clip.Groups >= floor ? 1 : 0;
@@ -3249,6 +3303,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             }
 
             Matrix3x2 inverse = clip.Inverse;
+            uneven |= IsUneven(inverse);
             rows[row] = new Vector4(inverse.M11, inverse.M12, inverse.M21, inverse.M22);
             rows[row + 1] = new Vector4(inverse.M31, inverse.M32, clip.Scale, 0);
             rows[row + 2] = new Vector4(clip.X, clip.Y, clip.Width, clip.Height);
@@ -3256,6 +3311,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             row += 4;
         }
 
+        _unevenStates[index] = uneven;
         return index;
     }
 
@@ -3591,7 +3647,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             return i;
         }
 
-        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Path, stream) : AddToDraw(draws, i, PixelKind.Path);
+        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Path, stream, state) : AddToDraw(draws, i, PixelKind.Path);
         float unit = command.Scale / cells.Scale;
         Vector2 origin = record.Offset + (cells.Origin * unit) - new Vector2(move.X, move.Y);
         int rule = (record.FillRule == FillRule.EvenOdd && !record.IsStroke ? 1 : 0) + (record.IsAliased ? 2 : 0);
@@ -3632,8 +3688,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         public int Layer;
         public Vector4 Bounds;
         public int Key;
-        public bool Stated;
+        public PixelSpace Space;
         public bool Cut;
+
+        public readonly bool Stated => Space != PixelSpace.Plain;
     }
 
     /// <summary>

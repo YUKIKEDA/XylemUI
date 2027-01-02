@@ -38,7 +38,7 @@ internal static class ShaderOutput
         ("Path", "PSPath", "PATH"),
     ];
 
-    /// <summary>Gets every shader: the vertex shaders of the commands and of the paths and a pixel shader of each kind, outside a state and in one (STATED), and the vertex shader of stretched glyphs.</summary>
+    /// <summary>Gets every shader: the vertex shaders of the commands and of the paths and a pixel shader of each kind, outside a state, in one (STATED), and in one that scales unevenly (UNEVEN), and the vertex shader of stretched glyphs.</summary>
     public static IReadOnlyList<Shader> Shaders { get; } =
     [
         new("Vertex", "VS", VertexTarget, []),
@@ -51,6 +51,12 @@ internal static class ShaderOutput
             kind.Entry,
             PixelTarget,
             kind.Macro is { } macro ? [macro, "STATED"] : ["STATED"]
+        )),
+        .. Kinds.Select(static kind => new Shader(
+            "Uneven" + kind.Kind,
+            kind.Entry,
+            PixelTarget,
+            kind.Macro is { } macro ? [macro, "STATED", "UNEVEN"] : ["STATED", "UNEVEN"]
         )),
         new("StretchedVertex", "VSStretched", VertexTarget, []),
     ];
@@ -102,20 +108,21 @@ internal static class ShaderOutput
 
                 /// <summary>Returns the pixel shader of a kind.</summary>
                 /// <param name="kind">The kind.</param>
-                /// <param name="stated">Whether it draws the commands in a state (row R4d).</param>
+                /// <param name="space">The space of the commands it draws.</param>
                 /// <returns>The bytecode.</returns>
-                public static ReadOnlySpan<byte> Pixel(PixelKind kind, bool stated) =>
-                    (kind, stated) switch
+                public static ReadOnlySpan<byte> Pixel(PixelKind kind, PixelSpace space) =>
+                    (kind, space) switch
                     {
 
             """.ReplaceLineEndings("\n")
         );
-        foreach (string stated in (ReadOnlySpan<string>)[string.Empty, "Stated"])
+        foreach (
+            (string space, string prefix) in (ReadOnlySpan<(string, string)>)[("Plain", string.Empty), ("Stated", "Stated"), ("Uneven", "Uneven")]
+        )
         {
             foreach ((string kind, _, _) in Kinds)
             {
-                string value = stated.Length > 0 ? "true" : "false";
-                _ = text.Append(CultureInfo.InvariantCulture, $"            (PixelKind.{kind}, {value}) => {stated}{kind},\n");
+                _ = text.Append(CultureInfo.InvariantCulture, $"            (PixelKind.{kind}, PixelSpace.{space}) => {prefix}{kind},\n");
             }
         }
 

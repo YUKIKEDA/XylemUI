@@ -47,11 +47,12 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             StretchedVertexShader = QuadShaders.CreateStretchedVertexShader(device);
             for (int i = 0; i < PixelShaders.Length; i++)
             {
-                // The paths' are made with the first path (PathShaders).
+                // The paths' are made with the first path (PathShaders), and those of uneven scales with their first draw (D3D11Renderer.MakeShader).
                 var kind = (PixelKind)(i % QuadShaderBytecode.PixelKinds);
-                if (kind != PixelKind.Path)
+                var space = (PixelSpace)(i / QuadShaderBytecode.PixelKinds);
+                if (kind != PixelKind.Path && space != PixelSpace.Uneven)
                 {
-                    PixelShaders[i] = QuadShaders.CreatePixelShader(device, kind, stated: i >= QuadShaderBytecode.PixelKinds);
+                    PixelShaders[i] = QuadShaders.CreatePixelShader(device, kind, space);
                 }
             }
 
@@ -108,9 +109,11 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>
     /// Gets the pixel shader of each <see cref="PixelKind"/> outside every state, and after them, in the same order, those of the
-    /// commands in a state. The two of <see cref="PixelKind.Path"/> are null until <see cref="Paths"/> made them.
+    /// commands in a state and those of the states that scale unevenly (<see cref="PixelSpace"/>). The first two of
+    /// <see cref="PixelKind.Path"/> are null until <see cref="Paths"/> made them, and one of an uneven state until
+    /// the first draw that needs it.
     /// </summary>
-    public ID3D11PixelShader*[] PixelShaders { get; } = new ID3D11PixelShader*[2 * QuadShaderBytecode.PixelKinds];
+    public ID3D11PixelShader*[] PixelShaders { get; } = new ID3D11PixelShader*[3 * QuadShaderBytecode.PixelKinds];
 
     /// <summary>Gets the sampler of the images.</summary>
     public ID3D11SamplerState* Trilinear { get; }
