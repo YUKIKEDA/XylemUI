@@ -96,7 +96,7 @@ internal sealed unsafe class ViewScene : INativeView, IDisposable
         }
     }
 
-    public void Attached(nint layer)
+    public void Attached(nint layer, nint window)
     {
         Attaches++;
         _layer = (IDCompositionVisual*)layer;

@@ -19,6 +19,7 @@ internal sealed unsafe class WindowComposition : IDisposable
     private readonly List<PlacedView> _views = [];
     private IDCompositionDesktopDevice* _device;
     private IDCompositionTarget* _target;
+    private HWND _window;
     private IDCompositionVisual* _root;
     private IDCompositionVisual* _frame;
     private IDCompositionVisual* _backing;
@@ -48,7 +49,7 @@ internal sealed unsafe class WindowComposition : IDisposable
             return null;
         }
 
-        var composition = new WindowComposition(device);
+        var composition = new WindowComposition(device) { _window = window };
         IDCompositionTarget* target;
         if (device->CreateTargetForHwnd(window, BOOL.TRUE, &target) >= 0)
         {
@@ -391,7 +392,7 @@ internal sealed unsafe class WindowComposition : IDisposable
         HResults.ThrowIfFailed(_root->AddVisual(placed.Layer.Outer, BOOL.TRUE, below), "IDCompositionVisual::AddVisual");
         if (from < 0)
         {
-            Tell(view, (nint)placed.Layer.Content, static (part, layer) => part.Attached(layer));
+            Tell(view, (Layer: (nint)placed.Layer.Content, Window: (nint)_window), static (part, given) => part.Attached(given.Layer, given.Window));
         }
     }
 

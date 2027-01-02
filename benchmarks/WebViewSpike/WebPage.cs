@@ -61,7 +61,7 @@ internal sealed unsafe class WebPage : INativeView
 
     public void Draw(DrawingContext context, Rect bounds) => context.NativeView(this, bounds.X, bounds.Y, bounds.Width, bounds.Height);
 
-    public void Attached(nint layer)
+    public void Attached(nint layer, nint window)
     {
         _layer = (void*)layer;
         Line("attached", "layer");

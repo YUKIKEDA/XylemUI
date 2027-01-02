@@ -175,7 +175,7 @@ internal sealed class Scene : IDisposable
     {
         public bool IsOpaque => false;
 
-        public void Attached(nint layer) { }
+        public void Attached(nint layer, nint window) { }
 
         public void Resized(int width, int height) { }
 

@@ -951,7 +951,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
 
         public List<string> Calls { get; } = [];
 
-        public void Attached(nint layer)
+        public void Attached(nint layer, nint window)
         {
             Calls.Add("attached");
             _layer = (IDCompositionVisual*)layer;

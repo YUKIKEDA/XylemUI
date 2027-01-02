@@ -18,7 +18,9 @@ internal interface INativeView
     /// <c>IDCompositionVisual</c>, which the part gives its content; the window commits it after this returns.
     /// </summary>
     /// <param name="layer">The layer, which the window keeps until <see cref="Detached"/>.</param>
-    void Attached(nint layer);
+    /// <param name="window">The window's handle (on Windows an <c>HWND</c>), which a part whose OS object needs a parent window makes it with,
+    /// as WebView2's composition controller does.</param>
+    void Attached(nint layer, nint window);
 
     /// <summary>
     /// Tells the part the size of its box, before the transforms around it: after <see cref="Attached"/>, and when it changes. The window
