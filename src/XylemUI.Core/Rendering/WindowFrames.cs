@@ -97,6 +97,9 @@ internal sealed partial class WindowFrames
     private float _scale = 1;
     private TextRenderingParameters _textRendering;
 
+    // How the list being built draws text: the window's way, or gray for a popup drawn over a native view (design §5.0.6).
+    private TextRenderingParameters _listText;
+
     // The atlas's frame the window's lists were last built in, all of them, and the generation of the atlas when they were last drawn:
     // another window's glyphs may have taken the room of theirs since (design §6.0.1, "フレームの番号").
     private long _atlasFrame;
@@ -163,6 +166,7 @@ internal sealed partial class WindowFrames
         _scheduler = scheduler;
         ClearColor = clearColor;
         _textRendering = CheckTextRendering(textRendering ?? TextRenderingParameters.Default, nameof(textRendering));
+        _listText = _textRendering;
         _time = time ?? TimeProvider.System;
         _window.Time = _time;
         _runFrame = RunFrame;
@@ -357,6 +361,38 @@ internal sealed partial class WindowFrames
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="FindNativeView"/> has lists to look in: the window's has a native view, or a popup is
+    /// open. Every input asks this first, so that a window without one looks for none.
+    /// </summary>
+    internal bool MayShowNativeViews
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _list.HasNativeViews || _window.Popups.Count > 0;
+    }
+
+    /// <summary>
+    /// Finds the native view a node shows in the last display lists, the window's or an open popup's
+    /// (<see cref="DisplayList.FindNativeView"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="toBox">Takes a point of the window's client area to the view's box.</param>
+    /// <returns>The view; <see langword="null"/> when the node shows none.</returns>
+    internal INativeView? FindNativeView(NodeHandle node, out Matrix3x2 toBox)
+    {
+        INativeView? view = _list.FindNativeView(node, out toBox);
+        if (view is null && _window.Popups.Count > 0)
+        {
+            IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
+            for (int i = 0; i < open.Count && view is null; i++)
+            {
+                view = open[i].List.FindNativeView(node, out toBox);
+            }
+        }
+
+        return view;
     }
 
     /// <summary>
@@ -995,22 +1031,27 @@ internal sealed partial class WindowFrames
 
     private void BuildLists(IReadOnlyList<PopupHandle> open)
     {
-        BuildList(_list, _root, RootText);
+        BuildList(_list, _root, RootText, grayText: false);
         _ = BuildPopups(open, all: true);
     }
 
+    // Builds the popups that changed, or all of them. Those after a list with a native view draw gray text (design §5.0.6).
     private bool BuildPopups(IReadOnlyList<PopupHandle> open, bool all)
     {
         bool built = false;
+        bool overView = open.Count > 0 && _list.NativeViews.Length > 0 && _target.LayersNativeViews;
         for (int i = 0; i < open.Count; i++)
         {
             PopupHandle popup = open[i];
-            if (all || popup.NeedsBuild)
+            if (all || popup.NeedsBuild || popup.HasGrayText != overView)
             {
                 popup.NeedsBuild = false;
-                BuildList(popup.List, popup.Root, _popupText);
+                popup.HasGrayText = overView;
+                BuildList(popup.List, popup.Root, _popupText, overView);
                 built = true;
             }
+
+            overView |= popup.List.NativeViews.Length > 0 && _target.LayersNativeViews;
         }
 
         return built;
@@ -1028,6 +1069,9 @@ internal sealed partial class WindowFrames
 
         return false;
     }
+
+    // The window's way to draw text, without ClearType.
+    private TextRenderingParameters GrayText => _textRendering with { Coverage = GlyphCoverage.Gray };
 
     private bool AnyPath(IReadOnlyList<PopupHandle> open)
     {
@@ -1047,12 +1091,19 @@ internal sealed partial class WindowFrames
         return false;
     }
 
-    private void BuildList(DisplayList list, NodeHandle root, Color text)
+    // With `grayText`, the list is drawn into a transparent picture over a native view, whose pixels ClearType's coverage would need.
+    private void BuildList(DisplayList list, NodeHandle root, Color text, bool grayText)
     {
         list.Reset(_scale);
         list.Build = ++Builds;
         list.Motion = _motion;
         _building = list;
+        if (grayText)
+        {
+            _listText = GrayText;
+            list.GatherInk();
+        }
+
         IsBuilding = true;
         SkipToMark();
         try
@@ -1062,6 +1113,7 @@ internal sealed partial class WindowFrames
         finally
         {
             _building = _list;
+            _listText = _textRendering;
             _noHitDepth = 0;
             _ringCount = 0;
             ResetShadows();
@@ -1303,6 +1355,7 @@ internal sealed partial class WindowFrames
         if (value != _textRendering)
         {
             _textRendering = value;
+            _listText = value;
             Invalidation.Invalidate(_tree, _root, ChangeKind.Color);
         }
     }
@@ -2322,8 +2375,8 @@ internal sealed partial class WindowFrames
 
         LineBreakEntry entry = cache[cache.Committed];
         PlacedLine? placed = layout.Placed;
-        GlyphCoverage coverage = _textRendering.Coverage;
-        bool aliased = _textRendering.IsAliased;
+        GlyphCoverage coverage = _listText.Coverage;
+        bool aliased = _listText.IsAliased;
         if (
             placed?.Atlas is not null
             && placed.BreakWidth == entry.Width
@@ -2446,8 +2499,8 @@ internal sealed partial class WindowFrames
                 x,
                 top + baseline,
                 color,
-                _textRendering.Coverage,
-                _textRendering.IsAliased,
+                _listText.Coverage,
+                _listText.IsAliased,
                 near.Pen
             );
             top += height;
