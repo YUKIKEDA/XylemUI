@@ -57,7 +57,7 @@ internal sealed class WindowCore : IDisposable
     private List<Action>? _waiting;
 
     // What waits for the window's handle (WhenHandled).
-    private List<Action>? _unhandled;
+    private List<Action<bool>>? _unhandled;
     private int _modals;
 
     /// <summary>
@@ -137,6 +137,11 @@ internal sealed class WindowCore : IDisposable
     /// Gets a value indicating whether the OS window closed (<see cref="WindowClosed"/>), which it can also do while it opens.
     /// </summary>
     public bool IsClosed { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window closed or failed to open: it owns no window from then on.
+    /// </summary>
+    internal bool IsGone => IsClosed || _disposed;
 
     /// <summary>
     /// Gets a value indicating whether the window takes the pointer and the keyboard: not while a modal window that it owns or its file
@@ -443,19 +448,19 @@ internal sealed class WindowCore : IDisposable
     }
 
     /// <summary>
-    /// Runs a callback once the window has its handle, before or after it shows: now, or when it has opened (<see cref="Handled"/>).
-    /// It does not run when the window fails to open.
+    /// Runs a callback once it is known whether the window opens: now, or when it has its handle, before it shows
+    /// (<see cref="Handled"/>), or fails to open (<see cref="Dispose"/>).
     /// </summary>
-    /// <param name="callback">The callback.</param>
-    public void WhenHandled(Action callback)
+    /// <param name="callback">The callback, given whether the window is open.</param>
+    public void WhenHandled(Action<bool> callback)
     {
-        if (Handle is null)
+        if (Handle is null && !IsGone)
         {
             (_unhandled ??= []).Add(callback);
         }
         else
         {
-            callback();
+            callback(!IsGone);
         }
     }
 
@@ -467,9 +472,9 @@ internal sealed class WindowCore : IDisposable
         if (_unhandled is { } callbacks)
         {
             _unhandled = null;
-            foreach (Action callback in callbacks)
+            foreach (Action<bool> callback in callbacks)
             {
-                callback();
+                callback(!IsGone);
             }
         }
     }
@@ -723,6 +728,9 @@ internal sealed class WindowCore : IDisposable
         finally
         {
             UiWindow.Release();
+
+            // What waits for a window that failed to open waits no more.
+            Handled();
         }
     }
 

@@ -113,11 +113,20 @@ internal sealed class OwnedWindow
         if (_next is not null && !_opens && !(Options.IsModal && _handle is { IsOpen: true }))
         {
             // Until the new owner has its handle, as while its root function runs, the window stays with the old one.
-            owner.WhenHandled(() =>
+            owner.WhenHandled(opened =>
             {
-                if (_next == owner)
+                if (_next != owner)
+                {
+                    return;
+                }
+
+                if (opened)
                 {
                     TakeNext();
+                }
+                else
+                {
+                    _next = null;
                 }
             });
         }
@@ -191,7 +200,12 @@ internal sealed class OwnedWindow
         if (_next is { } next)
         {
             _next = null;
-            Owner = next;
+
+            // The window to move to may have closed while the modal one waited for its answer: a closed one opens no window.
+            if (!next.IsGone)
+            {
+                Owner = next;
+            }
         }
     }
 

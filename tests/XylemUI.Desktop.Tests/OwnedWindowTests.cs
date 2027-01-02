@@ -974,6 +974,81 @@ public sealed class OwnedWindowTests
     }
 
     /// <summary>
+    /// A part whose new window fails to open, or closes before the modal window is answered, keeps the old owner: closed and opened
+    /// again, its window is there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A top-level window that owns an open window, modal or not.
+    ///
+    /// Steps:
+    /// - Move the part to another window: inside its root function, and fail it with a wrapper that throws afterwards; or one that is open,
+    ///   and close it. Close the owned window by its signal and open it again.
+    ///
+    /// Expected:
+    /// - The owner is the first window before and after, and the first takes input unless the window is open and modal.
+    /// </remarks>
+    /// <param name="modal">Whether the owned window is modal.</param>
+    /// <param name="fails">Whether the other window fails to open, or opens and closes.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task OwnerChanges_NewOneGoes_OpensAgainOverTheOldOne(bool modal, bool fails)
+    {
+        Signal<bool> open = Signal.Create(true);
+        OwnedWindow block = null!;
+        bool moves = false;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            Box,
+            new HeadlessOptions
+            {
+                RootWrapper = root =>
+                {
+                    Element made = root();
+                    if (moves)
+                    {
+                        block.MoveTo(UiWindow.Current!.Core!);
+                    }
+
+                    return moves && fails ? throw new InvalidOperationException("The wrapper failed.") : made;
+                },
+            }
+        );
+        HeadlessWindow first = app.Windows[0];
+        _ = Scope.Run(AppCore.Current!.RootScope, () =>
+            block = OwnedWindow.Create(first.Core, open, Box, new OwnedWindowOptions { IsModal = modal })
+        );
+        _ = app.PumpAndSettle();
+
+        moves = true;
+        if (fails)
+        {
+            _ = Assert.Throws<InvalidOperationException>(() => app.OpenWindow(Box));
+        }
+        else
+        {
+            app.OpenWindow(Box).Handle!.Close();
+        }
+
+        moves = false;
+        _ = app.PumpAndSettle();
+        HeadlessWindow? kept = app.Windows[1].Owner;
+        open.Set(false);
+        _ = app.PumpAndSettle();
+        (int Count, bool TakesInput) closed = (app.Windows.Count, first.TakesInput);
+        open.Set(true);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(first, kept);
+        Assert.Equal((1, true), closed);
+        Assert.Equal(2, app.Windows.Count);
+        Assert.Equal((first, !modal), (app.Windows[1].Owner, first.TakesInput));
+        Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
     /// A part that moves while its window waits for the old owner to show opens it over the new one, once.
     /// </summary>
     /// <remarks>
