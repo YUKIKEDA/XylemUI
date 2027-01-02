@@ -25,7 +25,7 @@ public sealed class SidewaysGlyphTests
     /// - At the size, draw "H" upright at step 0, and turned at steps 0 to 3; take the box and the center of the ink from the pen.
     ///
     /// Expected:
-    /// - The box within a pixel of the upright one's turned: left top − height, top −left, width and height exchanged.
+    /// - The box is the outline's turned, each side within 2 px: a pixel of rounding and one of smoothing.
     /// - The center: right by the upright one's height above the baseline, and down by its distance right of the pen plus the step
     ///   over 4, each within 0.1 of a pixel; within 0.4 in ClearType, which DirectWrite samples more coarsely down the screen (0.37
     ///   at most, measured at 13, 16, 20, and 32 px); within half a pixel for a bilevel glyph.
@@ -55,10 +55,12 @@ public sealed class SidewaysGlyphTests
         {
             Drawn turned = Draw(rasterizer, new GlyphKey(font, GlyphH, size, step, coverage, Aliased: aliased) { Sideways = true });
 
-            Assert.InRange(turned.Box.Left - (upright.Box.Top - upright.Box.Height), -1, 1);
-            Assert.InRange(turned.Box.Top + upright.Box.Left, -1, 1);
-            Assert.InRange(turned.Box.Width - upright.Box.Height, -2, 2);
-            Assert.InRange(turned.Box.Height - upright.Box.Width, -2, 2);
+            // The outline of "H" is 101 to 628 units wide and 0 to 733 high: turned, 0 to 733 to the right and 101 to 628 down.
+            float moved = step / 4f;
+            Assert.InRange(turned.Box.Left, -2, 2);
+            Assert.InRange(turned.Box.Left + turned.Box.Width - (0.733f * size), -2, 2);
+            Assert.InRange(-turned.Box.Top - (0.101f * size) - moved, -2, 2);
+            Assert.InRange(turned.Box.Height - turned.Box.Top - (0.628f * size) - moved, -2, 2);
             double right = turned.Right - upright.Up;
             double down = -turned.Up - upright.Right - (step / 4.0);
             Assert.True(Math.Abs(right) <= near && Math.Abs(down) <= near, $"step {step}: {right} right, {down} down");
