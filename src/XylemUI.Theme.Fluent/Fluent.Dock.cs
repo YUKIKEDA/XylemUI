@@ -13,6 +13,11 @@ public static partial class Fluent
     /// (<see cref="Tabs{T, TKey}"/>) and the buttons Auto Hide, More, and Close. The mark of the selected tab has the brand's color in
     /// the group the focus is in, and is gray in the others. The names of the tools folded to the left and the right edge run down.
     /// </summary>
+    /// <remarks>
+    /// A panel's content gets the size of its group (design §13.1, "中身の大きさ"). A column or a row in it that needs more shrinks its
+    /// children, those with a set size too; put it in a <see cref="Elements.ScrollView"/>, or give the children that must keep their size
+    /// a <see cref="ElementExtensions.FlexShrink(Element, float)"/> of 0, which are then cut off at the group's edge.
+    /// </remarks>
     /// <param name="layout">The layout, which the dock reads and writes.</param>
     /// <param name="options">What the dock asks the app; the defaults when <see langword="null"/>.</param>
     /// <returns>The dock. It has no size of its own: the parent stretches it, or the app gives it one.</returns>

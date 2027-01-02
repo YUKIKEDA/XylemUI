@@ -89,6 +89,58 @@ public sealed class FluentDockTests
     }
 
     /// <summary>
+    /// Text in a panel wraps at its group's width also next to a box wider than the group.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of 700 by 320 with the documents "a.cs" and "b.cs" side by side. The content of "a.cs" is a column of a sentence and a
+    ///   box 640 wide.
+    ///
+    /// Steps:
+    /// - Read the boxes of the column and of the sentence.
+    ///
+    /// Expected:
+    /// - Both are narrower than half the window, and the sentence has more than one line.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TextNextToAWideBox_WrapsAtTheGroupsWidth()
+    {
+        Element text = default;
+        Element line = default;
+        Element column = default;
+        var layout = Signal.Create(
+            DockLayout
+                .Create(id => new DockPanel(Signal.Create(id), () =>
+                    id == "b.cs"
+                        ? Box()
+                        : column = Column(
+                            text = Elements.Text("A sentence that is long enough to need two lines or more in half of the window."),
+                            line = Elements.Text("A"),
+                            Box().Width(640).Height(40).FlexShrink(0)
+                        )
+                ))
+                .Open("a.cs")
+                .Open("b.cs", DockTarget.Split("a.cs", DockSide.Right))
+        );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Row(Fluent.Dock(layout).FlexGrow(1).MinWidth(0)).Height(320)),
+            Options(Light) with
+            {
+                SupportedLocales = [CldrLocales.En],
+                Width = 700,
+                Height = 320,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Rect sentence = app.Tree.WindowBoxOf(text.Node);
+
+        Assert.InRange(app.Tree.WindowBoxOf(column.Node).Width, 300, 350);
+        Assert.InRange(sentence.Width, 1, 350);
+        Assert.InRange(sentence.Height, 1.5f * app.Tree.WindowBoxOf(line.Node).Height, 320);
+    }
+
+    /// <summary>
     /// A group of tools has the buttons Auto Hide, More, and Close, in this order, without those the selected tool does not allow, and
     /// a group of documents has Maximize alone, which becomes Restore while the group has the whole dock.
     /// </summary>
