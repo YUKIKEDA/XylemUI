@@ -58,6 +58,118 @@ public sealed partial class AppRunTests
         });
 
     /// <summary>
+    /// Minimizing a window hides every window below it, and restoring it shows them, but not those of a window that is minimized itself.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window that owns an open one, which owns another.
+    ///
+    /// Steps:
+    /// - Minimize the first and set it normal, twice. Minimize the middle one, minimize the first, set it normal, and set the middle one
+    ///   normal. Minimize the first, set the middle one normal, and set the first normal.
+    ///
+    /// Expected:
+    /// - Each time the first is minimized, the other two are hidden and run no frame; back, both are visible and run, the last above the
+    ///   middle one.
+    /// - The middle one minimized: the last is hidden, still hidden when the first is back, and visible when the middle one is.
+    /// - The middle one set normal while the first is minimized and it is hidden stays hidden, as Windows keeps it, and is back with the first.
+    /// </remarks>
+    [Fact]
+    public void OwnedWindow_OfAnOwnedOne_HidesWithTheFirst() =>
+        ui.Invoke(() =>
+        {
+            WindowHandle first = null!;
+            WindowHandle middle = null!;
+            WindowHandle last = null!;
+            var log = new List<string>();
+            bool above = false;
+            _ = RunApp(
+                () => first = OpenThreeWindows(Signal.Create(true)),
+                () =>
+                {
+                    middle = Assert.Single(first.Owns);
+                    last = Assert.Single(middle.Owns);
+                    first.SetState(WindowState.Minimized);
+                },
+                () => Next(first, WindowState.Normal),
+                () => Next(first, WindowState.Minimized),
+                () => Next(first, WindowState.Normal),
+                () =>
+                {
+                    above = IsAbove(Native(last).Hwnd, Native(middle).Hwnd);
+                    Next(middle, WindowState.Minimized);
+                },
+                () => Next(first, WindowState.Minimized),
+                () => Next(first, WindowState.Normal),
+                () => Next(middle, WindowState.Normal),
+                () => Next(first, WindowState.Minimized),
+                () => Next(middle, WindowState.Normal),
+                () => Next(first, WindowState.Normal),
+                Read
+            );
+
+            const string Hidden = "False False, False False";
+            const string Shown = "True True, True True";
+            const string MiddleMinimized = "True False, False False";
+            Assert.Equal([Hidden, Shown, Hidden, Shown, MiddleMinimized, Hidden, MiddleMinimized, Shown, Hidden, Hidden, Shown], log);
+            Assert.True(above);
+
+            void Next(WindowHandle window, WindowState state)
+            {
+                Read();
+                window.SetState(state);
+            }
+
+            void Read() => log.Add($"{State(middle)}, {State(last)}");
+
+            static string State(WindowHandle window) => $"{IsWindowVisible(Native(window).Hwnd) != BOOL.FALSE} {window.Core.Window.IsShowing}";
+        });
+
+    /// <summary>
+    /// An owned window closed while it is hidden with its owner closes the one it owns, and neither comes back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window that owns an open one, which owns another.
+    ///
+    /// Steps:
+    /// - Minimize the first; close the middle one; set the first normal.
+    ///
+    /// Expected:
+    /// - The first owns no window, and both HWNDs are gone.
+    /// </remarks>
+    [Fact]
+    public void OwnedWindow_ClosedWhileHidden_DoesNotComeBack() =>
+        ui.Invoke(() =>
+        {
+            Signal<bool> open = Signal.Create(true);
+            WindowHandle first = null!;
+            HWND middle = default;
+            HWND last = default;
+            bool gone = false;
+            int owns = -1;
+            _ = RunApp(
+                () => first = OpenThreeWindows(open),
+                () =>
+                {
+                    WindowHandle window = Assert.Single(first.Owns);
+                    middle = Native(window).Hwnd;
+                    last = Native(Assert.Single(window.Owns)).Hwnd;
+                    first.SetState(WindowState.Minimized);
+                },
+                () => open.Set(false),
+                () => first.SetState(WindowState.Normal),
+                () =>
+                {
+                    gone = IsWindow(middle) == BOOL.FALSE && IsWindow(last) == BOOL.FALSE;
+                    owns = first.Owns.Count;
+                }
+            );
+
+            Assert.Equal((true, 0), (gone, owns));
+        });
+
+    /// <summary>
     /// The hidden window that receives a tray icon's messages owns none of the app's windows, and keeps no app open: the app ends with
     /// its last window (design §6.0.3, "トレイ"; §6.0.1, "Win32 の持ち主のある窓").
     /// </summary>
@@ -339,4 +451,15 @@ public sealed partial class AppRunTests
     }
 
     private sealed class Ping : IAction;
+
+    private static WindowHandle OpenThreeWindows(Signal<bool> middleIsOpen) =>
+        XylemApp.OpenWindow(
+            () =>
+                Window(
+                    middleIsOpen,
+                    () => Window(Signal.Create(true), Box, new OwnedWindowOptions("last", 200, 100)),
+                    new OwnedWindowOptions("middle", 200, 100)
+                ),
+            Small
+        );
 }

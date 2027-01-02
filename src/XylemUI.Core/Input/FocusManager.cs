@@ -13,7 +13,7 @@ namespace XylemUI;
 /// It belongs to the UI thread, as the tree does, which makes it (<see cref="UiWindow.Focus"/>). Each change runs as one batch. The
 /// routes are an array it reuses: the steady state allocates nothing.
 /// </remarks>
-internal sealed class FocusManager
+internal sealed partial class FocusManager
 {
     // A handler that keeps moving the focus from the focus events is not followed past a few moves (as the window's rehit).
     private const int PendingMoves = 4;
@@ -93,6 +93,10 @@ internal sealed class FocusManager
 
     // The client of the text input attached to the tree's platform: the focused node's (design §4.7).
     private ITextInputClient? _attached;
+
+    // The native view that was given the keyboard while the window is active, and where the move being made enters one (design §5.0.6).
+    private INativeView? _keyboardView;
+    private NativeViewEntryPoint _entry;
 
     /// <summary>
     /// Gets the kind of the pointer of the last press; <see langword="null"/> after a key, or before any press. A press of a
@@ -836,7 +840,7 @@ internal sealed class FocusManager
         }
 
         next = EnteredAtEnd(next, current, backward);
-        Request(next);
+        Request(next, backward ? NativeViewEntryPoint.End : NativeViewEntryPoint.First);
         AskToReveal(next);
         return true;
     }
@@ -1066,6 +1070,11 @@ internal sealed class FocusManager
         try
         {
             IsWindowActive = active;
+
+            // The OS's focus leaves with the window. As the window is active again, the OS gives it to the window itself next, and the view of
+            // the focused node gets it then (WindowTookKeyboard), not here too.
+            _keyboardView = active ? Tree.NativeViewOf(Focused) : null;
+            HoldsKeyboard = false;
             _window.Actions.FocusChanged();
             NodeHandle focused = Focused;
             if (!active)
@@ -1291,7 +1300,17 @@ internal sealed class FocusManager
     internal void ReleaseMoves()
     {
         _holds--;
-        if (_hasPending && _holds == 0 && !_sending)
+        if (_holds > 0 || _sending)
+        {
+            return;
+        }
+
+        if (!_hasPending)
+        {
+            // A removal held the moves, and with them the keyboard of a native view that lost the focus.
+            SyncNativeView();
+        }
+        else
         {
             ReactiveRuntime.EnterBatch();
             try
@@ -1390,8 +1409,9 @@ internal sealed class FocusManager
     }
 
     // Moves the focus to a node that can take it, now or after the focus events being sent.
-    private void Request(NodeHandle node)
+    private void Request(NodeHandle node, NativeViewEntryPoint entry = NativeViewEntryPoint.Last)
     {
+        _entry = entry;
         if (_sending)
         {
             _pending = node;
@@ -1432,6 +1452,9 @@ internal sealed class FocusManager
         }
 
         _hasPending = false;
+
+        // Once the focus has settled, so that a view the focus only passed is given no keyboard.
+        SyncNativeView();
     }
 
     /// <summary>

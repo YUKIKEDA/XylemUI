@@ -89,6 +89,7 @@ internal sealed partial class WindowInput
         _window.Popups.ModalOpened = ReleaseCapturesBehind;
         _window.HoldsPointer = HoldsPointerIn;
         _window.NativeCursorChanged = UpdateCursor;
+        _window.NativeViewKey = HandleNativeViewKey;
         _window.ForgetPress = ForgetPressIn;
         _window.LosePointer = LoseCapturesIn;
         _window.Actions.Fallback = RunCoreAction;
@@ -247,7 +248,8 @@ internal sealed partial class WindowInput
         try
         {
             // Text that no key made (SendInput's) is dropped while a node captures the keys (design §7).
-            return _window.Focus.KeyCapture is { Active: true } || RouteText(_window.Focus.KeyTarget, input);
+            // So is text while the window waits for the next key of a binding in a native view's place (HandleHeldKey).
+            return _window.Focus.KeyCapture is { Active: true } || _window.Focus.HoldsKeyboard || RouteText(_window.Focus.KeyTarget, input);
         }
         finally
         {
@@ -457,6 +459,10 @@ internal sealed partial class WindowInput
     private bool HandleKeyInBatch(in KeyInput input)
     {
         FocusManager focus = _window.Focus;
+        if (focus.HoldsKeyboard)
+        {
+            return HandleHeldKey(input);
+        }
 
         // While a drag runs, Esc cancels it and a change of the modifiers chooses its effect again (design §7, "Drag and drop").
         if (DragKey(input))
@@ -474,29 +480,13 @@ internal sealed partial class WindowInput
             return true;
         }
 
-        if (input.Kind == KeyEventKind.Down)
+        // Alt shows the access keys (design §13.1, "Access keys"), as Windows' menus do.
+        if (input.Kind == KeyEventKind.Down && input.Key is Key.LeftAlt or Key.RightAlt)
         {
-            // Alt shows the access keys (design §13.1, "Access keys"), as Windows' menus do.
-            if (input.Key is Key.LeftAlt or Key.RightAlt)
-            {
-                _window.ShowAccessKeyCues();
-                if (!input.IsRepeat)
-                {
-                    _altAlone = (input.Modifiers & ~KeyModifiers.Alt) == 0;
-                }
-            }
-            else
-            {
-                _altAlone = false;
-            }
+            _window.ShowAccessKeyCues();
         }
 
-        bool altUpAlone = false;
-        if (input.Kind == KeyEventKind.Up && input.Key is Key.LeftAlt or Key.RightAlt)
-        {
-            altUpAlone = _altAlone;
-            _altAlone = false;
-        }
+        bool altUpAlone = NoteAlt(input);
 
         // The keymap first (design §7, "Shortcuts and actions"): before the key handlers, the access keys, and the menu bar.
         if (TryKeymap(input))
@@ -505,6 +495,33 @@ internal sealed partial class WindowInput
         }
 
         return DeliverKey(input, altUpAlone);
+    }
+
+    // Follows whether Alt went down alone. Returns whether the key is its up with no other key or press between. Inlined, as what each key runs
+    // in a window with no native view: a few tests and no call.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool NoteAlt(in KeyInput input)
+    {
+        bool isAlt = input.Key is Key.LeftAlt or Key.RightAlt;
+        if (input.Kind == KeyEventKind.Down)
+        {
+            if (!isAlt)
+            {
+                _altAlone = false;
+            }
+            else if (!input.IsRepeat)
+            {
+                _altAlone = (input.Modifiers & ~KeyModifiers.Alt) == 0;
+            }
+        }
+        else if (isAlt)
+        {
+            bool alone = _altAlone;
+            _altAlone = false;
+            return alone;
+        }
+
+        return false;
     }
 
     // Gives a key to the node that captures the keys, and to nothing else (design §7, "Taking the keys as they come"). Returns whether
@@ -529,6 +546,7 @@ internal sealed partial class WindowInput
     private void ForgetKeys()
     {
         ClearPendingKeys();
+        _window.Focus.GiveKeyboardBack();
         _altAlone = false;
     }
 
@@ -542,21 +560,30 @@ internal sealed partial class WindowInput
             return true;
         }
 
-        // Alt and a letter or a digit is the window's access key, after no handler stopped it (design §13.1, "The window's access
-        // keys"); Control and Alt together (AltGr) are not.
-        if (
-            input.Kind == KeyEventKind.Down
-            && (input.Modifiers & (KeyModifiers.Alt | KeyModifiers.Control)) == KeyModifiers.Alt
-            && _window.AccessKeys is { } accessKeys
-            && input.KeyChar.IsBmp
-            && System.Text.Rune.IsLetterOrDigit(input.KeyChar)
-        )
+        if (IsAccessKey(input))
         {
-            return accessKeys(this, (char)input.KeyChar.Value, input.Timestamp);
+            return AccessKeyTakes(input);
         }
 
-        // Alt alone and F10 select the menu bar or leave it, after no handler stopped them (design §13.1, "The menu bar"). A down of
-        // Alt that leaves it does not select it again on its up (Avalonia's AccessKeyHandler.cs lines 203 to 214).
+        return _window.MenuBarKeys is not null && MenuBarTakes(input, altUpAlone);
+    }
+
+    // Alt and a letter or a digit is the window's access key, after no handler stopped it (design §13.1, "The window's access keys");
+    // Control and Alt together (AltGr) are not.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsAccessKey(in KeyInput input) =>
+        input.Kind == KeyEventKind.Down
+        && (input.Modifiers & (KeyModifiers.Alt | KeyModifiers.Control)) == KeyModifiers.Alt
+        && _window.AccessKeys is not null
+        && input.KeyChar.IsBmp
+        && System.Text.Rune.IsLetterOrDigit(input.KeyChar);
+
+    private bool AccessKeyTakes(in KeyInput input) => _window.AccessKeys!(this, (char)input.KeyChar.Value, input.Timestamp);
+
+    // Alt alone and F10 select the menu bar or leave it, after no handler stopped them (design §13.1, "The menu bar"). A down of Alt that
+    // leaves it does not select it again on its up (Avalonia's AccessKeyHandler.cs lines 203 to 214).
+    private bool MenuBarTakes(in KeyInput input, bool altUpAlone)
+    {
         if (_window.MenuBarKeys is { } menuBar)
         {
             if (input.Kind == KeyEventKind.Down && input.Key is Key.LeftAlt or Key.RightAlt)
