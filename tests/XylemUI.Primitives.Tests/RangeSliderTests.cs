@@ -172,13 +172,68 @@ public sealed class RangeSliderTests
     [UiFact]
     public async Task Accessibility_NarrowsEachThumbsRange()
     {
-        await using Scene scene = await Scene.StartAsync(Signal.Create(new SliderRange(20, 80)), startName: "Low", name: "Price");
+        await using Scene scene = await Scene.StartAsync(Signal.Create(new SliderRange(20, 80)), startName: static () => "Low", name: "Price");
 
         AccessibilityNodeInfo start = scene.App.AccessibilityOf(scene.Start);
         AccessibilityNodeInfo end = scene.App.AccessibilityOf(scene.End);
 
         Assert.Equal((SemanticsRole.Slider, "Low", new SemanticsRange(0, 80, 20, 1, 10), "20"), (start.Role, start.Name, start.Range, start.Value));
         Assert.Equal((SemanticsRole.Slider, "Price", new SemanticsRange(20, 100, 80, 1, 10), "80"), (end.Role, end.Name, end.Range, end.Value));
+    }
+
+    /// <summary>
+    /// Each thumb's name is read again when a signal it reads changes, as the app's strings of another language, and each thumb
+    /// keeps its role and range (Issue #2534).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range slider at 20 to 80 with the step 1, the slider named "Price" by the app; the start named by a function that reads a
+    ///   signal holding "Lowest price", the end by one that reads a signal holding "Highest price".
+    ///
+    /// Steps:
+    /// - Read both thumbs' nodes; write "最低価格" to the start's signal and settle; read them; write "最高価格" to the end's signal and
+    ///   settle; read them again.
+    ///
+    /// Expected:
+    /// - The start is a slider of 0 to 80 at 20 and the end a slider of 20 to 100 at 80 each time, named "Lowest price" and "Highest
+    ///   price", then "最低価格" and "Highest price", then "最低価格" and "最高価格": each change writes only its thumb's name.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_NameReadsASignal_FollowsItsChange()
+    {
+        Signal<string> low = Signal.Create("Lowest price");
+        Signal<string> high = Signal.Create("Highest price");
+        await using Scene scene = await Scene.StartAsync(
+            Signal.Create(new SliderRange(20, 80)),
+            startName: () => low.Get(),
+            name: "Price",
+            endName: () => high.Get()
+        );
+        ((SemanticsRole, string?, SemanticsRange?), (SemanticsRole, string?, SemanticsRange?)) Read()
+        {
+            AccessibilityNodeInfo start = scene.App.AccessibilityOf(scene.Start);
+            AccessibilityNodeInfo end = scene.App.AccessibilityOf(scene.End);
+            return ((start.Role, start.Name, start.Range), (end.Role, end.Name, end.Range));
+        }
+
+        var first = Read();
+        low.Set("最低価格");
+        _ = scene.App.PumpAndSettle();
+        var second = Read();
+        high.Set("最高価格");
+        _ = scene.App.PumpAndSettle();
+
+        var lower = new SemanticsRange(0, 80, 20, 1, 10);
+        var upper = new SemanticsRange(20, 100, 80, 1, 10);
+        Assert.Equal(
+            (
+                ((SemanticsRole.Slider, "Lowest price", lower), (SemanticsRole.Slider, "Highest price", upper)),
+                ((SemanticsRole.Slider, "最低価格", lower), (SemanticsRole.Slider, "Highest price", upper)),
+                ((SemanticsRole.Slider, "最低価格", lower), (SemanticsRole.Slider, "最高価格", upper))
+            ),
+            (first, second, Read())
+        );
     }
 
     /// <summary>
@@ -326,8 +381,9 @@ public sealed class RangeSliderTests
 
         public static async Task<Scene> StartAsync(
             Signal<SliderRange> value,
-            string? startName = null,
+            Func<string>? startName = null,
             string? name = null,
+            Func<string>? endName = null,
             bool tip = false,
             double maximum = 100,
             HeadlessOptions? headless = null
@@ -348,6 +404,7 @@ public sealed class RangeSliderTests
                             Step = 1,
                             Maximum = maximum,
                             StartName = startName,
+                            EndName = endName,
                             ChangeEnd = () => counter.Value++,
                             ValueTip = tip ? _ => Box().Width(30).Height(16) : null,
                             Track = () => Box().Width(200).Height(20),

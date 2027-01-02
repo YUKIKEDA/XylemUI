@@ -188,6 +188,79 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
+    /// The keys of a list or a grid view with no length in a page that scrolls move the page to the focused row, a page key by as many
+    /// lines as the page shows; only the lines near those that show are made, and a screen reader is told the row's place among all.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 110 that scrolls: a box of 30, a list box of 400 rows of 20 high or a grid view of 400 tiles in lines of 4, 20
+    ///   high, and a box of 30; neither has a height. i0 focused.
+    ///
+    /// Steps:
+    /// - PageDown three times, PageUp, End, and Home; after each, read the focused row, whether the whole row shows in the page, and
+    ///   the number of the rows made. After the PageUp, read the row's node of the accessibility tree.
+    ///
+    /// Expected:
+    /// - The rows 5, 10, 15, and 10 lines after i0, i399, and i0; each shows; at most 40 lines are made. The node is the 10th of the
+    ///   list, counted from 0.
+    /// </remarks>
+    /// <param name="grid">Whether the list is a grid view.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NoLengthInAPage_KeysScrollThePage(bool grid)
+    {
+        int line = grid ? 4 : 1;
+        var items = Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, 400).Select(i => $"i{i}")]);
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        var rows = new Dictionary<string, Element>();
+        Element page = default;
+        Element Make(ListRowLook<string> look) => rows[look.Item.Get()] = Box().Height(20);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            page = Column(
+                    Box().Height(30).FlexShrink(0),
+                    (
+                        grid
+                            ? GridView(items, static s => s, selection, Make, new TileLayout { Columns = 4, TileExtent = 20 })
+                            : ListBox(items, static s => s, selection, Make)
+                    )
+                        .Width(200)
+                        .FlexShrink(0),
+                    Box().Height(30).FlexShrink(0)
+                )
+                .Width(200)
+                .Height(110)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(rows["i0"]));
+
+        var seen = new List<(string Row, bool Shows)>();
+        int most = 0;
+        int place = -1;
+        foreach (Key key in new[] { Key.PageDown, Key.PageDown, Key.PageDown, Key.PageUp, Key.End, Key.Home })
+        {
+            _ = app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+            string row = Assert.Single(items.Get(), selection.IsSelected);
+            Rect box = app.Frames.WindowBox(rows[row].Node);
+            Rect view = app.Frames.WindowBox(page.Node);
+            seen.Add((row, app.Tree.MainWindow.Focus.Focused == rows[row].Node && box.Y >= view.Y - 0.01f && box.Y + 20 <= view.Y + 110.01f));
+            most = Math.Max(most, rows.Values.Count(made => app.Tree.Nodes.IsAlive(made.Node)));
+            if (key == Key.PageUp)
+            {
+                place = app.AccessibilityTree().Find(rows[row].Node)!.PositionInSet;
+            }
+        }
+
+        string At(int lines) => $"i{lines * line}";
+        Assert.Equal([(At(5), true), (At(10), true), (At(15), true), (At(10), true), ("i399", true), ("i0", true)], seen);
+        Assert.InRange(most, 5 * line, 40 * line);
+        Assert.Equal(10 * line, place);
+    }
+
+    /// <summary>
     /// The keys pass the rows that cannot be chosen and stop at the ends, in a list that selects and in one that does not; a row
     /// that cannot be chosen is disabled.
     /// </summary>

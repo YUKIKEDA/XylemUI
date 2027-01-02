@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using XylemUI.Text;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -13,6 +14,12 @@ namespace XylemUI.E2E;
 // - resize_us and resize_bytes: a frame after the window's width changes by 1 and back, which lays the list out again from its
 //   parent, with the bytes the frame allocates; the median of 201 frames.
 // - rows: the rows the list made after the first frame; height: the box's height.
+//
+// Then the list with no limit, with rows 20 high, in a column of 600 that scrolls in its place (design §3.4, "長さの限りが無い場所の
+// 一覧", Issue #2400):
+//
+// - page_first_us and page_rows: as above.
+// - page_scroll_us and page_scroll_bytes: a frame after the column's position goes down by 30, which makes a row or two.
 internal static class VirtualAutoLengthCost
 {
     private const int Items = 10_000;
@@ -62,6 +69,39 @@ internal static class VirtualAutoLengthCost
             report.Number($"height_{name}", steady.Height);
         }
 
+        var pageFirst = new double[Scenes];
+        for (int i = -3; i < Scenes; i++)
+        {
+            long start = Stopwatch.GetTimestamp();
+            using var scene = new ListScene(20, page: true);
+            double elapsed = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            if (i >= 0)
+            {
+                pageFirst[i] = elapsed;
+            }
+        }
+
+        using var page = new ListScene(20, page: true);
+        report.Number("page_first_us_p50", Median(pageFirst));
+        report.Number("page_rows", page.Rows);
+        var scroll = new double[Samples];
+        var scrollBytes = new long[Samples];
+        for (int i = -5; i < Samples; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            page.ScrollDown(30);
+            double elapsed = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (i >= 0)
+            {
+                scroll[i] = elapsed;
+                scrollBytes[i] = allocated;
+            }
+        }
+
+        report.Number("page_scroll_us_p50", Median(scroll));
+        report.Number("page_scroll_bytes_p50", Median(scrollBytes));
         return 0;
     }
 
@@ -84,12 +124,14 @@ internal static class VirtualAutoLengthCost
         private readonly UiTree _tree = new();
         private readonly WindowFrames _frames;
         private readonly ScopeHandle _scope;
+        private readonly ScrollState _scroll = new();
+        private readonly FrameScheduler _scheduler = new();
         private NodeHandle _box;
 
-        public ListScene(float row)
+        public ListScene(float row, bool page = false)
         {
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
-            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
+            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, default);
             IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>(Enumerable.Range(0, Items).ToArray());
             UiWindow.Current = _tree.MainWindow;
             try
@@ -98,7 +140,7 @@ internal static class VirtualAutoLengthCost
                 {
                     Element box = Box()
                         .Width(200)
-                        .MaxHeight(300)
+                        .FlexShrink(page ? 0 : 1)
                         .Overflow(Overflow.Visible, Overflow.Scroll)
                         .VirtualFor(
                             items,
@@ -108,7 +150,16 @@ internal static class VirtualAutoLengthCost
                             new VirtualOptions { EstimatedExtent = 20 }
                         );
                     _box = box.Node;
-                    _tree.AppendChild(root, Column(box).Node);
+                    if (!page)
+                    {
+                        _ = box.MaxHeight(300);
+                    }
+
+                    Element column = Column(box);
+                    _tree.AppendChild(
+                        root,
+                        (page ? column.Height(600).Overflow(Overflow.Visible, Overflow.Scroll).ScrollState(_scroll) : column).Node
+                    );
                 });
             }
             finally
@@ -137,6 +188,12 @@ internal static class VirtualAutoLengthCost
 
         public void Resize(float width) => _frames.Resize(new Size(width, 600), 1);
 
+        public void ScrollDown(float by)
+        {
+            _scroll.ScrollTo(new Vector2(0, _scroll.Offset.Get().Y + by));
+            _scheduler.Run();
+        }
+
         public void Dispose()
         {
             Scope.Dispose(_scope);
@@ -151,11 +208,20 @@ internal static class VirtualAutoLengthCost
         public PresentResult Present() => PresentResult.Shown;
     }
 
-    private sealed class NoScheduler : IFrameScheduler
+    private sealed class FrameScheduler : IFrameScheduler
     {
-        public void RequestFrame(Action callback) { }
+        private Action? _callback;
 
-        public void CancelFrame() { }
+        public void RequestFrame(Action callback) => _callback = callback;
+
+        public void CancelFrame() => _callback = null;
+
+        public void Run()
+        {
+            Action? callback = _callback;
+            _callback = null;
+            callback?.Invoke();
+        }
     }
 
     private sealed class NoGlyphs : IGlyphRasterizer
