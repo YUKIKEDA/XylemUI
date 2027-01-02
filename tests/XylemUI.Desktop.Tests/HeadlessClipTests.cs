@@ -148,18 +148,21 @@ public sealed class HeadlessClipTests
     }
 
     /// <summary>
-    /// What is pressed, hovered, or wheeled outside the shape goes to the node behind, also on the node's ring; inside it, to the node.
+    /// What is pressed, hovered, wheeled, or dropped outside the shape goes to the node behind, also on the node's ring, and so does the
+    /// cursor; inside it, they are the node's.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A headless app of 200 x 160 with a node over all of it and a focusable box of 100 x 80 at (40, 30) in front, cut to the half left
-    ///   of its diagonal, with a ring 4 wide. Both count the presses and the moves they take.
+    ///   of its diagonal, with a ring 4 wide. Both write down the presses, the moves, the wheel, and the drops they take, and each has a
+    ///   cursor of its own. A source of drags of 20 x 20 is at (0, 140), in front of both.
     ///
     /// Steps:
-    /// - Press Tab. Move to and click (60, 50), in the shape; then (138, 70), on the ring and outside the shape.
+    /// - Press Tab. At (60, 50), in the shape, then at (138, 70), on the ring and outside the shape: move there, turn the wheel, read the
+    ///   cursor, and click; then drag from the source and drop there.
     ///
     /// Expected:
-    /// - The box takes the first move and press alone, and the node behind the second alone.
+    /// - The box alone takes all of the first point, with its cursor, and the node behind alone all of the second, with its own.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -169,32 +172,53 @@ public sealed class HeadlessClipTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
-                Element behind = Taking(Box().Width(Width).Height(Height).Absolute(0, 0), "behind");
+                Element behind = Taking(Box().Width(Width).Height(Height).Absolute(0, 0), "behind").Cursor(CursorKind.Crosshair);
                 Element box = Taking(Box().Width(100).Height(80).Absolute(40, 30), "box")
+                    .Cursor(CursorKind.Hand)
                     .Focusable()
                     .FocusVisible(new PaintStyle { InnerRing = new InnerRing(Blue, 4) })
                     .Clip(Half);
-                return Row(behind, box).Width(Width).Height(Height);
+                Element source = Box().Width(20).Height(20).Absolute(0, 140).DragSource(static () => "value");
+                return Row(behind, box, source).Width(Width).Height(Height);
             },
             Options()
         );
 
         app.Keyboard.Press(Key.Tab);
-        app.Pointer.Move(60, 50);
-        app.Pointer.Click(60, 50);
-        string[] inside = [.. taken.Distinct()];
-        taken.Clear();
-        app.Pointer.Move(138, 70);
-        app.Pointer.Click(138, 70);
-        _ = app.PumpAndSettle();
+        (string[] inside, CursorKind insideCursor) = TakenAt(60, 50);
+        (string[] outside, CursorKind outsideCursor) = TakenAt(138, 70);
 
-        Assert.Equal(["box Move", "box Down"], inside);
-        Assert.Equal(["behind Move", "behind Down"], taken.Distinct());
+        Assert.Equal(["box Move", "box Wheel", "box Down", "box Drop"], inside);
+        Assert.Equal(["behind Move", "behind Wheel", "behind Down", "behind Drop"], outside);
+        Assert.Equal((CursorKind.Hand, CursorKind.Crosshair), (insideCursor, outsideCursor));
+
+        (string[] Taken, CursorKind Cursor) TakenAt(int x, int y)
+        {
+            taken.Clear();
+            app.Pointer.Move(x, y);
+            app.Pointer.Wheel(new Vector2(0, 100));
+            CursorKind cursor = app.Cursor;
+            app.Pointer.Click(x, y);
+            _ = app.PumpAndSettle();
+            string[] first = [.. taken.Distinct()];
+
+            // The moves on the way to the drop are the drag's.
+            app.Pointer.Move(10, 150);
+            app.Pointer.Down();
+            app.Pointer.Move(30, 150);
+            app.Pointer.Move(x, y);
+            taken.Clear();
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+            return ([.. first, .. taken.Where(static entry => entry.EndsWith("Drop", StringComparison.Ordinal))], cursor);
+        }
 
         Element Taking(Element element, string name) =>
             element
                 .On(PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent _) => taken.Add(name + " Move"))
-                .On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => taken.Add(name + " Down"));
+                .On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => taken.Add(name + " Down"))
+                .On(PointerEventKind.Wheel, EventPhase.Bubble, (in PointerEvent _) => taken.Add(name + " Wheel"))
+                .DropTarget(new DropTargetOptions<string> { Drop = (in DragEvent<string> _) => taken.Add(name + " Drop") });
     }
 
     /// <summary>

@@ -200,6 +200,89 @@ public sealed class ClipPathTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// In a turned node the shape is hit where it is drawn, turned with the node: outside it the node behind is hit.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window at scale 1 with a node over all of it, and in front a box of 60 x 40 at (70, 30), turned about its center by the case's
+    ///   angle and cut to the triangle (0, 0), (60, 0), (0, 40). Both take the pointer.
+    ///
+    /// Steps:
+    /// - Test the pixels where the box's own points (40, 5), in the triangle, and (15, 35), in the box but outside the triangle, are drawn.
+    ///   In a triangle that did not turn, the first would be outside and the second inside.
+    ///
+    /// Expected:
+    /// - The first hits the box, and the second the node behind.
+    /// </remarks>
+    /// <param name="degrees">The angle.</param>
+    [Theory]
+    [InlineData(30)]
+    [InlineData(90)]
+    public void HitTest_InATurnedNode_TurnsTheShape(float degrees) =>
+        ui.Invoke(() =>
+        {
+            var turn = Matrix3x2.CreateRotation(float.DegreesToRadians(degrees));
+            var scene = new Scene();
+            Element behind = default;
+            Element box = default;
+            scene.Mount(() =>
+            {
+                behind = Box().Width(200).Height(100).Absolute(0, 0).BlocksPointer();
+                box = Box().Width(60).Height(40).Absolute(70, 30).BlocksPointer().Transform(turn).Clip(Triangle(0, 0, 60, 0, 0, 40));
+                return Row(behind, box).Width(200).Height(100);
+            });
+
+            Assert.Equal((box.Node, behind.Node), (Hit(40, 5), Hit(15, 35)));
+            scene.Dispose();
+
+            NodeHandle Hit(float x, float y)
+            {
+                Vector2 drawn = new Vector2(100, 50) + Vector2.Transform(new Vector2(x - 30, y - 20), turn);
+                return scene.Frames.List.HitTest((int)MathF.Floor(drawn.X), (int)MathF.Floor(drawn.Y));
+            }
+        });
+
+    /// <summary>
+    /// A clip to a path and a cut-out both hold for the hit test, with the cut-out on the node itself or on its parent: what either cuts
+    /// leaves the pointer to the node behind.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window at scale 1 with a node over all of it, and in front a parent with a box of the same 60 x 40 at (20, 10), cut to the
+    ///   triangle (0, 0), (60, 0), (0, 40). The case's node is cut out at (0, 0, 20, 20). All but the parent take the pointer.
+    ///
+    /// Steps:
+    /// - Test the box's points (30, 5), in the triangle alone; (5, 5), in the triangle and the cut-out; and (50, 35), outside both.
+    ///
+    /// Expected:
+    /// - The first hits the box, and the others the node behind.
+    /// </remarks>
+    /// <param name="onParent">Whether the parent has the cut-out.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HitTest_WithACutOut_NeedsTheShapeAndMissesTheCutOut(bool onParent) =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element behind = default;
+            Element box = default;
+            scene.Mount(() =>
+            {
+                behind = Box().Width(200).Height(100).Absolute(0, 0).BlocksPointer();
+                box = Box().Width(60).Height(40).BlocksPointer().Clip(Triangle(0, 0, 60, 0, 0, 40));
+                Element parent = Box(box).Width(60).Height(40).Absolute(20, 10);
+                _ = (onParent ? parent : box).ClipOut(0, 0, 20, 20, default);
+                return Row(behind, parent).Width(200).Height(100);
+            });
+
+            Assert.Equal((box.Node, behind.Node, behind.Node), (Hit(30, 5), Hit(5, 5), Hit(50, 35)));
+            scene.Dispose();
+
+            NodeHandle Hit(int x, int y) => scene.Frames.List.HitTest(20 + x, 10 + y);
+        });
+
+    /// <summary>
     /// The same path marks nothing; one written again since, another one, and none are taken, with no layout.
     /// </summary>
     /// <remarks>
