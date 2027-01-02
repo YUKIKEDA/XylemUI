@@ -189,8 +189,10 @@ internal static partial class LayoutEngine
     internal static bool CommittedTrimmed(TextLeaf leaf) =>
         leaf.Shaped?.Result is not null && leaf.LineBreaks is { Committed: >= 0 } cache && cache[cache.Committed].Trim.Trimmed;
 
-    // Whether a node is a trimmed text leaf, whose automatic minimum width in a flex or grid container is 0 (design §4.13).
-    private static bool IsTrimmedText(UiTree tree, NodeHandle node) => tree.Nodes.GetRef(node).Text is { Trimming: not TextTrimming.None };
+    // Whether a node is a trimmed text leaf, whose automatic minimum width in a flex or grid container is 0 (design §4.13). A vertical
+    // one is trimmed along its height, and keeps the width of its lines.
+    private static bool IsTrimmedText(UiTree tree, NodeHandle node) =>
+        tree.Nodes.GetRef(node).Text is { Trimming: not TextTrimming.None, IsVertical: false };
 
     // A text leaf's content widths (design §3.2, §4.13): the widths of the lines it lays out at a min-content and a max-content
     // space. A trimmed text of one line has the width of the line it shows with all the room it wants as both. A trimmed text of
@@ -409,6 +411,10 @@ internal static partial class LayoutEngine
         }
 
         context.Order.Cut(text, leaf.RightToLeft, leaf.ReadingOrder == TextReadingOrder.Content, leaf.JoinsLines, context.Runs, context.RunStyles);
+        if (leaf.IsVertical)
+        {
+            context.VerticalCut.Cut(text, TextOrientation.Mixed, context.Shaper, context.Runs, context.RunStyles);
+        }
 
         // Not known while the result is written, which a font that cannot be shaped with stops.
         shaped.FontsKnown = false;
@@ -487,7 +493,8 @@ internal static partial class LayoutEngine
     {
         AvailableSpace space = !float.IsNaN(knownWidth) ? AvailableSpace.Definite(knownWidth) : width;
         float parentWidth = space.IsDefinite ? space.Value : float.NaN;
-        var parentSize = new OptionalSize(parentWidth, float.NaN);
+        bool vertical = leaf.IsVertical;
+        OptionalSize parentSize = vertical ? new OptionalSize(float.NaN, parentWidth) : new OptionalSize(parentWidth, float.NaN);
         ReadOnlySpan<InlineObject> inlines = ranges.Inlines;
         bool changed = false;
         for (int i = 0; i < inlines.Length; i++)
@@ -497,19 +504,21 @@ internal static partial class LayoutEngine
             if (tree.Nodes.IsAlive(child) && tree.Nodes.GetRef(child).Parent == handle)
             {
                 Edges margin = EdgeInsets.ResolveOrZero(tree.Nodes.GetRef(child).Layout.Style.Margin, parentWidth);
-                AvailableSpace childSpace = space.IsDefinite ? AvailableSpace.Definite(Math.Max(0, space.Value - margin.Horizontal)) : space;
+                AvailableSpace childSpace = space.IsDefinite
+                    ? AvailableSpace.Definite(Math.Max(0, space.Value - (vertical ? margin.Vertical : margin.Horizontal)))
+                    : space;
                 var input = new LayoutInput(
                     OptionalSize.None,
                     true,
                     true,
                     parentSize,
-                    new AvailableSize(childSpace, AvailableSpace.MaxContent),
+                    vertical ? new AvailableSize(AvailableSpace.MaxContent, childSpace) : new AvailableSize(childSpace, AvailableSpace.MaxContent),
                     SizingMode.InherentSize,
                     RequestedAxis.Both
                 );
                 Size size = LayoutChild(tree, child, in input, commit: false);
                 float baseline = float.NaN;
-                if (inlines[i].Alignment == PlaceholderAlignment.Baseline)
+                if (!vertical && inlines[i].Alignment == PlaceholderAlignment.Baseline)
                 {
                     LayoutInput exact = input with { KnownDimensions = new OptionalSize(size.Width, size.Height) };
 
@@ -529,7 +538,9 @@ internal static partial class LayoutEngine
                     baseline = childBaseline + margin.Top;
                 }
 
-                box = new InlineBox(size.Width + margin.Horizontal, size.Height + margin.Vertical, baseline);
+                box = vertical
+                    ? VerticalRoom(size, in margin)
+                    : new InlineBox(size.Width + margin.Horizontal, size.Height + margin.Vertical, baseline);
             }
 
             if (!ranges.Boxes[i].Equals(box))
@@ -558,7 +569,7 @@ internal static partial class LayoutEngine
 
     // Lays a committed text leaf's inline objects out at the sizes they were measured to, each in its room: right of the glyphs
     // before it on its line from the first glyph's left (design §4.12), and up or down by its alignment (design §4.8).
-    private static void PlaceInlines(UiTree tree, NodeHandle handle, TextLeaf leaf, TextRanges ranges, Edges paddingBorder)
+    private static void PlaceInlines(UiTree tree, NodeHandle handle, TextLeaf leaf, TextRanges ranges, Edges paddingBorder, float contentWidth)
     {
         if (leaf.Shaped?.Result is not { } result || leaf.LineBreaks is not { Committed: >= 0 } cache)
         {
@@ -603,6 +614,24 @@ internal static partial class LayoutEngine
                     {
                         InlineBox box = ranges.Boxes[next];
                         (float above, _) = Extent(inlines[next].Alignment, in box, in metrics);
+                        if (leaf.IsVertical)
+                        {
+                            PlaceVerticalInline(
+                                tree,
+                                handle,
+                                inlines[next].Child,
+                                leaf,
+                                in box,
+                                parentWidth,
+                                in paddingBorder,
+                                contentWidth,
+                                new Rect(pen, top, box.Width, height),
+                                baseline - above
+                            );
+                            pen += glyph.Advance;
+                            continue;
+                        }
+
                         PlaceInline(
                             tree,
                             handle,
@@ -616,6 +645,11 @@ internal static partial class LayoutEngine
                 }
 
                 pen += glyph.Advance;
+            }
+
+            if (leaf.IsVertical && trim.Trimmed)
+            {
+                ellipsis = new Rect(VerticalLeft(leaf, contentWidth, top, height, 0, height), ellipsis.X, height, ellipsis.Width);
             }
 
             top += height;
@@ -811,6 +845,11 @@ internal static partial class LayoutEngine
         {
             FontRun run = runs[r];
             LineMetrics metrics = MetricsOf(run.Font, styles[r].Size * run.Scale, styles[r].Size);
+            if (run.Orientation != RunOrientation.Horizontal)
+            {
+                metrics = Centered(in metrics);
+            }
+
             ascent = MathF.Max(ascent, metrics.Ascent);
             descent = MathF.Max(descent, metrics.Descent);
             gap = MathF.Max(gap, metrics.LineGap);

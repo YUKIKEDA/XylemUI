@@ -34,6 +34,7 @@ internal sealed class TextContext : IDisposable
     // V1a's bound on a leaf's first measurement is exact. A leaf that takes a written text gives its old buffer back here.
     private char[]? _spare;
     private TrimGlyphCache? _trimGlyphs;
+    private VerticalCut? _verticalCut;
     private LineBreakEntry? _trimEntry;
     private bool _spareRented;
 
@@ -51,6 +52,11 @@ internal sealed class TextContext : IDisposable
     /// Gets what orders the texts with parts that run right to left (design §4.2).
     /// </summary>
     public TextOrder Order { get; } = new();
+
+    /// <summary>
+    /// Gets what cuts the runs of vertical texts where their characters turn (design §4.16), made with the first such text.
+    /// </summary>
+    public VerticalCut VerticalCut => _verticalCut ??= new VerticalCut();
 
     /// <summary>
     /// Gets the line breaker.

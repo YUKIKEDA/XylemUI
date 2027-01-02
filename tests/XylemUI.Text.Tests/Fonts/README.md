@@ -342,3 +342,55 @@ python -m fontTools.subset NotoSansJP-Regular-full.ttf --unicodes="U+0020-007E" 
 ```
 
 SHA-256 of the result: `30c0465c92ac35c4d9b34a1eae31478358664c66fdb6ec220344ac49ea8e7b04`.
+
+## Vertical test font
+
+`XylemUITestVertical.ttf` is the punctuation test font above with two tables for vertical text (row P03c2, design §4.16): a
+`VORG` table, which puts the vertical origin of every glyph at 880 and that of 日 at 950, and a `vrtr` feature, which turns A
+(glyph 34) into B (glyph 35). No other table changes: the glyphs, their metrics, `vert`, and `vhal` are the punctuation test font's.
+Made with fontTools 4.61.1 from `XylemUITestPunct.ttf` (the SHA-256 above), with `python -I vertical.py XylemUITestPunct.ttf
+XylemUITestVertical.ttf`:
+
+```python
+import sys
+from fontTools.ttLib import TTFont, newTable
+from fontTools.ttLib.tables import otTables as ot
+
+font = TTFont(sys.argv[1], recalcTimestamp=False)
+
+# VORG: every glyph's vertical origin at 880, and 日's at 950.
+vorg = newTable("VORG")
+vorg.majorVersion, vorg.minorVersion = 1, 0
+vorg.defaultVertOriginY = 880
+vorg.VOriginRecords = {"uni65E5": 950}
+vorg.numVertOriginYMetrics = 1
+font["VORG"] = vorg
+
+# vrtr: A becomes B, in a lookup and a feature of its own added to every script and language.
+gsub = font["GSUB"].table
+lookup = ot.Lookup()
+lookup.LookupType, lookup.LookupFlag = 1, 0
+subst = ot.SingleSubst()
+subst.mapping = {"A": "B"}
+lookup.SubTable = [subst]
+lookup.SubTableCount = 1
+gsub.LookupList.Lookup.append(lookup)
+gsub.LookupList.LookupCount = len(gsub.LookupList.Lookup)
+record = ot.FeatureRecord()
+record.FeatureTag = "vrtr"
+record.Feature = ot.Feature()
+record.Feature.LookupListIndex = [gsub.LookupList.LookupCount - 1]
+record.Feature.LookupCount = 1
+gsub.FeatureList.FeatureRecord.append(record)
+gsub.FeatureList.FeatureCount = len(gsub.FeatureList.FeatureRecord)
+index = gsub.FeatureList.FeatureCount - 1
+for script in gsub.ScriptList.ScriptRecord:
+    systems = [script.Script.DefaultLangSys] + [r.LangSys for r in script.Script.LangSysRecord]
+    for system in systems:
+        if system is not None:
+            system.FeatureIndex.append(index)
+            system.FeatureCount = len(system.FeatureIndex)
+font.save(sys.argv[2])
+```
+
+SHA-256 of the result: `25421d4ce57e21c0048ff7a85cb29551ad8fbc7b85a261e3ee8e32c704354b95`.

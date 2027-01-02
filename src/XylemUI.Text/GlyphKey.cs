@@ -35,6 +35,39 @@ public readonly record struct GlyphKey(
     bool Aliased = false
 )
 {
+    private const byte AliasedMark = 1;
+    private const byte SidewaysMark = 2;
+
+    // The two marks in one byte, which the atlas compares and hashes as it did Aliased alone: it looks a key up for each glyph of each
+    // frame.
+    private readonly byte _marks = Aliased ? AliasedMark : (byte)0;
+
+    /// <summary>
+    /// Gets a value indicating whether the glyph is drawn bilevel, with coverage 0 or 255 only, because Windows does not smooth the edges of fonts
+    /// (design §5.0.3, "When fonts are not smoothed", roadmap row T8).
+    /// </summary>
+    public bool Aliased
+    {
+        get => (_marks & AliasedMark) != 0;
+        init => _marks = (byte)(value ? _marks | AliasedMark : _marks & ~AliasedMark);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the glyph is drawn turned 90 degrees to the right, as a sideways run of vertical text lies
+    /// (design §4.16, "寝かせた字の描画"): another glyph in the atlas from the one that stands. Its <see cref="SubpixelX"/> is along the
+    /// line, downwards.
+    /// </summary>
+    internal bool Sideways
+    {
+        get => (_marks & SidewaysMark) != 0;
+        init => _marks = (byte)(value ? _marks | SidewaysMark : _marks & ~SidewaysMark);
+    }
+
+    /// <summary>
+    /// Gets <see cref="Aliased"/> and <see cref="Sideways"/> in one value, for <see cref="GlyphKeyComparer"/>.
+    /// </summary>
+    internal byte Marks => _marks;
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -44,6 +77,12 @@ public readonly record struct GlyphKey(
         }
 
         var text = RecordText.Begin("GlyphKey");
-        return RecordText.End(text, PrintMembers(text));
+        _ = PrintMembers(text);
+        if (Sideways)
+        {
+            text.Append(", Sideways = True");
+        }
+
+        return RecordText.End(text, true);
     }
 }

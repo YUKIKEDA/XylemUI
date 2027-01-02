@@ -10,9 +10,10 @@ namespace XylemUI.Text;
 /// The UTF-16 text goes to HarfBuzz as it is (<c>hb_buffer_add_utf16</c>), without a conversion. The HarfBuzz buffer and the
 /// result array are kept and reused, so a steady state allocates nothing. One shaper belongs to one thread.
 /// </remarks>
-public sealed unsafe class TextShaper : IDisposable
+public sealed unsafe partial class TextShaper : IDisposable
 {
     private const uint Halt = ((uint)'h' << 24) | ((uint)'a' << 16) | ((uint)'l' << 8) | 't';
+    private const uint Vhal = ((uint)'v' << 24) | ((uint)'h' << 16) | ((uint)'a' << 8) | 'l';
     private const uint Vrtr = ((uint)'v' << 24) | ((uint)'r' << 16) | ((uint)'t' << 8) | 'r';
 
     // Made by the first Shape, so that a tree with no text runs where HarfBuzz is not built (a headless app on Linux and macOS
@@ -32,6 +33,7 @@ public sealed unsafe class TextShaper : IDisposable
         RightToLeft,
         TopToBottom,
         Sideways,
+        SidewaysRightToLeft,
     }
 
     /// <summary>
@@ -154,16 +156,7 @@ public sealed unsafe class TextShaper : IDisposable
     )
     {
         int count = ShapeGlyphs(font, text, start, length, language, features, script, halt, Direction(rightToLeft), out HarfBuzz.GlyphInfo* infos);
-        if (at + count > unsafeToBreak.Length)
-        {
-            Array.Resize(ref unsafeToBreak, Math.Max(at + count, unsafeToBreak.Length * 2));
-        }
-
-        for (int i = 0; i < count; i++)
-        {
-            unsafeToBreak[at + i] = (infos[rightToLeft ? count - 1 - i : i].Mask & HarfBuzz.GlyphFlagUnsafeToBreak) != 0;
-        }
-
+        WriteFlags(infos, count, rightToLeft, ref unsafeToBreak, at);
         return _glyphs.AsSpan(0, count);
     }
 
@@ -211,36 +204,6 @@ public sealed unsafe class TextShaper : IDisposable
     internal ReadOnlySpan<HarfBuzz.Feature> LastFeatures => _features.AsSpan(0, _featureCount);
 
     /// <summary>
-    /// Shapes the sideways part of a vertical text from <paramref name="start"/> as horizontal text, with the font's <c>vrtr</c>
-    /// feature when it has one (design §4.16, "整形"; CSS Writing Modes 4 §5.1.1): the caller turns the glyphs 90 degrees to the
-    /// right. The text before and after the part is its context.
-    /// </summary>
-    /// <param name="font">The font.</param>
-    /// <param name="text">The whole text, UTF-16.</param>
-    /// <param name="start">The first code unit to shape.</param>
-    /// <param name="length">The number of code units to shape.</param>
-    /// <param name="language">The language of the text.</param>
-    /// <param name="features">The OpenType features over the whole part; <see langword="null"/> for the font's defaults.</param>
-    /// <param name="script">The script to shape the part in; 0 for the script of its first character that has one.</param>
-    /// <returns>The glyphs in the order of the text, as horizontal text has them. The span is valid until the next call.</returns>
-    /// <exception cref="ArgumentException"><paramref name="language"/> is the default value.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The part is not inside the text.</exception>
-    /// <exception cref="ObjectDisposedException">The shaper or the font was disposed.</exception>
-    internal ReadOnlySpan<ShapedGlyph> ShapeSideways(
-        Font font,
-        ReadOnlySpan<char> text,
-        int start,
-        int length,
-        TextLanguage language,
-        FontFeatures? features = null,
-        uint script = 0
-    )
-    {
-        int count = ShapeGlyphs(font, text, start, length, language, features, script, default, Part.Sideways, out _);
-        return _glyphs.AsSpan(0, count);
-    }
-
-    /// <summary>
     /// Releases the HarfBuzz buffer.
     /// </summary>
     public void Dispose()
@@ -271,7 +234,7 @@ public sealed unsafe class TextShaper : IDisposable
         out HarfBuzz.GlyphInfo* infos
     )
     {
-        bool rightToLeft = layout == Part.RightToLeft;
+        bool rightToLeft = layout is Part.RightToLeft or Part.SidewaysRightToLeft;
         infos = null;
         ArgumentNullException.ThrowIfNull(font);
         if (language.Handle == 0)
@@ -316,12 +279,13 @@ public sealed unsafe class TextShaper : IDisposable
             _buffer,
             layout switch
             {
-                Part.RightToLeft => HarfBuzz.DirectionRtl,
+                Part.RightToLeft or Part.SidewaysRightToLeft => HarfBuzz.DirectionRtl,
                 Part.TopToBottom => HarfBuzz.DirectionTtb,
                 _ => HarfBuzz.DirectionLtr,
             }
         );
-        int featureCount = Features(features is null ? default : features.Features, halt, layout == Part.Sideways);
+        bool sideways = layout is Part.Sideways or Part.SidewaysRightToLeft;
+        int featureCount = Features(features is null ? default : features.Features, halt, layout == Part.TopToBottom ? Vhal : Halt, sideways);
         _featureCount = featureCount;
         fixed (HarfBuzz.Feature* pinned = _features)
         {
@@ -372,9 +336,10 @@ public sealed unsafe class TextShaper : IDisposable
     }
 
     // The features as HarfBuzz takes them, in the kept array: vrtr over every cluster for a sideways part (design §4.16), then each
-    // of `features` over every cluster (HB_FEATURE_GLOBAL_START to HB_FEATURE_GLOBAL_END), which a later one overrides, then halt
-    // over each code unit of `halt` (design §4.14, "詰める組"). Returns their count.
-    private int Features(ReadOnlySpan<FontFeature> features, ReadOnlySpan<int> halt, bool sideways)
+    // of `features` over every cluster (HB_FEATURE_GLOBAL_START to HB_FEATURE_GLOBAL_END), which a later one overrides, then
+    // `haltTag` (halt, or vhal for a part from top to bottom) over each code unit of `halt` (design §4.14, "詰める組"). Returns their
+    // count.
+    private int Features(ReadOnlySpan<FontFeature> features, ReadOnlySpan<int> halt, uint haltTag, bool sideways)
     {
         int first = sideways ? 1 : 0;
         int count = first + features.Length + halt.Length;
@@ -398,7 +363,7 @@ public sealed unsafe class TextShaper : IDisposable
         {
             _features[first + features.Length + i] = new HarfBuzz.Feature
             {
-                Tag = Halt,
+                Tag = haltTag,
                 Value = 1,
                 Start = (uint)halt[i],
                 End = (uint)halt[i] + 1,

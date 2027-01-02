@@ -1655,7 +1655,15 @@ internal sealed partial class WindowFrames
             if (!IsTextBeside(clip, leaf, box.X, box.Y, after.Layout.Rect))
             {
                 Edges inset = leaf.PaddingBorder;
-                DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text), clip);
+                if (leaf.IsVertical)
+                {
+                    float contentWidth = Math.Max(0, after.Layout.Rect.Width - inset.Horizontal);
+                    DrawVerticalText(leaf, box.X + inset.Left, box.Y + inset.Top, contentWidth, TextColor(leaf, visual, text), clip);
+                }
+                else
+                {
+                    DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text), clip);
+                }
             }
         }
 

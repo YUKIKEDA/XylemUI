@@ -4,8 +4,7 @@ namespace XylemUI.Text;
 
 /// <summary>
 /// Splits a font run of vertical text into its upright and sideways parts (design §4.16, "字の向き" and "整形"): an upright part
-/// is shaped top to bottom (<see cref="TextShaper.ShapeVertical"/>), a sideways one as horizontal text and turned
-/// (<see cref="TextShaper.ShapeSideways"/>). A grapheme cluster takes the orientation of its first character.
+/// is shaped top to bottom and a sideways one as horizontal text and turned (<c>TextShaper.ShapeInLine</c>). A grapheme cluster takes the orientation of its first character.
 /// </summary>
 internal static class VerticalRuns
 {
@@ -28,6 +27,7 @@ internal static class VerticalRuns
     /// <param name="language">The run's language.</param>
     /// <param name="features">The run's OpenType features; <see langword="null"/> for the font's defaults.</param>
     /// <param name="parts">The parts, cleared first; the caller keeps it for the next run.</param>
+    /// <param name="script">The run's script (<see cref="FontRun.Script"/>); 0 for the script of its first character that has one.</param>
     public static void Split(
         ReadOnlySpan<char> text,
         int start,
@@ -37,7 +37,8 @@ internal static class VerticalRuns
         TextShaper shaper,
         TextLanguage language,
         FontFeatures? features,
-        VerticalParts parts
+        VerticalParts parts,
+        uint script = 0
     )
     {
         ArgumentNullException.ThrowIfNull(font);
@@ -69,7 +70,7 @@ internal static class VerticalRuns
 
             if (!sideways && turned)
             {
-                AddUpright(text, partStart, partEnd, font, shaper, language, features, parts);
+                AddUpright(text, partStart, partEnd, font, shaper, language, features, script, parts);
             }
             else
             {
@@ -91,10 +92,11 @@ internal static class VerticalRuns
         TextShaper shaper,
         TextLanguage language,
         FontFeatures? features,
+        uint script,
         VerticalParts parts
     )
     {
-        ReadOnlySpan<VerticalGlyph> glyphs = shaper.ShapeVertical(font, text, start, end - start, language, features);
+        ReadOnlySpan<VerticalGlyph> glyphs = shaper.ShapeVertical(font, text, start, end - start, language, features, script);
         int g = 0;
         while (g < glyphs.Length)
         {

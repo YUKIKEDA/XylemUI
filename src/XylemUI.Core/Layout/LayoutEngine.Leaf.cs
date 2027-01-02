@@ -64,6 +64,7 @@ internal static partial class LayoutEngine
             ContentSpace(input.Available.Height.OrDefinite(nodeSize.Height), min.Height, max.Height, contentInset.Height)
         );
         Size content = default;
+        float contentWidth = 0;
         float contentHeight = 0;
         if (measure is not null || text is not null)
         {
@@ -79,14 +80,28 @@ internal static partial class LayoutEngine
                     : new OptionalSize(Maybe.Max(inside.Width, 0), Maybe.Max(inside.Height, 0));
             MeasureResult measured = MeasureContent(tree, handle, measure, text, knownContent, available, commit);
             content = measured.Size;
-            contentHeight = text is { MinLines: > 0 } ? LinesHigh(text, content.Height) : content.Height;
+            contentWidth = content.Width;
+            contentHeight = content.Height;
+            if (text is { MinLines: > 0 })
+            {
+                // The lines of a vertical text stack across (design §4.16, "行").
+                if (text.IsVertical)
+                {
+                    contentWidth = LinesHigh(text, contentWidth);
+                }
+                else
+                {
+                    contentHeight = LinesHigh(text, contentHeight);
+                }
+            }
+
             if (measuresLikeALayout)
             {
                 baseline = paddingBorder.Top + measured.FirstBaseline;
             }
         }
 
-        OptionalSize size = nodeSize.Or(new OptionalSize(content.Width + contentInset.Width, contentHeight + contentInset.Height)).Clamp(min, max);
+        OptionalSize size = nodeSize.Or(new OptionalSize(contentWidth + contentInset.Width, contentHeight + contentInset.Height)).Clamp(min, max);
 
         // A leaf with an aspect ratio is at least as high as its width gives (Taffy's compute_leaf_layout); its maximum does not
         // follow the ratio there.
@@ -102,11 +117,12 @@ internal static partial class LayoutEngine
             {
                 // The lines are aligned in the content box the layout committed (design §4.12, "The width"), the inline objects
                 // with them.
-                text.ContentWidth = Math.Max(0, result.Width - contentInset.Width);
+                float contentBox = Math.Max(0, result.Width - contentInset.Width);
+                text.ContentWidth = text.IsVertical ? Math.Max(0, result.Height - contentInset.Height) : contentBox;
                 JustifyLines(tree.Text!, text);
                 if (text.Ranges is { HasInlines: true } ranges)
                 {
-                    PlaceInlines(tree, handle, text, ranges, paddingBorder);
+                    PlaceInlines(tree, handle, text, ranges, paddingBorder, contentBox);
                 }
             }
 
@@ -367,7 +383,16 @@ internal static partial class LayoutEngine
         {
             if (text?.Ranges is { HasInlines: true } ranges)
             {
-                MeasureInlines(tree, handle, text, ranges, known.Width, available.Width, commit);
+                bool vertical = text.IsVertical;
+                MeasureInlines(
+                    tree,
+                    handle,
+                    text,
+                    ranges,
+                    vertical ? known.Height : known.Width,
+                    vertical ? available.Height : available.Width,
+                    commit
+                );
             }
 
             if (text is null)
@@ -375,7 +400,9 @@ internal static partial class LayoutEngine
                 return measure!(known, available);
             }
 
-            MeasureResult result = MeasureText(tree.Text!, text, known, available, commit);
+            MeasureResult result = text.IsVertical
+                ? MeasureVerticalText(tree.Text!, text, known, available, commit)
+                : MeasureText(tree.Text!, text, known, available, commit);
 
             // A leaf that neither trims nor was trimmed skips the walk to its committed lines, which the layout of every text leaf
             // would pay otherwise (the profile in docs/benchmarks/t17-text-trimming.md).

@@ -262,8 +262,18 @@ public sealed partial class DisplayList
     {
         if (!GlyphBlur.IsShrunk(key.Blur))
         {
-            position = glyph.IsColor || key.Glyph.Aliased ? GlyphPosition.Round(position) : GlyphPosition.Snap(position, out _);
-            line = RoundToPixel(line);
+            // The quarter is along the glyph's own baseline, which runs down for a sideways glyph of vertical text.
+            bool whole = glyph.IsColor || key.Glyph.Aliased;
+            if (key.Glyph.Sideways)
+            {
+                position = RoundToPixel(position);
+                line = whole ? GlyphPosition.Round(line) : GlyphPosition.Snap(line, out _);
+            }
+            else
+            {
+                position = whole ? GlyphPosition.Round(position) : GlyphPosition.Snap(position, out _);
+                line = RoundToPixel(line);
+            }
         }
 
         AtlasGlyph image = glyph.Image;

@@ -1488,7 +1488,9 @@ public sealed partial class DisplayList
                     }
 
                     instanceKind = resolved.Coverage;
-                    instance = Place(resolved, room.Position, room.Pixel, room.Row);
+                    instance = _resolve.Requests[room.Request].Key.Sideways
+                        ? PlaceSideways(resolved, room.Position, room.Pixel, room.Row)
+                        : Place(resolved, room.Position, room.Pixel, room.Row);
                     if (open > 0)
                     {
                         Widen(open, new Vector4(instance.X, instance.Y, instance.X + instance.Width, instance.Y + instance.Height));

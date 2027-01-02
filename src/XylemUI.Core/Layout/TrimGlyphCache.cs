@@ -18,8 +18,8 @@ internal sealed class TrimGlyphCache : TrimGlyphs
     private const string SpaceText = " ";
 
     private readonly TextContext _context;
-    private readonly Dictionary<(Font Font, float Scale, RunStyle Style), TrimGlyph> _ellipses = [];
-    private readonly Dictionary<(Font Font, float Scale, RunStyle Style), TrimGlyph> _spaces = [];
+    private readonly Dictionary<(Font Font, float Scale, RunOrientation Orientation, RunStyle Style), TrimGlyph> _ellipses = [];
+    private readonly Dictionary<(Font Font, float Scale, RunOrientation Orientation, RunStyle Style), TrimGlyph> _spaces = [];
     private int _generation = FontGeneration.Current;
 
     /// <summary>
@@ -38,9 +38,9 @@ internal sealed class TrimGlyphCache : TrimGlyphs
     public override TrimGlyph Ellipsis(ShapingResult result, int run)
     {
         Follow();
-        FontRun font = result.Runs[run];
+        FontRun font = Turned(result.Runs[run]);
         RunStyle style = result.Styles[run];
-        if (_ellipses.TryGetValue((font.Font, font.Scale, style), out TrimGlyph glyph))
+        if (_ellipses.TryGetValue((font.Font, font.Scale, font.Orientation, style), out TrimGlyph glyph))
         {
             return glyph;
         }
@@ -53,11 +53,11 @@ internal sealed class TrimGlyphCache : TrimGlyphs
             FontMatch match = FontFallback.ResolveWithFallback(_context.Fonts, EllipsisText, 0, style.Language, RequestAt(font.Start));
             if (match.Font is { } fallback && fallback != font.Font)
             {
-                glyph = Shape(new FontRun(fallback, font.Start, font.Length, match.Scale), style, EllipsisText);
+                glyph = Shape(new FontRun(fallback, font.Start, font.Length, match.Scale) { Orientation = font.Orientation }, style, EllipsisText);
             }
         }
 
-        _ellipses[(font.Font, font.Scale, style)] = glyph;
+        _ellipses[(font.Font, font.Scale, font.Orientation, style)] = glyph;
         return glyph;
     }
 
@@ -65,16 +65,21 @@ internal sealed class TrimGlyphCache : TrimGlyphs
     public override TrimGlyph Space(ShapingResult result, int run)
     {
         Follow();
-        FontRun font = result.Runs[run];
+        FontRun font = Turned(result.Runs[run]);
         RunStyle style = result.Styles[run];
-        if (!_spaces.TryGetValue((font.Font, font.Scale, style), out TrimGlyph glyph))
+        if (!_spaces.TryGetValue((font.Font, font.Scale, font.Orientation, style), out TrimGlyph glyph))
         {
             glyph = Shape(font, style, SpaceText);
-            _spaces[(font.Font, font.Scale, style)] = glyph;
+            _spaces[(font.Font, font.Scale, font.Orientation, style)] = glyph;
         }
 
         return glyph;
     }
+
+    // The run the ellipsis or the space is shaped as. In a vertical text both lie on their side, whatever the run next to them does:
+    // U+2026 and the space are of R (UAX #50), so that the dots go down the line's center.
+    private static FontRun Turned(in FontRun run) =>
+        run.Orientation == RunOrientation.Horizontal ? run : run with { Orientation = RunOrientation.Sideways };
 
     // The entries of an earlier generation of fonts dropped: one integer compared while the generation stays.
     private void Follow()
@@ -91,7 +96,21 @@ internal sealed class TrimGlyphCache : TrimGlyphs
     // One character shaped in a run's font and style, its advance with the style's letter spacing (design §4.8).
     private TrimGlyph Shape(in FontRun font, in RunStyle style, string character)
     {
-        ReadOnlySpan<ShapedGlyph> shaped = _context.Shaper.ShapeRange(font.Font, character, 0, character.Length, style.Language, style.Features);
+        ReadOnlySpan<ShapedGlyph> shaped =
+            font.Orientation == RunOrientation.Horizontal
+                ? _context.Shaper.ShapeRange(font.Font, character, 0, character.Length, style.Language, style.Features)
+                : _context.Shaper.ShapeInLine(
+                    font.Font,
+                    font.Orientation,
+                    character,
+                    0,
+                    character.Length,
+                    style.Language,
+                    style.Features,
+                    script: 0,
+                    halt: default,
+                    rightToLeft: false
+                );
         float scale = style.Size * font.Scale / font.Font.UnitsPerEm;
         uint id = 0;
         float advance = 0;
@@ -108,7 +127,14 @@ internal sealed class TrimGlyphCache : TrimGlyphs
             }
         }
 
-        return new TrimGlyph(new FontRun(font.Font, 0, 0, font.Scale), style, id, advance + style.LetterSpacing, x, y);
+        return new TrimGlyph(
+            new FontRun(font.Font, 0, 0, font.Scale) { Orientation = font.Orientation },
+            style,
+            id,
+            advance + style.LetterSpacing,
+            x,
+            y
+        );
     }
 
     // The font the leaf asked for at a position: its range's, or its style's.

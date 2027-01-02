@@ -965,7 +965,10 @@ public sealed partial class GlyphAtlas : IDisposable
     // The key of the color glyph that a grayscale or ClearType key stands for: subpixel step 0, the text's color, opaque, only
     // when the glyph paints a layer in it, and bilevel when the key is.
     private static GlyphKey ColorKeyOf(in GlyphKey key, bool usesTextColor, uint textColor) =>
-        new(key.Font, key.GlyphId, key.PixelSize, 0, GlyphCoverage.Color, usesTextColor ? textColor | OpaqueBlack : 0, key.Aliased);
+        new(key.Font, key.GlyphId, key.PixelSize, 0, GlyphCoverage.Color, usesTextColor ? textColor | OpaqueBlack : 0, key.Aliased)
+        {
+            Sideways = key.Sideways,
+        };
 
     private Pages PagesOf(GlyphCoverage coverage) =>
         coverage switch

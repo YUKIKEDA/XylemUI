@@ -320,6 +320,12 @@ public sealed unsafe class Font : IDisposable
     internal LineBreak.FontPunctuation? Punctuation { get; set; }
 
     /// <summary>
+    /// Gets or sets what the font gives the trimming of punctuation in the upright runs of vertical text (design §4.16), as
+    /// <see cref="Punctuation"/>.
+    /// </summary>
+    internal LineBreak.FontPunctuation? UprightPunctuation { get; set; }
+
+    /// <summary>
     /// Gets the HarfBuzz face, whose tables the font reads.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The font was disposed.</exception>
