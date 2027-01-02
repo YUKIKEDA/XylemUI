@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using TerraFX.Interop.Windows;
 using XylemUI;
@@ -8,35 +9,50 @@ using static XylemUI.Elements;
 namespace WebViewSpike;
 
 // The part variant with --keys (row WV1's second PR, design §5.0.6 "フォーカスとキー"): a box of XylemUI that takes the focus, a page shown
-// by Web.WebView with two fields, and another box, in a column. The keys come through SendInput, as a user's would: Tab to the box and
-// into the page,
-// letters into its first field, Tab to its second, Tab out of the page, Shift+Tab back in. Then the IME is turned on in the first field,
-// a word is typed and converted, and the check writes where the caret and the windows that came up are, against the field's place on
-// the screen. It writes what the page and the OS said after each step, then closes.
+// by Web.WebView with two fields, and another box, in a column. The keys come through SendInput with their scan codes, as a user's
+// would. Each step sends its keys and waits for what it expects (a message of the page, the keyboard's window, a new window) up to a
+// limit, then writes what it saw and how long it waited:
+// - Tab to the box and into the page, letters into its first field, Tab to its second, Tab out of the page, Shift+Tab back in twice.
+// - The IME on in the first field, N I H O N one key at a time, a space to convert, a second space for the candidates, Enter.
+// - The same IME steps in Edge, in a window of its own, on the same page, for where a windowed browser puts the candidates.
+// Every key the page reports to the window (AcceleratorKeyPressed) is written with the window's answer, so that a key taken out of the
+// IME's composition shows. The system caret is not written: Chromium draws its own and creates none (the first run read "none").
 internal static unsafe class KeysCheck
 {
     public const string Title = "WebViewSpike keys";
 
-    private const string Html =
+    private const string Page =
         "<!DOCTYPE html><html><head><title>keys page</title><style>html,body{margin:0;height:100%;background:#404040;color:#fff;"
         + "font:20px sans-serif}input{position:absolute;left:20px;width:300px;font:20px sans-serif}#a{top:20px}#b{top:80px}</style>"
-        + "</head><body><input id=a><input id=b><script>var post=function(m){chrome.webview.postMessage(m)};"
-        + "a.onfocus=function(){post('focus a')};b.onfocus=function(){post('focus b')};"
+        + "</head><body><input id=a AUTOFOCUS><input id=b><script>var post=function(m){if(window.chrome&&chrome.webview)"
+        + "chrome.webview.postMessage(m)};a.onfocus=function(){post('focus a')};b.onfocus=function(){post('focus b')};"
         + "window.onblur=function(){post('blur')};a.oninput=function(){post('a '+a.value)};"
+        + "a.addEventListener('compositionend',function(e){post('end '+e.data)});"
         + "var r=a.getBoundingClientRect();post('rect '+Math.round(r.left)+' '+Math.round(r.top)+' '+Math.round(r.right)+' '"
         + "+Math.round(r.bottom))</script></body></html>";
 
     // The height of the box above the page, in pixels of 96 DPI.
     private const int Above = 40;
 
+    // The first field's box in the page, in CSS pixels, as the page's style places it (left 20, top 20, about 300 wide and 42 high).
+    private const int FieldLeft = 20;
+    private const int FieldTop = 20;
+
     private static readonly List<string> Lines = [];
     private static readonly List<string> Messages = [];
+    private static readonly List<string> Keys = [];
     private static readonly HashSet<nint> Before = [];
+    private static readonly List<Step> Steps = [];
+    private static readonly long Start = Stopwatch.GetTimestamp();
     private static string? _report;
     private static WebViewController? _web;
+    private static UiWindow? _window;
     private static int[] _rect = [];
-    private static int _step;
+    private static int _at = -1;
     private static int _seen;
+    private static long _sent;
+    private static Process? _edge;
+    private static string? _edgePage;
 
     public static Element Root(string? report)
     {
@@ -49,155 +65,235 @@ internal static unsafe class KeysCheck
             if (text.StartsWith("rect ", StringComparison.Ordinal) && _rect.Length == 0)
             {
                 _rect = [.. text[5..].Split(' ').Select(s => int.Parse(s, CultureInfo.InvariantCulture))];
-                Next(1500);
+                Line("page_ready", Elapsed());
+                Plan();
+                _ = SetTimer(HWND.NULL, 0, 50, &OnTick);
             }
         };
-        web.NavigateToString(Html);
-        _ = SetTimer(HWND.NULL, 0, 60_000, &OnLimit);
-        return Column(
+        web.NavigateToString(Page.Replace(" AUTOFOCUS", string.Empty, StringComparison.Ordinal));
+        _ = SetTimer(HWND.NULL, 0, 90_000, &OnLimit);
+        Element column = Column(
                 Box().Height(Above).Focusable().Background(Color.FromRgb(0x2B2B2B)),
                 Web.WebView(web).Height(300),
                 Box().Height(Above).Focusable().Background(Color.FromRgb(0x2B2B2B))
             )
             .Width(800)
             .Height(600);
+        _window = column.Tree!.MainWindow;
+        return column;
     }
 
-    private static void Step()
+    private static void Plan()
     {
         HWND window = FindWindow();
-        _step++;
-        switch (_step)
+        Add("tab_into_page", () => Press(VK.VK_TAB, VK.VK_TAB), () => Saw("focus a"));
+        Add("typed", () => Press('X', 'Y'), () => Saw("a xy"));
+        Add("tab_to_second_field", () => Press(VK.VK_TAB), () => Saw("focus b"));
+        Add("tab_out_of_page", () => Press(VK.VK_TAB), () => Saw("blur") && GetFocus() == window);
+        Add("shift_tab_into_page", () => Shifted(VK.VK_TAB), () => Saw("focus b"));
+        Add("shift_tab_to_first_field", () => Shifted(VK.VK_TAB), () => Saw("focus a"));
+        Add("field_on_screen", () => Line("field_rect", FieldOnScreen(window)), () => true);
+        AddIme("page", ime: () => Ime(GetFocus(), open: true), page: true);
+        Add("ime_off", () => Ime(GetFocus(), open: false), () => true);
+        Add("edge_open", OpenEdge, () => EdgeWindow() != HWND.NULL, limit: 15_000);
+        Add("edge_field", () => Line("field_rect", EdgeField()), () => true, limit: 3000);
+        AddIme("edge", ime: () => Press(0x16), page: false);
+        Add("edge_close", CloseEdge, () => true);
+    }
+
+    // The IME steps of one browser. In the page, each key waits for the text to change; in Edge, which does not tell, each waits 400 ms.
+    // The second space waits for the candidates' window. VK_IME_ON (0x16) turns Edge's IME on, as ImmSetOpenStatus does not reach
+    // another process.
+    private static void AddIme(string browser, Action ime, bool page)
+    {
+        Func<bool> changed = page ? TextChanged : static () => false;
+        int limit = page ? 1500 : 400;
+        Add(browser + "_ime_on", () => { Remember(); ime(); }, () => false, limit: 800);
+        foreach (char key in "NIHON")
         {
-            case 1:
-                Line("foreground", GetForegroundWindow() == window ? "yes" : "no");
-                Line("keyboard_at_start", Owner(GetFocus(), window));
+            Add(browser + "_key_" + key, () => Press(key), changed, limit);
+        }
 
-                // The first Tab goes to the box above the page.
-                Key(VK.VK_TAB);
-                Key(VK.VK_TAB);
-                Next(800);
-                break;
-            case 2:
-                Line("tab_into_page", Saw("focus a"));
-                Line("keyboard_in_page", Owner(GetFocus(), window));
-                Key('X');
-                Key('Y');
-                Next(800);
-                break;
-            case 3:
-                Line("typed", Saw("a xy"));
-                Key(VK.VK_TAB);
-                Next(800);
-                break;
-            case 4:
-                Line("tab_to_second_field", Saw("focus b"));
-                Key(VK.VK_TAB);
-                Next(800);
-                break;
-            case 5:
-                Line("tab_out_of_page", Saw("blur"));
-                Line("keyboard_after_out", Owner(GetFocus(), window));
-                Key(VK.VK_TAB, shift: true);
-                Next(800);
-                break;
-            case 6:
-                Line("shift_tab_into_page", Saw("focus b"));
-                Line("keyboard_after_back", Owner(GetFocus(), window));
-                Key(VK.VK_TAB, shift: true);
-                Next(800);
-                break;
-            case 7:
-                Line("shift_tab_to_first_field", Saw("focus a"));
-                Remember();
-                Ime(true);
-                foreach (ushort key in "NIHON")
-                {
-                    Key(key);
-                }
+        Add(browser + "_space_convert", () => Press(VK.VK_SPACE), changed, limit);
+        Add(browser + "_space_candidates", () => Press(VK.VK_SPACE), () => NewWindows(write: false) > 0, limit: 3000);
+        Add(browser + "_windows", () => NewWindows(write: true), () => true);
+        Add(browser + "_enter", () => Press(VK.VK_RETURN), page ? () => Saw("end ") : static () => false, page ? 2000 : 400);
+    }
 
-                Key(VK.VK_SPACE);
-                Key(VK.VK_SPACE);
-                Next(1500);
-                break;
-            case 8:
-                IntoScreen(window);
-                Caret();
-                _ = EnumWindows(&WriteNew, 0);
-                Key(VK.VK_RETURN);
-                Next(800);
-                break;
-            case 9:
-                Line("ime_committed", Saw("a xy"));
-                Line("ime_text", Messages.LastOrDefault(m => m.StartsWith("a ", StringComparison.Ordinal)) ?? "none");
-                Ime(false);
-                Finish(window);
-                break;
-            default:
-                break;
+    private static void Add(string name, Action send, Func<bool> done, int limit = 2000) => Steps.Add(new Step(name, send, done, limit));
+
+    [System.Runtime.InteropServices.UnmanagedCallersOnly]
+    private static void OnTick(HWND window, uint message, nuint id, uint time)
+    {
+        try
+        {
+            Tick();
+        }
+        catch (Exception exception)
+        {
+            Line("failed", exception.Message);
+            _ = KillTimer(window, id);
+            Finish(FindWindow());
         }
     }
 
-    private static string Saw(string text)
+    private static void Tick()
     {
-        bool saw = false;
+        if (_at >= 0)
+        {
+            Step step = Steps[_at];
+            double waited = Stopwatch.GetElapsedTime(_sent).TotalMilliseconds;
+            bool done = step.Done();
+            if (!done && waited < step.Limit)
+            {
+                return;
+            }
+
+            Line(step.Name, string.Create(CultureInfo.InvariantCulture, $"{(done ? "yes" : "no")} after {waited:0} ms"));
+            for (int i = _seen; i < Messages.Count; i++)
+            {
+                Line("  page", Messages[i]);
+            }
+
+            foreach (string key in Keys)
+            {
+                Line("  reported", key);
+            }
+        }
+
+        _at++;
+        if (_at == Steps.Count)
+        {
+            _at = int.MinValue;
+            Finish(FindWindow());
+            return;
+        }
+
+        _seen = Messages.Count;
+        Keys.Clear();
+        Watch();
+        _sent = Stopwatch.GetTimestamp();
+        Steps[_at].Send();
+    }
+
+    // Records each key the page reports to the window and the window's answer, around the window's own reading and asking.
+    private static void Watch()
+    {
+        if (_window is not { } window || window.NativeViewKey is not { } ask || ask.Target is Watcher)
+        {
+            return;
+        }
+
+        Func<uint, nint, nint, KeyInput?>? read = window.ReadNativeKey;
+        window.ReadNativeKey = (message, virtualKey, lParam) =>
+        {
+            KeyInput? input = read?.Invoke(message, virtualKey, lParam);
+            Keys.Add(string.Create(CultureInfo.InvariantCulture, $"0x{message:X} vk 0x{virtualKey:X} lParam 0x{lParam:X} read {input?.Key.ToString() ?? "none"}"));
+            return input;
+        };
+        window.NativeViewKey = new Watcher(ask).Ask;
+    }
+
+    private static bool Saw(string text)
+    {
         for (int i = _seen; i < Messages.Count; i++)
         {
-            saw |= Messages[i].StartsWith(text, StringComparison.Ordinal);
+            if (Messages[i].StartsWith(text, StringComparison.Ordinal))
+            {
+                return true;
+            }
         }
 
-        return saw ? "yes" : "no";
+        return false;
     }
 
-    // Whose window has the OS's keyboard: XylemUI's own, one of WebView2's in this process, or another.
-    private static string Owner(HWND focus, HWND window)
-    {
-        if (focus == HWND.NULL)
-        {
-            return "none";
-        }
+    private static bool TextChanged() => Saw("a ");
 
-        if (focus == window)
-        {
-            return "xylemui";
-        }
-
-        char* name = stackalloc char[64];
-        int length = GetClassNameW(focus, name, 64);
-        return new string(name, 0, length);
-    }
-
-    // The field's box on the screen, from the page's rectangle, the window's client area, and the box above the page.
-    private static void IntoScreen(HWND window)
+    private static string FieldOnScreen(HWND window)
     {
         float scale = GetDpiForWindow(window) / 96f;
         var origin = new POINT { x = 0, y = 0 };
         _ = ClientToScreen(window, &origin);
-        int left = origin.x + (int)(_rect[0] * scale);
-        int top = origin.y + (int)((Above + _rect[1]) * scale);
-        int right = origin.x + (int)(_rect[2] * scale);
-        int bottom = origin.y + (int)((Above + _rect[3]) * scale);
-        Line("field_on_screen", string.Create(CultureInfo.InvariantCulture, $"{left} {top} {right} {bottom}"));
+        return Rect(origin.x + (int)(_rect[0] * scale), origin.y + (int)((Above + _rect[1]) * scale), origin.x + (int)(_rect[2] * scale), origin.y + (int)((Above + _rect[3]) * scale));
     }
 
-    // The caret the thread of the focused window reports, in the screen's pixels: what an IME places its windows by.
-    private static void Caret()
+    private static void OpenEdge()
     {
-        var info = new GUITHREADINFO { cbSize = (uint)sizeof(GUITHREADINFO) };
-        if (GetGUIThreadInfo(0, &info) == BOOL.FALSE || info.hwndCaret == HWND.NULL)
+        _edgePage = Path.Combine(Path.GetTempPath(), "webviewspike-keys-" + Environment.ProcessId + ".html");
+        File.WriteAllText(_edgePage, Page.Replace("if(window.chrome&&chrome.webview)", "if(false)", StringComparison.Ordinal));
+        string edge = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe");
+        string profile = Path.Combine(Path.GetTempPath(), "webviewspike-edge-" + Environment.ProcessId);
+        _edge = Process.Start(
+            new ProcessStartInfo(edge)
+            {
+                ArgumentList =
+                {
+                    "--user-data-dir=" + profile,
+                    "--no-first-run",
+                    "--window-position=60,60",
+                    "--window-size=800,400",
+                    "--app=" + new Uri(_edgePage).AbsoluteUri,
+                },
+                UseShellExecute = false,
+            }
+        );
+    }
+
+    // Edge's window of the page, once it is in front with the page's title.
+    private static HWND EdgeWindow()
+    {
+        HWND front = GetForegroundWindow();
+        char* title = stackalloc char[64];
+        int length = GetWindowTextW(front, title, 64);
+        return new ReadOnlySpan<char>(title, length).StartsWith("keys page", StringComparison.Ordinal) ? front : HWND.NULL;
+    }
+
+    // The field in Edge: the page's client area is the render widget's window, at Edge's scale.
+    private static string EdgeField()
+    {
+        HWND edge = EdgeWindow();
+        if (edge == HWND.NULL)
         {
-            Line("caret", "none");
-            return;
+            return "no window";
         }
 
-        var at = new POINT { x = info.rcCaret.left, y = info.rcCaret.top };
-        _ = ClientToScreen(info.hwndCaret, &at);
-        Line("caret", string.Create(CultureInfo.InvariantCulture, $"{at.x} {at.y} height {info.rcCaret.bottom - info.rcCaret.top}"));
+        // The render widget is Edge's child, or a child of one of its children.
+        HWND render;
+        fixed (char* name = "Chrome_RenderWidgetHostHWND")
+        {
+            render = FindWindowExW(edge, HWND.NULL, name, null);
+            for (HWND child = FindWindowExW(edge, HWND.NULL, null, null); child != HWND.NULL && render == HWND.NULL; child = FindWindowExW(edge, child, null, null))
+            {
+                render = FindWindowExW(child, HWND.NULL, name, null);
+            }
+        }
+
+        RECT box;
+        _ = GetWindowRect(render != HWND.NULL ? render : edge, &box);
+        float scale = GetDpiForWindow(edge) / 96f;
+        return (render != HWND.NULL ? "render " : "window ")
+            + Rect(box.left + (int)(FieldLeft * scale), box.top + (int)(FieldTop * scale), box.left + (int)((FieldLeft + _rect[2] - _rect[0]) * scale), box.top + (int)((FieldTop + _rect[3] - _rect[1]) * scale));
     }
 
-    private static void Ime(bool open)
+    private static void CloseEdge()
     {
-        HWND focus = GetFocus();
+        HWND edge = EdgeWindow();
+        if (edge != HWND.NULL)
+        {
+            _ = PostMessageW(edge, WM.WM_CLOSE, 0, 0);
+        }
+
+        _edge?.Dispose();
+        if (_edgePage is not null)
+        {
+            File.Delete(_edgePage);
+        }
+
+        _ = SetForegroundWindow(FindWindow());
+    }
+
+    private static void Ime(HWND focus, bool open)
+    {
         HIMC context = ImmGetContext(focus);
         if (context == HIMC.NULL)
         {
@@ -215,7 +311,7 @@ internal static unsafe class KeysCheck
         _ = ImmReleaseContext(focus, context);
     }
 
-    // The visible windows before the IME step, so that the check writes only those that came up with it.
+    // The visible windows before the IME's steps, so that the check writes only those that came up with them.
     private static void Remember()
     {
         Before.Clear();
@@ -233,76 +329,68 @@ internal static unsafe class KeysCheck
         return BOOL.TRUE;
     }
 
-    [System.Runtime.InteropServices.UnmanagedCallersOnly]
-    private static BOOL WriteNew(HWND window, LPARAM unused)
+    private static int NewWindows(bool write)
     {
-        if (IsWindowVisible(window) == BOOL.FALSE || Before.Contains((nint)window))
+        var found = new Found { Write = write };
+        _ = EnumWindows(&CountNew, (LPARAM)(nint)(&found));
+        return found.Count;
+    }
+
+    [System.Runtime.InteropServices.UnmanagedCallersOnly]
+    private static BOOL CountNew(HWND window, LPARAM state)
+    {
+        var found = (Found*)(nint)state;
+        char* name = stackalloc char[96];
+        int length = GetClassNameW(window, name, 96);
+        var type = new ReadOnlySpan<char>(name, length);
+        if (IsWindowVisible(window) == BOOL.FALSE || Before.Contains((nint)window) || type.StartsWith("Chrome_WidgetWin", StringComparison.Ordinal))
         {
             return BOOL.TRUE;
         }
 
-        RECT rect;
-        _ = GetWindowRect(window, &rect);
-        char* name = stackalloc char[96];
-        int length = GetClassNameW(window, name, 96);
-        Line(
-            "new_window",
-            string.Create(CultureInfo.InvariantCulture, $"{new string(name, 0, length)} {rect.left} {rect.top} {rect.right} {rect.bottom}")
-        );
+        found->Count++;
+        if (found->Write)
+        {
+            RECT rect;
+            _ = GetWindowRect(window, &rect);
+            Line("  new_window", type.ToString() + " " + Rect(rect.left, rect.top, rect.right, rect.bottom));
+        }
+
         return BOOL.TRUE;
     }
 
-    private static void Key(ushort key, bool shift = false)
+    private static void Press(params ReadOnlySpan<ushort> keys)
     {
-        INPUT* inputs = stackalloc INPUT[4];
-        int count = 0;
-        if (shift)
+        foreach (ushort key in keys)
         {
-            inputs[count] = new INPUT { type = INPUT.INPUT_KEYBOARD };
-            inputs[count++].ki.wVk = VK.VK_SHIFT;
+            Send(key, up: false);
+            Send(key, up: true);
         }
-
-        inputs[count] = new INPUT { type = INPUT.INPUT_KEYBOARD };
-        inputs[count++].ki.wVk = key;
-        inputs[count] = new INPUT { type = INPUT.INPUT_KEYBOARD };
-        inputs[count].ki.wVk = key;
-        inputs[count++].ki.dwFlags = KEYEVENTF_KEYUP;
-        if (shift)
-        {
-            inputs[count] = new INPUT { type = INPUT.INPUT_KEYBOARD };
-            inputs[count].ki.wVk = VK.VK_SHIFT;
-            inputs[count++].ki.dwFlags = KEYEVENTF_KEYUP;
-        }
-
-        _ = SendInput((uint)count, inputs, sizeof(INPUT));
     }
 
-    private static void Next(uint milliseconds)
+    private static void Shifted(ushort key)
     {
-        _seen = Messages.Count;
-        _ = SetTimer(HWND.NULL, 0, milliseconds, &OnStep);
+        Send(VK.VK_SHIFT, up: false);
+        Press(key);
+        Send(VK.VK_SHIFT, up: true);
     }
 
-    [System.Runtime.InteropServices.UnmanagedCallersOnly]
-    private static void OnStep(HWND window, uint message, nuint id, uint time)
+    // One key, with its scan code: an IME reads the scan code of a key, and a key of SendInput has none unless it is given.
+    private static void Send(ushort key, bool up)
     {
-        _ = KillTimer(window, id);
-        try
-        {
-            Step();
-        }
-        catch (Exception exception)
-        {
-            Line("failed", exception.Message);
-            Finish(FindWindow());
-        }
+        var input = new INPUT { type = INPUT.INPUT_KEYBOARD };
+        input.ki.wVk = key;
+        input.ki.wScan = (ushort)MapVirtualKeyW(key, MAPVK_VK_TO_VSC);
+        input.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+        _ = SendInput(1, &input, sizeof(INPUT));
     }
 
     [System.Runtime.InteropServices.UnmanagedCallersOnly]
     private static void OnLimit(HWND window, uint message, nuint id, uint time)
     {
         _ = KillTimer(window, id);
-        Line("timeout", "60 s");
+        Line("timeout", "90 s");
+        CloseEdge();
         Finish(FindWindow());
     }
 
@@ -328,5 +416,35 @@ internal static unsafe class KeysCheck
         _ = PostMessageW(window, WM.WM_CLOSE, 0, 0);
     }
 
-    private static void Line(string name, string value) => Lines.Add(name + " " + value);
+    private static string Rect(int left, int top, int right, int bottom) =>
+        string.Create(CultureInfo.InvariantCulture, $"{left} {top} {right} {bottom}");
+
+    private static string Elapsed() =>
+        string.Create(CultureInfo.InvariantCulture, $"{Stopwatch.GetElapsedTime(Start).TotalMilliseconds:0} ms");
+
+    // Each line also goes to the console, so that the runner's log shows the steps as they come.
+    private static void Line(string name, string value)
+    {
+        string line = name + " " + value;
+        Lines.Add(line);
+        Console.WriteLine(line);
+    }
+
+    private struct Found
+    {
+        public int Count;
+        public bool Write;
+    }
+
+    private sealed record Step(string Name, Action Send, Func<bool> Done, int Limit);
+
+    private sealed class Watcher(Func<KeyInput, bool> ask)
+    {
+        public bool Ask(KeyInput input)
+        {
+            bool taken = ask(input);
+            Keys.Add(string.Create(CultureInfo.InvariantCulture, $"  {input.Kind} {input.Key} {input.Modifiers} taken {taken}"));
+            return taken;
+        }
+    }
 }

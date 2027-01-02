@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using XylemUI.Text;
+using XylemUI.Platform.Windows;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
@@ -138,6 +139,11 @@ internal static class InputCost
             report.Number("us_per_view_f6_p50", Median(21, () => window.TimeAsked(Key.F6, KeyModifiers.None, taken: false)));
             report.Number("us_per_view_bound_key_p50", Median(21, () => window.TimeAsked(Key.S, KeyModifiers.Control, taken: true)));
             report.Number("us_per_view_enter_and_leave_p50", Median(21, window.TimeEnterAndLeave));
+
+            // A key a web view reports is read by a hidden window of Win32 first, with the modifiers held and the character (row WV1).
+            using var reader = new Win32Window("XylemUI view keys", 200, 100);
+            report.Number("us_per_view_read_plain_key_p50", Median(21, () => window.TimeReadAndAsked(reader, 'J', Key.J)));
+            report.Number("us_per_view_read_f6_p50", Median(21, () => window.TimeReadAndAsked(reader, 0x75, Key.F6)));
         }
 
         TextFieldCost.Run(report);
@@ -1034,6 +1040,22 @@ internal static class InputCost
             return microseconds;
         }
 
+        // The microseconds of one key a web view reports as a message's values (WebView2's AcceleratorKeyPressed): the window reads it
+        // (Win32Window.ReadNativeViewKey, which reads GetKeyState and ToUnicodeEx), then the view asks about it. The window takes neither
+        // key. Reads and asks as many before, unmeasured.
+        public double TimeReadAndAsked(Win32Window reader, uint virtualKey, Key key)
+        {
+            if (!_tree.MainWindow.Focus.Focus(_second))
+            {
+                throw new InvalidOperationException("The view did not take the focus.");
+            }
+
+            ReadAndAsk(reader, virtualKey, key);
+            long start = Stopwatch.GetTimestamp();
+            ReadAndAsk(reader, virtualKey, key);
+            return Stopwatch.GetElapsedTime(start).TotalMicroseconds / InputCost.Moves;
+        }
+
         // The microseconds of one Tab into the view and one out of it. Makes as many before, unmeasured.
         public double TimeEnterAndLeave()
         {
@@ -1078,6 +1100,19 @@ internal static class InputCost
                 if (ask(input) != taken)
                 {
                     throw new InvalidOperationException($"The window did not answer {taken} for {key}.");
+                }
+            }
+        }
+
+        private void ReadAndAsk(Win32Window reader, uint virtualKey, Key key)
+        {
+            Func<KeyInput, bool> ask = _tree.MainWindow.NativeViewKey!;
+            for (int i = 0; i < InputCost.Moves; i++)
+            {
+                // WM_KEYDOWN, with the repeat count 1 and the key's scan code in the lParam.
+                if (reader.ReadNativeViewKey(0x0100, (nint)virtualKey, 0x1) is not { } input || input.Key != key || ask(input))
+                {
+                    throw new InvalidOperationException($"The window did not read {key}, or took it.");
                 }
             }
         }
