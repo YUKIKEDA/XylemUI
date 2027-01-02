@@ -208,6 +208,57 @@ public sealed class PathCombineTests
     }
 
     /// <summary>
+    /// A contour that is thinner than the errors of the combination and small is left out, and one just above either limit is kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A square, and a shape as large that reaches into it by a strip of <paramref name="width"/> by <paramref name="height"/>. Both are
+    ///   made of lines, or one side of the strip is a curve.
+    /// - For lines in a box of 128, a contour goes when it is at most two steps of the grid thick, which are 2^-18 each. With a curve in a
+    ///   box of 512 the limit is 0.01, and the area is at most 0.04.
+    ///
+    /// Steps:
+    /// - Intersect them.
+    ///
+    /// Expected:
+    /// - Nothing below both limits. Above one of them, one contour with the strip's box, to 0.001 across and 0.00001 down.
+    /// </remarks>
+    /// <param name="size">The side of the box around both shapes.</param>
+    /// <param name="width">The width of the strip.</param>
+    /// <param name="height">The height of the strip.</param>
+    /// <param name="isCurved">Whether a side of the strip is a curve.</param>
+    /// <param name="isKept">Whether the strip is in the result.</param>
+    [Theory]
+    [InlineData(128, 0.75f, 2f / (1 << 18), false, false)]
+    [InlineData(128, 0.75f, 3f / (1 << 18), false, true)]
+    [InlineData(512, 2, 0.0095f, true, false)]
+    [InlineData(512, 2, 0.0105f, true, true)]
+    [InlineData(512, 4, 0.0095f, true, false)]
+    [InlineData(512, 4.5f, 0.0095f, true, true)]
+    public void Combine_ThinContour_IsLeftOutBelowTheLimitsOnly(float size, float width, float height, bool isCurved, bool isKept)
+    {
+        float half = size / 2;
+        PathGeometry square = new PathBuilder().MoveTo(0, -half).LineTo(size, -half).LineTo(size, height).LineTo(0, height).Close().Build();
+        PathBuilder strip = new PathBuilder().MoveTo(half, half).LineTo(half, 0).LineTo(half + width, 0);
+        strip = isCurved ? strip.QuadTo(half + width + 8, half / 2, half + width, half) : strip.LineTo(half + width, half);
+
+        PathGeometry both = square.Combine(strip.Close().Build(), PathOperation.Intersect);
+
+        if (!isKept)
+        {
+            Assert.Equal(0, both.Verbs.Length);
+            return;
+        }
+
+        Assert.Equal(1, both.Verbs.ToArray().Count(static verb => verb == PathVerb.Move));
+        Vector2[] points = both.Points.ToArray();
+        Assert.Equal(half, points.Min(static p => p.X), 0.001f);
+        Assert.Equal(half + width, points.Max(static p => p.X), 0.001f);
+        Assert.Equal(0, points.Min(static p => p.Y), 0.00001f);
+        Assert.Equal(height, points.Max(static p => p.Y), 0.00001f);
+    }
+
+    /// <summary>
     /// A shape that does not change, and an operation that is none of the four, are refused, and nothing is written.
     /// </summary>
     /// <remarks>
