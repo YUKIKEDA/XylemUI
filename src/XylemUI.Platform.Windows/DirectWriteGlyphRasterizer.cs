@@ -72,6 +72,9 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
     private byte[] _layerCoverage = [];
     private byte[] _colorPixels = [];
 
+    // A sideways bitmap glyph (GlyphKey.Sideways) scaled as it stands, before it is turned into the atlas.
+    private byte[] _standing = [];
+
     // The bitmap glyph whose PNG _png holds: its font, glyph, and the strike DirectWrite returned (0 for none).
     private (Font? Font, uint Glyph, uint Strike) _decoded;
     private Bitmap _bitmap;
@@ -306,7 +309,7 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
 
         if (runs is null)
         {
-            used = AddLayer(&run, 0, 0, textColor, mode, used);
+            used = AddLayer(&run, 0, 0, textColor, mode, key.Sideways, used);
         }
         else
         {
@@ -326,6 +329,7 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
                         layer->Base.baselineOriginY,
                         inTextColor ? textColor : layer->Base.runColor,
                         mode,
+                        key.Sideways,
                         used
                     );
                 }
@@ -364,19 +368,21 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
     }
 
     // One layer's grayscale (or bilevel) coverage, after the layers before it in _layerCoverage. Returns the bytes used so far.
-    private int AddLayer(DWRITE_GLYPH_RUN* run, float originX, float originY, DXGI_RGBA color, DWRITE_RENDERING_MODE1 mode, int used)
+    private int AddLayer(DWRITE_GLYPH_RUN* run, float originX, float originY, DXGI_RGBA color, DWRITE_RENDERING_MODE1 mode, bool sideways, int used)
     {
+        // A sideways layer's origin turns with it.
+        DWRITE_MATRIX turn = Turn(-originY, originX);
         IDWriteGlyphRunAnalysis* analysis;
         ThrowIfFailed(
             _factory->CreateGlyphRunAnalysis(
                 run,
-                null,
+                sideways ? &turn : null,
                 mode,
                 DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL,
                 DWRITE_GRID_FIT_MODE.DWRITE_GRID_FIT_MODE_DEFAULT,
                 DWRITE_TEXT_ANTIALIAS_MODE.DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-                originX,
-                originY,
+                sideways ? 0 : originX,
+                sideways ? 0 : originY,
                 &analysis
             ),
             "IDWriteFactory3::CreateGlyphRunAnalysis"
@@ -490,7 +496,9 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
         int height = Side(_bitmap.Height * ratio);
         int left = (int)Math.Clamp(Math.Round(-_bitmap.OriginX * ratio, MidpointRounding.AwayFromZero), -65536, 65536);
         int top = (int)Math.Clamp(Math.Round(_bitmap.OriginY * ratio, MidpointRounding.AwayFromZero), -65536, 65536);
-        return new GlyphBox(left, top, width, height, IsColor: true);
+
+        // Turned to the right, the picture's bottom is its left side, and its left its top.
+        return key.Sideways ? new GlyphBox(top - height, -left, height, width, IsColor: true) : new GlyphBox(left, top, width, height, IsColor: true);
 
         static int Side(double side) => (int)Math.Clamp(Math.Round(side, MidpointRounding.AwayFromZero), 1, 65536);
     }
@@ -504,8 +512,55 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
             return;
         }
 
-        _scaler.Scale(_png.Pixels, _bitmap.Width, _bitmap.Height, destination, _colorBox.Width, _colorBox.Height, stride);
+        if (!key.Sideways)
+        {
+            _scaler.Scale(_png.Pixels, _bitmap.Width, _bitmap.Height, destination, _colorBox.Width, _colorBox.Height, stride);
+            return;
+        }
+
+        int width = _colorBox.Height;
+        int height = _colorBox.Width;
+        if (_standing.Length < width * height * 4)
+        {
+            _standing = GC.AllocateUninitializedArray<byte>(Math.Max(width * height * 4, _standing.Length * 2));
+        }
+
+        _scaler.Scale(_png.Pixels, _bitmap.Width, _bitmap.Height, _standing, width, height, width * 4);
+        TurnRight(_standing, width, height, destination, stride);
     }
+
+    /// <summary>
+    /// Writes a picture turned 90 degrees to the right: its first row is the last column.
+    /// </summary>
+    /// <param name="standing">The picture, 4 bytes a pixel, its rows packed.</param>
+    /// <param name="width">The picture's width.</param>
+    /// <param name="height">The picture's height, the turned one's width.</param>
+    /// <param name="destination">The turned picture.</param>
+    /// <param name="stride">The bytes of a row of <paramref name="destination"/>.</param>
+    internal static void TurnRight(ReadOnlySpan<byte> standing, int width, int height, Span<byte> destination, int stride)
+    {
+        for (int y = 0; y < height; y++)
+        {
+            ReadOnlySpan<byte> row = standing.Slice(y * width * 4, width * 4);
+            for (int x = 0; x < width; x++)
+            {
+                row.Slice(x * 4, 4).CopyTo(destination.Slice((x * stride) + ((height - 1 - y) * 4), 4));
+            }
+        }
+    }
+
+    // The matrix that turns a glyph 90 degrees to the right, as a sideways run of vertical text lies (design §4.16), and moves it: its
+    // right goes down, and its top to the right.
+    private static DWRITE_MATRIX Turn(float right, float down) =>
+        new()
+        {
+            m11 = 0,
+            m12 = 1,
+            m21 = -1,
+            m22 = 0,
+            dx = right,
+            dy = down,
+        };
 
     // Lays the layers, in order, over each other in _colorPixels (premultiplied BGRA, "over"), and returns the box of their union.
     private GlyphBox Composite()
@@ -652,12 +707,17 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
         IDWriteFontFace3* face = FaceOf(key.Font);
         DWRITE_RENDERING_MODE1 mode;
         DWRITE_GRID_FIT_MODE gridFit;
+
+        // A sideways glyph is drawn turned, so that its smoothing is that of the screen's rows and columns, and its subpixel step is
+        // down its own baseline (design §4.16).
+        float step = key.SubpixelX / (float)GlyphPosition.SubpixelSteps;
+        DWRITE_MATRIX turn = Turn(0, step);
         ThrowIfFailed(
             face->GetRecommendedRenderingMode(
                 key.PixelSize,
                 96,
                 96,
-                null,
+                key.Sideways ? &turn : null,
                 BOOL.FALSE,
                 DWRITE_OUTLINE_THRESHOLD.DWRITE_OUTLINE_THRESHOLD_ANTIALIASED,
                 DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL,
@@ -671,6 +731,14 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
         // An outline is what DirectWrite recommends for large text it would draw as a path; the analysis needs a rendering mode,
         // and GPUI takes the symmetric one there (direct_write.rs, lines 726 to 729).
         if (mode == DWRITE_RENDERING_MODE1.DWRITE_RENDERING_MODE1_OUTLINE)
+        {
+            mode = DWRITE_RENDERING_MODE1.DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC;
+        }
+
+        // A sideways glyph stands on a quarter of a pixel down the screen, which only the symmetric mode smooths: in the other one the
+        // quarters would be lost, or the whole glyph would go to the next pixel. Skia draws every glyph in it
+        // (src/ports/SkScalerContext_win_dw.cpp).
+        if (key.Sideways)
         {
             mode = DWRITE_RENDERING_MODE1.DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC;
         }
@@ -709,12 +777,12 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
         ThrowIfFailed(
             _factory->CreateGlyphRunAnalysis(
                 &run,
-                null,
+                key.Sideways ? &turn : null,
                 mode,
                 DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL,
                 gridFit,
                 antialias,
-                key.SubpixelX / (float)GlyphPosition.SubpixelSteps,
+                key.Sideways ? 0 : step,
                 0,
                 &analysis
             ),

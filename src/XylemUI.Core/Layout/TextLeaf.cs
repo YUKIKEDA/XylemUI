@@ -25,12 +25,15 @@ internal sealed class TextLeaf
     private const int OwnTrimmingBit = 1 << 7;
 
     // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement. Above
-    // the spacing, whether the text is code, which runs left to right, whether the paragraphs follow the layout's direction, and
+    // the spacing, the writing mode in two bits (design §4.16), whether the text is code, which runs left to right, whether the paragraphs follow the layout's direction, and
     // whether the leaf set that itself (design §4.2).
+    private const int WritingModeShift = 2;
+    private const int WritingModeBits = 0b11 << WritingModeShift;
     private const int CodeBit = 1 << 4;
     private const int LayoutOrderBit = 1 << 5;
     private const int OwnReadingOrderBit = 1 << 6;
     private const int OwnSpacingBit = 1 << 7;
+    private const int NotSpacingBits = OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit | CodeBit | WritingModeBits;
     private byte _placement;
     private byte _spacing = (byte)TextSpacing.Default;
 
@@ -226,7 +229,7 @@ internal sealed class TextLeaf
     /// <summary>
     /// Gets the spacing of punctuation the text is shaped with (design §4.14).
     /// </summary>
-    public TextSpacing Spacing => (TextSpacing)(_spacing & ~(OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit | CodeBit));
+    public TextSpacing Spacing => (TextSpacing)(_spacing & ~NotSpacingBits);
 
     /// <summary>
     /// Gets or sets a value indicating whether the leaf set its spacing of punctuation itself, which its ancestors do not change.
@@ -250,8 +253,43 @@ internal sealed class TextLeaf
             return false;
         }
 
-        _spacing = (byte)((_spacing & (OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit | CodeBit)) | (int)spacing);
+        _spacing = (byte)((_spacing & NotSpacingBits) | (int)spacing);
         DropCaches();
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the direction the lines run and stack in (design §4.16, "行"). In a vertical leaf, every width of the line cache is along
+    /// a line, downwards, and every height across the lines.
+    /// </summary>
+    public WritingMode WritingMode => (WritingMode)((_spacing & WritingModeBits) >> WritingModeShift);
+
+    /// <summary>
+    /// Gets a value indicating whether the lines run from top to bottom.
+    /// </summary>
+    public bool IsVertical => (_spacing & WritingModeBits) != 0;
+
+    /// <summary>
+    /// Replaces the writing mode. A change between horizontal and vertical lines drops the text shaped once and the lines, which are
+    /// shaped for the one; the two vertical modes stack the same lines from the other side.
+    /// </summary>
+    /// <param name="mode">The writing mode.</param>
+    /// <returns><see langword="true"/> when it changed.</returns>
+    public bool SetWritingMode(WritingMode mode)
+    {
+        if (mode == WritingMode)
+        {
+            return false;
+        }
+
+        bool vertical = IsVertical;
+        _spacing = (byte)((_spacing & ~WritingModeBits) | ((int)mode << WritingModeShift));
+        if (vertical != IsVertical)
+        {
+            DropLayout();
+        }
+
+        ForgetOverhang();
         return true;
     }
 

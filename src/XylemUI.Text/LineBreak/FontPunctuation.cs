@@ -6,10 +6,12 @@ namespace XylemUI.Text.LineBreak;
 /// <summary>
 /// What a font gives the trimming of the spaces of punctuation (design §4.14, "字の種類" and "halt を持たない書体"): whether it trims
 /// with the OpenType <c>halt</c> feature at all, and the classes of the dots, the colons, and the quotes, which its glyphs decide.
-/// Read once for each font and language, as Chromium's <c>HanKerning::FontData</c> (han_kerning.cc at 320d40ac, lines 401 to 532).
+/// The upright runs of vertical text (design §4.16, "整形") have a record of their own, with <c>vhal</c> and the glyphs' boxes along the
+/// line. Read once for each font and language, as Chromium's <c>HanKerning::FontData</c> (han_kerning.cc at 320d40ac, lines 401 to 532).
 /// </summary>
 internal sealed class FontPunctuation
 {
+    private const uint Vhal = ((uint)'v' << 24) | ((uint)'h' << 16) | ((uint)'a' << 8) | 'l';
     private const uint Halt = ((uint)'h' << 24) | ((uint)'a' << 16) | ((uint)'l' << 8) | 't';
 
     // The characters whose class the font decides, in Chromium's order: the dots, the colon, the semicolon, and the quotes.
@@ -23,6 +25,7 @@ internal sealed class FontPunctuation
     private readonly PunctuationClass _colon;
     private readonly PunctuationClass _semicolon;
     private readonly bool _fullWidthQuotes;
+    private readonly RunOrientation _orientation;
 
     // The close marks whose halved advance was read (design §4.14, "行の終わり"), what halt takes off the advance of each, and how
     // far it moves the glyph, in font units.
@@ -33,6 +36,7 @@ internal sealed class FontPunctuation
 
     private FontPunctuation(
         TextLanguage language,
+        RunOrientation orientation,
         bool trims,
         PunctuationClass dot,
         PunctuationClass colon,
@@ -41,6 +45,7 @@ internal sealed class FontPunctuation
     )
     {
         Language = language;
+        _orientation = orientation;
         Trims = trims;
         _dot = dot;
         _colon = colon;
@@ -82,33 +87,44 @@ internal sealed class FontPunctuation
     /// <param name="font">The font.</param>
     /// <param name="language">The language of the text.</param>
     /// <param name="shaper">The shaper, of this thread, which shapes the characters whose class the font decides.</param>
+    /// <param name="orientation">How the run lies. A sideways one is shaped as horizontal text is, and has its punctuation.</param>
     /// <returns>The punctuation.</returns>
-    public static FontPunctuation Of(Font font, TextLanguage language, TextShaper shaper)
+    public static FontPunctuation Of(Font font, TextLanguage language, TextShaper shaper, RunOrientation orientation = RunOrientation.Horizontal)
     {
-        FontPunctuation? kept = font.Punctuation;
+        bool upright = orientation == RunOrientation.Upright;
+        FontPunctuation? kept = upright ? font.UprightPunctuation : font.Punctuation;
         if (kept is not null && kept.Language.Handle == language.Handle)
         {
             return kept;
         }
 
-        FontPunctuation read = Read(font, language, shaper);
-        font.Punctuation = read;
+        FontPunctuation read = Read(font, language, shaper, upright ? RunOrientation.Upright : RunOrientation.Horizontal);
+        if (upright)
+        {
+            font.UprightPunctuation = read;
+        }
+        else
+        {
+            font.Punctuation = read;
+        }
+
         return read;
     }
 
-    private static unsafe FontPunctuation Read(Font font, TextLanguage language, TextShaper shaper)
+    private static unsafe FontPunctuation Read(Font font, TextLanguage language, TextShaper shaper, RunOrientation orientation)
     {
         // Chromium leaves Yu Gothic UI out for its glyphs (crbug.com/331123676); its version of Windows 11 has no halt anyway.
-        if (!HasHalt(font.HarfBuzzFace) || font.FamilyName.StartsWith("Yu Gothic UI", StringComparison.Ordinal))
+        bool upright = orientation == RunOrientation.Upright;
+        if (!HasFeature(font.HarfBuzzFace, upright ? Vhal : Halt) || font.FamilyName.StartsWith("Yu Gothic UI", StringComparison.Ordinal))
         {
-            return With(language);
+            return With(language, orientation);
         }
 
         // Shaped, not looked up in the character map: a feature such as locl can give the character another glyph.
-        ReadOnlySpan<ShapedGlyph> glyphs = shaper.ShapeRange(font, Decided, 0, Decided.Length, language);
+        ReadOnlySpan<ShapedGlyph> glyphs = Shape(font, Decided, language, default, shaper, orientation);
         if (glyphs.Length != Decided.Length)
         {
-            return With(language);
+            return With(language, orientation);
         }
 
         Span<int> advances = stackalloc int[Decided.Length];
@@ -120,7 +136,7 @@ internal sealed class FontPunctuation
             ShapedGlyph glyph = glyphs[i];
             if (glyph.Cluster != i)
             {
-                return With(language);
+                return With(language, orientation);
             }
 
             HarfBuzz.GlyphExtents extents;
@@ -131,8 +147,11 @@ internal sealed class FontPunctuation
             }
 
             advances[i] = glyph.XAdvance;
-            lefts[i] = extents.XBearing + glyph.XOffset;
-            rights[i] = lefts[i] + extents.Width;
+
+            // Along the line: from the left of the box to its right, or for an upright glyph from its top to its bottom (HarfBuzz's
+            // height is negative downwards).
+            lefts[i] = glyph.XOffset + (upright ? -extents.YBearing : extents.XBearing);
+            rights[i] = lefts[i] + (upright ? -extents.Height : extents.Width);
         }
 
         PunctuationClass dot = ClassOf(advances, lefts, rights, 0, Dots);
@@ -141,7 +160,7 @@ internal sealed class FontPunctuation
         bool fullWidthQuotes =
             ClassOf(advances, lefts, rights, QuotesAt, 2) == PunctuationClass.Open
             && ClassOf(advances, lefts, rights, QuotesAt + 2, 2) == PunctuationClass.Close;
-        return new FontPunctuation(language, true, dot, colon, semicolon, fullWidthQuotes);
+        return new FontPunctuation(language, orientation, true, dot, colon, semicolon, fullWidthQuotes);
     }
 
     /// <summary>
@@ -165,13 +184,13 @@ internal sealed class FontPunctuation
         }
 
         ReadOnlySpan<char> text = [mark];
-        ReadOnlySpan<ShapedGlyph> full = shaper.ShapeRange(font, text, 0, 1, Language);
+        ReadOnlySpan<ShapedGlyph> full = Shape(font, text, Language, default, shaper, _orientation);
         int saving = 0;
         int shift = 0;
         if (full.Length == 1)
         {
             (int advance, int offset) = (full[0].XAdvance, full[0].XOffset);
-            ReadOnlySpan<ShapedGlyph> halved = shaper.ShapeRange(font, text, 0, 1, Language, null, halt: [0]);
+            ReadOnlySpan<ShapedGlyph> halved = Shape(font, text, Language, [0], shaper, _orientation);
             if (halved.Length == 1 && advance > halved[0].XAdvance)
             {
                 (saving, shift) = (advance - halved[0].XAdvance, halved[0].XOffset - offset);
@@ -191,8 +210,20 @@ internal sealed class FontPunctuation
         return (saving, shift);
     }
 
-    private static FontPunctuation With(TextLanguage language) =>
-        new(language, false, PunctuationClass.Other, PunctuationClass.Other, PunctuationClass.Other, false);
+    private static ReadOnlySpan<ShapedGlyph> Shape(
+        Font font,
+        ReadOnlySpan<char> text,
+        TextLanguage language,
+        ReadOnlySpan<int> halt,
+        TextShaper shaper,
+        RunOrientation orientation
+    ) =>
+        orientation == RunOrientation.Upright
+            ? shaper.ShapeInLine(font, orientation, text, 0, text.Length, language, null, 0, halt, rightToLeft: false)
+            : shaper.ShapeRange(font, text, 0, text.Length, language, null, halt: halt);
+
+    private static FontPunctuation With(TextLanguage language, RunOrientation orientation) =>
+        new(language, orientation, false, PunctuationClass.Other, PunctuationClass.Other, PunctuationClass.Other, false);
 
     // The class of a group of glyphs from their ink boxes (han_kerning.cc lines 48 to 137): all in the left half of the first's
     // advance is a close, all in the right half an open, all in the middle half no wider than half a middle. Glyphs of other
@@ -235,7 +266,7 @@ internal sealed class FontPunctuation
         : right - left <= half && left >= half / 2 ? PunctuationClass.Middle
         : PunctuationClass.Other;
 
-    private static unsafe bool HasHalt(nint face)
+    private static unsafe bool HasFeature(nint face, uint feature)
     {
         Span<uint> tags = stackalloc uint[32];
         uint offset = 0;
@@ -248,7 +279,7 @@ internal sealed class FontPunctuation
                 total = HarfBuzz.OtLayoutTableGetFeatureTags(face, HarfBuzz.TagGpos, offset, &count, pinned);
             }
 
-            if (tags[..(int)count].Contains(Halt))
+            if (tags[..(int)count].Contains(feature))
             {
                 return true;
             }

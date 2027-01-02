@@ -127,7 +127,8 @@ public sealed class VerticalShapingTests : IDisposable
     }
 
     /// <summary>
-    /// A sideways part is shaped as horizontal text, with the same glyphs and advances, for a font without vrtr.
+    /// A sideways part is shaped as horizontal text, with the same glyphs and advances, for a font without vrtr. Its baseline is
+    /// below the line's center by as much as puts the middle of the ascent and the descent on it (design §4.16, "整形").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -137,14 +138,15 @@ public sealed class VerticalShapingTests : IDisposable
     /// - Shape "Ah1" sideways and from left to right.
     ///
     /// Expected:
-    /// - The same glyphs.
+    /// - The same glyphs, each lower by (1,160 - 288) / 2 = 436.
     /// </remarks>
     [Fact]
     public void Sideways_ShapesAsHorizontalText()
     {
         ShapedGlyph[] horizontal = _shaper.ShapeRange(_punct, "Ah1", 0, 3, TestFont.Japanese).ToArray();
 
-        Assert.Equal(horizontal, _shaper.ShapeSideways(_punct, "Ah1", 0, 3, TestFont.Japanese).ToArray());
+        ShapedGlyph[] lowered = [.. horizontal.Select(glyph => glyph with { YOffset = glyph.YOffset - 436 })];
+        Assert.Equal(lowered, Sideways("Ah1"));
     }
 
     /// <summary>
@@ -257,9 +259,9 @@ public sealed class VerticalShapingTests : IDisposable
     {
         var own = new FontFeatures(FontFeature.Create("vrtr", 0));
 
-        _ = _shaper.ShapeSideways(_punct, "Ah", 0, 2, TestFont.Japanese);
+        _ = Sideways("Ah");
         string sideways = Read(_shaper.LastFeatures);
-        _ = _shaper.ShapeSideways(_punct, "Ah", 0, 2, TestFont.Japanese, own);
+        _ = Sideways("Ah", own);
         string overridden = Read(_shaper.LastFeatures);
         _ = _shaper.ShapeVertical(_punct, "Ah", 0, 2, TestFont.Japanese);
         int upright = _shaper.LastFeatures.Length;
@@ -269,6 +271,22 @@ public sealed class VerticalShapingTests : IDisposable
         Assert.Equal(("vrtr 1 0 end", "vrtr 1 0 end, vrtr 0 0 end"), (sideways, overridden));
         Assert.Equal((0, 0), (upright, horizontal));
     }
+
+    private ShapedGlyph[] Sideways(string text, FontFeatures? features = null) =>
+        _shaper
+            .ShapeInLine(
+                _punct,
+                RunOrientation.Sideways,
+                text,
+                0,
+                text.Length,
+                TestFont.Japanese,
+                features,
+                script: 0,
+                halt: default,
+                rightToLeft: false
+            )
+            .ToArray();
 
     // The features as "tag value start end", the tag as its four letters and the end of every cluster as "end".
     private static string Read(ReadOnlySpan<Interop.HarfBuzz.Feature> features)

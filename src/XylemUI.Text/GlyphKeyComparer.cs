@@ -26,7 +26,7 @@ internal sealed class GlyphKeyComparer : IEqualityComparer<GlyphKey>
         && x.SubpixelX == y.SubpixelX
         && x.Coverage == y.Coverage
         && x.TextColor == y.TextColor
-        && x.Aliased == y.Aliased;
+        && x.Marks == y.Marks;
 
     /// <inheritdoc/>
     public int GetHashCode(GlyphKey obj) => Hash(in obj);
@@ -41,7 +41,7 @@ internal sealed class GlyphKeyComparer : IEqualityComparer<GlyphKey>
         uint hash = (uint)RuntimeHelpers.GetHashCode(key.Font);
         hash = (hash * 0x9E3779B1u) ^ key.GlyphId;
         hash = (hash * 0x9E3779B1u) ^ (uint)BitConverter.SingleToInt32Bits(key.PixelSize);
-        hash = (hash * 0x9E3779B1u) ^ (uint)key.SubpixelX ^ ((uint)key.Coverage << 3) ^ (key.Aliased ? 1u << 5 : 0u);
+        hash = (hash * 0x9E3779B1u) ^ (uint)key.SubpixelX ^ ((uint)key.Coverage << 3) ^ ((uint)key.Marks << 5);
         hash = (hash * 0x9E3779B1u) ^ key.TextColor;
         return (int)(hash ^ (hash >> 15));
     }

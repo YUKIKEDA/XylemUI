@@ -130,10 +130,13 @@ internal sealed partial class LineLayoutResult
                 float size = styles[glyph.Run].Size * run.Scale;
                 float at = pen + glyph.OffsetX;
                 font.Cover(glyph.GlyphId);
-                left = MathF.Min(left, at - (font.ReachLeft * size));
-                right = MathF.Max(right, at + (font.ReachRight * size));
-                above = MathF.Max(above, (font.ReachUp * size) + glyph.OffsetY);
-                below = MathF.Max(below, (font.ReachDown * size) - glyph.OffsetY);
+
+                // The line of an upright run of vertical text goes down the glyph, and its right is the line's top (design §4.16).
+                bool upright = run.Orientation == RunOrientation.Upright;
+                left = MathF.Min(left, at - ((upright ? font.ReachUp : font.ReachLeft) * size));
+                right = MathF.Max(right, at + ((upright ? font.ReachDown : font.ReachRight) * size));
+                above = MathF.Max(above, ((upright ? font.ReachRight : font.ReachUp) * size) + glyph.OffsetY);
+                below = MathF.Max(below, ((upright ? font.ReachLeft : font.ReachDown) * size) - glyph.OffsetY);
             }
 
             // The advance too, which a background fills.
@@ -205,8 +208,9 @@ internal sealed partial class LineLayoutResult
                             float size = styles[glyph.Run].Size * run.Scale;
                             float at = pen + glyph.OffsetX;
                             run.Font.Cover(glyph.GlyphId);
-                            left = MathF.Min(left, at - (run.Font.ReachLeft * size));
-                            right = MathF.Max(right, at + (run.Font.ReachRight * size));
+                            bool upright = run.Orientation == RunOrientation.Upright;
+                            left = MathF.Min(left, at - ((upright ? run.Font.ReachUp : run.Font.ReachLeft) * size));
+                            right = MathF.Max(right, at + ((upright ? run.Font.ReachDown : run.Font.ReachRight) * size));
                         }
 
                         // The advance too, which a background fills (a wide space, the room of an inline object).

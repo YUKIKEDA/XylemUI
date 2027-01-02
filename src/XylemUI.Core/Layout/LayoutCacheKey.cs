@@ -233,9 +233,10 @@ internal readonly record struct LayoutCacheKey(
             return true;
         }
 
-        if (node.Text is not null)
+        // A vertical text breaks its lines at its height (design §4.16, "行").
+        if (node.Text is { } text)
         {
-            return false;
+            return text.IsVertical;
         }
 
         if (node.Layout.Measure is not null)

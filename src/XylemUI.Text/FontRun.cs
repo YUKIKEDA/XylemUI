@@ -13,9 +13,13 @@ public readonly record struct FontRun(Font Font, int Start, int Length, float Sc
 {
     private const int LevelShift = 20;
     private const uint ScriptMask = (1u << LevelShift) - 1;
+    private const uint LevelMask = 0xFFu << LevelShift;
+    private const int OrientationShift = LevelShift + 8;
+    private const uint OrientationMask = 0b11u << OrientationShift;
 
-    // The script's four letters in the low 20 bits, 5 bits a letter, and Bidi above them. A field for the level alone would make
-    // every run 8 bytes larger, those of a text that runs left to right as a whole too (design §3.2).
+    // The script's four letters in the low 20 bits, 5 bits a letter, Bidi above them, and Orientation in the 2 bits above that. A
+    // field for the level or the orientation alone would make every run 8 bytes larger, those of a text that runs left to right as a
+    // whole too (design §3.2).
     private readonly uint _scriptAndLevel;
 
     /// <summary>
@@ -35,7 +39,17 @@ public readonly record struct FontRun(Font Font, int Start, int Length, float Sc
     internal byte Bidi
     {
         get => (byte)(_scriptAndLevel >> LevelShift);
-        init => _scriptAndLevel = (_scriptAndLevel & ScriptMask) | ((uint)value << LevelShift);
+        init => _scriptAndLevel = (_scriptAndLevel & ~LevelMask) | ((uint)value << LevelShift);
+    }
+
+    /// <summary>
+    /// Gets how the run's glyphs lie (design §4.16, "字の向き"): <see cref="RunOrientation.Horizontal"/> in a horizontal text, and in
+    /// a vertical one standing or on their side.
+    /// </summary>
+    internal RunOrientation Orientation
+    {
+        get => (RunOrientation)((_scriptAndLevel & OrientationMask) >> OrientationShift);
+        init => _scriptAndLevel = (_scriptAndLevel & ~OrientationMask) | ((uint)value << OrientationShift);
     }
 
     /// <summary>
@@ -67,6 +81,11 @@ public readonly record struct FontRun(Font Font, int Start, int Length, float Sc
         if (Bidi != 0)
         {
             text.Append(", Level = ").Append(Level).Append(", ParagraphLevel = ").Append(ParagraphLevel);
+        }
+
+        if (Orientation != RunOrientation.Horizontal)
+        {
+            text.Append(", Orientation = ").Append(Orientation);
         }
 
         // Two runs that differ in the script alone are not equal: the text shows why.

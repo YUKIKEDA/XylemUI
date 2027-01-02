@@ -233,30 +233,23 @@ internal sealed partial class ShapingResult
             float spacing = styles[r].LetterSpacing;
 
             // The shaper writes each glyph's unsafe-to-break flag straight to its place in `_unsafe`, after the glyphs before it.
-            ReadOnlySpan<int> halt = TrimmedPunctuation(
-                text,
-                run.Start,
-                run.Start + run.Length,
-                0,
-                text.Length,
-                run.Font,
-                styles[r],
-                shaper,
-                note: true
-            );
-            ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
-                run.Font,
-                text,
-                run.Start,
-                run.Length,
-                styles[r].Language,
-                styles[r].Features,
-                run.Script,
-                ref _unsafe,
-                _glyphCount,
-                halt,
-                run.IsRightToLeft
-            );
+            ReadOnlySpan<int> halt = TrimmedPunctuation(text, run.Start, run.Start + run.Length, 0, text.Length, run, styles[r], shaper, note: true);
+            ReadOnlySpan<ShapedGlyph> shaped =
+                run.Orientation != RunOrientation.Horizontal
+                    ? ShapeVertical(text, run, styles[r], halt, shaper)
+                    : shaper.ShapeRange(
+                        run.Font,
+                        text,
+                        run.Start,
+                        run.Length,
+                        styles[r].Language,
+                        styles[r].Features,
+                        run.Script,
+                        ref _unsafe,
+                        _glyphCount,
+                        halt,
+                        run.IsRightToLeft
+                    );
             EnsureGlyphs(_glyphCount + shaped.Length);
             int runGlyphs = _glyphCount;
             for (int g = 0; g < shaped.Length; g++)
@@ -844,23 +837,26 @@ internal sealed partial class ShapingResult
                 runEnd - contextStart,
                 0,
                 length,
-                _runs[run].Font,
+                _runs[run],
                 style,
                 shaper,
                 note: false,
                 haltAt < 0 ? -1 : haltAt - contextStart
             );
-            ReadOnlySpan<ShapedGlyph> shaped = shaper.ShapeRange(
-                _runs[run].Font,
-                scratch.AsSpan(0, length),
-                position - contextStart,
-                runEnd - position,
-                style.Language,
-                style.Features,
-                _runs[run].Script,
-                halt,
-                _runs[run].IsRightToLeft
-            );
+            ReadOnlySpan<ShapedGlyph> shaped =
+                _runs[run].Orientation != RunOrientation.Horizontal
+                    ? ShapeVerticalAgain(scratch.AsSpan(0, length), position - contextStart, runEnd - position, _runs[run], style, halt, shaper)
+                    : shaper.ShapeRange(
+                        _runs[run].Font,
+                        scratch.AsSpan(0, length),
+                        position - contextStart,
+                        runEnd - position,
+                        style.Language,
+                        style.Features,
+                        _runs[run].Script,
+                        halt,
+                        _runs[run].IsRightToLeft
+                    );
             for (int g = 0; g < shaped.Length; g++)
             {
                 ShapedGlyph glyph = shaped[g];
@@ -1198,7 +1194,11 @@ internal sealed partial class ShapingResult
         if (float.IsNaN(_hyphens[run]))
         {
             float advance = 0;
-            foreach (ShapedGlyph glyph in shaper.ShapeRange(_runs[run].Font, Hyphen, 0, Hyphen.Length, _styles[run].Language, _styles[run].Features))
+            ReadOnlySpan<ShapedGlyph> shaped =
+                _runs[run].Orientation != RunOrientation.Horizontal
+                    ? ShapeVerticalAgain(Hyphen, 0, Hyphen.Length, _runs[run], _styles[run], default, shaper)
+                    : shaper.ShapeRange(_runs[run].Font, Hyphen, 0, Hyphen.Length, _styles[run].Language, _styles[run].Features);
+            foreach (ShapedGlyph glyph in shaped)
             {
                 advance += glyph.XAdvance;
             }

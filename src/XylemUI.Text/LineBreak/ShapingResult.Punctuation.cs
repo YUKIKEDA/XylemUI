@@ -35,7 +35,7 @@ internal sealed partial class ShapingResult
         int end,
         int low,
         int high,
-        Font font,
+        in FontRun run,
         in RunStyle style,
         TextShaper shaper,
         bool note,
@@ -60,7 +60,7 @@ internal sealed partial class ShapingResult
             return _halt.AsSpan(0, _haltCount);
         }
 
-        FontPunctuation punctuation = FontPunctuation.Of(font, style.Language, shaper);
+        FontPunctuation punctuation = FontPunctuation.Of(run.Font, style.Language, shaper, run.Orientation);
         if (!punctuation.Trims)
         {
             return default;
@@ -173,7 +173,7 @@ internal sealed partial class ShapingResult
             return NoEndMark;
         }
 
-        FontPunctuation punctuation = FontPunctuation.Of(font, style.Language, shaper);
+        FontPunctuation punctuation = FontPunctuation.Of(font, style.Language, shaper, _runs[run].Orientation);
         if (!punctuation.Trims || ClassAt(_text, mark, punctuation) != PunctuationClass.Close)
         {
             return NoEndMark;

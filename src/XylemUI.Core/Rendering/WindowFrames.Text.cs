@@ -634,6 +634,11 @@ internal sealed partial class WindowFrames
             return each;
         }
 
+        if (text.IsVertical)
+        {
+            return WholePixels(each + VerticalOutside(text, result, cache[cache.Committed].Layout.Lines, rect));
+        }
+
         float outside = 0;
         float top = text.PaddingBorder.Top;
         foreach (LaidLine line in cache[cache.Committed].Layout.Lines)

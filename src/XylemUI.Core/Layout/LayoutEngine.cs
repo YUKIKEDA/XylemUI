@@ -317,11 +317,12 @@ internal static partial class LayoutEngine
         }
 
         // A min-content or max-content width of a leaf comes from its content widths, kept apart from the measurements (row L4).
-        // A dirty leaf dropped them when it was marked, so they are computed again from its new content.
+        // A dirty leaf dropped them when it was marked, so they are computed again from its new content. A vertical text leaf is
+        // measured as its lines break at the height it is given (design §4.16, "行").
         if (
             !commit
             && input.Axis == RequestedAxis.Horizontal
-            && (node.Layout.IntrinsicWidths is not null || node.Text is not null)
+            && (node.Layout.IntrinsicWidths is not null || node.Text is { IsVertical: false })
             && node.FirstChild.IsNone
             && float.IsNaN(input.KnownDimensions.Width)
             && input.Available.Width.Kind is AvailableSpaceKind.MinContent or AvailableSpaceKind.MaxContent
@@ -708,6 +709,11 @@ internal static partial class LayoutEngine
         if (n.Text is { } leaf)
         {
             leaf.PaddingBorder = PaddingBorder(tree, in style, basis);
+            if (leaf.IsVertical && style.HasScrollbarGutter)
+            {
+                // The lines of a vertical text may stack from the content box's right, which is left of the scrollbar's room.
+                leaf.PaddingBorder = leaf.PaddingBorder with { Right = leaf.PaddingBorder.Right + style.ScrollbarGutter.Width };
+            }
 
             // The box, the lines, or their place in it may be new.
             leaf.Overhang = TextLeaf.UnknownOverhang;

@@ -2114,6 +2114,22 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the direction a text leaf's lines run and stack in (design §4.16, "行"). Another one marks the leaf's layout. It is the
+    /// leaf's alone: rows P03c4 and P03c7 give it from <c>Element.WritingMode</c>, with the layout of the boxes.
+    /// </summary>
+    /// <param name="node">The text leaf.</param>
+    /// <param name="mode">The writing mode.</param>
+    /// <exception cref="InvalidOperationException">The node is not a text leaf.</exception>
+    internal void SetTextWritingMode(NodeHandle node, WritingMode mode)
+    {
+        if (TextLeafOf(node).SetWritingMode(mode))
+        {
+            LayoutCacheKey.ForgetHeightReads(this, node);
+            Invalidation.Invalidate(this, node, ChangeKind.Font);
+        }
+    }
+
+    /// <summary>
     /// Sets the language of a text leaf's text, which chooses its fonts (design §4.5), as its own: a change of the locale no longer
     /// gives it another (design §4.11). The same language changes nothing; another drops the leaf's caches and marks its layout.
     /// </summary>
