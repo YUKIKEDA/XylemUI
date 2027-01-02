@@ -27,10 +27,10 @@ public static class BidiTextApp
         var lines = Signal.Create($"first line\n{Olam} {Shalom} 12\nlast {Shalom}");
         var source = new TextBuffer($"first line\nint x; // {Shalom} 12\nend");
         return Column(
-                Field(Text("Mixed"), () => Framed(TextField(mixed))),
-                Field(Text("Hebrew"), () => Framed(TextField(hebrew))),
-                Field(Text("Lines"), () => Framed(TextField(lines, new TextFieldOptions { Multiline = true }).Height(70))),
-                Field(Text("Source"), () => Framed(CodeField(source).Height(90)))
+                Framed(Field(Text("Mixed"), () => TextField(mixed))),
+                Framed(Field(Text("Hebrew"), () => TextField(hebrew))),
+                Framed(Field(Text("Lines"), () => TextField(lines, new TextFieldOptions { Multiline = true }).Height(70))),
+                Framed(Field(Text("Source"), () => CodeField(source).Height(90)))
             )
             .Gap(12)
             .Padding(12);

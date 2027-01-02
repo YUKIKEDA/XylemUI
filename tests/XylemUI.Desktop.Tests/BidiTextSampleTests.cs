@@ -21,6 +21,7 @@ public sealed class BidiTextSampleTests
     /// - Tab to each field and press the keys of the lists below; after each, read the text from the caret on.
     ///
     /// Expected:
+    /// - Each field has its label as its name.
     /// - In the text that runs left to right, Right goes to the next character of the text, also among the Hebrew letters; in the
     ///   Hebrew one, Left does. Down goes to the next line.
     /// </remarks>
@@ -51,8 +52,11 @@ public sealed class BidiTextSampleTests
             Assert.True(rest.Length > 0 || caret == text.Length);
         }
 
+        string? Name() => app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused)).Name;
+
         // Mixed
         Press(Key.Tab, string.Empty);
+        Assert.Equal("Mixed", Name());
         Press(Key.Home, "ab \u05E9");
         Press(Key.Right, "b ");
         Press(Key.Right, " \u05E9");
@@ -65,6 +69,7 @@ public sealed class BidiTextSampleTests
 
         // Hebrew
         Press(Key.Tab, string.Empty);
+        Assert.Equal("Hebrew", Name());
         Press(Key.Home, "\u05E9\u05DC");
         Press(Key.Left, "\u05DC\u05D5");
         Press(Key.Left, "\u05D5\u05DD");
@@ -74,6 +79,7 @@ public sealed class BidiTextSampleTests
 
         // Lines
         Press(Key.Tab, string.Empty);
+        Assert.Equal("Lines", Name());
         Press(Key.Home, "first line\n", KeyModifiers.Control);
         Press(Key.Down, "12\n");
         Press(Key.Home, "\u05E2\u05D5\u05DC\u05DD \u05E9");
@@ -81,6 +87,7 @@ public sealed class BidiTextSampleTests
 
         // Source
         Press(Key.Tab, "first line\n");
+        Assert.Equal("Source", Name());
         Press(Key.Down, "int x; // \u05E9");
         Press(Key.End, "\nend");
         Press(Key.Left, "2\n");
