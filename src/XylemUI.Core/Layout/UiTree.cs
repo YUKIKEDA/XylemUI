@@ -39,10 +39,13 @@ internal sealed partial class UiTree
     /// The text tools of the UI thread, which its text leaves are measured with (design §3.2, "Text leaves"); <see langword="null"/>
     /// for a tree without text leaves.
     /// </param>
-    public UiTree(TextContext? text = null)
+    /// <param name="images">The app's cache of decoded images (<see cref="AppCore.Images"/>); <see langword="null"/> for a tree of no
+    /// app, which has one of its own.</param>
+    public UiTree(TextContext? text = null, AppImageCache? images = null)
     {
         _shallowestFirst = CompareDepth;
         Text = text;
+        CachedImages = images ?? new AppImageCache();
         if (text is not null)
         {
             AppFonts.Track(this);
@@ -120,10 +123,19 @@ internal sealed partial class UiTree
     internal List<ExternalSurfaceBlock> Surfaces => MainWindow.Rows.Surfaces;
 
     /// <summary>
-    /// Gets or sets a value indicating whether animated images play; <see langword="true"/> unless a test's host turns it off, where
-    /// an animated image shows its first frame and keeps no timer (design §5.0.4, "Headless").
+    /// Gets the cache of the images the tree's image elements decoded, which is the app's (design §5.0.4, "Cache").
     /// </summary>
-    internal bool AnimatesImages { get; set; } = true;
+    internal AppImageCache CachedImages { get; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the cache's animated images play; <see langword="true"/> unless a test's host turns it
+    /// off, where an animated image shows its first frame and keeps no timer (design §5.0.4, "Headless").
+    /// </summary>
+    internal bool AnimatesImages
+    {
+        get => CachedImages.Animates;
+        set => CachedImages.Animates = value;
+    }
 
     /// <summary>
     /// Gets or sets what measures the layout and the drawing of each node, while a frame of a window that the developer tools measure
@@ -2581,6 +2593,41 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the path a node and its subtree are cut to (design §5.0, "An element's clip to a path", row R5), in place of the path or the
+    /// shape there. The same path, not written again since, changes nothing. Another marks the node to be drawn and hit tested again, with
+    /// no layout (<see cref="ChangeKind.Clip"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="path">The path, in logical pixels from the top left of the node's border box; <see langword="null"/> for none.</param>
+    public void SetClip(NodeHandle node, PathGeometry? path)
+    {
+        if (path is null && Nodes.GetRef(node).Visual?.Clips is null)
+        {
+            return;
+        }
+
+        if (VisualOf(node).SetClipPath(path))
+        {
+            Invalidation.Invalidate(this, node, ChangeKind.Clip);
+        }
+    }
+
+    /// <summary>
+    /// Sets the function that writes the path a node and its subtree are cut to for the size of its border box, in place of the path or the
+    /// function there. The draw stage calls it. The same function and rule change nothing.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="shape">The function.</param>
+    /// <param name="fillRule">Which points are inside the path.</param>
+    public void SetClip(NodeHandle node, ClipShape shape, FillRule fillRule)
+    {
+        if (VisualOf(node).SetClipShape(shape, fillRule))
+        {
+            Invalidation.Invalidate(this, node, ChangeKind.Clip);
+        }
+    }
+
+    /// <summary>
     /// Sets the width and the height the draw stage reads as a node's own box in place of its layout's (design §5.0, "The drawn
     /// size", row R14): its shadow, background, and border, the box its draw function takes, the center of its transform, the clip of
     /// its content, its cut-out, its hit region, and its box for assistive technology. The box keeps the layout's top left, and the
@@ -3605,6 +3652,7 @@ internal sealed partial class UiTree
 
         p.LastChild = child;
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         if (!c.Layout.Style.IsInFlow)
         {
             p.Layout.OutOfFlowChildren++;
@@ -3684,6 +3732,7 @@ internal sealed partial class UiTree
         }
 
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         if (!c.Layout.Style.IsInFlow)
         {
             p.Layout.OutOfFlowChildren++;
@@ -3810,6 +3859,7 @@ internal sealed partial class UiTree
         p.LastChild = default;
         p.Layout.OutOfFlowChildren = 0;
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         Invalidation.MarkChildrenChanged(this, parent);
 
         // The route of an action from a focused node of a subtree ends at its child now, and the order of Tab is without them.
@@ -3971,6 +4021,7 @@ internal sealed partial class UiTree
         changed.Layout.IsPlainGridItem = style.IsPlainGridItem;
         changed.Layout.IsSubgrid = style.IsSubgrid;
         changed.Versions.LayoutStyle++;
+        LayoutCacheKey.ForgetHeightReads(this, node);
         NodeHandle parent = changed.Parent;
         Invalidation.Invalidate(this, node, ChangeKind.Size);
 
@@ -4292,6 +4343,7 @@ internal sealed partial class UiTree
         }
 
         p.Versions.Children++;
+        LayoutCacheKey.ForgetHeightReads(this, parent);
         if (!inFlow)
         {
             p.Layout.OutOfFlowChildren--;

@@ -76,6 +76,13 @@
     <InternalsVisibleTo Include="XylemUI.E2E" />
     <!-- The micro-benchmarks compare the internal comparison of a text style's key (row T15). -->
     <InternalsVisibleTo Include="XylemUI.Benchmarks" />
+    <!-- The spike of row WV1 places a web page through the native views' seam of row NV1 (INativeView). -->
+    <InternalsVisibleTo Include="WebViewSpike" />
+    <!-- The web view places its browser through the same seam, reads the window's color behind the tree (WindowSurface.Backdrop),
+         and reports its handlers' exceptions as the window's callbacks do (design §5.0.6, row WV1). -->
+    <InternalsVisibleTo Include="XylemUI.WebView" />
+    <!-- Its tests give the part layers of two windows through the same seam (INativeViewSite), as a window does on a move. -->
+    <InternalsVisibleTo Include="XylemUI.WebView.Tests" />
     <!-- Tests that need a real Win32 window or message loop (the render guard, the dispatcher in the loop) live there. -->
     <InternalsVisibleTo Include="XylemUI.Platform.Windows.Tests" />
     <!-- The hit regions are tested against the pixels drawn on WARP (row R4e). -->
