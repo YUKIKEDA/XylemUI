@@ -173,6 +173,7 @@ internal sealed partial class WindowFrames
         _presentDrawn = PresentDrawn;
         _building = _list;
         _window.FrameNeeded = RequestFrame;
+        _window.CachedImages.TargetConnected(target.TextureDevice);
     }
 
     /// <summary>
@@ -1425,7 +1426,7 @@ internal sealed partial class WindowFrames
         ChangeSource before = log?.Enter(ChangeSource.Device) ?? ChangeSource.None;
         try
         {
-            _window.CachedImages.TargetRecreated();
+            _window.CachedImages.TargetRecreated(_target.TextureDevice);
             foreach (ISubtreePictures pictures in _window.Pictures)
             {
                 pictures.PicturesLost();
@@ -1528,6 +1529,8 @@ internal sealed partial class WindowFrames
         }
         else if (!_resizing)
         {
+            // The frame wanted while the window was hidden is this one: an image that goes on when the window shows asks before SetVisible.
+            _frameWanted = false;
             IsFrameRequested = true;
             _scheduler.RequestFrame(_runFrame);
         }

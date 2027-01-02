@@ -385,6 +385,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             SemanticsRole.Figure => AccessKit.RoleFigure,
             SemanticsRole.Pane => AccessKit.RolePane,
             SemanticsRole.Blockquote => AccessKit.RoleBlockquote,
+            SemanticsRole.RowGroup => AccessKit.RoleRowGroup,
             _ => AccessKit.RoleUnknown,
         };
 
@@ -762,9 +763,8 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             );
             AccessKit.NodeAddAction(made, AccessKit.ActionSetTextSelection);
 
-            // The runs take it from the field. Without it, AccessKit gives no boxes for their characters and finds none at a point
-            // (accesskit_consumer's `text.rs`, lines 761 to 766 and 957 to 962). Runs are left to right until row P03b (design §4.4.1,
-            // question 14).
+            // The runs left to right take it from the field; the others have their own. Without it, AccessKit gives no boxes for their
+            // characters and finds none at a point (accesskit_consumer's `text.rs`, lines 761 to 766 and 957 to 962).
             AccessKit.NodeSetTextDirection(made, AccessKit.TextDirectionLeftToRight);
             return;
         }
@@ -777,6 +777,11 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
         TextRuns built = runs.Builder;
         int index = node.TextRunIndex;
         TextRuns.Run run = built[index];
+        if (run.RightToLeft)
+        {
+            AccessKit.NodeSetTextDirection(made, AccessKit.TextDirectionRightToLeft);
+        }
+
         ReadOnlySpan<byte> value = built.Value(run);
         ReadOnlySpan<byte> lengths = built.CharacterLengths(run);
         ReadOnlySpan<byte> words = built.WordStarts(run);

@@ -91,9 +91,10 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
     internal Func<bool, D3D11DeviceResources?> CreateHardware { get; set; } = D3D11DeviceResources.TryCreateHardware;
 
     /// <summary>
-    /// Gets how long the driver is given to make the paths' shaders ready (<see cref="PathShaders.Wait"/>).
+    /// Gets how long the driver is given to make the shaders ready that are made with the first draw that needs them: the paths'
+    /// (<see cref="PathShaders.Wait"/>) and those for uneven scales (<see cref="UnevenShaders.Wait"/>).
     /// </summary>
-    internal TimeSpan PathWait { get; init; } = TimeSpan.FromSeconds(1);
+    internal TimeSpan ShaderWait { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>Gets the device's resources; <see langword="null"/> before the first renderer and while the device is lost.</summary>
     public D3D11DeviceResources? Resources => _resources;
@@ -486,10 +487,11 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         _adaptersCookie = 0;
     }
 
-    // Each device gives the paths' shaders the device's clock and wait: a new device makes them anew.
+    // Each device gives the shaders that are made late the device's clock and wait: a new device makes them anew.
     private D3D11DeviceResources Clocked(D3D11DeviceResources made)
     {
-        (made.Paths.Time, made.Paths.Wait) = (_time, PathWait);
+        (made.Paths.Time, made.Paths.Wait) = (_time, ShaderWait);
+        (made.Uneven.Time, made.Uneven.Wait) = (_time, ShaderWait);
         return made;
     }
 
