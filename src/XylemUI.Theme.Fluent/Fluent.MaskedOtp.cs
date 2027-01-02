@@ -50,7 +50,7 @@ public static partial class Fluent
             FieldContext.Current.Use(),
             invalid
         );
-        return Primitive.MaskedTextBox(mask, raw, options with { Dress = dress.Dress, Invalid = invalid });
+        return SettingsField.Mark(Primitive.MaskedTextBox(mask, raw, options with { Dress = dress.Dress, Invalid = invalid }));
     }
 
     /// <summary>
