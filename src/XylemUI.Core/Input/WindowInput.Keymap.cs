@@ -151,12 +151,13 @@ internal sealed partial class WindowInput
         foreach (KeyBinding row in rows)
         {
             Keystroke[] steps = row.Steps;
-            if (_fromNativeView && row.IsLeftToNativeView)
+            if (steps.Length <= before.Length || !steps[before.Length].Matches(input.Key, input.BindingChar, input.Modifiers))
             {
                 continue;
             }
 
-            if (steps.Length <= before.Length || !steps[before.Length].Matches(input.Key, input.BindingChar, input.Modifiers))
+            // After the keys, which most rows do not have: no row without them is asked about the view.
+            if (_fromNativeView && row.IsLeftToNativeView)
             {
                 continue;
             }

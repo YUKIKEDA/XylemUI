@@ -3,9 +3,9 @@ namespace XylemUI;
 /// <summary>
 /// A part the window shows but does not draw: a layer of the OS's compositor over the window's picture, such as a web view's (design
 /// §5.0.6). A draw function gives its place with <see cref="DrawingContext.NativeView"/>, and the renderer of the window makes the
-/// layer and tells the part. Every call comes on the UI thread: <see cref="Pointer"/>, <see cref="Drop"/>, and <see cref="TakeKeyboard"/>
-/// while an input is delivered or the focus moves, the others while a frame is drawn or the window closes. A part that changes its layer's content outside
-/// a frame asks the window to show it (<see cref="INativeViewSite.ContentChanged"/>).
+/// layer and tells the part. Every call comes on the UI thread: <see cref="Pointer"/>, <see cref="Drop"/>, and
+/// <see cref="TakeKeyboard"/> while an input is delivered or the focus moves, the others while a frame is drawn or the window closes. A
+/// part that changes its layer's content outside a frame asks the window to show it (<see cref="INativeViewSite.ContentChanged"/>).
 /// </summary>
 internal interface INativeView
 {
