@@ -143,6 +143,7 @@ public static partial class Fluent
         return SegmentedButton(chosen, views, one =>
             Elements.Text(() =>
                 one.IsTimeline ? TimelineName(strings.Get(), one)
+                : one.HasResourceColumns ? ResourceName(strings.Get(), one)
                 : one.IsMonth ? strings.Get().ScheduleMonthLabel
                 : !one.IsWeek ? strings.Get().ScheduleDaysLabel(one.Step)
                 : one.SkipsWeekend ? strings.Get().ScheduleWorkWeekLabel
@@ -156,6 +157,11 @@ public static partial class Fluent
         : !view.IsWeek ? strings.ScheduleTimelineDayLabel
         : view.SkipsWeekend ? strings.ScheduleTimelineWorkWeekLabel
         : strings.ScheduleTimelineWeekLabel;
+
+    private static string ResourceName(PrimitiveStrings strings, ScheduleView view) =>
+        !view.IsWeek ? strings.ScheduleResourceDaysLabel(view.Step)
+        : view.SkipsWeekend ? strings.ScheduleResourceWorkWeekLabel
+        : strings.ScheduleResourceWeekLabel;
 
     // A schedule's look: the parts' nodes take their colors in one effect of the theme each, and an appointment's content in one of
     // its own, which also follows its category.
@@ -230,7 +236,9 @@ public static partial class Fluent
                 laneHeight: TimelineLane,
                 dayHeadHeight: 48,
                 timelineLines: TimelineLines,
-                group: GroupHeading
+                group: GroupHeading,
+                resourceHeadHeight: 32,
+                resourceDetailHeight: 16
             );
         }
 
@@ -745,8 +753,24 @@ public static partial class Fluent
                 case SchedulePart.TimelineGroupName:
                     _ = node.Background(c.ColorNeutralBackground2).Padding(theme.Spacing.SpacingHorizontalS, 0);
                     break;
-                case SchedulePart.TimelineBusy:
+                case SchedulePart.TimelineBusy or SchedulePart.ResourceBusy:
                     _ = node.Background(c.ColorNeutralStrokeAccessible).CornerRadius(theme.Radii.BorderRadiusSmall);
+                    break;
+                case SchedulePart.ResourceHeader:
+                    _ = Set(node, theme.Typography.Body1Strong)
+                        .Border(new BorderWidths(stroke, 0, 0, 0), c.ColorNeutralStroke2)
+                        .AlignItems(AlignItems.Center)
+                        .Padding(theme.Spacing.SpacingHorizontalS, 0);
+                    break;
+                case SchedulePart.ResourceDetail:
+                    _ = Set(node, theme.Typography.Caption1).Foreground(c.ColorNeutralForeground3);
+                    break;
+                case SchedulePart.ResourceGroup:
+                    _ = node.Background(c.ColorNeutralBackground2)
+                        .Border(new BorderWidths(stroke, stroke, 0, 0), c.ColorNeutralStroke2)
+                        .AlignItems(AlignItems.Center)
+                        .Padding(theme.Spacing.SpacingHorizontalS, 0)
+                        .FocusVisible(ring);
                     break;
                 case SchedulePart.Appointment:
                     _ = node.CornerRadius(theme.Radii.BorderRadiusMedium).FocusVisible(ring);

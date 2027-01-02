@@ -220,10 +220,11 @@ public sealed record ScheduleOptions<TKey>
     public Func<TimeOnly, Element>? TimeLabel { get; init; }
 
     /// <summary>
-    /// Gets what returns the people, the rooms, or the other things a timeline has a row for, in the order of their rows; it is called
-    /// again when a signal it read changes. An appointment is in the row of each of its <see cref="Appointment{TKey}.Resources"/>, and
-    /// one that names none of these is in a row over the others. <see langword="null"/>, the default, puts every appointment in one
-    /// row with no names beside it. The other views do not read it.
+    /// Gets what returns the people, the rooms, or the other things a timeline has a row for, and a view side by side
+    /// (<see cref="ScheduleView.ResourceWeek"/>) a column, in their order; it is called again when a signal it read changes. An
+    /// appointment is in the row or the column of each of its <see cref="Appointment{TKey}.Resources"/>, and one that names none of
+    /// these is in one before the others. <see langword="null"/>, the default, puts every appointment of a timeline in one row with no
+    /// names beside it, and gives a view side by side the columns of its days alone. The other views do not read it.
     /// </summary>
     public Func<IReadOnlyList<ScheduleResource>>? Resources { get; init; }
 
@@ -232,6 +233,29 @@ public sealed record ScheduleOptions<TKey>
     /// as the time scrolls, unless they leave it no room.
     /// </summary>
     public IReadOnlyList<ScheduleResourceColumn> ResourceColumns { get; init; } = [];
+
+    /// <summary>
+    /// Gets the order of the columns in a view side by side of two days or more; <see cref="ScheduleResourceLayout.DaysFirst"/> by
+    /// default.
+    /// </summary>
+    public ScheduleResourceLayout ResourceLayout { get; init; }
+
+    /// <summary>
+    /// Gets the least width of a resource's column in a view side by side, in logical pixels; 120 by default. A view with more room
+    /// makes the columns wider, to its end.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number above 0.</exception>
+    public float ResourceMinWidth
+    {
+        get;
+        init => field = Above0(value, nameof(ResourceMinWidth), "The least width of a resource's column");
+    } = 120;
+
+    /// <summary>
+    /// Gets the content of the head of a resource's column in a view side by side; <see langword="null"/>, the default, is the
+    /// resource's name, with the texts of <see cref="ResourceColumns"/> under it.
+    /// </summary>
+    public Func<ScheduleResource, Element>? ResourceHeader { get; init; }
 
     /// <summary>
     /// Gets the signal of the width of the column of the resources' names in a timeline, in logical pixels; one of 160 by default. The
