@@ -406,6 +406,66 @@ internal sealed class CodeEditor
     }
 
     /// <summary>
+    /// Replaces one match of the search, in a group of undo of its own, and puts the caret after it (row CE1b). The line breaks of the
+    /// replacement are written as the break of the line the match starts on, as Enter writes them.
+    /// </summary>
+    /// <param name="start">Where the match starts.</param>
+    /// <param name="length">Its length.</param>
+    /// <param name="text">The text that replaces it.</param>
+    /// <param name="now">The time of the input.</param>
+    /// <returns>Whether the text or the selection changed.</returns>
+    public bool ReplaceMatch(int start, int length, string text, TimeSpan now) =>
+        Alone(start, start + length, WithBreaks(text, LineBreak(_buffer.LineAt(start))), now);
+
+    /// <summary>
+    /// Replaces every match of the search as one edit, which one undo takes back (row CE1b, design §13.1, "全部の置き換えは、1 回の「元に戻す」
+    /// にまとめる"). The line breaks of each replacement are written as the break of the line its match starts on. The caret goes after the
+    /// last replacement.
+    /// </summary>
+    /// <param name="matches">The matches, in order and apart.</param>
+    /// <param name="build">The text that replaces a match from its start and length; null leaves the match as it is.</param>
+    /// <param name="now">The time of the input.</param>
+    /// <returns>The number of matches replaced.</returns>
+    public int ReplaceAll(FindMatches matches, Func<int, int, string?> build, TimeSpan now)
+    {
+        if (matches.Count == 0)
+        {
+            return 0;
+        }
+
+        // One edit from the first match to the end of the last: the text between matches is copied, so that the buffer changes once and
+        // the search and the lines follow one change, as VS Code's pushEditOperations applies all of them at once.
+        int first = matches[0].Start;
+        int last = matches[matches.Count - 1].End;
+        var text = new StringBuilder(last - first);
+        int replaced = 0;
+        int at = first;
+        for (int i = 0; i < matches.Count; i++)
+        {
+            (int start, int end) = (matches[i].Start, matches[i].End);
+            _ = text.Append(Read(at, start));
+            if (build(start, end - start) is { } replacement)
+            {
+                _ = text.Append(WithBreaks(replacement, LineBreak(_buffer.LineAt(start))));
+                replaced++;
+            }
+            else
+            {
+                _ = text.Append(Read(start, end));
+            }
+
+            at = end;
+        }
+
+        if (replaced > 0)
+        {
+            _ = Alone(first, last, text.ToString(), now);
+        }
+
+        return replaced;
+    }
+
+    /// <summary>
     /// Replaces a range with committed text from an input method: inside a composition the text is the composition's, and otherwise it
     /// is typing. The range grows where it would leave half of a character (<see cref="Grow"/>).
     /// </summary>
