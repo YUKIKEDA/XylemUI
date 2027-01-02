@@ -46,7 +46,6 @@ internal sealed class UiWindow
         Actions = new ActionDispatch(tree);
         Animations = new AnimationClock(this);
         Popups = new OverlayPopupHost(this);
-        CachedImages = new WindowImageCache(Images, this);
     }
 
     /// <summary>
@@ -236,15 +235,15 @@ internal sealed class UiWindow
     internal AnimationClock Animations { get; }
 
     /// <summary>
-    /// Gets the images of the tree's window, which its display lists draw (design §5.0.4, "Owner and lifetime").
+    /// Gets the images the window's display lists draw, which are the app's (design §5.0.4, "Owner and lifetime").
     /// </summary>
-    internal TextureCache Images { get; } = new();
+    internal TextureCache Images => CachedImages.Images;
 
     /// <summary>
-    /// Gets the cache of the images the tree's image elements decoded (design §5.0.4, "Cache"), which adds to and releases from
+    /// Gets the cache of the images the app's image elements decoded (design §5.0.4, "Cache"), which adds to and releases from
     /// <see cref="Images"/>.
     /// </summary>
-    internal WindowImageCache CachedImages { get; }
+    internal AppImageCache CachedImages => _tree.CachedImages;
 
     /// <summary>
     /// Gets what draws pictures of the tree's subtrees while the window's frames run (<see cref="ISubtreePictures"/>): the tab
@@ -515,7 +514,7 @@ internal sealed class UiWindow
     }
 
     /// <summary>
-    /// Tells the surfaces the window shows whether it is neither hidden nor minimized (design §5.0.5, "窓が見えているか").
+    /// Tells the surfaces and the animated images the window shows whether it is neither hidden nor minimized (design §5.0.5, "窓が見えているか").
     /// </summary>
     /// <param name="visible">Whether it is.</param>
     internal void SetVisible(bool visible)
@@ -526,6 +525,7 @@ internal sealed class UiWindow
         }
 
         IsVisible = visible;
+        CachedImages.WindowsChanged();
         if (Rows.Surfaces.Count == 0)
         {
             return;
@@ -608,7 +608,7 @@ internal sealed class UiWindow
 
     /// <summary>
     /// Ends the window in its tree (design §2.7, "窓を閉じる時"): frees the nodes of its root and of its popups, and empties its clock,
-    /// its images, its accessibility tree, and its queues. Its number is free once no node has it. The window's root scope is disposed
+    /// its accessibility tree, and its queues. The images are the app's and stay. Its number is free once no node has it. The window's root scope is disposed
     /// before, and no frame of it runs. A second call does nothing.
     /// </summary>
     internal void Release()
@@ -629,7 +629,6 @@ internal sealed class UiWindow
         MadeAccessibility?.Stop();
         MadeAccessibility = null;
         Animations.Clear();
-        CachedImages.ReleaseAll();
         Pictures.Clear();
         Rows.Clear();
         _layoutRoots.Clear();

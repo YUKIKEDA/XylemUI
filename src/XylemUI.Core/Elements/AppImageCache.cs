@@ -4,9 +4,10 @@ using XylemUI.Imaging;
 namespace XylemUI;
 
 /// <summary>
-/// The decoded images of a window (design §5.0.4, "Cache"; row IM1, 3a): the elements that show the same source at the same decode
-/// size share one decode and one <see cref="ImageHandle"/>, and an image no element shows stays, within two limits, for the next
-/// element that asks for it. The tree owns it, since the handles and their textures are the window's.
+/// The decoded images of the app (design §5.0.4, "Cache"; row IM1, 3a): the elements that show the same source at the same decode
+/// size, in whichever window, share one decode and one <see cref="ImageHandle"/>, and an image no element shows stays, within two
+/// limits, for the next element that asks for it. The app's one tree owns it
+/// (<see cref="UiTree.CachedImages"/>; design §2.7, "別の窓へ移す時").
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,15 +22,14 @@ namespace XylemUI;
 /// when a decode is asked for.
 /// </para>
 /// </remarks>
-internal sealed class WindowImageCache
+internal sealed class AppImageCache
 {
-    private readonly TextureCache _images;
+    private readonly TextureCache _images = new();
     private readonly Dictionary<ImageKey, ImageEntry> _index = [];
 
-    // The entries Evict and Clear took out of the index that elements still show or wait for: the tree releases them with the rest.
+    // The entries Evict and Clear took out of the index that elements still show or wait for: ReleaseAll releases them with the rest.
     private readonly List<ImageEntry> _outside = [];
     private readonly Action<ImageRequest> _complete;
-    private readonly UiWindow _window;
 
     // The animations a frame drew, which ask for their next frames when the frame ends.
     private readonly List<ImagePlayback> _drawn = [];
@@ -41,21 +41,32 @@ internal sealed class WindowImageCache
     private ImageEntry? _oldest;
     private ImageEntry? _newest;
 
+    // What the textures of the images are on (IRenderTarget.TextureDevice), by the last window that said it.
+    private object? _device;
+
     /// <summary>
-    /// Initializes a new instance of the <see cref="WindowImageCache"/> class, with the limits of <see cref="ImageCache"/> on the
+    /// Initializes a new instance of the <see cref="AppImageCache"/> class, with the limits of <see cref="ImageCache"/> on the
     /// calling thread, which later changes of them reach.
     /// </summary>
-    /// <param name="images">The window's images, which the cache adds to and releases from.</param>
-    /// <param name="window">The window, whose frame clock and timers the animated images play on.</param>
-    public WindowImageCache(TextureCache images, UiWindow window)
+    public AppImageCache()
     {
-        _images = images;
-        _window = window;
         _complete = Complete;
         ImageCache.Track(this, out int count, out long bytes);
         MaximumCount = count;
         MaximumBytes = bytes;
     }
+
+    /// <summary>
+    /// Gets the images the windows' display lists draw (design §5.0.4, "Owner and lifetime"), which the cache adds to and releases
+    /// from, beside the pictures of subtrees.
+    /// </summary>
+    public TextureCache Images => _images;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether an animated image plays; <see langword="false"/> shows its first frame as a still
+    /// image, in a headless app (design §5.0.4, "When it stops").
+    /// </summary>
+    public bool Animates { get; set; } = true;
 
     /// <summary>
     /// Gets the number of entries the index finds.
@@ -159,18 +170,13 @@ internal sealed class WindowImageCache
     public int RefusedCount { get; private set; }
 
     /// <summary>
-    /// Gets the frame clock the animated images join when their next frame is due.
-    /// </summary>
-    public AnimationClock Clock => _window.Animations;
-
-    /// <summary>
     /// Notes an animation that the frame running drew.
     /// </summary>
     /// <param name="playback">The animation's playing.</param>
     public void NoteDrawn(ImagePlayback playback) => _drawn.Add(playback);
 
     /// <summary>
-    /// Ends a frame of the window that drew: each animation it drew asks for its next frame ("How it advances").
+    /// Ends a frame of a window that drew: each animation it drew asks for its next frame ("How it advances").
     /// </summary>
     public void FrameEnded()
     {
@@ -179,31 +185,65 @@ internal sealed class WindowImageCache
             return;
         }
 
-        bool reduce = Clock.ReduceMotion;
         foreach (ImagePlayback playback in CollectionsMarshal.AsSpan(_drawn))
         {
-            playback.AfterDrawn(_images, _window.Time, reduce);
+            playback.AfterDrawn(_images);
         }
 
         _drawn.Clear();
     }
 
     /// <summary>
-    /// Tells the animations that the window's setting of less motion changed ("When it stops"): with the setting they stay on the
-    /// frame they show, and without it they go on from that frame.
+    /// Tells the animations that a window's setting of less motion changed ("When it stops"): with the setting they stay on the
+    /// frame they show, and without it they go on from that frame, which the window draws again.
     /// </summary>
-    public void MotionChanged()
+    /// <param name="window">The window.</param>
+    public void MotionChanged(UiWindow window)
     {
         foreach (ImageEntry entry in _index.Values)
         {
-            entry.Playback?.MotionChanged();
-            entry.Playback?.Repaint();
+            entry.Playback?.FindClock();
+            entry.Playback?.Repaint(window);
         }
 
         foreach (ImageEntry entry in CollectionsMarshal.AsSpan(_outside))
         {
-            entry.Playback?.MotionChanged();
-            entry.Playback?.Repaint();
+            entry.Playback?.FindClock();
+            entry.Playback?.Repaint(window);
+        }
+    }
+
+    /// <summary>
+    /// Tells the animations that a window was hidden or shown, or closes: one whose next frame is due goes to the frame clock of a
+    /// window that runs frames and shows it, or waits for one (design §2.7, "別の窓へ移す時").
+    /// </summary>
+    public void WindowsChanged()
+    {
+        foreach (ImageEntry entry in _index.Values)
+        {
+            entry.Playback?.FindClock();
+        }
+
+        foreach (ImageEntry entry in CollectionsMarshal.AsSpan(_outside))
+        {
+            entry.Playback?.FindClock();
+        }
+    }
+
+    /// <summary>
+    /// Tells the animations that a window closed, after its elements went: those the cache keeps hold nothing of it.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    public void WindowClosed(UiWindow window)
+    {
+        foreach (ImageEntry entry in _index.Values)
+        {
+            entry.Playback?.WindowClosed(window);
+        }
+
+        foreach (ImageEntry entry in CollectionsMarshal.AsSpan(_outside))
+        {
+            entry.Playback?.WindowClosed(window);
         }
     }
 
@@ -406,8 +446,8 @@ internal sealed class WindowImageCache
     }
 
     /// <summary>
-    /// Lets every entry go ("When the tree is thrown away"): the images are released, the decodes not started are skipped, and the
-    /// result of one that runs is dropped when it arrives. The host calls it when its window closes.
+    /// Lets every entry go: the images are released, the decodes not started are skipped, and the result of one that runs is dropped
+    /// when it arrives. The app calls it at its end, and a window of no app when it closes.
     /// </summary>
     public void ReleaseAll()
     {
@@ -432,7 +472,7 @@ internal sealed class WindowImageCache
     }
 
     // A decode's result on the UI thread. A request its entry no longer holds was dropped: by Evict or Clear with nobody waiting,
-    // or by the tree.
+    // or by ReleaseAll.
     private void Complete(ImageRequest request)
     {
         if (request.Entry is not { } entry || !ReferenceEquals(entry.Request, request))
@@ -483,9 +523,9 @@ internal sealed class WindowImageCache
             return;
         }
 
-        // An animation plays where a loop runs and the tree's images play; elsewhere its first frame is a still image.
+        // An animation plays where a loop runs and the app's images play; elsewhere its first frame is a still image.
         IAnimationFrames? frames = result.Frames;
-        if (frames is not null && (context is null || !_window.Tree.AnimatesImages))
+        if (frames is not null && (context is null || !Animates))
         {
             frames.Dispose();
             frames = null;
@@ -695,7 +735,7 @@ internal sealed class WindowImageCache
         entry.Newer = null;
         _ = TakeShowing(entry, null);
 
-        // The elements that wait live on when the tree lets every entry go (ReleaseAll), and can ask for another source. One that
+        // The elements that wait live on when every entry goes (ReleaseAll), and can ask for another source. One that
         // kept its link would bring the elements behind it into that entry's waiting list, and the entry's result would end the
         // waiting of elements that wait for another decode.
         ImageBlock? block = entry.FirstWaiting;
@@ -776,7 +816,45 @@ internal sealed class WindowImageCache
     /// the counted set at the newest end again. A still image whose upload is still queued keeps its pixels, which the next draw
     /// uploads to the new device; a decode in flight goes on.
     /// </summary>
-    public void TargetRecreated()
+    /// <remarks>
+    /// Each window on the device tells it, and the first one does all of this for the app: the images the elements of the others show
+    /// are the same ones, and a second pass would let go of what the first decoded.
+    /// </remarks>
+    /// <param name="device">What the textures are kept on now (<see cref="IRenderTarget.TextureDevice"/>); <see langword="null"/> for a
+    /// target that does not say, which every call is a new one for.</param>
+    public void TargetRecreated(object? device)
+    {
+        if (device is not null && ReferenceEquals(device, _device))
+        {
+            return;
+        }
+
+        _device = device;
+        ReloadAll();
+    }
+
+    /// <summary>
+    /// Learns what a window that opens draws on. When the device the images' textures were on went while no window was open, and so
+    /// none told of it (<see cref="TargetRecreated"/>), the images are decoded again before the window asks for one.
+    /// </summary>
+    /// <param name="device">What the textures are kept on; <see langword="null"/> for a target that does not say, or whose device is
+    /// lost and not made again yet.</param>
+    public void TargetConnected(object? device)
+    {
+        if (device is null || ReferenceEquals(device, _device))
+        {
+            return;
+        }
+
+        bool first = _device is null;
+        _device = device;
+        if (!first)
+        {
+            ReloadAll();
+        }
+    }
+
+    private void ReloadAll()
     {
         _drawn.Clear();
         List<ImageEntry> entries = [.. _index.Values, .. _outside];

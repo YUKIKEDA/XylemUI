@@ -436,6 +436,24 @@ internal sealed partial class SpeechLog
             return;
         }
 
+        string said = Utterance(entry);
+        if (said.Length > 0)
+        {
+            _speech[step].Add(said);
+            if (sample)
+            {
+                _shown[step].Add(said);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns what an entry of NVDA's speech says: its strings, trimmed and joined by spaces, without the commands between them.
+    /// </summary>
+    /// <param name="entry">The entry, from "Speaking [" on.</param>
+    /// <returns>The utterance; empty when the entry has no string that is not blank.</returns>
+    public static string Utterance(string entry)
+    {
         string body = Command().Replace(entry.Trim()["Speaking ".Length..], string.Empty);
         var parts = new List<string>();
         foreach (Match match in Quoted().Matches(body))
@@ -447,15 +465,7 @@ internal sealed partial class SpeechLog
             }
         }
 
-        if (parts.Count > 0)
-        {
-            string said = string.Join(' ', parts);
-            _speech[step].Add(said);
-            if (sample)
-            {
-                _shown[step].Add(said);
-            }
-        }
+        return string.Join(' ', parts);
     }
 
     /// <summary>
@@ -550,13 +560,15 @@ internal sealed partial class SpeechLog
         return text.ToString();
     }
 
-    // The step whose mark came last at the time; -1 before the first mark and in a time that a mark of -1 starts.
+    // The step whose mark came last at the time; -1 before the first mark and in a time that a mark of -1 starts. NVDA's log cuts its
+    // times to whole milliseconds, so the marks are cut too: the key of a step is logged within the millisecond of its mark, and was
+    // given to the step before it (run 53270381217 said of 4 keys of 17 that NVDA did not receive them, while it spoke them all).
     private static int StepAt(List<(DateTime Time, int Step)> marks, DateTime time)
     {
         int step = -1;
         foreach ((DateTime at, int number) in marks)
         {
-            if (at <= time)
+            if (at.AddTicks(-(at.Ticks % TimeSpan.TicksPerMillisecond)) <= time)
             {
                 step = number;
             }

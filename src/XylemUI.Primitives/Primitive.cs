@@ -399,6 +399,12 @@ internal static class Roles
     public static AccessibilityInfo Row { get; } = new() { Role = SemanticsRole.Row };
 
     /// <summary>
+    /// Gets the box of a table's, a grid's, or a tree grid's rows, below the header, whose node holds the rows' count (row AX9,
+    /// design §13.1, "Table").
+    /// </summary>
+    public static AccessibilityInfo RowGroup { get; } = new() { Role = SemanticsRole.RowGroup };
+
+    /// <summary>
     /// Gets the head of a column of a grid, such as a weekday of a calendar.
     /// </summary>
     public static AccessibilityInfo ColumnHeader { get; } = new() { Role = SemanticsRole.ColumnHeader };
