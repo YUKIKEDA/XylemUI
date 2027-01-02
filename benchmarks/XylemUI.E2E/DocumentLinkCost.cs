@@ -131,9 +131,10 @@ internal static class DocumentLinkCost
             UiTree.Current = _tree;
             try
             {
-                _scope = Scope.Create(() =>
-                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), () => Box(content()).Width(width).Height(600)).Node)
-                );
+                // The links of a document open a URI through the window's launcher, which the writer of their text reads; none
+                // opens here.
+                Func<Element> localized = () => Localization.Provide(Signal.Create(CldrLocales.En), () => Box(content()).Width(width).Height(600));
+                _scope = Scope.Create(() => _tree.AppendChild(root, Launcher.Current.Provide(new NoLauncher(), localized).Node));
             }
             finally
             {
@@ -262,31 +263,9 @@ internal static class DocumentLinkCost
             if (!right)
             {
                 throw new InvalidOperationException(
-                    $"After {(forward ? "Tab" : "Shift+Tab")} the focus is on \"{at}\" (none: {focused.IsNone}, link {_tree.MainWindow.Focus.FocusedLink}, key {_presses}, DEBUG {Dump()}), not where {expect} expects."
+                    $"After {(forward ? "Tab" : "Shift+Tab")} the focus is on \"{at}\" (none: {focused.IsNone}, link {_tree.MainWindow.Focus.FocusedLink}, key {_presses}), not where {expect} expects."
                 );
             }
-        }
-
-        private string Dump()
-        {
-            var sb = new System.Text.StringBuilder();
-            int n = 0;
-            void Walk(NodeHandle node, int depth)
-            {
-                ref UiNode at = ref _tree.Nodes.GetRef(node);
-                if (n++ < 60)
-                {
-                    sb.Append($"|{depth}:{(at.Text is { } t ? "T'" + t.Text.ToString() + "'" + (t.Ranges?.IsLinkStop == true ? "L" : string.Empty) : "n")}{(at.Input is { Focusable: true } ? "F" : string.Empty)} {at.Layout.Rect.Width}x{at.Layout.Rect.Height}");
-                }
-
-                for (NodeHandle c = at.FirstChild; !c.IsNone; c = _tree.Nodes.GetRef(c).NextSibling)
-                {
-                    Walk(c, depth + 1);
-                }
-            }
-
-            Walk(_root, 0);
-            return $"nodes {n} {sb}";
         }
 
         // Link focus: begin
@@ -348,6 +327,16 @@ internal static class DocumentLinkCost
             _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, modifiers, false, TimeSpan.Zero));
             _ = _input.Handle(new KeyInput(KeyEventKind.Up, key, PhysicalKey.None, default, modifiers, false, TimeSpan.Zero));
         }
+    }
+
+    // A launcher that opens nothing.
+    private sealed class NoLauncher : ILauncher
+    {
+        public Task<bool> LaunchUriAsync(Uri uri) => Task.FromResult(false);
+
+        public Task<bool> LaunchFileAsync(string path) => Task.FromResult(false);
+
+        public Task<bool> RevealPathAsync(string path) => Task.FromResult(false);
     }
 
     // The scene runs each frame itself.
