@@ -630,21 +630,38 @@ public static partial class Primitive
                 }
             );
             SliderOptions options = _slider.Options;
-            string? name = Kind switch
+            Func<string>? name = Kind switch
             {
                 SliderThumb.Start => options.StartName,
                 SliderThumb.End => options.EndName,
                 _ => null,
             };
-            tree.SetPartAccessibility(
-                Node,
-                new AccessibilityInfo
+            if (name is null)
+            {
+                tree.SetPartAccessibility(Node, new AccessibilityInfo { Role = SemanticsRole.Slider, Orientation = options.Orientation });
+            }
+            else
+            {
+                // Read again when the signals the name reads change, as the app's strings of another language (Issue #2534).
+                NodeHandle node = Node;
+                _ = Effect.Create(() =>
                 {
-                    Role = SemanticsRole.Slider,
-                    Name = name,
-                    Orientation = options.Orientation,
-                }
-            );
+                    string text = name();
+                    if (tree.Nodes.IsAlive(node))
+                    {
+                        tree.SetPartAccessibility(
+                            node,
+                            new AccessibilityInfo
+                            {
+                                Role = SemanticsRole.Slider,
+                                Name = text,
+                                Orientation = options.Orientation,
+                            }
+                        );
+                    }
+                });
+            }
+
             tree.SetAccessibilityRange(Node, this);
             _ = Element
                 .Focusable()

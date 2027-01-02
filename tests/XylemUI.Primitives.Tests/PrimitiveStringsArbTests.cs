@@ -247,6 +247,7 @@ public sealed class PrimitiveStringsArbTests
         "scheduleTimelineWorkWeekLabel",
         "scheduleTimelineMonthLabel",
         "scheduleRowsLabel",
+        "scheduleResourcesLabel",
         "scheduleNewLabel",
         "scheduleEditLabel",
         "scheduleTitleLabel",
