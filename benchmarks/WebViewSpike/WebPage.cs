@@ -1,7 +1,9 @@
 using System.Globalization;
+using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI;
 using XylemUI.WebView;
+using static TerraFX.Interop.DirectX.DirectX;
 using static TerraFX.Interop.Windows.Windows;
 
 namespace WebViewSpike;
@@ -11,12 +13,19 @@ namespace WebViewSpike;
 // Microsoft.Web.WebView2 1.0.4402.50, the C "Vtbl" structs, as spike NV0 read them (benchmarks/NativeViews/WebView2.cs).
 // With --report, it writes what it saw: the runtime, the times to the environment, the controller, and the page, the page's message
 // and its title through a script, and two pixels of the screen, one of the page and one of XylemUI's line above it. Then it closes.
+// The mode picks what goes in the layer, to tell apart why a page does not show (the first two runs on a PC with a screen read the
+// window's gray where the page is):
+// - page: the page, whose root visual is set when the controller is made, after the frame that gave the layer committed;
+// - page-frame: the same, then the part is made one pixel lower, so that a later frame changes the layer and commits the tree;
+// - control-frame: no page, but a swap chain of the spike's own, cleared to green, set as the layer's content inside the frame;
+// - control-late: the same swap chain, set a second after the frame, with no frame after it.
 internal sealed unsafe class WebPage : INativeView
 {
     public const string Title = "WebViewSpike";
 
     private const nuint LookTimer = 1;
     private const nuint LimitTimer = 2;
+    private const nuint LateTimer = 3;
 
     private const string Html =
         "<!DOCTYPE html><html><head><title>spike page</title><style>html,body{margin:0;height:100%;background:#404040;color:#fff;"
@@ -34,6 +43,7 @@ internal sealed unsafe class WebPage : INativeView
     private static WebPage? _current;
 
     private readonly string? _report;
+    private readonly string _mode;
     private readonly List<string> _lines = [];
     private readonly List<ComHandler> _handlers = [];
     private readonly long _start = TimeProvider.System.GetTimestamp();
@@ -48,14 +58,23 @@ internal sealed unsafe class WebPage : INativeView
     private void* _webView;
     private bool _message;
     private bool _script;
+    private bool _placedAgain;
+    private IDXGISwapChain1* _chain;
 
-    public WebPage(string? report)
+    public WebPage(string? report, string mode)
     {
         _report = report;
+        _mode = mode;
         _current = this;
         ComHandler.Failed = message => Line("handler_exception", message);
+        Line("mode", mode);
         Line("runtime", WebView2Loader.RuntimeVersion() ?? "none");
     }
+
+    /// <summary>Gets or sets what places the part again, in a new frame (the mode page-frame).</summary>
+    public Action? PlaceAgain { get; set; }
+
+    private bool IsControl => _mode.StartsWith("control", StringComparison.Ordinal);
 
     public bool IsOpaque => true;
 
@@ -64,10 +83,11 @@ internal sealed unsafe class WebPage : INativeView
     public void Attached(nint layer)
     {
         _layer = (void*)layer;
-        Line("attached", "layer");
+        Line("attached", "layer " + Elapsed());
         if (_composition != null)
         {
             Com.Check(((delegate* unmanaged<void*, void*, int>)Com.Slot(_composition, 4))(_composition, _layer), "put_RootVisualTarget");
+            Line("root_visual", "in a frame " + Elapsed());
         }
         else if (!_started)
         {
@@ -81,6 +101,11 @@ internal sealed unsafe class WebPage : INativeView
         (_width, _height) = (width, height);
         Line("resized", string.Create(CultureInfo.InvariantCulture, $"{width}x{height}"));
         SetBounds();
+        Shown();
+        if (_mode == "control-frame" && _chain == null)
+        {
+            Fill();
+        }
     }
 
     public void Detached()
@@ -117,6 +142,21 @@ internal sealed unsafe class WebPage : INativeView
         }
 
         _ = SetTimer(_window, LimitTimer, 30_000, &OnTimer);
+        Line("dpi", GetDpiForWindow(_window).ToString(CultureInfo.InvariantCulture));
+        if (IsControl)
+        {
+            if (_mode == "control-late")
+            {
+                _ = SetTimer(_window, LateTimer, 1_000, &OnTimer);
+            }
+            else
+            {
+                _ = SetTimer(_window, LookTimer, 2_500, &OnTimer);
+            }
+
+            return;
+        }
+
         string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Title, "WebView2");
         ComHandler made = Keep(new ComHandler(IID_EnvironmentCompleted, (hr, environment) => Environmented((int)hr, (void*)environment)));
         fixed (char* path = folder)
@@ -164,6 +204,7 @@ internal sealed unsafe class WebPage : INativeView
         if (_layer != null)
         {
             Com.Check(((delegate* unmanaged<void*, void*, int>)Com.Slot(composition, 4))(composition, _layer), "put_RootVisualTarget");
+            Line("root_visual", "after the frame " + Elapsed());
         }
 
         SetBounds();
@@ -216,10 +257,87 @@ internal sealed unsafe class WebPage : INativeView
     // A second and a half after the page and the script, for the compositor to show the page.
     private void LookWhenDone()
     {
-        if (_message && _script)
+        if (!_message || !_script)
+        {
+            return;
+        }
+
+        if (_mode == "page-frame" && !_placedAgain)
+        {
+            _placedAgain = true;
+            PlaceAgain?.Invoke();
+            return;
+        }
+
+        _ = SetTimer(_window, LookTimer, 1_500, &OnTimer);
+    }
+
+    // After the part was made lower in page-frame: that frame changed the layer and committed the tree.
+    private void Shown()
+    {
+        if (_placedAgain)
         {
             _ = SetTimer(_window, LookTimer, 1_500, &OnTimer);
         }
+    }
+
+    // The control: a swap chain of the spike's own device, of the part's size, cleared to green and set as the layer's content.
+    private void Fill()
+    {
+        ID3D11Device* device;
+        ID3D11DeviceContext* context;
+        Com.Check(
+            D3D11CreateDevice(
+                null,
+                D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_HARDWARE,
+                HMODULE.NULL,
+                (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                null,
+                0,
+                D3D11.D3D11_SDK_VERSION,
+                &device,
+                null,
+                &context
+            ),
+            "D3D11CreateDevice"
+        );
+        IDXGIDevice* dxgi;
+        IDXGIAdapter* adapter;
+        IDXGIFactory2* factory;
+        Com.Check(device->QueryInterface(__uuidof<IDXGIDevice>(), (void**)&dxgi), "IDXGIDevice");
+        Com.Check(dxgi->GetAdapter(&adapter), "GetAdapter");
+        Com.Check(adapter->GetParent(__uuidof<IDXGIFactory2>(), (void**)&factory), "IDXGIFactory2");
+        var description = new DXGI_SWAP_CHAIN_DESC1
+        {
+            Width = (uint)_width,
+            Height = (uint)_height,
+            Format = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+            BufferUsage = DXGI.DXGI_USAGE_RENDER_TARGET_OUTPUT,
+            BufferCount = 2,
+            Scaling = DXGI_SCALING.DXGI_SCALING_STRETCH,
+            SwapEffect = DXGI_SWAP_EFFECT.DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+            AlphaMode = DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE,
+        };
+        IDXGISwapChain1* chain;
+        Com.Check(factory->CreateSwapChainForComposition((IUnknown*)device, &description, null, &chain), "CreateSwapChainForComposition");
+        ID3D11Texture2D* buffer;
+        ID3D11RenderTargetView* view;
+        Com.Check(chain->GetBuffer(0, __uuidof<ID3D11Texture2D>(), (void**)&buffer), "GetBuffer");
+        Com.Check(device->CreateRenderTargetView((ID3D11Resource*)buffer, null, &view), "CreateRenderTargetView");
+        float* green = stackalloc float[4] { 0, 1, 0, 1 };
+        context->ClearRenderTargetView(view, green);
+        Com.Check(chain->Present(0, 0), "Present");
+        Com.Check(((IDCompositionVisual*)_layer)->SetContent((IUnknown*)chain), "IDCompositionVisual::SetContent");
+        _chain = chain;
+        Line("control", "green in the layer " + Elapsed());
+        _ = view->Release();
+        _ = buffer->Release();
+        _ = factory->Release();
+        _ = adapter->Release();
+        _ = dxgi->Release();
+        _ = context->Release();
+        _ = device->Release();
     }
 
     private void Look()
@@ -239,14 +357,26 @@ internal sealed unsafe class WebPage : INativeView
         bool front = GetForegroundWindow() == _window;
         bool onWindow = GetAncestor(WindowFromPoint(top), GA.GA_ROOT) == _window && GetAncestor(WindowFromPoint(page), GA.GA_ROOT) == _window;
         Line("client", string.Create(CultureInfo.InvariantCulture, $"{client.right}x{client.bottom}"));
+        if (_controller != null)
+        {
+            BOOL visible;
+            RECT bounds;
+
+            // ICoreWebView2Controller: 3 get_IsVisible, 5 get_Bounds.
+            _ = ((delegate* unmanaged<void*, BOOL*, int>)Com.Slot(_controller, 3))(_controller, &visible);
+            _ = ((delegate* unmanaged<void*, RECT*, int>)Com.Slot(_controller, 5))(_controller, &bounds);
+            Line("controller_visible", visible != BOOL.FALSE ? "yes" : "no");
+            Line("controller_bounds", string.Create(CultureInfo.InvariantCulture, $"{bounds.left},{bounds.top},{bounds.right},{bounds.bottom}"));
+        }
+
         Line("foreground", front ? "yes" : "no");
         Line("points_on_window", onWindow ? "yes" : "no");
         Line("pixel_line", Rgb(topColor));
         Line("pixel_page", Rgb(pageColor));
-        Line(
-            "page_shown",
-            front && onWindow && (pageColor & 0xFFFFFF) == 0x404040 && (topColor & 0xFFFFFF) != 0x404040 ? "yes" : "no"
-        );
+        Line("page_shown", front && onWindow && (pageColor & 0xFFFFFF) == 0x404040 && (topColor & 0xFFFFFF) != 0x404040 ? "yes" : "no");
+
+        // COLORREF is 0x00BBGGRR: green is 0x0000FF00.
+        Line("control_shown", IsControl ? (front && onWindow && (pageColor & 0xFFFFFF) == 0x00FF00 ? "yes" : "no") : "n/a");
         Finish();
     }
 
@@ -286,6 +416,12 @@ internal sealed unsafe class WebPage : INativeView
         _ = Com.Release(_controller);
         _ = Com.Release(_composition);
         _ = Com.Release(_environment);
+        if (_chain != null)
+        {
+            _ = _chain->Release();
+            _chain = null;
+        }
+
         _webView = _controller = _composition = _environment = null;
 
         _ = PostMessageW(_window, WM.WM_CLOSE, 0, 0);
@@ -303,6 +439,11 @@ internal sealed unsafe class WebPage : INativeView
         if (id == LookTimer)
         {
             page.Look();
+        }
+        else if (id == LateTimer)
+        {
+            page.Fill();
+            _ = SetTimer(window, LookTimer, 1_500, &OnTimer);
         }
         else
         {
