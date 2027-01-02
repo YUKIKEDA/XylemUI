@@ -863,9 +863,18 @@ float4 PSPath(PathVertexOut input) : SV_Target
         coverage = PathCoverage(corner, unit, input.cell.x * 16 - 1, uint(input.cell.y), uint(input.cell.z), input.cell.w, (int(place.w) & 1) != 0,
             place.w >= 2);
     }
-    // With `?:` in place of the branch, a path of one color works out a gradient at each pixel and drops it (see ShapeColor).
+    // With `?:` in place of the inner branch, a path of one color works out a gradient at each pixel and drops it (see ShapeColor).
     float4 color = Premultiply(input.color);
-    [branch] if (gradient >= 0) { color = GradientColor(int(gradient), p, Shapes.Load(input.shape + 2)) * input.color.a; }
+    [branch]
+    if (gradient > -1.5)
+    {
+        [branch] if (gradient >= 0) { color = GradientColor(int(gradient), p, Shapes.Load(input.shape + 2)) * input.color.a; }
+    }
+    else
+    {
+        // The composite of a layer cut to the path: the layer's top left in the target is in the row. Outside the layer, Load gives 0.
+        color = Layer.Load(int3(int2(input.position.xy) - int2(Shapes.Load(input.shape + 1).yz), 0)) * input.color.a;
+    }
     return color * coverage CLIPPED;
 }
 #endif

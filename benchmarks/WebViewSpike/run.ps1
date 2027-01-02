@@ -1,0 +1,41 @@
+<#
+.SYNOPSIS
+Runs the page variant of WebViewSpike on a PC with a screen and prints what it saw (row WV1, design §5.0.6).
+
+.DESCRIPTION
+Starts WebViewSpike.exe with --report, which opens one window of 800 x 600 for a few seconds, shows a WebView2 page under a line of
+XylemUI's text through the seam of row NV1, writes its report, and closes. Nothing is clicked or typed. The report has the runtime, the
+times to the environment, the controller, and the page, the page's message and its title through a script, and two pixels of the
+screen: page_shown is yes when the page's pixel is its gray (#404040) and the line's is not. The window must not be covered.
+
+With -Mode, the page variant puts something else in the layer, to tell apart why a page does not show (WebPage.cs): page-frame
+commits the tree again after the page's root visual is set, control-frame and control-late put a green swap chain of the spike's own
+in the layer inside the frame or a second after it. control_shown is yes when the page's pixel is that green.
+
+.PARAMETER Exe
+The published WebViewSpike.exe of the page variant (measure.ps1 publishes it under OutRoot/page).
+
+.PARAMETER Mode
+page (the default), page-frame, control-frame, or control-late.
+#>
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$Exe,
+
+    [ValidateSet('page', 'page-frame', 'control-frame', 'control-late')]
+    [string]$Mode = 'page'
+)
+
+$ErrorActionPreference = 'Stop'
+$report = Join-Path ([System.IO.Path]::GetTempPath()) "webviewspike-$PID.txt"
+if (Test-Path $report) { Remove-Item $report }
+$process = Start-Process -FilePath $Exe -ArgumentList '--report', "`"$report`"", '--mode', $Mode -PassThru
+if (-not $process.WaitForExit(60000)) {
+    $process.Kill()
+    throw 'WebViewSpike did not close in 60 s.'
+}
+
+if (-not (Test-Path $report)) { throw "WebViewSpike exited with $($process.ExitCode) and wrote no report." }
+Get-Content $report
+"exit $($process.ExitCode)"
+Remove-Item $report

@@ -10,9 +10,9 @@ namespace XylemUI;
 /// </content>
 internal sealed partial class WindowFrames
 {
-    // Added to a node's pushed scopes, of which there are three at most (a transform, a cut-out, an opacity), when the node pushed the
-    // shadows its text has too.
-    private const int ShadowsPushed = 4;
+    // Added to a node's pushed scopes, of which there are four at most (a transform, a cut-out, an opacity, a clip to a path), when the
+    // node pushed the shadows its text has too. CutToPath is a multiple of it.
+    private const int ShadowsPushed = 8;
 
     // The selected parts of the line whose shadows are drawn, from left to right: more than one where the direction changes (design §4.2).
     private readonly List<(float Left, float Right)> _selectedParts = [];
