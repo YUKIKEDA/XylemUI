@@ -88,9 +88,10 @@
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
-//   code-field N [--a11y] [--long]  no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//   code-field N [--a11y] [--long] [--mixed]
+//                              no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
 //                              the frame's end; --a11y: with the tree for assistive technology active; --long: lines of
-//                              10,000 characters (row DV3, CodeFieldCost.cs)
+//                              10,000 characters; --mixed: lines with Hebrew words (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -195,7 +196,7 @@
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
-//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits] [--character-only] [--native-padding N]
+//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits] [--character-only] [--native-padding N] [--mixed]
 //                              a focused field of 10,000 lines: the accessibility stage after a scroll, a caret move, a character,
 //                              and Enter, in a hidden window's tree; with --a11y-tree, in the tree alone; with --no-edits, only the
 //                              first two (row P02g2, TextRunCost.cs)
@@ -632,7 +633,8 @@ return SceneErrors.Finish(
             treeOnly: args.Contains("--a11y-tree"),
             edits: !args.Contains("--no-edits"),
             characterOnly: args.Contains("--character-only"),
-            nativePadding: Option("--native-padding", 0)
+            nativePadding: Option("--native-padding", 0),
+            mixed: args.Contains("--mixed")
         ),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
@@ -665,7 +667,8 @@ return SceneErrors.Finish(
         "code-field" => CodeFieldCost.Run(
             args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000,
             a11y: args.Contains("--a11y"),
-            longLines: args.Contains("--long")
+            longLines: args.Contains("--long"),
+            mixed: args.Contains("--mixed")
         ),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
