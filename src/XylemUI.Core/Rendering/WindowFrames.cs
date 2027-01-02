@@ -597,7 +597,7 @@ internal sealed partial class WindowFrames
             }
 
             // The picture had none of the overlay: what is presented has.
-            if (Overlay is not null && !_targetLost)
+            if (HasOverlays && !_targetLost)
             {
                 _ = Build(main: false, redraw: true);
             }
@@ -881,10 +881,10 @@ internal sealed partial class WindowFrames
     {
         IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         int count = 1 + open.Count;
-        if (_drawn.Length <= count)
+        if (_drawn.Length < count + 2)
         {
-            // One more than the lists, for the developer tools' overlay.
-            Array.Resize(ref _drawn, Math.Max(count + 1, _drawn.Length * 2));
+            // Two more than the lists, for the developer tools' overlay and graph.
+            Array.Resize(ref _drawn, Math.Max(count + 2, _drawn.Length * 2));
         }
 
         // Until another window starts a frame of the atlas, the plots of this window's lists are used in the current one, and none of
@@ -923,11 +923,11 @@ internal sealed partial class WindowFrames
         CollectDrawn(open);
 
         // Not in the picture the tools take.
-        if (Overlay is not null && _capture is null && DevToolsSupport.IsSupported)
+        if (HasOverlays && _capture is null && DevToolsSupport.IsSupported)
         {
             int lists = count;
             long before = _atlas.Generation;
-            count = AddOverlay(Overlay, lists);
+            count = AddOverlays(lists);
             built = true;
             if (!main && shared && _atlas.Generation != before)
             {
@@ -935,7 +935,7 @@ internal sealed partial class WindowFrames
                 main = true;
                 BuildAll(open, shared);
                 CollectDrawn(open);
-                count = AddOverlay(Overlay, lists);
+                count = AddOverlays(lists);
             }
         }
 
