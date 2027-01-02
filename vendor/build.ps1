@@ -1,14 +1,15 @@
 #!/usr/bin/env pwsh
 # Builds the native libraries of vendor/versions.lock from source, or takes them from a release archive (design §9): a static
-# library for NativeAOT, which links it into the executable, and a DLL for the JIT. Windows x64 only for now; Linux and macOS come
-# with roadmap rows P04 and P06.
+# library for NativeAOT, which links it into the executable, and a DLL for the JIT. Windows x64 only for now, and the WebView2 loader
+# for arm64 too; Linux and macOS come with roadmap rows P04 and P06.
 #
 #   ./vendor/build.ps1          build what is missing or out of date
 #   ./vendor/build.ps1 -Force   build everything again
 #
 # Output: vendor/out/win-x64/static/<name>.lib and vendor/out/win-x64/shared/<name>.dll; the build machine's HarfBuzz with its
 # subset library in vendor/out/win-x64/tool (the icon build tool of XylemUI.Theme.Fluent, design §5.0.4); the Fluent icon files
-# in vendor/out/fluent, and Fluent's token files in vendor/out/fluent/tokens (design §13.2). Nothing here is committed.
+# in vendor/out/fluent, and Fluent's token files in vendor/out/fluent/tokens (design §13.2); the WebView2 loader for arm64 in
+# vendor/out/win-arm64/static, and its license in vendor/out/webview2. Nothing here is committed.
 param([switch]$Force)
 
 $ErrorActionPreference = 'Stop'
@@ -26,7 +27,7 @@ if (-not $IsWindows) {
 
 # A link here leads to the libraries of another checkout, which other builds read: this script would replace them (Issue #2261).
 # The checkout itself may be opened through a link, because its libraries are still its own.
-foreach ($folder in $vendor, (Split-Path $out), $out, (Join-Path $vendor 'out/fluent')) {
+foreach ($folder in $vendor, (Split-Path $out), $out, (Join-Path $vendor 'out/win-arm64'), (Join-Path $vendor 'out/webview2'), (Join-Path $vendor 'out/fluent')) {
     $item = Get-Item -Force $folder -ErrorAction SilentlyContinue
     if ($item -and $item.LinkType) {
         throw "$folder is a $($item.LinkType) to $($item.Target), so a build here would replace the libraries of that checkout. " +
@@ -299,6 +300,46 @@ foreach ($lock in Get-Locks | Where-Object { $prebuilt.ContainsKey($_.Name) }) {
     $changed = Compare-Object $names (Get-Exports $dll)
     if ($changed) { throw "The exports of $dll differ from the archive's DLL: $($changed.InputObject -join ', ')." }
     Copy-Item $dll (Join-Path $out "shared/$($lock.Name).dll") -Force
+
+    Set-Content -Path $stamp -Value $expected
+}
+
+# The files taken as they are from a NuGet package, by their paths under vendor/out and in the package. The WebView2 SDK
+# (Microsoft.Web.WebView2, design §5.0.6 and §9, row WV1) holds the official static loader, which XylemUI.WebView links into a
+# NativeAOT executable for x64 and arm64; it names no C runtime, so it links as it is. The JIT loads the package's DLL, which
+# Microsoft signs and builds with the C runtime inside. The package's license ships with XylemUI.WebView.
+$packages = @{
+    webview2 = @{
+        'win-x64/static/webview2loader.lib'   = 'build/native/x64/WebView2LoaderStatic.lib'
+        'win-arm64/static/webview2loader.lib' = 'build/native/arm64/WebView2LoaderStatic.lib'
+        'win-x64/shared/WebView2Loader.dll'   = 'build/native/x64/WebView2Loader.dll'
+        'webview2/LICENSE.txt'                = 'LICENSE.txt'
+    }
+}
+
+foreach ($lock in Get-Locks | Where-Object { $packages.ContainsKey($_.Name) }) {
+    $stamp = Join-Path $out "$($lock.Name).stamp"
+    $expected = "$($lock.Version) $($lock.Sha256) $script"
+    if (-not $Force -and (Test-Path $stamp) -and (Get-Content $stamp) -eq $expected) {
+        Write-Host "==> $($lock.Name) $($lock.Version) is up to date"
+        continue
+    }
+
+    # A package is a zip archive with no folder of its own at the top.
+    $source = Join-Path $work "package/$($lock.Name)-$($lock.Version)"
+    if (-not (Test-Path $source)) {
+        Expand-Download (Get-Archive $lock) $source
+    }
+
+    Write-Host "==> Take $($lock.Name) $($lock.Version)"
+    $paths = $packages[$lock.Name]
+    foreach ($target in $paths.Keys) {
+        $file = Join-Path $source $paths[$target]
+        if (-not (Test-Path $file)) { throw "The package of $($lock.Name) has no $($paths[$target])." }
+        $to = Join-Path $vendor "out/$target"
+        New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+        Copy-Item $file $to -Force
+    }
 
     Set-Content -Path $stamp -Value $expected
 }

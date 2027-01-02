@@ -84,6 +84,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // The bit of a draw's key that tells the stated shaders' draws apart (row R4d), between the pixel shader's and the layer's.
     private const int StatedKey = 1 << 11;
 
+    // In a path's second row, in place of its gradient: the paint is a layer's texture (WriteLayerPath).
+    private const float LayerPaint = -2;
+
     // And a hole's: it fades what is drawn before it.
     private const int CutKey = 1 << 10;
 
@@ -134,6 +137,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private ID3D11BlendState* _blend;
     private ID3D11BlendState* _clearTypeBlend;
     private ID3D11BlendState* _cutBlend;
+    private ID3D11BlendState* _keepBlend;
 
     // Whether the list being drawn goes under native views in the compositor, so that its groups have holes for them.
     private bool _cutsHoles;
@@ -767,6 +771,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _blend = null;
         _clearTypeBlend = null;
         _cutBlend = null;
+        _keepBlend = null;
         _grayAtlas = null;
         _rgbAtlas = null;
         _colorAtlas = null;
@@ -789,6 +794,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _blend = shared.Blend;
         _clearTypeBlend = shared.ClearTypeBlend;
         _cutBlend = shared.CutBlend;
+        _keepBlend = shared.KeepBlend;
         _grayAtlas = shared.GrayAtlas;
         _rgbAtlas = shared.RgbAtlas;
         _colorAtlas = shared.ColorAtlas;
@@ -1577,11 +1583,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             _context->OMSetBlendState(
                 clearType ? _clearTypeBlend
                     : draw.Cut ? _cutBlend
+                    : draw.Keep ? _keepBlend
                     : _blend,
                 null,
                 uint.MaxValue
             );
-            if (draw.Pixel == PixelKind.Layer)
+            if (draw.Pixel == PixelKind.Layer || (draw.Pixel == PixelKind.Path && draw.Layer >= 0))
             {
                 ID3D11ShaderResourceView* layer = _layers.View(draw.Layer);
                 _context->PSSetShaderResources(5, 1, &layer);
@@ -2460,7 +2467,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                         Alpha = group.Alpha,
                         SavedTarget = target,
                         Layer = -1,
-                        Clip = group.Clip,
+                        Path = group.Path,
                         Record = reader.LastGroup,
                     };
                     if (!group.Layer)
@@ -2475,6 +2482,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     float top = MathF.Max(MathF.Floor(group.Y), target.Y);
                     float right = MathF.Min(MathF.Ceiling(group.X + group.Width), target.X + target.Z);
                     float bottom = MathF.Min(MathF.Ceiling(group.Y + group.Height), target.Y + target.W);
+                    if (group.Path >= 0)
+                    {
+                        CutToPainted(list.Paths[group.Path], ref left, ref top, ref right, ref bottom);
+                    }
+
                     if (group.Width <= 0 || group.Height <= 0 || right <= left || bottom <= top)
                     {
                         depth--;
@@ -2487,10 +2499,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     if (layer < 0)
                     {
                         // The pool is full: the children take the alpha, as GPUI and Avalonia draw every group. The children of a
-                        // clip's layer are drawn with the clips around it, and its own clips are left out.
+                        // clip's layer are drawn with the clips around it, and its own clips are left out; those of a clip to a
+                        // path have the box around the path in their state.
                         alpha *= group.Alpha;
-                        refused += group.Clip ? 1 : 0;
-                        group_.Refused = group.Clip;
+                        group_.Refused = group.Clip && group.Path < 0;
+                        refused += group_.Refused ? 1 : 0;
                         continue;
                     }
 
@@ -2570,7 +2583,23 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     floor = popped.SavedFloor;
                     move = layers > 0 ? new Vector4(target.X, target.Y, 0, 0) : default;
                     at = TMode.States && state >= 0 ? default : move;
+                    bool hasCells = popped.Path >= 0 && list.Paths[popped.Path].Form == PathForm.Cells;
+                    if (popped.Path >= 0 && !hasCells)
+                    {
+                        i = WriteKept(list, popped, destination, i, shapes, shape, ref draws);
+                        shape += ShapeRows;
+                    }
+
                     draws = AddOp(draws, i, DrawOp.EndLayer, popped.Layer, default);
+                    if (hasCells)
+                    {
+                        Vector2 corner = new(popped.Bounds.X - target.X, popped.Bounds.Y - target.Y);
+                        i = WriteLayerPath<TMode>(list, popped, destination, i, shapes, shape, ref draws, alpha, at, corner, stream, state);
+                        shape += ShapeRows;
+                        _layers.Return(popped.Layer);
+                        continue;
+                    }
+
                     draws = AddToDraw(draws, i, PixelKind.Layer, popped.Layer, stated: TMode.States && state >= 0);
                     Stated<TMode>(stream, i, state, 0);
 
@@ -3592,13 +3621,62 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Path, stream) : AddToDraw(draws, i, PixelKind.Path);
-        float unit = command.Scale / cells.Scale;
-        Vector2 origin = record.Offset + (cells.Origin * unit) - new Vector2(move.X, move.Y);
-        int rule = (record.FillRule == FillRule.EvenOdd && !record.IsStroke ? 1 : 0) + (record.IsAliased ? 2 : 0);
-        rows[row] = new Vector4(origin, unit, rule);
+        rows[row] = PathPlace(record, cells, command.Scale, move);
         rows[row + 1] = new Vector4(BrushRow(record.Brush), 0, 0, 0);
         rows[row + 2] = record.Box - new Vector4(move.X, move.Y, 0, 0);
         uint color = Faded<TMode>(record.Brush >= 0 ? Opaque : command.Color, alpha);
+        return WriteCells<TMode>(cells, color, destination, i, row, stream, state);
+    }
+
+    // The composite of a layer cut to a path (row R5): the path's cells, whose pixels take the layer's texel times the path's coverage.
+    // `corner` is the layer's top left in the target.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int WriteLayerPath<TMode>(
+        DisplayList list,
+        in GroupState group,
+        Span<QuadInstance> destination,
+        int i,
+        Span<Vector4> rows,
+        int row,
+        ref int draws,
+        float alpha,
+        Vector4 move,
+        Vector2 corner,
+        Span<StateRef> stream,
+        int state
+    )
+        where TMode : struct, IListMode
+    {
+        ref readonly PathRecord record = ref list.Paths[group.Path];
+        PathCells cells = record.Cells!;
+        draws = AddToDraw(draws, i, PixelKind.Path, group.Layer, stated: TMode.States && state >= 0);
+        rows[row] = PathPlace(record, cells, list.Scale, move);
+        rows[row + 1] = new Vector4(LayerPaint, corner.X, corner.Y, 0);
+        rows[row + 2] = default;
+        uint color = Faded<TMode>(new Color(255, 255, 255, (byte)MathF.Round(255 * group.Alpha)), alpha);
+        return WriteCells<TMode>(cells, color, destination, i, row, stream, state);
+    }
+
+    // Where a path's cells are, how large their unit is, and how the inside is told (1 EvenOdd, 2 not smoothed).
+    private static Vector4 PathPlace(in PathRecord record, PathCells cells, float scale, Vector4 move)
+    {
+        float unit = scale / cells.Scale;
+        Vector2 origin = record.Offset + (cells.Origin * unit) - new Vector2(move.X, move.Y);
+        int rule = (record.FillRule == FillRule.EvenOdd && !record.IsStroke ? 1 : 0) + (record.IsAliased ? 2 : 0);
+        return new Vector4(origin, unit, rule);
+    }
+
+    private static int WriteCells<TMode>(
+        PathCells cells,
+        uint color,
+        Span<QuadInstance> destination,
+        int i,
+        int row,
+        Span<StateRef> stream,
+        int state
+    )
+        where TMode : struct, IListMode
+    {
         foreach (ref readonly PathCell cell in cells.Cells)
         {
             Stated<TMode>(stream, i, state, 1);
@@ -3634,6 +3712,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         public int Key;
         public bool Stated;
         public bool Cut;
+        public bool Keep;
     }
 
     /// <summary>
@@ -3694,7 +3773,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         public Vector4 SavedTarget;
         public int Layer;
         public Vector4 Bounds;
-        public bool Clip;
+        public int Path;
         public bool Refused;
         public int SavedFloor;
         public int Record;
