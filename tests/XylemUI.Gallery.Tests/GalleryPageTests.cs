@@ -12,7 +12,7 @@ namespace XylemUI.Gallery.Tests;
 public sealed class GalleryPageTests
 {
     /// <summary>
-    /// The page of each control of rows B1, B2, and B3 opens with its samples, takes the other theme for its samples from its header's button,
+    /// The page of each control of the Gallery's groups opens with its samples, takes the other theme for its samples from its header's button,
     /// and keeps them in the other language, with no error.
     /// </summary>
     /// <remarks>
@@ -23,11 +23,13 @@ public sealed class GalleryPageTests
     /// - Open the control's page; read the accessibility tree.
     /// - Press the header's button of the samples' theme; pump.
     /// - Set the language to Japanese; pump; read the tree again.
+    /// - Close the window; pump.
     ///
     /// Expected:
     /// - The tree has the role and the name of the first sample's control, both before and after the language changes.
     /// - The first sample's title shows in English, and in Japanese after the change.
     /// - Nothing threw, and no scope leaked.
+    /// - Closing the window throws nothing.
     /// </remarks>
     /// <param name="name">The control's name.</param>
     /// <param name="role">The role of the first sample's control.</param>
@@ -85,6 +87,21 @@ public sealed class GalleryPageTests
     [InlineData("StatusBar", SemanticsRole.Status, null, "A status bar under a text area", "文字の欄の下の状態の帯")]
     [InlineData("TitleBar", SemanticsRole.Button, "Show window", "A title bar with an icon and a title", "アイコンと題のあるタイトルバー")]
     [InlineData("TabOverview", SemanticsRole.Button, "Show all tabs", "An overview of document tabs", "文書のタブの一覧")]
+    [InlineData("Tooltip", SemanticsRole.Button, "Button with a simple tooltip", "A tooltip of text on a button", "ボタンの文字のツールチップ")]
+    [InlineData("ProgressBar", SemanticsRole.ProgressBar, null, "A bar that does not know how far the work is", "進み具合の分からない棒")]
+    [InlineData("ProgressRing", SemanticsRole.ProgressBar, null, "Rings that do not know how far the work is", "進み具合の分からない輪")]
+    [InlineData("Meter", SemanticsRole.Meter, null, "A meter with low and high levels", "低い値と高い値のある計器")]
+    [InlineData("InfoBar", SemanticsRole.Status, null, "The severities of an info bar", "知らせの重さの切り替え")]
+    [InlineData("Toast", SemanticsRole.Button, "Show toast", "A toast of a severity", "重さを選んだトースト")]
+    [InlineData("TeachingTip", SemanticsRole.Button, "Show targeted tip", "A tip that points at a button", "ボタンを指す説明")]
+    [InlineData("ProgressDialog", SemanticsRole.Button, "Copy files", "A copy of ten files", "10 個のファイルのコピー")]
+    [InlineData("InfoBadge", SemanticsRole.Text, "5", "The colors and sizes of a badge", "バッジの色と大きさ")]
+    [InlineData("Skeleton", SemanticsRole.ProgressBar, null, "The skeleton of a card", "カードの骨組み")]
+    [InlineData("EmptyState", SemanticsRole.Button, "Refresh", "An empty inbox", "空の受信トレイ")]
+    [InlineData("Result", SemanticsRole.Button, "Back to orders", "The severities of a result", "結果の重さの切り替え")]
+    [InlineData("Statistic", SemanticsRole.Text, "1,128", "Figures with a prefix and a suffix", "前と後ろに文字のある数")]
+    [InlineData("Timeline", SemanticsRole.ListItem, null, "The timeline of an order", "注文の時系列")]
+    [InlineData("DescriptionList", SemanticsRole.ListItem, null, "Keys beside their values", "値の横のキー")]
     public async Task PartPage_OpenedThemedAndTranslated_ShowsItsSamplesWithNoError(
         string name,
         SemanticsRole role,
@@ -111,6 +128,12 @@ public sealed class GalleryPageTests
         Assert.NotEmpty(app.FindAll(ja));
         Assert.Empty(app.TakeExceptions());
         app.AssertNoLeakedScopes();
+
+        // The progress bars and rings that do not know how far the work is, and the skeletons, move for as long as they show, and the
+        // navigation view keeps a page it left: closing the window stops them, so that the app ends with no frame due.
+        app.Windows[0].Close();
+        _ = app.PumpAndSettle();
+        Assert.Empty(app.TakeExceptions());
     }
 
     /// <summary>

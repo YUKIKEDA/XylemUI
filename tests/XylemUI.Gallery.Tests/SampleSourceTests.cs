@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Gallery;
 
 namespace XylemUI.Gallery.Tests;
@@ -50,8 +51,9 @@ public sealed class SampleSourceTests
     ///
     /// Expected:
     /// - Each path names a file under the repository's root; each address is https://github.com/YUKIKEDA/XylemUI/blob/main/ and the
-    ///   path; the control's file holds "public static Element " and the name after the last dot (such as "Fluent." or
-    ///   "Primitive."), then "(" or "&lt;".
+    ///   path; the control's file declares a public method, static or not, of the name after the last dot (such as "Fluent.",
+    ///   "Toasts.", or "DialogHost."): "public ", a type, a space, the name, then "(" or "&lt;". A toast and a progress dialog are
+    ///   shown by a method of a host, not made as an element.
     /// </remarks>
     [Fact]
     public void SourcePaths_EachControl_AreFilesOfTheRepository()
@@ -62,12 +64,9 @@ public sealed class SampleSourceTests
             Assert.Equal("https://github.com/YUKIKEDA/XylemUI/blob/main/" + part.SourcePath, part.SourceUri.ToString());
             string control = Path.Combine(RepositoryRoot(), part.ControlPath);
             Assert.True(File.Exists(control), part.ControlPath);
-            string declaration = "public static Element " + part.Api[(part.Api.LastIndexOf('.') + 1)..];
+            string name = part.Api[(part.Api.LastIndexOf('.') + 1)..];
             string text = File.ReadAllText(control);
-            Assert.True(
-                text.Contains(declaration + "(", StringComparison.Ordinal) || text.Contains(declaration + "<", StringComparison.Ordinal),
-                part.Api
-            );
+            Assert.True(Regex.IsMatch(text, @"public (static )?[\w<>?.]+ " + name + "[(<]", RegexOptions.None, TimeSpan.FromSeconds(1)), part.Api);
             Assert.Equal("https://github.com/YUKIKEDA/XylemUI/blob/main/" + part.ControlPath, part.ControlUri.ToString());
         }
     }
