@@ -705,7 +705,8 @@ return SceneErrors.Finish(
             args.Contains("--idle"),
             Option("--wait", -1),
             args.Contains("--small-first"),
-            PathCost.Other(args)
+            PathCost.Other(args),
+            Option("--warm", PathCost.Warm)
         ),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),

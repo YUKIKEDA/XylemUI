@@ -41,10 +41,11 @@ namespace XylemUI.E2E;
 // cells of the shapes that changed); the GPU's time is from its own clock. With each the median and the 95th percentile, the bytes a
 // frame allocates, and the bytes of the cells kept. Before the frames come the first draws of the process with a path: the first one, in
 // and outside a clip, each drawn again; then the scene until the paths' shaders are ready ("waiting"), once each 16 ms or, with --idle, not
-// at all; and the first frame with them ("switch"). "paint_ms" is the first draw of the scene once they are ready with no image of its paths.
-// "switch_cpu_ms" is the part of the switch in which the thread ran: the rest it waited, for the driver. --small-first draws one path of three
-// edges before that frame ("switch_small"), which tells the first use of the shaders from the work of the scene; --wait <ms> changes how
-// long the driver is given.
+// at all; and the first frame with them ("switch"). The frames are not shown: each starts when the GPU is done with the one before, so a
+// run takes their number (400 that are not counted, or those of --warm, and 600 or the second argument) times what one takes. "paint_ms" is
+// the first draw of the scene once they are ready with no image of its paths. "switch_cpu_ms" is the part of the switch in which the thread
+// ran: the rest it waited, for the driver. --small-first draws one path of three edges before that frame ("switch_small"), which tells the
+// first use of the shaders from the work of the scene; --wait <ms> changes how long the driver is given.
 // `paths first` writes the first draws of the paths' shaders alone ("first_ms", and "first_stated_ms" inside a clip, each drawn again), with
 // no wait, or with the one of --wait. With --other another device of the process draws them first, and is closed before them; with
 // --other-kept it stays open. They tell whether what the driver made for one device serves another one.
@@ -53,9 +54,9 @@ namespace XylemUI.E2E;
 internal static unsafe partial class PathCost
 {
     // Past the first turns of the scenes whose shapes change: their arrays have grown to the largest shape by then.
-    private const int Warm = 400;
+    public const int Warm = 400;
 
-    public static int Run(string scene, int frames, bool warp, int adapter, bool idle, int wait, bool smallFirst, OtherDevice other)
+    public static int Run(string scene, int frames, bool warp, int adapter, bool idle, int wait, bool smallFirst, OtherDevice other, int warm)
     {
         if (scene == "machine")
         {
@@ -100,7 +101,7 @@ internal static unsafe partial class PathCost
         List<double> draws = [];
         List<double> gpu = [];
         long bytes = 0;
-        for (int frame = 0; frame < Warm + frames; frame++)
+        for (int frame = 0; frame < warm + frames; frame++)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
@@ -123,7 +124,7 @@ internal static unsafe partial class PathCost
                 time = read;
             }
 
-            if (frame >= Warm)
+            if (frame >= warm)
             {
                 points.Add(Stopwatch.GetElapsedTime(start, updated).TotalMilliseconds);
                 writes.Add(Stopwatch.GetElapsedTime(updated, written).TotalMilliseconds);
