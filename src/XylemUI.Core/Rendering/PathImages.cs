@@ -33,6 +33,7 @@ internal sealed class PathImages
     private readonly Dictionary<Key, Entry> _entries = [];
     private readonly Dictionary<PathGeometry, Use> _uses = [];
     private PathPainter _painter = new();
+    private PathShadowPainter? _shadows;
     private byte[] _pixels = [];
     private long _frame = 2;
     private int _unpainted;
@@ -57,8 +58,23 @@ internal sealed class PathImages
     /// <param name="isReady">Whether the paths' shaders can be drawn with without a stop.</param>
     internal void Prepare(DisplayList list, GlyphAtlas? atlas, bool isReady)
     {
-        foreach (ref PathRecord record in list.PathsToPrepare)
+        Span<PathRecord> paths = list.PathsToPrepare;
+        for (int i = 0; i < paths.Length; i++)
         {
+            ref PathRecord record = ref paths[i];
+            if (record.IsCutOut)
+            {
+                // A shadow has no image of its own: it is blurred in layers, or painted with its shape for the draw.
+                ref PathRecord cast = ref paths[++i];
+                record.Form = cast.Form = isReady ? PathForm.Cells : PathForm.None;
+                if (!isReady && TryPlaceShadow(list, ref record, ref cast))
+                {
+                    record.Form = PathForm.Painted;
+                }
+
+                continue;
+            }
+
             if (!(record.Span > 0) || !TryPlace(list, ref record, out Matrix3x2 place, out ushort step))
             {
                 record.Form = PathForm.None;
@@ -100,6 +116,7 @@ internal sealed class PathImages
     internal void Trim()
     {
         _painter = new PathPainter();
+        _shadows = null;
         _pixels = [];
     }
 
@@ -118,6 +135,48 @@ internal sealed class PathImages
         place.Translation = OnStep(place.Translation - origin) + origin - new Vector2(part.X, part.Y);
         _ = TryPaint(list, record, place, (int)part.Z, (int)part.W, isExact, int.MaxValue, out ReadOnlySpan<byte> pixels);
         return pixels;
+    }
+
+    /// <summary>
+    /// Paints the part of a path's shadow that is in a rectangle of the frame, for a draw at once.
+    /// </summary>
+    /// <param name="list">The list.</param>
+    /// <param name="index">The index of the shape the shadow is not drawn in.</param>
+    /// <param name="part">The left and top edges of the rectangle, in pixels of the frame, its width, and its height.</param>
+    /// <param name="isExact">Whether a large shape is painted as its shaders would draw it, and not by its areas alone.</param>
+    /// <returns>The coverage of its pixels, row by row, valid until the next call.</returns>
+    internal ReadOnlySpan<byte> PaintShadow(DisplayList list, int index, in Vector4 part, bool isExact)
+    {
+        ref readonly PathRecord shape = ref list.Paths[index];
+        ref readonly PathRecord cast = ref list.Paths[index + 1];
+        PathBlur blur = list.PathShadows[shape.Shadow].Blur;
+        return (_shadows ??= new PathShadowPainter()).Paint(shape, PlaceOf(list, shape), cast, PlaceOf(list, cast), blur, list, part, isExact, this);
+    }
+
+    /// <summary>
+    /// Paints a path of a shadow.
+    /// </summary>
+    /// <param name="list">The list.</param>
+    /// <param name="record">The path.</param>
+    /// <param name="place">From its logical pixels to those of the picture.</param>
+    /// <param name="width">The picture's width.</param>
+    /// <param name="height">The picture's height.</param>
+    /// <param name="isExact">Whether a large path is painted as its shaders would draw it, and not by its areas alone.</param>
+    /// <returns>The coverage of its pixels, row by row, to be changed until the next call.</returns>
+    internal Span<byte> PaintWhole(DisplayList list, scoped in PathRecord record, scoped in Matrix3x2 place, int width, int height, bool isExact)
+    {
+        _ = TryPaint(list, record, place, width, height, isExact, int.MaxValue, out _);
+        return _pixels.AsSpan(0, width * height);
+    }
+
+    // What a shadow reaches, in whole pixels of the frame.
+    private static bool TryPlaceShadow(DisplayList list, ref PathRecord shape, ref PathRecord cast)
+    {
+        Vector2 reach = list.PathShadows[shape.Shadow].Blur.Reach + Vector2.One;
+        Vector4 box = PathShadowPainter.Outward(PathShadowPainter.BoxOf(cast, list.Scale, cast.Transform), reach.X, reach.Y);
+        (shape.PlaceLeft, shape.PlaceTop, shape.PlaceWidth, shape.PlaceHeight) = (box.X, box.Y, box.Z - box.X, box.W - box.Y);
+        (cast.PlaceWidth, cast.PlaceHeight) = (shape.PlaceWidth, shape.PlaceHeight);
+        return shape.Span > 0 && !PathShadowPainter.IsEmpty(box) && float.IsFinite(Vector4.Dot(box, Vector4.One));
     }
 
     // From the path's logical pixels to those of the frame.
