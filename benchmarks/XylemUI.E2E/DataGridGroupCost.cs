@@ -118,9 +118,8 @@ internal static class DataGridGroupCost
         private readonly DirectWriteFontProvider _fonts = new();
         private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
         private readonly SceneTime _time = new();
-        private readonly Signal<Func<int, bool>> _open = Signal.Create<Func<int, bool>>(static _ => true);
-        private readonly Func<int, bool> _all = static _ => true;
-        private readonly Func<int, bool> _firstClosed;
+        private readonly Signal<DataGridGroupState<int>> _open = Signal.Create(DataGridGroupState<int>.AllExpanded);
+        private readonly DataGridGroupState<int> _firstClosed;
         private readonly UiTree _tree;
         private readonly WindowFrames _frames;
         private readonly ScopeHandle _scope;
@@ -135,7 +134,7 @@ internal static class DataGridGroupCost
             }
 
             int first = rows[0].Group;
-            _firstClosed = g => g != first;
+            _firstClosed = new DataGridGroupState<int>(true, new HashSet<int> { first });
             IDataGridColumn<(int Key, int Group), int>[] columns =
             [
                 new DataGridColumn<(int Key, int Group), int, int>(
@@ -189,7 +188,7 @@ internal static class DataGridGroupCost
         // Closes the first group, or opens it again, and runs the frame.
         public void Toggle()
         {
-            _open.Set(ReferenceEquals(_open.Peek(), _firstClosed) ? _all : _firstClosed);
+            _open.Set(ReferenceEquals(_open.Peek(), _firstClosed) ? DataGridGroupState<int>.AllExpanded : _firstClosed);
             _time.Advance(TimeSpan.FromMilliseconds(16));
             _frames.RunFrame();
         }

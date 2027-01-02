@@ -1,4 +1,5 @@
 using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives;
 
@@ -9,7 +10,7 @@ public static partial class Primitive
 {
     /// <summary>
     /// Makes a data grid whose rows are in groups (row DG1e), as the public form will make it: the key of a row's group, and
-    /// whether a group's key is open.
+    /// which groups are open.
     /// </summary>
     /// <typeparam name="T">The type of a row.</typeparam>
     /// <typeparam name="TKey">The type of a row's key.</typeparam>
@@ -20,7 +21,7 @@ public static partial class Primitive
     /// <param name="columns">The columns.</param>
     /// <param name="selection">The selection of the rows.</param>
     /// <param name="group">Gives a row's group's key.</param>
-    /// <param name="isExpanded">Whether a group is open.</param>
+    /// <param name="groupState">Which groups are open, which the grid's keys write too.</param>
     /// <param name="options">The grid's options.</param>
     /// <returns>The grid.</returns>
     internal static Element GroupedDataGrid<T, TKey, TColumnKey, TGroupKey>(
@@ -29,7 +30,7 @@ public static partial class Primitive
         IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
         SelectionModel<TKey> selection,
         Func<T, TGroupKey> group,
-        IReadOnlySignal<Func<TGroupKey, bool>> isExpanded,
+        Signal<DataGridGroupState<TGroupKey>> groupState,
         DataGridOptions<T, TKey, TColumnKey>? options = null
     )
         where TKey : notnull
@@ -41,9 +42,9 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(group);
-        ArgumentNullException.ThrowIfNull(isExpanded);
+        ArgumentNullException.ThrowIfNull(groupState);
         RequireScope(nameof(DataGrid));
-        var view = new GroupView<T, TKey, TGroupKey>(items, key, group, isExpanded);
+        var view = new GroupView<T, TKey, TGroupKey>(items, key, group, groupState);
         var state = new GroupedDataGridState<T, TKey, TColumnKey, TGroupKey>(
             items,
             key,
@@ -68,6 +69,9 @@ public static partial class Primitive
     {
         private readonly GroupView<T, TKey, TGroupKey> _view;
         private readonly Func<T, TKey> _key;
+
+        // Whether the group closing holds the current row.
+        private bool _closingCurrent;
 
         public GroupedDataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -115,19 +119,189 @@ public static partial class Primitive
             return -1;
         }
 
-        protected override void Fill(Element box, VirtualListState list) => _ = box.VirtualFor(_view.LineList, MakeLine, list, RowOptions);
+        protected override void Fill(Element box, VirtualListState list)
+        {
+            _view.Closing = Closing;
+            _view.Closed = Closed;
+            _ = box.VirtualFor(_view.LineList, MakeLine, list, RowOptions);
+        }
 
         private Element MakeLine(IReadOnlySignal<GroupLine<T, TKey, TGroupKey>> line)
         {
             GroupLine<T, TKey, TGroupKey> first = line.Get();
             if (!first.Key.IsHeader)
             {
-                return MakeRow(Computed.Create(() => line.Get().Item));
+                return MakeRow(Computed.Create(() => line.Get().Item)).On(FocusEventKind.FocusIn, EventPhase.Bubble, RowFocused);
             }
 
-            // The header's look, its keys, and its place for assistive technology come with the public form (Issue #2361).
-            Element content = Elements.Text(first.Key.Group.ToString() ?? string.Empty);
-            return Box(content).LabelledBy(content).Focusable();
+            // The header's look and its place for assistive technology come with the public form (Issue #2361).
+            TGroupKey group = first.Key.Group;
+            Element content = Elements.Text(group.ToString() ?? string.Empty);
+            Element header = Box(content).LabelledBy(content).Focusable().KeyContext(PrimitiveKeyBindings.DataGridGroupHeaderContext);
+            NodeHandle node = header.Node;
+            return header
+                .OnActionsOf<DataGridAction>((in ActionEvent<DataGridAction> e) => ActOnHeader(group, e))
+                .OnActionsOf<ListAction>((in ActionEvent<ListAction> e) => MoveFromHeader(group, e))
+                .On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent e) =>
+                {
+                    if (e.TargetNode == node)
+                    {
+                        OnHeader();
+                    }
+                });
+        }
+
+        // A header took the focus: it is the current line.
+        private void OnHeader()
+        {
+            // While a header is the current line, the grid has no current cell; the column it had stays for the row the focus goes to.
+            OnGroupHeader = true;
+            CurrentRowChanged();
+        }
+
+        // A row took the focus after a header: the row is the current line again, at the column the grid kept.
+        private void RowFocused(in FocusEvent e)
+        {
+            if (OnGroupHeader)
+            {
+                OnGroupHeader = false;
+                CurrentRowChanged();
+            }
+        }
+
+        // A header's line now.
+        private int HeaderLine(TGroupKey group) => _view.LineList.IndexOf(DataGridLineKey<TKey, TGroupKey>.OfHeader(group));
+
+        // A group's keys on its header (design §13.1, "行のグループの形"): the arrows across open and close it as a tree's node, and
+        // the right arrow on an open group goes to its first row; Enter and Space toggle it; * opens every group.
+        private void ActOnHeader(TGroupKey group, in ActionEvent<DataGridAction> e)
+        {
+            int line = HeaderLine(group);
+            if (line < 0)
+            {
+                e.Propagate();
+                return;
+            }
+
+            DataGridGroupRows<T, TGroupKey> lines = _view.Lines;
+            bool open = lines.IsExpanded(lines.GroupOf(line));
+            switch (e.Action.Step)
+            {
+                case DataGridStep.ExpandGroup when open:
+                    if (line + 1 < lines.Count && lines.ItemOfLine(line + 1) is int first and >= 0)
+                    {
+                        MoveTo(first, first, extend: false, keep: false);
+                    }
+
+                    return;
+                case DataGridStep.ExpandGroup:
+                    _view.SetExpanded(group, true);
+                    return;
+                case DataGridStep.CollapseGroup:
+                    _view.SetExpanded(group, false);
+                    return;
+                case DataGridStep.ToggleGroup:
+                    _view.SetExpanded(group, !open);
+                    return;
+                case DataGridStep.ExpandAllGroups:
+                    _view.State.Set(DataGridGroupState<TGroupKey>.AllExpanded);
+                    return;
+                default:
+                    e.Propagate();
+                    return;
+            }
+        }
+
+        // The moves along the lines from a header, as from a row: to the line before or after it, the first or the last line, or a
+        // page's length away; a header stops them as a tree's node does.
+        private void MoveFromHeader(TGroupKey group, in ActionEvent<ListAction> e)
+        {
+            int line = HeaderLine(group);
+            DataGridGroupRows<T, TGroupKey> lines = _view.Lines;
+            if (line < 0)
+            {
+                e.Propagate();
+                return;
+            }
+
+            int target;
+            switch (e.Action.Step)
+            {
+                case ListStep.Previous:
+                    target = line - 1;
+                    break;
+                case ListStep.Next:
+                    target = line + 1;
+                    break;
+                case ListStep.First:
+                    target = 0;
+                    break;
+                case ListStep.Last:
+                    target = lines.Count - 1;
+                    break;
+                case ListStep.PageUp or ListStep.PageDown:
+                    float viewport = Tree.Nodes.GetRef(BoxNode).Layout.Rect.Height;
+                    float position = List.PositionOf(line) + (e.Action.Step == ListStep.PageUp ? -viewport : viewport);
+                    target = Math.Clamp(List.IndexAt(position), 0, lines.Count - 1);
+                    break;
+                case ListStep.SelectAll when Mode is SelectionMode.Multiple or SelectionMode.Extended:
+                    SelectAll(Selection);
+                    return;
+                default:
+                    e.Propagate();
+                    return;
+            }
+
+            if (target < 0 || target >= lines.Count || target == line)
+            {
+                return;
+            }
+
+            if (lines.ItemOfLine(target) is int item and >= 0)
+            {
+                MoveTo(item, item, e.Action.Extend, e.Action.Keep);
+            }
+            else
+            {
+                FocusHeader(target);
+            }
+        }
+
+        // A group closes: when it holds the current row, its header becomes the current line once the rows went.
+        private void Closing(int start, int count)
+        {
+            _closingCurrent = !OnGroupHeader && TryCurrentRow(out TKey k) && TryIndexOf(k, out int at) && at >= start && at < start + count;
+        }
+
+        private void Closed(int line)
+        {
+            if (!_closingCurrent)
+            {
+                return;
+            }
+
+            _closingCurrent = false;
+            bool focused = FocusWithin();
+            OnHeader();
+            if (focused)
+            {
+                FocusHeader(line);
+            }
+        }
+
+        // Whether the focus is in the grid's rows.
+        private bool FocusWithin()
+        {
+            NodeHandle box = BoxNode;
+            for (NodeHandle at = Tree.WindowOfPart(box).Focus.Focused; !at.IsNone; at = Tree.Nodes.GetRef(at).Parent)
+            {
+                if (at == box)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
@@ -155,7 +329,7 @@ public static partial class Primitive
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,
         Func<T, TGroupKey> group,
-        IReadOnlySignal<Func<TGroupKey, bool>> isExpanded
+        Signal<DataGridGroupState<TGroupKey>> state
     )
         where TKey : notnull
         where TGroupKey : notnull
@@ -173,6 +347,13 @@ public static partial class Primitive
         public ListSignal<GroupLine<T, TKey, TGroupKey>, DataGridLineKey<TKey, TGroupKey>> LineList { get; } =
             Signal.CreateList<GroupLine<T, TKey, TGroupKey>, DataGridLineKey<TKey, TGroupKey>>([], static line => line.Key);
 
+        public Signal<DataGridGroupState<TGroupKey>> State => state;
+
+        // Told before a group's rows leave, with its first item and its count; and after, with its header's line.
+        public Action<int, int>? Closing { get; set; }
+
+        public Action<int>? Closed { get; set; }
+
         public DataGridGroupRows<T, TGroupKey> Lines { get; private set; } = DataGridGroupRows<T, TGroupKey>.Of([], [], group, static _ => true);
 
         // The grid's list reads the rows of the open groups, from the shown rows.
@@ -184,11 +365,14 @@ public static partial class Primitive
 
         public void Start() => _ = Effect.Create(Follow);
 
+        // Opens or closes a group, as its header's keys do.
+        public void SetExpanded(TGroupKey key, bool expanded) => state.Set(state.Peek().With(key, expanded));
+
         private void Follow()
         {
             IReadOnlyList<T> all = items.Get();
             IReadOnlyList<T> rows = _shown!.Get();
-            Func<TGroupKey, bool> open = isExpanded.Get();
+            DataGridGroupState<TGroupKey> open = state.Get();
             if (
                 ReferenceEquals(rows, _readRows)
                 && ReferenceEquals(all, _readItems)
@@ -201,7 +385,7 @@ public static partial class Primitive
             }
 
             (_readRows, _readItems, _rowsVersion, _itemsVersion) = (rows, all, VersionOf(_shown), VersionOf(items));
-            DataGridGroupRows<T, TGroupKey> lines = DataGridGroupRows<T, TGroupKey>.Of(all, rows, group, open);
+            DataGridGroupRows<T, TGroupKey> lines = DataGridGroupRows<T, TGroupKey>.Of(all, rows, group, open.IsExpanded);
             Lines = lines;
             var visible = new T[lines.ItemCount];
             var made = new GroupLine<T, TKey, TGroupKey>[lines.Count];
@@ -228,16 +412,24 @@ public static partial class Primitive
         }
 
         // Opens or closes each group whose state changed: its rows leave both lists or come back at their places.
-        private void Toggle(IReadOnlyList<T> rows, Func<TGroupKey, bool> open)
+        private void Toggle(IReadOnlyList<T> rows, DataGridGroupState<TGroupKey> open)
         {
             DataGridGroupRows<T, TGroupKey> lines = Lines;
             for (int g = 0; g < lines.GroupCount; g++)
             {
-                bool expanded = open(lines.KeyOf(g));
-                if (!lines.SetExpanded(g, expanded))
+                TGroupKey groupKey = lines.KeyOf(g);
+                bool expanded = open.IsExpanded(groupKey);
+                if (lines.IsExpanded(g) == expanded)
                 {
                     continue;
                 }
+
+                if (!expanded)
+                {
+                    Closing?.Invoke(lines.ItemStartOf(g), lines.CountOf(g));
+                }
+
+                _ = lines.SetExpanded(g, expanded);
 
                 int item = lines.ItemStartOf(g);
                 int header = lines.HeaderOf(g);
@@ -246,6 +438,7 @@ public static partial class Primitive
                 {
                     Visible.Splice(item, count, []);
                     LineList.Splice(header + 1, count, []);
+                    Closed?.Invoke(header);
                     continue;
                 }
 

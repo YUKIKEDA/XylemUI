@@ -68,6 +68,18 @@ internal enum DataGridStep
 
     /// <summary>Ends a drag of a header with no move.</summary>
     CancelColumnMove,
+
+    /// <summary>Opens the header's group, or goes to its first row when it is open.</summary>
+    ExpandGroup,
+
+    /// <summary>Closes the header's group.</summary>
+    CollapseGroup,
+
+    /// <summary>Opens or closes the header's group.</summary>
+    ToggleGroup,
+
+    /// <summary>Opens every group.</summary>
+    ExpandAllGroups,
 }
 
 /// <summary>
@@ -235,5 +247,47 @@ public static class DataGridActions
     {
         /// <inheritdoc/>
         internal override DataGridStep Step => DataGridStep.CancelColumnMove;
+    }
+
+    /// <summary>
+    /// Opens a group of rows, on its header; on an open group's header, moves to its first row, as a tree's node does. The default of
+    /// the right arrow on a header (design §13.1, "行のグループの形").
+    /// </summary>
+    [Action("datagrid::ExpandGroup")]
+    public sealed class ExpandGroup : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.ExpandGroup;
+    }
+
+    /// <summary>
+    /// Closes a group of rows, on its header. The default of the left arrow on a header (design §13.1, "行のグループの形").
+    /// </summary>
+    [Action("datagrid::CollapseGroup")]
+    public sealed class CollapseGroup : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.CollapseGroup;
+    }
+
+    /// <summary>
+    /// Opens a closed group of rows, or closes an open one, on its header. The default of Enter and Space on a header (design §13.1,
+    /// "行のグループの形").
+    /// </summary>
+    [Action("datagrid::ToggleGroup")]
+    public sealed class ToggleGroup : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.ToggleGroup;
+    }
+
+    /// <summary>
+    /// Opens every group of rows, also a group whose rows come later. The default of * on a header (design §13.1, "行のグループの形").
+    /// </summary>
+    [Action("datagrid::ExpandAllGroups")]
+    public sealed class ExpandAllGroups : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.ExpandAllGroups;
     }
 }

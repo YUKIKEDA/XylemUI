@@ -361,6 +361,10 @@ public static partial class Primitive
                 .On(PointerEventKind.Cancel, EventPhase.Capture, PressCancelled)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusLeft);
 
+        // Whether a group's header is the current line, where the grid has no current cell (design §13.1, "行のグループの形"); a cell
+        // the app writes makes its row the current line again.
+        protected bool OnGroupHeader { get; set; }
+
         // The rows' keys add the grid's own to the list's.
         protected override string KeyContext => base.KeyContext + " " + PrimitiveKeyBindings.DataGridContext;
 
@@ -879,6 +883,7 @@ public static partial class Primitive
 
             if (asked is { } cell && _grid.IndexOfColumn(cell.Column, _grid.ColumnList) is int index and >= 0)
             {
+                OnGroupHeader = false;
                 (TColumnKey before, bool had) = (_column, _hasColumn);
                 (_column, _hasColumn) = (cell.Column, true);
                 if (PlaceCurrent(cell.Row))
@@ -898,7 +903,7 @@ public static partial class Primitive
         private void Write()
         {
             DataGridCellKey<TKey, TColumnKey>? cell = null;
-            if (TryCurrentRow(out TKey row))
+            if (!OnGroupHeader && TryCurrentRow(out TKey row))
             {
                 if (!_hasColumn && _grid.ColumnList is { Count: > 0 } list)
                 {

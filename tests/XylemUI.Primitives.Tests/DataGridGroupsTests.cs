@@ -54,10 +54,10 @@ public sealed class DataGridGroupsTests
         scene.Selection.Select("Tokyo/Abe");
         _ = scene.App.PumpAndSettle();
 
-        scene.SetOpen(city => city != "Osaka");
+        scene.SetClosed("Osaka");
         string[] lines = scene.LineNames();
         string[] closed = scene.SelectedKeys();
-        scene.SetOpen(_ => true);
+        scene.SetClosed();
 
         Assert.Equal(["Osaka", "Tokyo", "Tokyo/Abe", "Tokyo/Baba", "Nagoya", "Nagoya/Ito"], lines);
         Assert.Equal(["Tokyo/Abe"], closed);
@@ -82,7 +82,7 @@ public sealed class DataGridGroupsTests
     public async Task SelectAll_SelectsTheRowsThatShow()
     {
         await using Scene scene = await Scene.StartAsync(SelectionMode.Extended);
-        scene.SetOpen(city => city != "Tokyo");
+        scene.SetClosed("Tokyo");
         scene.Click("Osaka/Sato");
 
         scene.Press(Key.A, KeyModifiers.Control);
@@ -137,7 +137,7 @@ public sealed class DataGridGroupsTests
     public async Task ControlHomeAndEnd_GoToTheFirstAndTheLastLine()
     {
         await using Scene scene = await Scene.StartAsync();
-        scene.SetOpen(city => city != "Nagoya");
+        scene.SetClosed("Nagoya");
         scene.Click("Tokyo/Abe");
 
         scene.Press(Key.Home, KeyModifiers.Control);
@@ -146,6 +146,106 @@ public sealed class DataGridGroupsTests
         scene.Press(Key.End, KeyModifiers.Control);
 
         Assert.Equal(("Osaka", "Nagoya"), (home, scene.FocusedName()));
+    }
+
+    /// <summary>
+    /// On a header, the left arrow closes its group, the right arrow opens it and then goes to its first row, Enter and Space toggle
+    /// it, and * opens every group.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, every group open; Tokyo's header has the focus.
+    ///
+    /// Steps:
+    /// - Press the left arrow, the right arrow, and the right arrow again; Up; Enter; Space. Write AllCollapsed; focus Osaka's header;
+    ///   type *.
+    ///
+    /// Expected:
+    /// - Tokyo closes, opens, and Tokyo/Abe's row takes the focus; back on the header, Enter closes Tokyo and Space opens it; * writes
+    ///   AllExpanded.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HeaderKeys_OpenCloseToggle_AndExpandAll()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.Click("Tokyo/Abe");
+        scene.Press(Key.Up);
+
+        scene.Press(Key.Left);
+        bool closedByLeft = !scene.State.Peek().IsExpanded("Tokyo");
+        scene.Press(Key.Right);
+        bool openedByRight = scene.State.Peek().IsExpanded("Tokyo");
+        scene.Press(Key.Right);
+        string down = scene.FocusedName();
+        scene.Press(Key.Up);
+        scene.Press(Key.Enter);
+        bool closedByEnter = !scene.State.Peek().IsExpanded("Tokyo");
+        scene.Press(Key.Space);
+        bool openedBySpace = scene.State.Peek().IsExpanded("Tokyo");
+        scene.State.Set(DataGridGroupState<string>.AllCollapsed);
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.Home, KeyModifiers.Control);
+        scene.Star();
+
+        Assert.Equal((true, true, "Tokyo/Abe, Tokyo/Abe", true, true), (closedByLeft, openedByRight, down, closedByEnter, openedBySpace));
+        Assert.Same(DataGridGroupState<string>.AllExpanded, scene.State.Peek());
+    }
+
+    /// <summary>
+    /// While a header is the current line, the grid has no current cell; the down arrow goes to the group's first row at the column
+    /// the grid kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid; Tokyo/Abe has the focus, at the second column.
+    ///
+    /// Steps:
+    /// - Press Up; read the current cell. Press Down; read it.
+    ///
+    /// Expected:
+    /// - None on Tokyo's header; then Tokyo/Abe at the second column.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CurrentCell_IsNoneOnAHeader_AndComesBackAtItsColumn()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.Click("Tokyo/Abe");
+        scene.Press(Key.Right);
+
+        scene.Press(Key.Up);
+        DataGridCellKey<string, int>? onHeader = scene.Current.Get();
+        scene.Press(Key.Down);
+
+        Assert.Null(onHeader);
+        Assert.Equal(new DataGridCellKey<string, int>("Tokyo/Abe", 1), scene.Current.Get());
+    }
+
+    /// <summary>
+    /// When the group of the current row closes, its header becomes the current line and takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid; Tokyo/Baba has the focus.
+    ///
+    /// Steps:
+    /// - Close Tokyo through the state; read the focused node's name and the current cell.
+    ///
+    /// Expected:
+    /// - Tokyo, and no current cell.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ClosingTheCurrentRowsGroup_MakesItsHeaderCurrent()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.Click("Tokyo/Baba");
+
+        scene.SetClosed("Tokyo");
+
+        Assert.Equal("Tokyo", scene.FocusedName());
+        Assert.Null(scene.Current.Get());
     }
 
     /// <summary>
@@ -225,7 +325,7 @@ public sealed class DataGridGroupsTests
     private sealed class PairScene : IAsyncDisposable
     {
         private readonly Signal<IReadOnlyList<string>>[] _items = new Signal<IReadOnlyList<string>>[2];
-        private readonly Signal<Func<string, bool>>[] _open = new Signal<Func<string, bool>>[2];
+        private readonly Signal<DataGridGroupState<string>>[] _open = new Signal<DataGridGroupState<string>>[2];
         private readonly SelectionModel<string>[] _selections = [new(SelectionMode.Extended), new(SelectionMode.Extended)];
         private readonly Element[] _grids = new Element[2];
 
@@ -234,7 +334,7 @@ public sealed class DataGridGroupsTests
             for (int i = 0; i < 2; i++)
             {
                 _items[i] = Signal.Create<IReadOnlyList<string>>([.. Rows]);
-                _open[i] = Signal.Create<Func<string, bool>>(static _ => true);
+                _open[i] = Signal.Create(DataGridGroupState<string>.AllExpanded);
             }
         }
 
@@ -264,10 +364,10 @@ public sealed class DataGridGroupsTests
         public void SetClosed(string[] closed)
         {
             var set = new HashSet<string>(closed);
-            _open[0].Set(city => !set.Contains(city));
+            _open[0].Set(new DataGridGroupState<string>(true, set));
             ReactiveRuntime.Batch(() =>
             {
-                _open[1].Set(city => !set.Contains(city));
+                _open[1].Set(new DataGridGroupState<string>(true, set));
                 _items[1].Set([.. Rows]);
             });
             _ = App.PumpAndSettle();
@@ -376,13 +476,15 @@ public sealed class DataGridGroupsTests
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<string, Element> _cells = [];
-        private readonly Signal<Func<string, bool>> _open = Signal.Create<Func<string, bool>>(static _ => true);
+        private readonly Signal<DataGridGroupState<string>> _open = Signal.Create(DataGridGroupState<string>.AllExpanded);
 
         private Scene(SelectionModel<string> selection) => Selection = selection;
 
         public HeadlessApp App { get; private set; } = null!;
 
         public SelectionModel<string> Selection { get; }
+
+        public Signal<DataGridCellKey<string, int>?> Current { get; } = Signal.Create<DataGridCellKey<string, int>?>(null);
 
         public IReadOnlyList<string> Rows { get; } = ["Osaka/Sato", "Tokyo/Abe", "Osaka/Kato", "Tokyo/Baba", "Nagoya/Ito"];
 
@@ -408,7 +510,8 @@ public sealed class DataGridGroupsTests
                         Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
                         scene.Selection,
                         static s => s[..s.IndexOf('/', StringComparison.Ordinal)],
-                        scene._open
+                        scene._open,
+                        new DataGridOptions<string, string, int> { CurrentCell = scene.Current }
                     )
                     .Width(400)
                     .Height(300)
@@ -419,9 +522,11 @@ public sealed class DataGridGroupsTests
 
         public ValueTask DisposeAsync() => App.DisposeAsync();
 
-        public void SetOpen(Func<string, bool> open)
+        public Signal<DataGridGroupState<string>> State => _open;
+
+        public void SetClosed(params string[] cities)
         {
-            _open.Set(open);
+            _open.Set(new DataGridGroupState<string>(true, new HashSet<string>(cities)));
             _ = App.PumpAndSettle();
         }
 
@@ -438,6 +543,22 @@ public sealed class DataGridGroupsTests
         }
 
         public string[] SelectedKeys() => [.. Selection.SelectedKeys(Rows, s => s)];
+
+        // Types * as Windows sends it: the key with its character, and its text only when no handler stopped the key (design §4.9).
+        public void Star()
+        {
+            if (
+                !App.Input.Handle(
+                    new KeyInput(KeyEventKind.Down, Key.Multiply, PhysicalKey.None, new System.Text.Rune('*'), default, false, TimeSpan.Zero)
+                )
+            )
+            {
+                _ = App.Input.Handle(new TextInput("*", App.Time.Elapsed));
+            }
+
+            _ = App.Input.Handle(new KeyInput(KeyEventKind.Up, Key.Multiply, PhysicalKey.None, default, default, false, TimeSpan.Zero));
+            _ = App.PumpAndSettle();
+        }
 
         public string FocusedName() => App.AccessibilityTree().Find(App.Tree.MainWindow.Focus.Focused)?.Name ?? string.Empty;
 
