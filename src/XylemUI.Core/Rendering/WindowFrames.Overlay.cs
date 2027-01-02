@@ -107,32 +107,89 @@ internal sealed partial class WindowFrames
     }
 
     /// <summary>
+    /// Gets the answers of <see cref="IsDrawn(NodeHandle, Dictionary{NodeHandle, bool})"/> that the window's motions share in a frame's
+    /// ticks (Issue #2506): emptied after each shown frame, and by the motions in a tick of the clock that is not <see cref="SeenAt"/>.
+    /// </summary>
+    internal Dictionary<NodeHandle, bool> SeenNodes { get; } = [];
+
+    /// <summary>
+    /// Gets or sets the clock's tick (<see cref="AnimationClock.Passes"/>) that wrote <see cref="SeenNodes"/>, or
+    /// <see langword="null"/> when it is empty.
+    /// </summary>
+    internal long? SeenAt { get; set; }
+
+    /// <summary>
     /// Returns whether the last frame drew a node: it is in the window's tree or an open popup's, and neither it nor a node above it is
     /// hidden, is left out by its list, or has an opacity of 0.
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>Whether it did.</returns>
-    internal bool IsDrawn(NodeHandle node)
+    internal bool IsDrawn(NodeHandle node) => IsDrawn(node, null);
+
+    /// <summary>
+    /// Returns whether the last frame drew a node, as <see cref="IsDrawn(NodeHandle)"/>, in one walk up that stops at the first node
+    /// whose answer is known: the walk writes the answer of each node it passes, so that the parts under the same nodes walk only
+    /// up to them.
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <param name="known">The answers of this frame by node, or <see langword="null"/> for none; the tree must not change while it is
+    /// kept.</param>
+    /// <returns>Whether it did.</returns>
+    internal bool IsDrawn(NodeHandle node, Dictionary<NodeHandle, bool>? known)
     {
+        List<NodeHandle> path = _drawnPath;
+        path.Clear();
         NodeHandle top = node;
+        bool? drawn = null;
         for (NodeHandle at = node; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
         {
-            ref UiNode n = ref _tree.Nodes.GetRef(at);
-            if (n.Layout.Style.Hidden || n.OverflowHidden || n.Input is { Invisible: true })
+            if (known is not null && known.TryGetValue(at, out bool answer))
             {
-                return false;
+                drawn = answer;
+                break;
             }
 
-            // A row out of the viewport; the part of the list between the row and its box is the row itself.
-            if (!n.Parent.IsNone && _tree.VirtualHostOf(n.Parent) is { } list && !list.Draws(at) && _tree.StuckShiftOf(at) == Vector2.Zero)
+            if (known is not null)
             {
-                return false;
+                path.Add(at);
+            }
+
+            if (!IsShownHere(at))
+            {
+                drawn = false;
+                break;
             }
 
             top = at;
         }
 
-        return (top == _root || _window.Popups.PopupContaining(top) is not null) && !IsUnseen(node);
+        // Every node on the path has the answer of the first node it stopped at, or of the top when it went up to the root.
+        bool result = drawn ?? (top == _root || _window.Popups.PopupContaining(top) is not null);
+        foreach (NodeHandle passed in path)
+        {
+            known![passed] = result;
+        }
+
+        return result;
+    }
+
+    // Whether a node itself lets what is under it be drawn: it is not hidden, not a row its list leaves out, and not of opacity 0.
+    private bool IsShownHere(NodeHandle at)
+    {
+        ref UiNode n = ref _tree.Nodes.GetRef(at);
+        if (n.Layout.Style.Hidden || n.OverflowHidden || n.Input is { Invisible: true })
+        {
+            return false;
+        }
+
+        // A row out of the viewport; the part of the list between the row and its box is the row itself.
+        if (!n.Parent.IsNone && _tree.VirtualHostOf(n.Parent) is { } list && !list.Draws(at) && _tree.StuckShiftOf(at) == Vector2.Zero)
+        {
+            return false;
+        }
+
+        _ = DrawnTransformOf(at, out float opacity);
+        return opacity > 0;
     }
 
     private bool IsUnseen(NodeHandle node)

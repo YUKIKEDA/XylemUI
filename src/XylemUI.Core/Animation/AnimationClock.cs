@@ -60,6 +60,12 @@ internal sealed class AnimationClock(UiWindow window)
     private int _holes;
 
     /// <summary>
+    /// Gets the number of the ticks run, each a move of the running things: what a tick's things share is known to hold only in that
+    /// tick, as the app may change the tree between two ticks of the same time.
+    /// </summary>
+    public long Passes { get; private set; }
+
+    /// <summary>
     /// Gets the number of things running.
     /// </summary>
     public int Count => _running.Count - _holes;
@@ -140,6 +146,7 @@ internal sealed class AnimationClock(UiWindow window)
     public void Tick(TimeSpan now)
     {
         Now = now;
+        Passes++;
         if (_running.Count == 0)
         {
             return;

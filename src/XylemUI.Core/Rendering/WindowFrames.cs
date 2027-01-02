@@ -45,6 +45,9 @@ internal sealed partial class WindowFrames
     // The present of a frame drawn, made once (RequestPresent).
     private readonly Action _presentDrawn;
 
+    // The nodes one walk of IsDrawn passed, to write their answers.
+    private readonly List<NodeHandle> _drawnPath = [];
+
     // The frames that run now, of every window of the UI thread.
     private static int _running;
     private readonly TimeProvider _time;
@@ -690,6 +693,8 @@ internal sealed partial class WindowFrames
 
         // The motions that stopped with all their nodes hidden look whether one is seen now (design §5.0.4, "When it stops"). From
         // the end, as one that is seen leaves the list.
+        SeenNodes.Clear();
+        SeenAt = null;
         List<IShownFrameWatcher> watchers = _window.ShownFrameWatchers;
         for (int i = watchers.Count - 1; i >= 0; i--)
         {

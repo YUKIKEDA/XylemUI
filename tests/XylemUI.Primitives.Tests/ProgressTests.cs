@@ -215,6 +215,122 @@ public sealed class ProgressTests
     }
 
     /// <summary>
+    /// The motions of one window share, in a frame, the answers of the nodes above their parts: the parts under a hidden box stop,
+    /// a part beside the box, under the same root, keeps moving, and all move again when the box is shown (Issue #2506, the review
+    /// of PR #2552).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In a column, a box holding three indeterminate progresses, and an indeterminate progress beside the box; one frame of 16 ms.
+    ///
+    /// Steps:
+    /// - Hide the box; run 10 frames of 16 ms; read the animations and the phases.
+    /// - Show the box; run 3 frames of 16 ms; read the animations.
+    ///
+    /// Expected:
+    /// - While hidden: 1 animation, the three phases where they stopped, and the phase beside moved by 5 × 16 / 3000 over the last 5
+    ///   frames.
+    /// - Shown again: 4 animations.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PartsUnderAHiddenBox_Stop_AndOneBesideGoesOn()
+    {
+        var inside = new ProgressView[3];
+        ProgressView beside = default;
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                box = Column(
+                    Progress(Signal.Create<double?>(null), new ProgressOptions { Indicator = v => (inside[0] = v, Look()).Item2 }),
+                    Progress(Signal.Create<double?>(null), new ProgressOptions { Indicator = v => (inside[1] = v, Look()).Item2 }),
+                    Progress(Signal.Create<double?>(null), new ProgressOptions { Indicator = v => (inside[2] = v, Look()).Item2 })
+                );
+                return Column(box, Progress(Signal.Create<double?>(null), new ProgressOptions { Indicator = v => (beside = v, Look()).Item2 }));
+            },
+            new HeadlessOptions()
+        );
+        app.Pump(16 * Ms);
+        UiTree tree = app.Tree;
+
+        tree.SetStyle(box.Node, tree.Nodes.GetRef(box.Node).Layout.Style with { Hidden = true });
+        for (int i = 0; i < 5; i++)
+        {
+            app.Pump(16 * Ms);
+        }
+
+        (double A, double B, double C, double Beside) stopped = (
+            inside[0].Phase.Get(),
+            inside[1].Phase.Get(),
+            inside[2].Phase.Get(),
+            beside.Phase.Get()
+        );
+        for (int i = 0; i < 5; i++)
+        {
+            app.Pump(16 * Ms);
+        }
+
+        (int Running, double A, double B, double C, double Moved) hidden = (
+            tree.MainWindow.Animations.Count,
+            inside[0].Phase.Get(),
+            inside[1].Phase.Get(),
+            inside[2].Phase.Get(),
+            beside.Phase.Get() - stopped.Beside
+        );
+        tree.SetStyle(box.Node, tree.Nodes.GetRef(box.Node).Layout.Style with { Hidden = false });
+        for (int i = 0; i < 3; i++)
+        {
+            app.Pump(16 * Ms);
+        }
+
+        int shown = tree.MainWindow.Animations.Count;
+
+        // The loops stop under reduced motion, so that the app ends settled.
+        tree.MainWindow.Animations.ReduceMotion = true;
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((1, stopped.A, stopped.B, stopped.C), (hidden.Running, hidden.A, hidden.B, hidden.C));
+        Assert.Equal(5 * Step, hidden.Moved, 9);
+        Assert.Equal(4, shown);
+    }
+
+    /// <summary>
+    /// The answers the motions share hold for one tick of the clock only: an ancestor hidden between two ticks of the same time, with
+    /// no frame between, stops the motion in the second (Issue #2506, the review of PR #2552).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An indeterminate progress in a column, run for 3 frames of 16 ms.
+    ///
+    /// Steps:
+    /// - Tick the window's clock at the time it is at; read the animations. Hide the column; tick the clock again at the same time;
+    ///   read the animations.
+    ///
+    /// Expected:
+    /// - 1, then 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AncestorHiddenBetweenTwoTicksOfOneTime_StopsTheMotion()
+    {
+        await using Scene scene = await Scene.StartAsync(Signal.Create<double?>(null));
+        Pump(scene, 3);
+        UiTree tree = scene.App.Tree;
+        AnimationClock clock = tree.MainWindow.Animations;
+        NodeHandle column = tree.Nodes.GetRef(scene.Progress.Node).Parent;
+
+        clock.Tick(clock.Now);
+        int first = clock.Count;
+        tree.SetStyle(column, tree.Nodes.GetRef(column).Layout.Style with { Hidden = true });
+        clock.Tick(clock.Now);
+        int second = clock.Count;
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((1, 0), (first, second));
+    }
+
+    /// <summary>
     /// An indeterminate progress that is seen keeps moving when no frame draws it again: a look that does not read the phase (a
     /// stepped spinner between its steps), and the app's own draw function on the part that Progress returns (Issue #2506's review
     /// of PR #2552).

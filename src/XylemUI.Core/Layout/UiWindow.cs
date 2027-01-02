@@ -252,7 +252,7 @@ internal sealed class UiWindow
 
     /// <summary>
     /// Gets or sets the frames that draw the window, once they are made; they answer whether a node is seen in the frame drawn last
-    /// (<see cref="WindowFrames.IsDrawn"/>).
+    /// (<see cref="WindowFrames.IsDrawn(NodeHandle)"/>).
     /// </summary>
     internal WindowFrames? Frames { get; set; }
 

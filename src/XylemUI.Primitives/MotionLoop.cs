@@ -128,7 +128,7 @@ internal sealed class MotionLoop : Ticking, IShownFrameWatcher
     /// <inheritdoc/>
     void IShownFrameWatcher.FrameShown()
     {
-        if (_waiting && IsSeen())
+        if (_waiting && IsSeen(null))
         {
             Run();
         }
@@ -156,8 +156,15 @@ internal sealed class MotionLoop : Ticking, IShownFrameWatcher
             return false;
         }
 
-        // None of its nodes is seen: it stays where it is until a shown frame in which one is.
-        if (!IsSeen())
+        // None of its nodes is seen: it stays where it is until a shown frame in which one is. The motions of the window share the
+        // answers of the nodes above theirs in one tick of the clock: the app may change the tree between two ticks of the same time.
+        if (_window.Frames is { } frames && frames.SeenAt != _window.Animations.Passes)
+        {
+            frames.SeenNodes.Clear();
+            frames.SeenAt = _window.Animations.Passes;
+        }
+
+        if (!IsSeen(_window.Frames?.SeenNodes))
         {
             if (!_waiting)
             {
@@ -197,8 +204,9 @@ internal sealed class MotionLoop : Ticking, IShownFrameWatcher
         }
     }
 
-    // Whether one of its nodes is seen in the frame drawn last, or it knows none. A walk up from each node to the first that is seen.
-    private bool IsSeen()
+    // Whether one of its nodes is seen in the frame drawn last, or it knows none: a walk up from each node to the first that is seen,
+    // each walk stopping at a node whose answer is known.
+    private bool IsSeen(Dictionary<NodeHandle, bool>? known)
     {
         if (_nodes.Count == 0 || _window.Frames is not { } frames)
         {
@@ -208,7 +216,7 @@ internal sealed class MotionLoop : Ticking, IShownFrameWatcher
         UiTree tree = _window.Tree;
         foreach (NodeHandle node in _nodes)
         {
-            if (tree.Nodes.IsAlive(node) && frames.IsDrawn(node))
+            if (tree.Nodes.IsAlive(node) && frames.IsDrawn(node, known))
             {
                 return true;
             }
