@@ -1323,7 +1323,11 @@ internal sealed partial class UiTree
             return;
         }
 
-        rows.HeldPlaces.Clear();
+        if (rows.HoldsPlaces)
+        {
+            rows.HeldPlaces.Clear();
+        }
+
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -1823,16 +1827,14 @@ internal sealed partial class UiTree
 
         // A row made or taken out may make or end a list inside it: the lists are read into a list of their own first.
         rows.HostsToRun.Clear();
-        bool unlimited = false;
         foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in rows.VirtualHosts)
         {
             rows.HostsToRun.Add(pair.Key);
-            unlimited |= pair.Value.Unlimited;
         }
 
         // Only a window with a list as long as its rows looks at the boxes around one.
-        rows.HoldsPlaces = unlimited;
-        if (unlimited)
+        rows.HoldsPlaces = HasUnlimitedLists && AnyUnlimited(rows);
+        if (rows.HoldsPlaces)
         {
             HoldPlaces(rows, round);
         }

@@ -10,6 +10,12 @@ namespace XylemUI;
 internal sealed partial class UiTree
 {
     /// <summary>
+    /// Gets or sets a value indicating whether a list of the tree was ever as long as its rows. Until one was, the frames of the other
+    /// lists do nothing for such lists.
+    /// </summary>
+    internal bool HasUnlimitedLists { get; set; }
+
+    /// <summary>
     /// Returns whether something other than a box's content bounds its length along an axis: a length or a maximum written on it, or a
     /// container with such a bound that stretches or shrinks it. A list in such a box scrolls itself, also while its rows are
     /// shorter than the box.
@@ -291,6 +297,19 @@ internal sealed partial class UiTree
         }
 
         return owed;
+    }
+
+    private static bool AnyUnlimited(WindowRows rows)
+    {
+        foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in rows.VirtualHosts)
+        {
+            if (pair.Value.Unlimited)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

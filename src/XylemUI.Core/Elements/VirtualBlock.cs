@@ -155,6 +155,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         _render = render;
         _state = state;
         _options = options;
+        _estimated = options.EstimatedExtent;
         _horizontal = horizontal;
         _tiles = options.Tiles is { } tiles ? new TileLines(tiles, options.EstimatedExtent) : null;
     }
@@ -195,14 +196,9 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         }
     }
 
-    // The length a row not measured yet takes: the option's, the mean of the rows measured, or 0 when neither is known yet.
-    private float Estimate =>
-        _options.EstimatedExtent
-        ?? (
-            MeasuredRows == 0 ? 0
-            : float.IsNaN(_keptMean) ? (float)(MeasuredTotal / MeasuredRows)
-            : _keptMean
-        );
+    // The length a row not measured yet takes: the option's, the mean of the rows measured (as it was when it was kept, KeepMean), or
+    // 0 when neither is known yet.
+    private float Estimate => _estimated ?? (MeasuredRows > 0 ? (float)(MeasuredTotal / MeasuredRows) : 0);
 
     // The length every row takes, when they all take one: the option's, or in a list whose rows fill the viewport the content box's
     // length, 1 until a layout gave it, so that a move by index keeps its index (the next layout places the anchor again).

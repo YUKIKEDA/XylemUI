@@ -17,9 +17,10 @@ internal sealed partial class VirtualBlock<T, TKey>
     private float _offsetBefore;
     private bool _hasOffsetBefore;
 
-    // The mean of the measured rows that the others take while the list's start does not show, or not a number. A mean that went on
-    // changing would move every row not measured before those that show, by hundreds of pixels in a list next to the one that holds.
-    private float _keptMean = float.NaN;
+    // The length the rows not measured take: the option's, or the mean of the measured ones as it was when the list's start went out of
+    // view; null for the mean as it is now. A mean that went on changing would move every row not measured before those that show, by
+    // hundreds of pixels in a list next to the one that holds.
+    private float? _estimated;
 
     /// <inheritdoc/>
     public bool Unlimited { get; private set; }
@@ -38,6 +39,7 @@ internal sealed partial class VirtualBlock<T, TKey>
         }
 
         Unlimited = asLongAsRows;
+        _tree.HasUnlimitedLists |= asLongAsRows;
         IsHolding = false;
         _hasOffsetBefore = false;
         KeepMean(false);
@@ -118,9 +120,9 @@ internal sealed partial class VirtualBlock<T, TKey>
         {
             _tiles.KeepMean(keep);
         }
-        else if (float.IsNaN(_keptMean) == keep)
+        else if (_options.EstimatedExtent is null && _estimated.HasValue != keep)
         {
-            _keptMean = keep ? Estimate : float.NaN;
+            _estimated = keep ? Estimate : null;
         }
     }
 
