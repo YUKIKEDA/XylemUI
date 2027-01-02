@@ -188,6 +188,80 @@ public sealed class FluentScheduleTimelineTests
     }
 
     /// <summary>
+    /// The head of a column whose width the user changes, with the focus from a key and while its end is dragged.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; the timeline of a week of two resources with a column Seats, in a window of 480 by 200.
+    ///
+    /// Steps:
+    /// - Tab to the head of the names and go to Seats with Right; or press the end of Seats and move 30 right.
+    ///
+    /// Expected:
+    /// - The frame matches the golden: a ring in the head, or a line at its end, as a table's.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="isDragged">Whether the end is dragged.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, false, "fluent-schedule-timeline-column-focused-light.png")]
+    [InlineData(ThemeVariant.Dark, false, "fluent-schedule-timeline-column-focused-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, false, "fluent-schedule-timeline-column-focused-high-contrast.png")]
+    [InlineData(ThemeVariant.Light, true, "fluent-schedule-timeline-column-dragged-light.png")]
+    [InlineData(ThemeVariant.Dark, true, "fluent-schedule-timeline-column-dragged-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, true, "fluent-schedule-timeline-column-dragged-high-contrast.png")]
+    public async Task AColumnsHead_MatchesItsGolden(ThemeVariant variant, bool isDragged, string golden)
+    {
+        IReadOnlyList<Appointment<string>> data = Data();
+        var options = new ScheduleOptions<string>
+        {
+            View = Signal.Create(ScheduleView.TimelineWeek),
+            Date = Signal.Create(new DateOnly(2000, 1, 3)),
+            Resources = static () => [new ScheduleResource("blue", "Blue room"), new ScheduleResource("green", "Green room")],
+            ResourceNameWidth = Signal.Create(110f),
+            ResourceColumns = [new ScheduleResourceColumn("Seats", static _ => "8") { Width = Signal.Create(64f) }],
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Schedule(_ => data, options, style: new ScheduleStyle { ShowBar = false }).Width(480).Height(200),
+            Options(
+                variant switch
+                {
+                    ThemeVariant.Light => Light,
+                    ThemeVariant.Dark => Dark,
+                    _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+                }
+            ) with
+            {
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+                Width = 480,
+                Height = 200,
+            }
+        );
+        _ = app.PumpAndSettle();
+        Element head = app.FindByRole(SemanticsRole.ColumnHeader).Single(one => app.AccessibilityOf(one).Name == "Seats");
+        if (isDragged)
+        {
+            Rect box = app.AccessibilityOf(head).Bounds;
+            (int x, int y) = ((int)(box.X + box.Width) - 3, (int)(box.Y + (box.Height / 2)));
+            app.Pointer.Move(x, y);
+            app.Pointer.Down();
+            app.Pointer.Move(x + 30, y);
+        }
+        else
+        {
+            _ = app.Keyboard.Press(Key.Tab);
+            _ = app.Keyboard.Press(Key.Right);
+            Assert.Equal(head.Node, app.Tree.MainWindow.Focus.Focused);
+        }
+
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
     /// A narrow box drops the sign of a repetition before it cuts its title, shows no part of the mark of a trimmed text, and draws no
     /// title where not one letter fits.
     /// </summary>

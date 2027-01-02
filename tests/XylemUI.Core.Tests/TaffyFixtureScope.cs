@@ -129,6 +129,10 @@ internal static class TaffyFixtureScope
                 "writing-mode" => "a vertical writing mode (row P03)",
                 "box-sizing" when value is "content-box" => "content-box sizing (the design keeps border-box, §3.2)",
                 "float" or "clear" => "floats (the design has none, §3.2)",
+                "contain" when value.Split(' ').Any(static kind => kind is not ("size" or "inline-size" or "layout")) =>
+                    $"contain: {value} (the design takes size, inline-size, and layout alone, §3.2)",
+                "contain-intrinsic-width" or "contain-intrinsic-height" when !value.EndsWith("px", StringComparison.Ordinal) =>
+                    $"{attribute.Name.LocalName}: {value} (the design takes a length alone, §3.2)",
                 "width"
                 or "height"
                 or "flex-basis"
@@ -153,6 +157,9 @@ internal static class TaffyFixtureScope
                 or "overflow-x"
                 or "overflow-y"
                 or "scrollbar-width"
+                or "contain"
+                or "contain-intrinsic-width"
+                or "contain-intrinsic-height"
                 or "grid-template-columns"
                 or "grid-template-rows"
                 or "grid-auto-columns"
