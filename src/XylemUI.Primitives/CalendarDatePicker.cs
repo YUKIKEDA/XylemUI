@@ -134,7 +134,7 @@ public static partial class Primitive
             {
                 // One field relates the form field to its text field, not to the frame a theme puts around it, which has no role
                 // (question 4 of the hookup); two relate it to the row of both.
-                field.Attach(TwoFields ? fields : new Element(_tree, _start));
+                field.TakePart(TwoFields ? fields : new Element(_tree, _start));
                 field.ReportProblem(Computed.Create(ProblemText));
             }
 

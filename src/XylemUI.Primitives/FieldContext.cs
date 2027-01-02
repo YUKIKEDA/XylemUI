@@ -119,7 +119,20 @@ public sealed class FieldContext
     /// <see cref="Attach"/> stays.
     /// </summary>
     /// <param name="part">The node that takes the part's focus, or the group of the nodes that do.</param>
-    internal static void AttachPart(Element part) => Current.Use()?.Take(part);
+    internal static void AttachPart(Element part) => Current.Use()?.TakePart(part);
+
+    /// <summary>
+    /// Takes the node of one of the framework's parts as <see cref="AttachPart"/> does, from a part that makes its own parts outside
+    /// the field and so holds the field itself.
+    /// </summary>
+    /// <param name="part">The node that takes the part's focus, or the group of the nodes that do.</param>
+    internal void TakePart(Element part)
+    {
+        if (!_built && !_given && (_target.IsNone || IsInside(_target, part)))
+        {
+            _target = part;
+        }
+    }
 
     /// <summary>
     /// Marks the field made: a part made later attaches no node and reports no error to it.
@@ -138,14 +151,6 @@ public sealed class FieldContext
         }
 
         return false;
-    }
-
-    private void Take(Element part)
-    {
-        if (!_built && !_given && (_target.IsNone || IsInside(_target, part)))
-        {
-            _target = part;
-        }
     }
 
     private void VerifyBuilding()

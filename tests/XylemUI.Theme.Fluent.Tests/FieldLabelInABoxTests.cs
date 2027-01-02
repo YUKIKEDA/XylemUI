@@ -177,6 +177,44 @@ public sealed class FieldLabelInABoxTests
     }
 
     /// <summary>
+    /// Whatever part comes after the first in a field's box, the first keeps the label: no part takes it over from one beside it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with the label "Fruit" around a row of a check box "Check" and the case's part, and another around a row of two of
+    ///   the case's part.
+    ///
+    /// Steps:
+    /// - Read the check box's name.
+    ///
+    /// Expected:
+    /// - "Fruit". Nothing throws.
+    /// </remarks>
+    /// <param name="name">The part beside the check box.</param>
+    /// <param name="group">Not read: the role of the group the part makes.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [MemberData(nameof(Parts))]
+    public async Task Field_AroundACheckboxAndAPart_NamesTheCheckbox(string name, SemanticsRole group)
+    {
+        _ = group;
+        Element first = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Primitive.Field(Elements.Text("Fruit"), () =>
+                        Row(first = Primitive.Checkbox(Elements.Text("Check"), Signal.Create(false)), Make(name))
+                    ),
+                    Primitive.Field(Elements.Text("Two"), () => Row(Make(name), Make(name)))
+                ),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("Fruit", app.AccessibilityOf(first).Name);
+    }
+
+    /// <summary>
     /// A range slider in a field is a group with the label. A thumb keeps the name the app gives it; one with no name has the group's:
     /// the name the app gives the slider, or else the label, also when the label changes (design §13.1, "Slider", Issue #2540).
     /// Outside a field the slider makes no group, and a thumb with no name has the slider's.

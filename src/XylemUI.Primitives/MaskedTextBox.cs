@@ -114,7 +114,7 @@ public static partial class Primitive
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut)
                 .OnAction<TextActions.Submit>(Submit);
             _tree.SetAccessibilityValue(_node, _formatted);
-            _field?.Attach(field);
+            _field?.TakePart(field);
         }
 
         // Places the app's raw text, and the text of the raw text the box holds when the locale's separators change.
