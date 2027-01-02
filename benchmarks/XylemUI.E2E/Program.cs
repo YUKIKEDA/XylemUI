@@ -382,6 +382,9 @@
 //   date-format [--calls N]    no window: the same two ways and figures for en's and ja's yMd and yMMMMEEEEd with a DateOnly, jm
 //                              12-hour and 24-hour with a TimeOnly, jmz with a DateTimeOffset at +9 h, and yMd joined with jm
 //                              with a DateTime (row LC2, DateFormatCost.cs)
+//   regex-find [--runs N]      no window: the ms of a code field's whole search over 20 MB of C#-like text (median, min, max of N
+//                              runs) and its matches: a plain word, and regular expressions for a word, a class, many matches, and
+//                              lines over CRLF, from which the time limit of a search is chosen (row CE1b, RegexFindCost.cs)
 //   recurrence [--calls N]     no window: the dates of 500 recurrence rules in one week and six, started 1 year and 20 years before,
 //                              with no end and with a count, and one endless daily rule over a month, started up to 2,000 years
 //                              before; per case the µs of a pass (median, min, max of 15 batches of N passes), its bytes, and its
@@ -794,6 +797,7 @@ return SceneErrors.Finish(
         "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
         "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
         "recurrence" => RecurrenceCost.Run(Option("--calls", 20)),
+        "regex-find" => RegexFindCost.Run(Option("--runs", 7)),
         "messages-switch" => MessagesCost.Switch(
             sameText: args.Contains("--same-text"),
             reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
