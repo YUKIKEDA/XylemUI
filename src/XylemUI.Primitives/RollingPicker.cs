@@ -98,7 +98,8 @@ public static partial class Primitive
         // The columns, in their order, from the value or the window clock's now.
         protected abstract PickerColumn[] MakeColumns(LocaleData locale, PrimitiveStrings strings);
 
-        protected abstract string DialogName(PrimitiveStrings strings);
+        // The popup's name, which assistive technology reads when it opens.
+        protected abstract string OpeningName(PrimitiveStrings strings);
 
         // Whether the columns make a value the picker takes.
         protected abstract bool CanConfirm(PickerColumn[] columns);
@@ -200,8 +201,8 @@ public static partial class Primitive
         // Left and Right: the column before or after, stopping at the ends.
         internal void MoveColumn(PickerColumn from, int step) => FocusColumn(Array.IndexOf(_columns, from) + step);
 
-        // The popup: the columns over the buttons, in the app's panel, a dialog named by the picker. It is not modal, as a calendar
-        // date picker's.
+        // The popup: the columns over the buttons, in the app's panel, a group without a name. Narrator goes on
+        // through a dialog's rows by itself and does not read a group's name, so the popup's name is the first column's (Issue #1934).
         private Element Popup()
         {
             LocaleData locale = Untracked(Locale);
@@ -210,7 +211,7 @@ public static partial class Primitive
             var columns = new Element[_columns.Length];
             for (int i = 0; i < columns.Length; i++)
             {
-                columns[i] = _columns[i].Build(this, i, Look, Item);
+                columns[i] = _columns[i].Build(this, i, Look, Item, i == 0 ? OpeningName(strings) : null);
             }
 
             Element confirm = PopupButton(PickerButton.Confirm, strings.OkButtonLabel, Confirm);
@@ -220,7 +221,7 @@ public static partial class Primitive
             Element content = Column(Row(columns), Row(confirm, cancel));
             Element panel = Box(Panel?.Invoke(content) ?? content);
             _popupRoot = panel.Node;
-            Tree.SetPartAccessibility(_popupRoot, new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = DialogName(strings) });
+            Tree.SetPartAccessibility(_popupRoot, new AccessibilityInfo { Role = SemanticsRole.Group });
 
             // The confirm button follows the columns' values (design §13.1, "使える範囲").
             PickerColumn[] made = _columns;
@@ -397,7 +398,7 @@ public static partial class Primitive
 
         public int Value => _selected.Peek();
 
-        public Element Build(RollingPickerState owner, int index, PickerLook? look, Func<Element, bool, Element>? item)
+        public Element Build(RollingPickerState owner, int index, PickerLook? look, Func<Element, bool, Element>? item, string? opening)
         {
             (_owner, _item, _partItem, _index, _wide) = (owner, item, look?.Item, index, look is not null);
             var items = new int[_labels.Length];
@@ -426,15 +427,19 @@ public static partial class Primitive
 
             // The count of one cycle goes on the column, which assistive technology reads as each row's count (design §4.4.1,
             // "数は入れ物に"): with none, the column's node holds the list's count, every position the loop repeats.
-            _tree.SetPartAccessibility(
-                Node,
-                new AccessibilityInfo
-                {
-                    Role = SemanticsRole.ListBox,
-                    Name = _name,
-                    SizeOfSet = _labels.Length,
-                }
-            );
+            var info = new AccessibilityInfo
+            {
+                Role = SemanticsRole.ListBox,
+                Name = _name,
+                SizeOfSet = _labels.Length,
+            };
+            _tree.SetPartAccessibility(Node, opening is null ? info : info with { Name = $"{opening} {_name}" });
+            if (opening is not null)
+            {
+                // The popup's name is read with the focus that opens it, and not again when the focus comes back to the column. An
+                // announcement before the focus was lost when the press also brought the window to the front (Narrator, Issue #1934).
+                _ = box.On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => _tree.SetPartAccessibility(Node, info));
+            }
 
             // The row in the middle is the value; the chosen look follows it.
             _ = Effect.Create(() =>
