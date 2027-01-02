@@ -143,7 +143,9 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 ```
 
 - **`Layout`:** 中身を見ず、配置の向きを段落の向きにする。ファイルのパスや製品番号のように、中身で向きが変わると困る文に使う。WinUI の `TextReadingOrder` の `UseFlowDirection` に当たる
+- **コードの行（決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8116412483)）:** コードの欄の行と、文書の表示の中のコードの箱は、中身も画面の言語も見ず、いつも左から右にする。`//` と字下げは必ず左にあり、右から左の語の中だけが右から左に並ぶ。アプリが変える口は無い。VS Code も、右から左の文字を含む行を、右から左と指定された行を除き左から右にする（`viewLine.ts` 184〜187 行目、dc8a5bd8）
 - **受け継ぎ（導いた）:** 揃え方（§4.12）と同じである。葉が自分で付けた値、近い容器の値、遠い容器の値、既定の順に決まる
+- **入力欄（決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/423#issuecomment-8296765771)）:** `TextFieldOptions.ReadingOrder` を付けない欄（null）は、周りの部品の値に従う。周りに何も付いていなければ、打った中身で決まる。欄ごとに付けた値が勝つ。Flutter の欄も周りの `Directionality` を（3.47.8 の `packages/flutter/lib/src/widgets/editable_text.dart` 5132 行目）、Avalonia の欄も受け継いだ `FlowDirection` を使う（12.1.4 の `src/Avalonia.Base/Visual.cs` 106〜109 行目、`src/Avalonia.Controls/Presenters/TextPresenter.cs` 371 行目）
 - **変えた時（導いた）:** 並びが変わると、字の形と行の折り返しも変わりうる。そのため、文字の変化と同じ印を付け、整形からやり直す。配置の向きが変わった時は、整形の結果を捨てて作り直す（向きを `LineBreakCache` の鍵には入れない）
 
 #### 組む流れ
@@ -174,7 +176,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 - **リンク（導いた）:** 1 つのリンクが画面で 2 つ以上に分かれる時、当たり判定はそれぞれの部分で行い、a11y の矩形は全部を囲む
 - **IME（導いた）:** 候補の窓の位置は、変換中の範囲を囲む矩形から決める
 - **読み上げ（§4.4.1）:** 文字は文字の順で渡し、run ごとに向きを書く。UIA の側の値は、行 P03a の実装の 5 つ目で決める
-- **フォントの代替（Windows、導いた）:** DirectWrite に渡す `IDWriteTextAnalysisSource` の段落の向きに、上で決めた向きを返す
+- **フォントの代替（Windows、計測）:** DirectWrite に段落の向きは渡さない。`IDWriteFontFallback::MapCharacters` は、`IDWriteTextAnalysisSource` の `GetParagraphReadingDirection` を呼ばなかった（Windows 11 26300 で、4 つの言語の 1〜5 文字の文 118,584 通り。返す向きを左右に変えても、フォント、長さ、倍率は 1 件も変わらない）
 - **数字（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 打った数字は、そのままの字で出す。アラビアの数字へは変えない
 - **伏せた欄（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** パスワードの欄は、中身から向きを決めない。向きを見せると、中身の言語が分かるためである。配置の向きに合わせる
 - **文言に差し込む名前や数（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 文に差し込んだ値を、U+2068 と U+2069 で自動で囲う。向きの違う名前が、周りの数や記号の位置を動かさないためである。差し込みだけでできた文は、周りが無いので囲わない（導いた）。どちらも見えない文字で、文言の文字列とコピーした文字に入る。Mozilla の Fluent も既定で囲う（fluent.js 9a925d2a、`resolver.ts` 339〜346 行目）。Unicode の MessageFormat 2 は、囲うのを既定にするよう求める（message-format-wg f7de92a0、`spec/formatting.md` 832〜875 行目）。Flutter と .NET は自動では囲わない
@@ -1490,6 +1492,12 @@ public static Element KeepsFocusOnPress(this Element element, bool keeps = true)
 - 左ボタンの Down は、欄が受けて止める。欄を中に持つ D&D のドラッグ元は、その押下からはドラッグを始めない（§7「ドラッグ＆ドロップ」の「押下を使う部品との取り合い」、行 DD1）
 
 **スクロール:** 1 行の欄は横に、複数行の欄は縦にスクロールし、キャレットが見えるいちばん近い位置へ動かす。Flutter と同じ形である（`editable_text.dart` 4053〜4069 行目）。動かすのは、キャレットが現れたとき、動いたとき（文字の入力、選択の変化、フォーカスが来たとき）、キャレットを動かすキー（矢印・Home・End・PageUp・PageDown など）を押したときである。キーでは、キャレットが動かなくても（始まりでの左の矢印）キャレットの所へ戻す。それ以外では、ホイールや棒（§13.1）で中身を動かしても、キャレットの所へ戻さない。Flutter も、利用者が値を変えたときとフォーカスが来たときにキャレットを見せ（`editable_text.dart` 3722〜3726・4947〜4949 行目）、選択を動かすキーでは動かない時もキャレットを見せる（同 5628 行目の `_updateSelection`）。WinUI の TextBox は、PageUp・PageDown だけを自分で扱い（`dxaml/xcp/core/native/text/Controls/TextBoxBase.cpp` 2436〜2450 行目）、ほかのキーは `SendKeyMessage` で RichEdit に渡す（同 4132〜4153 行目）。RichEdit のソースは無いので、キーでの振る舞いは確かめられない。行 B10 の 5 つ目の PR で、複数行の欄がホイールで動くようになって見つけた。前は描くたびにキャレットの所へ戻していた。スクロールの仕組みは §3.4 のものを使う。
+
+**欄より長い行の始まり（決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8119862402)）:** 1 行の欄は、開いた時に文の始まりを見せる。右から左に読む行では、右の端である。どちらから読むかは段落の向き（§4.2）で決め、寄せ方（§4.12）には左右されない。フォーカスの無い間に、アプリが文を替えても、文が短くなっても、欄の幅が変わっても、始まりは見えたままにする。
+
+- **持ち方（導いた）:** 右から左に読む行では、レイアウトの後に、スクロールの位置の「右の端からの距離」を保つ。左から右の行で、位置が左の端からの距離を保つのと対になる。途中までスクロールした位置も同じように保つ
+- **フォーカスのある間:** 同じ保ち方の上で、キャレットが見える位置へ動かす。キャレットが動いたかは、文の始まりからの距離で比べる。右から左の行の終わりは、文が伸びても左の端のままだからである
+- **上流:** CSS の最初のスクロールの位置は、ふつう書字の向きによる（css-overflow-3）。Flutter は横の向きを `AxisDirection.right` に固定する（`editable_text.dart` 5976 行目。コードを読んだだけで、動かしては確かめていない）。WinUI と Avalonia は調べていない
 
 **選択の描き方とフォーカス:**
 
