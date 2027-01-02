@@ -68,6 +68,7 @@ public sealed class RecordTextTests
                 typeof(TransferOptions<int>),
                 typeof(DataGridCellKey<int, int>),
                 typeof(DataGridSort<int>),
+                typeof(DataGridFilter<int>),
                 typeof(DataGridEditorLook<int>),
                 typeof(DataGridOptions<int, int, int>),
                 typeof(Appointment<int>),

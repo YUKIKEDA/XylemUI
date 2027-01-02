@@ -25,6 +25,20 @@ public readonly record struct TableHeaderLook(
     IReadOnlySignal<SortDirection?> Sort
 )
 {
+    /// <summary>
+    /// Gets the filter button of a data grid's column (design §13.1, "絞り込みの形"), which the look places in the header, as a press
+    /// on it opens the column's filter and no sort; no node for a table's header and for a column that cannot filter.
+    /// </summary>
+    public Element Filter { get; init; }
+
+    /// <summary>
+    /// Gets whether the rows are filtered by the header's column, for the filter button's look (design §13.1, "絞り込みの形"); always
+    /// false for a table's header.
+    /// </summary>
+    public IReadOnlySignal<bool> IsFiltered { get; init; } = Unfiltered;
+
+    private static readonly IReadOnlySignal<bool> Unfiltered = Signal.Create(false);
+
     /// <inheritdoc/>
     public override string ToString()
     {
