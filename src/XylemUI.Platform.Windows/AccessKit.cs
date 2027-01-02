@@ -115,6 +115,9 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ROLE_ROW</c>.</summary>
     public const byte RoleRow = 6;
 
+    /// <summary><c>ACCESSKIT_ROLE_ROW_GROUP</c>.</summary>
+    public const byte RoleRowGroup = 23;
+
     /// <summary><c>ACCESSKIT_ROLE_TREE_ITEM</c>.</summary>
     public const byte RoleTreeItem = 9;
 

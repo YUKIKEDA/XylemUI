@@ -89,6 +89,7 @@ public sealed unsafe partial class UiaTests
         [SemanticsRole.Figure] = 73,
         [SemanticsRole.Pane] = 20,
         [SemanticsRole.Blockquote] = 50,
+        [SemanticsRole.RowGroup] = 23,
     };
 
     /// <summary>
@@ -365,7 +366,8 @@ public sealed unsafe partial class UiaTests
         });
 
     /// <summary>
-    /// UIA reads the control type of every role added after Separator (row AX1's, and row DV4's Blockquote), in one read of the tree.
+    /// UIA reads the control type of every role added after Separator (row AX1's, row DV4's Blockquote, and row AX9's RowGroup), in
+    /// one read of the tree.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -425,6 +427,7 @@ public sealed unsafe partial class UiaTests
                 [SemanticsRole.Figure] = ControlType.Group,
                 [SemanticsRole.Pane] = ControlType.Pane,
                 [SemanticsRole.Blockquote] = ControlType.Group,
+                [SemanticsRole.RowGroup] = ControlType.Group,
             };
             using var window = new TestWindow(
                 () => Column([.. expected.Keys.Select(r => Box().Height(6).Accessible(new AccessibilityInfo { Role = r, Name = r.ToString() }))]),
@@ -446,7 +449,7 @@ public sealed unsafe partial class UiaTests
                 return types;
             });
 
-            Assert.Equal(42, expected.Count);
+            Assert.Equal(43, expected.Count);
             foreach ((SemanticsRole role, ControlType type) in expected)
             {
                 Assert.Equal((role, type.ProgrammaticName), (role, read[role.ToString()].ProgrammaticName));
