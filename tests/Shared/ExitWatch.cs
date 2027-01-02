@@ -53,7 +53,7 @@ public sealed class ExitWatch : ITestPipelineStartup
         );
         if (OperatingSystem.IsWindows())
         {
-            WriteThreads();
+            Try("No list of the threads", WriteThreads);
         }
 
         string[] args = Environment.GetCommandLineArgs();
@@ -64,15 +64,24 @@ public sealed class ExitWatch : ITestPipelineStartup
         }
 
         string path = Path.Combine(args[at + 1], $"{AppDomain.CurrentDomain.FriendlyName}_{Environment.ProcessId}_exit.dmp");
-        try
+        Try("No dump", () =>
         {
             _ = Directory.CreateDirectory(args[at + 1]);
             WriteDump(path);
             Console.WriteLine($"Dump: {path}");
-        }
-        catch (Exception exception) when (exception is DiagnosticsClientException or IOException or TimeoutException or Win32Exception)
+        });
+    }
+
+    // Every exception is caught: one that left the thread would end a process that is only slow, and fail a run whose tests all passed.
+    private static void Try(string failure, Action step)
+    {
+        try
         {
-            Console.WriteLine($"No dump: {exception.Message}");
+            step();
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"{failure}: {exception.GetType().Name}: {exception.Message}");
         }
     }
 
