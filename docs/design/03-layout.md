@@ -96,7 +96,7 @@ public readonly record struct GridProps
 // 親のトラックを使う印（Subgrid: 線の名前の並びを持つ。行 P02f2）のどれか
 
 // 揃えの値には、あふれたときの揃え方を付けられる（CSS Box Alignment の safe / unsafe）。Safe は、はみ出すときに start に寄せる
-// （L1b の Grill で決定）。付けないときは unsafe と同じ。self-start / self-end は子自身の書字の向きによるので P03b
+// （L1b の Grill で決定）。付けないときは unsafe と同じ。self-start / self-end は子自身の書字の向きによるので、SelfStart / SelfEnd として P03b2 で足す（§3.5）
 // 欄の型は内部の 2 つで、キーワードとあふれたときの揃え方の組である（行 P02h1 の実装の PR #954 で、AlignItems と AlignContent から
 // 名前を変えた。Issue #952 でオーナーが決定）
 internal readonly record struct ItemAlignment(AlignItemsKeyword Keyword, bool Safe = false);       // 子をどこに置くか（*-items、*-self）
@@ -137,7 +137,7 @@ public struct LayoutStyle
     public ItemAlignment? AlignSelf;                // null（既定。親の AlignItems）| AlignItems の欄と同じ値
     public ItemAlignment? JustifySelf;              // ブロックの子の横の揃え。null（既定。親の JustifyItems）| Start | End | Center | Stretch
     public GridSpan GridColumn, GridRow;            // グリッドの子の置き場所（P02f）。始まりと終わりの線: Auto（既定）| 線の番号（1 から、負は末尾から）| Span(n) | 名前の線
-    public Direction Direction;                     // Ltr | Rtl（P03b）
+    public Direction Direction;                     // Ltr | Rtl（P03b1、§3.5）。木が解いた値を書く
     public WritingMode WritingMode;                 // §8.3
 }
 
@@ -173,7 +173,7 @@ internal delegate IntrinsicWidths IntrinsicWidthsFunc(float knownHeight);
 - **`box-sizing` は常に border-box。** 指定したサイズはパディングとボーダーを含む
 - Block は子を主軸方向に順に積むだけのアルゴリズムとし、Taffy の Block 相当からマージン相殺を除いたものにする
 
-**Block / Flex の意味（L1 の Grill で決定、Issue #74）:** CSS（Chrome の結果）に合わせる。GPUI が使う Taffy も同じ意味で実装している。CSS から外すのは上の4つ（マージンの相殺・float・inline・content-box）と RTL（P03b）だけで、既定値も CSS の初期値にする。Flutter の `Row` / `Column`（既定は center 揃え、自動の最小サイズなし）には合わせない。Chrome の期待値をそのままテストの基準に使え、CSS を知っている人にも AI エージェントにも結果を予測しやすいため。
+**Block / Flex の意味（L1 の Grill で決定、Issue #74）:** CSS（Chrome の結果）に合わせる。GPUI が使う Taffy も同じ意味で実装している。CSS から外すのは上の4つ（マージンの相殺・float・inline・content-box）だけで（右から左は行 P03b で Chrome に合わせる。§3.5）、既定値も CSS の初期値にする。Flutter の `Row` / `Column`（既定は center 揃え、自動の最小サイズなし）には合わせない。Chrome の期待値をそのままテストの基準に使え、CSS を知っている人にも AI エージェントにも結果を予測しやすいため。
 
 - **`Auto` の大きさ:** Block の子と、交差軸が `Stretch` のフレックスの子は、使える幅（交差軸の大きさ）すべて。それ以外は内容の大きさ。指定したサイズは border box（パディングを含む）
 - **ボーダー:** padding と同じく内容の箱を内側へ狭め、指定したサイズ（border box）に含む。GPUI（Taffy）・Avalonia（`Border` の `BorderThickness`）・Flutter（`Container` が `BoxDecoration` のボーダーを padding として足す）も、ボーダーの幅がレイアウトに効く（Issue #80）
@@ -204,7 +204,7 @@ internal delegate IntrinsicWidths IntrinsicWidthsFunc(float knownHeight);
 - **`flex-basis: content` は行 V2:** Taffy の XML テストの 2 件（`flex_basis_content_row`・`flex_basis_content_column`）で確かめて入れる。L3 の Grill は、この 2 件が `overflow` も使うので V2 まで通せないとしたが、2 件とも `overflow` を使わない（Taffy の HTML の原本も同じ。V2 の Grill の調べ）。Taffy 0.13.0 には無く、main は主軸の大きさのプロパティを無視して max-content で測る（`style/compact_length.rs` 268・404 行目、`compute/flexbox.rs` 1009〜1013・1089〜1112 行目）
 - **受け入れ:** スキップの理由が行 L3 の Taffy の XML テストが 0 件。Chrome から作ったテストが全件通る。L1a・L1b・L2 の場面の指標が、main と順番をそろえて測ってばらつきを超えて遅くならない。定常状態のアロケーション 0
 
-**L2 の方式（L2 の Grill で決定、Issue #120）:** Taffy の XML テスト（Chrome の結果）のうち、L2 の機能だけを使う 204 件を基準にする（実装では 199 件が通る。親が `position: static` で、CSS の基準が親より外の祖先になる 3 件は下の決定により、マージンの相殺を見る 2 件はマージンを相殺しない設計（§3.2）により外した。PR #125、Issue #124）。L2 の機能とほかの行の機能（`overflow` の V2、右から左の P03b、Grid の P02f、`stretch` などの L3、balance の L6）を両方使う 28 件は、L2 の後もその行を待つ（PR #121 のレビューで、テストの属性を全部数えた）。
+**L2 の方式（L2 の Grill で決定、Issue #120）:** Taffy の XML テスト（Chrome の結果）のうち、L2 の機能だけを使う 204 件を基準にする（実装では 199 件が通る。親が `position: static` で、CSS の基準が親より外の祖先になる 3 件は下の決定により、マージンの相殺を見る 2 件はマージンを相殺しない設計（§3.2）により外した。PR #125、Issue #124）。L2 の機能とほかの行の機能（`overflow` の V2、右から左の P03b1、Grid の P02f、`stretch` などの L3、balance の L6）を両方使う 28 件は、L2 の後もその行を待つ（PR #121 のレビューで、テストの属性を全部数えた）。
 
 - **絶対配置の基準は親:** `Position.Absolute` の子は、いつも親の容器（padding box）を基準に置く。CSS の「最も近い positioned の祖先」はとらない。GPUI の Taffy（0.9.0 も、Zed が出荷する 0.13.0 も `container_size`。0.13.0 は行 L9 で確かめた）、Flutter（`Stack` の中の `Positioned`）、Avalonia（`Canvas`）がそろって親を基準にする。Taffy は 0.15 で、CSS どおり最も近い positioned の祖先を基準にする仕組み（`oof.rs`）に変わった。Taffy の XML テストは、ほとんどの箱が `position: relative` で親が基準になるので、親を基準にしても通る（基準が親より外になる 3 件を除く。上）。大きさと位置の決め方（insets で狭めた containing block、stretch-fit の大きさ、静的な位置）は、テストの期待値を作った Taffy 0.15 に合わせる（オーナー決定、L2 の実装）。祖先を基準にすると、祖先をたどる処理と、基準の祖先が変わったときの無効化が増え、それを要る理由が要件に無い。`Inset` は、絶対配置では基準からの距離、相対配置では layout の後の位置のずれ（ほかの子を動かさない）で、どちらも CSS どおり
 - **定まった空きの中の、主軸の大きさが無い Flex の容器（Issue #1333）:** 主軸の大きさは、各項目の「基準の大きさと最小の大きさの大きい方を、padding と枠で下から抑えた値」に、余白を足した和である。負の余白は、項目の外の大きさを padding と枠より下にできる。折り返す横の行は、いちばん大きい項目より小さくならない。max-content で測る時と同じ形で、Chrome for Testing 160.0.8195.19 の結果に合わせた。Taffy 0.15.1 は、余白を足した後の値を padding と枠で抑える（`src/compute/flexbox.rs` 1433〜1438 行目）。Taffy の fixture `intrinsic_sizing_main_size_row_negative_margin_multiple_items` の木を、800 × 600 の箱の中に絶対の位置で置くと、Chrome は 86、Taffy の形は 106 になる。gap が 4 なら 94、折り返す行なら 100 で、縦の容器でも同じ数になる（テスト `LayoutAbsoluteFlexFitTests`）
@@ -428,7 +428,7 @@ Grid(
 ```
 
 - **移植の元:** Taffy 0.15.1 の tag（`0064bd5`、2026-10-25）の `src/compute/grid`（8,219 行）。XML テストを作った版から移す（`.cursor/rules/testing.mdc`）。v0.15.0 の tag（`eb64506`）は `grid` 584 件・`gridflex` 7 件で、XML テストの件数が違う（PR #646 のレビュー）。Taffy の XML テストが確かめない場面を、Chrome から作った XML テスト（`Fixtures/XylemUI` の `grid_` の 6 件、Chrome 157）で確かめた。その結果、Chrome に合わせて Taffy と 4 か所を変えた（P02f の実装の 1 つ目の PR）。縦の `normal` は、aspect ratio を持つ子も stretch にする（Taffy は start）。1 本のトラックの子は、内容で大きさが決まる容器でも minimum contribution を使う（Taffy は CSS Grid §11.5 どおり limited min-content contribution。`min-width: 0` の子で違う）。子の寄与が 0 でも、トラックの growth limit を書く（Taffy は 0 より大きいときだけ書き、無限のまま残す。§11.5 の手順 2 は書く）。minimum contribution を上限を越えて配るときは、fit-content() の引数で止めない（Taffy は止める。上の変更と合わせて、Taffy の XML テストの結果が Chrome と合う）。実装の 2 つ目の PR で、もう 1 か所を Chrome に合わせた。揃えが伸ばさない子（`justify-self: start` など）の幅は、グリッドの領域の中の fit-content の幅に決めてから、行の寄与を測り、子を layout する（Taffy は幅を決めずに子を layout するので、子の中で幅に伸びる子が幅を見ない。Chrome 157 は、start に揃えた縦の flex の子が持つ aspect ratio の子の高さを、その幅から決める。`Fixtures/XylemUI` の `grid_start_aligned_column_child_aspect_ratio`）。aspect ratio を持ち、伸びる高さから幅が決まる子は、その幅のままにする。GPUI が出すのは列と行の数、開始の線、span だけである（zed の `crates/gpui/src/styled.rs` 752・808・836 行目、Taffy 0.13）
-- **受け入れ:** Taffy 0.15.1 の XML テスト（border-box・左から右）の `grid` 585 件・`gridflex` 11 件・`blockgrid` 14 件のうち、外す理由を名前で挙げたもの以外がすべて通る。外すのは、右から左の 24 件（行 P03）と、Flex と同じ既存の理由（`calc()` など）だけで、baseline の 24 件は外さない
+- **受け入れ:** Taffy 0.15.1 の XML テスト（border-box・左から右）の `grid` 585 件・`gridflex` 11 件・`blockgrid` 14 件のうち、外す理由を名前で挙げたもの以外がすべて通る。外すのは、右から左の 24 件（行 P03b2 で入れる。§3.5）と、Flex と同じ既存の理由（`calc()` など）だけで、baseline の 24 件は外さない
 - **フレームの経路:** トラックの並び、置き場所の表、トラックの大きさの作業用の値は、layout の作業用の領域を使い回し、定常状態で割り当てない（`.cursor/rules/perf.mdc`）。名前付きの線から線の番号を引く表も、同じ領域に layout のたびに作る。子の寄与と置き場所の計算は、子ごとに何度もスタイルを読み直す。そこで、大きさ・限り・aspect ratio・余白・padding・枠の指定が無い子（`LayoutStyle.IsBare`）は、スタイルを読まずにグリッドの領域だけから寄与と置き場所を決める。さらに線・自分の揃え・`overflow` の指定も無い子（`LayoutStyle.IsPlainGridItem`）は、子の表を作る時にもスタイルを読まない。どちらも、スタイルを置く時に `LayoutState` に印を持つ（`HasKeywordLimits` と同じ形）。線も span も持つ子が無い時は、置き場所の見積もりと、線のある子を置く手順 1・2 を飛ばす。どの近道も、通常の経路と同じ結果を返す。Grid の場面で、幅の変更は 485 µs から 295 µs、1 か所の変更は 505 µs から 320 µs になり、3 つの値とも Taffy 0.15.1 より短くなった（`layout-loop grid`、NativeAOT、`docs/benchmarks/p02f.md`。P02f の実装の 2 つ目の PR）
 - **計測:** `benchmarks/compare` に Grid の場面を足し、Taffy 0.15.1 の Grid、Avalonia の `Grid`、Flutter の `Table`（CSS の Grid が無いので、いちばん近い物。`rendering/table.dart` の `IntrinsicColumnWidth` 94 行目、`FlexColumnWidth` 197 行目）と比べる。場面は、列 4 本（`120px`・`auto`・`1fr`・`minmax(80px, 2fr)`）と auto の行 250 本の各セルに葉を 1 つ置いた容器で、最初の layout、1 つのセルの葉の幅の変更、容器の幅の変更を測る。受け入れは Taffy より遅くないこと。Avalonia と Flutter との差は記録して説明する（`.cursor/rules/open-ends.mdc`）
 - **PR の分け方:** 設計の PR と、実装の 2 つの PR に分ける。実装の 1 つ目はトラックの大きさの計算・明示と暗黙の配置・`gap`・揃え、実装の 2 つ目は `repeat()` の `auto-fill`/`auto-fit`・名前付きの線・`dense`・グリッドの中の絶対配置・Flex と Block との組み合わせ（`gridflex`・`blockgrid`）である。実装の PR は、どちらも自分が入れる機能の XML テストだけを取り込む。実装の 1 つ目では、グリッドの中の絶対配置の子は、内容の箱を静的位置の範囲にして置いた（Taffy でグリッドが包含ブロックでないときの形）。実装の 2 つ目で、下の「グリッドの中の絶対配置」の形にした
@@ -464,7 +464,7 @@ Grid(
 - **subgrid にならない時（決定（問い 8）。Chrome 159 に合わせた形は 2026-12-21 にオーナーが決定、[PR #1532 のコメント 7913174434](https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7913174434)、問いと選択肢と答えは[コメント 7932310222](https://github.com/YUKIKEDA/XylemUI/pull/1532#issuecomment-7932310222)）:** 親が Grid でない時（Flex・Block・仮想化した一覧・根）と、subgrid が絶対配置の時は、`Track.Subgrid` の軸は none（明示のトラックが無い並び）になり、`lineNames` も捨てる（CSS Grid 2 §7.2 の subgrid の値）。その軸の `AutoColumns`・`AutoRows` も使わず、暗黙のトラックは auto になる（Chrome 159。fixture `subgrid_without_grid_parent_is_none` と `subgrid_absolute_is_none`）。例外は投げない。§11.2 の縮退の表にも書いた
 - **layout の境界と測定のキャッシュ（決定（問い 9））:** subgrid の結果は親のトラックの大きさで決まり、自分の入力の大きさだけでは決まらない。そこで、subgrid は layout の境界にならない（構造の境界にも、計算された境界にもならない。§2.4.1）。中の変更は、トラックを決める一番外の親まで伝わる。subgrid 自身の測定と、親へ渡す項目（書き出し）は、1 回の layout の要求（`RunLayoutPass` が根を 1 つ layout する間）の中で使い回す。使い回すのは、枠を渡すグリッドが別の subgrid の枠の中で走る時（入れ子の 2 段目から）だけである（作り手の選択。結果は同じで、時間だけが違う。決定は 1 回の layout の中で使い回すことだけを決め、どの段からかは決めていない）。その時は、外の subgrid が走るたびに同じ枠でもう一度走るので、使い回さないと深さごとに倍になる。1 段目の subgrid の親は 1 回の要求で同じ枠を渡し直すことがほとんど無く、それでも保つと、1 段の場面（250 組の 1 か所の変更、`19e0c356`、Visual Studio の collector で取った関数の自己時間）で、保つための写しと片付けの 4 つの関数（`Memmove` 3.7 %、`KeepAxis` 2.0 %、`SwitchMeasures` 1.0 %、`ClearWithoutReferences` 0.9 %）が合わせて 7.6 % だった（`docs/benchmarks/p02f2.md`）。2 段目からに限ると、1 つのグリッドに対する比は 6.81 から 6.56 になった。鍵は subgrid のノードと、親から受け取る枠の中身（span、前後の余白と gutter、gap、線の名前、トラックの大きさと位置、baseline の shim）と、% の基準の大きさで、どれかが変われば使わない。要求をまたいでは持たない（[PR #1543 のオーナーの決定](https://github.com/YUKIKEDA/XylemUI/pull/1543#issuecomment-7947162812)。この決定の前は、親の 1 回の走りの中だけで使い、入れ子が 1 段深くなるごとに計算がほぼ 2 倍になった）。1 つの要求は 1 回の layout（pass）の中にあるので、この範囲は決定の「1 回の layout」より広くない。範囲を pass 全体でなく要求にするのは、1 つの要求の中ではノードも中身も変わらないと言えるからである。pass の中に要求が 2 つあっても、根が別なので、同じ subgrid が 2 つの要求にまたがることはない。次の pass の前の変更（style、中身、子の追加）は使い回した結果で答えないことと、1 つの pass に要求が 2 つある時は、`GridLayoutTests` の `KeptSubgridResults_DoNotAnswerTheNextPass` と `TwoRequestsInOnePass_EachHasItsOwnSubgridResults` が確かめる。要求の外で layout が走る時（テストや測定の関数が直に呼ぶ時）は、subgrid を持つ一番外のグリッドの 1 回の走りの間だけ使う。入れ子を 1 段深くした時に増える layout の回数は一定で、`GridLayoutTests.NestedSubgrids_AddRunsLinearlyWithTheDepth` が 1〜6 段で確かめる。使い回す配列は保って広げるだけにし、同じ layout を繰り返す時は割り当てない。subgrid の項目の測定のキャッシュは、普通に使う。親の結果のキャッシュは、subgrid を含む部分木の全体の結果である
 - **フレームの経路:** 親が子の表を作る時に、subgrid の項目を親の作業用の領域に足す。名前の表と余白の値も同じ領域に作り、定常状態で割り当てない（`.cursor/rules/perf.mdc`）。subgrid を子に持たないグリッドは今の経路のままで、子の表を作る時に印を 1 つ読むだけにする（`IsPlainGridItem` と同じく、スタイルを置く時に `LayoutState` に印を持つ）
-- **書字の向き:** subgrid は、自分の書字の向きで線を数える（CSS Grid 2 §9）。右から左は行 P03b で、縦書きと直交する流れ（CSS Grid 2 §12.1 の注）は行 P03c で入れる。どちらの行の本文にも書いた
+- **書字の向き:** subgrid は、自分の書字の向きで線を数える（CSS Grid 2 §9）。右から左は行 P03b2（§3.5）で、縦書きと直交する流れ（CSS Grid 2 §12.1 の注）は行 P03c で入れる。どちらの行の本文にも書いた
 - **受け入れ:** Chrome から作った fixture（`tests/XylemUI.Core.Tests/Fixtures/XylemUI` の `subgrid_`）の期待値と、layout の結果が一致する。fixture は、上の項目（軸、span と切り詰め、線の名前、gap、余白と空の辺のトラック、揃え、入れ子、片方の軸だけ、baseline、subgrid にならない時）をそれぞれ 1 件以上確かめる。subgrid を使わない木の layout の時間が、main と見分けられない。フレームの経路で割り当てが 0、NativeAOT の publish で警告が 0
 - **fixture の作り方（決定（問い 10））:** 今の `Generate.ps1` で、Chrome for Testing と Taffy の gentest から作る。gentest は `grid-template-columns`・`grid-template-rows` をインラインのスタイルの文字のまま書き出す（Taffy 0.15.1 の `scripts/gentest/test_helper.js` 273〜276 行目）ので、`subgrid [a]` が XML に残る。作った後に、XML の入力に `subgrid` が残ったかを読む（`.cursor/rules/testing.mdc`。Chrome が受け付けない値は落ちる）。テストの読み込み（`TaffyFixture.cs`）は `subgrid` と名前だけの `repeat()` を読めるようにする
 - **計測（決定（問い 11））:** subgrid を使わない木の時間は、`layout-loop grid` の 3 つの値（最初の layout、1 か所の変更、幅の変更）を main と交互に測って比べる（`.cursor/rules/bench.mdc`、`docs/benchmarks/p02f.md` と同じ手順）。subgrid の場面（2 列の親に、250 組の subgrid を置く）の時間も、同じセルを 1 つの Grid に並べた場合と、Avalonia の `SharedSizeGroup` で 250 個の Grid の列をそろえた場合と並べて記録し、差を説明する（`.cursor/rules/open-ends.mdc`）
@@ -693,7 +693,7 @@ public enum TileJustify : byte { Start, Center, End, SpaceAround, SpaceBetween, 
 - **タイルの長さ（P3・P7 で決定）:** タイルは測らない。交差軸の長さ c は、`Stretch` が `Fill` なら c = (W − s(n − 1)) / n で（Flutter、`rendering/sliver_grid.dart` 509〜513 行目）、`None` なら `MinTileExtent` である。主軸の長さは `TileExtent` か、c ÷ `AspectRatio` である（Flutter の `mainAxisExtent` と `childAspectRatio`、同じファイルの 514 行目）。タイルの行は、この 2 つの長さ（margin を引いた長さ）を、タイルが自分に書いた最小と最大に収めて layout し、自分の場所の始まりに置く。最小が最大に勝つ。Chrome のグリッドの、伸ばした項目と同じである（Chrome for Testing 159、ページ `grid_stretched_item_*`。最大 60 × 30 の項目は 100 × 50 の場所の左上に 60 × 30、最小 120 × 80 の項目は場所をはみ出して 120 × 80、最小 80 と最大 40 の項目は 80）。一覧の行の決定（上の「行の並べ方」）に合わせた形である。WinUI は最初の項目を測って全部の大きさにする（`controls/dev/Repeater/UniformGridLayoutState.cpp` 58〜61 行目）。この形は採らなかった。最初の項目がほかと違うと崩れ、測るためだけにタイルを作ることになる。`Columns` と `Stretch.None` を一緒に渡すと、交差軸の長さの元が無いので `ArgumentException` を投げる（PR #1505 の提案 3 で決定）
 - **交差軸の余り（P7 で決定）:** 既定は、タイルを伸ばして段を埋める。これは Flutter の既定で（`rendering/sliver_grid.dart` 509〜512 行目）、WinUI は `ItemsStretch` の値の 1 つとして Fill を持つ。WinUI の既定は伸ばさない None で、揃えは Start である（`ItemsRepeater.idl` 448〜451 行目）。P7 を尋ねた時は WinUI の Fill を既定の根拠に挙げていたので、この訂正を伝えて確かめ直し、2026-12-21 にオーナーは既定で伸ばすことを変えなかった（[PR #1505 のコメント 7900628109](https://github.com/YUKIKEDA/XylemUI/pull/1505#issuecomment-7900628109)）。`Stretch.None` では、タイルの大きさを保ち、段の中を `Justify` で揃える（WinUI の `ItemsJustification`、`ItemsRepeater.idl` 88〜105 行目）。最後の欠けた段は、ほかの段と同じ列の位置に置き、列をそろえる（PR #1505 の提案 4 で決定）
 - **間隔（P8 で決定）:** 主軸と交差軸で別の値にする。`MainSpacing` は段と段の間、`CrossSpacing` は同じ段のタイルの間である（Flutter の `mainAxisSpacing` と `crossAxisSpacing`、WinUI の `MinRowSpacing` と `MinColumnSpacing`、`ItemsRepeater.idl` 444〜447 行目）。箱の padding は、今の一覧と同じく、並びの前後と交差軸の両側の余白である
-- **向き（P4 で決定）:** 縦と横の両方を持つ。主軸は、箱のスクロールする軸か `VirtualOptions.Axis` の軸である。横にスクロールする格子では、タイルは上から下へ並び、段は左から右へ進む。Flutter の `scrollDirection`、WinUI の `Orientation`（`ItemsRepeater.idl` 438〜439 行目）、GTK の orientation と同じである。右から左の書字で交差軸を逆にすること（Flutter の `reverseCrossAxis`、`rendering/sliver_grid.dart` 217 行目）は、ほかの部品と同じく行 P03b で入れる
+- **向き（P4 で決定）:** 縦と横の両方を持つ。主軸は、箱のスクロールする軸か `VirtualOptions.Axis` の軸である。横にスクロールする格子では、タイルは上から下へ並び、段は左から右へ進む。Flutter の `scrollDirection`、WinUI の `Orientation`（`ItemsRepeater.idl` 438〜439 行目）、GTK の orientation と同じである。右から左の書字で交差軸を逆にすること（Flutter の `reverseCrossAxis`、`rendering/sliver_grid.dart` 217 行目）は、行 P03b3 で入れる（§3.5「横のスクロール」）
 - **段を占める項目（P5 で決定）:** `FullLine(i)` が true の項目は、段を 1 つ占め、交差軸の長さいっぱいに置く。前の段は、欠けたままそこで終わり、次の項目は新しい段から始まる。グループの見出しに使う。段を占める項目の主軸の長さは、今の一覧の行と同じく測り、大きさのキャッシュに持つ（測る前は `EstimatedExtent` か、測った見出しの平均）。上に残す見出しは `StickyParent` で渡す。§13.1 は、GridView に上に残るグループの見出しを持たせると決めている（「グループの見出し」、2 巡目の 9）。WinUI の ItemsWrapGrid は、同じパネルの中にグループの見出しを置く（`dxaml/xcp/dxaml/lib/ItemsWrapGrid_Partial.cpp` 142〜145 行目の `GroupHeaderPlacement`）。キーで動く時は、見出しと項目の間を行き来する（`dxaml/xcp/components/moco/lib/WrappingLayoutStrategyImpl.cpp` 506〜540 行目）。GTK の GridView は見出し（section）を持たない（`prepare_section` は `gtklistview.c` 205・858 行目の ListView だけにある）。Flutter の `SliverGridRegularTileLayout` は、置く場所を番号だけから求める（`rendering/sliver_grid.dart` 246〜254 行目）。そのため、見出しは格子の外に、別の sliver として並べることになる
 - **段のキャッシュ（P10 で決定、作りは PR #1505 の提案 5 で決定）:** 位置は段ごとに持つ。段を占める項目が無ければ、段 k の始めは padding + k × (タイルの主軸の長さ + `MainSpacing`) で、番号と位置の行き来は割り算でできる（今の `FixedExtent` と同じ）。段を占める項目があれば、並びを、段を占める項目で区間に分ける。k 個のタイルの区間は ceil(k / n) 段を取る。区間ごとに（項目の数、段の数、長さ）の要約を持ち、区間を要素にした B+ 木に置く（区間の B+ 木。実装の PR で、2026-12-21 にオーナーが決定）。木は、今の大きさのキャッシュ（`LengthTree`）と同じ形（葉に 64 個、枝に 16 本）で、要約を型の引数にした共通の B+ 木（`SummedTree<TItem, TSummary, TOps>`）を両方が使う。`LengthTree` はこの共通の木の上に書き直した。段を占める項目の数を g とすると、番号と位置の行き来も、見出しの差し入れと取り除きも O(log g) で、配列を大きく取らないので LOH に置くものも無い。オーナーは、区間を Fenwick の配列に置く案（見出しの差し入れのたびに配列を作り直す）などとこの形を比べ、この形を選んだ。段の中の数 n が変わると、区間の段の数と長さを作り直す。P10 の決定は O(段の数) だが、この作りでは区間の数に比例する。`ListSignal` の `Splice` は、差し替えた範囲の区間の要約だけを直す
 - **番号の API（P9 で決定）:** 公開の API は項目の単位のままである。`PositionOf(i)` は項目 i の段の始め、`IndexAt(position)` は位置の段の最初の項目を返す。`VisibleRange` は項目で数え、見えている最初の段の最初の項目から、最後の段の最後の項目までになる。`FocusIndex` と `ScrollToIndex` は項目に働き、`ScrollAlign` は項目の段を揃える。段と、段の中の位置という 2 次元の位置は、公開の API に出さない。GridView のキーと囲んで選ぶ四角（§13.1「GridView」）が要る、項目の段の中の位置、段の始めと終わりの番号、作っていない項目の矩形は、Core の internal の口（`IVirtualHost`）で Primitives に渡す（PR #1505 の提案 7 で決定）
@@ -762,7 +762,7 @@ public sealed record LineLayout
 - **見えている段を保つ（PR #1555 の提案 10 で決定）:** WinUI と同じく、前の layout で見えていた段は、分け方を変えずに保つ（`LinedFlowLayout.cpp` 920〜935 行目の説明）。並べる範囲は、保った段の前と後で別々にならす。次の時は、保った段も含めて、並べる範囲の全部をならし直す: 交差軸の内容の箱の長さが変わった時、a の丸めた値が変わった時、保った段の項目の比か最小・最大の長さが変わった時、`Splice` が保った段の項目を変えた時、`InvalidateAspectRatios()` が呼ばれた時、見えている段が無い時。WinUI は、保った段（WinUI の言う frozen lines）の項目の大きさが変わった時に全部を並べ直し、前と後の項目の大きさが変わった時はその側だけを並べ直す（同じファイルの 1000〜1140 行目の説明）。幅が変わった時も、WinUI の普通の道は全部を並べ直す（`LinedFlowLayout.cpp` 6174〜6178 行目、注釈は「Perform a re-layout for example when the width of the owning control changed」）。スクロールの位置は、前と後の 1 段あたりの平均の数の比で伸び縮みさせ、スクロールの基準で直す（同じファイルの 6215〜6235 行目付近）。この 2 か所は、設計の PR #1555 の親のセッションが `3f2cbed9` で読んだ
 - **スクロールの基準（PR #1555 の提案 11 で決定）:** 基準は今の一覧と同じく（見えている最初の項目のキー、その段の始めからのずれ）で持つ（上の「スクロールの基準」）。ならし直した後も、基準の項目の段を画面の同じ位置に置く（上の「タイルの格子」の提案 6 と同じ）。並べる範囲の外の位置は見積もりなので、範囲が動いて見積もりが分けた段に変わると、スクロールの位置の数とスクロールバーの長さは動くが、画面の中身は動かない。遠くへの `ScrollToIndex` は、見積もりの位置へ跳び、その項目の周りで並べる範囲を分け、`ScrollAlign` でその項目の段を揃える
 - **段の幅の余り（問い 7 で決定）:** 既定は、項目を広げて段を埋める（`TileStretch.Fill`）。`None` では広げず、段の余りを `Justify` で配る。どちらでも、段からはみ出す時は項目を縮める。最後の欠けた段は広げない。WinUI の既定は広げない `None` と `Start` である（`LinedFlowLayout.h` 22〜23 行目）。`None` の段は余りを `Justify` で配る（`LinedFlowLayout.cpp` 657 行目から）。速い道では、広げるのは `Fill` の時だけで（1930〜1935 行目）、縮めるのはどちらでも行う（1937〜1941 行目）。普通の道で縮める所は読んでいない。既定をそろえないのは、上の「タイルの格子」の既定（P7）とそろえるためである
-- **向き（問い 6 で決定）:** 縦と横の両方を持つ。横にスクロールする時は、段は縦の一列で、`LineExtent` はその列の幅、比は高さ ÷ 幅である。WinUI の `LinedFlowLayout` は縦のスクロールだけで、左から右へ並べる（`LinedFlowLayout.cpp` 44 行目の `IndexBasedLayoutOrientation.LeftToRight`）。右から左の書字は、ほかの部品と同じく行 P03b で入れる
+- **向き（問い 6 で決定）:** 縦と横の両方を持つ。横にスクロールする時は、段は縦の一列で、`LineExtent` はその列の幅、比は高さ ÷ 幅である。WinUI の `LinedFlowLayout` は縦のスクロールだけで、左から右へ並べる（`LinedFlowLayout.cpp` 44 行目の `IndexBasedLayoutOrientation.LeftToRight`）。右から左の書字は、行 P03b3 で入れ、段を右から左へ進める（§3.5「横のスクロール」）
 - **GridView（PR #1555 の提案 12 で決定）:** 行 B4 の GridView（§13.1「GridView」）の 4 つの overload に、`TileLayout tiles` の代わりに `LineLayout lines` を受ける 4 つを足す。役、選択、見出し、並べ替えは今の GridView と同じである。段に沿った矢印（G2）と Home・End（G6）も同じである。段をまたぐ矢印は、段の中の位置の数でなく画素で近いものを選ぶ。WinUI の `ItemsView` の規則（`ItemsViewInteractions.cpp` 82〜260 行目と 334〜420 行目）と同じである:
   - 動き始めた項目の中心を基準の点として覚える（`ItemsView.cpp` 2255〜2262 行目）。段をまたいで動く間は保ち、今の GridView の「列の記憶」（G5）と同じ時に捨てる。WinUI は箱の大きさが変わった時にも基準を取り直す（`ItemsView.cpp` 959 行目）ので、交差軸の長さが変わった時にも捨てる
   - 候補は、今の項目の段の先（上なら上、下なら下）に全部が入る項目である。丸めの幅（倍率 1 以下で 0.5、それより上で 2 ÷ 倍率）を許す（`ItemsViewInteractions.cpp` 358〜386 行目）。先に段の間の距離の小さいもの、同じなら中心と基準の点の距離の小さいものを選ぶ。番号の順に読み、段の間の距離が大きくなったら読むのをやめる。基準の点にある項目が見つかれば、そこで決める（同じファイルの 220〜240 行目）
@@ -951,7 +951,7 @@ public sealed class VirtualListState
   - 行ごとに、作る項目の組が変わらない位置の区間を持つ。横のスクロールがその区間の中にある間は、何も書かない。作る組が変わらないスクロールのフレームは、割り当て 0 である（内部の選択）
   - 項目は、横に `Start` の位置と `Length` の幅で置く。縦の位置と高さは、項目自身の layout（margin と高さ）で決める。重なる予定の段の分け方は、行 SC6 が決める
   - 作った項目は、並びの番号の順に入れ物の子にする。Tab の順と読み上げの順も、この順である（導いた。上の「メイソンリー」の「項目の順・Tab の順・読み上げの順」の決定と同じ）。始まりの位置の順には並べ替えない。Tab と読み上げソフトが並びの順に進むので、アプリは項目を時刻の順に渡すよう、XML のドキュメントに書く。タイムラインの予定を並べる順は、行 SC8 が並びで決める
-  - 右から左の向きでも、`Start` は入れ物の左の端から数える（導いた。今の表は、右から左でも列を鏡にしない。`TableTests.RightToLeft_KeepsTheHeaderAndItsGrips_LeftToRight`）。これは最後の形ではない。表とタイムラインを右から左で鏡にすることは、行 P03b で扱う
+  - 右から左の向きでも、`Start` は入れ物の左の端から数える（導いた。今の表は、右から左でも列を鏡にしない。`TableTests.RightToLeft_KeepsTheHeaderAndItsGrips_LeftToRight`）。これは最後の形ではない。行 P03b3 と P03b7 で、右の端から数え、表とタイムラインを右から左に並べる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/163#issuecomment-8302271692)、§3.5）
   - 作る範囲は、始まりを含み終わりを含まない区間である。長さが 0 の項目（時刻 1 点の印など）は、`Start` が区間の中にある間だけ作る（導いた。半開きの区間から決まる）
   - `place` が、有限でない `Start`、負か有限でない `Length` を返したら、`InvalidOperationException` にする（導いた。下の行ごとの長さを渡す口の、悪い値の決まりと同じ）。`place` は、並びが変わった時と、`place` が読んだシグナル（時間の目盛りの幅など）が変わった時に、全部の項目に 1 回ずつ呼ぶ。スクロールでは呼ばない（内部の選択）。悪い値の例外は、Effect の中で投げるので、呼んだ側ではなく `ErrorReporting` に届く
   - 範囲の外で持つ項目は、上の「範囲の外で持つセル」と同じ 3 つである（導いた）。端の自動スクロールで、つかんだ予定が範囲の外へ出ても、キャプチャを持つので残る
@@ -1003,7 +1003,7 @@ public sealed class VirtualListState
 - **layout は CSS の `overflow` の意味:** 子は、スクロールする箱でも、箱の内容領域の中で普通の箱と同じく layout する。はみ出した分は、スクロールできる範囲として記録するだけである。スクロールする箱は BFC を作り、マージンを相殺しない（Taffy 0.13.0 の `compute/block.rs` 496〜514 行目）。flex の項目としては、最小の内容の寄与を flex-basis で打ち切る（同 `compute/flexbox.rs` 1063〜1065 行目、main 1525 行目）。GPUI は Taffy のままである。Flutter（`widgets/single_child_scroll_view.dart` 455〜460 行目、`_getInnerConstraints`）と Avalonia（`Avalonia.Controls/Presenters/ScrollContentPresenter.cs` 432〜434 行目）は、スクロールの軸で子に無限の空きを渡す。XylemUI の layout は CSS の部分集合なので（§3.1）、Taffy の Chrome の比べを基準に保てる形を採る。Taffy の XML テストのうち、Block と Flex だけで V2 の機能（`overflow`・`scrollbar-width`・`flex-basis: content`）を使う 54 件（block 23、blockflex 2、flex 21、leaf 8）を基準にする。実装（V2、Issue #347）では、そのうち 49 件が通る。残る 5 件（`block_margin_y_collapse_through_blocked_by_overflow_x_hidden`・`_x_scroll`・`_y_hidden`・`_y_scroll` と `block_height_stretch_margins_siblings`）は、スクロールする箱がマージンの相殺を止める一方で、その周りの兄弟と親のマージンを Chrome が相殺するテストである。XylemUI はマージンを相殺しないので（§3.2）、ほかの相殺のテストと同じ理由で除外の一覧に置く。RTL の 2 件（`block_overflow_scroll_direction_rtl`・`block_scrollbar_rtl`）は行 P03b、Grid の 1 件（`flex_container_baseline_column_scroll_container_clamped`）は行 P02f に残す
 - **`overflow` の値:** `Visible`・`Clip`・`Hidden`・`Scroll` を軸ごとに持つ（`LayoutStyle.OverflowX`・`OverflowY`）。`Hidden` と `Scroll` の箱はスクロールする箱で、その軸では自動の最小サイズが 0 になる。`Clip` は切るだけで、スクロールする箱にしない（Taffy 0.13.0 の `style/mod.rs` 354〜391 行目の `is_scroll_container` と `maybe_into_automatic_min_size`、軸ごとの使い方は `compute/flexbox.rs` 830〜831 行目）。`Auto` と、片方が visible ならもう片方を auto と計算する CSS の規則は、Taffy と同じく持たない（Taffy の Chrome のテストは、指定した値を記録している）。ホイールが動かすのは `Scroll` の軸だけで、`Hidden` の軸はアプリの `ScrollTo` でだけ動く。CSS Overflow 3 の `hidden` は、利用者の操作ではスクロールせず、プログラムからはスクロールできる箱である。GPUI も、ホイールの量を `Overflow::Scroll` の軸にだけ渡す（`gpui/src/elements/div.rs` 3354〜3370 行目）
 - **ベースライン:** 縦がスクロールする箱（`OverflowY` が `Hidden` か `Scroll`）のベースラインは、自分の枠の箱の中に収める。中身がスクロールで動いても、行の並びが揺れない（Taffy 0.13.0 の `compute/flexbox.rs` 1519〜1521・2034〜2038 行目）
-- **スクロールバーの幅:** `LayoutStyle.ScrollbarWidth`（既定 0）は、`Scroll` の軸でだけ、内容領域の内側に場所を取る（縦にスクロールするなら右、横なら下。Taffy 0.13.0 の `compute/flexbox.rs` 458〜471 行目、`compute/block.rs` 443〜448 行目）。内部の印 `LayoutStyle.ScrollbarGutterAtStart` が立つ箱では、縦の棒の溝を左に取る。中身の箱は溝の後から始まり、見える範囲とスクロールの範囲は左の溝を除く。Flex・Block・Grid とも同じで、Grid は列の揃えの始まりと、線の無い絶対位置の子の padding の箱も溝の後にずらす（Taffy 0.15.1 の `compute/block.rs` 505〜507 行目、`compute/flexbox.rs` 530〜531 行目、`compute/grid/mod.rs` 676 行目）。印は `ScrollBars` が書字の向きから書く（§13.1「右から左の棒の側」）。箱の向き（`LayoutStyle.Direction`）から読む形は行 P03b で入れる。印は `Position` と同じバイトの 1 ビットに置き、`LayoutStyle` の大きさは変わらない。既定の 0 では場所を取らない。比べた 3 つの見えるスクロールバーは、中身に重ねて描く別の部品で、場所を取らない（Flutter の `widgets/scrollbar.dart` 2268〜2271 行目、Avalonia の Fluent の `ScrollViewer.xaml` 69〜71 行目の `AllowAutoHide`、zed の `ui/src/components/scrollbar.rs` 1257〜1264 行目）。XylemUI は 3 つと違い、棒を常に見せる時（OS の設定か、アプリが選んだ `Always`）は、この幅で溝を取って中身を覆わない。隠れる棒は 3 つと同じく重ねて場所を取らない（行 B10 の問い 5 で決定、§13.1「スクロールの組」）。見えるスクロールバーは行 B10 の部品で作った（D14 の Grill で §13.1 の表が B10 に置いた。Grill の 12 巡目、Issue #927）。棒が常に見える時に溝を取る形と、中身と一緒に動かない子（`.Pinned()`）は §13.1「スクロールの組」に書く
+- **スクロールバーの幅:** `LayoutStyle.ScrollbarWidth`（既定 0）は、`Scroll` の軸でだけ、内容領域の内側に場所を取る（縦にスクロールするなら右、横なら下。Taffy 0.13.0 の `compute/flexbox.rs` 458〜471 行目、`compute/block.rs` 443〜448 行目）。内部の印 `LayoutStyle.ScrollbarGutterAtStart` が立つ箱では、縦の棒の溝を左に取る。中身の箱は溝の後から始まり、見える範囲とスクロールの範囲は左の溝を除く。Flex・Block・Grid とも同じで、Grid は列の揃えの始まりと、線の無い絶対位置の子の padding の箱も溝の後にずらす（Taffy 0.15.1 の `compute/block.rs` 505〜507 行目、`compute/flexbox.rs` 530〜531 行目、`compute/grid/mod.rs` 676 行目）。印は `ScrollBars` が書字の向きから書く（§13.1「右から左の棒の側」）。行 P03b1 で、この印をやめ、箱の向き（`LayoutStyle.Direction`）から読む形にする（§3.5「木の中の持ち方」）。印は `Position` と同じバイトの 1 ビットに置き、`LayoutStyle` の大きさは変わらない。既定の 0 では場所を取らない。比べた 3 つの見えるスクロールバーは、中身に重ねて描く別の部品で、場所を取らない（Flutter の `widgets/scrollbar.dart` 2268〜2271 行目、Avalonia の Fluent の `ScrollViewer.xaml` 69〜71 行目の `AllowAutoHide`、zed の `ui/src/components/scrollbar.rs` 1257〜1264 行目）。XylemUI は 3 つと違い、棒を常に見せる時（OS の設定か、アプリが選んだ `Always`）は、この幅で溝を取って中身を覆わない。隠れる棒は 3 つと同じく重ねて場所を取らない（行 B10 の問い 5 で決定、§13.1「スクロールの組」）。見えるスクロールバーは行 B10 の部品で作った（D14 の Grill で §13.1 の表が B10 に置いた。Grill の 12 巡目、Issue #927）。棒が常に見える時に溝を取る形と、中身と一緒に動かない子（`.Pinned()`）は §13.1「スクロールの組」に書く
 - **スクロールできる範囲:** Taffy main の `scrollable_overflow_rect` の求め方にする（`tree/layout.rs` 603 行目、最大の位置は 693〜712 行目）。スクロールする箱は両軸とも自分の枠の箱だけを親に寄与し、`Clip` はその軸だけを止める（`compute/common/scrollable_overflow.rs` 25〜62 行目）。末尾の padding はスクロールする箱だけが足す（`compute/block.rs` 871〜882 行目）。Taffy 0.13.0 の `content_size` は、Visible の軸だけが子の内容を伝える古い形（`compute/common/content_size.rs` 8〜34 行目）。Flutter は `max(0, 子 − 自分)`（`single_child_scroll_view.dart` 444〜453 行目）、Avalonia は子の bounds に margin と padding を足した `Extent`（`ScrollContentPresenter.cs` 532〜533・570〜583 行目）、GPUI は子の bounds の和から自分で求める（`gpui/src/elements/div.rs` 1985〜2013 行目）。Taffy のテストが持つ Chrome の `scroll_width`・`scroll_height` とも比べる。範囲は、スクロールする箱についてだけ、layout が確定させた子孫の箱をたどって求める（`LayoutEngine.ScrollableOverflowOf`）。layout の pass の後に状態を持つ箱へ書くときと、ホイールが状態の無い箱を動かすときに求める。Taffy は、どのノードの layout でも矩形を求める。XylemUI の最初の実装もノードごとに求めたが、`layout` の S6b の場面で、1 か所を変えた後の layout が main より約 17 % 長かった（`docs/benchmarks/v2-scroll.md`）。葉は、内容が自分の内容の箱からはみ出したときだけ、内容の右と下の辺をキャッシュに残す（`LayoutState.ContentOverflows`）。この走査は、変わらない部分木もたどる。10,101 ノードの S6b の木を 1 つのスクロールする箱に入れると、1 か所を変えた後の layout の pass（約 22 µs）に、範囲を書く 106〜117 µs が足される（PR #348 のレビュー）。行 V3b で、変わらない部分木の分を使い回す（V3 の Grill、Issue #363）。ノードごとに、そのノードの部分木がはみ出す量を、その値が古いかどうかの印と一緒に覚え、layout の pass が部分木のどの矩形も変えなかったノードは、覚えた値を使う（下の「覚えた値を古いとする印」）。覚える先は `UiNode`（576 バイトで上限）ではなく、ノードの番号で引く測りのキャッシュ（`MeasureCache`）の側の配列にする。Taffy も、キャッシュから返したノードの layout の結果（`content_size` を含む）を求め直さないので、たどる量が layout し直したノードの数で決まる（Taffy 0.13.0 の `tree/layout.rs` 161〜166 行目の `LayoutOutput`、`compute/mod.rs` 174〜186 行目の `compute_cached_layout`）。どのノードの layout でも求める形は、上に書いたとおり約 17 % 長かったので採らない。`Versions.DescendantLayout` は、部分木の矩形が変わったときに最も近い layout 境界まで上がるだけで、境界の上の祖先には届かない。
   - **覚えた値を古いとする印（V3b の Grill でオーナーが決定、Issue #372）:** layout の pass が commit したノード（大きさを確定させたノード）に、覚えた値が古いという印を立てる。commit は layout root から下へ進むので、commit したノードは layout root の下でつながった部分木になり、印を立てるのにたどる必要は無い。それに加えて、layout root ごとに、その親から親の鎖を上がって印を立てる。上がるのを止めるのは、もう印のある祖先と、スクロールする箱（どちらかの軸が Hidden か Scroll）である。スクロールする箱には自分の印を立ててから止まる。スクロールする箱は親に自分の枠の箱しか渡さないので、その外の値は変わらない。Clip だけの箱は、もう一方の軸の中身を親に渡すので止めない。layout root そのものがスクロールする箱でも、その親から上がる。layout root は、自分の枠の箱を変えて layout を終えることがある。V3b の無作為なテストでは、最後の入力で layout し直したスクロールする箱の高さが 12 から 0 になり、親に印を立てない形では、親の範囲が古い箱のまま残った（#376 の実装）
   - 範囲を書くときは、印の無いノードの覚えた値をそのまま使い、印のあるノードだけを直下の子の覚えた値から求め直して、印を下ろす。範囲を書く仕事は、変わったノードの数と、そこからスクロールする箱までの深さで決まる。印を下ろすのは範囲の求め直しだけで、ほかのどこでも下ろさない。新しいノードは、解放したノードの番号を使い回すときも、印を持って始まる（`UiTree.CreateNode` が覚えた値を消す）。layout される前に範囲が読まれることがあるので（子を足した後、layout の pass の前に、ホイールが状態の無い箱の範囲を読むとき）、commit の印だけでは足りない（#373 のレビュー）。求め直しは、スクロールする箱でない子の中へは必ず下りるので、印のあるノードの親は、スクロールする箱でない限り、やはり印を持つ。上がる途中でもう印のある祖先に当たったら、その上も印を持っているので止めてよい。印の無いノードの下に印が残るのは、誰も範囲を読まなかったスクロールする箱とその中だけである。外の箱はその箱の枠の箱しか読まず、中から来る新しい印もその箱で止まるので、食い違わない
@@ -1097,3 +1097,126 @@ internal interface IVirtualizedFocusHost
 
 ---
 
+
+### 3.5 右から左の配置（行 P03b、Issue #2467）
+
+アラビア語やヘブライ語の画面で、部品の並び、キー、スクロールを右から左にする。文の中の文字の並べ方は行 P03a が済ませた（§4.2）。この節は配置だけを扱う。ほかの節の「行 P03b」は、この節を指す。
+
+オーナーの答えは 3 つの記録にある: [記録 1](https://github.com/YUKIKEDA/XylemUI/issues/163#issuecomment-8302271692)、[記録 2](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302279879)、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302371906)。向きを layout が解くこと（描く時に部分木を左右に映さないこと）は、前に決めてある（Issue #931）。
+
+比べた版は次のとおりである。Flutter 3.50.4（パスは `packages/flutter/lib/src/` から）、Avalonia 12.1.4（`src/` から）、WinUI（microsoft-ui-xaml のコミット `5864dd48`、リポジトリの根から）、Chromium（`4ead7a6b`）、ICU（`37111b82`）、Taffy 0.15.1。
+
+```csharp
+// どの要素にも付けられる。中の要素が受け継ぐ。null は、外側の向きに従う形へ戻す（記録 3）
+public static Element Direction(this Element e, Direction? value);
+
+// 始まりと終わりで書く口（記録 3）。引数の順は、今ある Padding・Margin・Absolute・Pinned と同じ
+public static Element PaddingDirectional(this Element e, float start, float top, float end, float bottom);
+public static Element MarginDirectional(this Element e, float start, float top, float end, float bottom);
+public static Element AbsoluteDirectional(this Element e, float? start = null, float? top = null, float? end = null, float? bottom = null);
+public static Element PinnedDirectional(this Element e, float? start = null, float? top = null, float? end = null, float? bottom = null);
+
+// ポップアップ（§7.3）に足す値（記録 3）
+public enum PopupAnchor : byte { /* 今の 9 つ */ Start, End, TopStart, TopEnd, BottomStart, BottomEnd }
+public static PopupPlacement End { get; }     // (TopEnd, BottomEnd)。サブメニュー
+```
+
+**どちらの向きになるか**
+
+- **既定の向き（決定、記録 2）:** ロケールの言語と文字の種類から決める。ロケールに文字の種類が書いてあればそれを使い、無ければ、その言語でふつうに使う文字の種類（`LikelyScripts.Infer`）を使う。その文字が右から左に書く物なら、右から左にする。`uz-Arab` は右から左、`sd-Deva` は左から右になる。ICU の `uloc_isRightToLeft`（`icu4c/source/common/loclikely.cpp` 354〜387 行目）と同じ決め方である。`Localization.DirectionOf` をこの形に直す。文言の囲い方（§4.2）が読む `LocaleData.IsRightToLeft` も同じ関数なので、一緒に変わる
+- **画面の一部の向き（決定、記録 2・記録 3）:** `.Direction(Direction.Rtl)` を付けた要素と、その中を右から左にする。Avalonia の `FlowDirection` も要素に付けて受け継ぐ（`Avalonia.Base/Visual.cs` 106〜109 行目の `inherits: true`）。Flutter は `Directionality` で囲む（`widgets/basic.dart` 177 行目）
+- **言語と `.Direction` が重なる時（決定、記録 3）:** 近い方に従う。`.Direction(Direction.Rtl)` の中に `Localization.Provide` で日本語の部分を置くと、その中は左から右になる。Flutter の `Localizations` も、中に新しい `Directionality` を置く（`widgets/localizations.dart` 743 行目）
+  - 導いた: 同じ要素に両方がある時は、`.Direction` が勝つ。`Localization.Provide` が返した要素に、後から直接書いた値だからである
+  - 提案: 向きを変えるのは `Localization.Provide` だけにする。`Localization.Locale` の Context をアプリが直接渡した所は、文字と書式だけが変わる。Context の値は要素に結び付かず、どの要素から向きが変わるかを木が知れないためである
+- **ポップアップの中（導いた: 中身は開いた部品の一部なので）:** アンカーの要素の向きに従う。アンカーの無い物（通知、対象の無い TeachingTip）は、窓の根の向きに従う
+- **向きを読む口（提案）:** 自分で絵を描く部品やキーを受ける部品は、要素の今の向きを知る必要がある。`IReadOnlySignal<Direction> DirectionOf(this Element e)` を足す。シグナルにするのは、言語を替えると実行中に向きが変わるためである。Flutter の `Directionality.of` と、Avalonia の `Visual.FlowDirection` に当たる
+
+**木の中の持ち方（導いた。§3.2「容器が渡す文字のスタイル」と同じ形）**
+
+- 自分の向きを持つのは、`.Direction` か `Localization.Provide` で値を書いたノードだけである。木の側の表に持ち、ほかのノードは何も払わない
+- 解いた向きは、ノードごとの `LayoutStyle` の 1 ビットに書く。`ScrollbarGutterAtStart` のビットを、このビットに置き換える。溝は、右から左の箱の左に付く物なので、別の印は要らなくなる。`LayoutStyle` の大きさは変わらない
+- 向きのビットは木だけが書く。`SetStyle` に渡された値は使わず、解いた値を入れ直す。部品が新しい `LayoutStyle` を書いても、向きは失われない
+- 解く時は、木に付いた時と、上の向きが変わった時である。下りる時は、自分の向きを持つノードの手前で止まる。値が変わったノードだけに、並べ直しと描き直しの印を付ける
+- 別の親へ移した部分木（行 RP1）は、新しい親の向きで解き直す
+
+**並び（決定、Issue #931）**
+
+- Flex は、横に並べる時は主軸を、縦に並べる時は交差軸を反転する。Flutter の `_flipMainAxis` と `_flipCrossAxis`（`rendering/flex.dart` 847〜871 行目）、Taffy の `src/compute/flexbox.rs` 753〜760 行目と同じである。折り返す並びの行の中も反転する
+- Grid は 1 列目を右に置く。線の番号は右の端から数える。subgrid は、自分の向きで数える（CSS Grid 2 §9）
+- Block の子と、位置を書いていない絶対配置の子は、右の端から置く
+- `Start`・`End`・`FlexStart`・`FlexEnd` は、向きの始まりと終わりの端になる
+- 揃えに `SelfStart` と `SelfEnd` を足す（Issue #88）。容器でなく、子自身の向きの端である。名前は CSS の `self-start`・`self-end` から導いた
+- 文字の葉は、ロケールでなくノードの向きを読んで寄せる（§4.12「書字の向き」）。向きを持つ文字の無い段落の並びも、この向きになる（§4.2「段落の向き」）
+
+**余白と位置**
+
+- **`left` と `right`（決定、記録 1）:** `Padding`・`Margin`・`Absolute`・`Pinned` の `left` と `right` は、いつも画面の左と右である。CSS、Flutter の `EdgeInsets`（`painting/edge_insets.dart` 390 行目）と `Positioned`（`widgets/basic.dart` 4913 行目）と同じである
+- **始まりと終わり（決定、記録 1・記録 3）:** `PaddingDirectional` などで書く。Flutter の `EdgeInsetsDirectional`（`painting/edge_insets.dart` 742 行目）と `PositionedDirectional`（`widgets/basic.dart` 5161 行目）に当たる
+- 導いた: `Padding` と `PaddingDirectional` を両方呼ぶと、後に呼んだ方が 4 辺を全部書く。`Absolute` と `Pinned` も、後に呼んだ方が勝つ（Issue #1574 と同じ）
+- 導いた: layout が読む値は、書いた時に左と右へ直しておく。木は「始まりと終わりで書いた」という印だけを持ち、向きが変わった時に左右を入れ替える。フレームの経路には何も足さない
+- 導いた: `Transform`、影、グラデーション、角丸、枠線の辺ごとの太さ、アプリが描く絵と画像は反転しない。文字と画像を映さない決定（Issue #931）と、`left` を入れ替えない決定（記録 1）に合わせた。Fluent の部品が片側だけに付ける角丸と枠線は、部品が向きを見て側を選ぶ
+
+**横のスクロール（決定、記録 2）**
+
+- 右から左の箱では、`ScrollState.Offset.X` は右の端が 0 で、左へ進むと増える。開いた時は右の端が見える。Flutter も、横のスクロールの軸を `Directionality` から決める（`widgets/basic.dart` 4573〜4583 行目）
+- 導いた: 仮想化した並びの位置と、`VirtualSpans` の `Start`（§3.4「列をまたぐ項目」）も、右の端から数える。横にスクロールする格子と段も、右から左へ進む
+- 導いた: 縦の棒は左、溝も左のままである（§13.1「右から左の棒の側」）。横の棒のつまみは、位置が 0 の時に右の端に来る
+- 導いた: 向きを変えるのは位置の数え方だけである。左へのホイール、指の動き、左の矢印のボタンは、どちらの向きでも画面の左へ動く。Avalonia も、指の動きの横の量を右から左で反す（`Avalonia.Controls/Presenters/ScrollContentPresenter.cs` 1167〜1172 行目の `AdjustDeltaForFlowDirection`）
+- 実行中に向きが変わった時は、始まりの端からの距離を保つ（導いた: 値をそのまま持つ）
+- UIA の `HorizontalScrollPercent` をどちらの端から数えるかは、実装の 3 つ目で、WinUI の実装を読み、NVDA で確かめて決める
+
+**キー**
+
+- 導いた: 矢印は、画面でその向きに見えている物へ動く。右から左では、← が次の項目へ、→ が前の項目へ動く。メニューバー、タブ、NavigationView、カレンダー、一覧、表のセル、予定表のどれも同じである。Flutter のカレンダー（`material/calendar_date_picker.dart` 839〜850 行目）とメニュー（`material/menu_anchor.dart` 2386〜2453 行目）も入れ替える
+- 木の → は開く、← は閉じるで、右から左では入れ替わる。サブメニューも、← で開き、→ で閉じる
+- 導いた: 入れ替えは、キーマップの行で書く。部品は、横並びの文脈 `horizontal` と同じように、右から左の時に文脈 `rtl` を足す。既定のキーマップに `rtl` の行を足し、動作（`FocusNext` など）の意味は変えない。アプリがキーを割り当て直す時も、同じ文脈を使える
+- **列の幅（決定、記録 3）:** Alt+← と Alt+→ は、つまみを画面のその向きへ動かす。右から左の表では、つまみが列の左の端にあるので、Alt+← で広がる。幅を変えるモードの ← と →、予定表のタイムラインの左の欄（行 SC13、§13.1「左の欄の幅を変える」）も同じである。左の欄は右へ移り、Alt+← で広がる
+- **前のページへ戻る（決定、記録 3）:** Alt+← のままにする。Chromium（`chrome/browser/ui/accelerator_table.cc` 143 行目）と Avalonia（`Avalonia.Controls/Page/NavigationPage.cs` 2163 行目）も、向きを見ない。戻るボタンの矢印の絵は右向きになる
+- `SplitView` の区切りの矢印と、ドックの Ctrl+Alt+矢印は、今も画面の向きで動く（§13.1「SplitView」の問い 15、Issue #1089）。この行でも変えない
+- Tab の順、前と次のページのキー、Home と End は変えない。Home は始まり、End は終わりである
+
+**部品**
+
+- **表と予定表（決定、記録 1）:** 1 列目を右に置き、固定した列は右の端に残る。予定表の週と月は日が右から左へ並び、時刻の欄は右に来る。タイムラインは時間が右から左へ進み、左の欄は右へ移る。Flutter の `Table` も列を右から並べる（`rendering/table.dart` 1337〜1344 行目）
+- **Slider・進み具合の棒・Switch（決定、記録 1）:** 最小とオフは右の端である。Slider は ← で増え、→ で減る。棒は右から伸びる。Flutter（`material/slider.dart` 748・1561 行目、`material/switch.dart` 1515 行目、`material/progress_indicator.dart` 244 行目）と WinUI（`dxaml/xcp/components/controls/KeyDownUp/inc/SliderKeyProcess.h` 26〜34 行目）も同じである。導いた: 評価（Rating）と色のスライダーも、同じ値の部品なので同じにする
+- **ポップアップ（決定、記録 3）:** `PopupPlacement.Right` と `PopupAnchor` の `Left`・`Right` の付く値は、画面の左右のままである。`Start`・`End` の付く値は、アンカーの向きで左右を決める。`Below` は (BottomStart, BottomEnd) に直し、欄の始まりの辺にそろえる。サブメニューは `End` を使い、右から左では左に開く。収まらない時に反対側へ回す規則は変えない
+  - 提案: 点に置く `AtPoint`（コンテキストメニュー）も (TopStart, BottomEnd) に直し、右から左では点の左下へ開く。Avalonia は、ポインタの位置に置く時も左右を入れ替える（`Avalonia.Controls/Primitives/PopupPositioning/IPopupPositioner.cs` 485〜560 行目）。自前のタイトルバーのシステムメニューも左へ開く（記録 1）ので、そろう
+- **引き出しと通知:** `DrawerSide` の `Start`・`End`（Issue #1065 の問い 14、[コメント 7437500290](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）と、`ToastPlacement` の `Start`・`End` の付く値（[Issue #1302 の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）は、右から左で左右を替える。導いた: 対象の無い TeachingTip も、`BottomEnd` と同じ側へ移る
+- **ドック（決定、記録 3）:** `DockSide` の左右と、横に分けた区画の並びは変えない。利用者が置いた場所を、言語で動かさないためである。パネルの中身と、タブの並びは反対になる
+- **タイトルバー（決定、記録 1）:** 自前のタイトルバーでは、最小化・最大化・閉じるのボタンを左上へ移す。閉じるが左の端である。Microsoft の[タイトルバーの頁](https://learn.microsoft.com/en-us/windows/apps/develop/title-bar)も、右から左の言語では左上に置くと書く（2027-01-02 に読んだ）。システムメニューは `TPM_RIGHTALIGN` と `TPM_LAYOUTRTL` を付けて出す。OS のタイトルバーの窓は、この決定に入っていない。実装の 8 つ目で上流を調べて聞く
+- **アイコン（決定、記録 3）:** Fluent UI System Icons の配布元が「裏返す」と印を付けた物（`metadata.json` の `directionType` が `mirror`、約 100 種）は、右から左で左右を裏返す。印は版 1.1.344（コミット `a347af95`）から 1 度だけ読み、一覧をリポジトリに置く。生成器（`tools/FluentIconsTool`）がこの一覧から欄を書く
+  - 印の無い物は、部品かアプリが付ける。ChevronRight と ArrowLeft には印が無いので、サブメニューの印、木の開閉の印、戻るボタンの矢印は、Fluent の部品が裏返す
+  - 欄の名前は `IconGlyph.MatchDirection` を提案する。Flutter の `IconData.matchTextDirection` に当たる。ほかの案は、WinUI の `FontIcon.MirroredWhenRightToLeft`（`dxaml/xcp/core/core/elements/icon.cpp` 890〜920 行目）に合わせた `MirroredWhenRightToLeft`
+  - 裏返すのは絵だけで、置く場所と当たりの範囲は変わらない。Flutter の `Icon` も、中心の周りに横を −1 倍して描く（`widgets/icon.dart` 333〜340 行目）
+- **自分で左右を替えている部品（導いた）:** `Cascader` と `AnnotatedScrollBar` は、ロケールを読んで自分で左右を入れ替えている。layout も反転すると 2 度入れ替わるので、自分の入れ替えを消す
+- **名前に左右の入った値（提案）:** `NavigationViewMode.Left` は始まりの側に区画を置き、`CommandBarLabelPosition.Right` はアイコンの後ろに文字を置く形の名前である。どちらも右から左では反対の側になる形を提案する。WinUI は右から左で部品の全体を映す（`dxaml/xcp/core/core/elements/uielement.cpp` 2235〜2262 行目）ので、この名前のまま反対の側に来る。縦の Slider の `TickPlacement.TopLeft`・`BottomRight` も同じ扱いを提案する
+- **色の面（提案）:** 色を 2 つの軸で選ぶ面（`ColorArea`）も、横の軸を反対にし、矢印はつまみを画面の向きへ動かす。WinUI の `ColorSpectrum` は、絵が反転するのでキーも入れ替える（`controls/dev/ColorPicker/ColorSpectrum.cpp` 188〜193 行目）
+
+提案の点は、その実装の PR の前に、絵を添えてオーナーに聞く。
+
+**実装の分け方**
+
+ロードマップの行 P03b1〜P03b9 である。設計の PR は数に入れない。
+
+| 行 | 入れる物 | 先に要る物 |
+| --- | --- | --- |
+| P03b1 | 木の中の持ち方、Flex・Block・絶対配置、溝の側、文字の葉の寄せ方 | PR #2402（`TextCaret.cs`） |
+| P03b2 | Grid と subgrid、`SelfStart`・`SelfEnd` | P03b1 |
+| P03b3 | 横のスクロールの位置、仮想化した並びと格子、`VirtualSpans`、棒のつまみ | P03b1、PR #2379 |
+| P03b4 | `PaddingDirectional` など 4 つの口、ポップアップの `Start`・`End`、向きを読む口 | P03b1、PR #2379、PR #2310 |
+| P03b5 | アイコンの裏返し（`metadata.json` を読むのはここ） | P03b1 |
+| P03b6 | Primitives の部品のキーと位置（表と予定表を除く） | P03b3、P03b4、PR #2358 |
+| P03b7 | Table・DataGrid・予定表・タイムライン | P03b2、P03b3、P03b6、PR #2358、PR #2445 |
+| P03b8 | 自前のタイトルバーとシステムメニュー | P03b6 |
+| P03b9 | Fluent の側の入れ替えと見本の絵、`ChatBubble` のテスト、Gallery の切り替え、既定の向きをロケールにつなぐこと | ほかの全部 |
+
+- **出す時機（導いた: 半分だけの機能を出さない、`.cursor/rules/scope.mdc`）:** P03b8 までは、`.Direction` を internal に置き、テストだけが使う。公開と、ロケールからの既定の向きは P03b9 でつなぐ。それまで、アラビア語の画面の見え方は今と同じで、文字の寄せ方と縦の棒の側だけがロケールに従う
+
+**確かめ方**
+
+- 取り込み済みの Taffy の XML テストのうち、`direction` が `rtl` の物は 51 件（`block` 10、`flex` 17、`grid` 24）、`self-start`・`self-end` だけを使う物は 5 件で、合わせて 56 件ある。どれも今は外している（`tests/XylemUI.Core.Tests/TaffyFixtureScope.cs`）。P03b1 と P03b2 で、この理由で外すのをやめ、Chrome の期待値と比べる。ほかの理由（マージンの相殺など）でなお外す物は、理由を書く
+- 右から左を使わない画面で、並べ直しと描画の時間と割り当てが、main のばらつきの中にあることを、P03b1〜P03b3 で測る
+- 実行中に向きを替えると、初めからその向きで作った時と同じ配置になることを、Flex・Grid・始まりと終わりの余白・横のスクロール・仮想化した一覧で確かめる
+- 部品ごとに、キー、位置、ドラッグを右から左で確かめる。`Fluent.ChatBubble` では、行の始めの 5 分の 1 の空きが右に、吹き出しが左に来ることを確かめる（§13.1「チャットの見本と吹き出し」）
+- 今の動きを確かめているテスト（`TableTests.RightToLeft_KeepsTheHeaderAndItsGrips_LeftToRight`、`VirtualListTests` の `Spans_RightToLeft_CountTheStartsFromTheStripsLeft`）は、この節の形に書き直す
+- Fluent の見本の絵を、ライト、ダーク、ハイコントラストで撮り、1 枚ずつ見る
