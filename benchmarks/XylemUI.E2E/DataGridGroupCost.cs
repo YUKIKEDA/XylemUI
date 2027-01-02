@@ -8,9 +8,9 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.E2E;
 
 // The index of a data grid's row groups (row DG1e, design §13.1, "行のグループの形"): the lines of 100,000 rows in 10, 100, and 10,000
-// groups, made again as a toggle of a group makes them, with a key's index over them as the grid's current line needs. The rows come
+// groups, made as a change of the shown rows makes them, and the first group opened or closed in place as a toggle does. The rows come
 // with their groups mixed, so that every group gathers rows from all over the list. For each, the median milliseconds of the lines
-// and of the index, and the bytes each allocates on the thread, with every group open and with half of them closed. Then the whole
+// and of the toggle in place, and the bytes each allocates on the thread, with every group open and with half of them closed. Then the whole
 // toggle: the grid with groups over the same rows in a window of 800 x 600 with text and no GPU, en, where a sample closes the first
 // group or opens it again, in turn, and runs the frame; the median and the largest milliseconds of a sample and the bytes a sample
 // allocates on the thread, the frame included; and the median microseconds of a frame that changes nothing and of a frame that
@@ -82,9 +82,9 @@ internal static class DataGridGroupCost
         _ = Lines(items, isExpanded);
         _ = Lines(items, isExpanded);
         var lineTimes = new double[Samples];
-        var indexTimes = new double[Samples];
+        var toggleTimes = new double[Samples];
         long lineBytes = 0;
-        long indexBytes = 0;
+        long toggleBytes = 0;
         int lineCount = 0;
         for (int s = 0; s < Samples; s++)
         {
@@ -93,20 +93,21 @@ internal static class DataGridGroupCost
             var rows = DataGridGroupRows<(int Key, int Group), int>.Of(items, items, static i => i.Group, isExpanded);
             lineTimes[s] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             long middle = GC.GetAllocatedBytesForCurrentThread();
+            lineCount = rows.Count;
             start = Stopwatch.GetTimestamp();
-            var lines = new DataGridLines<(int Key, int Group), int, int>(rows, items, static i => i.Key);
-            indexTimes[s] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            _ = rows.SetExpanded(0, !rows.IsExpanded(0));
+            toggleTimes[s] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             long after = GC.GetAllocatedBytesForCurrentThread();
-            (lineBytes, indexBytes, lineCount) = (middle - before, after - middle, lines.Count);
+            (lineBytes, toggleBytes) = (middle - before, after - middle);
         }
 
         Array.Sort(lineTimes);
-        Array.Sort(indexTimes);
+        Array.Sort(toggleTimes);
         report.Number(prefix + "lines", lineCount);
         report.Number(prefix + "lines_ms_p50", lineTimes[Samples / 2]);
         report.Number(prefix + "lines_bytes", lineBytes);
-        report.Number(prefix + "index_ms_p50", indexTimes[Samples / 2]);
-        report.Number(prefix + "index_bytes", indexBytes);
+        report.Number(prefix + "in_place_ms_p50", toggleTimes[Samples / 2]);
+        report.Number(prefix + "in_place_bytes", toggleBytes);
     }
 
     private static int Lines((int Key, int Group)[] items, Func<int, bool> isExpanded) =>

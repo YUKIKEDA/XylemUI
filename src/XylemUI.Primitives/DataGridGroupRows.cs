@@ -9,70 +9,45 @@ namespace XylemUI.Primitives;
 /// </summary>
 /// <typeparam name="T">The type of a row's item.</typeparam>
 /// <typeparam name="TGroupKey">The type of a group's key.</typeparam>
-internal sealed class DataGridGroupRows<T, TGroupKey> : IDataGridGroupLines<TGroupKey>
+internal sealed class DataGridGroupRows<T, TGroupKey>
     where TGroupKey : notnull
 {
-    // A line at or above 0 is the index of its row in the shown rows; a header's line is the complement of its group's index.
-    private readonly int[] _lines;
-
-    // The line of each shown row, or -1 while its group is closed.
-    private readonly int[] _lineOfRow;
+    // The shown rows by group: group g's rows, in the shown order, are _byGroup[_starts[g] .. _starts[g + 1]).
+    private readonly int[] _byGroup;
+    private readonly int[] _starts;
 
     // The group of each shown row, and each row's place in its group, from 0.
     private readonly int[] _groupOfRow;
     private readonly int[] _placeOfRow;
 
     private readonly TGroupKey[] _keys;
-    private readonly int[] _counts;
     private readonly bool[] _expanded;
-    private readonly int[] _headerLines;
 
-    // The rows of the open groups, in the lines' order, are the grid's list's items: each line's item, or -1 for a header, and each
-    // item's line.
-    private readonly int[] _itemOfLine;
-    private readonly int[] _lineOfItem;
+    // The grid's list's items are the rows of the open groups, in the lines' order: group g's first item is _itemStarts[g], and the
+    // last entry is the number of items. Group g's header is the line _itemStarts[g] + g, as each group before it has one header.
+    private readonly int[] _itemStarts;
 
-    private DataGridGroupRows(
-        int[] lines,
-        int[] lineOfRow,
-        int[] groupOfRow,
-        int[] placeOfRow,
-        TGroupKey[] keys,
-        int[] counts,
-        bool[] expanded,
-        int[] headerLines
-    )
+    private DataGridGroupRows(int[] byGroup, int[] starts, int[] groupOfRow, int[] placeOfRow, TGroupKey[] keys, bool[] expanded)
     {
-        (_lines, _lineOfRow, _groupOfRow, _placeOfRow) = (lines, lineOfRow, groupOfRow, placeOfRow);
-        (_keys, _counts, _expanded, _headerLines) = (keys, counts, expanded, headerLines);
-        _itemOfLine = new int[lines.Length];
-        _lineOfItem = new int[lines.Length - keys.Length];
-        int item = 0;
-        for (int line = 0; line < lines.Length; line++)
-        {
-            if (lines[line] < 0)
-            {
-                _itemOfLine[line] = -1;
-                continue;
-            }
-
-            _itemOfLine[line] = item;
-            _lineOfItem[item++] = line;
-        }
+        (_byGroup, _starts, _groupOfRow, _placeOfRow, _keys, _expanded) = (byGroup, starts, groupOfRow, placeOfRow, keys, expanded);
+        _itemStarts = new int[keys.Length + 1];
+        CountItemsFrom(0);
     }
 
     /// <summary>
     /// Gets the number of lines: the headers, and the rows of the open groups.
     /// </summary>
-    public int Count => _lines.Length;
+    public int Count => _keys.Length + ItemCount;
 
     /// <summary>
     /// Gets the number of groups that show.
     /// </summary>
     public int GroupCount => _keys.Length;
 
-    /// <inheritdoc/>
-    public int ItemCount => _lineOfItem.Length;
+    /// <summary>
+    /// Gets the number of the grid's list's items: the rows of the open groups.
+    /// </summary>
+    public int ItemCount => _itemStarts[^1];
 
     /// <summary>
     /// Makes the lines of the shown rows in groups.
@@ -170,34 +145,26 @@ internal sealed class DataGridGroupRows<T, TGroupKey> : IDataGridGroupLines<TGro
             byGroup[starts[g] + filled[g]++] = i;
         }
 
-        int lineCount = groupCount;
-        for (int g = 0; g < groupCount; g++)
+        return new(byGroup, starts, groupOfRow, placeOfRow, keys, expanded);
+    }
+
+    /// <summary>
+    /// Opens or closes a group in place: its rows leave the items, or come back at its place, and the lines after it move by its
+    /// count. It costs in proportion to the groups after it.
+    /// </summary>
+    /// <param name="group">The group's index, from 0.</param>
+    /// <param name="expanded">Whether the group is to be open.</param>
+    /// <returns>Whether the group changed.</returns>
+    public bool SetExpanded(int group, bool expanded)
+    {
+        if (_expanded[group] == expanded)
         {
-            lineCount += expanded[g] ? counts[g] : 0;
+            return false;
         }
 
-        int[] lines = new int[lineCount];
-        int[] lineOfRow = new int[rowCount];
-        Array.Fill(lineOfRow, -1);
-        int[] headerLines = new int[groupCount];
-        int line = 0;
-        for (int g = 0; g < groupCount; g++)
-        {
-            headerLines[g] = line;
-            lines[line++] = ~g;
-            if (!expanded[g])
-            {
-                continue;
-            }
-
-            for (int r = starts[g]; r < starts[g + 1]; r++)
-            {
-                lineOfRow[byGroup[r]] = line;
-                lines[line++] = byGroup[r];
-            }
-        }
-
-        return new(lines, lineOfRow, groupOfRow, placeOfRow, keys, counts, expanded, headerLines);
+        _expanded[group] = expanded;
+        CountItemsFrom(group);
+        return true;
     }
 
     /// <summary>
@@ -205,17 +172,36 @@ internal sealed class DataGridGroupRows<T, TGroupKey> : IDataGridGroupLines<TGro
     /// </summary>
     /// <param name="line">The line, from 0.</param>
     /// <returns>Whether it is a header.</returns>
-    public bool IsHeader(int line) => _lines[line] < 0;
+    public bool IsHeader(int line) => HeaderOf(GroupOf(line)) == line;
 
     /// <summary>
     /// Gets the group of a line: the group a header heads, or the group of a row.
     /// </summary>
     /// <param name="line">The line, from 0.</param>
     /// <returns>The group's index, from 0.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The line is not one of the lines.</exception>
     public int GroupOf(int line)
     {
-        int entry = _lines[line];
-        return entry < 0 ? ~entry : _groupOfRow[entry];
+        ArgumentOutOfRangeException.ThrowIfNegative(line);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(line, Count);
+
+        // The last group whose header is at or before the line.
+        int low = 0;
+        int high = _keys.Length - 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) >> 1;
+            if (HeaderOf(middle) <= line)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return low;
     }
 
     /// <summary>
@@ -224,18 +210,19 @@ internal sealed class DataGridGroupRows<T, TGroupKey> : IDataGridGroupLines<TGro
     /// <param name="line">The line, from 0, of a row.</param>
     /// <returns>The row's index in the shown rows.</returns>
     /// <exception cref="ArgumentException">The line is a header's.</exception>
-    public int RowOf(int line)
-    {
-        int entry = _lines[line];
-        return entry >= 0 ? entry : throw new ArgumentException("The line is a group's header.", nameof(line));
-    }
+    public int RowOf(int line) =>
+        ItemOfLine(line) is int item and >= 0 ? RowOfItem(item) : throw new ArgumentException("The line is a group's header.", nameof(line));
 
     /// <summary>
     /// Gets the line of a shown row.
     /// </summary>
     /// <param name="row">The row's index in the shown rows.</param>
     /// <returns>The line, from 0, or -1 while the row's group is closed.</returns>
-    public int LineOfRow(int row) => _lineOfRow[row];
+    public int LineOfRow(int row)
+    {
+        int group = _groupOfRow[row];
+        return _expanded[group] ? HeaderOf(group) + 1 + _placeOfRow[row] : -1;
+    }
 
     /// <summary>
     /// Gets a shown row's group.
@@ -264,7 +251,7 @@ internal sealed class DataGridGroupRows<T, TGroupKey> : IDataGridGroupLines<TGro
     /// </summary>
     /// <param name="group">The group's index, from 0.</param>
     /// <returns>The count.</returns>
-    public int CountOf(int group) => _counts[group];
+    public int CountOf(int group) => _starts[group + 1] - _starts[group];
 
     /// <summary>
     /// Gets whether a group is open.
@@ -278,102 +265,82 @@ internal sealed class DataGridGroupRows<T, TGroupKey> : IDataGridGroupLines<TGro
     /// </summary>
     /// <param name="group">The group's index, from 0.</param>
     /// <returns>The line, from 0.</returns>
-    public int HeaderOf(int group) => _headerLines[group];
-
-    /// <inheritdoc/>
-    public int ItemOfLine(int line) => _itemOfLine[line];
-
-    /// <inheritdoc/>
-    public int LineOfItem(int item) => _lineOfItem[item];
-
-    /// <inheritdoc/>
-    public int RowOfItem(int item) => _lines[_lineOfItem[item]];
-}
-
-/// <summary>
-/// The lines of a data grid whose rows are in groups, as the grid reads them (design §13.1, "行のグループの形"): its list's items are the
-/// rows of the open groups, in the lines' order, and its list's rows are the lines. <see cref="DataGridGroupRows{T, TGroupKey}"/>
-/// makes them again for each change; a form that repairs them in place for a toggle can stand in for it.
-/// </summary>
-/// <typeparam name="TGroupKey">The type of a group's key.</typeparam>
-internal interface IDataGridGroupLines<TGroupKey>
-    where TGroupKey : notnull
-{
-    /// <summary>
-    /// Gets the number of lines: the headers, and the rows of the open groups.
-    /// </summary>
-    int Count { get; }
-
-    /// <summary>
-    /// Gets the number of the list's items: the rows of the open groups.
-    /// </summary>
-    int ItemCount { get; }
-
-    /// <summary>
-    /// Gets the number of groups that show.
-    /// </summary>
-    int GroupCount { get; }
-
-    /// <summary>
-    /// Gets whether a line is a group's header.
-    /// </summary>
-    /// <param name="line">The line, from 0.</param>
-    /// <returns>Whether it is a header.</returns>
-    bool IsHeader(int line);
-
-    /// <summary>
-    /// Gets the group of a line: the group a header heads, or the group of a row.
-    /// </summary>
-    /// <param name="line">The line, from 0.</param>
-    /// <returns>The group's index, from 0.</returns>
-    int GroupOf(int line);
+    public int HeaderOf(int group) => _itemStarts[group] + group;
 
     /// <summary>
     /// Gets the list's item of a line.
     /// </summary>
     /// <param name="line">The line, from 0.</param>
     /// <returns>The item's index, or -1 for a header.</returns>
-    int ItemOfLine(int line);
+    public int ItemOfLine(int line)
+    {
+        int group = GroupOf(line);
+        int header = HeaderOf(group);
+        return line == header ? -1 : _itemStarts[group] + (line - header - 1);
+    }
 
     /// <summary>
     /// Gets the line of one of the list's items.
     /// </summary>
     /// <param name="item">The item's index.</param>
     /// <returns>The line, from 0.</returns>
-    int LineOfItem(int item);
+    public int LineOfItem(int item) => item + ItemGroup(item) + 1;
 
     /// <summary>
     /// Gets the index in the shown rows of one of the list's items.
     /// </summary>
     /// <param name="item">The item's index.</param>
     /// <returns>The row's index in the shown rows.</returns>
-    int RowOfItem(int item);
+    public int RowOfItem(int item)
+    {
+        int group = ItemGroup(item);
+        return _byGroup[_starts[group] + (item - _itemStarts[group])];
+    }
 
     /// <summary>
-    /// Gets a group's key.
+    /// Gets the index in the shown rows of a group's row.
     /// </summary>
     /// <param name="group">The group's index, from 0.</param>
-    /// <returns>The key.</returns>
-    TGroupKey KeyOf(int group);
+    /// <param name="place">The row's place in the group, from 0.</param>
+    /// <returns>The row's index in the shown rows.</returns>
+    public int RowIn(int group, int place) => _byGroup[_starts[group] + place];
 
     /// <summary>
-    /// Gets the number of a group's shown rows.
+    /// Gets a group's first item, or where its items would come while it is closed.
     /// </summary>
     /// <param name="group">The group's index, from 0.</param>
-    /// <returns>The count.</returns>
-    int CountOf(int group);
+    /// <returns>The item's index.</returns>
+    public int ItemStartOf(int group) => _itemStarts[group];
 
-    /// <summary>
-    /// Gets whether a group is open.
-    /// </summary>
-    /// <param name="group">The group's index, from 0.</param>
-    /// <returns>Whether it is open.</returns>
-    bool IsExpanded(int group);
+    // The group of one of the items: the last group whose first item is at or before it, which holds it, as a closed group holds none.
+    private int ItemGroup(int item)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(item);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(item, ItemCount);
+        int low = 0;
+        int high = _keys.Length - 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) >> 1;
+            if (_itemStarts[middle] <= item)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
 
-    /// <summary>
-    /// Gets the line of a group's header.
-    /// </summary>
-    /// <param name="group">The group's index, from 0.</param>
-    /// <returns>The line, from 0.</returns>
-    int HeaderOf(int group);
+        return low;
+    }
+
+    // Counts the items again from a group on.
+    private void CountItemsFrom(int group)
+    {
+        for (int g = group; g < _keys.Length; g++)
+        {
+            _itemStarts[g + 1] = _itemStarts[g] + (_expanded[g] ? _starts[g + 1] - _starts[g] : 0);
+        }
+    }
 }

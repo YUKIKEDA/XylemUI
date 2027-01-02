@@ -148,6 +148,231 @@ public sealed class DataGridGroupsTests
         Assert.Equal(("Osaka", "Nagoya"), (home, scene.FocusedName()));
     }
 
+    /// <summary>
+    /// A toggle splices the rows it shows or hides, and leaves the selection, the current cell, the scroll position, and the lines
+    /// as a grid that makes its lines again for the same toggle leaves them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two extended grids side by side, 200 high, over the same 60 rows in 6 groups, every group open. The first grid's toggles
+    ///   write only the open groups; the second's also write the items again as a new list of the same rows, which makes its lines
+    ///   again.
+    ///
+    /// Steps:
+    /// - 80 steps from a fixed seed, each on both grids: toggle a group; select a row that shows, or add one to the selection; make a
+    ///   row that shows the current cell; or scroll to a place. After each, read both grids' selections, current cells, scroll
+    ///   offsets, and lines.
+    ///
+    /// Expected:
+    /// - After each step, the two grids' selections, current cells, scroll offsets, and lines are the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Toggle_InPlace_LeavesWhatARebuildLeaves()
+    {
+        await using PairScene scene = await PairScene.StartAsync();
+        var random = new Random(2361);
+        var closed = new HashSet<string>();
+        for (int step = 0; step < 80; step++)
+        {
+            switch (random.Next(4))
+            {
+                case 0:
+                    string city = PairScene.Cities[random.Next(PairScene.Cities.Length)];
+                    _ = closed.Add(city) || closed.Remove(city);
+                    scene.SetClosed([.. closed]);
+                    break;
+                case 1:
+                    string[] shown = [.. scene.Rows.Where(r => !closed.Contains(PairScene.CityOf(r)))];
+                    if (shown.Length > 0)
+                    {
+                        string row = shown[random.Next(shown.Length)];
+                        bool add = random.Next(2) == 0;
+                        scene.Both(selection =>
+                        {
+                            if (add)
+                            {
+                                selection.Select(row);
+                            }
+                            else
+                            {
+                                selection.ReplaceWith(row);
+                            }
+                        });
+                    }
+
+                    break;
+                case 2:
+                    string[] open = [.. scene.Rows.Where(r => !closed.Contains(PairScene.CityOf(r)))];
+                    if (open.Length > 0)
+                    {
+                        scene.SetCurrent(open[random.Next(open.Length)], random.Next(2));
+                    }
+
+                    break;
+                default:
+                    scene.ScrollTo(random.Next(0, 1200));
+                    break;
+            }
+
+            Assert.Equal(scene.Selected(0), scene.Selected(1));
+            Assert.Equal(scene.Current[0].Get(), scene.Current[1].Get());
+            Assert.Equal(scene.Scroll(0), scene.Scroll(1));
+            Assert.Equal(scene.LineKeys(0), scene.LineKeys(1));
+        }
+    }
+
+    private sealed class PairScene : IAsyncDisposable
+    {
+        private readonly Signal<IReadOnlyList<string>>[] _items = new Signal<IReadOnlyList<string>>[2];
+        private readonly Signal<Func<string, bool>>[] _open = new Signal<Func<string, bool>>[2];
+        private readonly SelectionModel<string>[] _selections = [new(SelectionMode.Extended), new(SelectionMode.Extended)];
+        private readonly Element[] _grids = new Element[2];
+
+        private PairScene()
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                _items[i] = Signal.Create<IReadOnlyList<string>>([.. Rows]);
+                _open[i] = Signal.Create<Func<string, bool>>(static _ => true);
+            }
+        }
+
+        public static string[] Cities { get; } = ["Osaka", "Tokyo", "Nagoya", "Sapporo", "Fukuoka", "Kobe"];
+
+        // Sixty rows whose cities come mixed, so that each group gathers rows from all over the list.
+        public IReadOnlyList<string> Rows { get; } = [.. Enumerable.Range(0, 60).Select(i => $"{Cities[(i * 7) % 6]}/{i:D2}")];
+
+        public Signal<DataGridCellKey<string, int>?>[] Current { get; } =
+        [Signal.Create<DataGridCellKey<string, int>?>(null), Signal.Create<DataGridCellKey<string, int>?>(null)];
+
+        public HeadlessApp App { get; private set; } = null!;
+
+        public static string CityOf(string row) => row[..row.IndexOf('/', StringComparison.Ordinal)];
+
+        public static async Task<PairScene> StartAsync()
+        {
+            var scene = new PairScene();
+            scene.App = await HeadlessApp.StartAsync(() => Row(scene.MakeGrid(0), scene.MakeGrid(1)));
+            _ = scene.App.PumpAndSettle();
+            return scene;
+        }
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+
+        // The first grid writes the open groups alone; the second writes the items again too, which makes its lines again.
+        public void SetClosed(string[] closed)
+        {
+            var set = new HashSet<string>(closed);
+            _open[0].Set(city => !set.Contains(city));
+            ReactiveRuntime.Batch(() =>
+            {
+                _open[1].Set(city => !set.Contains(city));
+                _items[1].Set([.. Rows]);
+            });
+            _ = App.PumpAndSettle();
+        }
+
+        public void Both(Action<SelectionModel<string>> change)
+        {
+            change(_selections[0]);
+            change(_selections[1]);
+            _ = App.PumpAndSettle();
+        }
+
+        public void SetCurrent(string row, int column)
+        {
+            Current[0].Set(new DataGridCellKey<string, int>(row, column));
+            Current[1].Set(new DataGridCellKey<string, int>(row, column));
+            _ = App.PumpAndSettle();
+        }
+
+        public void ScrollTo(float y)
+        {
+            _ = ScrollOf(0).SetOffset(new System.Numerics.Vector2(0, y));
+            _ = ScrollOf(1).SetOffset(new System.Numerics.Vector2(0, y));
+            _ = App.PumpAndSettle();
+        }
+
+        public string[] Selected(int grid) => [.. _selections[grid].SelectedKeys(Rows, s => s)];
+
+        public float Scroll(int grid) => ScrollOf(grid).Offset.Get().Y;
+
+        // The keys of the lines the grid has made, top to bottom: each header's city, and each row's name.
+        public string[] LineKeys(int grid)
+        {
+            var names = new SortedDictionary<float, string>();
+            Walk(App.AccessibilityTree().Find(_grids[grid].Node)!, names);
+            return [.. names.Values];
+        }
+
+        private static void Walk(AccessibilityNode node, SortedDictionary<float, string> names)
+        {
+            if (node.Role == SemanticsRole.Row)
+            {
+                names[node.Bounds.Y] = (node.Name ?? string.Empty).Split([',', ' '])[0];
+                return;
+            }
+
+            if (node.Name is { } name && Cities.Contains(name))
+            {
+                names[node.Bounds.Y] = name;
+            }
+
+            foreach (AccessibilityNode child in node.Children)
+            {
+                Walk(child, names);
+            }
+        }
+
+        private ScrollState ScrollOf(int grid) => FindScroll(_grids[grid].Node) ?? throw new InvalidOperationException("No rows scroll.");
+
+        private ScrollState? FindScroll(NodeHandle node)
+        {
+            if (App.Tree.ScrollStateOf(node) is { } state)
+            {
+                return state;
+            }
+
+            for (NodeHandle child = App.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = App.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (FindScroll(child) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        private Element MakeGrid(int grid)
+        {
+            var columns = new TableColumn<string, int>[2];
+            for (int i = 0; i < columns.Length; i++)
+            {
+                columns[i] = new TableColumn<string, int>(
+                    i,
+                    () => Box().Height(20),
+                    item => Box(Elements.Text(() => item.Get())).Height(20),
+                    Signal.Create(ColumnWidth.Fixed(100))
+                );
+            }
+
+            _grids[grid] = GroupedDataGrid(
+                    _items[grid],
+                    s => s,
+                    Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
+                    _selections[grid],
+                    CityOf,
+                    _open[grid],
+                    new DataGridOptions<string, string, int> { CurrentCell = Current[grid] }
+                )
+                .Width(300)
+                .Height(200);
+            return _grids[grid];
+        }
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<string, Element> _cells = [];
