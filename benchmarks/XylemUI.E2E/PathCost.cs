@@ -48,7 +48,7 @@ namespace XylemUI.E2E;
 // --other-kept it stays open. They tell whether what the driver made for one device serves another one.
 // `paths machine` writes what the figures of another computer need: its GPUs in their order, each with its driver, whether it runs on its
 // battery, its processor, and its screens. --adapter takes one of those GPUs. Neither writes a name of the computer, of its user, or a path.
-internal static unsafe class PathCost
+internal static unsafe partial class PathCost
 {
     // Past the first turns of the scenes whose shapes change: their arrays have grown to the largest shape by then.
     private const int Warm = 400;
@@ -58,6 +58,11 @@ internal static unsafe class PathCost
         if (scene == "machine")
         {
             return Machine();
+        }
+
+        if (scene is "uneven-first" or "uneven-create")
+        {
+            return Uneven(warp, adapter, wait, scene == "uneven-create");
         }
 
         if (scene == "first")

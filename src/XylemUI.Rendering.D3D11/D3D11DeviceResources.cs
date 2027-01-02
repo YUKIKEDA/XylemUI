@@ -37,6 +37,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         Device = device;
         Context = context;
         IsWarp = isWarp;
+        Uneven = new UnevenShaders(device, PixelShaders);
         FeatureLevel = device->GetFeatureLevel();
 
         // A failure part way (a shader that cannot be made) releases what was made, so that the device is not leaked.
@@ -47,7 +48,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             StretchedVertexShader = QuadShaders.CreateStretchedVertexShader(device);
             for (int i = 0; i < PixelShaders.Length; i++)
             {
-                // The paths' are made with the first path (PathShaders), and those of uneven scales with their first draw (D3D11Renderer.MakeShader).
+                // The paths' are made with the first path (PathShaders), and those of uneven scales with theirs (UnevenShaders).
                 var kind = (PixelKind)(i % QuadShaderBytecode.PixelKinds);
                 var space = (PixelSpace)(i / QuadShaderBytecode.PixelKinds);
                 if (kind is not (PixelKind.Path or PixelKind.Blur) && space != PixelSpace.Uneven)
@@ -103,6 +104,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the paths' shaders, which the first path makes (row R5).</summary>
     public PathShaders Paths { get; } = new();
+
+    /// <summary>Gets what makes the pixel shaders for uneven scales, when the first command needs them.</summary>
+    public UnevenShaders Uneven { get; }
 
     /// <summary>
     /// Gets the vertex shader of stretched glyphs outside every state (row T14); it reads the instances through <see cref="InputLayout"/>.

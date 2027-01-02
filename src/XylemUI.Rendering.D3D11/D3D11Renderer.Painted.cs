@@ -25,6 +25,11 @@ public sealed unsafe partial class D3D11Renderer
     /// </summary>
     internal PathShaders PathShaders => _resources!.Paths;
 
+    /// <summary>
+    /// Gets the shaders for uneven scales of the renderer's device.
+    /// </summary>
+    internal UnevenShaders UnevenShaders => _resources!.Uneven;
+
     // Lets the memory go that painting paths for their draws took, at the first draw with the shaders ready.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void FreePainted()

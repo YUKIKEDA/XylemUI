@@ -242,6 +242,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // Whether each state of the list being written scales x and y differently, or has a clip that does (IsUneven).
     private bool[] _unevenStates = new bool[8];
+
+    // Whether the last frame drew a command of an uneven scale with the shader of even scales, which UnevenShaders was not ready for.
+    private bool _drewEven;
     private int[] _savedRecords = new int[8];
     private float[] _savedTextScales = new float[8];
     private RowBuffer _shapeRows;
@@ -1083,10 +1086,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     bool IRenderTarget.DroppedLastDraw => _dropped;
 
     /// <inheritdoc/>
-    bool IRenderTarget.DrewStandIns => _painted.View is not null;
+    bool IRenderTarget.DrewStandIns => _painted.View is not null || _drewEven;
 
     /// <inheritdoc/>
-    bool IRenderTarget.CanReplaceStandIns => _resources is not null && _resources.Paths.IsReady;
+    bool IRenderTarget.CanReplaceStandIns =>
+        _resources is not null && (_painted.View is null || _resources.Paths.IsReady) && (!_drewEven || _resources.Uneven.AreReady);
 
     /// <inheritdoc/>
     nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
@@ -1252,6 +1256,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _composition?.BeginFrame();
 
         _dropped = false;
+        _drewEven = false;
         if (_painted.View is not null)
         {
             FreePainted();
@@ -2693,7 +2698,13 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                         continue;
                     }
 
-                    draws = AddToDraw(draws, i, PixelKind.Layer, popped.Layer, TMode.States && state >= 0 ? SpaceOf(state) : PixelSpace.Plain);
+                    draws = AddToDraw(
+                        draws,
+                        i,
+                        PixelKind.Layer,
+                        popped.Layer,
+                        TMode.States && state >= 0 ? SpaceOf(PixelKind.Layer, state) : PixelSpace.Plain
+                    );
                     Stated<TMode>(stream, i, state, 0);
 
                     // The draws after the composite may clear and draw the texture again: a later sibling layer takes it, so
@@ -2778,8 +2789,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 state = WriteState(stateRows, states++, command, kept[..count], floor);
             }
 
-            PixelSpace space = stated ? SpaceOf(state) : PixelSpace.Plain;
-            MakeShader(PixelKind.Main, space);
+            PixelSpace space = stated ? SpaceOf(PixelKind.Main, state) : PixelSpace.Plain;
             draws = AddRange(
                 draws,
                 i,
@@ -3254,7 +3264,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             return draws;
         }
 
-        MakeShader(pixel, space);
         return AddRange(
             draws,
             start,
@@ -3280,7 +3289,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // outside states.
     private int AddToStated(int draws, int start, PixelKind pixel, Span<StateRef> stream, int state, int layer = -1)
     {
-        PixelSpace space = SpaceOf(state);
+        PixelSpace space = SpaceOf(pixel, state);
         int main = DrawKey(DrawOp.Draw, PixelKind.Main, -1);
         if (_lone == start - 1 && draws > 0)
         {
@@ -3289,15 +3298,15 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             {
                 stream[_lone] = new StateRef { State = (uint)_empty, TextScale = 0 };
                 _joins++;
-                if (draws > 1 && _draws[draws - 2].Key == (main | SpaceKey(space)))
+                PixelSpace alone = pixel == PixelKind.Main ? space : PixelSpace.Stated;
+                if (draws > 1 && _draws[draws - 2].Key == (main | SpaceKey(alone)))
                 {
                     draws--;
                 }
                 else
                 {
-                    MakeShader(PixelKind.Main, space);
-                    last.Key = main | SpaceKey(space);
-                    last.Space = space;
+                    last.Key = main | SpaceKey(alone);
+                    last.Space = alone;
                 }
             }
         }
@@ -3305,7 +3314,20 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         return AddToDraw(draws, start, pixel, layer, space);
     }
 
-    private PixelSpace SpaceOf(int state) => _unevenStates[state] ? PixelSpace.Uneven : PixelSpace.Stated;
+    private PixelSpace SpaceOf(PixelKind pixel, int state) => _unevenStates[state] ? UnevenOrStandIn(pixel) : PixelSpace.Stated;
+
+    // Until the driver is done with the shader, the command is drawn with the one of even scales, which smooths the edges by the transform's
+    // mean scale: the draw does not stop, and the window draws again when the shader is ready. A captured list stays as it is.
+    private PixelSpace UnevenOrStandIn(PixelKind pixel)
+    {
+        if (_resources!.Uneven.IsReady(pixel))
+        {
+            return PixelSpace.Uneven;
+        }
+
+        _drewEven |= !_capturing;
+        return PixelSpace.Stated;
+    }
 
     private static int SpaceKey(PixelSpace space) =>
         space switch
@@ -3316,20 +3338,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         };
 
     private static int ShaderOf(PixelKind pixel, PixelSpace space) => (int)pixel + ((int)space * QuadShaderBytecode.PixelKinds);
-
-    // Makes the pixel shader of a draw if nothing drew with it before. Only those for uneven scales are made so late: few apps
-    // draw with one, and a window opens without waiting for them.
-    private void MakeShader(PixelKind pixel, PixelSpace space)
-    {
-        if (space == PixelSpace.Uneven)
-        {
-            ref ID3D11PixelShader* shader = ref _pixelShaders![ShaderOf(pixel, space)];
-            if (shader is null)
-            {
-                shader = QuadShaders.CreatePixelShader(_device, pixel, space);
-            }
-        }
-    }
 
     // Whether a transform scales more along one direction than along another, by more than a thousandth of the scale: it is then not
     // a turn or a mirror image with one scale, whose two axes are as long as each other and at a right angle.
@@ -3803,7 +3811,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     {
         ref readonly PathRecord record = ref list.Paths[group.Path];
         PathCells cells = record.Cells!;
-        draws = AddToDraw(draws, i, PixelKind.Path, group.Layer, TMode.States && state >= 0 ? SpaceOf(state) : PixelSpace.Plain);
+        draws = AddToDraw(draws, i, PixelKind.Path, group.Layer, TMode.States && state >= 0 ? SpaceOf(PixelKind.Path, state) : PixelSpace.Plain);
         rows[row] = PathPlace(record, cells, list.Scale, move);
         rows[row + 1] = new Vector4(LayerPaint, corner.X, corner.Y, 0);
         rows[row + 2] = default;
@@ -3871,7 +3879,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
         bool stated = place.State >= 0;
         draws = AddOp(draws, i, DrawOp.BeginLayer, picture, Sized(drawn));
-        draws = AddToDraw(draws, i, PixelKind.Path, space: stated ? SpaceOf(place.PictureState) : PixelSpace.Plain);
+        draws = AddToDraw(draws, i, PixelKind.Path, space: stated ? SpaceOf(PixelKind.Path, place.PictureState) : PixelSpace.Plain);
         rows[row] = PathPlace(cast, castCells, scale, default);
         if (!stated)
         {
@@ -3897,7 +3905,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             picture = last;
         }
 
-        draws = AddToDraw(draws, i, PixelKind.Path, picture, stated ? SpaceOf(place.State) : PixelSpace.Plain);
+        draws = AddToDraw(draws, i, PixelKind.Path, picture, stated ? SpaceOf(PixelKind.Path, place.State) : PixelSpace.Plain);
         Vector2 texel = _layers.Texel(picture);
         rows[row] = PathPlace(shape, cells, scale, place.Move);
         Vector2 corner = new Vector2((place.Target.X * smaller) - held.X, (place.Target.Y * smaller) - held.Y) * texel;

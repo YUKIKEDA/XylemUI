@@ -204,7 +204,7 @@ public sealed class UnevenScaleRenderTests(UiThreadFixture ui)
                 * Matrix3x2.CreateRotation(angle, Middle);
             Vector2[] corners = [new(100, 50), new(140, 50), new(140, 110), new(100, 110)];
             Vector2[] outline = [.. corners.Select(p => Vector2.Transform(p, transform))];
-            using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            using D3D11Renderer renderer = Create();
             var cache = new TextureCache();
             byte[] texels = new byte[16 * 16 * 4];
             texels.AsSpan().Fill(255);
@@ -252,7 +252,7 @@ public sealed class UnevenScaleRenderTests(UiThreadFixture ui)
         {
             Matrix3x2 uneven = Matrix3x2.CreateScale(1.2f, 0.8f, Middle);
             Assert.True(Matrix3x2.Invert(uneven, out Matrix3x2 back));
-            using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            using D3D11Renderer renderer = Create();
 
             var turns = new DisplayList();
             InClip(turns);
@@ -290,6 +290,49 @@ public sealed class UnevenScaleRenderTests(UiThreadFixture ui)
                 Write(list, Shape.Rounded);
                 list.Pop();
             }
+        });
+
+    /// <summary>
+    /// A shape of an uneven scale is drawn with the shader of even scales until the driver had its time for its own, and the renderer tells
+    /// the window that there is something to replace, and when it can be.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer whose shaders for uneven scales wait a second on a clock that the test moves, and a list with a rounded rectangle
+    ///   in a turn and another in the scale (1.2, 0.8).
+    ///
+    /// Steps:
+    /// - Draw the list; move the clock by 0.999 seconds and draw it again; move it by another 0.001 and draw it a third time.
+    ///
+    /// Expected:
+    /// - The first two draws are one draw call, and leave a stand-in that cannot be replaced before the second is over. The third is two
+    ///   draw calls, and leaves none.
+    /// </remarks>
+    [Fact]
+    public void Draw_BeforeTheShaderHadItsTime_UsesTheOneOfEvenScales() =>
+        ui.Invoke(() =>
+        {
+            var time = new TestTime();
+            using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            renderer.UnevenShaders.Time = time;
+            IRenderTarget target = renderer;
+            var list = new DisplayList();
+            list.PushTransform(Matrix3x2.CreateRotation(0.37f, Middle));
+            Write(list, Shape.Rounded);
+            list.Pop();
+            list.PushTransform(Matrix3x2.CreateScale(1.2f, 0.8f, Middle));
+            Write(list, Shape.Rounded);
+            list.Pop();
+
+            renderer.Draw(list, Black);
+            Assert.Equal((1, true, false), (renderer.LastDrawCount, target.DrewStandIns, target.CanReplaceStandIns));
+            time.Advance(TimeSpan.FromMilliseconds(999));
+            renderer.Draw(list, Black);
+            Assert.Equal((1, true, false), (renderer.LastDrawCount, target.DrewStandIns, target.CanReplaceStandIns));
+            time.Advance(TimeSpan.FromMilliseconds(1));
+            Assert.True(target.CanReplaceStandIns);
+            renderer.Draw(list, Black);
+            Assert.Equal((2, false), (renderer.LastDrawCount, target.DrewStandIns));
         });
 
     private static void Write(DisplayList list, Shape shape)
@@ -419,9 +462,16 @@ public sealed class UnevenScaleRenderTests(UiThreadFixture ui)
         return inside ? -MathF.Sqrt(nearest) : MathF.Sqrt(nearest);
     }
 
+    private static D3D11Renderer Create()
+    {
+        D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+        renderer.UnevenShaders.Wait = TimeSpan.Zero;
+        return renderer;
+    }
+
     private static unsafe Color[] Draw(Action<DisplayList> write)
     {
-        using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+        using D3D11Renderer renderer = Create();
         var list = new DisplayList();
         write(list);
         renderer.Draw(list, Black);
