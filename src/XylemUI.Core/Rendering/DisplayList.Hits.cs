@@ -216,13 +216,12 @@ public sealed partial class DisplayList
         : null;
 
     // The rectangle is tried first: a point outside it misses whatever the region's corners and clips are, so a point of a window reads
-    // the radii and the clips of only the few regions whose rectangle holds it (row HT1). A native view is not cut by the clips that
-    // cut out, and by a clip to a path only to the box around it (cuts), as the compositor shows it.
-    private bool Holds(in HitTestEntry entry, Vector2 point, bool cuts = true)
+    // the radii and the clips of only the few regions whose rectangle holds it (row HT1).
+    private bool Holds(in HitTestEntry entry, Vector2 point)
     {
         if (entry.State < 0)
         {
-            return !IsOutsideRectangle(entry, point) && HoldsInside(entry, point, point, cuts);
+            return !IsOutsideRectangle(entry, point) && HoldsInside(entry, point, point);
         }
 
         // A transform that flattens the plane has no inverse, and nothing inside it is seen (row R4d).
@@ -238,7 +237,7 @@ public sealed partial class DisplayList
             local = Vector2.Transform(point, inverse);
         }
 
-        return !IsOutsideRectangle(entry, local) && HoldsInside(entry, point, local, cuts);
+        return !IsOutsideRectangle(entry, local) && HoldsInside(entry, point, local);
     }
 
     // The part of RoundedRectDistance that is the same for every radius, with the same steps in the same order, so that a point on an
@@ -254,9 +253,12 @@ public sealed partial class DisplayList
     }
 
     // The rest of the test of a region whose rectangle holds the point: its corners' arcs, its state's clips, and those of the clips'
-    // layers around it.
-    private bool HoldsInside(in HitTestEntry entry, Vector2 point, Vector2 local, bool cuts)
+    // layers around it. A native view is not cut by the clips that cut out, and by a clip to a path only to the box around it, as the
+    // compositor shows it. The entry tells this, since a fifth argument made Holds call here in the place of a jump: a test of 1,000
+    // regions in a clip took 1.6 % longer on an Intel N100 (#2404).
+    private bool HoldsInside(in HitTestEntry entry, Vector2 point, Vector2 local)
     {
+        bool cuts = entry.Path != HitTestEntry.NativeView;
         if (
             entry.Radii != default
             && RoundedRectDistance(local, entry.Left, entry.Top, entry.Right - entry.Left, entry.Bottom - entry.Top, entry.Radii) > 0
