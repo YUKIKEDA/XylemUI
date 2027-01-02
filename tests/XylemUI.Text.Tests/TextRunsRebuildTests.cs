@@ -269,6 +269,11 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
                 shown.Set(text);
                 scene.Draw();
                 int touched = runs.Builder.Touched;
+                if (step >= 200)
+                {
+                    PerformanceAssert.EndBackgroundGc();
+                }
+
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 runs.Build(leaf, null, default);
                 long bytes = GC.GetAllocatedBytesForCurrentThread() - before;

@@ -829,6 +829,7 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             long start = GC.GetAllocatedBytesForCurrentThread();
             Grow();
             long grown = GC.GetAllocatedBytesForCurrentThread() - start;
+            PerformanceAssert.EndBackgroundGc();
             start = GC.GetAllocatedBytesForCurrentThread();
             StopAndFollow();
             long moved = GC.GetAllocatedBytesForCurrentThread() - start;
