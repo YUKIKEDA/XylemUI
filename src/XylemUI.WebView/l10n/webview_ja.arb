@@ -1,0 +1,6 @@
+{
+  "noRuntime": "このページを表示するには Microsoft Edge WebView2 ランタイムが必要ですが、インストールされていません。",
+  "getRuntime": "WebView2 ランタイムを入手する",
+  "failed": "Web ページを表示できませんでした",
+  "unsupported": "この OS では、まだ Web ページを表示できません。"
+}
