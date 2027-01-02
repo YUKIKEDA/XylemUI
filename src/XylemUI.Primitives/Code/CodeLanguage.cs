@@ -57,15 +57,13 @@ public sealed record CodeLanguage
             ],
             Surround = [new("{", "}"), new("[", "]"), new("(", ")"), new("<", ">"), new("'", "'"), new("\"", "\"")],
             Brackets = [new("{", "}"), new("[", "]"), new("(", ")")],
+
+            // The patterns take no RegexOptions: options that the compiler cannot see as constant keep the NonBacktracking engine in the
+            // binary, which Enter never runs (PR #2521).
             EnterRules =
             [
-                new(new Regex(@"^\s*///", RegexOptions.CultureInvariant), null, EnterAction.None, "/// "),
-                new(
-                    new Regex(@"^\s*//\s*\S|\s//\s+\S", RegexOptions.CultureInvariant),
-                    new Regex(@"^(?!\s*$)", RegexOptions.CultureInvariant),
-                    EnterAction.None,
-                    "// "
-                ),
+                new(new Regex(@"^\s*///"), null, EnterAction.None, "/// "),
+                new(new Regex(@"^\s*//\s*\S|\s//\s+\S"), new Regex(@"^(?!\s*$)"), EnterAction.None, "// "),
             ],
         };
 
