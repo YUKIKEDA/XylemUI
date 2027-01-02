@@ -13,10 +13,9 @@ namespace WebViewSpike;
 // Microsoft.Web.WebView2 1.0.4402.50, the C "Vtbl" structs, as spike NV0 read them (benchmarks/NativeViews/WebView2.cs).
 // With --report, it writes what it saw: the runtime, the times to the environment, the controller, and the page, the page's message
 // and its title through a script, and two pixels of the screen, one of the page and one of XylemUI's line above it. Then it closes.
-// The mode picks what goes in the layer, to tell apart why a page does not show (the first two runs on a PC with a screen read the
-// window's gray where the page is):
-// - page: the page, whose root visual is set when the controller is made, after the frame that gave the layer committed;
-// - page-frame: the same, then the part is made one pixel lower, so that a later frame changes the layer and commits the tree;
+// The mode picks what goes in the layer. The first runs on a PC with a screen read the window's gray where the page is: content set
+// outside a frame was not committed, which the window's site now does when the part tells it (Issue #2436).
+// - page: the page, whose root visual is set when the controller is made, after the frame that gave the layer;
 // - control-frame: no page, but a swap chain of the spike's own, cleared to green, set as the layer's content inside the frame;
 // - control-late: the same swap chain, set a second after the frame, with no frame after it.
 internal sealed unsafe class WebPage : INativeView
@@ -58,8 +57,8 @@ internal sealed unsafe class WebPage : INativeView
     private void* _webView;
     private bool _message;
     private bool _script;
-    private bool _placedAgain;
     private IDXGISwapChain1* _chain;
+    private INativeViewSite? _site;
 
     public WebPage(string? report, string mode)
     {
@@ -71,18 +70,16 @@ internal sealed unsafe class WebPage : INativeView
         Line("runtime", WebView2Loader.RuntimeVersion() ?? "none");
     }
 
-    /// <summary>Gets or sets what places the part again, in a new frame (the mode page-frame).</summary>
-    public Action? PlaceAgain { get; set; }
-
     private bool IsControl => _mode.StartsWith("control", StringComparison.Ordinal);
 
     public bool IsOpaque => true;
 
     public void Draw(DrawingContext context, Rect bounds) => context.NativeView(this, bounds.X, bounds.Y, bounds.Width, bounds.Height);
 
-    public void Attached(nint layer)
+    public void Attached(nint layer, INativeViewSite site)
     {
         _layer = (void*)layer;
+        _site = site;
         Line("attached", "layer " + Elapsed());
         if (_composition != null)
         {
@@ -101,7 +98,6 @@ internal sealed unsafe class WebPage : INativeView
         (_width, _height) = (width, height);
         Line("resized", string.Create(CultureInfo.InvariantCulture, $"{width}x{height}"));
         SetBounds();
-        Shown();
         if (_mode == "control-frame" && _chain == null)
         {
             Fill();
@@ -205,6 +201,7 @@ internal sealed unsafe class WebPage : INativeView
         {
             Com.Check(((delegate* unmanaged<void*, void*, int>)Com.Slot(composition, 4))(composition, _layer), "put_RootVisualTarget");
             Line("root_visual", "after the frame " + Elapsed());
+            _site?.ContentChanged();
         }
 
         SetBounds();
@@ -262,23 +259,7 @@ internal sealed unsafe class WebPage : INativeView
             return;
         }
 
-        if (_mode == "page-frame" && !_placedAgain)
-        {
-            _placedAgain = true;
-            PlaceAgain?.Invoke();
-            return;
-        }
-
         _ = SetTimer(_window, LookTimer, 1_500, &OnTimer);
-    }
-
-    // After the part was made lower in page-frame: that frame changed the layer and committed the tree.
-    private void Shown()
-    {
-        if (_placedAgain)
-        {
-            _ = SetTimer(_window, LookTimer, 1_500, &OnTimer);
-        }
     }
 
     // The control: a swap chain of the spike's own device, of the part's size, cleared to green and set as the layer's content.
@@ -331,6 +312,7 @@ internal sealed unsafe class WebPage : INativeView
         Com.Check(((IDCompositionVisual*)_layer)->SetContent((IUnknown*)chain), "IDCompositionVisual::SetContent");
         _chain = chain;
         Line("control", "green in the layer " + Elapsed());
+        _site?.ContentChanged();
         _ = view->Release();
         _ = buffer->Release();
         _ = factory->Release();

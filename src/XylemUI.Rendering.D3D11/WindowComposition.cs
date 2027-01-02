@@ -26,6 +26,7 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
     private IDCompositionVisual* _backing;
     private IDXGISwapChain2* _backingChain;
     private bool _inFrame;
+    private bool _asked;
 
     private WindowComposition(IDCompositionDesktopDevice* device)
     {
@@ -244,9 +245,19 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
     public void BeginFrame() => _inFrame = true;
 
     /// <summary>
-    /// Tells the tree that the frame was presented, or shows nothing: a native view's changed content is committed at once again.
+    /// Tells the tree that the frame was presented, or shows nothing: a native view's changed content is committed at once again. A
+    /// view that asked while the frame was under way is committed now when the frame did not commit, as one dropped for its size does
+    /// not: nothing of that frame is placed, so the commit shows only what the views changed.
     /// </summary>
-    public void EndFrame() => _inFrame = false;
+    /// <exception cref="InvalidOperationException">DirectComposition failed.</exception>
+    public void EndFrame()
+    {
+        _inFrame = false;
+        if (_asked && _device is not null)
+        {
+            Commit(wait: false);
+        }
+    }
 
     /// <inheritdoc/>
     void INativeViewSite.ContentChanged()
@@ -260,6 +271,7 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
         if (_inFrame)
         {
             IsChanged = true;
+            _asked = true;
             return;
         }
 
@@ -274,6 +286,7 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
     public void Commit(bool wait)
     {
         IsChanged = false;
+        _asked = false;
         Commits++;
         HResults.ThrowIfFailed(((IDCompositionDevice2*)_device)->Commit(), "IDCompositionDevice2::Commit");
         if (wait)
