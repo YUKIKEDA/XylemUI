@@ -13,8 +13,9 @@ namespace XylemUI.E2E;
 // and of the toggle in place, and the bytes each allocates on the thread, with every group open and with half of them closed. Then the whole
 // toggle: the grid with groups over the same rows in a window of 800 x 600 with text and no GPU, en, where a sample closes the first
 // group or opens it again, in turn, and runs the frame; the median and the largest milliseconds of a sample and the bytes a sample
-// allocates on the thread, the frame included; and the median microseconds of a frame that changes nothing and of a frame that
-// scrolls the rows by 40 px, with the bytes of each.
+// allocates on the thread, the frame included; and the median microseconds of a frame that changes nothing, of a frame that scrolls
+// the rows by 40 px, and of a frame that jumps a page of 600 px, with the bytes of each (datagrid-scroll measures the same frames
+// without groups).
 internal static class DataGridGroupCost
 {
     private const int Rows = 100_000;
@@ -50,11 +51,15 @@ internal static class DataGridGroupCost
     private static void Toggle(Report report, string prefix, int groups)
     {
         using var scene = new ToggleScene(groups);
-        (double idle, double scroll, double idleBytes, double scrollBytes) = scene.Frames(31);
+        (double idle, double idleBytes) = scene.Frames(31, 0);
+        (double scroll, double scrollBytes) = scene.Frames(31, 40);
+        (double page, double pageBytes) = scene.Frames(31, Height);
         report.Number(prefix + "idle_frame_us_p50", idle);
         report.Number(prefix + "idle_frame_bytes", idleBytes);
         report.Number(prefix + "scroll_frame_us_p50", scroll);
         report.Number(prefix + "scroll_frame_bytes", scrollBytes);
+        report.Number(prefix + "page_frame_us_p50", page);
+        report.Number(prefix + "page_frame_bytes", pageBytes);
 
         // Two samples to warm the code: a close and an open.
         scene.Toggle();
@@ -193,37 +198,31 @@ internal static class DataGridGroupCost
             _frames.RunFrame();
         }
 
-        // The median microseconds of a frame that changes nothing and of a frame that scrolls the rows down by 40 px, and the bytes a
-        // frame of each allocates on the thread. The scroll goes back to the top after.
-        public (double Idle, double Scroll, double IdleBytes, double ScrollBytes) Frames(int samples)
+        // The median microseconds of a frame after the rows scroll down by a step (none for 0), and the bytes a frame allocates on the
+        // thread; two frames of the step first warm the code. The scroll goes back to the top after.
+        public (double Micros, double Bytes) Frames(int samples, float step)
         {
-            var idle = new double[samples];
-            var scroll = new double[samples];
-            long idleBytes = 0;
-            long scrollBytes = 0;
-            for (int i = 0; i < samples; i++)
+            var times = new double[samples];
+            long bytes = 0;
+            for (int i = -2; i < samples; i++)
             {
+                _ = _scroll.SetOffset(new Vector2(0, (i + 3) * step));
                 _time.Advance(TimeSpan.FromMilliseconds(16));
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 long start = Stopwatch.GetTimestamp();
                 _frames.RunFrame();
-                idle[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-                idleBytes += GC.GetAllocatedBytesForCurrentThread() - before;
-                _ = _scroll.SetOffset(new Vector2(0, (i + 1) * 40));
-                _time.Advance(TimeSpan.FromMilliseconds(16));
-                before = GC.GetAllocatedBytesForCurrentThread();
-                start = Stopwatch.GetTimestamp();
-                _frames.RunFrame();
-                scroll[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-                scrollBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+                if (i >= 0)
+                {
+                    times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                    bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+                }
             }
 
             _ = _scroll.SetOffset(Vector2.Zero);
             _time.Advance(TimeSpan.FromMilliseconds(16));
             _frames.RunFrame();
-            Array.Sort(idle);
-            Array.Sort(scroll);
-            return (idle[samples / 2], scroll[samples / 2], (double)idleBytes / samples, (double)scrollBytes / samples);
+            Array.Sort(times);
+            return (times[samples / 2], (double)bytes / samples);
         }
 
         public void Dispose()
