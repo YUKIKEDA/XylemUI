@@ -22,7 +22,13 @@ namespace XylemUI.E2E;
 //   whole of it out) after 10 unmeasured; *_bytes, the managed bytes the stage allocates in all of them; *_nodes, the nodes the last update handed AccessKit (0 with --a11y-tree); *_layout_us_p50, the layout pass before the
 //   stage, for comparison.
 //   With --no-edits, the character, the Enter, and the parts of the layout below are left out: each lays the whole text out.
+//   With --character-only, the character alone is timed, and its samples are written in their order (character_samples).
+//   With --native-padding N, N bytes of native memory are allocated, and kept, before the tree is made, which moves what AccessKit
+//   allocates after them: a time that changes with N comes from where the memory is, not from the work (Issue #2291).
 // - first_gc_us, first_gcs, first_bytes: the pauses and the number of the collections, and the bytes allocated, in first_us.
+// - first_full_gcs: how many of those collections are of generation 2.
+// - setup_us, setup_gcs, setup_full_gcs, setup_gc_us, setup_bytes: the same for what comes before: the field made, laid out, and drawn in
+//   two frames. The arrays of both decide together when a collection starts, so one that leaves the setup can show up in first_us.
 // - text_font_matches: the calls to the font provider that text_fonts makes.
 // - text_fonts, text_shape, text_widths, text_wrap, text_lay: the parts of the layout of the field's whole text, which each edit does
 //   again (LayoutEngine.Text.cs), each called alone on that text after the steps: the split into fonts, the shaping, the widest word and
@@ -34,7 +40,7 @@ internal static class TextRunCost
     // UIA's object id of the provider of a window's root (UiaRootObjectId, UIAutomationCoreApi.h).
     private const int UiaRootObjectId = -25;
 
-    public static int Run(int lines, int samples, bool treeOnly, bool edits)
+    public static int Run(int lines, int samples, bool treeOnly, bool edits, bool characterOnly, int nativePadding)
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
@@ -52,6 +58,7 @@ internal static class TextRunCost
         var input = new WindowInput(tree, frames, new NoPlatform());
         Signal<string> text = Signal.Create(string.Join('\n', Enumerable.Range(0, lines).Select(i => $"line {i:D5}: the quick brown fox jumps ok")));
         NodeHandle field = default;
+        var setup = Mark.Now();
         UiTree.Current = tree;
         ScopeHandle scope;
         try
@@ -81,12 +88,16 @@ internal static class TextRunCost
         tree.TextInputClientOf(field)!.Select(TextSelection.Collapsed((lines / 2 * 41) + 10));
         frames.RunFrame();
 
+        setup.Write(report, "setup");
         using Win32Window? window = treeOnly ? null : new Win32Window("textruns", 800, 600);
         using Win32Accessibility? provider = window is null ? null : new Win32Accessibility(window, tree.MainWindow);
-        long firstBytes = GC.GetAllocatedBytesForCurrentThread();
-        int firstCollections = GC.CollectionCount(0);
-        TimeSpan firstPause = GC.GetTotalPauseDuration();
-        long started = Stopwatch.GetTimestamp();
+        report.Number("native_padding", nativePadding);
+        unsafe
+        {
+            _ = nativePadding > 0 ? NativeMemory.AllocZeroed((nuint)nativePadding) : null;
+        }
+
+        var first = Mark.Now();
         if (window is null)
         {
             tree.MainWindow.Accessibility.Start();
@@ -97,10 +108,7 @@ internal static class TextRunCost
             _ = TerraFX.Interop.Windows.Windows.SendMessageW(window.Hwnd, TerraFX.Interop.Windows.WM.WM_GETOBJECT, 0, UiaRootObjectId);
         }
 
-        report.Number("first_us", Stopwatch.GetElapsedTime(started).TotalMicroseconds);
-        report.Number("first_gc_us", (GC.GetTotalPauseDuration() - firstPause).TotalMicroseconds);
-        report.Number("first_gcs", GC.CollectionCount(0) - firstCollections);
-        report.Number("first_bytes", GC.GetAllocatedBytesForCurrentThread() - firstBytes);
+        first.Write(report, "first");
         if (!tree.MainWindow.AccessibilityActive)
         {
             throw new InvalidOperationException("The window's WM_GETOBJECT did not make the accessibility tree.");
@@ -155,6 +163,11 @@ internal static class TextRunCost
             }
 
             double mean = stage.Average();
+            if (characterOnly)
+            {
+                report.Values(name + "_samples", stage);
+            }
+
             Array.Sort(stage);
             Array.Sort(layout);
             report.Number(name + "_us_p50", stage[samples / 2]);
@@ -162,6 +175,13 @@ internal static class TextRunCost
             report.Number(name + "_us_max", stage[^1]);
             report.Number(name + "_bytes", bytes);
             report.Number(name + "_layout_us_p50", layout[samples / 2]);
+        }
+
+        if (characterOnly)
+        {
+            MeasureCharacter();
+            Scope.Dispose(scope);
+            return 0;
         }
 
         ScrollState scroll = tree.ScrollStateOf(field)!;
@@ -174,11 +194,13 @@ internal static class TextRunCost
             return 0;
         }
 
-        Measure("character", i => _ = input.Handle(new TextInput("x", Next())), () => Press(Key.Back));
+        MeasureCharacter();
         Measure("enter", i => Press(Key.Enter), () => Press(Key.Back));
         MeasureLayout(report, tree, fonts, field, samples);
         Scope.Dispose(scope);
         return 0;
+
+        void MeasureCharacter() => Measure("character", _ => input.Handle(new TextInput("x", Next())), () => Press(Key.Back));
     }
 
     // The parts of the layout that a changed text needs, as LayoutEngine.Text.cs does them for a leaf of one style.
@@ -258,5 +280,28 @@ internal static class TextRunCost
         public void SetCursor(CursorKind cursor) { }
 
         public int ReadHistory(int pointerId, Span<PointerHistoryPoint> destination) => 0;
+    }
+
+    // A moment that a span is counted from: its time, the collections and their pauses, and the bytes of this thread.
+    private readonly record struct Mark(long Bytes, int Collections, int Full, TimeSpan Pause, long Started)
+    {
+        public static Mark Now() =>
+            new(
+                GC.GetAllocatedBytesForCurrentThread(),
+                GC.CollectionCount(0),
+                GC.CollectionCount(2),
+                GC.GetTotalPauseDuration(),
+                Stopwatch.GetTimestamp()
+            );
+
+        public void Write(Report report, string name)
+        {
+            TimeSpan taken = Stopwatch.GetElapsedTime(Started);
+            report.Number(name + "_us", taken.TotalMicroseconds);
+            report.Number(name + "_gc_us", (GC.GetTotalPauseDuration() - Pause).TotalMicroseconds);
+            report.Number(name + "_gcs", GC.CollectionCount(0) - Collections);
+            report.Number(name + "_full_gcs", GC.CollectionCount(2) - Full);
+            report.Number(name + "_bytes", GC.GetAllocatedBytesForCurrentThread() - Bytes);
+        }
     }
 }

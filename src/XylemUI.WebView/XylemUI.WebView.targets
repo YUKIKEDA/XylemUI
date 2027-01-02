@@ -1,0 +1,22 @@
+<Project>
+  <!--
+    Imported by an app that references XylemUI.WebView. Under NativeAOT the official static loader of the WebView2 SDK is linked into
+    the executable: the P/Invokes resolve directly to it (DirectPInvoke + NativeLibrary, design §5.0.6, 7, and §9), and the DLL the
+    JIT uses is left out of the published files, so the app ships as one executable. vendor/build.ps1 takes both from the package
+    Microsoft.Web.WebView2 that vendor/versions.lock pins. The WebView2 runtime is a part of Windows and is not shipped.
+  -->
+  <PropertyGroup>
+    <XylemUIWebViewNativeDirectory>$(MSBuildThisFileDirectory)..\..\vendor\out\win-x64\</XylemUIWebViewNativeDirectory>
+    <XylemUIWebViewNativeDirectory Condition="'$(RuntimeIdentifier)' == 'win-arm64'"
+      >$(MSBuildThisFileDirectory)..\..\vendor\out\win-arm64\</XylemUIWebViewNativeDirectory>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <DirectPInvoke Include="WebView2Loader" />
+    <NativeLibrary Include="$(XylemUIWebViewNativeDirectory)static\webview2loader.lib" />
+  </ItemGroup>
+  <Target Name="XylemUILeaveOutWebViewDlls" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'WebView2Loader.dll'" />
+    </ItemGroup>
+  </Target>
+</Project>

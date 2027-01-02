@@ -60,6 +60,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             Blend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ONE);
             ClearTypeBlend = CreateClearTypeBlendState(device);
             CutBlend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ZERO);
+            KeepBlend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ZERO, D3D11_BLEND.D3D11_BLEND_SRC_ALPHA);
             LossEvent = RegisterLossEvent(device, out _lossCookie);
             _fence = FenceRefused ? null : CreateFence(device, context, out _context4);
             if (_fence is null)
@@ -126,6 +127,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the blend state that only fades the target, by the source's alpha: the hole of a native view (design §5.0.6).</summary>
     public ID3D11BlendState* CutBlend { get; }
+
+    /// <summary>Gets the blend state that keeps only the part of the target the source covers: a clip to a painted path (row R5).</summary>
+    public ID3D11BlendState* KeepBlend { get; }
 
     /// <summary>Gets the textures of the atlas's grayscale pages.</summary>
     public AtlasTextures GrayAtlas { get; } = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
@@ -297,6 +301,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         ComReference.Release((IUnknown*)_dxgiDevice);
         ComReference.Release((IUnknown*)_fence);
         ComReference.Release((IUnknown*)_context4);
+        ComReference.Release((IUnknown*)KeepBlend);
         ComReference.Release((IUnknown*)CutBlend);
         ComReference.Release((IUnknown*)ClearTypeBlend);
         ComReference.Release((IUnknown*)Blend);
@@ -423,18 +428,23 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     }
 
     // Premultiplied "over", with a source of ONE: the pixel shader multiplies the color by its alpha (the color's alpha times a glyph's
-    // coverage). With a source of ZERO, the target loses the part the source would have covered.
-    private static ID3D11BlendState* CreateBlendState(ID3D11Device* device, D3D11_BLEND source)
+    // coverage). With a source of ZERO, the target loses the part the source would have covered, and with a
+    // destination of SRC_ALPHA too it keeps that part alone.
+    private static ID3D11BlendState* CreateBlendState(
+        ID3D11Device* device,
+        D3D11_BLEND source,
+        D3D11_BLEND destination = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA
+    )
     {
         var description = default(D3D11_BLEND_DESC);
         description.RenderTarget[0] = new D3D11_RENDER_TARGET_BLEND_DESC
         {
             BlendEnable = true,
             SrcBlend = source,
-            DestBlend = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
+            DestBlend = destination,
             BlendOp = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
             SrcBlendAlpha = source,
-            DestBlendAlpha = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
+            DestBlendAlpha = destination,
             BlendOpAlpha = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
             RenderTargetWriteMask = (byte)D3D11_COLOR_WRITE_ENABLE.D3D11_COLOR_WRITE_ENABLE_ALL,
         };
