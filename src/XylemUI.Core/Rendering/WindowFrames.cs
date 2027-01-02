@@ -2342,41 +2342,6 @@ internal sealed partial class WindowFrames
         from = float.NaN;
     }
 
-    // The ring of a node's states: of the strongest state that sets one, in the order the looks lie over each other, its group's
-    // looks included (DrawInnerRing).
-    private InnerRing? RingOf(NodeHandle handle)
-    {
-        ref UiNode node = ref _tree.Nodes.GetRef(handle);
-        PseudoState state = node.Pseudo;
-        PseudoStyles styles = node.Visual!.States!;
-
-        // The group looks lie just under the node's own looks of the same states, as in DrawResolved, and are read the same way.
-        GroupStyles? group = styles.Grouped ? styles.Group : null;
-        PseudoState marked = group is null ? PseudoState.None : _tree.GroupStateOf(handle, group.Key);
-        InnerRing? ring = null;
-        PseudoState left = state | marked;
-        foreach (PseudoState one in LookOrder)
-        {
-            if (left == PseudoState.None)
-            {
-                break;
-            }
-
-            left &= ~one;
-            if ((marked & one) != 0 && group!.Of(one)?.InnerRing is { } fromGroup)
-            {
-                ring = fromGroup;
-            }
-
-            if ((state & one) != 0 && styles.Of(one)?.InnerRing is { } own)
-            {
-                ring = own;
-            }
-        }
-
-        return ring;
-    }
-
     private void DrawBox(BoxShadow? shadow, in CornerRadii radii, Paint? background, Paint? borderPaint, Edges border, Rect box)
     {
         if (shadow is { } cast)
