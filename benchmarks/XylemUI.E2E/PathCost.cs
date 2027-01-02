@@ -32,6 +32,8 @@ namespace XylemUI.E2E;
 //   bare-10, -100, -wide     the cards of shade-N, without a shadow
 //   zoomed                   500 links that stay as they are, 1 to 4 times as large by turns, as while an app zooms
 //   lines-1, -20             wavy lines under text, 600 long and 1.5 thick, as they are drawn in each frame (Issue #2560)
+//   links-turned, -clipped   the 500 curves that change, in a transform that turns a little, or in a clip with round corners (Issue #2560)
+//   turned                   an ellipse of 1,400 by 800 that turns in each frame, whose middle is cells covered whole (Issue #2560)
 //   curves, curves-turned    500 cells with a dashed line, an ellipse, an arc, and a sector, and no path; each cell turned
 //   boxes, boxes-turned      500 rounded boxes with a border and a shadow, and no path; each turned (Issue #1886)
 //   curves-uneven, boxes-uneven   the same, each turned after a scale of 1.2 across and 1/1.2 down, which keeps the area
@@ -540,7 +542,11 @@ internal static unsafe partial class PathCost
                 "line-1000" or "line-10000" or "still-1000" => [new PathGeometry()],
                 "area-10000" => [new PathGeometry(), new PathGeometry()],
                 "zoomed" => [.. Enumerable.Range(0, Links).Select(static _ => PathGeometry.Parse("M0 0Q40 0 50 30Q60 60 100 60"))],
-                "links" => [.. Enumerable.Range(0, _size > 0 ? _size : Links).Select(static _ => new PathGeometry())],
+                "turned" => [new PathBuilder().ArcAround(0, 0, 700, 400, 0, 360).Close().Build()],
+                "links" or "links-turned" or "links-clipped" =>
+                [
+                    .. Enumerable.Range(0, _size > 0 ? _size : Links).Select(static _ => new PathGeometry()),
+                ],
                 "icons" or "icons-moving" => [.. Enumerable.Range(0, _size > 0 ? FewIcons : Icons).Select(Icon)],
                 "none"
                 or "glyphs"
@@ -579,7 +585,7 @@ internal static unsafe partial class PathCost
                     Series(frame, 10_000, _paths[0]);
                     _builder.LineTo(1200, 450).LineTo(0, 450).Close().BuildInto(_paths[1]);
                     break;
-                case "links":
+                case "links" or "links-turned" or "links-clipped":
                     for (int i = 0; i < _paths.Length; i++)
                     {
                         float dip = 60 + (10 * MathF.Sin((frame * 0.05f) + i));
@@ -627,6 +633,30 @@ internal static unsafe partial class PathCost
                         list.Pop();
                     }
 
+                    break;
+                case "turned":
+                    list.PushTransform(Matrix3x2.CreateRotation(frame * 0.01f) * Matrix3x2.CreateTranslation(960.3f, 600.6f));
+                    list.FillPath(_paths[0], _ink);
+                    list.Pop();
+                    break;
+                case "links-turned" or "links-clipped":
+                    if (_scene == "links-turned")
+                    {
+                        list.PushTransform(Matrix3x2.CreateRotation(0.03f));
+                    }
+                    else
+                    {
+                        list.PushClip(4, 4, 1900, 1180, new CornerRadii(24));
+                    }
+
+                    for (int i = 0; i < _paths.Length; i++)
+                    {
+                        list.PushTransform(Matrix3x2.CreateTranslation(((i % 25) * 74) + 10.5f, ((i / 25) * 56) + 10.5f));
+                        list.DrawPath(_paths[i], new Stroke(_ink, 1.5f));
+                        list.Pop();
+                    }
+
+                    list.Pop();
                     break;
                 case "none" or "links":
                     for (int i = 0; i < Links; i++)
