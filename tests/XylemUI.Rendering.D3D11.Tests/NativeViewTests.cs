@@ -843,6 +843,62 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
             Assert.Equal((true, commits, commits + 1, true), (red, beforePresent, shown.Renderer.CompositionCommits, blue));
         });
 
+    /// <summary>
+    /// A native view that changes its layer's content while a frame is under way has it shown when the frame is dropped for its size,
+    /// which presents and commits nothing (Issue #2436).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels that shows a green frame with a red native view at (20, 20, 40, 40); a buffer limit that
+    ///   the next frame's 300 rectangles pass; the report of the dropped frame taken by the test.
+    ///
+    /// Steps:
+    /// - Draw the frame of 300 rectangles; give the view's layer a blue swap chain and tell the window; count the commits; present;
+    ///   read (30, 30).
+    ///
+    /// Expected:
+    /// - The draw was dropped and reported once, no commit before the present, one with it, and blue.
+    /// </remarks>
+    [Fact]
+    public void ContentChangedInADroppedFrame_ShowsWithThePresent() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+            bool red = shown.WaitFor((30, 30, Red));
+            int commits = shown.Renderer.CompositionCommits;
+            shown.Renderer.BufferLimit = 256 * 32;
+            Action<ErrorReport> previous = ErrorReporting.Handler;
+            var reports = new List<Type>();
+            ErrorReporting.Handler = report => reports.Add(report.Exception.GetType());
+            try
+            {
+                shown.Draw(list =>
+                {
+                    for (int i = 0; i < 300; i++)
+                    {
+                        list.FillRect(i % 200, 0, 1, 1, Picture);
+                    }
+
+                    list.NativeView(view, 20, 20, 40, 40);
+                });
+                bool dropped = shown.Renderer.DroppedLastDraw;
+                view.Paint(isRed: false);
+                view.Site!.ContentChanged();
+                int beforePresent = shown.Renderer.CompositionCommits;
+                shown.Renderer.Present();
+                bool blue = shown.WaitFor((30, 30, Blue));
+
+                Assert.Equal((true, true, commits, commits + 1, true), (red, dropped, beforePresent, shown.Renderer.CompositionCommits, blue));
+                Assert.Equal([typeof(FrameTooLargeException)], reports);
+            }
+            finally
+            {
+                ErrorReporting.Handler = previous;
+            }
+        });
+
     // A core mounted with a box in a hidden window of the host's path on WARP, with no frame asked for, and an event that is not set. The
     // test disposes the core, which closes the window, before its native view goes. A test presents once on each swap chain: the
     // compositor may take no frame of a hidden window, and a second present may then not return (Issue #1809).
