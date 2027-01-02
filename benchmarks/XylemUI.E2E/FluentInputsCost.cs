@@ -93,7 +93,7 @@ internal static class FluentInputsCost
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
             var boxes = new Element[Rows];
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -120,7 +120,7 @@ internal static class FluentInputsCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The fields take the focus once they are laid out.

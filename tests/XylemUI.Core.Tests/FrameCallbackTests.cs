@@ -327,14 +327,14 @@ public sealed class FrameCallbackTests(UiThreadFixture ui)
 
         public void Mount(Func<Element> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() => Tree.AppendChild(_root, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Scheduler.CancelFrame();

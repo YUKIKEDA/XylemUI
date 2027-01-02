@@ -11,7 +11,7 @@ namespace XylemUI.Primitives;
 /// </summary>
 internal sealed class ToastQueue
 {
-    private static readonly ConditionalWeakTable<UiTree, ToastQueue> Queues = new();
+    private static readonly ConditionalWeakTable<UiWindow, ToastQueue> Queues = new();
     private static readonly SendOrPostCallback ShowNextPosted = static state => ((ToastQueue)state!).ShowNext();
 
     private readonly List<Toast> _waiting = [];
@@ -19,11 +19,11 @@ internal sealed class ToastQueue
     private bool _posted;
 
     /// <summary>
-    /// Returns the queue of a window's tree, made the first time.
+    /// Returns the queue of a window, made the first time.
     /// </summary>
-    /// <param name="tree">The window's tree.</param>
+    /// <param name="window">The window.</param>
     /// <returns>The queue.</returns>
-    public static ToastQueue Of(UiTree tree) => Queues.GetValue(tree, static _ => new ToastQueue());
+    public static ToastQueue Of(UiWindow window) => Queues.GetValue(window, static _ => new ToastQueue());
 
     /// <summary>
     /// Adds a toast at the end of the queue and shows it when no other shows; a toast with the same key that shows or waits is
@@ -241,17 +241,16 @@ internal sealed class Toast
         _state = State.Showing;
 
         // The OS's time is read as the toast shows, so that a change of the setting holds from the next toast (design §13.1).
-        UiTree tree = Host.Tree;
-        _left = _request.Action is null ? _request.Duration ?? tree.MessageDuration : null;
-        UiTree? previous = UiTree.Current;
-        UiTree.Current = tree;
+        _left = _request.Action is null ? _request.Duration ?? Host.Window.Tree.MessageDuration : null;
+        UiWindow? previous = UiWindow.Current;
+        UiWindow.Current = Host.Window;
         try
         {
             _ = Scope.Run(Host.Owner, () => _scope = Scope.Create(Body, "Toast"));
         }
         finally
         {
-            UiTree.Current = previous;
+            UiWindow.Current = previous;
         }
 
         return true;
@@ -280,11 +279,11 @@ internal sealed class Toast
 
     private void Body()
     {
-        UiTree tree = Host.Tree;
+        UiWindow window = Host.Window;
         Scope.OnCleanup(Disposed);
         PopupBlock block = PopupBlock.Create(
-            tree,
-            tree.MainWindow.Root,
+            window.Tree,
+            window.Root,
             _open,
             Render,
             new PopupOptions
@@ -312,8 +311,8 @@ internal sealed class Toast
 
         _ = Effect.Create(() =>
         {
-            tree.MainWindow.Actions.TrackPopups();
-            _behindModal = block.Popup is { } popup && tree.MainWindow.Popups.IsBehindModal(popup);
+            window.Actions.TrackPopups();
+            _behindModal = block.Popup is { } popup && window.Popups.IsBehindModal(popup);
             Update();
         });
         Update();
@@ -380,7 +379,7 @@ internal sealed class Toast
     // focus within tells whether the focus is still in the toast, and a move between its nodes does not let the time go on.
     private void FocusMoved(in FocusEvent e)
     {
-        UiTree tree = Host.Tree;
+        UiTree tree = Host.Window.Tree;
         _focused = tree.Nodes.IsAlive(_box) && (tree.Nodes.GetRef(_box).Pseudo & PseudoState.FocusWithin) != 0;
         Update();
     }
@@ -416,7 +415,7 @@ internal sealed class Toast
             _left = MinimumResume;
         }
 
-        TimeProvider time = Host.Tree.MainWindow.Time;
+        TimeProvider time = Host.Window.Time;
         _since = time.GetTimestamp();
         _counting = true;
         if (_timer is null)
@@ -437,7 +436,7 @@ internal sealed class Toast
         }
 
         _counting = false;
-        _left -= Host.Tree.MainWindow.Time.GetElapsedTime(_since);
+        _left -= Host.Window.Time.GetElapsedTime(_since);
         _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
@@ -464,7 +463,7 @@ internal sealed class Toast
             return;
         }
 
-        if (TimerWait.Left(left, Host.Tree.MainWindow.Time.GetElapsedTime(_since)) is not { } rest)
+        if (TimerWait.Left(left, Host.Window.Time.GetElapsedTime(_since)) is not { } rest)
         {
             Close();
             return;

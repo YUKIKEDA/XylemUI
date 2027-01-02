@@ -239,7 +239,7 @@ internal static class TabOverviewCost
             _frames = new WindowFrames(_tree, root, _target, _atlas, _scheduler, Color.FromRgb(0xFFFFFF));
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             _stage = new StageTimes(_tree, _target);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -250,7 +250,7 @@ internal static class TabOverviewCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

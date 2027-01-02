@@ -14,11 +14,11 @@ public static class Dialogs
     public static DialogHost Use()
     {
         UiThread.VerifyAccess();
-        if (Scope.CurrentRef.IsNone || UiTree.Current is not { } tree)
+        if (Scope.CurrentRef.IsNone || UiWindow.Current is not { } window)
         {
             throw new InvalidOperationException("Dialogs.Use is called while a window's part is made, in its scope.");
         }
 
-        return new DialogHost(tree, Scope.Current, PrimitiveStrings.Use());
+        return new DialogHost(window, Scope.Current, PrimitiveStrings.Use());
     }
 }

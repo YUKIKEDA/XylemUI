@@ -229,8 +229,8 @@ public sealed partial class WindowCoreTests
             RunFrames(window);
 
             Assert.Null(inPopup);
-            Assert.Single(core.Tree.MainWindow.Popups.Opened);
-            Assert.True(core.Tree.MainWindow.Popups.Opened[0].Options.IsModal);
+            Assert.Single(core.UiWindow.Popups.Opened);
+            Assert.True(core.UiWindow.Popups.Opened[0].Options.IsModal);
             Assert.Null(core.HitTestWindowControl(5, 10));
             Assert.Equal(WindowControlArea.Drag, core.HitTestWindowControl(30, 25));
             Assert.Equal(WindowControlArea.Close, core.HitTestWindowControl(145, 15));
@@ -345,7 +345,7 @@ public sealed partial class WindowCoreTests
                 IsActive = true,
                 IsMaximized = true,
             };
-            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
+            var core = new WindowCore(new UiTree(), new FakeSettings(), null, null, null, null);
             core.Connect(window, atlas, Gray);
             WindowControls? seen = null;
 
@@ -418,7 +418,7 @@ public sealed partial class WindowCoreTests
             );
 
             core.SetActive(true);
-            bool inputActive = core.Tree.MainWindow.Focus.IsWindowActive;
+            bool inputActive = core.UiWindow.Focus.IsWindowActive;
             core.SetActive(true);
             core.SetMaximized(true);
             core.SetMaximized(true);
@@ -428,7 +428,7 @@ public sealed partial class WindowCoreTests
 
             Assert.True(inputActive);
             Assert.True(maximized);
-            Assert.False(core.Tree.MainWindow.Focus.IsWindowActive);
+            Assert.False(core.UiWindow.Focus.IsWindowActive);
             Assert.False(core.Controls.IsActive.Get());
             Assert.False(core.Controls.IsMaximized.Get());
             Assert.Equal(3, activeRuns);
@@ -473,13 +473,13 @@ public sealed partial class WindowCoreTests
             core.SetActive(true);
             open!.Set(true);
             RunFrames(window);
-            Assert.Single(core.Tree.MainWindow.Popups.Opened);
+            Assert.Single(core.UiWindow.Popups.Opened);
 
             Exception? thrown = Record.Exception(() => core.SetActive(false));
 
             Assert.NotNull(thrown);
             Assert.Contains("cleanup", thrown.ToString(), StringComparison.Ordinal);
-            Assert.Empty(core.Tree.MainWindow.Popups.Opened);
+            Assert.Empty(core.UiWindow.Popups.Opened);
             Assert.False(core.Controls.IsActive.Get());
             core.DisposeRoot();
         });
@@ -593,7 +593,7 @@ public sealed partial class WindowCoreTests
 
             modal!.Set(true);
             RunFrames(window);
-            PopupHandle popup = Assert.Single(core.Tree.MainWindow.Popups.Opened);
+            PopupHandle popup = Assert.Single(core.UiWindow.Popups.Opened);
 
             Assert.Equal(popup.Root, popup.List.HitTest(5, 10));
             Assert.Null(core.HitTestWindowControl(5, 10));
@@ -689,7 +689,7 @@ public sealed partial class WindowCoreTests
 
             open!.Set(true);
             RunFrames(window);
-            PopupHandle popup = Assert.Single(core.Tree.MainWindow.Popups.Opened);
+            PopupHandle popup = Assert.Single(core.UiWindow.Popups.Opened);
 
             Assert.NotEmpty(inside);
             Assert.All(inside, answer => Assert.Null(answer));
@@ -871,7 +871,7 @@ public sealed partial class WindowCoreTests
 
     private static (WindowCore Core, FakeWindow Window) ConnectedWindow(GlyphAtlas atlas)
     {
-        var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
+        var core = new WindowCore(new UiTree(), new FakeSettings(), null, null, null, null);
         var window = new FakeWindow();
         core.Connect(window, atlas, Gray);
         return (core, window);

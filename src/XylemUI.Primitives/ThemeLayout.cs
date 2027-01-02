@@ -27,7 +27,7 @@ internal static class ThemeLayout
     /// Asks the next frame to scroll an element into view, without the focus.
     /// </summary>
     /// <param name="element">The element, which may be placed later in the frame.</param>
-    public static void BringIntoView(Element element) => element.Tree!.WindowOfElement(element.Node).Focus.BringIntoView(element.Node);
+    public static void BringIntoView(Element element) => element.Window.Focus.BringIntoView(element.Node);
 
     /// <summary>
     /// Makes an element a column as wide as the room up to a width, whose height may go below its content's: Fluent v9's dialog
@@ -253,7 +253,7 @@ internal static class ThemeLayout
     public static Element Append(Element parent, Element child)
     {
         UiTree tree = parent.Tree!;
-        ErrorNode.Verify(tree, child, "The node a theme puts in a part's node must be a node of the same tree with no parent.");
+        ErrorNode.Verify(tree, child, "The node a theme puts in a part's node must be a node of the same window with no parent.");
         tree.AppendChild(parent.Node, child.Node);
         return parent;
     }
@@ -469,7 +469,9 @@ internal static class ThemeLayout
                 SizingMode.InherentSize,
                 RequestedAxis.Both
             );
-            return LayoutEngine.LayoutChild(element.Tree!, element.Node, in input, commit: false).Width;
+            UiTree tree = element.Tree!;
+            tree.LayoutScale = element.Window.Scale;
+            return LayoutEngine.LayoutChild(tree, element.Node, in input, commit: false).Width;
         }
 
         private static LayoutAlgorithm.Flex OneLine { get; } =

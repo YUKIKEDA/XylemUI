@@ -71,7 +71,7 @@ internal static class MenuBarCost
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var model = new TodoModel();
             NodeHandle bar = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -99,7 +99,7 @@ internal static class MenuBarCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _bar = bar;

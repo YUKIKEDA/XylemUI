@@ -162,7 +162,7 @@ public sealed partial class KeyFocusTests
                 return content.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => downs++);
             }
 
-            UiTree.Current = scene.Tree;
+            UiWindow.Current = scene.Tree.MainWindow;
             ScopeHandle scope;
             try
             {
@@ -175,7 +175,7 @@ public sealed partial class KeyFocusTests
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The popup arrives at once and leaves with the motion: the scene's clock is the real one, and a fade still coming in when

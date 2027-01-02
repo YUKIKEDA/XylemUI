@@ -713,7 +713,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
                 w.Write(text.AsSpan(End));
             }
 
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             ScopeHandle scope;
             try
             {
@@ -721,7 +721,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             LayOut(tree, root, 400);

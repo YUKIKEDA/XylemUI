@@ -66,7 +66,7 @@ internal sealed class WidgetTrace : IDevToolsHost, IDisposable
     }
 
     // It has no window of its own to open.
-    bool IDevToolsHost.TakesKey(UiTree tree, in KeyInput input) => false;
+    bool IDevToolsHost.TakesKey(UiWindow window, in KeyInput input) => false;
 
     void IDevToolsHost.WindowOpened(WindowCore core)
     {

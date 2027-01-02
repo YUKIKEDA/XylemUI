@@ -243,7 +243,7 @@ internal static class ListExtentCost
             _shown = Signal.Create<IReadOnlyList<int>>(_items[0]);
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, default, time: _time);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -257,7 +257,7 @@ internal static class ListExtentCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(420, 620), 1);

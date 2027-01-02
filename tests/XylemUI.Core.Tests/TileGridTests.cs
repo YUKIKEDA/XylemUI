@@ -687,7 +687,7 @@ public sealed class TileGridTests(UiThreadFixture ui)
                 Tiles = new TileLayout { Columns = 2, TileExtent = 10 },
             };
             var tree = new UiTree();
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             try
             {
                 ScopeHandle scope = Scope.Create(() =>
@@ -705,7 +705,7 @@ public sealed class TileGridTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         });
 
@@ -758,7 +758,7 @@ public sealed class TileGridTests(UiThreadFixture ui)
     private static void Make(VirtualOptions options, bool gap)
     {
         var tree = new UiTree();
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         try
         {
             ScopeHandle scope = Scope.Create(() =>
@@ -770,7 +770,7 @@ public sealed class TileGridTests(UiThreadFixture ui)
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
     }
 
@@ -802,7 +802,7 @@ public sealed class TileGridTests(UiThreadFixture ui)
             FrameRunner = new WindowFrames(Tree, _root, new CountingTarget(), _atlas, _scheduler, Color.FromRgb(0x808080), time: _time);
             Items = Signal.Create<IReadOnlyList<int>>(values ?? Enumerable.Range(0, count).ToArray());
             VirtualOptions given = (options ?? new VirtualOptions()) with { Tiles = tiles, CacheExtent = cache };
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -842,7 +842,7 @@ public sealed class TileGridTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             FrameRunner.Resize(new Size(400, 700), 1);

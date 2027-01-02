@@ -415,10 +415,10 @@ public sealed partial class ElementsTests
                 }
 
                 row = Row(boxes).Width(30).Height(20);
-                var flex = (LayoutAlgorithm.Flex)UiTree.Current!.Nodes.GetRef(row.Node).Layout.Style.Algorithm;
-                UiTree.Current.SetStyle(
+                var flex = (LayoutAlgorithm.Flex)UiWindow.Current!.Tree.Nodes.GetRef(row.Node).Layout.Style.Algorithm;
+                UiWindow.Current!.Tree.SetStyle(
                     row.Node,
-                    UiTree.Current.Nodes.GetRef(row.Node).Layout.Style with
+                    UiWindow.Current!.Tree.Nodes.GetRef(row.Node).Layout.Style with
                     {
                         Algorithm = flex with { Props = flex.Props with { Wrap = FlexWrap.Wrap } },
                     }

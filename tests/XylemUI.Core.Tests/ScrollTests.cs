@@ -779,14 +779,14 @@ public sealed class ScrollTests(UiThreadFixture ui)
             NodeHandle rootNode = Tree.CreateNode(new LayoutStyle());
             Frames = new WindowFrames(Tree, rootNode, Target, _atlas, Scheduler, Gray);
             Input = new WindowInput(Tree, Frames, new NoPlatform());
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() => Tree.AppendChild(rootNode, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frames.Resize(new Size(200, height), 1);

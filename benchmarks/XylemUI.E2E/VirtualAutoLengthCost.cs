@@ -91,7 +91,7 @@ internal static class VirtualAutoLengthCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>(Enumerable.Range(0, Items).ToArray());
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -113,7 +113,7 @@ internal static class VirtualAutoLengthCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(400, 600), 1);

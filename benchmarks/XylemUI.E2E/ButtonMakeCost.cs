@@ -64,7 +64,7 @@ internal static class ButtonMakeCost
     private static (ScopeHandle Scope, NodeHandle Column) Make(UiTree tree, NodeHandle root)
     {
         NodeHandle column = default;
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         try
         {
             ScopeHandle scope = Scope.Create(() =>
@@ -82,7 +82,7 @@ internal static class ButtonMakeCost
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
     }
 

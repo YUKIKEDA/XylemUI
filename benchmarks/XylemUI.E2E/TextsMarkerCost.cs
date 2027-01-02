@@ -168,7 +168,7 @@ internal static partial class TextsMarkerCost
             Renderer.StartMeasuringFrames();
             Target = new TimedTarget(Renderer);
             _window = new OffscreenWindow(_scheduler, Target, scale, title);
-            _core = new WindowCore(_text, _settings, null, null, null, null);
+            _core = new WindowCore(new UiTree(_text), _settings, null, null, null, null);
             _core.Connect(_window, _atlas, Color.FromRgb(0x000000));
             _window.Attach();
             long start = Stopwatch.GetTimestamp();

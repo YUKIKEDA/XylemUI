@@ -108,7 +108,7 @@ public static partial class Primitive
             }
 
             Element header = look(clip);
-            ErrorNode.Verify(Tree, header, "The header a table's look makes must be a node of the same tree with no parent.");
+            ErrorNode.Verify(Tree, header, "The header a table's look makes must be a node of the same window with no parent.");
             return header;
         }
 
@@ -143,7 +143,7 @@ public static partial class Primitive
             }
 
             Element cell = look(new TableHeaderLook(content, grip, IsLast(columnKey), _meetsEnd!, SortOf?.Invoke(columnKey) ?? Unsorted));
-            ErrorNode.Verify(Tree, cell, "The header a table's look makes must be a node of the same tree with no parent.");
+            ErrorNode.Verify(Tree, cell, "The header a table's look makes must be a node of the same window with no parent.");
             return cell;
         }
 
@@ -151,7 +151,7 @@ public static partial class Primitive
         {
             TableColumn<T, TColumnKey> made = column.Get();
             Element content = made.Header();
-            ErrorNode.Verify(Tree, content, "The header of a table's column must be a node of the same tree with no parent.");
+            ErrorNode.Verify(Tree, content, "The header of a table's column must be a node of the same window with no parent.");
             Element grip = Box();
             Tree.SetStyle(
                 grip.Node,

@@ -39,11 +39,11 @@ internal sealed class NodeWriter
     /// <summary>
     /// Returns the node a number names.
     /// </summary>
-    /// <param name="tree">The tree.</param>
+    /// <param name="window">The window the node is asked for in.</param>
     /// <param name="id">What <see cref="IdOf"/> returned.</param>
     /// <returns>The node.</returns>
-    /// <exception cref="DevToolsException">It is no node's number, or the node is gone.</exception>
-    public static NodeHandle Parse(UiTree tree, string id)
+    /// <exception cref="DevToolsException">It is no node's number, the node is gone, or it is another window's.</exception>
+    public static NodeHandle Parse(UiWindow window, string id)
     {
         int dot = id.IndexOf('.', StringComparison.Ordinal);
         if (
@@ -56,7 +56,14 @@ internal sealed class NodeWriter
         }
 
         var node = new NodeHandle(index, generation);
-        return tree.Nodes.IsAlive(node) ? node : throw new DevToolsException(DevToolsError.NotFound, "The node " + id + " is gone.");
+        if (!window.Tree.Nodes.IsAlive(node))
+        {
+            throw new DevToolsException(DevToolsError.NotFound, "The node " + id + " is gone.");
+        }
+
+        return window.Tree.WindowOf(node) == window
+            ? node
+            : throw new DevToolsException(DevToolsError.NotFound, "The node " + id + " is in another window.");
     }
 
     /// <summary>

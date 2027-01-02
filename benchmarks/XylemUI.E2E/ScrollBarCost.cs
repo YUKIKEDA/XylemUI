@@ -75,7 +75,7 @@ internal static class ScrollBarCost
             IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Rows)]);
             var state = new VirtualListState();
             Element box = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -104,7 +104,7 @@ internal static class ScrollBarCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _scroll = state.Scroll;

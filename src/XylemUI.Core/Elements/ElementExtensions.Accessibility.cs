@@ -268,9 +268,9 @@ public static partial class ElementExtensions
     private static Element Relate(Element element, AccessibilityRelation? kind, Element target, string name)
     {
         UiTree tree = element.TreeOrThrow();
-        if (target.Tree != tree || target.Node == element.Node || !tree.Nodes.IsAlive(target.Node))
+        if (!target.IsIn(element.Window) || target.Node == element.Node || !tree.Nodes.IsAlive(target.Node))
         {
-            throw new ArgumentException("A relation names another node of the same tree.", name);
+            throw new ArgumentException("A relation names another node of the same window.", name);
         }
 
         tree.AddAccessibilityRelation(element.Node, kind, target.Node);

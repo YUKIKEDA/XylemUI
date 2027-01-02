@@ -194,7 +194,7 @@ public static partial class Primitive
             }
 
             Element row = look(new TableRowLook<T>(item, isSelected, cells, MeetsBottom(k)));
-            ErrorNode.Verify(Tree, row, "The row a table's look makes must be a node of the same tree with no parent.");
+            ErrorNode.Verify(Tree, row, "The row a table's look makes must be a node of the same window with no parent.");
             return row;
         }
 
@@ -255,7 +255,7 @@ public static partial class Primitive
             }
 
             Element cell = look(new TableCellLook(content, lead, IsLast(columnKey), _meetsEnd!));
-            ErrorNode.Verify(Tree, cell, "The cell a table's look makes must be a node of the same tree with no parent.");
+            ErrorNode.Verify(Tree, cell, "The cell a table's look makes must be a node of the same window with no parent.");
             return cell;
         }
 
@@ -367,7 +367,7 @@ public static partial class Primitive
         public Element MadeCell(IReadOnlySignal<TableColumn<T, TColumnKey>> column, IReadOnlySignal<T> item)
         {
             Element cell = column.Get().Cell(item);
-            ErrorNode.Verify(Tree, cell, "The cell of a table's column must be a node of the same tree with no parent.");
+            ErrorNode.Verify(Tree, cell, "The cell of a table's column must be a node of the same window with no parent.");
             return cell;
         }
 

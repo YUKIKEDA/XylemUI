@@ -806,14 +806,14 @@ public sealed class ClipOutTests(UiThreadFixture ui)
         // Runs the root function as the window's host does, puts its element in the root, and draws the first frame.
         public void Mount(Func<Element> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 RootScope = Scope.Create(() => Tree.AppendChild(Root, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frames.Resize(new Size(200, 100), 1);

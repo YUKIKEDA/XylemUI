@@ -6,11 +6,6 @@ namespace XylemUI;
 internal sealed partial class UiTree
 {
     /// <summary>
-    /// Gets or sets who is told of the parts that come and go: the developer tools, from the first value they try in the window.
-    /// </summary>
-    internal IPartWatcher? PartWatcher { get; set; }
-
-    /// <summary>
     /// Returns the path to a node from its root.
     /// </summary>
     /// <param name="node">The node, which is alive.</param>
@@ -52,9 +47,10 @@ internal sealed partial class UiTree
     /// <summary>
     /// Finds the part a path leads to now.
     /// </summary>
+    /// <param name="window">The window it was in, among whose popups a popup opened again is looked for.</param>
     /// <param name="path">The path.</param>
     /// <returns>Its node; no node when there is none, or when its popup closed and cannot be told from the others.</returns>
-    internal NodeHandle Find(PartPath path)
+    internal NodeHandle Find(UiWindow window, PartPath path)
     {
         if (Nodes.IsAlive(path.Root) && IsRoot(path.Root))
         {
@@ -63,7 +59,7 @@ internal sealed partial class UiTree
 
         if (path.HasCall)
         {
-            foreach (PopupHandle popup in MainWindow.Popups.Opened)
+            foreach (PopupHandle popup in window.Popups.Opened)
             {
                 if (FindFrom(popup.Root, path) is { IsNone: false } node)
                 {
@@ -123,7 +119,7 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="list">The node that has the rows.</param>
     /// <param name="has">Returns whether an item has a key.</param>
-    internal void TellItemsChanged(NodeHandle list, Func<object, bool> has) => PartWatcher?.ItemsChanged(list, has);
+    internal void TellItemsChanged(NodeHandle list, Func<object, bool> has) => WindowOf(list).PartWatcher?.ItemsChanged(list, has);
 
     private NodeHandle FindFrom(NodeHandle root, PartPath path)
     {

@@ -152,8 +152,8 @@ public sealed class IconPartTests
 
     private static void Add(UiTree tree, Element box)
     {
-        UiTree? previous = UiTree.Current;
-        UiTree.Current = tree;
+        UiWindow? previous = UiWindow.Current;
+        UiWindow.Current = tree.MainWindow;
         try
         {
             NodeHandle icon = Primitive.Icon(Glyph).Node;
@@ -161,7 +161,7 @@ public sealed class IconPartTests
         }
         finally
         {
-            UiTree.Current = previous;
+            UiWindow.Current = previous;
         }
     }
 

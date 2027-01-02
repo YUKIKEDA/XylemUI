@@ -45,7 +45,7 @@ internal sealed class TriedValues(TriedParts parts)
     public void WriteStyles(InspectedWindow window, DevToolsRequest request, Utf8JsonWriter json)
     {
         UiTree tree = window.Core.Tree;
-        NodeHandle node = NodeWriter.Parse(tree, DevToolsCommands.Required(request.Node, "node", request));
+        NodeHandle node = NodeWriter.Parse(window.Core.UiWindow, DevToolsCommands.Required(request.Node, "node", request));
         PseudoState state = StateOf(request);
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
@@ -187,7 +187,7 @@ internal sealed class TriedValues(TriedParts parts)
     private Action<Utf8JsonWriter> Set(InspectedWindow window, DevToolsRequest request)
     {
         UiTree tree = window.Core.Tree;
-        NodeHandle node = NodeWriter.Parse(tree, DevToolsCommands.Required(request.Node, "node", request));
+        NodeHandle node = NodeWriter.Parse(window.Core.UiWindow, DevToolsCommands.Required(request.Node, "node", request));
         PseudoState state = StateOf(request);
         StyleValue value = ValueOf(DevToolsCommands.Required(request.Name, "name", request), state);
         string wanted = DevToolsCommands.Required(request.Value, "value", request);
@@ -260,7 +260,7 @@ internal sealed class TriedValues(TriedParts parts)
         {
             try
             {
-                node = NodeWriter.Parse(window.Core.Tree, id);
+                node = NodeWriter.Parse(window.Core.UiWindow, id);
             }
             catch (DevToolsException) when (own.Count > 0)
             {

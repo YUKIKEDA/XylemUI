@@ -6,7 +6,7 @@ internal static class LayoutTestTree
     // A leaf whose content always measures width x height.
     public static NodeHandle Leaf(UiTree tree, NodeHandle parent, float width, float height, LayoutStyle style = default)
     {
-        NodeHandle leaf = tree.CreateNode(StyleOrDefault(style), (_, _) => MeasureResult.Of(width, height));
+        NodeHandle leaf = tree.CreateNode(tree.WindowOf(parent), StyleOrDefault(style), (_, _) => MeasureResult.Of(width, height));
         tree.AppendChild(parent, leaf);
         return leaf;
     }
@@ -14,7 +14,7 @@ internal static class LayoutTestTree
     // A container child with the given style.
     public static NodeHandle Box(UiTree tree, NodeHandle parent, LayoutStyle style)
     {
-        NodeHandle box = tree.CreateNode(style);
+        NodeHandle box = tree.CreateNode(tree.WindowOf(parent), style);
         tree.AppendChild(parent, box);
         return box;
     }

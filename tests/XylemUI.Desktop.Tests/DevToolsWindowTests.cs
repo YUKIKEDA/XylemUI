@@ -179,7 +179,7 @@ public sealed class DevToolsWindowTests(UiThreadFixture ui)
                     if (!pressed && host.Windows.Count > 0)
                     {
                         pressed = host.TakesKey(
-                            host.Windows[0].Core.Tree,
+                            host.Windows[0].Core.UiWindow,
                             new KeyInput(KeyEventKind.Down, Key.F12, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero)
                         );
                     }
@@ -226,7 +226,7 @@ public sealed class DevToolsWindowTests(UiThreadFixture ui)
             Log.Add(core.Owned is null ? "closed" : "closed owned");
         }
 
-        public bool TakesKey(UiTree tree, in KeyInput input) => false;
+        public bool TakesKey(UiWindow window, in KeyInput input) => false;
 
         public void RunEnded() => Log.Add("ended");
     }

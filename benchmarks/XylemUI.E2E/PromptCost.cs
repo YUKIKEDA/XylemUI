@@ -211,7 +211,7 @@ internal static class PromptCost
                 Website = new Uri("https://example.com/notes"),
                 Licenses = Licenses,
             };
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -238,7 +238,7 @@ internal static class PromptCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The window is active, so that the dialog's focus moves.

@@ -415,7 +415,7 @@ public static class Elements
         ArgumentNullException.ThrowIfNull(render);
         options ??= new OwnedWindowOptions();
         options.ToWindowOptions().Verify(nameof(options));
-        if (CurrentTree().MainWindow.Core is not { } owner || AppCore.Current is null)
+        if (CurrentWindow().Core is not { } owner || AppCore.Current is null)
         {
             throw new InvalidOperationException("Window is made in a window of an app that runs (XylemApp.Run): it is opened by the app.");
         }
@@ -433,13 +433,20 @@ public static class Elements
     }
 
     /// <summary>
-    /// Returns the tree whose root function runs now.
+    /// Returns the tree of the app whose parts are made now.
     /// </summary>
-    /// <returns>The current tree.</returns>
+    /// <returns>The tree that the current window's nodes are in.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running.</exception>
-    internal static UiTree CurrentTree() =>
-        UiTree.Current
-        ?? throw new InvalidOperationException("Elements are made while a window's root function runs (XylemApp.Run); no tree is current.");
+    internal static UiTree CurrentTree() => CurrentWindow().Tree;
+
+    /// <summary>
+    /// Returns the window whose parts are made now.
+    /// </summary>
+    /// <returns>The current window.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running.</exception>
+    internal static UiWindow CurrentWindow() =>
+        UiWindow.Current
+        ?? throw new InvalidOperationException("Elements are made while a window's root function runs (XylemApp.Run); no window is current.");
 
     /// <summary>
     /// Returns the text style of text that sets none, in a language.
@@ -550,9 +557,9 @@ public static class Elements
 
     private static void Append(Element parent, Element child, string name)
     {
-        if (child.IsNone || !ReferenceEquals(child.Tree, parent.Tree))
+        if (!child.IsIn(parent.Window))
         {
-            throw new ArgumentException("A child is a node of the same tree as its parent.", name);
+            throw new ArgumentException("A child is a node of the same window as its parent.", name);
         }
 
         if (!child.Tree!.Nodes.GetRef(child.Node).Parent.IsNone)

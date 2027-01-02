@@ -156,7 +156,7 @@ internal static class DialogCost
                 Kind = DialogKind.Alert,
                 Margin = 24,
             };
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -179,7 +179,7 @@ internal static class DialogCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The window is active, so that the dialog's focus moves.

@@ -1447,7 +1447,7 @@ public static partial class Primitive
         // The leaf with its lines laid out for the text now: a layout pass first when an edit left it to be laid out.
         private bool LaidOut(out TextLeaf leaf)
         {
-            LayoutEngine.RunLayoutPass(_tree);
+            LayoutEngine.RunLayoutPass(_tree.WindowOfPart(_field));
             leaf = Leaf;
             return leaf.LineBreaks is { Committed: >= 0 };
         }

@@ -362,14 +362,14 @@ public sealed class PopupPlacedSideTests(UiThreadFixture ui)
 
         public void Mount(Func<Element> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 RootScope = Scope.Create(() => Tree.AppendChild(Root, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Scheduler.CancelFrame();

@@ -94,8 +94,8 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(onItemClick);
         RequireScope(nameof(BreadcrumbBar));
-        UiTree tree = UiTree.Current
-            ?? throw new InvalidOperationException("BreadcrumbBar is made while a window's root function runs; no tree is current.");
+        UiTree tree = UiWindow.Current?.Tree
+            ?? throw new InvalidOperationException("BreadcrumbBar is made while a window's root function runs; no window is current.");
         return new BreadcrumbBarState<T>(tree, items, item, onItemClick, options ?? new BreadcrumbBarOptions(), dress).Build();
     }
 

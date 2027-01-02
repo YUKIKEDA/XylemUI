@@ -208,12 +208,12 @@ public sealed class ImageAnimationPixelTests
         await using (HeadlessApp fromFile = await HeadlessApp.StartAsync(() => Image(ImageSource.FromFile(path)), options))
         {
             Settle(fromFile);
-            Assert.Equal((48 * 32 * 4 * 4) + bytes.Length, fromFile.Tree.MainWindow.CachedImages.CountedBytes);
+            Assert.Equal((48 * 32 * 4 * 4) + bytes.Length, fromFile.Core.UiWindow.CachedImages.CountedBytes);
         }
 
         await using HeadlessApp fromBytes = await HeadlessApp.StartAsync(() => Image(ImageSource.FromBytes(bytes)), options);
         Settle(fromBytes);
-        Assert.Equal(48 * 32 * 4 * 4, fromBytes.Tree.MainWindow.CachedImages.CountedBytes);
+        Assert.Equal(48 * 32 * 4 * 4, fromBytes.Core.UiWindow.CachedImages.CountedBytes);
     }
 
     private static HeadlessOptions Options(bool animate) =>

@@ -21,7 +21,7 @@ internal sealed class TestWindow : IDisposable
             _text = new TextContext(Host.Fonts);
             try
             {
-                Core = XylemApp.OpenWindow(Host, _text, Host.Atlas, root, options, show);
+                Core = XylemApp.OpenWindow(Host, new UiTree(_text), Host.Atlas, root, options, show);
             }
             catch
             {

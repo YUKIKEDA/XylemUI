@@ -41,7 +41,7 @@ public sealed class AccessibilityNameBufferTests(UiThreadFixture ui)
                 Element first = Box().Width(20).Height(5).Accessible(info);
                 Element second = Named("B");
                 button = Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button }).LabelledBy(first);
-                UiTree.Current!.AddAccessibilityRelation(button.Node, AccessibilityRelation.LabelledBy, second.Node);
+                UiWindow.Current!.Tree.AddAccessibilityRelation(button.Node, AccessibilityRelation.LabelledBy, second.Node);
                 return Row(first, second, button);
             });
             AccessibilityTree accessibility = scene.Start();
@@ -88,7 +88,7 @@ public sealed class AccessibilityNameBufferTests(UiThreadFixture ui)
             scene.Mount(() =>
             {
                 row = Row(Named("A"), Box().Width(20).Height(5).Accessible(info)).Accessible(new AccessibilityInfo { Role = SemanticsRole.Row });
-                UiTree.Current!.SetAccessibilityNameSeparator(row.Node, ", ");
+                UiWindow.Current!.Tree.SetAccessibilityNameSeparator(row.Node, ", ");
                 return row;
             });
             AccessibilityTree accessibility = scene.Start();
@@ -189,7 +189,7 @@ public sealed class AccessibilityNameBufferTests(UiThreadFixture ui)
                 Element label = Box().Width(20).Height(5).Accessible(info);
                 Element other = Named("B");
                 button = Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button }).LabelledBy(label);
-                UiTree.Current!.AddAccessibilityRelation(button.Node, AccessibilityRelation.LabelledBy, other.Node);
+                UiWindow.Current!.Tree.AddAccessibilityRelation(button.Node, AccessibilityRelation.LabelledBy, other.Node);
                 return Row(label, other, button);
             });
             AccessibilityTree accessibility = scene.Start();
@@ -279,7 +279,7 @@ public sealed class AccessibilityNameBufferTests(UiThreadFixture ui)
             {
                 Element label = Box().Width(20).Height(5).Accessible(info);
                 slider = Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.Slider }).LabelledBy(label);
-                UiTree.Current!.SetAccessibilityRange(slider.Node, new Prefixed("Minimum"));
+                UiWindow.Current!.Tree.SetAccessibilityRange(slider.Node, new Prefixed("Minimum"));
                 return Row(label, slider);
             });
             AccessibilityTree accessibility = scene.Start();
@@ -341,14 +341,14 @@ public sealed class AccessibilityNameBufferTests(UiThreadFixture ui)
 
         public void Mount(Func<Element> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() => Tree.AppendChild(_root, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(200, 100), 1);

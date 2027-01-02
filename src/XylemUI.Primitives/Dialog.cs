@@ -288,21 +288,21 @@ public static partial class Primitive
 
         // Only the lowest open dialog paints its backdrop ("Stacking"), decided by the order the dialogs opened in: one that starts
         // to close leaves the order at once, and its motion fades the paint it had.
-        DialogTables tables = DialogTables.Of(tree);
+        DialogBackdrops backdrops = DialogBackdrops.Of(tree.WindowOf(backdrop.Node));
         NodeHandle backdropNode = backdrop.Node;
         Paint? fill = dialog.Backdrop;
         _ = Effect.Create(() =>
         {
             if (isOpen.Get())
             {
-                tables.Join(tree, backdropNode, fill);
+                backdrops.Join(tree, backdropNode, fill);
             }
             else
             {
-                tables.Leave(tree, backdropNode);
+                backdrops.Leave(tree, backdropNode);
             }
         });
-        Scope.OnCleanup(() => tables.Leave(tree, backdropNode));
+        Scope.OnCleanup(() => backdrops.Leave(tree, backdropNode));
 
         made = root;
         return backdrop;

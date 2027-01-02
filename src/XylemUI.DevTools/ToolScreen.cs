@@ -403,7 +403,7 @@ internal sealed partial class ToolScreen(
             return;
         }
 
-        if (!row.Window.Core.IsClosed && _path is { } path && row.Window.Core.Tree.Find(path) is { IsNone: false } node)
+        if (!row.Window.Core.IsClosed && _path is { } path && row.Window.Core.Tree.Find(row.Window.Core.UiWindow, path) is { IsNone: false } node)
         {
             Select(row.Window, node);
         }

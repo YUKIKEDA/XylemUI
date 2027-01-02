@@ -46,7 +46,7 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(row);
         RequireScope(nameof(FontPicker));
         options ??= new FontPickerOptions();
-        TextContext text = UiTree.Current?.Text ?? throw new InvalidOperationException("The font picker is in a window with fonts.");
+        TextContext text = UiWindow.Current?.Tree.Text ?? throw new InvalidOperationException("The font picker is in a window with fonts.");
         IFontProvider fonts = text.Fonts;
         IReadOnlySignal<Locale>? locale = Localization.Locale.TryUse(out IReadOnlySignal<Locale>? found) ? found : null;
 

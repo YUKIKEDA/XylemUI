@@ -204,12 +204,12 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
-            using var firstCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using var firstCore = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
             using IPlatformWindow first = app.OpenWindow(firstCore, Hidden("first"));
             D3D11Renderer firstRenderer = ((Win32PlatformWindow)first).Renderer;
             Draw(firstRenderer, Red, x: 0);
 
-            using var secondCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using var secondCore = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
             using IPlatformWindow second = app.OpenWindow(secondCore, Hidden("second"));
             D3D11Renderer secondRenderer = ((Win32PlatformWindow)second).Renderer;
             Draw(secondRenderer, Blue, x: 0);
@@ -361,7 +361,7 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             var second = D3D11Renderer.Create(shared, 0, 48, 40, composed: false);
             ExternalSurface.AddTarget(second);
             var tree = new UiTree();
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             ExternalSurface surface = null!;
             ScopeHandle scope = Scope.Create(
                 () =>
@@ -372,7 +372,7 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
                 },
                 nameof(SharedDeviceTests)
             );
-            UiTree.Current = null;
+            UiWindow.Current = null;
             var list = new DisplayList();
             list.DrawSurface(8, 8, 16, 16, surface, new Vector4(0, 0, 16, 16));
 

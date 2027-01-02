@@ -209,8 +209,8 @@ public static partial class Primitive
         public Element Build()
         {
             // The tree first: the items that name an action read their context while they are made.
-            _tree = UiTree.Current
-                ?? throw new InvalidOperationException("CommandBar is made while a window's root function runs; no tree is current.");
+            _tree = UiWindow.Current?.Tree
+                ?? throw new InvalidOperationException("CommandBar is made while a window's root function runs; no window is current.");
 
             // A flyout's items start their actions from the node focused when it opens, which a standard flyout takes the focus from
             // only once its content is made; the items read it while they are made.

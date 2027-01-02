@@ -59,7 +59,7 @@ internal static class HoverCardCost
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var model = new TodoModel();
             var options = new HoverCardOptions { OpenDelay = TimeSpan.Zero, CloseDelay = TimeSpan.FromHours(1) };
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -81,7 +81,7 @@ internal static class HoverCardCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

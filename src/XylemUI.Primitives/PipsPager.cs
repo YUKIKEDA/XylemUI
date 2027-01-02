@@ -61,8 +61,8 @@ public static partial class Primitive
         CheckButton(options.PreviousButton, nameof(options));
         CheckButton(options.NextButton, nameof(options));
         RequireScope(nameof(PipsPager));
-        UiTree tree = UiTree.Current
-            ?? throw new InvalidOperationException("PipsPager is made while a window's root function runs; no tree is current.");
+        UiTree tree = UiWindow.Current?.Tree
+            ?? throw new InvalidOperationException("PipsPager is made while a window's root function runs; no window is current.");
         return new PipsPagerState(tree, count, selected, pip, options, button).Build();
     }
 

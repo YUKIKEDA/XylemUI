@@ -234,7 +234,7 @@ internal static class LocaleWrapCost
             _signals = new Signal<LocaleData>[rows];
             _text = new TextContext(_fonts);
             _window = new ThemeFollowCost.NoWindow(_scheduler);
-            _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
+            _core = new WindowCore(new UiTree(_text), new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
             _build = () => _scope = Scope.Create(() => _tree.AppendChild(_holder.Node, MakeRows().Node));
             _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
@@ -250,8 +250,8 @@ internal static class LocaleWrapCost
         // The rows built in a scope under the root function's, and their first frame; returns the bytes of the build alone.
         public long Build()
         {
-            UiTree? previous = UiTree.Current;
-            UiTree.Current = _tree;
+            UiWindow? previous = UiWindow.Current;
+            UiWindow.Current = _tree.MainWindow;
             long bytes;
             try
             {
@@ -265,7 +265,7 @@ internal static class LocaleWrapCost
             }
             finally
             {
-                UiTree.Current = previous;
+                UiWindow.Current = previous;
             }
 
             _core.Frames.RunFrame();

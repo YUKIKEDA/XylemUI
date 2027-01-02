@@ -113,14 +113,15 @@ public sealed class MovableContent : IDisposable
 
         Element box = Elements.Grid([], []);
         UiTree tree = box.Tree!;
-        if (_tree is { } made && !ReferenceEquals(made, tree))
+        UiWindow window = tree.WindowOf(box.Node);
+        if (_tree is { } made && made.WindowOf(Root) != window)
         {
             throw new InvalidOperationException("A movable content is placed in the window it was first placed in.");
         }
 
         if (_scope.IsNone)
         {
-            Build(tree);
+            Build(window);
         }
 
         _placeCount++;
@@ -315,16 +316,17 @@ public sealed class MovableContent : IDisposable
     // Makes the content in a scope of its own under the maker's, which its key for a hot reload and its values come from, and takes the
     // scope out of the maker's. A render that throws, or returns a node that cannot be placed, is reported, and the error node is the
     // content, as a part of Show.
-    private void Build(UiTree tree)
+    private void Build(UiWindow window)
     {
-        UiTree? previousTree = UiTree.Current;
+        UiTree tree = window.Tree;
+        UiWindow? previousWindow = UiWindow.Current;
         Computation? running = ReactiveRuntime.Current;
         if (!Scope.TryEnter(_maker, out ScopeRef previousScope))
         {
             throw new InvalidOperationException("The scope that made the movable content was disposed.");
         }
 
-        UiTree.Current = tree;
+        UiWindow.Current = window;
         ReactiveRuntime.Current = null;
         _rendering = true;
         try
@@ -338,7 +340,7 @@ public sealed class MovableContent : IDisposable
                     try
                     {
                         element = _render();
-                        ErrorNode.Verify(tree, element, "A movable content must return a node of the same tree with no parent.");
+                        ErrorNode.Verify(tree, element, "A movable content must return a node of the same window with no parent.");
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
@@ -354,7 +356,7 @@ public sealed class MovableContent : IDisposable
         {
             _rendering = false;
             ReactiveRuntime.Current = running;
-            UiTree.Current = previousTree;
+            UiWindow.Current = previousWindow;
             Scope.Exit(previousScope);
         }
 

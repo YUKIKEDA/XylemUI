@@ -18,32 +18,32 @@ public sealed class ToastHost
     /// <summary>
     /// Initializes a new instance of the <see cref="ToastHost"/> class.
     /// </summary>
-    /// <param name="tree">The window's tree.</param>
+    /// <param name="window">The window.</param>
     /// <param name="owner">The scope that owns the toasts.</param>
     /// <param name="options">Where the toasts show, how they look, and how they move.</param>
     /// <param name="strings">The primitives' strings of the window's locale.</param>
     /// <param name="active">Whether the window is active; <see langword="null"/> where no window provides it, which counts as
     /// active.</param>
     internal ToastHost(
-        UiTree tree,
+        UiWindow window,
         ScopeHandle owner,
         ToastHostOptions options,
         IReadOnlySignal<PrimitiveStrings> strings,
         IReadOnlySignal<bool>? active
     )
     {
-        Tree = tree;
+        Window = window;
         Owner = owner;
         Options = options;
         Strings = strings;
         Active = active;
-        Queue = ToastQueue.Of(tree);
+        Queue = ToastQueue.Of(window);
     }
 
     /// <summary>
-    /// Gets the window's tree.
+    /// Gets the window.
     /// </summary>
-    internal UiTree Tree { get; }
+    internal UiWindow Window { get; }
 
     /// <summary>
     /// Gets the scope that owns the toasts.

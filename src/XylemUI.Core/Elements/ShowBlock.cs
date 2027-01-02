@@ -214,14 +214,14 @@ internal sealed class ShowBlock
     {
         Element element = default;
         ScopeHandle made = default;
-        UiTree? previousTree = UiTree.Current;
+        UiWindow? previousWindow = UiWindow.Current;
         Computation? running = ReactiveRuntime.Current;
         if (!Scope.TryEnter(_owner, out ScopeRef previousScope))
         {
             throw new InvalidOperationException("The scope of Show was disposed.");
         }
 
-        UiTree.Current = _tree;
+        UiWindow.Current = _tree.WindowOfPart(Node);
         ReactiveRuntime.Current = null;
         if (KeptSignals.IsActive)
         {
@@ -236,7 +236,7 @@ internal sealed class ShowBlock
                     try
                     {
                         element = part();
-                        ErrorNode.Verify(_tree, element, "A part of Show must return a node of the same tree with no parent.");
+                        ErrorNode.Verify(_tree, element, "A part of Show must return a node of the same window with no parent.");
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
@@ -249,7 +249,7 @@ internal sealed class ShowBlock
         finally
         {
             ReactiveRuntime.Current = running;
-            UiTree.Current = previousTree;
+            UiWindow.Current = previousWindow;
             Scope.Exit(previousScope);
         }
 
@@ -261,7 +261,7 @@ internal sealed class ShowBlock
     {
         if (!_tree.Nodes.IsAlive(_placeholder))
         {
-            _placeholder = _tree.CreateNode(new LayoutStyle { Hidden = true });
+            _placeholder = _tree.CreateNode(_tree.WindowOfPart(Node), new LayoutStyle { Hidden = true });
         }
 
         return _placeholder;

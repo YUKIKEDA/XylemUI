@@ -15,7 +15,7 @@ internal sealed class UiWindow
     private readonly UiTree _tree;
 
     // Whether the access keys are underlined (design §13.1); _altCues and _menuCues below say why.
-    private readonly Signal<bool> _accessKeyCues = Signal.Create(false);
+    private readonly Signal<bool> _accessKeyCues;
 
     private List<LayoutRequest> _layoutRoots = [];
     private List<LayoutRequest> _layoutRootsSpare = [];
@@ -37,6 +37,9 @@ internal sealed class UiWindow
     public UiWindow(UiTree tree)
     {
         _tree = tree;
+
+        // A window opened later takes the setting the tree has: the tree tells its windows only of a change.
+        _accessKeyCues = Signal.Create(tree.TextEditing.KeyboardCues);
         Number = tree.AddWindow(this);
         Rows = new WindowRows(this);
         Focus = new FocusManager(this);
@@ -45,6 +48,12 @@ internal sealed class UiWindow
         Popups = new OverlayPopupHost(this);
         CachedImages = new WindowImageCache(Images, this);
     }
+
+    /// <summary>
+    /// Gets or sets the window whose parts are made now, where <see cref="Elements"/> makes nodes (design §2.7, "今の窓"): while its root
+    /// function runs, and while an effect makes a part of it; <see langword="null"/> outside them. It belongs to the UI thread.
+    /// </summary>
+    internal static UiWindow? Current { get; set; }
 
     /// <summary>
     /// Gets the tree the window's nodes are in.
@@ -60,6 +69,38 @@ internal sealed class UiWindow
     /// Gets what a frame of the window goes through after its layout.
     /// </summary>
     internal WindowRows Rows { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window closed and gave up what it held (<see cref="Release"/>). One that closed is left
+    /// while nodes made in it live on, in a scope that outlives it: its number is theirs until then, and it runs no frame.
+    /// </summary>
+    internal bool IsReleased { get; private set; }
+
+    /// <summary>
+    /// Gets the number of the window's live nodes, in the tree of its root and out of it.
+    /// </summary>
+    internal int NodeCount { get; private set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a frame's stages run now, so that a part that counts its work of a frame can tell what
+    /// is made in this one from what is made before the next, such as by a key.
+    /// </summary>
+    internal bool IsInFrame { get; set; }
+
+    /// <summary>
+    /// Gets or sets who is told of the parts that come and go: the developer tools, from the first value they try in the window.
+    /// </summary>
+    internal IPartWatcher? PartWatcher { get; set; }
+
+    /// <summary>
+    /// Gets the leaves of each locale that text of the window was made under, with its language and its direction.
+    /// </summary>
+    internal Dictionary<IReadOnlySignal<Locale>, UiTree.LocaleLeaves> LocaleLeaves { get; } = [];
+
+    /// <summary>
+    /// Gets or sets the leaves of the locale asked for last, which nearly all the texts of a window have.
+    /// </summary>
+    internal UiTree.LocaleLeaves? LastLocale { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether the window is neither hidden nor minimized (<see cref="SetVisible"/>).
@@ -141,7 +182,7 @@ internal sealed class UiWindow
             field = value;
             for (int i = 0; i < _tree.Nodes.SlotCount; i++)
             {
-                if (!_tree.Nodes.TryGetHandleAt(i, out NodeHandle node))
+                if (!_tree.Nodes.TryGetHandleAt(i, out NodeHandle node) || _tree.Nodes.GetRef(node).Dirty.Window != Number)
                 {
                     continue;
                 }
@@ -280,13 +321,6 @@ internal sealed class UiWindow
     /// marked otherwise since. <see langword="null"/> for a tree that never had one.
     /// </summary>
     internal List<NodeHandle>? WindowButtons { get; private set; }
-
-    /// <summary>
-    /// Gets or sets what the window's access key, Alt and a letter or a digit that no handler stopped, does (design §13.1, "The
-    /// window's access keys"): the primitives set it, given the window's input, the letter, and the key's time, and it returns whether
-    /// the key did something.
-    /// </summary>
-    internal Func<WindowInput, char, TimeSpan, bool>? AccessKeys { get; set; }
 
     /// <summary>
     /// Gets or sets what Alt alone and F10 do (design §13.1, "The menu bar"), after no handler stopped them: the primitives set it,
@@ -521,6 +555,7 @@ internal sealed class UiWindow
     {
         UiWindow before = _tree.WindowOf(in node);
         node.Dirty.Window = Number;
+        NodeMade();
         if (node.Dirty.HasWindowRows)
         {
             Rows.Take(before.Rows, handle, node.Text);
@@ -550,6 +585,66 @@ internal sealed class UiWindow
         {
             _paintUpdates.Add(handle);
             NoteWork();
+        }
+
+        before.NodeGone();
+    }
+
+    /// <summary>
+    /// Counts a node that the window has from now on.
+    /// </summary>
+    internal void NodeMade() => NodeCount++;
+
+    /// <summary>
+    /// Counts out a node that was freed or went to another window. The last one of a window that closed takes its number with it.
+    /// </summary>
+    internal void NodeGone()
+    {
+        if (--NodeCount == 0 && IsReleased)
+        {
+            _tree.RemoveWindow(this);
+        }
+    }
+
+    /// <summary>
+    /// Ends the window in its tree (design §2.7, "窓を閉じる時"): frees the nodes of its root and of its popups, and empties its clock,
+    /// its images, its accessibility tree, and its queues. Its number is free once no node has it. The window's root scope is disposed
+    /// before, and no frame of it runs. A second call does nothing.
+    /// </summary>
+    internal void Release()
+    {
+        if (IsReleased)
+        {
+            return;
+        }
+
+        FrameNeeded = null;
+        for (int i = Popups.Opened.Count - 1; i >= 0; i--)
+        {
+            RemoveRoot(Popups.Opened[i].Root);
+        }
+
+        RemoveRoot(WindowRoot);
+        RemoveRoot(Root);
+        MadeAccessibility?.Stop();
+        MadeAccessibility = null;
+        Animations.Clear();
+        CachedImages.ReleaseAll();
+        Pictures.Clear();
+        Rows.Clear();
+        _layoutRoots.Clear();
+        _layoutRootsSpare.Clear();
+        _paintUpdates.Clear();
+        _paintUpdatesSpare.Clear();
+        DeferredRequests.Clear();
+        ContentSnapshots.Clear();
+        WindowButtons = null;
+        _unread = null;
+        PartWatcher = null;
+        IsReleased = true;
+        if (NodeCount == 0)
+        {
+            _tree.RemoveWindow(this);
         }
     }
 
@@ -719,6 +814,14 @@ internal sealed class UiWindow
         }
 
         WindowButtons.Add(node);
+    }
+
+    private void RemoveRoot(NodeHandle root)
+    {
+        if (_tree.Nodes.IsAlive(root))
+        {
+            _tree.Remove(root);
+        }
     }
 
     private void DropDead(List<LayoutRequest> requests)

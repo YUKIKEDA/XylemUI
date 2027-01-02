@@ -169,7 +169,7 @@ public static partial class Primitive
 
             Element content = _grid.MadeCell(column, look.Item);
             Element before = MakeMarked(state, expander, look);
-            ErrorNode.Verify(Tree, before, "The part a tree table's expander makes must be a node of the same tree with no parent.");
+            ErrorNode.Verify(Tree, before, "The part a tree table's expander makes must be a node of the same window with no parent.");
             return _grid.MarkCell(_grid.LookCell(content, before, columnKey), columnKey);
         }
 

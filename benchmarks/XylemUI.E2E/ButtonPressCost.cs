@@ -78,7 +78,7 @@ internal static class ButtonPressCost
             var frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, default, time: _time);
             _input = new WindowInput(_tree, frames, new NoPlatform());
             var model = new TodoModel();
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -111,7 +111,7 @@ internal static class ButtonPressCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

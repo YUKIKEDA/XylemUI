@@ -49,7 +49,7 @@ internal static class TransitionCost
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _time);
             Color black = Color.FromRgb(0x000000);
             Color white = Color.FromRgb(0xFFFFFF);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -86,7 +86,7 @@ internal static class TransitionCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(400, 300), 1);

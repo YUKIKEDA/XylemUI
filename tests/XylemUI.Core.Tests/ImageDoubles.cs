@@ -260,7 +260,7 @@ internal static class ImageDoubles
         // Runs the root function, puts each element it returns in the root, and draws the first frame.
         public void MountEach(Func<Element[]> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 RootScope = Scope.Create(() =>
@@ -273,7 +273,7 @@ internal static class ImageDoubles
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _scopes.Add(RootScope);
@@ -288,7 +288,7 @@ internal static class ImageDoubles
         {
             Element element = default;
             ScopeHandle scope;
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 scope = Scope.Create(() =>
@@ -299,7 +299,7 @@ internal static class ImageDoubles
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _scopes.Add(scope);

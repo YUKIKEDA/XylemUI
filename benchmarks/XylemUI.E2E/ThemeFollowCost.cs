@@ -405,7 +405,7 @@ internal static class ThemeFollowCost
             };
 
             // The core owns the window and the atlas from Connect on, and disposes them with itself.
-            _core = new WindowCore(_text, _settings, null, null, null, null);
+            _core = new WindowCore(new UiTree(_text), _settings, null, null, null, null);
             _tree = _core.Tree;
             _body = () => _tree.AppendChild(_holder.Node, MakeGrid().Node);
 
@@ -441,8 +441,8 @@ internal static class ThemeFollowCost
         // The microseconds and the bytes of one build of the buttons, put in the box.
         public (double Us, long Bytes) Build()
         {
-            UiTree? previous = UiTree.Current;
-            UiTree.Current = _tree;
+            UiWindow? previous = UiWindow.Current;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 long before = GC.GetAllocatedBytesForCurrentThread();
@@ -459,7 +459,7 @@ internal static class ThemeFollowCost
             }
             finally
             {
-                UiTree.Current = previous;
+                UiWindow.Current = previous;
             }
         }
 

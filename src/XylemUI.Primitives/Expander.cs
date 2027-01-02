@@ -107,7 +107,7 @@ public static partial class Primitive
 
         var parts = new DisclosureParts(button, holder, isOpen, stays);
         Element made = frame(parts);
-        ErrorNode.Verify(tree, made, "The frame of a header must return a node of the same tree with no parent.");
+        ErrorNode.Verify(tree, made, "The frame of a header must return a node of the same window with no parent.");
         tree.AppendChild(button.Node, made.Node);
         return parts;
     }
@@ -281,19 +281,19 @@ public static partial class Primitive
             }
         }
 
-        // Makes the content in a scope of its own under the part's, with the tree as the current one, and with no effect reading what
+        // Makes the content in a scope of its own under the part's, with the window as the current one, and with no effect reading what
         // the content reads, as a stack's child is made. The content's box does not shrink, so that the clipping box cuts it. Its
         // last cleanup takes the content out of it first, so that its removal frees only what the content's scope owns.
         private void Build()
         {
-            UiTree? previousTree = UiTree.Current;
+            UiWindow? previousWindow = UiWindow.Current;
             Computation? running = ReactiveRuntime.Current;
             if (!Scope.TryEnter(_owner, out ScopeRef previousScope))
             {
                 throw new InvalidOperationException($"The scope of {_part} was disposed.");
             }
 
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.WindowOfPart(Clip.Node);
             ReactiveRuntime.Current = null;
             try
             {
@@ -304,7 +304,7 @@ public static partial class Primitive
                         try
                         {
                             element = _content();
-                            ErrorNode.Verify(_tree, element, $"The content of {_part} must return a node of the same tree with no parent.");
+                            ErrorNode.Verify(_tree, element, $"The content of {_part} must return a node of the same window with no parent.");
                         }
                         catch (Exception exception) when (exception is not InvariantViolationException)
                         {
@@ -332,7 +332,7 @@ public static partial class Primitive
             finally
             {
                 ReactiveRuntime.Current = running;
-                UiTree.Current = previousTree;
+                UiWindow.Current = previousWindow;
                 Scope.Exit(previousScope);
             }
 

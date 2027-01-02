@@ -364,6 +364,56 @@ public sealed class DevToolsRemadePartsTests : IDisposable
         async Task<JsonElement> PictureAsync() => (await Tools.AskAsync(app, client, """{"id":4,"command":"screenshot"}""")).GetProperty("result");
     }
 
+    /// <summary>
+    /// Values tried in two windows of one app are each window's: a part that one window makes again shows its value again while the other
+    /// window has one too, and also after that one was taken away.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two windows, each with a box that a signal shows.
+    ///
+    /// Steps:
+    /// - Try a padding on each box. Make the second window's box again; read. Take the first window's value away; make the second's again;
+    ///   read.
+    ///
+    /// Expected:
+    /// - The second box has its tried padding both times, and the first the app's at the end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PartMadeAgain_InASecondWindow_ShowsItsValue()
+    {
+        var isShown = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Part("first", 1)));
+        HeadlessWindow second = app.OpenWindow(() => Column(Show(isShown, static () => Part("second", 1))));
+        _ = app.PumpAndSettle();
+        using var tools = new Tools(app);
+        await using PipeClient client = await tools.ConnectAsync();
+        _ = await tools.SetAsync(client, "first", "Padding", "9");
+        string request =
+            "{\"id\":2,\"command\":\"set_style\",\"window\":2,\"node\":\""
+            + NodeWriter.IdOf(second.Find("second").Node)
+            + "\",\"name\":\"Padding\",\"value\":\"7\"}";
+        JsonElement tried = await Tools.AskAsync(app, client, request);
+        Assert.True(tried.TryGetProperty("result", out _), tried.ToString());
+
+        float both = MakeAgain();
+        _ = await tools.UnsetAsync(client, "first");
+        float alone = MakeAgain();
+
+        Assert.Equal((7f, 7f), (both, alone));
+        Assert.Equal([1], PaddingsOf(app, "first"));
+
+        float MakeAgain()
+        {
+            isShown.Set(false);
+            _ = app.PumpAndSettle();
+            isShown.Set(true);
+            _ = app.PumpAndSettle();
+            return app.Tree.Nodes.GetRef(second.Find("second").Node).Layout.Style.Padding.Top.ResolveOrZero(0);
+        }
+    }
+
     private static Element Part(string name, int padding) => Box().Padding(padding).TestId(name);
 
     // The box of a virtualized list, five rows high.

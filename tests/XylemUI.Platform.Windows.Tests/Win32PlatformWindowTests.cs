@@ -37,7 +37,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var settings = new Win32PlatformSettings();
-            using var core = new WindowCore(null, settings, null, null, null, null);
+            using var core = new WindowCore(new UiTree(), settings, null, null, null, null);
             var window = new Win32PlatformWindow(core, settings, "clock", 200, 100);
             HANDLE clock = (HANDLE)window.Renderer.FrameLatencyWaitableObject;
             Win32FrameScheduler scheduler = window.Frames;
@@ -91,7 +91,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 },
             };
             using var atlas = new GlyphAtlas(app.CreateRasterizer, threads: 1);
-            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
             var spec = new WindowSpec
             {
                 Title = "wrapped",
@@ -145,9 +145,9 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             {
                 Win32Window native = window.Window;
                 _ = SendMessageW(native.Hwnd, WM.WM_ACTIVATE, WA_ACTIVE, 0);
-                bool activeAfterFirst = core.Tree.MainWindow.Focus.IsWindowActive;
+                bool activeAfterFirst = core.UiWindow.Focus.IsWindowActive;
                 _ = SendMessageW(native.Hwnd, WM.WM_ACTIVATE, WA_INACTIVE, 0);
-                bool activeAfterSecond = core.Tree.MainWindow.Focus.IsWindowActive;
+                bool activeAfterSecond = core.UiWindow.Focus.IsWindowActive;
                 window.Frames.CancelFrame();
                 native.GestureFrameNeeded!();
                 bool frameAsked = window.Frames.HasPendingFrame;
@@ -158,7 +158,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 Assert.Same(core.Input, native.TextInputReceived!.Target);
                 Assert.Same(core.Input, native.ExternalDrops);
                 Assert.Same(core.Input, native.Accessibility!.Input);
-                Assert.Same(window.TextInput, core.Tree.MainWindow.TextInput);
+                Assert.Same(window.TextInput, core.UiWindow.TextInput);
                 Assert.True(activeAfterFirst);
                 Assert.False(activeAfterSecond);
                 Assert.True(frameAsked);
@@ -441,7 +441,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 using (hostSettings)
                 using (core)
                 {
-                    bool reducedBefore = core.Tree.MainWindow.Animations.ReduceMotion;
+                    bool reducedBefore = core.UiWindow.Animations.ReduceMotion;
                     TextEditingSettings editingBefore = core.Tree.TextEditing;
                     rendering = TextRenderingParameters.Default with { Gamma = 2.2f };
                     reduces = false;
@@ -455,7 +455,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                     Assert.Equal(3f, editingBefore.CaretWidth);
                     Assert.Equal(rendering, window.Renderer.TextRendering);
                     Assert.Equal(rendering, core.Frames.TextRendering);
-                    Assert.False(core.Tree.MainWindow.Animations.ReduceMotion);
+                    Assert.False(core.UiWindow.Animations.ReduceMotion);
                     Assert.Equal(4f, core.Tree.TextEditing.CaretWidth);
                     Assert.Equal(["ja", "en"], seen);
                     Assert.Equal([true, false], forms);
@@ -507,7 +507,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 using var app = new Win32PlatformApp { UseWarp = true };
                 var notices = new List<PlatformSettingsChanges>();
                 app.Settings.Changed += notices.Add;
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+                using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
                 languages = ["en-US"];
                 use24HourForm = true;
                 int beforeOpen = notices.Count;
@@ -612,13 +612,13 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             native.Closed += (_, _) =>
             {
                 destroyed++;
-                inputMethodAtDestroy = core.Tree.MainWindow.TextInput;
+                inputMethodAtDestroy = core.UiWindow.TextInput;
                 providerAtDestroy = native.Accessibility;
                 waitedAtDestroy = window.Frames.WaitHandle;
                 clocksAtDestroy = Win32MessageLoop.Clocks.Count;
             };
 
-            bool hadBoth = core.Tree.MainWindow.TextInput is not null && native.Accessibility is not null;
+            bool hadBoth = core.UiWindow.TextInput is not null && native.Accessibility is not null;
 
             core.Dispose();
             hostSettings.Dispose();
@@ -639,7 +639,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             Assert.Null(native.ExternalDrops);
             Assert.Null(native.Accessibility);
             Assert.False(native.IsAlive);
-            Assert.Null(core.Tree.MainWindow.TextInput);
+            Assert.Null(core.UiWindow.TextInput);
         });
 
     /// <summary>
@@ -757,7 +757,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         WindowCore core;
         try
         {
-            core = new WindowCore(null, settings, null, null, supported, null);
+            core = new WindowCore(new UiTree(), settings, null, null, supported, null);
         }
         catch
         {

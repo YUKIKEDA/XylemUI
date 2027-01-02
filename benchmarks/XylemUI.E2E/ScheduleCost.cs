@@ -109,7 +109,7 @@ internal static class ScheduleCost
                 },
                 OpenEditor = request => _draft = request.Draft,
             };
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -128,7 +128,7 @@ internal static class ScheduleCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

@@ -108,7 +108,7 @@ internal static class TileClipCost
             _frames = new WindowFrames(_tree, root, _target, _atlas, new HeldFrames(), Color.FromRgb(0x202020));
             _hidden = _tree.CreateNode(new LayoutStyle { Hidden = true });
             _tree.AppendChild(root, _hidden);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -123,7 +123,7 @@ internal static class TileClipCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(1280, 800), 1);

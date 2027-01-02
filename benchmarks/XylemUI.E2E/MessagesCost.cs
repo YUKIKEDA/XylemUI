@@ -233,14 +233,14 @@ internal static class MessagesCost
         // Makes the content under the tables' signal, as Localization.Provide gives a part of the screen, and lays it out once.
         public void Mount(Func<Element> content)
         {
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() => _tree.AppendChild(_root, Localization.Provide(Tables, content).Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frames.Resize(new Size(800, 600), 1);

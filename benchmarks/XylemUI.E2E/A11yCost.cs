@@ -167,7 +167,7 @@ internal static class A11yCost
         Signal<string> label = Signal.Create("first");
         Signal<IReadOnlyList<int>>? rowItems = scroll ? Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 10_000)]) : null;
         VirtualListState? listState = scroll ? new VirtualListState() : null;
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         ScopeHandle scope;
         NodeHandle first = default;
         NodeHandle listBox = default;
@@ -325,7 +325,7 @@ internal static class A11yCost
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
 
         Invalidation.NotifyWindowResized(tree, root, new Size(800, 20_000));

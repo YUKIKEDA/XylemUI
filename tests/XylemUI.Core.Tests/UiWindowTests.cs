@@ -32,9 +32,9 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             var second = new UiWindow(tree);
             NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
             NodeHandle firstLeaf = Leaf(tree, Box(tree, firstRoot, Fixed(200, 100)), 10, 10);
-            NodeHandle box = tree.CreateNode(Fixed(200, 100));
+            NodeHandle box = tree.CreateNode(second, Fixed(200, 100));
             NodeHandle leaf = Leaf(tree, box, 10, 10);
-            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(second, new LayoutStyle());
             LayOut(first, firstRoot);
             LayOut(second, secondRoot);
             tree.AppendChild(secondRoot, box);
@@ -102,7 +102,7 @@ public sealed class UiWindowTests(UiThreadFixture ui)
                 _ => new IntrinsicWidths(content.Width, content.Width, DependsOnHeight: false)
             );
             tree.AppendChild(box, leaf);
-            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(second, new LayoutStyle());
             LayOut(first, firstRoot);
             LayOut(second, secondRoot);
             Clean(first);
@@ -112,6 +112,7 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             Invalidation.Invalidate(tree, leaf, ChangeKind.TextContent);
             Assert.Single(first.ContentSnapshots);
             tree.DetachAfter(firstRoot, default, box);
+            tree.GiveToWindow(box, second);
             tree.AppendChild(secondRoot, box);
 
             Assert.Empty(first.ContentSnapshots);
@@ -154,7 +155,7 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             UiWindow first = tree.MainWindow;
             var second = new UiWindow(tree);
             NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
-            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(second, new LayoutStyle());
             NodeHandle firstBox = Box(tree, firstRoot, Fixed(200, 100));
             NodeHandle secondBox = Box(tree, secondRoot, Fixed(200, 100));
             LayOut(first, firstRoot);
@@ -207,7 +208,7 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             NodeHandle b = Box(tree, firstRoot, Fixed(20, 10));
             tree.SetAccessibility(a, new AccessibilityInfo { Role = SemanticsRole.Button, Name = "a" });
             tree.SetAccessibility(b, new AccessibilityInfo { Role = SemanticsRole.Button, Name = "b" });
-            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(second, new LayoutStyle());
             LayOut(first, firstRoot);
             LayOut(second, secondRoot);
             first.Accessibility.Start();
@@ -219,7 +220,9 @@ public sealed class UiWindowTests(UiThreadFixture ui)
 
             tree.DetachAfter(firstRoot, a, b);
             tree.DetachAfter(firstRoot, default, a);
+            tree.GiveToWindow(a, second);
             tree.AppendChild(secondRoot, a);
+            tree.GiveToWindow(b, second);
             tree.AppendChild(secondRoot, b);
             Assert.Equal(0, first.Accessibility.HiddenCount);
 
@@ -288,11 +291,12 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             UiWindow first = tree.MainWindow;
             var second = new UiWindow(tree);
             var watched = new Watched(first);
-            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(second, new LayoutStyle());
             LayOut(second, secondRoot);
             Publish(first);
 
             tree.DetachAfter(watched.Root, default, watched.Container);
+            tree.GiveToWindow(watched.Container, second);
             tree.AppendChild(secondRoot, watched.Container);
             tree.SetStyle(watched.Content, Fixed(100, 90));
             Assert.Same(watched.Scroll, tree.ScrollStateOf(watched.Container));
@@ -341,7 +345,7 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             UiWindow first = tree.MainWindow;
             var second = new UiWindow(tree);
             NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
-            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(second, new LayoutStyle());
             var moved = new SpansHost(tree, Box(tree, firstRoot, Fixed(100, 20)), new VirtualListState());
             var stays = new SpansHost(tree, Box(tree, firstRoot, Fixed(100, 20)), new VirtualListState());
             LayOut(first, firstRoot);
@@ -353,6 +357,7 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             }
 
             tree.DetachAfter(firstRoot, default, moved.Node);
+            tree.GiveToWindow(moved.Node, second);
             tree.AppendChild(secondRoot, moved.Node);
             Assert.Same(stays, Assert.Single(first.Rows.Spans.Values));
             Assert.Same(stays, Assert.Single(first.Rows.KeepingSpans));
@@ -399,11 +404,11 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             var tree = new UiTree();
             UiWindow first = tree.MainWindow;
             var second = new UiWindow(tree);
-            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(second, new LayoutStyle());
             LayOut(first, tree.CreateNode(new LayoutStyle()));
             LayOut(second, secondRoot);
             int made = 0;
-            UiTree.Current = tree;
+            UiWindow.Current = second;
             ScopeHandle scope;
             try
             {
@@ -431,7 +436,7 @@ public sealed class UiWindowTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             LayoutEngine.RunLayoutPass(second);
@@ -481,7 +486,7 @@ public sealed class UiWindowTests(UiThreadFixture ui)
         public Watched(UiWindow window)
         {
             UiTree tree = window.Tree;
-            Root = tree.CreateNode(new LayoutStyle());
+            Root = tree.CreateNode(window, new LayoutStyle());
             Container = Box(tree, Root, Fixed(100, 50) with { OverflowY = Overflow.Scroll });
             Content = Box(tree, Container, Fixed(100, 80));
             tree.SetScrollState(Container, Scroll);

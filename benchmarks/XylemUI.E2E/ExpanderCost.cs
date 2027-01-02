@@ -66,7 +66,7 @@ internal static class ExpanderCost
                 Curve.CubicBezier(1, 1, 0, 1)
             );
             var items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Sections)]);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -101,7 +101,7 @@ internal static class ExpanderCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(1200, 800), 1);

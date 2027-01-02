@@ -301,7 +301,7 @@ public sealed class VirtualColumns
             Rows = _tree.MarkRows(host.Node);
             Rows.Columns.Add(this);
         }
-        else if (_tree != host.Tree)
+        else if (_tree != host.Tree || Rows != _tree.WindowOf(host.Node).Rows)
         {
             throw new InvalidOperationException("The cells of the columns are in the tree of their first row.");
         }

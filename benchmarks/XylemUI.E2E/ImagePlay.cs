@@ -33,14 +33,14 @@ internal static class ImagePlay
         NodeHandle root = tree.CreateNode(new LayoutStyle());
         var target = new TreeScene.TimingTarget(scene.Renderer);
         var frames = new WindowFrames(tree, root, target, scene.Atlas, scene.Frames, scene.Clear, scene.Renderer.TextRendering);
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         try
         {
             _ = Scope.Create(() => tree.AppendChild(root, Image(ImageSource.FromFile(path)).Node));
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
 
         float scale = scene.Window.ScaleFactor;

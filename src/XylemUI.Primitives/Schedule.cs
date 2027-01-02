@@ -106,7 +106,7 @@ public static partial class Primitive
     /// <returns>The function, which may be called after the build.</returns>
     internal static Func<DateOnly> ScheduleClock()
     {
-        UiWindow window = UiTree.Current!.MainWindow;
+        UiWindow window = UiWindow.Current!;
         return () => DateOnly.FromDateTime(window.Time.GetLocalNow().DateTime);
     }
 
@@ -201,9 +201,10 @@ public static partial class Primitive
         {
             (_appointments, _options, _dress) = (appointments, options, dress);
             (_placeBar, _placeTimed, _placeInMonth) = (PlaceBar, PlaceTimed, PlaceInMonth);
-            _tree = UiTree.Current!;
+            UiWindow window = UiWindow.Current!;
+            _tree = window.Tree;
             _use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? use24) ? use24 : null;
-            DateTime now = _tree.MainWindow.Time.GetLocalNow().DateTime;
+            DateTime now = window.Time.GetLocalNow().DateTime;
             _today = Signal.Create(DateOnly.FromDateTime(now));
             _minute = Signal.Create(MinuteOf(now));
             _view = options.View ?? Signal.Create(ScheduleView.Week);

@@ -331,6 +331,15 @@ internal static class ThrowHelper
         throw new InvalidOperationException("The list changed after the enumerator was made.");
 
     /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a node is put under a node of another window, whose scope the child's outlives
+    /// or not (design §2.7, "今の窓").
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowChildOfAnotherWindow() =>
+        throw new InvalidOperationException("A child is a node of the same window as its parent; a MovableContent goes from place to place.");
+
+    /// <summary>
     /// Throws <see cref="ArgumentOutOfRangeException"/> for a coordinate, a radius, or an angle that is NaN or infinite.
     /// </summary>
     /// <param name="parameterName">The name of the parameter.</param>

@@ -32,8 +32,8 @@ public sealed partial class Win32PlatformWindowTests
         {
             using var app = new Win32PlatformApp { UseWarp = true };
             using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
-            var first = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
-            using var second = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            var first = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
+            using var second = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
             (string, TitleBarKind) custom;
             (string, TitleBarKind) customNative;
             (string, TitleBarKind) customControls;
@@ -281,7 +281,7 @@ public sealed partial class Win32PlatformWindowTests
         ui.Invoke(() =>
         {
             using var settings = new Win32PlatformSettings();
-            using var core = new WindowCore(null, settings, null, null, null, null);
+            using var core = new WindowCore(new UiTree(), settings, null, null, null, null);
 
             Exception? undefined = Record.Exception(() => new Win32PlatformWindow(core, settings, "x", 200, 100, titleBar: (TitleBarKind)7));
 

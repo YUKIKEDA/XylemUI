@@ -784,7 +784,7 @@ internal static class InputCost
             _input.SetActive(true);
             if (transient)
             {
-                UiTree.Current = _tree;
+                UiWindow.Current = _tree.MainWindow;
                 try
                 {
                     _scope = Scope.Create(() =>
@@ -799,7 +799,7 @@ internal static class InputCost
                 }
                 finally
                 {
-                    UiTree.Current = null;
+                    UiWindow.Current = null;
                 }
 
                 frames.RunFrame();

@@ -503,15 +503,15 @@ public sealed class ToolWindowTests
         app.App.Focus(app.App.FindByRole(SemanticsRole.Button).Single());
         app.Toggle();
         UiTree tree = app.Window.Core.Tree;
-        tree.MainWindow.Accessibility.Start();
+        app.Window.Core.UiWindow.Accessibility.Start();
         var stops = new List<string>();
         var texts = new List<string>();
         while (stops.Count < 100 && (stops.Count < 2 || stops[^1] != stops[0]))
         {
             _ = app.Window.Keyboard.Press(Key.Tab);
             _ = app.App.PumpAndSettle();
-            tree.MainWindow.Accessibility.Update();
-            AccessibilityNode at = tree.MainWindow.Accessibility.Find(tree.MainWindow.Focus.Focused)!;
+            app.Window.Core.UiWindow.Accessibility.Update();
+            AccessibilityNode at = app.Window.Core.UiWindow.Accessibility.Find(app.Window.Core.UiWindow.Focus.Focused)!;
             stops.Add($"{at.Role} \"{at.Name}\"");
             if (at is { Role: SemanticsRole.Group, Name: "Values" })
             {

@@ -62,7 +62,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
         // The app's root scope, which the windows' belong to (design §6.0.1, "Scope の持ち主とアプリの根"); it goes with the app, so
         // it is no leak of a window either.
-        _app = new AppCore("HeadlessApp", this, options.QuitMode);
+        _app = new AppCore("HeadlessApp", this, options.QuitMode, Text);
 
         // Scopes made before the app are not its leaks (AssertNoLeakedScopes). The tracker keeps the scopes it recorded after it is
         // turned off, such as those of an app that was never disposed, so they are read with the tracker on or off (PR #1078).
@@ -564,8 +564,10 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// </summary>
     internal WindowCore Core => _main.Core;
 
-    /// <inheritdoc cref="HeadlessWindow.Tree"/>
-    internal UiTree Tree => _main.Tree;
+    /// <summary>
+    /// Gets the app's one tree, which the nodes of every window are in.
+    /// </summary>
+    internal UiTree Tree => _app.Tree;
 
     /// <summary>
     /// Gets the main window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).

@@ -1,12 +1,15 @@
 namespace XylemUI;
 
 /// <summary>
-/// A node of a window's tree, as the component API hands it around (design §2.13, "The component API"): the tree and the node.
+/// A node of a window, as the component API hands it around (design §2.13, "The component API"): the window it was in and the node.
 /// The functions of <see cref="Elements"/> make one; the methods of <see cref="ElementExtensions"/> set its style and return it.
 /// <see langword="default"/> is no node.
 /// </summary>
 public readonly struct Element : IEquatable<Element>
 {
+    // The window the node was in when the element was made: it answers for a node that is gone, and its tree is the element's.
+    private readonly UiWindow? _window;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="Element"/> struct.
     /// </summary>
@@ -14,19 +17,33 @@ public readonly struct Element : IEquatable<Element>
     /// <param name="node">The node.</param>
     internal Element(UiTree tree, NodeHandle node)
     {
-        Tree = tree;
+        _window = tree.Nodes.IsAlive(node) ? tree.WindowOf(node) : tree.CurrentWindow;
         Node = node;
     }
 
     /// <summary>
     /// Gets a value indicating whether this is no node.
     /// </summary>
-    public bool IsNone => Tree is null;
+    public bool IsNone => _window is null;
 
     /// <summary>
     /// Gets the tree the node is in; <see langword="null"/> for no node.
     /// </summary>
-    internal UiTree? Tree { get; }
+    internal UiTree? Tree => _window?.Tree;
+
+    /// <summary>
+    /// Gets the window the node is in. An app may hold the element of a node that is gone, as a handler that awaited dispatches an
+    /// action from a button that a list has taken away since: that one's window is the one it was made in.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">This is no node (<see langword="default"/>).</exception>
+    internal UiWindow Window
+    {
+        get
+        {
+            UiTree tree = TreeOrThrow();
+            return tree.Nodes.IsAlive(Node) ? tree.WindowOf(Node) : _window!;
+        }
+    }
 
     /// <summary>
     /// Gets the node.
@@ -57,6 +74,14 @@ public readonly struct Element : IEquatable<Element>
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(Tree, Node);
+
+    /// <summary>
+    /// Returns whether this is a node of a window, which a part of the window can take: the scope of an element of another window goes
+    /// with that one (design §2.7, "今の窓").
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool IsIn(UiWindow window) => _window is not null && Window == window;
 
     /// <summary>
     /// Returns the tree, or throws when this is no node.

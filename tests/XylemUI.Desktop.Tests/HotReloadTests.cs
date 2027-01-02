@@ -210,7 +210,8 @@ public sealed class HotReloadTests
     /// - Rebuild; pump. Close the second window as the user. Open it again with its signal.
     ///
     /// Expected:
-    /// - The same three windows, the moved one where it was, and the first still takes no input. Each content ran twice and took its
+    /// - The same three windows, each with as many nodes in the app's tree as before, the moved one where it was, and the first still
+    ///   takes no input. Each content ran twice and took its
     ///   signals back with their values, the rows of the list too. Nothing was reported.
     /// - The close asks the new tree's Closing alone, closes the third window too, and gives the first its input back; the new tree's signal opens a new window.
     /// </remarks>
@@ -275,10 +276,12 @@ public sealed class HotReloadTests
         }
 
         int made = rows.Count;
+        int[] nodes = [.. before.Select(window => window.Core.UiWindow.NodeCount)];
         HotReload.RebuildAll();
         _ = app.PumpAndSettle();
 
         Assert.Equal(3, before.Length);
+        Assert.Equal(nodes, before.Select(window => window.Core.UiWindow.NodeCount));
         Assert.Equal(before, app.Windows);
         Assert.Equal(moved, before[1].Placement);
         Assert.False(before[0].TakesInput);
@@ -1380,7 +1383,7 @@ public sealed class HotReloadTests
         Assert.Same(owned, app.Windows[1]);
         Assert.Equal(2, runs);
         Assert.Equal(new TextSelection(1, 2), before);
-        Assert.Equal(owned.Find("field").Node, owned.Tree.MainWindow.Focus.Focused);
+        Assert.Equal(owned.Find("field").Node, owned.Core.UiWindow.Focus.Focused);
         Assert.Equal(new TextSelection(1, 2), owned.Ime.Client!.Selection);
         Assert.Equal(10, owned.Tree.ScrollOffsetOf(owned.Find("view").Node).Y);
         Assert.Empty(app.TakeExceptions());

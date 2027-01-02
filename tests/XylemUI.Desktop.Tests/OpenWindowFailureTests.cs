@@ -197,7 +197,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         });
 
     private static WindowCore Open(FakeHost host, TextContext text, GlyphAtlas atlas) =>
-        XylemApp.OpenWindow(host, text, atlas, Box, new WindowOptions("fake", 320, 200), show: true);
+        XylemApp.OpenWindow(host, new UiTree(text), atlas, Box, new WindowOptions("fake", 320, 200), show: true);
 
     // What an opened window registers outside itself: its scopes, its handler of the settings, its window, and its rasterizers.
     private static (int Scopes, int Handlers, int Windows, int Rasterizers) Registered(FakeHost host)
@@ -218,7 +218,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         private readonly Queue<Action> _posted = new();
 
         public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned) =>
-            XylemApp.OpenWindow(host, text, atlas, root, options ?? new WindowOptions(), show: true, owned: owned);
+            XylemApp.OpenWindow(host, new UiTree(text), atlas, root, options ?? new WindowOptions(), show: true, owned: owned);
 
         public WindowCore OpenToolWindow(ToolWindow tool) => throw new NotSupportedException();
 

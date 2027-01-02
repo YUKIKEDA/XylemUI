@@ -52,17 +52,17 @@ internal abstract class DragSourceEntry(DragSourceOptions options, ScopeRef scop
     public PopupBlock? Preview { get; set; }
 
     /// <summary>
-    /// Gets or sets the tree <see cref="Preview"/> is in, of the source's window; <see langword="null"/> with no preview.
+    /// Gets or sets the window <see cref="Preview"/> is in, the source's; <see langword="null"/> with no preview.
     /// </summary>
-    public UiTree? PreviewTree { get; set; }
+    public UiWindow? PreviewWindow { get; set; }
 
     /// <summary>
     /// Makes the preview for another window of the app, open, in a scope under the source's.
     /// </summary>
-    /// <param name="tree">The window's tree.</param>
+    /// <param name="window">The window.</param>
     /// <param name="preview">The preview's popup block, or <see langword="null"/> when the source's scope is gone.</param>
     /// <returns>The scope, which closes the preview when it is disposed; none when the source's scope is gone.</returns>
-    public ScopeHandle MakePreview(UiTree tree, out PopupBlock? preview)
+    public ScopeHandle MakePreview(UiWindow window, out PopupBlock? preview)
     {
         preview = null;
         if (!Scope.IsAlive(scope))
@@ -71,16 +71,24 @@ internal abstract class DragSourceEntry(DragSourceOptions options, ScopeRef scop
         }
 
         PopupBlock? made = null;
-        ScopeHandle under = Scope.CreateUnder(scope, () => made = CreatePreview(tree, default, Signal.Create(true)), "Drag preview");
-        preview = made;
-        return under;
+        UiWindow? previous = UiWindow.Current;
+        UiWindow.Current = window;
+        try
+        {
+            return Scope.CreateUnder(scope, () => made = CreatePreview(window.Tree, default, Signal.Create(true)), "Drag preview");
+        }
+        finally
+        {
+            UiWindow.Current = previous;
+            preview = made;
+        }
     }
 
     /// <summary>
-    /// Makes the preview's popup block in a tree, under the current scope: it is open while the signal is true.
+    /// Makes the preview's popup block, under the current scope: it is open while the signal is true.
     /// </summary>
     /// <param name="tree">The tree.</param>
-    /// <param name="anchor">The source's node, or none in another window.</param>
+    /// <param name="anchor">The source's node, or none in another window, which is the current one then.</param>
     /// <param name="isOpen">Whether it is open.</param>
     /// <returns>The block.</returns>
     public PopupBlock CreatePreview(UiTree tree, NodeHandle anchor, Signal<bool> isOpen)

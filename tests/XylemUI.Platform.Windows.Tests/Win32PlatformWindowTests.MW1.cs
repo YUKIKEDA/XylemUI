@@ -278,7 +278,7 @@ public sealed partial class Win32PlatformWindowTests
         public AnimatedWindow(Win32PlatformApp app, string title)
         {
             _atlas = new GlyphAtlas(app.CreateRasterizer, threads: 1);
-            Core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            Core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
             try
             {
                 var spec = new WindowSpec

@@ -103,7 +103,7 @@ internal static class TimelineCost
             IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Rows)]);
             IReadOnlySignal<IReadOnlyList<int>> events = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Events)]);
             var state = new VirtualListState();
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -154,7 +154,7 @@ internal static class TimelineCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _scroll = state.Scroll;

@@ -347,7 +347,7 @@ internal static class FormCost
         {
             NodeHandle column = default;
             NodeHandle first = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 FormState? state = _form ? new FormState() : null;
@@ -365,7 +365,7 @@ internal static class FormCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         }
 
@@ -438,7 +438,7 @@ internal static class FormCost
         private (ScopeHandle Scope, NodeHandle Column) MakeSplit()
         {
             NodeHandle column = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 long at = GC.GetAllocatedBytesForCurrentThread();
@@ -464,7 +464,7 @@ internal static class FormCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         }
 
@@ -604,7 +604,7 @@ internal static class FormCost
         {
             var state = new FormState();
             long bytes = 0;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 Func<Element> content = () =>
@@ -619,7 +619,7 @@ internal static class FormCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             return bytes;

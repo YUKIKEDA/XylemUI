@@ -410,7 +410,7 @@ public sealed class VirtualExtentOfTests(UiThreadFixture ui)
                 _items = Signal.Create<IReadOnlyList<int>>(items);
             }
 
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -424,7 +424,7 @@ public sealed class VirtualExtentOfTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(400, 300), 1);

@@ -363,7 +363,7 @@ public sealed class PixelThicknessTests(UiThreadFixture ui)
                     {
                         Element box = Box().Width(40).Height(30).Margin(at, at, 0, 0);
                         _ = box.FocusVisible(new PaintStyle { InnerRing = new InnerRing(Red, width, Blue) });
-                        UiTree.Current!.SetPseudoState(box.Node, PseudoState.FocusVisible, on: true);
+                        UiWindow.Current!.Tree.SetPseudoState(box.Node, PseudoState.FocusVisible, on: true);
                         return Box(box);
                     },
                     scale
@@ -433,14 +433,14 @@ public sealed class PixelThicknessTests(UiThreadFixture ui)
 
         public void Mount(Func<Element> root, float scale)
         {
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() => _tree.AppendChild(_root, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frames.Resize(new Size(200, 100), scale);

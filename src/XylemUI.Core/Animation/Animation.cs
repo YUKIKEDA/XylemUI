@@ -66,7 +66,7 @@ public sealed class Animation
     public bool IsAnimating => _driver.Slot >= 0;
 
     /// <summary>
-    /// Makes an animation at a value, owned by the current scope, on the frames of the current window's tree.
+    /// Makes an animation at a value, owned by the current scope, on the frames of the current window.
     /// </summary>
     /// <param name="duration">The duration of a move from 0 to 1; above 0.</param>
     /// <param name="curve">The curve of a move; <see cref="Curve.Linear"/> when <see langword="null"/>.</param>
@@ -76,13 +76,13 @@ public sealed class Animation
     public static Animation Create(TimeSpan duration, Curve? curve = null, float value = 0)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(duration, TimeSpan.Zero);
-        UiTree tree = Elements.CurrentTree();
+        UiWindow window = Elements.CurrentWindow();
         if (Scope.CurrentRef.IsNone)
         {
             throw new InvalidOperationException("An animation is made inside a scope, which owns it; there is no current scope.");
         }
 
-        var animation = new Animation(tree.MainWindow, duration, curve ?? Curve.Linear, value);
+        var animation = new Animation(window, duration, curve ?? Curve.Linear, value);
         Scope.OnCleanup(animation.Stop);
         return animation;
     }

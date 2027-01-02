@@ -393,7 +393,7 @@ internal sealed partial class WindowFrames
 
         _running++;
         _inStages = true;
-        _tree.IsInFrame = true;
+        _window.IsInFrame = true;
         try
         {
             if (_log is not null && DevToolsSupport.IsSupported)
@@ -408,7 +408,7 @@ internal sealed partial class WindowFrames
         finally
         {
             _inStages = false;
-            _tree.IsInFrame = false;
+            _window.IsInFrame = false;
             _running--;
         }
 

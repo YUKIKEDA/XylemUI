@@ -19,7 +19,7 @@ namespace XylemUI;
 /// </remarks>
 public static class AppFonts
 {
-    // The UI thread's trees that measure text, held weakly: a closed window's tree goes when nothing else holds it.
+    // The UI thread's trees that measure text, one of each app that runs, held weakly: an app's tree goes when nothing else holds it.
     [ThreadStatic]
     private static List<WeakReference<UiTree>>? _trees;
 

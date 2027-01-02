@@ -10,8 +10,11 @@ namespace XylemUI.Primitives;
 /// </content>
 public static partial class Primitive
 {
-    // The dialogs and the buttons that take Enter of each window (design §13.1, "The dialog and flyout group", "Keys").
-    private static readonly ConditionalWeakTable<UiTree, DialogTables> DialogTablesOf = [];
+    // The buttons that take Enter of each tree, found by their node alone (design §13.1, "The dialog and flyout group", "Keys").
+    private static readonly ConditionalWeakTable<UiTree, EnterButtonTable> EnterButtonsOf = [];
+
+    // The backdrops of each window's open dialogs ("Stacking").
+    private static readonly ConditionalWeakTable<UiWindow, DialogBackdrops> BackdropsOf = [];
 
     /// <summary>
     /// Marks the title of a dialog (design §13.1, "The dialog and flyout group", "Title and description"): the nearest dialog it is
@@ -211,24 +214,20 @@ public static partial class Primitive
         return default;
     }
 
-    // Takes a node of a button that takes Enter itself into the window's table (design §13.1, "Keys", A1): a dialog's Enter leaves
+    // Takes a node of a button that takes Enter itself into the tree's table (design §13.1, "Keys", A1): a dialog's Enter leaves
     // it to the button. A node's handle is never used again once the node is freed, so the table keeps freed ones until it prunes
     // them, and a button allocates nothing to leave it (the review of PR #1107: buttons are made in apps with no dialog too).
-    private static void RegisterEnterButton(UiTree tree, NodeHandle node) => DialogTables.Of(tree).AddEnterButton(tree, node);
+    private static void RegisterEnterButton(UiTree tree, NodeHandle node) => EnterButtonTable.Of(tree).AddEnterButton(tree, node);
 
     /// <summary>
-    /// The dialogs open in a window and its buttons that take Enter (design §13.1, "The dialog and flyout group").
+    /// The buttons of a tree that take Enter (design §13.1, "The dialog and flyout group").
     /// </summary>
-    internal sealed class DialogTables
+    internal sealed class EnterButtonTable
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="DialogTables"/> class.
+        /// Initializes a new instance of the <see cref="EnterButtonTable"/> class.
         /// </summary>
-        internal DialogTables() { }
-
-        // The backdrops of the window's open dialogs, in the order they opened: a dialog's joins when it opens and leaves when it
-        // starts to close, so that one leaving with its motion is no longer the lowest.
-        private readonly List<(NodeHandle Node, Paint? Fill)> _backdrops = [];
+        internal EnterButtonTable() { }
 
         // The count of the table of buttons that takes its freed nodes out before it grows past it.
         private int _pruneAt = 256;
@@ -257,11 +256,33 @@ public static partial class Primitive
         }
 
         /// <summary>
-        /// Returns the tables of a window, made the first time.
+        /// Returns the table of a tree, made the first time.
         /// </summary>
-        /// <param name="tree">The window's tree.</param>
-        /// <returns>The tables.</returns>
-        public static DialogTables Of(UiTree tree) => DialogTablesOf.GetValue(tree, static _ => new DialogTables());
+        /// <param name="tree">The tree.</param>
+        /// <returns>The table.</returns>
+        public static EnterButtonTable Of(UiTree tree) => EnterButtonsOf.GetValue(tree, static _ => new EnterButtonTable());
+    }
+
+    /// <summary>
+    /// The backdrops of the dialogs open in a window (design §13.1, "The dialog and flyout group", "Stacking").
+    /// </summary>
+    internal sealed class DialogBackdrops
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="DialogBackdrops"/> class.
+        /// </summary>
+        internal DialogBackdrops() { }
+
+        // The backdrops of the window's open dialogs, in the order they opened: a dialog's joins when it opens and leaves when it
+        // starts to close, so that one leaving with its motion is no longer the lowest.
+        private readonly List<(NodeHandle Node, Paint? Fill)> _backdrops = [];
+
+        /// <summary>
+        /// Returns the backdrops of a window, made the first time.
+        /// </summary>
+        /// <param name="window">The window.</param>
+        /// <returns>The backdrops.</returns>
+        public static DialogBackdrops Of(UiWindow window) => BackdropsOf.GetValue(window, static _ => new DialogBackdrops());
 
         /// <summary>
         /// Adds an opening dialog's backdrop above the others, once ("Stacking"): it paints its fill when it is the lowest.
@@ -701,7 +722,7 @@ public static partial class Primitive
             if (action.IsConfirm)
             {
                 // A focused button that takes Enter itself presses itself (A1).
-                if (DialogTables.Of(tree).EnterButtons.Contains(from) || row.Default() is not { } preferred)
+                if (EnterButtonTable.Of(tree).EnterButtons.Contains(from) || row.Default() is not { } preferred)
                 {
                     return null;
                 }

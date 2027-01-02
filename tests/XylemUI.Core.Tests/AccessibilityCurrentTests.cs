@@ -97,8 +97,8 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
             {
                 over = Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Current = SemanticsCurrent.Page });
                 kept = Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Name = "kept" });
-                UiTree.Current!.SetPartAccessibility(over.Node, part);
-                UiTree.Current!.SetPartAccessibility(kept.Node, part);
+                UiWindow.Current!.Tree.SetPartAccessibility(over.Node, part);
+                UiWindow.Current!.Tree.SetPartAccessibility(kept.Node, part);
                 return Column(over, kept);
             });
 
@@ -145,7 +145,10 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
                 }
 
                 over = Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Popup = SemanticsPopup.Menu });
-                UiTree.Current!.SetPartAccessibility(over.Node, new AccessibilityInfo { Role = SemanticsRole.ComboBox, Popup = SemanticsPopup.Tree });
+                UiWindow.Current!.Tree.SetPartAccessibility(
+                    over.Node,
+                    new AccessibilityInfo { Role = SemanticsRole.ComboBox, Popup = SemanticsPopup.Tree }
+                );
                 changing = Box().Width(20).Height(5).Accessible(info);
                 return Column([.. items, over, changing]);
             });
@@ -193,8 +196,11 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
                 current = Group("current");
                 excluded = Group("excluded");
                 plain = Group("plain");
-                UiTree.Current!.SetPartAccessibility(current.Node, new AccessibilityInfo { Current = SemanticsCurrent.Step });
-                UiTree.Current!.SetPartAccessibility(excluded.Node, new AccessibilityInfo { Current = SemanticsCurrent.Step, Excluded = true });
+                UiWindow.Current!.Tree.SetPartAccessibility(current.Node, new AccessibilityInfo { Current = SemanticsCurrent.Step });
+                UiWindow.Current!.Tree.SetPartAccessibility(
+                    excluded.Node,
+                    new AccessibilityInfo { Current = SemanticsCurrent.Step, Excluded = true }
+                );
                 return Column(current, excluded, plain);
             });
             AccessibilityTree accessibility = scene.Start();
@@ -423,14 +429,14 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
 
         public void Mount(Func<Element> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() => Tree.AppendChild(_root, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(200, 100), 1);

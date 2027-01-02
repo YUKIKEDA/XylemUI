@@ -75,7 +75,7 @@ internal static class ItemSetsCost
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _frames.Resize(new Size(800, Height), 1);
             Signal<bool> open = Signal.Create(false);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -116,7 +116,7 @@ internal static class ItemSetsCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.RunFrame();

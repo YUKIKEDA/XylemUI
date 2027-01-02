@@ -571,7 +571,7 @@ public sealed class HeadlessAppTests
                     .OnClick(() => pinClicks++)
                     .Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Pin" })
                     .Pinned(top: 0, right: 0);
-                UiTree.Current!.AppendChild(view.Node, pin.Node);
+                UiWindow.Current!.Tree.AppendChild(view.Node, pin.Node);
                 return view;
             },
             new HeadlessOptions { Scale = 2 }

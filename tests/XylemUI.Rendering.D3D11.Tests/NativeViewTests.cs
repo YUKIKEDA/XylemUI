@@ -568,7 +568,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
             using var view = new ColorView(red: true);
             using (var app = new Win32PlatformApp { UseWarp = true })
             {
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+                using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
                 var spec = new WindowSpec
                 {
                     Title = "Moves",
@@ -788,7 +788,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
                 using var atlas = new GlyphAtlas(app.CreateRasterizer, threads: 1);
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+                using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
                 var spec = new WindowSpec
                 {
                     Title = "Waits",

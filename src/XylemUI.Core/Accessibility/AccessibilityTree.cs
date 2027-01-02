@@ -250,12 +250,18 @@ internal sealed class AccessibilityTree(UiWindow window)
         _stamp++;
         foreach (KeyValuePair<NodeHandle, AccessibilityRelations> held in _tree.AccessibilityRelationHolders)
         {
-            IndexRelations(held.Key, held.Value);
+            if (_tree.WindowOf(held.Key) == window)
+            {
+                IndexRelations(held.Key, held.Value);
+            }
         }
 
         foreach (KeyValuePair<NodeHandle, IReadOnlySignal<Element>> owned in _tree.AccessibleOwners)
         {
-            NoteOwned(owned.Key, owned.Value);
+            if (_tree.WindowOf(owned.Key) == window)
+            {
+                NoteOwned(owned.Key, owned.Value);
+            }
         }
 
         SnapshotPopupRoots();
@@ -408,7 +414,7 @@ internal sealed class AccessibilityTree(UiWindow window)
         }
 
         var owned = new Owned(owner);
-        owned.Watch = new AccessibilityWatch(_tree, node, owned.ReadOwner(_tree), _ownerChanged ??= OwnerChanged);
+        owned.Watch = new AccessibilityWatch(_tree, node, owned.ReadOwner(window), _ownerChanged ??= OwnerChanged);
         _owned[node] = owned;
         _hadOwned = true;
         _ownedNearValid = false;
@@ -3123,10 +3129,10 @@ internal sealed class AccessibilityTree(UiWindow window)
         }
     }
 
-    // What a watch of an active descendant runs: an element of another tree, and default, are none.
+    // What a watch of an active descendant runs: an element of another window, and default, are none.
     private void ReadActive(AccessibilityRelations relations)
     {
-        relations.ReadElement = relations.ActiveElement?.Get() is { } element && element.Tree == _tree ? element.Node : default;
+        relations.ReadElement = relations.ActiveElement?.Get() is { } element && element.IsIn(window) ? element.Node : default;
         relations.ReadKey = relations.ActiveKey?.Get();
     }
 
@@ -5386,7 +5392,7 @@ internal sealed class AccessibilityTree(UiWindow window)
     }
 
     // A node owned: its owner's signal, what reads it in the accessibility stage, and the owner it read (none for default, an element
-    // of another tree, or before the first read).
+    // of another window, or before the first read).
     private sealed class Owned(IReadOnlySignal<Element> signal)
     {
         public AccessibilityWatch Watch { get; set; } = null!;
@@ -5402,7 +5408,7 @@ internal sealed class AccessibilityTree(UiWindow window)
         public bool GivenUp { get; set; }
 
         // The body of the watch, made once for the node.
-        public Action ReadOwner(UiTree tree) => () => Read = signal.Get() is { } element && element.Tree == tree ? element.Node : default;
+        public Action ReadOwner(UiWindow window) => () => Read = signal.Get() is { } element && element.IsIn(window) ? element.Node : default;
     }
 
     // What one update of a list's outline uses, kept for the next.

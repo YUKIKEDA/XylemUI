@@ -1330,7 +1330,7 @@ public sealed class ScrollBarTests
         );
         _ = app.PumpAndSettle();
         NodeHandle bar = app.Tree.Nodes.GetRef(box.Node).LastChild;
-        NodeHandle overlay = app.Tree.CreateNode(new LayoutStyle());
+        NodeHandle overlay = app.Tree.CreateNode(app.Core.UiWindow, new LayoutStyle());
         app.Tree.VirtualHostOf(box.Node)!.SetOverlay(overlay);
         (NodeHandle, NodeHandle) LastTwo()
         {

@@ -148,7 +148,7 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
             scene.Scheduler.Run();
             Assert.Equal(new Size(60, 10), second.Size.Get());
 
-            UiTree.Current = scene.Tree;
+            UiWindow.Current = scene.Tree.MainWindow;
             Element b = default;
             try
             {
@@ -156,7 +156,7 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             scene.Tree.AppendChild(column.Node, b.Node);
@@ -790,7 +790,7 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
         {
             NodeHandle rootNode = Tree.CreateNode(new LayoutStyle());
             Frames = new WindowFrames(Tree, rootNode, Target, _atlas, Scheduler, Color.FromRgb(0x808080));
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -801,7 +801,7 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frames.Resize(new Size(width, height), 1);

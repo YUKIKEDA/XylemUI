@@ -11,9 +11,9 @@ namespace XylemUI;
 /// It takes the stack at each write, so what it records is slower. It keeps the last <see cref="Kept"/> changes and at most
 /// <see cref="MaxCauses"/> writes for an effect, so that it does not grow with the time it runs.
 /// </remarks>
-/// <param name="tree">The window's tree.</param>
+/// <param name="window">The window, whose changes alone are kept.</param>
 /// <param name="frames">The window's frames, whose numbers the changes take; <see langword="null"/> for none.</param>
-internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
+internal sealed class ChangeLog(UiWindow window, FrameLog? frames)
 {
     /// <summary>
     /// The number of changes kept.
@@ -61,7 +61,7 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     /// <summary>
     /// Gets the window's tree.
     /// </summary>
-    internal UiTree Tree { get; } = tree;
+    internal UiTree Tree => window.Tree;
 
     /// <summary>
     /// Gets the number of changes no longer kept.
@@ -221,7 +221,7 @@ internal sealed class ChangeLog(UiTree tree, FrameLog? frames)
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal void Add(UiTree changed, NodeHandle node, string change)
     {
-        if (changed != Tree || !changed.Nodes.GetRef(node).IsAttached)
+        if (changed != Tree || changed.WindowOf(node) != window || !changed.Nodes.GetRef(node).IsAttached)
         {
             return;
         }

@@ -245,7 +245,7 @@ internal static class RollingPickerCost
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var model = new TodoModel();
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -276,7 +276,7 @@ internal static class RollingPickerCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The window is active, so that the focus moves; the field (the time's hour segment) is the first stop of Tab.

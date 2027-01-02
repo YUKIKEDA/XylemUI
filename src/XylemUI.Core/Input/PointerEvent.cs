@@ -236,14 +236,14 @@ public readonly struct PointerEvent
     /// they hit, and the node that had the capture gets a cancel along its route. The capture ends when every button is up; one
     /// taken with no button down ends at the release of the next press, or when it is released here.
     /// </summary>
-    /// <param name="element">A node of the same tree, or <see langword="null"/>.</param>
+    /// <param name="element">A node of the same window, or <see langword="null"/>.</param>
     /// <exception cref="ArgumentException"><paramref name="element"/> is of another tree.</exception>
     [UiThreadOnly]
     public void Capture(Element? element)
     {
-        if (element is { } node && !ReferenceEquals(node.Tree, _input.Tree))
+        if (element is { } node && !node.IsIn(_input.Window))
         {
-            throw new ArgumentException("The capture goes to a node of the event's own tree.", nameof(element));
+            throw new ArgumentException("The capture goes to a node of the event's own window.", nameof(element));
         }
 
         _input.CapturePointer(PointerId, element?.Node ?? default);

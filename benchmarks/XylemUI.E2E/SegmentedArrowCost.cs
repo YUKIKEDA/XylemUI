@@ -88,7 +88,7 @@ internal static class SegmentedArrowCost
             var frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, default);
             _input = new WindowInput(_tree, frames, new NoPlatform());
             var model = new TodoModel();
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -113,7 +113,7 @@ internal static class SegmentedArrowCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

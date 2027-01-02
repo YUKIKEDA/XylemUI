@@ -221,7 +221,7 @@ public sealed partial class AppRunTests(UiThreadFixture ui)
                             .On(FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => Log(name + " out")),
                     Small
                 );
-                Assert.True(handle.Core.Tree.MainWindow.Focus.Focus(box.Node));
+                Assert.True(handle.Core.UiWindow.Focus.Focus(box.Node));
                 return handle;
             }
 
@@ -257,7 +257,7 @@ public sealed partial class AppRunTests(UiThreadFixture ui)
                         Signal<string> text = texts[i];
                         Element field = default;
                         windows[i] = XylemApp.OpenWindow(() => field = TextField(text).Width(200), Small);
-                        Assert.True(windows[i].Core.Tree.MainWindow.Focus.Focus(field.Node));
+                        Assert.True(windows[i].Core.UiWindow.Focus.Focus(field.Node));
                     }
                 },
                 () => Compose(0),

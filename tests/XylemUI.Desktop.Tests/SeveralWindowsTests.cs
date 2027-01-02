@@ -37,7 +37,6 @@ public sealed class SeveralWindowsTests(UiThreadFixture ui)
         {
             using var app = new AppCore("SeveralWindowsTests");
             using var first = new TestWindow(Box, new WindowOptions("first", 320, 200), useWarp: true);
-            using var text = new TextContext(first.Host.Fonts);
             bool tracked = ScopeTracker.IsEnabled;
             ScopeTracker.IsEnabled = true;
             RendererCreationFaults.Fail(hardware: 0, warp: 1);
@@ -47,7 +46,7 @@ public sealed class SeveralWindowsTests(UiThreadFixture ui)
                 int scopes = LiveScopes();
 
                 _ = Assert.Throws<InvalidOperationException>(() =>
-                    XylemApp.OpenWindow(first.Host, text, first.Host.Atlas, Box, new WindowOptions(FailedTitle, 320, 200), show: false)
+                    XylemApp.OpenWindow(first.Host, first.Core.Tree, first.Host.Atlas, Box, new WindowOptions(FailedTitle, 320, 200), show: false)
                 );
 
                 Assert.Equal(0, RendererCreationFaults.Remaining(isWarp: true));
@@ -70,7 +69,14 @@ public sealed class SeveralWindowsTests(UiThreadFixture ui)
             );
             Assert.False(watchdog.Expired);
 
-            using WindowCore third = XylemApp.OpenWindow(first.Host, text, first.Host.Atlas, Box, new WindowOptions("third", 320, 200), show: false);
+            using WindowCore third = XylemApp.OpenWindow(
+                first.Host,
+                first.Core.Tree,
+                first.Host.Atlas,
+                Box,
+                new WindowOptions("third", 320, 200),
+                show: false
+            );
             Assert.Equal(1, third.Frames.PresentCount);
         });
 

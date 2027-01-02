@@ -197,7 +197,7 @@ public sealed class VirtualFillTests(UiThreadFixture ui)
             Input = new WindowInput(Tree, FrameRunner, new NoPlatform());
             FrameRunner.Input = Input;
             IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>(Enumerable.Range(0, 10).ToArray());
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -225,7 +225,7 @@ public sealed class VirtualFillTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             FrameRunner.Resize(new Size(400, 300), 1);

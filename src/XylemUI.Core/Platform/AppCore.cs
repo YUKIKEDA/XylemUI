@@ -46,14 +46,17 @@ internal sealed class AppCore : IDisposable
     /// <param name="host">What opens the windows and ends the loop; <see langword="null"/> in a test or a benchmark that opens its
     /// windows itself.</param>
     /// <param name="mode">When the app ends by itself.</param>
+    /// <param name="text">The text tools of the UI thread, which the app's tree shapes its text with; <see langword="null"/> for an
+    /// app that shows no text.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or a computed value is
     /// computing.</exception>
     [UiThreadOnly]
-    public AppCore(string scopeName, IAppHost? host = null, QuitMode mode = QuitMode.Default)
+    public AppCore(string scopeName, IAppHost? host = null, QuitMode mode = QuitMode.Default, TextContext? text = null)
     {
         ArgumentNullException.ThrowIfNull(scopeName);
         UiThread.VerifyAccess();
         _host = host;
+        Tree = new UiTree(text);
         Drag = new AppDrag(this);
         _quitsWithLastWindow = mode == QuitMode.LastWindowClosed || (mode == QuitMode.Default && !OperatingSystem.IsMacOS());
         RootScope = Scope.CreateUnder(default, static () => { }, scopeName);
@@ -71,6 +74,11 @@ internal sealed class AppCore : IDisposable
     /// Gets the app's root scope, the parent of the root scope of each top-level window.
     /// </summary>
     public ScopeHandle RootScope { get; }
+
+    /// <summary>
+    /// Gets the app's one tree, which the nodes of every window are in (design §2.7, "アプリで 1 つの木").
+    /// </summary>
+    public UiTree Tree { get; }
 
     /// <summary>
     /// Gets the top-level windows that are open, in the order they opened.
@@ -431,7 +439,7 @@ internal sealed class AppCore : IDisposable
             return window.Core.UiWindow.Actions.Dispatch(Start(window), action);
         }
 
-        return (_appDispatch ??= new ActionDispatch(new UiTree())).DispatchToApp(action);
+        return (_appDispatch ??= new ActionDispatch(Tree)).DispatchToApp(action);
     }
 
     /// <summary>

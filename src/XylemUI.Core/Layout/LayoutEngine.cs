@@ -38,6 +38,7 @@ internal static partial class LayoutEngine
     {
         UiThread.VerifyAccess();
         UiTree tree = window.Tree;
+        tree.LayoutScale = window.Scale;
         ReactiveRuntime.EnterLayout();
         try
         {
@@ -213,7 +214,7 @@ internal static partial class LayoutEngine
     /// Returns the input of a root laid out in a viewport, as CSS lays out the root element in the initial containing block
     /// (Taffy's in-flow root): the viewport less the root's margins, and for a block root the viewport's width.
     /// </summary>
-    /// <param name="tree">The tree, whose scale the thickness of borders and lines is rounded at.</param>
+    /// <param name="tree">The tree, whose <see cref="UiTree.LayoutScale"/> the thickness of borders and lines is rounded at.</param>
     /// <param name="style">The root's layout style.</param>
     /// <param name="viewport">The space of the viewport.</param>
     /// <returns>The input to lay the root out with.</returns>
@@ -984,7 +985,7 @@ internal static partial class LayoutEngine
     /// <summary>
     /// Returns a style's lengths in pixels where it uses no percentage (<see cref="ResolvedBox"/>); none otherwise.
     /// </summary>
-    /// <param name="tree">The tree, whose scale gives the borders and the lines whole pixels.</param>
+    /// <param name="tree">The tree, whose <see cref="UiTree.LayoutScale"/> gives the borders and the lines whole pixels.</param>
     /// <param name="style">The style to resolve.</param>
     /// <param name="box">The lengths in pixels, or <see langword="default"/> when the method returns <see langword="false"/>.</param>
     /// <returns><see langword="true"/> when the lengths are the same for every parent; otherwise <see langword="false"/>.</returns>
@@ -1013,10 +1014,8 @@ internal static partial class LayoutEngine
     // stretch height is resolved by the parent, which gives it as a known height, or is auto where there is no space to stretch into.
     private static bool HeightFromContent(UiTree tree, in LayoutStyle style, in LayoutInput input)
     {
-        float width = Maybe.Or(input.KnownDimensions.Width, style.WidthAt(tree.MainWindow.Scale).Resolve(input.ParentSize.Width));
-        return float.IsNaN(
-            WithAspectRatio(new(width, style.HeightAt(tree.MainWindow.Scale).Resolve(input.ParentSize.Height)), style.AspectRatio).Height
-        );
+        float width = Maybe.Or(input.KnownDimensions.Width, style.WidthAt(tree.LayoutScale).Resolve(input.ParentSize.Width));
+        return float.IsNaN(WithAspectRatio(new(width, style.HeightAt(tree.LayoutScale).Resolve(input.ParentSize.Height)), style.AspectRatio).Height);
     }
 
     // The height of a node whose factor scales the height its content gave: a height the parent gave as it is, or else the
@@ -1049,7 +1048,7 @@ internal static partial class LayoutEngine
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static OptionalSize LineSize(UiTree tree, in LayoutStyle style, OptionalSize parent) =>
         WithAspectRatio(
-            new(style.WidthAt(tree.MainWindow.Scale).Resolve(parent.Width), style.HeightAt(tree.MainWindow.Scale).Resolve(parent.Height)),
+            new(style.WidthAt(tree.LayoutScale).Resolve(parent.Width), style.HeightAt(tree.LayoutScale).Resolve(parent.Height)),
             style.AspectRatio
         );
 
@@ -1116,7 +1115,7 @@ internal static partial class LayoutEngine
     // Apart from BorderOf, for the same reason as LineSize.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Edges SnappedBorder(UiTree tree, in LayoutStyle style, float parentWidth) =>
-        PixelThickness.Snap(EdgeInsets.ResolveOrZero(style.Border, parentWidth), tree.MainWindow.Scale);
+        PixelThickness.Snap(EdgeInsets.ResolveOrZero(style.Border, parentWidth), tree.LayoutScale);
 
     // The size an axis has when its minimum is at least its maximum: the minimum wins (CSS).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

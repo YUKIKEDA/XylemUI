@@ -123,7 +123,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
     }
 
     /// <inheritdoc/>
-    public bool TakesKey(UiTree tree, in KeyInput input)
+    public bool TakesKey(UiWindow window, in KeyInput input)
     {
         if (_dispatcher is null)
         {
@@ -138,7 +138,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
         }
 
         Action? told =
-            options.OpenKey is { } key && key.Matches(input.Key, input.BindingChar, input.Modifiers) ? () => Toggle(tree)
+            options.OpenKey is { } key && key.Matches(input.Key, input.BindingChar, input.Modifiers) ? () => Toggle(window)
             : _screen is not { } screen ? null
             : PickKey.Matches(input.Key, input.BindingChar, input.Modifiers) ? () => screen.Pick(!screen.Picker.IsPicking)
             : input.Key == Key.Escape && screen.Picker.IsPicking ? () => screen.Pick(false)
@@ -159,8 +159,8 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
         return true;
     }
 
-    // Opens the window for the window whose tree got the key, or closes it.
-    private void Toggle(UiTree from)
+    // Opens the window for the window that got the key, or closes it.
+    private void Toggle(UiWindow from)
     {
         if (_screen is { } open)
         {
@@ -168,7 +168,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
             return;
         }
 
-        if (AppCore.Current is null || Array.Find(_windows, window => window.Core.Tree == from) is not { } pressed)
+        if (AppCore.Current is null || Array.Find(_windows, window => window.Core.UiWindow == from) is not { } pressed)
         {
             return;
         }
