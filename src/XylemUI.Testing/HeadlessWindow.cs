@@ -589,7 +589,7 @@ public sealed class HeadlessWindow
     /// <summary>
     /// Gets a value indicating whether an element of the window waits for a picture's decode.
     /// </summary>
-    internal bool WaitsForPictures => _core.Tree.CachedImages.AnyWaiting;
+    internal bool WaitsForPictures => _core.UiWindow.CachedImages.AnyWaiting;
 
     /// <summary>
     /// Gets the window's core.
