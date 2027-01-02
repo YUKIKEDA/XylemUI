@@ -777,6 +777,72 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
             Assert.Equal(["refused"], view.Calls);
         });
 
+    /// <summary>
+    /// A native view that puts new content in its layer between frames, as a web view does when its browser is ready, has it shown with
+    /// no other frame (Issue #2436).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels that shows a green frame with a red native view at (20, 20, 40, 40).
+    ///
+    /// Steps:
+    /// - With no frame after it, give the view's layer a blue swap chain and tell the window; read (30, 30).
+    ///
+    /// Expected:
+    /// - Blue, after one commit of the window's tree.
+    /// </remarks>
+    [Fact]
+    public void ContentChangedBetweenFrames_ShowsWithNoOtherFrame() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+            bool red = shown.WaitFor((30, 30, Red));
+            int commits = shown.Renderer.CompositionCommits;
+
+            view.Paint(isRed: false);
+            view.Site!.ContentChanged();
+            bool blue = shown.WaitFor((30, 30, Blue));
+
+            Assert.Equal((true, true, commits + 1), (red, blue, shown.Renderer.CompositionCommits));
+        });
+
+    /// <summary>
+    /// A native view that changes its layer's content while a frame is under way has it shown by the frame's own commit, after the
+    /// present, and not before the frame's picture (Issue #2436).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels that shows a green frame with a red native view at (20, 20, 40, 40).
+    ///
+    /// Steps:
+    /// - Draw the same frame without presenting it; give the view's layer a blue swap chain and tell the window; count the commits;
+    ///   present the frame; read (30, 30).
+    ///
+    /// Expected:
+    /// - No commit before the present, one with it, and blue.
+    /// </remarks>
+    [Fact]
+    public void ContentChangedInAFrame_ShowsWithTheFramesCommit() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+            bool red = shown.WaitFor((30, 30, Red));
+            int commits = shown.Renderer.CompositionCommits;
+
+            shown.Draw(list => list.NativeView(view, 20, 20, 40, 40));
+            view.Paint(isRed: false);
+            view.Site!.ContentChanged();
+            int beforePresent = shown.Renderer.CompositionCommits;
+            shown.Renderer.Present();
+            bool blue = shown.WaitFor((30, 30, Blue));
+
+            Assert.Equal((true, commits, commits + 1, true), (red, beforePresent, shown.Renderer.CompositionCommits, blue));
+        });
+
     // A core mounted with a box in a hidden window of the host's path on WARP, with no frame asked for, and an event that is not set. The
     // test disposes the core, which closes the window, before its native view goes. A test presents once on each swap chain: the
     // compositor may take no frame of a hidden window, and a second present may then not return (Issue #1809).
@@ -838,6 +904,13 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
 
         public void Render(Action<DisplayList> draw)
         {
+            Draw(draw);
+            Renderer.Present();
+        }
+
+        // A frame drawn and not presented.
+        public void Draw(Action<DisplayList> draw)
+        {
             _list.Reset();
             _list.FillRect(0, 0, _width, _height, Picture);
             draw(_list);
@@ -846,7 +919,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
                 _list.ResolveGlyphs(Atlas);
             }
 
-            Renderer.Render(_list, Clear, Atlas);
+            Renderer.Draw(_list, Clear, Atlas);
         }
 
         // The client area gets the size whatever the window's frame takes.
@@ -944,6 +1017,10 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
     // A native view of one color, which writes down what it is told. Its swap chain is on a device of its own.
     private sealed class ColorView(bool red) : INativeView, IDisposable
     {
+        private bool _red = red;
+        private int _width;
+        private int _height;
+
         public bool IsOpaque { get; init; } = true;
 
         private readonly D3D11DeviceResources _device = D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE_WARP, featureLevel10: false);
@@ -952,23 +1029,34 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
 
         public List<string> Calls { get; } = [];
 
-        public void Attached(nint layer)
+        public INativeViewSite? Site { get; private set; }
+
+        public void Attached(nint layer, INativeViewSite site)
         {
             Calls.Add("attached");
             _layer = (IDCompositionVisual*)layer;
+            Site = site;
         }
 
         public void Resized(int width, int height)
         {
             Calls.Add($"{width}x{height}");
+            (_width, _height) = (width, height);
+            Paint(_red);
+        }
+
+        // Puts a new swap chain of the color in the layer, at the size the view was told.
+        public void Paint(bool isRed)
+        {
+            _red = isRed;
             ReleaseContent();
-            _content = WindowComposition.TryCreateSwapChain(_device.Device, width, height, DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE, 0);
+            _content = WindowComposition.TryCreateSwapChain(_device.Device, _width, _height, DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE, 0);
             Assert.True(_content is not null, "The view's swap chain could not be made.");
             ID3D11Texture2D* buffer;
             ID3D11RenderTargetView* target;
             Check(_content->GetBuffer(0, __uuidof<ID3D11Texture2D>(), (void**)&buffer));
             Check(_device.Device->CreateRenderTargetView((ID3D11Resource*)buffer, null, &target));
-            float* color = stackalloc float[] { red ? 1 : 0, 0, red ? 0 : 1, 1 };
+            float* color = stackalloc float[] { _red ? 1 : 0, 0, _red ? 0 : 1, 1 };
             _device.Context->ClearRenderTargetView(target, color);
             _ = target->Release();
             _ = buffer->Release();
@@ -980,6 +1068,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
         {
             Calls.Add("detached");
             _layer = null;
+            Site = null;
         }
 
         public void Refused() => Calls.Add("refused");

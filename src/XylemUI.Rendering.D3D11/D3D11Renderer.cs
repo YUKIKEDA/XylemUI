@@ -1224,6 +1224,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             MoveToComposition();
         }
 
+        _composition?.BeginFrame();
+
         _dropped = false;
         if (_painted.View is not null)
         {
@@ -1660,6 +1662,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _presentedMarked = true;
     }
 
+    /// <summary>Gets the number of commits of the window's DirectComposition tree, for the tests of when it is committed.</summary>
+    internal int CompositionCommits => _composition?.Commits ?? 0;
+
     /// <summary>
     /// Presents the back buffer, waiting for the display's refresh.
     /// </summary>
@@ -1676,6 +1681,19 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private PresentResult PresentAndTell()
     {
         UiThread.VerifyAccess();
+        try
+        {
+            return PresentOrDrop();
+        }
+        finally
+        {
+            // From here a native view's changed content is committed at once (Issue #2436).
+            _composition?.EndFrame();
+        }
+    }
+
+    private PresentResult PresentOrDrop()
+    {
         if (_lost)
         {
             return PresentResult.Lost;
