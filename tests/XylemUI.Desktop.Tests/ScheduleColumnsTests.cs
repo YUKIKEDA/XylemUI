@@ -435,14 +435,14 @@ public sealed class ScheduleColumnsTests
             order == ScheduleResourceLayout.DaysFirst
                 ?
                 [
-                    ("", Two + "1 appointment"),
+                    (string.Empty, Two + "1 appointment"),
                     ("120+120", Two + "2 appointments"),
                     ("120+120 600+120", Two + "3 appointments"),
                     ("120+120 360+120", Two + "2 appointments"),
                 ]
                 :
                 [
-                    ("", Two + "1 appointment"),
+                    (string.Empty, Two + "1 appointment"),
                     ("360+120", Two + "2 appointments"),
                     ("360+120 600+120", Two + "4 appointments"),
                     ("360+240", Two + "2 appointments"),
