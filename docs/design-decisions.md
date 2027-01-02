@@ -6962,7 +6962,7 @@ Rejected:
 
 ## OS の文字の大きさ（行 AX11、Issue #2592）
 
-Decision（オーナーが決定: [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310270769)、[Web ページ](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310298727)、[2 巡目の前半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310400272)、[2 巡目の後半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310412380)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310679462)。設計書 §4.17）:
+Decision（オーナーが決定: [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310270769)、[Web ページ](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310298727)、[2 巡目の前半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310400272)、[2 巡目の後半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310412380)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310679462)、1 点ずつの問い（[MaxTextScale](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310842722)、[残る 4 点](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310883625)）。設計書 §4.17）:
   Windows の「テキストのサイズ」に合わせ、文字の葉の効く大きさを WinUI と同じ式で伸ばす。行の高さは同じ割合で伸ばし、文字の入る Fluent の部品の決まった高さは最低の高さにする。アイコンは既定で伸ばさず、`Icon` の `scalesWithText` で選べる。合わせない所と上限は、要素に付ける `TextScaling`・`MaxTextScale` で書く。アプリは `TextScale.Current` で倍率を読み、アプリ全体の倍率を自分の値に置き換えられる。Web ページは頁の描く倍率に掛ける。Linux は v1.0 で合わせ、macOS は 1 倍のまま。
 
 Reason:
