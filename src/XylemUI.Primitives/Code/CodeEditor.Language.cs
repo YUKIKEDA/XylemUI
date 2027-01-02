@@ -93,7 +93,7 @@ internal sealed partial class CodeEditor
         }
 
         // No quote of one character after a word's character (VS Code's default word separators).
-        if (opened.Open.Length == 1 && typed is '\'' or '"' or '`' && caret > lineStart && IsWordCharacter(Read(caret - 1, caret)[0]))
+        if (opened.Open.Length == 1 && typed is '\'' or '"' && caret > lineStart && IsWordCharacter(Read(caret - 1, caret)[0]))
         {
             return null;
         }
