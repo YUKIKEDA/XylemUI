@@ -226,11 +226,11 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
         {
             using var window = new TestWindow(() => Button("One", () => { }), new WindowOptions("UIA first", 200, 200), useWarp: true);
             HWND hwnd = window.Window.Hwnd;
-            bool before = window.Tree.HasAccessibilityTree;
+            bool before = window.Tree.MainWindow.HasAccessibilityTree;
 
             string name = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
 
-            Assert.Equal((false, true, "UIA first"), (before, window.Tree.AccessibilityActive, name));
+            Assert.Equal((false, true, "UIA first"), (before, window.Tree.MainWindow.AccessibilityActive, name));
         });
 
     /// <summary>
@@ -307,7 +307,7 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
                 useWarp: true
             );
             HWND hwnd = window.Window.Hwnd;
-            Assert.True(window.Tree.Focus.Focus(second.Node));
+            Assert.True(window.Tree.MainWindow.Focus.Focus(second.Node));
             RunAccessibilityStage(window);
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
 
@@ -363,7 +363,7 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
             );
             HWND hwnd = window.Window.Hwnd;
             window.Input.SetActive(true);
-            Assert.True(window.Tree.Focus.Focus(first.Node));
+            Assert.True(window.Tree.MainWindow.Focus.Focus(first.Node));
             RunAccessibilityStage(window);
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
@@ -387,7 +387,7 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
                 },
                 () =>
                 {
-                    _ = window.Tree.Focus.Focus(second.Node);
+                    _ = window.Tree.MainWindow.Focus.Focus(second.Node);
                     RunAccessibilityStage(window);
                 }
             );
@@ -425,11 +425,11 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
             );
             HWND hwnd = window.Window.Hwnd;
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
-            Assert.True(window.Tree.AccessibilityActive);
+            Assert.True(window.Tree.MainWindow.AccessibilityActive);
 
             _ = Testing.PerformanceAssert.DoesNotAllocate(1_000, i =>
             {
-                _ = window.Tree.Focus.Focus(i % 2 == 0 ? first.Node : second.Node);
+                _ = window.Tree.MainWindow.Focus.Focus(i % 2 == 0 ? first.Node : second.Node);
                 RunAccessibilityStage(window);
             });
         });
@@ -584,13 +584,14 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
         {
             const int UiaRootObjectId = -25;
             using var window = new Win32Window("UIA early", 200, 200);
-            var tree = new UiTree { Title = "UIA early" };
-            using var provider = new Win32Accessibility(window, tree);
+            var tree = new UiTree();
+            tree.MainWindow.Title = "UIA early";
+            using var provider = new Win32Accessibility(window, tree.MainWindow);
             window.Accessibility = provider;
             HWND hwnd = window.Hwnd;
 
             _ = SendMessageW(hwnd, WM.WM_GETOBJECT, 0, UiaRootObjectId);
-            bool early = tree.HasAccessibilityTree;
+            bool early = tree.MainWindow.HasAccessibilityTree;
             Handle<UiNode> root = tree.CreateNode(new LayoutStyle());
             Handle<UiNode> button = tree.CreateNode(new LayoutStyle { Width = Length.Px(50), Height = Length.Px(20) });
             tree.SetAccessibility(button, new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Late" });
@@ -606,7 +607,7 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
                 return (element.Current.ControlType.ProgrammaticName, element.Current.FrameworkId);
             });
 
-            Assert.Equal((false, true, "ControlType.Button", "XylemUI"), (early, tree.AccessibilityActive, read.Type, read.Framework));
+            Assert.Equal((false, true, "ControlType.Button", "XylemUI"), (early, tree.MainWindow.AccessibilityActive, read.Type, read.Framework));
         });
 
     // The frame's layout pass and accessibility stage, without drawing: a present outside the loop's frame clock can block on a
@@ -614,7 +615,7 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
     private static void RunAccessibilityStage(TestWindow window)
     {
         LayoutEngine.RunLayoutPass(window.Tree);
-        window.Tree.UpdateAccessibility();
+        window.Tree.MainWindow.UpdateAccessibility();
     }
 
     // Starts a UIA client on a thread of its own that listens (listen returns its handler and how to read what it got), then runs

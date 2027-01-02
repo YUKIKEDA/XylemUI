@@ -52,7 +52,7 @@ public sealed class AboutDialogTests
         AccessibilityNodeInfo dialog = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
         string?[] described = [.. dialog.DescribedBy.Select(e => app.AccessibilityOf(e).Name)];
         string?[] buttons = [.. app.FindByRole(SemanticsRole.Button).Select(b => app.AccessibilityOf(b).Name)];
-        string? focused = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name;
+        string? focused = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused)).Name;
         Rect icon = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Image, "Notes icon"))).Bounds;
         Rect version = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Text, "1.2"))).Bounds;
         app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Text, Site.OriginalString)), PointerButton.Left);
@@ -222,7 +222,7 @@ public sealed class AboutDialogTests
         Assert.All(thrown, e => Assert.IsType<ArgumentNullException>(e));
     }
 
-    private static string? FocusedName(HeadlessApp app) => app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name;
+    private static string? FocusedName(HeadlessApp app) => app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused)).Name;
 
     private static IReadOnlyList<Element> Closes(HeadlessApp app) => app.FindByRole(SemanticsRole.Button, "Close");
 

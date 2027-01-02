@@ -115,10 +115,10 @@ public sealed class ExpanderTests
 
         scene.IsExpanded.Set(false);
         scene.Frames(3);
-        bool closing = scene.App.Tree.Focus.Focused == scene.Content.Node;
+        bool closing = scene.App.Tree.MainWindow.Focus.Focused == scene.Content.Node;
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((true, false), (closing, scene.App.Tree.Focus.Focused == scene.Content.Node));
+        Assert.Equal((true, false), (closing, scene.App.Tree.MainWindow.Focus.Focused == scene.Content.Node));
     }
 
     /// <summary>

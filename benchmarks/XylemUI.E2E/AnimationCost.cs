@@ -128,7 +128,7 @@ internal static class AnimationCost
         }
 
         // Whether something still moves: a frame that moves nothing is not what the fields name.
-        public bool Moves => _tree.Animations.Count > 0;
+        public bool Moves => _tree.MainWindow.Animations.Count > 0;
 
         // The medians of the list's move, of the frame (the move included), and of the layout pass, in microseconds. Each sample is
         // a frame 16 ms after the one before; the frame runs the list's move itself, so the move is timed apart on a frame of its
@@ -145,7 +145,7 @@ internal static class AnimationCost
                 long start = Stopwatch.GetTimestamp();
                 if (_animations.Count > 0)
                 {
-                    _tree.Animations.Tick(_time.Now);
+                    _tree.MainWindow.Animations.Tick(_time.Now);
                 }
 
                 long ticked = Stopwatch.GetTimestamp();

@@ -599,7 +599,7 @@ public sealed class DocumentViewTests
             Enumerable.Range(0, 5).Select(word => LinesAt(leaf, (word * 5) + 1))
         );
         _ = app.AccessibilityTree();
-        AccessibilityNode text = app.Tree.Accessibility.Find(FirstLeafNode(app, paragraph.Node))!;
+        AccessibilityNode text = app.Tree.MainWindow.Accessibility.Find(FirstLeafNode(app, paragraph.Node))!;
         Assert.Equal(["aaaa", "bbbb", "cccc", "dddd", "eeee"], text.Links.Select(link => link.Name));
     }
 
@@ -652,7 +652,7 @@ public sealed class DocumentViewTests
         NodeHandle leaf = FirstLeafNode(app, Assert.Single(app.FindByRole(SemanticsRole.Paragraph)).Node);
         _ = app.AccessibilityTree();
         Rect text = app.Tree.WindowBoxOf(leaf);
-        Rect[] links = [.. app.Tree.Accessibility.Find(leaf)!.Links.Select(link => link.Bounds)];
+        Rect[] links = [.. app.Tree.MainWindow.Accessibility.Find(leaf)!.Links.Select(link => link.Bounds)];
         Assert.Equal(5, links.Length);
         foreach (Rect link in links)
         {

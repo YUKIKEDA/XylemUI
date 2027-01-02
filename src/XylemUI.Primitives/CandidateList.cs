@@ -329,6 +329,8 @@ public static partial class Primitive
             editing.OpenAll = openAll;
             Scope.OnCleanup(() =>
             {
+                // A tick posted before this runs after it, when the field has no window to ask for the time.
+                _waiting = false;
                 _timer?.Dispose();
                 if (editing.UserEdited == UserEdited)
                 {
@@ -427,7 +429,7 @@ public static partial class Primitive
                 }
             }
 
-            if (!IsOpen && tree.Focus.Focused == field)
+            if (!IsOpen && tree.WindowOfPart(field).Focus.Focused == field)
             {
                 _open.Set(true);
             }
@@ -625,7 +627,8 @@ public static partial class Primitive
 
             if (_timer is null)
             {
-                _timer = tree.Time.CreateTimer(static state => ((CandidateListState<T>)state!).Tick(), this, LoadingDelay, Timeout.InfiniteTimeSpan);
+                _timer = tree.WindowOfPart(field)
+                    .Time.CreateTimer(static state => ((CandidateListState<T>)state!).Tick(), this, LoadingDelay, Timeout.InfiniteTimeSpan);
             }
             else
             {
@@ -644,7 +647,7 @@ public static partial class Primitive
             }
         }
 
-        private TimeSpan Now => tree.Time.GetElapsedTime(0);
+        private TimeSpan Now => tree.WindowOfPart(@field).Time.GetElapsedTime(0);
 
         // The timer may fire on another thread: its work runs on the UI thread.
         private void Tick()

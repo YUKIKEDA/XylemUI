@@ -56,8 +56,8 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Gets what the tree's window holds once (design §2.7, "窓をまたぐ移動"). The members below whose text is that of
-    /// <see cref="UiWindow"/> pass on to it until their callers name the window of their node (Issue #1897).
+    /// Gets the window the tree is made with (design §2.7, "窓をまたぐ移動"). Code that has a node asks for the node's window
+    /// (<see cref="WindowOf(NodeHandle)"/>); this one is for what is made before it has a node, and for a tree with one window.
     /// </summary>
     internal UiWindow MainWindow { get; }
 
@@ -70,7 +70,31 @@ internal sealed partial class UiTree
     internal UiWindow WindowOf(in UiNode node) => _windows[node.Dirty.Window];
 
     /// <inheritdoc cref="WindowOf(in UiNode)"/>
+    /// <remarks>
+    /// For a node that lives. It has no branch for one that does not (<see cref="WindowOfPart"/>, <see cref="WindowOfElement"/>): with
+    /// one, NativeAOT calls it instead of inlining it, once for each node a layout moves (PR 1 of row RP1, Issue #1897).
+    /// </remarks>
     internal UiWindow WindowOf(NodeHandle node) => _windows[Nodes.GetRef(node).Dirty.Window];
+
+    /// <summary>
+    /// Returns the window of a control's part, as <see cref="WindowOf(NodeHandle)"/> does; for no node, <see cref="MainWindow"/>: a
+    /// control's effects run while its parts are made, before its own node is.
+    /// </summary>
+    /// <remarks>
+    /// It stays a call: inlined at the hundreds of places that ask, it made the E2E binary 66 KB larger (PR 1 of row RP1, Issue #1897).
+    /// </remarks>
+    /// <param name="node">The node, which lives; or none.</param>
+    /// <returns>The window.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal UiWindow WindowOfPart(NodeHandle node) => node.IsNone ? MainWindow : WindowOf(node);
+
+    /// <summary>
+    /// Returns the window of an element that an app holds, which may be gone: a handler that awaited dispatches an action from a
+    /// button that a list has taken away since. The window of a node that is gone is <see cref="MainWindow"/>.
+    /// </summary>
+    /// <param name="node">The element's node.</param>
+    /// <returns>The window.</returns>
+    internal UiWindow WindowOfElement(NodeHandle node) => Nodes.IsAlive(node) ? WindowOf(node) : MainWindow;
 
     /// <summary>
     /// Adds a window whose nodes the tree holds; <see cref="UiWindow"/>'s constructor calls it.
@@ -89,18 +113,6 @@ internal sealed partial class UiTree
         _windows[^1] = window;
         return (ushort)(_windows.Length - 1);
     }
-
-    /// <inheritdoc cref="UiWindow.Popups"/>
-    internal OverlayPopupHost Popups => MainWindow.Popups;
-
-    /// <inheritdoc cref="UiWindow.Images"/>
-    internal TextureCache Images => MainWindow.Images;
-
-    /// <inheritdoc cref="UiWindow.Pictures"/>
-    internal List<ISubtreePictures> Pictures => MainWindow.Pictures;
-
-    /// <inheritdoc cref="UiWindow.CachedImages"/>
-    internal WindowImageCache CachedImages => MainWindow.CachedImages;
 
     /// <summary>
     /// Gets the elements of the main window that show an app's pictures.
@@ -126,59 +138,6 @@ internal sealed partial class UiTree
     /// </summary>
     internal bool WatchesMidnight { get; set; } = true;
 
-    /// <inheritdoc cref="UiWindow.PopupsChanged"/>
-    internal bool PopupsChanged => MainWindow.PopupsChanged;
-
-    /// <inheritdoc cref="UiWindow.Focus"/>
-    internal FocusManager Focus => MainWindow.Focus;
-
-    /// <inheritdoc cref="UiWindow.Actions"/>
-    internal ActionDispatch Actions => MainWindow.Actions;
-
-    /// <inheritdoc cref="UiWindow.Keymap"/>
-    internal Keymap Keymap
-    {
-        get => MainWindow.Keymap;
-        set => MainWindow.Keymap = value;
-    }
-
-    /// <inheritdoc cref="UiWindow.KeyRoot"/>
-    internal NodeHandle KeyRoot
-    {
-        get => MainWindow.KeyRoot;
-        set => MainWindow.KeyRoot = value;
-    }
-
-    /// <inheritdoc cref="UiWindow.Core"/>
-    internal WindowCore? Window
-    {
-        get => MainWindow.Core;
-        init => MainWindow.Core = value;
-    }
-
-    /// <inheritdoc cref="UiWindow.WindowRoot"/>
-    internal NodeHandle WindowRoot
-    {
-        get => MainWindow.WindowRoot;
-        set => MainWindow.WindowRoot = value;
-    }
-
-    /// <inheritdoc cref="UiWindow.Animations"/>
-    internal AnimationClock Animations => MainWindow.Animations;
-
-    /// <inheritdoc cref="UiWindow.TextInput"/>
-    internal ITextInputPlatform? TextInput => MainWindow.TextInput;
-
-    /// <inheritdoc cref="UiWindow.SetTextInput"/>
-    internal void SetTextInput(ITextInputPlatform? platform) => MainWindow.SetTextInput(platform);
-
-    /// <inheritdoc cref="UiWindow.Time"/>
-    internal TimeProvider Time
-    {
-        get => MainWindow.Time;
-        set => MainWindow.Time = value;
-    }
-
     /// <summary>
     /// Gets the OS's settings text fields draw their caret and selection with (design §4.9).
     /// </summary>
@@ -189,13 +148,6 @@ internal sealed partial class UiTree
     /// core sets it when it connects and when the OS's settings change it; <see cref="XylemUI.KeyboardRepeat.Default"/> before.
     /// </summary>
     internal KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
-
-    /// <inheritdoc cref="UiWindow.Scale"/>
-    internal float Scale
-    {
-        get => MainWindow.Scale;
-        set => MainWindow.Scale = value;
-    }
 
     /// <summary>
     /// Gets or sets how long the OS shows a notification, which a toast reads when it shows (design §13.1, "Toast"): the window core
@@ -268,13 +220,6 @@ internal sealed partial class UiTree
     // The leaves of each locale that text was made under, with its language and its direction, and the last one asked for.
     private Dictionary<IReadOnlySignal<Locale>, LocaleLeaves>? _localeLeaves;
     private LocaleLeaves? _lastLocale;
-
-    /// <inheritdoc cref="UiWindow.LocaleScope"/>
-    internal ScopeHandle LocaleScope
-    {
-        get => MainWindow.LocaleScope;
-        set => MainWindow.LocaleScope = value;
-    }
 
     /// <summary>
     /// Returns the language of text that sets none (design §4.11, "The default language of text"): the language of the nearest
@@ -406,31 +351,6 @@ internal sealed partial class UiTree
     /// <param name="node">The node.</param>
     /// <returns>The ID.</returns>
     internal string? TestIdOf(NodeHandle node) => _testIds.Count > 0 && _testIds.TryGetValue(node, out string? id) ? id : null;
-
-    /// <inheritdoc cref="UiWindow.Accessibility"/>
-    internal AccessibilityTree Accessibility => MainWindow.Accessibility;
-
-    /// <inheritdoc cref="UiWindow.AccessibleTextOf"/>
-    internal string AccessibleTextOf(NodeHandle node) => MainWindow.AccessibleTextOf(node);
-
-    /// <inheritdoc cref="UiWindow.UpdateAccessibility"/>
-    internal void UpdateAccessibility() => MainWindow.UpdateAccessibility();
-
-    /// <inheritdoc cref="UiWindow.HasAccessibilityTree"/>
-    internal bool HasAccessibilityTree => MainWindow.HasAccessibilityTree;
-
-    /// <inheritdoc cref="UiWindow.AccessibilityActive"/>
-    internal bool AccessibilityActive => MainWindow.AccessibilityActive;
-
-    /// <inheritdoc cref="UiWindow.DropAccessibility"/>
-    internal void DropAccessibility() => MainWindow.DropAccessibility();
-
-    /// <inheritdoc cref="UiWindow.Title"/>
-    internal string? Title
-    {
-        get => MainWindow.Title;
-        set => MainWindow.Title = value;
-    }
 
     /// <summary>
     /// Sets the accessibility information the app gives a node (<c>Accessible</c>), over the one its part gives.
@@ -1729,36 +1649,10 @@ internal sealed partial class UiTree
     /// </summary>
     internal int SuppressedLayoutExceptions { get; set; }
 
-    /// <inheritdoc cref="UiWindow.Root"/>
-    public NodeHandle Root => MainWindow.Root;
-
     /// <summary>
     /// Gets the nodes.
     /// </summary>
     internal Arena<UiNode> Nodes { get; } = new();
-
-    /// <inheritdoc cref="UiWindow.LayoutRoots"/>
-    internal List<LayoutRequest> LayoutRoots => MainWindow.LayoutRoots;
-
-    /// <inheritdoc cref="UiWindow.LayoutRequestsMade"/>
-    internal int LayoutRequestsMade
-    {
-        get => MainWindow.LayoutRequestsMade;
-        set => MainWindow.LayoutRequestsMade = value;
-    }
-
-    /// <inheritdoc cref="UiWindow.PaintUpdates"/>
-    internal List<NodeHandle> PaintUpdates => MainWindow.PaintUpdates;
-
-    /// <inheritdoc cref="UiWindow.FrameNeeded"/>
-    internal Action? FrameNeeded
-    {
-        get => MainWindow.FrameNeeded;
-        set => MainWindow.FrameNeeded = value;
-    }
-
-    /// <inheritdoc cref="UiWindow.ContentSnapshots"/>
-    internal List<ContentSnapshot> ContentSnapshots => MainWindow.ContentSnapshots;
 
     /// <summary>
     /// Gets the cached order of the layout roots: shallowest first. Created once, so sorting allocates nothing.
@@ -1785,20 +1679,6 @@ internal sealed partial class UiTree
     /// Gets the containers that a <c>For</c> fills: each takes one, and no other child.
     /// </summary>
     internal HashSet<NodeHandle> ForContainers { get; } = [];
-
-    /// <inheritdoc cref="UiWindow.HoldsPointer"/>
-    internal Func<NodeHandle, bool>? HoldsPointer
-    {
-        get => MainWindow.HoldsPointer;
-        set => MainWindow.HoldsPointer = value;
-    }
-
-    /// <inheritdoc cref="UiWindow.ForgetPress"/>
-    internal Action<NodeHandle>? ForgetPress
-    {
-        get => MainWindow.ForgetPress;
-        set => MainWindow.ForgetPress = value;
-    }
 
     /// <summary>
     /// Gets the number of times the app's fonts changed (<see cref="MeasureTextAgain"/>): widths of text measured before a change are
@@ -2318,7 +2198,11 @@ internal sealed partial class UiTree
             });
         }
 
-        leaves.Scope = Scope.CreateUnder(Scope.IsAlive(LocaleScope) ? LocaleScope.Value : Scope.CurrentRef, Watch, nameof(WatchLocale));
+        leaves.Scope = Scope.CreateUnder(
+            Scope.IsAlive(MainWindow.LocaleScope) ? MainWindow.LocaleScope.Value : Scope.CurrentRef,
+            Watch,
+            nameof(WatchLocale)
+        );
         return leaves;
     }
 
@@ -3041,9 +2925,6 @@ internal sealed partial class UiTree
         }
     }
 
-    /// <inheritdoc cref="UiWindow.WindowButtons"/>
-    internal List<NodeHandle>? WindowButtons => MainWindow.WindowButtons;
-
     /// <summary>
     /// Returns the top node above a node, or the node itself: the window's root, a popup's root, or the top of what is in no window.
     /// </summary>
@@ -3300,13 +3181,6 @@ internal sealed partial class UiTree
         }
     }
 
-    /// <inheritdoc cref="UiWindow.AccessKeys"/>
-    internal Func<WindowInput, char, TimeSpan, bool>? AccessKeys
-    {
-        get => MainWindow.AccessKeys;
-        set => MainWindow.AccessKeys = value;
-    }
-
     /// <summary>
     /// Gets or sets what finds the access key that acts on a node, for its node of the accessibility tree (design §4.4.1, "The shape of
     /// AX4"): the primitives set it, given the tree and a node the stage writes, and it returns the character of the access text whose
@@ -3314,32 +3188,10 @@ internal sealed partial class UiTree
     /// </summary>
     internal Func<UiTree, NodeHandle, char>? AccessKeyOf { get; set; }
 
-    /// <inheritdoc cref="UiWindow.MenuBarKeys"/>
-    internal Func<WindowInput, MenuBarKey, bool>? MenuBarKeys
-    {
-        get => MainWindow.MenuBarKeys;
-        set => MainWindow.MenuBarKeys = value;
-    }
-
     /// <summary>
     /// Gets or sets the drop targets of the tree, by node (design §7, "Drag and drop"); made with the first.
     /// </summary>
     internal Dictionary<NodeHandle, DropTargetEntry>? DropTargets { get; set; }
-
-    /// <inheritdoc cref="UiWindow.AccessKeyCues"/>
-    internal IReadOnlySignal<bool> AccessKeyCues => MainWindow.AccessKeyCues;
-
-    /// <inheritdoc cref="UiWindow.ShowAccessKeyCues"/>
-    internal void ShowAccessKeyCues() => MainWindow.ShowAccessKeyCues();
-
-    /// <inheritdoc cref="UiWindow.HoldMenuCues"/>
-    internal void HoldMenuCues() => MainWindow.HoldMenuCues();
-
-    /// <inheritdoc cref="UiWindow.ReleaseMenuCues"/>
-    internal void ReleaseMenuCues() => MainWindow.ReleaseMenuCues();
-
-    /// <inheritdoc cref="UiWindow.HideAccessKeyCues"/>
-    internal void HideAccessKeyCues() => MainWindow.HideAccessKeyCues();
 
     /// <summary>
     /// Sets whether a press on a node, or on a descendant with no node that takes the focus between them, leaves the focus where it
@@ -3557,6 +3409,27 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets whether Tab and Shift+Tab pass the nodes below a node without stopping at them, whatever their own <see
+    /// cref="NodeInput.TabStop"/> says, which stays as the app set it: a data grid's rows but the one Tab stops at, and its cells but
+    /// the current one (design §13.1, "行の詳細", derived from the owner's answer on Issue #1822's comment 8088157657). The walk of
+    /// Tab reads the mark as it enters the node; a press and <see cref="ElementExtensions.Focus"/> still give the nodes the focus.
+    /// Equal to the value there, nothing changes.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="skips">Whether Tab passes the nodes below it.</param>
+    internal void SetTabSkipsInside(NodeHandle node, bool skips)
+    {
+        NodeInput input = InputOf(node);
+        if (input.TabSkipsInside != skips)
+        {
+            input.TabSkipsInside = skips;
+
+            // A move of the focus has nodes more or fewer to go to (FocusActions).
+            WindowOf(node).Actions.OrderChanged();
+        }
+    }
+
+    /// <summary>
     /// Gets the number of nodes marked to take the focus while disabled (design §13.1, "Focusable while disabled"). While it is 0, a
     /// press does not look for one under a disabled node: a tree without the mark takes the press path it took before row B1.
     /// </summary>
@@ -3656,9 +3529,6 @@ internal sealed partial class UiTree
         return changed.Visual?.States is { OwnShows: true } || changed.Input is { GroupShowDependents: > 0 };
     }
 
-    /// <inheritdoc cref="UiWindow.PressedByKey"/>
-    internal NodeHandle PressedByKey => MainWindow.PressedByKey;
-
     /// <summary>
     /// Sets the pressed state of a node that a key holds, or clears it when the key lets it go. The key's node has the focus, so there
     /// is one at most.
@@ -3670,9 +3540,6 @@ internal sealed partial class UiTree
         WindowOf(node).PressedByKey = on ? node : default;
         SetPseudoState(node, PseudoState.Pressed, on);
     }
-
-    /// <inheritdoc cref="UiWindow.NoteWork"/>
-    internal void NoteWork() => MainWindow.NoteWork();
 
     /// <summary>
     /// Asks a window for a frame when the pointer's capture or a drag ends in it while a table's row keeps a cell outside the columns'
@@ -3703,12 +3570,6 @@ internal sealed partial class UiTree
     /// is made in this one from what is made before the next, such as by a key.
     /// </summary>
     internal bool IsInFrame { get; set; }
-
-    /// <inheritdoc cref="UiWindow.ClearFrameRequest"/>
-    internal void ClearFrameRequest() => MainWindow.ClearFrameRequest();
-
-    /// <inheritdoc cref="UiWindow.TakePaintUpdates"/>
-    internal List<NodeHandle> TakePaintUpdates() => MainWindow.TakePaintUpdates();
 
     /// <summary>
     /// Returns the measurement cache of a live node.
@@ -4282,15 +4143,6 @@ internal sealed partial class UiTree
             PartWatcher?.Attached(node);
         }
     }
-
-    /// <inheritdoc cref="UiWindow.RebuildWindow"/>
-    internal void RebuildWindow() => MainWindow.RebuildWindow();
-
-    /// <inheritdoc cref="UiWindow.MarkRootsToBuild"/>
-    internal void MarkRootsToBuild() => MainWindow.MarkRootsToBuild();
-
-    /// <inheritdoc cref="UiWindow.TakePopupsChanged"/>
-    internal bool TakePopupsChanged() => MainWindow.TakePopupsChanged();
 
     /// <summary>
     /// Returns the node a key's route goes on to after <paramref name="node"/>: its parent, or, for a popup's root, the popup's anchor

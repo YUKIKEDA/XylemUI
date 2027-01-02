@@ -177,14 +177,14 @@ public sealed class ViewboxTests(UiThreadFixture ui)
             NodeHandle inner = scene.Tree.Nodes.GetRef(first.Node).FirstChild;
             Assert.Equal(Matrix3x2.CreateScale(0.25f), scene.Tree.Nodes.GetRef(inner).Visual?.Transform);
 
-            _ = scene.Tree.Focus.Focus(target.Node);
+            _ = scene.Tree.MainWindow.Focus.Focus(target.Node);
             scene.Frame();
-            Assert.Equal(target.Node, scene.Tree.Focus.Focused);
+            Assert.Equal(target.Node, scene.Tree.MainWindow.Focus.Focused);
             Assert.Equal(Vector2.Zero, scene.Tree.ScrollOffsetOf(second.Node));
             Assert.False(scene.Tree.Nodes.GetRef(first.Node).Layout.Style.IsScrollContainer);
             Assert.False(scene.Tree.Nodes.GetRef(second.Node).Layout.Style.IsScrollContainer);
 
-            AccessibilityTree accessibility = scene.Tree.Accessibility;
+            AccessibilityTree accessibility = scene.Tree.MainWindow.Accessibility;
             accessibility.Start();
             accessibility.Update();
             Assert.Null(accessibility.Find(first.Node));
@@ -193,9 +193,9 @@ public sealed class ViewboxTests(UiThreadFixture ui)
             using var control = new Scene();
             Element scroller = default;
             control.Mount(() => scroller = Box(Box().Height(200)).Overflow(Overflow.Scroll, Overflow.Scroll).Width(50).Height(50));
-            control.Tree.Accessibility.Start();
-            control.Tree.Accessibility.Update();
-            Assert.Equal(SemanticsRole.ScrollViewer, control.Tree.Accessibility.Find(scroller.Node)?.Role);
+            control.Tree.MainWindow.Accessibility.Start();
+            control.Tree.MainWindow.Accessibility.Update();
+            Assert.Equal(SemanticsRole.ScrollViewer, control.Tree.MainWindow.Accessibility.Find(scroller.Node)?.Role);
         });
 
     /// <summary>

@@ -54,6 +54,7 @@ public sealed unsafe class GpuDoneWatchTests
             _ = SetEvent(done);
             _ = WaitForTime(watch, second, out _);
 
+            PerformanceAssert.EndBackgroundGc();
             long start = GC.GetAllocatedBytesForCurrentThread();
             _ = ResetEvent(done);
             ushort third = watch.Arm(done);
