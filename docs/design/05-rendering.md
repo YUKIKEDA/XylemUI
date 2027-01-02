@@ -1972,18 +1972,20 @@ WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に�
 
 **決定から導いたこと:**
 
-- 右クリックのメニュー、状態の帯、拡大、`alert` の窓は、WebView2 の初めの値のままにする。flutter-webview-windows は、メニューと状態の帯を切る（`webview.cc` 82〜83 行目）。
 - 入力、フォーカス、カーソルは、行 NV1 の決定のとおりにする（上の「行 NV1 の作り」）。
 - 起動の引数 `force-color-profile` を使うかと、拡大が止まった時に頁を描き直すかは、試作の窓の結果を見てから決める。
-
-**提案（使う人に見えること）:**
-
-- Windows 以外では、行 WV2・WV3 までは、部品の箱に「この OS では使えない」ことを伝える 1 文を出す。アプリには、使えないことを状態で知らせる。Avalonia も、使えない OS では何もしない部品を置く（`NativeWebView.cs` 526〜527 行目）。
 
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の名前の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297769216)）:**
 
 21. **名前と形:** 頁を持つ物（`WebViewController`）と、それを見せる部品（`WebView`）を分ける。外部サーフェスの `ExternalSurface` と `ExternalSurfaceView`（§5.0.5）と同じ分け方である。名前に `WebView2` は入れない。行 WV2・WV3 で、macOS と Linux も同じ名前で出す。名前は次のコードのとおりである。
 22. **頁を開けなかった時:** WebView2 自身の失敗の頁を出す（REF `icorewebview2settings.md` 149〜155 行目の `IsBuiltInErrorPageEnabled` の初めの値のまま）。アプリには `NavigationCompleted` で失敗を知らせる。WinUI 3、Avalonia、flutter-webview-windows も同じである（担当の調べ）。
+
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 4 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297858535)）:**
+
+23. **頁の中の道具:** 右クリックのメニュー、リンク先を出す状態の帯、Ctrl+ホイールの拡大、頁の `alert` の窓は、初めから使える。WebView2 の初めの値のままである（設定は WebView2.h 1.0.4402.50 の `ICoreWebView2Settings` の `put_AreDefaultScriptDialogsEnabled`、`put_IsStatusBarEnabled`、`put_AreDefaultContextMenusEnabled`、`put_IsZoomControlEnabled`、64241〜64271 行目。初めの値が「使える」ことは REF `icorewebview2settings.md` の各項目）。アプリが個別に切る設定は、今は持たない。flutter-webview-windows は、メニューと状態の帯を切る（`webview.cc` 82〜83 行目）。
+24. **答えを待つ:** 許可の知らせとダウンロードの知らせで、アプリは自分の画面で利用者に尋ね、答えを待ってから決められる。そのための口を、2 つの知らせの引数に 1 つずつ足す。中では WebView2 の `GetDeferral` を使う。口の名前は、下の「提案（名前）」で伺う。
+25. **Windows 以外:** 行 WV2・WV3 で対応するまで、部品の箱に「この OS では使えない」ことを伝える 1 文を出す。アプリには、状態 `Unsupported` で知らせる。Avalonia も、使えない OS では何もしない部品を置く（`NativeWebView.cs` 526〜527 行目）。
+26. **頁に伝える言葉:** `WebViewSettings.Language` を指定しない時は、アプリの表示言語をブラウザーに伝える。頁の言葉（`Accept-Language`）と、WebView2 のメニューの言葉が、アプリと同じになる。中では、環境の作り方の `Language`（WebView2.h の `ICoreWebView2EnvironmentOptions::put_Language`、48610 行目）に渡す。
 
 ```csharp
 public sealed class WebViewController : IDisposable              // すべて UI スレッド（§2.12）
@@ -2026,7 +2028,7 @@ public sealed class WebViewSettings
     public string? DataFolder { get; init; }                     // 無ければ決定 15 の場所
     public bool DevToolsEnabled { get; init; }                   // 初めは false（決定 14）
     public Color? Background { get; init; }                      // 無ければテーマの窓の地の色（決定 20）。透明も選べる
-    public string? Language { get; init; }                       // 頁に伝える言葉。無ければアプリの言葉
+    public string? Language { get; init; }                       // 頁に伝える言葉。無ければアプリの表示言語（決定 26）
 }
 
 public sealed class WebScript { public void Remove(); }
@@ -2036,8 +2038,8 @@ public sealed class WebScript { public void Remove(); }
 //   WebNavigationCompleted:  IsSuccess, Error, HttpStatus
 //   WebMessage:              Origin, Text, Json
 //   WebNewWindowRequest:     Uri, IsUserInitiated
-//   WebPermissionRequest:    Kind, Origin, Allow(), Deny()
-//   WebDownload:             Uri, SuggestedPath, Cancel(), SaveTo(string path), HideUi()
+//   WebPermissionRequest:    Kind, Origin, Allow(), Deny(), GetDeferral()（提案、決定 24）
+//   WebDownload:             Uri, SuggestedPath, Cancel(), SaveTo(string path), HideUi(), GetDeferral()（提案、決定 24）
 //   WebProcessFailure:       Kind
 
 public sealed class WebViewOptions
@@ -2049,9 +2051,24 @@ public sealed class WebViewOptions
 // 要素: WebView(WebViewController web, WebViewOptions? options = null)
 ```
 
-- **導いた:** 引数の型の名前（`WebNavigationStarting` など）と列挙の `WebViewState` は、決定 21 の名前から導いた。`Kind`（許可と、プロセスの失敗）と `Error` の値は、WebView2 の列挙（`COREWEBVIEW2_PERMISSION_KIND`、`COREWEBVIEW2_PROCESS_FAILED_KIND`、`COREWEBVIEW2_WEB_ERROR_STATUS`）を 1 つずつ写す。macOS と Linux の値との対応は、行 WV2・WV3 で書く。
-- **導いた:** イベントの引数の `Cancel()`、`Allow()`、`Deny()`、`SaveTo()`、`HideUi()` は、イベントの関数の中で呼ぶ。関数が戻った後に呼んでも効かない。後から決めるために待つ口（WebView2 の `GetDeferral`）は、今は出さない。
+- **導いた:** 列挙の `WebViewState` は、決定 21 の状態の名前から導いた。`Kind`（許可と、プロセスの失敗）と `Error` の値は、WebView2 の列挙（`COREWEBVIEW2_PERMISSION_KIND`、`COREWEBVIEW2_PROCESS_FAILED_KIND`、`COREWEBVIEW2_WEB_ERROR_STATUS`）を 1 つずつ写す。macOS と Linux の値との対応は、行 WV2・WV3 で書く。
+- **導いた:** イベントの引数の `Cancel()`、`Allow()`、`Deny()`、`SaveTo()`、`HideUi()` は、イベントの関数の中で呼ぶ。関数が戻った後は、決定 24 の口で待っている間だけ効く。
 - **導いた:** `WebViewController` を `Dispose` すると、WebView2 の controller を閉じ（`Close`）、持っている COM の物をすべて放す。`WebView` の部品が木から外れても、controller は閉じない。同じ controller を別の所に置き直せる。
+
+**提案（名前。オーナーの確認待ち）:**
+
+- 決定 24 の待つ口は、.NET の WebView2 と WinUI の形に合わせて `GetDeferral()` とし、`WebDeferral` を返す。`WebDeferral` は `IDisposable` で、`Complete()` か `Dispose()` で待つのを終える。終える前に `Allow()` などを呼べば、その答えが頁に届く。どれも呼ばずに終えると、初めの動き（許可は WebView2 の窓で尋ねる、ダウンロードは WebView2 の表示を出す）になる。
+
+  ```csharp
+  web.PermissionRequested += async request =>
+  {
+      using WebDeferral wait = request.GetDeferral();
+      bool yes = await AskAsync($"{request.Origin} がカメラを使おうとしています。許しますか？");   // アプリの自分のダイアログ
+      if (yes) { request.Allow(); } else { request.Deny(); }
+  };
+  ```
+
+- イベントの引数の型の名前（`WebNavigationStarting`、`WebNavigationCompleted`、`WebMessage`、`WebNewWindowRequest`、`WebPermissionRequest`、`WebDownload`、`WebProcessFailure`）と、部品を作る静的なクラスの名前 `Web`（`Web.WebView(web)`。パッケージ `XylemUI.Theme.Fluent` の `Fluent` と同じ形）は、オーナーが見た一覧に無かった。
 
 **上流の比べ（WinUI 3 は MUX `316f5db7`、Avalonia は `Avalonia.Controls.WebView` 12.1.2、Flutter は flutter-webview-windows `ed81bbe`）:**
 
