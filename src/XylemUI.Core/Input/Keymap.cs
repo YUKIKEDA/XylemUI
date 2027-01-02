@@ -38,6 +38,7 @@ public sealed class KeyBinding
         Context = context;
         Predicate = predicate;
         Order = order;
+        IsLeftToNativeView = order < Keymap.AddedRows && (context == CoreKeyBindings.WindowContext || !IsShortcut(keystrokes[0]));
     }
 
     /// <summary>
@@ -100,6 +101,13 @@ public sealed class KeyBinding
     internal long Order { get; }
 
     /// <summary>
+    /// Gets a value indicating whether a native view that has the keyboard keeps the row's keys (design §7, "WebView にフォーカスがある時"): a
+    /// default row of the window itself, with the context <see cref="CoreKeyBindings.WindowContext"/>, and a part's default row that does not
+    /// start with Control, Alt, or Windows held or with F1 to F24, such as the arrows and Esc. The app's own rows are never left to the view.
+    /// </summary>
+    internal bool IsLeftToNativeView { get; }
+
+    /// <summary>
     /// Gives a waiting row its action, once.
     /// </summary>
     /// <param name="action">The action, made by the row's name and arguments.</param>
@@ -111,6 +119,9 @@ public sealed class KeyBinding
     /// </summary>
     /// <returns>The text, as <c>ctrl-k ctrl-s</c>.</returns>
     public override string ToString() => string.Join(' ', _keystrokes.Select(static step => step.ToString()));
+
+    private static bool IsShortcut(Keystroke first) =>
+        (first.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0 || first.Key is >= Key.F1 and <= Key.F24;
 }
 
 /// <summary>
@@ -126,8 +137,10 @@ public sealed class KeyBinding
 /// </remarks>
 public sealed class Keymap
 {
-    // The place of the first row added to the keymap: above every default row, whose place is below 2^60.
-    private const long AddedRows = 1L << 62;
+    /// <summary>
+    /// The place of the first row added to the keymap: above every default row, whose place is below 2^60.
+    /// </summary>
+    internal const long AddedRows = 1L << 62;
 
     private static Keymap? _default;
 

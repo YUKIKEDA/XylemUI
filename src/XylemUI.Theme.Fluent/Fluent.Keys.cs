@@ -71,7 +71,7 @@ public static partial class Fluent
             KeyCaps(shown.Get(), held?.Get() ?? KeyModifiers.None, strings.Get())
         );
         _ = root.For(caps, static cap => cap.Index, cap => KeyBox(theme, cap));
-        _ = root.Accessible(
+        _ = root.PartAccessible(
             Computed.Create(() => new AccessibilityInfo { Role = SemanticsRole.Text, Name = Primitive.ShortcutText(shown.Get(), strings.Get()) })
         );
         return root;

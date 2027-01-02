@@ -282,6 +282,58 @@ public sealed unsafe class ClipRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A transform that mirrors, across either axis, draws each kind mirrored, as one that turns draws it turned.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Push the scale by (-1, 1) in one case and (1, -1) in the other about (118, 78), with a rounded clip (30, 20, 150, 110) of radius
+    ///   20 inside it; fill (40, 30, 20, 40) with ink; draw the rounded rectangle (88, 58, 40, 30) of radius 8 in paper with a 3 wide
+    ///   ink border, the line from (70, 40) to (100, 50), 4 wide with flat caps, in paper, and the ellipse at (172, 100), radii 12 and
+    ///   8, in ink, which the clip cuts; pop; pop. Read every pixel.
+    ///
+    /// Expected:
+    /// - Each command's reference at the pixel taken back through the transform, times the clip's coverage there, over the clear color;
+    ///   each channel within 1.
+    /// </remarks>
+    /// <param name="x">The scale across.</param>
+    /// <param name="y">The scale down.</param>
+    [Theory]
+    [InlineData(-1f, 1f)]
+    [InlineData(1f, -1f)]
+    public void Transform_Mirroring_MirrorsEachKind(float x, float y) =>
+        ui.Invoke(() =>
+        {
+            var mirror = Matrix3x2.CreateScale(x, y, new Vector2(118, 78));
+            ShapeRenderTests.Compare(
+                list =>
+                {
+                    list.PushTransform(mirror);
+                    list.PushClip(30, 20, 150, 110, new CornerRadii(20));
+                    list.FillRect(40, 30, 20, 40, Ink);
+                    list.FillRect(88, 58, 40, 30, Paper, new CornerRadii(8), new Border(new BorderWidths(3), Ink));
+                    list.DrawLine(70, 40, 100, 50, new Stroke(Paper, 4));
+                    list.FillEllipse(172, 100, 12, 8, Ink);
+                    list.Pop();
+                    list.Pop();
+                },
+                Window,
+                p =>
+                {
+                    Vector2 q = Vector2.Transform(p, mirror);
+                    Vector4 rect = ShapeReference.Premultiply(Ink) * ShapeReference.Coverage(q, new Vector4(40, 30, 20, 40), Vector4.Zero);
+                    Vector4 shape = ScaledShape(q, new Vector4(88, 58, 40, 30), 8, 3, 1);
+                    Vector4 line = Solid(Paper, CurveReference.Line(q, new Vector2(70, 40), new Vector2(100, 50), 2, LineCap.Flat, null), 4);
+                    Vector4 ellipse = Solid(Ink, CurveReference.Ellipse(q, new Vector2(172, 100), new Vector2(12, 8)), 0);
+                    return (rect + shape + line + ellipse) * ShapeReference.Coverage(q, new Vector4(30, 20, 150, 110), new Vector4(20));
+                },
+                tolerance: 1
+            );
+        });
+
+    /// <summary>
     /// A rounded clip in a rotation turns with it, and so does the rectangle it cuts.
     /// </summary>
     /// <remarks>
@@ -532,13 +584,46 @@ public sealed unsafe class ClipRenderTests(UiThreadFixture ui)
     [InlineData(60.25f)]
     public void Transform_RightAngle_TurnsTheText(float centerX)
     {
-        Color[] plain = TurnedTextFrame(centerX: null);
-        Color[] turned = TurnedTextFrame(centerX);
+        Color[] plain = TurnedTextFrame(transform: null);
+        Color[] turned = TurnedTextFrame(Matrix3x2.CreateRotation(MathF.PI / 2, new Vector2(centerX, 60)));
         for (int y = 0; y < 120; y++)
         {
             for (int x = 0; x < 120; x++)
             {
                 AssertNear(plain[((119 - x) * 120) + y], turned[(y * 120) + x], x, y);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Text mirrored across an axis is drawn, and its pixels are those of the same text drawn without the mirroring, mirrored.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP renderers, the test font, an atlas, and a display list each.
+    ///
+    /// Steps:
+    /// - Two frames of 120 x 120: "H日" in grayscale, 32 px, ink, at (10.25, 50), over paper (0, 0, 120, 120); and the same with the
+    ///   text in the scale by (-1, 1), or (1, -1), about (60, 60). Read both frames' pixels.
+    ///
+    /// Expected:
+    /// - Each pixel (x, y) of the mirrored frame is the pixel (119 - x, y), or (x, 119 - y), of the plain one, each channel within 1,
+    ///   and the plain one has more than the paper.
+    /// </remarks>
+    /// <param name="across">Whether left and right are exchanged, rather than top and bottom.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Transform_Mirroring_MirrorsTheText(bool across)
+    {
+        Color[] plain = TurnedTextFrame(transform: null);
+        Color[] mirrored = TurnedTextFrame(Matrix3x2.CreateScale(across ? -1 : 1, across ? 1 : -1, new Vector2(60, 60)));
+        Assert.True(plain.Distinct().Count() > 1);
+        for (int y = 0; y < 120; y++)
+        {
+            for (int x = 0; x < 120; x++)
+            {
+                AssertNear(plain[across ? (y * 120) + 119 - x : ((119 - y) * 120) + x], mirrored[(y * 120) + x], x, y);
             }
         }
     }
@@ -798,8 +883,8 @@ public sealed unsafe class ClipRenderTests(UiThreadFixture ui)
         return pixels;
     }
 
-    // The frame of Transform_RightAngle_TurnsTheText.
-    private Color[] TurnedTextFrame(float? centerX)
+    // The frame of Transform_RightAngle_TurnsTheText and Transform_Mirroring_MirrorsTheText.
+    private Color[] TurnedTextFrame(Matrix3x2? transform)
     {
         Color[] pixels = [];
         ui.Invoke(() =>
@@ -812,13 +897,13 @@ public sealed unsafe class ClipRenderTests(UiThreadFixture ui)
             var atlas = new GlyphAtlas(rasterizer);
             var list = new DisplayList();
             list.FillRect(0, 0, 120, 120, Paper);
-            if (centerX is { } x)
+            if (transform is { } turn)
             {
-                list.PushTransform(Matrix3x2.CreateRotation(MathF.PI / 2, new Vector2(x, 60)));
+                list.PushTransform(turn);
             }
 
             _ = list.DrawText(shaper.Shape(font, "H日", Japanese), font, 32, atlas, 10.25f, 50, Ink);
-            if (centerX is not null)
+            if (transform is not null)
             {
                 list.Pop();
             }
