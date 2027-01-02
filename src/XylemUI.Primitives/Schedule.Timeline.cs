@@ -119,6 +119,7 @@ public static partial class Primitive
                 _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, _besides + 1)]);
                 _cells = new VirtualColumns(_list) { FrozenCount = _besides };
                 _cells.SetWidths(new float[_besides + 1]);
+                (_columnHeads, _grips) = (new NodeHandle[_besides], new NodeHandle[_besides]);
                 _beside = Computed.Create(() => _cells.PositionOf(_besides));
                 _dayWidth = Computed.Create(() =>
                     _s
@@ -262,17 +263,12 @@ public static partial class Primitive
                                     : Column(DayHeads(), HourHeads());
                             }
 
-                            // The texts are read with each row.
-                            Element cell = Box(
-                                Elements.Text(at == 0 ? string.Empty : _options.ResourceColumns[at - 1].Header).TextTrimming(TextTrimming.End)
-                            );
-                            _tree.SetPartAccessibility(cell.Node, new AccessibilityInfo { Excluded = true });
-                            _s.Tell(cell, SchedulePart.TimelineColumnHeader);
-                            return cell;
+                            return ColumnHead(at);
                         }
                     );
                 _s.Tell(head, SchedulePart.TimelineHeader);
                 _tree.SetPartAccessibility(head.Node, Roles.Group);
+                TakeWidths(head);
                 return head;
             }
 
@@ -409,7 +405,9 @@ public static partial class Primitive
                             Element count = Elements.Text(() =>
                                 folded.Get() ? _s._strings.Get().ScheduleRowsLabel(row.Get().Resources) : string.Empty
                             );
-                            Element heading = Row(_dress.Group?.Invoke(name, count, folded) ?? Row(name, count)).FlexShrink(0);
+
+                            // Out of the flow, so that a width that fits the names takes no account of it: it is as wide as all the columns.
+                            Element heading = Row(_dress.Group?.Invoke(name, count, folded) ?? Row(name, count)).Absolute(0, 0, null, 0);
                             _ = Effect.Create(() => heading.Width(_beside.Get()));
                             _s.Tell(heading, SchedulePart.TimelineGroupName);
                             Element cell = Row(heading);

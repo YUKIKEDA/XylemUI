@@ -320,6 +320,7 @@
   "scheduleRepeatsLabel": "繰り返し",
   "scheduleResourceCountLabel": "{count, plural, other {# 列}}",
   "scheduleResourceDaysLabel": "{count, plural, =1 {列で比較（日）} other {列で比較（# 日間）}}",
+  "scheduleResourceNameLabel": "名前",
   "scheduleResourceWeekLabel": "列で比較（週）",
   "scheduleResourceWorkWeekLabel": "列で比較（平日）",
   "scheduleRowsLabel": "{count, plural, other {# 行}}",

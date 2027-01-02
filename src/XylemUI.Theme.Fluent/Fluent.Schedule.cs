@@ -749,7 +749,14 @@ public static partial class Fluent
                         .Foreground(c.ColorNeutralForeground3)
                         .Background(c.ColorNeutralBackground1)
                         .Border(new BorderWidths(0, 0, stroke, 0), c.ColorNeutralStroke2)
-                        .Padding(theme.Spacing.SpacingHorizontalS, theme.Spacing.SpacingVerticalXS);
+                        .Padding(theme.Spacing.SpacingHorizontalS, theme.Spacing.SpacingVerticalXS)
+                        .FocusVisible(ring);
+                    break;
+                case SchedulePart.TimelineColumnGrip:
+                    // Over the head's own line, which it is drawn on while it is dragged, as a table's (Fluent.Table.cs).
+                    _ = node.Absolute(null, 0, -stroke, 0)
+                        .Border(new BorderWidths(0, 0, stroke, 0), default(Color))
+                        .Pressed(new PaintStyle { BorderPaint = TableLooks.Of(theme).GripPressed.Background });
                     break;
                 case SchedulePart.TimelineDayHeader:
                     _ = node.Border(new BorderWidths(stroke, 0, 0, 0), c.ColorNeutralStroke2);
