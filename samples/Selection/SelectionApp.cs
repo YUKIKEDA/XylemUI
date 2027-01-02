@@ -122,6 +122,13 @@ public static class SelectionApp
                     )
                     .Width(512)
                     .Height(240),
+                Fluent.Field(
+                    Text("Budget"),
+                    () =>
+                        Box(Fluent.Slider(budget, new SliderOptions { StartName = static () => "Lowest", EndName = static () => "Highest" }))
+                            .Width(240),
+                    new FieldOptions { Required = true }
+                ),
                 Fluent
                     .TreeMultiSelect(
                         Signal.Create<IReadOnlyList<Folder>>(Folders),
@@ -134,14 +141,7 @@ public static class SelectionApp
                         static f => Text(f.Name),
                         new TreeSelectOptions<Folder, string> { Search = false, IsEnabled = static f => f.Name != "Archive" }
                     )
-                    .Accessible(new AccessibilityInfo { Name = "Folders" }),
-                Fluent.Field(
-                    Text("Budget"),
-                    () =>
-                        Box(Fluent.Slider(budget, new SliderOptions { StartName = static () => "Lowest", EndName = static () => "Highest" }))
-                            .Width(240),
-                    new FieldOptions { Required = true }
-                )
+                    .Accessible(new AccessibilityInfo { Name = "Folders" })
             )
             .Padding(24)
             .Gap(12)
