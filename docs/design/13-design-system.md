@@ -114,7 +114,7 @@ public sealed record SelectOptions<T>
     public Func<T, bool>? Enabled { get; init; }       // null はすべて使える
     public Func<T, string>? TextOf { get; init; }      // 文字で探すときの文字。null は探さない
     public float MaxDropDownHeight { get; init; } = 200;
-    public string? Placeholder { get; init; }          // 値が null で、選択肢にも null が無い間に箱に出す文字（下の「Fluent の Select」）
+    public Func<string>? Placeholder { get; init; }    // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）。値が null で、選択肢にも null が無い間に箱に出す文字（下の「Fluent の Select」）
     public Func<Element, Element>? Panel { get; init; }   // 一覧の見た目。一覧を受け取り、それを含む要素を返す。null は見た目なし
     public ShowMotion? Motion { get; init; }
 }
@@ -1409,7 +1409,7 @@ namespace XylemUI.Primitives;
 public sealed record FontPickerOptions
 {
     public Func<FontFamilyName, bool>? Filter { get; init; }
-    public string? Placeholder { get; init; }   // 提案（オーナーの確認待ち）
+    public Func<string>? Placeholder { get; init; }   // 提案（オーナーの確認待ち）。型は行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）
     public Func<Element, Element>? Panel { get; init; }
     public float MaxDropDownHeight { get; init; } = 360;
 }
@@ -1552,7 +1552,7 @@ public sealed record SplitPane(Signal<double> Size)   // 1 巡目の 7
     public bool KeepsPixels { get; init; }   // 窓の大きさが変わっても画素で保つ（8 巡目）。Size は画素、それ以外は重み
     public bool Collapsible { get; init; }   // 1 巡目の 8
     public Signal<bool>? IsCollapsed { get; init; }   // たたんだか。null は部品が自分で持つ（実装の 6 つ目の問い 1）
-    public string? Name { get; init; }       // 区切りと区画の名前の元（2 巡目の 10、実装の 6 つ目の問い 8）
+    public Func<string>? Name { get; init; } // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」）。区切りと区画の名前の元（2 巡目の 10、実装の 6 つ目の問い 8）
 }
 
 public sealed record SplitViewOptions
@@ -3696,9 +3696,9 @@ public sealed record MeterOptions   // 決定（[問い 13](https://github.com/Y
 public enum MeterRegion : byte { Optimum, Suboptimal, Poor }   // Low・High・Optimum から決める値の区分。テーマが色を選ぶ
 public readonly record struct MeterView(IReadOnlySignal<double> Fraction, IReadOnlySignal<MeterRegion> Region);
 
-public sealed record InfoBarContent(string Title)
+public sealed record InfoBarContent(Func<string> Title)   // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）
 {
-    public string? Message { get; init; }
+    public Func<string>? Message { get; init; }
     public InfoSeverity Severity { get; init; }      // 既定 Informational
     public Func<Element>? Action { get; init; }      // 操作のボタン（行 B1 の Button）。null は無し
     public bool IsClosable { get; init; } = true;    // 閉じるボタンを出す。WinUI の IsClosable と同じ既定
@@ -5092,7 +5092,7 @@ public sealed record OtpFieldOptions
     public Func<Rune, bool>? Allow { get; init; }                  // 問い 53。null は数字だけ（DigitsOnly）
     public Action<string>? OnComplete { get; init; }               // 問い 54
     public Action<string>? OnSubmit { get; init; }                 // 問い 54 の「Enter は OnSubmit へ」。決定（PR #1507 の問い 8、https://github.com/YUKIKEDA/XylemUI/pull/1507#issuecomment-7901841678）
-    public string? Placeholder { get; init; }                      // OtpSlot.Placeholder の元。決定（PR #1507 の問い 9、https://github.com/YUKIKEDA/XylemUI/pull/1507#issuecomment-7901841678）
+    public Func<string>? Placeholder { get; init; }                // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）。OtpSlot.Placeholder の元。決定（PR #1507 の問い 9、https://github.com/YUKIKEDA/XylemUI/pull/1507#issuecomment-7901841678）
 }
 
 public readonly record struct OtpSlot(int Index, Rune? Char, bool IsActive, bool HasFakeCaret, string? Placeholder);   // 問い 51
@@ -5105,7 +5105,7 @@ public sealed record MentionFieldOptions<T>
     public TextEditing? Editing { get; init; }                                  // 範囲を読む口（問い 45）
     // ここから下は実装の 5 つ目（PR #1499）で足した。PR #1499 の問い 2 で決定（下の「`@` の欄とトークンの欄の実装で決めた形」）
     public Func<string, T, bool>? Filter { get; init; }          // 引き金の字を含む語で絞る。null は絞らない
-    public string? Placeholder { get; init; }
+    public Func<string>? Placeholder { get; init; }              // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）
     public bool Multiline { get; init; }
     public TextDecorator? Decorate { get; init; }                // 問い 46 の飾りの口。Theme.Fluent の既定はメンションの色（問い 74）
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
@@ -5121,7 +5121,7 @@ public sealed record TokenFieldOptions<T>
     public TokenFromText<T>? FromText { get; init; }            // 問い 69、PR #1212 の問い 17。null は候補だけ
     // ここから下は実装の 5 つ目（PR #1499）で足した。PR #1499 の問い 2 で決定（下の「`@` の欄とトークンの欄の実装で決めた形」）
     public Func<string, T, bool>? Filter { get; init; }          // 欄の文字で絞る。null は絞らない
-    public string? Placeholder { get; init; }
+    public Func<string>? Placeholder { get; init; }              // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）
     public Func<IReadOnlySignal<T>, Element, Element>? Chip { get; init; }   // 値と消すボタンからチップの根。null は item と消すボタンの横の並び
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
     public float MaxDropDownHeight { get; init; } = 200;
@@ -5263,7 +5263,7 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
     - 打てる ComboBox の開くボタンと `alt-down`・`alt-up`・`f4`（`select::Toggle`）: 行が出ている一覧は開いて見えているので、候補の行がある時と同じく閉じる（「打てる ComboBox」の「開いていれば閉じる」から導いた）。全部の候補を開くのは、行を出さずに隠した一覧（`NoResultsText` が空の文字の時と、読み込みの 400 ms の待ちの間）だけである
     - 確かめ方: 「見つかりません」と「読み込み中」の行のそれぞれで、上の 8 つのキーと Tab を 1 つずつ押し、一覧が開いたままか、文字とキャレットと値が変わらないか、ダイアログの中の欄では Esc がダイアログを閉じないことを、テストの行ごとに確かめる
   - 文は、Polite の live の領域（§4.4.1。`LiveText.Polite`、[Issue #1742](https://github.com/YUKIKEDA/XylemUI/issues/1742) の TreeSelect と同じ形）で、出た時と文が変わった時に 1 回読む。Polite なので、打っている文字の読み上げを切らない。打ち続けて 0 件のままなら、文は同じなので読み直さない
-  - アプリは文を変えることも、出さないこともできる（決定、Issue #1776 の本文）。口は `AutoCompleteOptions<T>.NoResultsText`（`string?`）で、`null` は辞書の `noResultsFound`、空の文字は行を出さず、行 PP1 の「0 件の時」に戻る（決定、[PR #1861 のコメント 8017420904](https://github.com/YUKIKEDA/XylemUI/pull/1861#issuecomment-8017420904)）。MUI の Autocomplete の `noOptionsText`、Fluent v9 の `useComboboxFilter` の `noOptionsMessage` と同じく、文字を 1 つ渡す形である
+  - アプリは文を変えることも、出さないこともできる（決定、Issue #1776 の本文）。口は `AutoCompleteOptions<T>.NoResultsText`（`string?`。行 LC6 で `Func<string>?` に。§4.11「アプリが部品に渡す文字」）で、`null` は辞書の `noResultsFound`、空の文字は行を出さず、行 PP1 の「0 件の時」に戻る（決定、[PR #1861 のコメント 8017420904](https://github.com/YUKIKEDA/XylemUI/pull/1861#issuecomment-8017420904)）。MUI の Autocomplete の `noOptionsText`、Fluent v9 の `useComboboxFilter` の `noOptionsMessage` と同じく、文字を 1 つ渡す形である
   - 打てる ComboBox（`DropDownButton`）で、Alt+Down で全部を開いた時に候補が 0 件なのも、同じ行を出す
 - **読み込み中（決定、[Issue #1776 のコメント 8014855673](https://github.com/YUKIKEDA/XylemUI/issues/1776#issuecomment-8014855673)。待つ時間は [8015168936](https://github.com/YUKIKEDA/XylemUI/issues/1776#issuecomment-8015168936)）:** アプリが候補を読み込んでいる間で、まだ合う候補が無い時は、「見つかりません」の代わりに「読み込み中」の行を出す。「見つかりません」は、読み込みが終わるまで出さない
   - 読み込み中かは、アプリが `AutoCompleteOptions<T>.Loading`（`IReadOnlySignal<bool>?`）で知らせる（決定、[PR #1861 のコメント 8017420904](https://github.com/YUKIKEDA/XylemUI/pull/1861#issuecomment-8017420904)）。MUI の Autocomplete（v7.0.0）の `loading` と同じ形である（`Autocomplete.js` 468〜471 行目）。`null` は読み込まない欄で、今と同じに振る舞う
@@ -5789,7 +5789,7 @@ public static Element OverflowList(this Element button, Signal<bool> isOpen, Fun
 
 public sealed record OverflowListOptions
 {
-    public string? Name { get; init; }                  // ボタンの名前。null はボタンの中身で名付ける
+    public Func<string>? Name { get; init; }            // ボタンの名前。null はボタンの中身で名付ける。行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
     public ShowMotion? Motion { get; init; }
 }
@@ -6571,11 +6571,11 @@ public sealed class MarkdownDocument
 - **編集:** 選択・キャレット・元に戻す・クリップボード・IME は、§4.7 と §4.9 の決まりと同じである。IME との口 `ITextInputClient` は、範囲を渡して文字を写す形（`CopyText`）なので、rope でも文字の全体を作らずに答えられる。`TextEditor` は `string` を持つので、元に戻すのまとめ方と命令を、入れ物によらない形に分けて両方で使う（写しは作らない）
   - 変換中の文字は、入れ物に直に書き、確定した時に 1 回の「元に戻す」にまとめる（提案）。`TextField` は変換中の文字を Signal に出さないが、入れ物には、出す前の文字を別に持つ所が無い。zed と VS Code も、変換中の文字を文書に書く
   - アプリが入れ物を変えた時は、選択を文字に付けて動かし、元に戻す記録を捨てる。`TextField` の Signal への書き込みと同じである
-- **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、行 CE1a で足す（下の「本格的なコードエディタ」）。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
+- **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、`Language` に `CodeLanguage` を渡した時に、行 CE1a で入った（下の「本格的なコードエディタ」）。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
 - **Home（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668883)））:** 行の最初の、空白でない文字へ行く。もう 1 回押すと行の頭へ行く
 - **行の全体のコピー（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668460)））:** 何も選ばずにコピーか切り取りをすると、キャレットのある行の全体を、改行ごと取る。その文字をコードの欄に貼ると、キャレットのある行の上に入る（貼る場所も[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
 - **キャレットのある行（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））:** 細い枠で囲む。枠は行番号の所から右の端までで、文字を選んでいる間は出さない（範囲と、選んでいる間のことも[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
-- **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** コードの欄ではしない。言語ごとの設定と一緒に、行 CE1a で入れる（下の「本格的なコードエディタ」）
+- **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** `Language` が null のコードの欄ではしない。渡した時は、言語ごとの設定 `CodeLanguage` で閉じる（行 CE1a。下の「本格的なコードエディタ」）
 - **Tab（決定（[1 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014120576)））:** Tab は字下げで、Shift+Tab は戻す。Ctrl+M で、Tab が次の部品へ移る形と切り替え、もう一度押すと戻る（決定（[8069097996](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069097996)）。macOS は Ctrl+Shift+M で、VS Code から導いた）。今ある文字の欄（`TextField`）は変えない。zed の既定のキーも Tab と Shift+Tab を字下げに割り当てる（`assets/keymaps/default-windows.json` 65〜66 行目）
   - 選択が 2 行以上にかかる時は、かかる行の全部を字下げする。1 行の中の時は、次の `TabSize` の倍数の桁まで空白を入れる（`IndentWithSpaces = false` ではタブの文字を 1 つ）。既定は空白 4 つである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046538)）。zed `assets/settings/default.json` 1690・1692 行目）
   - 出る方法を利用者に知らせる（WCAG 2.1.2）。欄に入った時に読む説明文に、出るためのキーを書く（下の「欄から出るキーの説明と知らせ」）
@@ -6753,6 +6753,8 @@ public FoldRanges? Folding { get; init; } = FoldRanges.Indent;           // null
 
 - **測ること:**
   1. 行 CE1a と CE1b: コードの欄の無い見本（`samples/Todo`）と、ある見本の NativeAOT の実行ファイルの大きさ。前者は変わらないこと
+     - 行 CE1a の結果（Release、win-x64。main 2ff3bc0ee と [PR #2521](https://github.com/YUKIKEDA/XylemUI/pull/2521) の 861af9003）: `samples/Todo` は 8,307,200 B で変わらない。`samples/Code` は 7,947,776 → 8,355,328 B（+407,552 B）である。ILC の地図では、名前に `RegularExpressions` を含む項目が 148,524 B（`CLike` の Enter の規則が使う正規表現）、コードの欄と言語の設定の項目が 27,216 B で、残りは型の表と GC の情報などである。`RegexOptions` を渡すと NativeAOT が NonBacktracking の仕組みを残すので（地図で 260,269 B）、規則の式は options を取らずに作る
+     - 行 CE1b: その PR で測る
   2. 行 CE1b: N100 で、20 MB の文字を普通の語と普通の正規表現で探す時間。この値から時間の上限を決める
   3. 行 CE1c: 10 万行の欄で、100 個のカーソルで 1 字打った時の 1 打からフレームまでの時間と割り当て
   4. 行 CE1d: 10 万行の欄で、字下げから範囲を作る時間（背景のスレッド）と、1 つ畳んだ時と開いた時のフレームの時間
@@ -6921,7 +6923,7 @@ public sealed record RichTextFieldOptions
     public Func<RichTextState, Element>? SelectionBar { get; init; }  // 選んだ時のボタンの列。null は出さない。テーマが渡す
     public Func<ClipboardImage, Task<string?>>? ImagePasted { get; init; }  // 番地を返す。null は貼り付けない
     public Action? OnSubmit { get; init; }                         // Enter で送る
-    public string? Placeholder { get; init; }
+    public Func<string>? Placeholder { get; init; }                // 行 LC6 の決まりから導いた（§4.11「アプリが部品に渡す文字」）
     public bool ReadOnly { get; init; }
     // Look・LinkClicked・ImageFor・TokenizerFor・TokenStyle は DocumentViewOptions と同じ名前
 }
@@ -7497,7 +7499,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - 予定は、フォーカスが来た時にも選ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1940#issuecomment-8085192272)）。矢印で動くたびに `Selected` が変わるので、選んだ予定のために何かを読み込むアプリは、少し待ってから始める。XML ドキュメントにそう書く。Tab で止まる予定は、選んだ予定、無ければ最初の予定である。予定から PageUp と PageDown で移ると、その予定の箱は消えるので、フォーカスは同じ時刻のマスへ移す
 - ドラッグの間、置き先の時刻は読み上げない。置いた後と断った後に 1 回知らせる
 
-**費用:** 作る要素は見えている範囲の予定だけなので、2 軸の仮想化（行 V2D）は使わない。ドラッグの間のフレームと、縦のスクロールのフレームは割り当て 0 にする。並べ方の計算は、予定か範囲が変わった時だけ行う（予定 n 件で O(n log n)）。
+**費用:** 作る要素は見えている範囲の予定だけなので、2 軸の仮想化（行 V2D）は使わない。ドラッグの間のフレーム（置き先の時刻が変わった時のイベントが作る物は除く。上の「ドラッグ」）と、縦のスクロールのフレームは割り当て 0 にする。並べ方の計算は、予定か範囲が変わった時だけ行う（予定 n 件で O(n log n)）。
 
 - **箱の使い回し（内部の選択、[Issue #2074](https://github.com/YUKIKEDA/XylemUI/issues/2074)。アプリから見える違いは無い）:** 見せる日が変わる時、消える予定の箱は、同じ列（終日の行では同じ行）に来る予定が受け取る。日の列も、消える日の物を来る日が受け取る。残る予定と日は、自分の箱と列を持ち続ける
   - 受け取った箱は、場所・題名・時刻・色・選んだ印・a11y の名前を書き直す。a11y の木では、別の id の新しい節になる
@@ -7546,7 +7548,7 @@ public sealed record ScheduleResource(string Key, string Name)     // 1 つの�
     public string? Group { get; init; }                            // まとまりの名前。null はまとまりに入らない
 }
 
-public sealed record ScheduleResourceColumn(string Header, Func<ScheduleResource, string> Text)   // Text は、出す文字と読み上げの両方に使う
+public sealed record ScheduleResourceColumn(Func<string> Header, Func<ScheduleResource, string> Text)   // Text は、出す文字と読み上げの両方に使う。Header は行 LC6 で関数に（§4.11「アプリが部品に渡す文字」）
 {
     public Signal<float> Width { get; init; } = Signal.Create(80f);       // 列の幅。アプリと部品の両方が書く
     public bool IsResizable { get; init; } = true;                        // 使う人が幅を変えられるか（行 SC13）
