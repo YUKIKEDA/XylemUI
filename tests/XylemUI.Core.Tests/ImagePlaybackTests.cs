@@ -3,7 +3,7 @@ using static XylemUI.Tests.ImageDoubles;
 
 namespace XylemUI.Tests;
 
-// The playing of animated images in a window's image cache (design §5.0.4, "Animations", row IM1's 3c): how a frame follows
+// The playing of animated images in the app's image cache (design §5.0.4, "Animations", row IM1's 3c): how a frame follows
 // another, when the playing stops and goes on, what ends it, what it counts for, and when the decoder goes. The frames are a
 // stand-in's (FakeFrames): frame i is filled with the byte i, which the target records when it takes the upload.
 [Collection(UiThreadGroup.Name)]
@@ -348,7 +348,7 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - Playing, the entry counts 2 x 2 x 4 x 2 + 1,000 + 300 = 1,332 bytes. The steps upload frame 1 and then nothing: the
-    ///   second finds the end, disposes the decoder, and the entry counts 16 bytes; the window's images let go of the buffer the
+    ///   second finds the end, disposes the decoder, and the entry counts 16 bytes; the app's images let go of the buffer the
     ///   frames were uploaded from. Nothing is asked of the clock after it.
     /// </remarks>
     [Fact]
