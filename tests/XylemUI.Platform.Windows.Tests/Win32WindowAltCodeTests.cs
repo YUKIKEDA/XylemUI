@@ -115,6 +115,7 @@ public sealed unsafe class Win32WindowAltCodeTests(UiThreadFixture ui)
             }
 
             _ = TranslateMessage(&message);
+            Win32Window.ForgetAltCode(&message);
             _ = DispatchMessageW(&message);
         }
 
