@@ -3,7 +3,8 @@
 //
 //   dotnet run --project tools/UnicodeTableGen -c Release
 //
-// Writes src/XylemUI.Text/Unicode/UnicodeData.g.cs and Brackets.g.cs, copies the conformance tests (GraphemeBreakTest.txt, LineBreakTest.txt,
+// Writes src/XylemUI.Text/Unicode/UnicodeData.g.cs, Brackets.g.cs, and WordDictionaries.g.cs (from the
+// icu-*dict lines of the lock), copies the conformance tests (GraphemeBreakTest.txt, LineBreakTest.txt,
 // WordBreakTest.txt) to tests/XylemUI.Text.Tests/Unicode/, packs those of the bidirectional algorithm there (BidiTest.txt.gz,
 // BidiCharacterTest.txt.gz), and writes src/XylemUI.Text/Bidi/BidiData.g.cs and src/XylemUI.Primitives/LatinLetters.g.cs, which the command
 // palette's search reads (design §13.1, "The fuzzy search", "The marks"). Run `dotnet csharpier format src/XylemUI.Text/Unicode
@@ -258,6 +259,17 @@ Console.WriteLine($"wrote {bidi}");
 string latin = Path.Combine(root, "src", "XylemUI.Primitives", "LatinLetters.g.cs");
 File.WriteAllText(latin, EmitLatinLetters(version, Read(zip, "UnicodeData.txt")));
 Console.WriteLine($"wrote {latin}");
+
+// The word dictionaries of the languages that leave no space between words (design §4.15, row T26).
+int sa = IndexOf(lineBreakNames, "SA");
+bool[] saClass = [.. lineBreak.Select(value => value == sa)];
+var markValues = new byte[CodePoints];
+Fill(Read(zip, "extracted/DerivedGeneralCategory.txt"), null, value => value is "Mn" or "Mc" or "Me" ? (byte)1 : (byte)0, markValues);
+bool[] mark = [.. markValues.Select(static value => value == 1)];
+int[] dictionarySizes = await XylemUI.Tools.UnicodeTableGen.WordDictionaryTables.WriteAsync(root, Read(zip, "Scripts.txt"), saClass, mark);
+Console.WriteLine(
+    $"word dictionaries: {string.Join(", ", dictionarySizes.Select(static size => size.ToString("N0", CultureInfo.InvariantCulture)))} bytes, {dictionarySizes.Sum():N0} in all"
+);
 
 return 0;
 

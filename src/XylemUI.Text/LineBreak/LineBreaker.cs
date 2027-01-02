@@ -51,6 +51,7 @@ internal sealed class LineBreaker
     private byte[] _flags = new byte[64];
     private LineBreakOpportunity[] _breaks = new LineBreakOpportunity[64];
     private bool[] _gaps = [];
+    private int[] _dictionaryBreaks = [];
     private int _count;
 
     /// <summary>
@@ -84,12 +85,27 @@ internal sealed class LineBreaker
         }
 
         TakeUnits(text);
+        int dictionaryBreaks = FindDictionaryBreaks(text);
+        int nextDictionaryBreak = 0;
         int breaks = 0;
         int regional = 0;
         for (int i = 1; i < _count; i++)
         {
             regional = _classes[i - 1] == RI ? regional + 1 : 0;
             Decision decision = Decide(i, regional);
+
+            // Between two characters of a run of Thai, Lao, Khmer, or Burmese, which the rules take as letters (AL, or CM for a
+            // mark), the dictionary's word breaks are the opportunities (design §4.15).
+            while (nextDictionaryBreak < dictionaryBreaks && _dictionaryBreaks[nextDictionaryBreak] < _starts[i])
+            {
+                nextDictionaryBreak++;
+            }
+
+            if (decision == Decision.None && nextDictionaryBreak < dictionaryBreaks && _dictionaryBreaks[nextDictionaryBreak] == _starts[i])
+            {
+                decision = Decision.Allowed;
+            }
+
             if (decision != Decision.None)
             {
                 if (breaks == _breaks.Length)
@@ -171,6 +187,30 @@ internal sealed class LineBreaker
         None,
         Allowed,
         Mandatory,
+    }
+
+    // The word breaks of the runs of the languages whose words a dictionary finds (class SA, design §4.15), in order; their count.
+    // A text without such a character pays one vectorized search.
+    private int FindDictionaryBreaks(ReadOnlySpan<char> text)
+    {
+        int count = 0;
+        int position = 0;
+        while (position < text.Length)
+        {
+            int found = text[position..].IndexOfAny(WordDictionaries.Characters);
+            if (found < 0)
+            {
+                break;
+            }
+
+            position += found;
+            WordDictionary dictionary = WordDictionaries.Of(text[position]);
+            int end = DictionaryBreaks.RunEnd(text, position, dictionary);
+            DictionaryBreaks.Find(dictionary, text, position, end, ref _dictionaryBreaks, ref count);
+            position = end;
+        }
+
+        return count;
     }
 
     // The units of the text, with rules LB1, LB9, and LB10 applied. With kanaBreaks, a small kana and an iteration mark are taken as

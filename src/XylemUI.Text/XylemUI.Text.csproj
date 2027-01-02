@@ -30,6 +30,11 @@
   <ItemGroup>
     <EmbeddedResource Include="Fonts\XylemUIFallback.ttf" LogicalName="XylemUIFallback.ttf" />
   </ItemGroup>
+  <!-- The notices of ICU's word lists and dictionary engines (design §4.15, §9), copied unchanged from ICU's LICENSE of
+       release-79.1: the BSD licenses of the Lao and the Burmese lists ask that they appear with every copy, and the package is one. -->
+  <ItemGroup>
+    <None Include="LICENSE-ICU.txt" Pack="true" PackagePath="\" />
+  </ItemGroup>
   <!-- Under the JIT HarfBuzz loads as a DLL next to the app; a NativeAOT app links it statically (XylemUI.Text.targets). -->
   <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\vendor\out\win-x64\shared\harfbuzz.dll')">
     <None
