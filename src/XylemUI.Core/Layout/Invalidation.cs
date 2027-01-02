@@ -4,6 +4,44 @@ using System.Runtime.InteropServices;
 namespace XylemUI;
 
 /// <summary>
+/// Throwaway: moves the code after it by 16 bytes for each of <see cref="Count"/>.
+/// </summary>
+internal static class CodePads
+{
+    /// <summary>
+    /// How many there are: 0 to 3.
+    /// </summary>
+    public const int Count = 0;
+
+    /// <summary>
+    /// Takes 16 bytes of code.
+    /// </summary>
+    /// <param name="a">A number.</param>
+    /// <param name="b">Another.</param>
+    /// <returns>A number of the two.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static int Pad1(int a, int b) => (a * 3) + b;
+
+    /// <summary>
+    /// Takes 16 bytes of code.
+    /// </summary>
+    /// <param name="a">A number.</param>
+    /// <param name="b">Another.</param>
+    /// <returns>A number of the two.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static int Pad2(int a, int b) => (a * 5) + b;
+
+    /// <summary>
+    /// Takes 16 bytes of code.
+    /// </summary>
+    /// <param name="a">A number.</param>
+    /// <param name="b">Another.</param>
+    /// <returns>A number of the two.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static int Pad3(int a, int b) => (a * 9) + b;
+}
+
+/// <summary>
 /// Turns a change on a node into the work it needs: dirty flags, and a layout root at the nearest boundary (design §2.4,
 /// §2.4.1).
 /// </summary>

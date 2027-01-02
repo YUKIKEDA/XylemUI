@@ -18,6 +18,23 @@ internal static class WindowsCost
     {
         UiThread.Initialize();
         using var report = new Report("windows-arena");
+#pragma warning disable CS0162 // Unreachable code: the count is set for each build.
+        report.Number("pads", CodePads.Count);
+        if (CodePads.Count > 0)
+        {
+            report.Number("pad1", CodePads.Pad1(1, 2));
+        }
+
+        if (CodePads.Count > 1)
+        {
+            report.Number("pad2", CodePads.Pad2(3, 4));
+        }
+
+        if (CodePads.Count > 2)
+        {
+            report.Number("pad3", CodePads.Pad3(5, 6));
+        }
+#pragma warning restore CS0162
         byte[] filler = GC.AllocateUninitializedArray<byte>(100_000 + shift);
         foreach (string name in order.Split(','))
         {
