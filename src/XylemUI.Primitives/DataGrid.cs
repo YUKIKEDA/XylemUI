@@ -339,7 +339,8 @@ public static partial class Primitive
         protected override void CurrentRowChanged() => Write();
 
         // Control with Home and End, the list's moves to the first and the last row, take the current column to the first and the
-        // last (PrimitiveKeyBindings.AddDataGrid); the list then moves the row.
+        // last (PrimitiveKeyBindings.AddDataGrid); the list then moves the row. A move to another row brings the current column into
+        // view across, as WCT's grid does (DataGrid.cs lines 4489 to 4516); a press does not.
         protected override bool TakeAction(TKey k, ListAction action)
         {
             if (action.Step is ListStep.First or ListStep.Last && _grid.ColumnList is { Count: > 0 } list)
@@ -348,6 +349,14 @@ public static partial class Primitive
                 (_column, _hasColumn) = (list[index].Key, true);
                 Write();
                 _grid.RevealColumn(index);
+            }
+            else if (action.Step is ListStep.Previous or ListStep.Next or ListStep.PageUp or ListStep.PageDown && _hasColumn)
+            {
+                int index = _grid.IndexOfColumn(_column, _grid.ColumnList);
+                if (index >= 0)
+                {
+                    _grid.RevealColumn(index);
+                }
             }
 
             return false;
