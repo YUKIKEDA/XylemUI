@@ -2392,7 +2392,7 @@ public sealed class SampleSpeechTests
 
     /// <summary>
     /// Row B12's date and time pickers are read with their names and values (design §13.1, spike S4, "DatePicker と TimePicker"): the date
-    /// picker's field, a button, with its date after the role; its popup as a dialog whose columns are lists named by their parts; and
+    /// picker's field, a button, with its date after the role; its popup's name once when it opens, with its first column, and its columns as lists named by their parts; and
     /// the time picker's field as a group of spin buttons.
     /// </summary>
     /// <remarks>
@@ -2403,12 +2403,12 @@ public sealed class SampleSpeechTests
     ///
     /// Steps:
     /// - Press Shift+Tab twice, to the time picker's last segment, and once more, to the date picker's field.
-    /// - Press Enter, which opens the popup at its first column; press Down, then Right to the next column; press End, which jumps past
+    /// - Press Enter, which opens the popup at its first column; press Down, then Right to the next column and Left back; press Right and End, which jumps past
     ///   every row made; press Escape.
     ///
     /// Expected:
     /// - The group Time and its minutes, a spin button at 05; the button Date with "2000年 1月 5日" ("January 5 2000").
-    /// - The dialog "日付の選択" ("Select date") and its first column, a list: 年 in ja, Month in en, with its value, 2000年 or
+    /// - "日付の選択" ("Select date") once, before the first column's name, and not when Left comes back to it (Issue #1934); the column, a list: 年 in ja, Month in en, with its value, 2000年 or
     ///   January; Down reads the row reached, 2001年 or February; Right reads the next column's list, 月 or Day, with its value, 1月 or
     ///   5; End reads the column's last row, 12月 or 31; Escape reads the button with its value, which has not changed.
     /// - Each row is read with its place in one cycle of its column and the count of the cycle: 12 months, 31 days, and the 201 years
@@ -2427,6 +2427,8 @@ public sealed class SampleSpeechTests
         _ = keys.Add("wait:400");
         int down = keys.Add("down");
         int next = keys.Add("right");
+        int back = keys.Add("left");
+        _ = keys.Add("right");
         int last = keys.Add("end");
         int closed = keys.Add("escape");
 
@@ -2435,8 +2437,9 @@ public sealed class SampleSpeechTests
         log.AssertSaid(time, "Time グループ 折りたたみ", "Time grouping collapsed");
         log.AssertSaid(time, "分 スピンボタン 05", "Minute spin button 05");
         log.AssertSaid(date, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
-        log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
-        log.AssertSaid(open, "年 リスト", "Month list");
+        log.AssertSaid(open, "日付の選択 年 リスト", "Select date Month list");
+        AssertSaidOnce(log, open, closed, log.InLocale("日付の選択", "Select date"));
+        log.AssertSaid(back, "年 リスト", "Month list");
         log.AssertSaid(open, $"2000年 {years}の201", "January 1 of 12");
         log.AssertSaid(down, $"2001年 {years + 1}の201", "February 2 of 12");
         log.AssertSaid(next, "月 リスト", "Day list");
@@ -2460,7 +2463,7 @@ public sealed class SampleSpeechTests
     ///   Down, then Right to the next column.
     ///
     /// Expected:
-    /// - The dialog "時間の選択" ("Select time"); the list 時 (Hour) and 13, 14 of 24; Down reads 14, 15 of 24; Right reads the list 分
+    /// - "時間の選択" ("Select time") once, before the name of the first column (Issue #1934); the list 時 (Hour) and 13, 14 of 24; Down reads 14, 15 of 24; Right reads the list 分
     ///   (Minute) and 05, 6 of 60.
     /// </remarks>
     [Theory]
@@ -2477,8 +2480,8 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
 
-        log.AssertSaid(open, "時間の選択 ダイアログ", "Select time dialog");
-        log.AssertSaid(open, "時 リスト", "Hour list");
+        log.AssertSaid(open, "時間の選択 時 リスト", "Select time Hour list");
+        AssertSaidOnce(log, open, next, log.InLocale("時間の選択", "Select time"));
         log.AssertSaid(open, "13 14の24", "13 14 of 24");
         log.AssertSaid(down, "14 15の24", "14 15 of 24");
         log.AssertSaid(next, "分 リスト", "Minute list");
@@ -3223,6 +3226,16 @@ public sealed class SampleSpeechTests
         if (times != 1)
         {
             log.Fail($"NVDA said the quote's name \"{name}\" {times} times on reaching it, not once.");
+        }
+    }
+
+    // Fails unless exactly one utterance after the steps from the first to the last holds the text.
+    private static void AssertSaidOnce(SpeechLog log, int first, int last, string text)
+    {
+        int times = Enumerable.Range(first, last - first + 1).Sum(step => log[step].Count(said => said.Contains(text, StringComparison.Ordinal)));
+        if (times != 1)
+        {
+            log.Fail($"After steps {first} to {last}, NVDA said \"{text}\" {times} times, not once.");
         }
     }
 
