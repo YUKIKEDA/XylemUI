@@ -500,6 +500,11 @@ shift-space | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend
 ctrl-shift-left | TableHeader && !resizing && datagrid | datagrid::MoveColumnPrevious
 ctrl-shift-right | TableHeader && !resizing && datagrid | datagrid::MoveColumnNext
 escape | TableHeader && !resizing && datagrid | datagrid::CancelColumnMove
+right | DataGridGroupHeader | datagrid::ExpandGroup
+left | DataGridGroupHeader | datagrid::CollapseGroup
+enter | DataGridGroupHeader | datagrid::ToggleGroup
+space | DataGridGroupHeader | datagrid::ToggleGroup
+* | DataGridGroupHeader | datagrid::ExpandAllGroups
 enter | DataGridEdit | datagrid::CommitDown
 tab | DataGridEdit | datagrid::CommitNext
 shift-tab | DataGridEdit | datagrid::CommitPrevious

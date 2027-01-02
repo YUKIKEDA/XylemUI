@@ -4,7 +4,7 @@ public static partial class Primitive
 {
     // The copy of the rows (design §13.1, "表のコピー"; the owner's decisions on Issue #2331's comments 8285285821 and 8285307519):
     // text only, on text::Copy.
-    private sealed partial class DataGridState<T, TKey, TColumnKey>
+    private partial class DataGridState<T, TKey, TColumnKey>
     {
         // What the copy reads of where the grid is, found once: the actions run in no scope.
         private IClipboard? _clipboard;

@@ -215,6 +215,11 @@ public static class PrimitiveKeyBindings
     public const string DataGridEditContext = "DataGridEdit";
 
     /// <summary>
+    /// The key context of a data grid's group header (design §13.1, "行のグループの形").
+    /// </summary>
+    public const string DataGridGroupHeaderContext = "DataGridGroupHeader";
+
+    /// <summary>
     /// The context of a schedule (design §13.1, "予定表", "キーと a11y"): the arrows move from its slot or its appointment that has the
     /// focus, Page Up and Page Down show the days before and after, the arrows with Shift stretch the times from the slot, Enter opens
     /// an editor, Delete deletes the appointment, and Escape ends a drag or lets go of the times stretched.
@@ -1021,6 +1026,15 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-shift-left", new DataGridActions.MoveColumnPrevious(), Header);
         _ = keymap.Bind("ctrl-shift-right", new DataGridActions.MoveColumnNext(), Header);
         _ = keymap.Bind("escape", new DataGridActions.CancelColumnMove(), Header);
+
+        // On a group's header (design §13.1, "行のグループの形"): the arrows across open and close it as a tree's node, Enter and Space
+        // toggle it, and * opens every group.
+        const string Group = DataGridGroupHeaderContext;
+        _ = keymap.Bind("right", new DataGridActions.ExpandGroup(), Group);
+        _ = keymap.Bind("left", new DataGridActions.CollapseGroup(), Group);
+        _ = keymap.Bind("enter", new DataGridActions.ToggleGroup(), Group);
+        _ = keymap.Bind("space", new DataGridActions.ToggleGroup(), Group);
+        _ = keymap.Bind("*", new DataGridActions.ExpandAllGroups(), Group);
 
         // In an editor (design §13.1, "編集の終わり方"): Enter, Tab, and Shift with Tab commit and move; Esc cancels. An editor's own
         // keys win over these, as a text field's Enter does, which commits through the editor's look.

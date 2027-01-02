@@ -304,6 +304,13 @@
 //   datagrid-sort              no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, sorted by one
 //                              column and by three, rising and falling in turn: the milliseconds and the bytes of a sort with its
 //                              frame, and the frame that changes nothing (row DG1b, DataGridSortCost.cs)
+//   datagrid-groups            no window: the lines of 100,000 rows in 10, 100, and 10,000 groups, all open and half closed,
+//                              made again and toggled in place; the grid's toggle of its first group with its frame, and its frames
+//                              that change nothing, scroll two rows, and jump a page: the milliseconds and the bytes of each
+//                              (row DG1e, DataGridGroupCost.cs)
+//   datagrid-scroll            no window: Primitive.DataGrid without groups over the rows and the columns of datagrid-groups: its
+//                              frames that change nothing, scroll two rows, and jump a page, with their bytes (row DG1e,
+//                              DataGridScrollCost.cs)
 //   document-edit              no window: an edit of one item of a list of 10,000 items, and of one of 10,000 paragraphs, in the
 //                              document view: the change, the layout, the rest of the frame, and their bytes (row RT1)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
@@ -744,6 +751,8 @@ return SceneErrors.Finish(
         "timeline" => TimelineCost.Run(),
         "table" => TableCost.Run(),
         "datagrid-sort" => DataGridSortCost.Run(),
+        "datagrid-groups" => DataGridGroupCost.Run(),
+        "datagrid-scroll" => DataGridScrollCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
         "datagrid-copy" => GridCopyCost.Run(),

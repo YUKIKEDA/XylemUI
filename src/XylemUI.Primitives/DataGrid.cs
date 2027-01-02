@@ -98,7 +98,7 @@ public static partial class Primitive
 
     // One data grid: a table's list box and columns, with the current cell. The current row is the row focused last (the list's);
     // the grid keeps the current column, and writes the pair to the signal of the current cell, which the app may write too.
-    private sealed partial class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
+    private partial class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
         where TKey : notnull
         where TColumnKey : notnull
     {
@@ -205,7 +205,18 @@ public static partial class Primitive
             SelectionModel<TKey> selection,
             DataGridOptions<T, TKey, TColumnKey> options
         )
-            : this(items, key, columns, selection, options, RowOrder<T, TColumnKey>.Of(items, columns, options)) { }
+            : this(items, key, columns, selection, options, RowOrder<T, TColumnKey>.Of(items, columns, options), view: null) { }
+
+        // A grid whose list shows a view of the sorted rows: a grid with groups shows the rows of its open groups (GroupedDataGridState).
+        protected DataGridState(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            Func<T, TKey> key,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            SelectionModel<TKey> selection,
+            DataGridOptions<T, TKey, TColumnKey> options,
+            Func<IReadOnlySignal<IReadOnlyList<T>>, IReadOnlySignal<IReadOnlyList<T>>> view
+        )
+            : this(items, key, columns, selection, options, RowOrder<T, TColumnKey>.Of(items, columns, options), view) { }
 
         // A grid of a list signal's rows, which ShownRows keeps in the order that sorts them.
         public DataGridState(
@@ -224,9 +235,10 @@ public static partial class Primitive
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
             SelectionModel<TKey> selection,
             DataGridOptions<T, TKey, TColumnKey> options,
-            RowOrder<T, TColumnKey> order
+            RowOrder<T, TColumnKey> order,
+            Func<IReadOnlySignal<IReadOnlyList<T>>, IReadOnlySignal<IReadOnlyList<T>>>? view
         )
-            : this(order.Rows, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex), order) { }
+            : this(view?.Invoke(order.Rows) ?? order.Rows, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex), order) { }
 
         private DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -348,6 +360,10 @@ public static partial class Primitive
                 .On(PointerEventKind.Down, EventPhase.Capture, CellDown)
                 .On(PointerEventKind.Cancel, EventPhase.Capture, PressCancelled)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusLeft);
+
+        // Whether a group's header is the current line, where the grid has no current cell (design §13.1, "行のグループの形"); a cell
+        // the app writes makes its row the current line again.
+        protected bool OnGroupHeader { get; set; }
 
         // The rows' keys add the grid's own to the list's.
         protected override string KeyContext => base.KeyContext + " " + PrimitiveKeyBindings.DataGridContext;
@@ -868,6 +884,7 @@ public static partial class Primitive
 
             if (asked is { } cell && _grid.IndexOfColumn(cell.Column, _grid.ColumnList) is int index and >= 0)
             {
+                OnGroupHeader = false;
                 (TColumnKey before, bool had) = (_column, _hasColumn);
                 (_column, _hasColumn) = (cell.Column, true);
                 if (PlaceCurrent(cell.Row))
@@ -887,7 +904,7 @@ public static partial class Primitive
         private void Write()
         {
             DataGridCellKey<TKey, TColumnKey>? cell = null;
-            if (TryCurrentRow(out TKey row))
+            if (!OnGroupHeader && TryCurrentRow(out TKey row))
             {
                 if (!_hasColumn && _grid.ColumnList is { Count: > 0 } list)
                 {
@@ -950,8 +967,8 @@ public static partial class Primitive
             return tables;
         }
 
-        // The index of the editing row, which the list keeps made out of view; -1 while no cell is in editing.
-        private int EditingIndex() => _edit is not null && TryIndexOf(_editAt.Row, out int index) ? index : -1;
+        // The virtualized row of the editing row, which the list keeps made out of view; -1 while no cell is in editing.
+        private int EditingIndex() => _edit is not null && TryIndexOf(_editAt.Row, out int index) ? RowIndex(index) : -1;
 
         // The list's keys pass by the editor to its own keys and its text input; the grid's moves along the row pass by it too.
         // The keys of the parts in a row's details are theirs too.
