@@ -741,7 +741,7 @@ internal sealed class FocusManager
 | `SearchField` | `escape` | `search::Clear`（検索の欄の文字を消す。文字が空なら止めずに外へ通す。`TextField && candidates` の行より前に足すので、一覧が見えている間は `candidates::Close` が勝つ。§13.1「文字の入力の組」の「Esc」、行 B9） |
 | `EditableLabelField` / `EditableLabel` | `escape` / `f2` | `editablelabel::Cancel` / `editablelabel::Edit`（その場で編集できるラベル。編集中の欄の文脈 `EditableLabelField` で Esc は書かずに編集を終え、変換中の文字があれば止めずに IME へ通す。編集していない間のボタンの文脈 `EditableLabel` で F2 は編集を始める。Enter と Space は、行 B1 のボタンのキー（部品のハンドラ）として編集を始め、情報ボタン付きのラベルの情報ボタンでは Flyout を開く（決定、[PR #1533 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1533#issuecomment-7910666012)）。動作と文脈の名前は提案。§13.1「文字の入力の組」の「その場で編集できるラベル」、行 B9） |
 | `EditableComboBox` | `alt-down` / `alt-up` / `f4` | `select::Toggle`（開くボタンのある AutoComplete（打てる ComboBox）の一覧を、全部の候補で開くか閉じる。§13.1「文字の入力の組」の「打てる ComboBox」、行 B9、決定（[実装の 5 つ目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7886665752)）） |
-| `TextField && TokenField` | `backspace` / `left` | `tokenfield::FocusLastChip`（トークンの欄の文字の頭で選択が空の時、最後のチップへフォーカスを移す。それ以外は `text::DeleteBackward` / `text::MoveLeft` を送り直す。§13.1「文字の入力の組」の「チップの消し方」、行 B9、問い 48） |
+| `TextField && TokenField` | `backspace` / `left` | `tokenfield::FocusLastChip`（トークンの欄の文字の頭で（右から左の文字の `left` は、文字の終わりで）選択が空の時、最後のチップへフォーカスを移す。それ以外は `text::DeleteBackward` / `text::MoveLeft` を送り直す。§13.1「文字の入力の組」の「チップの消し方」、行 B9、問い 48） |
 | `TextField && TokenField && !candidates` | `enter` | `tokenfield::Commit`（一覧が見えていない時、`FromText` が値を作ればチップにする。作らなければ `text::Submit` を送り直す。問い 70） |
 | `TokenChips` | `left`・`up` / `right`・`down` / `backspace`・`delete` | `tokenfield::FocusPrevious` / `FocusNext` / `Remove`（チップの間を動き、最初で止まり、最後の右は欄へ戻る。フォーカスのあるチップを消す。問い 48・49。上と下は PR #1499 の問い 8 で決定） |
 | `Menu` | `up` / `down` / `home` / `end` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` |
@@ -1046,6 +1046,7 @@ XylemUI の規則:
   - **行 B7 の部品:** Flyout（フォーカスを取るか取らないかで外の押下を消費するかが変わる）、Popconfirm（外の押下と Esc は取り消し）、Drawer（背景の押下で閉じるのが既定）、ホバーカード（アンカーとカードの両方から離れて閉じる）の閉じ方は、§13.1「ダイアログとフライアウトの組」の「閉じ方」の表にある（行 B7 の Grill の 1 巡目の 11）。ボタンの並びを持つダイアログの Esc は、§7「既定のキーと動作」の文脈 `Dialog` の行で取り消しのボタンを押す
   - **ほかの閉じる時機:** メニューは、Esc、窓が非アクティブになったとき（Avalonia の `Popup.cs` 994〜1033 行目）、アンカーの祖先のスクロールの箱がスクロールしたとき（Flutter の `widgets/raw_menu_anchor.dart` 512〜570 行目）に閉じる。モーダルは Esc だけで閉じ、窓が非アクティブになっても閉じない。Avalonia のダイアログも別の窓で、持ち主が非アクティブになっても閉じない（Q4 の推奨は「どちらも」と書いたが、設計を書くときに、ダイアログを Alt+Tab で閉じる誤りと分かって直した）。モーダルの後ろはスクロールできないので、スクロールでも閉じない
   - 開発者の道具で「開いた物を閉じない」を入れている間は、窓の非アクティブ化と外の押下では閉じない（§12.6「画面」、行 DT4b）
+  - 外の押下で閉じた時は、閉じた後に、そのポップアップの `PopupBlock.OutsidePressed`（内部）を、押下が当たったノードを渡して呼ぶ。押下を消費するポップアップでも、開いた側が閉じ方に応じて動ける。日付と時刻の欄は、ここで打った日時を読む（§13.1「カレンダーのボタン（行 B12a）」）
   - ポップアップが自分で閉じたら、開閉の signal に false を書く。開いた側のノードが木から外れたら、ポップアップも閉じる（開いた側の Scope が持つため）
   - ドラッグの像（`PopupOptions.IsDragImage`）は、外の押下・Esc・窓の非アクティブ化・アンカーの祖先のスクロールのどれでも閉じない。閉じるのは、そのドラッグが終わったときだけである（§7「ドラッグ＆ドロップ」、行 DD1）
   - 行 PP1 の 2 つの種類は、ここの規則と違う閉じ方を持つ。フォーカスを取らない種類は light dismiss のスイッチがオンの時だけ、上の 4 つの時機で閉じる。候補の一覧の種類は、欄の押下では閉じず、欄がフォーカスを失った時に閉じる（下の「ポップアップの 3 つの種類」の「閉じ方」）

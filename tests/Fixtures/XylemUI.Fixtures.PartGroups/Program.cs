@@ -166,7 +166,8 @@ internal static class Probe
     /// <summary>
     /// Gets the contexts of the rows that name a part's actions but come with another part's group, and not with the part's: the
     /// candidates of a text field, the list of a select, the columns of a rolling picker, a number box, a swatch picker, the
-    /// open tree of a tree select, and a data grid's rows.
+    /// open tree of a tree select, a data grid's rows, and a date and time field (its keys of a slider's, and the keys that open
+    /// its calendar, of a select's).
     /// </summary>
     public static Dictionary<string, string[]> Elsewhere { get; } =
         new()
@@ -174,8 +175,8 @@ internal static class Probe
             ["TextField"] = ["ListBox && datagrid"],
             ["OnAction<TextActions.Copy>"] = ["ListBox && datagrid"],
             ["Menu"] = ["TextField && candidates", "SelectList", "PickerColumn"],
-            ["Select"] = ["TextField && candidates"],
-            ["TreeSelect"] = ["TextField && candidates"],
+            ["Select"] = ["TextField && candidates", "DateTimeField"],
+            ["TreeSelect"] = ["TextField && candidates", "DateTimeField"],
             ["ListBox"] = ["TreeSelectSearch && TreeSelectOpen", "ListBox && datagrid"],
             ["Tree"] = ["TreeSelectSearch && TreeSelectOpen"],
             ["MenuBar"] = ["PickerColumn"],

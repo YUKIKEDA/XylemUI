@@ -113,7 +113,8 @@ public sealed class PathBuilder
     /// </summary>
     /// <param name="radiusX">
     /// The horizontal radius, before the rotation. With a radius of 0 the arc is a straight line; radii too small to reach the end are
-    /// made larger, by the same factor, until they do. The sign does not matter.
+    /// made larger, by the same factor, until they do. The sign does not matter. Radii so large that the shorter way does not differ
+    /// from a straight line give that line.
     /// </param>
     /// <param name="radiusY">The vertical radius, before the rotation.</param>
     /// <param name="rotation">How far the ellipse is turned, in degrees clockwise.</param>
@@ -122,7 +123,9 @@ public sealed class PathBuilder
     /// <param name="x">The horizontal position of the end. An arc that ends where it starts adds nothing.</param>
     /// <param name="y">The vertical position of the end.</param>
     /// <returns>This builder.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">An argument is not a finite number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// An argument is not a finite number, or the arc reaches past the largest finite coordinate. The builder is as it was.
+    /// </exception>
     /// <exception cref="InvalidOperationException">No contour has been started.</exception>
     public PathBuilder ArcTo(float radiusX, float radiusY, float rotation, bool largeArc, bool clockwise, float x, float y)
     {
@@ -131,19 +134,47 @@ public sealed class PathBuilder
         ThrowIfNotFinite(rotation, nameof(rotation));
         ThrowIfNotFinite(x, nameof(x));
         ThrowIfNotFinite(y, nameof(y));
-        StartIfClosed();
+        if (!TryArcTo(radiusX, radiusY, rotation, largeArc, clockwise, x, y))
+        {
+            ThrowHelper.ThrowArcTooLarge(nameof(radiusX));
+        }
+
+        return this;
+    }
+
+    /// <summary>
+    /// Adds an arc as <see cref="ArcTo"/> does, of arguments that are finite numbers.
+    /// </summary>
+    /// <param name="radiusX">The horizontal radius.</param>
+    /// <param name="radiusY">The vertical radius.</param>
+    /// <param name="rotation">How far the ellipse is turned, in degrees clockwise.</param>
+    /// <param name="largeArc">Whether the arc is the longer way.</param>
+    /// <param name="clockwise">Whether the arc runs clockwise.</param>
+    /// <param name="x">The horizontal position of the end.</param>
+    /// <param name="y">The vertical position of the end.</param>
+    /// <returns><see langword="false"/>, with nothing added, when the arc reaches past the largest finite coordinate.</returns>
+    internal bool TryArcTo(float radiusX, float radiusY, float rotation, bool largeArc, bool clockwise, float x, float y)
+    {
+        if (_verbCount == 0)
+        {
+            ThrowHelper.ThrowNoContour();
+        }
+
+        // After a close, the current point is the start of the next contour, which begins only when the arc fits.
         var end = new Vector2(x, y);
         if (end == Current)
         {
-            return this;
+            StartIfClosed();
+            return true;
         }
 
         double rx = Math.Abs((double)radiusX);
         double ry = Math.Abs((double)radiusY);
         if (rx == 0 || ry == 0)
         {
+            StartIfClosed();
             Line(end);
-            return this;
+            return true;
         }
 
         // SVG 2, "Conversion from endpoint to center parameterization" (B.2.4) and "Correction of out-of-range radii" (B.2.5). The
@@ -155,6 +186,15 @@ public sealed class PathBuilder
         double unitY = ((cos * halfY) - (sin * halfX)) / ry;
         double square = (unitX * unitX) + (unitY * unitY);
         double toCenter = 0;
+        if (square < 1e-16 && !largeArc)
+        {
+            // The arc leaves the line by less than a hundred-millionth of its length, which a float does not hold, and the center is
+            // too far away for the angles to tell the two ends apart.
+            StartIfClosed();
+            Line(end);
+            return true;
+        }
+
         if (square > 1)
         {
             double scale = Math.Sqrt(square);
@@ -172,6 +212,12 @@ public sealed class PathBuilder
         double centerY = -toCenter * unitX;
         double start = Math.Atan2(unitY - centerY, unitX - centerX);
         double sweep = Math.Atan2(-unitY - centerY, -unitX - centerX) - start;
+        if (largeArc && Math.Abs(sweep) < 1e-7)
+        {
+            // The ends are too near each other for the radius to be told apart: the longer way is the whole ellipse.
+            sweep = clockwise ? Math.Tau : -Math.Tau;
+        }
+
         if (clockwise && sweep < 0)
         {
             sweep += Math.Tau;
@@ -191,8 +237,16 @@ public sealed class PathBuilder
             -sin * ry,
             cos * ry
         );
-        Arc(ellipse, start / Math.PI, sweep / Math.PI, end);
-        return this;
+        start /= Math.PI;
+        sweep /= Math.PI;
+        if (!ellipse.Fits(start, sweep))
+        {
+            return false;
+        }
+
+        StartIfClosed();
+        Arc(ellipse, start, sweep, end);
+        return true;
     }
 
     /// <summary>
@@ -210,7 +264,10 @@ public sealed class PathBuilder
     /// How far the arc goes, in degrees: clockwise when more than 0, the other way when less. 360 or more either way is one full turn.
     /// </param>
     /// <returns>This builder.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">An argument is not a finite number, or a radius is less than 0.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// An argument is not a finite number, a radius is less than 0, or the arc reaches past the largest finite coordinate. The builder is
+    /// as it was.
+    /// </exception>
     public PathBuilder ArcAround(float centerX, float centerY, float radiusX, float radiusY, float startAngle, float sweepAngle)
     {
         ThrowIfNotFinite(centerX, nameof(centerX));
@@ -226,6 +283,11 @@ public sealed class PathBuilder
         var ellipse = new ArcEllipse(centerX, centerY, radiusX, 0, 0, radiusY);
         double start = (startAngle / 180.0) - 0.5;
         double sweep = Math.Clamp((double)sweepAngle, -360, 360) / 180;
+        if (!ellipse.Fits(start, sweep))
+        {
+            ThrowHelper.ThrowArcTooLarge(nameof(radiusX));
+        }
+
         Vector2 from = ellipse.At(start);
         if (!IsContourOpen)
         {
@@ -375,15 +437,22 @@ public sealed class PathBuilder
     // radius of 1,000. Curves of 90 degrees would be 0.27 of a pixel off.
     private void Arc(in ArcEllipse ellipse, double start, double sweep, Vector2 end)
     {
-        int count = Math.Max(1, (int)Math.Ceiling((Math.Abs(sweep) * 4) - 1e-9));
-        double step = sweep / count;
-        double handle = 4.0 / 3 * Math.Tan(step * Math.PI / 4);
+        int count = CurvesOf(sweep, out double step, out double handle);
         for (int i = 0; i < count; i++)
         {
             double from = start + (step * i);
             double to = start + (step * (i + 1));
             Cubic(ellipse.At(from, handle), ellipse.At(to, -handle), i == count - 1 ? end : ellipse.At(to));
         }
+    }
+
+    // The number of curves of an arc, the angle of each, and how far along the direction at its ends its control points are.
+    private static int CurvesOf(double sweep, out double step, out double handle)
+    {
+        int count = Math.Max(1, (int)Math.Ceiling((Math.Abs(sweep) * 4) - 1e-9));
+        step = sweep / count;
+        handle = 4.0 / 3 * Math.Tan(step * Math.PI / 4);
+        return count;
     }
 
     private Span<Vector2> Add(PathVerb verb, int points)
@@ -414,5 +483,30 @@ public sealed class PathBuilder
             double b = sin + (handle * cos);
             return new Vector2((float)(centerX + (a * aX) + (b * bX)), (float)(centerY + (a * aY) + (b * bY)));
         }
+
+        // Whether every point of an arc's curves is a finite float. The points are computed only for an ellipse near the limit.
+        public bool Fits(double start, double sweep)
+        {
+            double size = 1.5 * (Math.Abs(aX) + Math.Abs(aY) + Math.Abs(bX) + Math.Abs(bY));
+            if (size + Math.Max(Math.Abs(centerX), Math.Abs(centerY)) < float.MaxValue)
+            {
+                return true;
+            }
+
+            int count = CurvesOf(sweep, out double step, out double handle);
+            for (int i = 0; i <= count; i++)
+            {
+                double angle = start + (step * i);
+                bool isFinite = IsFinite(At(angle)) && (i == count || IsFinite(At(angle, handle))) && (i == 0 || IsFinite(At(angle, -handle)));
+                if (!isFinite)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsFinite(Vector2 point) => float.IsFinite(point.X) && float.IsFinite(point.Y);
     }
 }

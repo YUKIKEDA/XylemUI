@@ -120,8 +120,8 @@ internal static unsafe class TsfAttributes
     }
 
     /// <summary>
-    /// Returns the run a display attribute asks for over a clause (design §4.7): the line's shape (a squiggle drawn solid until row
-    /// R5), the bold line as thick, and the line's and the text's colors.
+    /// Returns the run a display attribute asks for over a clause (design §4.7): the line's shape (a squiggle is a wavy line), the
+    /// bold line as thick, and the line's and the text's colors.
     /// </summary>
     /// <param name="attribute">The display attribute.</param>
     /// <param name="start">The clause's start in the composition.</param>
@@ -134,6 +134,7 @@ internal static unsafe class TsfAttributes
             TF_DA_LINESTYLE.TF_LS_NONE => null,
             TF_DA_LINESTYLE.TF_LS_DOT => DecorationStyle.Dotted,
             TF_DA_LINESTYLE.TF_LS_DASH => DecorationStyle.Dashed,
+            TF_DA_LINESTYLE.TF_LS_SQUIGGLE => DecorationStyle.Wavy,
             _ => DecorationStyle.Solid,
         };
         return new ImeAttributeRun(start, end, line, attribute.fBoldLine != false, ColorOf(attribute.crLine), ColorOf(attribute.crText));

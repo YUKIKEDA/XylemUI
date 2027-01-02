@@ -726,7 +726,8 @@ public static class PrimitiveKeyBindings
     /// <summary>
     /// The rows of a segmented date and time field (design §13.1, "区切られた欄", "キーと文字"; Issue #1002, PR 3's question 12): the
     /// actions of a text field and a slider that do the same there. The arrows move between the segments and step one, Backspace and
-    /// Delete empty it, Enter reads the field, and the clipboard's keys paste and copy its text.
+    /// Delete empty it, Enter reads the field, the clipboard's keys paste and copy its text, and Alt+Down, Alt+Up, and F4 open and close
+    /// its calendar (design §13.1, "カレンダーのボタン（行 B12a）"), or a time picker's columns.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
     internal static void AddDateTimeField(Keymap keymap)
@@ -743,6 +744,9 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-insert", new TextActions.Paste(), Field);
         _ = keymap.Bind("ctrl-c", new TextActions.Copy(), Field);
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), Field);
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), Field);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), Field);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), Field);
     }
 
     /// <summary>
@@ -1004,6 +1008,14 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("f2", new DataGridActions.Edit(), Grid);
         _ = keymap.Bind("ctrl-c", new TextActions.Copy(), Grid);
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), Grid);
+
+        // On a header (design §13.1, "並べ替えの順"): Enter and Space sort by its column, and with Shift add it.
+        const string Header = TableHeaderContext + " && !resizing && " + DataGridContext;
+        foreach (string key in new[] { "enter", "space" })
+        {
+            _ = keymap.Bind(key, new DataGridActions.SortColumn(), Header);
+            _ = keymap.Bind("shift-" + key, new DataGridActions.SortColumn { Extend = true }, Header);
+        }
 
         // In an editor (design §13.1, "編集の終わり方"): Enter, Tab, and Shift with Tab commit and move; Esc cancels. An editor's own
         // keys win over these, as a text field's Enter does, which commits through the editor's look.

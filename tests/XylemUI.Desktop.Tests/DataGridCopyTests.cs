@@ -119,6 +119,53 @@ public sealed class DataGridCopyTests
     }
 
     /// <summary>
+    /// A grid that sorts its rows itself copies the selected ones in the order they show, and the current cell of the row it is in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended grid of 10 rows, sorted by the name, falling; r1, r8, and r3 selected, in this order; r8 focused, in column 0.
+    ///
+    /// Steps:
+    /// - Press Control+C. Sort rising; press it again. Clear the selection; press it again.
+    ///
+    /// Expected:
+    /// - The lines of r8, r3, and r1; then those of r1, r3, and r8; then "r1", as the current cell keeps its place in the grid, the second row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SortedByTheGrid_CopiesInTheOrderShown()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.Sort.Set([new DataGridSort<int>(0, SortDirection.Descending)]);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Focus(scene.App.FindByRole(SemanticsRole.Row).First(row => scene.App.AccessibilityTree().Find(row.Node)!.RowIndex == 1));
+        scene.Current.Set(new DataGridCellKey<string, int>("r8", 0));
+        scene.Selection.Clear();
+        foreach (string row in (string[])["r1", "r8", "r3"])
+        {
+            scene.Selection.Toggle(row);
+        }
+
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.C, KeyModifiers.Control);
+        string[] falling = Names();
+        scene.Sort.Set([new DataGridSort<int>(0, SortDirection.Ascending)]);
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.C, KeyModifiers.Control);
+        string[] rising = Names();
+        DataGridCellKey<string, int>? current = scene.Current.Get();
+        scene.Selection.Clear();
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.C, KeyModifiers.Control);
+
+        Assert.Equal(["r8", "r3", "r1"], falling);
+        Assert.Equal(["r1", "r3", "r8"], rising);
+        Assert.Equal((new DataGridCellKey<string, int>("r1", 0), "r1"), (current, scene.App.Clipboard.Text));
+
+        string[] Names() => [.. scene.App.Clipboard.Text!.Split("\r\n").Select(line => line.Split('\t')[0])];
+    }
+
+    /// <summary>
     /// A cell's text goes between quotation marks only where it holds a tab or a line break or starts with a quotation mark, and then
     /// its own quotation marks are doubled.
     /// </summary>
@@ -279,6 +326,8 @@ public sealed class DataGridCopyTests
 
         public Signal<DataGridCellKey<string, int>?> Current { get; } = Signal.Create<DataGridCellKey<string, int>?>(null);
 
+        public Signal<IReadOnlyList<DataGridSort<int>>> Sort { get; } = Signal.Create<IReadOnlyList<DataGridSort<int>>>([]);
+
         public Signal<IReadOnlyList<string>> Rows { get; } = Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, 10).Select(i => $"r{i}")]);
 
         public Signal<IReadOnlyList<IDataGridColumn<string, int>>> Columns { get; private set; } = null!;
@@ -294,7 +343,7 @@ public sealed class DataGridCopyTests
                             s => s,
                             scene.Columns,
                             scene.Selection,
-                            new DataGridOptions<string, string, int> { CurrentCell = scene.Current }
+                            new DataGridOptions<string, string, int> { CurrentCell = scene.Current, Sort = scene.Sort }
                         )
                         .Width(900)
                         .Height(80),

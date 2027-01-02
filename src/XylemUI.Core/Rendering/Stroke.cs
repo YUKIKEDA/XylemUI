@@ -14,7 +14,19 @@ namespace XylemUI;
 /// </param>
 /// <param name="Cap">The shape of the ends, and of each dash's ends.</param>
 /// <param name="Dash">The dash pattern, or <see langword="null"/> for a solid line.</param>
-public readonly record struct Stroke(Paint Paint, float Width, LineCap Cap = LineCap.Flat, Dash? Dash = null)
+/// <param name="Join">The shape of the corners of a path.</param>
+/// <param name="MiterLimit">
+/// The longest point of a <see cref="LineJoin.Miter"/> corner, as a multiple of the width, 1 or more; a corner whose point would be
+/// longer is cut off. With 4, corners sharper than 29 degrees are.
+/// </param>
+public readonly record struct Stroke(
+    Paint Paint,
+    float Width,
+    LineCap Cap = LineCap.Flat,
+    Dash? Dash = null,
+    LineJoin Join = LineJoin.Miter,
+    float MiterLimit = 4
+)
 {
     /// <inheritdoc/>
     public override string ToString()

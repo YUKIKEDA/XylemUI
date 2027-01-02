@@ -298,6 +298,9 @@ ctrl-v | DateTimeField | text::Paste
 shift-insert | DateTimeField | text::Paste
 ctrl-c | DateTimeField | text::Copy
 ctrl-insert | DateTimeField | text::Copy
+alt-up | DateTimeField | select::Toggle
+alt-down | DateTimeField | select::Toggle
+f4 | DateTimeField | select::Toggle
 up | ListBox && !horizontal | list::SelectPrevious Extend=False,Keep=False
 down | ListBox && !horizontal | list::SelectNext Extend=False,Keep=False
 left | ListBox && horizontal | list::SelectPrevious Extend=False,Keep=False
@@ -490,6 +493,10 @@ ctrl-shift-end | ListBox && datagrid | list::SelectLast Extend=True,Keep=False
 f2 | ListBox && datagrid | datagrid::Edit
 ctrl-c | ListBox && datagrid | text::Copy
 ctrl-insert | ListBox && datagrid | text::Copy
+enter | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=False
+shift-enter | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=True
+space | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=False
+shift-space | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=True
 enter | DataGridEdit | datagrid::CommitDown
 tab | DataGridEdit | datagrid::CommitNext
 shift-tab | DataGridEdit | datagrid::CommitPrevious
