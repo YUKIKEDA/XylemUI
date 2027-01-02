@@ -210,6 +210,7 @@ public static partial class Primitive
             (_appointments, _options, _dress) = (appointments, options, dress);
             (_placeBar, _placeTimed, _placeInMonth) = (PlaceBar, PlaceTimed, PlaceInMonth);
             _tree = UiTree.Current!;
+            (_scroller, _filler) = (new DragScroller(this), new Filler(this));
             _use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? use24) ? use24 : null;
             DateTime now = _tree.Time.GetLocalNow().DateTime;
             _today = Signal.Create(DateOnly.FromDateTime(now));
@@ -262,13 +263,7 @@ public static partial class Primitive
             _root = root.Node;
             _ = Effect.Create(DescribeRoot);
             _ = Effect.Create(FillInView);
-            Scope.OnCleanup(() =>
-            {
-                if (_filler is not null)
-                {
-                    _tree.Animations.Remove(_filler);
-                }
-            });
+            Scope.OnCleanup(() => _tree.Animations.Remove(_filler));
 
             // It reads the view alone, so it runs before what reads the days: the app is not asked for the days shown before.
             _ = Effect.Create(ShowChosenDay);

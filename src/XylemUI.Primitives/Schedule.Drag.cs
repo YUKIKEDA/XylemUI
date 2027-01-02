@@ -43,6 +43,9 @@ public static partial class Primitive
             (Appointment<TKey> After, bool Refused)
         > _madeAt = new();
 
+        // The scroll at an edge, made with the schedule so that the first frame at an edge allocates nothing.
+        private readonly DragScroller _scroller;
+
         // The press that may become a drag, and the drag: what it holds of which appointment, from which cell, and the appointment it
         // would make now. The pointer is in the window's logical pixels.
         private NodeHandle _body;
@@ -61,7 +64,6 @@ public static partial class Primitive
         private Vector2 _pointer;
         private int _pointerId;
         private WindowInput? _input;
-        private DragScroller? _scroller;
         private AppointmentChange<TKey>? _landed;
 
         // For a change of a series, the appointments placed before it: the change lands with the next ones.
@@ -644,7 +646,6 @@ public static partial class Primitive
 
             if (Drags && EdgeScrolls())
             {
-                _scroller ??= new DragScroller(this);
                 _tree.Animations.Add(_scroller);
             }
 
@@ -1248,11 +1249,8 @@ public static partial class Primitive
 
         private void StopScroller()
         {
-            if (_scroller is not null)
-            {
-                _scroller.Since = null;
-                _tree.Animations.Remove(_scroller);
-            }
+            _scroller.Since = null;
+            _tree.Animations.Remove(_scroller);
         }
 
         // The scroll at an edge, on the window's animation list.

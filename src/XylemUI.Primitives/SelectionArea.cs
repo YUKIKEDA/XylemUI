@@ -107,6 +107,10 @@ public static partial class Primitive
 
         private void PointerDown(in PointerEvent e)
         {
+            // The scroll at an edge is made at the first press, not in the frame the drag comes to an edge; an area that is never pressed
+            // does not hold it.
+            _scroller ??= new AutoScroll(this);
+
             // The right button keeps the selection; the area takes the focus itself, as the window gives it on the left button only
             // (design §4.10).
             if (e.Button == PointerButton.Right && _menu is not null)
@@ -594,13 +598,12 @@ public static partial class Primitive
         // (design §4.10, "Scrolling while dragging").
         private void Scrolling()
         {
-            if (Container() is not { } container || _input is null)
+            if (Container() is not { } container || _input is null || _scroller is null)
             {
                 StopScrolling();
                 return;
             }
 
-            _scroller ??= new AutoScroll(this);
             _scroller.Container = container;
             if (Past(container) != Vector2.Zero)
             {

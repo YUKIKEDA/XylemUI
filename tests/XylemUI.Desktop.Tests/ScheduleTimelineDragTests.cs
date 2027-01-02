@@ -185,6 +185,57 @@ public sealed class ScheduleTimelineDragTests
     }
 
     /// <summary>
+    /// A folded group that a drag is held over stays folded and takes no drop (the owner's decision in Issue #2030).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Ann in no group, and Bob and Cid in Sales, folded, whose heading is the row under Ann's; m of Ann, 9:00 to 10:00.
+    ///
+    /// Steps:
+    /// - Press m, move to the heading, hold there for 1.5 s of frames, read the cursor, and release.
+    ///
+    /// Expected:
+    /// - Sales is still folded; the cursor of a refused drop; the app is not asked, and there is no change.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FoldedGroup_HeldOver_StaysFolded()
+    {
+        int asked = 0;
+        Signal<IReadOnlySet<string>> folded = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Sales" });
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a")], options =>
+            options with
+            {
+                Resources = static () => [new("a", "Ann"), new("b", "Bob") { Group = "Sales" }, new("c", "Cid") { Group = "Sales" }],
+                CollapsedGroups = folded,
+                CanChange = _ =>
+                {
+                    asked++;
+                    return true;
+                },
+            }
+        );
+        (int x, int y) = Inside(scene, "m", 0);
+
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x, y + 10);
+        scene.App.Pointer.Move(x, y + Row);
+        for (int i = 0; i < 90; i++)
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        CursorKind cursor = scene.Cursor();
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["Sales"], folded.Peek());
+        Assert.Equal((CursorKind.NotAllowed, 0), (cursor, asked));
+        Assert.Empty(scene.Changes);
+    }
+
+    /// <summary>
     /// A drag of the left or the right edge changes the start or the end by the slots the pointer went, and the row stays the one the
     /// drag started in.
     /// </summary>
@@ -628,6 +679,70 @@ public sealed class ScheduleTimelineDragTests
     {
         Rect box = Boxes(scene, title)[row];
         return ((int)(box.X + (box.Width / 4)), (int)(box.Y + (box.Height / 2)));
+    }
+
+    /// <summary>
+    /// A schedule's first drag to an edge allocates no more than a later one: the scroll at the edge is made with the schedule, not in
+    /// that frame (review of PR #2358). Both moves come to a cell and a row the drag has not been in, whose appointment each makes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 30 resources; m of the first, 9:00 to 10:00; a new schedule. The window's animation list has had a thing in it, which grows
+    ///   it once for the window.
+    ///
+    /// Steps:
+    /// - Press m, move it 10 and pump a frame; move near the right and the bottom edges, measured; pump 2 frames, which scroll a little;
+    ///   Escape and release.
+    /// - The same again.
+    ///
+    /// Expected:
+    /// - The two moves to the edges allocate the same; the first drag scrolled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FirstDragToAnEdge_AllocatesAsALaterOne()
+    {
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "0")], options =>
+            options with
+            {
+                Resources = static () => [.. Enumerable.Range(0, 30).Select(static i => new ScheduleResource($"{i}", $"P{i}"))],
+            }
+        );
+        var warm = new Idle();
+        scene.App.Tree.Animations.Add(warm);
+        scene.App.Tree.Animations.Remove(warm);
+        Rect before = Boxes(scene, "m")[0];
+
+        long ToTheEdges()
+        {
+            (int x, int y) = Inside(scene, "m", 0);
+            scene.App.Pointer.Move(x, y);
+            scene.App.Pointer.Down();
+            scene.App.Pointer.Move(x + 10, y + 10);
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            scene.App.Pointer.Move(764 - 5, 500 - 5);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+            _ = scene.App.Keyboard.Press(Key.Escape);
+            scene.App.Pointer.Up();
+            _ = scene.App.PumpAndSettle();
+            return bytes;
+        }
+
+        long first = ToTheEdges();
+        Rect moved = Boxes(scene, "m")[0];
+        long later = ToTheEdges();
+
+        Assert.Equal(later, first);
+        Assert.True(moved.X < before.X, $"{before} to {moved}");
+    }
+
+    // A thing for the window's animation list that ends at once.
+    private sealed class Idle : Ticking
+    {
+        internal override bool Tick(TimeSpan now) => false;
     }
 
     // Presses at a place, moves near the right and the bottom edges, waits half a second, and cancels: where the first box of m is then.
