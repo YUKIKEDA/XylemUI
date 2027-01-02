@@ -1,15 +1,16 @@
 using System.Numerics;
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The moves of a data grid's columns (row DG1i, design §13.1, "列の順"; the owner's answers on Issue #1822's comments 8088014485,
 // 8088157260, 8088229329 and 8116220848) over a headless window of 800 × 600. The grid is 400 × 300 below a focusable 50 × 20 box,
 // at y 20; its rows are "r0" to "r9", and its columns 0 to 4 are 100 wide, with headers 20 high, the app's list moved by each
-// request the grid makes.
+// request the grid makes. The cells hold text, so the tests are here and not in XylemUI.Primitives.Tests (testing rule).
 public sealed class DataGridColumnMoveTests
 {
     /// <summary>
