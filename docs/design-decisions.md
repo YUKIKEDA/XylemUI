@@ -6962,7 +6962,7 @@ Rejected:
 
 ## OS の文字の大きさ（行 AX11、Issue #2592）
 
-Decision（オーナーが決定: [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310270769)、[Web ページ](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310298727)、[2 巡目の前半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310400272)、[2 巡目の後半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310412380)。設計書 §4.17）:
+Decision（オーナーが決定: [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310270769)、[Web ページ](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310298727)、[2 巡目の前半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310400272)、[2 巡目の後半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310412380)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310679462)。設計書 §4.17）:
   Windows の「テキストのサイズ」に合わせ、文字の葉の効く大きさを WinUI と同じ式で伸ばす。行の高さは同じ割合で伸ばし、文字の入る Fluent の部品の決まった高さは最低の高さにする。アイコンは既定で伸ばさず、`Icon` の `scalesWithText` で選べる。合わせない所と上限は、要素に付ける `TextScaling`・`MaxTextScale` で書く。アプリは `TextScale.Current` で倍率を読み、アプリ全体の倍率を自分の値に置き換えられる。Web ページは頁の描く倍率に掛ける。Linux は v1.0 で合わせ、macOS は 1 倍のまま。
 
 Reason:
@@ -6980,5 +6980,6 @@ Rejected:
   - 倍率を読む口を置かない。自分で文字を並べて描くアプリと HyperPlot が、部品の文字と同じ大きさにできない
   - アプリの値を、窓の根を包む `WindowRoot.SetWrapper` で置く。包みはプロセスに 1 つで、Fluent を使うアプリではテーマが先に置くので（`WindowRoot.cs` 33〜62 行目）、書けない
   - アプリの値を、アプリの根の関数の中で `TextScale.Current.Provide` で置き、文字の葉がロケールと同じく作る時に引く。窓ごとに書くことになり、文字の葉がそれぞれシグナルへの参照を持つ（ロケールの参照と同じ 8 バイト、§3.2「メモリ」）。オーナーが決めたのはアプリ全体の値なので、プロセスに 1 つの値で足りる
+  - アプリの倍率に 1 倍より小さい値も許す。Windows の設定は 1〜2.25 で、式は 1 より小さい倍率で小さい字を負の大きさにしうる（大きさ 1 で倍率 0.1 なら 1 + 18 × (−0.9)）。オーナーが Windows と同じ範囲を選んだ（3 巡目）
   - アプリが数で決めた一覧の行の長さ（`FixedExtent`）も伸ばす。アプリが書いた数と並ぶ長さが合わなくなる。オーナーが書いた数のままを選んだ
   - v1.0 は Windows だけにする。v1.0 は 3 つの OS が揃う版で（§10）、Linux の設定は GTK も Flutter も読む。オーナーが Linux も v1.0 で合わせることを選んだ
