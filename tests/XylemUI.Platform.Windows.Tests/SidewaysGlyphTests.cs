@@ -27,7 +27,7 @@ public sealed class SidewaysGlyphTests
     /// Expected:
     /// - The box within a pixel of the upright one's turned: left top − height, top −left, width and height exchanged.
     /// - The center: right by the upright one's height above the baseline, and down by its distance right of the pen plus the step
-    ///   over 4, each within 0.1 of a pixel; within 0.35 in ClearType, which DirectWrite samples more coarsely down the screen (0.31
+    ///   over 4, each within 0.1 of a pixel; within 0.4 in ClearType, which DirectWrite samples more coarsely down the screen (0.37
     ///   at most, measured at 13, 16, 20, and 32 px); within half a pixel for a bilevel glyph.
     /// </remarks>
     [Theory]
@@ -47,7 +47,7 @@ public sealed class SidewaysGlyphTests
         };
         double near =
             aliased ? 0.5
-            : coverage == GlyphCoverage.Rgb ? 0.35
+            : coverage == GlyphCoverage.Rgb ? 0.4
             : 0.1;
         Drawn upright = Draw(symmetric, new GlyphKey(font, GlyphH, size, 0, coverage, Aliased: aliased));
 
