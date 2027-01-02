@@ -453,6 +453,7 @@ public static partial class Primitive
                 Signal<ScheduleSegment<TKey>> segment = _s._targets[0];
                 Computed<Appointment<TKey>> appointment = Computed.Create(() => segment.Get().Appointment);
                 Element box = Elements.Row().HitTestVisible(false);
+                _tree.SetPartAccessibility(box.Node, new AccessibilityInfo { Excluded = true });
                 Element content;
                 if (_options.Appointment is { } look)
                 {
@@ -500,6 +501,7 @@ public static partial class Primitive
                         }
                     )
                 );
+                _tree.SetPartAccessibility(box.Node, new AccessibilityInfo { Excluded = true });
                 _s.Tell(box, SchedulePart.Range);
                 Follow(box.Node, _rangeAt, lane: false);
                 return box;

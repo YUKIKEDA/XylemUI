@@ -714,13 +714,11 @@ public static partial class Primitive
                 _ = Effect.Create(SizeSlot);
                 _ = Effect.Create(MoveSlot);
                 _ = Effect.Create(NameSlot);
-                Element range = Elements.Row(Elements.Show(Computed.Create(() => (_s._traced.Get() ?? _s._stretched.Get()) is not null), RangeBox));
+
+                // Placed in the layer itself: until a drag or a stretch, each is a node the layout leaves out.
+                Element range = Elements.Show(Computed.Create(() => (_s._traced.Get() ?? _s._stretched.Get()) is not null), RangeBox);
                 _ = Effect.Create(PlaceStretch);
-                Element target = Elements.Row(Elements.Show(_s._dragging, TargetBox));
-                _s.Fill(range.Node);
-                _s.Fill(target.Node);
-                _tree.SetPartAccessibility(range.Node, new AccessibilityInfo { Excluded = true });
-                _tree.SetPartAccessibility(target.Node, new AccessibilityInfo { Excluded = true });
+                Element target = Elements.Show(_s._dragging, TargetBox);
                 if (_wholeDays || !_options.ShowNow)
                 {
                     return Layer(range, target, slot);
