@@ -127,18 +127,6 @@ public sealed unsafe partial class WebViewController
         }
     }
 
-    private void Resize(int width, int height, float scale)
-    {
-        (_width, _height) = (width, height);
-        if (_pixelScale != scale)
-        {
-            _pixelScale = scale;
-            _placement?.SetScale((double)scale * _contentScale);
-        }
-
-        SetBounds();
-    }
-
     private void Fail()
     {
         Close();
@@ -292,7 +280,7 @@ public sealed unsafe partial class WebViewController
     private void Placed(IBrowserPlacement placement)
     {
         _placement = placement;
-        placement.SetScale((double)_pixelScale * _contentScale);
+        placement.SetScale(_rasterScale);
         SetBounds();
         if (_layer != null && _site != null)
         {

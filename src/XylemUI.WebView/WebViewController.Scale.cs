@@ -12,6 +12,12 @@ public sealed unsafe partial class WebViewController
     internal const float MaxContentScale = 4;
 
     /// <summary>
+    /// The most pixels of the picture of a page drawn again for a zoom; above it the page is stretched (decided by the owner,
+    /// https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8311692412). A box that has more at a zoom of 1 is drawn at its size.
+    /// </summary>
+    internal const float MaxContentPixels = 16_000_000;
+
+    /// <summary>
     /// The time a zoom stays the same before the page is drawn again for it: the one of the text of a moving scale
     /// (<see cref="ScaleMotion.SettleTime"/>), so that the text around the page and the page turn sharp together.
     /// </summary>
@@ -23,7 +29,8 @@ public sealed unsafe partial class WebViewController
     private TimeSpan _settleAt;
     private bool _settling;
 
-    // Whether the window has told no zoom for the layer it gave: the page does not show yet, so nothing has to come to rest.
+    // Whether the window has told no size for the layer it gave, which it tells after the zoom: the page does not show yet, so nothing
+    // has to come to rest.
     private bool _isNewLayer;
     private float _pixelScale = 1;
     private float _zoom = 1;
@@ -31,24 +38,61 @@ public sealed unsafe partial class WebViewController
     // How many of the page's pixels there are for a pixel of the box.
     private float _contentScale = 1;
 
+    // What the browser draws at: the window's scale times the page's.
+    private double _rasterScale = 1;
+
     private TimeProvider Clock => _clock?.Invoke() ?? TimeProvider.System;
 
     private TimeSpan Now => Clock.GetElapsedTime(0);
 
+    private float MostScale => Math.Clamp(MathF.Sqrt(MaxContentPixels / ((float)_width * _height)), 1, MaxContentScale);
+
     // A page shown smaller than its box stays drawn at the box's size.
-    private float WantedScale => Math.Clamp(_zoom, 1, MaxContentScale);
+    private float WantedScale => Math.Clamp(_zoom, 1, MostScale);
 
     private void Zoom(float zoom)
     {
         _zoom = zoom;
-        if (_isNewLayer || _placement is null)
+        if (!_isNewLayer)
         {
-            _isNewLayer = false;
-            Redraw();
+            Rescale();
         }
-        else if (WantedScale == _contentScale)
+    }
+
+    private void Resize(int width, int height, float scale)
+    {
+        bool isNewLayer = _isNewLayer;
+        bool isOtherScale = _pixelScale != scale;
+        _isNewLayer = false;
+        (_width, _height, _pixelScale) = (width, height, scale);
+        if (isNewLayer)
+        {
+            Redraw(WantedScale);
+        }
+        else
+        {
+            if (isOtherScale)
+            {
+                // At once, at the zoom the page was drawn for, unless the box has too many pixels for it now.
+                Redraw(MathF.Min(_contentScale, MostScale));
+            }
+
+            Rescale();
+        }
+
+        SetBounds();
+    }
+
+    // Draws the page again when the zoom, or the size that limits it, has come to rest.
+    private void Rescale()
+    {
+        if (WantedScale == _contentScale)
         {
             StopSettling();
+        }
+        else if (_placement is null)
+        {
+            Redraw(WantedScale);
         }
         else
         {
@@ -56,15 +100,16 @@ public sealed unsafe partial class WebViewController
         }
     }
 
-    // Draws the page at the zoom it rests at, in the same place: WebView2 draws it larger by as much as the window shrinks it.
-    private void Redraw()
+    // Draws the page at a zoom in the same place: WebView2 draws it larger by as much as the window shrinks it.
+    private void Redraw(float scale)
     {
         StopSettling();
-        float scale = WantedScale;
-        if (_contentScale != scale)
+        _contentScale = scale;
+        double rasterScale = (double)_pixelScale * scale;
+        if (_rasterScale != rasterScale)
         {
-            _contentScale = scale;
-            _placement?.SetScale((double)_pixelScale * scale);
+            _rasterScale = rasterScale;
+            _placement?.SetScale(rasterScale);
         }
 
         _site?.SetContentScale(_part, scale);
@@ -125,6 +170,6 @@ public sealed unsafe partial class WebViewController
             return;
         }
 
-        Redraw();
+        Redraw(WantedScale);
     }
 }

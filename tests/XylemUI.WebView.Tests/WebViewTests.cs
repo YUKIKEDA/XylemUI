@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using XylemUI.Testing;
@@ -801,7 +802,7 @@ public sealed class WebViewTests
     ///
     /// Expected:
     /// - The browser is given 2 at once; nothing while there is no layer; 1 at the second layer; then 1.5 with a page of 300 by 200
-    ///   logical pixels, as before. The window is given 2 and 1 for its layers.
+    ///   logical pixels, as before. The window is given 2 and 1 for its layers, and 1 again at the new scale.
     /// </remarks>
     [UiFact]
     public void APageThatStartsZoomed_AndANewDisplayScale_AreDrawnAtOnce()
@@ -832,7 +833,100 @@ public sealed class WebViewTests
         placement.Calls.Clear();
         web.View.Resized(450, 300, 1.5f);
         Assert.Equal(["scale 1.5", "bounds 300x200"], placement.Calls);
+        Assert.Equal([2f, 1, 1], site.ContentScales);
+    }
+
+    /// <summary>
+    /// A page is drawn again for a zoom with at most 16,000,000 pixels, and the window stretches it from there; a box that has more by
+    /// itself is drawn at its size (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake that records its calls, in a window at 100 % whose clock the test moves, at a zoom of 4.
+    ///
+    /// Steps:
+    /// - The window gives a layer with a box of the width and the height, in physical pixels.
+    ///
+    /// Expected:
+    /// - The browser and the window are given the scale: 4 up to a box of 1,000,000 pixels, the square root of 16,000,000 over the
+    ///   box's pixels above it, and never less than 1.
+    /// </remarks>
+    /// <param name="width">The box's width.</param>
+    /// <param name="height">The box's height.</param>
+    /// <param name="expected">The scale the page is drawn at.</param>
+    [UiTheory]
+    [InlineData(1000, 999, 4f)]
+    [InlineData(1000, 1000, 4f)]
+    [InlineData(1000, 1001, 3.998f)]
+    [InlineData(1920, 1020, 2.858f)]
+    [InlineData(4000, 4000, 1f)]
+    [InlineData(7680, 4320, 1f)]
+    public void AZoomedPage_IsDrawnWithAtMost16MillionPixels(int width, int height, float expected)
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement();
+        var site = new FakeSite(1);
+        web.UsePlacement(placement, window: 1);
+
+        web.View.Attached(10, site);
+        web.View.Zoomed(4);
+        web.View.Resized(width, height, 1);
+
+        float scale = Assert.Single(site.ContentScales);
+        Assert.Equal(expected, scale, 0.001f);
+        Assert.InRange(width * scale * height * scale, 0, Math.Max(16_000_100f, (float)width * height));
+        if (expected > 1)
+        {
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"scale {(double)scale}"), placement.Calls[^2]);
+        }
+    }
+
+    /// <summary>
+    /// A zoomed page whose box grows past the pixels it may have is drawn again at less when the box has come to rest, and at once when
+    /// the window goes to another display scale (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake that records its calls, in a window at 100 % whose clock the test moves, at a zoom of 4 with a
+    ///   box of 1,000 by 1,000 pixels.
+    ///
+    /// Steps:
+    /// - The box becomes 2,000 by 1,000 and, 200 ms later, 2,000 by 2,000 pixels; the clock goes on by 299 ms and by 1 ms. The window's
+    ///   scale becomes 2, and the box 4,000 by 4,000 pixels.
+    ///
+    /// Expected:
+    /// - The browser is given only the two sizes until the box has been the same for 300 ms, then 2. At the new scale it is given the
+    ///   size alone, since it draws at 2 already, the window's scale; the window is given 2 and then 1.
+    /// </remarks>
+    [UiFact]
+    public void AZoomedPageWhoseBoxGrows_IsDrawnAtLess()
+    {
+        var time = new TestTime();
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        web.UseDefaults("en", Color.FromRgb(0xFFFFFF), () => time);
+        var placement = new FakePlacement();
+        var site = new FakeSite(1);
+        web.UsePlacement(placement, window: 1);
+        web.View.Attached(10, site);
+        web.View.Zoomed(4);
+        web.View.Resized(1000, 1000, 1);
+        placement.Calls.Clear();
+        site.ContentScales.Clear();
+
+        web.View.Resized(2000, 1000, 1);
+        time.Advance(TimeSpan.FromMilliseconds(200));
+        web.View.Resized(2000, 2000, 1);
+        time.Advance(TimeSpan.FromMilliseconds(299));
+        Assert.Equal(["bounds 2000x1000", "bounds 2000x2000"], placement.Calls);
+        Assert.Empty(site.ContentScales);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal("scale 2", placement.Calls[^1]);
+        placement.Calls.Clear();
+
+        web.View.Resized(4000, 4000, 2);
+        Assert.Equal(["bounds 2000x2000"], placement.Calls);
         Assert.Equal([2f, 1], site.ContentScales);
+        Assert.Equal(0, time.PendingTimers);
     }
 
     /// <summary>
@@ -857,6 +951,7 @@ public sealed class WebViewTests
         web.UsePlacement(placement, window: 1);
         web.View.Attached(10, new FakeSite(1));
         web.View.Zoomed(3);
+        web.View.Resized(300, 200, 1);
         placement.Calls.Clear();
 
         Give(web, Mouse(PointerInputKind.Move, PointerButton.None, PointerButtons.None));
@@ -887,6 +982,7 @@ public sealed class WebViewTests
         web.UsePlacement(new FakePlacement(), window: 1);
         web.View.Attached(10, new FakeSite(1));
         web.View.Zoomed(1);
+        web.View.Resized(300, 200, 1);
         float zoom = 1;
         web.View.Zoomed(zoom += 0.01f);
 
