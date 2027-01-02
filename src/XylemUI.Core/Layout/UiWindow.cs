@@ -229,6 +229,12 @@ internal sealed class UiWindow
     internal int LayoutRequestsMade { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether requests were laid out outside a frame since the last one (<see
+    /// cref="LayoutEngine.RunLayoutPass(UiTree)"/>): the next frame does not find them, and goes on as if it had laid them out.
+    /// </summary>
+    internal bool LaidOutOutside { get; set; }
+
+    /// <summary>
     /// Gets the nodes whose change needs paint, hit testing, or semantics but no layout. A frame of <see cref="WindowFrames"/>
     /// takes them (<see cref="TakePaintUpdates"/>), clears their marks, and draws the tree again.
     /// </summary>
