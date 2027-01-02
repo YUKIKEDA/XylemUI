@@ -124,6 +124,13 @@ internal static class InputCost
         using var keyScroll = new KeyScroll();
         report.Number("us_per_scroll_key_p50", Median(21, keyScroll.TimeScroll));
         report.Number("us_per_key_click_p50", Median(21, keyScroll.TimeClick));
+        using (var window = new SmallWindow())
+        {
+            report.Number("us_per_plain_key_p50", Median(21, () => window.Time(Key.J)));
+            report.Number("us_per_tab_2_leaves_p50", Median(21, () => window.Time(Key.Tab)));
+            report.Number("us_per_f6_p50", Median(21, () => window.Time(Key.F6)));
+        }
+
         TextFieldCost.Run(report);
         return 0;
     }
@@ -956,6 +963,70 @@ internal static class InputCost
                 if (!_input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero)))
                 {
                     throw new InvalidOperationException($"The key {key} was not handled.");
+                }
+            }
+        }
+    }
+
+    // A window of two focusable leaves under its root, with no key handler and no popup: the keys of the window itself (row NV1). A key
+    // with no binding, a Tab that moves the focus from one leaf to the other, and F6, which finds no popup to go to.
+    private sealed class SmallWindow : IDisposable
+    {
+        private readonly GlyphAtlas _atlas = new(new NoGlyphs());
+        private readonly WindowInput _input;
+        private readonly UiTree _tree = new();
+        private readonly NodeHandle _first;
+
+        public SmallWindow()
+        {
+            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            _first = Leaf(root);
+            _ = Leaf(root);
+            var frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
+            frames.Resize(new Size(400, 300), 1);
+            _input = new WindowInput(_tree, frames, new NoPlatform());
+            _input.SetActive(true);
+            if (!_tree.MainWindow.Focus.Focus(_first))
+            {
+                throw new InvalidOperationException("The leaf did not take the focus.");
+            }
+        }
+
+        // The microseconds of one key. Sends as many before, unmeasured.
+        public double Time(Key key)
+        {
+            Press(key);
+            long start = Stopwatch.GetTimestamp();
+            Press(key);
+            double microseconds = Stopwatch.GetElapsedTime(start).TotalMicroseconds / InputCost.Moves;
+            if (_tree.MainWindow.Focus.Focused != _first)
+            {
+                throw new InvalidOperationException($"An even number of {key} left the focus on another leaf.");
+            }
+
+            return microseconds;
+        }
+
+        public void Dispose() => _atlas.Dispose();
+
+        private NodeHandle Leaf(NodeHandle root)
+        {
+            NodeHandle leaf = _tree.CreateNode(new LayoutStyle { Width = Length.Px(10), Height = Length.Px(10) });
+            _tree.AppendChild(root, leaf);
+            _tree.SetFocusable(leaf, true);
+            return leaf;
+        }
+
+        private void Press(Key key)
+        {
+            NodeHandle before = _tree.MainWindow.Focus.Focused;
+            var input = new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero);
+            for (int i = 0; i < InputCost.Moves; i++)
+            {
+                _ = _input.Handle(input);
+                if (key == Key.Tab && (_tree.MainWindow.Focus.Focused == before) != ((i & 1) == 1))
+                {
+                    throw new InvalidOperationException("Tab left the focus where it was.");
                 }
             }
         }
