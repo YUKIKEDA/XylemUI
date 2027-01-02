@@ -614,6 +614,57 @@ public sealed class TextWrapTests : IDisposable
         Assert.True(_laid.Lines.Length > 1);
     }
 
+    /// <summary>
+    /// A text broken for the first time keeps an array of its lines' number (design §3.2, "the memory of a leaf": 12 bytes a line).
+    /// The lines are written first to the shaper's work array, which does not grow past its 256 lines (3 KB a thread): a text of
+    /// more lines goes on in the result's own array.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "n\n" 8 times then "n" (9 lines), and "n\n" 300 times (301 lines: the last one of no characters), at 1,000 px; a wrap
+    ///   before, for the shaper's work array.
+    ///
+    /// Steps:
+    /// - Count the bytes GC.GetAllocatedBytesForCurrentThread reports while the 9 lines are wrapped into a new result.
+    /// - Wrap the 301 lines into another new result, then twice again into the same result, counting the bytes of the last.
+    ///
+    /// Expected:
+    /// - 9 lines, in no more than one array of 9 lines and its header (24 bytes, and 8 of alignment); grown from 1 line by doubling,
+    ///   the arrays of 1, 2, 4, 8, and 16 lines would be 492 bytes.
+    /// - 301 lines, each [2i, 2i + 2) and mandatory, the last [600, 600); the work array still of 256 lines (3 KB a thread); and 0
+    ///   bytes the last time.
+    /// </remarks>
+    [Fact]
+    public void Wrap_FirstTime_KeepsAnArrayOfTheLinesNumber()
+    {
+        Shape("n");
+        _shaped.Wrap(10_000, _shaper, _lines);
+        Shape(string.Concat(Enumerable.Repeat("n\n", 8)) + "n");
+        var nine = new LineBreakResult();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        _shaped.Wrap(10_000, _shaper, nine);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Shape(string.Concat(Enumerable.Repeat("n\n", 300)));
+        var many = new LineBreakResult();
+        _shaped.Wrap(10_000, _shaper, many);
+        _shaped.Wrap(10_000, _shaper, many);
+        before = GC.GetAllocatedBytesForCurrentThread();
+        _shaped.Wrap(10_000, _shaper, many);
+        long again = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(9, nine.Lines.Length);
+        Assert.InRange(allocated, 9 * 12, (9 * 12) + 24 + 8);
+        LineSpan[] expected =
+        [
+            .. Enumerable.Range(0, 300).Select(i => new LineSpan(2 * i, (2 * i) + 2, false, true, false)),
+            new(600, 600, false, true, false),
+        ];
+        Assert.Equal(expected, many.Lines.ToArray());
+        Assert.Equal(LineBreakResult.ScratchLines, _shaper.LineScratch.Length);
+        Assert.Equal(0, again);
+    }
+
     private void Shape(string text)
     {
         FontRun[] runs = [new FontRun(_font, 0, text.Length, 1)];

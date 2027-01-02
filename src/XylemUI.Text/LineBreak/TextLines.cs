@@ -115,7 +115,14 @@ internal readonly record struct LaidLine(LineSpan Span, int GlyphStart, int Glyp
 /// </summary>
 internal sealed class LineBreakResult
 {
-    // Empty until the first line, then grown to the larger of the need and twice its size (design §3.2, the memory of a leaf).
+    /// <summary>
+    /// The number of lines the work array of a thread's shaper holds (<see cref="TextShaper.LineScratch"/>): 3 KB. A wrap writes its
+    /// first lines there and goes on in the result's own array past them.
+    /// </summary>
+    public const int ScratchLines = 256;
+
+    // Empty until the first break, then made at the number of its lines, and grown to the larger of the need and twice its size
+    // (design §3.2, the memory of a leaf).
     private LineSpan[] _lines = [];
 
     /// <summary>
@@ -141,17 +148,18 @@ internal sealed class LineBreakResult
     }
 
     /// <summary>
-    /// Appends a line.
+    /// Sets the lines to a copy of <paramref name="lines"/>.
     /// </summary>
-    /// <param name="line">The line.</param>
-    public void Add(in LineSpan line)
+    /// <param name="lines">The lines, in order.</param>
+    public void Set(ReadOnlySpan<LineSpan> lines)
     {
-        if (Count == _lines.Length)
+        if (_lines.Length < lines.Length)
         {
-            Array.Resize(ref _lines, Math.Max(Count + 1, Count * 2));
+            _lines = new LineSpan[Math.Max(lines.Length, _lines.Length * 2)];
         }
 
-        _lines[Count++] = line;
+        lines.CopyTo(_lines);
+        Count = lines.Length;
     }
 
     /// <summary>
@@ -159,6 +167,89 @@ internal sealed class LineBreakResult
     /// </summary>
     /// <param name="count">The lines kept, no more than there are.</param>
     public void Truncate(int count) => Count = Math.Min(Count, count);
+
+    /// <summary>
+    /// Copies the lines a <see cref="LineWriter"/> has written into the result's own array, grown to hold one more line, and returns
+    /// the array.
+    /// </summary>
+    /// <param name="written">The lines written so far, in the work array or in the own array.</param>
+    /// <returns>The own array.</returns>
+    internal LineSpan[] Grow(ReadOnlySpan<LineSpan> written)
+    {
+        if (_lines.Length <= written.Length)
+        {
+            var grown = new LineSpan[Math.Max(written.Length + 1, _lines.Length * 2)];
+            written.CopyTo(grown);
+            _lines = grown;
+        }
+        else if (!written.Overlaps(_lines))
+        {
+            written.CopyTo(_lines);
+        }
+
+        return _lines;
+    }
+
+    /// <summary>
+    /// Ends a wrap whose lines a <see cref="LineWriter"/> wrote in the result's own array.
+    /// </summary>
+    /// <param name="count">The number of lines.</param>
+    internal void SetCount(int count) => Count = count;
+}
+
+/// <summary>
+/// The lines of a wrap as it finds them (design §3.2, "the memory of a leaf"): first in the work array of the thread's shaper, then
+/// copied to the result at their number, so that a text of L lines keeps an array of L. Past the work array's
+/// <see cref="LineBreakResult.ScratchLines"/>, the lines go on in the result's own array, grown to the larger of the need and twice
+/// its size: the work array does not grow after a long text, and the long text's array grows as it did before.
+/// </summary>
+internal ref struct LineWriter
+{
+    private readonly LineBreakResult _result;
+    private LineSpan[] _lines;
+    private int _count;
+    private bool _own;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="LineWriter"/> struct, for a result reset to its width.
+    /// </summary>
+    /// <param name="result">The result the lines go to.</param>
+    /// <param name="shaper">The shaper of this thread, whose work array the lines are written to first.</param>
+    public LineWriter(LineBreakResult result, TextShaper shaper)
+    {
+        _result = result;
+        _lines = shaper.LineScratch;
+    }
+
+    /// <summary>
+    /// Appends a line.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    public void Add(in LineSpan line)
+    {
+        if (_count == _lines.Length)
+        {
+            _lines = _result.Grow(_lines.AsSpan(0, _count));
+            _own = true;
+        }
+
+        _lines[_count++] = line;
+    }
+
+    /// <summary>
+    /// Gives the result its lines.
+    /// </summary>
+    public readonly void End()
+    {
+        if (_own)
+        {
+            _result.SetCount(_count);
+        }
+        else
+        {
+            _result.Set(_lines.AsSpan(0, _count));
+        }
+    }
 }
 
 /// <summary>
