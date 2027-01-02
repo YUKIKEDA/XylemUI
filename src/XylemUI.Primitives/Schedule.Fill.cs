@@ -99,7 +99,7 @@ public static partial class Primitive
                 _wanted = null;
                 if (BoxOf(segment) is { IsNone: false } box)
                 {
-                    _ = _tree.Focus.Focus(box);
+                    _ = _tree.WindowOfPart(_root).Focus.Focus(box);
                 }
             });
         }
@@ -191,7 +191,7 @@ public static partial class Primitive
                 if (!_runs)
                 {
                     (_runs, _waits) = (true, true);
-                    schedule._tree.Animations.Add(this);
+                    schedule._tree.WindowOfPart(schedule._root).Animations.Add(this);
                 }
             }
 
@@ -203,7 +203,7 @@ public static partial class Primitive
                     return true;
                 }
 
-                TimeProvider time = schedule._tree.Time;
+                TimeProvider time = schedule._tree.WindowOfPart(schedule._root).Time;
                 long start = time.GetTimestamp();
                 int asked = 0;
                 while (schedule._fills.Find(static day => day.Left > 0) is { } day)

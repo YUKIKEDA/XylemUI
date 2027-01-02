@@ -92,7 +92,7 @@ public sealed partial class ElementsTests
                     allocated,
                     scene.Tree.Nodes.GetRef(node.Node).Versions.LayoutStyle,
                     scene.Tree.Nodes.GetRef(node.Node).Dirty.SelfDirty,
-                    scene.Tree.LayoutRoots.Count,
+                    scene.Tree.MainWindow.LayoutRoots.Count,
                     scene.Scheduler.Pending
                 )
             );
@@ -130,7 +130,7 @@ public sealed partial class ElementsTests
                 (version + 1, true, LengthPercentage.Px(6)),
                 (
                     scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle,
-                    scene.Tree.LayoutRoots.Count > 0,
+                    scene.Tree.MainWindow.LayoutRoots.Count > 0,
                     scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Padding.Left
                 )
             );

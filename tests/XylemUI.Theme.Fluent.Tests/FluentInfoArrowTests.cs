@@ -181,10 +181,10 @@ public sealed class FluentInfoArrowTests
         int y = (int)(at.Y + at.Height) + 2;
         app.Pointer.Click((int)(at.X + transform.M31), y);
         _ = app.PumpAndSettle();
-        Assert.Single(app.Tree.Popups.Opened);
+        Assert.Single(app.Tree.MainWindow.Popups.Opened);
         app.Pointer.Click((int)(at.X + at.Width) - 4, y);
         _ = app.PumpAndSettle();
-        Assert.Empty(app.Tree.Popups.Opened);
+        Assert.Empty(app.Tree.MainWindow.Popups.Opened);
     }
 
     /// <summary>

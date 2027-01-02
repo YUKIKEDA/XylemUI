@@ -401,7 +401,7 @@ public sealed class CandidateListNoFirstChoiceTests
         Assert.Equal(["ch"], submitted);
         Assert.Empty(chosen);
         Assert.Empty(app.Popups);
-        app.Tree.Focus.Lose(app.Tree.Focus.Focused);
+        app.Tree.MainWindow.Focus.Lose(app.Tree.MainWindow.Focus.Focused);
         _ = app.PumpAndSettle();
     }
 
@@ -513,7 +513,7 @@ public sealed class CandidateListNoFirstChoiceTests
 
         public async ValueTask DisposeAsync()
         {
-            App.Tree.Focus.Lose(Field.Node);
+            App.Tree.MainWindow.Focus.Lose(Field.Node);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

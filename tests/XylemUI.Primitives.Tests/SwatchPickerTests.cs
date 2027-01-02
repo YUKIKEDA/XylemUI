@@ -43,7 +43,7 @@ public sealed class SwatchPickerTests
 
         scene.App.Pointer.Click(scene.SwatchOf("b"));
         _ = scene.App.PumpAndSettle();
-        (string?, bool) clicked = (value.Peek(), scene.App.Tree.Focus.Focused == scene.SwatchOf("b").Node);
+        (string?, bool) clicked = (value.Peek(), scene.App.Tree.MainWindow.Focus.Focused == scene.SwatchOf("b").Node);
         bool[] checks = [.. Abc.Select(n => (scene.App.Tree.Nodes.GetRef(scene.SwatchOf(n).Node).Pseudo & PseudoState.Checked) != 0)];
         AccessibilityNodeInfo swatch = scene.App.AccessibilityOf(scene.SwatchOf("b"));
         AccessibilityNodeInfo picker = scene.App.AccessibilityOf(scene.Picker);
@@ -93,13 +93,13 @@ public sealed class SwatchPickerTests
             _ = scene.App.Focus(scene.Before);
 
             _ = scene.App.Keyboard.Press(Key.Tab);
-            NodeHandle entered = scene.App.Tree.Focus.Focused;
+            NodeHandle entered = scene.App.Tree.MainWindow.Focus.Focused;
             _ = scene.App.Keyboard.Press(Key.Tab);
             _ = scene.App.PumpAndSettle();
             int checkedCount = Abc.Count(n => (scene.App.Tree.Nodes.GetRef(scene.SwatchOf(n).Node).Pseudo & PseudoState.Checked) != 0);
 
             Assert.Equal(scene.SwatchOf(expected).Node, entered);
-            Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+            Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
             Assert.Equal(chosen, value.Peek());
             Assert.Equal(chosen is "b" ? 1 : 0, checkedCount);
         }
@@ -130,14 +130,14 @@ public sealed class SwatchPickerTests
         {
             _ = scene.App.Focus(scene.Before);
             _ = scene.App.Keyboard.Press(Key.Tab);
-            return scene.App.Tree.Focus.Focused;
+            return scene.App.Tree.MainWindow.Focus.Focused;
         }
 
         scene.App.Tree.SetStyle(a.Node, scene.App.Tree.Nodes.GetRef(a.Node).Layout.Style with { Hidden = true });
         _ = scene.App.PumpAndSettle();
         NodeHandle whileHidden = Enter();
         _ = scene.App.Keyboard.Press(Key.Tab);
-        NodeHandle next = scene.App.Tree.Focus.Focused;
+        NodeHandle next = scene.App.Tree.MainWindow.Focus.Focused;
         scene.App.Tree.SetStyle(a.Node, scene.App.Tree.Nodes.GetRef(a.Node).Layout.Style with { Hidden = false });
         _ = scene.App.PumpAndSettle();
         NodeHandle shownAgain = Enter();
@@ -542,7 +542,7 @@ public sealed class SwatchPickerTests
 
         public Element SwatchOf(string name) => _swatches[name];
 
-        public string FocusedName() => _swatches.First(s => s.Value.Node == App.Tree.Focus.Focused).Key;
+        public string FocusedName() => _swatches.First(s => s.Value.Node == App.Tree.MainWindow.Focus.Focused).Key;
 
         public ValueTask DisposeAsync() => App.DisposeAsync();
     }

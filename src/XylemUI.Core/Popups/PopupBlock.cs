@@ -26,6 +26,9 @@ internal sealed class PopupBlock
 
     // The node the popup opens against: the one given, or the one it was last opened at (OpenAt).
     private NodeHandle _anchor;
+
+    // The window it opens in: the anchor's once that one is in a root.
+    private UiWindow _window;
     private ScopeHandle _part;
     private PopupHandle? _popup;
     private PopupOptions _options;
@@ -48,6 +51,7 @@ internal sealed class PopupBlock
     )
     {
         _tree = tree;
+        _window = tree.MainWindow;
         _maker = maker;
         _anchor = anchor;
         _isOpen = isOpen;
@@ -322,7 +326,7 @@ internal sealed class PopupBlock
     /// now. A teaching tip with no target is declared while the window's root function runs, before the tree has its root (design
     /// §13.1, "TeachingTip").
     /// </summary>
-    internal NodeHandle Anchor => _anchor.IsNone ? _tree.Root : _anchor;
+    internal NodeHandle Anchor => _anchor.IsNone ? _window.Root : _anchor;
 
     /// <summary>
     /// Opens the popup that waited for its anchor to join a root, when it is still asked for (<see cref="OverlayPopupHost.OpenWaiting"/>).
@@ -357,6 +361,7 @@ internal sealed class PopupBlock
             return;
         }
 
+        _window = _tree.WindowOfPart(anchor);
         _presences.Clear();
         _flip = Vector2.One;
         _ = _placedSide?.Write(PopupSide.None, 0);
@@ -509,7 +514,7 @@ internal sealed class PopupBlock
         return options;
     }
 
-    private OverlayPopupHost OverlayHost() => _tree.Popups;
+    private OverlayPopupHost OverlayHost() => _window.Popups;
 
     // Makes the part in a new scope under the block's own, with the tree as the current one, as Show makes its parts: content that
     // throws, or that is a node that cannot be the popup's root, is reported, and the error node is the root (design §2.2.2).
@@ -579,7 +584,7 @@ internal sealed class PopupBlock
 
         public void Run(float to)
         {
-            if (!_course.Begin(to, motion, block._tree.Animations.ReduceMotion))
+            if (!_course.Begin(to, motion, block._window.Animations.ReduceMotion))
             {
                 Stop();
                 Write();
@@ -588,10 +593,10 @@ internal sealed class PopupBlock
             }
 
             _started = false;
-            block._tree.Animations.Add(this);
+            block._window.Animations.Add(this);
         }
 
-        public void Stop() => block._tree.Animations.Remove(this);
+        public void Stop() => LeaveClock();
 
         internal override bool Tick(TimeSpan now)
         {

@@ -85,7 +85,7 @@ public sealed class ScheduleTimelineDragTests
         Assert.Equal(["b"], scene.Changes[0].After.Resources);
         Assert.Equal([before[0].X + 60, before[1].X + 60], after.Select(static box => box.X));
         Assert.Equal([before[0].Y, before[1].Y], after.Select(static box => box.Y));
-        Assert.Equal(after[1], scene.App.Tree.WindowBoxOf(scene.App.Tree.Focus.Focused));
+        Assert.Equal(after[1], scene.App.Tree.WindowBoxOf(scene.App.Tree.MainWindow.Focus.Focused));
     }
 
     /// <summary>
@@ -709,8 +709,8 @@ public sealed class ScheduleTimelineDragTests
             }
         );
         var warm = new Idle();
-        scene.App.Tree.Animations.Add(warm);
-        scene.App.Tree.Animations.Remove(warm);
+        scene.App.Tree.MainWindow.Animations.Add(warm);
+        scene.App.Tree.MainWindow.Animations.Remove(warm);
         Rect before = Boxes(scene, "m")[0];
 
         long ToTheEdges()

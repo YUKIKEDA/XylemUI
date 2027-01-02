@@ -35,7 +35,7 @@ public sealed class MenuTests
 
         _ = Assert.Single(app.Popups);
         Assert.Equal((100, 45), app.CenterOf(items[0]));
-        Assert.Equal(items[1].Node, app.Tree.Focus.Focused);
+        Assert.Equal(items[1].Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -66,7 +66,7 @@ public sealed class MenuTests
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.Focus.Focused);
+            focused.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         Assert.Equal([items[2].Node, items[3].Node, items[0].Node, items[3].Node, items[3].Node, items[0].Node], focused);
@@ -101,7 +101,7 @@ public sealed class MenuTests
                 .Focusable()
                 .Menu(open, () =>
                     Column(
-                        first = MenuItem(Box().Width(200).Height(30), () => seen.Add((running!.Tree.Focus.Focused, running.Popups.Count))),
+                        first = MenuItem(Box().Width(200).Height(30), () => seen.Add((running!.Tree.MainWindow.Focus.Focused, running.Popups.Count))),
                         MenuItem(Box().Width(200).Height(30), () => { })
                     )
                 )
@@ -178,7 +178,7 @@ public sealed class MenuTests
         Assert.Equal(1, afterPress);
         Assert.Empty(app.Popups);
         Assert.False(open.Get());
-        Assert.Equal(anchor.Node, app.Tree.Focus.Focused);
+        Assert.Equal(anchor.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -236,7 +236,7 @@ public sealed class MenuTests
         _ = app.PumpAndSettle();
 
         Assert.Equal((0, 0, 1), opened);
-        Assert.Equal((0, anchor.Node), (app.Popups.Count, app.Tree.Focus.Focused));
+        Assert.Equal((0, anchor.Node), (app.Popups.Count, app.Tree.MainWindow.Focus.Focused));
     }
 
     /// <summary>
@@ -288,13 +288,13 @@ public sealed class MenuTests
         _ = app.PumpAndSettle();
         ErrorReport report = Assert.Single(app.TakeExceptions());
         int popups = app.Popups.Count;
-        NodeHandle focused = app.Tree.Focus.Focused;
+        NodeHandle focused = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
 
         Assert.Equal((thrown, ExceptionSource.Build), (report.Exception, report.Source));
         Assert.Equal((1, true), (popups, !focused.IsNone && focused != anchor.Node));
-        Assert.Equal((0, anchor.Node), (app.Popups.Count, app.Tree.Focus.Focused));
+        Assert.Equal((0, anchor.Node), (app.Popups.Count, app.Tree.MainWindow.Focus.Focused));
     }
 
     /// <summary>
@@ -340,7 +340,7 @@ public sealed class MenuTests
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            NodeHandle focused = app.Tree.Focus.Focused;
+            NodeHandle focused = app.Tree.MainWindow.Focus.Focused;
             seen.Add(
                 (
                     app.Popups.Count,
@@ -409,10 +409,10 @@ public sealed class MenuTests
 
         app.Pointer.Move(100, 45);
         _ = app.PumpAndSettle();
-        (int Popups, NodeHandle Focused) over = (app.Popups.Count, app.Tree.Focus.Focused);
+        (int Popups, NodeHandle Focused) over = (app.Popups.Count, app.Tree.MainWindow.Focus.Focused);
         app.Pointer.Move(100, 75);
         _ = app.PumpAndSettle();
-        (int Popups, NodeHandle Focused) sibling = (app.Popups.Count, app.Tree.Focus.Focused);
+        (int Popups, NodeHandle Focused) sibling = (app.Popups.Count, app.Tree.MainWindow.Focus.Focused);
         app.Pointer.Move(100, 45);
         _ = app.PumpAndSettle();
         app.Pointer.Click(innerFirst);
@@ -422,7 +422,7 @@ public sealed class MenuTests
         Assert.Equal((1, below.Node), sibling);
         Assert.Empty(app.Popups);
         Assert.Equal(1, chosen);
-        Assert.Equal(anchor.Node, app.Tree.Focus.Focused);
+        Assert.Equal(anchor.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -712,13 +712,13 @@ public sealed class MenuTests
             _ = app.PumpAndSettle();
         }
 
-        (int Popups, bool FirstFocused) before = (app.Popups.Count, app.Tree.Focus.Focused == first.Node);
+        (int Popups, bool FirstFocused) before = (app.Popups.Count, app.Tree.MainWindow.Focus.Focused == first.Node);
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
 
         Assert.Equal((3, true), before);
         Assert.Equal(2, app.Popups.Count);
-        Assert.Equal(second.Node, app.Tree.Focus.Focused);
+        Assert.Equal(second.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -752,12 +752,12 @@ public sealed class MenuTests
         _ = app.PumpAndSettle();
         app.Pointer.Move(100, 105);
         _ = app.PumpAndSettle();
-        focused.Add(app.Tree.Focus.Focused);
+        focused.Add(app.Tree.MainWindow.Focus.Focused);
         foreach (Key key in new[] { Key.Down, Key.Up })
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.Focus.Focused);
+            focused.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         Assert.Equal(builds, app.Frames.MainBuilds);

@@ -54,7 +54,7 @@ public static partial class Primitive
                         return true;
                     }
 
-                    if (_tree.Focus.CanFocus(node))
+                    if (_tree.WindowOfPart(_s._root).Focus.CanFocus(node))
                     {
                         return false;
                     }
@@ -78,7 +78,7 @@ public static partial class Primitive
 
                 if (!box.IsNone)
                 {
-                    _ = _tree.Focus.Focus(box);
+                    _ = _tree.WindowOfPart(_s._root).Focus.Focus(box);
                     _s._grip = ScheduleGrip.Whole;
                 }
 
@@ -225,7 +225,7 @@ public static partial class Primitive
                     _s._slotIndex.Set(from.Minute / _options.SlotMinutes);
                 }
 
-                _ = _tree.Focus.Focus(_s._slot);
+                _ = _tree.WindowOfPart(_s._root).Focus.Focus(_s._slot);
             }
 
             /// <summary>
@@ -269,7 +269,7 @@ public static partial class Primitive
                 {
                     if (at.Row == _s._fromRow && AppointmentAt(node) is { } one && Keys.Equals(one.Key, key))
                     {
-                        _ = _tree.Focus.Focus(node);
+                        _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                         break;
                     }
                 }
@@ -309,14 +309,14 @@ public static partial class Primitive
                 {
                     PutSlot(Minutes(after.Start, after.End, after.AllDay).Start);
                 }
-                else if (box == _tree.Focus.Focused)
+                else if (box == _tree.WindowOfPart(_s._root).Focus.Focused)
                 {
                     _tree.RenewAccessibility(box);
                     _s._selected.Set(AppointmentAt(box));
                 }
                 else
                 {
-                    _ = _tree.Focus.Focus(box);
+                    _ = _tree.WindowOfPart(_s._root).Focus.Focus(box);
                 }
             }
 

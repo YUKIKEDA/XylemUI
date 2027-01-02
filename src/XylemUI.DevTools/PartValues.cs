@@ -13,15 +13,15 @@ internal static class PartValues
     /// Returns the values of a part, one a line, each with the names it is under, how deep it is, its name, and its text; the text of
     /// one that holds others is empty. The line of code that made the part is left out: the window has it at another place.
     /// </summary>
-    /// <param name="tree">The tree.</param>
+    /// <param name="window">The window.</param>
     /// <param name="node">The part's node, which is alive.</param>
     /// <returns>The lines.</returns>
-    public static List<(string Path, int Level, string Name, string Text)> Of(UiTree tree, NodeHandle node)
+    public static List<(string Path, int Level, string Name, string Text)> Of(UiWindow window, NodeHandle node)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var json = new Utf8JsonWriter(buffer))
         {
-            new NodeWriter(tree, json).Write(node, details: true);
+            new NodeWriter(window, json).Write(node, details: true);
         }
 
         using var read = JsonDocument.Parse(buffer.WrittenMemory);
@@ -67,8 +67,9 @@ internal static class PartValues
         }
 
         ref UiNode n = ref tree.Nodes.GetRef(node);
-        AccessibilityNode? accessible = tree.Accessibility.IsActive ? tree.Accessibility.Find(node) : null;
-        if (accessible is not null && tree.Accessibility.IsHidden(accessible))
+        AccessibilityTree accessibility = window.Core.UiWindow.Accessibility;
+        AccessibilityNode? accessible = accessibility.IsActive ? accessibility.Find(node) : null;
+        if (accessible is not null && accessibility.IsHidden(accessible))
         {
             accessible = null;
         }

@@ -241,6 +241,8 @@
   "@fitColumnLabel": {"description": "The item of a table's column menu that fits the column's width to the content of the cells made (design §13.1, \"一覧とデータの組\", \"文言\"); English and Japanese only."},
   "clearSortLabel": "Clear sort",
   "@clearSortLabel": {"description": "The item of a data grid's column menu that stops sorting the rows by the column (design §13.1, \"編集できる表\", \"並べ替えの順\"); WinUI's TableView names the call ClearSort (TableView.idl line 356); English and Japanese only, as Flutter's material_en.arb has no word for it."},
+  "rowDetailsLabel": "Details",
+  "@rowDetailsLabel": {"description": "The name assistive technology reads for the group of a data grid's row's details, after the row's cells (design §13.1, \"編集できる表\", \"行の詳細\"; the owner's answer on Issue #1822's comment 8116220848); English and Japanese only, as Flutter's material_en.arb has no word for it."},
   "openButtonLabel": "Open",
   "@openButtonLabel": {"description": "The name of an editable combo box's button that opens its list with every candidate, which assistive technology reads (design §13.1, \"文字の入力の組\", \"打てる ComboBox\"): Fluent v9's combobox names its expand icon \"Open\" (useComboboxExpandIconSlot.tsx, lines 56 to 68); English and Japanese only, as Flutter's dropdown menu names its button nothing."},
   "selectedItemsLabel": "Selected items",

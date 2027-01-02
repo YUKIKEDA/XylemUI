@@ -42,7 +42,7 @@ public sealed class ColorPickerTests
 
         Assert.Equal((200f, 0.25f, 0.75f, 0.5f), (pressed.Hue, pressed.Saturation, pressed.Value, pressed.Alpha));
         Assert.Equal((200f, 1f, 0f, 0.5f), (dragged.Hue, dragged.Saturation, dragged.Value, dragged.Alpha));
-        Assert.Equal(scene.Area.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Area.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

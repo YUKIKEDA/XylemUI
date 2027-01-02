@@ -66,10 +66,10 @@ public static partial class Primitive
                 return;
             }
 
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_box).Focus.Focused;
             if (focused.IsNone || !_tree.IsInSubtree(focused, _box))
             {
-                _ = _tree.Focus.Focus(_box);
+                _ = _tree.WindowOfPart(_box).Focus.Focus(_box);
             }
 
             if (!Bands || e.Button != PointerButton.Left || e.PointerType != PointerType.Mouse || e.ClickCount != 1)
@@ -146,7 +146,7 @@ public static partial class Primitive
             if (_bandScroller is not null)
             {
                 _bandScroller.Since = null;
-                _tree.Animations.Remove(_bandScroller);
+                _bandScroller.LeaveClock();
             }
         }
 
@@ -167,7 +167,7 @@ public static partial class Primitive
             ApplyBand(host, from, to, firstColumn, lastColumn);
             if (Past() != 0 && _bandScroller is { } scroller)
             {
-                _tree.Animations.Add(scroller);
+                _tree.WindowOfPart(_box).Animations.Add(scroller);
             }
         }
 

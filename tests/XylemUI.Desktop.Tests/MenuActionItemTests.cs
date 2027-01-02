@@ -62,7 +62,7 @@ public sealed class MenuActionItemTests
         Assert.Equal([(true, "ctrl-c"), (false, "ctrl-z"), (false, null)], seen);
         Assert.Empty(app.Popups);
         Assert.Equal("abc", app.Clipboard.Text);
-        Assert.Equal(field.Node, app.Tree.Focus.Focused);
+        Assert.Equal(field.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -170,7 +170,7 @@ public sealed class MenuActionItemTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        NodeHandle first = app.Tree.Focus.Focused;
+        NodeHandle first = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.Right);
         _ = app.PumpAndSettle();
         (bool, bool) enabled = (State(app, items["other"]).Enabled, State(app, items["ping"]).Enabled);
@@ -181,7 +181,7 @@ public sealed class MenuActionItemTests
         Assert.Equal((false, true), enabled);
         Assert.Equal(["ping"], log);
         Assert.Empty(app.Popups);
-        Assert.Equal(focused.Node, app.Tree.Focus.Focused);
+        Assert.Equal(focused.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -492,7 +492,7 @@ public sealed class MenuActionItemTests
         open.Set(true);
         _ = app.PumpAndSettle();
         int opened = asked;
-        NodeHandle first = app.Tree.Focus.Focused;
+        NodeHandle first = app.Tree.MainWindow.Focus.Focused;
         for (int i = 0; i < 3; i++)
         {
             _ = app.Keyboard.Press(Key.Down);
@@ -500,7 +500,7 @@ public sealed class MenuActionItemTests
         }
 
         int moved = asked;
-        NodeHandle afterMoves = app.Tree.Focus.Focused;
+        NodeHandle afterMoves = app.Tree.MainWindow.Focus.Focused;
         _ = parent.KeyContext("Side");
         _ = app.PumpAndSettle();
         int changed = asked;

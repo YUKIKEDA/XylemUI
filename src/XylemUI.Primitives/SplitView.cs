@@ -348,7 +348,7 @@ public static partial class Primitive
                             {
                                 // Content an outer scope owns leaves the tree alive, so the focus in it leaves before it does; the
                                 // panel's own removal takes the focus only from the nodes still in it.
-                                tree.Focus.Lose(pane.Panel);
+                                tree.WindowOfPart(pane.Panel).Focus.Lose(pane.Panel);
                                 tree.DetachChildren(pane.Panel);
                             }
                         });

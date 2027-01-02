@@ -58,7 +58,7 @@ public sealed class DeviceRecoveryWindowTests(UiThreadFixture ui)
             Run(() => renderer.IsLost);
             Assert.Equal(0, renderer.FrameLatencyWaitableObject);
             int presents = window.Frames.PresentCount;
-            window.Tree.SetBackground(window.Tree.Root, new Paint(Changed));
+            window.Tree.SetBackground(window.Tree.MainWindow.Root, new Paint(Changed));
             RunRounds(5);
             Assert.Equal(presents, window.Frames.PresentCount);
             Assert.False(window.Scheduler.HasPendingFrame);
@@ -133,7 +133,7 @@ public sealed class DeviceRecoveryWindowTests(UiThreadFixture ui)
     private static void PaintAndPresent(TestWindow window, Color color)
     {
         int presents = window.Frames.PresentCount;
-        window.Tree.SetBackground(window.Tree.Root, new Paint(color));
+        window.Tree.SetBackground(window.Tree.MainWindow.Root, new Paint(color));
         Run(() => window.Frames.PresentCount > presents);
     }
 
