@@ -26,6 +26,9 @@ internal static class ImageWindowsCost
         ImageDecodeQueue.DecodeForTests = static (_, _, _) => new ImageResult(new byte[64 * 64 * 4], 64, 64);
         using var report = new Report("image-windows");
         UiTree[] trees = Trees();
+
+        // Made once: two sources are the same image when they are of the same array.
+        ImageSource[] sources = [.. Enumerable.Range(0, 100).Select(static i => ImageSource.FromBytes(new byte[] { (byte)i }))];
         var windows = new WindowFrames[trees.Length];
         var grids = new NodeHandle[trees.Length];
         using var atlas = new GlyphAtlas(static () => new Platform.Windows.DirectWriteGlyphRasterizer());
@@ -38,7 +41,7 @@ internal static class ImageWindowsCost
             UiTree.Current = tree;
             try
             {
-                _ = Scope.Create(() => tree.AppendChild(root, grid = ImageCost.Grid(images: true).Node));
+                _ = Scope.Create(() => tree.AppendChild(root, grid = ImageCost.Grid(images: true, sources).Node));
             }
             finally
             {
@@ -78,9 +81,12 @@ internal static class ImageWindowsCost
         report.Number("bytes", bytes);
         HashSet<TextureCache> caches = [.. trees.Select(static tree => tree.MainWindow.Images)];
         report.Number("caches", caches.Count);
-        report.Number("textures", caches.Sum(static cache => cache.Count));
+        int textures = caches.Sum(static cache => cache.Count);
+        report.Number("textures", textures);
         ImageDecodeQueue.DecodeForTests = null;
-        return 0;
+
+        // The scene is not the one it says it is when the windows of one cache do not share the 100.
+        return textures == 100 * caches.Count ? 0 : 1;
     }
 
     public static int Renderers(int frames, bool warp)
