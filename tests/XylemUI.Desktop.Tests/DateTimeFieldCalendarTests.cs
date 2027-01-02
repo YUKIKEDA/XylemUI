@@ -24,10 +24,11 @@ public sealed class DateTimeFieldCalendarTests
     /// - A field of 2000-01-05 13:05; its hour segment focused.
     ///
     /// Steps:
-    /// - Press the button; read the dialog and the focused cell. Press Right and Enter.
+    /// - Press the button; read the popup and the focused cell. Press Right and Enter.
     ///
     /// Expected:
-    /// - One dialog "Select date" with the 5th focused; after Enter no dialog, the value 2000-01-06 13:05, the hour focused.
+    /// - One group "Select date" and no dialog, in which Narrator would read on past the day (Issue #2408), with the 5th focused;
+    ///   after Enter no such group, the value 2000-01-06 13:05, the hour focused.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -38,14 +39,17 @@ public sealed class DateTimeFieldCalendarTests
         _ = scene.App.Focus(scene.Segment(3));
         scene.App.Pointer.Click(scene.Button());
         _ = scene.App.PumpAndSettle();
-        int dialogs = scene.App.FindByRole(SemanticsRole.Dialog, "Select date").Count;
+        (int popups, int dialogs) = (
+            scene.App.FindByRole(SemanticsRole.Group, "Select date").Count,
+            scene.App.FindByRole(SemanticsRole.Dialog).Count
+        );
         string? entry = scene.FocusedName();
 
         _ = scene.App.Keyboard.Press(Key.Right);
         _ = scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(1, dialogs);
+        Assert.Equal((1, 0), (popups, dialogs));
         Assert.StartsWith("5, Wednesday, January 5, 2000", entry, StringComparison.Ordinal);
         Assert.False(scene.IsOpen());
         Assert.Equal(new DateTime(2000, 1, 6, 13, 5, 0), value.Peek());
@@ -399,7 +403,7 @@ public sealed class DateTimeFieldCalendarTests
 
     /// <summary>
     /// The button takes no focus and is no stop of Tab; to assistive technology it is a button named "Open calendar", expandable,
-    /// expanded while its calendar is open; the popup is a dialog that is not modal.
+    /// expanded while its calendar is open; the popup is a group that is not modal.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -407,15 +411,15 @@ public sealed class DateTimeFieldCalendarTests
     ///
     /// Steps:
     /// - Focus the box before the field; press Tab and read the focused name, press Tab again and read whether the box after the
-    ///   field has the focus. Read the button; press F4 from the first segment and read the button and the dialog.
+    ///   field has the focus. Read the button; press F4 from the first segment and read the button and the popup.
     ///
     /// Expected:
-    /// - Tab reaches the month, the next Tab the box after; the button collapsed and expandable; open, it is expanded and the dialog
-    ///   is not modal.
+    /// - Tab reaches the month, the next Tab the box after; the button collapsed and expandable; open, it is expanded and the popup,
+    ///   the group "Select date", is not modal.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Accessibility_ButtonAndDialog()
+    public async Task Accessibility_ButtonAndPopup()
     {
         Signal<DateTime?> value = Signal.Create<DateTime?>(null);
         await using Scene scene = await Scene.StartAsync(() => DateTimeField(value));
@@ -429,12 +433,12 @@ public sealed class DateTimeFieldCalendarTests
         _ = scene.App.Keyboard.Press(Key.F4);
         _ = scene.App.PumpAndSettle();
         AccessibilityNodeInfo opened = scene.App.AccessibilityOf(scene.Button());
-        AccessibilityNodeInfo dialog = scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.Dialog)[0]);
+        AccessibilityNodeInfo popup = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Group, "Select date")));
 
         Assert.Equal(("Month", true), (first, after));
         Assert.Equal((SemanticsRole.Button, "Open calendar", false), (closed.Role, closed.Name, closed.IsExpanded));
         Assert.True(opened.IsExpanded);
-        Assert.Equal(("Select date", SemanticsStates.None), (dialog.Name, dialog.States & SemanticsStates.Modal));
+        Assert.Equal(SemanticsStates.None, popup.States & SemanticsStates.Modal);
     }
 
     /// <summary>
@@ -668,7 +672,7 @@ public sealed class DateTimeFieldCalendarTests
 
         public string[] Texts() => [.. App.FindByRole(SemanticsRole.SpinButton).Select(s => App.AccessibilityOf(s).Value ?? string.Empty)];
 
-        public bool IsOpen() => App.FindByRole(SemanticsRole.Dialog).Count > 0;
+        public bool IsOpen() => App.FindByRole(SemanticsRole.Group, "Select date").Count > 0;
 
         public bool IsInvalid(int field) => (App.AccessibilityOf(App.FindByRole(SemanticsRole.Group)[field]).States & SemanticsStates.Invalid) != 0;
 
