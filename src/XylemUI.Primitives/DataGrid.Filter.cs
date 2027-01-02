@@ -260,6 +260,7 @@ public static partial class Primitive
 
                 return found;
             });
+
             // The values unchecked while the search is empty, which come back when its text is emptied: the list drops the checks of
             // the values it does not show, so they are kept here, and a search starts with all it shows checked.
             var off = new List<string>();
