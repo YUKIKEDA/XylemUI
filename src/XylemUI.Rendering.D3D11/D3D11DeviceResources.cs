@@ -24,6 +24,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     private readonly ID3D11InputLayout* _statedInputLayout;
     private readonly uint _lossCookie;
 
+    // The textures of each cache of images that the renderers on the device draw: one for an app.
+    private readonly List<ImageTextures> _imageTextures = [];
+
     // The GPU's completion marks (design §2.11, "GPU の完了を待つ形"): one fence of the device, whose value each mark advances, or
     // IDXGIDevice2::EnqueueSetEvent on a device with no fence. Both null on neither.
     private readonly ID3D11Fence* _fence;
@@ -274,6 +277,40 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     }
 
     /// <summary>
+    /// Gives a renderer the textures of a cache's images, which it shares with the device's other renderers.
+    /// </summary>
+    /// <param name="images">The images.</param>
+    /// <returns>The textures; the renderer gives them back (<see cref="LeaveImageTextures"/>).</returns>
+    public ImageTextures TakeImageTextures(TextureCache images)
+    {
+        foreach (ImageTextures textures in _imageTextures)
+        {
+            if (ReferenceEquals(textures.Images, images))
+            {
+                textures.Renderers++;
+                return textures;
+            }
+        }
+
+        var made = new ImageTextures(images) { Renderers = 1 };
+        _imageTextures.Add(made);
+        return made;
+    }
+
+    /// <summary>
+    /// Takes back the textures a renderer drew with. They stay, for the next window of the app, while one of them is an image's that
+    /// lives.
+    /// </summary>
+    /// <param name="textures">The textures.</param>
+    public void LeaveImageTextures(ImageTextures textures)
+    {
+        if (--textures.Renderers == 0 && textures.Count == 0)
+        {
+            _ = _imageTextures.Remove(textures);
+        }
+    }
+
+    /// <summary>
     /// Releases the objects, the context, and the device.
     /// </summary>
     public void Dispose()
@@ -296,6 +333,12 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             _ = CloseHandle(LossEvent);
         }
 
+        foreach (ImageTextures textures in _imageTextures)
+        {
+            textures.Dispose();
+        }
+
+        _imageTextures.Clear();
         GrayAtlas.Dispose();
         RgbAtlas.Dispose();
         ColorAtlas.Dispose();
