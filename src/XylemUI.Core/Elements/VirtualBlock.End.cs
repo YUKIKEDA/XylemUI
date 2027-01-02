@@ -104,7 +104,7 @@ internal sealed partial class VirtualBlock<T, TKey>
 
     private int IndexOfKey(TKey key) =>
         _list is not null ? _list.IndexOf(key)
-        : _indexOf.TryGetValue(key, out int index) ? index
+        : TryIndexOf(key, out int index) ? index
         : -1;
 
     /// <inheritdoc/>
@@ -215,7 +215,7 @@ internal sealed partial class VirtualBlock<T, TKey>
 
     private Dictionary<TKey, int> KeysNow()
     {
-        if (_list is null)
+        if (_list is null && _keyed is null)
         {
             return _indexOf;
         }
@@ -357,21 +357,21 @@ internal sealed partial class VirtualBlock<T, TKey>
     // The items that came below in a whole new list of items (Reconcile), whose keys are the current ones: those after the last item
     // that was there before. A list with none of the items before starts again. The first items of a list are compared with those of the
     // list before it with the same state, if that one stopped; they are not read, as no first items are.
-    private void NoteItems(int countBefore, Dictionary<TKey, int> indexBefore, bool first = false)
+    private void NoteItems(int countBefore, IKeyedItems<TKey>? keyedBefore, Dictionary<TKey, int> indexBefore, bool first = false)
     {
         if (countBefore == 0)
         {
             if (_before is { Count: > 0 } before)
             {
                 _before = null;
-                NoteItems(before.Count, before, first: true);
+                NoteItems(before.Count, null, before, first: true);
             }
 
             return;
         }
 
         int stays = _count - 1;
-        while (stays >= 0 && !indexBefore.ContainsKey(KeyAt(stays)))
+        while (stays >= 0 && !(keyedBefore?.TryIndexOf(KeyAt(stays), out _) ?? indexBefore.ContainsKey(KeyAt(stays))))
         {
             stays--;
         }

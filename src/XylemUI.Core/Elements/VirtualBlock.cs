@@ -68,8 +68,9 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     // The name of the scope that made the block, which the report of a row that failed carries.
     private string? _maker;
 
-    // The items, their keys by index, and the index of each key.
+    // The items, their keys by index, and the index of each key; the last two are empty while the items know their keys (_keyed).
     private IReadOnlyList<T> _items = [];
+    private IKeyedItems<TKey>? _keyed;
     private TKey[] _keys = [];
     private TKey[] _nextKeys = [];
     private int _count;
@@ -285,7 +286,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
                 _ = Scope.Create(() => block._rowsOwner = Scope.CurrentRef, "VirtualFor rows");
                 _ = Scope.Create(() => Scope.OnCleanup(block.Teardown), "VirtualFor teardown");
                 block._count = items.Count;
-                block.NoteItems(0, []);
+                block.NoteItems(0, null, []);
                 block._spliceLengths.Reset(block._count);
                 block._tiles?.Reset(block._count, options.Tiles!.FullLine, default);
                 items.AddListener(block);
@@ -464,7 +465,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return;
         }
 
-        _lengths[_keys[index]] = extent;
+        _lengths[KeyAt(index)] = extent;
         SetLength(index, extent);
     }
 
@@ -1216,7 +1217,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             Reconcile(items);
             if (TriedStyles.IsActive)
             {
-                _tree.TellItemsChanged(_box, key => key is TKey wanted && _indexOf.ContainsKey(wanted));
+                _tree.TellItemsChanged(_box, key => key is TKey wanted && TryIndexOf(wanted, out _));
             }
         }
         finally
@@ -1231,6 +1232,12 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     // or takes the row at its index (design §3.4, "When the anchor row goes").
     private void Reconcile(IReadOnlyList<T> items)
     {
+        if (items is IKeyedItems<TKey> keyed)
+        {
+            TakeKeyed(items, keyed);
+            return;
+        }
+
         // The keys go to the array of the next order, which changes places with this one, as For's do: an update allocates nothing.
         int count = items.Count;
         if (_nextKeys.Length < count)
@@ -1261,11 +1268,38 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         int oldCount = _count;
         (_keys, _nextKeys) = (keys, _keys);
         Array.Clear(_nextKeys, 0, Math.Min(oldCount, _nextKeys.Length));
+        IKeyedItems<TKey>? before = _keyed;
+        _keyed = null;
+        TakeItems(items, oldCount, before, _nextIndexOf);
+    }
+
+    // The items know their keys, so nothing is read from each of them; the index of the items before is let go.
+    private void TakeKeyed(IReadOnlyList<T> items, IKeyedItems<TKey> keyed)
+    {
+        if (_options.ExtentOf is { } extentOf)
+        {
+            ReadExtents(extentOf, items.Count);
+        }
+
+        (IKeyedItems<TKey>? before, Dictionary<TKey, int> indexBefore, int oldCount) = (_keyed, _indexOf, _count);
+        _keyed = keyed;
+        if (before is null)
+        {
+            (_keys, _nextKeys, _indexOf, _nextIndexOf) = ([], [], [], []);
+        }
+
+        TakeItems(items, oldCount, before, indexBefore);
+    }
+
+    // The items whose keys and indices are known by now (Reconcile): the rows, the lengths, and the anchor follow them.
+    private void TakeItems(IReadOnlyList<T> items, int oldCount, IKeyedItems<TKey>? before, Dictionary<TKey, int> indexBefore)
+    {
+        int count = items.Count;
         _items = items;
         _count = count;
         if (KnowsEnd)
         {
-            NoteItems(oldCount, _nextIndexOf);
+            NoteItems(oldCount, before, indexBefore);
             NoteGrowing();
         }
 
@@ -1279,7 +1313,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         for (int i = _order.Count - 1; i >= 0; i--)
         {
             Row row = _order[i];
-            if (_indexOf.TryGetValue(row.Key, out int index))
+            if (TryIndexOf(row.Key, out int index))
             {
                 row.Index = index;
                 T item = items[index];
@@ -1299,7 +1333,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         _gone.Clear();
         foreach (TKey key in _lengths.Keys)
         {
-            if (!_indexOf.ContainsKey(key))
+            if (!TryIndexOf(key, out _))
             {
                 _gone.Add(key);
             }
@@ -1315,14 +1349,14 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         _tiles?.Reset(count, _options.Tiles!.FullLine, _extents.AsSpan(0, count));
 
         // A move by index whose item went has no row to place.
-        if (_hasPending && !_indexOf.ContainsKey(_pendingKey!))
+        if (_hasPending && !TryIndexOf(_pendingKey!, out _))
         {
             _hasPending = false;
         }
 
         // A change that keeps the place takes it from the offset (KeepPlace), not from the anchor's key.
         bool kept = PlaceKept();
-        if (!kept && _hasAnchorKey && _indexOf.TryGetValue(_anchorKey!, out int anchor))
+        if (!kept && _hasAnchorKey && TryIndexOf(_anchorKey!, out int anchor))
         {
             _anchor = anchor;
         }
@@ -1344,7 +1378,13 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     }
 
     // The key and the item at an index.
-    private TKey KeyAt(int index) => _list is null ? _keys[index] : _list.KeyAt(index);
+    private TKey KeyAt(int index) =>
+        _list is not null ? _list.KeyAt(index)
+        : _keyed is not null ? _keyed.KeyAt(index)
+        : _keys[index];
+
+    // The index of a key among items that are no list signal's.
+    private bool TryIndexOf(TKey key, out int index) => _keyed is not null ? _keyed.TryIndexOf(key, out index) : _indexOf.TryGetValue(key, out index);
 
     private T ItemAt(int index) => _list is null ? _items[index] : _list[index];
 
@@ -2001,9 +2041,10 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         }
         else
         {
-            for (int i = 0; i < _count; i++)
+            // The measured rows alone, so that a new order reads no key of each item.
+            foreach ((TKey key, float length) in _lengths)
             {
-                if (_lengths.TryGetValue(_keys[i], out float length))
+                if (TryIndexOf(key, out int i))
                 {
                     _extents[i] = length;
                     _lengthTree[i + 1] += length;

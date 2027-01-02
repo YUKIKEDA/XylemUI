@@ -12,13 +12,14 @@ namespace XylemUI.E2E;
 // 100,000 and 1,000,000 rows of five typed columns (int, double, DateTime, string, bool) in a window of 800 x 600 with text and no
 // GPU, en. The rows come in an order no column sorts. A sample writes the grid's sort, by one column (the string, Ordinal) or by
 // three (the bool, the DateTime, the string), rising and falling in turn, so that each sample sorts all the rows again; and runs
-// the frame. For each, the median milliseconds of a sample and the bytes a sample allocates on the thread, the frame included; then,
-// over the rows as the last sample sorted them, the median microseconds of a frame that changes nothing and of a frame that scrolls
-// the rows by 40 px, and the bytes each allocates (the frame stage of the sorted view); and, before any sort, the same frames over
-// the rows in the app's order, as the baseline the sorted view adds to. Then the stages of a sort, each timed on its own: reading the
-// sort columns' values through the columns' functions, comparing the rows by them, and moving the rows; and Array.Sort of the
-// strings with the indexes by the ordinal comparer, the floor of the comparisons; and one index of the rows' keys, which the frame
-// after a sort builds twice.
+// the frame. For each, the median milliseconds of a sample, the bytes a sample allocates on the thread, the frame included, and the
+// megabytes the process holds after the samples, the app's rows left out; then, over the rows as the last sample sorted them, the
+// median microseconds of a frame that changes nothing and of a frame that scrolls the rows by 40 px, and the bytes each allocates
+// (the frame stage of the sorted view); and, before any sort, the same frames and the megabytes over the rows in the app's order, as
+// the baseline the sorted view adds to. Then the stages of a sort, each timed on its own: reading the sort columns' values through
+// the columns' functions, comparing the rows by them, and moving the rows; and Array.Sort of the strings with the indexes by the
+// ordinal comparer, the floor of the comparisons; and one index of the rows' keys, which the grid makes when the items change and
+// not for a sort.
 internal static class DataGridSortCost
 {
     private const int Width = 800;
@@ -32,6 +33,7 @@ internal static class DataGridSortCost
         foreach ((int rows, string name, int samples) in new[] { (100_000, "rows100k", 11), (1_000_000, "rows1m", 5) })
         {
             using var scene = new SortScene(rows);
+            report.Number(name + "_unsorted_held_mb", scene.HeldMegabytes());
             report.Number(name + "_idle_frame_us_p50", scene.Idle(31));
             Frames(report, name + "_unsorted_", scene);
             Write(report, name + "_one_", scene, [new(3, SortDirection.Ascending)], samples);
@@ -68,6 +70,7 @@ internal static class DataGridSortCost
         report.Number(prefix + "sort_ms_max", times[^1]);
         report.Number(prefix + "bytes_per_sort", (double)bytes / samples);
         report.Number(prefix + "first_shown_id", scene.FirstShown());
+        report.Number(prefix + "held_mb", scene.HeldMegabytes());
         Frames(report, prefix + "sorted_", scene);
         Stages(report, prefix, scene, sort, samples);
     }
@@ -75,8 +78,7 @@ internal static class DataGridSortCost
     // The stages of a sort as the grid runs them, each on its own: reading each sort column's values through the column's
     // function, comparing the rows by those values, and moving the rows into the sorted view; and, as the floor the comparisons
     // come down to, Array.Sort of the string column's values with the indexes by the ordinal comparer, which is not stable; and one
-    // index of the keys of the sorted rows, built as the frame after the sort builds it twice (the virtualized list's and the list
-    // box's: Dictionary.Clear, then the key function and TryAdd for each row).
+    // index of the keys of the rows, which no sort builds (Dictionary.Clear, then the key function and TryAdd for each row).
     private static void Stages(Report report, string prefix, SortScene scene, DataGridSort<int>[] sort, int samples)
     {
         var keys = new double[samples];
@@ -125,11 +127,14 @@ internal static class DataGridSortCost
         private readonly IDataGridColumn<Item, int>[] _columns = Columns();
         private readonly Dictionary<int, int> _index = [];
         private readonly Func<Item, int> _key = static row => row.Id;
+        private readonly long _rowsBytes;
         private bool _falls;
 
         public SortScene(int count)
         {
+            long before = GC.GetTotalMemory(forceFullCollection: true);
             _rows = Rows(count);
+            _rowsBytes = GC.GetTotalMemory(forceFullCollection: true) - before;
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _time);
@@ -196,6 +201,10 @@ internal static class DataGridSortCost
             Array.Sort(scroll);
             return (idle[samples / 2], scroll[samples / 2], (double)idleBytes / samples, (double)scrollBytes / samples);
         }
+
+        // The megabytes the process holds after a full collection beyond the app's own rows: the grid's indices, orders, and rows made,
+        // and the scene around it, which is the same in each.
+        public double HeldMegabytes() => (GC.GetTotalMemory(forceFullCollection: true) - _rowsBytes) / 1e6;
 
         // The median microseconds of a frame that changes nothing.
         public double Idle(int samples)

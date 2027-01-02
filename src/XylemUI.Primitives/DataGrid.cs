@@ -205,7 +205,14 @@ public static partial class Primitive
             SelectionModel<TKey> selection,
             DataGridOptions<T, TKey, TColumnKey> options
         )
-            : this(items, key, columns, selection, options, RowOrder<T, TColumnKey>.Of(items, columns, options)) { }
+            : this(
+                items,
+                key,
+                columns,
+                selection,
+                options,
+                RowOrder<T, TColumnKey>.Of(items, columns, options, new OrderedItems<T, TKey>.Maker(key).Make)
+            ) { }
 
         // A grid of a list signal's rows, which ShownRows keeps in the order that sorts them.
         public DataGridState(
@@ -1442,6 +1449,10 @@ public static partial class Primitive
             Task<IReadOnlyList<string>>
         >? _filterValues;
 
+        // Gives the items in an order as a list that knows their keys (OrderedItems): the items, their version, and the index of the item
+        // at each place, null for the items' own order. Null for the rows a list signal takes, which has its own index.
+        private readonly Func<IReadOnlyList<T>, ulong, int[]?, IReadOnlyList<T>>? _make;
+
         private readonly IReadOnlySignal<LocaleData> _locale;
         private readonly IReadOnlySignal<bool>? _use24;
         private readonly Signal<int> _commits = Signal.Create(0);
@@ -1486,11 +1497,13 @@ public static partial class Primitive
                 IReadOnlyList<DataGridFilter<TColumnKey>>,
                 CancellationToken,
                 Task<IReadOnlyList<string>>
-            >? filterValues
+            >? filterValues,
+            Func<IReadOnlyList<T>, ulong, int[]?, IReadOnlyList<T>>? make
         )
         {
             (_items, _columns, _sort, _sortRows) = (items, columns, sort, sortRows);
             (_filter, _rowFilter, _filterRows, _filterValues) = (filter, rowFilter, filterRows, filterValues);
+            _make = make;
             _locale = Localization.Data.Use();
             _use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? given) ? given : null;
             Rows = Computed.Create(Order);
@@ -1521,7 +1534,8 @@ public static partial class Primitive
         public static RowOrder<T, TColumnKey> Of<TKey>(
             IReadOnlySignal<IReadOnlyList<T>> items,
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
-            DataGridOptions<T, TKey, TColumnKey> options
+            DataGridOptions<T, TKey, TColumnKey> options,
+            Func<IReadOnlyList<T>, ulong, int[]?, IReadOnlyList<T>>? make = null
         )
             where TKey : notnull =>
             new(
@@ -1532,7 +1546,8 @@ public static partial class Primitive
                 options.Filter ?? Signal.Create<IReadOnlyList<DataGridFilter<TColumnKey>>>([]),
                 options.RowFilter,
                 options.FilterRows,
-                options.FilterValues
+                options.FilterValues,
+                make
             );
 
         // The direction the rows are sorted by a column; null while they are not.
@@ -1854,25 +1869,6 @@ public static partial class Primitive
 
         private static SortDirection Turned(SortDirection direction) =>
             direction == SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
-
-        // The items a filter and a condition leave, in the items' order; hid tells whether they left out an item.
-        private T[] Kept(
-            IReadOnlyList<T> items,
-            IReadOnlyList<DataGridFilter<TColumnKey>> filter,
-            Func<T, bool>? condition,
-            IReadOnlyList<int>? given,
-            out bool hid
-        )
-        {
-            int[] at = KeptAt(items, filter, condition, given, out hid);
-            var kept = new T[at.Length];
-            for (int i = 0; i < kept.Length; i++)
-            {
-                kept[i] = items[at[i]];
-            }
-
-            return kept;
-        }
 
         // The columns that can filter and whose texts a filter hides, with those texts.
         private List<(IDataGridColumn<T, TColumnKey> Column, IReadOnlySet<string> Hidden)> FilteredColumns(
@@ -2196,33 +2192,35 @@ public static partial class Primitive
 
             if (sort.Count == 0 && !filters)
             {
-                return items;
+                return InOrder(items, null);
             }
 
-            IReadOnlyList<T> left = items;
+            // The items the filter leaves, null for all of them.
+            int[]? kept = null;
             if (filters)
             {
-                left = Kept(items, filter, condition, given, out bool hid);
+                kept = KeptAt(items, filter, condition, given, out bool hid);
                 Filters = hid;
                 Shapes = true;
             }
 
             if (sort.Count == 0)
             {
-                return left;
+                return InOrder(items, kept);
             }
 
+            IReadOnlyList<T> left = kept is null ? items : ItemsAt(items, kept);
             if (_sortRows is { } sortRows)
             {
-                IReadOnlyList<int> order = sortRows(left, sort);
-                var shown = new T[order.Count];
-                for (int i = 0; i < shown.Length; i++)
+                IReadOnlyList<int> answer = sortRows(left, sort);
+                int[] order = new int[answer.Count];
+                for (int i = 0; i < order.Length; i++)
                 {
-                    shown[i] = left[order[i]];
+                    order[i] = kept is null ? answer[i] : kept[answer[i]];
                 }
 
                 Shapes = true;
-                return shown;
+                return InOrder(items, order);
             }
 
             IReadOnlyList<IDataGridColumn<T, TColumnKey>> columns = _columns.Get();
@@ -2241,7 +2239,7 @@ public static partial class Primitive
 
             if (by.Count == 0)
             {
-                return left;
+                return InOrder(items, kept);
             }
 
             int[] indexes = new int[left.Count];
@@ -2266,14 +2264,33 @@ public static partial class Primitive
 
                 return x.CompareTo(y);
             });
-            var sorted = new T[indexes.Length];
-            for (int i = 0; i < sorted.Length; i++)
+            if (kept is not null)
             {
-                sorted[i] = left[indexes[i]];
+                for (int i = 0; i < indexes.Length; i++)
+                {
+                    indexes[i] = kept[indexes[i]];
+                }
             }
 
             Shapes = true;
-            return sorted;
+            return InOrder(items, indexes);
+        }
+
+        // The items in an order, null for their own.
+        private IReadOnlyList<T> InOrder(IReadOnlyList<T> items, int[]? order) =>
+            _make is not null ? _make(items, ItemsVersion(), order)
+            : order is null ? items
+            : ItemsAt(items, order);
+
+        private static T[] ItemsAt(IReadOnlyList<T> items, int[] order)
+        {
+            var at = new T[order.Length];
+            for (int i = 0; i < at.Length; i++)
+            {
+                at[i] = items[order[i]];
+            }
+
+            return at;
         }
 
         // The app's FilterRows's answer for the items and the filter: the last answer when it answered them, else a new ask that
