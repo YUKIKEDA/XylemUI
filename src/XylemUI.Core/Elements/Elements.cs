@@ -23,6 +23,7 @@ public static class Elements
     /// </summary>
     /// <returns>The box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    [UiThreadOnly]
     public static Element Box() => Own(new LayoutStyle());
 
     /// <summary>
@@ -59,6 +60,7 @@ public static class Elements
     /// <returns>The column.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent.</exception>
+    [UiThreadOnly]
     public static Element Column(params ReadOnlySpan<Element> children) => Container(LayoutAlgorithm.Flex.Column, children);
 
     /// <summary>
@@ -68,6 +70,7 @@ public static class Elements
     /// <returns>The row.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent.</exception>
+    [UiThreadOnly]
     public static Element Row(params ReadOnlySpan<Element> children) => Container(LayoutAlgorithm.Flex.Row, children);
 
     /// <summary>
@@ -84,6 +87,7 @@ public static class Elements
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent; or a track list holds
     /// <see cref="Track.Subgrid"/> with another entry, or a repetition of line names alone.</exception>
+    [UiThreadOnly]
     public static Element Grid(ReadOnlySpan<GridTrack> columns, ReadOnlySpan<GridTrack> rows, params ReadOnlySpan<Element> children)
     {
         CheckTrackList(columns, nameof(columns));
@@ -167,13 +171,17 @@ public static class Elements
 
         // The inline objects belong to the scopes that made them: the node lets go of them before it goes away, which runs before
         // its removal (a scope's cleanups run newest first), so that the removal of its subtree does not free them (design §4.8).
-        Scope.OnCleanup(() =>
-        {
-            if (tree.Nodes.IsAlive(node) && !tree.Nodes.GetRef(node).FirstChild.IsNone)
+        Scope.OnCleanup(
+            static (tree, node) =>
             {
-                tree.DropChildren(node);
-            }
-        });
+                if (tree.Nodes.IsAlive(node) && !tree.Nodes.GetRef(node).FirstChild.IsNone)
+                {
+                    tree.DropChildren(node);
+                }
+            },
+            tree,
+            node
+        );
         _ = Effect.Create(() =>
         {
             if (!tree.Nodes.IsAlive(node) || tree.Nodes.GetRef(node).Text is not { } leaf)
@@ -357,6 +365,7 @@ public static class Elements
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fit"/> is not a value of <see cref="ImageFit"/>.</exception>
+    [UiThreadOnly]
     public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain)
     {
         if (fit is < ImageFit.Contain or > ImageFit.None)
@@ -462,14 +471,23 @@ public static class Elements
         return new Element(tree, node);
     }
 
-    private static void Own(UiTree tree, NodeHandle node) =>
-        Scope.OnCleanup(() =>
-        {
-            if (tree.Nodes.IsAlive(node))
+    /// <summary>
+    /// Makes the current scope remove the node when it is disposed, with no closure made for the node (row Q32, Issue #1384).
+    /// </summary>
+    /// <param name="tree">The node's tree.</param>
+    /// <param name="node">The node.</param>
+    internal static void Own(UiTree tree, NodeHandle node) =>
+        Scope.OnCleanup(
+            static (tree, node) =>
             {
-                tree.Remove(node);
-            }
-        });
+                if (tree.Nodes.IsAlive(node))
+                {
+                    tree.Remove(node);
+                }
+            },
+            tree,
+            node
+        );
 
     // Makes the inline objects of a text's ranges the children of its node, in the order of the text (design §4.8). The children
     // the write left out lose the focus, as a node taken out of the tree does (design §7, "Removed, hidden, or disabled"), and are

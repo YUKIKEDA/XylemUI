@@ -7,6 +7,8 @@ public sealed class ScopeTests(UiThreadFixture ui)
     private static Signal<int> _set = null!;
     private static long _sink;
     private static long _seen;
+    private static UiTree? _roundTree;
+    private static NodeHandle _roundNode;
 
     /// <summary>
     /// Disposing a scope disposes its children first, newest first, each with what it owns, and then runs its own cleanups,
@@ -664,6 +666,63 @@ public sealed class ScopeTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The cleanup of a node (row Q32, Issue #1384) is given the node's tree and the node, runs in its place among the scope's other
+    /// cleanups, newest first, and its registration with a static function allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with a root. A warm-up of 100 rounds, so that the arenas have grown.
+    ///
+    /// Steps:
+    /// - A scope that registers a cleanup, then the cleanup of a node that records its tree and node, then another cleanup; dispose it.
+    /// - 1,100 rounds of a scope that registers the cleanup of a node with a static function, then disposed. Measure the bytes
+    ///   allocated on this thread in the last 1,000.
+    ///
+    /// Expected:
+    /// - The order is the last cleanup, the node's, the first; the node's was given the tree and the node.
+    /// - 0 bytes; the node's cleanup ran once a round.
+    /// </remarks>
+    [Fact]
+    public void OnCleanupOfANode_RunsInOrderWithTheTreeAndTheNode_AndAllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            tree.SetRoot(tree.MainWindow, root);
+            var order = new List<string>();
+            (UiTree? Tree, NodeHandle Node) given = default;
+            ScopeHandle scope = Scope.Create(() =>
+            {
+                Scope.OnCleanup(() => order.Add("first"));
+                Scope.OnCleanup(
+                    (t, n) =>
+                    {
+                        order.Add("node");
+                        given = (t, n);
+                    },
+                    tree,
+                    root
+                );
+                Scope.OnCleanup(() => order.Add("last"));
+            });
+
+            Scope.Dispose(scope);
+
+            Assert.Equal(["last", "node", "first"], order);
+            Assert.Same(tree, given.Tree);
+            Assert.Equal(root, given.Node);
+
+            for (int i = 0; i < 100; i++)
+            {
+                NodeRound(tree, root);
+            }
+
+            long ran = _sink;
+            int runs = PerformanceAssert.DoesNotAllocate(1_000, _ => NodeRound(tree, root));
+            Assert.Equal(ran + runs, _sink);
+        });
+
+    /// <summary>
     /// A disposal is one batch: a signal that a cleanup sets runs no effect while the rest of the scope goes away. The scope's own
     /// effects never run again, and those outside it run once, after it is gone (Issue #2116).
     /// </summary>
@@ -787,6 +846,12 @@ public sealed class ScopeTests(UiThreadFixture ui)
 
             Assert.Equal(seen + runs, _seen);
         });
+
+    private static void NodeRound(UiTree tree, NodeHandle node)
+    {
+        (_roundTree, _roundNode) = (tree, node);
+        Scope.Dispose(Scope.Create(static () => Scope.OnCleanup(static (t, n) => _sink += t.Nodes.IsAlive(n) ? 1 : 0, _roundTree!, _roundNode)));
+    }
 
     private static void Round()
     {
