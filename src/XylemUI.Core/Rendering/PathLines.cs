@@ -17,6 +17,12 @@ internal sealed class PathLines
     /// </summary>
     internal const float DrawnTolerance = 1f / 256;
 
+    /// <summary>
+    /// How far a line may lie from its curve while a large path waits for its shaders, in device pixels. An edge is off by up to 8 of 255
+    /// for that second (design §5.0, "The first path").
+    /// </summary>
+    internal const float LightTolerance = 1f / 32;
+
     private PathLine[] _items = [];
     private PathContour[] _contours = [];
     private int _count;

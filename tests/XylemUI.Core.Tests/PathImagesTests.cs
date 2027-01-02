@@ -12,6 +12,8 @@ namespace XylemUI.Core.Tests;
 /// </summary>
 public sealed class PathImagesTests
 {
+    private const int GoldenWidth = 300;
+    private const int GoldenHeight = 130;
     private const string Star = "M12 1L16 14L5 6H19L8 14Z";
     private static readonly Color Black = Color.FromRgb(0);
     private static readonly Color Red = Color.FromRgb(0xFF0000);
@@ -188,6 +190,60 @@ public sealed class PathImagesTests
             Assert.Equal(PathForm.Image, scene.Frame(list => list.FillPath(fits, Black)).Form);
             Assert.Equal(isReady ? PathForm.Cells : PathForm.Painted, scene.Frame(list => list.FillPath(large, Black)).Form);
         }
+    }
+
+    /// <summary>
+    /// While its shaders are not ready, a large path is painted with its curves cut more coarsely (owner decision on #2560), and looks as
+    /// the golden does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Waves of thickness 1.5, 3, and 6, each 280 long, and an ellipse of 270 x 50, at parts of a pixel. The shaders are not ready.
+    ///
+    /// Steps:
+    /// - Paint each into one picture of 300 x 130, as a draw does while it waits. Paint the ellipse as its shaders would draw it, too.
+    ///
+    /// Expected:
+    /// - The picture is that of Goldens' "PathsBeforeTheShaders.png", to 1 of 255. The ellipse's edge differs from that of the shaders by
+    ///   more than 2 of 255, and by no more than the 8 that 1/32 of a pixel is, and 1 of rounding.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [Fact]
+    public async Task Paint_BeforeTheShadersAreReady_CutsCurvesCoarsely()
+    {
+        using var scene = new Scene { IsReady = false };
+        var waves = new WaveShapes();
+        _ = scene.Frame(list =>
+        {
+            foreach ((float thickness, float top) in (ReadOnlySpan<(float, float)>)[(1.5f, 10.3f), (3, 25.6f), (6, 45.1f)])
+            {
+                list.PushTransform(Matrix3x2.CreateTranslation(10.3f, top));
+                list.DrawPath(waves.Get(thickness, 0, 280), new Stroke(Black, thickness));
+                list.Pop();
+            }
+
+            list.FillPath(new PathBuilder().ArcAround(150.2f, 95.7f, 135, 25, 0, 360).Close().Build(), Black);
+        });
+        var picture = new Color[GoldenWidth * GoldenHeight];
+        Array.Fill(picture, Color.FromRgb(0xFFFFFF));
+        for (int i = 0; i < scene.List.Paths.Length; i++)
+        {
+            Assert.Equal(PathForm.Painted, scene.List.Paths[i].Form);
+            byte[] shares = Paint(i, isExact: false);
+            for (int k = 0; k < shares.Length; k++)
+            {
+                byte left = (byte)Math.Max(0, picture[k].R - shares[k]);
+                picture[k] = new Color(left, left, left);
+            }
+        }
+
+        int largest = Paint(3, isExact: false).Zip(Paint(3, isExact: true), static (a, b) => Math.Abs(a - b)).Max();
+
+        Assert.InRange(largest, 3, 9);
+        await Goldens.MatchAsync("PathsBeforeTheShaders.png", picture, GoldenWidth, GoldenHeight, new GoldenTolerance(1));
+
+        byte[] Paint(int path, bool isExact) =>
+            scene.Images.Paint(scene.List, scene.List.Paths[path], new Vector4(0, 0, GoldenWidth, GoldenHeight), isExact).ToArray();
     }
 
     /// <summary>

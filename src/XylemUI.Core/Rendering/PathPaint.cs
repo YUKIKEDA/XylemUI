@@ -9,8 +9,9 @@ internal enum PathPaint
     Exact,
 
     /// <summary>
-    /// The areas alone, about four times as fast: where the shape overlaps itself, its edges are too dark. Large paths are painted so
-    /// until their shaders are ready (design §5.0, "The first path").
+    /// The areas alone, about four times as fast: where the shape overlaps itself, its edges are too dark. Its curves are cut into
+    /// fewer lines too (<see cref="PathLines.LightTolerance"/>). Large paths are painted so until their shaders are ready (design §5.0, "The
+    /// first path").
     /// </summary>
     Light,
 

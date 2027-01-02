@@ -106,9 +106,12 @@ internal sealed class PathCellBuilder
     /// </summary>
     /// <param name="list">The list the path is in.</param>
     /// <param name="record">The drawn path.</param>
+    /// <param name="isLight">Whether the curves are cut as coarsely as <see cref="PathPaint.Light"/> allows.</param>
     /// <returns>The edges, in the path's logical pixels, valid until the next call.</returns>
-    internal ReadOnlySpan<Vector4> Outline(DisplayList list, in PathRecord record)
+    internal ReadOnlySpan<Vector4> Outline(DisplayList list, in PathRecord record, bool isLight = false)
     {
+        // The pixels the curves are cut for: fewer of them allow a larger error in each.
+        float scale = list.Scale * record.LongSpan * (isLight ? PathLines.DrawnTolerance / PathLines.LightTolerance : 1);
         PathLines lines = _drawnLines;
         list.GetPath(record, out ReadOnlySpan<PathVerb> verbs, out ReadOnlySpan<Vector2> points);
         if (record.Path.Version == record.Version && !record.Path.Lines().HasCurves)
@@ -117,13 +120,13 @@ internal sealed class PathCellBuilder
         }
         else
         {
-            lines.Set(verbs, points, record.Version, list.Scale * record.LongSpan);
+            lines.Set(verbs, points, record.Version, scale);
         }
 
         _edges.Clear();
         if (record.IsStroke)
         {
-            _ = StrokeOutline<PathEdges.Sink>.Write(lines, points, record.Stroke, new PathEdges.Sink(_edges), list.Scale * record.LongSpan);
+            _ = StrokeOutline<PathEdges.Sink>.Write(lines, points, record.Stroke, new PathEdges.Sink(_edges), scale);
         }
         else
         {

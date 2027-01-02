@@ -299,7 +299,7 @@ internal sealed class PathImages
             : isExact || !IsLight(record) ? PathPaint.Exact
             : PathPaint.Light;
         bool isPainted = _painter.TryPaint(
-            PathCellBuilder.Shared.Outline(list, record),
+            PathCellBuilder.Shared.Outline(list, record, paint == PathPaint.Light),
             place,
             record.IsStroke ? FillRule.NonZero : record.FillRule,
             paint,

@@ -5697,6 +5697,7 @@ Rejected:
   - 切り抜きの層を作れない時に、中の絵を描かない（中身が消える。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016085760 ）
   - 型の名前を `Path` にする（`System.IO.Path` とぶつかる）、`VectorPath` にする（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7991789342 ）
   - パスのシェーダの用意が終わるまでの約 1 秒も、大きい形の重なる画素を 32 点で調べて正確に塗る（1,000 点の線で 12.3〜12.8 ms、95 % 点で 18.0 ms まで。軽い塗り方は 3.3〜3.4 ms。Core i7-1065G7 の PC、3 回。軽い塗り方では、線が自分と重なる縁が、その間だけ少し濃く見える。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8110967638 ）
+  - 同じ間も、大きい形の曲線を 1/256 画素の細かさで分ける（それまでの形。長さ 600 の波線 20 本で、待つ間の 1 フレームの CPU が 18.3 ms かかり、1 フレームを超える。1/32 画素なら 9.6 ms。Core i7-1065G7 の PC、5 回の中央値。縁の色は、その間だけ最大 8/255 ずれる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/2560#issuecomment-8309383364 ）
   - パスのシェーダの用意ができたかを、1 画素の試し描きと問い合わせで調べる（作り手の選択。同じ PC で、試し描きの呼び出し自体が 125〜131 ms 止まった。代わりに 1 秒待つ）
 
 ---
