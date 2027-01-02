@@ -5,12 +5,17 @@ namespace XylemUI.Primitives;
 /// one that an edit touched is gone, and the ones after it move. The moves wait until an edit at another place passes the matches, so
 /// that typing at one place costs the same for any number of them.
 /// </summary>
+/// <remarks>
+/// The matches of plain text all have the query's length, which is kept once. Only this type and <see cref="FoundText"/> know that:
+/// whoever reads a match takes its start and its end.
+/// </remarks>
 internal sealed class FindMatches
 {
     // Those from _gap on are _shift code units after what is written here.
     private int[] _starts = [];
     private int _gap;
     private int _shift;
+    private int _length;
 
     /// <summary>
     /// Gets the number of matches.
@@ -18,27 +23,26 @@ internal sealed class FindMatches
     public int Count { get; private set; }
 
     /// <summary>
-    /// Gets the length of each, in UTF-16 code units: the query's.
-    /// </summary>
-    public int Length { get; private set; }
-
-    /// <summary>
-    /// Gets where a match starts.
+    /// Gets a match.
     /// </summary>
     /// <param name="index">The match, from 0.</param>
-    /// <returns>The offset of its first code unit.</returns>
-    public int this[int index] => _starts.AsSpan(0, Count)[index] + (index >= _gap ? _shift : 0);
+    /// <returns>Where it starts and ends, as a selection of it.</returns>
+    public TextSelection this[int index]
+    {
+        get
+        {
+            int start = StartOf(index);
+            return new TextSelection(start, start + _length);
+        }
+    }
 
     /// <summary>
     /// Takes the matches of a new search.
     /// </summary>
-    /// <param name="starts">Where each starts, in order; kept.</param>
-    /// <param name="count">The number of them.</param>
-    /// <param name="length">The length of each.</param>
-    public void Take(int[] starts, int count, int length)
+    /// <param name="found">What it found; its array is kept.</param>
+    public void Take(in FoundText found)
     {
-        _starts = starts;
-        (Count, Length) = (count, length);
+        (_starts, Count, _length) = (found.Starts, found.Count, found.Length);
         (_gap, _shift) = (0, 0);
     }
 
@@ -54,7 +58,7 @@ internal sealed class FindMatches
         while (low < high)
         {
             int middle = (int)(((uint)low + (uint)high) / 2);
-            if (this[middle] < offset)
+            if (StartOf(middle) < offset)
             {
                 low = middle + 1;
             }
@@ -68,6 +72,13 @@ internal sealed class FindMatches
     }
 
     /// <summary>
+    /// Returns the first match that ends after an offset: the one around it, or else the next.
+    /// </summary>
+    /// <param name="offset">The offset.</param>
+    /// <returns>The match; <see cref="Count"/> when there is none.</returns>
+    public int FirstEndingAfter(int offset) => FirstFrom(offset - _length + 1);
+
+    /// <summary>
     /// Follows a change of the text.
     /// </summary>
     /// <param name="start">Where it starts.</param>
@@ -76,7 +87,7 @@ internal sealed class FindMatches
     public void Changed(int start, int oldEnd, int newEnd)
     {
         // The matches with a code unit that was replaced, or with the insertion inside.
-        int first = FirstFrom(start - Length + 1);
+        int first = FirstEndingAfter(start);
         int after = FirstFrom(oldEnd);
         MoveGap(first);
         if (after > first)
@@ -87,6 +98,8 @@ internal sealed class FindMatches
 
         _shift += newEnd - oldEnd;
     }
+
+    private int StartOf(int index) => _starts.AsSpan(0, Count)[index] + (index >= _gap ? _shift : 0);
 
     private void MoveGap(int to)
     {

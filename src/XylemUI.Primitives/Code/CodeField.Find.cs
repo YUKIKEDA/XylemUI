@@ -231,6 +231,8 @@ public static partial class Primitive
                 return;
             }
 
+            // Before a match is taken: it is an edit, which may move the matches.
+            CommitComposition();
             FindMatches matches = _finder!.Matches;
             if (matches.Count > 0)
             {
@@ -239,16 +241,16 @@ public static partial class Primitive
                 int at =
                     toFirst ? matches.FirstFrom(from)
                     : steps > 0 ? matches.FirstFrom(selection.End) - 1
-                    : matches.FirstFrom(selection.Start - matches.Length + 1);
+                    : matches.FirstEndingAfter(selection.Start);
                 at = (int)((((long)at + steps) % matches.Count) + matches.Count) % matches.Count;
-                CommitComposition();
-                _editor.Select(new TextSelection(matches[at], matches[at] + matches.Length));
+                TextSelection match = matches[at];
+                _editor.Select(match);
                 _preferredX = null;
                 Moved(reveal: true);
 
                 // While the user types, each text is looked for from the same place.
-                _findFrom = toFirst && steps == 0 ? from : matches[at];
-                ShowInTheMiddle(_buffer.LineAt(matches[at]));
+                _findFrom = toFirst && steps == 0 ? from : match.Start;
+                ShowInTheMiddle(_buffer.LineAt(match.Start));
             }
 
             _findAnnouncer?.Changed();
@@ -277,8 +279,8 @@ public static partial class Primitive
         {
             FindMatches matches = _finder!.Matches;
             TextSelection selection = _editor.Selection;
-            int at = selection.Length == matches.Length && !selection.IsCollapsed ? matches.FirstFrom(selection.Start) : matches.Count;
-            _match.Set(at < matches.Count && matches[at] == selection.Start ? at + 1 : 0);
+            int at = matches.FirstFrom(selection.Start);
+            _match.Set(at < matches.Count && matches[at].End == selection.End && matches[at].Start == selection.Start ? at + 1 : 0);
             _matchCount.Set(matches.Count);
         }
 
@@ -301,16 +303,17 @@ public static partial class Primitive
             }
 
             int current = _match.Peek() - 1;
-            for (int i = matches.FirstFrom(start + from - matches.Length); i < matches.Count && matches[i] <= start + to; i++)
+            for (int i = matches.FirstEndingAfter(start + from); i < matches.Count && matches[i].Start <= start + to; i++)
             {
-                int at = matches[i] - start;
+                TextSelection match = matches[i];
+                int at = match.Start - start;
                 if (at < 0 || at >= length)
                 {
                     continue;
                 }
 
                 Color color = i == current ? _colors.CurrentMatch ?? Lighter(0.35f) : _colors.Match ?? Lighter(0.15f);
-                FillPart(context, line, x, y, height, at, at + matches.Length, color);
+                FillPart(context, line, x, y, height, at, match.End - start, color);
             }
         }
     }

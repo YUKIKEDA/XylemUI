@@ -22,13 +22,12 @@ internal static class TextSearch
     /// <param name="wholeWord">Whether a match must not have a letter, a digit, or an underscore next to one of its own.</param>
     /// <param name="room">How many matches there is room for at first: as many as the search before found, which an edit changes little.</param>
     /// <param name="stopped">Asked now and then; the search ends early when it returns <see langword="true"/>.</param>
-    /// <param name="count">The number of matches.</param>
-    /// <returns>Where each match starts, in order; there may be room after the first <paramref name="count"/>.</returns>
-    public static int[] Find(TextBufferSnapshot text, string query, bool matchCase, bool wholeWord, int room, Func<bool> stopped, out int count)
+    /// <returns>The matches.</returns>
+    public static FoundText Find(TextBufferSnapshot text, string query, bool matchCase, bool wholeWord, int room, Func<bool> stopped)
     {
         StringComparison comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         int[] starts = room > 0 ? new int[room] : [];
-        count = 0;
+        int count = 0;
         int at = 0;
         int length = (int)Math.Min(text.Length, Math.Max(WindowLength, query.Length * 4L));
         char[] window = ArrayPool<char>.Shared.Rent(length);
@@ -60,8 +59,7 @@ internal static class TextSearch
         }
 
         ArrayPool<char>.Shared.Return(window);
-
-        return starts;
+        return new FoundText(starts, count, query.Length);
     }
 
     /// <summary>

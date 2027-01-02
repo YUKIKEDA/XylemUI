@@ -65,7 +65,7 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
     {
         _query = string.Empty;
         _version++;
-        Matches.Take([], 0, 0);
+        Matches.Take(new FoundText([], 0, 0));
     }
 
     private void Start()
@@ -73,7 +73,7 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
         _version++;
         if (_query.Length == 0)
         {
-            Matches.Take([], 0, 0);
+            Matches.Take(new FoundText([], 0, 0));
             found();
         }
         else if (!_searching && SynchronizationContext.Current is { } ui)
@@ -95,12 +95,12 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
         );
         Worker(() =>
         {
-            int[] starts = TextSearch.Find(text, query, matchCase, wholeWord, room, () => _version != version, out int count);
-            ui.Post(_ => Take(starts, count, query.Length, version, ui), null);
+            FoundText matches = TextSearch.Find(text, query, matchCase, wholeWord, room, () => _version != version);
+            ui.Post(_ => Take(matches, version, ui), null);
         });
     }
 
-    private void Take(int[] starts, int count, int length, int version, SynchronizationContext ui)
+    private void Take(FoundText matches, int version, SynchronizationContext ui)
     {
         if (version != _version && _query.Length > 0)
         {
@@ -111,7 +111,7 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
         _searching = false;
         if (version == _version)
         {
-            Matches.Take(starts, count, length);
+            Matches.Take(matches);
             found();
         }
     }

@@ -271,7 +271,7 @@ internal static class CodeFieldCost
             for (int i = 0; i < 110; i++)
             {
                 long start = Stopwatch.GetTimestamp();
-                _ = TextSearch.Find(_buffer.Snapshot(), _find!, matchCase: false, wholeWord: false, room: 0, static () => false, out _);
+                _ = TextSearch.Find(_buffer.Snapshot(), _find!, matchCase: false, wholeWord: false, room: 0, static () => false);
                 if (i >= 10)
                 {
                     total.Add(Stopwatch.GetElapsedTime(start).TotalMicroseconds);

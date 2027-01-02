@@ -38,10 +38,11 @@ public sealed class TextFinderTests
                     expected.Add(at);
                 }
 
-                int[] starts = TextSearch.Find(snapshot, query, matchCase, wholeWord: false, room: 0, static () => false, out int count);
+                FoundText found = TextSearch.Find(snapshot, query, matchCase, wholeWord: false, room: 0, static () => false);
 
                 Assert.NotEmpty(expected);
-                Assert.Equal(expected, starts[..count]);
+                Assert.Equal(expected, found.Starts[..found.Count]);
+                Assert.Equal(query.Length, found.Length);
             }
         }
     }
@@ -71,17 +72,9 @@ public sealed class TextFinderTests
     [InlineData("\U00020000x x", "x", new[] { 4 })]
     public void Find_WholeWord_LooksAtTheCharactersAround(string text, string query, int[] expected)
     {
-        int[] starts = TextSearch.Find(
-            new TextBuffer(text).Snapshot(),
-            query,
-            matchCase: false,
-            wholeWord: true,
-            room: 0,
-            static () => false,
-            out int count
-        );
+        FoundText found = TextSearch.Find(new TextBuffer(text).Snapshot(), query, matchCase: false, wholeWord: true, room: 0, static () => false);
 
-        Assert.Equal(expected, starts[..count]);
+        Assert.Equal(expected, found.Starts[..found.Count]);
     }
 
     /// <summary>
@@ -95,8 +88,8 @@ public sealed class TextFinderTests
     /// - 2,000 edits at places from a fixed seed, each of 0 to 12 characters replaced by 0 to 12.
     ///
     /// Expected:
-    /// - After each, the matches are those of a list that is written anew for each edit, and the first match from a place is that
-    ///   list's.
+    /// - After each, the matches are those of a list that is written anew for each edit, and the first match from a place, and the
+    ///   first that ends after it, are that list's.
     /// </remarks>
     [Fact]
     public void Matches_FollowTheEdits()
@@ -104,7 +97,7 @@ public sealed class TextFinderTests
         var random = new Random(1893);
         List<int> model = [.. Enumerable.Range(0, 200).Select(static i => i * 10)];
         var matches = new FindMatches();
-        matches.Take([.. model], model.Count, 3);
+        matches.Take(new FoundText([.. model], model.Count, 3));
         int length = 2_000;
         for (int i = 0; i < 2_000; i++)
         {
@@ -117,10 +110,12 @@ public sealed class TextFinderTests
 
             matches.Changed(start, oldEnd, newEnd);
 
-            Assert.Equal(model, Enumerable.Range(0, matches.Count).Select(at => matches[at]));
+            Assert.Equal(model.Select(static at => new TextSelection(at, at + 3)), Enumerable.Range(0, matches.Count).Select(at => matches[at]));
             int from = random.Next(length + 1);
             int first = model.FindIndex(at => at >= from);
             Assert.Equal(first < 0 ? model.Count : first, matches.FirstFrom(from));
+            int around = model.FindIndex(at => at + 3 > from);
+            Assert.Equal(around < 0 ? model.Count : around, matches.FirstEndingAfter(from));
         }
     }
 
@@ -174,7 +169,7 @@ public sealed class TextFinderTests
             Assert.Empty(Starts());
         });
 
-        int[] Starts() => [.. Enumerable.Range(0, finder.Matches.Count).Select(i => finder.Matches[i])];
+        int[] Starts() => [.. Enumerable.Range(0, finder.Matches.Count).Select(i => finder.Matches[i].Start)];
 
         void Step()
         {
