@@ -1,8 +1,8 @@
 namespace XylemUI.Rendering.D3D11.Tests;
 
-// The third PR of row NV1 (design §5.0.6, "層"): the popups of a window with a native view are drawn over it, into a transparent
-// pictures, one for each of them and no larger than it needs, which are there only while such a popup is open. The first list of a frame is the window's, the others are its
-// popups'.
+// The third PR of row NV1 (design §5.0.6, "層"): the popups of a window with a native view are drawn over it, into transparent
+// pictures, one for each of them and no larger than it needs, which are there only while such a popup is open. The first list of a
+// frame is the window's, the others are its popups'.
 public sealed unsafe partial class NativeViewTests
 {
     private const uint White = 0xFFFFFF;
@@ -384,6 +384,50 @@ public sealed unsafe partial class NativeViewTests
                 Assert.True(shown.WaitFor((75, 75, White), (87, 87, Red), (115, 75, White), (127, 87, Red)));
                 System.Numerics.Vector4 region = Assert.Single(shown.Renderer.PictureRegions);
                 Assert.True(region.X is > 0 and <= 70 && region.Y is > 0 and <= 70, $"{region}");
+                Assert.True(region.X + region.Z >= 130 && region.Y + region.W >= 90, $"{region}");
+            }
+            finally
+            {
+                shown.Renderer.PathShaders.Wait = wait;
+            }
+        });
+
+    /// <summary>
+    /// The shadow of a path in a popup over a native view is drawn where its offset puts it, which is outside the path, and the popup's
+    /// picture reaches it: by the paths' shaders, and painted on the CPU before they are ready.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 300 by 200 pixels with a red native view over all of it; the paths' shaders ready or not, as the case says.
+    ///
+    /// Steps:
+    /// - Draw a popup with nothing but the white shadow, without blur and moved by (40, 0), of a triangle whose right angle is at (70, 70)
+    ///   and whose sides are 20 long. Read the window in the triangle, in the shadow, and in the half of the shadow's box it leaves.
+    ///
+    /// Expected:
+    /// - White in the shadow, red in the other two. The picture holds the shadow and starts right of and below (0, 0).
+    /// </remarks>
+    /// <param name="isReady">Whether the shaders draw the paths.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PathShadow_ShowsInThePictureOfItsPopup(bool isReady) =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(300, 200);
+            using var view = new ColorView(red: true);
+            TimeSpan wait = shown.Renderer.PathShaders.Wait;
+            shown.Renderer.PathShaders.Wait = isReady ? TimeSpan.Zero : Timeout.InfiniteTimeSpan;
+            try
+            {
+                PathGeometry triangle = new PathBuilder().MoveTo(70, 70).LineTo(90, 70).LineTo(70, 90).Close().Build();
+                var shadow = new PathShadow(Color.FromRgb(White), new System.Numerics.Vector2(40, 0), 0);
+                DisplayList popup = Popup(list => list.DrawShadow(triangle, shadow));
+                Show(shown, Window(300, 200, list => list.NativeView(view, 0, 0, 300, 200)), popup);
+
+                Assert.True(shown.WaitFor((115, 75, White), (75, 75, Red), (127, 87, Red)));
+                System.Numerics.Vector4 region = Assert.Single(shown.Renderer.PictureRegions);
+                Assert.True(region.X is > 0 and <= 110 && region.Y is > 0 and <= 70, $"{region}");
                 Assert.True(region.X + region.Z >= 130 && region.Y + region.W >= 90, $"{region}");
             }
             finally

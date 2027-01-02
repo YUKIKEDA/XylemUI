@@ -70,6 +70,31 @@ public sealed class InkListTests
     }
 
     /// <summary>
+    /// The shadow of a path is ink as far as its blur reaches, where its offset puts it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A display list at scale 2 that gathers its ink, and a path from (20, 30) to (60, 30) and (60, 50).
+    ///
+    /// Steps:
+    /// - Write the path's shadow with an offset of (10, 5) and a blur of 8.
+    ///
+    /// Expected:
+    /// - The path's box is (40, 60) to (120, 100) physical pixels, moved by (20, 10). The blur's standard deviation is 8 pixels and reaches
+    ///   three of them, and one more for the smoothed edge: (35, 45) to (165, 135).
+    /// </remarks>
+    [Fact]
+    public void Ink_HoldsThePathsShadow()
+    {
+        PathGeometry path = new PathBuilder().MoveTo(20, 30).LineTo(60, 30).LineTo(60, 50).Build();
+        DisplayList list = Gathering(2);
+
+        list.DrawShadow(path, new PathShadow(Red, new Vector2(10, 5), 8));
+
+        Assert.Equal(new Vector4(35, 45, 165, 135), list.Ink(1000, 1000, out _));
+    }
+
+    /// <summary>
     /// A rectangle under everything else that covers the window is a backdrop and no ink, also in the group of its fade; one that does
     /// not cover the window, or that lies over something, is ink.
     /// </summary>

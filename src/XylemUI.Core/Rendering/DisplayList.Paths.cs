@@ -162,7 +162,7 @@ public sealed partial class DisplayList
         Vector2 from = (low * Scale) + cast.Offset - reach;
         Vector2 to = (high * Scale) + cast.Offset + reach;
         _pathShadows[_usedPathShadows++] = new PathShadowRecord(blur, from, to);
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             AccumulateLocal(from.X, from.Y, to.X, to.Y);
         }
