@@ -17,10 +17,6 @@ internal sealed unsafe partial class ZoomPage
 {
     private const nuint HoldTimer = 3;
 
-    // `--short`: the cover for as short a time as it can lie there: a JPEG picture, one frame of the compositor before the page changes
-    // and one after the page's second frame.
-    public bool Short { get; init; }
-
     private static readonly Guid IID_CapturePreviewCompleted = new("697e05e9-3d8f-45fa-96f4-8ffe1ededaf5");
 
     private readonly CoverView _cover = new();
@@ -32,6 +28,10 @@ internal sealed unsafe partial class ZoomPage
     private bool _switching;
     private IStream* _picture;
     private long _pictureAt;
+
+    // `--short`: the cover for as short a time as it can lie there: a JPEG picture, one frame of the compositor before the page changes
+    // and one after the page's second frame.
+    public bool Short { get; init; }
 
     private bool UsesMode => _method == "mode" || _repeat > 0 || MenuScale > 0;
 

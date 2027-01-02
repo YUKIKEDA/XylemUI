@@ -10,6 +10,8 @@ namespace WebViewSpike;
 // to the OS, and the report has the rectangles of the browser's windows that came. The run ends with the window, which closes them.
 internal sealed unsafe partial class ZoomPage
 {
+    private const nuint DeferTimer = 4;
+
     private static readonly List<(nint Window, RECT Bounds)> Found = [];
 
     private readonly List<nint> _before = [];
@@ -43,8 +45,6 @@ internal sealed unsafe partial class ZoomPage
                 + "<script>document.addEventListener('selectionchange',function(){"
                 + "chrome.webview.postMessage('selected '+String(getSelection()).length)})</script>"
             : string.Empty;
-
-    private const nuint DeferTimer = 4;
 
     private static readonly Guid IID_ICoreWebView2_11 = new("0be78e56-c193-4051-b943-23b460c08bdb");
     private static readonly Guid IID_ContextMenuRequested = new("04d3fe1d-ab87-42fb-a898-da241d35b63c");
