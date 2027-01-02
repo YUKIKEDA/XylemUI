@@ -98,10 +98,10 @@ public sealed class TextRevealTests
             return Column(field);
         });
         _ = app.PumpAndSettle();
-        using var provider = new Win32Accessibility(app.Tree, AccessKit.TreeUpdateFree);
+        using var provider = new Win32Accessibility(app.Tree.MainWindow, AccessKit.TreeUpdateFree);
         provider.StartIfAsked();
         _ = app.PumpAndSettle();
-        AccessibilityTextRuns runs = app.Tree.Accessibility.Find(field.Node)!.TextRuns!;
+        AccessibilityTextRuns runs = app.Tree.MainWindow.Accessibility.Find(field.Node)!.TextRuns!;
         Assert.Equal(3, runs.Nodes.Count);
         float viewport = app.Tree.ScrollStateOf(field.Node)!.ViewportValue.Width;
         float RightEnd(int run) => runs.Builder[run].Bounds.X + runs.Builder[run].Bounds.Width;

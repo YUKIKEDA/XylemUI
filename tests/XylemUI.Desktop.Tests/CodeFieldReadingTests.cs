@@ -377,6 +377,62 @@ public sealed class CodeFieldReadingTests
     }
 
     /// <summary>
+    /// A character typed in a very long line sends none of the line's runs before it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field over 60 lines of 9,000 characters, of Latin words alone or with Hebrew words among them, which make hundreds of
+    ///   runs; the caret at the start, in the middle, or at the end of the first line; the tree made.
+    ///
+    /// Steps:
+    /// - Type "x" twice and settle; count the nodes sent for the second.
+    ///
+    /// Expected:
+    /// - No node is added or taken away. Sent are the run typed in and those after it on the line, which move, and no more than the run
+    ///   before it, the field in each of two frames, the box of the runs, and the boxes of the line's groups from there on.
+    /// </remarks>
+    /// <param name="words">The words the lines are made of.</param>
+    /// <param name="column">Where the caret is in the line.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("total = Add(12, name); ", 0)]
+    [InlineData("total = Add(12, name); ", 5_000)]
+    [InlineData("total = Add(12, name); ", 9_000)]
+    [InlineData("total = Add(12, \u05E9\u05D5\u05E8\u05D4); ", 0)]
+    [InlineData("total = Add(12, \u05E9\u05D5\u05E8\u05D4); ", 5_000)]
+    [InlineData("total = Add(12, \u05E9\u05D5\u05E8\u05D4); ", 9_000)]
+    public async Task ACharacterInALongLine_SendsNoRunBeforeIt(string words, int column)
+    {
+        string line = string.Concat(Enumerable.Repeat(words, 500))[..9_000] + "\n";
+        await using HeadlessApp app = await StartAsync(new TextBuffer(string.Concat(Enumerable.Repeat(line, 60))), out Holder field);
+        ITextInputClient client = app.Tree.TextInputClientOf(field.Node)!;
+        client.Select(TextSelection.Collapsed(column));
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        TextRuns runs = tree.Find(field.Node)!.TextRuns!.Builder;
+        _ = app.Keyboard.Type("x");
+        _ = app.PumpAndSettle();
+        var counts = new Counts();
+        tree.Bridge = counts;
+        (int typed, _) = runs.Locate(column);
+        int end = typed;
+        while (runs[end].ContinuesOnNext)
+        {
+            end++;
+        }
+
+        _ = app.Keyboard.Type("x");
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0, 0), (counts.Added, counts.Removed));
+        Assert.InRange(
+            counts.Updated,
+            end - typed + 1,
+            end - typed + 6 + (end / AccessibilityTextRuns.GroupSize) - (typed / AccessibilityTextRuns.GroupSize)
+        );
+    }
+
+    /// <summary>
     /// A caret that moves down very long lines makes no node: those of the line left out are used for the line added, under new ids.
     /// </summary>
     /// <remarks>

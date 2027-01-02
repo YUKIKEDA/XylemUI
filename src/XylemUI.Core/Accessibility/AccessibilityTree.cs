@@ -2299,6 +2299,11 @@ internal sealed class AccessibilityTree(UiWindow window)
             more = lines.Advance();
             if (runs.Build(lines))
             {
+                if (!more)
+                {
+                    PlaceBuilt(runs, lines);
+                }
+
                 MatchRuns(runs);
             }
         }
@@ -2325,6 +2330,26 @@ internal sealed class AccessibilityTree(UiWindow window)
         {
             runs.Container.Bounds = box;
             Changed(runs.Container);
+        }
+    }
+
+    // Gives the characters of the lines just built that are on the screen their places before the runs are matched to those replaced, whose
+    // hashes have them: a run of a changed line before the change is then the one it was, and its node is not sent again.
+    private static void PlaceBuilt(AccessibilityTextRuns runs, ITextRunLines lines)
+    {
+        TextRuns built = runs.Builder;
+        int end = built.First + built.Added;
+        (int line, int last) = lines.Laid;
+        if (built.Added == 0 || last < line)
+        {
+            return;
+        }
+
+        int found = lines.Starts.BinarySearch(built[built.First].Start);
+        line = Math.Max(line, found < 0 ? ~found - 1 : found);
+        for (int at = built.Locate(lines.Starts[line]).Run; line <= last && at < end; line++)
+        {
+            _ = built.PlaceLine(at, lines, line, out at);
         }
     }
 

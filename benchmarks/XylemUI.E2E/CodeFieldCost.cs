@@ -20,6 +20,7 @@ namespace XylemUI.E2E;
 // - widen_: a character typed in the widest line, which makes the box of the text wider with each.
 // - down_: the caret walked on from the start by one line a sample, which scrolls the field once the caret is past the lines shown; over
 //   fewer than 420 lines it stops at the last.
+// - type_end_ (--long): a character typed at the end of a line, where type_ types near its start; then an untimed Backspace.
 //
 // With --long each line has 10,000 characters: the most a line gives to assistive technology, for the most lines given around the caret.
 // With --mixed, five of every nine lines have Hebrew words, in comments and strings, and so has each of the long lines of --long.
@@ -94,6 +95,12 @@ internal static class CodeFieldCost
             scene.Press(Key.Home, KeyModifiers.Control);
             scene.Settle();
             Measure(report, "down", _ => scene.Press(Key.Down), null);
+            if (longLines)
+            {
+                scene.Press(Key.End);
+                scene.Settle();
+                Measure(report, "type_end", _ => scene.Type("a"), () => scene.Press(Key.Back));
+            }
 
             void Measure(Report into, string name, Action<int> input, Action? after)
             {
