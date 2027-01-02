@@ -4,6 +4,21 @@ using XylemUI.RecordTextSwitches.Core;
 namespace XylemUI;
 
 /// <summary>
+/// Throwaway: moves the layout caches by 32 bytes.
+/// </summary>
+internal static class CodeBefore
+{
+    /// <summary>
+    /// Takes 32 bytes of code.
+    /// </summary>
+    /// <param name="a">A number.</param>
+    /// <param name="b">Another.</param>
+    /// <returns>A number of the two.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static int Take(int a, int b) => (a * 1027) + (b * 4099) + 77777;
+}
+
+/// <summary>
 /// What a cached layout result of a node depends on (design §2.4, §3.2): the input as far as it matters, and the versions of
 /// the node's style, children, and descendants' layout.
 /// </summary>
@@ -709,4 +724,19 @@ internal struct MeasureCache
     {
         private Entry _first;
     }
+}
+
+/// <summary>
+/// Throwaway: keeps what follows the layout caches where it was.
+/// </summary>
+internal static class CodeAfter
+{
+    /// <summary>
+    /// Takes 32 bytes of code.
+    /// </summary>
+    /// <param name="a">A number.</param>
+    /// <param name="b">Another.</param>
+    /// <returns>A number of the two.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static int Take(int a, int b) => (a * 2051) + (b * 8209) + 99999;
 }
