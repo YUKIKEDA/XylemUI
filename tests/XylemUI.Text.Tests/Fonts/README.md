@@ -132,6 +132,26 @@ time of the source kept (`TTFont(sys.argv[1], recalcTimestamp=False)`), and thes
 SHA-256 of the results: `48b33def2f13a1252061e8e3644b8e68adf1a51d4defe70971754d32793dc921` (Hebrew) and
 `9509c9f0db582264aff477b9c66efcf112bd1036554ffdf24e94a962487397d5` (Arabic).
 
+## Thai, Lao, Khmer, and Myanmar test fonts
+
+`XylemUITestThai.ttf`, `XylemUITestLao.ttf`, `XylemUITestKhmer.ttf`, and `XylemUITestMyanmar.ttf` are subsets of Noto Sans Thai, Noto
+Sans Lao, Noto Sans Khmer, and Noto Sans Myanmar (SIL Open Font License 1.1, no reserved font name; each with its own notice:
+`OFL-NotoSansThai.txt`, `OFL-NotoSansLao.txt`, `OFL-NotoSansKhmer.txt`, and `OFL-NotoSansMyanmar.txt`, "Copyright 2022 The Noto
+Project Authors"), for the picture of text whose words a dictionary finds (row T26, design §4.15). The owner allowed the download in
+[Issue #2488](https://github.com/YUKIKEDA/XylemUI/issues/2488#issuecomment-8303403889). Each holds the space and the characters of
+its sentence in `DictionaryTextPictureTests`; the Thai font also maps U+0E4D, as the shaper draws SARA AM (U+0E33) as U+0E4D and
+U+0E32 (its first golden showed `.notdef` in place of ำ without it). Made with fontTools 4.61.1 from the `Regular.ttf` of each font in
+notofonts/notofonts.github.io (`0a1451a5c3`) by the script of the Devanagari font above, without the instancer (these fonts are not
+variable), with the time of the source kept (`TTFont(sys.argv[1], recalcTimestamp=False)`), the space added
+(`unicodes=[0x20]`), the sentence as the text, and the names `Thai`, `Lao`, `Khmer`, and `Myanmar`.
+
+| Font | Source (bytes, SHA-256) | Result (bytes, SHA-256) |
+| --- | --- | --- |
+| Thai | 20,960, `d4303fe9c63ebb72759ca8b6d2040c8ae81689f7d08d7b91c656154382b49313` | 6,788, `74d43986f3455195d95b486a23996289a34a93dea33972e7afa6afcc29b9de98` |
+| Lao | 21,720, `d3976b0ac08702c54999ff42eae295d1597fd73b44e0c57d7f4917524e18afbe` | 6,320, `4e03e65c998746a019d4223e0fa5d1691b4fcdb61490edca199287d3a3e5f482` |
+| Khmer | 67,784, `60c10dbfae33a44f1897cd939789bd173aedb7c7dc0a9af389a737e33cb7e548` | 15,920, `c1bcc2a13b5ae456e5f441e3b7f55603945539049f39c64d842925a24ddc29be` |
+| Myanmar | 148,628, `f4be6ef43871516d8347c5217a2033991b8ecda2dd1200007c2fb431a66d64db` | 21,572, `0770e84a52835dd88ff1a02b398f0404380526d8ee593ebac26c77e1599220f8` |
+
 ## Color test font
 
 `XylemUITestColor.ttf` is `XylemUITestSans.ttf` (with the ellipsis, before the en dash) with a COLRv0 table and a palette, for the tests of color glyphs (roadmap row
