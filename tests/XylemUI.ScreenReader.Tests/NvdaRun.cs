@@ -93,6 +93,41 @@ internal static partial class NvdaRun
         Run(sample, locale, steps, [], test);
 
     /// <summary>
+    /// Runs the sample, sends the steps, and returns what NVDA spoke at the start and after each step. Fails when a step of
+    /// <see cref="KeySteps.AddUntilSaid"/> ended without an utterance that it waited for.
+    /// </summary>
+    /// <param name="sample">The sample's name: its folder under <c>samples/</c> and its executable.</param>
+    /// <param name="locale">The run's locale, <c>ja</c> or <c>en</c> (<see cref="Run(string, string, string, string)"/>).</param>
+    /// <param name="keys">The steps, made for the same locale.</param>
+    /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
+    /// <returns>The speech, by step.</returns>
+    public static SpeechLog Run(string sample, string locale, KeySteps keys, [CallerMemberName] string test = "") =>
+        Run(sample, locale, keys, [], test);
+
+    /// <summary>
+    /// The same, with more arguments of the sample after its locale.
+    /// </summary>
+    /// <param name="sample">The sample's name: its folder under <c>samples/</c> and its executable.</param>
+    /// <param name="locale">The run's locale, <c>ja</c> or <c>en</c> (<see cref="Run(string, string, string, string)"/>).</param>
+    /// <param name="keys">The steps, made for the same locale.</param>
+    /// <param name="arguments">The sample's arguments after <c>--locale</c>, such as <c>--wide</c>.</param>
+    /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
+    /// <returns>The speech, by step.</returns>
+    public static SpeechLog Run(string sample, string locale, KeySteps keys, IReadOnlyList<string> arguments, [CallerMemberName] string test = "")
+    {
+        SpeechLog log = Run(sample, locale, keys.Text, arguments, keys.Awaited, test);
+        foreach ((int step, string[] utterances) in keys.Awaited)
+        {
+            foreach (string utterance in utterances)
+            {
+                log.AssertSaid(step, utterance);
+            }
+        }
+
+        return log;
+    }
+
+    /// <summary>
     /// Runs the sample with more arguments after its locale, sends the steps, and returns what NVDA spoke at the start and after
     /// each step.
     /// </summary>
@@ -102,7 +137,17 @@ internal static partial class NvdaRun
     /// <param name="arguments">The sample's arguments after <c>--locale</c>, such as <c>--wide</c>.</param>
     /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
     /// <returns>The speech, by step.</returns>
-    public static SpeechLog Run(string sample, string locale, string steps, IReadOnlyList<string> arguments, [CallerMemberName] string test = "")
+    public static SpeechLog Run(string sample, string locale, string steps, IReadOnlyList<string> arguments, [CallerMemberName] string test = "") =>
+        Run(sample, locale, steps, arguments, new Dictionary<int, string[]>(), test);
+
+    private static SpeechLog Run(
+        string sample,
+        string locale,
+        string steps,
+        IReadOnlyList<string> arguments,
+        IReadOnlyDictionary<int, string[]> awaited,
+        string test
+    )
     {
         if (locale is not ("ja" or "en"))
         {
@@ -137,7 +182,7 @@ internal static partial class NvdaRun
         // A window of a person at the machine can take the foreground; such a run reads nothing about the sample, and runs again.
         for (int attempt = 1; ; attempt++)
         {
-            SpeechLog speech = RunOnce(sample, locale, arguments, parsed, test, out string? lost);
+            SpeechLog speech = RunOnce(sample, locale, arguments, parsed, awaited, test, out string? lost);
             if (lost is null)
             {
                 return speech;
@@ -152,7 +197,15 @@ internal static partial class NvdaRun
         }
     }
 
-    private static SpeechLog RunOnce(string sample, string locale, IReadOnlyList<string> arguments, string[] parsed, string test, out string? lost)
+    private static SpeechLog RunOnce(
+        string sample,
+        string locale,
+        IReadOnlyList<string> arguments,
+        string[] parsed,
+        IReadOnlyDictionary<int, string[]> awaited,
+        string test,
+        out string? lost
+    )
     {
         lost = null;
         string root = RepositoryRoot();
@@ -180,6 +233,7 @@ internal static partial class NvdaRun
                 locale,
                 arguments,
                 parsed,
+                awaited,
                 exe,
                 nvda,
                 config,
@@ -211,6 +265,7 @@ internal static partial class NvdaRun
         string locale,
         IReadOnlyList<string> arguments,
         string[] parsed,
+        IReadOnlyDictionary<int, string[]> awaited,
         string exe,
         string nvda,
         string config,
@@ -291,25 +346,26 @@ internal static partial class NvdaRun
 
                 step.Feed(tail.ReadToEnd(), clock.Elapsed);
                 TimeSpan sent = clock.Elapsed;
+                string[]? until = awaited.GetValueOrDefault(i + 1);
                 if (parsed[i].StartsWith("drag:", StringComparison.Ordinal))
                 {
                     // NVDA logs no input for a drag: the step runs from the release.
                     SendDrag(window, ToDrag(parsed[i]));
-                    step.Start(clock.Elapsed, isKey: false);
+                    step.Start(clock.Elapsed, isKey: false, until);
                 }
                 else if (parsed[i].StartsWith("wheel:", StringComparison.Ordinal))
                 {
                     SendWheel(window, ToWheel(parsed[i]), across: false);
-                    step.Start(clock.Elapsed, isKey: false);
+                    step.Start(clock.Elapsed, isKey: false, until);
                 }
                 else if (parsed[i].StartsWith("hwheel:", StringComparison.Ordinal))
                 {
                     SendWheel(window, ToWheel(parsed[i]), across: true);
-                    step.Start(clock.Elapsed, isKey: false);
+                    step.Start(clock.Elapsed, isKey: false, until);
                 }
                 else
                 {
-                    step.Start(sent);
+                    step.Start(sent, awaited: until);
                     (ushort[] chord, int downs) = ToStep(parsed[i]);
                     SendChord(chord, downs);
                 }

@@ -12,20 +12,25 @@ namespace XylemUI.Gallery.Tests;
 public sealed class GalleryPageTests
 {
     /// <summary>
-    /// The page of each control of rows B1, B2, and B3 opens with its samples, takes the other theme for its samples from its header's button,
-    /// and keeps them in the other language, with no error.
+    /// The page of each control of the Gallery's groups opens with its samples in the light, dark, and high-contrast appearances of
+    /// the OS, takes the other theme for its samples from its header's button, and keeps them in the other language, with no error;
+    /// each progress, meter, and slider of its samples has a name in both languages.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The Gallery headless at 1,200 by 800, in English, with settings kept in memory.
+    /// - The Gallery headless at 1,200 by 800, in English and the OS's light appearance, with settings kept in memory; with reduced
+    ///   motion for the pages of ProgressBar, ProgressRing, and Skeleton, whose samples would move for ever.
     ///
     /// Steps:
     /// - Open the control's page; read the accessibility tree.
+    /// - Set the OS's appearance to dark, then to high contrast, pumping after each; read the tree after each.
     /// - Press the header's button of the samples' theme; pump.
     /// - Set the language to Japanese; pump; read the tree again.
     ///
     /// Expected:
-    /// - The tree has the role and the name of the first sample's control, both before and after the language changes.
+    /// - The tree has the role and the name of the first sample's control in each appearance, and after the language changes.
+    /// - Each node of the roles ProgressBar, Meter, and Slider has a name, in English and after the change; none of the names in
+    ///   Japanese is the one it had in English.
     /// - The first sample's title shows in English, and in Japanese after the change.
     /// - Nothing threw, and no scope leaked.
     /// </remarks>
@@ -85,6 +90,21 @@ public sealed class GalleryPageTests
     [InlineData("StatusBar", SemanticsRole.Status, null, "A status bar under a text area", "文字の欄の下の状態の帯")]
     [InlineData("TitleBar", SemanticsRole.Button, "Show window", "A title bar with an icon and a title", "アイコンと題のあるタイトルバー")]
     [InlineData("TabOverview", SemanticsRole.Button, "Show all tabs", "An overview of document tabs", "文書のタブの一覧")]
+    [InlineData("Tooltip", SemanticsRole.Button, "Button with a simple tooltip", "A tooltip of text on a button", "ボタンの文字のツールチップ")]
+    [InlineData("ProgressBar", SemanticsRole.ProgressBar, null, "A bar that does not know how far the work is", "進み具合の分からない棒")]
+    [InlineData("ProgressRing", SemanticsRole.ProgressBar, null, "Rings that do not know how far the work is", "進み具合の分からない輪")]
+    [InlineData("Meter", SemanticsRole.Meter, null, "A meter with low and high levels", "低い値と高い値のある計器")]
+    [InlineData("InfoBar", SemanticsRole.Status, null, "The severities of an info bar", "知らせの重さの切り替え")]
+    [InlineData("Toast", SemanticsRole.Button, "Show toast", "A toast of a severity", "重さを選んだトースト")]
+    [InlineData("TeachingTip", SemanticsRole.Button, "Show targeted tip", "A tip that points at a button", "ボタンを指す説明")]
+    [InlineData("ProgressDialog", SemanticsRole.Button, "Copy files", "A copy of ten files", "10 個のファイルのコピー")]
+    [InlineData("InfoBadge", SemanticsRole.Text, "5", "The colors and sizes of a badge", "バッジの色と大きさ")]
+    [InlineData("Skeleton", SemanticsRole.ProgressBar, null, "The skeleton of a card", "カードの骨組み")]
+    [InlineData("EmptyState", SemanticsRole.Button, "Refresh", "An empty inbox", "空の受信トレイ")]
+    [InlineData("Result", SemanticsRole.Button, "Back to orders", "The severities of a result", "結果の重さの切り替え")]
+    [InlineData("Statistic", SemanticsRole.Text, "1,128", "Figures with a prefix and a suffix", "前と後ろに文字のある数")]
+    [InlineData("Timeline", SemanticsRole.ListItem, null, "The timeline of an order", "注文の時系列")]
+    [InlineData("DescriptionList", SemanticsRole.ListItem, null, "Keys beside their values", "値の横のキー")]
     public async Task PartPage_OpenedThemedAndTranslated_ShowsItsSamplesWithNoError(
         string name,
         SemanticsRole role,
@@ -94,13 +114,31 @@ public sealed class GalleryPageTests
     )
     {
         GalleryPart part = GalleryCatalog.Find(name)!;
-        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+
+        // A progress bar or ring that does not know how far the work is, and a skeleton, move for as long as they show, and the
+        // navigation view keeps a page it left; under reduced motion they hold still, so that the app ends with no frame due. The
+        // motion goes on after its page is hidden, which is the bug of Issue #2506; its fix takes this setting away.
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(
+            GallerySettings.Load(null),
+            Options() with
+            {
+                ReduceMotion = name is "ProgressBar" or "ProgressRing" or "Skeleton",
+            }
+        );
         await using HeadlessApp owned = app;
 
         nav.Open(GalleryApp.KeyOf(part));
         _ = app.PumpAndSettle();
         Assert.True(app.FindByRole(role, label).Count > 0, Describe(app));
         Assert.NotEmpty(app.FindAll(en));
+        string[] english = RangeNames(app);
+
+        foreach (SystemAppearance appearance in new[] { Dark, HighContrast })
+        {
+            app.SetSystemAppearance(appearance);
+            _ = app.PumpAndSettle();
+            Assert.True(app.FindByRole(role, label).Count > 0, Describe(app));
+        }
 
         app.Pointer.Click(app.FindAll("part-theme")[^1]);
         _ = app.PumpAndSettle();
@@ -109,6 +147,13 @@ public sealed class GalleryPageTests
 
         Assert.True(app.FindByRole(role, label).Count > 0, Describe(app));
         Assert.NotEmpty(app.FindAll(ja));
+        string[] japanese = RangeNames(app);
+        Assert.Equal(english.Length, japanese.Length);
+        for (int i = 0; i < english.Length; i++)
+        {
+            Assert.NotEqual(english[i], japanese[i]);
+        }
+
         Assert.Empty(app.TakeExceptions());
         app.AssertNoLeakedScopes();
     }
@@ -464,4 +509,21 @@ public sealed class GalleryPageTests
     // The tiles of a group or a control: the compound buttons whose name starts with its name.
     private static List<Element> Tiles(HeadlessApp app, string name) =>
         [.. app.FindByRole(SemanticsRole.Button).Where(b => app.AccessibilityOf(b).Name?.StartsWith(name, StringComparison.Ordinal) == true)];
+
+    // The names of the nodes of the range roles, a progress, a meter, or a slider, in the tree's order; it fails when one has none.
+    private static string[] RangeNames(HeadlessApp app)
+    {
+        var names = new List<string>();
+        foreach (SemanticsRole role in new[] { SemanticsRole.ProgressBar, SemanticsRole.Meter, SemanticsRole.Slider })
+        {
+            foreach (Element element in app.FindByRole(role))
+            {
+                string? name = app.AccessibilityOf(element).Name;
+                Assert.False(string.IsNullOrWhiteSpace(name), $"A {role} has no name: {Describe(app)}");
+                names.Add(name!);
+            }
+        }
+
+        return [.. names];
+    }
 }

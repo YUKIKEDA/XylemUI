@@ -23,7 +23,7 @@ internal readonly ref struct LineLevels
     /// <param name="trim">What the lines hid; nothing for a text that is not trimmed.</param>
     /// <param name="line">The line.</param>
     /// <param name="paragraph">The embedding level of its paragraph.</param>
-    public LineLevels(ShapingResult result, in TrimmedText trim, in LineSpan line, byte paragraph)
+    public LineLevels(ShapingResult result, scoped in TrimmedText trim, scoped in LineSpan line, byte paragraph)
     {
         _result = result;
         _paragraph = paragraph;
@@ -54,6 +54,11 @@ internal readonly ref struct LineLevels
     }
 
     /// <summary>
+    /// Gets a value indicating whether these are the levels of no line.
+    /// </summary>
+    public bool IsEmpty => _result is null;
+
+    /// <summary>
     /// Returns the level a glyph of the line is drawn at.
     /// </summary>
     /// <param name="glyph">The glyph.</param>
@@ -61,8 +66,44 @@ internal readonly ref struct LineLevels
     public byte LevelOf(in LaidGlyph glyph)
     {
         int cluster = glyph.Cluster;
-        return (cluster >= _spaces && cluster < _end) || (cluster >= _hiddenStart && cluster < _hiddenEnd) || _result.IsEllipsis(glyph)
-            ? _paragraph
-            : _result.Runs[glyph.Run].Level;
+        return IsOnParagraph(cluster) || _result.IsEllipsis(glyph) ? _paragraph : _result.Runs[glyph.Run].Level;
     }
+
+    /// <summary>
+    /// Returns the level a character of the line is drawn at.
+    /// </summary>
+    /// <param name="position">Where the character starts in the text.</param>
+    /// <param name="run">The font run that holds it or one before that; moved on to the one that does.</param>
+    /// <returns>The level; an odd one is right to left.</returns>
+    public byte LevelAt(int position, ref int run)
+    {
+        ReadOnlySpan<FontRun> runs = _result.Runs;
+        while (runs[run].Start + runs[run].Length <= position)
+        {
+            run++;
+        }
+
+        return IsOnParagraph(position) ? _paragraph : runs[run].Level;
+    }
+
+    /// <summary>
+    /// Returns the font run that holds a character.
+    /// </summary>
+    /// <param name="position">Where the character starts in the text.</param>
+    /// <returns>The run's index.</returns>
+    public int RunAt(int position)
+    {
+        ReadOnlySpan<FontRun> runs = _result.Runs;
+        int low = 0;
+        int high = runs.Length - 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) / 2;
+            (low, high) = runs[middle].Start <= position ? (middle, high) : (low, middle - 1);
+        }
+
+        return low;
+    }
+
+    private bool IsOnParagraph(int position) => (position >= _spaces && position < _end) || (position >= _hiddenStart && position < _hiddenEnd);
 }
