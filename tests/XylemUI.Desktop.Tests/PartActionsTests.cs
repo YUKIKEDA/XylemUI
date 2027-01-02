@@ -539,11 +539,11 @@ public sealed class PartActionsTests
         app.Pointer.Move(10, 50);
         _ = app.PumpAndSettle();
         Assert.Equal(2, app.Popups.Count);
-        Assert.Equal(withSubmenu.Node, app.Tree.Focus.Focused);
+        Assert.Equal(withSubmenu.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.True(app.Keyboard.Press(Key.Down));
         _ = app.PumpAndSettle();
         Assert.Single(app.Popups);
-        Assert.Equal(plain.Node, app.Tree.Focus.Focused);
+        Assert.Equal(plain.Node, app.Tree.MainWindow.Focus.Focused);
 
         Assert.False(app.Keyboard.Press(Key.Enter));
         _ = app.PumpAndSettle();
@@ -597,7 +597,7 @@ public sealed class PartActionsTests
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            return app.Tree.Focus.Focused;
+            return app.Tree.MainWindow.Focus.Focused;
         }
 
         Assert.Equal(file.Node, Press(Key.F10));
@@ -612,8 +612,8 @@ public sealed class PartActionsTests
         Assert.False(app.Keyboard.Press(Key.Enter));
         Assert.False(app.Keyboard.Press(Key.V));
         _ = app.PumpAndSettle();
-        Assert.Equal(plain.Node, app.Tree.Focus.Focused);
-        Assert.Equal(file.Node, Assert.Single(app.Tree.Popups.Opened).Anchor);
+        Assert.Equal(plain.Node, app.Tree.MainWindow.Focus.Focused);
+        Assert.Equal(file.Node, Assert.Single(app.Tree.MainWindow.Popups.Opened).Anchor);
     }
 
     /// <summary>
@@ -649,7 +649,7 @@ public sealed class PartActionsTests
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
         Assert.Single(app.Popups);
-        Assert.False(app.Tree.Actions.Dispatch(select.Node, new SelectActions.Next()));
+        Assert.False(app.Tree.MainWindow.Actions.Dispatch(select.Node, new SelectActions.Next()));
         Assert.Equal("a", value.Get());
 
         _ = app.Keyboard.Press(Key.Down);

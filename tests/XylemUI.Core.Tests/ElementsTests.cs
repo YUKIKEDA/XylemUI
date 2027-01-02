@@ -155,15 +155,15 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - On a row: width 40, height 30, padding 4 and 2, gap 6, a border of 1 in red, the blue background, corner radius 3, opacity
-    ///   0.5, the hand cursor, and the pointer blocked. Then call gap and language on a box, and the nine text style setters on it:
+    ///   0.5, the hand cursor, and the pointer blocked. Then call gap and language on a box, and the ten text style setters on it:
     ///   size 12, weight 600, italic, condensed, the family "Serif", a line height of 18, the alignment End, the trimming End on
-    ///   2 lines, and the spacing that trims punctuation.
+    ///   2 lines, the spacing that trims punctuation, and the layout's reading order.
     ///
     /// Expected:
     /// - The chain returns the row each time; the style has the sizes, the padding, the gap, and the border; the look has the
     ///   background, the border's paint, the radii, and the opacity; the input has the cursor and blocks the pointer. Gap and
     ///   language on the box throw <see cref="InvalidOperationException"/>. The text style setters return the box, and the box
-    ///   holds the nine fields with those values (a line height in pixels); its layout style is the one it had.
+    ///   holds the ten fields with those values (a line height in pixels); its layout style is the one it had.
     /// </remarks>
     [Fact]
     public void Chain_WritesTheNode_AndReturnsTheSameElement() =>
@@ -213,7 +213,8 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                     .LineHeight(18)
                     .TextAlignment(TextAlignment.End)
                     .TextTrimming(TextTrimming.End, 2)
-                    .TextSpacing(TextSpacing.TrimPunctuation);
+                    .TextSpacing(TextSpacing.TrimPunctuation)
+                    .ReadingOrder(TextReadingOrder.Layout);
                 Assert.Equal(box, styled);
                 InheritedTextStyle held = scene.Tree.HeldTextStyleOf(box.Node);
                 Assert.Equal(TextStyleFields.All, held.Fields);
@@ -223,6 +224,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 );
                 Assert.Equal((TextTrimming.End, 2), (held.Trimming, held.TrimLines));
                 Assert.Equal(TextSpacing.TrimPunctuation, held.Spacing);
+                Assert.Equal(TextReadingOrder.Layout, held.ReadingOrder);
                 Assert.Equal(boxStyle, scene.Tree.Nodes.GetRef(box.Node).Layout.Style);
                 return Column(row, box);
             });
@@ -649,8 +651,8 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 node.Dirty.SelfDirty,
                 node.Dirty.SubtreeDirty
             );
-            bool queuedLayout = scene.Tree.LayoutRoots.Count > 0;
-            bool inPaintUpdates = scene.Tree.PaintUpdates.Contains(box.Node);
+            bool queuedLayout = scene.Tree.MainWindow.LayoutRoots.Count > 0;
+            bool inPaintUpdates = scene.Tree.MainWindow.PaintUpdates.Contains(box.Node);
             bool askedFor = scene.Scheduler.Pending;
             scene.Scheduler.Run();
 
@@ -1672,7 +1674,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 scene.Tree.Nodes.GetRef(grid.Node).Versions.LayoutStyle,
                 scene.Tree.Nodes.GetRef(row.Node).Dirty.SelfDirty,
                 scene.Tree.Nodes.GetRef(grid.Node).Dirty.SelfDirty,
-                scene.Tree.LayoutRoots.Count,
+                scene.Tree.MainWindow.LayoutRoots.Count,
                 scene.Scheduler.Pending
             );
 
@@ -1683,7 +1685,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 scene.Tree.Nodes.GetRef(grid.Node).Versions.LayoutStyle,
                 scene.Tree.Nodes.GetRef(row.Node).Dirty.SelfDirty & DirtyFlags.Layout,
                 scene.Tree.Nodes.GetRef(grid.Node).Dirty.SelfDirty & DirtyFlags.Layout,
-                scene.Tree.LayoutRoots.Count > 0,
+                scene.Tree.MainWindow.LayoutRoots.Count > 0,
                 scene.Scheduler.Pending
             );
 

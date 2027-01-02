@@ -102,7 +102,7 @@ public sealed class DataGridTests
 
         Assert.Equal(new DataGridCellKey<string, int>("r0", 0), first);
         Assert.Equal(new DataGridCellKey<string, int>("r0", 2), scene.Current.Get());
-        Assert.Equal(scene.RowOf("r0"), scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.RowOf("r0"), scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal(0, scene.Selection.Count);
         Assert.Equal(scene.Cell("r0", 2).Node, scene.ActiveOf("r0"));
     }
@@ -209,7 +209,7 @@ public sealed class DataGridTests
     [UiFact]
     public async Task FrozenCount_FreezesTheFirstColumns_AndAFrozenCurrentCellScrollsNothing()
     {
-        await using Scene scene = await Scene.StartAsync(options: new() { FrozenCount = 2 });
+        await using Scene scene = await Scene.StartAsync(options: new() { FrozenCount = Signal.Create(2) });
         _ = scene.App.Focus(scene.RowElement("r0"));
         _ = scene.App.PumpAndSettle();
         Rect start = scene.BoxOfActive("r0");
@@ -301,7 +301,7 @@ public sealed class DataGridTests
         scene.Press(Key.End, KeyModifiers.Control);
         DataGridCellKey<string, int>? end = scene.Current.Get();
         string[] endSelected = scene.SelectedKeys();
-        NodeHandle focused = scene.App.Tree.Focus.Focused;
+        NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
         NodeHandle lastRow = scene.RowOf("r99");
         scene.Press(Key.Home, KeyModifiers.Control);
         DataGridCellKey<string, int>? home = scene.Current.Get();
@@ -346,7 +346,7 @@ public sealed class DataGridTests
 
         Assert.Equal(new DataGridCellKey<string, int>("r0", 2), same);
         Assert.Equal(new DataGridCellKey<string, int>("r3", 1), scene.Current.Get());
-        Assert.Equal(row, scene.App.Tree.Focus.Focused);
+        Assert.Equal(row, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -374,7 +374,7 @@ public sealed class DataGridTests
 
         scene.Current.Set(new DataGridCellKey<string, int>("r50", 10));
         _ = scene.App.PumpAndSettle();
-        NodeHandle focused = scene.App.Tree.Focus.Focused;
+        NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
         NodeHandle row = scene.RowOf("r50");
         float across = scene.Scroll.Offset.Get().X;
         NodeHandle active = scene.ActiveOf("r50");
@@ -387,7 +387,7 @@ public sealed class DataGridTests
         Assert.Equal(row, focused);
         Assert.Equal(700, across);
         Assert.Equal(cell, active);
-        Assert.Equal(scene.Before.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Before.Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal(new DataGridCellKey<string, int>("r80", 3), scene.Current.Get());
         Assert.True(scene.IsMade("r80"));
     }

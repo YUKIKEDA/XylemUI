@@ -143,7 +143,7 @@ public sealed class CalendarTests
             ];
 
         // The node of the focused cell's parent in the accessibility tree.
-        NodeHandle FocusedParent() => scene.App.AccessibilityTree().Find(scene.App.Tree.Focus.Focused)!.Parent!.Node;
+        NodeHandle FocusedParent() => scene.App.AccessibilityTree().Find(scene.App.Tree.MainWindow.Focus.Focused)!.Parent!.Node;
 
         static string DayName(DateOnly date) =>
             date.Day.ToString(CultureInfo.InvariantCulture)
@@ -177,7 +177,7 @@ public sealed class CalendarTests
         scene.App.Pointer.Click(scene.Day(new DateOnly(2000, 1, 5)));
         _ = scene.App.PumpAndSettle();
         DateOnly? clicked = value.Peek();
-        bool focused = scene.App.Tree.Focus.Focused == scene.Day(new DateOnly(2000, 1, 5)).Node;
+        bool focused = scene.App.Tree.MainWindow.Focus.Focused == scene.Day(new DateOnly(2000, 1, 5)).Node;
         SemanticsStates states = scene.App.AccessibilityOf(scene.Day(new DateOnly(2000, 1, 5))).States;
         _ = scene.App.Keyboard.Press(Key.Right);
         _ = scene.App.Keyboard.Press(Key.Enter);
@@ -328,15 +328,15 @@ public sealed class CalendarTests
         _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 15)));
         _ = scene.App.AccessibilityTree();
         var bridge = new Recorder();
-        scene.App.Tree.Accessibility.Bridge = bridge;
+        scene.App.Tree.MainWindow.Accessibility.Bridge = bridge;
 
         (bool Removed, bool Updated, bool NewId, string? Name) PageDown()
         {
-            AccessibilityNodeId left = scene.App.Tree.Accessibility.FocusNode()!.Id;
+            AccessibilityNodeId left = scene.App.Tree.MainWindow.Accessibility.FocusNode()!.Id;
             bridge.Changes.Clear();
             _ = scene.App.Keyboard.Press(Key.PageDown);
             _ = scene.App.PumpAndSettle();
-            AccessibilityNode focus = scene.App.Tree.Accessibility.FocusNode()!;
+            AccessibilityNode focus = scene.App.Tree.MainWindow.Accessibility.FocusNode()!;
             return (
                 bridge.Changes.Contains(new AccessibilityChange(left, AccessibilityChangeKind.Removed)),
                 bridge.Changes.Contains(new AccessibilityChange(left, AccessibilityChangeKind.Updated)),
@@ -802,7 +802,7 @@ public sealed class CalendarTests
 
             DateOnly entered = scene.TabToDay();
             _ = scene.App.Keyboard.Press(Key.Tab);
-            NodeHandle after = scene.App.Tree.Focus.Focused;
+            NodeHandle after = scene.App.Tree.MainWindow.Focus.Focused;
 
             Assert.Equal(expected, entered);
             Assert.Equal(scene.After.Node, after);
@@ -1400,17 +1400,17 @@ public sealed class CalendarTests
             TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 3, 5)
         );
         TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.Zero, "Test", "Test", "Test Daylight", [rule]);
-        scene.App.Tree.Time = new ZonedTime(scene.App.Time, zone);
+        scene.App.Tree.MainWindow.Time = new ZonedTime(scene.App.Time, zone);
         shown.Set(true);
         scene.App.Pump(TimeSpan.Zero);
 
         DateOnly[] Read() => [.. today.Where(p => p.Value).Select(p => p.Key)];
 
         DateOnly[] noon = Read();
-        DateTime noonTime = scene.App.Tree.Time.GetLocalNow().DateTime;
+        DateTime noonTime = scene.App.Tree.MainWindow.Time.GetLocalNow().DateTime;
         scene.App.Pump(TimeSpan.FromMinutes(750));
         DateOnly[] late = Read();
-        DateTime lateTime = scene.App.Tree.Time.GetLocalNow().DateTime;
+        DateTime lateTime = scene.App.Tree.MainWindow.Time.GetLocalNow().DateTime;
         scene.App.Pump(TimeSpan.FromHours(1));
         DateOnly[] next = Read();
 
@@ -1629,7 +1629,7 @@ public sealed class CalendarTests
             _ = scene.App.PumpAndSettle();
         }
 
-        void Read() => seen.Add(scene.App.Tree.Focus.Focused == scene.After.Node ? "after" : scene.FocusedName());
+        void Read() => seen.Add(scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node ? "after" : scene.FocusedName());
         void Stops()
         {
             Press(Key.Up, KeyModifiers.Control);
@@ -1643,7 +1643,7 @@ public sealed class CalendarTests
             for (int i = 0; i < 4; i++)
             {
                 Press(Key.Tab);
-                if (scene.App.AccessibilityOf(new Element(scene.App.Tree, scene.App.Tree.Focus.Focused)).Role == SemanticsRole.GridCell)
+                if (scene.App.AccessibilityOf(new Element(scene.App.Tree, scene.App.Tree.MainWindow.Focus.Focused)).Role == SemanticsRole.GridCell)
                 {
                     break;
                 }
@@ -1958,10 +1958,10 @@ public sealed class CalendarTests
 
         void Arrow(int i)
         {
-            NodeHandle before = scene.App.Tree.Focus.Focused;
+            NodeHandle before = scene.App.Tree.MainWindow.Focus.Focused;
             _ = scene.App.Keyboard.Press(keys[i & 3]);
             _ = scene.App.PumpAndSettle();
-            moved += scene.App.Tree.Focus.Focused != before ? 1 : 0;
+            moved += scene.App.Tree.MainWindow.Focus.Focused != before ? 1 : 0;
         }
 
         for (int i = 0; i < 200; i++)
@@ -2119,7 +2119,7 @@ public sealed class CalendarTests
             return DateOnly.ParseExact(rest, "dddd, MMMM d, yyyy", CultureInfo.InvariantCulture);
         }
 
-        public string? FocusedName() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name;
+        public string? FocusedName() => App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused)).Name;
 
         // Presses Tab until a day's cell has the focus.
         public DateOnly TabToDay()
@@ -2127,7 +2127,7 @@ public sealed class CalendarTests
             for (int i = 0; i < 6; i++)
             {
                 _ = App.Keyboard.Press(Key.Tab);
-                if (App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Role == SemanticsRole.GridCell)
+                if (App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused)).Role == SemanticsRole.GridCell)
                 {
                     return FocusedDate();
                 }

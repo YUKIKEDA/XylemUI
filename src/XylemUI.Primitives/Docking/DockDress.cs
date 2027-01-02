@@ -8,10 +8,15 @@ namespace XylemUI.Primitives;
 /// <param name="folded">Makes the content of the button of a tool folded to an edge, from the panel, the edge, and whether the tool is
 /// slid out; <see langword="null"/> for the plain look.</param>
 /// <param name="splitter">Makes the line between two groups; <see langword="null"/> for none.</param>
+/// <param name="dropFace">Makes the face that shows where a dragged tab will be, which the dock places; <see langword="null"/> for one
+/// with no look.</param>
+/// <param name="menu">The parts of the menu of a tab and of a folded tool; <see langword="null"/> for the plain ones.</param>
 internal sealed class DockDress(
     Func<DockPanelLook, TabLook<string>, Element>? tab = null,
     Func<DockPanelLook, DockSide, IReadOnlySignal<bool>, Element>? folded = null,
-    Func<SplitterLook, Element>? splitter = null
+    Func<SplitterLook, Element>? splitter = null,
+    Func<Element>? dropFace = null,
+    AppMenuKit? menu = null
 )
 {
     /// <summary>
@@ -28,6 +33,16 @@ internal sealed class DockDress(
     /// Gets what makes the line between two groups.
     /// </summary>
     public Func<SplitterLook, Element>? Splitter { get; } = splitter;
+
+    /// <summary>
+    /// Gets what makes the face that shows where a dragged tab will be.
+    /// </summary>
+    public Func<Element>? DropFace { get; } = dropFace;
+
+    /// <summary>
+    /// Gets the parts of the menu.
+    /// </summary>
+    public AppMenuKit? Menu { get; } = menu;
 }
 
 /// <summary>

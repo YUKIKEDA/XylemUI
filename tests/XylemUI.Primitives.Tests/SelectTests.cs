@@ -90,7 +90,7 @@ public sealed class SelectTests
             seen.Add($"{scene.App.Popups.Count} {scene.FocusedRow()}");
             _ = scene.App.Keyboard.Press(close, closeMods);
             _ = scene.App.PumpAndSettle();
-            seen.Add($"{scene.App.Popups.Count} {(scene.App.Tree.Focus.Focused == scene.Box.Node ? "box" : "other")} {value.Get()}");
+            seen.Add($"{scene.App.Popups.Count} {(scene.App.Tree.MainWindow.Focus.Focused == scene.Box.Node ? "box" : "other")} {value.Get()}");
         }
 
         Assert.Equal(["1 2", "0 box cherry", "1 2", "0 box cherry", "1 2", "0 box cherry", "1 2", "0 box cherry"], seen);
@@ -133,7 +133,7 @@ public sealed class SelectTests
         Assert.Equal(["2 banana", "4 banana", "4 banana", "2 banana", "0 banana", "0 banana", "4 banana"], seen);
         Assert.Equal("elder", value.Get());
         Assert.Empty(scene.App.Popups);
-        Assert.Equal(scene.Box.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Box.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -185,7 +185,7 @@ public sealed class SelectTests
             }
 
             _ = scene.App.PumpAndSettle();
-            NodeHandle focused = scene.App.Tree.Focus.Focused;
+            NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
             string at =
                 focused == scene.Box.Node ? "select"
                 : focused == scene.After.Node ? "after"
@@ -228,7 +228,7 @@ public sealed class SelectTests
         Vector2 at = TopLeft(tree, list);
         Rect box = tree.GetRect(list);
         float scrolled = tree.ScrollOffsetOf(list).Y;
-        float rowTop = TopLeft(tree, tree.Focus.Focused).Y - at.Y;
+        float rowTop = TopLeft(tree, tree.MainWindow.Focus.Focused).Y - at.Y;
         _ = scene.App.Keyboard.Press(Key.Home);
         _ = scene.App.Keyboard.Press(Key.PageDown);
         int paged = scene.FocusedRow();
@@ -363,7 +363,7 @@ public sealed class SelectTests
         NodeHandle child = tree.Nodes.GetRef(content).FirstChild;
         NodeHandle firstRow = tree.Nodes.GetRef(tree.Nodes.GetRef(child).FirstChild).FirstChild;
         _ = scene.App.Keyboard.Press(Key.Down);
-        NodeHandle focused = tree.Focus.Focused;
+        NodeHandle focused = tree.MainWindow.Focus.Focused;
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(panel.Node, content);
@@ -484,7 +484,7 @@ public sealed class SelectTests
         string atEnd = value.Get();
         options.Set(Fruits);
         _ = app.PumpAndSettle();
-        bool kept = app.Tree.Focus.Focused == select.Node;
+        bool kept = app.Tree.MainWindow.Focus.Focused == select.Node;
         _ = app.Keyboard.Press(Key.Down);
         string moved = value.Get();
         _ = app.Keyboard.Press(Key.Enter);
@@ -555,7 +555,7 @@ public sealed class SelectTests
         (int Behind, int Popups, string Value) opened = (behind, app.Popups.Count, value.Peek());
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
-        (int Popups, NodeHandle Focused) escaped = (app.Popups.Count, app.Tree.Focus.Focused);
+        (int Popups, NodeHandle Focused) escaped = (app.Popups.Count, app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Tab);
@@ -563,7 +563,7 @@ public sealed class SelectTests
 
         Assert.Equal((0, 1, "fig"), opened);
         Assert.Equal((0, select.Node), escaped);
-        Assert.Equal((0, after.Node), (app.Popups.Count, app.Tree.Focus.Focused));
+        Assert.Equal((0, after.Node), (app.Popups.Count, app.Tree.MainWindow.Focus.Focused));
     }
 
     // The index of the focused row in the open list of the first popup, or -1.
@@ -579,7 +579,7 @@ public sealed class SelectTests
         int index = 0;
         for (NodeHandle at = tree.Nodes.GetRef(tree.Nodes.GetRef(list).FirstChild).FirstChild; !at.IsNone; at = tree.Nodes.GetRef(at).NextSibling)
         {
-            if (at == tree.Focus.Focused)
+            if (at == tree.MainWindow.Focus.Focused)
             {
                 return index;
             }

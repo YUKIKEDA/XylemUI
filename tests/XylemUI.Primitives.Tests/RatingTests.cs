@@ -317,7 +317,7 @@ public sealed class RatingTests
         Assert.Equal([1, 1, 0, 0, 0], hovered);
         Assert.Equal(RatingItemStates.None, states);
         Assert.Equal(2.0, value.Peek());
-        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal((SemanticsRole.Slider, true, false), (read.Role, (read.States & SemanticsStates.ReadOnly) != 0, read.IsFocusable));
     }
 

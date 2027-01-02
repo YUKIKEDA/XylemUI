@@ -43,7 +43,7 @@ public sealed class SplitViewTests
 
         Assert.Equal((120f, 80f, 100f), (scene.Width(0), scene.Width(1), scene.Width(2)));
         Assert.Equal((1.2, 0.8, 1.0), (Round(scene.Size(0)), Round(scene.Size(1)), Round(scene.Size(2))));
-        Assert.Equal(scene.Band(0).Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Band(0).Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -323,14 +323,14 @@ public sealed class SplitViewTests
 
         (float, float) shown = (scene.Width(0), scene.Width(1));
         _ = scene.App.Focus(new Element(scene.App.Tree, inside.Node));
-        bool focused = scene.App.Tree.Focus.Focused == inside.Node;
+        bool focused = scene.App.Tree.MainWindow.Focus.Focused == inside.Node;
         collapsed.Set(true);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal((133.333f, 66.667f), shown);
         Assert.True(focused);
         Assert.Equal(200f, scene.Width(1));
-        Assert.NotEqual(inside.Node, scene.App.Tree.Focus.Focused);
+        Assert.NotEqual(inside.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -598,7 +598,7 @@ public sealed class SplitViewTests
             outer: () => box = Box().Focusable()
         );
         _ = scene.App.Focus(box);
-        bool focused = scene.App.Tree.Focus.Focused == box.Node;
+        bool focused = scene.App.Tree.MainWindow.Focus.Focused == box.Node;
 
         scene.Items.Set([0]);
         _ = scene.App.PumpAndSettle();
@@ -606,7 +606,7 @@ public sealed class SplitViewTests
         Assert.True(focused);
         Assert.True(scene.App.Tree.Nodes.IsAlive(box.Node));
         Assert.True(scene.App.Tree.Nodes.GetRef(box.Node).Parent.IsNone);
-        Assert.True(scene.App.Tree.Focus.Focused.IsNone);
+        Assert.True(scene.App.Tree.MainWindow.Focus.Focused.IsNone);
     }
 
     /// <summary>
@@ -636,7 +636,7 @@ public sealed class SplitViewTests
         scene.App.Pointer.Up();
         _ = scene.App.PumpAndSettle();
         (bool, bool) released = (look.IsDragging.Get(), look.IsFocused.Get());
-        scene.App.Tree.Focus.Lose(scene.Band(0).Node);
+        scene.App.Tree.MainWindow.Focus.Lose(scene.Band(0).Node);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal((true, true), pressed);

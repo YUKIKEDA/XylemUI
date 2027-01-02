@@ -146,11 +146,11 @@ public sealed class RangeSliderTests
         _ = scene.App.Focus(scene.Before);
 
         _ = scene.App.Keyboard.Press(Key.Tab);
-        NodeHandle first = scene.App.Tree.Focus.Focused;
+        NodeHandle first = scene.App.Tree.MainWindow.Focus.Focused;
         _ = scene.App.Keyboard.Press(Key.Tab);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((scene.Start.Node, scene.End.Node), (first, scene.App.Tree.Focus.Focused));
+        Assert.Equal((scene.Start.Node, scene.End.Node), (first, scene.App.Tree.MainWindow.Focus.Focused));
     }
 
     /// <summary>

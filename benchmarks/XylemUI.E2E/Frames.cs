@@ -497,7 +497,7 @@ internal static class Frames
             report.Number("frames_not_presented", notPresented);
             report.Number("main_builds", treeScene.MainBuilds);
             report.Number("text_input", scene.HostWindow!.TextInput is null ? 0 : 1);
-            report.Number("accessibility_tree", scene.Core!.Tree.HasAccessibilityTree ? 1 : 0);
+            report.Number("accessibility_tree", scene.Core!.Tree.MainWindow.HasAccessibilityTree ? 1 : 0);
             report.Series("a11y_ms", [.. accessibility.Skip(Warm)]);
 
             // The two experiments of the measurement (Scene's XYLEMUI_E2E_NO_UIA and XYLEMUI_E2E_NO_OS_POINTER), read back.

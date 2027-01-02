@@ -1563,7 +1563,7 @@ public sealed class TreeTests
             _ = App.PumpAndSettle();
         }
 
-        public string FocusedText() => _names.TryGetValue(App.Tree.Focus.Focused, out string? name) ? name : "other";
+        public string FocusedText() => _names.TryGetValue(App.Tree.MainWindow.Focus.Focused, out string? name) ? name : "other";
 
         public string SelectionText() => "[" + string.Join(' ', Selection.SelectedKeys(AllKeys(), s => s)) + "]";
 
