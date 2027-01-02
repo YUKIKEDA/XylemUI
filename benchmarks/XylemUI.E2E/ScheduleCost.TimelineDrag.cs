@@ -65,7 +65,7 @@ internal static partial class ScheduleCost
                     int asked = _asked;
                     side = 1 - side;
                     Stage stage = Time(() => _input.Handle(Mouse(PointerInputKind.Move, at + (way * (int)slot * (1 + side)), y)));
-                    Require(_asked == asked + 1, "The drag did not come to another slot.");
+                    Require(_asked == asked + 1, $"The drag of the {name[..^1]} at {at} did not come to another slot: the box is {box}, a slot {slot}.");
                     return stage;
                 });
                 Release(at, y);
