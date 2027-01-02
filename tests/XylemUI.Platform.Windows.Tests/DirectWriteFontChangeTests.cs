@@ -100,8 +100,8 @@ public sealed class DirectWriteFontChangeTests(UiThreadFixture ui)
 
             retiring.CloseRetired();
             Assert.Empty(retiring.Retired);
-            Assert.True(yuGothic.IsDisposed);
-            Assert.False(segoe.IsDisposed);
+            Assert.True(yuGothic.IsEmpty);
+            Assert.False(segoe.IsEmpty || segoe.IsDisposed);
         });
 
     /// <summary>

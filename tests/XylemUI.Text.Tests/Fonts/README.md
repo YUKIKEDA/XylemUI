@@ -115,6 +115,23 @@ font.save(sys.argv[2])
 
 The glyph ids the test expects were read from its `cmap` and `GSUB` with fontTools, not with HarfBuzz.
 
+## Hebrew and Arabic test fonts
+
+`XylemUITestHebrew.ttf` and `XylemUITestArabic.ttf` are subsets of Noto Sans Hebrew (SIL Open Font License 1.1, "Copyright 2024 The Noto
+Project Authors (https://github.com/notofonts/hebrew)", no reserved font name) and Noto Sans Arabic (SIL Open Font License 1.1,
+"Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)", no reserved font name), for the tests of text that runs
+right to left (row P03a, design §4.2). Each holds printable ASCII too, so one font draws a text of both directions. Units per em: 1000.
+Made with fontTools 4.61.1 from `NotoSansHebrew[wdth,wght].ttf` (112,640 bytes) and `NotoSansArabic[wdth,wght].ttf` (844,676 bytes) of
+<https://github.com/google/fonts/tree/d50d12f1/ofl>, by the script of the Devanagari font above with the names `Hebrew` and `Arabic`, the
+time of the source kept (`TTFont(sys.argv[1], recalcTimestamp=False)`), and these characters:
+
+- Hebrew: U+05B8, U+05D0 to U+05D2, U+05D5, U+05DC, U+05DD, U+05E2, U+05E9, U+2026.
+- Arabic: U+060C, U+061F, U+0627, U+0628, U+062D, U+0631, U+0633, U+0639, U+0640, U+0644, U+0645, U+064E, U+0651, U+0661 to U+0663,
+  U+2026.
+
+SHA-256 of the results: `48b33def2f13a1252061e8e3644b8e68adf1a51d4defe70971754d32793dc921` (Hebrew) and
+`9509c9f0db582264aff477b9c66efcf112bd1036554ffdf24e94a962487397d5` (Arabic).
+
 ## Color test font
 
 `XylemUITestColor.ttf` is `XylemUITestSans.ttf` (with the ellipsis, before the en dash) with a COLRv0 table and a palette, for the tests of color glyphs (roadmap row
