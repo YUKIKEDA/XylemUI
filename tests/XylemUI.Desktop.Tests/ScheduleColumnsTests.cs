@@ -353,7 +353,7 @@ public sealed class ScheduleColumnsTests
 
         Assert.Equal([Axis, Axis + 240, Axis + 480], apart.Select(static box => box.X));
         Assert.Equal(Axis, bar.X);
-        Assert.True(bar.Width > 340 && apart[0].Width < 120, $"{bar} {apart[0]}");
+        Assert.Equal((360, 120), (bar.Width, apart[0].Width));
         Assert.Equal((5, 11), (before, Enumerable.Range(0, 6).Sum(i => many.Items($"all{i}").Length)));
     }
 
