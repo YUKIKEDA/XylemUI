@@ -128,6 +128,126 @@ public sealed partial class TableTests
     }
 
     /// <summary>
+    /// A move of the focus from row to row, by a key or a press, leaves the position across of a table wider than its view (design §7,
+    /// "Bring into view"); it scrolls down as it must.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single table, r0 focused, the box scrolled to 300 across.
+    ///
+    /// Steps:
+    /// - Down; read the position across. Press r2 in the view; read the focus and the position across. End; read the position.
+    ///
+    /// Expected:
+    /// - 300; r2 and 300; 300 across and a position down above 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusFromRowToRow_KeepsThePositionAcross()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        ScrollState scroll = scene.Scroll;
+        _ = scene.App.Focus(scene.RowElement("r0"));
+        _ = scene.App.PumpAndSettle();
+        scroll.ScrollTo(new Vector2(300, 0));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.Down);
+        float down = scroll.OffsetValue.X;
+        Rect row = scene.App.Frames.WindowBox(scene.RowOf("r2"));
+        scene.App.Pointer.Move(50, (int)row.Y + 5);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        (string Focused, float X) pressed = (scene.Focused(), scroll.OffsetValue.X);
+        scene.Press(Key.End);
+
+        Assert.Equal(300, down);
+        Assert.Equal(("row r2", 300f), pressed);
+        Assert.Equal(300, scroll.OffsetValue.X);
+        Assert.True(scroll.OffsetValue.Y > 0);
+    }
+
+    /// <summary>
+    /// Each key that moves from row to row leaves the position across of a table wider than its view.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single table, r5 focused, the box scrolled to 300 across.
+    ///
+    /// Steps:
+    /// - The key; read the focus and the position across.
+    ///
+    /// Expected:
+    /// - A row other than r5 has the focus; 300.
+    /// </remarks>
+    /// <param name="key">The key.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(Key.Up)]
+    [InlineData(Key.Down)]
+    [InlineData(Key.PageUp)]
+    [InlineData(Key.PageDown)]
+    [InlineData(Key.Home)]
+    [InlineData(Key.End)]
+    public async Task EachKeyToAnotherRow_KeepsThePositionAcross(Key key)
+    {
+        await using Scene scene = await Scene.StartAsync();
+        ScrollState scroll = scene.Scroll;
+        _ = scene.App.Focus(scene.RowElement("r5"));
+        _ = scene.App.PumpAndSettle();
+        scroll.ScrollTo(new Vector2(300, 0));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(key);
+
+        Assert.StartsWith("row r", scene.Focused(), StringComparison.Ordinal);
+        Assert.NotEqual("row r5", scene.Focused());
+        Assert.Equal(300, scroll.OffsetValue.X);
+    }
+
+    /// <summary>
+    /// Tab into a part of a row that is out of the view across scrolls the table to the part, though the move from row to row does
+    /// not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A table of 8 columns whose column 5 holds a focusable box 100 wide in each row, all columns made; r0 focused.
+    ///
+    /// Steps:
+    /// - Tab; read whether r0's box has the focus, and the position across.
+    ///
+    /// Expected:
+    /// - It has it, at 200: column 5 ends at 600, the view is 400 wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_IntoAPartOfAWideRow_ScrollsToThePart()
+    {
+        var parts = new Dictionary<string, Element>();
+        await using Scene scene = await Scene.StartAsync(
+            columns: 8,
+            edit: (i, column) =>
+                i != 5
+                    ? column
+                    : new TableColumn<string, int>(
+                        5,
+                        () => Box().Height(20),
+                        item => parts[item.Get()] = Box().Width(100).Height(20).Focusable(),
+                        Signal.Create(ColumnWidth.Fixed(100))
+                    ),
+            options: new() { Virtual = new VirtualOptions { CacheExtent = 1_000 } }
+        );
+        _ = scene.App.Focus(scene.RowElement("r0"));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.Tab);
+
+        Assert.Equal(parts["r0"].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(200, scene.Scroll.OffsetValue.X);
+    }
+
+    /// <summary>
     /// Tab stops once in the header, before the rows, and once in the rows: at the header focused last, also after the box scrolled it
     /// out, and at first at the first column's.
     /// </summary>
