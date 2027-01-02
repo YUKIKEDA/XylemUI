@@ -111,6 +111,7 @@ public sealed unsafe partial class WebViewController
         // The window that held the part tells its pointers' leave first (design §5.0.6, "ポインタ"); none is over a hidden page.
         _entered.Clear();
         _cursor = 0;
+        _dragged = false;
         if (_placement is { } placement)
         {
             placement.SetVisible(false);
@@ -575,6 +576,37 @@ public sealed unsafe partial class WebViewController
                 : 0;
         }
 
+        // A WebView2 older than ICoreWebView2CompositionController3 takes no drag.
+        public int Drag(NativeViewDropKind kind, nint data, int keyState, int x, int y, int allowed)
+        {
+            void* composition3 = Com.Query(composition, WebView2.CompositionController.Iid3);
+            if (composition3 == null)
+            {
+                return 0;
+            }
+
+            int effect = allowed;
+            var at = new Point(x, y);
+            void* slot = Com.Slot(
+                composition3,
+                kind switch
+                {
+                    NativeViewDropKind.Enter => WebView2.CompositionController.DragEnter,
+                    NativeViewDropKind.Over => WebView2.CompositionController.DragOver,
+                    NativeViewDropKind.Leave => WebView2.CompositionController.DragLeave,
+                    _ => WebView2.CompositionController.Drop,
+                }
+            );
+            int hr = kind switch
+            {
+                NativeViewDropKind.Over => ((delegate* unmanaged<void*, int, Point, int*, int>)slot)(composition3, keyState, at, &effect),
+                NativeViewDropKind.Leave => ((delegate* unmanaged<void*, int>)slot)(composition3),
+                _ => ((delegate* unmanaged<void*, nint, int, Point, int*, int>)slot)(composition3, data, keyState, at, &effect),
+            };
+            Com.Release(composition3);
+            return hr >= 0 && kind != NativeViewDropKind.Leave ? effect : 0;
+        }
+
         public void SetParent(nint window) =>
             Com.Check(
                 ((delegate* unmanaged<void*, nint, int>)Com.Slot(controller, WebView2.Controller.PutParentWindow))(controller, window),
@@ -619,5 +651,7 @@ public sealed unsafe partial class WebViewController
         public nint Cursor => owner._cursor;
 
         public void Pointer(in NativeViewPointer pointer) => owner.Pointer(pointer);
+
+        public DragEffects Drop(in NativeViewDrop drop) => owner.Drop(drop);
     }
 }

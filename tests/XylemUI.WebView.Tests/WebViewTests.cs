@@ -659,6 +659,67 @@ public sealed class WebViewTests
         Assert.Equal(0, web.View.Cursor);
     }
 
+    /// <summary>
+    /// A drag of the OS over the part reaches the page as WebView2's drag, with the OS's data, the key state, and the pixel in the page;
+    /// the page's effect comes back. A leave or a move reaches no page that the drag did not come over, and none after the drop (design
+    /// §5.0.6, "OS からのドロップ").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake whose page answers Move.
+    ///
+    /// Steps:
+    /// - Give a move and a leave before any enter; an enter with data 7, the left button and Control, at (10.5, 20.5), Copy and Move allowed;
+    ///   a move at (11.7, 20.2); a leave; an enter again; a drop with data 7; a move after it.
+    ///
+    /// Expected:
+    /// - The fake has: the enter at 10,20 with the data, keys 0x9, and allowed 3; the move at 11,20; the leave; the enter; the drop with the
+    ///   data; nothing before the first enter or after the drop.
+    /// - The effects: none twice, then Move, Move, none, Move, Move, none.
+    /// </remarks>
+    [UiFact]
+    public void AnOsDrag_ReachesThePageWithItsData()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement();
+        web.UsePlacement(placement, window: 1);
+        placement.Calls.Clear();
+        const DragEffects Allowed = DragEffects.Copy | DragEffects.Move;
+
+        DragEffects[] effects =
+        [
+            Drag(NativeViewDropKind.Over, 0, 10.5f),
+            Drag(NativeViewDropKind.Leave, 0, 0),
+            Drag(NativeViewDropKind.Enter, 7, 10.5f),
+            Drag(NativeViewDropKind.Over, 0, 11.7f),
+            Drag(NativeViewDropKind.Leave, 0, 0),
+            Drag(NativeViewDropKind.Enter, 7, 10.5f),
+            Drag(NativeViewDropKind.Drop, 7, 10.5f),
+            Drag(NativeViewDropKind.Over, 0, 10.5f),
+        ];
+
+        Assert.Equal(
+            [
+                "drag Enter data 7 keys 0x9 at 10,20 allowed 3",
+                "drag Over data 0 keys 0x9 at 11,20 allowed 3",
+                "drag Leave data 0 keys 0x0 at 0,0 allowed 0",
+                "drag Enter data 7 keys 0x9 at 10,20 allowed 3",
+                "drag Drop data 7 keys 0x9 at 10,20 allowed 3",
+            ],
+            placement.Calls
+        );
+        DragEffects none = DragEffects.None;
+        DragEffects move = DragEffects.Move;
+        Assert.Equal([none, none, move, move, none, move, move, none], effects);
+
+        DragEffects Drag(NativeViewDropKind kind, nint data, float x) =>
+            web.View.Drop(
+                kind == NativeViewDropKind.Leave
+                    ? new NativeViewDrop(kind, 0, 0, Vector2.Zero, DragEffects.None)
+                    : new NativeViewDrop(kind, data, 0x9, new Vector2(x, x == 11.7f ? 20.2f : 20.5f), Allowed)
+            );
+    }
+
     private static void Give(WebViewController web, PointerInput input, int wheel = 0) =>
         web.View.Pointer(new NativeViewPointer(input.Kind, new Vector2(10.5f, 20.5f), Matrix3x2.Identity, input, wheel));
 
@@ -733,6 +794,13 @@ public sealed class WebViewTests
             );
 
         public nint ReadCursor() => Cursor;
+
+        // The page answers Move, whatever is allowed.
+        public int Drag(NativeViewDropKind kind, nint data, int keyState, int x, int y, int allowed)
+        {
+            Calls.Add($"drag {kind} data {data} keys 0x{keyState:X} at {x},{y} allowed {allowed}");
+            return kind == NativeViewDropKind.Leave ? 0 : 2;
+        }
     }
 
     private sealed class FakeSite(nint window) : INativeViewSite

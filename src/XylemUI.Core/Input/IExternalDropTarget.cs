@@ -51,4 +51,20 @@ internal interface IExternalDropTarget
     /// <param name="modifiers">The modifier keys held.</param>
     /// <returns>The effect the drop chose, or <see cref="DragEffects.None"/> when nothing took it.</returns>
     DragEffects Drop(int x, int y, KeyModifiers modifiers);
+
+    /// <summary>
+    /// Gives a drag from outside the app to the native view at a point, when one is in front there (design §5.0.6, "OS からのドロップ"),
+    /// before the drag is one of the app: the view that had the drag hears that it left when the point is over another node or view, and
+    /// the new one hears that it came. The platform calls this at each of the OS's enters, moves, and drops, and at its leave, and hands
+    /// the drag to the other methods only while this returns <see langword="null"/>. The app's own drag that the OS runs is not given.
+    /// </summary>
+    /// <param name="kind"><see cref="NativeViewDropKind.Over"/> for the OS's enter and move, <see cref="NativeViewDropKind.Drop"/>, or
+    /// <see cref="NativeViewDropKind.Leave"/>.</param>
+    /// <param name="data">The OS's data object of the drag.</param>
+    /// <param name="keyState">The OS's state of the keys and buttons.</param>
+    /// <param name="x">The x in the client area.</param>
+    /// <param name="y">The y in the client area.</param>
+    /// <param name="allowed">The effects the OS's source allows.</param>
+    /// <returns>What the view chose, or <see langword="null"/> when no view is in front at the point (and for the leave).</returns>
+    DragEffects? DropOnNativeView(NativeViewDropKind kind, nint data, int keyState, int x, int y, DragEffects allowed);
 }

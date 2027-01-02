@@ -163,6 +163,21 @@ internal static class WebView2
 
         /// <summary>The slot of <c>add_CursorChanged</c>.</summary>
         public const int AddCursorChanged = 9;
+
+        /// <summary>The slot of <c>DragEnter</c> (<c>ICoreWebView2CompositionController3</c>).</summary>
+        public const int DragEnter = 12;
+
+        /// <summary>The slot of <c>DragLeave</c>.</summary>
+        public const int DragLeave = 13;
+
+        /// <summary>The slot of <c>DragOver</c>.</summary>
+        public const int DragOver = 14;
+
+        /// <summary>The slot of <c>Drop</c>.</summary>
+        public const int Drop = 15;
+
+        /// <summary>The IID of <c>ICoreWebView2CompositionController3</c>, which takes a drag of the OS.</summary>
+        public static readonly Guid Iid3 = new("9570570e-4d76-4361-9ee1-f04d0dbdfb1e");
     }
 
     /// <summary><c>ICoreWebView2PointerInfo</c>: the slots of its setters.</summary>

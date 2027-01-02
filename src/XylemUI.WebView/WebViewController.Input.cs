@@ -51,6 +51,9 @@ public sealed unsafe partial class WebViewController
     private nint _cursor;
     private uint _frame;
 
+    // Whether the page has the OS's drag since its enter.
+    private bool _dragged;
+
     /// <summary>
     /// What the browser takes of the pointer: WebView2's composition controller, or a test's fake.
     /// </summary>
@@ -72,6 +75,17 @@ public sealed unsafe partial class WebViewController
         /// <summary>Reads the cursor the page wants (<c>get_Cursor</c>).</summary>
         /// <returns>The cursor's handle; 0 when it has none.</returns>
         nint ReadCursor();
+
+        /// <summary>Gives the page a drag of the OS (<c>ICoreWebView2CompositionController3</c>'s <c>DragEnter</c>, <c>DragOver</c>,
+        /// <c>DragLeave</c>, and <c>Drop</c>).</summary>
+        /// <param name="kind">What the drag did.</param>
+        /// <param name="data">The OS's <c>IDataObject*</c> for the enter and the drop; 0 for the others.</param>
+        /// <param name="keyState">The <c>MK_</c> flags of the keys and buttons.</param>
+        /// <param name="x">The column in the page, in physical pixels.</param>
+        /// <param name="y">The row in the page, in physical pixels.</param>
+        /// <param name="allowed">The <c>DROPEFFECT_</c> flags the source allows.</param>
+        /// <returns>The <c>DROPEFFECT_</c> flags the page chose; 0 for the leave, or when WebView2 takes no drag.</returns>
+        int Drag(NativeViewDropKind kind, nint data, int keyState, int x, int y, int allowed);
     }
 
     private IBrowserInput? Input => _placement as IBrowserInput;
@@ -88,6 +102,21 @@ public sealed unsafe partial class WebViewController
 
         _cursor = input.ReadCursor();
         _site?.CursorChanged();
+    }
+
+    // A drag of the OS over the part (design §5.0.6, "OS からのドロップ"): WebView2 takes the OS's data object as the window's drop target
+    // got it, as WinUI 3 hands it (MUX WebView2.cpp, lines 1840 to 1850). A leave goes only to a page that the drag came over.
+    private DragEffects Drop(in NativeViewDrop drop)
+    {
+        if (Input is not { } input || (drop.Kind != NativeViewDropKind.Enter && !_dragged))
+        {
+            return DragEffects.None;
+        }
+
+        _dragged = drop.Kind is NativeViewDropKind.Enter or NativeViewDropKind.Over;
+        int x = (int)MathF.Floor(drop.Position.X);
+        int y = (int)MathF.Floor(drop.Position.Y);
+        return (DragEffects)(input.Drag(drop.Kind, drop.Data, drop.KeyState, x, y, (int)drop.Allowed) & 7);
     }
 
     private void Pointer(in NativeViewPointer pointer)

@@ -86,14 +86,14 @@ internal static unsafe class PointerCheck
                 Line("over_link", Saw("over link"));
                 Line("cursor_over_link", CursorName());
                 MoveTo(window, 2, 3);
-                Click(MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP);
+                Click(MOUSEEVENTF.MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF.MOUSEEVENTF_LEFTUP);
                 Next(800);
                 break;
             case 4:
                 Line("mouse_click", Saw("click mouse"));
                 MoveTo(window, 4, 5);
-                Click(MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP);
-                Click(MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP);
+                Click(MOUSEEVENTF.MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF.MOUSEEVENTF_LEFTUP);
+                Click(MOUSEEVENTF.MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF.MOUSEEVENTF_LEFTUP);
                 Next(800);
                 break;
             case 5:
@@ -106,34 +106,34 @@ internal static unsafe class PointerCheck
                 Line("wheel", Saw("scroll "));
                 _popups = Popups();
                 MoveTo(window, 4, 5);
-                Click(MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP);
+                Click(MOUSEEVENTF.MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF.MOUSEEVENTF_RIGHTUP);
                 Next(1200);
                 break;
             case 7:
                 Line("contextmenu", Saw("contextmenu"));
                 Line("menu_windows", (Popups() - _popups).ToString(CultureInfo.InvariantCulture));
-                Key(VK_ESCAPE);
+                Key(VK.VK_ESCAPE);
                 Next(800);
                 break;
             case 8:
                 _popups = Popups();
                 MoveTo(window, 8, 9);
-                Click(MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP);
+                Click(MOUSEEVENTF.MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF.MOUSEEVENTF_LEFTUP);
                 Next(1200);
                 break;
             case 9:
                 Line("select_windows", (Popups() - _popups).ToString(CultureInfo.InvariantCulture));
-                Key(VK_ESCAPE);
+                Key(VK.VK_ESCAPE);
                 Next(800);
                 break;
             case 10:
-                Line("touch_injected", Tap(window, PT_TOUCH, 2, 3) ? "yes" : "no");
+                Line("touch_injected", Tap(window, (uint)POINTER_INPUT_TYPE.PT_TOUCH, 2, 3) ? "yes" : "no");
                 Next(1000);
                 break;
             case 11:
                 Line("touch_down", Saw("down touch"));
                 Line("touch_click", Saw("click touch"));
-                Line("pen_injected", Tap(window, PT_PEN, 2, 3) ? "yes" : "no");
+                Line("pen_injected", Tap(window, (uint)POINTER_INPUT_TYPE.PT_PEN, 2, 3) ? "yes" : "no");
                 Next(1000);
                 break;
             default:
@@ -177,17 +177,17 @@ internal static unsafe class PointerCheck
     private static void Click(uint down, uint up)
     {
         INPUT* inputs = stackalloc INPUT[2];
-        inputs[0] = new INPUT { type = INPUT_MOUSE };
+        inputs[0] = new INPUT { type = INPUT.INPUT_MOUSE };
         inputs[0].mi.dwFlags = down;
-        inputs[1] = new INPUT { type = INPUT_MOUSE };
+        inputs[1] = new INPUT { type = INPUT.INPUT_MOUSE };
         inputs[1].mi.dwFlags = up;
         _ = SendInput(2, inputs, sizeof(INPUT));
     }
 
     private static void Wheel(int delta)
     {
-        var input = new INPUT { type = INPUT_MOUSE };
-        input.mi.dwFlags = MOUSEEVENTF_WHEEL;
+        var input = new INPUT { type = INPUT.INPUT_MOUSE };
+        input.mi.dwFlags = MOUSEEVENTF.MOUSEEVENTF_WHEEL;
         input.mi.mouseData = unchecked((uint)delta);
         _ = SendInput(1, &input, sizeof(INPUT));
     }
@@ -195,9 +195,9 @@ internal static unsafe class PointerCheck
     private static void Key(ushort key)
     {
         INPUT* inputs = stackalloc INPUT[2];
-        inputs[0] = new INPUT { type = INPUT_KEYBOARD };
+        inputs[0] = new INPUT { type = INPUT.INPUT_KEYBOARD };
         inputs[0].ki.wVk = key;
-        inputs[1] = new INPUT { type = INPUT_KEYBOARD };
+        inputs[1] = new INPUT { type = INPUT.INPUT_KEYBOARD };
         inputs[1].ki.wVk = key;
         inputs[1].ki.dwFlags = KEYEVENTF_KEYUP;
         _ = SendInput(2, inputs, sizeof(INPUT));
@@ -214,11 +214,11 @@ internal static unsafe class PointerCheck
 
         POINT point = Screen(window, xAt, yAt);
         bool sent =
-            Inject(device, type, point, POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT)
-            && Inject(device, type, point, POINTER_FLAG_UP);
-        if (type == PT_PEN)
+            Inject(device, type, point, POINTER.POINTER_FLAG_DOWN | POINTER.POINTER_FLAG_INRANGE | POINTER.POINTER_FLAG_INCONTACT)
+            && Inject(device, type, point, POINTER.POINTER_FLAG_UP);
+        if (type == (uint)POINTER_INPUT_TYPE.PT_PEN)
         {
-            sent &= Inject(device, type, point, POINTER_FLAG_UPDATE);
+            sent &= Inject(device, type, point, POINTER.POINTER_FLAG_UPDATE);
         }
 
         DestroySyntheticPointerDevice(device);
@@ -228,15 +228,15 @@ internal static unsafe class PointerCheck
     private static bool Inject(HSYNTHETICPOINTERDEVICE device, uint type, POINT point, uint flags)
     {
         var info = new POINTER_TYPE_INFO { type = type };
-        ref POINTER_INFO pointer = ref type == PT_PEN ? ref info.penInfo.pointerInfo : ref info.touchInfo.pointerInfo;
+        ref POINTER_INFO pointer = ref type == (uint)POINTER_INPUT_TYPE.PT_PEN ? ref info.penInfo.pointerInfo : ref info.touchInfo.pointerInfo;
         pointer.pointerType = type;
         pointer.pointerId = 0;
         pointer.pointerFlags = flags;
         pointer.ptPixelLocation = point;
-        if (type == PT_PEN)
+        if (type == (uint)POINTER_INPUT_TYPE.PT_PEN)
         {
             info.penInfo.penMask = PEN_MASK_PRESSURE;
-            info.penInfo.pressure = (flags & POINTER_FLAG_INCONTACT) != 0 ? 512u : 0;
+            info.penInfo.pressure = (flags & POINTER.POINTER_FLAG_INCONTACT) != 0 ? 512u : 0;
         }
 
         return InjectSyntheticPointerInput(device, &info, 1) != BOOL.FALSE;
@@ -246,9 +246,9 @@ internal static unsafe class PointerCheck
     {
         var info = new CURSORINFO { cbSize = (uint)sizeof(CURSORINFO) };
         _ = GetCursorInfo(&info);
-        return info.hCursor == LoadCursorW(HINSTANCE.NULL, IDC_HAND) ? "hand"
-            : info.hCursor == LoadCursorW(HINSTANCE.NULL, IDC_ARROW) ? "arrow"
-            : info.hCursor == LoadCursorW(HINSTANCE.NULL, IDC_IBEAM) ? "ibeam"
+        return info.hCursor == LoadCursorW(HINSTANCE.NULL, IDC.IDC_HAND) ? "hand"
+            : info.hCursor == LoadCursorW(HINSTANCE.NULL, IDC.IDC_ARROW) ? "arrow"
+            : info.hCursor == LoadCursorW(HINSTANCE.NULL, IDC.IDC_IBEAM) ? "ibeam"
             : string.Create(CultureInfo.InvariantCulture, $"0x{(nint)info.hCursor:X}");
     }
 

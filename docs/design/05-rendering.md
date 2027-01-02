@@ -2064,6 +2064,8 @@ WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に�
   - 記述には、WinUI 3 が埋める物のうち、窓の入力が持つ物を埋める: 種類、番号、入力ごとの番号（`FrameId`）、`POINTER_FLAGS`、位置、時刻、性能カウンターの時刻、ボタンの変化、圧力（0〜1024）。ペンには、軸のボタン（第 2 のボタン）、裏返し、消しゴムの印と、ねじれ、傾きを付ける。タッチの触れた範囲と向きは、窓の入力に無いので付けず、`TOUCH_MASK_PRESSURE` だけにする
   - タッチパッドの入力は、部品には来ない（NV1 の「ポインタ」）
 - カーソル: 頁のカーソルは、WebView2 の `CursorChanged` で `get_Cursor` を読み、`INativeView.Cursor` で返して、`INativeViewSite.CursorChanged` で窓に知らせる。窓の側では、描き先（`IRenderTarget.UseNativeCursor`）が、窓の入力のカーソルの出し直しを受け取っている。窓が部品を放した時は、カーソルを 0 に戻す
+- OS からのドロップ: 窓の `IDropTarget` は、OS の呼び出しのたびに、まず `IExternalDropTarget.DropOnNativeView` で点の最前の部品を探す。部品があれば、`IDataObject`、キーの状態（`MK_*`）、箱の中の座標、許された効果を `INativeView.Drop` で渡す。部品が変わった時と、部品から外れた時は、前の部品に「出る」を渡す。部品の無い所では、今までどおり XylemUI のドラッグにする。XylemUI のドラッグは、点が初めて部品の外に出た時に始まり、部品に入った時に終わる。アプリ自身のドラッグ（§6.0.1）は、部品に渡さない
+  - WebView2 には、`ICoreWebView2CompositionController3` の `DragEnter`・`DragOver`・`DragLeave`・`Drop` で渡す。座標は頁の中の画素で、ポインタと同じく箱の座標の床を取る。入っていない頁には、動く・出るを渡さない
 
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)）:**
 
