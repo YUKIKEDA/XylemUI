@@ -20,4 +20,12 @@ internal interface INativeViewSite
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the compositor failed.</exception>
     void ContentChanged();
+
+    /// <summary>
+    /// Shows the part's new cursor (<see cref="INativeView.Cursor"/>) at once while the pointer is over the part, such as the hand a web
+    /// page set over a link after the pointer stopped (design §5.0.6, "カーソル"). Calls come on the UI thread; after the window closes,
+    /// one does nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    void CursorChanged();
 }

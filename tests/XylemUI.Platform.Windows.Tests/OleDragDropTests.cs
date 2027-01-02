@@ -182,6 +182,61 @@ public sealed unsafe class OleDragDropTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// Over a native view the window gives the OS's drag to the view, with the data object and the key state, and the input has no drag of
+    /// the app there: the input's drag starts when the point first leaves the view, and ends when it comes over the view again (design
+    /// §5.0.6, "OS からのドロップ").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose input has a view from x = 100 on, which answers Copy; elsewhere it answers Link, which is not allowed.
+    /// - A data object of one file; Copy and Move allowed.
+    ///
+    /// Steps:
+    /// - Enter at (120, 20) with Control; move to (10, 20); move to (130, 20); drop at (130, 20).
+    ///
+    /// Expected:
+    /// - The view has the enter with the data and the key state; the input's drag enters at (10, 20); the view has the move and the input's
+    ///   drag leaves; the view has the drop.
+    /// - The effects: Copy, none, Copy, Copy.
+    /// </remarks>
+    [Fact]
+    public void DropTarget_GivesTheDragOverANativeViewToTheView() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("drop", 200, 100);
+            var recorder = new Recorder { ViewFrom = 100 };
+            window.ExternalDrops = recorder;
+            IDataObject* data = Win32Window.CreateDataObject(new ExternalDragData([@"C:\x"], null));
+            try
+            {
+                uint allowed = (uint)(DragEffects.Copy | DragEffects.Move);
+                uint[] effects =
+                [
+                    window.DropEnter(data, Ole.Control, Screen(window, 120, 20), allowed),
+                    window.DropOver(0, Screen(window, 10, 20), allowed),
+                    window.DropOver(0, Screen(window, 130, 20), allowed),
+                    window.DropDrop(data, 0, Screen(window, 130, 20), allowed),
+                ];
+
+                Assert.Equal(
+                    [
+                        $"view Over 120 20 data {Ole.Control}",
+                        @"enter C:\x 10 20 Copy, Move None",
+                        "view Over 130 20 data 0",
+                        "leave",
+                        "view Drop 130 20 data 0",
+                    ],
+                    recorder.Calls
+                );
+                Assert.Equal([(uint)DragEffects.Copy, 0u, (uint)DragEffects.Copy, (uint)DragEffects.Copy], effects);
+            }
+            finally
+            {
+                Com.Release(ref data);
+            }
+        });
+
+    /// <summary>
     /// The drop source cancels on Esc, drops once the left button is up, and goes on while it is down.
     /// </summary>
     /// <remarks>
@@ -282,6 +337,20 @@ public sealed unsafe class OleDragDropTests(UiThreadFixture ui)
         {
             Calls.Add($"drop {x} {y} {modifiers}");
             return DragEffects.Link;
+        }
+
+        // Where a native view begins: the points from this x on are over one, which answers Copy.
+        public int ViewFrom { get; init; } = int.MaxValue;
+
+        public DragEffects? DropOnNativeView(NativeViewDropKind kind, nint data, int keyState, int x, int y, DragEffects allowed)
+        {
+            if (kind == NativeViewDropKind.Leave ? ViewFrom == int.MaxValue : x < ViewFrom)
+            {
+                return null;
+            }
+
+            Calls.Add($"view {kind} {x} {y} {(data != 0 ? "data" : "none")} {keyState}");
+            return kind == NativeViewDropKind.Leave ? null : DragEffects.Copy;
         }
     }
 

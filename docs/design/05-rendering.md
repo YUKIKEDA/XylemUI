@@ -2081,6 +2081,15 @@ a11y の埋め込み（頁の中身を読み上げソフトに渡す）は行 NV
 - ランタイムが無い時の文とリンク（決定 16）は `XylemUI.Primitives` の部品で出すので、パッケージは Primitives を 1 つ参照する。
 - ほかの理由で `Failed` になった時（環境や controller を作れなかった時、ブラウザーの主の処理が終わった時）も、決定 32 の文を出す（決定 32 から導いた）。
 - そのリンクは `https://developer.microsoft.com/microsoft-edge/webview2/consumer/` とする。Microsoft Learn の「Distribute your app and the WebView2 Runtime」が、ランタイムの無い利用者を送る先として挙げるページである（「Windows 11 devices and Windows 10 devices (details)」）。WinUI 3 は `https://aka.ms/winui3/webview2download/` に送る（MUX `WebView2.cpp` の `CreateMissingAnaheimWarning`）。
+- ポインタ（行 WV1 の 1 つ目の PR。NV1 の「ポインタ」と「カーソル」から導いた）: 部品は、窓から受けた入力を、Win32 の窓のメッセージの形で WebView2 に渡す。WinUI 3 と同じ渡し方である（microsoft-ui-xaml@5864dd487c の `controls/dev/WebView2/WebView2.cpp` の `OnXamlPointerMessage`、`FillPointerInfo`、`FillPointerTouchInfo`、`FillPointerPenInfo`、`ResetPointerHelper`）。
+  - マウスは `SendMouseInput` で渡す。種類は `WM_MOUSEMOVE`、ボタンごとの押す・離す、`WM_MOUSEWHEEL`、`WM_MOUSEHWHEEL`、`WM_MOUSELEAVE` で、X ボタンはどちらかを 1 か 2 で、ホイールは OS の回した量のまま渡す。押しているボタンとキーは `MK_` の形で付ける。位置は、箱の中の点の画素（中心の座標の切り捨て）である。WinUI 3 と同じく、二度押しの種類（`WM_LBUTTONDBLCLK` など）は使わない。二度押しで語を選べることは、画面のある PC で確かめる
+  - 離さずに終わった押し（捕捉を失った時）は、WinUI 3 と同じく、出たことだけを知らせる
+  - タッチとペンは `SendPointerInput` で渡し、1 つの入力ごとに `CreateCoreWebView2PointerInfo` で作った記述を付ける。種類は `WM_POINTERENTER`、`DOWN`、`UPDATE`、`UP`、`LEAVE` である。タッチは押した時に入り、離した時に出る。ペンは、近づいた時に入り、窓が「出た」と言うまで範囲の中にいる。捕捉を失った時は、`POINTER_FLAG_CANCELED` を付けて出る
+  - 記述には、WinUI 3 が埋める物のうち、窓の入力が持つ物を埋める: 種類、番号、入力ごとの番号（`FrameId`）、`POINTER_FLAGS`、位置、時刻、性能カウンターの時刻、ボタンの変化、圧力（0〜1024）。ペンには、軸のボタン（第 2 のボタン）、裏返し、消しゴムの印と、ねじれ、傾きを付ける。タッチの触れた範囲と向きは、窓の入力に無いので付けず、`TOUCH_MASK_PRESSURE` だけにする
+  - タッチパッドの入力は、部品には来ない（NV1 の「ポインタ」）
+- カーソル: 頁のカーソルは、WebView2 の `CursorChanged` で `get_Cursor` を読み、`INativeView.Cursor` で返して、`INativeViewSite.CursorChanged` で窓に知らせる。窓の側では、描き先（`IRenderTarget.UseNativeCursor`）が、窓の入力のカーソルの出し直しを受け取っている。窓が部品を放した時は、カーソルを 0 に戻す
+- OS からのドロップ: 窓の `IDropTarget` は、OS の呼び出しのたびに、まず `IExternalDropTarget.DropOnNativeView` で点の最前の部品を探す。部品があれば、`IDataObject`、キーの状態（`MK_*`）、箱の中の座標、許された効果を `INativeView.Drop` で渡す。部品が変わった時と、部品から外れた時は、前の部品に「出る」を渡す。部品の無い所では、今までどおり XylemUI のドラッグにする。XylemUI のドラッグは、点が初めて部品の外に出た時に始まり、部品に入った時に終わる。アプリ自身のドラッグ（§6.0.1）は、部品に渡さない
+  - WebView2 には、`ICoreWebView2CompositionController3` の `DragEnter`・`DragOver`・`DragLeave`・`Drop` で渡す。座標は頁の中の画素で、ポインタと同じく箱の座標の床を取る。入っていない頁には、動く・出るを渡さない
 
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)）:**
 
