@@ -43,6 +43,9 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
         /// <summary>A double underline.</summary>
         DoubleUnderline,
 
+        /// <summary>A thick wavy underline.</summary>
+        WavyUnderline,
+
         /// <summary>A thick overline.</summary>
         Overline,
 
@@ -135,7 +138,7 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
             // The false box of the font is for the sides; the overline and the underlines end with their line there.
             bool reaches = past switch
             {
-                Past.Glyph or Past.DoubleUnderline or Past.Overline => !sideways,
+                Past.Glyph or Past.DoubleUnderline or Past.WavyUnderline or Past.Overline => !sideways,
                 Past.Backgrounds => false,
                 Past.HangingSpaces => sideways,
                 _ => true,
@@ -214,7 +217,7 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
 
                 bool reaches = past switch
                 {
-                    Past.Glyph or Past.DoubleUnderline or Past.Overline => !sideways,
+                    Past.Glyph or Past.DoubleUnderline or Past.WavyUnderline or Past.Overline => !sideways,
                     Past.Backgrounds => false,
                     Past.HangingSpaces => sideways,
                     _ => true,
@@ -590,6 +593,7 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
             Past.Shadow => new SpanStyle(Shadows: [new TextShadow(Red, new Vector2(45, -35), 0)]),
             Past.BlurredShadow => new SpanStyle(Shadows: [new TextShadow(Red, default, 24)]),
             Past.DoubleUnderline => new SpanStyle(Decoration: new TextDecoration(DecorationLines.Underline, DecorationStyle.Double, Thickness: 12)),
+            Past.WavyUnderline => new SpanStyle(Decoration: new TextDecoration(DecorationLines.Underline, DecorationStyle.Wavy, Thickness: 12)),
             Past.Overline => new SpanStyle(Decoration: new TextDecoration(DecorationLines.Overline | DecorationLines.LineThrough, Thickness: 30)),
             Past.ShadowOfUnderline => new SpanStyle(
                 Decoration: new TextDecoration(DecorationLines.Underline),
@@ -683,6 +687,11 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
                 case CommandTag.Line:
                     CurveCommand line = reader.ReadCurve();
                     marks.Add(new Mark(tag, line.A, line.B - (line.Width / 2), line.C, line.D + (line.Width / 2), line.Color));
+                    break;
+                case CommandTag.Path:
+                    PathCommand path = reader.ReadPath();
+                    Vector4 around = path.Record.Box;
+                    marks.Add(new Mark(tag, around.X, around.Y, around.X + around.Z, around.Y + around.W, path.Color));
                     break;
                 case CommandTag.Shadow:
                     ShadowCommand shadow = reader.ReadShadow();
