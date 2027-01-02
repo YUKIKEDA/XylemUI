@@ -6668,13 +6668,14 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 
 **欄の動き（行 RT1 の 2 本目）:**
 
-- **欄の高さ（決定（[コメント 8297275333](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297275333)））:** 欄は中身に合わせて伸びる。上限は、アプリが書く `.MaxHeight(...)` で決め、超えたら欄の中でスクロールする。新しい名前は足さない。WinUI の RichEditBox も `MaxHeight` で決める（担当の調べ）。ブロックは `VirtualFor` で並べ、見えるブロックとキャレットのブロックだけを作る。高さの限りの無い親の中でも、見える行だけを作る（オーナーの決定。§3.4「作る行の数」の今の文は、限りの無い所では全部の行を作るとしており、その直しは `VirtualFor` の行で行う）
+- **欄の高さ（決定（[コメント 8297275333](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297275333)））:** 欄は中身に合わせて伸びる。上限は、アプリが書く `.MaxHeight(...)` で決め、超えたら欄の中でスクロールする。新しい名前は足さない。WinUI の RichEditBox も `MaxHeight` で決める（担当の調べ）。ブロックは `VirtualFor` で並べ、見えるブロックとキャレットのブロックだけを作る。高さの限りの無い親の中の `VirtualFor` は、[#2400](https://github.com/YUKIKEDA/XylemUI/issues/2400) で見える行だけを作る形にする（オーナーの決定。§3.4「作る行の数」の今の文は、限りの無い所では全部の行を作るとしている）。欄をスクロールする列の中に置いた時に見える行だけを作ることのテストは、#2400 がマージされた後に足す
 - **読むだけの欄（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)））:** `ReadOnly` の欄は、点滅するキャレットを出さない。選択とコピーは、マウスでもキーでもできる。TextField の読むだけの時とは動きが分かれる。Flutter の既定も出さない（担当の調べ）
 - **上下の矢印（導いた）:** ↑ と ↓ は、ブロックをまたいでも、初めに押した時の横の位置（列）を保つ。TextField（§4.9）と Flutter と同じである。区切りの線は飛ばす
 - **区切りの線を越える矢印（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)））:** 区切りの線の前の段落の終わりで → を押すと、線の前（`Offset` 0）、線の後（`Offset` 1）、下の段落の頭の順に止まる。← はその逆である。キャレットは、線の前では線の箱の左の端に、線の後では右の端に、線の箱の高さで出す。super_editor と同じ形である（担当の調べ）
-- **段落の移動（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)）、名前は決定（[コメント 8297769512](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297769512)））:** Ctrl+↑ は今の段落の頭へ行き、頭にいればもう 1 回で前の段落の頭へ行く。Ctrl+↓ は次の段落の頭へ行き、最後の段落では文書の終わりへ行く。Shift を足すと選択を広げる。見出しも段落として数え、区切りの線は飛ばす。動作は `text::MoveParagraphUp`・`MoveParagraphDown`・`SelectParagraphUp`・`SelectParagraphDown` である
+- **段落の移動（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)）、名前は決定（[コメント 8297769512](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297769512)））:** Ctrl+↑ は今の段落の頭へ行き、頭にいればもう 1 回で前の段落の頭へ行く。Ctrl+↓ は次の段落の頭へ行き、最後の段落では文書の終わりへ行く（最後の段落での動きは作り手の選択）。Shift を足すと選択を広げる。見出しも段落として数え、区切りの線は飛ばす。動作は `text::MoveParagraphUp`・`MoveParagraphDown`・`SelectParagraphUp`・`SelectParagraphDown` である
 - **選択の見た目（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)））:** 段落をまたぐ選択では、選択の中の空の段落と、選択が越えていく段落の終わりに、空白 1 つ分の幅を選択の色で塗る。選択の最後の段落の終わりには塗らない
-- **選んだ区切り線（未決）:** 選んだ区切り線の見た目は、まだ決めていない。案 A は、線の箱を、選択の色の半分の強さで塗る形である。今の実装はこの案 A で描く（提案（オーナーの確認待ち））
+- **選んだ区切り線（決定（[コメント 8300829775](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8300829775)））:** 選択が区切り線を含む時は、線の箱の全体に、選択の色を半分の強さで重ねる。super_editor の `SelectableBox` と同じ形である（`068a20d3` の `super_editor/lib/src/default_editor/box_component.dart` 309・316 行目）。退けた形は `docs/design-decisions.md` の「選んだ区切り線の見た目」にある
+- **区切り線を押した時（提案（オーナーの確認待ち））:** 今は、押した点にいちばん近い文字のブロックの、いちばん近い文字にキャレットを置く。線の位置（`Offset` 0 と 1）にはキャレットを置かない
 - **初めのキャレット（決定（[コメント 8297398692](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297398692)））:** 欄に初めてフォーカスが来た時は、キャレットを文書の終わりに置く。2 回目からは、前にいた所へ戻す。押して来た時は、押した所に置く
 - **案内の文字（決定（[コメント 8297398692](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297398692)））:** `Placeholder` は、文書が空の段落 1 つだけの時に出す。変換中は隠す。空の段落が 2 つある時や、ブロックが無い時は出さない
 
@@ -6740,7 +6741,7 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 | Tab で移る形の切り替え | `ctrl-m` | `ctrl-shift-m` |
 | 送る（`text::Submit`）か、段落を分ける（`text::SplitBlock`）（決定（[コメント 8297769512](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297769512)）） | `enter` | `enter` |
 | 送る（`text::Submit`）（決定（[コメント 8297398692](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297398692)）） | `ctrl-enter` | `cmd-enter` |
-| 段落の頭へ（`text::MoveParagraphUp` / `MoveParagraphDown`。`shift-` で `SelectParagraphUp` / `SelectParagraphDown`）（決定（[コメント 8297769512](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297769512)）） | `ctrl-up` / `ctrl-down` | `alt-up` / `alt-down` |
+| 段落の頭へ（`text::MoveParagraphUp` / `MoveParagraphDown`。`shift-` で `SelectParagraphUp` / `SelectParagraphDown`）（決定（[コメント 8297769512](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297769512)）） | `ctrl-up` / `ctrl-down` | `alt-up` / `alt-down`（導いた: macOS の Cmd+↑↓ は文書の端へ動く） |
 
 - 見出し・一覧・コード・引用・コードブロックは tiptap と同じである（`extension-blockquote/src/blockquote.tsx` 130 行目、`extension-code-block/src/code-block.ts` 212 行目など）。取り消し線は、読んだ製品の間で分かれている。`ctrl-alt-c` は、Word と Google ドキュメントでは「書式のコピー」である
 - macOS で書式を消すキーは `cmd-\` だけにする。`cmd-space` は OS の検索が使う

@@ -625,9 +625,9 @@ public static partial class Primitive
             return float.IsNaN(_spaceWidth) ? line / 4 : _spaceWidth;
         }
 
-        // A rule's layer: its box in the selection's color at half its strength while the selection holds the rule (提案（オーナーの確認
-        // 待ち）: the look of a selected rule, A of the two shown), and the caret at its left for the position before it and at its right
-        // for the one after, as high as its box.
+        // A rule's layer: its box in the selection's color at half its strength while the selection holds the rule (decided by the
+        // owner, Issue #2026 comment 8300829775; design §13.1, "選んだ区切り線"), and the caret at its left for the position before it and
+        // at its right for the one after, as high as its box.
         private void DrawRule(DrawingContext context, Rect bounds, BlockRow row)
         {
             if (!Focused)
@@ -1130,8 +1130,8 @@ public static partial class Primitive
         }
 
         // The start of the paragraph that holds a position, or of the one before when the position is at its start; the start of the
-        // paragraph after, or the document's end after the last (design §13.1, "段落の移動"). Headings are paragraphs here; rules
-        // are passed over.
+        // paragraph after, or the document's end after the last, the builder's choice (design §13.1, "段落の移動"). Headings are
+        // paragraphs here; rules are passed over.
         private DocumentPosition Paragraph(DocumentPosition at, bool forward)
         {
             if (!forward && TextAt(at.Block) is not null && at.Offset > 0)
@@ -1243,7 +1243,9 @@ public static partial class Primitive
             return _editor.Delete(forward, now);
         }
 
-        // The position under a point of the window: in the laid out block of text nearest it up or down, at the nearest character.
+        // The position under a point of the window: in the laid out block of text nearest it up or down, at the nearest character. A
+        // press on a rule puts the caret in the block of text nearest it, not at the rule's positions (提案（オーナーの確認待ち）,
+        // design §13.1, "区切り線を押した時").
         private DocumentPosition? PositionAt(Vector2 point)
         {
             BlockRow? nearest = null;

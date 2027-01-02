@@ -15,6 +15,18 @@ namespace XylemUI.Desktop.Tests;
 // does by itself is in DocumentEditorTests of XylemUI.Primitives.Tests.
 public sealed class RichTextFieldTests
 {
+    // The high contrast colors of the pictures, those of the developer tools' pictures.
+    private static readonly HighContrastColors Contrast = new(
+        Window: Color.FromRgb(0x000000),
+        WindowText: Color.FromRgb(0xFFFFFF),
+        Hotlight: Color.FromRgb(0x75E9FC),
+        GrayText: Color.FromRgb(0xA6A6A6),
+        Highlight: Color.FromRgb(0x8EE3F0),
+        HighlightText: Color.FromRgb(0x263B50),
+        ButtonFace: Color.FromRgb(0x000000),
+        ButtonText: Color.FromRgb(0xFFFFFF)
+    );
+
     private static readonly Color Red = Color.FromRgb(0xFF0000);
 
     /// <summary>
@@ -695,40 +707,47 @@ public sealed class RichTextFieldTests
     }
 
     /// <summary>
-    /// A selected rule beside selected text, in light and in dark: the rule's box in the selection's color at half its strength, the
-    /// look A of design §13.1's open question on the selected rule (提案（オーナーの確認待ち）).
+    /// A selected rule beside selected text, in light, in dark, and in high contrast: the rule's box in the selection's color at half
+    /// its strength, over the line (design §13.1, "選んだ区切り線"). In high contrast the selection's colors are the system's
+    /// Highlight and HighlightText, as the Windows host reads them, and the line is in WindowText.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field 300 wide over the paragraph "Selected text", a rule of a 1 px gray line in 8 px above and below, and the paragraph
-    ///   "More text", with the focus; in black on white, and in white on #202020.
+    /// - A field 300 wide over the paragraph "Selected text", a rule of a 1 px line in 8 px above and below, and the paragraph
+    ///   "More text", with the focus; a gray line in black on white, a gray line in white on #202020, and, in high contrast, a
+    ///   white line in white on black with the selection in #8EE3F0 under #263B50.
     ///
     /// Steps:
     /// - Control+A; settle.
     ///
     /// Expected:
-    /// - The pictures rich-text-field-rule-light.png and rich-text-field-rule-dark.png.
+    /// - The pictures rich-text-field-rule-light.png, rich-text-field-rule-dark.png, and rich-text-field-rule-high-contrast.png.
     /// </remarks>
-    /// <param name="dark">Whether the field is in the dark colors.</param>
+    /// <param name="theme">The picture's theme: light, dark, or high-contrast.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Pixels_SelectedRuleBesideSelectedText(bool dark)
+    [InlineData("light")]
+    [InlineData("dark")]
+    [InlineData("high-contrast")]
+    public async Task Pixels_SelectedRuleBesideSelectedText(string theme)
     {
-        var document = new Document(Paragraph("Selected text"), new RuleBlock(), Paragraph("More text"));
-        DocumentLook look = DocumentLook.Plain with
+        bool contrast = theme == "high-contrast";
+        (Color background, Color foreground, Color line) = theme switch
         {
-            Rule = static () => Elements.Box(Elements.Box().Height(1).Background(Color.FromRgb(0x8A8A8A))).Padding(0, 8),
+            "light" => (Color.FromRgb(0xFFFFFF), Color.FromRgb(0x000000), Color.FromRgb(0x8A8A8A)),
+            "dark" => (Color.FromRgb(0x202020), Color.FromRgb(0xFFFFFF), Color.FromRgb(0x8A8A8A)),
+            _ => (Contrast.Window, Contrast.WindowText, Contrast.WindowText),
         };
+        var document = new Document(Paragraph("Selected text"), new RuleBlock(), Paragraph("More text"));
+        DocumentLook look = DocumentLook.Plain with { Rule = () => Elements.Box(Elements.Box().Height(1).Background(line)).Padding(0, 8) };
         Element field = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
                 Elements
                     .Column(field = RichTextField(document, new RichTextFieldOptions(), null, look).Width(300))
                     .Padding(10)
-                    .Background(dark ? Color.FromRgb(0x202020) : Color.FromRgb(0xFFFFFF))
-                    .Foreground(dark ? Color.FromRgb(0xFFFFFF) : Color.FromRgb(0x000000))
+                    .Background(background)
+                    .Foreground(foreground)
                     .FontSize(14)
                     .Width(320)
                     .Height(120),
@@ -737,14 +756,26 @@ public sealed class RichTextFieldTests
                 Width = 320,
                 Height = 120,
                 Renderer = static () => new WarpRenderer(),
+                SystemAppearance = contrast ? new SystemAppearance(ColorScheme.Dark, true, null, Contrast) : default,
             }
         );
+        if (contrast)
+        {
+            app.Tree.SetTextEditing(
+                app.Tree.TextEditing with
+                {
+                    SelectionBackground = Contrast.Highlight,
+                    SelectionForeground = Contrast.HighlightText,
+                }
+            );
+        }
+
         _ = app.PumpAndSettle();
         Assert.True(app.Focus(field));
         _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
         _ = app.PumpAndSettle();
 
-        await app.MatchesGoldenAsync(dark ? "rich-text-field-rule-dark.png" : "rich-text-field-rule-light.png");
+        await app.MatchesGoldenAsync($"rich-text-field-rule-{theme}.png");
     }
 
     private static ParagraphBlock Paragraph(string text) => new(new InlineText(text));

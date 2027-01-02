@@ -629,7 +629,7 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("enter", new TextActions.Submit(), Rich);
         _ = keymap.Bind("secondary-enter", new TextActions.Submit { WithModifier = true }, Rich);
 
-        // Option and the arrows on macOS, whose Command and the arrows go to the ends of the text.
+        // Option and the arrows on macOS, whose Command and the arrows go to the ends of the text (derived; design §13.1, "キーと動作").
         string paragraph = OperatingSystem.IsMacOS() ? "alt" : "ctrl";
         _ = keymap.Bind(paragraph + "-up", new TextActions.MoveParagraphUp(), Rich);
         _ = keymap.Bind(paragraph + "-down", new TextActions.MoveParagraphDown(), Rich);

@@ -6352,6 +6352,18 @@ Rejected:
   - 隣の段落の、線に近い 1 字を消す。キャレットの側と逆の線を越えて文字が消え、どこが消えたかが見えない
   - 何もしない（キャレットも動かさない）。Backspace を押し続けても、キャレットが線の前から先へ進まない
 
+## 選んだ区切り線の見た目（行 RT1、Issue #2026）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8300829775)。設計書 §13.1「選んだ区切り線」）:
+  書式のある文字を編集する欄で、選択が区切りの線（`RuleBlock`）を含む時は、線の箱の全体に、選択の色を半分の強さで重ねる。明るいテーマ、暗いテーマ、ハイコントラストの絵（WARP のゴールデン `rich-text-field-rule-*.png`）を見て決めた。
+
+Reason:
+  線の位置を前と後の 2 つで持つ形は、super_editor に合わせている（上の「区切りの線の位置」）。その super_editor は、選んだ箱（線や画像）の上に、選択の色を半分の強さで重ねる（`068a20d3` の `super_editor/lib/src/default_editor/box_component.dart` 309・316 行目の `SelectableBox`。`horizontal_rule.dart` 187 行目で線に使う）。隣の文字の選択と同じ色の面になるので、どこからどこまで選んだかが一続きに見える。
+
+Rejected:
+  - 線だけを選択の色で描き直す（案 B）。線は 1 画素ほどの太さなので、選んだことが目に入りにくい。箱の面を塗る文字の選択と並ぶと、線の所だけ選択が切れて見える。読んだ 3 つの編集器に、この形は無い
+  - 線の箱を枠で囲む（案 C）。ProseMirror は選んだノードに輪郭を描き（prosemirror-view `ca4c78e9` の `style/prosemirror.css` 29〜31 行目の `.ProseMirror-selectednode`）、Lexical の見本のテーマも選んだ線に輪郭を描く（`37b28658` の `packages/lexical-playground/src/themes/PlaygroundEditorTheme.css` 747〜750 行目）。どちらも、線だけを選ぶ別の選択（`NodeSelection`）の時の見た目で、文字と一緒に選んだ時の見た目ではない。XylemUI は別の選択の型を持たない（上の「区切りの線の位置」）ので、文字の選択と続く面の方が合う
+
 ## 伸ばした辺から絵の高さを決める（Issue #2270）
 
 Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8120361434)。設計書 §5「大きさ」）:
