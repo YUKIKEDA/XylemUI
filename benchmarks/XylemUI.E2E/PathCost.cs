@@ -619,7 +619,7 @@ internal static unsafe partial class PathCost
 
                     break;
                 case "zoomed":
-                    float zoom = 1 + (frame % 100 * 0.03f);
+                    float zoom = 1 + ((frame % 100) * 0.03f);
                     for (int i = 0; i < _paths.Length; i++)
                     {
                         list.PushTransform(Matrix3x2.CreateScale(zoom) * Matrix3x2.CreateTranslation((i % 25) * 74, (i / 25) * 56));
