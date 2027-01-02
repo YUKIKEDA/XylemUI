@@ -16,7 +16,8 @@ namespace XylemUI.E2E;
 //           device: each picture is decoded and uploaded once more, for both windows
 // Each step reads the decodes, the uploads and the textures the renderers made so far, the textures on the device, and the pixel in
 // the middle of each picture's place in each window, from the frame before its present. It writes them as text to <report>, when
-// given, and as one JSON line, and returns 1 when a figure is not the expected one.
+// given, and as one JSON line, and returns 1 when a figure is not the expected one. The pixels come from the developer tools' capture,
+// which a publish leaves out: publish with -p:XylemUIDevToolsSupport=true.
 internal static class ImageAcrossWindows
 {
     private const int Side = 96;
@@ -31,6 +32,11 @@ internal static class ImageAcrossWindows
 
     public static int Run(string? path)
     {
+        if (!DevToolsSupport.IsSupported)
+        {
+            throw new InvalidOperationException("Publish with -p:XylemUIDevToolsSupport=true: the scene reads the windows' pixels.");
+        }
+
         // The source's one byte says which picture it is.
         ImageDecodeQueue.DecodeForTests = static (source, _, _) => Picture(source.Read()!.Value.Span[0] == 0 ? Green : Red);
         var lines = new StringBuilder();
@@ -47,11 +53,7 @@ internal static class ImageAcrossWindows
         );
         ImageDecodeQueue.DecodeForTests = null;
         string text = lines.ToString();
-        if (path is not null)
-        {
-            File.WriteAllText(path, text);
-        }
-
+        Save();
         Console.Error.Write(text);
         using (var report = new Report("image-across-windows"))
         {
@@ -62,6 +64,15 @@ internal static class ImageAcrossWindows
         return code != 0 ? code
             : fine && error is null ? 0
             : 1;
+
+        // After each step too, so that a run that is ended from outside leaves what it saw.
+        void Save()
+        {
+            if (path is not null)
+            {
+                File.WriteAllText(path, lines.ToString());
+            }
+        }
 
         async Task Drive(Signal<bool> moved, WindowHandle first, WindowHandle second)
         {
@@ -116,6 +127,7 @@ internal static class ImageAcrossWindows
                     );
                     foreach ((WindowHandle window, Color top, Color bottom) in windows)
                     {
+                        Save();
                         (Color atTop, Color atBottom) = await Pixels(window);
                         bool right = atTop == top && atBottom == bottom;
                         fine &= right;
@@ -153,7 +165,7 @@ internal static class ImageAcrossWindows
 
     private static Task<(Color Top, Color Bottom)> Pixels(WindowHandle window)
     {
-        var done = new TaskCompletionSource<(Color, Color)>();
+        var done = new TaskCompletionSource<(Color, Color)>(TaskCreationOptions.RunContinuationsAsynchronously);
         float scale = RendererOf(window).Width / 300f;
         window.Core.Frames.CaptureNextFrame(
             (pixels, width, _) =>
@@ -162,7 +174,7 @@ internal static class ImageAcrossWindows
                 done.SetResult(pixels is null ? default : (pixels[(x * width) + x], pixels[((int)(Side * 1.5f * scale) * width) + x]));
             }
         );
-        return done.Task;
+        return done.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private static ImageResult Picture(Color color)
