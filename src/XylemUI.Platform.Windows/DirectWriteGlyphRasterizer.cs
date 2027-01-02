@@ -735,8 +735,8 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
             mode = DWRITE_RENDERING_MODE1.DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC;
         }
 
-        // A sideways glyph stands on a quarter of a pixel down the screen, which only the symmetric mode smooths: in the other one the
-        // quarters would be lost, or the whole glyph would go to the next pixel. Skia draws every glyph in it
+        // A sideways glyph stands on a quarter of a pixel down the screen, which only the symmetric mode smooths: in the
+        // other one, two quarters are drawn on one pixel and two on the next (SidewaysGlyphTests). Skia draws every glyph in it
         // (src/ports/SkScalerContext_win_dw.cpp).
         if (key.Sideways)
         {

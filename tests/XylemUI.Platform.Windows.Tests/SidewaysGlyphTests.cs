@@ -27,7 +27,8 @@ public sealed class SidewaysGlyphTests
     /// Expected:
     /// - The box within a pixel of the upright one's turned: left top − height, top −left, width and height exchanged.
     /// - The center: right by the upright one's height above the baseline, and down by its distance right of the pen plus the step
-    ///   over 4, each within 0.1 of a pixel, or half a pixel for a bilevel glyph.
+    ///   over 4, each within 0.1 of a pixel; within 0.35 in ClearType, which DirectWrite samples more coarsely down the screen (0.31
+    ///   at most, measured at 13, 16, 20, and 32 px); within half a pixel for a bilevel glyph.
     /// </remarks>
     [Theory]
     [InlineData(GlyphCoverage.Gray, 13, false)]
@@ -44,7 +45,10 @@ public sealed class SidewaysGlyphTests
         {
             RenderingMode = aliased ? null : DWRITE_RENDERING_MODE1.DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
         };
-        double near = aliased ? 0.5 : 0.1;
+        double near =
+            aliased ? 0.5
+            : coverage == GlyphCoverage.Rgb ? 0.35
+            : 0.1;
         Drawn upright = Draw(symmetric, new GlyphKey(font, GlyphH, size, 0, coverage, Aliased: aliased));
 
         for (int step = 0; step < (aliased ? 1 : GlyphPosition.SubpixelSteps); step++)
@@ -59,6 +63,42 @@ public sealed class SidewaysGlyphTests
             double down = -turned.Up - upright.Right - (step / 4.0);
             Assert.True(Math.Abs(right) <= near && Math.Abs(down) <= near, $"step {step}: {right} right, {down} down");
         }
+    }
+
+    /// <summary>
+    /// A quarter of a pixel down the line moves the ink of a turned glyph at every size of text: the glyph is drawn in the symmetric
+    /// mode, as the other one puts the whole glyph on the same pixel or on the next.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The test font and a rasterizer.
+    ///
+    /// Steps:
+    /// - At the size, draw "H" turned at steps 0, 1, and 3, as the rasterizer chooses; then in the mode that does not smooth down.
+    ///
+    /// Expected:
+    /// - Step 1 is lower than step 0 by 0.05 to 0.5 of a pixel, and step 3 than step 0 by 0.5 to 0.95. In the other mode, step 1 is at
+    ///   step 0, and step 3 a whole pixel lower.
+    /// </remarks>
+    [Theory]
+    [InlineData(GlyphCoverage.Gray, 13)]
+    [InlineData(GlyphCoverage.Gray, 16)]
+    [InlineData(GlyphCoverage.Gray, 32)]
+    [InlineData(GlyphCoverage.Rgb, 13)]
+    [InlineData(GlyphCoverage.Rgb, 16)]
+    [InlineData(GlyphCoverage.Rgb, 32)]
+    public void Quarters_MoveTheInkDown(GlyphCoverage coverage, float size)
+    {
+        using var font = new Font(FontBytes);
+        using var chosen = new DirectWriteGlyphRasterizer();
+        using var flat = new DirectWriteGlyphRasterizer { RenderingMode = DWRITE_RENDERING_MODE1.DWRITE_RENDERING_MODE1_NATURAL };
+        double Up(DirectWriteGlyphRasterizer rasterizer, int step) =>
+            Draw(rasterizer, new GlyphKey(font, GlyphH, size, step, coverage) { Sideways = true }).Up;
+
+        Assert.InRange(Up(chosen, 0) - Up(chosen, 1), 0.05, 0.5);
+        Assert.InRange(Up(chosen, 0) - Up(chosen, 3), 0.5, 0.95);
+        Assert.Equal(Up(flat, 0), Up(flat, 1), 3);
+        Assert.Equal(1, Up(flat, 0) - Up(flat, 3), 3);
     }
 
     /// <summary>
