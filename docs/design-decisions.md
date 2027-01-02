@@ -4734,7 +4734,7 @@ Rejected（理由は作者の整理。2 つの記録にあるのは退けた案�
   - はみ出す最後のラベルを溝の中へずらして残す（ずらしたラベルは、そのラベルの位置を指さなくなる。WinUI ははみ出すラベルを最後でも隠す。PR #1379 の O1 のオーナーの判断）
 
 Decision（実装の 4 つ目の PR の問い 1〜5、Theme.Fluent の棒の見た目。2026-12-13 にオーナーが 5 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7669714737](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7669714737)）:
-  `Fluent.ScrollBarOptions(visibility, style)` が溝・つまみ・矢印を埋めた `ScrollBarOptions` を返す。つまみは WinUI の `ControlStrongFillColorDefault`、溝は in-app Acrylic の FallbackColor、つまみの太さは縁を引いた見える太さ（細い時 2 画素、広がった時 6 画素）、矢印は同梱の Fluent System Icons の Caret の Filled 12 を 8 画素で描く（設計書 §13.1「スクロールの組」の「Theme.Fluent の見た目」）。
+  `Fluent.ScrollBarOptions(visibility, style)` が溝・つまみ・矢印を埋めた `ScrollBarOptions` を返す。つまみは WinUI の `ControlStrongFillColorDefault`、溝は in-app Acrylic の FallbackColor、つまみの太さは縁を引いた見える太さ（細い時 2 画素、広がった時 6 画素）、矢印は同梱の Fluent System Icons の Caret の Filled 16 を 16 画素で描き、WinUI の Segoe の矢印を 8 で描いた大きさにする（設計書 §13.1「スクロールの組」の「Theme.Fluent の見た目」。決定、[Issue #1795 のコメント 8302975721](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302975721)）。
 Reason:
   fluentui `1f59fc2` の Fluent v9 には ScrollBar の部品も棒の token も無い。Windows のアプリの棒に合わせるため、WinUI `3f2cbed9` の `ScrollBar_themeresources.xaml` の値を写した。入口を Primitives の 2 つのままにすると、Fluent の部品が自分の箱に棒を付ける時も同じ口を使える。
 Rejected:
@@ -6745,3 +6745,53 @@ Rejected:
   - `vrt2` で寝かせる形（登録簿が `vert` との併用を禁じ、CSS も使わない）
   - ← と → を次の字と前の字にする形（画面の向きと合わず、正しいとする上流が無い）
   - 縦書きの下線を、言語によらずいつも右に引く形（CSS の既定のスタイルシートは、右を日本語だけに書く）
+
+## 本格的なコードエディタの形（行 CE1、Issue #2494）
+
+Decision（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304542566)と[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)で、オーナーがどれも推奨の案を決定。設計書 §13.1「本格的なコードエディタ」）:
+  カーソルを足す操作は VS Code と同じにする。カーソルと同じ行の数の文字を貼ると、1 行ずつ配る。読み上げには主のカーソルを渡し、数を知らせる。
+  変換は全部のカーソルに書き、写しと切り取りは全部のカーソルから取る。打つ・消す・貼るは全部のカーソルで 1 回の「元に戻す」にまとまる。重なったカーソルはまとめ、Esc で主のカーソル 1 つに戻る。
+  macOS と Linux のキーは VS Code 1.151.1 の既定にする。Enter では、アプリの規則をかっこより先に見る。自動で足した閉じる方は上書きでき、すぐの Backspace で対を消す。全部の置き換えは 1 回の「元に戻す」で戻る。
+  折りたたみの範囲は字下げから作り、アプリは `FoldRanges` で替えられる。畳んだ行の後ろに「⋯」を出す。検索が畳んだ所の中で見つけたら開く。
+  検索の正規表現は、コードの欄を使うアプリにだけ入れる。置き換えの書き方は、.NET の `$1`・`${名前}`・`$&` に VS Code の `\n`・`\t`・`\u`・`\U`・`\l`・`\L` と形を保つ切り替えを足す。
+  時間の上限に着いた時は「検索に時間がかかりすぎました」と出し、途中までの件数は出さない。
+  言語ごとの設定は、値の表 `CodeLanguage` で書く。tree-sitter の文法は、XylemUI が言語ごとのパッケージで出す。
+  作りの選択: 正規表現は、`\n` も `\r` も無ければ 1 行ずつ掛ける。普通の .NET の正規表現を時間の上限付きで使う。文法の全体を読む口は、編集と写しを受けて変わった範囲を返す形にする。tree-sitter は自分でビルドして静的に結ぶ。
+
+Reason:
+  VS Code は、いちばん使われているコードエディタで、利用者の指の動きと期待はその形にそろっている。AvaloniaEdit、Flutter の 2 つの部品、TextControlBox は、複数のカーソルを持たない。
+  AccessKit は選択を 1 つしか渡せない（`adapters/windows/src/node.rs` 1475〜1483 行目）。VS Code も、主の選択だけを渡す（`screenReaderSupport.ts` 118〜124 行目）。
+  字下げから作れば、言語の設定の無い欄でも畳める。VS Code も、言語が範囲を出さない時は字下げで作る。
+  実行時の正規表現は、実行ファイルを 393 KB 大きくする（行 B9 で測った値）。コードの欄を使わないアプリに、その分を負わせない。
+  値の表なら、VS Code の `language-configuration.json` をそのまま写せる。言語ごとにコードを書かなくてよい。
+  .NET の正規表現は、塊に分かれた文字を受けない。行ごとに掛ければ、写しの全体を 1 つの連なりに写さずに済む（20 MB の文字で約 40 MB）。
+  今ある .NET の tree-sitter の結び付けは、どれも NativeAOT と 1 つの実行ファイルに合わない。AccessKit と wuffs と同じく、自分でビルドすれば静的に結べる。
+
+Rejected:
+  - カーソルを Ctrl+クリックで足し、Alt+ドラッグで四角に選ぶ（Scintilla と AvaloniaEdit の形。一番使われている編集器と指の動きが違う）
+  - 行の数が合っても、どのカーソルにも全部を貼る（Scintilla の `SC_MULTIPASTE_EACH`。各行の 1 語を貼り分ける使い方ができない）
+  - 全部の選択を UIA に渡す（AccessKit の変更が要り、NVDA と Narrator がどう読むかも分かっていない）
+  - 範囲は、アプリが渡した時だけにする（AvaloniaEdit の形。言語の設定の無い欄では畳めない）
+  - 畳んだ行の後ろに、行の数を出す（調べた上流のどれにも無い）
+  - 畳んだ所の中は探さない（見えない所の文字が、件数にも置き換えにも入らない）
+  - 正規表現を、アプリが選んだ時だけ入れる（どの編集器にもある機能が、既定では使えない）
+  - 置き換えを .NET の書き方だけにする（大文字にする記号と形を保つ切り替えが無い。VS Code で書ける置き換えが書けない）
+  - 言語ごとの設定を、打った文字を受けるコードで書く（AvaloniaEdit の `IIndentationStrategy` と flutter_code_editor の `CodeModifier` の形。言語ごとに作り手がコードを書く）
+  - 正規表現を `NonBacktracking` で動かす（後方参照と先読みが使えない。VS Code で書ける正規表現が書けない）
+  - 正規表現を、いつも写しの全体に掛ける（20 MB の文字で、一時的に約 40 MB のメモリが要る）
+  - 文法の全体を読む口を、頼まれた範囲の色を返す形にする（VS Code の範囲の semantic tokens。増分で読む tree-sitter の形と合わない）
+  - tree-sitter を C# に移した版（TreeSitter.Managed）を使う（若く、正しさと速さが確かめられていない）
+  - tree-sitter の文法をアプリが自分でビルドして結ぶ（アプリの作り手に C のビルドが要る）
+
+## 表の行の箱の役（行 AX9、Issue #2455）
+
+Decision（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2455#issuecomment-8302525351)。設計書 §13.1「表」の「行の箱の役」）:
+  表・列のあるツリー・編集できる表の行を入れる箱は、公開の役 `SemanticsRole.RowGroup` の節にする。AccessKit の `RowGroup` で、UIA の名前の無い Group になる。
+
+Reason:
+  CI の NVDA に 3 つの形を読ませた（[Issue #2455 のコメント 8302497911](https://github.com/YUKIKEDA/XylemUI/issues/2455#issuecomment-8302497911)）。`RowGroup` だけが、行に入る時に「リスト」と読まず、根の行の位置（1の4・1の2）も残した。表・列のあるツリー・編集できる表で同じだった。
+
+Rejected:
+  - 箱を今の List のままにする（見出しから行に入ると「リスト」と読み、表なのにリストと聞こえる）
+  - 箱を GenericContainer にする（AccessKit が箱を木から外し、根の行の位置の「1の4」が読まれなくなる）
+  - `RowGroup` を内部の値にとどめ、公開しない（NVDA に渡る内容は同じだが、アプリが自分の表の行の箱に使えない。オーナーが公開を選んだ）
