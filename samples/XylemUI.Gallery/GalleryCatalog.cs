@@ -437,8 +437,7 @@ internal static class GalleryCatalog
                     "Fluent.Table",
                     FluentFolder + "Fluent.Table.cs",
                     static s => s.TableDescription,
-                    Sample(static s => s.SampleTablePeople, TableSamples.People, "TableSamples.cs", nameof(TableSamples.People)),
-                    Sample(static s => s.SampleTableSorted, TableSamples.Sorted, "TableSamples.cs", nameof(TableSamples.Sorted))
+                    Sample(static s => s.SampleTablePeople, TableSamples.People, "TableSamples.cs", nameof(TableSamples.People))
                 ),
                 Part(
                     "TreeTable",

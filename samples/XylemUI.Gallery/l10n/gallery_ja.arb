@@ -132,7 +132,6 @@
   "sampleTreeFiles": "フォルダーとファイルのツリー",
   "sampleTreeChecked": "印を付けて複数を選ぶツリー",
   "sampleTablePeople": "人の一覧の表",
-  "sampleTableSorted": "見出しで行を並べ替える表",
   "sampleTreeTableTeams": "部署を開くと人が出る表",
   "sampleFlipAcross": "5 枚をめくる FlipView",
   "sampleFlipUp": "縦にめくる FlipView",

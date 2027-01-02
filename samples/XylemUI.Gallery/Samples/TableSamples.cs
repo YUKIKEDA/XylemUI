@@ -61,36 +61,7 @@ internal static class TableSamples
             .Table(
                 Signal.Create<IReadOnlyList<Person>>(Staff),
                 static p => p.Name,
-                Signal.Create<IReadOnlyList<TableColumn<Person, string>>>(PeopleColumns(null)),
-                new SelectionModel<string>(SelectionMode.Single)
-            )
-            .Width(440)
-            .Height(226);
-    }
-
-    /// <summary>
-    /// Makes a table of people whose headers sort the rows by their column, the other way on a second press.
-    /// </summary>
-    /// <returns>The sample.</returns>
-    public static Element Sorted()
-    {
-        var order = Signal.Create(("Name", true));
-        var rows = Computed.Create<IReadOnlyList<Person>>(() =>
-        {
-            (string column, bool up) = order.Get();
-            Func<Person, IComparable> by = column switch
-            {
-                "Team" => static p => p.Team,
-                "Age" => static p => p.Age,
-                _ => static p => p.Name,
-            };
-            return up ? [.. Staff.OrderBy(by)] : [.. Staff.OrderByDescending(by)];
-        });
-        return Fluent
-            .Table(
-                rows,
-                static p => p.Name,
-                Signal.Create<IReadOnlyList<TableColumn<Person, string>>>(PeopleColumns(order)),
+                Signal.Create<IReadOnlyList<TableColumn<Person, string>>>(PeopleColumns()),
                 new SelectionModel<string>(SelectionMode.Single)
             )
             .Width(440)
@@ -170,45 +141,16 @@ internal static class TableSamples
     private static IReadOnlySignal<IReadOnlyList<string>> Children(string folder) =>
         Signal.Create<IReadOnlyList<string>>(Folders.TryGetValue(folder, out string[]? kids) ? kids : []);
 
-    // The name, team, and age columns; with an order, each header is a button that sorts by its column.
-    private static TableColumn<Person, string>[] PeopleColumns(Signal<(string Column, bool Up)>? order) =>
+    // The name, team, and age columns.
+    private static TableColumn<Person, string>[] PeopleColumns() =>
         [
-            TextColumn("Name", 180, static p => p.Name, order),
-            TextColumn("Team", 140, static p => p.Team, order),
-            TextColumn("Age", 118, static p => p.Age.ToString(), order),
+            TextColumn("Name", 180, static p => p.Name),
+            TextColumn("Team", 140, static p => p.Team),
+            TextColumn("Age", 118, static p => p.Age.ToString()),
         ];
 
-    private static TableColumn<Person, string> TextColumn(
-        string name,
-        float width,
-        Func<Person, string> text,
-        Signal<(string Column, bool Up)>? order = null
-    ) =>
-        new(
-            name,
-            order is null ? () => Text(name) : () => SortHeader(name, order),
-            item => Text(() => text(item.Get())),
-            Signal.Create(ColumnWidth.Fixed(width))
-        );
-
-    // A header that sorts by its column: its name and, while it sorts, an arrow of the order. 提案 (the recommended option of the
-    // question sent with the pictures): a small subtle button in the header, for the read-only table has no sorting of its own.
-    private static Element SortHeader(string name, Signal<(string Column, bool Up)> order) =>
-        Fluent.Button(
-            Row(
-                    Text(name),
-                    Text(() =>
-                        order.Get().Column != name ? string.Empty
-                        : order.Get().Up ? "\u2191"
-                        : "\u2193"
-                    )
-                )
-                .Gap(4)
-                .AlignItems(AlignItems.Center),
-            () => order.Set((name, order.Get().Column != name || !order.Get().Up)),
-            ButtonAppearance.Subtle,
-            size: ButtonSize.Small
-        );
+    private static TableColumn<Person, string> TextColumn(string name, float width, Func<Person, string> text) =>
+        new(name, () => Text(name), item => Text(() => text(item.Get())), Signal.Create(ColumnWidth.Fixed(width)));
 
     /// <summary>
     /// A person of the samples.

@@ -264,8 +264,6 @@
   "@sampleTreeChecked": {"description": "The title of a sample."},
   "sampleTablePeople": "A table of people",
   "@sampleTablePeople": {"description": "The title of a sample."},
-  "sampleTableSorted": "A table whose headers sort its rows",
-  "@sampleTableSorted": {"description": "The title of a sample."},
   "sampleTreeTableTeams": "A table of teams that open to their people",
   "@sampleTreeTableTeams": {"description": "The title of a sample."},
   "sampleFlipAcross": "A flip view of five pages",
