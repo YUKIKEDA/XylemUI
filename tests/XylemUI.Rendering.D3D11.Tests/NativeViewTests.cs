@@ -778,6 +778,39 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A native view's notice that its cursor changed reaches what the renderer was given for it, whether it was given before the
+    /// window's composition was made or after (design §5.0.6, "カーソル").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels; its renderer is given a first counter before it draws.
+    ///
+    /// Steps:
+    /// - Show a frame with a native view; the view tells its site that its cursor changed. Give the renderer a second counter; the
+    ///   view tells it again.
+    ///
+    /// Expected:
+    /// - The first counter is 1, the second is 1.
+    /// </remarks>
+    [Fact]
+    public void CursorChanged_CallsWhatTheRendererWasGiven() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            int first = 0;
+            int second = 0;
+            ((IRenderTarget)shown.Renderer).UseNativeCursor(() => first++);
+            shown.Render(list => list.NativeView(view, 20, 20, 40, 40));
+
+            view.Site!.CursorChanged();
+            ((IRenderTarget)shown.Renderer).UseNativeCursor(() => second++);
+            view.Site!.CursorChanged();
+
+            Assert.Equal((1, 1), (first, second));
+        });
+
+    /// <summary>
     /// A native view that puts new content in its layer between frames, as a web view does when its browser is ready, has it shown with
     /// no other frame (Issue #2436).
     /// </summary>

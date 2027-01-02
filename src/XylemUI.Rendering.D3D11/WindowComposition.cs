@@ -260,8 +260,23 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
         }
     }
 
+    /// <summary>
+    /// Gets or sets what the window's native views call when their cursor changes (<see cref="IRenderTarget.UseNativeCursor"/>).
+    /// </summary>
+    internal Action? NativeCursorChanged { get; set; }
+
     /// <inheritdoc/>
     nint INativeViewSite.Window => _window;
+
+    /// <inheritdoc/>
+    void INativeViewSite.CursorChanged()
+    {
+        UiThread.VerifyAccess();
+        if (_device is not null)
+        {
+            NativeCursorChanged?.Invoke();
+        }
+    }
 
     /// <inheritdoc/>
     void INativeViewSite.ContentChanged()
