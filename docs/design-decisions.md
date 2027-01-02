@@ -3604,7 +3604,7 @@ Rejected:
   - Web のページに特有の形: 目次の追従（Anchor）、固定（Affix）、浮くボタンと「先頭へ戻る」、サイト用のナビゲーションメニュー、読み込み続ける記事の列（Feed）、透かし
   - 用途の狭いもの: QR コード、LCD 風の数字、音量と錠のボタン、アプリの選択、レコードを送る帯（BindingNavigator）、元に戻す履歴の一覧、付箋、起動時の画面、「これは何？」のヘルプ、画像の置き場
   - MDI（窓の中の子窓。ドッキングの行 DK1 で置き換える）
-  - OS が持つ機能を包むもの: 印刷のダイアログ。WebView・動画・地図・インク・カメラ・音・OS の通知・JumpList・トレイのアイコンは、部品の範囲でなく、行 D11・D12 と、要るときの別の行で決める
+  - OS が持つ機能を包むもの: 印刷のダイアログ。WebView・動画・地図・インク・カメラ・音・OS の通知・JumpList・トレイのアイコンは、部品の範囲でなく、行 D11・D12 と、要るときの別の行で決める（JumpList は行 PL7、サムネイルツールバーは行 PL8、メディア制御は行 PL9）
   - レイアウトの道具を部品に数える: 比率を保つ枠、高さが不揃いな格子、重ねる入れ物、幕（Dialog の一部）
   - 部品でない WinUI 3 Gallery のページ（Fundamentals・Design・Accessibility・Motion・Windowing・System・Shell）を部品の範囲に入れる（Gallery のページとしては G1 の設計で扱う）
 
@@ -6636,6 +6636,17 @@ Rejected:
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
 
+## 予定表の標準の入力の画面の、リソースの欄（行 SC9、Issue #2294）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2294#issuecomment-8284630563)。設計書 §13.1「予定表のタイムライン」の「入力の画面」）:
+  開始と終了の下、分類の上に、ラベル「リソース」と、印の付く一覧（`Fluent.ListBox`、複数選択、高さは最大 160 でスクロール）を置く。
+
+Reason:
+  選べる行と選んだ行が、開かずに一度に見える。複数選ぶのに、開いて閉じる手間が無い。
+
+Rejected:
+  - 分類の欄と同じ、1 行の欄を開いて選ぶ形。画面は小さいが、選んだ行が 2 つ以上の時に 1 行に収まらず、選ぶたびに開く必要がある
+
 ## WebView の新しい窓、開発者ツール、データの置き場所、ランタイムが無い時（行 WV1、Issue #1810）
 
 Decision（[2027-01-02 にオーナーが 4 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)。設計書 §5.0.6「行 WV1 の作り」の決定 13〜16）:
@@ -6917,3 +6928,16 @@ Rejected:
   - 箱を今の List のままにする（見出しから行に入ると「リスト」と読み、表なのにリストと聞こえる）
   - 箱を GenericContainer にする（AccessKit が箱を木から外し、根の行の位置の「1の4」が読まれなくなる）
   - `RowGroup` を内部の値にとどめ、公開しない（NVDA に渡る内容は同じだが、アプリが自分の表の行の箱に使えない。オーナーが公開を選んだ）
+
+## 範囲のスライダーのつまみの名前の形（Issue #2534）
+
+Decision（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2534#issuecomment-8305940429)。設計書 §13.1「Slider」の「つまみの名前の形」）:
+  `SliderOptions.StartName`・`EndName` を `Func<string>?` にする。部品は effect の中で呼び、関数が読む signal が変わると、つまみの名前を書き直す。
+
+Reason:
+  前の `string?` は、つまみを作る時に 1 回だけ読んだので、アプリの言語を切り替えても前の言語の名前が残った。Core の `AppMenuItem.Title` がすでに同じ形（読む signal が変わると読み直す `Func<string>`）で、アプリは同じ書き方で済む。Primitives の内部の欄（`TextFieldOptions.PlaceholderSource`、`SliderOptions.DefaultName`）も同じ形である。固定の名前は `static () => "Low"` と書く。
+
+Rejected:
+  - `IReadOnlySignal<string>?` にする（アプリは `Computed.Create` で包んで渡すことになる。設定の文字に signal を取る前例が XylemUI に無い）
+  - `string?` を残し、`Func<string>?` の欄を別の名前で足す（同じ意味の欄が 2 つずつになる）
+  - `string?` のまま、アプリが言語の変化でスライダーを作り直す（Gallery の #2507 の回避。つまみのフォーカスとドラッグの途中が失われ、どのアプリも同じ回避を書くことになる）

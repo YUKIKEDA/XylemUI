@@ -562,8 +562,8 @@ public sealed record SliderOptions
     public bool IsDirectionReversed { get; init; }
     public Action? ChangeEnd { get; init; }                  // 変更の終わり。型は PR #1047 の問い 2
     public Func<double, string>? ValueText { get; init; }    // a11y の値の文字
-    public string? StartName { get; init; }                  // 範囲のスライダーの始まりのつまみの名前。null は全体の名前（2 巡目の 11）
-    public string? EndName { get; init; }
+    public Func<string>? StartName { get; init; }            // 範囲のスライダーの始まりのつまみの名前。読む signal が変わると読み直す。null は全体の名前（2 巡目の 11、Issue #2534）
+    public Func<string>? EndName { get; init; }
     public Func<Element>? Track { get; init; }               // 溝の見た目。PR #1047 の問い 3
     public Func<SliderThumb, Element>? Thumb { get; init; }  // つまみの見た目。PR #1047 の問い 3
     public Func<SliderThumb, Element>? ValueTip { get; init; }   // 値の吹き出しの中身。PR #1047 の問い 4。つまみを受けるのは PR #1056 のレビューの O4 で決定（https://github.com/YUKIKEDA/XylemUI/pull/1056#issuecomment-7434488481 ）
@@ -680,6 +680,7 @@ public sealed record DialOptions
   - 溝の押下は近い方のつまみを動かす（2 つの値の中点で分ける）。2 つが重なった所を押した時は、最初に動いた向きでつまみを決める（Flutter の `range_slider.dart` 622〜643 行目）。押しただけで動かなければ、どちらのつまみも動かさない（Fluent v9 の `useRangeSliderState.tsx` 196〜198 行目は、重なったつまみの押下で最初の動きを待つ）
   - つまみごとに Tab で止まり、a11y の Slider の節を 1 つずつ持つ。各つまみの `Range` の最小と最大は、もう一方のつまみの値で狭める（1 巡目の 9）
   - つまみの名前: `StartName`・`EndName`。null なら全体の名前（アプリが `Slider` の返す要素に付けた `AccessibilityInfo.Name`。根の LabelledBy は追わない。決定（PR #1056 の問い 3））を両方に使う（Fluent v9 の `react-range-slider-preview/library/src/components/RangeSlider/useRangeSlider.ts` 76〜79・103〜106 行目）。組み込みの「最小」「最大」の文言は持たない（2 巡目の 11）
+  - つまみの名前の形（決定、https://github.com/YUKIKEDA/XylemUI/issues/2534#issuecomment-8305940429 ）: `StartName`・`EndName` は `Func<string>?` で、部品は effect の中で呼ぶ。関数が読む signal（アプリの言語の文言など）が変わると読み直し、つまみの部品の情報を書き直す。Core の `AppMenuItem.Title` と同じ形である。前は `string?` で、つまみを作る時に 1 回だけ読んだので、アプリの言語を切り替えても前の言語の名前が残った（Issue #2534）
   - 片方のつまみだけを使えなくする口は持たない（2 巡目の 11。Fluent v9 だけが `startDisabled`・`endDisabled` を持つ）
 - **評価（1 巡目の 10、2 巡目の 12・13・14・15 で決定）:**
   - 値は `double?` で、`null` が未評価である。描く時は半端な値も星の一部を塗って見せる（`RatingItem.Fill`）。WinUI の `Value` は既定 −1 が未評価で、`MaxRating` の既定は 5、`IsClearEnabled` の既定は true、`InitialSetValue` の既定は 1 である（`controls/dev/RatingControl/RatingControl.idl` 61〜73 行目）
@@ -6570,11 +6571,11 @@ public sealed class MarkdownDocument
 - **編集:** 選択・キャレット・元に戻す・クリップボード・IME は、§4.7 と §4.9 の決まりと同じである。IME との口 `ITextInputClient` は、範囲を渡して文字を写す形（`CopyText`）なので、rope でも文字の全体を作らずに答えられる。`TextEditor` は `string` を持つので、元に戻すのまとめ方と命令を、入れ物によらない形に分けて両方で使う（写しは作らない）
   - 変換中の文字は、入れ物に直に書き、確定した時に 1 回の「元に戻す」にまとめる（提案）。`TextField` は変換中の文字を Signal に出さないが、入れ物には、出す前の文字を別に持つ所が無い。zed と VS Code も、変換中の文字を文書に書く
   - アプリが入れ物を変えた時は、選択を文字に付けて動かし、元に戻す記録を捨てる。`TextField` の Signal への書き込みと同じである
-- **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、行 CE1a で足す（下の「本格的なコードエディタ」）。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
+- **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、`Language` に `CodeLanguage` を渡した時に、行 CE1a で入った（下の「本格的なコードエディタ」）。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
 - **Home（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668883)））:** 行の最初の、空白でない文字へ行く。もう 1 回押すと行の頭へ行く
 - **行の全体のコピー（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668460)））:** 何も選ばずにコピーか切り取りをすると、キャレットのある行の全体を、改行ごと取る。その文字をコードの欄に貼ると、キャレットのある行の上に入る（貼る場所も[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
 - **キャレットのある行（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））:** 細い枠で囲む。枠は行番号の所から右の端までで、文字を選んでいる間は出さない（範囲と、選んでいる間のことも[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
-- **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** コードの欄ではしない。言語ごとの設定と一緒に、行 CE1a で入れる（下の「本格的なコードエディタ」）
+- **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** `Language` が null のコードの欄ではしない。渡した時は、言語ごとの設定 `CodeLanguage` で閉じる（行 CE1a。下の「本格的なコードエディタ」）
 - **Tab（決定（[1 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014120576)））:** Tab は字下げで、Shift+Tab は戻す。Ctrl+M で、Tab が次の部品へ移る形と切り替え、もう一度押すと戻る（決定（[8069097996](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069097996)）。macOS は Ctrl+Shift+M で、VS Code から導いた）。今ある文字の欄（`TextField`）は変えない。zed の既定のキーも Tab と Shift+Tab を字下げに割り当てる（`assets/keymaps/default-windows.json` 65〜66 行目）
   - 選択が 2 行以上にかかる時は、かかる行の全部を字下げする。1 行の中の時は、次の `TabSize` の倍数の桁まで空白を入れる（`IndentWithSpaces = false` ではタブの文字を 1 つ）。既定は空白 4 つである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046538)）。zed `assets/settings/default.json` 1690・1692 行目）
   - 出る方法を利用者に知らせる（WCAG 2.1.2）。欄に入った時に読む説明文に、出るためのキーを書く（下の「欄から出るキーの説明と知らせ」）
@@ -6752,6 +6753,8 @@ public FoldRanges? Folding { get; init; } = FoldRanges.Indent;           // null
 
 - **測ること:**
   1. 行 CE1a と CE1b: コードの欄の無い見本（`samples/Todo`）と、ある見本の NativeAOT の実行ファイルの大きさ。前者は変わらないこと
+     - 行 CE1a の結果（Release、win-x64。main 2ff3bc0ee と [PR #2521](https://github.com/YUKIKEDA/XylemUI/pull/2521) の 861af9003）: `samples/Todo` は 8,307,200 B で変わらない。`samples/Code` は 7,947,776 → 8,355,328 B（+407,552 B）である。ILC の地図では、名前に `RegularExpressions` を含む項目が 148,524 B（`CLike` の Enter の規則が使う正規表現）、コードの欄と言語の設定の項目が 27,216 B で、残りは型の表と GC の情報などである。`RegexOptions` を渡すと NativeAOT が NonBacktracking の仕組みを残すので（地図で 260,269 B）、規則の式は options を取らずに作る
+     - 行 CE1b: その PR で測る
   2. 行 CE1b: N100 で、20 MB の文字を普通の語と普通の正規表現で探す時間。この値から時間の上限を決める
   3. 行 CE1c: 10 万行の欄で、100 個のカーソルで 1 字打った時の 1 打からフレームまでの時間と割り当て
   4. 行 CE1d: 10 万行の欄で、字下げから範囲を作る時間（背景のスレッド）と、1 つ畳んだ時と開いた時のフレームの時間
@@ -7457,6 +7460,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - **なぞる時と開く時の細かい決まり（行 SC4）:**
   - 終日の段で始めたなぞりは段の日だけを、格子で始めたなぞりは格子の時間だけを選ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296156)）。FullCalendar は、段と格子をまたいでも 1 つの範囲につなぎ、終日かどうかは始めた側で決める（同じファイル 131〜180 行目）
   - 色を付けた範囲に、始まりと終わりの時刻を書く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296511)）。FullCalendar が時刻まで出すのは、`selectMirror` を選んだ時だけである（`timegrid/components/TimeGridCol.tsx` 67〜72 行目）
+  - 範囲の地は、ブランドの色を薄くした透ける色で、時間の線と予定が透けて見える。ハイコントラストには透ける色が無いので、範囲の地を面の地（`Window`）にし、線は範囲の枠で止める（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2358#issuecomment-8303517877)。タイムラインの明・暗・ハイコントラストと、週の表示のハイコントラストの見た目。予定の箱と同じ形で、線が範囲の時刻を横切らない）
   - なぞり始めると、フォーカスは時刻のマスへ移る。フォーカスが予定表の外にあっても、Esc で取り消せる（導いた）: Esc での取り消しは §7「ドラッグ＆ドロップ」と同じにすると決めている
   - 離すと、時刻のマスとフォーカスが範囲の始まりへ移り、`OpenEditor` を呼ぶ。色はその時に消える（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296837)）。FullCalendar は、次にほかの所を押すまで色を残す（`interactions/UnselectAuto.ts` 46〜62 行目、`options.ts` 2219 行目）
   - 指とペンでは、空いた時間を長押ししてからなぞる（導いた。§7 の長押しと同じで、長押しの前の動きは格子をスクロールする）
@@ -7625,12 +7629,13 @@ public sealed class PageUp; public sealed class PageDown;
 | 割り当てなし | 田中さんだけが外れ、佐藤さんは残る | [決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088466081) |
 | 同じ田中さんの行 | 変わらない。時刻だけが変わる | 導いた |
 
-- 割り当ての無い予定を鈴木さんの行へ落とすと、鈴木さんだけの予定になる（導いた）。替わった人は、元の人と同じ番号の所に入れる（内部の選択）。時刻も行も変わらない所で離した時は、`Change` を呼ばない（導いた）
-- まとまりの見出しの行と畳んだ行には落とせない。置けない印を出す（導いた。どの人かが決まらない）
+- 割り当ての無い予定を鈴木さんの行へ落とすと、鈴木さんの予定になる（導いた）。`Resources` に、どの行にも無いキーがあれば、それは残し、鈴木さんをその後ろに入れる（導いた。アプリのデータを、使う人が見ていない所で消さない。標準の入力の画面も、一覧に無いキーを残す）。替わった人は、元の人と同じ番号の所に入れる（内部の選択）。時刻も行も変わらない所で離した時は、`Change` を呼ばない（導いた）
+- まとまりの見出しの行と畳んだ行には落とせない。置けない印を出す（導いた。どの人かが決まらない）。予定を持ったまま畳んだまとまりの上で止めても、まとまりは開かない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296885764)。列の表示も同じ）
 - ドラッグでは、終日の予定と時刻のある予定は入れ替わらない（導いた。タイムラインには、終日の段という落とす先が無い）。月では日だけが変わり、時刻は残る（上の月の格子と同じ）
 - **長さを変える（導いた）:** 予定の左と右の端をつかむ。当たりの大きさと、いちばん短い長さは、上の「長さを変える」と同じである。長さを変えている間は、行をまたいでも、行は変わらない
 - **空いた時間をなぞる（導いた）:** 1 つの行の中で左右になぞると、その行の人の新しい予定になる。月では、なぞった日の終日の予定になる。「割り当てなし」の行でなぞると、割り当ての無い予定になる。ほかの行へ出ても、範囲は始めた行のままである
 - **入力の画面（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604601)）:** 標準の画面は、`Resources` を渡した予定表でだけ、行を 2 つ以上選べる欄を出す。新しい予定の行は `AppointmentDraft.Resources` で渡す。欄が無いと、使う人は 2 人目を足せない
+  - **欄の見た目（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2294#issuecomment-8284630563)）:** Fluent の標準の画面では、開始と終了の下、分類の上に、ラベル「リソース」（英語は Resources。`PrimitiveStrings.ScheduleResourcesLabel`）と、印の付く一覧（`Fluent.ListBox`、複数選択）を置く。行は `Resources` を返した順に並べ、予定がもう持つ行に印を付ける。一覧は高さ 160 で止め、中をスクロールする。予定が持つ行のうち、`Resources` に無い物は、一覧に出さずに変えないまま残す
 - 端の自動スクロールは、縦（行）と横（時間）の両方で働く（導いた。§7「ドラッグ＆ドロップ」）
 
 **キーと a11y:**
