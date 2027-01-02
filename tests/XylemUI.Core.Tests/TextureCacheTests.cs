@@ -1,6 +1,6 @@
 namespace XylemUI.Core.Tests;
 
-// The table of a window's images (design §5.0.4, "Owner and lifetime"; row IM1): generational handles, the queue of uploads that
+// The table of the app's images (design §5.0.4, "Owner and lifetime"; row IM1): generational handles, the queue of uploads that
 // the renderer empties and that drops the pixels, and the queue of released slots whose textures it lets go.
 public sealed class TextureCacheTests
 {

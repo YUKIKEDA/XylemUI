@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The spike of row WV1 (design §5.0.6, Issue #1810): a window whose lower part is a WebView2 page, placed through the internal seam
+    of row NV1 (INativeView), with the loader linked into the NativeAOT executable. WebViewSpikeVariant picks what the lower part is:
+    page (the WebView2 page, with the spike's own part), part (the page shown by XylemUI.WebView's element, Web.WebView), and box (a
+    gray box of the same place, without XylemUI.WebView), so that measure.ps1 reads the size each adds. run.ps1 runs the page or the
+    part variant on a PC with a screen and writes what it saw.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <RootNamespace>WebViewSpike</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <WebViewSpikeVariant Condition="'$(WebViewSpikeVariant)' == ''">page</WebViewSpikeVariant>
+    <DefineConstants Condition="'$(WebViewSpikeVariant)' == 'page'">$(DefineConstants);PAGE</DefineConstants>
+    <DefineConstants Condition="'$(WebViewSpikeVariant)' == 'part'">$(DefineConstants);PART</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
+    <PackageReference Include="TerraFX.Interop.Windows" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'box'">
+    <ProjectReference Include="..\..\src\XylemUI.WebView\XylemUI.WebView.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'page'">
+    <Compile Remove="WebPage.cs;ComHandler.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'part'">
+    <Compile Remove="PartPage.cs" />
+  </ItemGroup>
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+  <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
+  <Import Project="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.targets" />
+  <Import Project="..\..\samples\PlatformHost.targets" />
+  <Import Project="..\..\src\XylemUI.WebView\XylemUI.WebView.targets" Condition="'$(WebViewSpikeVariant)' != 'box'" />
+</Project>
