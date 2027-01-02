@@ -104,7 +104,7 @@ public sealed class ScrollBarPartsTests
         _ = app.PumpAndSettle();
 
         Assert.Equal(160, app.Tree.ScrollOffsetOf(box.Node).Y);
-        Assert.Equal(row, app.Tree.Focus.Focused);
+        Assert.Equal(row, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal((1, true), (selection.Count, selection.IsSelected("i0")));
     }
 

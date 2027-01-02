@@ -212,7 +212,7 @@ internal sealed class TreeScene : IDisposable
     public double UpdateAccessibility()
     {
         long start = Stopwatch.GetTimestamp();
-        _tree.UpdateAccessibility();
+        _tree.MainWindow.UpdateAccessibility();
         return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
@@ -318,7 +318,7 @@ internal sealed class TreeScene : IDisposable
     public void SendFrameRequestsTo(Action callback)
     {
         IFrameScheduler scheduler = _scene.HostWindow!.FrameScheduler;
-        _tree.FrameNeeded = () => scheduler.RequestFrame(callback);
+        _tree.MainWindow.FrameNeeded = () => scheduler.RequestFrame(callback);
     }
 
     // Counts a move whose point the hit test gave to a node other than the target, and keeps the index of the first such box.

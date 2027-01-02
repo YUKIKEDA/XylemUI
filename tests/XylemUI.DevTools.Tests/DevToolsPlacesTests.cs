@@ -107,11 +107,11 @@ public sealed class DevToolsPlacesTests : IDisposable
         Assert.Equal(line, tree.PlaceOf(check)?.Line);
         Assert.All(Below(tree, check), node => Assert.Equal(line, tree.PlaceOf(node)?.Line));
 
-        var before = new HashSet<NodeHandle>(Below(tree, tree.Root));
+        var before = new HashSet<NodeHandle>(Below(tree, tree.MainWindow.Root));
         shown.Set(true);
         _ = app.PumpAndSettle();
 
-        NodeHandle made = Assert.Single(Below(tree, tree.Root), node => !before.Contains(node));
+        NodeHandle made = Assert.Single(Below(tree, tree.MainWindow.Root), node => !before.Contains(node));
         Assert.Null(tree.PlaceOf(made));
     }
 

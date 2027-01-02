@@ -61,12 +61,12 @@ public sealed class FluentFieldFocusTests
             Options(Light)
         );
         _ = app.PumpAndSettle();
-        bool itself = app.Tree.Focus.CanFocus(part.Node);
+        bool itself = app.Tree.MainWindow.Focus.CanFocus(part.Node);
 
         bool took = part.Focus();
         _ = app.PumpAndSettle();
 
-        NodeHandle focused = app.Tree.Focus.Focused;
+        NodeHandle focused = app.Tree.MainWindow.Focus.Focused;
         SemanticsRole? role = Focused(app)?.Role;
         Assert.False(itself);
         Assert.True(took);
@@ -127,15 +127,15 @@ public sealed class FluentFieldFocusTests
 
         bool[] refused = [disabled.Focus(), hidden.Focus()];
         _ = app.PumpAndSettle();
-        NodeHandle afterRefused = app.Tree.Focus.Focused;
-        app.Tree.Focus.PushScope(column.Node, modal: true);
+        NodeHandle afterRefused = app.Tree.MainWindow.Focus.Focused;
+        app.Tree.MainWindow.Focus.PushScope(column.Node, modal: true);
         bool outside = shown[0].Focus();
         _ = app.PumpAndSettle();
-        NodeHandle afterOutside = app.Tree.Focus.Focused;
+        NodeHandle afterOutside = app.Tree.MainWindow.Focus.Focused;
         bool inScope = inside.Focus();
         _ = app.PumpAndSettle();
-        bool inScopeFocused = IsInside(app, app.Tree.Focus.Focused, inside.Node);
-        app.Tree.Focus.PopScope(column.Node);
+        bool inScopeFocused = IsInside(app, app.Tree.MainWindow.Focus.Focused, inside.Node);
+        app.Tree.MainWindow.Focus.PopScope(column.Node);
         _ = app.PumpAndSettle();
 
         on.Set(false);
@@ -155,7 +155,7 @@ public sealed class FluentFieldFocusTests
         Assert.Equal(2, shown.Count);
         Assert.False(gone);
         Assert.True(again);
-        Assert.True(IsInside(app, app.Tree.Focus.Focused, shown[^1].Node));
+        Assert.True(IsInside(app, app.Tree.MainWindow.Focus.Focused, shown[^1].Node));
     }
 
     /// <summary>
@@ -251,7 +251,7 @@ public sealed class FluentFieldFocusTests
     private static Element Item(IReadOnlySignal<string> item) => Elements.Text(() => item.Get());
 
     private static AccessibilityNodeInfo? Focused(HeadlessApp app) =>
-        app.Tree.Focus.Focused.IsNone ? null : app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused));
+        app.Tree.MainWindow.Focus.Focused.IsNone ? null : app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
 
     private static bool IsInside(HeadlessApp app, NodeHandle node, NodeHandle box)
     {

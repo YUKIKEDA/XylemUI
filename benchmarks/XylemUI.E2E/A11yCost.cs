@@ -340,7 +340,7 @@ internal static class A11yCost
         }
 
         using Win32Window? window = accessKit ? new Win32Window("a11y", 800, 600) : null;
-        using Win32Accessibility? provider = window is null ? null : new Win32Accessibility(window, tree);
+        using Win32Accessibility? provider = window is null ? null : new Win32Accessibility(window, tree.MainWindow);
         if (window is not null)
         {
             window.Accessibility = provider;
@@ -350,21 +350,21 @@ internal static class A11yCost
         if (window is not null)
         {
             _ = TerraFX.Interop.Windows.Windows.SendMessageW(window.Hwnd, WM.WM_GETOBJECT, 0, UiaRootObjectId);
-            if (!tree.AccessibilityActive)
+            if (!tree.MainWindow.AccessibilityActive)
             {
                 throw new InvalidOperationException("The window's WM_GETOBJECT did not make the accessibility tree.");
             }
         }
         else
         {
-            tree.Accessibility.Start();
+            tree.MainWindow.Accessibility.Start();
         }
 
         report.Number("start_us", Stopwatch.GetElapsedTime(started).TotalMicroseconds);
-        report.Number("nodes", CountNodes(tree.Accessibility.Root!));
+        report.Number("nodes", CountNodes(tree.MainWindow.Accessibility.Root!));
         if (owned > 0)
         {
-            int held = tree.Accessibility.Find(holder)?.Children.Count ?? 0;
+            int held = tree.MainWindow.Accessibility.Find(holder)?.Children.Count ?? 0;
             report.Number("owned_held", held);
             if (held != owned)
             {
@@ -386,13 +386,13 @@ internal static class A11yCost
             long t1 = Stopwatch.GetTimestamp();
             LayoutEngine.RunLayoutPass(tree);
             long t2 = Stopwatch.GetTimestamp();
-            tree.Accessibility.Update();
+            tree.MainWindow.Accessibility.Update();
             long t3 = Stopwatch.GetTimestamp();
-            tree.Accessibility.Update();
+            tree.MainWindow.Accessibility.Update();
             long t4 = Stopwatch.GetTimestamp();
             Invalidation.Invalidate(tree, first, ChangeKind.Color);
             long t5 = Stopwatch.GetTimestamp();
-            tree.Accessibility.Update();
+            tree.MainWindow.Accessibility.Update();
             long t6 = Stopwatch.GetTimestamp();
             if (i >= 0)
             {
@@ -404,7 +404,7 @@ internal static class A11yCost
             }
         }
 
-        report.Number("refreshed", tree.Accessibility.LastRefreshed);
+        report.Number("refreshed", tree.MainWindow.Accessibility.LastRefreshed);
         if (focusableBox > 0)
         {
             // Each frame renames the group: the stage writes its node again, and looks up its access key.
@@ -415,12 +415,12 @@ internal static class A11yCost
                 boxInfo.Set(boxInfo.Peek() with { Name = (i & 1) == 0 ? "odd" : "even" });
                 LayoutEngine.RunLayoutPass(tree);
                 long t0 = Stopwatch.GetTimestamp();
-                tree.Accessibility.Update();
+                tree.MainWindow.Accessibility.Update();
                 long t1 = Stopwatch.GetTimestamp();
                 if (i >= 0)
                 {
                     renamed[i] = Stopwatch.GetElapsedTime(t0, t1).TotalMicroseconds;
-                    written += tree.Accessibility.Find(boxNode)?.Name == boxInfo.Peek().Name ? 1 : 0;
+                    written += tree.MainWindow.Accessibility.Find(boxNode)?.Name == boxInfo.Peek().Name ? 1 : 0;
                 }
             }
 
@@ -443,7 +443,7 @@ internal static class A11yCost
                 Invalidation.NotifyWindowResized(tree, root, new Size((i & 1) == 0 ? 799 : 800, 20_000));
                 LayoutEngine.RunLayoutPass(tree);
                 long t0 = Stopwatch.GetTimestamp();
-                tree.Accessibility.Update();
+                tree.MainWindow.Accessibility.Update();
                 long t1 = Stopwatch.GetTimestamp();
                 if (i >= 0)
                 {
@@ -464,7 +464,7 @@ internal static class A11yCost
                 drawnTick.Set(i & 1);
                 long allocated = GC.GetAllocatedBytesForCurrentThread();
                 long t0 = Stopwatch.GetTimestamp();
-                tree.Accessibility.Update();
+                tree.MainWindow.Accessibility.Update();
                 long t1 = Stopwatch.GetTimestamp();
                 if (i >= 0)
                 {
@@ -491,7 +491,7 @@ internal static class A11yCost
                 NodeHandle lastRow = tree.Nodes.GetRef(listBox).LastChild;
                 if (i == 0)
                 {
-                    mapsBefore = tree.Accessibility.TargetMapsMade;
+                    mapsBefore = tree.MainWindow.Accessibility.TargetMapsMade;
                 }
 
                 y += 20;
@@ -499,7 +499,7 @@ internal static class A11yCost
                 LayOutWithRows(tree);
                 long allocated = GC.GetAllocatedBytesForCurrentThread();
                 long t0 = Stopwatch.GetTimestamp();
-                tree.Accessibility.Update();
+                tree.MainWindow.Accessibility.Update();
                 long t1 = Stopwatch.GetTimestamp();
                 if (i >= 0)
                 {
@@ -515,8 +515,8 @@ internal static class A11yCost
             report.Series("scroll_stage_bytes", [.. bytes]);
 
             report.Number("scroll_link_frames", linkFrames);
-            report.Number("scroll_refreshed", tree.Accessibility.LastRefreshed);
-            report.Number("scroll_map_builds", tree.Accessibility.TargetMapsMade - mapsBefore);
+            report.Number("scroll_refreshed", tree.MainWindow.Accessibility.LastRefreshed);
+            report.Number("scroll_map_builds", tree.MainWindow.Accessibility.TargetMapsMade - mapsBefore);
             if (targetsInRows)
             {
                 int inRange = 0;

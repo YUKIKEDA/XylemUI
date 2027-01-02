@@ -355,14 +355,14 @@ internal static class TabsCost
         // Focuses the first box of the selected content.
         public void FocusContent()
         {
-            _ = _tree.Focus.Focus(_firsts[_selected.Peek()]);
+            _ = _tree.MainWindow.Focus.Focus(_firsts[_selected.Peek()]);
             _frames.RunFrame();
         }
 
         // Focuses the selected tab.
         public void FocusTab()
         {
-            _ = _tree.Focus.Focus(_tabs[_selected.Peek()]);
+            _ = _tree.MainWindow.Focus.Focus(_tabs[_selected.Peek()]);
             _frames.RunFrame();
         }
 
@@ -384,7 +384,7 @@ internal static class TabsCost
             int from = _selected.Peek();
             Press(right ? Key.Right : Key.Left, KeyModifiers.None);
             int expected = right ? (from + 1) % _count : from;
-            if (_tree.Focus.Focused != _tabs[expected] || _selected.Peek() != from)
+            if (_tree.MainWindow.Focus.Focused != _tabs[expected] || _selected.Peek() != from)
             {
                 throw new InvalidOperationException($"The arrow did not move the focus alone to the step {expected}.");
             }
@@ -393,7 +393,7 @@ internal static class TabsCost
         // Enter on the focused step, which selects it.
         public void StepEnter()
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             Press(Key.Enter, KeyModifiers.None);
             if (_tabs[_selected.Peek()] != focused)
             {
@@ -564,9 +564,9 @@ internal static class TabsCost
         {
             int k = _selected.Peek();
             NodeHandle expected = inContent ? _firsts[k] : _tabs[k];
-            if (_tree.Focus.Focused != expected)
+            if (_tree.MainWindow.Focus.Focused != expected)
             {
-                NodeHandle focused = _tree.Focus.Focused;
+                NodeHandle focused = _tree.MainWindow.Focus.Focused;
                 string where =
                     focused.IsNone ? "nowhere"
                     : _tabs.FirstOrDefault(p => p.Value == focused) is { Value.IsNone: false } tab ? $"on the tab {tab.Key}"

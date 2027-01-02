@@ -5533,6 +5533,25 @@ Rejected:
 
 ---
 
+## 編集できる表のコピー（行 DG1f、Issue #2331）
+
+Decision（2026-12-26 にオーナーが決定、[Issue #2331 のコメント 8285285821](https://github.com/YUKIKEDA/XylemUI/issues/2331#issuecomment-8285285821) と [8285307519](https://github.com/YUKIKEDA/XylemUI/issues/2331#issuecomment-8285307519) の 6 つ。設計書 §13.1「編集できる表」「表のコピー」）:
+  1 行も選んでいない時は今のセルを写す。数は全部の桁を写す。値を持たない列は空のセルにし、列の `CopyText` で文字を渡せる。タブか改行のあるセルと `"` で始まるセルだけを `"` で囲む。クリップボードには文字だけを置く。動作は `text::Copy` を使う。
+Reason:
+  表計算に貼った時に、行と列と値が崩れない。何も起きないコピーは、前にコピーした物を気づかずに貼らせる。`text::Copy` なら、アプリの「コピー」1 つで表も文字の欄も写せる。
+Rejected:
+  - 1 行も選んでいない時は何もしない（WCT、`DataGrid.cs` 6797 行目。Avalonia、6098 行目）。選べない表では、いつも何も写せない
+  - 数を見た目の桁で写す（AG Grid）。写した先で桁が落ちる
+  - 値を持たない列を飛ばす。列の位置が画面とずれる
+  - 値を持たない列を空にするだけで、`CopyText` を足さない。ボタンや絵の列の意味を、アプリが写せない
+  - いつも全部のセルを囲む（Avalonia、6065〜6088 行目）。文字の編集に貼ると `"` だらけになる
+  - タブと改行をそのまま写す（WCT、6352〜6362 行目）。貼った先でセルが割れる
+  - タブを空白に変える（WPF の `DataGridClipboardHelper.cs`）。セルの文字が変わる
+  - HTML の表も置く（WPF）。主な行き先の表計算には、文字だけで貼れる
+  - 表だけの動作 `datagrid::Copy` を足す。アプリの「コピー」のメニューが、表と文字の欄で 2 つに分かれる
+
+---
+
 ## 編集できる表の追加の機能（行 DG1g、Issue #1822）
 
 Decision（2026-12-26 にオーナーが決定、[Issue #1822 のコメント 8088014485](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088014485)〜[8088229631](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088229631) の 9 つ。設計書 §13.1「編集できる表」「追加の機能」）:
@@ -5591,6 +5610,20 @@ Rejected:
   - パスのシェーダの用意ができたかを、1 画素の試し描きと問い合わせで調べる（作り手の選択。同じ PC で、試し描きの呼び出し自体が 125〜131 ms 止まった。代わりに 1 秒待つ）
 
 ---
+
+## 形どうしの計算と変換（行 R15、Issue #1743）
+
+Decision（オーナーが決定: https://github.com/YUKIKEDA/XylemUI/issues/1743#issuecomment-8296908822 、名前: https://github.com/YUKIKEDA/XylemUI/issues/1743#issuecomment-8296982488 ）:
+  2 つの形から `Combine` で 1 つの形を作る。計算は、合わせる・重なりだけ・引く・重なりを除く、の 4 つで、`PathOperation` の値で渡す。結果は曲線のまま残す。形の変換 `Transform` も持つ。どちらにも、前に作った形へ書き直す `Into` の付くメソッドを持つ（設計書 §5.0「形どうしの計算と変換」）。
+Reason:
+  図形を編集するアプリは、合わせた形の輪郭に線を引き、後から拡大する。曲線のままなら、拡大しても滑らかである。ドラッグの間は形が毎フレーム変わるので、行 R5 の「毎フレーム変わる形を確保 0 で描く」に、計算の結果も入れる。計算の種類を値で渡すと、使う人が選んだ計算をそのまま渡せる。Flutter 3.47.8 の `Path.combine`（`painting.dart` 3157 行目）と Avalonia 12.1.4 の `CombinedGeometry` も、種類を列挙型で受け取る。
+Rejected:
+  - 計算ごとにメソッドを分ける（`Union`・`Intersect`・`Except`・`Xor` と、それぞれの `Into`）。種類を選ばせるアプリに分岐が要り、メソッドが 8 つになる
+  - 計算を、合わせる・重なりだけ・引く、の 3 つにする。重なりを除く計算は、Flutter・Avalonia・WPF・Win2D のどれにもある
+  - 結果を短い直線に替える。後から拡大すると角が見える
+  - 結果をいつも新しい形にする。毎フレーム変わる形で、フレームごとに確保する
+  - 変換を別の行にする。ずらした形どうしを合わせるアプリが、全部の点を計算し直すことになる
+  - Flutter の `reverseDifference`（2 つ目から 1 つ目を引く）を持つ。2 つの形を入れ替えれば同じ結果になる（導いた）
 
 ## ジェスチャーとスクロールする箱の拡大（行 I2）
 
@@ -6189,6 +6222,26 @@ Rejected:
 
 ---
 
+## 日付と時刻の選択を開いた時の読み上げ（Issue #1934）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8121175962)。設計書 §13.1「DatePicker と TimePicker」の a11y）:
+  開いた時に「日付の選択」か「時間の選択」を 1 度だけ読ませ、それ以上は読まない。そのために、開く面から役 Dialog を外す。
+  名前は、最初の列の名前の前に付け、フォーカスがその列を離れたら外す（オーナーの決定と、2027-01-02 にナレーターで聞いた結果（[Issue #1934 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8297687690)）から導いた）。
+  面を、名前の無い Group にする（オーナーの決定と、2027-01-02 にナレーターで聞いた結果（[Issue #1934 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8297687690)）から導いた）。名前を付けると、NVDA が名前を 2 度読む。
+
+Reason:
+  役 Dialog の面を開くと、ナレーターは中身を自分で読み進み、選んでいない「1995年、1996年…」を読む。役 Dialog を外した形は、どれも 25 秒待って黙っていた（[4 つの形の聞き比べ](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8121149428)）。日付や時刻の全体は、開く前に欄が読む。
+
+Rejected:
+  - 役 Dialog のままにする。選んでいない行を読み進む
+  - 役 Dialog のまま、日付や時刻の全体の文を最初の中身に置く（同じ日の昼に決めた形）。開いた直後の「1995年」は消えるが、待つと読み進みが残った。この形は「WinUI の日付の選択にもダイアログの印が付く」という誤った前提で選んだ。WinUI（3f2cbed9）が印を付けるのは `Flyout` の時だけで（`FlyoutBase_partial.cpp` 1415〜1419 行目）、日付の選択の面は名前の付いた Pane である
+  - 役 Dialog を外し、面を名前の付いた Group にするだけにする。ナレーターは名前を読まない
+  - 名前を最初の列の名前に足す（「日付の選択 年」）ままにする。最初の列へ戻るたびに、名前をまた読む
+  - 名前を `IAnnouncer` の知らせで出す。ほかの窓を使っていた時に欄をいきなり押して開くと、ナレーターは知らせを読まなかった（2 回中 2 回）。窓の切り替わりの読みに消されたと見ている
+  - 名前と日付の全体の両方を知らせる。日付は、開く前に欄が読んでいる
+
+---
+
 ## 文書の表示のリンクのフォーカスの輪（行 DV4、Issue #1999）
 
 Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)。設計書 §13.1「文書の表示」の「リンク」）:
@@ -6424,6 +6477,17 @@ Reason:
 Rejected:
   - 名前に `WebView2` を入れる（`WebView2Controller` など。macOS と Linux で同じ名前が使えない）
   - XylemUI の失敗の画面を出す（頁ごとの失敗の理由は WebView2 の頁の方が詳しく、言葉もランタイムが訳す。アプリが自分の画面を出したい時は、`NavigationCompleted` で出せる）
+
+## 固定する列の数を後から変える（行 DG1d、Issue #2329）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285150033)。設計書 §13.1「編集できる表」の「列の固定」）:
+  `TableOptions` と `DataGridOptions` の `FrozenCount` を `IReadOnlySignal<int>?` にする。既定の null は何も固定しない。
+
+Reason:
+  アプリは「先頭の列を固定」のようなメニューを、表を作り直さずに作れる。Avalonia 12.1.2 の `FrozenColumnCount` も、表を出した後に変えられる（`DataGrid.cs` 305〜316 行目）。
+
+Rejected:
+  - 行 V2D の `int` のまま、表を作る時に 1 度だけ渡す。数を変えるには表を作り直すことになり、スクロールの位置と編集中の値を失う
 
 ## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
 

@@ -545,17 +545,17 @@ public sealed class HoldButtonTests
             HoldButton(Box().Width(100).Height(30), () => { }, options: new HoldButtonOptions { Delay = 1000 * Ms })
         );
         _ = app.PumpAndSettle();
-        var seen = new List<int> { app.Tree.Animations.Count };
+        var seen = new List<int> { app.Tree.MainWindow.Animations.Count };
 
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
         app.Pump(100 * Ms);
-        seen.Add(app.Tree.Animations.Count);
+        seen.Add(app.Tree.MainWindow.Animations.Count);
         app.Pointer.Up();
-        seen.Add(app.Tree.Animations.Count);
+        seen.Add(app.Tree.MainWindow.Animations.Count);
         app.Pointer.Down();
         app.Pump(1000 * Ms);
-        seen.Add(app.Tree.Animations.Count);
+        seen.Add(app.Tree.MainWindow.Animations.Count);
         app.Pointer.Up();
         _ = app.PumpAndSettle();
 
@@ -699,7 +699,7 @@ public sealed class HoldButtonTests
         app.Pump(500 * Ms);
         app.Tree.SetDisabled(button.Node, true);
         app.Pump(16 * Ms);
-        (double, int) after = (progress.Get(), app.Tree.Animations.Count);
+        (double, int) after = (progress.Get(), app.Tree.MainWindow.Animations.Count);
         app.Pump(TimeSpan.FromSeconds(1));
         app.Pointer.Up();
         _ = app.PumpAndSettle();
@@ -743,7 +743,7 @@ public sealed class HoldButtonTests
         _ = app.PumpAndSettle();
 
         Assert.Equal(0, runs);
-        Assert.Equal(0, app.Tree.Animations.Count);
+        Assert.Equal(0, app.Tree.MainWindow.Animations.Count);
         Assert.Null(app.Time.UntilNextTimer());
     }
 

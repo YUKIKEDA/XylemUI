@@ -73,7 +73,7 @@ public sealed partial class AnimationTests
         ui.Invoke(() =>
         {
             var tree = new UiTree();
-            AnimationClock clock = tree.Animations;
+            AnimationClock clock = tree.MainWindow.Animations;
             var again = new Ending(clock, putInAgain: true);
             var once = new Ending(clock, putInAgain: false);
             clock.Add(again);

@@ -30,7 +30,7 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(text);
         UiTree tree = UiTree.Current ?? throw new InvalidOperationException("AccessText is made while a window's root function runs.");
-        var access = new AccessTextState(tree, text);
+        var access = new AccessTextState(tree.MainWindow, text);
         Element element = Elements.Text(access.Write);
         if (access.Key is { } key)
         {
@@ -59,7 +59,7 @@ public static partial class Primitive
         // title in ActionRegistry), and a context is not read while a computed value computes (Scope.FindContext).
         Signal<string> source = Signal.Create(string.Empty);
         _ = Effect.Create(() => source.Set(text()));
-        var access = new AccessTextState(tree, source);
+        var access = new AccessTextState(tree.MainWindow, source);
         Element element = Elements.Text(access.Write);
         AccessKeyRegistry registry = RegistryOf(tree);
         NodeHandle node = element.Node;
@@ -102,7 +102,7 @@ public static partial class Primitive
     private static AccessKeyRegistry RegistryOf(UiTree tree) => AccessKeys.GetValue(tree, static tree =>
         {
             var registry = new AccessKeyRegistry();
-            tree.AccessKeys = WindowKey;
+            tree.MainWindow.AccessKeys = WindowKey;
             tree.AccessKeyOf = (tree, node) => AccessKeyOf(tree, registry, node);
             return registry;
         });
@@ -204,15 +204,16 @@ public static partial class Primitive
     private static bool WindowKey(WindowInput input, char letter, TimeSpan timestamp)
     {
         UiTree tree = input.Tree;
-        if (!AccessKeys.TryGetValue(tree, out AccessKeyRegistry? registry) || registry.Texts.Count == 0 || InMenu(tree, registry))
+        UiWindow window = input.Window;
+        if (!AccessKeys.TryGetValue(tree, out AccessKeyRegistry? registry) || registry.Texts.Count == 0 || InMenu(window, registry))
         {
             return false;
         }
 
         char key = char.ToUpperInvariant(letter);
         var targets = new List<AccessKeyTarget>();
-        Collect(tree, registry, tree.Root, key, targets);
-        IReadOnlyList<PopupHandle> open = tree.Popups.Opened;
+        Collect(tree, registry, window.Root, key, targets);
+        IReadOnlyList<PopupHandle> open = window.Popups.Opened;
         for (int i = 0; i < open.Count; i++)
         {
             if (!open[i].Closing)
@@ -233,21 +234,21 @@ public static partial class Primitive
         }
 
         // The focus goes round the targets that can take it: a menu bar's item takes none while the bar is not selected.
-        _ = targets.RemoveAll(t => !tree.Focus.CanFocus(t.FocusNode));
+        _ = targets.RemoveAll(t => !window.Focus.CanFocus(t.FocusNode));
         if (targets.Count == 0)
         {
             return true;
         }
 
-        int focused = targets.FindIndex(t => t.FocusNode == tree.Focus.Focused);
-        _ = tree.Focus.Focus(targets[(focused + 1) % targets.Count].FocusNode);
+        int focused = targets.FindIndex(t => t.FocusNode == window.Focus.Focused);
+        _ = window.Focus.Focus(targets[(focused + 1) % targets.Count].FocusNode);
         return true;
     }
 
     // Whether the focus is in an open menu or a menu bar is selected: a letter their items did not take is not the window's access
     // key (design §13.1, "The window's access keys"; Win32's WM_MENUCHAR, whose default discards the character).
-    private static bool InMenu(UiTree tree, AccessKeyRegistry registry) =>
-        (tree.Popups.PopupContaining(tree.Focus.Focused) is { } popup && IsMenu(popup)) || registry.Bars.Exists(static bar => bar.Selected);
+    private static bool InMenu(UiWindow window, AccessKeyRegistry registry) =>
+        (window.Popups.PopupContaining(window.Focus.Focused) is { } popup && IsMenu(popup)) || registry.Bars.Exists(static bar => bar.Selected);
 
     // The targets of the access texts of a key under a root, once each, in the order of the tree.
     private static void Collect(UiTree tree, AccessKeyRegistry registry, NodeHandle root, char key, List<AccessKeyTarget> targets)
@@ -277,7 +278,7 @@ public static partial class Primitive
                 return host.TargetOf(tree, at);
             }
 
-            if (tree.Focus.CanFocus(at))
+            if (tree.WindowOfPart(at).Focus.CanFocus(at))
             {
                 return new AccessKeyTarget(at, at, null);
             }
@@ -296,7 +297,7 @@ public static partial class Primitive
         }
 
         char key = char.ToUpperInvariant(letter);
-        NodeHandle focused = tree.Focus.Focused;
+        NodeHandle focused = tree.WindowOfPart(panel).Focus.Focused;
         int count = 0;
         NodeHandle first = default;
         NodeHandle afterFocused = default;
@@ -309,7 +310,11 @@ public static partial class Primitive
                 passed = true;
             }
 
-            if (!registry.Items.TryGetValue(node, out Action? item) || !tree.Focus.CanFocus(node) || KeyOf(tree, registry, node) != key)
+            if (
+                !registry.Items.TryGetValue(node, out Action? item)
+                || !tree.WindowOfPart(panel).Focus.CanFocus(node)
+                || KeyOf(tree, registry, node) != key
+            )
             {
                 continue;
             }
@@ -338,7 +343,7 @@ public static partial class Primitive
         }
         else
         {
-            _ = tree.Focus.Focus(afterFocused.IsNone ? first : afterFocused);
+            _ = tree.WindowOfPart(panel).Focus.Focus(afterFocused.IsNone ? first : afterFocused);
         }
 
         return true;
@@ -412,7 +417,7 @@ public static partial class Primitive
         public static ButtonHost Instance { get; } = new();
 
         public override AccessKeyTarget? TargetOf(UiTree tree, NodeHandle node) =>
-            tree.Focus.CanFocus(node) ? new AccessKeyTarget(node, node, static (input, n, t) => input.ClickFromKey(n, t)) : null;
+            tree.WindowOfPart(node).Focus.CanFocus(node) ? new AccessKeyTarget(node, node, static (input, n, t) => input.ClickFromKey(n, t)) : null;
     }
 
     // A label focuses its target (Avalonia's Label.cs lines 44 to 47 and 74 to 80), while the label shows and the target can take the
@@ -420,7 +425,7 @@ public static partial class Primitive
     private sealed class LabelHost(NodeHandle target) : AccessKeyHost
     {
         public override AccessKeyTarget? TargetOf(UiTree tree, NodeHandle node) =>
-            Shows(tree, node) && tree.Focus.CanFocus(target) ? new AccessKeyTarget(node, target, null) : null;
+            Shows(tree, node) && tree.WindowOfPart(node).Focus.CanFocus(target) ? new AccessKeyTarget(node, target, null) : null;
 
         public override NodeHandle NodeOf(NodeHandle node) => target;
     }
@@ -449,28 +454,28 @@ public static partial class Primitive
                 return;
             }
 
-            _ = input.Tree.Focus.Focus(FocusNode);
+            _ = input.Window.Focus.Focus(FocusNode);
         }
     }
 
     // One access text: the text it draws, and where its key is in it.
     private sealed class AccessTextState
     {
-        private readonly UiTree _tree;
+        private readonly UiWindow _window;
         private readonly IReadOnlySignal<string>? _source;
         private string? _text;
         private string _shown = string.Empty;
         private int _at = -1;
 
-        public AccessTextState(UiTree tree, string text)
+        public AccessTextState(UiWindow window, string text)
         {
-            _tree = tree;
+            _window = window;
             Read(text);
         }
 
-        public AccessTextState(UiTree tree, IReadOnlySignal<string> source)
+        public AccessTextState(UiWindow window, IReadOnlySignal<string> source)
         {
-            _tree = tree;
+            _window = window;
             _source = source;
         }
 
@@ -492,7 +497,7 @@ public static partial class Primitive
                 Read(_source.Get());
             }
 
-            if (_at < 0 || !_tree.AccessKeyCues.Get())
+            if (_at < 0 || !_window.AccessKeyCues.Get())
             {
                 text.Write(_shown);
                 return;

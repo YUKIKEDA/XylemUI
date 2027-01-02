@@ -129,7 +129,7 @@ public sealed class ExternalPlotTests
 
     // The plot's top in a frame of a height, in physical pixels: the plot fills the window under the text.
     private static int Top(HeadlessApp app, int height) =>
-        height - (int)MathF.Round(app.Tree.Nodes.GetRef(app.FindByRole(SemanticsRole.Pane)[0].Node).Layout.Rect.Height * app.Tree.Scale);
+        height - (int)MathF.Round(app.Tree.Nodes.GetRef(app.FindByRole(SemanticsRole.Pane)[0].Node).Layout.Rect.Height * app.Tree.MainWindow.Scale);
 
     // Reads the plot's pixels where the function is, for a range, or for the first one from another x.
     private static void AssertCurve(HeadlessApp app, double left) => AssertCurve(app, ExternalPlotApp.Start with { Left = left });
@@ -147,7 +147,7 @@ public sealed class ExternalPlotTests
             double y = (range.Bottom + range.Height - ExternalPlotApp.ValueAt(at)) / range.Height * (height - top);
 
             // The button covers the top right corner.
-            if (x > width / 2 && y < 60 * app.Tree.Scale)
+            if (x > width / 2 && y < 60 * app.Tree.MainWindow.Scale)
             {
                 continue;
             }
