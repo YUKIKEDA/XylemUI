@@ -34,7 +34,7 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             (NodeHandle node, _) = scene.View();
             NodeHandle b = scene.Focusable();
             NodeHandle c = scene.Focusable();
-            FocusManager focus = scene.Tree.Focus;
+            FocusManager focus = scene.Tree.MainWindow.Focus;
             var focused = new List<NodeHandle>();
 
             Step(() => scene.Key(Key.Tab));
@@ -74,13 +74,13 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
         {
             var scene = new Scene();
             (NodeHandle node, _) = scene.View();
-            _ = scene.Tree.Focus.Focus(node);
+            _ = scene.Tree.MainWindow.Focus.Focus(node);
 
-            scene.Tree.Focus.LeaveNativeView(node, backward: false);
-            scene.Tree.Focus.LeaveNativeView(node, backward: true);
+            scene.Tree.MainWindow.Focus.LeaveNativeView(node, backward: false);
+            scene.Tree.MainWindow.Focus.LeaveNativeView(node, backward: true);
 
             Assert.Equal(["view Last", "view First", "view End"], scene.Log);
-            Assert.Equal(node, scene.Tree.Focus.Focused);
+            Assert.Equal(node, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -106,7 +106,7 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             var scene = new Scene();
             NodeHandle a = scene.Focusable();
             (NodeHandle node, _) = scene.View();
-            FocusManager focus = scene.Tree.Focus;
+            FocusManager focus = scene.Tree.MainWindow.Focus;
             _ = focus.Focus(node);
             scene.Log.Clear();
 
@@ -153,7 +153,7 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             (NodeHandle node, _) = scene.View();
             NodeHandle modal = Box(scene.Tree, scene.Root, new LayoutStyle());
             NodeHandle inside = scene.Focusable(modal);
-            FocusManager focus = scene.Tree.Focus;
+            FocusManager focus = scene.Tree.MainWindow.Focus;
             _ = focus.Focus(a);
 
             focus.NativeViewTookKeyboard(node);
@@ -198,7 +198,7 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
                 scene.Tree.SetFocusableWhenDisabled(node);
             }
 
-            _ = scene.Tree.Focus.Focus(node);
+            _ = scene.Tree.MainWindow.Focus.Focus(node);
             scene.Log.Clear();
 
             switch (how)
@@ -248,8 +248,8 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             scene.Tree.AddKeyHandler(scene.Root, KeyEventKind.Down, EventPhase.Capture, (in KeyEvent _) => keys++);
             scene.BindAll("ctrl-s", "f5", "ctrl-alt-q", "s");
 
-            _ = scene.Tree.Keymap.Bind("f6", null);
-            _ = scene.Tree.Focus.Focus(node);
+            _ = scene.Tree.MainWindow.Keymap.Bind("f6", null);
+            _ = scene.Tree.MainWindow.Focus.Focus(node);
 
             Assert.True(scene.Ask(Key.S, KeyModifiers.Control));
             Assert.True(scene.Ask(Key.F5));
@@ -262,11 +262,11 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             Assert.False(scene.Ask(Key.S, character: 's'));
             Assert.False(scene.Ask(Key.Q, KeyModifiers.Control | KeyModifiers.Alt, character: '@', prefers: true));
 
-            _ = scene.Tree.Keymap.Bind("escape", new ActionTitleTests.Titled());
+            _ = scene.Tree.MainWindow.Keymap.Bind("escape", new ActionTitleTests.Titled());
             Assert.True(scene.Ask(Key.Escape));
 
             Assert.Equal((3, 0), (actions, keys));
-            Assert.Equal(node, scene.Tree.Focus.Focused);
+            Assert.Equal(node, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -312,8 +312,8 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
                 scene.Tree.SetKeyContext(scene.Root, "Part");
                 int actions = 0;
                 scene.Tree.AddActionHandler(scene.Root, EventPhase.Bubble, (in ActionEvent<ActionTitleTests.Titled> _) => actions++);
-                add(scene.Tree.Keymap);
-                _ = scene.Tree.Focus.Focus(node);
+                add(scene.Tree.MainWindow.Keymap);
+                _ = scene.Tree.MainWindow.Focus.Focus(node);
                 bool taken = scene.Ask(key, modifiers);
                 Assert.Equal(taken ? 1 : 0, actions);
                 return taken;
@@ -355,12 +355,12 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             scene.Tree.AddActionHandler(scene.Root, EventPhase.Bubble, (in ActionEvent<ActionTitleTests.Titled> _) => actions++);
             scene.Tree.AddKeyHandler(scene.Root, KeyEventKind.Down, EventPhase.Capture, (in KeyEvent e) => handled.Add($"{e.Key}"));
             scene.Tree.AddKeyHandler(scene.Root, KeyEventKind.Up, EventPhase.Capture, (in KeyEvent e) => handled.Add($"{e.Key} up"));
-            _ = scene.Tree.Keymap.Bind("ctrl-k t", new ActionTitleTests.Titled());
-            _ = scene.Tree.Focus.Focus(node);
+            _ = scene.Tree.MainWindow.Keymap.Bind("ctrl-k t", new ActionTitleTests.Titled());
+            _ = scene.Tree.MainWindow.Focus.Focus(node);
             scene.Log.Clear();
 
             Assert.True(scene.Ask(Key.K, KeyModifiers.Control));
-            scene.Tree.Focus.WindowTookKeyboard();
+            scene.Tree.MainWindow.Focus.WindowTookKeyboard();
             Assert.True(scene.Key(Key.K, KeyModifiers.Control, KeyEventKind.Up));
             Assert.True(scene.Key(Key.LeftCtrl, kind: KeyEventKind.Up));
             Assert.Equal(["take"], scene.Log);
@@ -384,7 +384,7 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
 
             Assert.Equal(["take", "view Last"], scene.Log);
             Assert.Empty(handled);
-            Assert.Equal((expected, 0, node), (actions, scene.Input.PendingKeyCount, scene.Tree.Focus.Focused));
+            Assert.Equal((expected, 0, node), (actions, scene.Input.PendingKeyCount, scene.Tree.MainWindow.Focus.Focused));
 
             _ = scene.Key(Key.J, KeyModifiers.Control);
             Assert.Equal(["J"], handled);
@@ -414,7 +414,7 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             scene.Tree.AddActionHandler(scene.Root, EventPhase.Bubble, (in ActionEvent<ActionTitleTests.Titled> _) => actions++);
             scene.BindAll("ctrl-k t", "ctrl-k", "ctrl-s");
 
-            _ = scene.Tree.Focus.Focus(node);
+            _ = scene.Tree.MainWindow.Focus.Focus(node);
 
             Assert.True(scene.Ask(Key.K, KeyModifiers.Control));
             scene.Time.Elapse();
@@ -448,17 +448,17 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             (NodeHandle node, _) = scene.View();
             int keys = 0;
             scene.Tree.AddKeyHandler(a, KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent _) => keys++);
-            _ = scene.Tree.Keymap.Bind("ctrl-k t", new ActionTitleTests.Titled());
-            _ = scene.Tree.Focus.Focus(node);
+            _ = scene.Tree.MainWindow.Keymap.Bind("ctrl-k t", new ActionTitleTests.Titled());
+            _ = scene.Tree.MainWindow.Focus.Focus(node);
             scene.Log.Clear();
 
             _ = scene.Ask(Key.K, KeyModifiers.Control);
-            _ = scene.Tree.Focus.Focus(a);
+            _ = scene.Tree.MainWindow.Focus.Focus(a);
             _ = scene.Key(Key.T, character: 't');
             Assert.Equal(1, keys);
             Assert.DoesNotContain("view Last", scene.Log);
 
-            _ = scene.Tree.Focus.Focus(node);
+            _ = scene.Tree.MainWindow.Focus.Focus(node);
             _ = scene.Ask(Key.K, KeyModifiers.Control);
             scene.Log.Clear();
             scene.Input.SetActive(false);
@@ -488,15 +488,15 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             var scene = new Scene();
             (NodeHandle node, _) = scene.View();
             var log = new List<string>();
-            _ = scene.Tree.Focus.Focus(node);
+            _ = scene.Tree.MainWindow.Focus.Focus(node);
 
             Assert.Equal([false, false, false, false], Ask());
-            scene.Tree.MenuBarKeys = (_, key) =>
+            scene.Tree.MainWindow.MenuBarKeys = (_, key) =>
             {
                 log.Add(key.ToString());
                 return key != MenuBarKey.AltDown;
             };
-            scene.Tree.AccessKeys = (_, letter, _) =>
+            scene.Tree.MainWindow.AccessKeys = (_, letter, _) =>
             {
                 log.Add($"access {letter}");
                 return letter == 'f';
@@ -579,18 +579,18 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             NodeHandle a = scene.Focusable();
             (NodeHandle node, _) = scene.View();
             scene.Tree.AddActionHandler(scene.Root, EventPhase.Bubble, (in ActionEvent<ActionTitleTests.Titled> _) => { });
-            _ = scene.Tree.Keymap.Bind("ctrl-s", new ActionTitleTests.Titled());
-            _ = scene.Tree.Focus.Focus(a);
+            _ = scene.Tree.MainWindow.Keymap.Bind("ctrl-s", new ActionTitleTests.Titled());
+            _ = scene.Tree.MainWindow.Focus.Focus(a);
 
             _ = PerformanceAssert.DoesNotAllocate(1_000, round =>
             {
                 _ = scene.Key(Key.Tab);
                 _ = scene.Ask(Key.S, KeyModifiers.Control);
                 _ = scene.Ask(Key.J, KeyModifiers.Control);
-                scene.Tree.Focus.LeaveNativeView(node, backward: false);
+                scene.Tree.MainWindow.Focus.LeaveNativeView(node, backward: false);
             });
 
-            Assert.Equal(a, scene.Tree.Focus.Focused);
+            Assert.Equal(a, scene.Tree.MainWindow.Focus.Focused);
         });
 
     // An active window whose keymap is its own, with the time the test turns.
@@ -601,9 +601,10 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             Root = Tree.CreateNode(new LayoutStyle { Width = Length.Px(200), Height = Length.Px(100) });
             var frames = new WindowFrames(Tree, Root, new CountingTarget(), new GlyphAtlas(new NoGlyphs()), new CountingScheduler(), default);
             Input = new WindowInput(Tree, frames, new Platform());
-            Tree.Keymap = new Keymap();
-            Tree.Time = Time;
+            Tree.MainWindow.Keymap = new Keymap();
+            Tree.MainWindow.Time = Time;
             Tree.MainWindow.TakeKeyboard = () => Note("take");
+            frames.Resize(new Size(200, 100), 1);
             Input.SetActive(true);
         }
 
@@ -638,7 +639,7 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
         {
             foreach (string row in rows)
             {
-                _ = Tree.Keymap.Bind(row, new ActionTitleTests.Titled());
+                _ = Tree.MainWindow.Keymap.Bind(row, new ActionTitleTests.Titled());
             }
         }
 

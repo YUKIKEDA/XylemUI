@@ -155,11 +155,6 @@ internal sealed class NodeInput
     internal ITextInputClient? TextInputClient { get; set; }
 
     /// <summary>
-    /// Gets or sets the native view that has the OS's keyboard focus while the node has the focus (design §5.0.6, "フォーカスとキー").
-    /// </summary>
-    internal INativeView? NativeView { get; set; }
-
-    /// <summary>
     /// Gets or sets the node's place in the order of Tab (design §7.1): a smaller index comes first, and the nodes of the same index
     /// come in the order of the tree. 0 by default.
     /// </summary>

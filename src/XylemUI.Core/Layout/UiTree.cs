@@ -3196,32 +3196,6 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Gives a node the native view that takes the keyboard while the node has the focus (design §5.0.6, "フォーカスとキー"), or takes it away.
-    /// The node's draw function shows the view (<see cref="DrawingContext.NativeView"/>).
-    /// </summary>
-    /// <param name="node">The node.</param>
-    /// <param name="view">The view; <see langword="null"/> for none.</param>
-    internal void SetNativeView(NodeHandle node, INativeView? view)
-    {
-        InputOf(node).NativeView = view;
-        UiWindow window = WindowOf(node);
-        if (view is not null)
-        {
-            window.NoteNativeView(node);
-        }
-
-        window.Focus.SyncNativeView();
-    }
-
-    /// <summary>
-    /// Returns the native view a node gives the keyboard to; a disabled node has none.
-    /// </summary>
-    /// <param name="node">The node.</param>
-    /// <returns>The view; <see langword="null"/> for none.</returns>
-    internal INativeView? NativeViewOf(NodeHandle node) =>
-        Nodes.IsAlive(node) && (Nodes.GetRef(node).Pseudo & PseudoState.Disabled) == 0 ? Nodes.GetRef(node).Input?.NativeView : null;
-
-    /// <summary>
     /// Returns the client of the text input a node has (design §4.7); a disabled node has none, also one that has the focus while
     /// disabled (design §13.1, "Focusable while disabled"), so that the input method is off and its keys go to the keymap.
     /// </summary>

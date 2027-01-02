@@ -275,9 +275,6 @@ internal sealed class UiWindow
     /// </summary>
     internal Action? TakeKeyboard { get; set; }
 
-    // The nodes given a native view; some may be gone, or have none since. Null for a window that never had one, or is closing.
-    private List<NodeHandle>? _nativeViews;
-
     /// <summary>
     /// Gets or sets what takes back the press on a node or one of its descendants, so that its release makes no click: the window's
     /// input, which a row that takes another item asks (design §3.4, "行を使い回す列").
@@ -742,45 +739,8 @@ internal sealed class UiWindow
         WindowButtons.Add(node);
     }
 
-    /// <summary>
-    /// Keeps a node that was given a native view, for <see cref="CloseNativeViews"/>.
-    /// </summary>
-    /// <param name="node">The node.</param>
-    internal void NoteNativeView(NodeHandle node)
-    {
-        _nativeViews ??= [];
-        _ = _nativeViews.RemoveAll(other => other == node || !_tree.Nodes.IsAlive(other));
-        _nativeViews.Add(node);
-    }
-
-    /// <summary>
-    /// Tells the native views that the OS's window is about to be destroyed (<see cref="INativeView.WindowClosing"/>, design §5.0.6, decision
-    /// 12). Each is told once; one that throws does not keep it from the others.
-    /// </summary>
-    internal void CloseNativeViews()
-    {
-        List<NodeHandle>? nodes = _nativeViews;
-        _nativeViews = null;
-        if (nodes is null)
-        {
-            return;
-        }
-
-        foreach (NodeHandle node in nodes)
-        {
-            try
-            {
-                if (_tree.Nodes.IsAlive(node))
-                {
-                    _tree.Nodes.GetRef(node).Input?.NativeView?.WindowClosing();
-                }
-            }
-            catch (Exception exception)
-            {
-                ErrorReporting.Report(exception, ExceptionSource.Window);
-            }
-        }
-    }
+    /// <inheritdoc cref="UiTree.CloseNativeViews"/>
+    internal void CloseNativeViews() => _tree.CloseNativeViews(this);
 
     private void DropDead(List<LayoutRequest> requests)
     {
