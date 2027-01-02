@@ -51,13 +51,15 @@ public static partial class Fluent
             FieldContext.Current.Use(),
             invalid: null
         );
-        return Primitive.TextField(
-            text,
-            options with
-            {
-                Dress = dress.Dress,
-                ScrollBars = options.ScrollBars ?? (options.Multiline ? ScrollBarOptions() : null),
-            }
+        return SettingsField.Mark(
+            Primitive.TextField(
+                text,
+                options with
+                {
+                    Dress = dress.Dress,
+                    ScrollBars = options.ScrollBars ?? (options.Multiline ? ScrollBarOptions() : null),
+                }
+            )
         );
     }
 
@@ -101,18 +103,20 @@ public static partial class Fluent
             invalid: null
         );
         Func<Element, Element>? app = options.RevealButton;
-        return Primitive.PasswordField(
-            text,
-            options with
-            {
-                Dress = dress.Dress,
-                RevealContent = revealed => RevealIcons(revealed, at),
-                RevealButton = button =>
+        return SettingsField.Mark(
+            Primitive.PasswordField(
+                text,
+                options with
                 {
-                    Element dressed = dress.IconButton(button);
-                    return app?.Invoke(dressed) ?? dressed;
-                },
-            }
+                    Dress = dress.Dress,
+                    RevealContent = revealed => RevealIcons(revealed, at),
+                    RevealButton = button =>
+                    {
+                        Element dressed = dress.IconButton(button);
+                        return app?.Invoke(dressed) ?? dressed;
+                    },
+                }
+            )
         );
     }
 
@@ -146,7 +150,7 @@ public static partial class Fluent
     )
     {
         ArgumentNullException.ThrowIfNull(value);
-        return Primitive.NumberBox(value, DressNumberBox(options, appearance, size));
+        return SettingsField.Mark(Primitive.NumberBox(value, DressNumberBox(options, appearance, size)));
     }
 
     /// <summary>
@@ -177,7 +181,7 @@ public static partial class Fluent
     )
     {
         ArgumentNullException.ThrowIfNull(value);
-        return Primitive.NumberBox(value, DressNumberBox(options, appearance, size));
+        return SettingsField.Mark(Primitive.NumberBox(value, DressNumberBox(options, appearance, size)));
     }
 
     // The options of a number box with the theme's look of its field and its buttons.
