@@ -748,7 +748,7 @@ public sealed class OwnedWindowTests
         _ = app.PumpAndSettle();
         WindowHandle first = app.Windows[0].Handle!;
         WindowHandle middle = Assert.Single(first.Owns);
-        HeadlessWindow last = app.Windows.Single(window => window.Handle == Assert.Single(middle.Owns));
+        HeadlessWindow last = app.Windows.Single(window => window.Core.Handle == Assert.Single(middle.Owns));
         var log = new List<bool>();
 
         foreach (
