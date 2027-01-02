@@ -192,6 +192,7 @@ public static unsafe class Win32MessageLoop
                 }
 
                 _ = TranslateMessage(&message);
+                Win32Window.ForgetAltCode(&message);
                 _ = DispatchMessageW(&message);
             }
 
