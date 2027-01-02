@@ -1244,6 +1244,48 @@ public sealed partial class DockTests
     }
 
     /// <summary>
+    /// A drag of a line lays the rows of a panel out as often as a row in a split view alone: the dock around the content does not
+    /// multiply the layouts.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Panels "r1" and "r2" side by side, each with 20 rows; a press on the line between them.
+    ///
+    /// Steps:
+    /// - 100 moves by 2, each to a place not met before, each with its frame.
+    ///
+    /// Expected:
+    /// - At most 3 layout runs a row and a frame, and every move changed the width.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DragOfALine_LaysARowOutThreeTimesAtMost()
+    {
+        await using Scene scene = await Scene.StartAsync(l => l.Open("r1").Open("r2", DockTarget.Split("r1", DockSide.Right)));
+        NodeHandle r1 = scene.GroupNode("r1");
+        scene.App.Pointer.Move(400, 300);
+        scene.App.Pointer.Down();
+        _ = scene.App.PumpAndSettle();
+        int runs = 0;
+        int changed = 0;
+        scene.App.Tree.LayoutRunHook = node => runs += scene.Rows.Contains(node) ? 1 : 0;
+        for (int i = 1; i <= 100; i++)
+        {
+            float before = scene.App.Tree.GetRect(r1).Width;
+            scene.App.Pointer.Move(400 + (2 * i), 300);
+            _ = scene.App.PumpAndSettle();
+            changed += scene.App.Tree.GetRect(r1).Width != before ? 1 : 0;
+        }
+
+        scene.App.Tree.LayoutRunHook = null;
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((40, 100), (scene.Rows.Count, changed));
+        Assert.InRange(runs, 1, 3 * 40 * 100);
+    }
+
+    /// <summary>
     /// A layout that floats a panel is shown without it, and the panel comes back with the content it had.
     /// </summary>
     /// <remarks>

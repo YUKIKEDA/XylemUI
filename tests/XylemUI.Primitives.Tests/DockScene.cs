@@ -32,6 +32,9 @@ internal sealed class DockScene : IAsyncDisposable
 
     public Dictionary<string, Element> Y { get; } = [];
 
+    // The rows of the panels "r…", whose content is 20 rows of two boxes.
+    public HashSet<NodeHandle> Rows { get; } = [];
+
     private Dictionary<string, IReadOnlySignal<string>> Titles { get; } = [];
 
     public static async Task<DockScene> StartAsync(
@@ -283,6 +286,18 @@ internal sealed class DockScene : IAsyncDisposable
             _ => [],
         };
 
+    private Element RowsOf()
+    {
+        var made = new Element[20];
+        for (int i = 0; i < made.Length; i++)
+        {
+            made[i] = Row(Box().Width(50).Height(10), Box().Width(20).Height(8));
+            _ = Rows.Add(made[i].Node);
+        }
+
+        return Column(made);
+    }
+
     private DockPanel? Define(string id)
     {
         if (Forgotten.Contains(id))
@@ -300,7 +315,7 @@ internal sealed class DockScene : IAsyncDisposable
             Made[id] = Made.GetValueOrDefault(id) + 1;
             X[id] = Box().Width(50).Height(20).Focusable();
             Y[id] = Box().Width(50).Height(20).Focusable();
-            return Column(X[id], Y[id]);
+            return id[0] == 'r' ? RowsOf() : Column(X[id], Y[id]);
         });
         return id[0] switch
         {
