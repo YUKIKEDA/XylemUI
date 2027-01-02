@@ -212,9 +212,17 @@ internal static class ImageCost
         return asNamed ? 0 : 1;
     }
 
+    // Ends a background GC in progress before a count: the end of its mark empties every thread's allocation context, and the count
+    // takes the unused rest, up to about 8 KB, for allocated (Issue #332).
+    internal static void EndBackgroundGc()
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true);
+        GC.WaitForPendingFinalizers();
+    }
+
     // 10 rows of 10: images drawn at 32 x 32 (of 64 x 64, or as large as image-scroll decodes them), or boxes of 32 x 32 with a
-    // background.
-    private static Element Grid(bool images)
+    // background. `sources` are the images of the 100, row by row; with none each has a source of its own.
+    internal static Element Grid(bool images, ImageSource[]? sources = null)
     {
         var rows = new Element[10];
         for (int r = 0; r < rows.Length; r++)
@@ -223,7 +231,7 @@ internal static class ImageCost
             for (int c = 0; c < row.Length; c++)
             {
                 row[c] = images
-                    ? Image(ImageSource.FromBytes(new byte[] { (byte)r, (byte)c })).Width(32).Height(32)
+                    ? Image(sources?[(r * 10) + c] ?? ImageSource.FromBytes(new byte[] { (byte)r, (byte)c })).Width(32).Height(32)
                     : Box().Width(32).Height(32).Background(new Paint(Color.FromRgb(0x3366CC)));
             }
 
@@ -241,7 +249,7 @@ internal static class ImageCost
     }
 
     // Takes the uploads and the releases of each draw as a renderer does, so that the cache drops the pixels of an image drawn.
-    private sealed class TakingTarget : IRenderTarget
+    internal sealed class TakingTarget : IRenderTarget
     {
         public int Presents { get; private set; }
 
@@ -266,7 +274,7 @@ internal static class ImageCost
     }
 
     // Keeps the frame asked for until Run runs it.
-    private sealed class HeldFrames : IFrameScheduler
+    internal sealed class HeldFrames : IFrameScheduler
     {
         private Action? _callback;
 

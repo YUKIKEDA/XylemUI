@@ -187,6 +187,8 @@ public static partial class Primitive
         // items moves (AfterLayout).
         private void AcceptMoves(Element box)
         {
+            // The value of the rows' drags, made with the list so that a drag's start allocates nothing for it.
+            _dragValue = new ListMoveDrag(this);
             _ = box.DropTarget(
                 new DropTargetOptions<ListMoveDrag>
                 {
@@ -262,7 +264,7 @@ public static partial class Primitive
             (_dragKey, _dragging, _gap) = (k, true, -1);
             StartSliding();
             ShowMoving();
-            return _dragValue ??= new ListMoveDrag(this);
+            return _dragValue!;
         }
 
         // Whether the drag moves the row of a key: the gathered rows, the selected rows when the dragged row is selected.

@@ -915,8 +915,8 @@ public sealed class ScheduleTimelineTests
     }
 
     /// <summary>
-    /// An appointment opens and is deleted from a timeline, whose focus then goes to the next of the row; the timeline asks for no new
-    /// one yet.
+    /// An appointment opens and is deleted from a timeline, whose focus then goes to the next of the row; Enter on the slot asks for
+    /// a new one, as a press of it twice does.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -926,7 +926,7 @@ public sealed class ScheduleTimelineTests
     /// - Focus the first; press Enter, then Delete; press Enter on the slot.
     ///
     /// Expected:
-    /// - The first opens and goes; the second has the focus. The slot opens nothing.
+    /// - The first opens and goes; the second has the focus. The slot opens a new appointment, with no existing one.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -953,7 +953,7 @@ public sealed class ScheduleTimelineTests
         _ = scene.App.Tree.MainWindow.Focus.Focus(Assert.Single(scene.App.FindByRole(SemanticsRole.GridCell)).Node);
         _ = scene.Press(Key.Enter);
 
-        Assert.Equal(["one"], opened);
+        Assert.Equal(["one", null], opened);
         Assert.StartsWith("two, ", next, StringComparison.Ordinal);
     }
 
@@ -1016,10 +1016,11 @@ public sealed class ScheduleTimelineTests
     /// - A timeline of a week of 30 people with an appointment an hour, whose slot and line of now show, and whose titles are cut.
     ///
     /// Steps:
-    /// - Scroll 10 both ways, off the hours and the rows; then 1 across, and 1 down, 8 frames each, after as many to warm up.
+    /// - Scroll 10 both ways, off the hours and the rows; then 1 across, 8 frames on and 8 back, 10 times over, and the same down, each
+    ///   after 16 frames to warm up.
     ///
     /// Expected:
-    /// - No byte is allocated.
+    /// - No byte is allocated, and each frame moves the rows.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -1035,22 +1036,19 @@ public sealed class ScheduleTimelineTests
         );
         ScrollState scroll = scene.Scroll;
         scene.Wheel(-10, -10);
-        long Step(Vector2 by)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            scroll.ScrollTo(scroll.OffsetValue + by);
-            scene.App.Pump(TimeSpan.Zero);
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         foreach (Vector2 by in new[] { new Vector2(1, 0), new Vector2(0, 1) })
         {
-            for (int i = 0; i < 8; i++)
+            // Its own count, as a window that a background collection overlaps runs again with the same indices.
+            int step = 0;
+            int moved = 0;
+            int runs = PerformanceAssert.DoesNotAllocate(160, _ =>
             {
-                _ = Step(by);
-            }
-
-            Assert.All(Enumerable.Range(0, 8).ToArray(), _ => Assert.Equal(0, Step(by)));
+                Vector2 before = scroll.OffsetValue;
+                scroll.ScrollTo(before + (step++ % 16 < 8 ? by : -by));
+                scene.App.Pump(TimeSpan.Zero);
+                moved += scroll.OffsetValue == before ? 0 : 1;
+            });
+            Assert.Equal(runs, moved);
         }
     }
 
@@ -1063,10 +1061,10 @@ public sealed class ScheduleTimelineTests
     ///   pressed.
     ///
     /// Steps:
-    /// - Move the pointer 1 to the right and back, a frame after each, 16 times; then 8 times while the allocations are read.
+    /// - Move the pointer 1 to the right and back, a frame after each, 16 times; then 160 times while the allocations are read.
     ///
     /// Expected:
-    /// - The width follows; 0 bytes in each of the last 8.
+    /// - The width follows each move; no byte is allocated.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -1084,26 +1082,19 @@ public sealed class ScheduleTimelineTests
         scene.App.Pointer.Move(x, y);
         scene.App.Pointer.Down();
         float from = options.ResourceNameWidth.Peek();
-        List<float> widths = new(32);
-        long Step(int i)
+
+        // Its own count, as a window that a background collection overlaps runs again with the same indices.
+        int step = 0;
+        int followed = 0;
+        int runs = PerformanceAssert.DoesNotAllocate(160, _ =>
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            scene.App.Pointer.Move(x + (i % 2), y);
+            int by = ++step % 2;
+            scene.App.Pointer.Move(x + by, y);
             scene.App.Pump(TimeSpan.Zero);
-            long after = GC.GetAllocatedBytesForCurrentThread();
-            widths.Add(options.ResourceNameWidth.Peek());
-            return after - before;
-        }
+            followed += options.ResourceNameWidth.Peek() == from + by ? 1 : 0;
+        });
 
-        for (int i = 1; i <= 16; i++)
-        {
-            _ = Step(i);
-        }
-
-        long[] bytes = [.. Enumerable.Range(1, 8).Select(Step)];
-
-        Assert.Equal([from + 1, from], widths.TakeLast(2).Order().Reverse());
-        Assert.All(bytes, static each => Assert.Equal(0, each));
+        Assert.Equal(runs, followed);
     }
 
     /// <summary>

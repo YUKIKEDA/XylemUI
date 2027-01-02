@@ -199,10 +199,11 @@ internal sealed partial class WindowFrames
     private int AddOverlays(int count)
     {
         SkipToMark();
+        bool overViews = _target.LayersNativeViews && AnyNativeView(count);
         if (Overlay is not null)
         {
             _overlayList ??= new DisplayList(64, 64);
-            NodeHandle over = DrawOverlay(Overlay, _overlayList);
+            NodeHandle over = DrawOverlay(Overlay, _overlayList, overViews);
             if (_overlayList.CommandCount > 0)
             {
                 int at = 1;
@@ -220,7 +221,7 @@ internal sealed partial class WindowFrames
         if (Graph is not null)
         {
             _graphList ??= new DisplayList(256, 64);
-            _ = DrawOverlay(Graph, _graphList);
+            _ = DrawOverlay(Graph, _graphList, overViews);
             if (_graphList.CommandCount > 0)
             {
                 _drawn[count++] = _graphList;
@@ -231,13 +232,20 @@ internal sealed partial class WindowFrames
         return count;
     }
 
-    private NodeHandle DrawOverlay(IWindowOverlay overlay, DisplayList list)
+    private NodeHandle DrawOverlay(IWindowOverlay overlay, DisplayList list, bool overViews)
     {
         list.Reset(_scale);
 
         // A text laid out on demand is drawn into the list being built.
         NodeHandle over;
         _building = list;
+        if (overViews)
+        {
+            // The list may be drawn into a transparent picture over a native view, as a popup is.
+            _listText = GrayText;
+            list.GatherInk();
+        }
+
         try
         {
             over = overlay.Draw(this, list);
@@ -245,6 +253,7 @@ internal sealed partial class WindowFrames
         finally
         {
             _building = _list;
+            _listText = _textRendering;
         }
 
         if (list.CommandCount > 0)
@@ -253,6 +262,19 @@ internal sealed partial class WindowFrames
         }
 
         return over;
+    }
+
+    private bool AnyNativeView(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (_drawn[i].NativeViews.Length > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Inside a frame, whose changes are all in the lists: a build at another time would start the app's transitions too early.

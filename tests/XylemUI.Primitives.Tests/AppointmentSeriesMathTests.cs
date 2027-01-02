@@ -259,6 +259,49 @@ public sealed class AppointmentSeriesMathTests
     private static IReadOnlyList<DateOnly> Dates(RecurrenceRule rule, DateOnly first) =>
         rule.GetDates(first, new DateRange(first, new DateOnly(2027, 12, 31)));
 
+    /// <summary>
+    /// An occurrence moved to another row of a timeline gives its resources to those it stands for, for all and for the following ones;
+    /// one moved in its row keeps the series' own.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A weekly series from Monday 2027-01-04, 9:00 to 10:00, of Ann and Bob; its occurrence of 2027-01-11, of the same.
+    ///
+    /// Steps:
+    /// - Move the occurrence an hour later and into Cid's row in place of Ann, for all and for the following ones.
+    /// - Move it an hour later in its row, for all.
+    ///
+    /// Expected:
+    /// - The series after the change is of Cid and Bob, at 10:00, in both scopes; the earlier series of the following ones keeps Ann
+    ///   and Bob.
+    /// - Moved in its row, the series keeps its own list.
+    /// </remarks>
+    [UiFact]
+    public void Resources_OfAnotherRow_GoToTheSeries()
+    {
+        IReadOnlyList<string> own = ["a", "b"];
+        var series = new AppointmentSeries(
+            Draft(new DateOnly(2027, 1, 4), RecurrenceRule.Parse("FREQ=WEEKLY")) with
+            {
+                Resources = own,
+            },
+            new DateOnly(2027, 1, 11)
+        );
+        Appointment<int> before = At(series.Occurrence) with { Resources = ["a", "b"] };
+        Appointment<int> later = before with { Start = before.Start.AddHours(1), End = before.End.AddHours(1) };
+        Appointment<int> moved = later with { Resources = ["c", "b"] };
+
+        AppointmentSeriesChange<int> all = AppointmentSeriesMath.Change(series, RecurrenceScope.All, before, moved);
+        AppointmentSeriesChange<int> following = AppointmentSeriesMath.Change(series, RecurrenceScope.Following, before, moved);
+        AppointmentSeriesChange<int> inRow = AppointmentSeriesMath.Change(series, RecurrenceScope.All, before, later);
+
+        Assert.Equal(["c", "b"], all.After!.Resources);
+        Assert.Equal(new TimeOnly(10, 0), TimeOnly.FromDateTime(all.After.Start));
+        Assert.Equal(["c", "b"], following.After!.Resources);
+        Assert.Same(own, following.Earlier!.Resources);
+        Assert.Same(own, inRow.After!.Resources);
+    }
+
     private static AppointmentSeries Series(string rule, string first, string occurrence) =>
         new(Draft(DateOnly.Parse(first, null), RecurrenceRule.Parse(rule)), DateOnly.Parse(occurrence, null));
 

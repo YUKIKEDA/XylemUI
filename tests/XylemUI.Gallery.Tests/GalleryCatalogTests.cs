@@ -17,7 +17,7 @@ public sealed class GalleryCatalogTests
     /// - On it, read the groups, every control's name and paths, and the control "Button".
     ///
     /// Expected:
-    /// - Nothing throws; there are five groups, the 11 controls of row B1, the 13 of row B2, the 8 of row B3, the 9 of row B4, and the 8 of row B5, and "Button" is found.
+    /// - Nothing throws; there are six groups, the 11 controls of row B1, the 13 of row B2, the 8 of row B3, the 9 of row B4, the 8 of row B5, and the 15 of row B6, and "Button" is found.
     /// </remarks>
     [Fact]
     public void Catalog_ReadOffTheUiThread_IsPlainData()
@@ -35,8 +35,8 @@ public sealed class GalleryCatalogTests
             })
             .Join();
 
-        Assert.Equal(5, groups);
-        Assert.Equal(49, parts);
+        Assert.Equal(6, groups);
+        Assert.Equal(64, parts);
         Assert.NotNull(button);
     }
 }
