@@ -730,6 +730,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFon
         try
         {
             ThrowIfFailed(mapped->CreateFontFace(&face), "IDWriteFont::CreateFontFace");
+            System.Threading.Interlocked.Increment(ref FaceProbe.Made);
             uint files = 1;
             ThrowIfFailed(face->GetFiles(&files, &file), "IDWriteFontFace::GetFiles");
             void* key;

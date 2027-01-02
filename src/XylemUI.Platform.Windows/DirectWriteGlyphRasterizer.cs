@@ -770,6 +770,7 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontF
             );
             IDWriteFontFace3* face;
             ThrowIfFailed(reference->CreateFontFace(&face), "IDWriteFontFaceReference::CreateFontFace");
+            System.Threading.Interlocked.Increment(ref FaceProbe.Made);
             _faces.Add(font, (nint)face);
             return face;
         }
