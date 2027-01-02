@@ -65,7 +65,7 @@ internal static unsafe class FollowCheck
             scroll.ScrollTo(new Vector2(0, ((Lead * _scale) - 20 - down) / _scale));
             _moved++;
         });
-        web.MessageReceived += _ => _ = SetTimer(HWND.NULL, 0, 1_500, &OnStart);
+        web.MessageReceived += message => _ = SetTimer(HWND.NULL, 0, 1_500, &OnStart);
         web.NavigateToString(Html.Replace("HEAVY", heavy ? "true" : "false", StringComparison.Ordinal));
         _ = SetTimer(HWND.NULL, 0, (uint)(seconds + 30) * 1000, &OnEnd);
         if (busy)
@@ -170,8 +170,8 @@ internal static unsafe class FollowCheck
         _ = ClientToScreen(window, &corner);
         int left = corner.x - bounds.left;
         int top = corner.y - bounds.top;
-        int line = First(frame, left + (int)(Side * 1.5f * _scale), top, static color => (color & 0xFF) > 200 && (color >> 16 & 0xFF) < 100);
-        int page = First(frame, left + (int)(Side * 0.5f * _scale), top, static color => (color >> 16 & 0xFF) > 150 && (color & 0xFF) < 100);
+        int line = First(frame, left + (int)(Side * 1.5f * _scale), top, static color => (color & 0xFF) > 200 && ((color >> 16) & 0xFF) < 100);
+        int page = First(frame, left + (int)(Side * 0.5f * _scale), top, static color => ((color >> 16) & 0xFF) > 150 && (color & 0xFF) < 100);
         if (line < 0 || page < 0)
         {
             _unread++;
