@@ -212,6 +212,9 @@
 //                              (row P02d2); with fluent, Fluent's tooltip on its board under the theme (row B6, TooltipCost.cs)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
+//   popup-over-view <width> <height> [rounds] [scene]  opens a window: popups over a native view opened and closed, their pictures' time
+//   popup-fade [frames]  opens a window: a fading dialog over a native view, its picture's edges read from the screen
+//                              and memory (row NV1, PopupOverViewCost.cs)
 //   popup-place                100 open popups of Transient whose anchors move in each frame: the frame that places them again,
 //                              and its bytes (row B6, PopupPlaceCost.cs)
 //   fluent-teaching-tip        100 open Fluent teaching tips whose anchors move in each frame: the frame that places them and
@@ -689,6 +692,8 @@ return SceneErrors.Finish(
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
         "popup-place" => PopupPlaceCost.Run(),
+        "popup-over-view" => PopupOverViewCost.Run(Number(1, 640), Number(2, 400), Number(3, 40), args.Length > 4 ? args[4] : "menu"),
+        "popup-fade" => PopupOverViewCost.Fade(Number(1, 600)),
         "fluent-teaching-tip" => FluentTeachingTipCost.Run(),
         "toast" => ToastCost.Run(),
         "teaching-tip" => TeachingTipCost.Run(),
