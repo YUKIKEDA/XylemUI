@@ -2431,7 +2431,7 @@ public sealed record CheckRowOptions
       - 導いた（文脈の名前は部品の名前から作る、上の「編集の終わり方」の決まりから）: キーの文脈は、見出しの行の `DataGridGroupHeader` である
     - 決定（2 巡目の 2・3）: 見出しは「東京 (12)」と出し、読み上げの名前も同じにする。数は、英語でも日本語でも `(12)` と書き、その言語の区切りを使う（1,234）。MUX の名前も「鍵の文字、空白、数の文字」である（`TableView/TableViewAutomationHelpers.h` 413〜421 行目）。数の訳の文字は、en-us も ja-JP も `({0})` である（`TableView/Strings/en-us/Resources.resw` と `ja-JP/Resources.resw` の 62〜63 行目）。数はその言語で書く（`TableView/TableViewGroupInfo.cpp` 18〜44 行目）。WTV の名前も `$"{Key} ({Count})"` である（`src/AutomationPeers/TableViewGroupHeaderRowAutomationPeer.cs` 51 行目）
     - 決定（2 巡目の 4）: 見出しの帯は、表の幅いっぱいに出す。横にスクロールしても、開閉の印と鍵と数は左に残る。Av（`DataGrid.cs` 381〜384 行目の `AreRowGroupHeadersFrozen`。既定は true。`Primitives/DataGridRowsPresenter.cs` 105 行目）と WCT（`DataGrid.cs` 559〜564 行目）と同じである
-    - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296764485)）: 見出しの行が今のセルで、1 行も選んでいない時の Ctrl+C は、何も写さない。クリップボードは前のままである。選んだ行があれば、その行を写す。Av（`DataGrid.cs` 6094〜6117 行目）と WCT（`DataGrid.cs` 6788〜6816 行目）も、選んだ項目だけを写し、見出しは写さない。WTV は見出しを今のセルにしない（`src/TableView.cs` 1975 行目）ので、見出しの上では何も写らない。MUX には写しが無い
+    - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296764485)）: 見出しの行が今のセルで、1 行も選んでいない時の Ctrl+C は、何も写さない。クリップボードは前のままである。選んだ行があれば、その行を写す。Av（`DataGrid.cs` 6094〜6117 行目）と WCT（`DataGrid.cs` 6788〜6816 行目）も、選んだ項目だけを写し、見出しは写さない。MUX には写しが無い
     - 導いた（鍵の関数が 1 つであることから）: グループは 1 段だけである
     - 導いた（「並べ替えはグループの中で」の決定から）: 離れた所にある同じ鍵の行は、1 つのグループに集める。ListBox の問い 27（続きを別のグループにする）とは違う。集めないと、グループの中で並べ替えられないからである
     - 導いた（3 巡目の 2 から）: 確定で鍵が変わった行は、確定の後に今のグループ分けで置き直す。閉じたグループへ移った行は見えなくなり、今のセルは、絞り込みで消えた行と同じく次の行の同じ列へ動く（7 巡目の提案 4）
