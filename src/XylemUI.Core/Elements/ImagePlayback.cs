@@ -3,17 +3,21 @@ using XylemUI.Imaging;
 namespace XylemUI;
 
 /// <summary>
-/// The playing of an animated image of a window's image cache (design §5.0.4, "Animations", "How it advances"): the entry's
+/// The playing of an animated image of the app's image cache (design §5.0.4, "Animations", "How it advances"): the entry's
 /// decoder, the one buffer its frames are decoded into and uploaded from, the timer of the frame that shows, and the work that
 /// decodes the next frame on a worker.
 /// </summary>
 /// <remarks>
 /// <para>
-/// After a frame of the window drew the image, the next frame of the animation is asked of a worker and the timer of the frame that
-/// shows is started. When the timer rang and the pixels arrived, the playing joins the frame clock's list (design §2.14), which asks
-/// for a frame of the window; in that frame it gives the pixels to the texture and marks the elements that show the image for
-/// paint, and leaves the list. The next step waits for that frame to draw the image: an image that is not drawn does not advance,
-/// and a window whose frames do not run keeps the playing in the list.
+/// After a frame of a window drew the image, the next frame of the animation is asked of a worker and the timer of the frame that
+/// shows is started. When the timer rang and the pixels arrived, the playing joins the list of a frame clock (design §2.14), which asks
+/// for a frame of its window; in that frame it gives the pixels to the texture and marks the elements that show the image for
+/// paint, each in its own window, and leaves the list. The next step waits for a frame to draw the image: an image that is not
+/// drawn does not advance.
+/// </para>
+/// <para>
+/// The clock is that of a window that is neither hidden nor minimized and shows the image: the one that drew it last, or another
+/// (<see cref="FindClock"/>). With none the playing waits outside every list, since a hidden window runs no frame.
 /// </para>
 /// <para>
 /// Everything here runs on the UI thread but <see cref="Run"/>, which a worker runs while <see cref="_decoding"/> is set; the UI
@@ -23,7 +27,7 @@ namespace XylemUI;
 /// </remarks>
 internal sealed class ImagePlayback : Ticking
 {
-    private readonly WindowImageCache _cache;
+    private readonly AppImageCache _cache;
     private readonly ImageEntry _entry;
     private readonly IAnimationFrames _frames;
     private readonly byte[] _buffer;
@@ -31,6 +35,9 @@ internal sealed class ImagePlayback : Ticking
     private readonly FrameWork _work;
     private readonly List<ImageBlock> _showing = [];
     private ITimer? _timer;
+
+    // The window that drew the image last; none once it closed (WindowClosed), since the playing can outlive it in the cache.
+    private UiWindow? _drawnIn;
 
     // How long the frame that shows stays, and what the worker gave for the next.
     private TimeSpan _duration;
@@ -49,20 +56,13 @@ internal sealed class ImagePlayback : Ticking
     /// <summary>
     /// Initializes a new instance of the <see cref="ImagePlayback"/> class, for an entry whose first frame is decoded.
     /// </summary>
-    /// <param name="cache">The window's cache.</param>
+    /// <param name="cache">The app's cache.</param>
     /// <param name="entry">The animation's entry.</param>
     /// <param name="frames">The animation's decoder, which the playing owns from now on.</param>
     /// <param name="buffer">The first frame's pixels: the buffer each next frame is decoded into and uploaded from.</param>
     /// <param name="duration">How long the first frame shows.</param>
     /// <param name="ui">The UI thread's context.</param>
-    public ImagePlayback(
-        WindowImageCache cache,
-        ImageEntry entry,
-        IAnimationFrames frames,
-        byte[] buffer,
-        TimeSpan duration,
-        SynchronizationContext ui
-    )
+    public ImagePlayback(AppImageCache cache, ImageEntry entry, IAnimationFrames frames, byte[] buffer, TimeSpan duration, SynchronizationContext ui)
     {
         _cache = cache;
         _entry = entry;
@@ -74,7 +74,7 @@ internal sealed class ImagePlayback : Ticking
     }
 
     /// <summary>
-    /// Gets a value indicating whether a frame of the window drew the image since the cache last looked.
+    /// Gets a value indicating whether a frame of a window drew the image since the cache last looked.
     /// </summary>
     public bool Drawn { get; private set; }
 
@@ -96,6 +96,7 @@ internal sealed class ImagePlayback : Ticking
     {
         block.ShowingIndex = _showing.Count;
         _showing.Add(block);
+        FindClock();
     }
 
     /// <summary>
@@ -110,14 +111,21 @@ internal sealed class ImagePlayback : Ticking
         moved.ShowingIndex = block.ShowingIndex;
         _showing.RemoveAt(last);
         block.ShowingIndex = -1;
+        if (Slot >= 0)
+        {
+            // It may have been the last one in the window whose clock the playing waits for.
+            FindClock();
+        }
     }
 
     /// <summary>
     /// Notes that an element drew the image in the frame running; the cache looks at the end of the frame
-    /// (<see cref="WindowImageCache.FrameEnded"/>).
+    /// (<see cref="AppImageCache.FrameEnded"/>).
     /// </summary>
-    public void NoteDrawn()
+    /// <param name="window">The element's window.</param>
+    public void NoteDrawn(UiWindow window)
     {
+        _drawnIn = window;
         if (!Drawn)
         {
             Drawn = true;
@@ -126,16 +134,16 @@ internal sealed class ImagePlayback : Ticking
     }
 
     /// <summary>
-    /// Asks for the next frame after a frame of the window drew the image: the decode on a worker, and the timer of the frame that
-    /// shows. Nothing is asked while one is asked for already, or while the window shows less motion.
+    /// Asks for the next frame after a frame of a window drew the image: the decode on a worker, and the timer of the frame that
+    /// shows. Nothing is asked while one is asked for already, or while the window shows less motion (design §2.14).
     /// </summary>
-    /// <param name="images">The window's images.</param>
-    /// <param name="time">The clock the timer runs on.</param>
-    /// <param name="reduceMotion">Whether the window shows less motion (design §2.14).</param>
-    public void AfterDrawn(TextureCache images, TimeProvider time, bool reduceMotion)
+    /// <param name="images">The app's images.</param>
+    public void AfterDrawn(TextureCache images)
     {
         Drawn = false;
-        if (_waiting || _closed || reduceMotion)
+
+        // No window: the one that drew it closed in that frame. The next step is asked for when a window draws the image again.
+        if (_waiting || _closed || _drawnIn is not { Animations.ReduceMotion: false } window)
         {
             return;
         }
@@ -149,7 +157,7 @@ internal sealed class ImagePlayback : Ticking
         ImageDecodeQueue.Enqueue(_work);
         if (_timer is null)
         {
-            _timer = time.CreateTimer(static state => ((ImagePlayback)state!).TimerRang(), this, _duration, Timeout.InfiniteTimeSpan);
+            _timer = window.Time.CreateTimer(static state => ((ImagePlayback)state!).TimerRang(), this, _duration, Timeout.InfiniteTimeSpan);
         }
         else
         {
@@ -158,19 +166,58 @@ internal sealed class ImagePlayback : Ticking
     }
 
     /// <summary>
-    /// Looks again at whether the next frame can show, after the window's setting of less motion changed: a frame that waited for
-    /// the setting to go joins the frame clock's list.
+    /// Puts the playing in the list of the frame clock that shows its next frame, once that frame is due, and takes it out of
+    /// another's: after the next frame came, and after a window or an element that showed the image came or went, or the setting of
+    /// less motion changed. A frame that is due stays so while no window can show it.
     /// </summary>
-    public void MotionChanged() => TryJoin();
+    public void FindClock()
+    {
+        if (!_waiting || !_due || !_arrived || _closed)
+        {
+            return;
+        }
+
+        AnimationClock? clock = ShowingWindow()?.Animations;
+        if (Slot >= 0)
+        {
+            if (ReferenceEquals(Clock, clock))
+            {
+                return;
+            }
+
+            LeaveClock();
+        }
+
+        if (clock is { ReduceMotion: false })
+        {
+            clock.Add(this);
+        }
+    }
+
+    /// <summary>
+    /// Lets go of a window that closed: the cache keeps the playing for a later element, and would keep the window and its tree with it.
+    /// </summary>
+    /// <param name="window">The window, which runs no frame any more and whose elements are gone.</param>
+    public void WindowClosed(UiWindow window)
+    {
+        if (ReferenceEquals(_drawnIn, window))
+        {
+            _drawnIn = null;
+        }
+    }
 
     /// <summary>
     /// Marks the elements that show the image for paint.
     /// </summary>
-    public void Repaint()
+    /// <param name="window">The window whose elements are marked; <see langword="null"/> for every window's.</param>
+    public void Repaint(UiWindow? window = null)
     {
         foreach (ImageBlock block in _showing)
         {
-            block.Repaint();
+            if (window is null || ReferenceEquals(block.Window, window))
+            {
+                block.Repaint();
+            }
         }
     }
 
@@ -188,7 +235,7 @@ internal sealed class ImagePlayback : Ticking
         _closed = true;
         _timer?.Dispose();
         _timer = null;
-        _cache.Clock.Remove(this);
+        LeaveClock();
         if (!_decoding)
         {
             _frames.Dispose();
@@ -233,9 +280,9 @@ internal sealed class ImagePlayback : Ticking
     private void TimerElapsed()
     {
         // The timer rings once for each frame asked for, so a frame waits here. A callback that was posted before the playing was
-        // closed finds it closed in TryJoin.
+        // closed finds it closed in FindClock.
         _due = true;
-        TryJoin();
+        FindClock();
     }
 
     // On a worker: the next frame into the buffer.
@@ -255,15 +302,29 @@ internal sealed class ImagePlayback : Ticking
         }
 
         _arrived = true;
-        TryJoin();
+        FindClock();
     }
 
-    private void TryJoin()
+    // A window that runs frames and shows the image: the one that drew it last, which draws it again, or the first one found.
+    private UiWindow? ShowingWindow()
     {
-        if (_waiting && _due && _arrived && !_closed && !_cache.Clock.ReduceMotion)
+        UiWindow? found = null;
+        foreach (ImageBlock block in _showing)
         {
-            _cache.Clock.Add(this);
+            if (block.Window is not { IsVisible: true } window)
+            {
+                continue;
+            }
+
+            if (ReferenceEquals(window, _drawnIn))
+            {
+                return window;
+            }
+
+            found ??= window;
         }
+
+        return found;
     }
 
     private sealed class FrameWork(ImagePlayback playback) : DecodeWork

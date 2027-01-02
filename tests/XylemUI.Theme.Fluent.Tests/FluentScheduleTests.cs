@@ -323,6 +323,7 @@ public sealed class FluentScheduleTests
     ///
     /// Expected:
     /// - The focus is on the hour of the start, whose group is described by the 6th.
+    /// - Once saved, the focus is on Club of the 6th, now of all day, the first of one.
     /// - The editor is open again with no hour, and the group of the start is described by the 6th.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -354,6 +355,9 @@ public sealed class FluentScheduleTests
         Press(Key.Tab, KeyModifiers.Shift);
         Press(Key.Enter);
         Assert.Empty(app.FindByRole(SemanticsRole.Group, "Start Date"));
+        AccessibilityNodeInfo saved = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
+        Assert.Equal(("Club, All day, January 6, 2000, Home, Repeats", 1), (saved.Name, saved.PositionInSet));
+        Assert.Equal(1, app.AccessibilityOf(app.FindByRole(SemanticsRole.List, "All day")[0]).SizeOfSet);
         Press(Key.Enter);
         Press(Key.Down);
         Press(Key.Enter);

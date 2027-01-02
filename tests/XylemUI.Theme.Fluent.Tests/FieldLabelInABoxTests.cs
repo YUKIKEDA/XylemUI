@@ -213,7 +213,7 @@ public sealed class FieldLabelInABoxTests
         Element alone = default;
         Element Range()
         {
-            var options = new SliderOptions { StartName = start, EndName = end };
+            var options = new SliderOptions { StartName = NameOf(start), EndName = NameOf(end) };
             Element made = Primitive.Slider(Signal.Create(new SliderRange(0.2, 0.6)), options);
             return slider is null ? made : made.Accessible(new AccessibilityInfo { Name = slider });
         }
@@ -241,6 +241,8 @@ public sealed class FieldLabelInABoxTests
         Assert.False(TryRead(app, alone.Node, out _));
         Assert.Equal([start ?? slider, end ?? slider], ThumbNames(app, alone));
     }
+
+    private static Func<string>? NameOf(string? name) => name is null ? null : () => name;
 
     // The names of a range slider's thumbs, its last two children; the first is the track.
     private static string?[] ThumbNames(HeadlessApp app, Element slider)
@@ -339,7 +341,7 @@ public sealed class FieldLabelInABoxTests
             ),
             "Slider" => Primitive.Slider(Signal.Create(0.5)),
             "Fluent.Slider" => Fluent.Slider(Signal.Create(0.5)),
-            "Range slider" => Primitive.Slider(Signal.Create(new SliderRange(0.2, 0.6)), new SliderOptions { StartName = "From", EndName = "To" }),
+            "Range slider" => Primitive.Slider(Signal.Create(new SliderRange(0.2, 0.6)), new SliderOptions { StartName = static () => "From", EndName = static () => "To" }),
             "ColorSlider" => Primitive.ColorSlider(Signal.Create(Red), HsvChannel.Hue),
             "ColorArea" => Primitive.ColorArea(Signal.Create(Red)),
             "Rating" => Primitive.Rating(Signal.Create<double?>(1), static _ => Elements.Text("star")),

@@ -461,6 +461,8 @@
   "@scheduleEndLabel": {"description": "The label over the end's field in a schedule's standard editor (design §13.1, \"予定表\", \"入力の画面\"); English and Japanese only."},
   "scheduleCategoryLabel": "Category",
   "@scheduleCategoryLabel": {"description": "The label of the choice of the category in a schedule's standard editor (design §13.1, \"予定表\", \"入力の画面\"); English and Japanese only."},
+  "scheduleResourcesLabel": "Resources",
+  "@scheduleResourcesLabel": {"description": "The label of the choice of a timeline's rows in a schedule's standard editor (design §13.1, \"予定表のタイムライン\", \"入力の画面\"); English and Japanese only."},
   "scheduleNoCategoryLabel": "None",
   "@scheduleNoCategoryLabel": {"description": "The choice of no category in a schedule's standard editor (design §13.1, \"予定表\", \"入力の画面\"); English and Japanese only."},
   "scheduleSaveLabel": "Save",

@@ -774,14 +774,13 @@ public static partial class Fluent
                         .Border(theme.Sizes.StrokeWidths.StrokeWidthThick, c.ColorCompoundBrandStroke);
                     break;
                 case SchedulePart.Range:
-                    // The lines of the hours and the appointments show through it, but for a high contrast, which has the frame alone.
+                    // The lines of the hours and the appointments show through it. A high contrast has no see-through color, so the range
+                    // has the surface's own ground there, as an appointment has, and the lines stop at its frame instead of crossing its times.
                     Color brand = c.ColorCompoundBrandStroke;
                     _ = Set(node, theme.Typography.Caption1)
                         .Foreground(c.ColorNeutralForeground1)
                         .Background(
-                            theme.Variant == ThemeVariant.HighContrast
-                                ? c.ColorTransparentBackground
-                                : new Color(brand.R, brand.G, brand.B, RangeAlpha)
+                            theme.Variant == ThemeVariant.HighContrast ? c.ColorNeutralBackground1 : new Color(brand.R, brand.G, brand.B, RangeAlpha)
                         )
                         .CornerRadius(theme.Radii.BorderRadiusMedium)
                         .Border(theme.Variant == ThemeVariant.HighContrast ? theme.Sizes.StrokeWidths.StrokeWidthThick : stroke, brand)

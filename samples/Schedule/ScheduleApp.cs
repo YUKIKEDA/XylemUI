@@ -73,6 +73,7 @@ public static class ScheduleApp
                     new AppointmentDraft("Review", first.AddHours(9), first.AddHours(10), AllDay: false, Work)
                     {
                         Recurrence = new(RecurrenceFrequency.Weekly) { DaysOfWeek = [DayOfWeek.Monday] },
+                        Resources = ["1"],
                     },
                     new Dictionary<DateOnly, Appointment<string>?>
                     {
@@ -82,8 +83,7 @@ public static class ScheduleApp
                             Repeats = true,
                             Resources = ["1"],
                         },
-                    },
-                    Resources: ["1"]
+                    }
                 ),
                 new(
                     "club",
@@ -91,8 +91,7 @@ public static class ScheduleApp
                     {
                         Recurrence = RecurrenceRule.Parse("FREQ=MONTHLY;BYMONTHDAY=6,20"),
                     },
-                    new Dictionary<DateOnly, Appointment<string>?>(),
-                    Resources: []
+                    new Dictionary<DateOnly, Appointment<string>?>()
                 ),
             ]
         );

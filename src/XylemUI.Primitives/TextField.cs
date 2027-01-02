@@ -990,11 +990,11 @@ public static partial class Primitive
 
         // Scrolls to the nearest offset that shows a box of the content (Flutter's _getOffsetToRevealCaret, editable_text.dart lines
         // 4053 to 4069).
-        private void Reveal(float x, float y, float width, float height)
+        private void Reveal(float x, float y, float width, float height, bool rightToLeft = false)
         {
             Size viewport = _scroll.ViewportValue;
             Vector2 offset = _scroll.OffsetValue;
-            var next = new Vector2(Show(x, width, offset.X, viewport.Width), Show(y, height, offset.Y, viewport.Height));
+            var next = new Vector2(Show(x, width, offset.X, viewport.Width, rightToLeft), Show(y, height, offset.Y, viewport.Height, false));
 
             // For the caret this runs at a display list, so it scrolls only when the offset changes: a caret in view marks nothing. A
             // scroll draws at the next frame, one frame late.
@@ -1004,15 +1004,20 @@ public static partial class Primitive
             }
 
             // The nearest offset that shows a length of an axis; for one longer than the viewport, its start, unless it fills the
-            // viewport already.
-            static float Show(float at, float length, float offset, float viewport)
+            // viewport already. The start is the far end when the length is read from there.
+            static float Show(float at, float length, float offset, float viewport, bool fromEnd)
             {
                 if (length <= viewport)
                 {
                     return at < offset ? at : Math.Max(offset, at + length - viewport);
                 }
 
-                return at <= offset && at + length >= offset + viewport ? offset : at;
+                if (at <= offset && at + length >= offset + viewport)
+                {
+                    return offset;
+                }
+
+                return fromEnd ? at + length - viewport : at;
             }
         }
 
@@ -1684,7 +1689,7 @@ public static partial class Primitive
             Changed(selectionOnly: true);
         }
 
-        void ITextInputClient.RevealShown(in Rect box)
+        void ITextInputClient.RevealShown(in Rect box, bool rightToLeft)
         {
             // A password's runs give its bullets, with no places.
             if (options.Password || Leaf.LineBreaks is not { Committed: >= 0 })
@@ -1694,7 +1699,7 @@ public static partial class Primitive
 
             Edges inner = Leaf.PaddingBorder;
             Vector2 origin = LeafOrigin() - new Vector2(inner.Left, inner.Top);
-            Reveal(origin.X + box.X, origin.Y + box.Y, box.Width, box.Height);
+            Reveal(origin.X + box.X, origin.Y + box.Y, box.Width, box.Height, rightToLeft);
         }
 
         bool ITextInputClient.ReadOnly => options.ReadOnly;

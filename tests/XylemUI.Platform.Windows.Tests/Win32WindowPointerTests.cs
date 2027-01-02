@@ -293,6 +293,68 @@ public sealed unsafe class Win32WindowPointerTests(UiThreadFixture ui)
             Assert.Equal(LoadCursorW(HINSTANCE.NULL, IDC.IDC_ARROW), GetCursor());
         });
 
+    /// <summary>
+    /// A cursor of the OS that a native view has is shown over the client area until the input chooses one of its own again (design §5.0.6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window whose input chose the text cursor; the system's crosshair stands for the view's own cursor.
+    ///
+    /// Steps:
+    /// - Set the view's cursor and send WM_SETCURSOR with HTCLIENT; set the text cursor and send it again.
+    ///
+    /// Expected:
+    /// - The crosshair, then the text cursor.
+    /// </remarks>
+    [Fact]
+    public void SetNativeCursor_IsShownUntilTheNextCursor() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("cursor", 200, 100);
+            IPointerPlatform platform = window;
+            HCURSOR own = LoadCursorW(HINSTANCE.NULL, IDC.IDC_CROSS);
+            platform.SetCursor(CursorKind.IBeam);
+
+            platform.SetNativeCursor((nint)own);
+            _ = SendMessageW(window.Hwnd, WM.WM_SETCURSOR, (WPARAM)(nint)window.Hwnd, HTCLIENT);
+            HCURSOR native = GetCursor();
+            platform.SetCursor(CursorKind.IBeam);
+            _ = SendMessageW(window.Hwnd, WM.WM_SETCURSOR, (WPARAM)(nint)window.Hwnd, HTCLIENT);
+
+            Assert.Equal(own, native);
+            Assert.Equal(LoadCursorW(HINSTANCE.NULL, IDC.IDC_IBEAM), GetCursor());
+        });
+
+    /// <summary>
+    /// The platform gives the turn of the wheel's message while it is delivered, as the OS counts it, and 0 after it (design §5.0.6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window whose input reads the turn.
+    ///
+    /// Steps:
+    /// - Send WM_MOUSEWHEEL of −30, WM_MOUSEHWHEEL of +120, and WM_MOUSEMOVE; read the turn after them.
+    ///
+    /// Expected:
+    /// - −30, 120, and 0 while they are delivered; 0 after them.
+    /// </remarks>
+    [Fact]
+    public void WheelDelta_IsTheMessagesTurn() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("wheel", 200, 100);
+            IPointerPlatform platform = window;
+            var turns = new List<int>();
+            window.PointerInputReceived = (in PointerInput _) => turns.Add(platform.WheelDelta);
+
+            _ = SendMessageW(window.Hwnd, WM.WM_MOUSEWHEEL, unchecked((nuint)(uint)(-30 << 16)), 0);
+            _ = SendMessageW(window.Hwnd, WM.WM_MOUSEHWHEEL, (nuint)(120 << 16), 0);
+            Send(window, WM.WM_MOUSEMOVE, 0, 5, 6);
+
+            Assert.Equal([-30, 120, 0], turns);
+            Assert.Equal(0, platform.WheelDelta);
+        });
+
     private static void Send(Win32Window window, uint message, uint keys, int x, int y) =>
         _ = SendMessageW(window.Hwnd, message, keys, (nint)(((uint)y << 16) | ((uint)x & 0xFFFF)));
 }
