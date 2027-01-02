@@ -16,8 +16,10 @@ namespace XylemUI.E2E;
 //    wider each frame from 1,600 to 1,798, and the whole frame of it with its bytes.
 // 2. The drag of the line between two groups side by side, each with a small panel and a selected panel of 1,000 or of 10,000 nodes, in
 //    a window of 1,200 x 800: each frame moves the pointer 2 logical pixels along a sweep of 200 and back.
-// 3. The move of a selected panel of that size from its group to the other and back, the two groups as wide as each other, and the left
-//    one 200 wider: the write of the layout, the layout pass, and the rest of the frame.
+// 3. The move of a selected panel of that size from its group to the other ("there") and back, the two groups as wide as each other, and
+//    the left one 200 wider: the write of the layout, the layout pass, and the rest of the frame. The two ways are apart, since each
+//    shows another panel, which had no layout while it was hidden: "there" the small one of the left group, "back" the large one of
+//    the right group.
 internal static class DockCost
 {
     private const int Samples = 31;
@@ -43,11 +45,11 @@ internal static class DockCost
             string name = $"n{rows * 10}";
             using var two = new DockScene(Two(), rows, new Size(1200, 800));
             report.Number(name + "_nodes", two.Nodes);
-            two.Write(report, name + "_move_even", two.Move, 100);
+            two.WriteMoves(report, name + "_move_even");
             two.Press();
             two.Write(report, name + "_drag", two.DragStep, Frames, 2 * Sweep);
             two.Release();
-            two.Write(report, name + "_move_uneven", two.Move, 100);
+            two.WriteMoves(report, name + "_move_uneven");
         }
 
         return 0;
@@ -163,12 +165,14 @@ internal static class DockCost
         // Times the stages of an input's frame over the samples, after a warm-up; then the bytes and the layouts of a number of frames.
         // The warm-up of a sweep is two of them: a text keeps its lines at the last four widths, and each of the four grows when it
         // first meets a width that gives the text more lines. From the third sweep on, the drag allocates nothing.
-        public void Write(Report report, string name, Action input, int frames, int warmUp = 40)
+        // Between two of the frames, undo is another input with its frame, neither timed nor counted.
+        public void Write(Report report, string name, Action input, int frames, int warmUp = 40, Action? undo = null)
         {
             for (int i = 0; i < warmUp; i++)
             {
                 input();
                 _frames.RunFrame();
+                Undo(undo);
             }
 
             var inputs = new double[Samples];
@@ -191,6 +195,7 @@ internal static class DockCost
                 layouts[i] = Stopwatch.GetElapsedTime(changed, laidOut).TotalMicroseconds;
                 draws[i] = Stopwatch.GetElapsedTime(laidOut, drawn).TotalMicroseconds;
                 wholes[i] = Stopwatch.GetElapsedTime(start, drawn).TotalMicroseconds;
+                Undo(undo);
             }
 
             report.Number(name + "_input_us_p50", Median(inputs));
@@ -198,19 +203,36 @@ internal static class DockCost
             report.Number(name + "_draw_stage_us_p50", Median(draws));
             report.Number(name + "_frame_us_p50", Median(wholes));
             report.Number(name + "_frame_us_max", wholes.Max());
-            (int layoutsBefore, int textsBefore, int rowsBefore) = (_layouts, _textLayouts, _rowLayouts);
-            long before = GC.GetAllocatedBytesForCurrentThread();
+            long allocated = 0;
+            (int Layouts, int Texts, int Rows) counted = default;
             for (int i = 0; i < frames; i++)
             {
+                (int layoutsBefore, int textsBefore, int rowsBefore) = (_layouts, _textLayouts, _rowLayouts);
+                long before = GC.GetAllocatedBytesForCurrentThread();
                 input();
                 _frames.RunFrame();
+                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+                counted.Layouts += _layouts - layoutsBefore;
+                counted.Texts += _textLayouts - textsBefore;
+                counted.Rows += _rowLayouts - rowsBefore;
+                Undo(undo);
             }
 
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             report.Number(name + "_bytes_per_frame", (double)allocated / frames);
-            report.Number(name + "_layouts_per_frame", (double)(_layouts - layoutsBefore) / frames);
-            report.Number(name + "_text_layouts_per_frame", (double)(_textLayouts - textsBefore) / frames);
-            report.Number(name + "_row_layouts_per_frame", (double)(_rowLayouts - rowsBefore) / frames);
+            report.Number(name + "_layouts_per_frame", (double)counted.Layouts / frames);
+            report.Number(name + "_text_layouts_per_frame", (double)counted.Texts / frames);
+            report.Number(name + "_row_layouts_per_frame", (double)counted.Rows / frames);
+        }
+
+        // Writes the two ways of the move apart. The large panel is in the left group before and after.
+        public void WriteMoves(Report report, string name)
+        {
+            Write(report, name + "_there", Move, 100, undo: Move);
+            Move();
+            _frames.RunFrame();
+            Write(report, name + "_back", Move, 100, undo: Move);
+            Move();
+            _frames.RunFrame();
         }
 
         public void Resize()
@@ -279,6 +301,15 @@ internal static class DockCost
             Scope.Dispose(_scope);
             _atlas.Dispose();
             _fonts.Dispose();
+        }
+
+        private void Undo(Action? undo)
+        {
+            if (undo is not null)
+            {
+                undo();
+                _frames.RunFrame();
+            }
         }
 
         private Element Content(string id, int rows)
