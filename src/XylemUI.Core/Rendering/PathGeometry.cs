@@ -5,9 +5,9 @@ namespace XylemUI;
 
 /// <summary>
 /// A shape of lines and curves, in logical pixels (design §5.0, "The API of paths"). <see cref="PathBuilder.Build"/>,
-/// <see cref="Parse"/>, and <see cref="Transform"/> make one that does not change, which a style makes once and keeps, and which any
-/// thread may read. The constructor makes one that <see cref="PathBuilder.BuildInto"/> and <see cref="TransformInto"/> write again, for
-/// a shape that changes each frame.
+/// <see cref="Parse"/>, <see cref="Combine"/>, and <see cref="Transform"/> make one that does not change, which a style makes once and
+/// keeps, and which any thread may read. The constructor makes one that <see cref="PathBuilder.BuildInto"/>, <see cref="CombineInto"/>,
+/// and <see cref="TransformInto"/> write again, for a shape that changes each frame.
 /// </summary>
 /// <remarks>
 /// A shape made with the constructor is used by one thread at a time. Writing it again changes it everywhere it is used, so two
@@ -23,7 +23,8 @@ public sealed class PathGeometry
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PathGeometry"/> class: an empty shape that
-    /// <see cref="PathBuilder.BuildInto"/> or <see cref="TransformInto"/> gives its contents, as often as they change.
+    /// <see cref="PathBuilder.BuildInto"/>, <see cref="CombineInto"/>, or <see cref="TransformInto"/> gives its contents, as often as they
+    /// change.
     /// </summary>
     public PathGeometry()
     {
@@ -58,13 +59,13 @@ public sealed class PathGeometry
     public float Length => (float)Lines().Length;
 
     /// <summary>
-    /// Gets the number that each <see cref="PathBuilder.BuildInto"/> and <see cref="TransformInto"/> raises, so that what is computed
-    /// from the shape is computed again only then.
+    /// Gets the number that each <see cref="PathBuilder.BuildInto"/>, <see cref="CombineInto"/>, and <see cref="TransformInto"/> raises,
+    /// so that what is computed from the shape is computed again only then.
     /// </summary>
     internal int Version { get; private set; }
 
     /// <summary>
-    /// Gets a value indicating whether <see cref="PathBuilder.BuildInto"/> and <see cref="TransformInto"/> may write the shape again.
+    /// Gets a value indicating whether the methods whose names end in <c>Into</c> may write the shape again.
     /// </summary>
     internal bool IsRewritable { get; }
 
@@ -192,6 +193,48 @@ public sealed class PathGeometry
     }
 
     /// <summary>
+    /// Makes one shape of the insides of this one and another one, each read by its own <see cref="FillRule"/>; a contour that is not
+    /// closed counts as closed. The curves of the two stay curves. The contours of the result are closed and do not overlap, and holes go
+    /// the other way around, so a stroke along the result draws its outline alone. Its rule is <see cref="FillRule.NonZero"/>.
+    /// </summary>
+    /// <param name="other">The other shape.</param>
+    /// <param name="operation">What is kept: <see cref="PathOperation.Difference"/> keeps this shape without the other.</param>
+    /// <returns>The shape, which does not change.</returns>
+    /// <remarks>
+    /// Which contour is the first, where one starts, and which way it goes are not promised. Shapes that do not change can be combined on
+    /// several threads at once.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="operation"/> is not one of the operations.</exception>
+    public PathGeometry Combine(PathGeometry other, PathOperation operation)
+    {
+        PathCombiner combiner = Combined(other, operation);
+        return new PathGeometry(combiner.Verbs, combiner.Points, FillRule.NonZero);
+    }
+
+    /// <summary>
+    /// Replaces the contents of a shape made with <see cref="PathGeometry()"/> with what <see cref="Combine"/> makes of this one and
+    /// another. Once the arrays have grown, it allocates nothing.
+    /// </summary>
+    /// <param name="other">The other shape.</param>
+    /// <param name="operation">What is kept: <see cref="PathOperation.Difference"/> keeps this shape without the other.</param>
+    /// <param name="result">The shape to write, which may be one of the two. When an exception is thrown, it stays as it was.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="operation"/> is not one of the operations.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="result"/> does not change: it was not made with the constructor.
+    /// </exception>
+    public void CombineInto(PathGeometry other, PathOperation operation, PathGeometry result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (!result.IsRewritable)
+        {
+            ThrowHelper.ThrowPathDoesNotChange();
+        }
+
+        PathCombiner combiner = Combined(other, operation);
+        result.Set(combiner.Verbs, combiner.Points, FillRule.NonZero);
+    }
+
+    /// <summary>
     /// Makes a shape of this one moved, turned, scaled, or skewed: its contours, its curves, and its <see cref="FillRule"/> stay, and its
     /// points move. A matrix that flattens the plane gives a flat shape.
     /// </summary>
@@ -289,6 +332,19 @@ public sealed class PathGeometry
         lines.Set(Verbs, Points, Version);
         Volatile.Write(ref _lines, lines);
         return lines;
+    }
+
+    private PathCombiner Combined(PathGeometry other, PathOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (operation > PathOperation.Xor)
+        {
+            ThrowHelper.ThrowNotAPathOperation(nameof(operation));
+        }
+
+        PathCombiner combiner = PathCombiner.Current;
+        combiner.Combine(this, other, operation);
+        return combiner;
     }
 
     private static void Move(Span<Vector2> points, in Matrix3x2 matrix)
