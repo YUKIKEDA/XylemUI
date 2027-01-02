@@ -26,6 +26,17 @@ internal sealed class WindowRows(UiWindow window)
     public List<NodeHandle> HostsToRun { get; } = [];
 
     /// <summary>
+    /// Gets the places in scroll containers that the running layout pass keeps where they show; empty outside it, and without a list
+    /// as long as its rows.
+    /// </summary>
+    public List<HeldPlace> HeldPlaces { get; } = [];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the last round of the materialization stage found a list as long as its rows.
+    /// </summary>
+    public bool HoldsPlaces { get; set; }
+
+    /// <summary>
     /// Gets the columns of the tables whose cells are in the window.
     /// </summary>
     public List<VirtualColumns> Columns { get; } = [];

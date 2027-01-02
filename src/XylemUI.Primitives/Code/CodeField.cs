@@ -18,7 +18,8 @@ public static partial class Primitive
     /// pointer, the clipboard, and the input method as a text field of many lines does, and beside them: line numbers, the colors a
     /// <see cref="LineTokenizer"/> tells, a border around the caret's line, Tab and Shift+Tab to indent (Control+M makes them move the
     /// focus instead), Enter that keeps the indent, Home that goes to the first character of the line first, copy and cut that take the
-    /// whole line when nothing is selected, and Control+G to go to a line. Its lines are not wrapped. It scrolls until the last line is
+    /// whole line when nothing is selected, and Control+G to go to a line. With <see cref="CodeFieldOptions.Language"/> it also closes
+    /// pairs, types over them, puts them around a selection, and indents after brackets. Its lines are not wrapped. It scrolls until the last line is
     /// at the top. It has no background or border of its own.
     /// </summary>
     /// <param name="buffer">The text. A change the app makes moves the selection with the text and forgets the undo.</param>
@@ -134,8 +135,15 @@ public static partial class Primitive
         {
             _buffer = buffer;
             _options = options;
-            _editor = new CodeEditor(buffer, options.TabSize, options.IndentWithSpaces, BufferChanged);
             _tokens = options.Tokenizer is { } tokenizer ? new CodeTokens(buffer, tokenizer, options.TokenizeLimit, TokensRead) : null;
+            _editor = new CodeEditor(
+                buffer,
+                options.TabSize,
+                options.IndentWithSpaces,
+                BufferChanged,
+                options.Language,
+                _tokens is { } tokens ? tokens.PlacesIfTyped : null
+            );
             _lineCount = Signal.Create(buffer.LineCount);
         }
 

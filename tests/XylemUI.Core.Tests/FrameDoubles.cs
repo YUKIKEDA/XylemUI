@@ -10,6 +10,11 @@ internal static class FrameDoubles
     {
         public int Presents { get; private set; }
 
+        // What the window's core gave for its native views' cursor.
+        public Action? NativeCursorChanged { get; private set; }
+
+        public void UseNativeCursor(Action changed) => NativeCursorChanged = changed;
+
         // The images the last frame was drawn with.
         public TextureCache? Images { get; private set; }
 

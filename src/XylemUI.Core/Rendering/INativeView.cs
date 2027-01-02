@@ -55,4 +55,12 @@ internal interface INativeView
     /// </summary>
     /// <param name="pointer">The input, and where it is in the part's box.</param>
     void Pointer(in NativeViewPointer pointer) { }
+
+    /// <summary>
+    /// Gives the part a drag from outside the app over it (design §5.0.6, "OS からのドロップ"): it came over the part, moved, left, or dropped.
+    /// No drop target of the nodes around it sees the drag while it is over the part. A part that takes no drop does nothing.
+    /// </summary>
+    /// <param name="drop">What the drag did, its data, and where it is in the part's box.</param>
+    /// <returns>The effect a drop would choose now, or the one the drop chose; <see cref="DragEffects.None"/> for the leave.</returns>
+    DragEffects Drop(in NativeViewDrop drop) => DragEffects.None;
 }
