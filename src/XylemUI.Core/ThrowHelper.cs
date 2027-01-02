@@ -352,7 +352,30 @@ internal static class ThrowHelper
     [DoesNotReturn]
     [StackTraceHidden]
     internal static void ThrowPathDoesNotChange() =>
-        throw new InvalidOperationException("A path made by Build or Parse does not change; pass one made with the constructor of PathGeometry.");
+        throw new InvalidOperationException(
+            "A path made by Build, Parse, Combine, or Transform does not change; pass one made with the constructor of PathGeometry."
+        );
+
+    /// <summary>
+    /// Throws <see cref="ArgumentOutOfRangeException"/> for a value that is not one of <see cref="PathOperation"/>'s.
+    /// </summary>
+    /// <param name="parameterName">The name of the caller's parameter.</param>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowNotAPathOperation(string parameterName) =>
+        throw new ArgumentOutOfRangeException(parameterName, "The operation is not Union, Intersect, Difference, or Xor.");
+
+    /// <summary>
+    /// Throws <see cref="ArgumentOutOfRangeException"/> for a transform a path's points cannot be moved by.
+    /// </summary>
+    /// <param name="parameterName">The name of the caller's parameter.</param>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowTransformNotFinite(string parameterName) =>
+        throw new ArgumentOutOfRangeException(
+            parameterName,
+            "The transform has an element that is not a finite number, or it moves a point of the path out of the range of a float."
+        );
 
     /// <summary>
     /// Throws <see cref="ArgumentOutOfRangeException"/> for an arc with a point that is not a finite number.
