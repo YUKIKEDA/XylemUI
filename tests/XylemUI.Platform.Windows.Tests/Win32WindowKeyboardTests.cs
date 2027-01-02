@@ -246,6 +246,79 @@ public sealed unsafe class Win32WindowKeyboardTests(UiThreadFixture ui)
             Assert.Equal([true, false, true], after);
         });
 
+    /// <summary>
+    /// WM_SETFOCUS tells that the OS gave the window the keyboard, and a window that is not active does not take it by itself.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window that counts the notices. It is not the active window.
+    ///
+    /// Steps:
+    /// - Send WM_SETFOCUS and WM_KILLFOCUS. Have the window take the keyboard.
+    ///
+    /// Expected:
+    /// - One notice; the thread's focus does not change.
+    /// </remarks>
+    [Fact]
+    public void SetFocus_TellsThatTheWindowHasTheKeyboard() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("keyboard", 200, 100);
+            int taken = 0;
+            window.KeyboardTaken = () => taken++;
+
+            _ = SendMessageW(window.Hwnd, WM.WM_SETFOCUS, 0, 0);
+            _ = SendMessageW(window.Hwnd, WM.WM_KILLFOCUS, 0, 0);
+            HWND before = GetFocus();
+            window.TakeKeyboard();
+
+            Assert.Equal(1, taken);
+            Assert.Equal(before, GetFocus());
+        });
+
+    /// <summary>
+    /// What runs before the window is destroyed runs while the window handle still works, however the window goes.
+    /// </summary>
+    /// <param name="how">How the window goes: it is disposed, it gets WM_CLOSE, or its owner is destroyed.</param>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window, owned by another, that reads at each notice whether Windows still knows it.
+    ///
+    /// Steps:
+    /// - Destroy the window as <paramref name="how"/> says.
+    ///
+    /// Expected:
+    /// - At least one notice, and the window exists at the first; the window is gone after.
+    /// </remarks>
+    [Theory]
+    [InlineData("dispose")]
+    [InlineData("close")]
+    [InlineData("owner")]
+    public void Destroying_RunsWhileTheWindowExists(string how) =>
+        ui.Invoke(() =>
+        {
+            using var owner = new Win32Window("owner", 200, 100);
+            using var window = new Win32Window("owned", 200, 100, TitleBarKind.System, owner: owner);
+            var exists = new List<bool>();
+            window.Destroying = () => exists.Add(IsWindow(window.Hwnd) != BOOL.FALSE);
+
+            switch (how)
+            {
+                case "dispose":
+                    window.Dispose();
+                    break;
+                case "close":
+                    _ = SendMessageW(window.Hwnd, WM.WM_CLOSE, 0, 0);
+                    break;
+                default:
+                    owner.Dispose();
+                    break;
+            }
+
+            Assert.True(exists[0]);
+            Assert.False(window.IsAlive);
+        });
+
     // Dispatches the messages posted to the window, such as the SC_CLOSE that DefWindowProc posts for Alt+F4.
     private static void Pump(Win32Window window)
     {
