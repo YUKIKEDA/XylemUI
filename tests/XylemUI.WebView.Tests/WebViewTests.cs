@@ -953,7 +953,7 @@ public sealed class WebViewTests
         void** controller = stackalloc void*[1];
         controller[0] = table;
 
-        WebViewController.ComPlacement.Create(null, controller, null).SetScale(2.5);
+        WebViewController.NewPlacement(null, controller, null).SetScale(2.5);
 
         Assert.Equal(["detect 0", "mode 1", "scale 2.5"], ControllerCalls);
     }

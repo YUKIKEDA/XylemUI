@@ -269,7 +269,23 @@ public sealed unsafe partial class WebViewController
         _webView = webView;
         Configure();
         Listen();
-        Placed(ComPlacement.Create(composition, controller, _environment));
+        Placed(NewPlacement(composition, controller, _environment));
+    }
+
+    /// <summary>
+    /// Returns what places a browser of WebView2, and has WebView2 take the page's scale from it: the window knows its own scale and the
+    /// zoom around the page, so WebView2 follows no monitor, and the page's size is in logical pixels, so that a scale alone draws it
+    /// again without laying it out anew (<c>COREWEBVIEW2_BOUNDS_MODE_USE_RASTERIZATION_SCALE</c>).
+    /// </summary>
+    /// <param name="composition">The browser's <c>ICoreWebView2CompositionController</c>.</param>
+    /// <param name="controller">The <c>ICoreWebView2Controller3</c> of the same browser.</param>
+    /// <param name="environment">The <c>ICoreWebView2Environment</c> it was made in.</param>
+    /// <returns>What places the browser.</returns>
+    internal static IBrowserPlacement NewPlacement(void* composition, void* controller, void* environment)
+    {
+        _ = Com.PutBool(controller, WebView2.Controller.PutShouldDetectMonitorScaleChanges, false);
+        _ = Com.PutInt(controller, WebView2.Controller.PutBoundsMode, 1);
+        return new ComPlacement(composition, controller, environment);
     }
 
     // The browser is made: it goes in the layer the window gave meanwhile, and the navigation that waited starts.
@@ -511,34 +527,11 @@ public sealed unsafe partial class WebViewController
 
     // WebView2's composition controller, which the controller holds a reference of until Close, as it does the environment that
     // makes the pointer's descriptions.
-    internal sealed class ComPlacement : IBrowserPlacement, IBrowserInput
+    private sealed class ComPlacement(void* composition, void* controller, void* environment) : IBrowserPlacement, IBrowserInput
     {
-        private readonly void* _composition;
-        private readonly void* _controller;
-        private readonly void* _environment;
-
-        private ComPlacement(void* composition, void* controller, void* environment) =>
-            (_composition, _controller, _environment) = (composition, controller, environment);
-
-        /// <summary>
-        /// Takes the page's scale from WebView2: the window knows its own and the zoom around the page, so WebView2 follows no monitor,
-        /// and the page's size is in logical pixels, so that a scale alone draws it again without laying it out anew
-        /// (<c>COREWEBVIEW2_BOUNDS_MODE_USE_RASTERIZATION_SCALE</c>).
-        /// </summary>
-        /// <param name="composition">The <c>ICoreWebView2CompositionController</c>.</param>
-        /// <param name="controller">The <c>ICoreWebView2Controller3</c> of the same browser.</param>
-        /// <param name="environment">The environment it was made in.</param>
-        /// <returns>What places the browser.</returns>
-        public static ComPlacement Create(void* composition, void* controller, void* environment)
-        {
-            _ = Com.PutBool(controller, WebView2.Controller.PutShouldDetectMonitorScaleChanges, false);
-            _ = Com.PutInt(controller, WebView2.Controller.PutBoundsMode, 1);
-            return new ComPlacement(composition, controller, environment);
-        }
-
         public void SendMouse(int kind, int keys, int data, int x, int y) =>
-            _ = ((delegate* unmanaged<void*, int, int, int, Point, int>)Com.Slot(_composition, WebView2.CompositionController.SendMouseInput))(
-                _composition,
+            _ = ((delegate* unmanaged<void*, int, int, int, Point, int>)Com.Slot(composition, WebView2.CompositionController.SendMouseInput))(
+                composition,
                 kind,
                 keys,
                 data,
@@ -548,7 +541,7 @@ public sealed unsafe partial class WebViewController
         // A description for each input, as WinUI 3 makes one (CreateCoreWebView2PointerInfo): WebView2 reads it during the call.
         public void SendPointer(int kind, in BrowserPointer pointer)
         {
-            void* environment3 = Com.Query(_environment, WebView2.Environment3.Iid);
+            void* environment3 = Com.Query(environment, WebView2.Environment3.Iid);
             if (environment3 == null)
             {
                 return;
@@ -594,8 +587,8 @@ public sealed unsafe partial class WebViewController
                 _ = Com.PutInt(info, WebView2.PointerInfo.PutTouchPressure, (int)pointer.Pressure);
             }
 
-            _ = ((delegate* unmanaged<void*, int, void*, int>)Com.Slot(_composition, WebView2.CompositionController.SendPointerInput))(
-                _composition,
+            _ = ((delegate* unmanaged<void*, int, void*, int>)Com.Slot(composition, WebView2.CompositionController.SendPointerInput))(
+                composition,
                 kind,
                 info
             );
@@ -606,7 +599,7 @@ public sealed unsafe partial class WebViewController
         {
             nint cursor;
             return
-                ((delegate* unmanaged<void*, nint*, int>)Com.Slot(_composition, WebView2.CompositionController.GetCursor))(_composition, &cursor) >= 0
+                ((delegate* unmanaged<void*, nint*, int>)Com.Slot(composition, WebView2.CompositionController.GetCursor))(composition, &cursor) >= 0
                 ? cursor
                 : 0;
         }
@@ -614,7 +607,7 @@ public sealed unsafe partial class WebViewController
         // A WebView2 older than ICoreWebView2CompositionController3 takes no drag.
         public int Drag(NativeViewDropKind kind, nint data, int keyState, int x, int y, int allowed)
         {
-            void* composition3 = Com.Query(_composition, WebView2.CompositionController.Iid3);
+            void* composition3 = Com.Query(composition, WebView2.CompositionController.Iid3);
             if (composition3 == null)
             {
                 return 0;
@@ -644,15 +637,15 @@ public sealed unsafe partial class WebViewController
 
         public void SetParent(nint window) =>
             Com.Check(
-                ((delegate* unmanaged<void*, nint, int>)Com.Slot(_controller, WebView2.Controller.PutParentWindow))(_controller, window),
+                ((delegate* unmanaged<void*, nint, int>)Com.Slot(controller, WebView2.Controller.PutParentWindow))(controller, window),
                 "put_ParentWindow"
             );
 
         // Taking the visual out goes on past a failure, as the window's detach does; putting it in reports one.
         public void SetTarget(nint layer)
         {
-            int hr = ((delegate* unmanaged<void*, void*, int>)Com.Slot(_composition, WebView2.CompositionController.PutRootVisualTarget))(
-                _composition,
+            int hr = ((delegate* unmanaged<void*, void*, int>)Com.Slot(composition, WebView2.CompositionController.PutRootVisualTarget))(
+                composition,
                 (void*)layer
             );
             if (layer != 0)
@@ -661,16 +654,16 @@ public sealed unsafe partial class WebViewController
             }
         }
 
-        public void SetVisible(bool visible) => _ = Com.PutBool(_controller, WebView2.Controller.PutIsVisible, visible);
+        public void SetVisible(bool visible) => _ = Com.PutBool(controller, WebView2.Controller.PutIsVisible, visible);
 
         public void SetBounds(int width, int height) =>
-            _ = ((delegate* unmanaged<void*, Bounds, int>)Com.Slot(_controller, WebView2.Controller.PutBounds))(
-                _controller,
+            _ = ((delegate* unmanaged<void*, Bounds, int>)Com.Slot(controller, WebView2.Controller.PutBounds))(
+                controller,
                 new Bounds(0, 0, width, height)
             );
 
         public void SetScale(double scale) =>
-            _ = ((delegate* unmanaged<void*, double, int>)Com.Slot(_controller, WebView2.Controller.PutRasterizationScale))(_controller, scale);
+            _ = ((delegate* unmanaged<void*, double, int>)Com.Slot(controller, WebView2.Controller.PutRasterizationScale))(controller, scale);
     }
 
     // The part the window places; it is internal, as the seam is (design §5.0.6, row NV1), so that the controller's API has none of it.
