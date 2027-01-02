@@ -2421,7 +2421,7 @@ public sealed record CheckRowOptions
   - **並べ替えの公開の形（決定（[4 つの問い](https://github.com/YUKIKEDA/XylemUI/issues/2024#issuecomment-8091861958)、2026-12-26。行 DG1b、Issue #2024））:**
     - 決定: 並べ替えの状態は、表に 1 つの順のある一覧で持つ。`DataGridOptions.Sort`（`Signal<IReadOnlyList<DataGridSort<TColumnKey>>>?`）で、`DataGridSort<TColumnKey>` は列のキーと向き `SortDirection`（`Ascending`・`Descending`）を持つ（例 `new DataGridSort<Col>(Col.Name, SortDirection.Ascending)`）。一覧の順が優先の順で、Shift で足した列は後ろに付く。アプリは読み書きでき、保存もできる。`null` なら表が自分で持つ。Avalonia も 1 つの順のある一覧で持つ（ce88ee1 の `Collections/DataGridCollectionView.cs` 950 行目の `SortDescriptions`）。TableView（13dc8e5 の `TableView.idl` 129 行目）と WCT（c8f76d0 の `DataGridColumn.cs` 520 行目）は列ごとに向きを持ち、複数の列の優先の順を置く所が無い
     - 決定: 列の比べ方は、列の `Comparer`（`IComparer<TValue>?`）で受ける。`null` なら値の型の決まった順で比べ、文字は Ordinal である。Avalonia は型の無い `IComparer`（`DataGridColumn.cs` 1149 行目の `CustomSortComparer`）である
-    - 決定: アプリが自分で並べ替える口は `DataGridOptions.SortRows`（`Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>?`）である。元の一覧の番号を、表示の順に並べて返す（zed の `DisplayToDataMapping` の形）。データベースなどに並べ替えを任せる時に使う
+    - 決定: アプリが自分で並べ替える口は `DataGridOptions.SortRows`（`Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>?`）である。元の一覧の番号を、表示の順に並べて返す（zed の `DisplayToDataMapping` の形）。データベースなどに並べ替えを任せる時に使う。行 DG1j で、後から答えを返せる形に変える（下の「画面を止めない並べ替えと絞り込み」）
     - 決定: 列は `CanSort`（既定は true）を持つ。偽の列は、見出しを押しても、Enter と Space でも並べ替えない。TableView（`TableView.idl` 119 行目の `CanUserSort`）、WCT（`DataGridColumn.cs` 150 行目）、Avalonia（`DataGridColumn.cs` 329 行目）の 3 つとも列ごとに持つ
     - 導いた（「値の型を持つ列を足す」の決定から）: 値を持たない `TableColumn` の列は、並べ替えない
     - 導いた（上の「並べ替えの順」と「複数の列での並べ替え」から。行 DG1b）: Shift の無い押下は、その列だけで並べる。その列で並んでいた時は向きを返し、そうでなければ昇順にする。Shift の押下は、無い列を昇順で後ろに足し、ある列はその場で向きを返す（Avalonia の `DataGridColumnHeader.cs` 270〜302 行目）。見出しの Enter・Space も同じで、Shift+Enter・Shift+Space が足す（動作 `datagrid::SortColumn`、引数 `Extend`）
@@ -2431,7 +2431,63 @@ public sealed record CheckRowOptions
     - 決定（[同じ位置のまま](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8287837275)、2026-12-26。行 DG1b）: 見出しで並べ替えた後（絞り込みの後も同じ）、表はスクロールの位置を保ち、中の行だけが入れ替わる。見ていた行は追わず、先頭へも戻らない。Avalonia の DataGrid 12.1.2 も位置を覚えて戻す（`DataGridRows.cs` 355・395〜398 行目）。§3.4 の「スクロールの基準」（最初に見える行のキーで位置を持つ）は、この時だけ使わない。Core の `VirtualListState.KeepPlace`（internal）が、次の項目の変化で、基準を変わらないスクロールの位置から取り直す。表は、並べ替えの一覧が変わって行を並べ直す時に、新しい順を誰かが読む前にこれを呼ぶ
     - 決定（[同じ行番号に置く](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8287837275)、2026-12-26。行 DG1b）: 同じ時、今のセルは同じ行番号と同じ列に残り、そこに来た別の行のセルへ移る。絞り込みで行が減った時は、最後の行にする。行の中のフォーカスも、同じ行番号の行へ移り、スクロールしない。選択は元の行に付いたまま動く。TableView も、並べ替えと絞り込みの後のフォーカスを同じ行番号に置く（13dc8e5 の `TableView_Keyboard.cpp` 1670 行目）。編集の途中なら、並べ替えの前に確定する（上の決定）
     - 今の動き（上の 2 つの決定の外。オーナーは決めていない）: 並べ替えの一覧が変わらない変化は、§3.4 のとおり、最初に見える行のキーで位置を持つ。確定した値で行が並べ直されて動いた時と、アプリの一覧の項目の変化がそうである。この時、今のセルは、キーで元の行に付いたまま、その行と一緒に動く
-    - 作り手の選択（画面に出ない）: 表は項目の並びを変えず、並べた見方を作る。並べ替えは安定で、同じ値の行は項目の順に並ぶ。見方は、項目、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。`ListSignal` を受ける表は、並べていない間はアプリの一覧の差し替えを同じ差し替えとして写し（変わった行の数に比例）、並べている間は並べ直す（項目の数に比例。PropertyGrid の 8 と同じ形）
+    - 作り手の選択（画面に出ない）: 表は項目の並びを変えず、並べた見方を作る。並べ替えは安定で、同じ値の行は項目の順に並ぶ。見方は、項目、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。`ListSignal` を受ける表は、並べていない間はアプリの一覧の差し替えを同じ差し替えとして写し（変わった行の数に比例）、並べている間は並べ直す（項目の数に比例。PropertyGrid の 8 と同じ形）。並べた見方を全部作り直すことと、並べている間にアプリの変化で並べ直すことは、行 DG1j で変える
+  - **画面を止めない並べ替えと絞り込み（行 DG1j、Issue #2466。決定は Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)、[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302806711)、2027-01-02）:** 上流は WinUI.TableView `v2.0.0`（WTV）、Avalonia の DataGrid `12.1.2`（Av）、AG Grid `release-37.0.0` のクライアント側（AG）、zed `v1.25.3`（GPL なので、見える動きだけを使う）で読んだ。WTV（`CollectionView.Sorting.cs` 46 行目）、Av（`DataGridColumnHeader.cs` 231〜234 行目、`DataGridCollectionView.cs` 3974〜3997 行目）、AG（`rowNodeSorter.ts` 56〜59 行目）は UI スレッドで並べるので、その間は画面が止まる。zed は裏で並べる（`table_view.rs` 214〜239 行目）
+    - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 並べている間は、前の順の行を見せたままにし、終わったら一度に入れ替える。その間もスクロールと選択ができる
+      - 導いた（「同じ位置のまま」と「同じ行番号に置く」の決定から）: スクロールの位置、今のセル、選択は、入れ替えるその時の物に、上の 2 つの決定を当てる
+      - 作り手の選択: 1 フレームに収まる並べ替えは、今のまま UI スレッドで行い、押したフレームで入れ替える。境の行の数は、実装で測って決める
+    - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 押した見出しの矢印はすぐ変える。400 ms を超えたら、終わるまで、矢印の所に小さな回る輪を出す。400 ms は、候補の一覧の「読み込み中…」の行と同じである
+    - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: 輪は、オーナーが見た絵（ライト、ダーク、ハイコントラスト）のとおりにする。並べている間は列名の横に出し、絞っている間は絞った列の絞り込みボタンの中に出す。アプリが `Sort` を書いて並べ替えた時は、一覧の最初の列に出す。ハイコントラストでは、並べ替えの輪が絞り込みボタンの枠とほとんど接する
+    - 決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302806711)）: 輪が出ている間にほかの見出しを押した時は、400 ms を待ち直さず、輪をすぐその列へ移す
+    - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 並べている間に見出しをまた押すと、進行中の並べ替えをやめ、新しい押下の形で並べ直す。「並べ替えを解除」もすぐ効く。zed も、新しい変更が進行中の計算を取り消す（`table_view.rs` 214〜215 行目）
+      - 導いた（上の決定から）: やめた並べ替えは失敗ではない。例外の報告も、読み上げもしない
+    - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 並べている間に始めた編集は、途中で並び終わっても、そのまま続けられる。表は、編集が終わるまで入れ替えを待つ。見出しを押した時に編集中のセルは、今までどおり先に確定する
+    - 決定（[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)）: 列の `Value` は UI スレッドで、数フレームに分けて読む。`Comparer` は裏のスレッドで呼ぶ。シグナルは、UI スレッドの外で読むと例外になる（`Signal.cs` 83〜85 行目の `Get`）。そのため、`Value` は今までどおりシグナルを読めるが、`Comparer` は読めない。このことを `Comparer` の XML の説明に書く。Intel N100 の 100 万行では、値を読むのに 1 列で 10.3 ms、3 列で 27.3 ms、比べるのに 1,150 ms と 775 ms かかる（PR #2266）
+      - 導いた（上の決定と、今の動きから）: `Value` が読んだシグナルが変わると、今と同じく、その行の並ぶ位置も変わる
+    - 決定（[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)）: 並べている間にアプリが行を消すと、その行はすぐ消える。足した行は、並び終わった時に正しい位置へ出る。並べ替えを最初からやり直さず、変わった行だけを最後に合わせるので、行が次々に届く表でも並び終わる
+      - 導いた（上の決定と、下の「直した行だけを移す」から）: 並べ替えが動いていない時も、アプリが足した行、消した行、変えた行だけを合わせる
+      - 導いた（上の決定と、下の「並んでから行を見せる」から）: アプリが一覧の全部を入れ替えた時は、前の行がすべて消えるので、最初に開く時と同じ動きになる
+    - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 並んだ表で値を直した時は、直した行だけを新しい位置へ移す。見え方は今と同じである。AG の `deltaSort`（既定は false、`gridOptionsDefault.ts` 186 行目）も、変わった行だけを並べて元の順に合わせる（`deltaSort.ts` 13〜27 行目）
+      - 作り手の選択（画面に出ない）: 表は、絞る前の全部の項目の順を `int[]` で持ち、並べる列の値も捨てずに持つ。行は、並べる列を順に比べ、どの列でも等しい時は項目の番号で比べる。等しい 2 行が無いので、入る位置は 1 つに決まり、そこを二分探索で探した結果は、全部を並べ直した結果と同じになる。前の位置は、比べずに、`int[]` の中の項目の番号を探して見つける。このため、答えの食い違う `Comparer` でも、行は失われない
+      - 作り手の選択（画面に出ない）: 絞り込みは、直した行にだけ当て直す。その行は、見える行から外れるか、加わるか、移る
+      - 導いた（「確定した行は、並べ替えの決まりに従って置き直す」から）: 1 つの確定でアプリがほかの行の値も変えた時は、その行も置き直す。直した行をすぐ移した後で、値を数フレームに分けて読み直し、持っている値と違う行を合わせる
+      - 導いた（上の決定と、`SortRows` の決定から）: `SortRows` を渡した表は、直した行の位置を自分では決められない。`SortRows` をもう一度呼び、答えが来るまで前の順を見せる。呼び方は、下の「行が変わった時の `SortRows`」と同じである
+    - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 並べ替えを指定した表を最初に開く時は、並んでから行を見せる。400 ms を超えたら、行の所に「並べ替え中…」を出す
+      - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: この時も見出しに輪を出す。絞り込みだけを指定した表が 400 ms を超えた時は、「並べ替え中…」と同じ所に「絞り込み中…」を出す
+      - 導いた（1 巡目の「並べ替えを指定した表は「並べ替え中…」を出す」から）: 並べ替えと絞り込みの両方を指定した表では、「並べ替え中…」だけを出す
+    - 決定（[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)）: 並べ替えに失敗した時は、行を前の順のまま残し、矢印と `Sort` も、今見えている順の物へ戻す。最初に開く時は、アプリの順で見せる。例外は `ErrorReporting` に渡す
+      - 導いた（上の決定から）: 失敗は、`Comparer` か `SortRows` が例外を投げた時と、`SortRows` の答えが受けた項目の並べ替えになっていない時（番号が範囲の外、同じ番号が 2 度、数が違う）である。アプリが自分で `SortRows` を取り消した時も前の順へ戻すが、例外は報告しない
+    - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: `DataGridOptions.SortRows` は `Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, CancellationToken, Task<IReadOnlyList<int>>>?` にする。表は UI スレッドで呼び、答えが要らなくなったら `CancellationToken` で知らせる。答えを待つ間の動きは、表が自分で並べる時と同じである
+    - **行が変わった時の `SortRows`。** 答えを待つ間や並んだ後に、アプリが行を足す、消す、変える時の動きである
+      - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: 足した行は、次の答えが来た時に、正しい位置へ出す。それまでは出さない。表が自分で並べる時と同じ見え方になる
+      - 導いた（上の決定と、2 巡目の「行が次々に届く表でも並び終わる」から）: 行が変わっても、進行中の呼び出しは取り消さない。答えが来たらその順を見せ、その間に変更があれば、今の全部の行でもう 1 回だけ呼ぶ。変更が何度あっても、待つ呼び出しは多くても 1 つである。このため、行が届き続けても、答えは呼び出しのたびに画面へ出る。足した行は、遅くても、進行中の答えの次の答えで出る
+      - 導いた（同じ決定から）: 進行中の呼び出しを取り消すのは、並べ替えか絞り込みの指定が変わった時、アプリが一覧の全部を入れ替えた時、表が画面から外れた時だけである
+      - 導いた（2 巡目の「消した行はすぐ消える」から）: 消した行は、答えを待たずに消える。答えの番号は、渡した時の一覧の番号として読み、その間に消えた行を飛ばす
+      - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: 呼び出しが失敗した時は、待っていた行を一番下に出す。行が見えないままにしないためである
+      - 導いた（上の決定から）: 正しい位置が分からない行どうしなので、一番下の中ではアプリの順に並べる
+      - 導いた（上の決定から）: 失敗しただけでは、同じ呼び出しを繰り返さない。待つ呼び出しがあればそれを呼び、無ければ次の変更で呼ぶ
+      - 導いた（2 巡目の 2 つ目の「絞り込みも同じ形にする」から）: 行 DG1c の `FilterRows` も、同じ呼び方にする。足した行は、絞り込みを通るかどうかが分からないので、次の答えまで出さない
+      - 決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)）: 行が変わったための呼び出しが 400 ms を超えた時は、輪は出すが、読み上げはしない。行が届き続ける表で、読み上げが続かないようにするためである。その時に `FilterRows` が失敗したら、待っていた行は `SortRows` の時と同じく一番下に出す
+    - 決定（[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)）: 絞り込みも同じ形にする。長い時は前の行を見せ、終わったら入れ替える。並んだ表を絞っても、並べ直さない。行 DG1c の絞り込みは、Intel N100 の 100 万行で 85〜89 ms かかった（中央値、3 回。実装の途中の版）
+      - 導いた（上の決定から）: 表は、全部の項目の順から、絞って残る行を順に取り出す。結果は、絞ってから並べた時と同じである。zed も、全部を並べてから絞る（`table_data_engine.rs` 94〜104 行目）。`SortRows` が受けるのは、今までどおり絞った後の一覧なので、絞り込みが変わった時は `SortRows` をもう一度呼ぶ
+      - 作り手の選択（画面に出ない）: アプリの関数 `Format` と `RowFilter` は、`Value` と同じく、UI スレッドで数フレームに分けて呼ぶ。シグナルや画面の物を読んでもよいようにするためである
+      - 導いた（上の失敗の決定から）: 絞り込みに失敗した時も、行と `Filter` を、今見えている物へ戻す
+    - 決定（[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)）: 文言は次のとおりである。どれも 400 ms を超えた時だけ出す。見出しの向きは、今までどおり押した時に読む。絞り終わった時は、行 DG1c の、残った行の数の知らせを使う
+
+      | 場面 | 日本語 | 英語 |
+      | --- | --- | --- |
+      | 並べている間（最初に開く時の表示と、読み上げ） | 並べ替え中… | Sorting… |
+      | 並び終わった時（読み上げ） | 並べ替えました | Sorted |
+      | 失敗した時（読み上げ） | 並べ替えられませんでした | Couldn't sort |
+      | 絞っている間（読み上げ） | 絞り込み中… | Filtering… |
+
+      - 決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)）: 絞り込みに失敗した時は「絞り込めませんでした」、英語は「Couldn't filter」と読む
+    - 作り手の選択（画面に出ない）: 並べた行のキーの索引を 1 つにする。今は、並べるたびに、同じキーの索引を `VirtualBlock.Reconcile` と `ListBoxState` が 1 つずつ作る。1 つ作るのに、Intel N100 の 100 万行で 88.5 ms かかる（PR #2266）。代わりに、「キー → 項目の番号」を項目が変わった時だけ作り、並べ替えでは「項目の番号 → 表示の位置」の `int[]` だけを作る。行が 1 つ動いた時は、一覧に全部を渡し直さず、動いた行だけを知らせる
+    - 実装は 3 つの PR に分け、行 DG1c の変更の上に作る
+      1. 並べた行のキーの索引を 1 つにする
+      2. 直した行だけを移す
+      3. 並べ替えと絞り込みを、画面を止めない形にする。印と文言も入れる
+    - **測ること:** Intel N100 の NativeAOT で、10 万行と 100 万行を 1 列と 3 列で並べる時間、その間と入れ替えるフレームの時間、割り当てを、変える前と後で比べる。終わりの条件は、100 万行でも 16.7 ms を超えるフレームが無いことである。表が持つメモリも、前と後で比べる。順の `int[]` と並べる列の値は、計算では、100 万行と 8 バイトの 1 列で約 12 MB になる
   - **固定の列が表より広い時（決定（[4 巡目の 3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015035559)））:** 固定の列の幅の和が表より広くなったら、固定を一時外して全部の列を横にスクロールできるようにし、収まればまた固定する。WCT は固定のままで、固定の列が表より広いと横のスクロールバーを出さない（`DataGrid.cs` 5222 行目の `needHorizScrollBar = totalVisibleWidth > cellsWidth && totalVisibleFrozenWidth < cellsWidth`）ので、残りの列へ動けない
   - **グループの見出しの行（決定（[4 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8015036026)））:** グループの鍵の文字と行の数を出し、開閉の印を持つ。TV のグループの見出しも行の数を出す（`TableView.xaml` 610〜611 行目の `<TextBlock x:Name="TableViewGroupHeaderItemCountText" Text="{Binding ItemCountText, Mode=OneWay}"`、`TableView.idl` 255〜260 行目の `Int32 ItemCount` と `String ItemCountText`）
     - 決定（[7 巡目、提案 7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8016646000)）: 並べ替えはグループの中で行い、グループの順は変えない
@@ -2500,7 +2556,7 @@ public sealed record CheckRowOptions
       - 決定（[確定し、だめなら取り消す](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088229631)）: 編集中のセルの列が外れた時は、確定し、列が値を拒めば取り消してから、今のセルを上の決まりで動かす。WCT（`DataGridColumns.cs` 770〜777 行目）と Av（`DataGridColumns.cs` 697〜705 行目）も同じである。拒まれた値はこの場合だけ残らない（上の「誤った値」の決まりの例外）
       - 導いた（PR の行 DG1g）: 外れた列が今のセルの列でない時は、今のセルは動かない。並べ替えと絞り込みを解く決まりは、行 DG1b（並べ替え）と行 DG1c（絞り込み）が、それぞれ入れる
     - **確かめていないこと:** TV で、セルの中の入力欄がフォーカスを持つ時に列を外すと、フォーカスがどこへ行くか。WCT と Av で、Tab が詳細の中のボタンに届くか。AccessKit が Row の子の Group を UIA にどう出すか。どれも実装の PR で確かめる
-  - **測ること（作り手の選択。画面に出ない）:** 行 DG1 の残りの 1・2 として、`int`・`double`・`DateTime`・`string`・`bool` の 5 列の sample の NativeAOT の実行ファイルの大きさと、10 万行と 100 万行を 1 列と 3 列で並べる時間と割り当てを、実装の最初の PR で測る。100 万行で UI スレッドの 1 フレームに収まらなければ、索引を背景のスレッドで作る形（zed の `table_data_engine.rs` 93 行目）を問う。行 DG1b の測定では、100 万行が Intel N100 で 1,146〜1,486 ms かかり、1 フレームに収まらなかった。この問いは行 DG1j の Grill で扱う
+  - **測ること（作り手の選択。画面に出ない）:** 行 DG1 の残りの 1・2 として、`int`・`double`・`DateTime`・`string`・`bool` の 5 列の sample の NativeAOT の実行ファイルの大きさと、10 万行と 100 万行を 1 列と 3 列で並べる時間と割り当てを、実装の最初の PR で測る。100 万行で UI スレッドの 1 フレームに収まらなければ、索引を背景のスレッドで作る形（zed の `table_data_engine.rs` 93 行目）を問う。行 DG1b の測定では、100 万行が Intel N100 で 1,146〜1,486 ms かかり、1 フレームに収まらなかった。行 DG1j の Grill で、画面を止めない形にすると決めた（上の「画面を止めない並べ替えと絞り込み」）
 - **列のあるツリー（1 巡目の 14、2 巡目の 5 で決定）:** 表の行の元として、ツリーの子を返す関数と開いた節の集合を受ける。最初の列（か `ExpanderColumn`）に開閉の印と字下げを置く。`ExpanderColumn` の `TColumnKey?` は、`TColumnKey` が値の型（列挙のキー）の時に「指定なし」を持てない（`where TColumnKey : notnull` の型の引数に付けた `?` は、値の型では null を持てない。3 巡目の 21 の `TKey?` と同じ欠陥）。形は表の実装の PR（7 つ目）で問う。a11y は TreeGrid・Row・Cell・ColumnHeader で、行に Level と Expanded を書く。Avalonia TreeDataGrid の `HierarchicalExpanderColumn`（`Models/TreeDataGrid/HierarchicalExpanderColumn.cs` 22〜23・43〜44 行目）と同じ形である。左右はツリーと同じ動き（下のキーの表）で、TreeDataGrid の行の選択と同じである（`Selection/TreeDataGridRowSelectionModel.cs` 90・98〜112・478〜502 行目）
   - **実装の 8 つ目で決めた形（実装の 8 つ目の問い 1〜5。2026-12-20 にオーナーが決定、PR #1483）:** 表の列の仕組み（見出しの行、列の幅、セルの仮想化、行の名前）を表と列のあるツリーで分け合い、行と開け閉めとキーはツリーのものを使う。
     1. 開閉の印と字下げは `TableOptions.Expander`（`Func<TreeRowLook<T>, Element>?`）が作り、部品は `ExpanderColumn` のセルの中身の前に置く。ツリーの見た目の関数と同じく、印には `.TreeDisclosure()` を付ける。null なら何も置かない。Primitives は見た目を持たないので、字下げの幅はアプリかテーマが決める（TreeDataGrid はテーマのテンプレートで 1 段 20 px。`Converters/IndentConverter.cs` 15 行目、`Themes/Generic.axaml` 224〜247 行目）
@@ -8315,6 +8371,13 @@ WinUI 3 Gallery に相当するショーケースアプリ `samples/XylemUI.Gall
   - 決定（同じコメント）: 見本は、ListBox が文字の一覧、選び方（1 つ、複数、チェック付き）の切り替え、見出しで分けた一覧、ドラッグでの並べ替え、1 万行の一覧である。GridView が色のタイルと、タイルの大きさと間の切り替え、Tree がフォルダーとファイルと、複数を選ぶツリーである。Table が人の一覧（名前、部署、年齢）、TreeTable が部署と人の階層、FlipView が 5 枚をめくる物と、縦にめくる物である。ColumnView がフォルダーを列で開く物、PropertyGrid が名前、幅、使えるか、色の編集、SettingsCard がスイッチの行、選ぶ部品の行、開くと中の行が出る形である。データは英語の短い固定の一覧である。1 万行の見本は、§3.4 の仮想化で、行が多くても軽く動くことを見せる。WG の ItemsRepeater、ItemsView、PullToRefresh は、§13.1 の B4 の部品に無いので、ページを作らない
   - 決定（[Issue #1795 のコメント 8298648649](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8298648649)）: 組のアイコンは AppsList である。入れ物の組の LayoutCellFour と重ならない。9 ページの見た目も、同じ答えで決まった
   - 決定（[Issue #1795 のコメント 8298963744](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8298963744)）: 読むだけの表（`Fluent.Table`）には、見出しを押して並べ替える口が無い。そのため、見出しで並べ替える見本は Table のページに置かない。次の Gallery の PR で、DataGrid（編集できる表）のページに、行 DG1b（#2266）の並べ替えの見出しを使って置く。上の 8287125832 で決まった「Table の見出しでの並べ替え」の見本は、この答えで DataGrid のページへ移った
+- **ナビゲーションの組（行 B5）のページ（決定（[Issue #1795 のコメント 8298672162](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8298672162)））:** 組の名前は英語で「Navigation」、日本語で「ナビゲーション」にし、一覧とデータの組の次に置く。英語は WG の組の名前（`WinUIGallery/SampleSupport/Data/ControlInfoData.json` の `Navigation`）と同じである。WG のその組にあるのは BreadcrumbBar、NavigationView、Pivot、SelectorBar、TabView で、PipsPager と PagerControl は「Scrolling」の組に、TitleBar は「Windowing」の組にある。この Gallery では §13.1 の組 B5 のとおり、NavigationView、BreadcrumbBar、TabStrip、PipsPager、PagerControl、StatusBar、TitleBar、TabOverview の 8 ページを 1 つの組に置く。WG の Pivot と SelectorBar の見本は、TabStrip のページの 2 つの見本にする
+  - 決定（同じコメント）: 見本は、NavigationView が左のペイン、上の帯、幅で形の変わるペイン、ペインの下に置く項目、項目を持つ項目である。BreadcrumbBar がフォルダーの道筋（押すとそこへ戻る）と、幅が足りず前の方が「…」にまとまる道筋、TabStrip が中身を切り替える見出し（Pivot の形）とアイコンのある見出し（SelectorBar の形）、PipsPager が FlipView と組み合わせた物と、向き・ボタン・端で戻るかの切り替えである。PagerControl が 20 ページの物と、ページの選び方（ボタン、選択の欄、数の欄）の切り替え、StatusBar が文字の欄の下の帯、TabOverview が文書のタブをカードで一覧し、選ぶ・閉じる物、TitleBar が題とアイコン、検索の欄の入った帯、高さの切り替えである
+  - 決定（[Issue #1795 のコメント 8302397122](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302397122)）: WG の NavigationView のページにある、データバインドの見本と API の見本は置かない。XylemUI では、どの見本も同じ形（シグナルと関数）で書くので、別の見本にしても中身が変わらないためである
+  - 決定（[Issue #1795 のコメント 8299466529](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8299466529)）: TitleBar の見本は、どれもボタンで、その帯を持つ小さな窓を開く。TitleBar は置いた所が窓を動かす所になり、右のボタンもその窓を操作するので、ページの中に置くと Gallery の窓が動き、閉じるためである。WG の TitleBar のページも、窓を動かす所の見本は別の窓を開くボタンにしている（`WinUIGallery/Samples/TitleBar/TitleBarPage.xaml` 104〜121 行目）
+  - 決定（ページと窓の絵を見せて承認、[Issue #1795 のコメント 8302830219](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302830219)）: ボタンは「Show window」で、アクセントの見た目である（WG と同じ言葉と見た目、同じ `.xaml` 115〜119 行目）。ボタンの上には、帯は本物の窓で働くので窓を開く、という 1 行を置く（WG もボタンの上に同じ役目の文を置く、同じ `.xaml` 110〜114 行目）。開く窓は 480 × 240 で、帯の下に、帯をドラッグすると窓が動く、という 1 行を出す。高さの切り替えの見本では、開いている窓の帯も、選択の欄に従ってすぐ高さを変える。開く窓は Gallery の窓が持ち主の窓（`Window` の要素、§6.0.1）で、Gallery と一緒に閉じる
+  - 決定（[Issue #1795 のコメント 8302397122](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302397122)）: 開いた窓は、ページを離れても開いたままにする。同じボタンをもう一度押しても、2 つ目は開かない。WG の見本の窓も、ページを離れても閉じない（`TitleBarPage.xaml.cs` 25〜29 行目は、窓を作って開くだけで、押すたびに新しい窓を開く）
+  - 決定（[Issue #1795 のコメント 8300136717](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8300136717)）: 組のアイコンは Navigation（3 本の横線）である。WG の Navigation の組の字（`\uE700`）と同じ形である
 - **CI（決定、§11.4）:** Gallery のすべてのページを E2E で開き、Zero-Alloc ゲートの場面も Gallery のページで測る（11-acceptance.md「Gallery」の行）
   - 作り手の選択（提案 10。使う人には見えない）: E2E は、ページごとに、開く・見本のテーマを替える・言語を替える・向きを替えるを流し、例外が無いこと、a11y の木に見本の部品の役と名前が出ることを確かめる。golden は撮らない（部品ごとの golden は Theme.Fluent.Tests が撮る）
 - **配布の形（決定（[Issue #1795 のコメント 8014499899](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014499899)））:** Gallery は NativeAOT の単一の実行ファイル（win-x64）にし、GitHub の Releases に zip で置く。署名はしない（コード署名を受け持つ行はまだ無い。最初に開く時に Windows の警告が出ることがある）。MSIX と Microsoft Store は使わない。XylemUI の配布の要件は単一のバイナリで（01-requirements.md の 10）、見本帳もその形で配ると、アプリの作り手が受け取る物と同じ物を試せる。WG は、MSIX にして署名する形と、パッケージなしの単一ファイルの形の両方を持つ（`WinUIGallery.csproj` 37・46〜57 行目）
