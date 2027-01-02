@@ -1,3 +1,4 @@
+using System.Globalization;
 using XylemUI.Text.LineBreak;
 using XylemUI.Text.Unicode;
 
@@ -46,27 +47,9 @@ public sealed class DictionaryBreakTests
     [InlineData(1480, "•សូម•ចំណាយពេល•បន្តិច•ដើម្បី•អធិស្ឋាន•អរព្រះគុណ•ដល់•ព្រះអង្គ")]
     public void LineBreaker_IcuCase_HasItsWordBreaks(int line, string data)
     {
-        var expected = new List<int>();
-        var text = new System.Text.StringBuilder();
-        foreach (char c in data)
-        {
-            if (c == '\u2022')
-            {
-                expected.Add(text.Length);
-            }
-            else
-            {
-                text.Append(c);
-            }
-        }
+        (string text, List<int> expected) = Marked(data);
 
-        expected.Remove(0);
-        if (!expected.Contains(text.Length))
-        {
-            expected.Add(text.Length);
-        }
-
-        int[] actual = [.. new LineBreaker().Find(text.ToString()).ToArray().Select(b => b.Position)];
+        int[] actual = [.. new LineBreaker().Find(text).ToArray().Select(b => b.Position)];
 
         Assert.True(expected.SequenceEqual(actual), $"line {line}: expected [{string.Join(", ", expected)}], got [{string.Join(", ", actual)}]");
     }
@@ -119,6 +102,113 @@ public sealed class DictionaryBreakTests
         int[] actual = [.. new LineBreaker().Find(Text).ToArray().Select(b => b.Position)];
 
         Assert.Equal([6, 15], actual);
+    }
+
+    /// <summary>
+    /// A text joined from four words of a script's list, with no space, breaks where the words meet.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - For each of Thai, Lao, Khmer, and Burmese: four words of 3 to 6 characters drawn from ICU's list of release-79.1 (with the
+    ///   seed 2488), joined; a • where two meet. The icu.dll of Windows 11 (ICU 72.1) breaks each of them at the same places.
+    ///
+    /// Steps:
+    /// - Remove the • marks; find the opportunities of the text with LineBreaker.Find.
+    ///
+    /// Expected:
+    /// - The positions of the marks, with the end of the text.
+    /// </remarks>
+    /// <param name="data">The text with its breaks.</param>
+    [Theory]
+    [InlineData("วิชน•ปารมี•สวนีย•ถอน")]
+    [InlineData("ໂອເຮນ•ການາ•ຊໍລໍ•ສະແຕມ")]
+    [InlineData("រាជ•រោចន•ហិតករ•អណិកជន")]
+    [InlineData("ဖီးသည်•ဌာန်•လောက•ဖန်")]
+    public void LineBreaker_WordsOfTheList_BreakWhereTheyMeet(string data)
+    {
+        (string text, List<int> expected) = Marked(data);
+
+        int[] actual = [.. new LineBreaker().Find(text).ToArray().Select(b => b.Position)];
+
+        Assert.Equal(expected, actual);
+    }
+
+    /// <summary>
+    /// Letters that start no word of the list stay one piece, with the marks on them, and the words after them are found again, as
+    /// in ICU's engines (design §4.15).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Words of the Thai and Lao lists with letters between them that no word starts with: ฮฮฮฮ, ฤฤฤ, ຮຮຮຮ, and ฮ่ฮ่ฮ่, whose
+    ///   marks are the tone mark ่; a • at each break. The icu.dll of Windows 11 (ICU 72.1) breaks each of them at the same places.
+    ///
+    /// Steps:
+    /// - Remove the • marks; find the opportunities of the text with LineBreaker.Find.
+    ///
+    /// Expected:
+    /// - The positions of the marks, with the end of the text.
+    /// </remarks>
+    /// <param name="data">The text with its breaks.</param>
+    [Theory]
+    [InlineData("ไม้•ไล่•ฮฮฮฮ•ภิสัก")]
+    [InlineData("ไม้•ไล่•ฤฤฤ•ภิสัก•ฉนำ")]
+    [InlineData("ໂອ•ເຮນຮຮຮຮ•ການາ")]
+    [InlineData("ไม้•ไล่•ฮ่ฮ่ฮ่•ภิสัก")]
+    [InlineData("ไม้•ไล่•ฮ่ฮ่ฮ่ฮ่ฮ่")]
+    [InlineData("ฮ่ฮ่ฮ่•ไม้ไล่")]
+    public void LineBreaker_LettersNoWordStartsWith_StayOnePiece(string data)
+    {
+        (string text, List<int> expected) = Marked(data);
+
+        int[] actual = [.. new LineBreaker().Find(text).ToArray().Select(b => b.Position)];
+
+        Assert.Equal(expected, actual);
+    }
+
+    /// <summary>
+    /// The dictionary never breaks before a mark: a break inside a run falls between two clusters.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 2,000 texts of 1 to 40 characters drawn (with the seed 2488) from the letters and marks of each of the four scripts.
+    ///
+    /// Steps:
+    /// - Find the opportunities of each text with LineBreaker.Find.
+    ///
+    /// Expected:
+    /// - No opportunity is before a character of the general category M.
+    /// </remarks>
+    [Fact]
+    public void LineBreaker_RandomText_NeverBreaksBeforeAMark()
+    {
+        var random = new Random(2488);
+        var breaker = new LineBreaker();
+        (char First, char Last)[] blocks = [('\u0E01', '\u0E4E'), ('\u0E81', '\u0ECE'), ('\u1780', '\u17D2'), ('\u1000', '\u103F')];
+        var text = new System.Text.StringBuilder();
+
+        for (int i = 0; i < 2_000; i++)
+        {
+            (char first, char last) = blocks[i % blocks.Length];
+            text.Clear();
+            int length = random.Next(1, 41);
+            for (int k = 0; k < length; k++)
+            {
+                text.Append((char)random.Next(first, last + 1));
+            }
+
+            string value = text.ToString();
+            foreach (LineBreakOpportunity b in breaker.Find(value))
+            {
+                Assert.False(
+                    b.Position < value.Length
+                        && char.GetUnicodeCategory(value[b.Position])
+                            is UnicodeCategory.NonSpacingMark
+                                or UnicodeCategory.SpacingCombiningMark
+                                or UnicodeCategory.EnclosingMark,
+                    $"a break before the mark at {b.Position} of \"{value}\""
+                );
+            }
+        }
     }
 
     /// <summary>
@@ -423,11 +513,13 @@ public sealed class DictionaryBreakTests
     ///
     /// Steps:
     /// - From 0, call Words.NextBoundary with one WordRun until the end, each time from the boundary it gave. Read the characters
-    ///   that finding, comparing, and cutting runs read over the walk.
+    ///   that finding, comparing, and cutting runs read over the walk, and the steps that searching the run's breaks took.
     ///
     /// Expected:
     /// - At most 4 characters a character of the run; a walk that found and compared the run at each word would read about
     ///   n × n / 2 over its n / 4 words.
+    /// - At most 20 steps a word, more than a binary search of 100,000 breaks takes (17); a search from the first break at each word
+    ///   would take about n / 8 steps a word.
     /// </remarks>
     /// <param name="length">The run's length.</param>
     [Theory]
@@ -439,6 +531,7 @@ public sealed class DictionaryBreakTests
         string text = LongThai(length);
         var run = default(WordRun);
         long before = Words.RunCharactersRead;
+        long stepsBefore = Words.RunBreakSteps;
         int words = 0;
 
         for (int position = 0; position < text.Length; words++)
@@ -447,8 +540,10 @@ public sealed class DictionaryBreakTests
         }
 
         long read = Words.RunCharactersRead - before;
+        long steps = Words.RunBreakSteps - stepsBefore;
         Assert.True(words > length / 10, $"{words} words");
         Assert.True(read <= 4L * length, $"{read} characters read for a run of {length} and {words} words");
+        Assert.True(steps <= 20L * words, $"{steps} steps through the breaks for a run of {length} and {words} words");
     }
 
     /// <summary>
@@ -461,10 +556,12 @@ public sealed class DictionaryBreakTests
     ///
     /// Steps:
     /// - At 100 positions through the run: call Words.AtOrBefore at the position, then Words.NextBoundary from it with a new WordRun,
-    ///   as a move by word does. Read the characters that finding, comparing, and cutting runs read.
+    ///   as a move by word does. Read the characters that finding, comparing, and cutting runs read, and the steps that searching
+    ///   the run's breaks took.
     ///
     /// Expected:
     /// - At most 6 characters a character of the run for each move.
+    /// - At most 40 steps through the breaks for each move: two binary searches of the run's breaks.
     /// </remarks>
     [Fact]
     public void Words_MoveInALongRun_ReadsItAFewTimesAPress()
@@ -476,13 +573,43 @@ public sealed class DictionaryBreakTests
         {
             int position = k * (text.Length - 1) / 100;
             long before = Words.RunCharactersRead;
+            long stepsBefore = Words.RunBreakSteps;
             var run = default(WordRun);
             Words.NextBoundary(text, Words.AtOrBefore(text, position), ref run);
             long read = Words.RunCharactersRead - before;
+            long steps = Words.RunBreakSteps - stepsBefore;
             Assert.True(read <= 6L * text.Length, $"{read} characters read for a move at {position}");
+            Assert.True(steps <= 40, $"{steps} steps through the breaks for a move at {position}");
         }
     }
 #endif
+
+    // A text with a • at each break, without them, and the positions of its breaks: those of the marks, less the start, with the
+    // end of the text.
+    private static (string Text, List<int> Breaks) Marked(string data)
+    {
+        var expected = new List<int>();
+        var text = new System.Text.StringBuilder();
+        foreach (char c in data)
+        {
+            if (c == '\u2022')
+            {
+                expected.Add(text.Length);
+            }
+            else
+            {
+                text.Append(c);
+            }
+        }
+
+        expected.Remove(0);
+        if (!expected.Contains(text.Length))
+        {
+            expected.Add(text.Length);
+        }
+
+        return (text.ToString(), expected);
+    }
 
     // A run of Thai of a length: ICU's sentence of line 1318 again and again, cut at the length.
     private static string LongThai(int length)

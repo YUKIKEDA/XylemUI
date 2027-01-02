@@ -41,6 +41,10 @@ internal static class Words
     // work of a walk through a long run with it.
     [ThreadStatic]
     private static long _runRead;
+
+    // The steps searching the runs' breaks has taken on this thread: tests count with it that a walk takes a few a word.
+    [ThreadStatic]
+    private static long _runSteps;
 #endif
 
 #if DEBUG
@@ -154,17 +158,8 @@ internal static class Words
         // In a run of Thai, Lao, Khmer, or Burmese, the words are the dictionary's (design §4.15). After the run's last break the
         // rules decide where the word that ends the run ends: at the run's end, or after the marks that follow it.
         ReadOnlySpan<int> breaks = RunBreaks(text, start, dictionary, ref run);
-        int runStart = run.Start;
-        int runEnd = run.End;
-        foreach (int relative in breaks)
-        {
-            if (runStart + relative > start)
-            {
-                return runStart + relative;
-            }
-        }
-
-        return RulesNextBoundary(text, RulesAtOrBefore(text, runEnd - 1));
+        int after = After(breaks, start - run.Start);
+        return after < breaks.Length ? run.Start + breaks[after] : RulesNextBoundary(text, RulesAtOrBefore(text, run.End - 1));
     }
 
     // NextBoundary by the rules of UAX #29 alone.
@@ -248,16 +243,8 @@ internal static class Words
             // The last of the run's start and its dictionary breaks before the position.
             var run = default(WordRun);
             ReadOnlySpan<int> breaks = RunBreaks(text, index - 1, dictionary, ref run);
-            int runStart = run.Start;
-            for (int i = breaks.Length - 1; i >= 0; i--)
-            {
-                if (runStart + breaks[i] < index)
-                {
-                    return runStart + breaks[i];
-                }
-            }
-
-            return RulesAtOrBefore(text, runStart);
+            int before = After(breaks, index - 1 - run.Start) - 1;
+            return before >= 0 ? run.Start + breaks[before] : RulesAtOrBefore(text, run.Start);
         }
 
         int previous = AtOrBefore(text, index - 1);
@@ -291,15 +278,8 @@ internal static class Words
             {
                 var run = default(WordRun);
                 ReadOnlySpan<int> breaks = RunBreaks(text, index, dictionary, ref run);
-                for (int i = breaks.Length - 1; i >= 0; i--)
-                {
-                    if (run.Start + breaks[i] <= index)
-                    {
-                        return run.Start + breaks[i];
-                    }
-                }
-
-                return RulesAtOrBefore(text, run.Start);
+                int before = After(breaks, index - run.Start) - 1;
+                return before >= 0 ? run.Start + breaks[before] : RulesAtOrBefore(text, run.Start);
             }
         }
 
@@ -337,7 +317,8 @@ internal static class Words
         {
             var run = default(WordRun);
             ReadOnlySpan<int> breaks = RunBreaks(text, index, dictionary, ref run);
-            return breaks.Contains(index - run.Start);
+            int after = After(breaks, index - run.Start);
+            return after > 0 && breaks[after - 1] == index - run.Start;
         }
 
         return RulesIsBoundary(text, index);
@@ -411,7 +392,38 @@ internal static class Words
     /// in a debug build only.
     /// </summary>
     internal static long RunCharactersRead => _runRead;
+
+    /// <summary>
+    /// Gets the steps that searching the breaks of the runs of Thai, Lao, Khmer, and Burmese has taken on this thread; in a debug
+    /// build only.
+    /// </summary>
+    internal static long RunBreakSteps => _runSteps;
 #endif
+
+    // The index of the first of a run's breaks, which rise, that is after a position relative to the run's start; the count of the
+    // breaks when none is. A binary search, so that a walk or a move by word through a long run takes a few steps a word.
+    private static int After(ReadOnlySpan<int> breaks, int relative)
+    {
+        int low = 0;
+        int high = breaks.Length;
+        while (low < high)
+        {
+#if DEBUG
+            _runSteps++;
+#endif
+            int middle = (int)((uint)(low + high) >> 1);
+            if (breaks[middle] <= relative)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
 
     // The dictionary breaks of the run of a dictionary's characters around a position, relative to the run's start, and the run.
     // A walk's run that holds the position and whose breaks are still the kept ones is taken as it is. Otherwise the run is found,
