@@ -137,6 +137,14 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     /// </summary>
     public bool IsResizable { get; init; } = true;
 
+    /// <summary>
+    /// Gets the text a copy of the grid's rows gives the column's cell of a row's item (design §13.1, "表のコピー"; the owner's
+    /// decision on Issue #2331's comment 8285285821); <see langword="null"/>, the default, for the value's: its <see cref="Format"/>
+    /// when the column has one, and else the grid's text of the type, with every digit of a <see cref="double"/> or a
+    /// <see cref="decimal"/> as its editor shows, and <c>True</c> or <c>False</c> for a <see cref="bool"/>.
+    /// </summary>
+    public Func<T, string?>? CopyText { get; init; }
+
     /// <inheritdoc/>
     public override string ToString() => "DataGridColumn";
 
@@ -178,6 +186,22 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
             item,
             DataGridDefaults.Turned(Value(item))
         );
+
+    void IDataGridColumn<T, TColumnKey>.WriteCopy(T item, ref CopyWriter text)
+    {
+        if (CopyText is { } copy)
+        {
+            text.Write(copy(item));
+        }
+        else if (Format is { } format)
+        {
+            text.Write(format(Value(item)));
+        }
+        else
+        {
+            DataGridDefaults.WriteCopy(Value(item), ref _formats, ref text);
+        }
+    }
 
     // The check box of a cell of bool, which shows the row's value: assistive technology reads its state in the cell, and it takes
     // neither the presses, which are the grid's, nor a stop of Tab. Assistive technology's click still reaches the box and turns

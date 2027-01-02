@@ -1006,6 +1006,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-shift-home", new ListActions.SelectFirst { Extend = true }, Grid);
         _ = keymap.Bind("ctrl-shift-end", new ListActions.SelectLast { Extend = true }, Grid);
         _ = keymap.Bind("f2", new DataGridActions.Edit(), Grid);
+        _ = keymap.Bind("ctrl-c", new TextActions.Copy(), Grid);
+        _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), Grid);
 
         // On a header (design §13.1, "並べ替えの順"): Enter and Space sort by its column, and with Shift add it.
         const string Header = TableHeaderContext + " && !resizing && " + DataGridContext;

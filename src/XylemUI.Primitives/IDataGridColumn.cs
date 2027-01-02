@@ -72,6 +72,13 @@ public interface IDataGridColumn<T, TColumnKey>
     /// <returns>The editing.</returns>
     /// <exception cref="InvalidOperationException">The column cannot edit.</exception>
     internal DataGridEdit Edit(T item, bool atEnd, Action commit, Action cancel, DataGridEditors editors);
+
+    /// <summary>
+    /// Writes the text a copy gives a row's cell of the column (design §13.1, "表のコピー").
+    /// </summary>
+    /// <param name="item">The row's item.</param>
+    /// <param name="text">What the text is written to; nothing is for an empty cell.</param>
+    internal void WriteCopy(T item, ref CopyWriter text);
 }
 
 /// <summary>

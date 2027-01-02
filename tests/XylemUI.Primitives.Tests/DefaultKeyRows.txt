@@ -491,6 +491,8 @@ ctrl-end | ListBox && datagrid | list::SelectLast Extend=False,Keep=False
 ctrl-shift-home | ListBox && datagrid | list::SelectFirst Extend=True,Keep=False
 ctrl-shift-end | ListBox && datagrid | list::SelectLast Extend=True,Keep=False
 f2 | ListBox && datagrid | datagrid::Edit
+ctrl-c | ListBox && datagrid | text::Copy
+ctrl-insert | ListBox && datagrid | text::Copy
 enter | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=False
 shift-enter | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=True
 space | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=False
