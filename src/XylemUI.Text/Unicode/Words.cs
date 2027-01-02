@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
+using XylemUI.RecordTextSwitches.Text;
 
 namespace XylemUI.Text.Unicode;
 
@@ -711,4 +712,17 @@ internal static class Words
 /// <param name="Start">The run's start.</param>
 /// <param name="End">The run's end.</param>
 /// <param name="Version">The cut of the kept run; 0 for no run.</param>
-internal readonly record struct WordRun(int Start, int End, int Version);
+internal readonly record struct WordRun(int Start, int End, int Version)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "WordRun";
+        }
+
+        var text = RecordText.Begin("WordRun");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
