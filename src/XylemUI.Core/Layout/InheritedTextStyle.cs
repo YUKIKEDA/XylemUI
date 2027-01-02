@@ -65,6 +65,11 @@ internal struct InheritedTextStyle
     public TextSpacing Spacing;
 
     /// <summary>
+    /// What decides the direction of the paragraphs (design §4.2).
+    /// </summary>
+    public TextReadingOrder ReadingOrder;
+
+    /// <summary>
     /// Sets the fields a nearer style sets to its values: the nearer container wins.
     /// </summary>
     /// <param name="nearer">The nearer style.</param>
@@ -94,7 +99,8 @@ internal struct InheritedTextStyle
             && ((fields & TextStyleFields.LineHeight) == 0 || LineHeight == other.LineHeight)
             && ((fields & TextStyleFields.Alignment) == 0 || Alignment == other.Alignment)
             && ((fields & TextStyleFields.Trimming) == 0 || (Trimming == other.Trimming && TrimLines == other.TrimLines))
-            && ((fields & TextStyleFields.Spacing) == 0 || Spacing == other.Spacing);
+            && ((fields & TextStyleFields.Spacing) == 0 || Spacing == other.Spacing)
+            && ((fields & TextStyleFields.ReadingOrder) == 0 || ReadingOrder == other.ReadingOrder);
     }
 
     /// <summary>
@@ -187,6 +193,19 @@ internal struct InheritedTextStyle
         : (Fields & TextStyleFields.Spacing) != 0 ? Spacing
         : TextSpacing.Default;
 
+    /// <summary>
+    /// Returns the reading order a text leaf takes (design §4.2): its own when it set one, else this style's when it sets one, else
+    /// <see cref="TextReadingOrder.Content"/>.
+    /// </summary>
+    /// <param name="own">The fields the leaf set itself.</param>
+    /// <param name="current">The leaf's reading order, which is its own when <paramref name="own"/> has
+    /// <see cref="TextStyleFields.ReadingOrder"/>.</param>
+    /// <returns>The reading order.</returns>
+    public readonly TextReadingOrder ResolveReadingOrder(TextStyleFields own, TextReadingOrder current) =>
+        (own & TextStyleFields.ReadingOrder) != 0 ? current
+        : (Fields & TextStyleFields.ReadingOrder) != 0 ? ReadingOrder
+        : TextReadingOrder.Content;
+
     // Copies the given fields of another style.
     private void Take(in InheritedTextStyle other, TextStyleFields fields)
     {
@@ -234,6 +253,11 @@ internal struct InheritedTextStyle
         if ((fields & TextStyleFields.Spacing) != 0)
         {
             Spacing = other.Spacing;
+        }
+
+        if ((fields & TextStyleFields.ReadingOrder) != 0)
+        {
+            ReadingOrder = other.ReadingOrder;
         }
 
         Fields |= fields;

@@ -853,6 +853,115 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
         });
 
     // A window with a focusable box, 0 high, over the list.
+    /// <summary>
+    /// A change of the items that keeps the place (VirtualListState.KeepPlace, a data grid's sort) keeps the scroll offset, at the
+    /// top, in the middle, and at the end, and shows the rows now at it; the rows do not follow the row that was at the top.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list 100 high of 100 rows 10 high, in a signal of a list or in a list signal, scrolled to the offset.
+    ///
+    /// Steps:
+    /// - Read the top row's place. Keep the place; reverse the items; run a frame; read the offset and the place of the row now at
+    ///   the top's index.
+    ///
+    /// Expected:
+    /// - The offset as before, and that row at the place the top row had.
+    /// </remarks>
+    /// <param name="splices">Whether the items are in a list signal.</param>
+    /// <param name="offset">The offset before the change.</param>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 500)]
+    [InlineData(false, 900)]
+    [InlineData(true, 0)]
+    [InlineData(true, 500)]
+    [InlineData(true, 900)]
+    public void KeepPlace_ReversedItems_KeepTheOffset(bool splices, float offset) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(new VirtualOptions { CacheExtent = 0 }, splices, 100, height: _ => 10);
+            scene.List.Scroll.ScrollTo(new Vector2(0, offset));
+            scene.Frames(1);
+            int top = (int)(offset / 10);
+            float place = scene.RowRect(top).Y;
+
+            scene.List.KeepPlace();
+            scene.Set([.. Enumerable.Range(0, 100).Reverse()]);
+
+            Assert.Equal(offset, scene.Offset);
+            Assert.Equal(place, scene.RowRect(99 - top).Y);
+        });
+
+    /// <summary>
+    /// A change that keeps the place and leaves fewer items than the offset reaches ends at the new end, and the focus that was in a
+    /// row goes to the last row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list 100 high of 100 rows 10 high, in a signal of a list or in a list signal, scrolled to 800, the row 85 focused.
+    ///
+    /// Steps:
+    /// - Keep the place; make the items 0 to 19; run a frame; read the offset and the focus.
+    ///
+    /// Expected:
+    /// - The offset 100, the most the 20 rows allow; the focus on the row 19.
+    /// </remarks>
+    /// <param name="splices">Whether the items are in a list signal.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KeepPlace_FewerItemsThanTheOffset_EndsAtTheEnd_AndTheFocusGoesToTheLastRow(bool splices) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(new VirtualOptions { CacheExtent = 0 }, splices, 100, height: _ => 10);
+            scene.List.Scroll.ScrollTo(new Vector2(0, 800));
+            scene.Frames(1);
+            _ = scene.Tree.Focus.Focus(scene.RowNode(85));
+
+            scene.List.KeepPlace();
+            scene.Set([.. Enumerable.Range(0, 20)]);
+            scene.Frames(1);
+
+            Assert.Equal(100, scene.Offset);
+            Assert.Equal(scene.RowNode(19), scene.Tree.Focus.Focused);
+        });
+
+    /// <summary>
+    /// The focus in a row out of view goes, in a change that keeps the place, to the row now at its index, and the list does not
+    /// scroll to it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list 100 high of 100 rows 10 high, in a signal of a list or in a list signal, the row 5 focused, then scrolled to 500.
+    ///
+    /// Steps:
+    /// - Keep the place; reverse the items; run a frame; read the offset and the focus.
+    ///
+    /// Expected:
+    /// - The offset 500; the focus on the row 94, which is now at the index 5.
+    /// </remarks>
+    /// <param name="splices">Whether the items are in a list signal.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KeepPlace_FocusOutOfView_GoesToItsIndex_WithoutAScroll(bool splices) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(new VirtualOptions { CacheExtent = 0 }, splices, 100, height: _ => 10);
+            scene.Frames(1);
+            _ = scene.Tree.Focus.Focus(scene.RowNode(5));
+            scene.List.Scroll.ScrollTo(new Vector2(0, 500));
+            scene.Frames(1);
+
+            scene.List.KeepPlace();
+            scene.Set([.. Enumerable.Range(0, 100).Reverse()]);
+            scene.Frames(1);
+
+            Assert.Equal(500, scene.Offset);
+            Assert.Equal(scene.RowNode(94), scene.Tree.Focus.Focused);
+        });
+
     private sealed class Scene : IDisposable
     {
         private readonly GlyphAtlas _atlas = new(new NoGlyphs());

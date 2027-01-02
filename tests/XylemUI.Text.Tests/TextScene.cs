@@ -1,3 +1,4 @@
+using System.Numerics;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Text.Tests;
@@ -96,6 +97,16 @@ internal sealed class TextScene : IDisposable
                     CurveCommand line = reader.ReadCurve();
                     commands.Add(new Drawn(tag, line.A, line.B, line.C, line.D, line.Color, 0, line.Dash, line.Width));
                     break;
+                case CommandTag.Path:
+                    PathCommand path = reader.ReadPath();
+                    ref readonly PathRecord record = ref path.Record;
+                    Assert.True(
+                        record.Path.TryGetPoint(0, out Vector2 from, out _) & record.Path.TryGetPoint(record.Path.Length, out Vector2 to, out _)
+                    );
+                    from += record.Offset;
+                    to += record.Offset;
+                    commands.Add(new Drawn(tag, from.X, from.Y, to.X, to.Y, path.Color, 0, null, record.Stroke.Width));
+                    break;
                 default:
                     Assert.Fail($"A text leaf drew a {tag}.");
                     break;
@@ -158,7 +169,7 @@ internal sealed class TextScene : IDisposable
         public void SetCursor(CursorKind cursor) => Cursor = cursor;
     }
 
-    // A command of the display list: a rectangle (x, y, width, height), a glyph run (its glyph count), or a line (its two
+    // A command of the display list: a rectangle (x, y, width, height), a glyph run (its glyph count), or a line or a path (its two
     // ends, width, and dash).
     internal readonly record struct Drawn(CommandTag Tag, float A, float B, float C, float D, Color Color, int Glyphs, Dash? Dash, float Width = 0);
 
