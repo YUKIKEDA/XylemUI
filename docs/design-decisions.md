@@ -699,6 +699,8 @@ Rejected:
   - 線の太さをそろえるために、レイアウトの全部の大きさを画素に合わせる（GPUI は書いた長さを、WinUI は測った大きさを丸める。すべての配置が倍率で変わる。線の部品で太さを丸めれば、線はそろう。行 W3、同じ決定）
   - 枠は描く太さだけを丸め、中身は丸めない太さの内側に置く（150 % では、枠に接して地を塗る子が、置く場所の半分で枠の 1 画素を隠す。WinUI・Avalonia・GPUI は中身も丸めた枠の内側に置く）、太さ 0.4 の枠や線を 0 画素にする（WinUI と Avalonia。線が消える）。行 W3、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7995337379)
   - 区切り線の太さだけを描く時に丸め、レイアウトでは論理座標のままの場所を取る（太さ 1 の線の箱は、150 % では置く場所の半分で 1 画素の場所しか持たない。2 画素の線は前か後の兄弟に重なり、切り抜きの端では 1 画素になる。どの辺にそろえても消えない。行 W3、2026-12-23 にオーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7996809476)）
+  - 線の印を Core の内部に置き、`Theme.Fluent` に Core の内部を見せる（公開の API は増えないが、アプリや別のテーマが作る線は、125 % や 150 % で太さが場所によって変わったままになる。行 W3、オーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-8014176707)）
+  - 描く関数の中の線を、印を付けた要素に作り替える（公開の API は増えないが、`Slider` は目盛り 1 つごとに要素が 1 つ増え、レイアウトと描く段の費用が目盛りの数だけ増える）、描く関数の中の線をそろえない（`Slider` の目盛りや `Tabs` の選択の線の太さが、125 % や 150 % で場所によって変わったままになる）。行 W3、オーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-8014254492)
 
 ---
 
@@ -788,6 +790,20 @@ Rejected:
   - 開いた後の位置と状態を読む口を持たない（行 DK1 が浮いた窓の位置を次の起動で戻せない。同じ PR）、全画面を状態に入れない（GPUI の `WindowBounds::Fullscreen` と Avalonia の `WindowState.FullScreen` は持ち、持たないとアプリが Win32 を直に呼ぶ。同じ PR）
   - `XylemApp.OnAction` に `can` を持たせない（メニューとコマンドパレットが、アプリの段の動作を今受けられるかを問えず、受けられない動作の項目が Enabled に見える。行 B1 の `OnActionsOf<T>` は `can` を持つ。同じ PR）
   - 持ち主のある窓の閉じる問いを、窓のハンドルのイベントで受ける（MW1-i。同じ PR。持ち主のある窓は宣言する要素で開き、アプリは `WindowHandle` を持たないので、イベントを付ける相手が無い。`Window` の要素からハンドルを返すと、宣言の形と命令の形が混ざる）
+
+Decision（窓の大きさの範囲。2026-12-27 と 2027-01-02 にオーナーがすべて推奨のとおりに決定。[書き方と最大](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120140150)・[固定の窓](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120199010)・[開く大きさと最大化](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285030404)・[開いた後の変更](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285092860)。設計書 §6.0.1「窓の大きさの範囲」）:
+  最小と最大を 1 つの値 `WindowSizeLimits` で渡し、開いた後も変えられる。最大化は最大の大きさで止まる。最小と最大が同じ窓は、最大化のボタンが灰色で押せない。
+
+Reason:
+  1 つの値なら、最小と最大の食い違いを 1 か所で調べられる。範囲の外の大きさを残さなければ、利用者が端に触れた時に窓の大きさが急に変わらない。
+
+Rejected:
+  - 欄を 1 つずつ並べる（Avalonia の `MinWidth`・`MinHeight`・`MaxWidth`・`MaxHeight` の形）
+  - 最小だけを決められるようにする（GPUI の `window_min_size` の形）
+  - 窓の中身が収まる大きさから、最小を自動で決める（GTK の形）
+  - 固定の窓の最大化のボタンを、押せる見た目のまま残す（押しても何も起きないボタンになる）
+  - 開いた後に範囲を変えても今の大きさのまま残し、利用者が次に端を引いた時に合わせる（端に触れた時に、窓の大きさが急に変わる）
+  - 最大化している窓が固定になった時、元に戻すボタンもすぐ灰色にする（利用者が窓を元の大きさに戻せなくなる。上流の動きは調べていない）
 
 ---
 
@@ -1652,6 +1668,10 @@ Rejected:
   - 分けるとまとめるの境を外側の 3 分の 1 にする、「移動」で隣に区画が無い時に「新しい区画」と別の言葉で出す、フォーカスの無い区画の印を `colorNeutralForeground3` にする、制限で使えないボタンを灰色で残す（設計を書く時の最後の 4 問。最後のボタンは、消しても並びが崩れない）
   - パネルの定義を、定義の要るメソッドが毎回受け取る（`layout.Close(id, panels)`）（呼ぶたびに同じ関数を書き、違う関数を渡すと配置と画面が食い違う）。開く時に種類を書く（`Open(id, target, kind)`）（同じ事を定義と `Open` の 2 か所に書き、置けない所に置いても例外にならない）。`Dock(layout, panel, options)` の `panel` と `FromJson` の `known` を持つ形（配置が文書か道具かを知らず、`Close`・`Show`・`Open`・`Move` が決まったとおりに動けない）（https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091271777）
   - 外れた区画の割合を、隣の区画だけが受け取る（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2137#issuecomment-8111025311)、PR #2137。残りの区画どうしの比が変わり、どの区画が広がるかが、外れた区画の位置で決まる。オーナーは比例して分ける形を選んだ。ほかの製品とは比べていない）
+  - 窓の端の的をタブの帯の上でも優先する（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8119920068)。上に並ぶタブを、ドラッグで並べ替えられなくなる）
+  - 落とした後もフォーカスを元の所に残す（同じ決定。VS Code と AvalonDock は落とした物へ移す）
+  - 広げている間も「区画を広げる」のまま、オンの印を出す（同じ決定）
+  - 続けて閉じたパネルを 1 つずつ全部読む、数だけを文にして読む（同じ決定）
 
 ---
 
@@ -2569,6 +2589,8 @@ Rejected:
   - 範囲の欄で、日を選んだ側の区切りが埋まれば読む（終わりが空の間は、選んだ直後に `Unreadable` の誤りが出る。同じ答え）
   - 開いた時に、打ってある日付を見せず、値の日か今日を見せる（打ちかけの日付から選び直せない。同じ答え）
   - 範囲の欄で、空の終わりのカレンダーを今日の月で開く（始まりが先の月だと、月を送る操作が要る。同じ答え）
+  - 外の押下を、カレンダーを閉じた上で押した先へも届ける（Fluent UI React v9 の DatePicker の形。ほかの日付の部品と §7.3 の表は、閉じるだけで届けない。1 回の押下で閉じることと押した先の動作が同時に起きる。2027-01-02 のオーナーの答え https://github.com/YUKIKEDA/XylemUI/issues/2289#issuecomment-8284296075 ）
+  - 外の押下で閉じた時に、欄を読まない（フォーカスが区切りへ戻るので、打った日時が値にならないまま残る。同じ答え）
 
 ---
 
@@ -4387,6 +4409,7 @@ Rejected:
   - フレームごとに新しい `GradientBrush` を作る（フレームの経路で確保する）
   - 塗りの命令を 2 回重ねて入れ替える（半透明の色で、途中の濃さがずれる）
   - 重ねる層の数に上限を置き、超えたら割合の小さい層を捨てる（捨てた時に色が飛ぶ。種類と色空間の組ごとに 1 つの層なら、多くても 6 つで、捨てる層が無い）
+  - グラデーションを重ねる所だけを別のシェーダに分け、最初に使う時に作る（NVIDIA で 1 回だけ増える約 1.8 MB を、使わないアプリから無くす見込みの形。変化が始まる最初のフレームにシェーダを作る時間が入り、変化の間は描く命令も分かれる。1 回だけで増え続けないので、残すことにした。2027-01-01 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2227#issuecomment-8282354297)。Flutter の Impeller は種類ごとにシェーダを分け、GPUI は 1 つのシェーダの中で描く）
 
 ---
 
@@ -5422,6 +5445,8 @@ Rejected:
   - WebView2 の COM を source-generated COM（`[GeneratedComInterface]`、`[GeneratedComClass]` と `StrategyBasedComWrappers`）で宣言する（行 F1 と同じ理由。インターフェイスの属性をリフレクションで読み、F1 では実行ファイルが 0.43 MB 増え、値を `object` に箱詰めした。上の「OS から呼ばれる COM を source-generated COM で書く」と「source-generated COM（Avalonia の形）」、`.cursor/rules/interop.mdc` 23 行目。設計書 §5.0.6 の 11）
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
+  - `ClipOut` の中の頁を出さない（2026-12-27 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8115300356 。くり抜けないので全体を見せる。出さない形は、見た目の誤りは無いが、頁が使えなくなる）
+  - 薄くなる箱の中で重なる 2 つの頁を、下の頁が透けないようにまとめて薄くする（同じ決定。箱ごとに visual をまとめ、出入りのたびに木を組み替えることになる。起きるのは、重なった頁が薄くなる間だけである）
   - 頁の中身を窓の UIA の木に入れるために、子の窓（HWND）に置く形へ戻す（2026-12-25 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557 。visual の形を選んだ時の「provider をノードの下に置けば頁が木に入る」という前提は、行 NV0 の測りで成り立たなかった。WinUI 3 の `WebView2` も、頁を窓の木に入れず、ブラウザーのプロセスの別の最上位の要素に出す。子の窓にすると、頁は窓の木の子として入るが、上の理由のとおり、メニューとポップアップを頁の上に開けず、角の丸みと不透明度も効かない。NVDA は visual の形でも頁を読んだ。ナレーターが読めない時は改めて伺う。設計書 §5.0.6 の 8 の「前提の訂正」と 12）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
 
@@ -5508,6 +5533,25 @@ Rejected:
 
 ---
 
+## 編集できる表のコピー（行 DG1f、Issue #2331）
+
+Decision（2026-12-26 にオーナーが決定、[Issue #2331 のコメント 8285285821](https://github.com/YUKIKEDA/XylemUI/issues/2331#issuecomment-8285285821) と [8285307519](https://github.com/YUKIKEDA/XylemUI/issues/2331#issuecomment-8285307519) の 6 つ。設計書 §13.1「編集できる表」「表のコピー」）:
+  1 行も選んでいない時は今のセルを写す。数は全部の桁を写す。値を持たない列は空のセルにし、列の `CopyText` で文字を渡せる。タブか改行のあるセルと `"` で始まるセルだけを `"` で囲む。クリップボードには文字だけを置く。動作は `text::Copy` を使う。
+Reason:
+  表計算に貼った時に、行と列と値が崩れない。何も起きないコピーは、前にコピーした物を気づかずに貼らせる。`text::Copy` なら、アプリの「コピー」1 つで表も文字の欄も写せる。
+Rejected:
+  - 1 行も選んでいない時は何もしない（WCT、`DataGrid.cs` 6797 行目。Avalonia、6098 行目）。選べない表では、いつも何も写せない
+  - 数を見た目の桁で写す（AG Grid）。写した先で桁が落ちる
+  - 値を持たない列を飛ばす。列の位置が画面とずれる
+  - 値を持たない列を空にするだけで、`CopyText` を足さない。ボタンや絵の列の意味を、アプリが写せない
+  - いつも全部のセルを囲む（Avalonia、6065〜6088 行目）。文字の編集に貼ると `"` だらけになる
+  - タブと改行をそのまま写す（WCT、6352〜6362 行目）。貼った先でセルが割れる
+  - タブを空白に変える（WPF の `DataGridClipboardHelper.cs`）。セルの文字が変わる
+  - HTML の表も置く（WPF）。主な行き先の表計算には、文字だけで貼れる
+  - 表だけの動作 `datagrid::Copy` を足す。アプリの「コピー」のメニューが、表と文字の欄で 2 つに分かれる
+
+---
+
 ## 編集できる表の追加の機能（行 DG1g、Issue #1822）
 
 Decision（2026-12-26 にオーナーが決定、[Issue #1822 のコメント 8088014485](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088014485)〜[8088229631](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088229631) の 9 つ。設計書 §13.1「編集できる表」「追加の機能」）:
@@ -5528,17 +5572,21 @@ Rejected:
 
 ## 任意のパスの描き方（行 R5）
 
-Decision（オーナーが決定: https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594 ）:
+Decision（オーナーが決定: https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8013895594 、最大の差を測り直した後の答え: https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8082076851 ）:
   線を升に分けて GPU に渡し、シェーダで覆う割合を計算する。自分と重なる画素は 32 点を調べる（設計書 §5.0「任意のパスの API」）。
 Reason:
-  重ならない形の縁は、本当の面積とほとんど変わらない（最大 2/255）。重なる縁も、95 % の画素は今の直線の差（9.7/255）に収まる。1 万点の折れ線で、CPU は 2.3 ms、GPU は 3.9 ms だった（試作 e96be884f、1920 × 1200、1 台の PC）。
+  重ならない形の縁は、本当の面積とほとんど変わらない（最大 2/255）。重なる縁も、試作の場面では、95 % の画素が今の直線の差（9.7/255）に収まった（上限ではない。設計書 §5.0「縁の滑らかさ」の 2026-12-26 の訂正）。1 万点の折れ線で、CPU は 2.3 ms、GPU は 3.9 ms だった（試作 e96be884f、1920 × 1200、1 台の PC）。
 Rejected:
   - CPU で覆う割合を作り、テクスチャに置く（重なる縁の差が、1 万点の折れ線の 95 % 点で 115/255。CPU は 5.5 ms）
+  - グラデーションの色を `?:` で選ぶ（コンパイラーが単色の形でも色を計算する）。`[branch]` の分岐に入れる前と後で、GPU の時間は、曲線の図形が 0.092 ms → 0.059 ms、1 万点の線と面が 4.341 ms → 4.368 ms だった（単色、RTX 3060 Ti、5 回の中央値）。前者の 36 % の得が、後者の 0.6 % の損より大きいので、分岐を選んだ
   - 同じ形で、重なりを正しく数えるために 1 画素を 16 本の線で走査する（差は 95 % 点で 5.3/255 だが、1,000 点でも CPU が 28 ms かかり、1 フレームを超える）
   - ステンシルで塗ってから覆う（1 画素に 4 点。重ならない形の縁も、差が 95 % 点で 45〜50/255）
   - 形を CPU で三角形に分け、4 倍の MSAA のテクスチャに描く（GPUI v1.25.3 の形。`crates/gpui/src/path_builder.rs` 257〜330 行目の lyon の分割と、`crates/gpui_windows/src/directx_renderer.rs` 29 行目の `PATH_MULTISAMPLE_COUNT = 4`）。1 画素に 4 点なので、縁の濃さは 5 段階しか無い。オーナーは「GPUI・Flutter と同じ 5 段階」でなく「今の線や円と同じ」を選んだ（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-7990362366 ）。三角形に分ける時間は測っていない。同じ 4 点の、すぐ上のステンシルの試作は、重ならない縁の差が 95 % 点で 45〜50/255 だった
   - 太い線を、中心の線からの距離で描く（重なる折れ線の差が、1,000 点の 95 % 点で 76/255）
   - 重なる画素を 16 点で調べる（GPU は 2.2 ms に減るが、差が 1 万点の 95 % 点で 15/255 になり、今の直線を超える）
+  - 重なる画素を 64 点で調べる（最大の差は約 16.4/255 で、32 点の 26.8/255 より小さい。1 万点の線の GPU の時間は、32 点の 2.85 ms に対して 4.72 ms かかる。オーナーは「32 点と、置き方の直し」を選んだ。https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8082076851 ）
+  - 重なる画素を 48 点で調べる（作り手の選択。直しの後の最大の差は、細い輪で 21.2/255、`EvenOdd` の星形で 19.1/255 で、32 点の 26.8 と 24.3 より小さいが、18/255 には収まらない。調べる点は 1.5 倍になる。18 に収まるのは 64 点だった。設計書 §5.0「縁の滑らかさ」）
+  - 32 点を、ビットを逆にした順の列に置く（まっすぐな縁 1 本の差が、角度によって最大 31.9/255。同じ点の数で、探した並びは 18.8/255。作り手の選択）
   - 点の列をそのまま描く命令（折れ線の `DrawPolyline`、面の `FillArea`、NaN の点で線を切る決まり）と、点を減らす関数（`PointReduction.MinMax`）を持つ。使う相手はチャートだったが、オーナーがチャートを XylemUI で作らないと決めた。聞いた時の答えは「チャート系はhyperplotというライブラリを作成しているのでそれを利用するつもりです」（https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014468236 ）。ほかの用途の折れ線は、`PathBuilder` で作る
   - 任意の形の切り抜きを、描く関数の中だけに限る（子を持つ部品を切り抜けない。Flutter の `ClipPath` と Avalonia の `Visual.Clip` は、どの部品にも付けられる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014804193 ）
   - 毎フレーム変わる形を、`Build` で毎回作る（フレームごとに確保する。Flutter の `Path` は `reset` で使い回せる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014805048 ）
@@ -5562,6 +5610,20 @@ Rejected:
   - パスのシェーダの用意ができたかを、1 画素の試し描きと問い合わせで調べる（作り手の選択。同じ PC で、試し描きの呼び出し自体が 125〜131 ms 止まった。代わりに 1 秒待つ）
 
 ---
+
+## 形どうしの計算と変換（行 R15、Issue #1743）
+
+Decision（オーナーが決定: https://github.com/YUKIKEDA/XylemUI/issues/1743#issuecomment-8296908822 、名前: https://github.com/YUKIKEDA/XylemUI/issues/1743#issuecomment-8296982488 ）:
+  2 つの形から `Combine` で 1 つの形を作る。計算は、合わせる・重なりだけ・引く・重なりを除く、の 4 つで、`PathOperation` の値で渡す。結果は曲線のまま残す。形の変換 `Transform` も持つ。どちらにも、前に作った形へ書き直す `Into` の付くメソッドを持つ（設計書 §5.0「形どうしの計算と変換」）。
+Reason:
+  図形を編集するアプリは、合わせた形の輪郭に線を引き、後から拡大する。曲線のままなら、拡大しても滑らかである。ドラッグの間は形が毎フレーム変わるので、行 R5 の「毎フレーム変わる形を確保 0 で描く」に、計算の結果も入れる。計算の種類を値で渡すと、使う人が選んだ計算をそのまま渡せる。Flutter 3.47.8 の `Path.combine`（`painting.dart` 3157 行目）と Avalonia 12.1.4 の `CombinedGeometry` も、種類を列挙型で受け取る。
+Rejected:
+  - 計算ごとにメソッドを分ける（`Union`・`Intersect`・`Except`・`Xor` と、それぞれの `Into`）。種類を選ばせるアプリに分岐が要り、メソッドが 8 つになる
+  - 計算を、合わせる・重なりだけ・引く、の 3 つにする。重なりを除く計算は、Flutter・Avalonia・WPF・Win2D のどれにもある
+  - 結果を短い直線に替える。後から拡大すると角が見える
+  - 結果をいつも新しい形にする。毎フレーム変わる形で、フレームごとに確保する
+  - 変換を別の行にする。ずらした形どうしを合わせるアプリが、全部の点を計算し直すことになる
+  - Flutter の `reverseDifference`（2 つ目から 1 つ目を引く）を持つ。2 つの形を入れ替えれば同じ結果になる（導いた）
 
 ## ジェスチャーとスクロールする箱の拡大（行 I2）
 
@@ -5796,6 +5858,22 @@ Rejected:
 
 ---
 
+## 予定表の列の表示のドラッグ（行 SC12、Issue #2030）
+
+Decision（2027-01-02 にオーナーがセッションで決定。[問い 1・2 の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296862210)、[問い 3・4 の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296885764)、[細かい 4 点の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8296983127)。設計書 §13.1「予定表の列の表示」の「ドラッグ」）:
+  置き先の形は、ポインタのある列だけに出す。端で次の期間へ送った後も、横の位置を保つ。畳んだまとまりは、予定を持ったまま止めても開かない。「割り当てなし」の列は、ドラッグの間だけ足すことをしない。隅では縦と横が一緒にスクロールし、次の期間への 1 秒は横が止まってから数える。なぞる間は、次の期間へ送らない。指のつまみは、長押しした箱にだけ出す。ドラッグの間に列が変わったら、ポインタの下の列で置き先を決め直す。
+
+Reason:
+  ドラッグの間に列の並びを動かさない。列がずれると、ポインタの下の人が変わり、違う人へ落とすことがある。
+
+Rejected:
+  - 2 人以上の予定で、全員の列に置き先の形を出す。ほかの人の側の重なりは見えるが、その人の列が画面の外なら見えない。タイムラインとも違う形になる
+  - 次の期間へ送った後に、その初めの日を見せる。日曜から月曜へは続けて進めるが、ポインタの下の人と曜日が変わる
+  - 畳んだまとまりの上で 1 秒止めると開く。通りがかりに止まっただけで開き、列がずれる
+  - 「割り当てなし」の列を、ドラッグの間だけ出す。ドラッグで担当を外せるが、つかんだ時に全部の列がずれる
+
+---
+
 ## 予定表の繰り返し（行 SC7、Issue #2039）
 
 Decision（2026-12-26 にオーナーがセッションで、3 巡の問いと、設計の PR の問いのすべてに推奨の案を選んで決定。記録は [Issue #2039](https://github.com/YUKIKEDA/XylemUI/issues/2039) と [PR #2051](https://github.com/YUKIKEDA/XylemUI/pull/2051) のコメントにある。設計書 §13.1「予定表の繰り返し」）:
@@ -5853,6 +5931,7 @@ Rejected:
   - 欄の誤りを、欄の中で見せるだけにする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071201)）。欄を自分の画面に置いたアプリが、誤りのまま保存できる
   - `WeekOfMonth` と `MonthOfYear`（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071593)）。`Week` の型が `RecurrenceWeek` なので、短い名前でも週の番号と読み違えない
   - 週の区切りを `FirstDayOfWeek` と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072003)）。予定表の同じ名前の欄は、並べ方だけを変える
+  - 終日で、画面で表せない決まりの予定の始まりの日を、「終了」の欄で読まない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2259#issuecomment-8285031635)）。始まりの日は文字なので、Tab だけで進む人には聞く所が無い
   - 1 日より細かい決まりを、読む時に断る（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072424)）。元の決まりを、そのまま書き戻せない
   - `excludedDates` や `convertUntil` のような長い名前（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090073048)）。短い名前でも、呼ぶ所で意味が読める
 
@@ -6106,6 +6185,10 @@ Rejected:
   - 文言に差し込む値を、いつも全部囲う（並びが変わらない値にも見えない文字が入り、日本語や英語だけのアプリでも、文字列を比べるテストや検索が合わなくなる。Mozilla の Fluent の形。2026-12-27 にオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8113085855)）
   - タイ語などの折り返しを行 P03a に含める、または対応しない
   - 画面の配置の反転（行 P03b）を先に作る
+  - コードの行の向きも、ふつうの文と同じく中身から決める（[2026-12-27 にオーナーが、いつも左から右にすると決定](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8116412483)。右から左のコメントだけの行で、`//` と字下げが右側へ移り、上下の行とそろわない。CodeMirror は、行ごとに向きを決めるかをアプリが選ぶ設定を持つ）
+  - 欄より長い右から左の文を、開いた時に左の端から見せる（[オーナーが、文の始まりを見せると決定](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8119862402)。文の終わりが見え、読み始める所はフォーカスが来るまで見えない。Flutter のコードはこの形である）
+  - 向きの決め方を付けない欄は、周りの部品の値に従わず、いつも打った中身で決める（[オーナーが、周りに従うと決定](https://github.com/YUKIKEDA/XylemUI/issues/423#issuecomment-8296765771)。容器に `Layout` を付けても、中の欄だけが従わない。WinUI の欄の既定は `DetectFromContent` である。コミット `63a885f` の `dxaml/xcp/core/native/text/Controls/TextBoxBase.h` 483 行目）
+  - チップの付いた欄で、右から左の文字の頭で → を押すとチップへ移る（[オーナーが、← で文字の左の端まで進み、もう 1 回でチップへ移ると決定](https://github.com/YUKIKEDA/XylemUI/issues/423#issuecomment-8296827645)。チップは文字の左に並ぶので、→ がキーと逆の側へ動く）
 
 ---
 
@@ -6341,3 +6424,27 @@ Reason:
 
 Rejected:
   - `Anchor` と `Active`。WinUI は、動く端を「active end」と呼ぶ（Microsoft Learn の `SelectionOptions` の頁、`StartActive`）。ただし同じ列挙の `Active` は「欄がフォーカスを持つ」の意味でもあり、読んだ編集器（Lexical、ProseMirror、super_editor）に、端の名前に `Active` を使う物は無い
+
+## 伸ばした辺から絵の高さを決める（Issue #2270）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8120361434)。設計書 §5「大きさ」）:
+  大きさを指定しない `Image` は、容器が伸ばして決めた辺（Flex の交差軸の stretch、Block の auto の幅）を指定した辺と数え、もう一方を比から決める。幅 30 の Block の中の 40×20 の絵は 30×15、幅 60 の Block の中では 60×30 になる（広い Block で広がるのは、[2027-01-01 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8283696513)）。広げたくない時は、`Width` か `MaxWidth` を指定する。絵の測る関数は、レイアウトの時にも決まった大きさを受け取る。ほかの測る関数と文字の葉は、今までどおり Taffy の形で、レイアウトの時は空きだけで測る（Taffy の fixture の、文字に似た測る関数が Chrome と合うため）。
+
+Reason:
+  伸ばした Flex の列の中の絵（CSS も 30×15）と、Block の中の絵が同じ大きさになる。Flutter の `Image`（きつい幅の制約で比を保つ）と Avalonia の `Image`（`Stretch.Uniform`）も比を保つ。今の 30×20 は、絵の上下に空きを作り、比とも CSS とも合わない。
+
+Rejected:
+  - Chromium の `img` の形（置き換え要素の auto の幅は、絵の幅のまま。40×20 で Block からはみ出す）。伸ばした Flex の列の中の絵（30×15）と値が変わる
+  - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
+  - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
+
+## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:
+  見出しの行が今の行の間、`CurrentCell` は `null` である。覚えていた列は表の内に持ち、↓ でデータの行へ戻るとその列に戻る。今のグループをアプリが読む口は足さない。
+
+Reason:
+  公開の型 `Signal<DataGridCellKey<TKey, TColumnKey>?>` を変えずに済む。Avalonia DataGrid 12.1.2 も、見出しの上では今の行の項目を `null` にする（`DataGrid.cs` 1885〜1888 行目）。WinUI の TableView（microsoft-ui-xaml `63a885f3d6`）は、今のセルをアプリに見せない。口は後から足しても、今のアプリは壊れない。
+
+Rejected:
+  - 見出しも表せる値にする（`CurrentCell` の型に見出しの鍵を足す）。公開の型が変わり、今のセルを読むアプリが全部、見出しの場合を扱う必要が出る。上流の 2 つにも、今のグループを渡す口は無い

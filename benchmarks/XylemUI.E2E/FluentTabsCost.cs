@@ -182,21 +182,21 @@ internal static class FluentTabsCost
                 bytes.SwitchFrames++;
             }
 
-            if (_tree.Animations.Count != _motions)
+            if (_tree.MainWindow.Animations.Count != _motions)
             {
-                throw new InvalidOperationException($"After the write, {_tree.Animations.Count} motions run, not {_motions}.");
+                throw new InvalidOperationException($"After the write, {_tree.MainWindow.Animations.Count} motions run, not {_motions}.");
             }
 
             stages?.Input.Add(Stopwatch.GetElapsedTime(start, changed).TotalMicroseconds);
             stages?.InputLayout.Add(Stopwatch.GetElapsedTime(changed, laidOut).TotalMicroseconds);
             stages?.InputFrame.Add(Stopwatch.GetElapsedTime(laidOut, drawn).TotalMicroseconds);
             int frames = 0;
-            while (_tree.Animations.Count > 0)
+            while (_tree.MainWindow.Animations.Count > 0)
             {
                 _time.Now += Step;
                 allocated = GC.GetAllocatedBytesForCurrentThread();
                 long tickStart = Stopwatch.GetTimestamp();
-                _tree.Animations.Tick(_time.Now);
+                _tree.MainWindow.Animations.Tick(_time.Now);
                 long ticked = Stopwatch.GetTimestamp();
                 LayoutEngine.RunLayoutPass(_tree);
                 long frameLaidOut = Stopwatch.GetTimestamp();

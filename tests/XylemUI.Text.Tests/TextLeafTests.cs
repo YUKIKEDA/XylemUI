@@ -445,10 +445,11 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     ///   references to its selection (design §4.10) and to the locale it takes its default language from (design §4.11), 8 bytes
     ///   each, and its two line limits (design §13.1, "内容で伸びる複数行の欄"), 4 bytes each; and for the trimming (design
     ///   §4.13), the line cache's most lines with the trimmed bit and its trimmed width (8 bytes), the width's entry's hidden
-    ///   range (8), and the shaped result's count of ellipsis runs (8, its size rounded up); and for the punctuation (design §4.14),
+    ///   range (8), and the shaped result's count of ellipsis runs (8, its size rounded up); for the punctuation (design §4.14),
     ///   the shaped result's two arrays of trimmed characters and unsafe positions, their counts, and its bit (32, its size rounded
-    ///   up); and for the long lines (design §5.0), the line result's reference to their blocks (8). The leaf's byte of spacing fits in
-    ///   its padding.
+    ///   up); for the tab stops (design §4.12, "タブの位置"), the shaped result's fields of its tabs, of the line it lays, and of the
+    ///   width it measured last (40, its size rounded up), though the text has no tab; and for the long lines (design §5.0), the line
+    ///   result's reference to their blocks (8). The leaf's byte of spacing fits in its padding.
     /// </remarks>
     [Fact]
     public void FirstMeasurement_AllocatesNoMoreThanTheFormula() =>
@@ -459,8 +460,8 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
 
             // The flex scratch of the thread grows to a row of 2 items once, in a tree of its own.
             (UiTree warm, NodeHandle _) = Build(context, Text, 400);
-            AddLeaf(warm, warm.Nodes.GetRef(warm.Root).FirstChild, Text);
-            LayOut(warm, warm.Root, 400);
+            AddLeaf(warm, warm.Nodes.GetRef(warm.MainWindow.Root).FirstChild, Text);
+            LayOut(warm, warm.MainWindow.Root, 400);
 
             var tree = new UiTree(context);
             NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
@@ -489,7 +490,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             int e = cache.Count;
             Assert.Equal((8, 8, 1, 1, 1), (n, g, r, lines, e));
             long formula = (10 * n) + 8 + (25 * g) + (8 * b) + (56 * r) + (e * ((64 * lines) + (24 * g))) + (2 * n);
-            Assert.InRange(allocated, formula, formula + (15 * 32) + (7 * 64) + 8 + 8 + 4 + 4 + 8 + 8 + 8 + 32 + 8);
+            Assert.InRange(allocated, formula, formula + (15 * 32) + (7 * 64) + 8 + 8 + 4 + 4 + 8 + 8 + 8 + 32 + 40 + 8);
         });
 
     /// <summary>

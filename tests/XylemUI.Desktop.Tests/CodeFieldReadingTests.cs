@@ -318,6 +318,67 @@ public sealed class CodeFieldReadingTests
     }
 
     /// <summary>
+    /// A caret that moves down very long lines makes no node: those of the line left out are used for the line added, under new ids.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field over 200 lines of 10,000 characters, each starting with its number, the caret in line 50; the tree made.
+    ///
+    /// Steps:
+    /// - Move the caret down by 30 lines, one at a time, and read the nodes of the runs after each.
+    ///
+    /// Expected:
+    /// - From the second move on, every node is one seen before. One new among the runs has an id that no node had, is a run with the
+    ///   container or a group above it, and the values of each line's runs are the line's text.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MovingDownLongLines_MakesNoNode()
+    {
+        static string Line(int line) => line.ToString("D5", System.Globalization.CultureInfo.InvariantCulture) + new string('n', 9_995) + "\n";
+        var buffer = new TextBuffer(string.Concat(Enumerable.Range(0, 200).Select(Line)));
+        await using HeadlessApp app = await StartAsync(buffer, out Holder field);
+        ITextInputClient client = app.Tree.TextInputClientOf(field.Node)!;
+        AccessibilityTextRuns runs = app.AccessibilityTree().Find(field.Node)!.TextRuns!;
+        client.Select(TextSelection.Collapsed(buffer.LineStart(50)));
+        _ = app.PumpAndSettle();
+        var nodes = new HashSet<AccessibilityNode>(ReferenceEqualityComparer.Instance);
+        var ids = new HashSet<AccessibilityNodeId>();
+        List<AccessibilityNode> was = [];
+        int reused = 0;
+        for (int line = 50; line <= 80; line++)
+        {
+            client.Select(TextSelection.Collapsed(buffer.LineStart(line)));
+            _ = app.PumpAndSettle();
+            var before = was.Select(node => node.Id).ToHashSet();
+            foreach (AccessibilityNode node in runs.Nodes)
+            {
+                bool seen = !nodes.Add(node);
+                Assert.True(seen || line <= 51, $"line {line} made a node");
+                if (ids.Add(node.Id) && line > 51)
+                {
+                    reused++;
+                }
+                else
+                {
+                    Assert.True(line <= 51 || before.Contains(node.Id));
+                }
+
+                Assert.Equal(TextRunPart.Run, node.TextPart);
+                Assert.True(node.Parent!.TextPart is TextRunPart.Group or TextRunPart.Container);
+            }
+
+            string text = TextOf(runs.Builder);
+            Assert.Equal(0, text.Length % 10_001);
+            Assert.Contains(Line(line), text);
+            Assert.Contains(Line(line + 20), text);
+            was = [.. runs.Nodes];
+        }
+
+        Assert.InRange(reused, 29 * 40, 29 * 45);
+    }
+
+    /// <summary>
     /// The field's description tells the keys that make Tab leave it, while Tab indents, and each press of them is announced.
     /// </summary>
     /// <remarks>
@@ -397,7 +458,7 @@ public sealed class CodeFieldReadingTests
         _ = app.PumpAndSettle();
 
         AccessibilityTree tree = app.AccessibilityTree();
-        AccessibilityNode node = tree.Find(app.Tree.Focus.Focused)!;
+        AccessibilityNode node = tree.Find(app.Tree.MainWindow.Focus.Focused)!;
         Assert.Equal(SemanticsRole.Edit, node.Role);
         Assert.Equal(tree.Find(label.Node)!.Id, Assert.Single(node.LabelledBy!));
     }

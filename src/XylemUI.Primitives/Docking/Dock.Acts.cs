@@ -18,8 +18,8 @@ public static partial class Primitive
             // F6 goes into and out of a popup that takes no focus first: the core's row for it is asked next.
             bool done = e.Action.Verb switch
             {
-                DockVerb.NextPart => !_tree.Focus.CanToggleTransientFocus() && StepPart(e.TargetNode, 1),
-                DockVerb.PreviousPart => !_tree.Focus.CanToggleTransientFocus() && StepPart(e.TargetNode, -1),
+                DockVerb.NextPart => !Window.Focus.CanToggleTransientFocus() && StepPart(e.TargetNode, 1),
+                DockVerb.PreviousPart => !Window.Focus.CanToggleTransientFocus() && StepPart(e.TargetNode, -1),
                 _ => IsSlid(e.TargetNode) ? RunSlid(e.Action.Verb) : GroupAt(e.TargetNode) is { } group && Run(e.Action, group),
             };
             if (!done)
@@ -66,9 +66,8 @@ public static partial class Primitive
             {
                 case DockVerb.Close:
                     return TryClose(id);
-                case DockVerb.ToggleAutoHide when Allows(id, static p => p.CanAutoHide):
-                    _layout.Set(_layout.Peek().AutoHide(id, false));
-                    return true;
+                case DockVerb.ToggleAutoHide:
+                    return Unfold(id);
                 default:
                     return false;
             }
@@ -100,6 +99,7 @@ public static partial class Primitive
         // The user closes a panel: a tool is hidden, and the app is asked for a document.
         private void Close(string id)
         {
+            _closing[id] = _panels[id];
             if (_options.CloseRequested is { } request && _panels[id].Definition.Peek().Kind == DockPanelKind.Document)
             {
                 request(id);
@@ -112,44 +112,53 @@ public static partial class Primitive
         // Folds a tool to the edge it is at, or to its default one from the documents.
         private bool Fold(string id, GroupView group)
         {
-            DockPanel panel = _panels[id].Definition.Peek();
-            DockPlaces place = (DockPlaces)(1 << (int)(group.Area.Side ?? panel.DefaultPlace));
-            if (panel.Kind != DockPanelKind.Tool || !panel.CanAutoHide || (panel.Places & place) == 0)
+            if (!CanFold(id, group))
             {
                 return false;
             }
 
             _layout.Set(_layout.Peek().AutoHide(id, true));
+            Panel panel = _panels[id];
+            Say(strings => strings.DockAutoHidMessage(panel.Title.Get()));
             return true;
         }
 
-        // Moves a panel to the nearest group on a side that may hold it, else to a new group on that side of its own. A group that may
-        // not hold it is no neighbour (the owner's answer, Issue #2181, question 7), and a panel alone in its group has no new group to
-        // go to.
-        private bool Move(string id, GroupView group, DockSide side)
+        private bool CanFold(string id, GroupView group)
         {
             DockPanel panel = _panels[id].Definition.Peek();
-            if (!panel.CanMove)
-            {
-                return false;
-            }
+            DockPlaces place = (DockPlaces)(1 << (int)(group.Area.Side ?? panel.DefaultPlace));
+            return panel.Kind == DockPanelKind.Tool && panel.CanAutoHide && (panel.Places & place) != 0;
+        }
 
-            DockTarget target;
-            if (Beside(group, side, panel.Places) is { } beside)
-            {
-                target = beside is GroupView { Model.Selected: var at } ? DockTarget.Tabs(at) : DockTarget.Documents;
-            }
-            else if (group.Model.Panels.FirstOrDefault(p => p != id) is { } other && (panel.Places & group.Area.Place) != 0)
-            {
-                target = DockTarget.Split(other, side);
-            }
-            else
+        private bool Move(string id, GroupView group, DockSide side)
+        {
+            if (TargetBeside(id, group, side) is not { } target)
             {
                 return false;
             }
 
             _layout.Set(_layout.Peek().Move(id, target));
+            SayMoved(id, strings => GroupName(side, strings));
             return true;
+        }
+
+        // Where a panel goes to a side of its group: the nearest group there that may hold it, else a new group on that side of its own. A
+        // group that may not hold it is no neighbour (the owner's answer, Issue #2181, question 7), and a panel alone in its group has no
+        // new group to go to: null.
+        private DockTarget? TargetBeside(string id, GroupView group, DockSide side)
+        {
+            DockPanel panel = _panels[id].Definition.Peek();
+            if (!panel.CanMove)
+            {
+                return null;
+            }
+
+            if (Beside(group, side, panel.Places) is { } beside)
+            {
+                return beside is GroupView { Model.Selected: var at } ? DockTarget.Tabs(at) : DockTarget.Documents;
+            }
+
+            return OtherThan(group.Model, id) is { } other && (panel.Places & group.Area.Place) != 0 ? DockTarget.Split(other, side) : null;
         }
 
         // The nearest part on a side of a group among those a panel may be in; of two as near, the one that shares the longer line with
@@ -238,7 +247,7 @@ public static partial class Primitive
         // Gives a part the focus, where it was last; false when nothing of it takes the focus.
         private bool TakeFocus(DockNodeView view)
         {
-            FocusManager focus = _tree.Focus;
+            FocusManager focus = Window.Focus;
             if (view is not GroupView group)
             {
                 return view == _empty && _tree.Nodes.IsAlive(_empty.Node) && focus.FocusFirstIn(_empty.Node);
@@ -325,7 +334,7 @@ public static partial class Primitive
         // Keeps where the focus is before the first change of a flush, for RestoreFocus after the last one.
         private void KeepFocus()
         {
-            NodeHandle node = _tree.Focus.Focused;
+            NodeHandle node = Window.Focus.Focused;
             if (_held is null && IsWithin(node, _root))
             {
                 GroupView? group = GroupAt(node);
@@ -344,7 +353,7 @@ public static partial class Primitive
             }
 
             _held = null;
-            FocusManager focus = _tree.Focus;
+            FocusManager focus = Window.Focus;
             NodeHandle now = focus.Focused;
             if (_tree.Nodes.IsAlive(now) && (now != held.Node || (focus.CanFocus(now) && IsWithin(now, _root))))
             {

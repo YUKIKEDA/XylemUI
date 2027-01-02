@@ -307,7 +307,7 @@ public sealed class FluentRollingPickerTests
         bool Opened() => app.FindByRole(SemanticsRole.ListBox).Count > 0;
 
         Press(box, 60);
-        (NodeHandle focused, bool blank) = (app.Tree.Focus.Focused, Opened());
+        (NodeHandle focused, bool blank) = (app.Tree.MainWindow.Focus.Focused, Opened());
         Press(box, 20);
         bool pressed = Opened();
         _ = app.Keyboard.Press(Key.Escape);
@@ -318,7 +318,7 @@ public sealed class FluentRollingPickerTests
         Assert.Equal((20f, 11f), (button.Width, box.X + box.Width - button.X - button.Width));
         Assert.Equal((Color?)c.ColorNeutralForeground3, VisualOf(app, buttons[0].Node).Foreground);
         Assert.Equal((hour, false, true), (focused, blank, pressed));
-        Assert.Equal((hour, false), (app.Tree.Focus.Focused, Opened()));
+        Assert.Equal((hour, false), (app.Tree.MainWindow.Focus.Focused, Opened()));
     }
 
     /// <summary>
@@ -792,7 +792,7 @@ public sealed class FluentRollingPickerTests
         {
             NodeHandle row = First(app, column.Node);
             walked.Add(app.Tree.PartAccessibilityOf(row)?.Name);
-            app.Tree.Focus.BringIntoView(row);
+            app.Tree.MainWindow.Focus.BringIntoView(row);
             _ = app.PumpAndSettle();
         }
 

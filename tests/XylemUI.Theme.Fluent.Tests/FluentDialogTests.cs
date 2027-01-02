@@ -473,7 +473,7 @@ public sealed class FluentDialogTests
         Assert.Equal((true, true), held);
         Assert.Equal((false, false), left);
         Assert.Equal((false, false), Now());
-        Assert.Equal(more.Node, app.Tree.Focus.Focused);
+        Assert.Equal(more.Node, app.Tree.MainWindow.Focus.Focused);
 
         void SetHeight(float next)
         {
@@ -481,7 +481,7 @@ public sealed class FluentDialogTests
             _ = app.PumpAndSettle();
         }
 
-        (bool Has, bool Takes) Now() => (app.Tree.Focus.Focused == box.Node, app.AccessibilityOf(box).IsFocusable);
+        (bool Has, bool Takes) Now() => (app.Tree.MainWindow.Focus.Focused == box.Node, app.AccessibilityOf(box).IsFocusable);
     }
 
     /// <summary>

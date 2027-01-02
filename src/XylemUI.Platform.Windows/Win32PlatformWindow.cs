@@ -61,6 +61,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// Windows puts it.</param>
     /// <param name="state">How the window is shown at first.</param>
     /// <param name="owner">The window that owns the window; <see langword="null"/> for a top-level one.</param>
+    /// <param name="sizeLimits">The smallest and the largest size of the client area, which the size is inside.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the renderer could not be
     /// made.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither <see cref="TitleBarKind.System"/> nor
@@ -79,7 +80,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Win32Graphics? graphics = null,
         ScreenPoint? position = null,
         WindowState state = WindowState.Normal,
-        Win32Window? owner = null
+        Win32Window? owner = null,
+        WindowSizeLimits sizeLimits = default
     )
     {
         ArgumentNullException.ThrowIfNull(core);
@@ -108,7 +110,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, width, height, titleBar, mica, position, state, owner) { IsTool = core.IsTool };
+            Window = new Win32Window(title, width, height, titleBar, mica, position, state, owner, sizeLimits) { IsTool = core.IsTool };
             Window.SettingsMessageReceived = settings.ReadAgain;
             var fileDialogs = new Win32FileDialogs(Window);
             FileDialogs = fileDialogs;
@@ -116,7 +118,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
             // The settings were read when the app was made; a message that came before the window existed reached no window.
             settings.ReadAgain();
-            _accessibility = new Win32Accessibility(Window, core.Tree);
+            _accessibility = new Win32Accessibility(Window, core.UiWindow);
             Window.Accessibility = _accessibility;
             (int pixelWidth, int pixelHeight) = Window.ClientSize;
             Renderer = graphics is null
@@ -200,6 +202,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public WindowPlacement Placement => Window.Placement;
+
+    /// <inheritdoc/>
+    public WindowSizeLimits SizeLimits => Window.SizeLimits;
 
     /// <inheritdoc/>
     public TextRenderingParameters TextRendering => Window.TextRendering;
@@ -307,6 +312,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public void SetState(WindowState state) => Window.SetState(state);
+
+    /// <inheritdoc/>
+    public void SetSizeLimits(WindowSizeLimits limits) => Window.SetSizeLimits(limits);
 
     /// <inheritdoc/>
     public void SetEnabled(bool enabled) => Window.SetEnabled(enabled);
@@ -427,7 +435,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             Detach();
 
             // TSF lets go of the window before it is destroyed: an AssociateFocus on a destroyed window fails (spike #510).
-            _core.Tree.SetTextInput(null);
+            _core.UiWindow.SetTextInput(null);
             _textInput?.Dispose();
             _textInput = null;
 

@@ -84,9 +84,11 @@ internal sealed class WindowCore : IDisposable
         _launcher = launcher;
         Announcer = new WindowAnnouncer(this);
         _clipboard = clipboard;
-        Tree = new UiTree(text) { Window = this };
+        Tree = new UiTree(text);
+        UiWindow = Tree.MainWindow;
+        UiWindow.Core = this;
         RootNode = Tree.CreateNode(new LayoutStyle());
-        Tree.WindowRoot = RootNode;
+        UiWindow.WindowRoot = RootNode;
     }
 
     /// <summary>
@@ -152,6 +154,11 @@ internal sealed class WindowCore : IDisposable
     /// Gets the window's tree.
     /// </summary>
     public UiTree Tree { get; }
+
+    /// <summary>
+    /// Gets the window's part of the tree: its root, queues, focus, and popups.
+    /// </summary>
+    public UiWindow UiWindow { get; }
 
     /// <summary>
     /// Gets the node the root function's node is appended to, which takes the window's size.
@@ -230,10 +237,10 @@ internal sealed class WindowCore : IDisposable
 
         // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
         Color clear = window.UsesMica ? default : background;
-        Frames = new WindowFrames(Tree.MainWindow, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
+        Frames = new WindowFrames(UiWindow, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
         _target = window.Target;
         ExternalSurface.AddTarget(_target);
-        Input = new WindowInput(Tree.MainWindow, Frames, window.Pointer);
+        Input = new WindowInput(UiWindow, Frames, window.Pointer);
 
         // Until the window closes, a change of the OS's fonts builds its lists again, and waits for its frame before the fonts the
         // change retired are closed (design §4.5, "退いたフォント").
@@ -245,11 +252,11 @@ internal sealed class WindowCore : IDisposable
         Frames.SetVisible(window.IsShowing);
         Input.SetActive(window.IsActive);
         Controls = new WindowControls(window);
-        Tree.SetTextInput(window.TextInput);
+        UiWindow.SetTextInput(window.TextInput);
 
         // The settings now and their changes (design §6.0, "The order of creation", step 6). The languages and the 24-hour form
         // reach the locale, which Mount makes from the values at that time.
-        Tree.Animations.ReduceMotion = _settings.ReducesMotion;
+        UiWindow.Animations.ReduceMotion = _settings.ReducesMotion;
         Tree.SetTextEditing(_settings.TextEditing);
         Tree.KeyboardRepeat = _settings.KeyboardRepeat;
         Tree.MessageDuration = _settings.MessageDuration;
@@ -328,7 +335,7 @@ internal sealed class WindowCore : IDisposable
         // in, and goes with it. A rebuild makes the root under the same scope, and an owned window's under the one that declares it then.
         // The developer tools' window is under no scope of the app: what the app provides does not reach it.
         _rootParent = IsTool ? default : Owned?.Scope ?? AppCore.Current?.RootScope.Value ?? default;
-        Tree.Actions.IsTool = IsTool;
+        UiWindow.Actions.IsTool = IsTool;
 
         // The root's scope is keyed by the window's serial number (design §2.13, the table of scope keys), and the window is
         // rebuilt on a hot reload under the same number. An owned window's scope is keyed as the scopes around its element are, and
@@ -352,7 +359,7 @@ internal sealed class WindowCore : IDisposable
                 Tree.AppendChild(RootNode, content);
 
                 // From the app's root, then the wrapper's nodes, then the window's root (design §7.2, "配る経路", Issue #1953).
-                Tree.KeyRoot = _appRoot;
+                UiWindow.KeyRoot = _appRoot;
             });
         }
         finally
@@ -524,6 +531,20 @@ internal sealed class WindowCore : IDisposable
     public void SetMaximized(bool maximized) => Controls.SetMaximized(maximized);
 
     /// <summary>
+    /// Gives the window its size limits, and tells <see cref="WindowControls.CanMaximize"/> first, so that the frame of a new size
+    /// draws with the new value. Equal limits do nothing.
+    /// </summary>
+    /// <param name="limits">The limits.</param>
+    public void SetSizeLimits(WindowSizeLimits limits)
+    {
+        if (limits != Window.SizeLimits)
+        {
+            Controls.SetCanMaximize(!limits.IsFixed);
+            Window.SetSizeLimits(limits);
+        }
+    }
+
+    /// <summary>
     /// Takes another appearance of the OS (design §13.2, "置き方"): the readers of <see cref="SystemAppearance.Current"/> run again
     /// when the value changed, and only then. Before <see cref="Mount"/> it does nothing: <see cref="Mount"/> takes the appearance of
     /// that time.
@@ -598,7 +619,7 @@ internal sealed class WindowCore : IDisposable
     /// </summary>
     public void DisposeRoot()
     {
-        Tree.FrameNeeded = null;
+        UiWindow.FrameNeeded = null;
         Input?.LeaveDrag();
         Input?.StopTimers();
         Frames?.StopTimers();
@@ -623,10 +644,10 @@ internal sealed class WindowCore : IDisposable
         _rootScope = default;
 
         // No frame comes to end this one: a movable content that outlived the scope that made it goes with the window that showed it.
-        Tree.SettleContents();
+        Tree.SettleContents(Tree.MainWindow);
 
         // The tree is thrown away with its window: the images its cache kept for a later element go too (design §5.0.4, "Cache").
-        Tree.CachedImages.ReleaseAll();
+        UiWindow.CachedImages.ReleaseAll();
     }
 
     /// <summary>
@@ -706,14 +727,15 @@ internal sealed class WindowCore : IDisposable
         Func<Element> launched = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
         IClipboard? clipboard = _clipboard;
         Func<Element> body = clipboard is null ? launched : () => Clipboard.Current.Provide(clipboard, launched);
-        return () => locale.Provide(Tree, () => windowAppearance.Provide(() => ProvideWindow(() => SystemMotion.IsReduced.Provide(motion, body))));
+        return () =>
+            locale.Provide(UiWindow, () => windowAppearance.Provide(() => ProvideWindow(() => SystemMotion.IsReduced.Provide(motion, body))));
     }
 
     // Only the window's own values (design §6.0.1, MW1-a): the rest comes from the scope it was declared in, the locale of a subtree
     // among them, as a popup's content has it.
     private Element ProvideForOwned(Func<Element> wrapped)
     {
-        Tree.LocaleScope = Scope.Current;
+        UiWindow.LocaleScope = Scope.Current;
         return ProvideWindow(wrapped);
     }
 
@@ -802,9 +824,9 @@ internal sealed class WindowCore : IDisposable
                 }
 
                 _rootScope = scope;
-                Tree.Focus.Lose(old);
+                UiWindow.Focus.Lose(old);
                 Tree.ReplaceChild(old, content);
-                Tree.KeyRoot = _appRoot;
+                UiWindow.KeyRoot = _appRoot;
                 Scope.Dispose(oldScope);
             });
         }
@@ -1044,7 +1066,7 @@ internal sealed class WindowCore : IDisposable
         {
             try
             {
-                Tree.Animations.ReduceMotion = _settings.ReducesMotion;
+                UiWindow.Animations.ReduceMotion = _settings.ReducesMotion;
                 _motion?.Set(_settings.ReducesMotion);
             }
             catch (Exception motionError)

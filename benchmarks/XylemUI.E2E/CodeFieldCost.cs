@@ -84,8 +84,11 @@ internal static class CodeFieldCost
                 List<double> delivered = new(Samples);
                 List<double> bytes = new(Samples);
                 int nodes = 0;
+                int collected = 0;
+                (double Us, int Number, int Collections, long Bytes, int Nodes) slowest = default;
                 for (int i = 0; i < Samples + Warm; i++)
                 {
+                    int collections = GC.CollectionCount(0);
                     long allocated = GC.GetAllocatedBytesForCurrentThread();
                     long start = Stopwatch.GetTimestamp();
                     input(i % Math.Max(1, (lines / 40) - 1));
@@ -93,6 +96,7 @@ internal static class CodeFieldCost
                     scene.Frame();
                     long drawn = Stopwatch.GetTimestamp();
                     long made = GC.GetAllocatedBytesForCurrentThread() - allocated;
+                    collections = GC.CollectionCount(0) - collections;
                     nodes = scene.UpdateNodes;
                     after?.Invoke();
                     scene.Settle();
@@ -101,15 +105,27 @@ internal static class CodeFieldCost
                         total.Add(Stopwatch.GetElapsedTime(start, drawn).TotalMicroseconds);
                         delivered.Add(Stopwatch.GetElapsedTime(start, sent).TotalMicroseconds);
                         bytes.Add(made);
+                        collected += collections > 0 ? 1 : 0;
+                        if (total[^1] > slowest.Us)
+                        {
+                            slowest = (total[^1], i - Warm, collections, made, nodes);
+                        }
                     }
                 }
 
                 into.Series(name + "_us", total);
                 into.Number(name + "_input_us_p50", Median(delivered));
                 into.Number(name + "_bytes", Median(bytes));
+
+                // What the longest frame did: a collection, arrays that grew, or more nodes than the others.
+                into.Number(name + "_collected_frames", collected);
+                into.Number(name + "_slowest_number", slowest.Number);
+                into.Number(name + "_slowest_collections", slowest.Collections);
+                into.Number(name + "_slowest_bytes", slowest.Bytes);
                 if (a11y)
                 {
                     into.Number(name + "_nodes", nodes);
+                    into.Number(name + "_slowest_nodes", slowest.Nodes);
                 }
             }
         }
@@ -194,14 +210,14 @@ internal static class CodeFieldCost
             report.Number("read_ms", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             _input = new WindowInput(_tree, frames, new NoPlatform());
             _input.SetActive(true);
-            if (!_tree.Focus.Focus(field))
+            if (!_tree.MainWindow.Focus.Focus(field))
             {
                 throw new InvalidOperationException("The code field did not take the focus.");
             }
 
             if (a11y)
             {
-                _accessibility = new Win32Accessibility(_tree, AccessKit.TreeUpdateFree);
+                _accessibility = new Win32Accessibility(_tree.MainWindow, AccessKit.TreeUpdateFree);
                 _accessibility.StartIfAsked();
             }
 

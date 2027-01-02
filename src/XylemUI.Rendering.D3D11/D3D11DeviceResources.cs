@@ -42,21 +42,23 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         // A failure part way (a shader that cannot be made) releases what was made, so that the device is not leaked.
         try
         {
-            VertexShader = QuadShaders.CreateVertexShader(device, out _inputLayout);
-            StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, out _statedInputLayout);
+            VertexShader = QuadShaders.CreateVertexShader(device, QuadShaderBytecode.Vertex, out _inputLayout);
+            StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, QuadShaderBytecode.StatedVertex, out _statedInputLayout);
             StretchedVertexShader = QuadShaders.CreateStretchedVertexShader(device);
             for (int i = 0; i < PixelShaders.Length; i++)
             {
-                PixelShaders[i] = QuadShaders.CreatePixelShader(
-                    device,
-                    (PixelKind)(i % QuadShaderBytecode.PixelKinds),
-                    stated: i >= QuadShaderBytecode.PixelKinds
-                );
+                // The paths' are made with the first path (PathShaders).
+                var kind = (PixelKind)(i % QuadShaderBytecode.PixelKinds);
+                if (kind != PixelKind.Path)
+                {
+                    PixelShaders[i] = QuadShaders.CreatePixelShader(device, kind, stated: i >= QuadShaderBytecode.PixelKinds);
+                }
             }
 
             Trilinear = CreateTrilinearSampler(device);
-            Blend = CreateBlendState(device);
+            Blend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ONE);
             ClearTypeBlend = CreateClearTypeBlendState(device);
+            CutBlend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ZERO);
             LossEvent = RegisterLossEvent(device, out _lossCookie);
             _fence = FenceRefused ? null : CreateFence(device, context, out _context4);
             if (_fence is null)
@@ -96,6 +98,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// <summary>Gets the input layout of <see cref="StatedVertexShader"/>, with the state stream.</summary>
     public ID3D11InputLayout* StatedInputLayout => _statedInputLayout;
 
+    /// <summary>Gets the paths' shaders, which the first path makes (row R5).</summary>
+    public PathShaders Paths { get; } = new();
+
     /// <summary>
     /// Gets the vertex shader of stretched glyphs outside every state (row T14); it reads the instances through <see cref="InputLayout"/>.
     /// </summary>
@@ -103,7 +108,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>
     /// Gets the pixel shader of each <see cref="PixelKind"/> outside every state, and after them, in the same order, those of the
-    /// commands in a state.
+    /// commands in a state. The two of <see cref="PixelKind.Path"/> are null until <see cref="Paths"/> made them.
     /// </summary>
     public ID3D11PixelShader*[] PixelShaders { get; } = new ID3D11PixelShader*[2 * QuadShaderBytecode.PixelKinds];
 
@@ -115,6 +120,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the blend state of the ClearType glyphs' draws.</summary>
     public ID3D11BlendState* ClearTypeBlend { get; }
+
+    /// <summary>Gets the blend state that only fades the target, by the source's alpha: the hole of a native view (design §5.0.6).</summary>
+    public ID3D11BlendState* CutBlend { get; }
 
     /// <summary>Gets the textures of the atlas's grayscale pages.</summary>
     public AtlasTextures GrayAtlas { get; } = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
@@ -224,15 +232,16 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// </summary>
     /// <param name="driver">The hardware's driver type or WARP's.</param>
     /// <param name="featureLevel10"><see langword="true"/> to ask for feature level 10.0 only, for the tests.</param>
+    /// <param name="adapter">The GPU, for a benchmark on one of several; null for the system's choice.</param>
     /// <returns>The device's resources.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device
     /// or the shaders.</exception>
-    public static D3D11DeviceResources CreateOn(D3D_DRIVER_TYPE driver, bool featureLevel10)
+    public static D3D11DeviceResources CreateOn(D3D_DRIVER_TYPE driver, bool featureLevel10, IDXGIAdapter* adapter = null)
     {
         UiThread.VerifyAccess();
         bool warp = driver == D3D_DRIVER_TYPE_WARP;
         HResults.ThrowIfFailed(
-            TryCreateDevice(driver, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context),
+            TryCreateDevice(driver, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context, adapter),
             warp ? "D3D11CreateDevice (WARP)" : "D3D11CreateDevice (hardware)"
         );
         return new D3D11DeviceResources(device, context, warp);
@@ -285,6 +294,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         ComReference.Release((IUnknown*)_dxgiDevice);
         ComReference.Release((IUnknown*)_fence);
         ComReference.Release((IUnknown*)_context4);
+        ComReference.Release((IUnknown*)CutBlend);
         ComReference.Release((IUnknown*)ClearTypeBlend);
         ComReference.Release((IUnknown*)Blend);
         ComReference.Release((IUnknown*)Trilinear);
@@ -293,6 +303,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             ComReference.Release((IUnknown*)shader);
         }
 
+        Paths.Dispose();
         ComReference.Release((IUnknown*)StretchedVertexShader);
         ComReference.Release((IUnknown*)_statedInputLayout);
         ComReference.Release((IUnknown*)StatedVertexShader);
@@ -372,7 +383,13 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         }
     }
 
-    private static HRESULT TryCreateDevice(D3D_DRIVER_TYPE driver, bool featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context)
+    private static HRESULT TryCreateDevice(
+        D3D_DRIVER_TYPE driver,
+        bool featureLevel10,
+        out ID3D11Device* device,
+        out ID3D11DeviceContext* context,
+        IDXGIAdapter* adapter = null
+    )
     {
         D3D_FEATURE_LEVEL* levels = stackalloc D3D_FEATURE_LEVEL[] { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
         uint levelCount = 3;
@@ -386,8 +403,8 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         ID3D11Device* createdDevice;
         ID3D11DeviceContext* createdContext;
         HRESULT result = D3D11CreateDevice(
-            null,
-            driver,
+            adapter,
+            adapter is null ? driver : D3D_DRIVER_TYPE_UNKNOWN,
             HMODULE.NULL,
             flags,
             levels,
@@ -402,17 +419,18 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         return result;
     }
 
-    // Premultiplied "over": the pixel shader multiplies the color by its alpha (the color's alpha times a glyph's coverage).
-    private static ID3D11BlendState* CreateBlendState(ID3D11Device* device)
+    // Premultiplied "over", with a source of ONE: the pixel shader multiplies the color by its alpha (the color's alpha times a glyph's
+    // coverage). With a source of ZERO, the target loses the part the source would have covered.
+    private static ID3D11BlendState* CreateBlendState(ID3D11Device* device, D3D11_BLEND source)
     {
         var description = default(D3D11_BLEND_DESC);
         description.RenderTarget[0] = new D3D11_RENDER_TARGET_BLEND_DESC
         {
             BlendEnable = true,
-            SrcBlend = D3D11_BLEND.D3D11_BLEND_ONE,
+            SrcBlend = source,
             DestBlend = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
             BlendOp = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
-            SrcBlendAlpha = D3D11_BLEND.D3D11_BLEND_ONE,
+            SrcBlendAlpha = source,
             DestBlendAlpha = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
             BlendOpAlpha = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
             RenderTargetWriteMask = (byte)D3D11_COLOR_WRITE_ENABLE.D3D11_COLOR_WRITE_ENABLE_ALL,

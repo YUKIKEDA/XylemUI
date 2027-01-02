@@ -195,7 +195,7 @@ internal static class BreadcrumbCost
             _input.SetActive(true);
             NodeHandle last = Button(Crumbs - 1);
             NodeHandle before = Button(Crumbs - 2);
-            if (!_tree.Focus.Focus(before))
+            if (!_tree.MainWindow.Focus.Focus(before))
             {
                 throw new InvalidOperationException($"{_name}: the crumb before the last takes no focus.");
             }
@@ -214,7 +214,7 @@ internal static class BreadcrumbCost
                 long start = Stopwatch.GetTimestamp();
                 Arrow(step++);
                 times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-                if (_tree.Focus.Focused != (right ? last : before))
+                if (_tree.MainWindow.Focus.Focused != (right ? last : before))
                 {
                     throw new InvalidOperationException($"{_name}: the arrow did not move the focus to the next crumb.");
                 }

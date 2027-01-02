@@ -875,7 +875,7 @@ public sealed class StepperTests
         // The focused node: a step as its key, a box of a content as "k.x" or "k.y", "before", else "other".
         public string Focused()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             if (focused == Before.Node)
             {
                 return "before";

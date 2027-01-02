@@ -7,7 +7,7 @@ namespace XylemUI;
 /// Delivers the input of one window to the handlers of its tree (design §7, "Pointer input", "Touch and pen", and "Keys and the
 /// focus"): tests the hit regions of the display list the window's frames built last, routes each event in the capture and the
 /// bubble phase, captures each pointer while it presses, makes clicks, keeps the hovered and pressed nodes of each pointer, chooses
-/// the cursor, routes the keys from the focused node, and hands the focus its changes (<see cref="UiTree.Focus"/>).
+/// the cursor, routes the keys from the focused node, and hands the focus its changes (<see cref="UiWindow.Focus"/>).
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread, as the tree does. The platform calls <c>Handle</c> and <see cref="SetActive"/> from its window
@@ -808,7 +808,7 @@ internal sealed partial class WindowInput
             if (!pointer.Capture.IsNone)
             {
                 pointer.Capture = default;
-                _tree.NotePointerLetGo(_window);
+                UiTree.NotePointerLetGo(_window);
 
                 // The hover followed the capture until now.
                 UpdateHover(pointer, input);
@@ -865,7 +865,7 @@ internal sealed partial class WindowInput
 
         NodeHandle captured = CapturedNode(pointer);
         pointer.Capture = default;
-        _tree.NotePointerLetGo(_window);
+        UiTree.NotePointerLetGo(_window);
 
         // The window no longer holds the capture: the OS took it, or the caller released it before.
         pointer.OsCaptured = false;

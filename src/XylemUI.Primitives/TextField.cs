@@ -82,6 +82,11 @@ public static partial class Primitive
         private Rect? _revealed;
         private bool _writing;
 
+        // Whether the caret stands beside the character before it, where the direction changes and the two characters around it are
+        // apart on the screen (design §4.2, "キャレット"): after an edit and a move forward. After a move back it stands beside the
+        // one after it, and after a press beside the character pressed.
+        private bool _besideBefore = true;
+
         // The version of the text signal after the field's own last write: an effect run that finds it is not an app's write.
         private ulong? _ownVersion;
 
@@ -147,7 +152,11 @@ public static partial class Primitive
         public Element Build()
         {
             // A field's text and its placeholder are not trimmed, whatever the containers above give (design §4.13, "Inheritance").
-            Element leaf = Elements.Text(Write).TextTrimming(TextTrimming.None);
+            // The direction of a password would tell the language it is in (design §4.2, "伏せた欄").
+            Element leaf = Ordered(
+                Elements.Text(Write).TextTrimming(TextTrimming.None),
+                options.Password ? TextReadingOrder.Layout : options.ReadingOrder
+            );
             _tree = leaf.Tree!;
             _ = Clipboard.Current.TryUseInside(out _clipboard);
             _leaf = leaf.Node;
@@ -169,8 +178,10 @@ public static partial class Primitive
             // The text and the placeholder share a box in the field's flow, inside the field's padding, at least as wide as the field
             // so that the placeholder has the field's width to wrap in.
             Element content =
-                options.Placeholder is { } placeholder ? Container(leaf, PlaceholderOf(Elements.Text(placeholder).TextTrimming(TextTrimming.None)))
-                : options.PlaceholderSource is { } source ? Container(leaf, PlaceholderOf(Elements.Text(source).TextTrimming(TextTrimming.None)))
+                options.Placeholder is { } placeholder
+                    ? Container(leaf, PlaceholderOf(Ordered(Elements.Text(placeholder).TextTrimming(TextTrimming.None), options.ReadingOrder)))
+                : options.PlaceholderSource is { } source
+                    ? Container(leaf, PlaceholderOf(Ordered(Elements.Text(source).TextTrimming(TextTrimming.None), options.ReadingOrder)))
                 : Container(leaf);
             _content = content.Node;
 
@@ -228,6 +239,10 @@ public static partial class Primitive
             {
                 _ = field.ScrollBars(options.ScrollBars);
             }
+            else
+            {
+                _scroll.StartLeaf = _leaf;
+            }
 
             // A hot reload's rebuild gives the caret and the selection to the field at the same place (design §2.13, "フォーカス、キャレット、
             // スクロール").
@@ -244,6 +259,7 @@ public static partial class Primitive
                 Scope.OnCleanup(() => editing.Unbind(_field));
                 editing.Inserter = InsertAtomic;
                 editing.ForgetUndo = _editor.ForgetUndo;
+                editing.ReadsRightToLeft = ReadsRightToLeft;
             }
 
             // A field of many lines is as high as its lines between its fewest and its most (design §13.1, "内容で伸びる複数行の欄"):
@@ -415,13 +431,13 @@ public static partial class Primitive
 
             for (NodeHandle node = e.TargetNode; !node.IsNone && node != row; node = _tree.Nodes.GetRef(node).Parent)
             {
-                if (node == _field || _tree.Focus.CanFocus(node))
+                if (node == _field || _tree.WindowOfPart(_field).Focus.CanFocus(node))
                 {
                     return;
                 }
             }
 
-            _ = _tree.Focus.Focus(_field);
+            _ = _tree.WindowOfPart(_field).Focus.Focus(_field);
         }
 
         // The app's InsertAtomic (design §13.1, "不可分の範囲の API"): an app's edit, which no candidate list opens on, in a group of
@@ -769,6 +785,7 @@ public static partial class Primitive
 
             if (!selectionOnly)
             {
+                _besideBefore = true;
                 _edits++;
                 _clusterStarts = [];
                 if (!_placeholder.IsNone && _tree.Nodes.IsAlive(_placeholder))
@@ -844,7 +861,7 @@ public static partial class Primitive
         {
             string now = _editor.Text;
             TextSelection selection = _editor.Selection;
-            if (!_fromInputMethod && Focused && _tree.TextInput is { } platform)
+            if (!_fromInputMethod && Focused && _tree.WindowOfPart(_field).TextInput is { } platform)
             {
                 if (!ReferenceEquals(now, _known) && now != _known)
                 {
@@ -879,7 +896,7 @@ public static partial class Primitive
                 return;
             }
 
-            _tree.TextInput?.CommitComposition();
+            _tree.WindowOfPart(_field).TextInput?.CommitComposition();
             if (_composition is not null)
             {
                 ((ITextInputClient)this).EndComposition();
@@ -904,15 +921,20 @@ public static partial class Primitive
             float x = origin.X + caret.X;
             float y = origin.Y + caret.Y;
             var box = new Rect(x, y, width, caret.Height);
-            if (_revealed != box)
+
+            // The caret moves when its place from the start of the text does. A line read from right to left starts at its right end,
+            // and its other end stays at 0 while it grows.
+            bool fromRight = !options.Multiline && TextCaret.StartsAtRight(Leaf);
+            Rect place = fromRight ? box with { X = x - _tree.Nodes.GetRef(_content).Layout.Rect.Width } : box;
+            if (_revealed != place)
             {
-                _revealed = box;
+                _revealed = place;
                 Reveal(x, y, width, caret.Height);
             }
 
             if (_blink.Shown)
             {
-                context.FillRect(bounds.X + x, bounds.Y + y, width, caret.Height, options.CaretColor ?? ForegroundOf(_tree, _field));
+                context.FillLine(bounds.X + x, bounds.Y + y, width, caret.Height, LineAxis.Width, options.CaretColor ?? ForegroundOf(_tree, _field));
             }
         }
 
@@ -923,7 +945,7 @@ public static partial class Primitive
             TextLeaf leaf = Leaf;
             if (leaf.LineBreaks is { Committed: >= 0 })
             {
-                caret = TextCaret.CaretGeometry(leaf, ToShown(_editor.Selection.Caret), Affinity.Downstream).Rect;
+                caret = CaretOf(leaf).Rect;
                 return true;
             }
 
@@ -936,6 +958,29 @@ public static partial class Primitive
             caret = new Rect(leaf.LineLeft(0), 0, 0, LayoutEngine.EmptyTextLine(leaf).Height);
             return true;
         }
+
+        // The caret in the leaf's content (design §4.2, "キャレット"): beside the character it passed last where the direction changes
+        // inside its line. Where a line ends and the next starts it is on the next one, whichever character it passed (design §4.9).
+        private CaretPosition CaretOf(TextLeaf leaf)
+        {
+            int offset = ToShown(_editor.Selection.Caret);
+            CaretPosition after = TextCaret.CaretGeometry(leaf, offset, Affinity.Downstream);
+            if (!_besideBefore || leaf.Shaped?.Result is not { IsBidi: true })
+            {
+                return after;
+            }
+
+            CaretPosition before = TextCaret.CaretGeometry(leaf, offset, Affinity.Upstream);
+            return before.Rect.Y == after.Rect.Y ? before : after;
+        }
+
+        // Whether the paragraph that holds the caret is read right to left, so that the left arrow goes on in the text (design §4.2,
+        // "← と →"). The text is laid out first: an edit may have changed the direction.
+        private bool ReadsRightToLeft() =>
+            LaidOut(out TextLeaf leaf) && leaf.Shaped?.Result is { } result && (result.ParagraphLevelAt(ToShown(_editor.Selection.Caret)) & 1) != 0;
+
+        // Gives a text the reading order the field has for it; null leaves the one it inherits.
+        private static Element Ordered(Element text, TextReadingOrder? order) => order is { } value ? text.ReadingOrder(value) : text;
 
         // The leaf's content box, from the layer's origin (the field's padding box), in the content's coordinates.
         private Vector2 LeafOrigin()
@@ -1036,7 +1081,7 @@ public static partial class Primitive
             // A composition the input method left when the focus moved away is committed (design §4.7); a window that stops being
             // active keeps it, as the OS keeps the window's input context. The selection stays, not drawn (design §4.9, "Drawing
             // the selection").
-            if (_composition is not null && _tree.Focus.Focused != _field)
+            if (_composition is not null && _tree.WindowOfPart(_field).Focus.Focused != _field)
             {
                 ((ITextInputClient)this).EndComposition();
             }
@@ -1135,7 +1180,7 @@ public static partial class Primitive
                 return layer + new Vector2(0, _tree.Nodes.GetRef(_field).Layout.Rect.Height * scale);
             }
 
-            Rect caret = TextCaret.CaretGeometry(leaf, ToShown(_editor.Selection.Caret), Affinity.Downstream).Rect;
+            Rect caret = CaretOf(leaf).Rect;
             return layer + ((LeafOrigin() + new Vector2(caret.X, caret.Y + caret.Height)) * scale);
         }
 
@@ -1172,14 +1217,18 @@ public static partial class Primitive
             switch (action.Command)
             {
                 case TextCommand.Character:
+                    forward ^= ReadsRightToLeft();
                     int to =
                         !select && !selection.IsCollapsed ? (forward ? selection.End : selection.Start) : _editor.Character(selection.Caret, forward);
                     return Move(to, select, side: forward ? 1 : -1);
                 case TextCommand.Word:
+                    forward ^= ReadsRightToLeft();
                     return Move(_editor.Word(selection.Caret, forward), select, side: forward ? 1 : -1);
                 case TextCommand.Line:
+                    _besideBefore = forward;
                     return Move(LineEnd(forward), select, keepX: false);
                 case TextCommand.Document:
+                    _besideBefore = forward;
                     return Move(forward ? _editor.Text.Length : 0, select, keepX: false);
                 case TextCommand.Vertical or TextCommand.Page:
                     return options.Multiline && Move(Vertical(page: action.Command == TextCommand.Page, forward), select, keepX: true);
@@ -1243,6 +1292,7 @@ public static partial class Primitive
             // comes back to it, as Flutter's _updateSelection brings the caret into view on every such key (editable_text.dart line
             // 5628).
             _revealed = null;
+            _besideBefore = side == 0 ? _besideBefore : side > 0;
             _editor.MoveTo(offset, extend, side);
             Changed(selectionOnly: true);
             return true;
@@ -1296,7 +1346,8 @@ public static partial class Primitive
             return true;
         }
 
-        // The start or the end of the line on the screen that holds the caret.
+        // The start or the end of the line on the screen that holds the caret: where the reading of it starts and ends, so the start
+        // of a line read right to left is at its right edge (design §4.2, "Home と End").
         private int LineEnd(bool end)
         {
             if (!LaidOut(out TextLeaf leaf))
@@ -1304,9 +1355,10 @@ public static partial class Primitive
                 return end ? _editor.Text.Length : 0;
             }
 
-            CaretPosition caret = TextCaret.CaretGeometry(leaf, ToShown(_editor.Selection.Caret), Affinity.Downstream);
+            CaretPosition caret = CaretOf(leaf);
             int line = LineAt(leaf, caret.Rect.Y + (caret.Rect.Height / 2), out _, out _);
-            return FromShown(TextCaret.HitTestText(leaf, line, end ? float.MaxValue : float.MinValue).TextOffset);
+            bool rightToLeft = leaf.LineBreaks is { Committed: >= 0 } cache && cache[cache.Committed].Layout.Lines[line].Span.RightToLeft;
+            return FromShown(TextCaret.HitTestText(leaf, line, end != rightToLeft ? float.MaxValue : float.MinValue).TextOffset);
         }
 
         // The position a line or a page up or down, at the same x as the caret: the x of the first such move stays for the next.
@@ -1317,7 +1369,7 @@ public static partial class Primitive
                 return _editor.Selection.Caret;
             }
 
-            CaretPosition caret = TextCaret.CaretGeometry(leaf, ToShown(_editor.Selection.Caret), Affinity.Downstream);
+            CaretPosition caret = CaretOf(leaf);
             float x = _preferredX ??= caret.Rect.X;
             float step = page ? Math.Max(caret.Rect.Height, _scroll.ViewportValue.Height) : caret.Rect.Height;
             float y = caret.Rect.Y + (caret.Rect.Height / 2) + (forward ? step : -step);
@@ -1332,7 +1384,7 @@ public static partial class Primitive
                 return _editor.Text.Length;
             }
 
-            return FromShown(TextCaret.HitTestText(leaf, line, x).TextOffset);
+            return OffsetIn(leaf, line, x, out _besideBefore);
         }
 
         // The line at a height of the leaf, found by halves on the lines' tops, which the field stacks once for each layout of its
@@ -1401,8 +1453,9 @@ public static partial class Primitive
         }
 
         // The position under a point of the field.
-        private int OffsetAt(Vector2 local)
+        private int OffsetAt(Vector2 local, out bool besideBefore)
         {
+            besideBefore = true;
             if (!LaidOut(out TextLeaf leaf))
             {
                 return 0;
@@ -1410,7 +1463,15 @@ public static partial class Primitive
 
             Vector2 point = local + _scroll.OffsetValue - LeafOrigin() + LayerOffset();
             int line = LineAt(leaf, point.Y, out _, out _);
-            return line < 0 ? 0 : FromShown(TextCaret.HitTestText(leaf, line, point.X).TextOffset);
+            return line < 0 ? 0 : OffsetIn(leaf, line, point.X, out besideBefore);
+        }
+
+        // The position at an x of a line, and whether the character there is the one before it (design §4.2, "キャレット").
+        private int OffsetIn(TextLeaf leaf, int line, float x, out bool besideBefore)
+        {
+            CaretPosition hit = TextCaret.HitTestText(leaf, line, x);
+            besideBefore = hit.Affinity == Affinity.Upstream;
+            return FromShown(hit.TextOffset);
         }
 
         // The layer's origin from the field's border box, which a pointer's local position starts at.
@@ -1439,7 +1500,7 @@ public static partial class Primitive
 
             // A press commits a composition before it moves the caret (design §4.7, "The focus and the app's writes").
             CommitComposition();
-            int offset = OffsetAt(e.LocalPosition);
+            int offset = OffsetAt(e.LocalPosition, out _besideBefore);
             int clicks = e.ClickCount;
             bool extend = (e.Modifiers & KeyModifiers.Shift) != 0;
             _dragUnit =
@@ -1470,7 +1531,7 @@ public static partial class Primitive
             }
 
             // The press's capture keeps the moves coming outside the field (design §7).
-            int offset = OffsetAt(e.LocalPosition);
+            int offset = OffsetAt(e.LocalPosition, out bool besideBefore);
             TextSelection unit = _dragUnit == 1 ? TextSelection.Collapsed(offset) : Unit(offset);
             TextSelection next =
                 unit.End <= _dragStart.Start
@@ -1483,6 +1544,7 @@ public static partial class Primitive
 
             if (next != _editor.Selection)
             {
+                _besideBefore = besideBefore;
                 _editor.Select(next);
                 Changed(selectionOnly: true);
             }
@@ -1509,15 +1571,16 @@ public static partial class Primitive
         {
             CommitComposition();
             bool focused = Focused;
-            if (!focused && !_tree.Focus.Focus(_field))
+            if (!focused && !_tree.WindowOfPart(_field).Focus.Focus(_field))
             {
                 return;
             }
 
-            int offset = OffsetAt(local);
+            int offset = OffsetAt(local, out bool besideBefore);
             TextSelection selection = _editor.Selection;
             if (!focused || selection.IsCollapsed || offset < selection.Start || offset > selection.End)
             {
+                _besideBefore = besideBefore;
                 _ = Move(offset, extend: false);
             }
         }
@@ -1544,7 +1607,7 @@ public static partial class Primitive
         // after the frame's layout.
         private void TellLayout()
         {
-            if (!Focused || _tree.TextInput is not { } platform)
+            if (!Focused || _tree.WindowOfPart(_field).TextInput is not { } platform)
             {
                 _knownOrigin = new Vector2(float.NaN);
                 return;
@@ -1669,6 +1732,14 @@ public static partial class Primitive
             float left = Math.Min(first.X, last.X);
             float top = Math.Min(first.Y, last.Y);
             float right = Math.Max(first.X + first.Width, last.X + last.Width);
+            if (
+                first.Y == last.Y
+                && TextCaret.TurnedExtent(leaf, ToShown(Math.Clamp(start, 0, length)), ToShown(Math.Clamp(end, 0, length))) is { } parts
+            )
+            {
+                (left, right) = parts;
+            }
+
             float bottom = Math.Max(first.Y + first.Height, last.Y + last.Height);
             bounds = new Rect(origin.X + (left * scale), origin.Y + (top * scale), Math.Max((right - left) * scale, 1), (bottom - top) * scale);
             return true;
@@ -1683,7 +1754,7 @@ public static partial class Primitive
             }
 
             // A pointer's local position starts at the field's border box.
-            position = OffsetAt(LocalPoint(_tree, _field, point));
+            position = OffsetAt(LocalPoint(_tree, _field, point), out _);
             return true;
         }
 
@@ -1824,6 +1895,6 @@ public static partial class Primitive
             }
         }
 
-        private TimeSpan Now() => _tree.Time.GetElapsedTime(0);
+        private TimeSpan Now() => _tree.WindowOfPart(_field).Time.GetElapsedTime(0);
     }
 }

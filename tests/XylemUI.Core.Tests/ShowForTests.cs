@@ -64,6 +64,61 @@ public sealed partial class ShowForTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A condition set true and back to false within one batch changes nothing: the empty node and the fallback stay, and the next
+    /// true shows the part (Issue #2332; the Gallery's search, whose list of candidates went from two to none, freed the empty node
+    /// of its row that says nothing matches, and the next change of that row stopped the process).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a Show of a box with no fallback, and a Show of a box with a fallback that counts its renders. Both conditions
+    ///   are false.
+    ///
+    /// Steps:
+    /// - In one batch, set both conditions true and then false; read the column's children. Set both true; read them.
+    ///
+    /// Expected:
+    /// - The same two nodes, alive, and the fallback made once; then two nodes other than those, not hidden.
+    /// </remarks>
+    [Fact]
+    public void Show_TrueAndBackInOneBatch_KeepsThePlace() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var plain = Signal.Create(false);
+            var withFallback = Signal.Create(false);
+            int fallbacks = 0;
+            Element column = default;
+            Element Fallback()
+            {
+                fallbacks++;
+                return Box().Height(20);
+            }
+
+            scene.Mount(() => column = Column(Show(plain, () => Box().Height(10)), Show(withFallback, () => Box().Height(10), Fallback)));
+
+            List<NodeHandle> before = scene.ChildrenOf(column.Node);
+            ReactiveRuntime.Batch(() =>
+            {
+                plain.Set(true);
+                withFallback.Set(true);
+                plain.Set(false);
+                withFallback.Set(false);
+            });
+            List<NodeHandle> after = scene.ChildrenOf(column.Node);
+            bool[] alive = [.. after.Select(n => scene.Tree.Nodes.IsAlive(n))];
+            plain.Set(true);
+            withFallback.Set(true);
+            List<NodeHandle> shown = scene.ChildrenOf(column.Node);
+
+            Assert.Equal(before, after);
+            Assert.Equal([true, true], alive);
+            Assert.Equal(1, fallbacks);
+            Assert.Equal(2, shown.Count);
+            Assert.DoesNotContain(shown, before.Contains);
+            Assert.All(shown, n => Assert.False(scene.Tree.Nodes.GetRef(n).Layout.Style.Hidden));
+        });
+
+    /// <summary>
     /// The fallback takes the false state's place, and a part's scope goes with it: its effects stop and its nodes are freed.
     /// </summary>
     /// <remarks>
@@ -251,13 +306,13 @@ public sealed partial class ShowForTests(UiThreadFixture ui)
                     )
             );
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(rows["A"]));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(rows["A"]));
             int moves = 0;
             scene.Tree.RowMovedHook = _ => moves++;
 
             items.Set(["B", "C", "D", "A"]);
             int firstMoves = moves;
-            bool focused = scene.Tree.Focus.Focused == rows["A"];
+            bool focused = scene.Tree.MainWindow.Focus.Focused == rows["A"];
             List<NodeHandle> first = scene.ChildrenOf(column.Node);
             (int A, int B) firstPlaces = (places["A"].Get(), places["B"].Get());
             moves = 0;
@@ -417,15 +472,15 @@ public sealed partial class ShowForTests(UiThreadFixture ui)
             );
             scene.Input.SetActive(true);
 
-            Assert.True(scene.Tree.Focus.Focus(rows[1]));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(rows[1]));
             items.Set([2]);
-            bool emptyAfterRow = scene.Tree.Focus.Focused.IsNone;
+            bool emptyAfterRow = scene.Tree.MainWindow.Focus.Focused.IsNone;
             Assert.True(part.Focus());
             when.Set(false);
 
             Assert.Equal([true, true], log);
             Assert.True(emptyAfterRow);
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
         });
 
     /// <summary>
@@ -643,13 +698,13 @@ public sealed partial class ShowForTests(UiThreadFixture ui)
                 return column;
             });
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(rows[1]));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(rows[1]));
 
             Scope.Dispose(list);
 
             Assert.Empty(scene.ChildrenOf(column.Node));
             Assert.Equal([true], log);
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
         });
 
     /// <summary>

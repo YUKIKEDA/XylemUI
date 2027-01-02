@@ -3,6 +3,7 @@ using XylemUI.Testing;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Theme.Fluent.Tests;
 
@@ -159,6 +160,78 @@ public sealed class FluentScheduleTests
     }
 
     /// <summary>
+    /// The lines of the hours and of their halves take a whole number of pixels, the same wherever the hours lie (design §6.1.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A schedule of the theme with hours of 48, as tall as its hours.
+    ///
+    /// Steps:
+    /// - Run the draw function of the box of the hours into a display list at the scale, on a box whose top goes from 0 to 1.75 in steps
+    ///   of a quarter.
+    ///
+    /// Expected:
+    /// - 48 rectangles each time, of 1 pixel at 125 % and of 2 at 150 %.
+    /// </remarks>
+    /// <param name="scale">The screen's scale.</param>
+    /// <param name="pixels">The lines' pixels.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(1.25f, 1)]
+    [InlineData(1.5f, 2)]
+    public async Task HourLines_AreWholePixelsThick(float scale, int pixels)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Elements.Column(Fluent.Schedule<string>(static _ => [])),
+            Options(Light) with
+            {
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        List<DrawFunc> hours = [];
+        NodeHandle root = app.FindByRole(SemanticsRole.Grid)[0].Node;
+        while (!app.Tree.Nodes.GetRef(root).Parent.IsNone)
+        {
+            root = app.Tree.Nodes.GetRef(root).Parent;
+        }
+
+        Find(root);
+
+        // The first is the box around the days; those in it draw the time now.
+        DrawFunc draw = hours[0];
+
+        for (float top = 0; top < 2; top += 0.25f)
+        {
+            var list = new DisplayList();
+            list.Reset(scale);
+            draw(new DrawingContext(list, default), new Rect(0, top, 700, 1152));
+            DisplayListReader reader = list.GetReader();
+            int lines = 0;
+            for (; reader.TryNext(out CommandTag tag); lines++)
+            {
+                Assert.Equal(CommandTag.FillRect, tag);
+                Assert.Equal(pixels, reader.ReadFillRect().Height);
+            }
+
+            Assert.Equal(48, lines);
+        }
+
+        void Find(NodeHandle node)
+        {
+            if (app.Tree.Nodes.GetRef(node).Visual?.Draw is { } lines && app.Tree.Nodes.GetRef(node).Layout.Rect.Height > 1000)
+            {
+                hours.Add(lines);
+            }
+
+            for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                Find(child);
+            }
+        }
+    }
+
+    /// <summary>
     /// The sample's schedule fills its window, and its hours scroll in what the bar, the heads, and the all-day row leave: the
     /// NVDA tests walk them there.
     /// </summary>
@@ -196,6 +269,65 @@ public sealed class FluentScheduleTests
         Assert.True(hours.Height > 400, $"The hours are {hours.Height} tall.");
         Assert.Equal(640, hours.Y + hours.Height, 0.01);
         Assert.InRange(review.Y, hours.Y, hours.Y + hours.Height - review.Height);
+    }
+
+    /// <summary>
+    /// The sample's Club, on two days of each month, opens with the day of its start as text, for its times and as whole days: the NVDA
+    /// test walks to both with these keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The root function of samples/Schedule: Club at 16:00 on the 6th and the 20th of each month, from Thursday 2000-01-06.
+    ///
+    /// Steps:
+    /// - Tab five times, to Review; Right twice; Enter; Down and Enter, for all, the second of two choices on the first of a series; Tab twice.
+    /// - Shift+Tab, to the switch; Space; Shift+Tab, to the title; Enter, to save. Enter; Down and Enter, for all.
+    ///
+    /// Expected:
+    /// - The focus is on the hour of the start, whose group is described by the 6th.
+    /// - The editor is open again with no hour, and the group of the start is described by the 6th.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sample_ShowsTheDayThatARuleHolds()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => global::Schedule.ScheduleApp.Root(),
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        Key[] keys = [.. Enumerable.Repeat(Key.Tab, 5), Key.Right, Key.Right, Key.Enter, Key.Down, Key.Enter, Key.Tab, Key.Tab];
+        foreach (Key key in keys)
+        {
+            app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal(app.FindByRole(SemanticsRole.SpinButton, "Hour")[0].Node, app.Tree.MainWindow.Focus.Focused);
+        Assert.Equal("1/6/2000", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Start Date"))).Description);
+
+        Press(Key.Tab, KeyModifiers.Shift);
+        Press(Key.Space);
+        Press(Key.Tab, KeyModifiers.Shift);
+        Press(Key.Enter);
+        Assert.Empty(app.FindByRole(SemanticsRole.Group, "Start Date"));
+        Press(Key.Enter);
+        Press(Key.Down);
+        Press(Key.Enter);
+
+        Assert.Empty(app.FindByRole(SemanticsRole.SpinButton, "Hour"));
+        Assert.Equal("1/6/2000", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Start Date"))).Description);
+
+        void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = app.Keyboard.Press(key, modifiers);
+            _ = app.PumpAndSettle();
+        }
     }
 
     /// <summary>

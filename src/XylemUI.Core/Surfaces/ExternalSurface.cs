@@ -598,7 +598,7 @@ public sealed class ExternalSurface : IDisposable
     {
         foreach (ExternalSurfaceBlock view in _views)
         {
-            view.Tree.NoteWork();
+            view.Tree.WindowOfPart(view.Node).NoteWork();
         }
     }
 
@@ -644,7 +644,7 @@ public sealed class ExternalSurface : IDisposable
         bool shown = false;
         foreach (ExternalSurfaceBlock view in _views)
         {
-            shown |= view.Tree.IsWindowVisible;
+            shown |= view.Window.IsVisible;
         }
 
         Volatile.Write(ref _isShownNow, shown);

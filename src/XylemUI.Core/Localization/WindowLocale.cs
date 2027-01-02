@@ -97,12 +97,12 @@ internal sealed class WindowLocale
     /// (<see cref="Localization.Provide"/>), and keeps the root scope for the tree: the effects that shape the text of the default
     /// language again live there.
     /// </summary>
-    /// <param name="tree">The window's tree.</param>
+    /// <param name="window">The window.</param>
     /// <param name="root">The root function.</param>
     /// <returns>The element the root function made.</returns>
-    public Element Provide(UiTree tree, Func<Element> root)
+    public Element Provide(UiWindow window, Func<Element> root)
     {
-        tree.LocaleScope = Scope.Current;
+        window.LocaleScope = Scope.Current;
         return Localization.Use24HourFormat.Provide(_use24HourFormat, () => Localization.Provide(_data, root));
     }
 

@@ -7,7 +7,7 @@ namespace XylemUI.Text.LineBreak;
 /// </summary>
 /// <param name="Start">The first glyph, from the line's first one.</param>
 /// <param name="End">The glyph after the last one.</param>
-/// <param name="Pen">Where the first glyph is from the line's left edge, in logical pixels.</param>
+/// <param name="Pen">Where the window's first glyph is from the line's first one, in logical pixels.</param>
 internal readonly record struct GlyphWindow(int Start, int End, float Pen)
 {
     /// <inheritdoc/>
@@ -25,7 +25,7 @@ internal readonly record struct GlyphWindow(int Start, int End, float Pen)
 
 /// <content>
 /// Which glyphs of a long line are near the clip (design §5.0, "Glyphs beside the clip"), without walking the line: where each block
-/// of its glyphs starts, and how far left and right the block can draw. A font without a box has no edges, and its blocks are drawn.
+/// of its glyphs starts, in the order they are drawn, and how far left and right the block can draw. A font without a box has no edges, and its blocks are drawn.
 /// </content>
 internal sealed partial class LineLayoutResult
 {
@@ -50,7 +50,7 @@ internal sealed partial class LineLayoutResult
     /// <param name="line">The line's index, of a line of <see cref="LongLine"/> glyphs or more.</param>
     /// <param name="runs">The text's font runs, with the ellipsis's.</param>
     /// <param name="styles">What each run was shaped with.</param>
-    /// <param name="from">The left edge of the part, from the line's left edge, in logical pixels.</param>
+    /// <param name="from">The left edge of the part, from the line's first glyph, in logical pixels.</param>
     /// <param name="to">Its right edge.</param>
     /// <returns>The glyphs; none where the line has no glyph near the part.</returns>
     public GlyphWindow Near(int line, ReadOnlySpan<FontRun> runs, ReadOnlySpan<RunStyle> styles, float from, float to)
@@ -161,7 +161,7 @@ internal sealed partial class LineLayoutResult
         }
     }
 
-    // Where a block's first glyph is, and the edges of what its glyphs and their backgrounds can cover, from the line's left edge in logical pixels.
+    // Where a block's first glyph is, and the edges of what its glyphs and their backgrounds can cover, from the line's first glyph in logical pixels.
     private readonly struct Block(float pen, float left, float right)
     {
         public float Pen { get; } = pen;

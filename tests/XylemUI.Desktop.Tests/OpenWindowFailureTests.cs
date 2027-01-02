@@ -95,7 +95,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
                 Assert.All(host.Windows.Skip(1), static window => Assert.False(window.Scheduler.HasFrame));
 
                 int draws = firstWindow.Drawing.Draws;
-                first.Tree.SetBackground(first.Tree.Root, new Paint(Color.FromRgb(0x336699)));
+                first.Tree.SetBackground(first.Tree.MainWindow.Root, new Paint(Color.FromRgb(0x336699)));
                 firstWindow.Scheduler.RunFrame();
                 Assert.Equal(draws + 1, firstWindow.Drawing.Draws);
 
@@ -341,6 +341,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public WindowPlacement Placement => default;
 
         public void SetState(WindowState state) { }
+
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
 
         public IRenderTarget Target => Drawing;
 
