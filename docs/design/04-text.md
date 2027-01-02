@@ -2869,7 +2869,7 @@ element.TextSpacing(TextSpacing.TrimPunctuation | TextSpacing.AutoSpace);
 
 ---
 
-### 4.15 縦書きの文字（行 P03c、Issue #2487）
+### 4.16 縦書きの文字（行 P03c、Issue #2487）
 
 縦書きの文字の葉と入力欄で、字を上から下へ組む。配置（並び、大きさ、スクロール）は §3.6 が扱う。オーナーの答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303187176)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303293198)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303404447) にある。比べる相手は CSS Writing Modes Level 4、CSS Text Decoration Level 3、UAX #50、JLREQ（W3C の日本語組版処理の要件）、HarfBuzz である。
 
