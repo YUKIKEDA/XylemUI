@@ -261,6 +261,57 @@ public sealed class WindowLocaleTests
     }
 
     /// <summary>
+    /// The layout direction and the language of a text come from the nearest locale, not from what the text holds, from when it is made
+    /// (design §4.12, "The direction of writing").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of the locale en. Under the locale "ar", an Arabic text and "abc"; outside it, the same two texts.
+    ///
+    /// Steps:
+    /// - Read the direction and the language of each text as it is made, and again after the app settles.
+    ///
+    /// Expected:
+    /// - Both times, the two under "ar" are right to left in ar, and the two outside are left to right in en.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TextDirection_IsThatOfTheNearestLocale_FromWhenTheTextIsMade()
+    {
+        string[] held = ["\u0646\u0635", "abc"];
+        var texts = new List<Element>();
+        (bool, bool)[] made = [];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                Element part = Localization.Locale.Provide(Signal.Create(Locale.Parse("ar")), () => Column(Make(), Make()));
+                Element all = Column(part, Make(), Make());
+                made = [.. texts.Select(Read)];
+                return all;
+
+                Element Make()
+                {
+                    texts.Add(Elements.Text(held[texts.Count % 2]));
+                    return texts[^1];
+                }
+            },
+            new HeadlessOptions { SupportedLocales = [CldrLocales.En] }
+        );
+        _ = app.PumpAndSettle();
+
+        (bool, bool)[] expected = [(true, true), (true, true), (false, false), (false, false)];
+        Assert.Equal(expected, made);
+        Assert.Equal(expected, texts.Select(Read));
+
+        static (bool RightToLeft, bool Arabic) Read(Element text)
+        {
+            TextLeaf leaf = text.Tree!.Nodes.GetRef(text.Node).Text!;
+            Assert.Contains(leaf.Style.Language, (TextLanguage[])[TextLanguage.FromTag("ar"), TextLanguage.FromTag("en")]);
+            return (leaf.RightToLeft, leaf.Style.Language == TextLanguage.FromTag("ar"));
+        }
+    }
+
+    /// <summary>
     /// A locale whose last leaf goes is dropped with its effect, and a change of a locale reaches the leaves made under it alone,
     /// those given a language of their own included for their direction (design §4.11, "Shaping again", row LC5).
     /// </summary>
