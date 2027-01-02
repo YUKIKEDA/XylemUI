@@ -782,7 +782,7 @@ internal static partial class LayoutEngine
             return height ? empty : new Size(empty.Width, 0);
         }
 
-        LayoutInput inner = ContainedInput(in style, in input, empty.Width, height ? empty.Height : float.NaN);
+        LayoutInput inner = ContainedInput(tree, in style, in input, empty.Width, height ? empty.Height : float.NaN);
         Size size = Dispatch(tree, handle, in style, measure, text, firstChild, in inner, commit, wantsBaseline, out baseline, out baselineChild);
         return height ? empty : new Size(empty.Width, size.Height);
     }
@@ -792,7 +792,7 @@ internal static partial class LayoutEngine
     private static Size ContainedSize(UiTree tree, NodeHandle handle, in LayoutStyle style, in LayoutInput input)
     {
         OptionalSize intrinsic = tree.ContainIntrinsicSizeOf(handle);
-        Size inset = PaddingBorder(in style, input.ParentSize.Width).Sum();
+        Size inset = PaddingBorder(tree, in style, input.ParentSize.Width).Sum();
         Size contentInset = style.HasScrollbarGutter
             ? new Size(inset.Width + style.ScrollbarGutter.Width, inset.Height + style.ScrollbarGutter.Height)
             : inset;
@@ -802,7 +802,7 @@ internal static partial class LayoutEngine
         OptionalSize max = OptionalSize.None;
         if (input.SizingMode == SizingMode.InherentSize)
         {
-            nodeSize = nodeSize.Or(StyleSize(in style, input.ParentSize));
+            nodeSize = nodeSize.Or(StyleSize(tree, in style, input.ParentSize));
             min = MinSize(in style, input.ParentSize);
             max = MaxSizeIgnoringAspectRatio(in style, input.ParentSize);
 
@@ -838,11 +838,11 @@ internal static partial class LayoutEngine
     // The input a contained node lays its content out with: the sizes the containment decided, known. A height that came from no
     // style and no parent is the content's stand-in, not a definite basis for the children's percentages (as an absolutely
     // positioned box of automatic height, LayoutInput.KnownHeightIsContentSize).
-    private static LayoutInput ContainedInput(in LayoutStyle style, in LayoutInput input, float width, float height)
+    private static LayoutInput ContainedInput(UiTree tree, in LayoutStyle style, in LayoutInput input, float width, float height)
     {
         bool widthGiven = !float.IsNaN(input.KnownDimensions.Width);
         bool heightGiven = !float.IsNaN(input.KnownDimensions.Height) && input.SizingMode != SizingMode.ContentHeight;
-        bool heightFromStyle = input.SizingMode == SizingMode.InherentSize && !float.IsNaN(StyleSize(in style, input.ParentSize).Height);
+        bool heightFromStyle = input.SizingMode == SizingMode.InherentSize && !float.IsNaN(StyleSize(tree, in style, input.ParentSize).Height);
         bool heightIsDefinite = heightGiven ? input.KnownHeightIsDefinite : heightFromStyle;
         if (float.IsNaN(height))
         {
