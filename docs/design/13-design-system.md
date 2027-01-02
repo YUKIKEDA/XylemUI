@@ -1551,7 +1551,7 @@ public sealed record SplitPane(Signal<double> Size)   // 1 巡目の 7
     public bool KeepsPixels { get; init; }   // 窓の大きさが変わっても画素で保つ（8 巡目）。Size は画素、それ以外は重み
     public bool Collapsible { get; init; }   // 1 巡目の 8
     public Signal<bool>? IsCollapsed { get; init; }   // たたんだか。null は部品が自分で持つ（実装の 6 つ目の問い 1）
-    public string? Name { get; init; }       // 区切りと区画の名前の元（2 巡目の 10、実装の 6 つ目の問い 8）
+    public Func<string>? Name { get; init; } // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」）。区切りと区画の名前の元（2 巡目の 10、実装の 6 つ目の問い 8）
 }
 
 public sealed record SplitViewOptions
@@ -6920,7 +6920,7 @@ public sealed record RichTextFieldOptions
     public Func<RichTextState, Element>? SelectionBar { get; init; }  // 選んだ時のボタンの列。null は出さない。テーマが渡す
     public Func<ClipboardImage, Task<string?>>? ImagePasted { get; init; }  // 番地を返す。null は貼り付けない
     public Action? OnSubmit { get; init; }                         // Enter で送る
-    public Func<string>? Placeholder { get; init; }                // 導いた（行 LC6§4.11「アプリが部品に渡す文字」、行 LC6）
+    public Func<string>? Placeholder { get; init; }                // 行 LC6 の決まりから導いた（§4.11「アプリが部品に渡す文字」）
     public bool ReadOnly { get; init; }
     // Look・LinkClicked・ImageFor・TokenizerFor・TokenStyle は DocumentViewOptions と同じ名前
 }
