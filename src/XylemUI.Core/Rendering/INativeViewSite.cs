@@ -7,6 +7,12 @@ namespace XylemUI;
 internal interface INativeViewSite
 {
     /// <summary>
+    /// Gets the window's handle (on Windows an <c>HWND</c>), which a part whose OS object needs a parent window makes it with, as
+    /// WebView2's composition controller does.
+    /// </summary>
+    nint Window { get; }
+
+    /// <summary>
     /// Shows what the part changed in its layer's content outside a frame, such as a browser's visual that it put in the layer when the
     /// browser was ready. The compositor shows a change to the tree's visuals only with the window's commit: while a frame is under way,
     /// that frame's commit shows it with the frame's picture; between frames, the window commits at once. The part changes only what is

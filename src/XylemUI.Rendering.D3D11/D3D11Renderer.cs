@@ -215,9 +215,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // Whether the frame's GPU time started: at its first capture, or at its draw.
     private bool _measuring;
-
-    // Whether the frame let go of an image's texture that CaptureInto made: it then ends with a Flush.
-    private bool _picturesReleased;
     private ID3D11Buffer* _instances;
     private ID3D11Buffer* _stateStream;
     private int _instanceCapacity;
@@ -254,8 +251,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private bool _streamMapped;
     private (uint Count, long Qpc)[] _presents = [];
 
-    // The texture of each slot of the window's TextureCache (row IM1).
-    private ImageTexture[] _images = new ImageTexture[16];
+    // The textures of the app's images, which the renderers on the device share, and their array as of the last draw or capture: another
+    // renderer may have put them in a longer one since (row IM1).
+    private ImageTextures? _imageTextures;
+    private ImageTexture[] _images = [];
     private uint _lastReportedPresent;
     private bool _disposed;
 
@@ -499,9 +498,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     internal int AtlasRegionUploads => (_grayAtlas?.RegionUploads ?? 0) + (_rgbAtlas?.RegionUploads ?? 0) + (_colorAtlas?.RegionUploads ?? 0);
 
     /// <summary>
-    /// Gets the number of images' textures the renderer holds (row IM1).
+    /// Gets the number of textures the device holds of the images drawn last, which its renderers share (row IM1).
     /// </summary>
-    internal int ImageTextureCount { get; private set; }
+    internal int ImageTextureCount => _imageTextures?.Count ?? 0;
 
     /// <summary>
     /// Gets the number of images' textures the renderer made: an image that is given new pixels keeps its texture (design §5.0.4,
@@ -876,10 +875,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _measuring = false;
         _surfaces?.Dispose();
         _surfaces = null;
-        foreach (ref ImageTexture image in _images.AsSpan())
-        {
-            ReleaseImage(ref image);
-        }
+        LeaveImageTextures();
 
         ComReference.Release((IUnknown*)_instances);
         _instances = null;
@@ -911,7 +907,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ComReference.Release((IUnknown*)_offscreen);
         _offscreen = null;
         _background = null;
-        _picturesReleased = false;
     }
 
     /// <summary>
@@ -1071,6 +1066,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         Draw(lists, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    object? IRenderTarget.TextureDevice => _resources;
+
+    /// <inheritdoc/>
     SurfaceHost? IRenderTarget.SurfaceHost => _lost ? null : SurfaceRelay.For(_device, _shared);
 
     /// <inheritdoc/>
@@ -1179,8 +1177,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="clearColor">The color of the area no command covers.</param>
     /// <param name="atlas">The glyph atlas the glyph runs of the lists were written from; null when they have none.</param>
     /// <param name="images">
-    /// The window's images, which the lists' images point into; null when they have none. Its queues are emptied after the
-    /// uploads, so a cache is drawn by one renderer only.
+    /// The app's images, which the lists' images point into; null when they have none. Its queues are emptied after the
+    /// uploads, whose textures every renderer on the device draws: a cache is drawn by the renderers of one device only.
     /// </param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentException">
@@ -1301,12 +1299,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             PlaceViews(lists);
         }
 
-        if (_picturesReleased)
+        if (_imageTextures is { PicturesReleased: true })
         {
             // The driver keeps the memory of released textures: over 60 openings and closings of a tab overview of 20 tabs it grew to
             // 145 to 525 MB, and with one Flush after each release it stayed at one opening's pictures, 25 to 75 MB (question 9 of the
             // overview, https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083; docs/benchmarks/b5-tab-overview.md).
-            _picturesReleased = false;
+            _imageTextures.PicturesReleased = false;
             _context->Flush();
             PictureFlushes++;
         }
@@ -1321,7 +1319,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="image">The image drawn into.</param>
     /// <param name="clearColor">The color the image is cleared to first.</param>
     /// <param name="atlas">The glyph atlas the list's glyph runs were written from.</param>
-    /// <param name="images">The window's images.</param>
+    /// <param name="images">The app's images.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="GpuDeviceLostException">The device was lost while a texture was made.</exception>
     internal void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
@@ -1368,10 +1366,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ref ImageTexture texture = ref _images[image.Index];
         if (texture.View is null || texture.Generation != image.Generation)
         {
-            ReleaseImage(ref texture);
+            _imageTextures!.Release(ref texture);
             texture = CreatePictureTexture(width, height);
             texture.Generation = image.Generation;
-            ImageTextureCount++;
+            _imageTextures.Count++;
             ImageTexturesMade++;
         }
 
@@ -3407,25 +3405,14 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void GrowDraws() => Array.Resize(ref _draws, _draws.Length * 2);
 
-    // The textures of the window's images, before the frame's draws (design §5.0.4, "Passing them to the renderer"): a released
-    // slot's texture is let go unless the slot's image is still the one it was made of, then each queued image is uploaded.
+    // The textures of the app's images, before the frame's draws (design §5.0.4, "Passing them to the renderer"): a released slot's
+    // texture is let go, then each queued image is uploaded. The renderers of the app's windows draw on one context, so the first that
+    // draws does it for the others.
     private void UpdateImages(TextureCache images)
     {
-        if (_images.Length < images.SlotCount)
-        {
-            Array.Resize(ref _images, Math.Max(images.SlotCount, _images.Length * 2));
-        }
-
-        foreach (int slot in images.Released)
-        {
-            ref ImageTexture texture = ref _images[slot];
-            if (texture.View is not null && texture.Generation != images.GetSlot(slot, out _, out _, out _))
-            {
-                ReleaseImage(ref texture);
-            }
-        }
-
-        images.TakeReleased();
+        ImageTextures textures = ReferenceEquals(_imageTextures?.Images, images) ? _imageTextures! : TakeImageTextures(images);
+        textures.LetReleasedGo();
+        _images = textures.Textures;
         foreach (int slot in images.PendingUploads)
         {
             uint generation = images.GetSlot(slot, out int width, out int height, out byte[]? pixels);
@@ -3450,15 +3437,37 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 continue;
             }
 
-            ReleaseImage(ref texture);
+            textures.Release(ref texture);
             texture = CreateImageTexture(width, height, pixels);
             texture.Generation = generation;
-            ImageTextureCount++;
+            textures.Count++;
             ImageTexturesMade++;
             ImageUploads++;
         }
 
         images.TakeUploads();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ImageTextures TakeImageTextures(TextureCache images)
+    {
+        LeaveImageTextures();
+        return _imageTextures = _resources!.TakeImageTextures(images);
+    }
+
+    // What the images' owner released goes with the window that showed it last; the textures of the images the cache keeps stay on the
+    // device for the other windows, and for the next one that opens (design §2.7, "別の窓へ移す時").
+    private void LeaveImageTextures()
+    {
+        if (_imageTextures is not { } textures)
+        {
+            return;
+        }
+
+        _imageTextures = null;
+        _images = [];
+        textures.LetReleasedGo();
+        _resources!.LeaveImageTextures(textures);
     }
 
     // An image's texture with its mipmaps: the pixels go to the top level, and GenerateMips makes the others, which needs a texture
@@ -3536,21 +3545,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         return made;
-    }
-
-    private void ReleaseImage(ref ImageTexture texture)
-    {
-        if (texture.View is null)
-        {
-            return;
-        }
-
-        _picturesReleased |= texture.Target is not null;
-        _ = texture.View->Release();
-        ComReference.Release((IUnknown*)texture.Target);
-        _ = texture.Texture->Release();
-        texture = default;
-        ImageTextureCount--;
     }
 
     [DoesNotReturn]
@@ -4104,18 +4098,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         public bool Refused;
         public int SavedFloor;
         public int Record;
-    }
-
-    // An image's texture, its view, its size, and the generation of the slot's image it was made of (row IM1); the target of an
-    // image the renderer draws into (CaptureInto), none for a decoded one.
-    private struct ImageTexture
-    {
-        public ID3D11Texture2D* Texture;
-        public ID3D11ShaderResourceView* View;
-        public ID3D11RenderTargetView* Target;
-        public int Width;
-        public int Height;
-        public uint Generation;
     }
 
     // A command's state and text scale, in the second vertex buffer beside its instance (row R4d).

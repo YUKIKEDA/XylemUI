@@ -86,8 +86,9 @@ public static partial class Fluent
         // ControlCornerRadius (FR line 98).
         private const float Corner = 4;
 
-        // FlipViewButtonFontSize (FR line 74), and FlipViewButtonScalePressed (FR line 75) while pressed, about the caret's middle.
-        private const float ArrowSize = 8;
+        // The caret drawn as large as FlipViewButtonFontSize's 8 of Segoe (FR line 74), and FlipViewButtonScalePressed (FR line 75)
+        // while pressed, about the caret's middle. Segoe's caret at 8 is 8 across and 6 deep; Fluent's Caret Filled 16 at 16 is the same caret, while its Filled 12 at 8 was half as large.
+        private const float ArrowSize = 16;
 
         // The buttons' Margin of 1 (FR lines 300 to 303), and their size along and across the orientation (FR lines 300 to 303).
         private const float ButtonMargin = 1;
@@ -137,9 +138,9 @@ public static partial class Fluent
         {
             bool back = button.Direction == ScrollDirection.Backward;
             IconGlyph glyph =
-                vertical ? (back ? FluentIcons.CaretUp12Filled : FluentIcons.CaretDown12Filled)
-                : back ? FluentIcons.CaretLeft12Filled
-                : FluentIcons.CaretRight12Filled;
+                vertical ? (back ? FluentIcons.CaretUp16Filled : FluentIcons.CaretDown16Filled)
+                : back ? FluentIcons.CaretLeft16Filled
+                : FluentIcons.CaretRight16Filled;
             Element arrow = Elements.Box(Primitive.Icon(glyph, ArrowSize));
             Element face = Elements
                 .Row(arrow)
