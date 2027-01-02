@@ -7083,7 +7083,7 @@ public sealed record ScheduleResource(string Key, string Name)     // 1 つの�
 public sealed record ScheduleResourceColumn(string Header, Func<ScheduleResource, string> Text)   // Text は、出す文字と読み上げの両方に使う
 {
     public Signal<float> Width { get; init; } = Signal.Create(80f);       // 列の幅。アプリと部品の両方が書く
-    public bool IsResizable { get; init; } = true;                        // 使う人が幅を変えられるか（名前は提案。行 SC13）
+    public bool IsResizable { get; init; } = true;                        // 使う人が幅を変えられるか（行 SC13）
 }
 
 // Appointment<TKey> に足す
@@ -7093,7 +7093,7 @@ public IReadOnlyList<string> Resources { get; init; } = [];        // 予定が�
 public Func<IReadOnlyList<ScheduleResource>>? Resources { get; init; }         // 渡した順に並べる。読んだシグナルが変わると呼び直す
 public IReadOnlyList<ScheduleResourceColumn> ResourceColumns { get; init; } = [];   // 名前の列の後に並ぶ
 public Signal<float> ResourceNameWidth { get; init; } = Signal.Create(160f);   // 名前の列の幅。アプリと部品の両方が書く
-public bool IsResourceNameResizable { get; init; } = true;         // 使う人が名前の列の幅を変えられるか（名前は提案。行 SC13）
+public bool IsResourceNameResizable { get; init; } = true;         // 使う人が名前の列の幅を変えられるか（行 SC13）
 public Signal<IReadOnlySet<string>>? CollapsedGroups { get; init; }            // 畳んだまとまり。null は部品が持ち、全部を開いて始める
 public float TimelineHourWidth { get; init; } = 60;                // 日と週の、1 時間の幅の下限
 public float TimelineDayWidth { get; init; } = 40;                 // 月の、1 日の幅の下限
@@ -7125,7 +7125,7 @@ public sealed class PageUp; public sealed class PageDown;
 - **1 つの予定を 2 つ以上の行に出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088253995)）:** `Appointment.Resources` に `Key` を並べると、その行の全部に箱を出す。予定は 1 つなので、時刻を変えると、全部の行の箱が同じ時刻へ動く。同じ `Key` が 2 度あっても、箱は 1 つである（導いた）。日・週・月の今の表示は `Resources` を見ず、予定を 1 度だけ出す（導いた）
 - **行の ID（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473864)）:** `string` である。`Resources` の関数が同じ `Key` の行を 2 つ返したら `ArgumentException` にする（導いた。予定の `Key` と同じ決まり）。Syncfusion は `Object`（`resource_view/calendar_resource.dart` 162 行目）で、FullCalendar は渡した値を文字に変える（[resource parsing](https://fullcalendar.io/docs/resource-parsing)）
 - **左の欄（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256568)）:** 名前の列の後に、`ResourceColumns` の列（定員や階）を並べる。初めの幅は、名前の列が 160、ほかの列が 80 で、どちらもアプリが変えられる。ほかの列は `Width` で変える。名前の列は `ResourceNameWidth` で変える（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8114764494)）。名前の列の見出しは空にする（同じ決定。部屋か担当者かを、部品は知らない）。使う人も、境を引いて幅を変えられるようにする（同じ決定。前の「変えられない」（[2030 の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604196)）を置き換える）。作るのは行 SC13 で、行 SC8 の間は引けない。幅は `Signal<float>` で持つ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283448108)）。アプリが書くと、列と時間の側が並び直る。負や有限でない幅は誤りとして知らせ、列は前の幅のままにする（導いた）。引いて変える時の決まりは、下の「左の欄の幅を変える」にある。FullCalendar は、使う人が幅を変えた後の決まりを、[v7 の変更点](https://fullcalendar.io/docs/upgrading-from-v6)に書いている。Syncfusion の `settings/resource_view_settings.dart` には見つからなかった。左の欄の列の全部を、行 V2D の `FrozenCount` で固定する。左の欄だけで幅が埋まる狭い窓では、固定をやめて全体を横に動かす（[行 V2D の決定](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）
-- **左の欄の幅を変える（行 SC13。引ける列、限度、引き方は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283448108)、キーと読み上げ、初めから変えられることは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283464934)）:** 名前の列とアプリの列の全部を変えられる。アプリは列ごとに止められる
+- **左の欄の幅を変える（行 SC13。引ける列、限度、引き方は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283448108)、キーと読み上げ、初めから変えられることは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283464934)）:** 名前の列とアプリの列の全部を変えられる。アプリは列ごとに止められる（`ScheduleResourceColumn.IsResizable` と、名前の列の `ScheduleOptions.IsResourceNameResizable`。どちらも初めは変えられる。[決定](https://github.com/YUKIKEDA/XylemUI/issues/2351#issuecomment-8296859213)）
   - **限度:** 狭さは 40 まで、広さは、時間の側が見える幅の半分になるまでである。アプリの書いた幅や狭くした窓のために、もう限度の外にある時は、その幅を残し、外へは広がらず、使う人が戻した分だけ変わる（導いた。押しただけで幅が飛ばない）
   - **マウス:** 見出しの右の端の幅 8 の所を引く（表の見出しと同じ所）。2 度押すと、見出しと、今作ってある行の中身の、最も広い物に合う。まとまりの名前は、列の全部にまたがるので数えない（導いた）。この幅にも上の限度がある（導いた）。Esc は引いた幅を戻さない（導いた。表と同じ）
   - **キー:** 変えられる列の見出しの 1 つに Tab が止まる。左右、Home、End で、変えられる列の見出しの間を動く（導いた。変えられない見出しには、する事が無い）。Alt と左右の矢印で 10 ずつ、Shift も押すと 40 ずつ変わる。動作は表の `TableActions` と、表の見出しのキーの文脈を使う（内部の選択）。変えられる列が無ければ、止まる所も無い。左の欄が固定でない狭い窓で、見出しが左へ出ている時は、Tab で見出しを見える所へ戻す（導いた）
