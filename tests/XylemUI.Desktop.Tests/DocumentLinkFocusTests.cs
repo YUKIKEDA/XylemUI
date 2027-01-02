@@ -495,7 +495,7 @@ public sealed class DocumentLinkFocusTests
     [UiFact]
     public async Task SteadyState_TabBetweenLinks_AllocatesNothing()
     {
-        var document = new Document(ThreeParagraphs().Blocks[0], Link("aaaa bbbb cccc dddd"));
+        var document = new Document(FirstOfThree(), Link("aaaa bbbb cccc dddd"));
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => DocumentView(document).Width(80).Height(300));
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Tab);
@@ -534,17 +534,16 @@ public sealed class DocumentLinkFocusTests
     }
 
     // "aa bb cc" with "aa" and "cc" links, "dd" with none, and "ee" a link.
-    private static Document ThreeParagraphs() =>
+    private static Document ThreeParagraphs() => new(FirstOfThree(), Plain("dd"), Link("ee"));
+
+    // The first paragraph of ThreeParagraphs, made anew: a block is in one document at most.
+    private static ParagraphBlock FirstOfThree() =>
         new(
-            new ParagraphBlock(
-                new InlineText(
-                    "aa bb cc",
-                    new InlineRun(0, 2, InlineMarks.None, "https://example.com/a"),
-                    new InlineRun(6, 2, InlineMarks.None, "https://example.com/c")
-                )
-            ),
-            Plain("dd"),
-            Link("ee")
+            new InlineText(
+                "aa bb cc",
+                new InlineRun(0, 2, InlineMarks.None, "https://example.com/a"),
+                new InlineRun(6, 2, InlineMarks.None, "https://example.com/c")
+            )
         );
 
     private static ParagraphBlock Plain(string text) => new(new InlineText(text));
