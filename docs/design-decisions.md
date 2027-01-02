@@ -6726,3 +6726,22 @@ Rejected:
   - DirectWrite の行の区切りを使う（この機械で確かめると、タイ語しか切らず、ラオス語・クメール語・ビルマ語は切らなかった）
   - ICU4X の辞書の手順を写す（最も長い語を取るだけで先の語を見ないので、ブラウザーと違う切れ目になりうる。`components/segmenter/src/complex/dictionary.rs` 29〜118 行目）
   - ICU4X を静的にリンクする（1 つの exe には収まるが、改行の候補の列挙が 2 つの実装に分かれる）
+
+## 縦書き（行 P03c、Issue #2487）
+
+Decision（2027-01-02 にオーナーが決定。Issue #2487 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303187176)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303293198)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303404447)）:
+  縦書きにできるのは、並べる箱、文字の葉、入力欄である。名前は CSS に合わせる（`WritingMode`、`TextOrientation`、`CombineDigits`、`CombineUpright`）。字の向きはアプリが選べ、縦中横は範囲の指定と自動の両方を持つ。横書きでも縦書きでも同じ意味の `InlineSize`・`BlockSize`・`PaddingLogical`・`MarginLogical` を足す。縦のホイールは文の先へ進め、`vert` の無い書体の「、」「。」は右上へ移す。縦書きの下線は、日本語と中国語では右、ほかの言語では左に引く。設計は §3.6 と §4.16。
+
+Reason:
+  WinUI、Flutter、Avalonia、GPUI には縦書きが無く、同じ範囲を持つのは CSS Writing Modes 4 だけである。名前と動きを CSS に合わせれば、仕様の文で決まりを引ける。
+
+Rejected:
+  - すべての部品を縦書きにできる形（上流の UI の枠組みに例が無く、右から左の配置と同じ規模の作業がもう 1 つ増える）
+  - 字の向きを `Mixed` だけにする形（1 語を立てる、寝かせることができない）
+  - 縦中横を範囲の指定だけにする形（日付の数字のたびに、アプリが範囲を書く）
+  - 大きさと余白を画面の向きだけで書く形（横書きと縦書きを切り替える画面で、アプリが向きごとに値を書き分ける）
+  - 縦のホイールを、横にだけスクロールする箱で使わない形（縦書きの長いページを、Shift を押さないと読み進められない）
+  - `vert` の無い書体の「、」「。」を、書体の描くまま左下に置く形（縦書きとして読みにくい）
+  - `vrt2` で寝かせる形（登録簿が `vert` との併用を禁じ、CSS も使わない）
+  - ← と → を次の字と前の字にする形（画面の向きと合わず、正しいとする上流が無い）
+  - 縦書きの下線を、言語によらずいつも右に引く形（CSS の既定のスタイルシートは、右を日本語だけに書く）
