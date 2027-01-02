@@ -120,7 +120,7 @@ public static class XylemApp
 
                 // The app's root scope comes before the first window, whose root belongs to it; it goes after the loop, with the
                 // windows still open (design §6.0.1, "Scope の持ち主とアプリの根").
-                using var core = new AppCore("XylemApp.Run", host, mode);
+                using var core = new AppCore("XylemApp.Run", host, mode) { AppId = app?.AppId };
 
                 // The OS asks the windows when the user's session ends, while the loop runs (design §6.0.3, "OS の終了").
                 platform.SessionEnd = new SessionEnd(core);
