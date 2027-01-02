@@ -37,6 +37,9 @@ internal sealed class TileLines
     // The number of items.
     private int _count;
 
+    // The mean that the items not measured take while it is kept (KeepMean), or not a number.
+    private float _keptMean = float.NaN;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TileLines"/> class, with no items.
     /// </summary>
@@ -94,8 +97,28 @@ internal sealed class TileLines
         get
         {
             SegmentSum sum = _segments.Summary;
-            return _estimated ?? (sum.Measured > 0 ? (float)(sum.Length / sum.Measured) : 0);
+            return _estimated
+                ?? (
+                    sum.Measured == 0 ? 0
+                    : float.IsNaN(_keptMean) ? (float)(sum.Length / sum.Measured)
+                    : _keptMean
+                );
         }
+    }
+
+    /// <summary>
+    /// Keeps the mean that the items not measured take as it is now, if it is not kept yet, or lets it follow the items measured again.
+    /// </summary>
+    /// <param name="keep">Whether the mean is kept.</param>
+    internal void KeepMean(bool keep)
+    {
+        if (float.IsNaN(_keptMean) != keep)
+        {
+            return;
+        }
+
+        float mean = Estimate;
+        _keptMean = keep && mean > 0 ? mean : float.NaN;
     }
 
     /// <summary>

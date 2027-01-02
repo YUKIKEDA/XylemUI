@@ -25,6 +25,11 @@ internal enum HoldKind
     /// The end of a list that follows it (<see cref="VirtualOptions.FollowEnd"/>).
     /// </summary>
     FollowedEnd,
+
+    /// <summary>
+    /// The row that the app or a key moved the container to by its index, until it is laid out.
+    /// </summary>
+    Target,
 }
 
 /// <summary>

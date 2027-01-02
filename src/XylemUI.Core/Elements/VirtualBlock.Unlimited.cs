@@ -17,6 +17,10 @@ internal sealed partial class VirtualBlock<T, TKey>
     private float _offsetBefore;
     private bool _hasOffsetBefore;
 
+    // The mean of the measured rows that the others take while the list's start does not show, or not a number. A mean that went on
+    // changing would move every row not measured before those that show, by hundreds of pixels in a list next to the one that holds.
+    private float _keptMean = float.NaN;
+
     /// <inheritdoc/>
     public bool Unlimited { get; private set; }
 
@@ -36,6 +40,7 @@ internal sealed partial class VirtualBlock<T, TKey>
         Unlimited = asLongAsRows;
         IsHolding = false;
         _hasOffsetBefore = false;
+        KeepMean(false);
 
         // The position counts from the other viewport now.
         _lastOffset = float.NaN;
@@ -50,6 +55,7 @@ internal sealed partial class VirtualBlock<T, TKey>
         float rows = RowsLength;
         bool above = _shownStart >= rows && rows > 0;
         float at = Math.Clamp(_shownStart, 0, rows);
+        KeepMean(EstimateKnown && at > 0);
         if (!EstimateKnown)
         {
             _anchor = 0;
@@ -73,10 +79,52 @@ internal sealed partial class VirtualBlock<T, TKey>
             FollowShown(offset, pageAtEnd);
         }
 
+        if (!_following && PendingShown() is { } target)
+        {
+            (_anchor, _shift, _lastOffset) = (target, 0, PositionOf(target));
+            SetAnchorKey();
+            return HoldKind.Target;
+        }
+
         return _following ? HoldKind.FollowedEnd
             : above ? HoldKind.End
             : _shownEnd > 0 ? HoldKind.Row
             : HoldKind.None;
+    }
+
+    // The row of a move by index, when the lengths known now put it where it shows: the rows made before it can be so much longer that
+    // it would leave the range before it is laid out.
+    private int? PendingShown()
+    {
+        if (!_hasPending || !EstimateKnown)
+        {
+            return null;
+        }
+
+        int index =
+            _list is not null ? _list.IndexOf(_pendingKey!)
+            : _indexOf.TryGetValue(_pendingKey!, out int at) ? at
+            : -1;
+        if (index < 0)
+        {
+            return null;
+        }
+
+        float start = PositionOf(index);
+        return start <= _shownEnd && start + LengthOf(index) >= _shownStart ? index : null;
+    }
+
+    // Keeps the mean as it is now, if it is not kept yet, or lets it follow the rows measured again.
+    private void KeepMean(bool keep)
+    {
+        if (_tiles is not null)
+        {
+            _tiles.KeepMean(keep);
+        }
+        else if (float.IsNaN(_keptMean) == keep)
+        {
+            _keptMean = keep ? Estimate : float.NaN;
+        }
     }
 
     // The list follows while its end shows: the least scroll up stops it, and one down that shows the end makes it follow again.
@@ -97,14 +145,14 @@ internal sealed partial class VirtualBlock<T, TKey>
     }
 
     /// <inheritdoc/>
-    public float HeldStart(HoldKind kind) => kind == HoldKind.Row ? RowsStart + _lastOffset : BoxLength;
+    public float HeldStart(HoldKind kind) => kind is HoldKind.Row or HoldKind.Target ? RowsStart + _lastOffset : BoxLength;
 
     /// <inheritdoc/>
     public float HeldPosition(HoldKind kind) =>
         kind is HoldKind.End or HoldKind.FollowedEnd ? BoxLength : RowsStart + (EstimateKnown ? AnchorOffset() : 0);
 
     /// <inheritdoc/>
-    public float HeldGrowth(HoldKind kind) => kind == HoldKind.Row ? AnchorOffset() - _lastOffset : BoxLength - _lengthAtHold;
+    public float HeldGrowth(HoldKind kind) => kind is HoldKind.Row or HoldKind.Target ? AnchorOffset() - _lastOffset : BoxLength - _lengthAtHold;
 
     /// <inheritdoc/>
     public void EndHold()

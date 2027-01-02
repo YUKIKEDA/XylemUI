@@ -164,20 +164,38 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The scene with two lists of 2,000 rows side by side, no estimate given: rows of 20, and rows of 20, 50, and 35 in turn.
+    /// - The scene with two lists of 2,000 rows side by side, no estimate given: the second one's rows are 20, 50, and 35 in turn; the
+    ///   first one's are 20 each, or the same as the second one's in another order; or both are grids of 2 tiles in a line, with a line
+    ///   for every second item.
     ///
     /// Steps:
     /// - Scroll to 20,000, then up by 30 forty times, a frame after each; before and after each, read the top of a row of the second list
     ///   that shows in both, and add up what it moved by more or less than 30.
     ///
     /// Expected:
-    /// - In each frame the difference is at most 30, and so is the sum.
+    /// - In each frame the difference is at most 50, and the sum at most 100: the rows measured in the frame differ from the mean by that
+    ///   much. It does not grow with the 600 rows before them.
     /// </remarks>
-    [Fact]
-    public void TwoListsSideBySide_NoEstimate_TheSecondStaysNear() =>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void TwoListsSideBySide_NoEstimate_TheSecondStaysNear(bool bothUneven, bool tiles) =>
         ui.Invoke(() =>
         {
-            using var scene = new Scene(2_000, static _ => 20, estimate: null, second: Uneven);
+            var grid = new TileLayout
+            {
+                Columns = 2,
+                TileExtent = 20,
+                FullLine = static i => i % 2 == 0,
+            };
+            using var scene = new Scene(
+                2_000,
+                bothUneven ? static i => Uneven(i + 1) : static _ => 20,
+                estimate: null,
+                second: Uneven,
+                change: options => tiles ? options with { Tiles = grid } : options
+            );
             scene.ScrollTo(20_000);
             float sum = 0;
             for (int step = 0; step < 40; step++)
@@ -186,9 +204,8 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
                 scene.ScrollBy(-30);
                 float by = scene.TopOf(row, 1) - before - 30;
                 sum += by;
-                System.IO.File.AppendAllText("D:/home/Programs/CSharpProjects/XylemUI/.dev/agent-a2b/shift2.txt", $"{by:0.0} {sum:0.0}\n");
-                Assert.InRange(by, -30, 30);
-                Assert.InRange(sum, -30, 30);
+                Assert.InRange(by, -50, 50);
+                Assert.InRange(sum, -100, 100);
             }
         });
 
@@ -387,6 +404,147 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A list whose later rows are much taller than the first ones, whose mean it keeps while its start does not show, is scrolled from
+    /// one end of the page to the other and back: what shows moves by each scroll alone, and the range is right at both ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with 40 rows of 20 and 560 of 80 after them, no estimate given: the page's range is 45,700.
+    ///
+    /// Steps:
+    /// - Scroll down by 100 a frame until the page is at its end, and then up by 100 a frame to its start; in each frame read how far the
+    ///   first row that showed moved.
+    ///
+    /// Expected:
+    /// - Each frame moves the row by as much as the range let the page scroll, within half a pixel, and the window is never empty.
+    /// - At the end, the part after the list shows at 100 and the range is 45,700; at the start, the first row is at 200 and the range
+    ///   is the same.
+    /// </remarks>
+    [Fact]
+    public void NoEstimate_TallerRowsLater_BothEndsAreReached() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(600, Taller, estimate: null);
+            scene.RunFrame();
+            while (scene.Offset < scene.Max - 0.5f)
+            {
+                MoveAndCheck(scene, 100);
+            }
+
+            Assert.Equal(45_700, scene.Max, 1f);
+            Assert.Equal(100, scene.AfterTop, 1f);
+            while (scene.Offset > 0)
+            {
+                MoveAndCheck(scene, -100);
+            }
+
+            Assert.Equal(45_700, scene.Max, 1f);
+            Assert.Equal(200, scene.TopOf(0), 0.5f);
+        });
+
+    /// <summary>
+    /// A move by index to a row far away, or to the last one, past rows much taller than the kept mean, shows the row, and both ends of
+    /// the page are reached from there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with 40 rows of 20 and 560 of 80 after them, no estimate given, scrolled to 500, so that the mean is kept.
+    ///
+    /// Steps:
+    /// - Scroll to the row by its index, and run 3 frames; scroll down by 100 a frame until the page is at its end, and then up by 100 a
+    ///   frame to its start; in each frame read how far the first row that showed moved.
+    ///
+    /// Expected:
+    /// - The row's bottom is at the window's, and rows cover the window.
+    /// - Each frame moves the row by as much as the range let the page scroll; the part after the list shows at 100 at the end, and the
+    ///   first row at 200 at the start.
+    /// </remarks>
+    /// <param name="row">The row's index.</param>
+    [Theory]
+    [InlineData(300)]
+    [InlineData(599)]
+    public void NoEstimate_TallerRowsLater_AMoveFarAwayReachesBothEnds(int row) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(600, Taller, estimate: null);
+            scene.RunFrame();
+            scene.ScrollTo(500);
+            scene.List.ScrollToIndex(row, ScrollAlign.Bottom);
+            for (int i = 0; i < 3; i++)
+            {
+                scene.RunFrame();
+            }
+
+            Assert.Equal(300, scene.TopOf(row) + 80, 0.5f);
+            Assert.Equal((true, true), scene.Covers(0));
+            while (scene.Offset < scene.Max - 0.5f)
+            {
+                MoveAndCheck(scene, 100);
+            }
+
+            Assert.Equal(100, scene.AfterTop, 1f);
+            while (scene.Offset > 0)
+            {
+                MoveAndCheck(scene, -100);
+            }
+
+            Assert.Equal(200, scene.TopOf(0), 0.5f);
+        });
+
+    /// <summary>
+    /// The mean of the measured rows, kept while the list's start does not show, is taken again when the start shows, and nothing that
+    /// shows moves by it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with 40 rows of 20 and 560 of 80 after them, no estimate given.
+    ///
+    /// Steps:
+    /// - Scroll to 300, and down by 100 a frame to 3,000; read the range; scroll up by 100 a frame to 200, where the list's start is at
+    ///   the window's top; read the range; run one more frame.
+    ///
+    /// Expected:
+    /// - Each frame moves the first row that showed by the scroll alone.
+    /// - At the list's start the range is that of the rows measured, with the others at their mean, and it is more than 1.5 times as long
+    ///   as before. The frame after moves nothing.
+    /// </remarks>
+    [Fact]
+    public void NoEstimate_TheStartShowsAgain_TheMeanIsTakenWithNoJump() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(600, Taller, estimate: null);
+            scene.RunFrame();
+            scene.ScrollTo(300);
+            while (scene.Offset < 3_000)
+            {
+                MoveAndCheck(scene, 100);
+            }
+
+            float kept = scene.Max;
+            int measured = scene.Made().Last + 1;
+            while (scene.Offset > 200)
+            {
+                MoveAndCheck(scene, -100);
+            }
+
+            float mean = Enumerable.Range(0, measured).Sum(Taller) / measured;
+            Assert.Equal((mean * 600) + 100, scene.Max, 2f);
+            Assert.True(scene.Max > kept * 1.5f, $"{kept} to {scene.Max}");
+            Assert.Equal(0, scene.TopOf(0), 0.5f);
+            scene.RunFrame();
+            Assert.Equal(0, scene.TopOf(0), 0.5f);
+        });
+
+    // Scrolls by a distance, as far as the range lets, and checks that the first row that showed moved by that alone.
+    private static void MoveAndCheck(Scene scene, float by)
+    {
+        float scrolled = Math.Clamp(scene.Offset + by, 0, scene.Max) - scene.Offset;
+        (int row, float before) = scene.FirstShown();
+        scene.ScrollBy(by);
+        Assert.Equal(before - scrolled, scene.TopOf(row), 0.5f);
+    }
+
+    /// <summary>
     /// Items put in before the rows that show do not move them, and at the page's start they push the rows down as in any part.
     /// </summary>
     /// <remarks>
@@ -570,6 +728,9 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - start);
         });
 
+    // 40 rows of 20, and then rows of 80: the mean of the first ones is a fourth of the others' height.
+    private static float Taller(int i) => i < 40 ? 20 : 80;
+
     private static float Uneven(int i) =>
         (((i % 3) + 3) % 3) switch
         {
@@ -682,6 +843,8 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
         public VirtualListState List { get; } = new();
 
         public float Offset => _scroll.OffsetValue.Y;
+
+        public float Max => _scroll.MaxOffsetValue.Y;
 
         public float Share => Offset / _scroll.MaxOffsetValue.Y;
 

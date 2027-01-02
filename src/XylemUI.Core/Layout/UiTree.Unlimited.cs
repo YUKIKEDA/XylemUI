@@ -271,7 +271,7 @@ internal sealed partial class UiTree
             float offset = state is null ? 0 : Along(state.OffsetValue, horizontal);
             bool atEnd = state is null || offset >= Along(ScrollRangeOf(scroller), horizontal) - 0.5f;
             HoldKind kind = host.BeginHold(offset, atEnd);
-            if (scroller.IsNone || kind == HoldKind.None || (kind != HoldKind.FollowedEnd && offset <= 0))
+            if (scroller.IsNone || kind == HoldKind.None || (kind < HoldKind.FollowedEnd && offset <= 0))
             {
                 continue;
             }
@@ -310,7 +310,7 @@ internal sealed partial class UiTree
         return row;
     }
 
-    // One list of a container holds what shows: one that follows its end first, then the one whose first row that shows is the
+    // One list of a container holds what shows: one with a move by index first, one that follows its end next, then the one whose first row that shows is the
     // nearest to the viewport's start (the inner one of two inside each other, the first of two next to each other), then the lowest of those above the viewport.
     private void Take(List<HeldPlace> held, in HeldPlace place)
     {
