@@ -72,7 +72,7 @@ public sealed partial class AppRunTests
     /// - Each time the first is minimized, the other two are hidden and run no frame; back, both are visible and run, the last above the
     ///   middle one.
     /// - The middle one minimized: the last is hidden, still hidden when the first is back, and visible when the middle one is.
-    /// - The middle one shown from code while the first is minimized shows the last with it.
+    /// - The middle one set normal while the first is minimized and it is hidden stays hidden, as Windows keeps it, and is back with the first.
     /// </remarks>
     [Fact]
     public void OwnedWindow_OfAnOwnedOne_HidesWithTheFirst() =>
@@ -111,7 +111,7 @@ public sealed partial class AppRunTests
             const string Hidden = "False False, False False";
             const string Shown = "True True, True True";
             const string MiddleMinimized = "True False, False False";
-            Assert.Equal([Hidden, Shown, Hidden, Shown, MiddleMinimized, Hidden, MiddleMinimized, Shown, Hidden, Shown, Shown], log);
+            Assert.Equal([Hidden, Shown, Hidden, Shown, MiddleMinimized, Hidden, MiddleMinimized, Shown, Hidden, Hidden, Shown], log);
             Assert.True(above);
 
             void Next(WindowHandle window, WindowState state)
