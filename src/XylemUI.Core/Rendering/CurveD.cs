@@ -167,7 +167,7 @@ internal readonly struct CurveD(int degree, PointD a, PointD b, PointD c = defau
             PutRoots(first.Y, second.Y, third.Y, turns, ref count);
         }
 
-        turns[..count].Sort();
+        HeapSort.Sort(turns[..count]);
         return count;
     }
 
