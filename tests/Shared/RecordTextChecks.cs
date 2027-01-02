@@ -34,6 +34,7 @@ internal static class RecordTextChecks
         "XylemUI.DevTools",
         "XylemUI.Platform.Windows",
         "XylemUI.Theme.Fluent",
+        "XylemUI.WebView",
     ];
 
     /// <summary>

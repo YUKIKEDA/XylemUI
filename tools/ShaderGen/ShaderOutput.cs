@@ -36,6 +36,7 @@ internal static class ShaderOutput
         ("Stretched", "PSStretched", null),
         ("Painted", "PSPainted", null),
         ("Path", "PSPath", "PATH"),
+        ("Blur", "PSBlur", null),
     ];
 
     /// <summary>Gets every shader: the vertex shaders of the commands and of the paths and a pixel shader of each kind, outside a state and in one (STATED), and the vertex shader of stretched glyphs.</summary>
