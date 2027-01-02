@@ -17,7 +17,7 @@ internal sealed class TileLines
     private const int Batch = 256;
 
     private readonly TileLayout _layout;
-    private readonly float? _estimated;
+    private readonly bool _estimateGiven;
     private readonly SummedTree<TileSegment, SegmentSum, SegmentSum> _segments = new();
     private readonly TileSegment[] _scratch = new TileSegment[Batch];
 
@@ -37,6 +37,9 @@ internal sealed class TileLines
     // The number of items.
     private int _count;
 
+    // The length an item not measured takes: the option's, or the mean while it is kept (KeepMean); null for the mean as it is now.
+    private float? _estimated;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TileLines"/> class, with no items.
     /// </summary>
@@ -47,6 +50,7 @@ internal sealed class TileLines
     {
         _layout = layout;
         _estimated = estimated;
+        _estimateGiven = estimated is not null;
         _segments.Insert(0, [new TileSegment(0, 0, false, float.NaN)]);
     }
 
@@ -96,6 +100,21 @@ internal sealed class TileLines
             SegmentSum sum = _segments.Summary;
             return _estimated ?? (sum.Measured > 0 ? (float)(sum.Length / sum.Measured) : 0);
         }
+    }
+
+    /// <summary>
+    /// Keeps the mean that the items not measured take as it is now, if it is not kept yet, or lets it follow the items measured again.
+    /// </summary>
+    /// <param name="keep">Whether the mean is kept.</param>
+    internal void KeepMean(bool keep)
+    {
+        if (_estimateGiven || _estimated.HasValue == keep)
+        {
+            return;
+        }
+
+        float mean = Estimate;
+        _estimated = keep && mean > 0 ? mean : null;
     }
 
     /// <summary>

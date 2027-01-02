@@ -2230,12 +2230,13 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to Review; Enter; Down twice and Enter, for all; Tab four times, to the list of the recurrence, and once more, to the box of
-    ///   the interval; Escape.
+    /// - Tab to Review; Enter; Down twice and Enter, for all; Tab four times, to the list of the resources, once more, to the list of the
+    ///   recurrence, and once more, to the box of the interval; Escape.
     ///
     /// Expected:
-    /// - The question; the dialog Edit appointment, with its name once and no unit of the recurrence; the group Repeat with "Every week on
-    ///   Monday", and the list with Weekly; the box Every at 1 with its unit, week; then Review with its times.
+    /// - The question; the dialog Edit appointment, with its name once and no unit of the recurrence; the list Resources with Room 1,
+    ///   the series' room, chosen; the group Repeat with "Every week on Monday", and the list with Weekly; the box Every at 1 with its
+    ///   unit, week; then Review with its times.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -2252,6 +2253,7 @@ public sealed class SampleSpeechTests
         // the unit (PR #2300).
         _ = keys.AddUntilSaid("enter", ("予定の編集 ダイアログ", "Edit appointment dialog"));
         _ = keys.Add("tab", 3);
+        int resources = keys.Add("tab");
         int repeats = keys.Add("tab");
         int interval = keys.Add("tab");
         _ = keys.AddUntilSaid(
@@ -2264,6 +2266,8 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys);
 
+        log.AssertSaid(resources, "リソース リスト", "Resources list");
+        log.AssertSaid(resources, "Room 1 1の2", "Room 1 1 of 2");
         AssertSaidWith(log, repeats, log.InLocale("繰り返し グループ", "Repeat grouping"), log.InLocale("毎週月曜", "Every week on Monday"));
         AssertSaidWith(log, repeats, log.InLocale("繰り返し コンボボックス", "Repeat combo box"), log.InLocale("毎週", "Weekly"));
         log.AssertSaid(interval, "間隔 スピンボタン 1 週ごと", "Every spin button 1 week");
@@ -2331,12 +2335,13 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to Review; Enter, and Enter on the choice of this one; Tab through the switch, the start, the end, the category, and the
-    ///   three buttons; Escape.
+    /// - Tab to Review; Enter, and Enter on the choice of this one; Tab through the switch, the start, the end, the resources, the
+    ///   category, and the three buttons; Escape.
     ///
     /// Expected:
     /// - The dialog Edit appointment, its name once and no other text, and its field Title with the text Review; the switch All day;
-    ///   the groups Start Date and End Date, required, each with its first segment; the category Work; Save, Delete, and Cancel; then Review with its times.
+    ///   the groups Start Date and End Date, required, each with its first segment; the list Resources with Room 1, Review's room,
+    ///   chosen; the category Work; Save, Delete, and Cancel; then Review with its times.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -2354,6 +2359,7 @@ public sealed class SampleSpeechTests
         int allDay = keys.Add("tab");
         int start = keys.Add("tab");
         int end = keys.Add("tab");
+        int resources = keys.Add("tab");
         int category = keys.Add("tab");
         int save = keys.Add("tab");
         int delete = keys.Add("tab");
@@ -2373,6 +2379,8 @@ public sealed class SampleSpeechTests
         log.AssertSaid(start, "開始日 グループ 必須", "Start Date grouping required");
         log.AssertSaid(start, "年 スピンボタン 2000", "Month spin button 1");
         log.AssertSaid(end, "終了日 グループ 必須", "End Date grouping required");
+        log.AssertSaid(resources, "リソース リスト", "Resources list");
+        log.AssertSaid(resources, "Room 1 1の2", "Room 1 1 of 2");
         AssertSaidWith(log, category, log.InLocale("分類 コンボボックス", "Category combo box"), "Work");
         log.AssertSaid(save, "保存 ボタン", "Save button");
         log.AssertSaid(delete, "削除 ボタン", "Delete button");
@@ -2851,6 +2859,91 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("TextInput", locale, keys);
 
         log.AssertSaid(banana, "Banana 2の3", "Banana 2 of 3");
+    }
+
+    /// <summary>
+    /// A text of both directions (row P03a) is read by lines, words, and characters in the text's order, though a line of it goes to
+    /// assistive technology in several runs (design §4.2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/BidiText: the text field "Mixed" with English, a Hebrew word, and a number; "Hebrew" with 60 Hebrew words; "Lines" with a
+    ///   Hebrew line between two English ones; and the code field "Source" with a Hebrew comment in its second line.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to each field, and walk it with Home, the arrows, and Ctrl with them, as BidiTextSampleTests does with no window.
+    ///
+    /// Expected:
+    /// - "Mixed" is read with its whole text; then each character from the caret on, the Hebrew ones too, and each word.
+    /// - In "Hebrew", Left reads the next letter, and Ctrl+Left the word.
+    /// - Down reads the whole line in "Lines" and in "Source", once, also one of two directions.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void BidiText_WalkedWithTheKeys_ReadsLinesWordsAndCharactersInTheTextsOrder(string locale)
+    {
+        const string Shalom = "\u05E9\u05DC\u05D5\u05DD";
+        const string Olam = "\u05E2\u05D5\u05DC\u05DD";
+        var keys = new KeySteps();
+        int mixed = keys.Add("tab");
+        int a = keys.Add("home");
+        int b = keys.Add("right");
+        int space = keys.Add("right");
+        int shin = keys.Add("right");
+        int lamed = keys.Add("right");
+        int word = keys.Add("ctrl+right");
+        int number = keys.Add("ctrl+right");
+        _ = keys.Add("end");
+        int d = keys.Add("left");
+        int hebrew = keys.Add("tab");
+        int first = keys.Add("home");
+        int next = keys.Add("left");
+        int back = keys.Add("left");
+        int shalom = keys.Add("ctrl+left");
+        int olam = keys.Add("ctrl+left");
+        int lines = keys.Add("tab");
+        _ = keys.Add("ctrl+home");
+        int hebrewLine = keys.Add("down");
+        int lastLine = keys.Add("down");
+        int source = keys.Add("tab");
+        int comment = keys.Add("down");
+        _ = keys.Add("end");
+        int two = keys.Add("left");
+        _ = keys.Add("left", 2);
+        int mem = keys.Add("left");
+
+        SpeechLog log = NvdaRun.Run("BidiText", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        string edit = log.InLocale("エディット", "edit");
+        AssertSaidWith(log, mixed, $"Mixed {edit}", $"ab {Shalom} 12 cd");
+        log.AssertSaid(a, "a");
+        log.AssertSaid(b, "b");
+        log.AssertSaid(space, "スペース", "space");
+        log.AssertSaid(shin, "\u05E9");
+        log.AssertSaid(lamed, "\u05DC");
+        log.AssertSaid(word, Shalom);
+        log.AssertSaid(number, "12");
+        log.AssertSaid(d, "d");
+        AssertSaidWith(log, hebrew, $"Hebrew {edit}", $"{Shalom} {Olam}");
+        log.AssertSaid(first, "\u05E9");
+        log.AssertSaid(next, "\u05DC");
+        log.AssertSaid(back, "\u05D5");
+        log.AssertSaid(shalom, Shalom);
+        log.AssertSaid(olam, Olam);
+        AssertSaidWith(log, lines, $"Lines {edit}", $"last {Shalom}");
+        log.AssertSaid(hebrewLine, $"{Olam} {Shalom} 12");
+        AssertSaidOnce(log, hebrewLine, hebrewLine, $"{Olam} {Shalom} 12");
+        log.AssertSaid(lastLine, $"last {Shalom}");
+        AssertSaidOnce(log, lastLine, lastLine, $"last {Shalom}");
+        AssertSaidWith(log, source, $"Source {edit}", "first line");
+        log.AssertSaid(comment, $"int x; // {Shalom} 12");
+        AssertSaidOnce(log, comment, comment, $"int x; // {Shalom} 12");
+        log.AssertSaid(two, "2");
+        log.AssertSaid(mem, "\u05DD");
     }
 
     /// <summary>

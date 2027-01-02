@@ -155,7 +155,8 @@
 //                              (row B4, FlipViewCost.cs)
 //   virtual-auto-length        no window: a list of 10,000 rows in a box whose length its rows give, up to a MaxHeight of 300,
 //                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
-//                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
+//                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs); then the list with no
+//                              limit in a column that scrolls (Issue #2400)
 //   chatlist                   no window: lists of 10,000 and 100,000 rows that keep to their end, against ones that do not: the first
 //                              frame, an item added at the end, the last row growing, and a scroll, with their bytes (row CT1a,
 //                              ChatListCost.cs)
@@ -193,6 +194,9 @@
 //   schedule-timeline [--a11y-tree]  the timeline of a week of 300 rows with 60 appointments each: the rows' layout, the frames that
 //                              open it, show another week, scroll it both ways, change its width, and fold a group, and those of a
 //                              scroll without the lines of the times and without the titles that stay (row SC8, ScheduleCost.Timeline.cs)
+//   schedule-timeline-drag     the same timeline without a look: the frames of drags of an appointment from a row to the next and
+//                              back, of its start and its end, at the edges where it scrolls, and of a trace over free time (row SC9,
+//                              ScheduleCost.TimelineDrag.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
@@ -669,6 +673,7 @@ return SceneErrors.Finish(
         : DatePickerCost.Run(),
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "schedule-timeline" => ScheduleCost.RunTimeline(args.Contains("--a11y-tree")),
+        "schedule-timeline-drag" => ScheduleCost.RunTimelineDrag(),
         "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree"), month: args.Contains("--month")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),

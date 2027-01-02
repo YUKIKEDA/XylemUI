@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -482,9 +483,294 @@ public sealed class WebViewTests
 
     private static HeadlessOptions English => new() { SupportedLocales = [CldrLocales.En], SystemLocales = ["en"] };
 
-    private sealed class FakePlacement : WebViewController.IBrowserPlacement
+    /// <summary>
+    /// A mouse over the page reaches the browser as a Win32 window's messages: the buttons, the wheels, the X buttons, and the leave,
+    /// at the pixel of the point in the page, with the buttons and keys held (design §5.0.6, "ポインタ", row WV1's first PR).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake that records the inputs it is given, in a window's layer.
+    ///
+    /// Steps:
+    /// - The part is given a move at (10.5, 20.5) with Shift, a left press and its release, a right press with Control, a notch of the
+    ///   wheel toward the user, a notch of the horizontal wheel to the right, a press of the second X button, a lost capture, and a
+    ///   leave.
+    ///
+    /// Expected:
+    /// - The browser gets WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_MOUSEWHEEL with -120, WM_MOUSEHWHEEL with
+    ///   120, WM_XBUTTONDOWN with 2, and two WM_MOUSELEAVE at (0, 0) with no keys, with MK_ flags of the buttons held after each
+    ///   change and of the keys, at (10, 20).
+    /// </remarks>
+    [UiFact]
+    public void AMouseOverThePage_ReachesTheBrowserAsWin32Messages()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement();
+        web.UsePlacement(placement, window: 1);
+        web.View.Attached(10, new FakeSite(1));
+        placement.Calls.Clear();
+
+        Give(web, Mouse(PointerInputKind.Move, PointerButton.None, PointerButtons.None, KeyModifiers.Shift));
+        Give(web, Mouse(PointerInputKind.Down, PointerButton.Left, PointerButtons.Left));
+        Give(web, Mouse(PointerInputKind.Up, PointerButton.Left, PointerButtons.None));
+        Give(web, Mouse(PointerInputKind.Down, PointerButton.Right, PointerButtons.Right, KeyModifiers.Control));
+        Give(web, Mouse(PointerInputKind.Wheel, PointerButton.None, PointerButtons.None, delta: new Vector2(0, -40)), wheel: -120);
+        Give(web, Mouse(PointerInputKind.Wheel, PointerButton.None, PointerButtons.None, delta: new Vector2(40, 0)), wheel: 120);
+        Give(web, Mouse(PointerInputKind.Down, PointerButton.XButton2, PointerButtons.XButton2));
+        Give(web, Mouse(PointerInputKind.CaptureLost, PointerButton.None, PointerButtons.None));
+        Give(web, Mouse(PointerInputKind.Leave, PointerButton.None, PointerButtons.None));
+
+        Assert.Equal(
+            [
+                "mouse 0x200 keys 0x4 data 0 at 10,20",
+                "mouse 0x201 keys 0x1 data 0 at 10,20",
+                "mouse 0x202 keys 0x0 data 0 at 10,20",
+                "mouse 0x204 keys 0xA data 0 at 10,20",
+                "mouse 0x20A keys 0x0 data -120 at 10,20",
+                "mouse 0x20E keys 0x0 data 120 at 10,20",
+                "mouse 0x20B keys 0x40 data 2 at 10,20",
+                "mouse 0x2A3 keys 0x0 data 0 at 0,0",
+                "mouse 0x2A3 keys 0x0 data 0 at 0,0",
+            ],
+            placement.Calls
+        );
+    }
+
+    /// <summary>
+    /// A touch reaches the browser as Win32's pointer messages: it enters at its press, is in contact while it moves, and leaves when it
+    /// lifts; a lost capture leaves with the canceled flag (design §5.0.6, "ポインタ", row WV1's first PR).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake that records the inputs it is given, in a window's layer.
+    ///
+    /// Steps:
+    /// - The part is given a primary touch's press, move, and lift, with a pressure of 0.5, and then a second touch's press and a
+    ///   lost capture.
+    ///
+    /// Expected:
+    /// - WM_POINTERENTER, WM_POINTERDOWN with the new, in range, in contact, first button, and down flags and the first button's
+    ///   change, WM_POINTERUPDATE in contact, WM_POINTERUP with the first button's change, and WM_POINTERLEAVE; a pressure of 512; each
+    ///   with a frame of its own. The second touch enters, presses, and leaves with the canceled flag, with no primary flag.
+    /// </remarks>
+    [UiFact]
+    public void ATouch_EntersAtItsPressAndLeavesWhenItLifts()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement();
+        web.UsePlacement(placement, window: 1);
+        web.View.Attached(10, new FakeSite(1));
+        placement.Calls.Clear();
+
+        Give(web, Touch(PointerInputKind.Down, 1, PointerButtons.Left, primary: true));
+        Give(web, Touch(PointerInputKind.Move, 1, PointerButtons.Left, primary: true));
+        Give(web, Touch(PointerInputKind.Up, 1, PointerButtons.None, primary: true));
+        Give(web, Touch(PointerInputKind.Down, 2, PointerButtons.Left, primary: false));
+        Give(web, Touch(PointerInputKind.CaptureLost, 2, PointerButtons.None, primary: false));
+
+        Assert.Equal(
+            [
+                "pointer 0x249 kind 2 id 1 frame 1 flags 0x6002 change 0 pressure 512 at 10,20",
+                "pointer 0x246 kind 2 id 1 frame 2 flags 0x16017 change 1 pressure 512 at 10,20",
+                "pointer 0x245 kind 2 id 1 frame 3 flags 0x26016 change 0 pressure 512 at 10,20",
+                "pointer 0x247 kind 2 id 1 frame 4 flags 0x46002 change 2 pressure 512 at 10,20",
+                "pointer 0x24A kind 2 id 1 frame 5 flags 0x6000 change 0 pressure 512 at 10,20",
+                "pointer 0x249 kind 2 id 2 frame 6 flags 0x4002 change 0 pressure 512 at 10,20",
+                "pointer 0x246 kind 2 id 2 frame 7 flags 0x14017 change 1 pressure 512 at 10,20",
+                "pointer 0x24A kind 2 id 2 frame 8 flags 0xC000 change 0 pressure 512 at 10,20",
+            ],
+            placement.Calls
+        );
+    }
+
+    /// <summary>
+    /// A pen stays in range after it lifts, until the window says it left; its barrel button is the second button, and its eraser,
+    /// pressure, twist, and tilt go with it (design §5.0.6, "ポインタ", row WV1's first PR).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake that records the inputs it is given, in a window's layer.
+    ///
+    /// Steps:
+    /// - The part is given a primary pen's hover, a press with its barrel button held and its eraser, the lift, and a leave, with a
+    ///   pressure of 0.25, a twist of 30 degrees, and tilts of 10 and -20 degrees.
+    ///
+    /// Expected:
+    /// - WM_POINTERENTER and WM_POINTERUPDATE out of contact for the hover, WM_POINTERDOWN with the second button and its change,
+    ///   WM_POINTERUP with the second button's lift, no leave at the lift, and WM_POINTERLEAVE at the leave; the barrel flag while the
+    ///   button is held and the eraser flag always, a pressure of 256, a rotation of 30, and the tilts.
+    /// </remarks>
+    [UiFact]
+    public void APen_StaysInRangeAfterItLifts()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement();
+        web.UsePlacement(placement, window: 1);
+        web.View.Attached(10, new FakeSite(1));
+        placement.Calls.Clear();
+
+        Give(web, Pen(PointerInputKind.Move, PointerButtons.None));
+        Give(web, Pen(PointerInputKind.Down, PointerButtons.Right));
+        Give(web, Pen(PointerInputKind.Up, PointerButtons.None));
+        Give(web, Pen(PointerInputKind.Leave, PointerButtons.None));
+
+        Assert.Equal(
+            [
+                "pointer 0x249 kind 3 id 1 frame 1 flags 0x2002 change 0 pressure 256 at 10,20 pen 0x4 rotation 30 tilt 10,-20",
+                "pointer 0x245 kind 3 id 1 frame 2 flags 0x22002 change 0 pressure 256 at 10,20 pen 0x4 rotation 30 tilt 10,-20",
+                "pointer 0x246 kind 3 id 1 frame 3 flags 0x12026 change 3 pressure 256 at 10,20 pen 0x5 rotation 30 tilt 10,-20",
+                "pointer 0x247 kind 3 id 1 frame 4 flags 0x42002 change 4 pressure 256 at 10,20 pen 0x4 rotation 30 tilt 10,-20",
+                "pointer 0x24A kind 3 id 1 frame 5 flags 0x2000 change 0 pressure 256 at 10,20 pen 0x4 rotation 30 tilt 10,-20",
+            ],
+            placement.Calls
+        );
+    }
+
+    /// <summary>
+    /// The cursor the page sets is the part's, and the window is told at once; a part that no window holds has none (design §5.0.6,
+    /// "カーソル").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake whose page's cursor is 0x1234, in the layer of a window whose site counts the cursor's
+    ///   changes.
+    ///
+    /// Steps:
+    /// - The browser says the cursor changed. The window lets the part go.
+    ///
+    /// Expected:
+    /// - The part's cursor is 0x1234 and the window was told once; after the window let it go, the part's cursor is 0.
+    /// </remarks>
+    [UiFact]
+    public void ThePagesCursor_IsThePartsAndTheWindowIsTold()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement { Cursor = 0x1234 };
+        var site = new FakeSite(1);
+        web.UsePlacement(placement, window: 1);
+        web.View.Attached(10, site);
+
+        web.CursorChangedByPage();
+        nint shown = web.View.Cursor;
+        web.View.Detached();
+
+        Assert.Equal((nint)0x1234, shown);
+        Assert.Equal(1, site.CursorChanges);
+        Assert.Equal(0, web.View.Cursor);
+    }
+
+    /// <summary>
+    /// A drag of the OS over the part reaches the page as WebView2's drag, with the OS's data, the key state, and the pixel in the page;
+    /// the page's effect comes back. A leave or a move reaches no page that the drag did not come over, and none after the drop (design
+    /// §5.0.6, "OS からのドロップ").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake whose page answers Move.
+    ///
+    /// Steps:
+    /// - Give a move and a leave before any enter; an enter with data 7, the left button and Control, at (10.5, 20.5), Copy and Move allowed;
+    ///   a move at (11.7, 20.2); a leave; an enter again; a drop with data 7; a move after it.
+    ///
+    /// Expected:
+    /// - The fake has: the enter at 10,20 with the data, keys 0x9, and allowed 3; the move at 11,20; the leave; the enter; the drop with the
+    ///   data; nothing before the first enter or after the drop.
+    /// - The effects: none twice, then Move, Move, none, Move, Move, none.
+    /// </remarks>
+    [UiFact]
+    public void AnOsDrag_ReachesThePageWithItsData()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement();
+        web.UsePlacement(placement, window: 1);
+        placement.Calls.Clear();
+        const DragEffects Allowed = DragEffects.Copy | DragEffects.Move;
+
+        DragEffects[] effects =
+        [
+            Drag(NativeViewDropKind.Over, 0, 10.5f),
+            Drag(NativeViewDropKind.Leave, 0, 0),
+            Drag(NativeViewDropKind.Enter, 7, 10.5f),
+            Drag(NativeViewDropKind.Over, 0, 11.7f),
+            Drag(NativeViewDropKind.Leave, 0, 0),
+            Drag(NativeViewDropKind.Enter, 7, 10.5f),
+            Drag(NativeViewDropKind.Drop, 7, 10.5f),
+            Drag(NativeViewDropKind.Over, 0, 10.5f),
+        ];
+
+        Assert.Equal(
+            [
+                "drag Enter data 7 keys 0x9 at 10,20 allowed 3",
+                "drag Over data 0 keys 0x9 at 11,20 allowed 3",
+                "drag Leave data 0 keys 0x0 at 0,0 allowed 0",
+                "drag Enter data 7 keys 0x9 at 10,20 allowed 3",
+                "drag Drop data 7 keys 0x9 at 10,20 allowed 3",
+            ],
+            placement.Calls
+        );
+        DragEffects none = DragEffects.None;
+        DragEffects move = DragEffects.Move;
+        Assert.Equal([none, none, move, move, none, move, move, none], effects);
+
+        DragEffects Drag(NativeViewDropKind kind, nint data, float x) =>
+            web.View.Drop(
+                kind == NativeViewDropKind.Leave
+                    ? new NativeViewDrop(kind, 0, 0, Vector2.Zero, DragEffects.None)
+                    : new NativeViewDrop(kind, data, 0x9, new Vector2(x, x == 11.7f ? 20.2f : 20.5f), Allowed)
+            );
+    }
+
+    private static void Give(WebViewController web, PointerInput input, int wheel = 0) =>
+        web.View.Pointer(new NativeViewPointer(input.Kind, new Vector2(10.5f, 20.5f), Matrix3x2.Identity, input, wheel));
+
+    private static PointerInput Mouse(
+        PointerInputKind kind,
+        PointerButton button,
+        PointerButtons buttons,
+        KeyModifiers modifiers = KeyModifiers.None,
+        Vector2 delta = default
+    ) => new(kind, 110, 220, button, buttons, modifiers, 1, TimeSpan.FromSeconds(1), PointerType.Mouse, delta);
+
+    private static PointerInput Touch(PointerInputKind kind, int id, PointerButtons buttons, bool primary) =>
+        new(
+            kind,
+            110,
+            220,
+            kind is PointerInputKind.Down or PointerInputKind.Up ? PointerButton.Left : PointerButton.None,
+            buttons,
+            KeyModifiers.None,
+            1,
+            TimeSpan.FromSeconds(1),
+            PointerType.Touch,
+            PointerId: id,
+            IsPrimary: primary,
+            Pressure: 0.5f
+        );
+
+    private static PointerInput Pen(PointerInputKind kind, PointerButtons buttons) =>
+        new(
+            kind,
+            110,
+            220,
+            kind is PointerInputKind.Down or PointerInputKind.Up ? PointerButton.Right : PointerButton.None,
+            buttons,
+            KeyModifiers.None,
+            1,
+            TimeSpan.FromSeconds(1),
+            PointerType.Pen,
+            PointerId: 1,
+            Pressure: 0.25f,
+            TiltX: 10,
+            TiltY: -20,
+            Twist: 30,
+            PenFlags: PenFlags.Eraser
+        );
+
+    private sealed class FakePlacement : WebViewController.IBrowserPlacement, WebViewController.IBrowserInput
     {
         public List<string> Calls { get; } = [];
+
+        public nint Cursor { get; init; }
 
         public void SetParent(nint window) => Calls.Add($"parent {window}");
 
@@ -493,6 +779,28 @@ public sealed class WebViewTests
         public void SetVisible(bool visible) => Calls.Add($"visible {visible}");
 
         public void SetBounds(int width, int height) => Calls.Add($"bounds {width}x{height}");
+
+        public void SendMouse(int kind, int keys, int data, int x, int y) => Calls.Add($"mouse 0x{kind:X} keys 0x{keys:X} data {data} at {x},{y}");
+
+        public void SendPointer(int kind, in WebViewController.BrowserPointer pointer) =>
+            Calls.Add(
+                $"pointer 0x{kind:X} kind {pointer.Kind} id {pointer.PointerId} frame {pointer.FrameId} flags 0x{pointer.Flags:X} change {pointer.ButtonChange} "
+                    + $"pressure {pointer.Pressure} at {pointer.X},{pointer.Y}"
+                    + (
+                        pointer.Kind == 3
+                            ? $" pen 0x{pointer.PenFlags:X} rotation {pointer.Rotation} tilt {pointer.TiltX},{pointer.TiltY}"
+                            : string.Empty
+                    )
+            );
+
+        public nint ReadCursor() => Cursor;
+
+        // The page answers Move, whatever is allowed.
+        public int Drag(NativeViewDropKind kind, nint data, int keyState, int x, int y, int allowed)
+        {
+            Calls.Add($"drag {kind} data {data} keys 0x{keyState:X} at {x},{y} allowed {allowed}");
+            return kind == NativeViewDropKind.Leave ? 0 : 2;
+        }
     }
 
     private sealed class FakeSite(nint window) : INativeViewSite
@@ -502,5 +810,9 @@ public sealed class WebViewTests
         public nint Window => window;
 
         public void ContentChanged() => Changes++;
+
+        public int CursorChanges { get; private set; }
+
+        public void CursorChanged() => CursorChanges++;
     }
 }
