@@ -70,8 +70,9 @@ public static partial class Primitive
         private readonly GroupView<T, TKey, TGroupKey> _view;
         private readonly Func<T, TKey> _key;
 
-        // Whether the group closing holds the current row.
+        // Whether the group closing holds the current row, and whether the focus that comes in now is a header's.
         private bool _closingCurrent;
+        private bool _headerFocused;
 
         public GroupedDataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -123,7 +124,7 @@ public static partial class Primitive
         {
             _view.Closing = Closing;
             _view.Closed = Closed;
-            _ = box.VirtualFor(_view.LineList, MakeLine, list, RowOptions);
+            _ = box.VirtualFor(_view.LineList, MakeLine, list, RowOptions).On(FocusEventKind.FocusIn, EventPhase.Bubble, LineFocused);
         }
 
         private Element MakeLine(IReadOnlySignal<GroupLine<T, TKey, TGroupKey>> line)
@@ -131,7 +132,7 @@ public static partial class Primitive
             GroupLine<T, TKey, TGroupKey> first = line.Get();
             if (!first.Key.IsHeader)
             {
-                return MakeRow(Computed.Create(() => line.Get().Item)).On(FocusEventKind.FocusIn, EventPhase.Bubble, RowFocused);
+                return MakeRow(new LineItem<T, TKey, TGroupKey>(line));
             }
 
             // The header's look and its place for assistive technology come with the public form (Issue #2361).
@@ -146,6 +147,7 @@ public static partial class Primitive
                 {
                     if (e.TargetNode == node)
                     {
+                        _headerFocused = true;
                         OnHeader();
                     }
                 });
@@ -159,10 +161,15 @@ public static partial class Primitive
             CurrentRowChanged();
         }
 
-        // A row took the focus after a header: the row is the current line again, at the column the grid kept.
-        private void RowFocused(in FocusEvent e)
+        // A line took the focus, one handler for the box rather than one for each row: after a header, a row is the current line
+        // again, at the column the grid kept. The header's own handler, which comes first, marks its focus.
+        private void LineFocused(in FocusEvent e)
         {
-            if (OnGroupHeader)
+            if (_headerFocused)
+            {
+                _headerFocused = false;
+            }
+            else if (OnGroupHeader && e.TargetNode != BoxNode)
             {
                 OnGroupHeader = false;
                 CurrentRowChanged();
@@ -303,6 +310,14 @@ public static partial class Primitive
 
             return false;
         }
+    }
+
+    // A row's item, read through its line's signal, which a reader then follows: no computation of its own for each row made.
+    private sealed class LineItem<T, TKey, TGroupKey>(IReadOnlySignal<GroupLine<T, TKey, TGroupKey>> line) : IReadOnlySignal<T>
+        where TKey : notnull
+        where TGroupKey : notnull
+    {
+        public T Get() => line.Get().Item;
     }
 
     // A line of a grid with groups: a header's key, or a row's key with its row.
