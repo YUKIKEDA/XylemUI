@@ -179,7 +179,15 @@ internal static partial class LayoutEngine
             float knownHeight = input.KnownDimensions.Height - paddingBorder.Vertical - style.ScrollbarGutter.Height;
             if (!tree.MeasuresOf(handle).TryGetIntrinsicWidths(knownHeight, out IntrinsicWidths widths))
             {
-                widths = ComputeIntrinsicWidths(tree, handle, knownHeight);
+                // Two statements, not a conditional expression: each call writes the widths where they are read, with no copy.
+                if (style.ContainsWidth)
+                {
+                    widths = ContainedIntrinsicWidths(tree, handle, knownHeight);
+                }
+                else
+                {
+                    widths = ComputeIntrinsicWidths(tree, handle, knownHeight);
+                }
             }
 
             width = (input.Available.Width.Kind == AvailableSpaceKind.MinContent ? widths.Min : widths.Max) + contentInset;
@@ -187,6 +195,13 @@ internal static partial class LayoutEngine
 
         return Math.Max(Maybe.Clamp(width, min, max), inset);
     }
+
+    // The content widths of a leaf for a content height of knownHeight, kept on the node: those of its stand-in width where its width
+    // has size containment (ContainedIntrinsicWidths), else its own (ComputeIntrinsicWidths).
+    private static IntrinsicWidths IntrinsicWidthsOf(UiTree tree, NodeHandle handle, float knownHeight) =>
+        tree.Nodes.GetRef(handle).Layout.Style.ContainsWidth
+            ? ContainedIntrinsicWidths(tree, handle, knownHeight)
+            : ComputeIntrinsicWidths(tree, handle, knownHeight);
 
     // Asks a leaf for its content widths for a content height of knownHeight (NaN when it is not decided) and keeps them: a text
     // leaf from its text shaped once, another leaf from its IntrinsicWidthsFunc.
@@ -211,6 +226,24 @@ internal static partial class LayoutEngine
 #if DEBUG
         VerifyIntrinsicWidths(tree, measure, text, knownHeight, widths);
 #endif
+        if (tree.MeasuresOf(handle).StoreIntrinsicWidths(knownHeight, widths))
+        {
+            NoteOverwrite(tree, handle);
+        }
+
+        return widths;
+    }
+
+    // A leaf whose width has size containment has the content widths of its stand-in width, or none (design §3.2, "containment"),
+    // kept as ComputeIntrinsicWidths keeps a leaf's own. It is tested where the widths are computed, once, and not where LayoutChild
+    // reads them for each node; and apart from ComputeIntrinsicWidths, whose code for every other leaf stays as it was without
+    // containment (Issue #2009).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static IntrinsicWidths ContainedIntrinsicWidths(UiTree tree, NodeHandle handle, float knownHeight)
+    {
+        tree.LayoutRunHook?.Invoke(handle);
+        float width = Maybe.Or(tree.ContainIntrinsicSizeOf(handle).Width, 0);
+        var widths = new IntrinsicWidths(width, width, DependsOnHeight: false);
         if (tree.MeasuresOf(handle).StoreIntrinsicWidths(knownHeight, widths))
         {
             NoteOverwrite(tree, handle);

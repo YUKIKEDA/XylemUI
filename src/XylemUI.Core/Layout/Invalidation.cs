@@ -376,13 +376,15 @@ internal static class Invalidation
     /// <summary>
     /// Returns a value indicating whether a change inside <paramref name="node"/> stops there: its size cannot depend on its
     /// content, by its style or by the exact input of its last layout, and its parent did not read its content in a result
-    /// the parent still keeps (design §2.4.1). This frame's input does not exist yet.
+    /// the parent still keeps (design §2.4.1); or it has size and layout containment, so that its parent reads none of its content
+    /// (design §3.2, "containment"). This frame's input does not exist yet. A node that is neither hidden nor contained passes
+    /// the one test of <see cref="LayoutStyle.IsHiddenOrContained"/>, which was the test of <see cref="LayoutStyle.Hidden"/>.
     /// </summary>
     /// <param name="tree">The tree that holds <paramref name="node"/>.</param>
     /// <param name="node">The node to check.</param>
     /// <returns><see langword="true"/> if <paramref name="node"/> is a layout boundary for a change inside it; otherwise, <see langword="false"/>.</returns>
     public static bool IsLayoutBoundaryForInvalidation(UiTree tree, in UiNode node) =>
-        node.Layout.Style.Hidden
+        (node.Layout.Style.IsHiddenOrContained && (node.Layout.Style.Hidden || (!node.Layout.IsSubgrid && node.Layout.Style.IsContainedBoundary)))
         || (
             !node.Layout.IsSubgrid
             && (node.Layout.Style.IsStructuralBoundary || node.Layout.CachedComputedBoundary)

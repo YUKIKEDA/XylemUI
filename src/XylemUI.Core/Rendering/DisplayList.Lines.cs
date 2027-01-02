@@ -153,29 +153,20 @@ public sealed partial class DisplayList
     }
 
     /// <summary>
-    /// Tells which part of a line can show inside the clip: its glyphs beside it need not be drawn (design §5.0, "Glyphs beside the
-    /// clip"). The edges hold two pixels more on each side, for the rounding of a glyph's origin to a pixel and its antialiased or
-    /// ClearType edge, and one for the rounding of the sums.
+    /// Gets the edges of the clip in the coordinates a line is drawn at: text beside it need not be drawn (design §5.0, "Glyphs beside
+    /// the clip" and "Lines beside the clip"). Each edge holds two pixels more, for the rounding of a glyph's origin to a pixel and its
+    /// antialiased or ClearType edge, and one for the rounding of the sums.
     /// </summary>
-    /// <param name="x">The line's left edge, in logical pixels.</param>
-    /// <param name="from">The left edge of the part, from the line's left edge, in logical pixels.</param>
-    /// <param name="to">Its right edge.</param>
-    /// <returns><see langword="false"/> where no clip ends the line.</returns>
-    internal bool TryGetClipAlong(float x, out float from, out float to)
+    /// <returns>The left, top, right, and bottom edges, in logical pixels: infinite where no clip ends the text.</returns>
+    internal Vector4 ClipOfText()
     {
-        from = float.NegativeInfinity;
-        to = float.PositiveInfinity;
         if (_mode == 0 || !(_textScale > 0))
         {
-            return false;
+            return NoClip;
         }
 
-        Vector4 clip = TextClip();
-        float toPixels = Scale * _textScale;
-        float origin = (x * toPixels) + _shift.X;
-        from = (clip.X - 3 - origin) / toPixels;
-        to = (clip.Z + 3 - origin) / toPixels;
-        return float.IsFinite(from) || float.IsFinite(to);
+        Vector4 clip = TextClip() + new Vector4(-3, -3, 3, 3) - new Vector4(_shift, _shift.X, _shift.Y);
+        return clip / (Scale * _textScale);
     }
 
     // The bounds of the clip in the pixels text is placed in: physical, and inside a transform the text's own.
