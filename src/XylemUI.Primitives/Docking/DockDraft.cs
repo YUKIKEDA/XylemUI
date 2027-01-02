@@ -261,11 +261,7 @@ internal sealed class DockDraft
 
                 // An edge keeps the size it had (answer 2-14); one that never held a panel starts at 300 or 200, or the panel's
                 // minimum when that is larger (Issue #2073's answer).
-                if (edge.Size <= 0)
-                {
-                    edge.Size = Math.Max(SizeOf(target.Side), MinimumOf(target.Side, panel));
-                }
-
+                edge.Size = EdgeSize(edge.Size, target.Side, panel);
                 break;
         }
     }
@@ -280,10 +276,7 @@ internal sealed class DockDraft
     {
         Edge edge = Edges[(int)side];
         edge.AutoHidden.Add(id);
-        if (edge.Size <= 0)
-        {
-            edge.Size = Math.Max(SizeOf(side), MinimumOf(side, panel));
-        }
+        edge.Size = EdgeSize(edge.Size, side, panel);
     }
 
     /// <summary>
@@ -330,6 +323,16 @@ internal sealed class DockDraft
             Active,
             Chosen
         );
+
+    /// <summary>
+    /// Returns the size an edge has once a panel is at it: the one it had, else 300 or 200, or the panel's least size when that is larger
+    /// (Issue #2073's answer).
+    /// </summary>
+    /// <param name="size">The size the edge had; 0 when it never had a panel.</param>
+    /// <param name="side">The edge.</param>
+    /// <param name="panel">The panel.</param>
+    /// <returns>The size.</returns>
+    public static double EdgeSize(double size, DockSide side, DockPanel panel) => size > 0 ? size : Math.Max(SizeOf(side), MinimumOf(side, panel));
 
     private static DockPlaces Flag(DockSide side) => (DockPlaces)(1 << (int)side);
 

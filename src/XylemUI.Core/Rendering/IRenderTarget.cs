@@ -95,6 +95,17 @@ internal interface IRenderTarget
     bool LayersNativeViews => false;
 
     /// <summary>
+    /// Gets a value indicating whether a <see cref="Draw"/> drew something in another form, in place of one it could not draw yet, and no
+    /// draw has replaced it (design §5.0, "The first path"). The window asks for frames until <see cref="CanReplaceStandIns"/>, and draws its lists again then.
+    /// </summary>
+    bool DrewStandIns => false;
+
+    /// <summary>
+    /// Gets a value indicating whether the next <see cref="Draw"/> draws everything as it is, with nothing in its place.
+    /// </summary>
+    bool CanReplaceStandIns => true;
+
+    /// <summary>
     /// Gets the event that is set when the GPU has finished the frame presented last, which the frame clock reads without waiting
     /// (design §2.11, "待つ順"): the frame <see cref="Draw"/> drew since is presented at once when it is set, and after the clock has
     /// waited on it with the window's messages when it is not. 0 when the target cannot be waited for, and its frames are presented

@@ -9,28 +9,41 @@ public sealed unsafe partial class D3D11Renderer
     // The device's, shared by its renderers (D3D11DeviceResources); null while the device is lost.
     private ID3D11VertexShader* _stretchedVertexShader;
 
-    // The vertex shader of a draw, with its input layout: outside states, in one, or a stretched glyph's outside states. Inside a
-    // state, a stretched glyph's quad is a state's.
+    // The vertex shader of a draw, with its input layout: outside states or in one, a stretched glyph's outside states, or a
+    // path's outside states or in one (row R5). Inside a state, a stretched glyph's quad is a state's.
     private enum VertexKind : byte
     {
         Plain,
         Stated,
         Stretched,
+        Path,
+        StatedPath,
     }
 
     private static VertexKind VertexOf(in DrawRange draw) =>
-        draw.Stated ? VertexKind.Stated
+        draw.Pixel == PixelKind.Path ? (draw.Stated ? VertexKind.StatedPath : VertexKind.Path)
+        : draw.Stated ? VertexKind.Stated
         : draw.Pixel == PixelKind.Stretched ? VertexKind.Stretched
         : VertexKind.Plain;
 
     private void BindVertex(VertexKind kind)
     {
-        _context->IASetInputLayout(kind == VertexKind.Stated ? _statedInputLayout : _inputLayout);
+        _context->IASetInputLayout(
+            kind switch
+            {
+                VertexKind.Stated => _statedInputLayout,
+                VertexKind.Path => _resources!.Paths.InputLayout,
+                VertexKind.StatedPath => _resources!.Paths.StatedInputLayout,
+                _ => _inputLayout,
+            }
+        );
         _context->VSSetShader(
             kind switch
             {
                 VertexKind.Stated => _statedVertexShader,
                 VertexKind.Stretched => _stretchedVertexShader,
+                VertexKind.Path => _resources!.Paths.VertexShader,
+                VertexKind.StatedPath => _resources!.Paths.StatedVertexShader,
                 _ => _vertexShader,
             },
             null,

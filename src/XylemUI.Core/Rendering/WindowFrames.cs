@@ -539,6 +539,7 @@ internal sealed partial class WindowFrames
 
         // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
         pictures |= _window.Rows.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_window.Rows.Surfaces);
+        pictures |= ReplacesStandIns();
         bool rootsChanged = _window.TakePopupsChanged();
         bool changed = layout || _window.PaintUpdates.Count > 0 || rootsChanged || captured;
         bool overlay = _overlayChanged && DevToolsSupport.IsSupported;
@@ -587,6 +588,8 @@ internal sealed partial class WindowFrames
         {
             return;
         }
+
+        _ = ReplacesStandIns();
 
         // Before the present, after which the back buffer has no defined content. A publish without the developer tools leaves it out.
         if (DevToolsSupport.IsSupported && _capture is not null)
@@ -855,6 +858,24 @@ internal sealed partial class WindowFrames
         return layout;
     }
 
+    // Whether what the target drew in place of something it could not draw yet can be drawn as it is now (design §5.0, "The first path").
+    // Until then the next frame is asked for, which draws nothing when nothing else changed.
+    private bool ReplacesStandIns()
+    {
+        if (!_target.DrewStandIns)
+        {
+            return false;
+        }
+
+        if (_target.CanReplaceStandIns)
+        {
+            return true;
+        }
+
+        RequestFrame();
+        return false;
+    }
+
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
     // with stay in it (design §7.3, "Display lists"). When another window's glyphs took the room of this one's since, every list is
@@ -883,8 +904,9 @@ internal sealed partial class WindowFrames
                 return false;
             }
 
-            // The popups' new glyphs may have taken the room of the lists that were not built.
-            main = shared && _atlas.Generation != _atlasGeneration;
+            // The popups' new glyphs may have taken the room of the lists that were not built. So may a path, which the target paints into
+            // the atlas as it draws: in a frame another window started, only the glyphs of the lists built in it are kept.
+            main = shared && (_atlas.Generation != _atlasGeneration || AnyPath(open));
         }
         else
         {
@@ -1014,6 +1036,24 @@ internal sealed partial class WindowFrames
 
     // The window's way to draw text, without ClearType.
     private TextRenderingParameters GrayText => _textRendering with { Coverage = GlyphCoverage.Gray };
+
+    private bool AnyPath(IReadOnlyList<PopupHandle> open)
+    {
+        if (_list.Paths.Length > 0)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < open.Count; i++)
+        {
+            if (open[i].List.Paths.Length > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // With `grayText`, the list is drawn into a transparent picture over a native view, whose pixels ClearType's coverage would need.
     private void BuildList(DisplayList list, NodeHandle root, Color text, bool grayText)
@@ -1568,11 +1608,11 @@ internal sealed partial class WindowFrames
                 box = drawn.Apply(box);
             }
 
-            // A child of a strip's item that stays at the visible start of its span is moved across with its subtree, drawn and hit
-            // there (design §3.4, "項目の中の子を、見えている始まりの端に留める"), with no layout.
+            // A child of a strip's item or of a cell that stays at the visible start of its span is moved across with its subtree,
+            // drawn and hit there (design §3.4, "項目の中の子を、見えている始まりの端に留める"), with no layout.
             if (_tree.SpanPins > 0 && _tree.SpanPinOf(handle) is not null)
             {
-                box = new Rect(box.X + SpansHost.PinShiftOf(_tree, handle), box.Y, box.Width, box.Height);
+                box = new Rect(box.X + SpanPin.ShiftOf(_tree, handle), box.Y, box.Width, box.Height);
             }
 
             PseudoStyles? styles = visual.States;
