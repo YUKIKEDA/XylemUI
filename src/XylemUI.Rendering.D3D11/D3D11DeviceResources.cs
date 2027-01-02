@@ -24,6 +24,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     private readonly ID3D11InputLayout* _statedInputLayout;
     private readonly uint _lossCookie;
 
+    // The textures of each cache of images that the renderers on the device draw: one for an app.
+    private readonly List<ImageTextures> _imageTextures = [];
+
     // The GPU's completion marks (design §2.11, "GPU の完了を待つ形"): one fence of the device, whose value each mark advances, or
     // IDXGIDevice2::EnqueueSetEvent on a device with no fence. Both null on neither.
     private readonly ID3D11Fence* _fence;
@@ -37,6 +40,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         Device = device;
         Context = context;
         IsWarp = isWarp;
+        Uneven = new UnevenShaders(device, PixelShaders);
         FeatureLevel = device->GetFeatureLevel();
 
         // A failure part way (a shader that cannot be made) releases what was made, so that the device is not leaked.
@@ -47,15 +51,17 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             StretchedVertexShader = QuadShaders.CreateStretchedVertexShader(device);
             for (int i = 0; i < PixelShaders.Length; i++)
             {
-                // The paths' are made with the first path (PathShaders).
+                // The paths' are made with the first path (PathShaders), and those of uneven scales with theirs (UnevenShaders).
                 var kind = (PixelKind)(i % QuadShaderBytecode.PixelKinds);
-                if (kind != PixelKind.Path)
+                var space = (PixelSpace)(i / QuadShaderBytecode.PixelKinds);
+                if (kind is not (PixelKind.Path or PixelKind.Blur) && space != PixelSpace.Uneven)
                 {
-                    PixelShaders[i] = QuadShaders.CreatePixelShader(device, kind, stated: i >= QuadShaderBytecode.PixelKinds);
+                    PixelShaders[i] = QuadShaders.CreatePixelShader(device, kind, space);
                 }
             }
 
             Trilinear = CreateTrilinearSampler(device);
+            Bordered = CreateBorderedSampler(device);
             Blend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ONE);
             ClearTypeBlend = CreateClearTypeBlendState(device);
             CutBlend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ZERO);
@@ -102,6 +108,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// <summary>Gets the paths' shaders, which the first path makes (row R5).</summary>
     public PathShaders Paths { get; } = new();
 
+    /// <summary>Gets what makes the pixel shaders for uneven scales, when the first command needs them.</summary>
+    public UnevenShaders Uneven { get; }
+
     /// <summary>
     /// Gets the vertex shader of stretched glyphs outside every state (row T14); it reads the instances through <see cref="InputLayout"/>.
     /// </summary>
@@ -109,12 +118,17 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>
     /// Gets the pixel shader of each <see cref="PixelKind"/> outside every state, and after them, in the same order, those of the
-    /// commands in a state. The two of <see cref="PixelKind.Path"/> are null until <see cref="Paths"/> made them.
+    /// commands in a state and those of the states that scale unevenly (<see cref="PixelSpace"/>). The first two of
+    /// <see cref="PixelKind.Path"/> are null until <see cref="Paths"/> made them, and one of an uneven state until
+    /// the first draw that needs it.
     /// </summary>
-    public ID3D11PixelShader*[] PixelShaders { get; } = new ID3D11PixelShader*[2 * QuadShaderBytecode.PixelKinds];
+    public ID3D11PixelShader*[] PixelShaders { get; } = new ID3D11PixelShader*[3 * QuadShaderBytecode.PixelKinds];
 
     /// <summary>Gets the sampler of the images.</summary>
     public ID3D11SamplerState* Trilinear { get; }
+
+    /// <summary>Gets the sampler of the shadows' layers: nothing is outside one.</summary>
+    public ID3D11SamplerState* Bordered { get; }
 
     /// <summary>Gets the blend state of every draw but the ClearType glyphs'.</summary>
     public ID3D11BlendState* Blend { get; }
@@ -270,6 +284,40 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     }
 
     /// <summary>
+    /// Gives a renderer the textures of a cache's images, which it shares with the device's other renderers.
+    /// </summary>
+    /// <param name="images">The images.</param>
+    /// <returns>The textures; the renderer gives them back (<see cref="LeaveImageTextures"/>).</returns>
+    public ImageTextures TakeImageTextures(TextureCache images)
+    {
+        foreach (ImageTextures textures in _imageTextures)
+        {
+            if (ReferenceEquals(textures.Images, images))
+            {
+                textures.Renderers++;
+                return textures;
+            }
+        }
+
+        var made = new ImageTextures(images) { Renderers = 1 };
+        _imageTextures.Add(made);
+        return made;
+    }
+
+    /// <summary>
+    /// Takes back the textures a renderer drew with. They stay, for the next window of the app, while one of them is an image's that
+    /// lives.
+    /// </summary>
+    /// <param name="textures">The textures.</param>
+    public void LeaveImageTextures(ImageTextures textures)
+    {
+        if (--textures.Renderers == 0 && textures.Count == 0)
+        {
+            _ = _imageTextures.Remove(textures);
+        }
+    }
+
+    /// <summary>
     /// Releases the objects, the context, and the device.
     /// </summary>
     public void Dispose()
@@ -292,6 +340,12 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             _ = CloseHandle(LossEvent);
         }
 
+        foreach (ImageTextures textures in _imageTextures)
+        {
+            textures.Dispose();
+        }
+
+        _imageTextures.Clear();
         GrayAtlas.Dispose();
         RgbAtlas.Dispose();
         ColorAtlas.Dispose();
@@ -303,6 +357,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         ComReference.Release((IUnknown*)ClearTypeBlend);
         ComReference.Release((IUnknown*)Blend);
         ComReference.Release((IUnknown*)Trilinear);
+        ComReference.Release((IUnknown*)Bordered);
         foreach (ID3D11PixelShader* shader in PixelShaders)
         {
             ComReference.Release((IUnknown*)shader);
@@ -483,6 +538,23 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             AddressU = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
             AddressV = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
             AddressW = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
+            ComparisonFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_NEVER,
+            MaxLOD = float.MaxValue,
+        };
+        ID3D11SamplerState* sampler;
+        HResults.ThrowIfFailed(device->CreateSamplerState(&description, &sampler), "ID3D11Device::CreateSamplerState");
+        return sampler;
+    }
+
+    // Linear between the texels, with nothing past the texture's edge: the blur of a shadow reads past its layer.
+    private static ID3D11SamplerState* CreateBorderedSampler(ID3D11Device* device)
+    {
+        var description = new D3D11_SAMPLER_DESC
+        {
+            Filter = D3D11_FILTER.D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT,
+            AddressU = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER,
+            AddressV = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER,
+            AddressW = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER,
             ComparisonFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_NEVER,
             MaxLOD = float.MaxValue,
         };

@@ -84,8 +84,20 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // The bit of a draw's key that tells the stated shaders' draws apart (row R4d), between the pixel shader's and the layer's.
     private const int StatedKey = 1 << 11;
 
+    // And those of the shaders for uneven scales (PixelSpace.Uneven), besides it.
+    private const int UnevenKey = 1 << 9;
+
     // In a path's second row, in place of its gradient: the paint is a layer's texture (WriteLayerPath).
     private const float LayerPaint = -2;
+
+    // A shadow is blurred along the rows of its picture and down the columns.
+    private const int BlurPasses = 2;
+
+    // In place of the number of a cell's edges: the quad is outside the path, and its fourth value is its height in cells.
+    private const uint OutsidePath = uint.MaxValue;
+
+    // There too: the paint is the picture of a shadow, around the path and not in it (WritePathShadow).
+    private const float ShadowPaint = -3;
 
     // And a hole's: it fades what is drawn before it.
     private const int CutKey = 1 << 10;
@@ -98,6 +110,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private const DXGI_FORMAT BackBufferFormat = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
 
     private static readonly Color Opaque = Color.FromRgb(0xFFFFFF);
+    private static readonly Vector4 NoClip = new(float.NegativeInfinity, float.NegativeInfinity, float.PositiveInfinity, float.PositiveInfinity);
 
     // The number of the last upload of the edges of paths, over all the renderers: a path's cells are drawn by any of them.
     private static long _pathUploads;
@@ -130,9 +143,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private AtlasTextures? _rgbAtlas;
     private AtlasTextures? _colorAtlas;
 
-    // D3D11DeviceResources.PixelShaders: one of each kind, and after them those of the commands in a state.
+    // D3D11DeviceResources.PixelShaders: one of each kind for each PixelSpace.
     private ID3D11PixelShader*[]? _pixelShaders;
     private ID3D11SamplerState* _trilinear;
+    private ID3D11SamplerState* _bordered;
     private ID3D11Buffer* _targetConstants;
     private ID3D11BlendState* _blend;
     private ID3D11BlendState* _clearTypeBlend;
@@ -152,6 +166,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // Whether the window could not move on this device, and the native views told so.
     private bool _refusesViews;
+
+    // Whether no picture could be made over the native views on this device, and the popups are drawn under them.
+    private bool _refusesPictures;
     private List<INativeView>? _refusedViews;
 
     // The device's resources the renderer made for itself; null when it borrows a host's.
@@ -204,9 +221,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // Whether the frame's GPU time started: at its first capture, or at its draw.
     private bool _measuring;
-
-    // Whether the frame let go of an image's texture that CaptureInto made: it then ends with a Flush.
-    private bool _picturesReleased;
     private ID3D11Buffer* _instances;
     private ID3D11Buffer* _stateStream;
     private int _instanceCapacity;
@@ -225,6 +239,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // scale outside it.
     private bool[] _scopeIsState = new bool[8];
     private int[] _savedStates = new int[8];
+
+    // Whether each state of the list being written scales x and y differently, or has a clip that does (IsUneven).
+    private bool[] _unevenStates = new bool[8];
+
+    // Whether the last frame drew a command of an uneven scale with the shader of even scales, which UnevenShaders was not ready for.
+    private bool _drewEven;
     private int[] _savedRecords = new int[8];
     private float[] _savedTextScales = new float[8];
     private RowBuffer _shapeRows;
@@ -243,8 +263,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private bool _streamMapped;
     private (uint Count, long Qpc)[] _presents = [];
 
-    // The texture of each slot of the window's TextureCache (row IM1).
-    private ImageTexture[] _images = new ImageTexture[16];
+    // The textures of the app's images, which the renderers on the device share, and their array as of the last draw or capture: another
+    // renderer may have put them in a longer one since (row IM1).
+    private ImageTextures? _imageTextures;
+    private ImageTexture[] _images = [];
     private uint _lastReportedPresent;
     private bool _disposed;
 
@@ -297,6 +319,16 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     /// Gets a value indicating whether a native view moved the opaque window to DirectComposition (design §5.0.6), for the benchmarks.
     /// </summary>
     internal bool IsMoved => _moved;
+
+    /// <summary>
+    /// Gets the number of pictures drawn over native views in the last frame (design §5.0.6, "層"), for the tests and the benchmarks.
+    /// </summary>
+    internal int PictureCount => _composition?.Pictures.Count ?? 0;
+
+    /// <summary>
+    /// Gets the parts of the window the pictures of the popups over native views cover, back to front: for tests.
+    /// </summary>
+    internal Vector4[] PictureRegions => _composition is null ? [] : [.. _composition.Pictures.Select(static picture => picture.Region)];
 
     /// <summary>
     /// Gets or sets a value indicating whether the renderers made from here on refuse a composition swap chain, as if
@@ -463,6 +495,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     internal int GpuFramesSkipped => _gpuTimer?.Skipped ?? 0;
 
     /// <summary>
+    /// Gets the number of finished frames with no GPU time because the GPU's clock changed in them.
+    /// </summary>
+    internal int GpuClockChanges => _gpuTimer?.ClockChanges ?? 0;
+
+    /// <summary>
     /// Gets the number of slices of the grayscale atlas texture array, for the tests of the atlas upload; 0 before the first glyph.
     /// </summary>
     internal int AtlasSlices => _grayAtlas?.Slices ?? 0;
@@ -488,9 +525,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     internal int AtlasRegionUploads => (_grayAtlas?.RegionUploads ?? 0) + (_rgbAtlas?.RegionUploads ?? 0) + (_colorAtlas?.RegionUploads ?? 0);
 
     /// <summary>
-    /// Gets the number of images' textures the renderer holds (row IM1).
+    /// Gets the number of textures the device holds of the images drawn last, which its renderers share (row IM1).
     /// </summary>
-    internal int ImageTextureCount { get; private set; }
+    internal int ImageTextureCount => _imageTextures?.Count ?? 0;
 
     /// <summary>
     /// Gets the number of images' textures the renderer made: an image that is given new pixels keeps its texture (design §5.0.4,
@@ -768,6 +805,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _stretchedVertexShader = null;
         _pixelShaders = null;
         _trilinear = null;
+        _bordered = null;
         _blend = null;
         _clearTypeBlend = null;
         _cutBlend = null;
@@ -791,6 +829,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _stretchedVertexShader = shared.StretchedVertexShader;
         _pixelShaders = shared.PixelShaders;
         _trilinear = shared.Trilinear;
+        _bordered = shared.Bordered;
         _blend = shared.Blend;
         _clearTypeBlend = shared.ClearTypeBlend;
         _cutBlend = shared.CutBlend;
@@ -809,6 +848,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ID3D11Device* device = _device;
         IsComposed = false;
         _refusesViews = false;
+        _refusesPictures = false;
         if (_window == HWND.NULL)
         {
             _offscreen = CreateOffscreenTexture(device, Width, Height);
@@ -863,10 +903,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _measuring = false;
         _surfaces?.Dispose();
         _surfaces = null;
-        foreach (ref ImageTexture image in _images.AsSpan())
-        {
-            ReleaseImage(ref image);
-        }
+        LeaveImageTextures();
 
         ComReference.Release((IUnknown*)_instances);
         _instances = null;
@@ -898,7 +935,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ComReference.Release((IUnknown*)_offscreen);
         _offscreen = null;
         _background = null;
-        _picturesReleased = false;
     }
 
     /// <summary>
@@ -1058,16 +1094,23 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         Draw(lists, clearColor, atlas, images);
 
     /// <inheritdoc/>
+    object? IRenderTarget.TextureDevice => _resources;
+
+    /// <inheritdoc/>
     SurfaceHost? IRenderTarget.SurfaceHost => _lost ? null : SurfaceRelay.For(_device, _shared);
 
     /// <inheritdoc/>
     bool IRenderTarget.DroppedLastDraw => _dropped;
 
     /// <inheritdoc/>
-    bool IRenderTarget.DrewStandIns => _painted.View is not null;
+    bool IRenderTarget.LayersNativeViews => _window != HWND.NULL && !_refusesViews;
 
     /// <inheritdoc/>
-    bool IRenderTarget.CanReplaceStandIns => _resources is not null && _resources.Paths.IsReady;
+    bool IRenderTarget.DrewStandIns => _painted.View is not null || _drewEven;
+
+    /// <inheritdoc/>
+    bool IRenderTarget.CanReplaceStandIns =>
+        _resources is not null && (_painted.View is null || _resources.Paths.IsReady) && (!_drewEven || _resources.Uneven.AreReady);
 
     /// <inheritdoc/>
     nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
@@ -1166,8 +1209,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="clearColor">The color of the area no command covers.</param>
     /// <param name="atlas">The glyph atlas the glyph runs of the lists were written from; null when they have none.</param>
     /// <param name="images">
-    /// The window's images, which the lists' images point into; null when they have none. Its queues are emptied after the
-    /// uploads, so a cache is drawn by one renderer only.
+    /// The app's images, which the lists' images point into; null when they have none. Its queues are emptied after the
+    /// uploads, whose textures every renderer on the device draws: a cache is drawn by the renderers of one device only.
     /// </param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentException">
@@ -1233,6 +1276,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _composition?.BeginFrame();
 
         _dropped = false;
+        _drewEven = false;
         if (_painted.View is not null)
         {
             FreePainted();
@@ -1270,13 +1314,26 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         StartRoot(clearColor);
         SetBackground(clearColor);
         int drawCalls = 0;
+        int pictures = 0;
+        bool over = false;
         _cutsHoles = views && _composition is not null;
         foreach (DisplayList list in lists)
         {
+            if (over && StartPicture(pictures, list))
+            {
+                pictures++;
+            }
+
             drawCalls += DrawList(list);
+            over |= views && list.NativeViews.Length > 0;
         }
 
         _cutsHoles = false;
+        if (pictures > 0)
+        {
+            StartWindow();
+            _composition!.UpdatePictures(_context, pictures);
+        }
 
         LastDrawCount = drawCalls;
         _pathImages?.EndFrame();
@@ -1285,15 +1342,15 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _measuring = false;
         if (views || _composition is { HasViews: true })
         {
-            PlaceViews(lists);
+            PlaceViews(lists, pictures);
         }
 
-        if (_picturesReleased)
+        if (_imageTextures is { PicturesReleased: true })
         {
             // The driver keeps the memory of released textures: over 60 openings and closings of a tab overview of 20 tabs it grew to
             // 145 to 525 MB, and with one Flush after each release it stayed at one opening's pictures, 25 to 75 MB (question 9 of the
             // overview, https://github.com/YUKIKEDA/XylemUI/pull/1557#issuecomment-7947158083; docs/benchmarks/b5-tab-overview.md).
-            _picturesReleased = false;
+            _imageTextures.PicturesReleased = false;
             _context->Flush();
             PictureFlushes++;
         }
@@ -1308,7 +1365,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="image">The image drawn into.</param>
     /// <param name="clearColor">The color the image is cleared to first.</param>
     /// <param name="atlas">The glyph atlas the list's glyph runs were written from.</param>
-    /// <param name="images">The window's images.</param>
+    /// <param name="images">The app's images.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="GpuDeviceLostException">The device was lost while a texture was made.</exception>
     internal void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
@@ -1355,10 +1412,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ref ImageTexture texture = ref _images[image.Index];
         if (texture.View is null || texture.Generation != image.Generation)
         {
-            ReleaseImage(ref texture);
+            _imageTextures!.Release(ref texture);
             texture = CreatePictureTexture(width, height);
             texture.Generation = image.Generation;
-            ImageTextureCount++;
+            _imageTextures.Count++;
             ImageTexturesMade++;
         }
 
@@ -1435,6 +1492,13 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // already: writing them in each frame would be work for nothing.
     private void StartRoot(Color clearColor)
     {
+        BindRoot();
+        float* clear = stackalloc float[4] { clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f, clearColor.A / 255f };
+        _context->ClearRenderTargetView(_root, clear);
+    }
+
+    private void BindRoot()
+    {
         ID3D11RenderTargetView* target = _root;
         _context->OMSetRenderTargets(1, &target, null);
         var viewport = new D3D11_VIEWPORT
@@ -1444,8 +1508,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             MaxDepth = 1,
         };
         _context->RSSetViewports(1, &viewport);
-        float* clear = stackalloc float[4] { clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f, clearColor.A / 255f };
-        _context->ClearRenderTargetView(_root, clear);
     }
 
     // One list over the back buffer, with the apps' pictures it draws taken from the thread that copies them for as long as its
@@ -1529,6 +1591,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             _context->PSSetShaderResources(EdgesRegister, 1, &edges);
         }
 
+        if (list.PathShadows.Length > 0)
+        {
+            ID3D11SamplerState* sampler = _bordered;
+            _context->PSSetSamplers(1, 1, &sampler);
+        }
+
         if (list.StateCount > 0)
         {
             // The states, for both stages, and the state stream beside the instances (row R4d).
@@ -1579,7 +1647,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 BindVertex(vertexBound);
             }
 
-            ID3D11PixelShader* shader = _pixelShaders![(int)draw.Pixel + (draw.Stated ? QuadShaderBytecode.PixelKinds : 0)];
+            ID3D11PixelShader* shader = _pixelShaders![ShaderOf(draw.Pixel, draw.Space)];
             bool clearType = draw.Pixel is PixelKind.ClearType or PixelKind.ClearTypeText;
             _context->PSSetShader(shader, null, 0);
             _context->OMSetBlendState(
@@ -1590,7 +1658,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 null,
                 uint.MaxValue
             );
-            if (draw.Pixel == PixelKind.Layer || (draw.Pixel == PixelKind.Path && draw.Layer >= 0))
+            if (draw.Pixel is PixelKind.Layer or PixelKind.Blur || (draw.Pixel == PixelKind.Path && draw.Layer >= 0))
             {
                 ID3D11ShaderResourceView* layer = _layers.View(draw.Layer);
                 _context->PSSetShaderResources(5, 1, &layer);
@@ -1907,7 +1975,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             throw new InvalidOperationException("The device is lost: the renderer has no frame to read until it is made again.");
         }
 
-        ID3D11Texture2D* backBuffer = BackBuffer();
+        return Capture(BackBuffer(), part);
+    }
+
+    // Records a copy of a texture the frame is drawn into, whose reference it releases, into a new staging texture.
+    private ID3D11Texture2D* Capture(ID3D11Texture2D* backBuffer, D3D11_BOX? part)
+    {
         D3D11_TEXTURE2D_DESC description;
         backBuffer->GetDesc(&description);
         description.Usage = D3D11_USAGE.D3D11_USAGE_STAGING;
@@ -1948,21 +2021,53 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     /// <summary>
     /// Copies the frame drawn last and waits for it: its colors from the top left, row by row, <see cref="Width"/> a row. For a
-    /// headless app's screenshot (design §12.3); it allocates the array and waits for the GPU.
+    /// headless app's screenshot (design §12.3) and the developer tools'; it allocates the array and waits for the GPU. The popups
+    /// drawn over native views are in it, and the native views are not (design §5.0.6).
     /// </summary>
     /// <returns>The colors.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     internal Color[] CaptureFrame()
     {
         UiThread.VerifyAccess();
-        ID3D11Texture2D* staging = CaptureBackBuffer();
-        try
+        Color[] colors = Read(CaptureBackBuffer(), Width, Height);
+        for (int i = 0; i < _composition?.Pictures.Count; i++)
         {
-            return ReadCapturedPixels(staging, Width, Height);
+            PictureLayer picture = _composition.Pictures[i];
+            Vector4 region = picture.Region;
+            (int left, int top, int width, int height) = ((int)region.X, (int)region.Y, (int)region.Z, (int)region.W);
+            _ = picture.Texture->AddRef();
+            Color[] over = Read(Capture(picture.Texture, null), width, height);
+            Color around = picture.BackdropPixel is var (x, y) ? over[(y * width) + x] : default;
+            for (int at = 0; at < colors.Length; at++)
+            {
+                (int row, int column) = Math.DivRem(at, Width);
+                (row, column) = (row - top, column - left);
+                bool inside = column >= 0 && column < width && row >= 0 && row < height;
+                colors[at] = Over(inside ? over[(row * width) + column] : around, colors[at]);
+            }
         }
-        finally
+
+        return colors;
+
+        Color[] Read(ID3D11Texture2D* staging, int width, int height)
         {
-            _ = staging->Release();
+            try
+            {
+                return ReadCapturedPixels(staging, width, height);
+            }
+            finally
+            {
+                _ = staging->Release();
+            }
+        }
+
+        // As the compositor blends them: both colors premultiplied.
+        static Color Over(Color front, Color back)
+        {
+            int rest = 255 - front.A;
+            return new Color(Blend(front.R, back.R), Blend(front.G, back.G), Blend(front.B, back.B), Blend(front.A, back.A));
+
+            byte Blend(byte front, byte back) => (byte)Math.Min(255, front + (((back * rest) + 127) / 255));
         }
     }
 
@@ -2156,6 +2261,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         {
             SwapChainReplaced?.Invoke();
             ReleaseReplaced();
+        }
+
+        if (replaces || _composition.HasReleasedPicture)
+        {
+            _composition.HasReleasedPicture = false;
             _context->Flush();
         }
     }
@@ -2171,12 +2281,53 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
     }
 
+    // A list after one with a native view, which is a popup's, is drawn into a transparent picture of its own over the view (design
+    // §5.0.6, "層"). Returns whether it is: a window that cannot make one draws it and the lists after it into the window's picture,
+    // under the views.
+    private bool StartPicture(int index, DisplayList list)
+    {
+        if (_composition is null || _refusesPictures)
+        {
+            return false;
+        }
+
+        if (_composition.TakePicture(index, _device, list, Width, Height) is not { } picture)
+        {
+            _refusesPictures = true;
+            ErrorReporting.Report(
+                new InvalidOperationException("The picture of the popups over a native view could not be made; they are drawn under it."),
+                ExceptionSource.Window
+            );
+            if (index > 0)
+            {
+                StartWindow();
+            }
+
+            return false;
+        }
+
+        _root = picture.Target;
+        _rootSize = picture.Region;
+        WriteTargetConstants(_rootSize);
+        StartRoot(default);
+        return true;
+    }
+
+    // Draws into the window's picture again after a popup's, over what it has. The constants are its own between frames.
+    private void StartWindow()
+    {
+        _root = _renderTarget;
+        _rootSize = new Vector4(0, 0, Width, Height);
+        WriteTargetConstants();
+        BindRoot();
+    }
+
     // Gives the frame's native views their layers, or tells those that were not told before that this window has none.
-    private void PlaceViews(ReadOnlySpan<DisplayList> lists)
+    private void PlaceViews(ReadOnlySpan<DisplayList> lists, int pictures)
     {
         if (_composition is not null)
         {
-            _composition.Place(lists);
+            _composition.Place(lists, pictures);
             return;
         }
 
@@ -2303,9 +2454,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // the layer's origin, and the states away: with them in the one loop, the Draw stage of frames took 2 us longer and that of
     // frames --curves 9 us (row R4c). A list with groups and no state takes a copy without the states: with them, the Draw stage of
     // frames --groups took about 7 us longer (row R4d).
+    // The picture of a popup, which has an origin of its own (design §5.0.6), is written as a layer is.
     private int WriteInstances(DisplayList list, int bound) =>
         list.StateCount > 0 ? WriteInstances<ScopedList>(list, bound)
-        : list.GroupCount > 0 ? WriteInstances<GroupList>(list, bound)
+        : list.GroupCount > 0 || _rootSize.X > 0 || _rootSize.Y > 0 ? WriteInstances<GroupList>(list, bound)
         : WriteInstances<PlainList>(list, bound);
 
     private int WriteInstances<TMode>(DisplayList list, int bound)
@@ -2325,9 +2477,14 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             Span<Vector4> stateRows = TMode.States && list.StateCount > 0 ? _stateRows.Map(_context, StateRowsOf(list)) : default;
 
             // The empty state after the others, for a shape outside every state that a state's draw takes in (AddToStated).
-            _empty = list.StateCount + list.GroupCount + list.Holes.Length;
+            _empty = StatesOf(list) - 1;
             if (!stateRows.IsEmpty)
             {
+                if (_unevenStates.Length <= _empty)
+                {
+                    Array.Resize(ref _unevenStates, Math.Max(_empty + 1, 2 * _unevenStates.Length));
+                }
+
                 WriteEmptyState(stateRows, _empty);
             }
 
@@ -2344,8 +2501,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             int depth = 0;
             int layers = 0;
             float alpha = 1;
-            Vector4 move = default;
             Vector4 target = _rootSize;
+            Vector4 move = new(target.X, target.Y, 0, 0);
 
             // The state of the commands (row R4d): its index in the state buffer, -1 for none, and its text scale. A command in a state
             // is written where it is, which VSStated transforms, so `at` is the move of a command: the layer's origin outside a state,
@@ -2357,7 +2514,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             int refused = 0;
             int floor = 0;
             float textScale = 1;
-            Vector4 at = default;
+            Vector4 at = move;
 
             _lone = -1;
             _joins = 0;
@@ -2368,7 +2525,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 // reading them back from the mapped buffers, which are write-combined, cost 120 us a frame for 1,000 rectangles in layers.
                 if (tag == CommandTag.FillRect)
                 {
-                    draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Main, stream) : AddToDraw(draws, i, PixelKind.Main);
+                    draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Main, stream, state) : AddToDraw(draws, i, PixelKind.Main);
                     FillRectCommand rect = reader.ReadFillRect();
                     Stated<TMode>(stream, i, state, 1);
                     destination[i] = new QuadInstance
@@ -2384,11 +2541,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     ShapeCommand command = reader.ReadShape();
                     if (TMode.Scoped && alpha < 1)
                     {
-                        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Faded, stream) : AddToDraw(draws, i, PixelKind.Faded);
+                        draws =
+                            TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Faded, stream, state) : AddToDraw(draws, i, PixelKind.Faded);
                     }
                     else if (TMode.States && state >= 0)
                     {
-                        draws = AddToStated(draws, i, PixelKind.Main, stream);
+                        draws = AddToStated(draws, i, PixelKind.Main, stream, state);
                     }
                     else
                     {
@@ -2404,7 +2562,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 {
                     if (TMode.States && state >= 0)
                     {
-                        draws = AddToStated(draws, i, PixelKind.Main, stream);
+                        draws = AddToStated(draws, i, PixelKind.Main, stream, state);
                     }
                     else
                     {
@@ -2441,7 +2599,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     {
                         CurveCommand command = Moved(tag, reader.ReadCurve(), at);
                         PixelKind pixel = alpha < 1 && command.Brush >= 0 ? PixelKind.CurveFaded : PixelKind.Curve;
-                        draws = TMode.States && state >= 0 ? AddToStated(draws, i, pixel, stream) : AddToDraw(draws, i, pixel);
+                        draws = TMode.States && state >= 0 ? AddToStated(draws, i, pixel, stream, state) : AddToDraw(draws, i, pixel);
                         Stated<TMode>(stream, i, state, 1);
                         destination[i] = WriteCurve<TMode>(tag, command, shapes, shape, alpha);
                     }
@@ -2462,6 +2620,50 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 {
                     i = WritePath<TMode>(ref reader, destination, i, shapes, shape, ref draws, alpha, at, stream, state, target);
                     shape += ShapeRows;
+                    continue;
+                }
+                else if (tag == CommandTag.PathShadow)
+                {
+                    PathShadowCommand shadow = reader.ReadPathShadow();
+                    if (shadow.Shape.Form != PathForm.Cells)
+                    {
+                        // Until the shaders are ready: painted on the CPU, and drawn as a path that is.
+                        i = WritePainted<TMode>(
+                            shadow.Shape,
+                            shadow.Index,
+                            shadow.Color,
+                            destination,
+                            i,
+                            shapes,
+                            shape,
+                            ref draws,
+                            alpha,
+                            at,
+                            stream,
+                            state,
+                            target
+                        );
+                        shape += 2 * ShapeRows;
+                        continue;
+                    }
+
+                    Matrix3x2 transform = Matrix3x2.Identity;
+                    Vector4 seen = new(target.X, target.Y, target.X + target.Z, target.Y + target.W);
+                    int flat = -1;
+                    if (TMode.States && state >= 0)
+                    {
+                        StateCommand current = reader.GetState(record, out _);
+                        transform = current.Transform;
+                        seen = PathShadowPainter.Overlap(seen, current.ClipRect);
+                        flat = states++;
+                        float smaller = 1f / shadow.Shadow.Blur.Step;
+                        var picture = new StateCommand(transform * Matrix3x2.CreateScale(smaller), current.TextScale, NoClip, current.Bounds, record);
+                        _ = WriteState(stateRows, flat, picture, [], 0);
+                    }
+
+                    var place = new ShadowPlace(transform, seen, target, at, flat, state);
+                    i = WritePathShadow(shadow, place, list.Scale, destination, i, shapes, shape, ref draws, alpha, stream);
+                    shape += 2 * ShapeRows;
                     continue;
                 }
                 else if (tag == CommandTag.StretchedGlyphs)
@@ -2599,7 +2801,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     // which its children were drawn without, where it is in physical pixels (row R4d).
                     layers--;
                     floor = popped.SavedFloor;
-                    move = layers > 0 ? new Vector4(target.X, target.Y, 0, 0) : default;
+                    move = new Vector4(target.X, target.Y, 0, 0);
                     at = TMode.States && state >= 0 ? default : move;
                     bool hasCells = popped.Path >= 0 && list.Paths[popped.Path].Form == PathForm.Cells;
                     if (popped.Path >= 0 && !hasCells)
@@ -2618,7 +2820,13 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                         continue;
                     }
 
-                    draws = AddToDraw(draws, i, PixelKind.Layer, popped.Layer, stated: TMode.States && state >= 0);
+                    draws = AddToDraw(
+                        draws,
+                        i,
+                        PixelKind.Layer,
+                        popped.Layer,
+                        TMode.States && state >= 0 ? SpaceOf(PixelKind.Layer, state) : PixelSpace.Plain
+                    );
                     Stated<TMode>(stream, i, state, 0);
 
                     // The draws after the composite may clear and draw the texture again: a later sibling layer takes it, so
@@ -2703,6 +2911,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 state = WriteState(stateRows, states++, command, kept[..count], floor);
             }
 
+            PixelSpace space = stated ? SpaceOf(PixelKind.Main, state) : PixelSpace.Plain;
             draws = AddRange(
                 draws,
                 i,
@@ -2711,8 +2920,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     Start = i,
                     Pixel = PixelKind.Main,
                     Layer = -1,
-                    Key = DrawKey(DrawOp.Draw, PixelKind.Main, -1) | CutKey | (stated ? StatedKey : 0),
-                    Stated = stated,
+                    Key = DrawKey(DrawOp.Draw, PixelKind.Main, -1) | CutKey | SpaceKey(space),
+                    Space = space,
                     Cut = true,
                 }
             );
@@ -2779,7 +2988,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ImageHandle handle = command.Image;
         int surface = DisplayList.SurfaceOf(handle);
         int layer = surface >= 0 ? SurfaceLayer + surface : handle.Index;
-        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Image, stream, layer) : AddToDraw(draws, i, PixelKind.Image, layer);
+        draws =
+            TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Image, stream, state, layer) : AddToDraw(draws, i, PixelKind.Image, layer);
         Stated<TMode>(stream, i, state, 1);
         if (surface >= 0)
         {
@@ -2995,7 +3205,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     : PixelKind.Text
                 )
                 : (clearType ? PixelKind.ClearType : PixelKind.Main);
-        draws = TMode.States && state >= 0 ? AddToStated(draws, i, pixel, stream) : AddToDraw(draws, i, pixel);
+        draws = TMode.States && state >= 0 ? AddToStated(draws, i, pixel, stream, state) : AddToDraw(draws, i, pixel);
         uint color = Faded<TMode>(run.Color, alpha);
         uint kind = run.Coverage == GlyphCoverage.Color ? QuadInstance.ColorPage : 0;
         float unit = TMode.States && state >= 0 ? 1 / textScale : 1;
@@ -3076,6 +3286,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 break;
             case CommandTag.Path:
                 _ = reader.ReadPath();
+                break;
+            case CommandTag.PathShadow:
+                _ = reader.ReadPathShadow();
                 break;
             case CommandTag.StretchedGlyphs:
                 _ = reader.ReadStretchedGlyphs(out _);
@@ -3164,10 +3377,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // The draw of the instance at `start`: the last one when its pixel shader (and, for a composite, its layer) is the same, else
     // a new one that ends the last.
-    private int AddToDraw(int draws, int start, PixelKind pixel, int layer = -1, bool stated = false)
+    private int AddToDraw(int draws, int start, PixelKind pixel, int layer = -1, PixelSpace space = PixelSpace.Plain)
     {
-        // One comparison a command: the key holds the operation, the pixel shader, whether it is a state's, and a composite's layer.
-        int key = DrawKey(DrawOp.Draw, pixel, layer) | (stated ? StatedKey : 0);
+        // One comparison a command: the key holds the operation, the pixel shader, its space, and a composite's layer.
+        int key = DrawKey(DrawOp.Draw, pixel, layer) | SpaceKey(space);
         if (draws > 0 && _draws[draws - 1].Key == key)
         {
             return draws;
@@ -3182,7 +3395,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 Pixel = pixel,
                 Layer = layer,
                 Key = key,
-                Stated = stated,
+                Space = space,
             }
         );
     }
@@ -3196,8 +3409,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // 1.01 ms with 2,003; for 1,000 image avatars, whose next draw is an image's, the GPU time went from 1.53 to 0.86 ms with the
     // same 2,002 draws (docs/benchmarks/r11-clip-out.md). A longer run outside states keeps its draw, and its pixels the shader
     // outside states.
-    private int AddToStated(int draws, int start, PixelKind pixel, Span<StateRef> stream, int layer = -1)
+    private int AddToStated(int draws, int start, PixelKind pixel, Span<StateRef> stream, int state, int layer = -1)
     {
+        PixelSpace space = SpaceOf(pixel, state);
         int main = DrawKey(DrawOp.Draw, PixelKind.Main, -1);
         if (_lone == start - 1 && draws > 0)
         {
@@ -3206,19 +3420,54 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             {
                 stream[_lone] = new StateRef { State = (uint)_empty, TextScale = 0 };
                 _joins++;
-                if (draws > 1 && _draws[draws - 2].Key == (main | StatedKey))
+                PixelSpace alone = pixel == PixelKind.Main ? space : PixelSpace.Stated;
+                if (draws > 1 && _draws[draws - 2].Key == (main | SpaceKey(alone)))
                 {
                     draws--;
                 }
                 else
                 {
-                    last.Key = main | StatedKey;
-                    last.Stated = true;
+                    last.Key = main | SpaceKey(alone);
+                    last.Space = alone;
                 }
             }
         }
 
-        return AddToDraw(draws, start, pixel, layer, stated: true);
+        return AddToDraw(draws, start, pixel, layer, space);
+    }
+
+    private PixelSpace SpaceOf(PixelKind pixel, int state) => _unevenStates[state] ? UnevenOrStandIn(pixel) : PixelSpace.Stated;
+
+    // Until the driver is done with the shader, the command is drawn with the one of even scales, which smooths the edges by the transform's
+    // mean scale: the draw does not stop, and the window draws again when the shader is ready. A captured list stays as it is.
+    private PixelSpace UnevenOrStandIn(PixelKind pixel)
+    {
+        if (_resources!.Uneven.IsReady(pixel))
+        {
+            return PixelSpace.Uneven;
+        }
+
+        _drewEven |= !_capturing;
+        return PixelSpace.Stated;
+    }
+
+    private static int SpaceKey(PixelSpace space) =>
+        space switch
+        {
+            PixelSpace.Plain => 0,
+            PixelSpace.Stated => StatedKey,
+            _ => StatedKey | UnevenKey,
+        };
+
+    private static int ShaderOf(PixelKind pixel, PixelSpace space) => (int)pixel + ((int)space * QuadShaderBytecode.PixelKinds);
+
+    // Whether a transform scales more along one direction than along another, by more than a thousandth of the scale: it is then not
+    // a turn or a mirror image with one scale, whose two axes are as long as each other and at a right angle.
+    private static bool IsUneven(in Matrix3x2 m)
+    {
+        float turned = MathF.Abs(m.M11 - m.M22) + MathF.Abs(m.M12 + m.M21);
+        float mirrored = MathF.Abs(m.M11 + m.M22) + MathF.Abs(m.M12 - m.M21);
+        return MathF.Min(turned, mirrored) > 1e-3f * (MathF.Abs(m.M11) + MathF.Abs(m.M12));
     }
 
     // The empty state: no transform, no rectangle, no clip; a span of 1.
@@ -3274,11 +3523,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // The rows of the state `index`, as VSStated and BeginState read them; returns the index. Inside a layer, the clips around its
     // group (fewer groups than `floor`) are left out: the layer's composite applies them, once to the children as one.
-    private static int WriteState(Span<Vector4> rows, int index, in StateCommand state, ReadOnlySpan<ClipCommand> clips, int floor)
+    private int WriteState(Span<Vector4> rows, int index, in StateCommand state, ReadOnlySpan<ClipCommand> clips, int floor)
     {
         Matrix3x2 m = state.Transform;
         int row = index * StateRows;
         int count = 0;
+        bool uneven = IsUneven(m);
         foreach (ClipCommand clip in clips)
         {
             count += clip.Groups >= floor ? 1 : 0;
@@ -3296,6 +3546,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             }
 
             Matrix3x2 inverse = clip.Inverse;
+            uneven |= IsUneven(inverse);
             rows[row] = new Vector4(inverse.M11, inverse.M12, inverse.M21, inverse.M22);
             rows[row + 1] = new Vector4(inverse.M31, inverse.M32, clip.Scale, 0);
             rows[row + 2] = new Vector4(clip.X, clip.Y, clip.Width, clip.Height);
@@ -3303,6 +3554,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             row += 4;
         }
 
+        _unevenStates[index] = uneven;
         return index;
     }
 
@@ -3341,25 +3593,14 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void GrowDraws() => Array.Resize(ref _draws, _draws.Length * 2);
 
-    // The textures of the window's images, before the frame's draws (design §5.0.4, "Passing them to the renderer"): a released
-    // slot's texture is let go unless the slot's image is still the one it was made of, then each queued image is uploaded.
+    // The textures of the app's images, before the frame's draws (design §5.0.4, "Passing them to the renderer"): a released slot's
+    // texture is let go, then each queued image is uploaded. The renderers of the app's windows draw on one context, so the first that
+    // draws does it for the others.
     private void UpdateImages(TextureCache images)
     {
-        if (_images.Length < images.SlotCount)
-        {
-            Array.Resize(ref _images, Math.Max(images.SlotCount, _images.Length * 2));
-        }
-
-        foreach (int slot in images.Released)
-        {
-            ref ImageTexture texture = ref _images[slot];
-            if (texture.View is not null && texture.Generation != images.GetSlot(slot, out _, out _, out _))
-            {
-                ReleaseImage(ref texture);
-            }
-        }
-
-        images.TakeReleased();
+        ImageTextures textures = ReferenceEquals(_imageTextures?.Images, images) ? _imageTextures! : TakeImageTextures(images);
+        textures.LetReleasedGo();
+        _images = textures.Textures;
         foreach (int slot in images.PendingUploads)
         {
             uint generation = images.GetSlot(slot, out int width, out int height, out byte[]? pixels);
@@ -3384,15 +3625,37 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 continue;
             }
 
-            ReleaseImage(ref texture);
+            textures.Release(ref texture);
             texture = CreateImageTexture(width, height, pixels);
             texture.Generation = generation;
-            ImageTextureCount++;
+            textures.Count++;
             ImageTexturesMade++;
             ImageUploads++;
         }
 
         images.TakeUploads();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ImageTextures TakeImageTextures(TextureCache images)
+    {
+        LeaveImageTextures();
+        return _imageTextures = _resources!.TakeImageTextures(images);
+    }
+
+    // What the images' owner released goes with the window that showed it last; the textures of the images the cache keeps stay on the
+    // device for the other windows, and for the next one that opens (design §2.7, "別の窓へ移す時").
+    private void LeaveImageTextures()
+    {
+        if (_imageTextures is not { } textures)
+        {
+            return;
+        }
+
+        _imageTextures = null;
+        _images = [];
+        textures.LetReleasedGo();
+        _resources!.LeaveImageTextures(textures);
     }
 
     // An image's texture with its mipmaps: the pixels go to the top level, and GenerateMips makes the others, which needs a texture
@@ -3470,21 +3733,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         return made;
-    }
-
-    private void ReleaseImage(ref ImageTexture texture)
-    {
-        if (texture.View is null)
-        {
-            return;
-        }
-
-        _picturesReleased |= texture.Target is not null;
-        _ = texture.View->Release();
-        ComReference.Release((IUnknown*)texture.Target);
-        _ = texture.Texture->Release();
-        texture = default;
-        ImageTextureCount--;
     }
 
     [DoesNotReturn]
@@ -3581,7 +3829,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         edges = 0;
         foreach (ref readonly PathRecord record in list.Paths)
         {
-            count += record.Cells is null ? 0 : record.Cells.Cells.Length;
+            count += record.MostQuads;
             edges += record.Cells is null ? 0 : record.Cells.Edges.Length;
         }
 
@@ -3630,7 +3878,21 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ref readonly PathRecord record = ref command.Record;
         if (record.Form != PathForm.Cells)
         {
-            return WritePainted<TMode>(command, destination, i, rows, row, ref draws, alpha, move, stream, state, target);
+            return WritePainted<TMode>(
+                record,
+                command.Index,
+                command.Color,
+                destination,
+                i,
+                rows,
+                row,
+                ref draws,
+                alpha,
+                move,
+                stream,
+                state,
+                target
+            );
         }
 
         if (record.Cells is not { } cells || cells.Cells.IsEmpty)
@@ -3638,7 +3900,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             return i;
         }
 
-        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Path, stream) : AddToDraw(draws, i, PixelKind.Path);
+        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Path, stream, state) : AddToDraw(draws, i, PixelKind.Path);
         rows[row] = PathPlace(record, cells, command.Scale, move);
         rows[row + 1] = new Vector4(BrushRow(record.Brush), 0, 0, 0);
         rows[row + 2] = record.Box - new Vector4(move.X, move.Y, 0, 0);
@@ -3667,13 +3929,222 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     {
         ref readonly PathRecord record = ref list.Paths[group.Path];
         PathCells cells = record.Cells!;
-        draws = AddToDraw(draws, i, PixelKind.Path, group.Layer, stated: TMode.States && state >= 0);
+        draws = AddToDraw(draws, i, PixelKind.Path, group.Layer, TMode.States && state >= 0 ? SpaceOf(PixelKind.Path, state) : PixelSpace.Plain);
         rows[row] = PathPlace(record, cells, list.Scale, move);
         rows[row + 1] = new Vector4(LayerPaint, corner.X, corner.Y, 0);
         rows[row + 2] = default;
         uint color = Faded<TMode>(new Color(255, 255, 255, (byte)MathF.Round(255 * group.Alpha)), alpha);
         return WriteCells<TMode>(cells, color, destination, i, row, stream, state);
     }
+
+    // The shadow of a path (design §5.0, "How the shadow of a path is drawn"): the shape is drawn into a layer, which is blurred along its
+    // rows into a second one and down its columns into a third, whose pixels Blur.Step physical ones wide; and the last is drawn around
+    // the shape and not in it. The layers hold what shows in the target. Returns the next instance.
+    // One body serves every list, written as the scoped list's: a list without states or groups gives no state (-1) and an alpha of 1, and
+    // a copy for each kind of list was about 10 KB more in every app.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int WritePathShadow(
+        in PathShadowCommand command,
+        in ShadowPlace place,
+        float scale,
+        Span<QuadInstance> destination,
+        int i,
+        Span<Vector4> rows,
+        int row,
+        ref int draws,
+        float alpha,
+        Span<StateRef> stream
+    )
+    {
+        ref readonly PathRecord shape = ref command.Shape;
+        ref readonly PathRecord cast = ref command.Cast;
+        PathBlur blur = command.Shadow.Blur;
+        if (shape.Cells is not { Cells.IsEmpty: false } cells || cast.Cells is not { Cells.IsEmpty: false } castCells)
+        {
+            return i;
+        }
+
+        // What shows of the shadow, and the part of the shape that reaches it, with a pixel around each for the smoothed edges and for the
+        // four pixels that are read when the picture is stretched. Both are on whole pixels of the picture.
+        float smaller = 1f / blur.Step;
+        Vector4 box = PathShadowPainter.BoxOf(cast, scale, place.Transform);
+        Vector4 shown = PathShadowPainter.Overlap(place.Seen, box + new Vector4(-blur.Reach - Vector2.One, blur.Reach.X + 1, blur.Reach.Y + 1));
+        shown = PathShadowPainter.Outward(shown * smaller, 1, 1);
+        int across = PathBlur.Taps(blur.Across, out float acrossRate);
+        int down = PathBlur.Taps(blur.Down, out float downRate);
+        float aside = (down + 1) * MathF.Abs(blur.Shear);
+        Vector4 drawn = PathShadowPainter.Overlap(
+            PathShadowPainter.Outward(box * smaller, 1, 1),
+            PathShadowPainter.Outward(shown, across + aside + 1, down + 1)
+        );
+        if (PathShadowPainter.IsEmpty(shown) || PathShadowPainter.IsEmpty(drawn) || !float.IsFinite(Vector4.Dot(drawn, Vector4.One)))
+        {
+            return i;
+        }
+
+        bool blurred = across > 0 || down > 0;
+        Vector4 between = PathShadowPainter.Outward(new Vector4(shown.X, drawn.Y, shown.Z, drawn.W), aside, 0);
+        int picture = Acquire(drawn);
+        int first = blurred && picture >= 0 ? Acquire(between) : -1;
+        int last = blurred && first >= 0 ? Acquire(shown) : -1;
+        if (picture < 0 || (blurred && last < 0))
+        {
+            // The pool is full: the shadow is left out.
+            Return(picture);
+            Return(first);
+            return i;
+        }
+
+        bool stated = place.State >= 0;
+        draws = AddOp(draws, i, DrawOp.BeginLayer, picture, Sized(drawn));
+        draws = AddToDraw(draws, i, PixelKind.Path, space: stated ? SpaceOf(PixelKind.Path, place.PictureState) : PixelSpace.Plain);
+        rows[row] = PathPlace(cast, castCells, scale, default);
+        if (!stated)
+        {
+            rows[row] = new Vector4((rows[row].X * smaller) - drawn.X, (rows[row].Y * smaller) - drawn.Y, rows[row].Z * smaller, rows[row].W);
+        }
+
+        rows[row + 1] = new Vector4(-1, 0, 0, 0);
+        rows[row + 2] = default;
+        i = WriteCells<ScopedList>(castCells, Opaque.Packed, destination, i, row, stream, place.PictureState);
+        draws = AddOp(draws, i, DrawOp.EndLayer, picture, default);
+        row += 3;
+        Vector4 held = drawn;
+        if (blurred)
+        {
+            var along = new Vector4(1, 0, acrossRate, across);
+            i = WriteBlur(along, drawn, picture, between, first, destination, i, rows, row, ref draws);
+            along = new Vector4(blur.Shear, 1, downRate, down);
+            i = WriteBlur(along, between, first, shown, last, destination, i, rows, row + 2, ref draws);
+            row += 4;
+            held = shown;
+            Return(picture);
+            Return(first);
+            picture = last;
+        }
+
+        draws = AddToDraw(draws, i, PixelKind.Path, picture, stated ? SpaceOf(PixelKind.Path, place.State) : PixelSpace.Plain);
+        Vector2 texel = _layers.Texel(picture);
+        rows[row] = PathPlace(shape, cells, scale, place.Move);
+        Vector2 corner = new Vector2((place.Target.X * smaller) - held.X, (place.Target.Y * smaller) - held.Y) * texel;
+        rows[row + 1] = new Vector4(ShadowPaint, corner.X, corner.Y, 0);
+        rows[row + 2] = new Vector4(texel * smaller, 0, 0);
+        i = WriteAround(command, scale, Faded<ScopedList>(command.Color, alpha), destination, i, row, stream, place.State);
+        Return(picture);
+        return i;
+
+        int Acquire(Vector4 bounds) => _layers.Acquire(_device, (int)(bounds.Z - bounds.X), (int)(bounds.W - bounds.Y));
+
+        void Return(int layer)
+        {
+            if (layer >= 0)
+            {
+                _layers.Return(layer);
+            }
+        }
+    }
+
+    // One pass of a blur, as QuadShaders' PSBlur reads it: from the layer `source`, whose corners are `from`, into `layer`.
+    private int WriteBlur(
+        Vector4 along,
+        Vector4 from,
+        int source,
+        Vector4 to,
+        int layer,
+        Span<QuadInstance> destination,
+        int i,
+        Span<Vector4> rows,
+        int row,
+        ref int draws
+    )
+    {
+        draws = AddOp(draws, i, DrawOp.BeginLayer, layer, Sized(to));
+        draws = AddToDraw(draws, i, PixelKind.Blur, source);
+        rows[row] = along;
+        rows[row + 1] = new Vector4(to.X - from.X, to.Y - from.Y, _layers.Texel(source).X, _layers.Texel(source).Y);
+        destination[i++] = new QuadInstance
+        {
+            Rect = new Vector4(0, 0, to.Z - to.X, to.W - to.Y),
+            Color = Opaque.Packed,
+            Page = QuadInstance.SolidPage,
+            Shape = (uint)row,
+        };
+        draws = AddOp(draws, i, DrawOp.EndLayer, layer, default);
+        return i;
+    }
+
+    // The quads of a shadow around its shape: the shape's cells with edges, the spaces between the cells of each row, and what the shadow
+    // reaches above and below them. The cells the shape covers whole are left out. They share their corners as a path's cells do.
+    private static int WriteAround(
+        in PathShadowCommand command,
+        float scale,
+        uint color,
+        Span<QuadInstance> destination,
+        int i,
+        int row,
+        Span<StateRef> stream,
+        int state
+    )
+    {
+        PathCells cells = command.Shape.Cells!;
+        float unit = scale / cells.Scale;
+        Vector2 low = (((command.Shadow.Low - command.Shape.Offset) / unit) - cells.Origin) / PathCells.Size;
+        Vector2 high = (((command.Shadow.High - command.Shape.Offset) / unit) - cells.Origin) / PathCells.Size;
+        float left = MathF.Min(low.X, 0);
+        float right = MathF.Max(high.X, cells.Columns);
+        if (low.Y < 0)
+        {
+            Add(ref i, destination, stream, left, low.Y, right - left, -low.Y);
+        }
+
+        ReadOnlySpan<PathCell> all = cells.Cells;
+        int next = 0;
+        for (int line = 0; line < cells.Rows; line++)
+        {
+            float at = left;
+            for (; next < all.Length && all[next].Row == line; next++)
+            {
+                ref readonly PathCell cell = ref all[next];
+                if (cell.Column > at)
+                {
+                    Add(ref i, destination, stream, at, line, cell.Column - at, 1);
+                }
+
+                at = cell.Column + cell.Columns;
+                if (cell.Count > 0)
+                {
+                    Stated<ScopedList>(stream, i, state, 1);
+                    destination[i++] = CellQuad(cells, cell, color, row);
+                }
+            }
+
+            if (right > at)
+            {
+                Add(ref i, destination, stream, at, line, right - at, 1);
+            }
+        }
+
+        if (high.Y > cells.Rows)
+        {
+            Add(ref i, destination, stream, left, cells.Rows, right - left, high.Y - cells.Rows);
+        }
+
+        return i;
+
+        void Add(ref int index, Span<QuadInstance> quads, Span<StateRef> states, float column, float line, float columns, float lines)
+        {
+            Stated<ScopedList>(states, index, state, 1);
+            quads[index++] = new QuadInstance
+            {
+                Rect = new Vector4(column, line, columns, lines),
+                Color = color,
+                Page = OutsidePath,
+                Shape = (uint)row,
+            };
+        }
+    }
+
+    private static Vector4 Sized(Vector4 box) => new(box.X, box.Y, box.Z - box.X, box.W - box.Y);
 
     // Where a path's cells are, how large their unit is, and how the inside is told (1 EvenOdd, 2 not smoothed).
     private static Vector4 PathPlace(in PathRecord record, PathCells cells, float scale, Vector4 move)
@@ -3698,24 +4169,44 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         foreach (ref readonly PathCell cell in cells.Cells)
         {
             Stated<TMode>(stream, i, state, 1);
-            destination[i++] = new QuadInstance
-            {
-                Rect = new Vector4(cell.Column, cell.Row, cell.Columns, cell.Backdrop),
-                Color = color,
-                AtlasOrigin = (uint)(cells.UploadStart + cell.Start),
-                Page = (uint)cell.Count,
-                Shape = (uint)row,
-            };
+            destination[i++] = CellQuad(cells, cell, color, row);
         }
 
         return i;
     }
 
-    // A state's rows, and those of a copy of it for each layer that starts in it and for each hole, and the empty state after them.
-    private static int StateRowsOf(DisplayList list) => (list.StateCount + list.GroupCount + list.Holes.Length + 1) * StateRows;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static QuadInstance CellQuad(PathCells cells, in PathCell cell, uint color, int row) =>
+        new()
+        {
+            Rect = new Vector4(cell.Column, cell.Row, cell.Columns, cell.Backdrop),
+            Color = color,
+            AtlasOrigin = (uint)(cells.UploadStart + cell.Start),
+            Page = (uint)cell.Count,
+            Shape = (uint)row,
+        };
 
-    // The most instances a list writes: one a command, a glyph, and a hole.
-    private static int InstancesOf(DisplayList list) => list.CommandCount + list.GlyphCount + list.StretchedGlyphCount + list.Holes.Length;
+    // The states a list may write: its own, a copy of one for each layer that starts in it, each hole, and each shadow's picture, and the
+    // empty one after them.
+    private static int StatesOf(DisplayList list) => list.StateCount + list.GroupCount + list.Holes.Length + list.PathShadows.Length + 1;
+
+    private static int StateRowsOf(DisplayList list) => StatesOf(list) * StateRows;
+
+    // Where a shadow is drawn: the transform to physical pixels; the corners of what shows; the target, and the move of the commands into
+    // it; and the states, or -1, its picture is drawn in and it is drawn in itself.
+    private readonly struct ShadowPlace(Matrix3x2 transform, Vector4 seen, Vector4 target, Vector4 move, int pictureState, int state)
+    {
+        public readonly Matrix3x2 Transform = transform;
+        public readonly Vector4 Seen = seen;
+        public readonly Vector4 Target = target;
+        public readonly Vector4 Move = move;
+        public readonly int PictureState = pictureState;
+        public readonly int State = state;
+    }
+
+    // The most instances a list writes: one a command, a glyph, a hole, and a pass of a shadow's blur.
+    private static int InstancesOf(DisplayList list) =>
+        list.CommandCount + list.GlyphCount + list.StretchedGlyphCount + list.Holes.Length + (list.PathShadows.Length * BlurPasses);
 
     // A range of the instance buffer drawn with one pixel shader and one blend state; or the start of a layer, which makes the
     // layer's texture the target, or its end, which makes its parent the target again (row R4c). A composite's draw names its layer.
@@ -3728,9 +4219,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         public int Layer;
         public Vector4 Bounds;
         public int Key;
-        public bool Stated;
+        public PixelSpace Space;
         public bool Cut;
         public bool Keep;
+
+        public readonly bool Stated => Space != PixelSpace.Plain;
     }
 
     /// <summary>
@@ -3795,18 +4288,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         public bool Refused;
         public int SavedFloor;
         public int Record;
-    }
-
-    // An image's texture, its view, its size, and the generation of the slot's image it was made of (row IM1); the target of an
-    // image the renderer draws into (CaptureInto), none for a decoded one.
-    private struct ImageTexture
-    {
-        public ID3D11Texture2D* Texture;
-        public ID3D11ShaderResourceView* View;
-        public ID3D11RenderTargetView* Target;
-        public int Width;
-        public int Height;
-        public uint Generation;
     }
 
     // A command's state and text scale, in the second vertex buffer beside its instance (row R4d).

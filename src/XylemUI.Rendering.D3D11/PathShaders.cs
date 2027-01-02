@@ -50,7 +50,7 @@ internal sealed unsafe class PathShaders : IDisposable
     /// Makes the shaders, if they are not made. After a failure the next call tries again.
     /// </summary>
     /// <param name="device">The device.</param>
-    /// <param name="pixelShaders">The device's pixel shaders, which take the two of <see cref="PixelKind.Path"/>.</param>
+    /// <param name="pixelShaders">The device's pixel shaders, which take the two of <see cref="PixelKind.Path"/> and the shadows' blur.</param>
     /// <exception cref="InvalidOperationException">Direct3D could not make a shader or an input layout; nothing made is kept.</exception>
     public void Make(ID3D11Device* device, ID3D11PixelShader*[] pixelShaders)
     {
@@ -61,10 +61,12 @@ internal sealed unsafe class PathShaders : IDisposable
 
         ID3D11PixelShader* pixel = null;
         ID3D11PixelShader* statedPixel = null;
+        ID3D11PixelShader* blur = null;
         try
         {
-            pixel = QuadShaders.CreatePixelShader(device, PixelKind.Path, stated: false);
-            statedPixel = QuadShaders.CreatePixelShader(device, PixelKind.Path, stated: true);
+            pixel = QuadShaders.CreatePixelShader(device, PixelKind.Path, PixelSpace.Plain);
+            statedPixel = QuadShaders.CreatePixelShader(device, PixelKind.Path, PixelSpace.Stated);
+            blur = QuadShaders.CreatePixelShader(device, PixelKind.Blur, PixelSpace.Plain);
             StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, QuadShaderBytecode.StatedPathVertex, out _statedInputLayout);
             VertexShader = QuadShaders.CreateVertexShader(device, QuadShaderBytecode.PathVertex, out _inputLayout);
         }
@@ -72,6 +74,7 @@ internal sealed unsafe class PathShaders : IDisposable
         {
             ComReference.Release((IUnknown*)pixel);
             ComReference.Release((IUnknown*)statedPixel);
+            ComReference.Release((IUnknown*)blur);
             Dispose();
             throw;
         }
@@ -79,6 +82,7 @@ internal sealed unsafe class PathShaders : IDisposable
         // The device's resources release them with the other pixel shaders.
         pixelShaders[(int)PixelKind.Path] = pixel;
         pixelShaders[(int)PixelKind.Path + QuadShaderBytecode.PixelKinds] = statedPixel;
+        pixelShaders[(int)PixelKind.Blur] = blur;
         _made = Time.GetTimestamp();
     }
 

@@ -5,7 +5,8 @@ namespace XylemUI.Theme.Fluent;
 
 /// <summary>
 /// The standard editor of <see cref="Fluent.Schedule{TKey}"/> (row SC5, design §13.1, "予定表", "入力の画面"): a dialog with the title, the
-/// switch of the whole days, the start and the end, the recurrence, the category, and the buttons that save, delete, and cancel.
+/// switch of the whole days, the start and the end, the resources of a timeline, the recurrence, the category, and the buttons that
+/// save, delete, and cancel.
 /// </summary>
 internal sealed class AppointmentEditor
 {
@@ -29,6 +30,9 @@ internal sealed class AppointmentEditor
     private readonly Signal<DateOnly> _firstDay;
     private readonly DateOnly _openedDay;
 
+    // The resources chosen, of the timeline's; the draft's own keys of others stay with it.
+    private readonly SelectionModel<string> _resources = new(SelectionMode.Multiple);
+
     // Why the app refused, the last time alone. The number tells one refusal from another with the same text, so that each is read.
     private readonly Signal<IReadOnlyList<Refusal>> _refusals = Signal.Create<IReadOnlyList<Refusal>>([]);
 
@@ -45,6 +49,11 @@ internal sealed class AppointmentEditor
         _title = Signal.Create(draft.Title);
         _allDay = Signal.Create(draft.AllDay);
         _category = Signal.Create(draft.Category);
+        foreach (string key in draft.Resources)
+        {
+            _resources.Select(key);
+        }
+
         _rule = Signal.Create(draft.Recurrence);
         _openedDay = DateOnly.FromDateTime(draft.Start);
         _firstDay = Signal.Create(_openedDay);
@@ -140,7 +149,27 @@ internal sealed class AppointmentEditor
         AppointmentDraft draft = _allDay.Get()
             ? new AppointmentDraft(title, Midnight(_days.Get()!.Value.Start), MidnightAfter(_days.Get()!.Value.End), AllDay: true, category)
             : new AppointmentDraft(title, _start.Get()!.Value, _end.Get()!.Value, AllDay: false, category);
-        return draft with { Recurrence = _rule.Get() };
+        return draft with { Resources = Resources(), Recurrence = _rule.Get() };
+    }
+
+    // The keys chosen, in the order of the timeline's resources, after the draft's keys that the timeline does not have; the draft's
+    // own list while they are the same keys in any order, so that an appointment saved with no change is equal to what it was, also
+    // where a drag put a key in the place of another.
+    private IReadOnlyList<string> Resources()
+    {
+        IReadOnlyList<string> had = _editing.Draft.Resources;
+        if (_editing.Resources.Count == 0)
+        {
+            return had;
+        }
+
+        var known = new HashSet<string>(_editing.Resources.Select(static resource => resource.Key));
+        List<string> keys =
+        [
+            .. had.Where(key => !known.Contains(key)),
+            .. _resources.SelectedKeys(_editing.Resources, static resource => resource.Key),
+        ];
+        return keys.Count == had.Count && new HashSet<string>(had).SetEquals(keys) ? had : keys;
     }
 
     private static DateTime Midnight(DateOnly day) => day.ToDateTime(TimeOnly.MinValue);
@@ -161,6 +190,11 @@ internal sealed class AppointmentEditor
         Element refusals = Elements.Column().For(_refusals, static refusal => refusal.Number, refusal => Reason(refusal.Get().Text));
 
         var rows = new List<Element> { title, allDay, times };
+        if (_editing.Resources.Count > 0)
+        {
+            rows.Add(ResourceField());
+        }
+
         if (_editing.Repeats is { } repeats)
         {
             rows.Add(repeats(new RepeatLook(), _rule, _firstDay));
@@ -354,6 +388,19 @@ internal sealed class AppointmentEditor
         });
         return Elements.Column(label, box);
     }
+
+    // The timeline's resources, any of which may be chosen: a list with a check box on each row, in the order the app gives them.
+    private Element ResourceField() =>
+        Fluent.Field(Elements.Text(_strings.ScheduleResourcesLabel), () =>
+            Fluent
+                .ListBox(
+                    Signal.Create(_editing.Resources),
+                    static resource => resource.Key,
+                    _resources,
+                    static look => Elements.Text(() => look.Item.Get().Name).TextTrimming(TextTrimming.End)
+                )
+                .MaxHeight(160)
+        );
 
     private Element Category()
     {

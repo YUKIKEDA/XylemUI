@@ -158,8 +158,8 @@ public readonly ref struct DrawingContext
     /// <exception cref="ArgumentException">A length of the dashes is negative or not a finite number, or all are 0.</exception>
     public void HitRegion(PathGeometry path, in Stroke stroke) => _list.HitRegion(_node, path, stroke);
 
-    /// <inheritdoc cref="DisplayList.NativeView(INativeView, float, float, float, float)"/>
-    internal void NativeView(INativeView view, float x, float y, float width, float height) => _list.NativeView(view, x, y, width, height);
+    /// <inheritdoc cref="DisplayList.NativeView(INativeView, float, float, float, float, NodeHandle)"/>
+    internal void NativeView(INativeView view, float x, float y, float width, float height) => _list.NativeView(view, x, y, width, height, _node);
 
     /// <inheritdoc cref="DisplayList.PushOpacity(float)"/>
     /// <returns>The scope, whose <see cref="DrawingScope.Dispose"/> ends the group.</returns>
@@ -231,6 +231,9 @@ public readonly ref struct DrawingContext
     /// <inheritdoc cref="DisplayList.DrawShadow(float, float, float, float, in CornerRadii, in BoxShadow)"/>
     public void DrawShadow(float x, float y, float width, float height, in CornerRadii radii, in BoxShadow shadow) =>
         _list.DrawShadow(x, y, width, height, radii, shadow);
+
+    /// <inheritdoc cref="DisplayList.DrawShadow(PathGeometry, in PathShadow)"/>
+    public void DrawShadow(PathGeometry path, in PathShadow shadow) => _list.DrawShadow(path, shadow);
 
     /// <inheritdoc cref="DisplayList.DrawLine(float, float, float, float, in Stroke)"/>
     public void DrawLine(float x1, float y1, float x2, float y2, in Stroke stroke) => _list.DrawLine(x1, y1, x2, y2, stroke);

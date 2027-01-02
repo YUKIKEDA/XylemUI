@@ -183,6 +183,59 @@ internal static unsafe class DisplayWatch
         }
     }
 
+    // Reads points of a window from each desktop image with something new, until `stop`; the points are from `origin` on the desktop.
+    internal static void ReadPixels(POINT origin, (int X, int Y)[] points, Func<bool> stop, Action<uint[]> read)
+    {
+        List<Watched> outputs = DuplicateAll();
+        try
+        {
+            Watched watched = outputs.Find(output => output.Holds(origin)) ?? throw new InvalidOperationException("The window is on no output.");
+            var pixels = new uint[points.Length];
+            while (!stop())
+            {
+                DXGI_OUTDUPL_FRAME_INFO info;
+                IDXGIResource* resource;
+                HRESULT result = watched.Duplication->AcquireNextFrame(100, &info, &resource);
+                if (result == DXGI.DXGI_ERROR_WAIT_TIMEOUT)
+                {
+                    continue;
+                }
+
+                ThrowIfFailed(result);
+                if (info.LastPresentTime.QuadPart != 0)
+                {
+                    // All points from one image: the duplication holds it until ReleaseFrame.
+                    ID3D11Texture2D* image;
+                    ThrowIfFailed(resource->QueryInterface(__uuidof<ID3D11Texture2D>(), (void**)&image));
+                    for (int i = 0; i < points.Length; i++)
+                    {
+                        int x = origin.x - watched.Desktop.left + points[i].X;
+                        int y = origin.y - watched.Desktop.top + points[i].Y;
+                        var box = new D3D11_BOX(x, y, 0, x + 1, y + 1, 1);
+                        watched.Context->CopySubresourceRegion((ID3D11Resource*)watched.Pixel, 0, 0, 0, 0, (ID3D11Resource*)image, 0, &box);
+                        D3D11_MAPPED_SUBRESOURCE mapped;
+                        ThrowIfFailed(watched.Context->Map((ID3D11Resource*)watched.Pixel, 0, D3D11_MAP.D3D11_MAP_READ, 0, &mapped));
+                        pixels[i] = *(uint*)mapped.pData;
+                        watched.Context->Unmap((ID3D11Resource*)watched.Pixel, 0);
+                    }
+
+                    _ = image->Release();
+                    read(pixels);
+                }
+
+                _ = resource->Release();
+                _ = watched.Duplication->ReleaseFrame();
+            }
+        }
+        finally
+        {
+            foreach (Watched output in outputs)
+            {
+                output.Dispose();
+            }
+        }
+    }
+
     // Every output of every adapter that is part of the desktop, each duplicated with a device of its own adapter (an output's
     // duplication needs a device of the adapter it is on), with a staging texture of one pixel to read the marker's point into.
     private static List<Watched> DuplicateAll()

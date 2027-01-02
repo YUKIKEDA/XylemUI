@@ -1220,7 +1220,7 @@ public sealed class MovableContent : IDisposable
 | --- | --- |
 | ノードのアリーナ、計測の cache、文字の道具、ノードに 1 つずつ付く値（テスト ID、a11y の情報など） | 木（`UiTree`）。アプリに 1 つ |
 | 文字の編集の設定、キーの繰り返し、通知の長さ、スクロールバーを隠すか、パスワードを見せるか | 木。OS の設定はアプリに 1 組なので、`AppCore` が 1 回だけ渡す |
-| 根、列、フォーカス、ポップアップ、アニメーションの時計、画像の cache（「別の窓へ移す時」の決定 6 で、アプリに 1 つへ替える）、読み上げの木、題、倍率、IME の相手 | 窓（`UiWindow`）。PR 1 で分けた |
+| 根、列、フォーカス、ポップアップ、アニメーションの時計、読み上げの木、題、倍率、IME の相手 | 窓（`UiWindow`）。PR 1 で分けた |
 | 並べた後に回す物（下の「並べた後の処理」） | 窓。この PR で木から移す |
 | 部分木が捕まえたポインターを手放す口（`UiTree.LosePointer`）、開発者向けの道具が 1 つの窓のフレームで測るノードごとの時間（`NodeTimes`） | 窓。PR 1 は木に残した。1 つの木のままでは、最後に開いた窓の口が前の窓の口を上書きし、測っている間にほかの窓のノードも数える |
 | 開発者向けの道具が値を試している部品の見張り（`UiTree.PartWatcher`） | 窓。見張りは窓に 1 つで、木には最初の 1 つしか付かないので、2 枚目の窓で試した値が付け直されない。知らせる所は、動いたノードの窓から引く。試した値そのもの（`UiTree` の `_tried`）はノードから引くだけなので、木に残す |
@@ -1370,11 +1370,11 @@ WinUI は調べていない（手元にソースが無い）。
 
 **アプリに 1 つの画像のキャッシュ（決定 6 を、どう作るか）:** 移しても画像の側は何もしないので、読み込み中の画像も、動く画像も、そのまま続く。同じ画像を 2 つの窓で出しても、デコードもテクスチャも 1 つで済む。窓ごとにした理由は「テクスチャがその窓のレンダラの物」だったが、行 MW1 の後は、GPU のデバイスはアプリに 1 つである。次の 5 つは、アプリが書くコードには出ない。
 
-- **持ち主（作り手の選択）:** `TextureCache` と画像のキャッシュは `AppCore` が持つ。アトラスと同じく、窓が受け取る（§6.0.1「デバイス、アトラス、資源」）。画像ごとのテクスチャの表は、デバイスの共有の物（`D3D11DeviceResources`）が持つ。アップロードと解放の列は、次に描いた窓のレンダラが空にする。どの窓のレンダラも同じデバイスの同じ context で描くので、順番は描いた順になる。木の絵（`TextureCache.Reserve`）も同じ表に載る
-- **ヘッドレスの窓（導いた）:** 今は、絵を描くヘッドレスの窓ごとにデバイスがある（§6.0.1）。そのままでは、ほかの窓が送ったテクスチャを描けないので、1 つの `HeadlessApp` の窓は、デバイスを 1 つ分け合う。グリフのアトラスは窓ごとのまま変えない
-- **覚える量（決定 6 から導いた）:** 数える組は、窓の数に関わらず 100 MiB まで（GPU の上では mipmap を入れて約 133 MiB）である。それに、上限の外で出ている画像の分が加わる。今は、窓の数だけ倍になる
-- **動く画像の時計（導いた）:** その画像を出している、見えている窓の 1 つの時計に載せる。時計は窓ごとにあり、隠れた窓の時計は止まる（上の「動いている途中の物」）からである。その窓が隠れるか閉じるか、画像がその窓から無くなったら、ほかの見えている窓の時計へ移す。次のフレームの画素を書いたら、出している部品すべてに、それぞれの窓の描き直しの印を付ける。2 つの窓で同じ画像を出せば、同じフレームが出る
-- **デバイスを失った時（導いた）:** 「読み込み中に戻す」処理（§5.0.2「画像」）は、窓ごとではなく、デバイスを作り直した時に 1 回だけ行う。キャッシュもデバイスも 1 つなので、窓の数だけ行うと、2 回目が、読み込み直した画像をまた捨てる
+- **持ち主（作り手の選択）:** `TextureCache` と画像のキャッシュ（`AppImageCache`）は `AppCore` が持つ。アトラスと同じく、窓が受け取る（§6.0.1「デバイス、アトラス、資源」）。画像ごとのテクスチャの表（`ImageTextures`）は、デバイスの共有の物（`D3D11DeviceResources`）が持つ。アップロードと解放の列は、次に描いた窓のレンダラが空にする。窓を閉じた時は、そのレンダラが、解放された分を放す。どの窓のレンダラも同じデバイスの同じ context で描くので、順番は描いた順になる。木の絵（`TextureCache.Reserve`）も同じ表に載る
+- **ヘッドレスの窓（導いた）:** 窓ごとのデバイスでは、ほかの窓が送ったテクスチャを描けないので、1 つの `HeadlessApp` の窓は、デバイスを 1 つ分け合う。グリフのアトラスは窓ごとのまま変えない
+- **覚える量（決定 6 から導いた）:** 数える組は、窓の数に関わらず 100 MiB まで（GPU の上では mipmap を入れて約 133 MiB）である。それに、上限の外で出ている画像の分が加わる。窓ごとのキャッシュでは、窓の数だけ倍になっていた
+- **動く画像の時計（導いた）:** その画像を出している、見えている窓の 1 つの時計に載せる。時計は窓ごとにあり、隠れた窓の時計は止まる（上の「動いている途中の物」）からである。その窓が隠れるか閉じるか、画像がその窓から無くなったら、ほかの見えている窓の時計へ移す。見えている窓が無ければ、次のフレームは、窓が見えるまで待つ。閉じた窓を、キャッシュに残る画像は参照しない。参照が残ると、窓と木のメモリが、画像が上限で消えるまで解放されない。次のフレームの画素を書いたら、出している部品すべてに、それぞれの窓の描き直しの印を付ける。2 つの窓で同じ画像を出せば、同じフレームが出る
+- **デバイスを失った時（導いた）:** 「読み込み中に戻す」処理（§5.0.2「画像」）は、窓ごとではなく、デバイスを作り直した時に 1 回だけ行う。キャッシュもデバイスも 1 つなので、窓の数だけ行うと、2 回目が、読み込み直した画像をまた捨てる。窓が 1 枚も無い間にデバイスを作り直した時は、次に開いた窓が別のデバイスで描くと分かった時に行う（キャッシュは、テクスチャがどのデバイスにあるかを覚えている）
 
 試したこと（2027-01-02）: 同じデバイス（WARP、画面の外）の 2 つのレンダラに、画像のテクスチャの表を 1 つ持たせて描いた。1 つ目がアップロードした画像を、2 つ目はアップロード 0 回、テクスチャの作成 0 回で描き、画素は、1 つのレンダラが自分でアップロードして描いた物と全部同じだった。1 つ目を捨てた後も同じ絵が出て、次のフレームの画素は同じテクスチャに書けた。両方を捨てると、デバイスの参照の数は元に戻った。本物の GPU と、`MovableContent` を通した移動は、まだ試していない
 
@@ -1767,7 +1767,7 @@ public interface IFrameScheduler
   - `ResizeBuffers` の前と、新しい大きさの `Present` の前に、GPU の完了をイベントで待つ。待つのは、`WM_SIZE` に入ってから合わせて 100 ms までにする（問い 3 の案 (A)。決定）。過ぎたら、その大きさの絵は出さずに戻り、次のフレームを頼む。
   - 上流: Flutter は、新しい大きさのフレームを最大 100 ms 待つ（`shell/platform/windows/flutter_windows_view.cc` 29・248〜257 行目）。
 - **待ちの上限（500 ms。2026-12-26 にオーナーが決定、[コメント 8083320587](https://github.com/YUKIKEDA/XylemUI/pull/1958#issuecomment-8083320587)）:** 前のフレームの完了のイベントは、500 ms 待っても鳴らなければ、そのまま Present する。デバイスを失った時は、行 R1 のイベントがループの待ちに入っているので、そちらが先に鳴る。
-- **DirectComposition の窓（行 NV1、PR #1948）:** 主の木とポップアップの層の 2 つのスワップチェーンを、同じ完了の印の後に続けて Present し、それから `Commit` する。待つのは主のスワップチェーンの待機オブジェクトと、1 つの完了のイベントである。
+- **DirectComposition の窓（行 NV1、PR #1948）:** 主の木のスワップチェーンを完了の印の後に Present し、それから `Commit` する。ポップアップの層の絵は、この `Commit` で出る（§5.0.6「ポップアップの層の持ち方」）。待つのは主のスワップチェーンの待機オブジェクトと、1 つの完了のイベントである。
   - 窓を DirectComposition に移して、スワップチェーンが別の物になった時も、待っているフレームを捨てる。前のスワップチェーンに描いた絵だからである。時計を新しい待機オブジェクトに替え、次のフレームで全部を描き直す（`Win32PlatformWindow.SwapChainReplaced`）。
   - 移す最初のフレームが GPU を待つ間に `WM_SIZE` が来た時は、上の「同期のリサイズ」のとおりにそのフレームを捨てる。新しい大きさのフレームを出した所で、窓が移る。
 - **開発者ツールの写し（§12.6）:** `ReadBack` はもともと GPU を待つので、変えない。
@@ -2130,6 +2130,7 @@ public static class ElementExtensions
     public static Element Padding(this Element e, float all);
     public static Element Padding(this Element e, float horizontal, float vertical);
     public static Element Padding(this Element e, float left, float top, float right, float bottom);   // 行 B1（下の「辺ごとの枠と余白」）
+    // 始まりと終わりで書く PaddingDirectional・MarginDirectional・AbsoluteDirectional と、向きを付ける Direction は行 P03b（§3.5）
     public static Element Margin(this Element e, float all);                // 枠の箱の外の余白。負の値を許す（行 B11）
     public static Element Margin(this Element e, float horizontal, float vertical);
     public static Element Margin(this Element e, float left, float top, float right, float bottom);
@@ -2333,8 +2334,8 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
       - **片側だけの inset を持つ軸:** 揃えを読まないので、`Default` も `Safe` も効かない。その inset の側から置き、はみ出しは反対の側へ出る（736〜744 行目）
       - 流れの中の子では、`safe` でない時は CSS の `unsafe` と既定が同じ動きなので、`Default` と CSS の `unsafe` の違いは、絶対配置の子の両側の inset を持つ軸だけに出る
   - **1 行だけの Flex の `AlignContent`:** 折り返さない Flex では効かない（CSS Flexbox §9.4 の手順 8: 1 行だけの容器で交差軸の大きさが決まっていれば、行の交差軸の大きさは容器の内側の大きさになる。`LayoutEngine.Flex.cs` 1124 行目の注）。XylemUI のエンジンも同じで、1 行の大きさを容器の内側の大きさにするので（`LayoutEngine.Flex.cs` 1128〜1135 行目）、行を配る `AlignLines`（1333〜1341 行目）の空きは 0 になる。Taffy も同じ形である（`src/compute/flexbox.rs` 2128〜2140 行目）。Chrome の期待値の fixture `align_content_center_single_line`（`tests/XylemUI.Core.Tests/Fixtures/Taffy/flex.xml` 1801 行目）でも、子は上の端にある。メソッドは投げずに値を書く（後で折り返す形にすると効く）
-  - **Start と End（問い 6 で決定）:** `Start`・`End` は書字の向きの始めと終わりである。今は左か上で、行 P03b の後は、右から左の言語の横の向きで右が始めになる。Flex の `FlexStart`・`FlexEnd` も、行 P03b で主軸の向きと一緒に反転する（Flutter 3.47.8 の `rendering/flex.dart` 855 行目の `_flipMainAxis` と 868 行目の `_flipCrossAxis`、Taffy の `src/compute/flexbox.rs` 753〜760 行目）。WinUI と Avalonia は物理の左右で書き、描く時に左右を映す（`dxaml/xcp/core/core/elements/uielement.cpp` 2235〜2262 行目、Avalonia の `src/Avalonia.Base/Visual.cs` 797〜817 行目）。`AnnotatedScrollBar` が今は自分で左右を入れ替えている所（`src/XylemUI.Primitives/AnnotatedScrollBar.cs` 151〜163 行目）は、行 P03b で `Start` に替える
-  - **`Left`・`Right` の値（問い 7 で決定）:** 出さない。要る場面が出たら行 P03b で足す
+  - **Start と End（問い 6 で決定）:** `Start`・`End` は書字の向きの始めと終わりである。今は左か上で、行 P03b の後は、右から左の向きの横の並びで右が始めになる（§3.5）。Flex の `FlexStart`・`FlexEnd` も、行 P03b で主軸の向きと一緒に反転する（Flutter 3.47.8 の `rendering/flex.dart` 855 行目の `_flipMainAxis` と 868 行目の `_flipCrossAxis`、Taffy の `src/compute/flexbox.rs` 753〜760 行目）。WinUI と Avalonia は物理の左右で書き、描く時に左右を映す（`dxaml/xcp/core/core/elements/uielement.cpp` 2235〜2262 行目、Avalonia の `src/Avalonia.Base/Visual.cs` 797〜817 行目）。`AnnotatedScrollBar` が今は自分で左右を入れ替えている所（`src/XylemUI.Primitives/AnnotatedScrollBar.cs` 151〜163 行目）は、行 P03b で `Start` に替える
+  - **`Left`・`Right` の値（問い 7 で決定）:** 出さない。行 P03b でも足さない。余白と位置は、`left`・`right` がいつも画面の左右で、始まりと終わりは `PaddingDirectional` などで書く（§3.5「余白と位置」）
   - **縦横をまとめる口（問い 8 で決定）:** CSS の `place-items`・`place-self`・`place-content` に当たる口は足さない。GPUI も持たない
   - **既定:** CSS のままで、メソッドを呼ばない時の動きは変わらない。Flex の `AlignItems` と Block の `JustifyItems` の `Normal` は子を伸ばすので、子の見た目は WinUI と Avalonia の既定の `Stretch` と同じになる
   - **文字の揃えとの境（Issue #1527）:** `TextAlignment`（§4.12）は文字の葉の中で行を揃え、箱は動かさない。箱を置くのはこの欄だけである（CSS の `text-align` も、ブロックの子の箱は動かさない）。文字の葉に `.JustifySelf(AlignItems.Center)` を書くと、Block の中で箱が中身の幅に縮み、その箱が中央に来る（`LayoutEngine.Block.cs` 246〜247 行目）。箱の中の行の揃えは `TextAlignment` が決める

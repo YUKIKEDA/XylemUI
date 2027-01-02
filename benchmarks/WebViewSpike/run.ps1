@@ -16,7 +16,8 @@ control_shown is yes when the page's pixel is that green.
 The published WebViewSpike.exe of the page variant (measure.ps1 publishes it under OutRoot/page).
 
 .PARAMETER Mode
-page (the default), control-frame, or control-late.
+page (the default), control-frame, or control-late; with the part variant's exe (measure.ps1 publishes it under OutRoot/part), the
+mode is not read, and the report has the controller's states and page_shown.
 #>
 param(
     [Parameter(Mandatory = $true)]

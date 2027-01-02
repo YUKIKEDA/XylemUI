@@ -129,7 +129,7 @@ Linux の FreeType は、カラーグリフテーブル（COLR/CPAL）をビル�
 #### 段落の向き（決定）
 
 - **段落:** 強制改行で分ける（UAX #9 の P1）。向きは段落ごとに決める
-- **決め方:** 向きを持つ最初の文字に合わせる（P2・P3）。数字や記号だけの段落と、文字の無い段落は、葉の配置の向きに合わせる。配置の向きは、行 P03b までは §4.12「書字の向き」の、いちばん近いロケールの向きである。日本語の画面に届いたアラビア語のメッセージも、句点が文の終わり（左）に来て、正しい順に読める
+- **決め方:** 向きを持つ最初の文字に合わせる（P2・P3）。数字や記号だけの段落と、文字の無い段落は、葉の配置の向きに合わせる。配置の向きは、行 P03b9 までは §4.12「書字の向き」の、いちばん近いロケールの向きで、その後はノードの向き（§3.5）である。日本語の画面に届いたアラビア語のメッセージも、句点が文の終わり（左）に来て、正しい順に読める
 - **寄せ方は変わらない:** 左右のどちらに寄せるかは、段落の向きでなく、今と同じく配置の向きで決める（§4.12）。日本語の画面のアラビア語の文は、左に寄ったまま、中の並びだけが右から左になる。WinUI も、中身から決めた向きは並びだけに使い、寄せ方を変えない（`TextStore.cpp` 102・174 行目）
 - **上流:** WinUI の `TextBlock` は中身から決めるのが既定である（`TextBlock.cpp` 115 行目）。Flutter（`editable_text.dart` 1136〜1151・5132 行目）と Avalonia（`TextBlock.cs` 690 行目）は、部品に付いた向きで決める
 
@@ -175,7 +175,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 - **ドラッグの位置（導いた）:** 点の下の字を画面の順で探し、その字の半分のどちら側かで位置を決める。行の外の点は、読み始めの側なら行の始め、読み終わりの側なら行の終わりになる
 - **リンク（導いた）:** 1 つのリンクが画面で 2 つ以上に分かれる時、当たり判定はそれぞれの部分で行い、a11y の矩形は全部を囲む
 - **IME（導いた）:** 候補の窓の位置は、変換中の範囲を囲む矩形から決める
-- **読み上げ（§4.4.1）:** 文字は文字の順で渡し、run ごとに向きを書く。UIA の側の値は、行 P03a の実装の 5 つ目で決める
+- **読み上げ（§4.4.1）:** 文字は文字の順で渡し、run ごとに向きを書く。UIA の向きの属性（`TextFlowDirections`）は、accesskit_windows 0.35.1 が出さないので、渡らない（`adapters/windows/src/text.rs` の属性の一覧に無い）。コードの欄の行も、向きの変わる所で run を分ける。画面の外の行は組まれていないので、文字だけから向きを決める
 - **フォントの代替（Windows、計測）:** DirectWrite に段落の向きは渡さない。`IDWriteFontFallback::MapCharacters` は、`IDWriteTextAnalysisSource` の `GetParagraphReadingDirection` を呼ばなかった（Windows 11 26300 で、4 つの言語の 1〜5 文字の文 118,584 通り。返す向きを左右に変えても、フォント、長さ、倍率は 1 件も変わらない）
 - **数字（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 打った数字は、そのままの字で出す。アラビアの数字へは変えない
 - **伏せた欄（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** パスワードの欄は、中身から向きを決めない。向きを見せると、中身の言語が分かるためである。配置の向きに合わせる
@@ -187,7 +187,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
     - MessageFormat 2 の既定の決まりも、左から右の文に入る左から右の値を囲わない（同じ版の `spec/formatting.md`）
   - **行の中の要素:** `Element` の差し込みは囲わない。1 つの箱で、向きを持たないためである（導いた）
   - **フォントと字間:** 向きの記号のフォントは、制御文字と同じ決まりで決める（§4.5「描かない文字のフォント」。同じ段落の前の文字のフォント、段落の始まりでは次の文字のフォント）。字間も足さない。記号を持つ別のフォントへ替わると、値の前後で文が分かれるためである（導いた）
-- **タイ語などの折り返し（決定、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110467766)）:** タイ語、ラオス語、クメール語、ビルマ語は、単語の間に空白が無く、語の区切りに辞書が要る。行 P03a では扱わず、その後の行 T26 で行う
+- **タイ語などの折り返し（決定、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110467766)）:** タイ語、ラオス語、クメール語、ビルマ語は、単語の間に空白が無く、語の区切りに辞書が要る。行 P03a では扱わず、その後の行 T26 で行う（§4.15）
 
 #### 費用と確かめ方
 
@@ -277,6 +277,7 @@ public enum SemanticsRole : byte
     Table, Grid, Row, Cell, GridCell, ColumnHeader, RowHeader, Heading, Disclosure, DateInput, TimeInput, DateTimeInput,
     Log, Feed, Article, Document, Paragraph, Code, Figure, Pane,
     Blockquote,                                     // 行 DV4 で足す（文書の引用）
+    RowGroup,                                       // 行 AX9 で足す（表の行の箱）
 }
 
 [Flags]
@@ -422,7 +423,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
   - Menu → `Menu`、MenuBar → `MenuBar`、MenuItem → `MenuItem`、Tab → `TabList`（Tab）、TabItem → `Tab`（TabItem）、ToolTip → `Tooltip`
 - **id:** AccessKit の節の id（64 ビット、`AccessibilityNodeId`）は、節を作るたびに 1 つずつ増える番号で、同じ番号を 2 度使わないので、ノードの場所を使い回しても重ならない（#627 の実装。ノードの番号と世代を詰める形は、世代が 64 ビットで詰めきれない）。Avalonia は `GetHashCode()` から RuntimeId を作る（`AutomationNode.cs` 64 行目）。UIA の AutomationId は `.TestId` を `accesskit_node_set_author_id` に渡し、テストと UIA の自動テストが同じ名前で探せる。ノードが消えたら、その節を親の子から外す `TreeUpdate` を渡す
 - **イベント:** AccessKit は、前の木との違いから UIA のイベント（フォーカス、プロパティの変化、ダイアログの開閉、選択、文字、ライブリージョン）を出し、変わらない節には出さない。構造の変化のイベント（`UIA_StructureChangedEventId`）は出さず、クライアントが子を読み直す（accesskit_windows 0.35.1 の `adapters/windows/src/adapter.rs`）。フォーカスのイベントは、窓がキーボードのフォーカスを持つ間だけ出る（`update_window_focus_state`）。イベントを出すのは、聞いているクライアントが無くても、変わった節のある受け渡し 1 回で約 25 µs かかる。accesskit-c には、イベントを出さずに捨てる関数が無い（#633 の計測、`docs/benchmarks/p02g.md`）。聞き手が無い時に出さないようにするのは行 Q10 で、upstream に提案する。`TreeUpdate` は木が有効な間だけ渡す（`accesskit_windows_adapter_update_if_active`）
-- **仮想化した並び（§3.4.2）:** a11y の木には Active の行だけを載せる。行は ListItem で、番号と項目の数から PositionInSet と SizeOfSet（`accesskit_node_set_position_in_set`・`set_size_of_set`）を書く。行の ScrollIntoView は `ScrollToIndex(Nearest)` で動かす。回る列（DatePicker と TimePicker）の行では動かさない（§3.4「行を使い回す列」、Issue #1934）。PositionInSet は 0 から数えて行に、SizeOfSet は項目の数を並びの節に書く（AccessKit は SizeOfSet を親から読む、`adapters/windows/src/node.rs` 682〜693 行目）。項目の数は `IVirtualHost` から読む。範囲の外に持った行のうち、フォーカスのある行と、一覧が `VirtualOptions.KeptIndex` で持つ行（列の表示の道筋の行。§13.1「列をまたぐ a11y の入れ子」）だけを木に載せる（キャプチャ・ドラッグ・KeepAlive で持った行は載せない）。AccessKit は IsOffscreen を出さない（同 `properties!` に無い）。範囲の外に持った行は、並びの箱の `clips_children` の外でもフォーカスを持つので木に残る（P02g の実装の 3 つ目の PR の Grill でオーナーが決定、Issue #637）。フォーカスが a11y の木に無いノードに残る状態は作らない
+- **仮想化した並び（§3.4.2）:** a11y の木には Active の行だけを載せる。行は ListItem で、番号と項目の数から PositionInSet と SizeOfSet（`accesskit_node_set_position_in_set`・`set_size_of_set`）を書く。行の ScrollIntoView は `ScrollToIndex(Nearest)` で動かす。回る列（DatePicker と TimePicker）の行では動かさない（§3.4「行を使い回す列」、Issue #1934）。PositionInSet は 0 から数えて行に、SizeOfSet は項目の数を並びの節に書く（AccessKit は SizeOfSet を親から読む、`adapters/windows/src/node.rs` 682〜693 行目）。並びの節の役は、部品が書かなければ List である。表・列のあるツリー・編集できる表の並びの節は、部品が RowGroup と書く（§13.1「表」の「行の箱の役」、行 AX9）。項目の数は `IVirtualHost` から読む。範囲の外に持った行のうち、フォーカスのある行と、一覧が `VirtualOptions.KeptIndex` で持つ行（列の表示の道筋の行。§13.1「列をまたぐ a11y の入れ子」）だけを木に載せる（キャプチャ・ドラッグ・KeepAlive で持った行は載せない）。AccessKit は IsOffscreen を出さない（同 `properties!` に無い）。範囲の外に持った行は、並びの箱の `clips_children` の外でもフォーカスを持つので木に残る（P02g の実装の 3 つ目の PR の Grill でオーナーが決定、Issue #637）。フォーカスが a11y の木に無いノードに残る状態は作らない
 - **Platform との境:** Core は a11y の木（節は Core の型で、`UiNode` ではない）を持ち、変わった節を `IAccessibilityBridge`（§6）に渡す。Platform.Windows の実装が、それを AccessKit の節に変えて adapter に渡す（Invariant 10: Platform は Core の型を変えない）。操作は、UI のキューから Core の a11y の木の口を通して、入力と同じ経路で配る。macOS と Linux の adapter（AccessKit の `accesskit_macos`・`accesskit_unix`）を使うかは、行 P06 と P04 で決める
 - **確かめ方:**
   - Core: 木の形（役の無いノードを落とす、子が親の節につく、`Hidden`、ポップアップの順）、名前のたたみ、状態の読み取り、印の付いた節だけを渡すこと（印の無い節は渡さない）、木の無い間は印を付けないこと、仮想化した並びの Active の行と位置
@@ -451,15 +452,15 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
 - **文字の葉の費用の見積もり（コードを読んだもの。測ってはいない）:** Text の節 1 つにつき、見た目の行の数だけ TextRun の節が増える。1 行の葉なら節の数が 2 倍になる。AccessKit の側に載るのは、1 文字あたり約 9 B（長さ 1、単語の始まり約 0.2、位置と幅 8）と UTF-8 の文字である。20 文字の葉 3,000 個（6 万文字）なら、約 0.7 MB を GC の外に持つ。これに、AccessKit の節 1 つあたりの持ち分が加わる（測る）。木を作るのは支援技術がつないだ時だけなので、つないでいない窓の費用は増えない。
 - **1 文字（問い 3）:** `character_lengths` の 1 文字は、欄のキャレットが 1 回で進む単位（書記素のまとまり）にする。絵文字も 1 文字になる。AccessKit は、1 文字を「選べる最小の単位」とし、文字から求めない（`lib.rs` 2337〜2340 行目）。255 バイトを超えるまとまりは、コードポイントの境で分け、分けた字が 255 を超える時は、まとまりの途中でも次の run に続けて `next_on_line` でつなぐ（提案（オーナーの確認待ち））。AccessKit は 1 字の長さと字の番号を u8 で持つ（`accesskit/src/lib.rs` 1671 行目）ので、どこかで分けることは避けられず、アプリが選ぶものでもない。そのようなまとまりは、ふつうの文章には出てこない。
 - **単語（問い 4）:** `word_starts` は、欄の Ctrl+←・Ctrl+→（§4.9「キーの命令」）と同じ規則で求める。AccessKit は、欄の動きと合わないと利用者に予想外の結果になる、としている（`lib.rs` 2357〜2384 行目）。
-- **位置と幅（問い 5）:** `character_positions`・`character_widths` を、整形の結果から書く。書かないと、拡大鏡がキャレットを追えず、読み上げの強調も出ない（`lib.rs` 2389〜2424 行目）。文字の向き（`text_direction`）も書く。向きが無いと、AccessKit は、位置と幅があっても、文字の範囲の箱を空で返し、点の下の文字も求めない（`text.rs` 761〜766・957〜962 行目、Issue #2002）。向きは欄の節に 1 つ書き、run が引き継ぐ（同 980〜986 行目）。行 P03b までは、いつも左から右である。
+- **位置と幅（問い 5）:** `character_positions`・`character_widths` を、整形の結果から書く。書かないと、拡大鏡がキャレットを追えず、読み上げの強調も出ない（`lib.rs` 2389〜2424 行目）。文字の向き（`text_direction`）も書く。向きが無いと、AccessKit は、位置と幅があっても、文字の範囲の箱を空で返し、点の下の文字も求めない（`text.rs` 761〜766・957〜962 行目、Issue #2002）。欄の節に左から右と書いて run が引き継ぎ（同 980〜986 行目）、右から左の run だけが自分の向きを書く。
 - **長い文章（問い 6）:** 見えていない行も含めて、全部の行の run を出す。AccessKit の文書の範囲は、木にある run だけから作られる（`text.rs` 1416〜1431 行目）。そのため、見えている行だけを出すと、全文を読む命令が途中で切れる。
 - **パスワードの欄（問い 9）:** run の value に、欄が画面に描くのと同じ伏せ字（●、U+25CF。§13.1「伏せ字」）を書き、キャレットと選択も出す。本当の文字は run にも値にも出さない。部品が文字を見せている間も同じで、run は伏せ字のまま、文字の位置と幅も出さない（幅から文字が分かるため）。入れ物と run の箱は、文字の葉の箱ではなく欄の箱にし、欄の節のスクロールの位置と範囲は 0 にする。葉は中身の幅まで広がり、欄は打った文字の幅だけ横に動くので、どちらも 1 文字ずつの幅を伝えてしまうためである。幅を決めずに横並び（`Row`）に置いた欄は、見せている文字に合わせて欄そのものの幅が変わるので、欄と親の箱には幅が残る。画面に見える配置なので、そのまま出す（提案（オーナーの確認待ち））。WinUI の PasswordBox も、コードを読む限り、伸ばさない配置で幅が無ければ文字の幅を取る（`TextBoxView.cpp` 1673〜1692 行目、`TextBoxBase.cpp` 4681〜4692 行目）。Flutter の欄は、与えられた幅いっぱいに広がり（`rendering/editable.dart` 2412〜2414 行目と `widgets/editable_text.dart` 857 行目の `forceLine`）、幅の上限が無い時は例外にする（`material/input_decorator.dart` 965 行目）。AccessKit は run の文字を伏せない（accesskit_consumer 0.39.1 と accesskit_windows 0.35.1。`PasswordInput` は UIA の IsPassword になるだけ、`node.rs` 727〜728・1324 行目）ので、欄が伏せ字を書く。伏せ字は、キャレットの単位（書記素のまとまり）ごとに 1 つ置く。Flutter は UTF-16 の長さの数だけ並べるが、XylemUI では run の文字の番号とキャレットの位置を同じ単位で数えるため、その数え方はとらない（提案（オーナーの確認待ち））。伏せた欄の `word_starts` は空にする。単語の境を渡すと、伏せた文字の区切りが分かってしまうためである（提案（オーナーの確認待ち））。WinUI の PasswordBox が何を返すかは、確かめていない。
 - **変換中の文字（問い 10）:** IME で変換中の文字は、画面に描いているとおりに run に含め、キャレットは変換の中の位置に置く（§4.7）。
 - **読み取り専用の欄（問い 11）:** 読み取り専用でも、run と選択を出す。外からの選択の受け方は、問い 12 のとおり。
-- **外からの選択（問い 12）:** 読み上げソフトの Select（AccessKit の `Action::SetTextSelection`、`text.rs` 594〜603 行目）は、欄にフォーカスがある時だけ受け、欄の選択をその範囲にする。読み取り専用の欄でも受ける。フォーカスが無い欄への要求は、何もしない。これは Flutter の `onSetSelection` と同じ形である。選択は編集ではないので、欄の文字は変わらない。範囲を見えるところまで動かす要求は、AccessKit では別の `ScrollIntoView`（`text.rs` 616〜630 行目）で届くので、Select の時には動かさない（提案（オーナーの確認待ち））。届いた時は、その run を欄の中で見える所まで動かし（最小の動き。§7「Bring into view」と同じ）、欄そのものも見える所まで動かす（Issue #2085）。選択は変えない。run（1 行、または 255 文字ごと）が欄より長い時は始まりを見せ、run が欄を埋めている間は動かさない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2085#issuecomment-8116960501)）。AccessKit は範囲の端の run だけを知らせるので、run の中のどの文字かは分からない。パスワードの欄は、黒丸の位置を渡していないので動かさない。複数の選択は AccessKit が受けない（同 606〜609 行目）。
+- **外からの選択（問い 12）:** 読み上げソフトの Select（AccessKit の `Action::SetTextSelection`、`text.rs` 594〜603 行目）は、欄にフォーカスがある時だけ受け、欄の選択をその範囲にする。読み取り専用の欄でも受ける。フォーカスが無い欄への要求は、何もしない。これは Flutter の `onSetSelection` と同じ形である。選択は編集ではないので、欄の文字は変わらない。範囲を見えるところまで動かす要求は、AccessKit では別の `ScrollIntoView`（`text.rs` 616〜630 行目）で届くので、Select の時には動かさない（提案（オーナーの確認待ち））。届いた時は、その run を欄の中で見える所まで動かし（最小の動き。§7「Bring into view」と同じ）、欄そのものも見える所まで動かす（Issue #2085）。選択は変えない。run（1 行、または 255 文字ごと）が欄より長い時は始まり（右から左に読む run では右の端）を見せ、run が欄を埋めている間は動かさない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2085#issuecomment-8116960501)）。AccessKit は範囲の端の run だけを知らせるので、run の中のどの文字かは分からない。パスワードの欄は、黒丸の位置を渡していないので動かさない。複数の選択は AccessKit が受けない（同 606〜609 行目）。
 - **空の欄（問い 13。オーナーが決定、[Issue #1594 の 3 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959372246)）:** 空の run を 1 つ出し、キャレットを先頭（0）に置く。run が 1 つも無いと TextPattern が出ず（`text.rs` 1402〜1406 行目）、文書の始まりも求められない（同 1416〜1431 行目）。
 - **欄の読み上げ:** 欄が文字の範囲を出すと、NVDA は、フォーカスの来た欄を値ではなく最初の行（選択があれば選択した文字）で読む。空の欄は、役と状態の後に「ブランク」（英語は "blank"）と読まれる。NVDA の決まりで、範囲を出すほかのアプリの欄でも同じになる（NVDA 2026.3.2 の `source/speech/speech.py` の `getObjectSpeech` と `getTextInfoSpeech`）。プレースホルダーは UIA の HelpText で届き、NVDA は説明として「ブランク」の前に読む。AccessKit は、欄の run が空の 1 つだけの時に限ってプレースホルダーを出す（accesskit_consumer 0.39.2 の `node.rs` 833〜850 行目）。run の無い欄はいつも空とみなされ、文字を打った後もプレースホルダーが出ていた。
-- **右から左の文字（問い 14）:** 行 P03a までは、run を左から右のまま書く（§4.13 の「…」の位置と同じ扱い）。行 P03a で、run ごとに向きを書く（§4.2「選択と、ほかの層」）。
+- **右から左の文字（問い 14）:** 行 P03a までは、run を左から右のまま書く（§4.13 の「…」の位置と同じ扱い）。行 P03a で、1 行の run を向きの変わる所で分け、run ごとに向きを書く（§4.2「選択と、ほかの層」）。分けた run は、文字の順に `next_on_line` でつなぐ。右から左の run の字の位置は、箱の右の端から測る（accesskit_consumer 0.39.2 の `accesskit_consumer/src/text.rs` 827 行目の `RightToLeft`）。
 - **作る時:** a11y の木は、支援技術が初めて求めた時に作る。それまでは何も作らず、費用は `IsActive` を 1 回調べるだけである（`AccessibilityTree.cs` 24〜27 行目、`Win32Accessibility.cs` 12〜13 行目）。run の費用も、読み上げソフトがつないでいる窓でだけかかる。run は、リンクの範囲の子の節と同じく、ノードの無い子の節として作る（`AccessibilityNode` の `LinkIndex`・`SyntheticIndex`。作り手の選択で、読み上げソフトに渡る木の形は同じ）。
 - **割り当て:** キャレットだけが動くフレームと、何も変わらないフレームは、割り当て 0 B にする。run の配列（長さ、単語の始まり、位置と幅）は、使い回す作業用の配列に書いてから AccessKit に写す（C の API は配列を写す）。キャレットの位置から（run, 文字の番号）を引くために、run ごとの UTF-16 の始まりを持つ。
 - **とても長い行（行 AX10。作り手の選択。アプリからも支援技術からも見えない）:** 1 行 10,000 字の行が約 40 行新しく見えると、1 フレームに約 40 万字の run を作る。次の形で速くする。結果は、規則どおりに 1 字ずつ作った物と最後のビットまで同じにする。
@@ -566,6 +567,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 | Figure | `Figure`（364） | Group（143） | — | — |
 | Pane | `Pane`（311） | Pane（93） | — | ほかの UIA の provider は埋め込めない（`node.rs` 1125〜1127 行目、行 D12） |
 | Blockquote | `Blockquote`（341） | Group（116） | — | 行 DV4 の文書の引用。aria の役は blockquote（`node.rs` 281 行目）。名前は AccessKit と HTML に合わせた（導いた）。NVDA は Group の役しか読まないので、文書の表示は引用に名前「引用」を付ける（§13.1「文書の表示」の a11y） |
+| RowGroup | `RowGroup`（314） | Group（96） | — | 行 AX9 の、表・列のあるツリー・編集できる表の行の箱（§13.1「表」の「行の箱の役」）。aria の役は rowgroup（`node.rs` 355 行目）。名前の無い Group なので、NVDA は行に入る時に何も足さない。決定（[Issue #2455 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2455#issuecomment-8302525351)） |
 
 - **日付と時刻の欄（行 B12）:** 表の DateInput・TimeInput・DateTimeInput は「子なし」だが、行 B12 の区切られた欄は、区切りごとに役 SpinButton を持つと決めた（Grill の 13 巡目、Issue #931）。この 2 つは両立しないので、どちらにするかを §13.1「日付と時刻の組」のスパイク S3（Narrator と NVDA での読み上げ）の後で決めるとした（行 B12 の Grill の 1 巡目でオーナーが決定、Issue #1002）。S3 の後、欄全体を役 Group、区切りをそれぞれ役 SpinButton にする形 (a) に決めた（[Issue #1002 のコメント 7643323527](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7643323527)）。表は変えない。区切られた欄は DateInput・TimeInput・DateTimeInput の役を使わず、この 3 つは「子なし」のまま残る
 - **行の例外（行 B1 の Checkable は PR #997 の問い 25 で、行 B12 の今日の印は PR #1003 の問い 9 で決定）:** 上の「AX1 で足す形」は、公開の列挙型を行ごとに足さないとする（Grill の 3 巡目、Issue #863）。行 B1 の `SemanticsStates.Checkable`（§13.1「ボタンの組」の「選べる状態」）は、この規則の意図した例外として足す。理由は 3 つある。AX1 でそろえた値では、役 Button の切り替えボタンが、選ばれていない間に Toggle のパターンを持てず、Invoke のボタンとして読まれる（今の木で正しく出せない）。アプリが `.Accessible` で作る切り替えボタンにも同じ穴がある。同梱の AccessKit がもう運べる値（`toggled` の false）を書くだけで、上流の変更は要らない。行 B5 の `SemanticsCurrent` と `AccessibilityInfo.Current`（行 B5 の Grill の Q17 で決定、[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646496579)）も、この規則の意図した例外として足す。理由は 3 つある。AX1 でそろえた値では、NavigationView の選んだ項目と BreadcrumbBar の最後の項目が「今のページ」であることを支援技術に伝えられない（選ばれた状態は SelectionItem の選択で、「今いる場所」とは違う。Fluent v9 の `NavItem` も `aria-current` を page と false で書く、`react-nav/library/src/components/NavItem/useNavItem.ts` 66 行目、`1f59fc2`）。同梱の AccessKit がもう運べる値を書くだけで、上流の変更は要らない（accesskit-c 0.23.2 の `include/accesskit.h` 157〜163 行目の 7 つの値と 2193〜2194 行目の `accesskit_node_set_aria_current`。accesskit_windows 0.35.2 は False 以外を UIA の AriaProperties の `current=page` などとして出す、`adapters/windows/src/node.rs` 466〜480 行目と 1328 行目）。値を 1 つの行の分だけ足すと、行 B12 の Date と行 B3 の Stepper の Step のために、同じ列挙をまた広げることになる。値は AccessKit と同じ 7 つで（`False` は `None` と呼び、書かない）、行 B5 は NavigationView の選んだ項目（閉じた親が選んだ子を含む時はその親）と BreadcrumbBar の最後の項目に Page を、行 B3 の Stepper の今の段に Step を付ける（Q17。`similar-findings` の規則）。UIA は AriaProperties の文字だけで、Narrator が読み上げるかは行 B5 の実装の PR でオーナーが確かめ、NVDA は行 Q27 で確かめる。名前の無い値（`(SemanticsCurrent)9` など）は、`AccessibilityInfo` の init で `ArgumentOutOfRangeException` にする。AccessKit の `AriaCurrent` は `#[repr(u8)]` の 7 つの値の enum で（`.repos/accesskit` の tag `accesskit_windows-v0.35.2` の `accesskit/src/lib.rs` 537〜546 行目）、範囲の外の値を渡すと Rust の未定義動作になるからである。同じ形の `Live` と `Orientation` にも同じ検査を足す（`similar-findings` の規則）。`XylemUI.Testing` の `AccessibilityNodeInfo` は `Current` を返す（§12.5）。この 2 つは行 B5 の実装の 3 つ目でオーナーが決めた（[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782)）。行 B12 の今日の印は、それとは別の型を足さない（行 B12 の設計の PR #1003 の問い 9 でオーナーが決定）。名前に「今日」を足せば今の木で伝わり、`aria-current` が要るかはスパイク S4 で読み上げを比べるまで分からない。要ると分かったら、行 B5 が足す値の DATE を使う（§13.1「日付と時刻の組」の Calendar の a11y）。Issue #1473 の `SemanticsStates.Selectable`（下の「選択できる状態」）も、この規則の意図した例外として足す。理由は 3 つある。AX1 でそろえた値では、選べない一覧の項目と選ばれていない項目を書き分けられず、選べない項目が「選択なし」と読まれる（今の木で正しく出せない）。アプリが `.Accessible` で作る一覧にも同じ穴がある。同梱の AccessKit がもう運べる値（`selected` が無いこと）を書くだけで、上流の変更は要らない。行 B2b の `SemanticsPopup` と `AccessibilityInfo.Popup`（Issue #1595 の[決定（12）](https://github.com/YUKIKEDA/XylemUI/issues/1595#issuecomment-7973288264)）も、この規則の意図した例外として足す。理由は 3 つある。AX1 でそろえた値では、ツリーから選ぶ Select の箱が、開く一覧がツリーであることを伝えられない。ComboBox の役だけでは、支援技術は一覧を list box と読む。APG は、一覧がツリーの時に `aria-haspopup="tree"` にすると書く（`w3c/aria-practices` `cd214bd34a` の `combobox-pattern.html` 410〜411 行目）。同梱の AccessKit がもう運べる値を書くだけで、上流の変更は要らない（accesskit-c 0.23.2 の `include/accesskit.h` 182〜192 行目の 5 つの値と 2209〜2210 行目の `accesskit_node_set_has_popup`。accesskit_windows 0.35.2 は UIA の AriaProperties の `haspopup=tree` などとして出す、`adapters/windows/src/node.rs` 484〜497 行目）。値は AccessKit と同じ 5 つに、書かない `None` を足した 6 つである。名前の無い値は、`Current` と同じく init で `ArgumentOutOfRangeException` にする。AccessKit の `HasPopup` も `#[repr(u8)]` の enum だからである（tag `accesskit_windows-v0.35.2` の `accesskit/src/lib.rs` 604〜611 行目）。`XylemUI.Testing` の `AccessibilityNodeInfo` は `Popup` を返す（§12.5）。行 B2b で値を付けるのは、TreeSelect の箱だけである（Tree）。DropDownButton には付けないと前に決めている。名前と形は作り手の選択で、`Current` と同じく、AccessKit の値に書かない `None` を足した列挙型の形に従う。例外を足す時は、この項にその理由を書く
@@ -989,7 +991,7 @@ public static class AppFonts
   - **いつ閉じるか（作り手の選択。仕事のあるフレームを長くしないため）:** UI スレッドに仕事が無い時に、閉じる作業をする。フレームを頼む物が無い時は、フレームを作らずに UI スレッドの作業として走る。隠した窓と最小化した窓は、フレームを頼んだままでもフレームを描かないので、頼む物に数えない（数えると、その窓が出るまで閉じる時が来ない。PR #2304 のレビューの B1）。1 回に閉じるのは 10 個までである。1 個は、ラスタライザの面を忘れて中身を閉じるのに、約 90 µs 以下と見積もった（JIT、181 個を 1 度に閉じた計測を個数で割った。この数はアトラスのグリフを捨てる分も含む）。実装の PR の NativeAOT の計測（上と同じ機械と版）では、10 個を閉じる 1 回は中央値 1.66〜1.89 ms、最大 2.28〜3.36 ms で、1 個あたり約 0.17〜0.19 ms だった。フレームを頼む物が無い時に走るので、フレームは長くならない。残りは次の手の空いた時に回す。閉じる直前に、もう一度時刻を見る
   - **動き続けるアプリ（決定）:** 仕事の無い時が 30 秒来なければ、フレームの中で、1 フレームに 1 個だけ閉じる。実装の PR の NativeAOT の計測（上と同じ機械と版、3 回）では、1 個を閉じるフレームは中央値 0.26〜0.34 ms、p95 0.53〜0.69 ms、最大 1.13〜1.53 ms で、60 Hz の 1 フレーム（約 16.7 ms）を超えた物は無かった。閉じないフレームは中央値 20〜29 µs（閉じない base は 26〜27 µs）である。どちらも、フレームの中の割り当ては 0 B だった
   - **費用:** 変わらないフレームで増える物は無い。中身を読む所が、読むたびに時刻を 1 つ書く。読むのは整形と、新しいグリフを描く時だけである
-  - **戻らない分:** 190 のファミリーを流すと、private bytes が 34〜35 MB 増えた（JIT、3 回ずつ）。使っていない物を 1 度に閉じると、一覧を開いたままでは 11.5〜15.8 MB、一覧を閉じた後では 16.4〜20.3 MB が戻った。この計測は `Font` ごと閉じ、アトラスのグリフも捨てた形である。中身だけを閉じる形は、実装の PR で NativeAOT で測った（上と同じ機械と版、3 回）。一覧で 184 個を開いた後の private bytes は 37.0〜42.2 MB で、184 個の中身をすべて閉じた後は 25.0〜25.8 MB だった。閉じない base は、同じ所で 40.3〜40.8 MB で、差は 14.5〜15.8 MB である。残りは、アトラスのページ、DirectWrite が自分で持つ物、managed の領域である
+  - **戻らない分:** 190 のファミリーを流すと、private bytes が 34〜35 MB 増えた（JIT、3 回ずつ）。使っていない物を 1 度に閉じると、一覧を開いたままでは 11.5〜15.8 MB、一覧を閉じた後では 16.4〜20.3 MB が戻った。この計測は `Font` ごと閉じ、アトラスのグリフも捨てた形である。中身だけを閉じる形は、実装の PR で NativeAOT で測った（上と同じ機械と版、3 回）。一覧で 184 個を開いた後の private bytes は 37.0〜42.2 MB で、184 個の中身をすべて閉じた後は 25.0〜25.8 MB だった。閉じない base は、同じ所で 40.3〜40.8 MB で、差は 14.5〜15.8 MB である。残りは、アトラスのページ、DirectWrite が自分で持つ物、managed の領域である。マージした版（01dc0b3e2）では、戻る量が約 3 MB に減った（#2304 のジョブ。閉じない base の別のプロセスと比べた値）。そこで、1 つのプロセスの中で段ごとに測り直した（i7-1065G7、NativeAOT、01dc0b3e2 と ee689991 を交互に 5 回ずつ）。一覧で 184 個を読んだ後の private bytes は、01dc0b3e2 が 17.0〜30.9 MB（中央 22.9）、ee689991 が 35.5〜38.6 MB（中央 37.7）だった。184 個の中身をすべて閉じた後は、01dc0b3e2 が 11.7〜20.3 MB（中央 17.2）、ee689991 が 22.0〜24.6 MB（中央 22.6）である。閉じて戻った量は、01dc0b3e2 が 5.3〜10.7 MB、ee689991 が 11.1〜16.2 MB だった。戻る量が減ったのは、閉じる前に持つ量が減ったからである。閉じた後の量は、01dc0b3e2 の方が約 5 MB 少ない。managed のヒープはどの段も 3.8〜4.4 MB で、差は managed の外にある。2 つの版の間に、main から行 T23（#1987）が入った。T23 は、1 つのフォントのグリフを 1 本のスレッドにまとめ、提供元が `IDWriteFont::CreateFontFace` で face を作るのをやめた。そこで、#1987 の直前（5a9fb0979）と #1987（ba9d31f55）を、同じ場面（一覧で 184 個を開く。`measure/t20-base-scene` の e7edab3fb）で比べた（同じ機械、NativeAOT、交互に 5 回ずつ）。DirectWrite の face を作った数（`IDWriteFont::CreateFontFace` と `IDWriteFontFaceReference::CreateFontFace` の呼び出しの合計）は、#1987 の直前が 5 回とも 1,227、#1987 が 5 回とも 186 だった。184 個を開いた後の private bytes は、#1987 の直前が 25.3〜29.7 MB（中央 26.9）、#1987 が 11.3〜19.7 MB（中央 19.7）である。T23 の前は、1 つのフォントに平均 6.7 個の face ができ、閉じるとそれが戻っていた。戻る量が減ったのは、T23 で face が減り、閉じる前に持つ量が減ったからである。また、同じ組で 2 番目に走った回は、閉じる前の量が多かった（01dc0b3e2 では、2 番目の 2 回が 30.8 MB と 30.9 MB、1 番目の 3 回が 17.0〜22.9 MB）。#2304 のジョブの 1 回目に出た 34 MB は、この 10 回では出なかった
   - **公開の口（導いた: アプリが変えられる口を置かない）:** 30 秒も、1 回に閉じる数も、アプリからは変えられない。WinUI、GPUI、Avalonia には、開いたフォントの扱いを変える口が無い。Skia には数の上限を変える `SkGraphics::SetTypefaceCacheCountLimit` がある（`include/core/SkGraphics.h` 83 行目）が、時間で閉じる形には当たらない。閉じても、次に使う時に開き直すので、アプリに見えるのは開き直しの時間だけである。値を変えたい場面が見つからないうちは、公開の API を増やさない
   - **比べたもの:** 使っていないフォントを自分から閉じるのは、上流の 7 つのうち 3 つである。Qt 6.10.1 は量と時間で片付ける。タイマーは 10 秒で（`src/gui/text/qfont.cpp` 3355〜3356 行目）、量が上限（最小 4 MB、3360 行目）を超えた時だけ片付ける（3549 行目）。Skia（`fae1d2bdc4`）は、面の数が 1,024（`src/core/SkGraphics.cpp` 90 行目）に達すると、キャッシュだけが持つ面を 4 分の 1 捨てる（`src/core/SkTypefaceCache.cpp` 43〜57 行目）。Blink（`05bd127a05`）は最近の 64 個を強い参照で残し（`font_data_cache.cc` 43 行目）、ほかは GC に任せる。GPUI、Flutter、Avalonia、WinUI は、開いたフォントを持ち続ける。Flutter が空にするのは、フォントを登録した時だけである（`engine/src/flutter/lib/ui/text/font_collection.cc` 172 行目）。時間だけで決める上流は無い。閉じた物を、アプリに見えない所で開き直す上流も無い。どの上流も、アプリやキャッシュの外が持つ間は閉じない。退けた形は `docs/design-decisions.md`「使っていないフォントを閉じる（行 T20、Issue #2120）」にある
 - **FontPicker（内部の選択。その場で作り直すことは決定のとおりで、どのシグナルを読むかと、#1683 の後に入れる順は、アプリから見える違いを作らない）:** 一覧（§13.1「フォントの選択」）は、`FontsChanged` で進む Core の内部のシグナルを読む `Computed` にし、開いている間でもその場で作り直す。見本の描き方（`FontSamples`）も捨てて作り直す。行 B2b の FontPicker の PR（#1683）が入った後に入れる
@@ -1446,6 +1448,7 @@ public static Element KeepsFocusOnPress(this Element element, bool keeps = true)
 **Windows の文字の入力:**
 
 - **翻訳の前に配る:** メッセージのループは、`WM_KEYDOWN` と `WM_SYSKEYDOWN` を `TranslateMessage` の前にウィンドウへ配り、キーが止められたら `TranslateMessage` も `DispatchMessage` も呼ばない。止めたキーからは `WM_CHAR` が生まれない。GPUI と同じ形である（`platform.rs` 501〜515・604〜610 行目、`events.rs` 417〜443 行目）。Avalonia は配った後に `_ignoreWmChar = e.Handled` とし、キーの Up で戻す（`WindowImpl.AppWndProc.cs` 251〜259・964〜979 行目）。この形は印の状態を持ち、`WM_SYSKEYDOWN` では立てない。Flutter はキーの Down を次の `WM_CHAR` まで持ち、2 つを 1 つのイベントで送り、止められなかったときだけ文字を送る（`keyboard_manager.cc` 182〜218・368〜385 行目）
+- **止めたキーの後の Alt コード（Issue #2549）:** Windows は、Alt を押している間のキーのうち、スキャンコードがテンキーと同じ物から Alt コードを作り、Alt を離した時に `WM_CHAR` で送る。矢印キーもテンキーと同じスキャンコードなので、窓が止めた Alt+↓ でも、離した時に U+263B（OEM の文字表 437 の Alt+2）が届いた。拡張キーの印がある矢印キーでも、印の無いテンキーの 2 でも同じだった（CI の Windows、`Win32WindowAltCodeTests`）。Alt+↓ で一覧を開き、探す欄にフォーカスを移す部品では、この文字が欄に入る。そこで、Alt を押している間に窓がキーを止めた時は、その Alt を離した `WM_KEYUP`（または `WM_SYSKEYUP`）を `TranslateMessage` に渡した直後に、その窓の `WM_CHAR` を 1 つだけ取り除く。止めたキーを挟まずに打った Alt コード（Alt+テンキーの数字）は、今のまま届く。取り除くのはその 1 つだけで、後の文字は取り除かない。印は、Alt を新しく押した時と離した時に下ろす
 - **`TextInputEvent`:** `WM_CHAR` を文字にする。サロゲートペアの前半は持っておき、後半と合わせて 1 つの文字列にする。0x20 未満と 0x7F は落とす。Tab（0x09）も落ちるので、複数行の欄でも Tab は文字にせず、フォーカスの移動（§7.1）に使う。GPUI もペアをつなぎ、制御文字を落とす（`events.rs` 1375〜1404 行目）。Avalonia は 1 つの `WM_CHAR` を 1 文字の文字列にするので、絵文字は 2 つのイベントで届く（`WindowImpl.AppWndProc.cs` 261〜276 行目）。`WM_SYSCHAR` は文字にしない（Flutter も、`keyboard_manager.cc` 377〜382 行目）。経路は `KeyEvent` と同じで、フォーカスしたノードへ、capture を根から、bubble を根へ配る（§7「配る経路」）
 - **AltGr:** Windows は AltGr を左の Ctrl と右の Alt で送る（§7）。プラットフォームは、`KeyChar` を読む `ToUnicodeEx` を、Ctrl・Alt・Win を外したキーボードの状態でもう 1 回呼び、結果が違うかデッドキーなら `KeyEvent.PrefersCharacter` を立てる。`ToUnicodeEx` は、呼ぶとキーボードのデッドキーの状態を進めるので、2 回とも `wFlags` の bit 2（「キーボードの状態を変えない」、Windows 10 1607 以降、文書）で呼ぶ。1 回目は §7 の `KeyChar` の読み取りのとおり、すでにこの印で呼んでいる。印が無いと、2 回目の呼び出しがデッドキー（US-International の `'` の後の `a` など）の組み立てを壊す。GPUI と同じ比べ方で、GPUI も 2 回とも `0x4` を渡す（`events.rs` 1613〜1630・1641〜1688 行目）。GPUI は、その印があり、フォーカスした受け手が文字を受けるなら、キーの割り当てを飛ばす（`gpui/src/window.rs` 5988〜6007 行目）。TextField は、印のあるキーを命令にしない。命令は修飾キーの完全な一致で比べるので、AltGr の Ctrl+Alt+A は Ctrl+A にならない。Flutter は、左の Ctrl のすぐ後の右の Alt を見て、右の Alt を離したときに偽の Ctrl の Up を作る（`keyboard_manager.cc` 256〜279 行目）。XylemUI は作らない（K1 の決定のまま）
 - **IME の前:** P02c からは §4.7 の TSF に替わり、この形は TSF のスレッドの管理を作れないときの縮退として残る。XylemUI は P02c まで `WM_IME_*` を扱わず、`DefWindowProc` に渡す。`WM_IME_COMPOSITION` の文書は、`DefWindowProc` がそれを既定の IME ウィンドウに渡すと書く。日本語は、ウィンドウの隅に浮かぶ既定の IME ウィンドウで組み立てる。`WM_IME_CHAR` の文書は、このメッセージを「IME が変換の結果の文字を得たときに」送り、「Unicode のウィンドウでは `WM_CHAR` と同じ」と書く。`DefWindowProc` に渡すと `WM_CHAR` に直すと書いているのは、Unicode でないウィンドウについてだけである。確定した文字が `WM_CHAR` で届くかは、P02b の実装の最初に実機で確かめる。届くなら、そのまま `TextInputEvent` にする。届かなければ、`WM_IME_CHAR` を `WM_CHAR` と同じに文字にし、`DefWindowProc` には渡さない（渡すと、後から `WM_CHAR` でも届いて二重になりうる）。どちらでも、Todo の欄は P02b に残す（PR #482 のレビューへの対応で、オーナーが決めた）
@@ -1480,7 +1483,7 @@ public static Element KeepsFocusOnPress(this Element element, bool keeps = true)
 
 - 命令にしたキーは止める（§7 の `StopPropagation`）。命令にしないキーは止めないので、Tab のフォーカスの移動（§7.1）とスクロールのキー（§7 の既定の動作）は欄の外へ届く
 - Enter で、フォーカスは欄に残す。Flutter の 1 行の欄は `onSubmitted` を呼んでフォーカスを手放す（`editable_text.dart` 3738〜3763 行目）が、Avalonia は `AcceptsReturn` でなければ Enter を扱わずに親へ送り、zed の 1 行の編集は `menu::Confirm` へ渡す（`assets/keymaps/default-windows.json` 18 行目）。Todo で続けて項目を足すには、フォーカスが残るほうがよい
-- **単語の境界:** UAX #29 の単語の規則を `XylemUI.Text` に足し、`tools/UnicodeTableGen` で表を作る。Flutter は UAX #29 の境界を使う（`painting/text_painter.dart` 164〜186 行目）。Avalonia は文字を空白・英数字・その他の 3 つに分けて歩き、サロゲートを扱わない（`Utils/StringUtils.cs` 237〜250 行目）。単語の移動は、Flutter と同じく、空白と句読点で終わる境界を飛ばす。辞書を持たないので、漢字とひらがなは 1 字ずつ分かれ、続いたカタカナは 1 語になる
+- **単語の境界:** UAX #29 の単語の規則を `XylemUI.Text` に足し、`tools/UnicodeTableGen` で表を作る。Flutter は UAX #29 の境界を使う（`painting/text_painter.dart` 164〜186 行目）。Avalonia は文字を空白・英数字・その他の 3 つに分けて歩き、サロゲートを扱わない（`Utils/StringUtils.cs` 237〜250 行目）。単語の移動は、Flutter と同じく、空白と句読点で終わる境界を飛ばす。辞書を持たないので、漢字とひらがなは 1 字ずつ分かれ、続いたカタカナは 1 語になる。タイ語、ラオス語、クメール語、ビルマ語の字の範囲の中だけは、組み込んだ辞書の切れ目を使う（§4.15、行 T26）
 - **クラスタを 1 つずつ戻る時（作り手の選択、Issue #1772）:** 国旗（地域指示子）が続く所で、境目は続きの先頭から数えた偶奇で決まる（UAX #29 の GB12・GB13）。そのため、`Graphemes.PreviousBoundary` を 1 回呼ぶと、続きを先頭まで読む。←キーを押し続けたり、Backspace を繰り返したりして 1 つずつ戻ると、続きの長さの 2 乗の時間がかかる（国旗 5,000 個で、続きを約 2,500 万回読む）。そこで `TextEditor` は、前の呼び出しが見つけた続き（地域指示子と InCB Extend の続き。`Graphemes.Runs`）を持つ。持った続きの中を戻る間は、続きを読み直さない。持つのは、カーソルの移動（←・→）と、カーソルをクラスタの頭へ寄せる所（`Snap`）の両方である。→で進む時は、前に見つけた続きの終わりまで戻れば、その先頭をそのまま使う。文字を編集すると（Backspace・Delete、単語ごとの削除、貼り付け、IME の変換、元に戻す、アプリからの書き込み）、新しい文字と前の文字の、頭から同じ部分を比べ、続きをそこで切って持ち続ける。続きが見るのは、その終わりより前と先頭の 1 つ前の文字だけなので、編集より前の部分は正しいままである。比べるのは SIMD の比較で、編集が文字を写す量より多くは読まない。そのため、Backspace を押し続けても、続きを 1 回しか読まない。Chromium も、戻るたびに続きを数える（`backward_grapheme_boundary_state_machine.cc` の `kCountRIS`）。ICU は BreakCache が境界を覚えるので、戻り続ければほぼ線形になる（ソースからの推測）。持つのは欄の中だけで、外からは見えないので、作り手の選択とする
 - **単語ごとに動く・消す時（作り手の選択、Issue #2061）:** Ctrl+←・Ctrl+→・Ctrl+Backspace・Ctrl+Delete は、カーソルの前後の単語の境目を探す。ある位置が境目かどうかは、その位置のまわりの文字で決まる（UAX #29 の WB3〜WB16）。まわりを越えて読むのは、WB4 で飛ばす文字（Extend・Format・ZWJ）の続きと、WB15・WB16 で数える国旗の続きだけである。そこで、カーソルから 1 つずつ戻りながら、`Words.IsBoundary` でまわりの文字を見て、最初の境目を見つける。そこから先は `Words.NextBoundary` で進む。前の作りは、押すたびに行の頭（→と Ctrl+Delete は文字の頭）から読み直した。そのため、「word 」を 20,000 回並べた 1 行を端から端まで歩くと、約 20 億の code unit を読んだ。今の作りは、1 回押すごとにカーソルの近くの単語だけを読む。国旗だけが続く所では、続きの先頭を、code unit の SIMD の探索で見つける。この探索は規則を読まないが、読む量は続きの長さに比例する。どちらの作りでも境目は同じで、外からは見えないので、作り手の選択とする
 
@@ -1704,7 +1707,7 @@ public static Element Unselectable(this Element element);   // 子孫の文字�
     - **表の置き場所:** likelySubtags の表は 1 つで、`Localization.Resolve` が読む。ウィンドウを持つアプリは、宣言したロケールの数に依らず、いつもこの表を持つ。実行時に使うのは推定した文字体系だけである（地域は、表を作るツールがビルドの前に使う）。そこで実装の PR は、値を文字体系だけに縮めた表を、全部の値の表（80,384 バイト）と同じ方法で測り、小さければ縮めた表を入れる（Issue #880 の Grill でオーナーが決定）。測った結果、縮めた表を入れた（PR #936）。表は、文字体系を書いたキー 331 件と、言語と地域のキー 253 件のうち、文字体系がその言語だけのキーと同じ 132 件を外した 7,405 件である。外した 132 件は、どれも `und` と地域のキー（`und-FR`、`und-419` など。文字体系は `und` と同じ `Latn`）で、言語だけで引いても同じ文字体系になる。3 桁の地域のキーは `und-419` だけで、これも外れる。
 - **差し替え:** アプリは解決の関数を差し替えられる（`WindowOptions.ResolveLocale`。ヘッドレスは `HeadlessOptions.ResolveLocale`）。型は LC1 のまま `Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>?` で、LC2 でも変えない。2 つ目の引数には、宣言した表（`SupportedLocales`）の `Locale` を同じ順に並べて渡す。返したロケールから表を選ぶ規則は、下の「書式」の「表の無い時」に書く。ロケールを OS によらず固定するには、決まったロケールを返す関数を渡す。アプリの中の設定で言語を切り替えるには、アプリが自分のシグナルを作り、根の関数を `Localization.Provide(自分のシグナル, …)` で包む。シグナルの値は、宣言したロケールの表（`LocaleData`、下の「書式」）である。`Localization.Provide` は、ロケールの鍵と表の鍵の 2 つを、同じシグナルから置く（LC2 で足す。鍵の片方だけを置くと、文字の言語と書式のロケールが食い違う）。ウィンドウの持つシグナルに書き込む口は足さない（LC1 の実装の Grill でオーナーが決定、Issue #849）。OS の変更とアプリの書き込みのどちらが勝つかを決めることになるからである。Flutter も、固定はアプリの部品に `locale` を渡す形で、渡した値は同じ解決を通る（`packages/flutter/lib/src/widgets/localizations.dart` 819〜821 行目。この行は調査の報告によるもので、自分では読んでいない）。
 - **宣言する所:** アプリが対応するロケールの一覧は、`WindowOptions.SupportedLocales`（ヘッドレスは `HeadlessOptions.SupportedLocales`）に渡す（同じ決定）。LC2 で、一覧の要素の型を `Locale` から `LocaleData` に変える（`SupportedLocales = [CldrLocales.En, CldrLocales.Ja]`。鍵 `Localization.Data` と `Localization.Use24HourFormat`、`Localization.Provide` と一緒に、Issue #880 の Grill でオーナーが決定）。この参照が、そのロケールの表をバイナリに残す（下の「書式」の「宣言と参照」）。解決は、各要素の `Locale` で行う。
-- **書字の向き:** 向きの値（`Direction`、左から右と右から左）を Core に置く。§3.2 の `LayoutStyle.Direction` と同じ型である。既定は、解決したロケールの言語コードから出す。右から左にするのは ar・fa・he・ps・sd・ur の 6 つで、Flutter の `GlobalWidgetsLocalizations` の説明（`packages/flutter_localizations/lib/src/widgets_localizations.dart` 26〜34 行目）と同じである。Flutter の生成したコード（`lib/src/l10n/generated_widgets_localizations.dart`）が右から左にするのは、そのうち sd を除く 5 つである（141・1750・2218・3954・5049 行目）。sd は、Flutter の部品が対応する言語（同じファイルの 5430 行目からの `kWidgetsSupportedLanguages`）に無い。Flutter は向きをロケールの訳の値として持つ（`localizations.dart` 171 行目の `WidgetsLocalizations.textDirection`）。レイアウトを反転する実装は行 P03b のままで、P03b はこの値を読む。言語コードのほかに文字体系も見るか（`sd-Deva` は左から右に書く）は、P03b の Grill で決める。
+- **書字の向き:** 向きの値（`Direction`、左から右と右から左）を Core に置く。§3.2 の `LayoutStyle.Direction` と同じ型である。既定は、解決したロケールの言語コードから出す。右から左にするのは ar・fa・he・ps・sd・ur の 6 つで、Flutter の `GlobalWidgetsLocalizations` の説明（`packages/flutter_localizations/lib/src/widgets_localizations.dart` 26〜34 行目）と同じである。Flutter の生成したコード（`lib/src/l10n/generated_widgets_localizations.dart`）が右から左にするのは、そのうち sd を除く 5 つである（141・1750・2218・3954・5049 行目）。sd は、Flutter の部品が対応する言語（同じファイルの 5430 行目からの `kWidgetsSupportedLanguages`）に無い。Flutter は向きをロケールの訳の値として持つ（`localizations.dart` 171 行目の `WidgetsLocalizations.textDirection`）。レイアウトを反転する実装は行 P03b のままで、P03b はこの値を読む（§3.5）。行 P03b9 で、言語コードだけでなく文字体系も見る形に直す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302279879)。`sd-Deva` は左から右、`uz-Arab` は右から左になる。§3.5「どちらの向きになるか」）。
 
 LC1 の 7 点で決まる公開の形は、次のとおりである。
 
@@ -2545,7 +2548,7 @@ public static Element TextAlignment(this Element e, TextAlignment value);   // �
 ```
 
   - Start は行を始まりの辺に、End は終わりの辺に寄せ、Center は内容の箱の中央に置く。左右で決まる値（Flutter の `left`・`right`）は持たない（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））。両端揃え（Justify）は、行 T18 では持たず（決定（[問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））、行 T19 で足す（下の「両端揃え」）
-- **書字の向き（決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 左から右の葉では、Start が左で End が右である。右から左の葉では、Start が右で End が左になる。Center は向きによらない。葉の向きは、葉を作った所でいちばん近くに置かれたロケールの向き（§4.11「書字の向き」の `Localization.DirectionOf`）で、ロケールが変わればそれに従う。ロケールの無い所で作った葉は、左から右である。葉に言語を付けても（`.Language`）、向きは変わらない。行 P03b がノードの向き（`LayoutStyle.Direction`）を入れたら、葉はその値を読む。これは行を寄せる向きである。文の中の並びの向き（段落の向き）は、中身から決める（§4.2「段落の向き」）
+- **書字の向き（決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 左から右の葉では、Start が左で End が右である。右から左の葉では、Start が右で End が左になる。Center は向きによらない。葉の向きは、葉を作った所でいちばん近くに置かれたロケールの向き（§4.11「書字の向き」の `Localization.DirectionOf`）で、ロケールが変わればそれに従う。ロケールの無い所で作った葉は、左から右である。葉に言語を付けても（`.Language`）、向きは変わらない。行 P03b9 がロケールをノードの向き（`LayoutStyle.Direction`）につないだら、葉はその値を読む（§3.5「途中の段」）。これは行を寄せる向きである。文の中の並びの向き（段落の向き）は、中身から決める（§4.2「段落の向き」）
 - **基準の幅（決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））:** 行を置く幅は、layout が確定した葉の内容の箱の幅 $W$（border box の幅から padding と border を引いた幅）である。行 $i$ の幅を $w_i$（行末の空白を除いた幅、`LaidLine.Width`。決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)））とすると、行の左端 $x_i$ は、内容の箱の左端から測って次のとおりになる。
 
 $$
@@ -2772,6 +2775,7 @@ Chromium と同じく、CSS Text 4 の字の種類で分ける（`han_kerning.cc
 次の字までが行に収まらない時、行の最後の字が終わりの約物で、それを半分にすれば収まるなら、半分にして同じ行に置く（CSS Text 4 の `allow-end`、Chromium の `shaping_line_breaker.cc` 346〜356 行目）。
 
 - 半分にするのは、その字の後が折り返せる所の時だけである
+- 強制改行（LF、CR LF など）の直前の終わりの約物も、同じく半分にできる。強制改行で終わる行も 1 つの行で、CSS Text 4 の `allow-end` は行ごとに効くためである。Chromium の `shaping_line_breaker.cc` は約物の直後が折り返せる所かを見るが、強制改行の前でどう動くかは、確かめていない
 - 収まる行の終わりは、全角のまま置く。行の終わりをそろえる働きはしない
 - 行の中の空き（約物の間、和文と欧文の間）は縮めない。JLREQ §3.8.3 の縮める順は取らない
 
@@ -2836,7 +2840,12 @@ element.TextSpacing(TextSpacing.TrimPunctuation | TextSpacing.AutoSpace);
 - 詰める組の 2 字目の前は、整形が隣の字で変わる所である。そこを、HarfBuzz の unsafe-to-break と同じく「切ると危ない」所として印を付ける（Chromium も `unsafe_to_break_before_` に入れる）
 - そのため、詰める組の間で折り返すと、Pass2 が行の端を隣の字なしで整形し直す。行の頭の始め括弧は全角に戻り、問い 2 の決まりと合う
 - 内容の幅は、Issue #2019 の直しのとおり、Pass1 の幅と Pass2 の幅の広いほうで測る。詰めた幅で測った並びが、並べた時に広がって緊急ブレークで割れることは無い
-- 行の終わりで半分にする約物は、整形の時に、半分の送りも 1 つ求めて持つ（後が折り返せる所の、終わりの約物だけ）。Pass1 はこの値で収まるかを比べ、Pass2 は行の終わりを、その字に `halt` を付けて整形し直す（Chromium の `han_kerning_end`）
+- 行の終わりで半分にする約物は、半分にして減る幅を、要る時に求める（後が折り返せる所の、終わりの約物だけ）。Pass1 はこの値で収まるかを比べ、Pass2 は行の終わりのその字を半分にして並べる（Chromium は `han_kerning_end` で整形し直す）
+  - 最も狭い内容の幅も、この値を引くだけで求め、整形し直さない。`halt` はその字 1 つの送りを変える調整なので、行の中でその字を `halt` 付きで整形し直しても、減る幅は同じである（隣の字との詰め（`kern`）があっても同じ）。HarfBuzz を呼ぶのは、書体ごとに字を 1 回ずつだけである
+  - Pass2 は、Pass1 が半分にして収めた行を、初めから半分にして並べる。全角で 1 回並べてから並べ直すことはしない
+  - Pass2 も、その字を整形し直さない。1 回目の整形の字形から、その字だけを `halt` 付きで整形した時の送りと位置の差を引く。上と同じ理由で、行の中で整形し直した字形と同じになる（テスト `LineEnd_HalvedInPlace_HasTheGlyphsShapedAgainWithHalt` が、乱数の 400 個の文で確かめる）。行の終わりの後で字形が変わる（unsafe）時など、行の端をどのみち整形し直す時だけは、その中で `halt` を付ける。その字の前で折ると字形が変わる（詰めた組の後や、前の字と詰める）字も、行がその前の字を含むので、同じく整形し直さない（作り手の選択。半分にする行ごとの整形をなくすため）
+  - 減る幅は、書体ごとに、その字だけを `halt` 無しと有りで 1 回ずつ整形して求め、書体（`Font`）が字ごとに持つ。整形のたびに HarfBuzz を呼ばない（作り手の選択）
+  - 整形の結果は、減る幅を持たない。Pass1 は、収まらない候補でだけ、その前の字が終わりの約物かを見て、書体が持つ減る幅を引く（計測した理由、#2176）。初めは整形の時に約物ごとの配列を作って持ったが、葉 1 つに 100 バイトほどの配列が 2 つでき、1 万の葉を初めて並べる時の GC が 3 回から 5 回に増えて、20 ms ほど遅くなった
 - 最小の内容の幅は、終わりの約物を半分にした並びの幅である。その幅で並べると、最も広い並びは全角では収まらず、半分にして収まる（作り手の選択）。最大の内容の幅では、どの行も収まるので半分にしない
 
 #### 費用
@@ -2844,8 +2853,12 @@ element.TextSpacing(TextSpacing.TrimPunctuation | TextSpacing.AutoSpace);
 - **払う文字:** 詰める組になりうる 2 字が隣り合わない文字は、何も払わない。2 字がどちらも「その他」でなく、どちらも中や狭い字ではない時に、組になりうるとする（句読点・コロン・引用符の種類は書体で決まるので、ここでは種類を問わず数える）。読点と句点が言葉の間にあるだけの、多くの日本語の文は払わない。それは、改行の候補を探す時に、字ごとに引いている文字の表のビットと、1 つ前の字のビットで分かる（候補探しは、どの文字でも 1 回字を歩く。新しい歩きは足さない）。結果を整形の結果に 1 ビットで持ち、無ければ、詰める処理に入らない。Chromium も、8 ビットの文字と、始めと終わりの候補が無い文字は飛ばす（`han_kerning.h` 152〜156 行目の `MayApply`）
 - 約物を含んでも、書体が `halt` を持たなければ、書体ごとに 1 回だけの調べで止まる
 - 約物を含み、`halt` を持つ書体では、詰める字を機能の範囲として、同じ HarfBuzz の呼び出しに渡す。整形の呼び出しの数は増えない
-- 行の終わりの約物の半分の送りは、整形の結果の配列に、その字の数だけ持つ。配列は使い回し、変わらないフレームの割り当ては 0 である
-- 葉 1 つのメモリは 32 バイト増える。整形の結果が、詰める字の配列と unsafe にした位置の配列の参照、その数、約物を含むかの 1 ビットを持つためである（配列は詰める字がある時だけ作る）。`TextLeaf` の 1 バイトは、今の詰め物に収まる
+- 行の終わりの約物のために、整形の結果は配列を持たない。減る幅は書体が字ごとに持ち、要る時に引く（上の「行の端の整形し直しとの関係」）。変わらないフレームの割り当ては 0 である
+- 行の終わりで半分にできる約物を探すのは、半分にすると行が変わりうる所だけである。Pass1 は収まらない候補で、Pass2 は幅を超える行で、最も狭い内容の幅は、それまでの最も広い部分より広い部分でだけ探す。その時も、候補の前の字が終わりになりうる字（全角の終わり括弧、句読点、コロン、セミコロン、終わりの引用符）の時だけ、その位置が改行の候補かを二分探索で確かめ、書体の種類を引く。そういう字を 1 つも持たない文は、何も引かない。改行の候補を探す時に、読む性質から 1 ビットを立てて、整形の結果が持つ（約物の組のビットと同じ）。Wrap と Lay は、このビットを先に見る。詰める組が無い普通の文も、行の終わりの読点と句点は半分にできるので、組のビットでは止めない
+  - 計測した理由（#2176、Intel N100、1 万の葉）: ビットが無いと、約物の無い文も最も狭い内容の幅で候補ごとに字を調べ、並べ直しが 7 % 遅くなった。ビットを足した後も、最も狭い内容の幅で候補ごとに探すと、約物を含む文の並べ直しが、今の形より 1.5〜3.6 % 遅かった。Lay がビットより先に行の幅を測ると、約物の無い文でも行ごとに幅を測り直した（その関数 `TrimSpaces` が、標本の 2.6 % から 3.9 % に増えた）
+  - 半分にする字のある行は、字形を並べる輪の外の、別の関数で並べる。半分にする字の無い行は、前と同じ輪を回る（作り手の選択）
+  - 残る費用（#2176、Intel N100、1 万の葉、1 つ 11 字）: 約物を含む文の整形し直しは、行が同じ時に 3.0〜5.7 ms 遅い（1,000 字あたり 27〜52 µs）。行の終わりの約物を探し、字の種類を引く分である（標本では `EndMarkAt` と、その中の `ClassAt`）。`halt` の無い書体でも、約物を含む文は書体の調べまで進むので、1.8 ms（1,000 字あたり 16 µs）払う。整形し終えた文の幅を変えるだけの並べは、どの文でも変わらない
+- 葉 1 つのメモリは 32 バイト増える。整形の結果が、詰める字の配列と unsafe にした位置の配列の参照、その数、約物を含むかの 1 ビット（32 バイト）を持つためである（配列は、詰める字がある時だけ作る）。`TextLeaf` の 1 バイトは、今の詰め物に収まる。行の終わりの約物のビットも整形の結果の詰め物に収まり、葉は大きくならない（最初の配置の割り当てが、前と 1 バイトも違わない、#2176）
 - 和欧の空きは、`AutoSpace` を付けた葉だけが、整形の時に字を 1 回歩く。付けない葉は払わない
 - どれも整形の時の 1 回で、結果は `ShapedTextCache` が持つ。幅だけが変わるフレームは払わない。グリフのアトラスの鍵（`GlyphKey`）は変わらない（`halt` は字形を変えない）。`LineBreakCache` の鍵（幅）も変わらない
 - 実装の PR では、文字の整形と折り返し（`resize-text`）の時間を、`halt` を持つ書体と持たない書体、約物を含む文字と含まない文字で、NativeAOT で前と後を測る。含まない文字では main と見分けられないこと、割り当てが増えないことを書く
@@ -2856,5 +2869,165 @@ element.TextSpacing(TextSpacing.TrimPunctuation | TextSpacing.AutoSpace);
 - **JLREQ の例の行:** JLREQ の例の行で、空きと折り返す位置を確かめる（行 T22 の終わりの条件）
 - **画像（Windows、WARP）:** 游ゴシック（`halt` あり）とメイリオ（なし）で、詰めた行と空けた行を描く
 - **キャレットと選択:** コピーした文字と読み上げの文字が変わらないこと、キャレットが空きを 1 歩で越えること
+
+### 4.15 辞書で単語を切る言葉（行 T26、Issue #2488）
+
+タイ語、ラオス語、クメール語、ビルマ語は、単語の間に空白を置かない。UAX #14 はこれらの字を SA（Complex_Context）とし、切れ目は規則の外で、辞書などで決めるとしている。今の XylemUI は、LB1 の既定どおり SA を AL（Mn と Mc は CM）にする（`src/XylemUI.Text/LineBreak/LineBreaker.cs` 199〜204 行目）。そのため、空白の無い並びは 1 つの語になり、行より広ければ書記素の境界で切られる（§4.1「折り返し」）。単語の規則（UAX #29、§4.9「単語の境界」）でも、これらの字は ALetter でないので、Ctrl+←・Ctrl+→ は 1 クラスタずつ動く。
+
+オーナーの決定（[Issue #2488 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2488#issuecomment-8303238223)、2027-01-02）: 3 問とも推奨の案を選んだ。
+
+- **切れ目の元（決定）:** 単語の辞書を XylemUI に組み込む。Windows に入っている ICU（`icu.dll`）の辞書も、小さい学習モデル（LSTM）も使わない
+- **入れる範囲（決定）:** 辞書は、どのアプリにも入れる。アプリが選んだ時だけ入れる形は採らない
+- **単語の移動（決定）:** Ctrl+←・Ctrl+→、単語ごとの削除（Ctrl+Backspace・Ctrl+Delete）、ダブルクリックの選択、読み上げの単語（§4.4.1 の `word_starts`）も、折り返しと同じ切れ目を使う
+- 退けた形は `docs/design-decisions.md` の「辞書で単語を切る言葉（行 T26）」にある
+
+#### ほかの実装（担当の調べ）
+
+- Flutter（3.47.8）は ICU の `icudtl.dat` を exe の横に置き（`engine/src/flutter/shell/platform/windows/client_wrapper/include/flutter/dart_project.h` 65・80・88 行目）、SkParagraph は ICU の行の区切り（`UBRK_LINE`）で切る（skia `2e38f2d1e6` の `modules/skunicode/src/SkUnicode_icu.cpp` 97・276 行目）
+- Chromium（`a6c468734f`）の Blink は、ICU の行と単語の区切りを使う（`third_party/blink/renderer/platform/text/text_break_iterator_icu.cc` 73・81・650 行目）。取り込む ICU のデータは、区切りの辞書を全部残す（chromium/deps/icu `a5e48924` の `filters/common.json` 182 行目）
+- Avalonia 12.2.2 は、SA を AL か CM にするだけで、辞書を持たない（`src/Avalonia.Base/Media/TextFormatting/Unicode/LineBreakEnumerator.cs` 1612〜1615 行目）。今の XylemUI と同じである
+- GPUI（zed v1.25.3）は、単語の字の一覧（`crates/gpui/src/text_system/line_wrapper.rs` 501〜540 行目）にこれらの字を持たないので、どの字の間でも折り返しうる
+- Windows の部品（この機械、Windows のビルド 26300 で、短い文を 1 つずつ渡して確かめた）:
+  - `icu.dll`（ICU 72.1）の行と単語の区切りは、4 つの言葉とも単語で切った。データ（`C:\Windows\Globalization\ICU\icudtl.dat`、31,158,064 バイト）が辞書を持つ。ただし、ICU の版は Windows の更新で変わる。Windows 11 の 22000（§1 の最も古い版）が同じ辞書を持つかは確かめていない
+  - DirectWrite（`IDWriteTextLayout` の行）と Uniscribe（`ScriptBreak`）は、タイ語だけを切った。切り方は ICU と違い、「วันนี้」（今日）を 1 語にした。ラオス語とクメール語は切らなかった。Uniscribe はビルマ語を音節で切り、1 つのクラスタの中でも切った（「မ|င်္ဂ」）。WinUI の TextBlock は DirectWrite で組むので、同じになると見る（WinUI そのものでは確かめていない）
+- ICU4X（`unicode-org/icu4x` の icu@2.4.0）は、既定では LSTM を使う（`components/segmenter/src/line.rs` 322〜334 行目）。辞書は LSTM より速いが大きい（同 364〜367・411〜414 行目）
+
+#### 切れ目を探す処理（作り手の選択）
+
+- **自前の C#（導いた）:** 切れ目を探す処理は、`XylemUI.Text` に C# で書く。辞書を組み込む決定（上）と、右から左の並べ替えを自前の C# にした決定（[Issue #2131 の記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110467766)）から導いた。ICU4X を静的にリンクする形も NativeAOT の 1 つの exe に収まる（AccessKit と同じ形）が、改行の候補の列挙（UAX #14）を 2 つの実装に分けることになる
+- **ICU4C の手順を写す（作り手の選択）:** 手順は ICU4C（`unicode-org/icu` の release-79.1）の `icu4c/source/common/dictbe.cpp` の、タイ語・ラオス語・ビルマ語・クメール語の 4 つのエンジンを写す。Flutter、Chromium、Windows の `icu.dll` は、どれもこの手順で切るので、利用者がブラウザーや OS で見る切れ目と同じになる。ICU4X の辞書の手順は、辞書で最も長い語を取るだけで、先の語を見ない（`components/segmenter/src/complex/dictionary.rs` 29〜118 行目）ので、同じ文で別の切れ目になりうる。ライセンスは Unicode License V3 で、写した手順のファイルにその表示を残す
+  - 範囲: SA で、かつその言葉の文字体系（Script）の字が続く所を 1 つの範囲にする（`dictbe.cpp` 59〜74 行目の `findBreaks`、206・449・647・839 行目の字の集合）。範囲の切れ目は、範囲の中の字だけで決まる
+  - 語の選び方: タイ語は、先の 3 語まで辞書の候補を持ち、次の語も辞書にある選び方を採る（同 179 行目の `THAI_LOOKAHEAD`、233〜302 行目）。ラオス語・ビルマ語・クメール語のエンジンも、同じく先の 3 語まで見る（同 428・625・818 行目）
+  - 辞書に無い語: 次に辞書の語が始まりうる所まで進み、その並びを 1 つの語にする。前の語が短い時（タイ語は 3 字未満）は、前の語につなぐ（同 182〜186・304〜358 行目）。結合する字（Mn と Mc）の前では切らない（同 360〜365 行目）。タイ語の省略の記号 ฯ（U+0E2F）と繰り返しの記号 ๆ（U+0E46）は、前の語に付ける（同 189〜192・367 行目から）
+  - 行の区切りでは、辞書の切れ目を、その範囲の中の改行の候補にする。範囲の端では、今の UAX #14 の規則のまま決める。単語の区切りでも、範囲の中は辞書の切れ目、範囲の外と端は UAX #29 の規則である
+- **辞書の無い SA の字:** タイ・タム文字、新タイ・ルー文字などの SA の字は、辞書が無いので、今のまま AL として扱う。ICU4C も、エンジンの無い SA の字の中では切らない
+
+#### 辞書の表（作り手の選択）
+
+- **元:** ICU4C release-79.1 の単語の一覧 4 つ（`icu4c/source/data/brkitr/dictionaries/` の `thaidict.txt` 493,054 バイト、`laodict.txt` 673,894 バイト、`khmerdict.txt` 2,031,114 バイト、`burmesedict.txt` 1,164,408 バイト）。オーナーが取得を認めた（[Issue #2488 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2488#issuecomment-8303260311)）。UCD と同じく、`vendor/versions.lock` にデータの行として版と SHA-256 を書き、`tools/UnicodeTableGen` が表を作る。出力はリポジトリに入れる（§4.1「表の作り方」と同じ）
+- **形:** 言葉ごとに、共通の語尾を 1 つにまとめた語の有限オートマトン（最小の DAFSA）を、バイトの列に並べる。字は、言葉ごとの字の番号（タイ語 67、ラオス語 54、クメール語 82、ビルマ語 68 字。クメール語とビルマ語の一覧には ZWNJ・ZWJ も入る）で引く。辺は、字の番号（7 ビット）と最後の辺かの印で 1 バイト、その後に、行き先への相対の位置と、行き先が語の終わりかの印と、すぐ後ろに並ぶ状態かの印を、可変長の整数で持つ。すぐ後ろの状態へ行く辺は、位置を持たず 1 バイトで済む。表は `ReadOnlySpan<byte>` で持ち、実行の時に作り直さない
+- **大きさ（試しの値）:** 一覧から試しに作った表は、タイ語 127,301 バイト、ラオス語 157,782 バイト、クメール語 436,097 バイト、ビルマ語 228,658 バイト、合わせて 949,838 バイトだった。語の数はそれぞれ 26,383・30,550・81,028・41,120、状態の数は 17,325・24,794・67,897・44,828 である。行き先を 3 バイトの決まった長さで持つと 1,011,842 バイト、ICU4X の表は 1,035,843 バイト（icu@2.4.0 の `provider/data/segmenter/data/segmenter_dictionary_extended_v2.rs.data` の 4 つのバイト列の和）。試しは Python のスクリプトで作った。実装の表の大きさは、生成器が出した値で書き直す
+- **メモリ:** 表は exe の読むだけのデータに入り、ページは初めて引いた時に読まれる。プロセスが終わるまで持ち、手放すものは無い。どのアプリの exe も、表の分だけ大きくなる（上の決定。約 0.95 MB）
+- **ライセンス:** タイ語とクメール語の一覧は Unicode License V3 である。ラオス語の一覧は BSD 2 条項（ICU の `LICENSE` の 296〜334 行目）、ビルマ語の一覧は BSD 3 条項（同 338〜376 行目）で、どちらもバイナリの配布物に著作権の表示と条件を載せる。この 3 つの表示を、ICU の `LICENSE`（release-79.1）から変えずに写して `src/XylemUI.Text/LICENSE-ICU.txt` に置き、パッケージに入れる（§9 の表）。ICU の `LICENSE` の節は、見出しに一覧の名前（`laodict.txt` など）を持つので、どの表示がどの一覧の物かがわかる。辞書はどのアプリの exe にも入るので、アプリの配布物にも、ラオス語とビルマ語の一覧の BSD の表示が要る。配布物の第三者ライセンスの一覧（行 P10）に入れる
+
+#### いつ辞書を引くか（導いた）
+
+- **整形した時だけ:** 改行の候補は、文字を整形する時に 1 回求め、`ShapingResult` に持つ（`src/XylemUI.Text/LineBreak/ShapingResult.cs` 191〜195 行目）。幅だけが変わった時は、持った候補から折り返すだけで、辞書を引かない（§4.1「キャッシュ設計への影響」）。窓の大きさを変えても、辞書は引かない
+- **SA の字が無い文字:** 候補を求める歩みが SA の字に出会わなければ、辞書を引かない。ほかの言葉の文字の費用は、今と同じになる
+- **1 字打った時（作り手の選択）:** 切れ目は範囲の中の字だけで決まる（上の「範囲」）。そこで `ShapingResult` は、前の文字の範囲ごとの切れ目を持ち、新しい文字と前の文字の頭と終わりから同じ部分を比べ、変わらなかった範囲の切れ目を写す。辞書を引くのは、変わった範囲だけである。タイ語の文は句の間に空白を置くことが多く、範囲は空白で終わるので、1 つの範囲は句の長さになる。空白の無い 1 万字の範囲では、1 字ごとにその範囲の全部を引き直す。その時間は、実装の PR で N100 で測る（下の「確かめ方」）
+- **割り当て:** 先の語の候補と範囲の切れ目は、`LineBreaker` が持って使い回す配列に書く。何も変わらないフレームと、同じ長さの範囲を引き直すフレームは、割り当て 0 B にする
+
+#### 単語の移動と選択（決定、上の「単語の移動」）
+
+- Ctrl+←・Ctrl+→・Ctrl+Backspace・Ctrl+Delete、ダブルクリックとドラッグの単語の単位（§4.9「ポインタ」、§4.10）、読み上げの `word_starts`（§4.4.1 の問い 4。欄の Ctrl+←・Ctrl+→ と同じ規則で求める）は、辞書の範囲の中では、折り返しと同じ辞書の切れ目を使う
+- **今の動きからの変化:** 今は、これらの言葉の文で、Ctrl+→ が 1 クラスタずつ進み、ダブルクリックが 1 クラスタを選ぶ。T26 の後は、1 語ずつ進み、1 語を選ぶ。ほかの言葉の文の動きは変わらない
+- **位置の近くだけを読む形との関係:** 単語の境目は、今はその位置のまわりの字だけで決まる（§4.9「単語ごとに動く・消す時」、Issue #2061）。辞書の範囲の中の境目は、範囲の全部で決まる。そこで、キャレットが辞書の範囲の中にある時は、範囲の端まで戻り、範囲を 1 回切り、持った切れ目から境目を選ぶ（作り手の選択）。`TextEditor` は、国旗の続き（§4.9「クラスタを 1 つずつ戻る時」）と同じく、最後に切った範囲の切れ目を持ち、文字を編集するまで使い回す。Ctrl+→ を押し続けても、範囲を 1 回しか切らない
+- **省略記号:** 「…」で切る単位は書記素なので（§4.13、問い 2）、切る位置は変わらない。何行かで切る時の最後の行は、折り返しの結果なので、辞書の切れ目で決まる
+
+#### 言葉が混ざる時（導いた）
+
+- 範囲は文字体系ごとなので、タイ語の後にラオス語が続けば、別の範囲になる。範囲の終わりには、辞書は切れ目を置かない（`dictbe.cpp` 413〜416 行目。範囲の終わりの切れ目を捨てる）。範囲の端は今の UAX #14 の規則で決まり、SA の字どうしの間なので切らない
+- 数字、ラテン文字、空白、約物は SA ではないので、範囲を終える。その前後は今の UAX #14 と UAX #29 の規則で決まる
+- 段落の向きと右から左の並べ替え（§4.2）は、改行の候補を求めた後に行ごとに行うので、辞書と関わらない
+
+#### 確かめ方
+
+- **第 1 層（Text、どの OS でも同じ）:** 切れ目を探す処理は、文字の配列だけを読み、フォントも整形も使わない。そのため、同じテストが Windows、Linux、macOS で同じ結果になる。テストは文字を画面に置かずに、切れ目の位置を比べる
+  - タイ語: ICU4C の `icu4c/source/test/testdata/rbbitst.txt`（release-79.1、158,161 バイト）のタイ語の行（1309 行目からの「Thai Tests」と、1336・1362 行目からの例）。取得はオーナーが認めた（[Issue #2488 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2488#issuecomment-8303403889)）。ファイルは置かず、使う行だけをテストに写し、出どころを書く
+  - 4 つの言葉: 一覧の語をつないだ文で、切れ目が語の境になること、辞書に無い語と結合する字と ฯ・ๆ の扱い、範囲の端、言葉が混ざる所
+  - 割り当て: 何も変わらない時と、同じ長さの範囲を引き直す時に 0 B
+- **第 2 層（Text、Windows）:** 4 つの言葉の書体で、折り返した行を描く。書体は、notofonts/notofonts.github.io（`0a1451a5c3`）の NotoSansThai・NotoSansLao・NotoSansKhmer・NotoSansMyanmar の Regular（OFL）で、取得はオーナーが認めた（同じコメント）。テストには、使う字だけを切り出した物を、それぞれの OFL の文と一緒に置く（`tests/XylemUI.Text.Tests/Fonts/README.md` の作り方）
+- **ICU との比べ（計測の記録、ゲートではない）:** 同じ文を Windows の `icu.dll` に渡し、切れ目の違いを数えて記録する。`icu.dll` の辞書は版が違いうるので、違いは理由を書いて残す
+- **N100 で測る（実装の PR、Issue #2488 の終わりの条件）:** 初めて並べる時間（1,000 字あたり）、長い段落で 1 字打った後の 1 フレーム、割り当て、SA の字の無い文の時間が今と変わらないこと、exe の大きさの増え
+
+---
+
+### 4.16 縦書きの文字（行 P03c、Issue #2487）
+
+縦書きの文字の葉と入力欄で、字を上から下へ組む。配置（並び、大きさ、スクロール）は §3.6 が扱う。オーナーの答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303187176)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303293198)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303404447) にある。比べる相手は CSS Writing Modes Level 4、CSS Text Decoration Level 3、UAX #50、JLREQ（W3C の日本語組版処理の要件）、HarfBuzz である。
+
+```csharp
+// 縦書きの中の字の向き。名前は CSS の text-orientation から（2 巡目）。既定は Mixed
+public enum TextOrientation : byte { Mixed, Upright, Sideways }
+public static Element TextOrientation(this Element e, TextOrientation value);   // FontSize と同じく受け継ぐ
+// SpanStyle に足す欄: 範囲の中の字の向き（1 語だけ立てる、寝かせる）
+//   TextOrientation? Orientation = null
+
+// 縦中横。名前は CSS の text-combine-upright から（2 巡目）
+public static Element CombineDigits(this Element e, int digits);               // digits n。2〜4、0 は切る（既定）
+public static TextSpanScope CombineUpright(this ref NodeTextWriter writer);     // all。範囲の形（§4.8 の書き手）
+```
+
+**字の向き（決定、1 巡目: 選べるようにする）**
+
+- 導いた: 字ごとの向きは UAX #50 の Vertical_Orientation で決まる。値は 4 つで、U は立てる、R は右へ 90 度寝かせる、Tu と Tr は縦用の字形を使い、無ければ Tu は立て、Tr は寝かせる（UAX #50 §3.1 の表 1）
+- `Mixed` は、U・Tu・Tr を立て、R を寝かせる（CSS Writing Modes 4 §5.1.2）。日本語は立ち、英単語は寝る
+- `Upright` は、すべての字を立てる。その範囲の BiDi の向きは左から右として扱う（CSS §5.1）
+- `Sideways` は、すべての字を右へ 90 度寝かせる（CSS §5.1）
+- 導いた: UAX #50 の表は、UAX #9 と UAX #14 の表と同じく、`vendor/versions.lock` の UCD の `VerticalOrientation.txt` から生成器で作る（上の「表の作り方」）
+
+**整形（導いた）**
+
+- 立てる字の run は、HarfBuzz のバッファの向きを `HB_DIRECTION_TTB` にして整形する。HarfBuzz は TTB のバッファに `vert` と `vkrn` を自分で掛け、`kern`・`liga`・`calt` などの横だけの機能を掛けない（harfbuzz の `src/hb-ot-shape.cc`）
+- `vrt2` は使わない。OpenType の機能の登録簿は `vrt2` を `vert` と一緒に使うことを禁じ、CSS も `vrt2` を使わない（CSS Writing Modes 4 §5.1.2）。§8.3 の `vrt2` の記述は、この節で直した
+- 送りと原点は、書体の `vmtx` と `VORG` から HarfBuzz が読む（`hb_font_get_glyph_v_advances`、`hb_font_get_glyph_v_origins`）。`vmtx` の無い書体では、HarfBuzz の代わりの値（送りは 1 em）を使う。CSS も、縦の寸法の無い書体では作ることを求める（CSS §5.1.1）
+- 寝かせる run は、横書きと同じく横の寸法と機能で整形し、右へ 90 度回して置く。機能は横書きと同じで、書体に `vrtr` があれば掛ける（CSS §5.1.1）。回した run のベースラインは、行の中央のベースラインに合わせる（CSS Writing Modes 4 §4.2 の縦書きの既定のベースライン `central`）
+- `vert` の無い書体の約物（決定、2 巡目: 右上へ移す）: HarfBuzz は、書体が `vert` を持たない時、Unicode の縦の形（U+FE10〜U+FE19 など）の字形が書体にあれば、それに替える（`hb_ot_rotate_chars`）。それも無い時、「、」と「。」（Tu）は横書きの字形のまま立ち、マスの左下に来る。この 2 つは、字形をマスの右上へ、横と縦に半角ずつ移して置く（JLREQ の縦書きの句読点の位置）。「」（）ー〜などの Tr の字は、縦の形が無ければ寝かせるので、移さない。作り手の選択: `vert` が効いたかは、横書きの字形の番号と比べて見分ける
+- 約物の空き（§4.14）は、縦書きでは `halt` の代わりに `vhal` を使う。`vchw` は使わない。登録簿は、JLREQ の空きを自分で組む処理系に `vchw` を使わないよう書く
+
+**縦中横（決定、1 巡目: 範囲の指定と自動の両方）**
+
+- `CombineUpright` の範囲の字と、`CombineDigits(n)` が指す、前後が数字でない n 桁以下の ASCII の数字の並びを、1 字分のマスに横に組む（CSS Writing Modes 4 §9.1）。横書きでは何もしない
+- 組み方（導いた: CSS §9.1.2・§9.1.3）: 範囲の字を横書きで整形し、1 em の正方形に収めて中央に置く。全角の字は、先に全角でない字に替える（§9.1.3.1）。幅が 1 em を越える時は、書体に `hwid`・`twid`・`qwid` があれば使い、それでも越える時は横だけを縮める（作り手の選択: CSS は縮め方を決めない）
+- 範囲の中では折り返さない。折り返しは、範囲を中身のままの字として扱う。約物の空きと両端揃えは、範囲を 1 つの字（U+FFFC）として扱う（CSS §9.1.2）
+- 導いた: キャレットは範囲の中の字の間にも止まり、その時は範囲の中で横に並んだ字の間に縦の棒で出す。CSS は選択を決めていない
+
+**行（導いた）**
+
+- 行の高さ（`LineHeight`）は、縦書きでは行の幅になる。行は送りの向き（`VerticalRl` では右から左）に並ぶ
+- `TextAlignment` の `Start` は行の上の端、`End` は下の端である（§4.12 の「書字の向き」と同じく、`Direction.Rtl` の行では逆）
+- 縦書きで測った大きさ（§3.2「文字の葉」）は、幅と高さを入れ替えて返す。折り返す幅は、包む箱の高さである
+
+**装飾の線**
+
+- 取り消し線は、行の中央を通す（CSS Text Decoration 3 §2.1）
+- 下線の側（決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303404447): 言葉に従う）: 言語が日本語か中国語の文は右、ほかの言語は左に引く。CSS Text Decoration 3 の付録 B の既定のスタイルシートが、日本語に `text-underline-position: right` を書く。ほかの言語の `auto` は、アルファベットのベースラインより下、つまり左に引く（同 §2.5）
+
+**キャレットと選択（作り手の選択: CSS の行の箱から）**
+
+- キャレットは、行の幅いっぱいの横の棒である。太さは横書きのキャレットの幅と同じである
+- 選択は、行ごとに 1 本の縦の帯で、選んだ字の範囲の高さと行の幅を持つ
+
+**キー（導いた: 画面の向き。Gecko の bug 1077515 と Word）**
+
+- ↑ は前の字、↓ は次の字へ動く（行に沿って）。← と → は隣の行へ移る。`VerticalRl` では ← が次の行、→ が前の行である。`VerticalLr` では逆である。行を移る時は、今と同じく画面の縦の位置を保つ（§4.2 の「↑ と ↓」を縦に読み替えた物）
+- Home と End は、行の上の端と下の端へ動く。Ctrl+↑ と Ctrl+↓ は、語ごとに動く（§4.2 の Ctrl+← と Ctrl+→ を縦に読み替えた物）
+- Shift を付けると、同じ動きで選択を伸ばす
+- 採らない形: ← と → を次の字と前の字にする形（WebKit の bug 62833 の時の WebKit と、Mongolian の i18n の報告が誤りとする Chrome の形）。正しいとする上流が無い
+
+**IME（導いた）**
+
+- TSF には、文の属性 `TSATTRID_Text_VerticalWriting` を 0 でない値で返す。作り手の選択: `TSATTRID_Text_Orientation` に 2700 を返す。Gecko は、これが無いと候補の窓が縦にならなかった（Mozilla の bug 1130935。文書には無い）。P03c6 で、Microsoft IME で手で確かめる
+- 変換中の字の矩形（`ITfContextView::GetTextExt`）は、縦に組んだ字の画面の矩形を返す
+- macOS の `NSTextInputClient` の `drawsVerticallyForCharacterAtIndex:` は、縦書きの字で真を返す（行 P06 で入れる）
+
+**読み上げ（導いた）**
+
+- AccessKit の文の run に `TextDirection::TopToBottom` を書く（accesskit 0.25.1 の `accesskit/src/lib.rs` 438〜444 行目）。文の範囲と当たり判定は、AccessKit がこの向きで解く（`accesskit_consumer/src/text.rs`）
+- UIA の `TextFlowDirections` の属性（`Vertical` と、`VerticalRl` では `RightToLeft` も）は、手元の accesskit の Windows の adapter に見当たらない。NVDA と Narrator がどう読むかは、P03c7 で確かめる。読み方が崩れる時は、その時に上流の形を調べて聞く
+
+**費用（導いた）**
+
+- 縦書きを使わない文は、整形と折り返しの道が横書きのままである。作り手の選択: 文字の葉が向きを持つビットは、今の詰め物に収まるかを P03c2 で `Unsafe.SizeOf` を読んで確かめ、収まらなければ増える分を PR に書く。P03c2 で、横書きの `resize-text` と `text-spacing` の時間と割り当てが main のばらつきの中にあることを N100 で測る
+- 縦書きの文は、寝かせる run ごとに横の整形を 1 回、縦中横の範囲ごとに 1 回多く整形する
+
+**確かめ方**
+
+- 整形: 縦の寸法を持つ書体（Noto Sans JP、游ゴシック）と持たない書体で、立てる字の送りと原点、`vert` の字形、寝かせた英単語の位置を、HarfBuzz の値と比べる
+- 行: 「吾輩は猫である。」を縦に組み、行の区切り、句読点の位置（右上）、約物の空きを、横書きの同じ文と比べる
+- 縦中横: 「12」「2025」「!?」の範囲と `CombineDigits(2)`・`(4)` で、1 em に収まることと、前後が数字の時に組まないことを確かめる
+- キーとキャレット: 上のキーの表を、`VerticalRl` と `VerticalLr`、`Direction.Rtl` の行で確かめる
+- 画像（Windows、WARP）: 縦書きの段落、縦中横、寝かせた英単語、下線と取り消し線を、ライト、ダーク、ハイコントラストで撮り、1 枚ずつ見る
+- NVDA: 縦書きの段落を、字、語、行ごとに読ませる（P03c7）
 
 ---
