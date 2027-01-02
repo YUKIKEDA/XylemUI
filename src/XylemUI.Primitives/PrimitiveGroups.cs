@@ -701,6 +701,7 @@ internal static class PrimitiveGroups
                 TreeActions();
                 ColumnViewActions();
                 DataGridActions();
+                TextActions();
                 Rows(ListBoxRows, PrimitiveKeyBindings.AddListBox);
                 Rows(DataGridRows, PrimitiveKeyBindings.AddDataGrid);
             });

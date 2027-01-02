@@ -84,6 +84,7 @@ public class WaveShapesTests
         int same = 0;
         for (int frame = 0; frame < 2; frame++)
         {
+            PerformanceAssert.EndBackgroundGc();
             before = GC.GetAllocatedBytesForCurrentThread();
             waves.BeginFrame();
             for (int i = 0; i < shapes.Length; i++)
@@ -102,7 +103,12 @@ public class WaveShapesTests
 
         for (int i = 0; i < 40; i++)
         {
-            before = i == 20 ? GC.GetAllocatedBytesForCurrentThread() : before;
+            if (i == 20)
+            {
+                PerformanceAssert.EndBackgroundGc();
+                before = GC.GetAllocatedBytesForCurrentThread();
+            }
+
             waves.BeginFrame();
             _ = waves.Get(2, 0, 100 - i);
         }

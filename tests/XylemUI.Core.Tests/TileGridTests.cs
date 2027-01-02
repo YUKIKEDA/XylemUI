@@ -280,7 +280,7 @@ public sealed class TileGridTests(UiThreadFixture ui)
             grid.Frames(1);
 
             Assert.True(focused);
-            Assert.Equal(grid.Rows[77], grid.Tree.Focus.Focused);
+            Assert.Equal(grid.Rows[77], grid.Tree.MainWindow.Focus.Focused);
             Assert.Equal(900, grid.Offset);
         });
 

@@ -15,11 +15,16 @@ namespace XylemUI.Primitives;
 /// box's bottom, within half a pixel (a pixel at the end of the scroll); false for every row while the box keeps room for its scroll
 /// bar below. A look that frames the table leaves out the row's line below while it is true (design §13.1, "表と列のあるツリーの値").
 /// When the row changes, only the row that left and the row that came are told.</param>
+/// <param name="Details">The row's details (design §13.1, "行の詳細"): a data grid's with <c>RowDetails</c>, which the row holds below
+/// its cells, in a surface of the look's own; none (<see cref="Element.IsNone"/>) for a table's row and a data grid's with no details.
+/// They come and go with the row's <c>RowDetailsVisibility</c> and <c>OpenRowDetails</c>; the node stays, empty while they are
+/// hidden. The colors of the row's selection and of the pointer over it belong to the cells' part.</param>
 public readonly record struct TableRowLook<T>(
     IReadOnlySignal<T> Item,
     IReadOnlySignal<bool> IsSelected,
     Element Cells,
-    IReadOnlySignal<bool> MeetsBottom
+    IReadOnlySignal<bool> MeetsBottom,
+    Element Details = default
 )
 {
     /// <summary>

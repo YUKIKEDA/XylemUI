@@ -139,13 +139,13 @@ public sealed class DrawerTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        var focused = new List<NodeHandle> { app.Tree.Focus.Focused };
+        var focused = new List<NodeHandle> { app.Tree.MainWindow.Focus.Focused };
         AccessibilityNodeInfo dialog = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
         for (int tab = 0; tab < 2; tab++)
         {
             _ = app.Keyboard.Press(Key.Tab);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.Focus.Focused);
+            focused.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         bool openerTook = app.Focus(opener);
@@ -157,7 +157,7 @@ public sealed class DrawerTests
         Assert.Equal((SemanticsStates.Modal, "Dialog"), (dialog.States & SemanticsStates.Modal, dialog.Name));
         Assert.Empty(app.Popups);
         Assert.False(open.Get());
-        Assert.Equal(opener.Node, app.Tree.Focus.Focused);
+        Assert.Equal(opener.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

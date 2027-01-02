@@ -151,7 +151,7 @@ public static partial class Primitive
         // The focus leaving the field; a window that stops being active keeps it, as the field keeps its selection.
         private void FocusOut(in FocusEvent e)
         {
-            if (e.TargetNode == _field && _tree.Focus.Focused != _field)
+            if (e.TargetNode == _field && _tree.WindowOfPart(_field).Focus.Focused != _field)
             {
                 _focused.Set(false);
             }

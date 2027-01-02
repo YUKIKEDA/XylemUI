@@ -227,9 +227,12 @@ internal static class DialogCost
             }
 
             // An input that moves the focus moves it to the dialog's other button; one that did not would time nothing.
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             Frame(input);
-            if (_tree.Popups.PopupContaining(_tree.Focus.Focused) is null || (moves && _tree.Focus.Focused == focused))
+            if (
+                _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is null
+                || (moves && _tree.MainWindow.Focus.Focused == focused)
+            )
             {
                 throw new InvalidOperationException("The focus is not on the dialog's buttons.");
             }
@@ -266,7 +269,7 @@ internal static class DialogCost
             var draw = new double[Samples];
             for (int i = 0; i < Samples; i++)
             {
-                NodeHandle from = _tree.Focus.Focused;
+                NodeHandle from = _tree.MainWindow.Focus.Focused;
                 long start = Stopwatch.GetTimestamp();
                 Tab();
                 long delivered = Stopwatch.GetTimestamp();
@@ -274,7 +277,7 @@ internal static class DialogCost
                 long laidOut = Stopwatch.GetTimestamp();
                 _frames.RunFrame();
                 long end = Stopwatch.GetTimestamp();
-                if (_tree.Focus.Focused == from || _tree.Popups.PopupContaining(_tree.Focus.Focused) is null)
+                if (_tree.MainWindow.Focus.Focused == from || _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is null)
                 {
                     throw new InvalidOperationException("Tab did not move the focus inside the dialog.");
                 }
@@ -315,7 +318,7 @@ internal static class DialogCost
             Open();
             Key(XylemUI.Key.Escape, PhysicalKey.Escape);
             _frames.RunFrame();
-            if (_open.Get() || _tree.Popups.PopupContaining(_tree.Focus.Focused) is not null)
+            if (_open.Get() || _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is not null)
             {
                 throw new InvalidOperationException("Esc did not close the dialog.");
             }
@@ -356,7 +359,7 @@ internal static class DialogCost
                 Open();
                 last.InFrames = 0;
                 long before = GC.GetAllocatedBytesForCurrentThread();
-                while (_tree.Animations.Count > 0)
+                while (_tree.MainWindow.Animations.Count > 0)
                 {
                     Step();
                     _frames.RunFrame();
@@ -368,7 +371,7 @@ internal static class DialogCost
                 Close();
                 last.OutFrames = 0;
                 before = GC.GetAllocatedBytesForCurrentThread();
-                while (_tree.Animations.Count > 0)
+                while (_tree.MainWindow.Animations.Count > 0)
                 {
                     Step();
                     _frames.RunFrame();
@@ -376,7 +379,7 @@ internal static class DialogCost
                 }
 
                 last.OutBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                if (_tree.Popups.PopupContaining(_tree.Focus.Focused) is not null)
+                if (_tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is not null)
                 {
                     throw new InvalidOperationException("The dialog did not leave.");
                 }

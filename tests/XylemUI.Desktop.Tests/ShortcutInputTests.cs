@@ -254,7 +254,7 @@ public sealed class ShortcutInputTests
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.Keyboard.Press(Key.Escape);
         Read("Ctrl+K Ctrl+S");
-        Assert.Empty(app.Tree.Popups.Opened);
+        Assert.Empty(app.Tree.MainWindow.Popups.Opened);
 
         Assert.Equal([(string.Empty, string.Empty), (string.Empty, Recording), ("Ctrl+K Ctrl+S", Recording), ("Ctrl+K Ctrl+S", string.Empty)], read);
     }
@@ -308,14 +308,14 @@ public sealed class ShortcutInputTests
         _ = app.PumpAndSettle();
 
         Assert.Equal((before.Top - 20, 4f, 4f), (after.Top, before.Gap, after.Gap));
-        Assert.Equal(under.Node, app.Tree.Focus.Focused);
-        Assert.Empty(app.Tree.Popups.Opened);
+        Assert.Equal(under.Node, app.Tree.MainWindow.Focus.Focused);
+        Assert.Empty(app.Tree.MainWindow.Popups.Opened);
 
         (float Top, float Gap) Read()
         {
             _ = app.PumpAndSettle();
             Rect box = app.Frames.WindowBox(field.Node);
-            Rect words = app.Frames.WindowBox(Assert.Single(app.Tree.Popups.Opened).Frame);
+            Rect words = app.Frames.WindowBox(Assert.Single(app.Tree.MainWindow.Popups.Opened).Frame);
             return (box.Y, MathF.Round(words.Y - box.Y - box.Height, 3));
         }
     }

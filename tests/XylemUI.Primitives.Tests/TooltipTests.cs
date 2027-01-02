@@ -323,7 +323,7 @@ public sealed class TooltipTests
         await Shown(app, 50, 15);
 
         _ = app.Keyboard.Press(Key.Tab);
-        bool tabbed = app.Tree.Focus.Focused == second.Node;
+        bool tabbed = app.Tree.MainWindow.Focus.Focused == second.Node;
         _ = app.Focus(first);
         open.Set(true);
         _ = app.PumpAndSettle();

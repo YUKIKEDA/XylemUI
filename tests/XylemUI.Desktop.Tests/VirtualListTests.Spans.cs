@@ -397,10 +397,10 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
-        NodeHandle first = app.Tree.Focus.Focused;
+        NodeHandle first = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
-        NodeHandle second = app.Tree.Focus.Focused;
+        NodeHandle second = app.Tree.MainWindow.Focus.Focused;
 
         Assert.Equal([("e0_0", 200f), ("e0_1", 100f), ("e0_2", 0f)], children);
         Assert.Same(nodes[0].Parent, nodes[2].Parent);

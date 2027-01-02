@@ -179,7 +179,7 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
 
             frames.Resize(new Size(200, 100), 1);
 
-            Assert.Same(tree.Images, target.Images);
+            Assert.Same(tree.MainWindow.Images, target.Images);
         });
 
     /// <summary>

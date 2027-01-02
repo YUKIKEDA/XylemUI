@@ -110,7 +110,7 @@ public sealed class InvisibleWindowTests(UiThreadFixture ui)
         {
             using var window = new TestWindow(CounterApp.Counter, Options, useWarp: true);
             Win32FrameScheduler scheduler = window.Scheduler;
-            NodeHandle column = window.Tree.Nodes.GetRef(window.Tree.Root).FirstChild;
+            NodeHandle column = window.Tree.Nodes.GetRef(window.Tree.MainWindow.Root).FirstChild;
             int presents = window.Frames.PresentCount;
             Assert.True(window.Window.IsShowing);
 
@@ -163,7 +163,7 @@ public sealed class InvisibleWindowTests(UiThreadFixture ui)
 
             (int Width, int Height) before = window.Window.ClientSize;
             _ = ShowWindow(window.Window.Hwnd, leave);
-            NodeHandle column = window.Tree.Nodes.GetRef(window.Tree.Root).FirstChild;
+            NodeHandle column = window.Tree.Nodes.GetRef(window.Tree.MainWindow.Root).FirstChild;
             window.Tree.SetBackground(column, new Paint(Color.FromRgb(0xCC3333)));
             int presents = window.Frames.PresentCount;
             Color[]? taken = null;
@@ -200,7 +200,7 @@ public sealed class InvisibleWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var window = new TestWindow(CounterApp.Counter, Options, useWarp: true);
-            NodeHandle column = window.Tree.Nodes.GetRef(window.Tree.Root).FirstChild;
+            NodeHandle column = window.Tree.Nodes.GetRef(window.Tree.MainWindow.Root).FirstChild;
             window.Tree.SetBackground(column, new Paint(Color.FromRgb(0xCC3333)));
             Color[]? taken = null;
             (int Width, int Height) size = default;
