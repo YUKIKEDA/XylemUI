@@ -92,6 +92,16 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
     public DocumentPosition CompositionStart => _composingAt;
 
     /// <summary>
+    /// Gets the first position of the document; the default in a document of no blocks.
+    /// </summary>
+    public DocumentPosition Start => Near(-1, 0);
+
+    /// <summary>
+    /// Gets the last position of the document; the default in a document of no blocks.
+    /// </summary>
+    public DocumentPosition End => Near(_document.TopBlocks.Count - 1, _document.TopBlocks.Count);
+
+    /// <summary>
     /// Stops hearing of the changes others make to the document.
     /// </summary>
     public void Dispose() => _document.RemoveEditor(this);
@@ -206,7 +216,7 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
 
         // The rule is the character after its offset 0 and before its offset 1. At its other side, a block of text beside it takes the
         // caret, at its end before the rule or its start after it, and nothing is deleted (decided by the owner, Issue #2026); a rule
-        // beside it is deleted (提案（オーナーの確認待ち）).
+        // beside it is deleted (decided by the owner, Issue #2026 comment 8302058239).
         int index = TopIndex(block.Id);
         if (forward == (caret.Offset == 0))
         {
@@ -494,8 +504,12 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
 
     private static DocumentSelection Caret(DocumentPosition position) => new(position, position);
 
-    // The text of a block that has some of its own: a paragraph, a heading, or a cell.
-    private static InlineText? TextOf(Block block) =>
+    /// <summary>
+    /// Returns the text of a block that has some of its own: a paragraph, a heading, or a cell.
+    /// </summary>
+    /// <param name="block">The block.</param>
+    /// <returns>The text; <see langword="null"/> for a block of another kind.</returns>
+    public static InlineText? TextOf(Block block) =>
         block switch
         {
             ParagraphBlock paragraph => paragraph.Text,
@@ -831,15 +845,24 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
 
     private int TopIndex(BlockId id) => _document.TopBlocks.IndexOf(_document.TopOf(id));
 
-    // The selection's ends in the order of the document.
-    private (DocumentPosition Start, DocumentPosition End) Ordered()
+    /// <summary>
+    /// Returns the selection's ends in the order of the document.
+    /// </summary>
+    /// <returns>The end first in the document, and the other.</returns>
+    public (DocumentPosition Start, DocumentPosition End) Ordered()
     {
         DocumentPosition anchor = Selection.Anchor;
         DocumentPosition focus = Selection.Focus;
         return Compare(anchor, focus) <= 0 ? (anchor, focus) : (focus, anchor);
     }
 
-    private int Compare(DocumentPosition a, DocumentPosition b)
+    /// <summary>
+    /// Compares two positions of the document in its order.
+    /// </summary>
+    /// <param name="a">A position.</param>
+    /// <param name="b">Another position.</param>
+    /// <returns>Less than 0 when <paramref name="a"/> comes first, 0 when the two are the same, more than 0 otherwise.</returns>
+    public int Compare(DocumentPosition a, DocumentPosition b)
     {
         if (a.Block == b.Block)
         {

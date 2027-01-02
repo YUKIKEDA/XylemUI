@@ -6920,6 +6920,7 @@ public sealed record RichTextFieldOptions
     public Func<RichTextState, Element>? SelectionBar { get; init; }  // 選んだ時のボタンの列。null は出さない。テーマが渡す
     public Func<ClipboardImage, Task<string?>>? ImagePasted { get; init; }  // 番地を返す。null は貼り付けない
     public Action? OnSubmit { get; init; }                         // Enter で送る
+    public bool SubmitWithModifier { get; init; }                  // true なら Enter は段落を分け、Ctrl+Enter だけが送る
     public string? Placeholder { get; init; }
     public bool ReadOnly { get; init; }
     // Look・LinkClicked・ImageFor・TokenizerFor・TokenStyle は DocumentViewOptions と同じ名前
@@ -7002,8 +7003,28 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 
 - **Shift+Enter（導いた）:** ブロックを分けずに改行を入れる。Enter がブロックを分けるので、分けずに改行する道が要る。super_editor も同じである（`default_editor/text.dart` 3300〜3322 行目）
 - **チャットの送信（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8092679779)））:** `OnSubmit` を渡した時だけ、Enter で送る。IME の変換を決める Enter では送らない。渡さなければ、Enter はいつも新しい段落を作る
+  - Enter で送る欄では、Ctrl+Enter（macOS では Cmd+Enter）でも送る（決定（[コメント 8297398692](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297398692)））
+  - `SubmitWithModifier` を true にした欄では、Enter は段落を分け、Ctrl+Enter だけが送る。既定は false で、Enter で送る（決定（[コメント 8297398692](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297398692)））。長い文を書くチャットの欄のための形である
+  - IME の確定では送らない。IME が改行だけを確定した時も送らず、ブロックの中の改行にする（導いた: 上の「IME の変換を決める Enter では送らない」と同じく、送るのはキーの Enter だけである）
 - **コードの中の Enter（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））:** 上の「行の頭」と同じく、前の行の頭の空白を写す
 - **ブロックの `Id`:** 分けた時は、前の半分が元の `Id` を持ち、後ろの半分が新しい `Id` を持つ。つないだ時は、前のブロックの `Id` が残る。中のブロックを直した時は、外側のブロックも作り直すが、`Id` はそのまま写す
+
+**欄の動き（行 RT1 の 2 本目）:**
+
+- **欄の高さ（決定（[コメント 8297275333](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297275333)））:** 欄は中身に合わせて伸びる。上限は、アプリが書く `.MaxHeight(...)` で決め、超えたら欄の中でスクロールする。新しい名前は足さない。WinUI の RichEditBox も `MaxHeight` で決める（担当の調べ）。ブロックは `VirtualFor` で並べ、見えるブロックとキャレットのブロックだけを作る。高さの限りの無い親の中の `VirtualFor` は、[#2400](https://github.com/YUKIKEDA/XylemUI/issues/2400) で見える行だけを作る形にする（オーナーの決定。§3.4「作る行の数」の今の文は、限りの無い所では全部の行を作るとしている）。欄をスクロールする列の中に置いた時に見える行だけを作ることのテストは、#2400 がマージされた後に足す
+- **読むだけの欄（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)））:** `ReadOnly` の欄は、点滅するキャレットを出さない。選択とコピーは、マウスでもキーでもできる。TextField の読むだけの時とは動きが分かれる。Flutter の既定も出さない（担当の調べ）
+- **上下の矢印（導いた）:** ↑ と ↓ は、ブロックをまたいでも、初めに押した時の横の位置（列）を保つ。TextField（§4.9）と Flutter と同じである。区切りの線は飛ばす
+- **区切りの線を越える矢印（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)））:** 区切りの線の前の段落の終わりで → を押すと、線の前（`Offset` 0）、線の後（`Offset` 1）、下の段落の頭の順に止まる。← はその逆である。キャレットは、線の前では線の箱の左の端に、線の後では右の端に、線の箱の高さで出す。super_editor と同じ形である（担当の調べ）
+- **段落の移動（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)）、名前は決定（[コメント 8297769512](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297769512)））:** Ctrl+↑ は今の段落の頭へ行き、頭にいればもう 1 回で前の段落の頭へ行く。Ctrl+↓ は次の段落の頭へ行き、最後の段落では文書の終わりへ行く（最後の段落での動きは作り手の選択）。Shift を足すと選択を広げる。見出しも段落として数え、区切りの線は飛ばす。動作は `text::MoveParagraphUp`・`MoveParagraphDown`・`SelectParagraphUp`・`SelectParagraphDown` である
+- **選択の見た目（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)））:** 段落をまたぐ選択では、選択の中の空の段落と、選択が越えていく段落の終わりに、空白 1 つ分の幅を選択の色で塗る。選択の最後の段落の終わりには塗らない
+- **選んだ区切り線（決定（[コメント 8300829775](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8300829775)））:** 選択が区切り線を含む時は、線の箱の全体に、選択の色を半分の強さで重ねる。super_editor の `SelectableBox` と同じ形である（`068a20d3` の `super_editor/lib/src/default_editor/box_component.dart` 309・316 行目）。退けた形は `docs/design-decisions.md` の「選んだ区切り線の見た目」にある
+- **区切り線を押した時（決定（[コメント 8301344776](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8301344776)））:** 線の箱を押すと、線の全体を選ぶ（`Anchor` が `Offset` 0、`Focus` が `Offset` 1）。選んだ線は「選んだ区切り線」の見た目になり、Delete でも Backspace でも消える。上で文字を打つと、ほかの選択と同じく、線が打った文字に置き換わる。ProseMirror と Lexical も、押すと線そのものを選ぶ。退けた形は `docs/design-decisions.md` の「区切り線を押した時」にある
+  - Shift を押しながら線を押すと、選択の `Anchor` から線の全体までを選ぶ。`Focus` は、線の `Anchor` から遠い側（上からなら `Offset` 1、下からなら 0）に置く（導いた）
+  - 線から押してドラッグすると、線の全体と、ポインタのある所までを選ぶ。`Anchor` は線のポインタから遠い側に置く。ポインタが線の上に戻ると、線だけを選ぶ（導いた）
+  - 文字からドラッグして線に来た時も、`Focus` を線の遠い側に置き、線の全体を選ぶ（導いた）
+  - ブロックの間の隙間を押した時は、今までどおり、いちばん近い文字のブロックの、いちばん近い文字にキャレットを置く（導いた）
+- **初めのキャレット（決定（[コメント 8297398692](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297398692)））:** 欄に初めてフォーカスが来た時は、キャレットを文書の終わりに置く。2 回目からは、前にいた所へ戻す。押して来た時は、押した所に置く
+- **案内の文字（決定（[コメント 8297398692](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297398692)））:** `Placeholder` は、文書が空の段落 1 つだけの時に出す。変換中は隠す。空の段落が 2 つある時や、ブロックが無い時は出さない
 
 **Tab と表:**
 
@@ -7172,10 +7193,14 @@ public static class RichTextActions
 | 書式を消す | `ctrl-space` と `ctrl-\` | `cmd-\` |
 | 文字だけを貼る | `ctrl-shift-v` | `cmd-shift-v` |
 | Tab で移る形の切り替え | `ctrl-m` | `ctrl-shift-m` |
+| 送る（`text::Submit`）か、段落を分ける（`text::SplitBlock`）（決定（[コメント 8297769512](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297769512)）） | `enter` | `enter` |
+| 送る（`text::Submit`）（決定（[コメント 8297398692](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297398692)）） | `ctrl-enter` | `cmd-enter` |
+| 段落の頭へ（`text::MoveParagraphUp` / `MoveParagraphDown`。`shift-` で `SelectParagraphUp` / `SelectParagraphDown`）（決定（[コメント 8297769512](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297769512)）） | `ctrl-up` / `ctrl-down` | `alt-up` / `alt-down`（導いた: macOS の Cmd+↑↓ は文書の端へ動く） |
 | チェックの四角の切り替え | `alt-enter` | `alt-enter` |
 
 - 見出し・一覧・コード・引用・コードブロックは tiptap と同じである（`extension-blockquote/src/blockquote.tsx` 130 行目、`extension-code-block/src/code-block.ts` 212 行目など）。取り消し線は、読んだ製品の間で分かれている。`ctrl-alt-c` は、Word と Google ドキュメントでは「書式のコピー」である
 - macOS で書式を消すキーは `cmd-\` だけにする。`cmd-space` は OS の検索が使う
+- Enter の行は 2 つある。先に `text::SplitBlock` の行を足し、後に `text::Submit` の行を足すので、`text::Submit` が先に届く。欄が送らない時（`OnSubmit` が無い時と、`SubmitWithModifier` が true の欄の Enter）は、`text::Submit` を受けずに次の行の `text::SplitBlock` へ渡す。Ctrl+Enter の行の `text::Submit` は、`SubmitWithModifier` の欄でも送る。Shift+Enter は、複数行の欄の行の `text::InsertNewline` のままである
 - 欧州の配列では Ctrl+Alt が AltGr と同じである。AltGr で文字を打つ配列では、文字を打つ方を優先する（§7 の `PrefersCharacter`）
 
 **文書を変える口（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)））:** アプリは `Document.Replace` で、いちばん外のブロックの範囲を置き換える。行 DV3 の `TextBuffer.Replace` と `Changed` と同じ形である。これまでは作り手だけが変えられたので、チャットのアプリは、送った後に欄を空にすることもできなかった。
@@ -7196,7 +7221,7 @@ public static class RichTextActions
 
 **区切りの線の位置（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)））:** `RuleBlock` の位置は、`Offset` が 0（線の前）と 1（線の後）の 2 つである。0 から 1 までの選択が、線の全体を選ぶ。選択の型は `DocumentSelection` の 1 つのままで、9 巡目の「区切りの線は、選んで消せる」をこの形で行う。super_editor も、線や画像のような箱を upstream と downstream の 2 つの位置で持つ（`default_editor/box_component.dart` 17・25・28 行目）
 
-- 線の横のキー（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8285031252)））: 線の 0 で Backspace、線の 1 で Delete を押し、その側の隣が文字のブロックの時は、キャレットをそのブロックの終わり（前）か始まり（後）へ動かし、何も消さない。super_editor も、キャレットを隣のブロックへ動かす（`default_editor/common_editor_operations.dart` 1174・947〜953 行目）。隣も線の時は、その線を消す（提案（オーナーの確認待ち））。線の 1 で Backspace、線の 0 で Delete、線の後ろの段落の先頭で Backspace、前の段落の終わりで Delete は、線を消す（導いた。線を 1 文字として扱う）
+- 線の横のキー（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8285031252)））: 線の 0 で Backspace、線の 1 で Delete を押し、その側の隣が文字のブロックの時は、キャレットをそのブロックの終わり（前）か始まり（後）へ動かし、何も消さない。super_editor も、キャレットを隣のブロックへ動かす（`default_editor/common_editor_operations.dart` 1174・947〜953 行目）。隣も線の時は、その線を消す（決定（[コメント 8302058239](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8302058239)））。線の 1 で Backspace、線の 0 で Delete、線の後ろの段落の先頭で Backspace、前の段落の終わりで Delete は、線を消す（導いた。線を 1 文字として扱う）
 
 **編集の仕組み:**
 
@@ -7219,6 +7244,7 @@ public static class RichTextActions
 **a11y:**
 
 - **役（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091917243)））:** 欄は「編集欄」で、太字・色・リンクなどの書式を、読み上げソフトが聞けるようにする。WinUI の RichEditBox（`dxaml/lib/RichEditBoxAutomationPeer_Partial.cpp` 72 行目）と Flutter の入力欄も編集欄である
+- **読み上げる範囲（決定（オーナーの答え、2027-01-02））:** §13.1「コードの欄」の「読み上げる範囲」と同じ決まりを当てる。10 万文字までの文書は全部を渡し、長い文書は画面の前後とキャレットの前後を渡す。確かめは、CI の NVDA の確かめを先に作ってから行う（7 本目）
 - **書式:** 文字の区間ごとに、太さ・斜体・下線・取り消し線・色・大きさ・書体を AccessKit に渡す。AccessKit の Windows の口は、これらを UIA の文字の属性として答える（`adapters/windows/src/text.rs` 439〜470 行目）。見出しとリンクの属性は、同じ所には無い。どう伝わるかは、実装の前に NVDA で確かめ、足りなければ形を問う
 - **書式を切り替えた時の知らせ（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））:** 文字を選ばずに、キーで太字・斜体・下線・取り消し線・コードを切り替えたら、新しい状態を行 AX5 の知らせ（`Normal`）で読ませる。文は「太字 オン」「太字 オフ」の形で、英語は「Bold on」「Bold off」である。キーだけで使う人は、ほかに結果を知る道が無いためである。ボタンで変えた時は読ませない。ボタンが、押されているかを自分で伝える
   - 文字を選んでキーで変えた時も、同じ文を読ませる（決定（[10 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093930675)））。理由は上と同じで、キーだけで使う人に結果を伝えるためである

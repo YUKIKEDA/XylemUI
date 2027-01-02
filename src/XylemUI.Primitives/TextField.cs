@@ -1209,6 +1209,7 @@ public static partial class Primitive
                 TextCommand.Vertical or TextCommand.Page => options.Multiline,
                 TextCommand.Newline => options.Multiline && !options.ReadOnly,
                 TextCommand.Submit => !options.Multiline && options.OnSubmit is not null,
+                TextCommand.Paragraph or TextCommand.SplitBlock => false,
                 _ => true,
             };
         }

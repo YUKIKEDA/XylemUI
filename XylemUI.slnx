@@ -5,6 +5,7 @@
     <Project Path="benchmarks/MessagesRegistration/MessagesRegistration.csproj" />
     <Project Path="benchmarks/PrimitiveTranslationsSize/PrimitiveTranslationsSize.csproj" />
     <Project Path="benchmarks/DataGridSize/DataGridSize.csproj" />
+    <Project Path="benchmarks/RichTextFieldSize/RichTextFieldSize.csproj" />
     <Project Path="benchmarks/EmojiPickerSize/EmojiPickerSize.csproj" />
     <Project Path="benchmarks/DevToolsWindow/DevToolsWindow.csproj" />
     <Project Path="benchmarks/WebViewSpike/WebViewSpike.csproj" />

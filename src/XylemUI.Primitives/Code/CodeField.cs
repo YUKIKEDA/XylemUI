@@ -850,7 +850,7 @@ public static partial class Primitive
                 TextCommand.Undo => !_options.ReadOnly && _editor.CanUndo,
                 TextCommand.Redo => !_options.ReadOnly && _editor.CanRedo,
                 TextCommand.Cut or TextCommand.Delete or TextCommand.DeleteWord or TextCommand.Newline => !_options.ReadOnly,
-                TextCommand.Submit => false,
+                TextCommand.Submit or TextCommand.Paragraph or TextCommand.SplitBlock => false,
                 _ => true,
             };
         }
