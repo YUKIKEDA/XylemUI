@@ -346,7 +346,7 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column of 400 x 300 with a row, a wrapping row, and a block, each with three boxes in the flow and an absolutely positioned
+    /// - A column of 400 x 300 with a row, a wrapping row, a block, and a grid, each with three boxes in the flow and an absolutely positioned
     ///   one. It is laid out with each of the two widths of its first box.
     /// - The tree has no direction, or its root is right to left.
     ///
@@ -371,6 +371,7 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
                 LayoutAlgorithm.Flex.Row,
                 new LayoutAlgorithm.Flex(new FlexProps { Wrap = FlexWrap.Wrap }),
                 LayoutAlgorithm.Block.Instance,
+                new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Auto, Track.Fr(1)] }),
             ];
             var firsts = new NodeHandle[containers.Length];
             NodeHandle second = default;
