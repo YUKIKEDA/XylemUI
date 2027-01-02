@@ -6589,7 +6589,7 @@ public sealed class MarkdownDocument
     4. 範囲の外と境: 選択の中だけを探す時は、範囲の中の一致だけを数え、移り、置き換える。範囲の境をまたぐ一致は、範囲の中の字だけで探すので、見つからない（`findModel.ts` 179〜186 行目、`_findMatches`）。例: 範囲が「ab」までで、文が「abc」の時、`abc` は見つからない
     5. 全部の置き換えの後の読み上げ: 置き換えた数を「12 件を置き換えました」（英語は "12 replaced"）と読み、新しい件数は読まない。数の形は、ほかの文言と同じく ICU の複数の形で書く。0 件の時は、新しく決めた事は無く、いつもの件数の読み上げに従う（導いた）。VS Code は置き換えた数を読まず、新しい件数を読む（`findModel.ts` 529 行目の `research`、`findWidget.ts` 466〜486 行目）。例: `foo` を全部 `bar` にすると「12 件を置き換えました」と読む
     6. 検索の欄の Alt+Enter は、見つけた所の全部を選んで、複数のカーソルにし、本文へフォーカスを移す（`findController.ts` 432〜439・1201〜1208 行目の `SelectAllMatchesAction`。行 CE1c で入れる）。検索の欄と置き換えの欄の Ctrl+Enter は、欄の中に改行を入れる（`findWidget.ts` 894〜902・933〜941 行目。複数行の語を探せる。行 CE1b で入れる）
-  - **検索の欄の文言の名前（提案（オーナーの確認待ち））:** 隣の `findCount`（DV3）と同じく、`find` に中身の名前を続ける。アプリが訳を差し替える時に使う。
+  - **検索の欄の文言の名前（決定（[14 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305742584)））:** 隣の `findCount`（DV3）と同じく、`find` に中身の名前を続ける。アプリが訳を差し替える時に使う。
 
     ```json
     "findReplacedCount": "{count, plural, one {# replaced} other {# replaced}}",
