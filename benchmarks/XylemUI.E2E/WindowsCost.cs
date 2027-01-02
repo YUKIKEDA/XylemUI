@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using XylemUI.Text;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -12,13 +13,32 @@ internal static class WindowsCost
     private const int Warmup = 30;
     private const int Samples = 301;
 
-    public static int Run()
+    // Which scenes run, in turn ("plain,states"), and by how many bytes the large arrays made after the filler move.
+    public static int Run(string order = "plain,states", int shift = 0)
     {
         UiThread.Initialize();
         using var report = new Report("windows-arena");
-        foreach (bool states in new[] { false, true })
+#pragma warning disable CS0162 // Unreachable code: the count is set for each build.
+        report.Number("pads", CodePads.Count);
+        if (CodePads.Count > 0)
         {
-            string name = states ? "states" : "plain";
+            report.Number("pad1", CodePads.Pad1(1, 2));
+        }
+
+        if (CodePads.Count > 1)
+        {
+            report.Number("pad2", CodePads.Pad2(3, 4));
+        }
+
+        if (CodePads.Count > 2)
+        {
+            report.Number("pad3", CodePads.Pad3(5, 6));
+        }
+#pragma warning restore CS0162
+        byte[] filler = GC.AllocateUninitializedArray<byte>(100_000 + shift);
+        foreach (string name in order.Split(','))
+        {
+            bool states = name == "states";
             var scene = new Scene(states);
             var write = new double[Samples];
             var repaint = new double[Samples];
@@ -49,8 +69,10 @@ internal static class WindowsCost
             report.Number($"repaint_us_{name}", Median(repaint));
             report.Number($"relayout_us_{name}", Median(relayout));
             report.Number($"bytes_{name}", (double)bytes / Samples);
+            report.Number($"node_mod4096_{name}", scene.NodePlace);
         }
 
+        GC.KeepAlive(filler);
         return 0;
     }
 
@@ -103,6 +125,9 @@ internal static class WindowsCost
         }
 
         public Scheduler Scheduler { get; } = new();
+
+        // Where the first row's marked node lies in its page of memory.
+        public long NodePlace => Unsafe.ByteOffset(ref Unsafe.NullRef<UiNode>(), ref _tree.Nodes.GetRef(_marks[0])) & 4095;
 
         public void Paint(int i)
         {
