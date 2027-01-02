@@ -1,0 +1,4 @@
+<Project>
+  <!-- Cuts the spike off from the repository's Directory.Build.props (warnings as errors, StyleCop, the analyzers, banned APIs).
+       The probe is a throwaway check for row R1 (Issue #1583), not framework code. -->
+</Project>

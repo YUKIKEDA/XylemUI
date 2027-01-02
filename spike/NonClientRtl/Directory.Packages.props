@@ -1,0 +1,4 @@
+<Project>
+  <!-- Takes the repository's central package versions, so that TerraFX.Interop.Windows is the version the renderer builds with. -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Directory.Packages.props" />
+</Project>
