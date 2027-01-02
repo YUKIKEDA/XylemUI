@@ -119,7 +119,7 @@ internal sealed partial class ShapingResult
 
     // CSS Text 4 §8.4.1: ideographs are the kana of U+3041 to U+30FF but their punctuation, the CJK strokes, the Katakana phonetic
     // extensions, and the characters of the Han script (Bopomofo, which ScriptRuns counts as Han, is not); letters and numerals are
-    // the characters of L, M, and Nd whose East Asian width is neither wide nor full width.
+    // the characters of L, M, and Nd whose East Asian width is not wide, full width, or half width (UAX #59, as Chromium takes it).
     private static AutoSpaceClass ClassOf(int codePoint)
     {
         if (codePoint < 0x80)
@@ -164,7 +164,7 @@ internal sealed partial class ShapingResult
             or UnicodeCategory.ModifierLetter
             or UnicodeCategory.OtherLetter
             or UnicodeCategory.DecimalDigitNumber:
-                return IsWide(codePoint) ? AutoSpaceClass.Other : AutoSpaceClass.LetterOrNumeral;
+                return IsEastAsian(codePoint) ? AutoSpaceClass.Other : AutoSpaceClass.LetterOrNumeral;
             default:
                 return AutoSpaceClass.Other;
         }
@@ -180,8 +180,7 @@ internal sealed partial class ShapingResult
                 or UnicodeCategory.FinalQuotePunctuation
                 or UnicodeCategory.OtherPunctuation;
 
-    // East Asian width W or F: the table's bit is W, F, or H, and the half-width forms are H.
-    private static bool IsWide(int codePoint) =>
-        UnicodeData.IsEastAsian(UnicodeData.Properties(codePoint))
-        && codePoint is not ((>= 0xFF61 and <= 0xFFDC) or (>= 0xFFE8 and <= 0xFFEE) or 0x20A9);
+    // East Asian width W, F, or H: full-width letters and digits, half-width katakana, and Hangul are on neither side (design
+    // §4.14, "和文と欧文の間"; UAX #59's Narrow, as Chromium takes it).
+    private static bool IsEastAsian(int codePoint) => UnicodeData.IsEastAsian(UnicodeData.Properties(codePoint));
 }

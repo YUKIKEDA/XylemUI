@@ -58,6 +58,8 @@ public sealed class AutoSpaceTests : IDisposable
     [InlineData("Ａ日", 0)]
     [InlineData("한A", 0)] // Hangul.
     [InlineData("ㄅA", 0)] // Bopomofo, which is not an ideograph.
+    [InlineData("日ﾃｽﾄ", 0)] // Half-width katakana, on neither side.
+    [InlineData("ﾃA", 0)]
     public void Pair_SpacesIdeographsAndLatinOnly(string text, int places)
     {
         float off = Width(text, space: false);
@@ -152,6 +154,107 @@ public sealed class AutoSpaceTests : IDisposable
         _shaped.Shape(Text, runs, styles, _shaper, _breaker);
 
         Assert.Equal(off + (2 * Space), OneLine(), 0.01f);
+    }
+
+    /// <summary>
+    /// The space is 1/8 of the size of the character before the place, not of the one after it (design §4.14).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "日A" and "A日", each in two runs that ask for the space: the first character at 1,000 px, the second at 2,000 px; and the
+    ///   same runs with the space off.
+    ///
+    /// Steps:
+    /// - Shape each, lay each out on one line, and take the difference of the widths.
+    ///
+    /// Expected:
+    /// - 125 px for both: the size before the place is 1,000 px in each.
+    /// </remarks>
+    [Theory]
+    [InlineData("日A")]
+    [InlineData("A日")]
+    public void Space_IsAnEighthOfTheSizeBefore(string text)
+    {
+        float off = TwoSizes(text, space: false);
+
+        Assert.Equal(off + Space, TwoSizes(text, space: true), 0.01f);
+    }
+
+    /// <summary>
+    /// A place next to a run drawn right to left takes no space; nor does an inline object, which is not a character, on either
+    /// side (design §4.14, "和文と欧文の間").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "日\u05D0" and "\u05D0日", Hebrew letters, which are Latin letters by their class, and a run of their own from right to left;
+    ///   "日\uFFFCA" and "A\uFFFC日" with an inline object 300 px wide at 1.
+    ///
+    /// Steps:
+    /// - Shape each with the space on and off, lay each out on one line, and take the difference of the widths.
+    ///
+    /// Expected:
+    /// - No difference.
+    /// </remarks>
+    [Theory]
+    [InlineData("日\u05D0", -1)]
+    [InlineData("\u05D0日", -1)]
+    [InlineData("日\uFFFCA", 1)]
+    [InlineData("A\uFFFC日", 1)]
+    public void RightToLeftAndInlineObjects_TakeNoSpace(string text, int placeholder)
+    {
+        int[] placeholders = placeholder < 0 ? [] : [placeholder];
+        float[] widths = placeholder < 0 ? [] : [300f];
+        float off = WithObjects(text, space: false, placeholders, widths);
+
+        Assert.Equal(off, WithObjects(text, space: true, placeholders, widths), 0.01f);
+    }
+
+    /// <summary>
+    /// A word too wide for its line is cut at the last cluster that fits, with the width of a line that ends at a place left
+    /// without the space, as a line that ends there is laid (design §4.14).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "ABー" at 1,000 px with the space on: a place between B and ー, where UAX #14 gives no break (ー is NS), so the text is
+    ///   one word; wrapped as wide as "AB" with the space off.
+    ///
+    /// Steps:
+    /// - Wrap and lay it out.
+    ///
+    /// Expected:
+    /// - Two lines cut in an emergency, "AB" and "ー", the first as wide as "AB" with the space off. With the space counted, the
+    ///   cut would come after A.
+    /// </remarks>
+    [Fact]
+    public void EmergencyCut_LeavesTheSpaceOutOfTheWidth()
+    {
+        float head = Width("AB", space: false);
+
+        Shape("ABー", space: true);
+        _shaped.Wrap(head, _shaper, _lines);
+        _shaped.Lay(_lines, _shaper, _laid);
+
+        Assert.Equal([(0, 2, true), (2, 3, false)], _lines.Lines.ToArray().Select(line => (line.Start, line.End, line.Emergency)));
+        Assert.Equal(head, MathF.Round(_laid.Lines[0].Width, 2));
+    }
+
+    private float TwoSizes(string text, bool space)
+    {
+        FontRun[] runs = [new FontRun(_font, 0, 1, 1), new FontRun(_font, 1, 1, 1)];
+        RunStyle[] styles =
+        [
+            new RunStyle(Size, TestFont.Japanese, 0, null, AutoSpace: space),
+            new RunStyle(2 * Size, TestFont.Japanese, 0, null, AutoSpace: space),
+        ];
+        _shaped.Shape(text, runs, styles, _shaper, _breaker);
+        return MathF.Round(OneLine(), 2);
+    }
+
+    private float WithObjects(string text, bool space, int[] placeholders, float[] widths)
+    {
+        FontRun[] runs = [new FontRun(_font, 0, text.Length, 1)];
+        _shaped.Shape(text, runs, [new RunStyle(Size, TestFont.Japanese, 0, null, AutoSpace: space)], _shaper, _breaker, placeholders, widths);
+        return MathF.Round(OneLine(), 2);
     }
 
     private void Shape(string text, bool space)

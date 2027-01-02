@@ -2792,8 +2792,9 @@ Chromium と同じく、CSS Text 4 の字の種類で分ける（`han_kerning.cc
 初めは空けない。アプリが頼んだ要素だけ、和文の字と欧文の字の間に、1/8 em を足す（CSS Text 4 §8.4〜8.5、Chromium `simple_font_data.cc` 476 行目の `/ 8`）。
 
 - **和文の字:** 漢字と仮名（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2020)）。CSS Text 4 §8.4.1 の ideograph のとおり、漢字の字（Unicode の Han）、U+3041〜30FF の仮名のうち約物でない字（「ー」を含む）、CJK の筆画、片仮名の拡張である。注音字母は入れない
-- **欧文の字:** 文字（Unicode の L と M）と数字（Nd）のうち、東アジアの幅が W でも F でもない字
-- 全角の英数字（「１０」「ＡＢ」）とハングルは、どちらの側でもない。隣の字との間は空けない。Chromium の `text_auto_space.cc` も同じ分け方である
+- **欧文の字:** 文字（Unicode の L と M）と数字（Nd）のうち、東アジアの幅が W でも F でも H でもない字
+- 全角の英数字（「１０」「ＡＢ」）、半角の片仮名（「ﾃｽﾄ」）、ハングルは、どちらの側でもない。隣の字との間は空けない。Chromium の `text_auto_space.cc` も同じ分け方である
+- 導いた（半角の片仮名）: CSS Text 4 §8.4.1 の non-ideographic letters は、W と F だけを除き、H（半角の片仮名）を欧文の側に入れる。Chromium は、CSS の分け方を UAX #59（East_Asian_Spacing）の表に替え、その表は欧文の側（Narrow）から H を除く（`third_party/blink/renderer/platform/text/character_property_data_generator.cc` の `SetEastAsianSpacing`、手順 3.2）。半角の片仮名は仮名なので、欧文の側に入れると「日ﾃｽﾄ」の和文の中に空きが入る。和文の中には空けないという決定（[#2020](https://github.com/YUKIKEDA/XylemUI/issues/2020)）に合うのは、Chromium と UAX #59 の形である。和文の側には入れない（和文は漢字と仮名の決定で、その範囲は CSS の ideograph のままにする）
 - 約物、空白、記号の隣には足さない。「XylemUI は .NET」の「は」と「.」の間は空けない。空白の字（Unicode の Z）がある所にも足さない
 - 空きの大きさは、空きの前の字の大きさの 1/8 である
 - 行の頭と終わりには足さない。折り返した所に来た空きは、行の終わりの空白と同じく、行の幅に入れない（Chromium の `shaping_line_breaker.cc` 337〜344 行目）
