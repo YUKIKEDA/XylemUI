@@ -11,7 +11,8 @@ namespace XylemUI.Primitives;
 /// </summary>
 /// <param name="Query">The search's text, written both ways: while it has text, the list shows the values whose text contains it in
 /// either case, all checked.</param>
-/// <param name="Search">The settings of the search field: its placeholder, its name, and what Enter does.</param>
+/// <param name="Search">The settings of the search field: its placeholder and what Enter does. They hold no name, so the function
+/// names the field it makes with <see cref="PrimitiveStrings.FilterSearchHint"/>, as the grid's own panel and Fluent's do.</param>
 /// <param name="SelectAll">The "(Select All)" check box and its words, which check or uncheck every value the list shows.</param>
 /// <param name="List">The list of the values, one check for each, which scrolls.</param>
 /// <param name="Buttons">The OK button, the default one, which is disabled while no value the list shows is checked, and Cancel.</param>
