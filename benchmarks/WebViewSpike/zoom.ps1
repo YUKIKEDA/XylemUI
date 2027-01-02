@@ -70,8 +70,9 @@ foreach ($method in 'raster', 'mode', 'zoomfactor', 'raf') {
         if (Test-Path $report) { Get-Content $report } else { "no report, exit $($process.ExitCode)" }
         foreach ($phase in $largest.Keys) { "gpu_memory $phase $([math]::Round($largest[$phase] / 1MB, 1)) MB" }
         "exit $($process.ExitCode)"
-        # The PNGs also as Base64 lines of the report, 160 characters a line: the laptop's runner sends back only out\report.txt, and a
-        # line of a whole picture did not come back (the third run on a PC with a screen).
+        # The PNGs, found by the report's own name: PowerShell gives $null to a [string] parameter as "", so ChangeExtension of the
+        # report with $null ended in "." and matched no picture (the third run on a PC with a screen). They go to OutDir, and also as
+        # Base64 lines of the report, 160 characters a line.
         $pictures = @(Get-ChildItem -Path ([System.IO.Path]::GetTempPath()) -Filter "webviewspike-zoom-$PID-*.png" -ErrorAction SilentlyContinue)
         "png_count $($pictures.Count)"
         foreach ($picture in $pictures) {
