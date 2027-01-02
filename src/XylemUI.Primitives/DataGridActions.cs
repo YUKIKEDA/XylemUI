@@ -30,6 +30,12 @@ internal enum DataGridStep
     /// <summary>To the cell of the column before.</summary>
     Previous,
 
+    /// <summary>Sorts by the focused header's column.</summary>
+    Sort,
+
+    /// <summary>Stops sorting by the header's column.</summary>
+    ClearSort,
+
     /// <summary>To the cell of the column after.</summary>
     Next,
 
@@ -153,5 +159,36 @@ public static class DataGridActions
     {
         /// <inheritdoc/>
         internal override DataGridStep Step => DataGridStep.Cancel;
+    }
+
+    /// <summary>
+    /// Sorts the rows by the column whose header has the focus, rising, or turns its direction when it is the only one; with
+    /// <see cref="Extend"/>, adds the column after the others, or turns its direction when it is among them. The default of Enter
+    /// and Space on a header, with Shift for <see cref="Extend"/> (design §13.1, "並べ替えの順" and "複数の列での並べ替え").
+    /// </summary>
+    [Action("datagrid::SortColumn")]
+    public sealed class SortColumn : DataGridAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the column is added to the sorting, not put in its place. An instance is bound
+        /// to its keys and shared by every grid. It can be set because an action made by its name takes its arguments through the
+        /// properties' setters (XYLEM006).
+        /// </summary>
+        public bool Extend { get; set; }
+
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.Sort;
+    }
+
+    /// <summary>
+    /// Stops sorting the rows by the column whose header the action reaches, and leaves the other columns of the sorting as they
+    /// are: the item of a column's menu (design §13.1, "並べ替えの順"), whose words are <see cref="PrimitiveStrings"/>'
+    /// <c>ClearSortLabel</c>. It has no key.
+    /// </summary>
+    [Action("datagrid::ClearSort")]
+    public sealed class ClearSort : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.ClearSort;
     }
 }

@@ -26,6 +26,11 @@ public sealed record TableColumn<T, TColumnKey>(
 
     bool IDataGridColumn<T, TColumnKey>.IsEditable => false;
 
+    bool IDataGridColumn<T, TColumnKey>.CanSort => false;
+
+    DataGridSortKeys IDataGridColumn<T, TColumnKey>.SortKeys(IReadOnlyList<T> items) =>
+        throw new InvalidOperationException("A table's column only shows its cells; it does not sort.");
+
     bool IDataGridColumn<T, TColumnKey>.Edits(T item) => false;
 
     bool IDataGridColumn<T, TColumnKey>.Turns => false;
