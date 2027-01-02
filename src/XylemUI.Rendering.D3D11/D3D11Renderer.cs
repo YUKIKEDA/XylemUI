@@ -1088,7 +1088,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     /// <inheritdoc/>
     bool IRenderTarget.CanReplaceStandIns =>
-        _resources is not null && (_painted.View is null || _resources.Paths.IsReady) && (!_drewEven || _resources.Uneven.CanGoOn);
+        _resources is not null && (_painted.View is null || _resources.Paths.IsReady) && (!_drewEven || _resources.Uneven.AreReady);
 
     /// <inheritdoc/>
     nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
@@ -1255,7 +1255,6 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
         _dropped = false;
         _drewEven = false;
-        _resources!.Uneven.BeginFrame();
         if (_painted.View is not null)
         {
             FreePainted();
@@ -3319,7 +3318,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // mean scale: the draw does not stop, and the window draws again when the shader is ready. A captured list stays as it is.
     private PixelSpace UnevenOrStandIn(PixelKind pixel)
     {
-        if (_resources!.Uneven.IsReady(pixel, isKept: _capturing))
+        if (_resources!.Uneven.IsReady(pixel))
         {
             return PixelSpace.Uneven;
         }

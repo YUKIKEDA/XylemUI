@@ -335,48 +335,6 @@ public sealed class UnevenScaleRenderTests(UiThreadFixture ui)
             Assert.Equal((2, false), (renderer.LastDrawCount, target.DrewStandIns));
         });
 
-    /// <summary>
-    /// A frame makes one shader for uneven scales or draws with one for the first time, and leaves the others to the next frames: WARP
-    /// compiles a shader in its first draw, and a frame with several would take the sum.
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - A WARP renderer whose shaders for uneven scales wait a second on a clock that the test moves, and a list with a rounded rectangle
-    ///   and an ellipse, which need a shader each, in the scale (1.2, 0.8).
-    ///
-    /// Steps:
-    /// - Draw the list twice; move the clock by a second and draw it twice more.
-    ///
-    /// Expected:
-    /// - The first draw leaves a shader that the next frame can make at once. After the second both are made, and no stand-in can be replaced
-    ///   before the second is over. The third replaces one and leaves the other to the next frame, and the fourth leaves no stand-in.
-    /// </remarks>
-    [Fact]
-    public void Draw_OfTwoKinds_TakesOneShaderInAFrame() =>
-        ui.Invoke(() =>
-        {
-            var time = new TestTime();
-            using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
-            renderer.UnevenShaders.Time = time;
-            IRenderTarget target = renderer;
-            var list = new DisplayList();
-            list.PushTransform(Matrix3x2.CreateScale(1.2f, 0.8f, Middle));
-            Write(list, Shape.Rounded);
-            Write(list, Shape.Ellipse);
-            list.Pop();
-
-            renderer.Draw(list, Black);
-            Assert.Equal((true, true), (target.DrewStandIns, target.CanReplaceStandIns));
-            renderer.Draw(list, Black);
-            Assert.Equal((true, false), (target.DrewStandIns, target.CanReplaceStandIns));
-            time.Advance(TimeSpan.FromSeconds(1));
-            Assert.True(target.CanReplaceStandIns);
-            renderer.Draw(list, Black);
-            Assert.Equal((true, true), (target.DrewStandIns, target.CanReplaceStandIns));
-            renderer.Draw(list, Black);
-            Assert.False(target.DrewStandIns);
-        });
-
     private static void Write(DisplayList list, Shape shape)
     {
         switch (shape)

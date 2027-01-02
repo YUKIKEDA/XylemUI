@@ -181,8 +181,6 @@ internal static unsafe partial class PathCost
                 continue;
             }
 
-            // A frame makes one.
-            renderer.UnevenShaders.BeginFrame();
             long start = Stopwatch.GetTimestamp();
             _ = renderer.UnevenShaders.IsReady(kind);
             double time = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
