@@ -18,6 +18,20 @@ internal static class DataGridScrollCost
     private const int Width = 800;
     private const int Height = 600;
 
+    public static bool ByGroup { get; set; }
+
+    public static int ByGroupRun()
+    {
+        ByGroup = true;
+        return Run();
+    }
+
+    public static int ByGroupVariant(int variant)
+    {
+        ByGroup = true;
+        return Variant(variant);
+    }
+
     public static int Variant(int variant)
     {
         XylemUI.Primitives.MeasureVariant.Value = variant;
@@ -83,6 +97,12 @@ internal static class DataGridScrollCost
             for (int i = 0; i < Rows; i++)
             {
                 rows[i] = (i, (int)((i * 2654435761u) % 10u));
+            }
+
+            // Measuring only: the rows in the order of the grouped grid's lines (by group, then as they come), for the same text.
+            if (ByGroup)
+            {
+                rows = [.. rows.OrderBy(static r => r.Group).ThenBy(static r => r.Key)];
             }
 
             IDataGridColumn<(int Key, int Group), int>[] columns =
