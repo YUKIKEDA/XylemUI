@@ -221,6 +221,8 @@
 //                              and memory (row NV1, PopupOverViewCost.cs)
 //   popup-place                100 open popups of Transient whose anchors move in each frame: the frame that places them again,
 //                              and its bytes (row B6, PopupPlaceCost.cs)
+//   view-place                 the part of a frame that places native views, with none, one at rest, and one that scrolls, turns, or
+//                              zooms: its time and bytes, in a window that is never shown (row WV1, ViewPlaceCost.cs)
 //   fluent-teaching-tip        100 open Fluent teaching tips whose anchors move in each frame: the frame that places them and
 //                              builds their lists again, and its bytes (row B6, FluentTeachingTipCost.cs)
 //   toast                      1,000 buttons and a toast host: the frames that show and close a toast, by stage, with their bytes,
@@ -698,6 +700,7 @@ return SceneErrors.Finish(
         "popup-kinds" => PopupKindCost.Run(),
         "popup-place" => PopupPlaceCost.Run(),
         "popup-over-view" => PopupOverViewCost.Run(Number(1, 640), Number(2, 400), Number(3, 40), args.Length > 4 ? args[4] : "menu"),
+        "view-place" => ViewPlaceCost.Run(),
         "popup-fade" => PopupOverViewCost.Fade(Number(1, 600)),
         "fluent-teaching-tip" => FluentTeachingTipCost.Run(),
         "toast" => ToastCost.Run(),
