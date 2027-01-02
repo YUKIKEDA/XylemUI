@@ -15,15 +15,16 @@ internal static class Program
 {
     // XylemApp.Run needs the UI thread in COM's single-threaded apartment (design §7, "Touch and pen", I1c). "--locale <tag>" fixes
     // the window's locale whatever the user's languages are: the NVDA tests pass "--locale ja" and "--locale en" (Issues #1444 and
-    // #1470), since a CI runner has English alone.
+    // #1470), since a CI runner has English alone. "--hold-copy" after it keeps the progress dialog's work at 10% until it is
+    // cancelled, for the test that presses Cancel.
     [STAThread]
     private static int Main(string[] args) =>
         XylemApp.Run(
-            StatusApp.Root,
+            () => StatusApp.Root(args.Contains("--hold-copy")),
             new WindowOptions("Status", 880, 560)
             {
                 SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
-                ResolveLocale = args is ["--locale", string tag] ? (_, _) => Locale.Parse(tag) : null,
+                ResolveLocale = args is ["--locale", string tag, ..] ? (_, _) => Locale.Parse(tag) : null,
             }
         );
 }

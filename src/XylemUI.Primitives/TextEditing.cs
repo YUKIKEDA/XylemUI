@@ -105,6 +105,12 @@ public sealed class TextEditing
     internal Action? ForgetUndo { get; set; }
 
     /// <summary>
+    /// Gets or sets what tells whether the paragraph that holds the caret is read right to left, so that the left arrow goes on in the
+    /// text: a token field finds the end of the text beside its chips with it (design §13.1, "チップの消し方").
+    /// </summary>
+    internal Func<bool>? ReadsRightToLeft { get; set; }
+
+    /// <summary>
     /// Gets the ranges the field changes.
     /// </summary>
     internal List<AtomicRange> Ranges => _ranges;
@@ -162,7 +168,7 @@ public sealed class TextEditing
                 throw new InvalidOperationException("A TextEditing is given to one text field only; make one for each field.");
             }
 
-            _before = new Held(Field, before, _heldIn, Inserter, ForgetUndo, Selection);
+            _before = new Held(Field, before, _heldIn, Inserter, ForgetUndo, ReadsRightToLeft, Selection);
         }
 
         Text = text;
@@ -205,6 +211,7 @@ public sealed class TextEditing
             _heldIn = held.HeldIn;
             Inserter = held.Inserter;
             ForgetUndo = held.ForgetUndo;
+            ReadsRightToLeft = held.ReadsRightToLeft;
             Selection = held.Selection;
             Write(held.Text.Peek(), null);
             return;
@@ -214,6 +221,7 @@ public sealed class TextEditing
         Field = default;
         Inserter = null;
         ForgetUndo = null;
+        ReadsRightToLeft = null;
         Write(_value.Peek().Text, null);
     }
 
@@ -238,6 +246,7 @@ public sealed class TextEditing
         int HeldIn,
         Action<TextSelection, string, string, object?>? Inserter,
         Action? ForgetUndo,
+        Func<bool>? ReadsRightToLeft,
         TextSelection Selection
     )
     {

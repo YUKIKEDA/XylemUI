@@ -265,6 +265,13 @@ internal sealed partial class WindowFrames
     internal bool IsFrameRequested { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a frame was asked for that the window will run: it is shown and its target has a device. A
+    /// hidden or minimized window keeps <see cref="IsFrameRequested"/> until it shows, and runs no frame meanwhile (design §4.5,
+    /// "いつ閉じるか": such a window does not keep the UI thread busy).
+    /// </summary>
+    internal bool RunsRequestedFrame => IsFrameRequested && _visible && !_targetLost;
+
+    /// <summary>
     /// Gets or sets where the frames write their times (design §12.6): the developer tools set it, and <see langword="null"/>
     /// writes none.
     /// </summary>
@@ -528,6 +535,7 @@ internal sealed partial class WindowFrames
 
         // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
         pictures |= _window.Rows.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_window.Rows.Surfaces);
+        pictures |= ReplacesStandIns();
         bool rootsChanged = _window.TakePopupsChanged();
         bool changed = layout || _window.PaintUpdates.Count > 0 || rootsChanged || captured;
         bool overlay = _overlayChanged && DevToolsSupport.IsSupported;
@@ -576,6 +584,8 @@ internal sealed partial class WindowFrames
         {
             return;
         }
+
+        _ = ReplacesStandIns();
 
         // Before the present, after which the back buffer has no defined content. A publish without the developer tools leaves it out.
         if (DevToolsSupport.IsSupported && _capture is not null)
@@ -665,6 +675,9 @@ internal sealed partial class WindowFrames
             {
                 _tree.Text?.FontChanges.Drew(this);
             }
+
+            // Fonts that were not used close after a frame, not inside it (design §4.5, "使っていないフォントを閉じる").
+            _tree.Text?.FontChanges.Framed();
         }
 
         // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
@@ -841,6 +854,24 @@ internal sealed partial class WindowFrames
         return layout;
     }
 
+    // Whether what the target drew in place of something it could not draw yet can be drawn as it is now (design §5.0, "The first path").
+    // Until then the next frame is asked for, which draws nothing when nothing else changed.
+    private bool ReplacesStandIns()
+    {
+        if (!_target.DrewStandIns)
+        {
+            return false;
+        }
+
+        if (_target.CanReplaceStandIns)
+        {
+            return true;
+        }
+
+        RequestFrame();
+        return false;
+    }
+
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
     // with stay in it (design §7.3, "Display lists"). When another window's glyphs took the room of this one's since, every list is
@@ -869,8 +900,9 @@ internal sealed partial class WindowFrames
                 return false;
             }
 
-            // The popups' new glyphs may have taken the room of the lists that were not built.
-            main = shared && _atlas.Generation != _atlasGeneration;
+            // The popups' new glyphs may have taken the room of the lists that were not built. So may a path, which the target paints into
+            // the atlas as it draws: in a frame another window started, only the glyphs of the lists built in it are kept.
+            main = shared && (_atlas.Generation != _atlasGeneration || AnyPath(open));
         }
         else
         {
@@ -985,6 +1017,24 @@ internal sealed partial class WindowFrames
         for (int i = 0; i < open.Count; i++)
         {
             if (open[i].NeedsBuild)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool AnyPath(IReadOnlyList<PopupHandle> open)
+    {
+        if (_list.Paths.Length > 0)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < open.Count; i++)
+        {
+            if (open[i].List.Paths.Length > 0)
             {
                 return true;
             }
@@ -1537,11 +1587,11 @@ internal sealed partial class WindowFrames
                 box = drawn.Apply(box);
             }
 
-            // A child of a strip's item that stays at the visible start of its span is moved across with its subtree, drawn and hit
-            // there (design §3.4, "項目の中の子を、見えている始まりの端に留める"), with no layout.
+            // A child of a strip's item or of a cell that stays at the visible start of its span is moved across with its subtree,
+            // drawn and hit there (design §3.4, "項目の中の子を、見えている始まりの端に留める"), with no layout.
             if (_tree.SpanPins > 0 && _tree.SpanPinOf(handle) is not null)
             {
-                box = new Rect(box.X + SpansHost.PinShiftOf(_tree, handle), box.Y, box.Width, box.Height);
+                box = new Rect(box.X + SpanPin.ShiftOf(_tree, handle), box.Y, box.Width, box.Height);
             }
 
             PseudoStyles? styles = visual.States;
@@ -2209,7 +2259,15 @@ internal sealed partial class WindowFrames
         if (
             placed?.Atlas is not null
             && placed.BreakWidth == entry.Width
-            && _building.TryDrawPlaced(placed, _atlas, x + text.LineLeft(placed.LineWidth), y + placed.Baseline, color, coverage, aliased)
+            && _building.TryDrawPlaced(
+                placed,
+                _atlas,
+                x + text.LineLeft(placed.LineWidth) - placed.HangsLeft,
+                y + placed.Baseline,
+                color,
+                coverage,
+                aliased
+            )
         )
         {
             return;
@@ -2227,8 +2285,9 @@ internal sealed partial class WindowFrames
         placed ??= layout.Placed = new PlacedLine();
         placed.BreakWidth = entry.Width;
         placed.LineWidth = line.Width;
+        placed.HangsLeft = line.HangsLeft;
         placed.Baseline = LayoutEngine.TextLine(text, result, line.Span).Baseline;
-        float left = x + text.LineLeft(line.Width);
+        float left = x + text.FirstPen(line);
         _building.DrawLineAndKeep(
             placed,
             entry.Layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
@@ -2273,7 +2332,7 @@ internal sealed partial class WindowFrames
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
 
             // Each line from its left edge, which the alignment places (design §4.12).
-            float x = left + text.LineLeft(line.Width);
+            float x = left + text.FirstPen(line);
             GlyphWindow near = Near(layout, i, result, x);
 
             // The last line of a text trimmed at its end holds the lines hidden after it too, behind its ellipsis (design §4.13).
