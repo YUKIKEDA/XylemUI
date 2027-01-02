@@ -741,7 +741,7 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
     private static void Redraw(TextScene scene)
     {
         // A frame with nothing marked draws nothing.
-        scene.Tree.MarkRootsToBuild();
+        scene.Tree.MainWindow.MarkRootsToBuild();
         scene.Window.RequestFrame();
         scene.Draw();
     }

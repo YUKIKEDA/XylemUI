@@ -65,7 +65,7 @@ internal static class TextScrollCost
                     _ = state.SetOffset(new Vector2(0, ((i + Warm) * 3) % 1_000));
                 }
 
-                tree.MarkRootsToBuild();
+                tree.MainWindow.MarkRootsToBuild();
                 long start = Stopwatch.GetTimestamp();
                 frames.RunFrame();
                 if (i >= 0)
