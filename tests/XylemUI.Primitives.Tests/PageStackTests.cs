@@ -253,7 +253,7 @@ public sealed class PageStackTests
         var keys = new List<string>();
         var mouse = new List<string>();
 
-        _ = app.Tree.Focus.Focus(boxes["i2"].Node);
+        _ = app.Tree.MainWindow.Focus.Focus(boxes["i2"].Node);
         for (int i = 0; i < 2; i++)
         {
             _ = app.Keyboard.Press(Key.Left, KeyModifiers.Alt);
@@ -294,18 +294,18 @@ public sealed class PageStackTests
     public async Task Focus_GoesIntoAPagePushed_AndBackToTheNodeBelow()
     {
         await using Scene scene = await Scene.StartAsync(A);
-        NodeHandle start = scene.App.Tree.Focus.Focused;
+        NodeHandle start = scene.App.Tree.MainWindow.Focus.Focused;
 
         scene.Focus(scene.Y["a"]);
         scene.Pages.Set(Ab);
         _ = scene.App.PumpAndSettle();
-        NodeHandle pushed = scene.App.Tree.Focus.Focused;
+        NodeHandle pushed = scene.App.Tree.MainWindow.Focus.Focused;
         _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Alt);
         _ = scene.App.PumpAndSettle();
 
         Assert.True(start.IsNone);
         Assert.Equal(scene.X["b"].Node, pushed);
-        Assert.Equal(scene.Y["a"].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Y["a"].Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -679,12 +679,12 @@ public sealed class PageStackTests
 
         scene.Pages.Set(Ab);
         scene.Frames(2);
-        NodeHandle leaving = scene.App.Tree.Focus.Focused;
+        NodeHandle leaving = scene.App.Tree.MainWindow.Focus.Focused;
         scene.Pages.Set(A);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(scene.X["b"].Node, leaving);
-        Assert.Equal(scene.Y["a"].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Y["a"].Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -1141,7 +1141,7 @@ public sealed class PageStackTests
 
         public float PresenceOf(string k) => App.Tree.Nodes.GetRef(PanelOf(k)).Visual?.Presence ?? 1;
 
-        public void Focus(Element element) => _ = App.Tree.Focus.Focus(element.Node);
+        public void Focus(Element element) => _ = App.Tree.MainWindow.Focus.Focus(element.Node);
 
         public string PagesText() => string.Join(" ", Pages.Get());
 

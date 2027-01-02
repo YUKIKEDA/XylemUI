@@ -46,7 +46,7 @@ public sealed class SliderTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal((50.0, 70.0), (pressed, moved));
-        Assert.Equal(scene.Thumb.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Thumb.Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal(1, scene.Ends);
     }
 

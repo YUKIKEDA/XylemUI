@@ -95,7 +95,7 @@ public sealed class ProgressTests
             scene.App.Pump(16 * Ms);
             phases.Add(scene.View.Phase.Get());
             draws.Add(scene.Look.Draws - before);
-            running = Math.Max(running, scene.App.Tree.Animations.Count);
+            running = Math.Max(running, scene.App.Tree.MainWindow.Animations.Count);
         }
 
         scene.App.Tree.LayoutRunHook = null;
@@ -111,7 +111,7 @@ public sealed class ProgressTests
         Assert.Equal([1, 1, 1, 1], draws);
         Assert.Equal(1, running);
         Assert.Equal(0, passes);
-        Assert.Equal((0.0, 0, "Copy"), (scene.View.Phase.Get(), scene.App.Tree.Animations.Count, scene.Read().Name));
+        Assert.Equal((0.0, 0, "Copy"), (scene.View.Phase.Get(), scene.App.Tree.MainWindow.Animations.Count, scene.Read().Name));
     }
 
     /// <summary>
@@ -139,17 +139,17 @@ public sealed class ProgressTests
         await using (Scene scene = await Scene.StartAsync(still, options: new HeadlessOptions { ReduceMotion = true }))
         {
             Pump(scene, 3);
-            atStart = (scene.View.Phase.Get(), scene.App.Tree.Animations.Count);
+            atStart = (scene.View.Phase.Get(), scene.App.Tree.MainWindow.Animations.Count);
         }
 
         Signal<double?> moving = Signal.Create<double?>(null);
         await using Scene running = await Scene.StartAsync(moving);
         Pump(running, 3);
         double before = running.View.Phase.Get();
-        running.App.Tree.Animations.ReduceMotion = true;
+        running.App.Tree.MainWindow.Animations.ReduceMotion = true;
         Pump(running, 3);
-        (double Phase, int Running) stopped = (running.View.Phase.Get(), running.App.Tree.Animations.Count);
-        running.App.Tree.Animations.ReduceMotion = false;
+        (double Phase, int Running) stopped = (running.View.Phase.Get(), running.App.Tree.MainWindow.Animations.Count);
+        running.App.Tree.MainWindow.Animations.ReduceMotion = false;
         Pump(running, 3);
         double after = running.View.Phase.Get();
 
@@ -187,11 +187,11 @@ public sealed class ProgressTests
 
         await using Scene running = await Scene.StartAsync(Signal.Create<double?>(null));
         bool before = running.View.ReduceMotion.Get();
-        running.App.Tree.Animations.ReduceMotion = true;
+        running.App.Tree.MainWindow.Animations.ReduceMotion = true;
         int draws = running.Look.Draws;
         running.App.Pump(16 * Ms);
         (bool Reduced, int Draws) set = (running.View.ReduceMotion.Get(), running.Look.Draws - draws);
-        running.App.Tree.Animations.ReduceMotion = false;
+        running.App.Tree.MainWindow.Animations.ReduceMotion = false;
         running.App.Pump(16 * Ms);
         bool after = running.View.ReduceMotion.Get();
 
@@ -264,12 +264,12 @@ public sealed class ProgressTests
         Signal<bool> shown = Signal.Create(true);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Show(shown, () => Progress(Signal.Create<double?>(null)))));
         app.Pump(16 * Ms);
-        int before = app.Tree.Animations.Count;
+        int before = app.Tree.MainWindow.Animations.Count;
 
         shown.Set(false);
         app.Pump(16 * Ms);
 
-        Assert.Equal((1, 0), (before, app.Tree.Animations.Count));
+        Assert.Equal((1, 0), (before, app.Tree.MainWindow.Animations.Count));
     }
 
     /// <summary>

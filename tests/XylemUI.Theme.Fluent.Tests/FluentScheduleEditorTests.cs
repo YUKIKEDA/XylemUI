@@ -822,12 +822,12 @@ public sealed class FluentScheduleEditorTests
     }
 
     /// <summary>
-    /// In a month, the editor of an appointment moves it to another day, where the focus goes with it, and deletes it, after which
+    /// In a month and in a timeline, the editor of an appointment moves it to another day, where the focus goes with it, and deletes it, after which
     /// the next one of its day has the focus.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The month of January 2000, with A and B on Monday the 3rd.
+    /// - The month of January 2000, or the timeline of the week, with A and B on Monday the 3rd. The 5th is out of the timeline's view.
     ///
     /// Steps:
     /// - Press Enter on A; type the 5th as the start's day and press Save, or press Delete.
@@ -835,14 +835,17 @@ public sealed class FluentScheduleEditorTests
     /// Expected:
     /// - One change to the 5th at the same times, with the focus on A; or one deletion, with the focus on B.
     /// </remarks>
+    /// <param name="timeline">Whether it is the timeline.</param>
     /// <param name="deletes">Whether the button that deletes is pressed.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Month_Appointment_IsMovedOrDeleted(bool deletes)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task MonthOrTimeline_Appointment_IsMovedOrDeleted(bool timeline, bool deletes)
     {
-        await using Scene scene = await Scene.StartAsync([At("A", 9, 10), At("B", 11, 12)], Month);
+        await using Scene scene = await Scene.StartAsync([At("A", 9, 10), At("B", 11, 12)], timeline ? Timeline : Month);
         scene.OpenByKey("A");
         Assert.Equal("Edit appointment", scene.Dialog);
         if (deletes)
@@ -952,6 +955,12 @@ public sealed class FluentScheduleEditorTests
     }
 
     private static ScheduleOptions<string> Month(ScheduleOptions<string> options) => options with { View = Signal.Create(ScheduleView.Month) };
+
+    private static ScheduleOptions<string> Timeline(ScheduleOptions<string> options) =>
+        options with
+        {
+            View = Signal.Create(ScheduleView.TimelineWeek),
+        };
 
     private static Appointment<string> At(string key, double from, double to, int day = 0) =>
         new(key, key, Monday.AddDays(day).AddHours(from), Monday.AddDays(day).AddHours(to));

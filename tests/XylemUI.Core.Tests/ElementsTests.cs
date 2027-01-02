@@ -651,8 +651,8 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 node.Dirty.SelfDirty,
                 node.Dirty.SubtreeDirty
             );
-            bool queuedLayout = scene.Tree.LayoutRoots.Count > 0;
-            bool inPaintUpdates = scene.Tree.PaintUpdates.Contains(box.Node);
+            bool queuedLayout = scene.Tree.MainWindow.LayoutRoots.Count > 0;
+            bool inPaintUpdates = scene.Tree.MainWindow.PaintUpdates.Contains(box.Node);
             bool askedFor = scene.Scheduler.Pending;
             scene.Scheduler.Run();
 
@@ -1674,7 +1674,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 scene.Tree.Nodes.GetRef(grid.Node).Versions.LayoutStyle,
                 scene.Tree.Nodes.GetRef(row.Node).Dirty.SelfDirty,
                 scene.Tree.Nodes.GetRef(grid.Node).Dirty.SelfDirty,
-                scene.Tree.LayoutRoots.Count,
+                scene.Tree.MainWindow.LayoutRoots.Count,
                 scene.Scheduler.Pending
             );
 
@@ -1685,7 +1685,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 scene.Tree.Nodes.GetRef(grid.Node).Versions.LayoutStyle,
                 scene.Tree.Nodes.GetRef(row.Node).Dirty.SelfDirty & DirtyFlags.Layout,
                 scene.Tree.Nodes.GetRef(grid.Node).Dirty.SelfDirty & DirtyFlags.Layout,
-                scene.Tree.LayoutRoots.Count > 0,
+                scene.Tree.MainWindow.LayoutRoots.Count > 0,
                 scene.Scheduler.Pending
             );
 

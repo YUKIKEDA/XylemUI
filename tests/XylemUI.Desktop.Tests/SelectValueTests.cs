@@ -296,10 +296,10 @@ public sealed class SelectValueTests
 
         void Move(int i)
         {
-            NodeHandle before = app.Tree.Focus.Focused;
+            NodeHandle before = app.Tree.MainWindow.Focus.Focused;
             Assert.True(app.Focus(boxes[i & 1]));
             _ = app.PumpAndSettle();
-            moved += app.Tree.Focus.Focused != before ? 1 : 0;
+            moved += app.Tree.MainWindow.Focus.Focused != before ? 1 : 0;
         }
 
         for (int i = 0; i < 200; i++)
@@ -349,10 +349,10 @@ public sealed class SelectValueTests
 
         void Move(int i)
         {
-            NodeHandle before = app.Tree.Focus.Focused;
+            NodeHandle before = app.Tree.MainWindow.Focus.Focused;
             _ = app.Keyboard.Press(Key.Tab);
             _ = app.PumpAndSettle();
-            moved += app.Tree.Focus.Focused != before ? 1 : 0;
+            moved += app.Tree.MainWindow.Focus.Focused != before ? 1 : 0;
         }
 
         for (int i = 0; i < 200; i++)

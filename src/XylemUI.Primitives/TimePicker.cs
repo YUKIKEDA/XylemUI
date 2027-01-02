@@ -82,7 +82,7 @@ public static partial class Primitive
                 States = SemanticsStates.Expandable | (IsOpenSignal.Get() ? SemanticsStates.Expanded : 0),
             };
 
-        protected override string DialogName(PrimitiveStrings strings) => strings.TimePickerDialHelpText;
+        protected override string OpeningName(PrimitiveStrings strings) => strings.TimePickerDialHelpText;
 
         // Opens the popup: the field is read first, so that the time typed is the one the columns show, and takes the focus, so that
         // the popup gives it back there.
@@ -94,9 +94,9 @@ public static partial class Primitive
             }
 
             _field.Read();
-            if (!InField(Tree.Focus.Focused))
+            if (!InField(Tree.WindowOfPart(_anchor).Focus.Focused))
             {
-                _ = Tree.Focus.FocusFirstIn(_anchor);
+                _ = Tree.WindowOfPart(_anchor).Focus.FocusFirstIn(_anchor);
             }
 
             OpenPopup();
@@ -107,7 +107,7 @@ public static partial class Primitive
             bool use24 = options.Use24HourFormat ?? Untracked(_use24 ?? Signal.Create(false));
             DateFormatter format = DateFormatter.FromSkeleton(locale, options.ShowSeconds ? "jms" : "jm", use24);
             var segments = new DateTimeSegments(format, locale.Names);
-            TimeOnly start = value.Peek() ?? TimeOnly.FromDateTime(Tree.Time.GetLocalNow().DateTime);
+            TimeOnly start = value.Peek() ?? TimeOnly.FromDateTime(Tree.WindowOfPart(_anchor).Time.GetLocalNow().DateTime);
             _kinds = new SegmentKind[segments.Count];
             var columns = new PickerColumn[segments.Count];
             int step = options.MinuteIncrement;

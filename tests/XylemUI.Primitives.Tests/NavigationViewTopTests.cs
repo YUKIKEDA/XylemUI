@@ -594,7 +594,7 @@ public sealed class NavigationViewTopTests
 
         private string Focused()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return focused == Before.Node ? "before"
                 : App.Tree.Nodes.IsAlive(_more.Node) && App.Tree.Nodes.GetRef(_more.Node).Parent == focused ? "more"
                 : _items.LastOrDefault(it => it.Node.Node == focused).Key ?? "other";

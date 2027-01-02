@@ -19,7 +19,7 @@ namespace XylemUI;
 /// </remarks>
 public sealed class Animation
 {
-    private readonly UiTree _tree;
+    private readonly UiWindow _window;
     private readonly Signal<float> _value;
     private readonly Driver _driver;
 
@@ -35,9 +35,9 @@ public sealed class Animation
     private TimeSpan _last;
     private float _velocity;
 
-    private Animation(UiTree tree, TimeSpan duration, Curve curve, float value)
+    private Animation(UiWindow window, TimeSpan duration, Curve curve, float value)
     {
-        _tree = tree;
+        _window = window;
         Duration = duration;
         Curve = curve;
         _moveCurve = curve;
@@ -82,7 +82,7 @@ public sealed class Animation
             throw new InvalidOperationException("An animation is made inside a scope, which owns it; there is no current scope.");
         }
 
-        var animation = new Animation(tree, duration, curve ?? Curve.Linear, value);
+        var animation = new Animation(tree.MainWindow, duration, curve ?? Curve.Linear, value);
         Scope.OnCleanup(animation.Stop);
         return animation;
     }
@@ -173,7 +173,7 @@ public sealed class Animation
     public void Stop()
     {
         UiThread.VerifyAccess();
-        _tree.Animations.Remove(_driver);
+        _driver.LeaveClock();
     }
 
     private TimeSpan Scale(float target)
@@ -185,7 +185,7 @@ public sealed class Animation
     private void MoveTo(float target, TimeSpan length, Curve? curve = null)
     {
         UiThread.VerifyAccess();
-        if (_tree.Animations.ReduceMotion || length <= TimeSpan.Zero)
+        if (_window.Animations.ReduceMotion || length <= TimeSpan.Zero)
         {
             Set(target);
             return;
@@ -202,7 +202,7 @@ public sealed class Animation
     private void StartSpring(float target, Spring spring)
     {
         UiThread.VerifyAccess();
-        if (_tree.Animations.ReduceMotion)
+        if (_window.Animations.ReduceMotion)
         {
             Set(target);
             return;
@@ -224,7 +224,7 @@ public sealed class Animation
             _started = false;
         }
 
-        _tree.Animations.Add(_driver);
+        _window.Animations.Add(_driver);
     }
 
     private bool Tick(TimeSpan now)

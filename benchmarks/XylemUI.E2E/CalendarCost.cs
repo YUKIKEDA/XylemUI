@@ -120,13 +120,13 @@ internal static class CalendarCost
             _frames.RunFrame();
             if (a11y)
             {
-                _tree.Accessibility.Start();
-                _tree.Accessibility.Update();
+                _tree.MainWindow.Accessibility.Start();
+                _tree.MainWindow.Accessibility.Update();
             }
 
             for (int i = 0; i < 4; i++)
             {
-                _ = _tree.Focus.MoveInTabOrder(backward: false);
+                _ = _tree.MainWindow.Focus.MoveInTabOrder(backward: false);
             }
 
             _frames.RunFrame();
@@ -184,7 +184,7 @@ internal static class CalendarCost
 
             // The materialization and the layout pass, as the frame runs them (WindowFrames.RunFrame).
             _ = _tree.Materialize(0);
-            bool layout = _tree.LayoutRoots.Count > 0;
+            bool layout = _tree.MainWindow.LayoutRoots.Count > 0;
             LayoutEngine.RunLayoutPass(_tree);
             for (int round = 1; round <= 32 && _tree.Materialize(round); round++)
             {
@@ -201,7 +201,7 @@ internal static class CalendarCost
             long bytes2 = GC.GetAllocatedBytesForCurrentThread();
             if (_a11y)
             {
-                _tree.Accessibility.Update();
+                _tree.MainWindow.Accessibility.Update();
             }
 
             long updated = Stopwatch.GetTimestamp();
@@ -244,7 +244,7 @@ internal static class CalendarCost
         // A key that did not reach its day would time nothing.
         private void RequireDay(string day, string key)
         {
-            string? name = _tree.PartAccessibilityOf(_tree.Focus.Focused)?.Name;
+            string? name = _tree.PartAccessibilityOf(_tree.MainWindow.Focus.Focused)?.Name;
             if (name?.Contains(day, StringComparison.Ordinal) != true)
             {
                 throw new InvalidOperationException($"{key} reached '{name}', not {day}.");
