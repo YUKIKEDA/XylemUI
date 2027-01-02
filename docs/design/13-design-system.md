@@ -6572,6 +6572,7 @@ public sealed class MarkdownDocument
   - 閉じる方を足すのは、キャレットの後ろが `AutoCloseBefore` の字か行の終わりの時だけである（VS Code の `autoCloseBefore`）。`AutoCloseBefore`・`Surround`・`EnterRules` の名前と形は決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)）である。`NotIn` は、キャレットの所の色の種類（`TokenKind.String` と `Comment`）で見る。色分けの無い欄では、どこでも閉じる
   - 自動で足した閉じる方の上にその字を打つと、足さずに進む。すぐに Backspace を押すと、対の両方を消す（導いた。VS Code の既定 `autoClosingOvertype` と `autoClosingDelete` が `auto`、`editorOptions.ts` 6301〜6368 行目）
   - かっこの間で Enter を押すと、中の行を 1 段下げ、閉じる方を次の行に置く（VS Code の `IndentOutdent`、`onEnter.ts` 52〜99 行目）。開く方だけの後では、1 段下げる。これは、PR #1919 で「行 CE1 で足す」と決めた動きである
+  - Enter では、先に `EnterRules` を順に見て、最初に合った規則の `Action` を使う。どれも合わない時に、`Brackets` を見る（導いた。1 巡目の「VS Code と同じ」から。`onEnter.ts` 52〜99 行目は、正規表現の規則を先に、かっこを後に見る）。アプリの規則が、かっこの動きより先に効く
 - **検索の正規表現と置き換え（行 CE1b）:** DV3 の検索の欄に、正規表現、置き換え、大文字と小文字の形を保つこと、選択の中だけを探すことの切り替えを足す。正規表現は、コードの欄を使うアプリに入れる（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)）。行 B9 で測った実行時の `new Regex` の +393,216 B）。コードの欄を使わないアプリの実行ファイルは大きくならない（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)）。PR で、コードの欄の無い見本の発行の大きさが変わらないことを測って示す）。文書の表示の検索には足さない（導いた。答えは「コードの欄を使うアプリ」である）
   - **掛け方（作りの選択）:** 正規表現に `\n` も `\r` も無い時は、写しの行を 1 行ずつ `ReadOnlySpan<char>` にして掛ける。ある時は、写しを 1 つの連なりにしてから掛ける（VS Code の、複数行の形かどうかで分ける動き）。.NET の正規表現は、塊に分かれた文字を受けない（`Regex.EnumerateMatches.cs` 26〜79 行目。塊で受ける提案 dotnet/runtime#117535 は "Future" のまま）
   - **動かし方（作りの選択）:** 普通の .NET の正規表現（後方参照と先読みが使える。VS Code の JS の正規表現と同じ書き方）を、解釈で動かす形で使う。NativeAOT では `RegexOptions.Compiled` は何もしない（`Regex.cs` 105〜110 行目）。`NonBacktracking` は、後方参照、先読み・後読み、原子グループが使えないので使わない。悪い形の正規表現には、時間の上限（`matchTimeout`）で備える。検索は DV3 と同じく背景のスレッドが写しの上で行うので、上限までの間も打てる
@@ -6621,7 +6622,7 @@ public sealed record CodeLanguage
     public IReadOnlyList<AutoClosePair> AutoClose { get; init; } = [];   // 打つと閉じる方も足す対
     public IReadOnlyList<BracketPair> Surround { get; init; } = [];      // 選んで開く方を打つと、選択を囲む対
     public IReadOnlyList<BracketPair> Brackets { get; init; } = [];      // かっこの間の Enter で 1 段下げ、閉じる方を次の行に置く
-    public IReadOnlyList<EnterRule> EnterRules { get; init; } = [];      // Brackets の後に見る規則
+    public IReadOnlyList<EnterRule> EnterRules { get; init; } = [];      // Brackets より先に見る規則
     public string AutoCloseBefore { get; init; } = ";:.,=}])> \n\t";     // 後ろがこの字か行の終わりの時だけ閉じる
     public static CodeLanguage CLike { get; }                            // {} [] () "" '' の組
 }
