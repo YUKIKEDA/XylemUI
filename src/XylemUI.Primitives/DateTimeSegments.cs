@@ -240,6 +240,84 @@ internal sealed class DateTimeSegments
     }
 
     /// <summary>
+    /// Writes a date to the segments of the year, the month, and the day, and leaves those of the time as they are: a day chosen in a
+    /// field's calendar (design §13.1, "カレンダーのボタン（行 B12a）", "打ってある時刻").
+    /// </summary>
+    /// <param name="date">The date.</param>
+    public void LoadDate(DateOnly date)
+    {
+        _typed = 0;
+        for (int i = 0; i < _segments.Length; i++)
+        {
+            switch (_segments[i].Kind)
+            {
+                case SegmentKind.Year:
+                    _segments[i].Value = date.Year;
+                    break;
+                case SegmentKind.Month:
+                    _segments[i].Value = date.Month;
+                    break;
+                case SegmentKind.Day:
+                    _segments[i].Value = date.Day;
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads the segments of the year, the month, and the day alone.
+    /// </summary>
+    /// <param name="date">The date; <see langword="default"/> when there is none.</param>
+    /// <returns>Whether the three are filled and make a date; false too for segments of a time alone.</returns>
+    public bool ReadDate(out DateOnly date)
+    {
+        date = default;
+        int year = 0;
+        int month = 0;
+        int day = 0;
+        foreach (Segment segment in _segments)
+        {
+            switch (segment.Kind)
+            {
+                case SegmentKind.Year:
+                    year = segment.Value ?? 0;
+                    break;
+                case SegmentKind.Month:
+                    month = segment.Value ?? 0;
+                    break;
+                case SegmentKind.Day:
+                    day = segment.Value ?? 0;
+                    break;
+            }
+        }
+
+        if (year is < 1 or > 9999 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month))
+        {
+            return false;
+        }
+
+        date = new DateOnly(year, month, day);
+        return true;
+    }
+
+    /// <summary>
+    /// Finds the first segment that is empty.
+    /// </summary>
+    /// <returns>Its index, or -1 when every segment is filled.</returns>
+    public int FirstEmpty()
+    {
+        for (int i = 0; i < _segments.Length; i++)
+        {
+            if (_segments[i].Value is null)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
     /// Reads the segments: a date and a time with the Kind Unspecified, on 0001-01-01 for segments without a date and with 0
     /// seconds without a second segment.
     /// </summary>

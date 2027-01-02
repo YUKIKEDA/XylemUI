@@ -46,4 +46,7 @@ public enum CommandTag : byte
 
     /// <summary>A run of glyph images drawn stretched, in one color: the shadow of text (design §4.8, row T14).</summary>
     StretchedGlyphs,
+
+    /// <summary>A filled or stroked path (design §5.0, "How a path is drawn", row R5).</summary>
+    Path,
 }
