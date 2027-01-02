@@ -1993,9 +1993,10 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         }
         else
         {
-            for (int i = 0; i < _count; i++)
+            // The measured rows alone, so that a new order reads no key of each item.
+            foreach ((TKey key, float length) in _lengths)
             {
-                if (_lengths.TryGetValue(KeyAt(i), out float length))
+                if (TryIndexOf(key, out int i))
                 {
                     _extents[i] = length;
                     _lengthTree[i + 1] += length;

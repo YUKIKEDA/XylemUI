@@ -64,17 +64,18 @@ public sealed class VirtualKeyedItemsTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A new order of items that know their keys asks the key function for no item.
+    /// A new order of items that know their keys asks the key function for no item, and the items for the keys of a few indices alone.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The list of 1,000 items that know their keys, drawn once.
     ///
     /// Steps:
-    /// - Count the calls of the key function; give the list the items in the opposite order; run a frame.
+    /// - Count the calls of the key function; give the list the items in the opposite order; run a frame. Count the keys the new items
+    ///   were asked for by an index.
     ///
     /// Expected:
-    /// - No call.
+    /// - No call; fewer than 100 keys, with ten rows in view.
     /// </remarks>
     [Fact]
     public void NewOrder_ReadsNoKey() =>
@@ -85,10 +86,12 @@ public sealed class VirtualKeyedItemsTests(UiThreadFixture ui)
             scene.Frame();
             int before = scene.KeysRead;
 
-            scene.Items.Set(new Keyed([.. Enumerable.Range(0, Count).Reverse()]));
+            var turned = new Keyed([.. Enumerable.Range(0, Count).Reverse()]);
+            scene.Items.Set(turned);
             scene.Frame();
 
             Assert.Equal(before, scene.KeysRead);
+            Assert.InRange(turned.KeysRead, 1, 99);
             Assert.NotEmpty(scene.Rows());
         });
 
@@ -112,7 +115,13 @@ public sealed class VirtualKeyedItemsTests(UiThreadFixture ui)
 
         public int this[int index] => _order[index];
 
-        public int KeyAt(int index) => _order[index];
+        public int KeysRead { get; private set; }
+
+        public int KeyAt(int index)
+        {
+            KeysRead++;
+            return _order[index];
+        }
 
         public bool TryIndexOf(int key, out int index)
         {
