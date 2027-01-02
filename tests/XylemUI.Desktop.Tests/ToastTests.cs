@@ -127,7 +127,7 @@ public sealed class ToastTests
     public async Task EarlyTimer_IsSetAgainForTheTimeLeft()
     {
         await using Scene scene = await Scene.StartAsync();
-        scene.App.Tree.Time = new EarlyTime(scene.App.Time, 16 * Ms);
+        scene.App.Tree.MainWindow.Time = new EarlyTime(scene.App.Time, 16 * Ms);
         var seen = new List<string>();
 
         _ = scene.Host.Show(new ToastRequest("A") { Duration = Second });
@@ -162,7 +162,7 @@ public sealed class ToastTests
     public async Task EarlyTimer_ByLessThanAMillisecond_ClosesTheToast()
     {
         await using Scene scene = await Scene.StartAsync();
-        scene.App.Tree.Time = new EarlyTime(scene.App.Time, 0.5 * Ms);
+        scene.App.Tree.MainWindow.Time = new EarlyTime(scene.App.Time, 0.5 * Ms);
 
         _ = scene.Host.Show(new ToastRequest("A") { Duration = Second });
         _ = scene.Host.Show(new ToastRequest("B") { Duration = Second });
@@ -730,7 +730,7 @@ public sealed class ToastTests
 
         Assert.Equal((live, "Saved All files are on the disk."), (read.Live, read.Name));
         Assert.Single(scene.App.FindByRole(SemanticsRole.Button, "Close"));
-        Assert.Equal(scene.Outside.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Outside.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

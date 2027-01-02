@@ -60,7 +60,7 @@ public sealed class FluentFieldAccessibilityTests
         Assert.True(part.Focus());
         _ = app.PumpAndSettle();
 
-        NodeHandle focused = app.Tree.Focus.Focused;
+        NodeHandle focused = app.Tree.MainWindow.Focus.Focused;
         NodeHandle named = name == "DateRangePicker" ? Group(app, focused) : focused;
         AccessibilityNodeInfo info = app.AccessibilityOf(new Element(app.Tree, named));
 
@@ -249,7 +249,7 @@ public sealed class FluentFieldAccessibilityTests
     {
         Assert.True(box.Focus());
         _ = app.PumpAndSettle();
-        return app.Tree.Focus.Focused;
+        return app.Tree.MainWindow.Focus.Focused;
     }
 
     private static string? NameOfTarget(HeadlessApp app, Element box) => app.AccessibilityOf(new Element(app.Tree, Target(app, box))).Name;

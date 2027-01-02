@@ -66,7 +66,7 @@ internal static class DevToolsFrames
         }
 
         // What the tools made slow, and a frame that drew nothing, say nothing of how fast the app draws.
-        List<FrameRecord> counted = all.FindAll(static frame => frame.Marks == FrameMarks.Drawn);
+        List<FrameRecord> counted = all.FindAll(static frame => FrameBars.Counts(frame));
         json.WriteStartObject();
         json.WriteNumber("window", window.Id);
         if (log.Interval > 0)
@@ -147,13 +147,11 @@ internal static class DevToolsFrames
 
             Array.Sort(values);
             json.WriteStartObject(name);
-            Time(json, "p50", values[Rank(50)]);
-            Time(json, "p95", values[Rank(95)]);
+            Time(json, "p50", values[FrameBars.Rank(values.Length, 50)]);
+            Time(json, "p95", values[FrameBars.Rank(values.Length, 95)]);
             Time(json, "max", values[^1]);
             json.WriteEndObject();
         }
-
-        int Rank(int percent) => (((values.Length * percent) + 99) / 100) - 1;
     }
 
     private static void Frame(in FrameRecord frame, Utf8JsonWriter json)
@@ -219,6 +217,13 @@ internal static class DevToolsFrames
             json.WriteEndObject();
         }
     }
+
+    /// <summary>
+    /// Returns the name of a stage.
+    /// </summary>
+    /// <param name="stage">The stage.</param>
+    /// <returns>The name.</returns>
+    internal static string NameOf(FrameStage stage) => Stages[(int)stage];
 
     /// <summary>
     /// Returns the name of what the OS brought.

@@ -125,7 +125,7 @@ internal static class GroupShowCost
             _frames = new WindowFrames(_tree, root, _target, _atlas, new NoScheduler(), default);
             _frames.Resize(new Size(800, Rows * 20), 1);
             _frames.RunFrame();
-            _tree.Accessibility.Start();
+            _tree.MainWindow.Accessibility.Start();
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             ShowDependents = _tree.Nodes.GetRef(_rows[0]).Input!.GroupShowDependents;
             if (ShowDependents != (shows ? 1 : 0))
@@ -158,7 +158,7 @@ internal static class GroupShowCost
                 )
             );
             long t1 = Stopwatch.GetTimestamp();
-            _tree.Accessibility.Update();
+            _tree.MainWindow.Accessibility.Update();
             long t2 = Stopwatch.GetTimestamp();
             _frames.RunFrame();
             long t3 = Stopwatch.GetTimestamp();

@@ -63,7 +63,7 @@ internal sealed partial class UiTree
 
         if (path.HasCall)
         {
-            foreach (PopupHandle popup in Popups.Opened)
+            foreach (PopupHandle popup in MainWindow.Popups.Opened)
             {
                 if (FindFrom(popup.Root, path) is { IsNone: false } node)
                 {
@@ -161,7 +161,7 @@ internal sealed partial class UiTree
 
     // Of a node with no parent. A popup's root is attached too; one that was taken out keeps its attachment and also its depth, by which it
     // is told from them.
-    private bool IsRoot(NodeHandle node) => node == Root || (Nodes.GetRef(node).Depth == 0 && Nodes.GetRef(node).IsAttached);
+    private bool IsRoot(NodeHandle node) => node == WindowOfPart(node).Root || (Nodes.GetRef(node).Depth == 0 && Nodes.GetRef(node).IsAttached);
 
     // The order of a node among the siblings that the same call made; rows are known by their keys, and are not counted.
     private int OrderOf(NodeHandle parent, NodeHandle node, string? made)

@@ -18,6 +18,16 @@ internal abstract class Ticking
     internal int Starts { get; set; }
 
     /// <summary>
+    /// Gets or sets the list it was put in last: the node it moves may be gone when it leaves.
+    /// </summary>
+    internal AnimationClock? Clock { get; set; }
+
+    /// <summary>
+    /// Takes it out of the list it is in, if any.
+    /// </summary>
+    internal void LeaveClock() => Clock?.Remove(this);
+
+    /// <summary>
     /// Moves it to a frame's time.
     /// </summary>
     /// <param name="now">The frame's time (<see cref="WindowFrames.FrameTime"/>).</param>
@@ -85,6 +95,7 @@ internal sealed class AnimationClock(UiWindow window)
             return;
         }
 
+        item.Clock = this;
         item.Slot = _running.Count;
         _running.Add(item);
         window.NoteWork();

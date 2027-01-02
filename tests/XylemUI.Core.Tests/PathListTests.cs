@@ -274,13 +274,7 @@ public class PathListTests
         var stroke = new Stroke(Red, 3, LineCap.Round, new Dash(5, 3), LineJoin.Round);
         Frame(0);
         Frame(1);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            Frame(i % 2);
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        _ = PerformanceAssert.DoesNotAllocate(100, i => Frame(i & 1));
 
         void Frame(float shift)
         {

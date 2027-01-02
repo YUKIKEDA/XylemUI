@@ -356,7 +356,7 @@ public sealed class FluentDateTimeTests
         {
             app.Pointer.Click((int)x, (int)(first.Y + (first.Height / 2)));
             _ = app.PumpAndSettle();
-            return app.Tree.Focus.Focused;
+            return app.Tree.MainWindow.Focus.Focused;
         }
 
         NodeHandle one = Press(first.X + first.Width - 5);

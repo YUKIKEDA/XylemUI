@@ -202,7 +202,7 @@ internal static class TextEditCost
             frames.RunFrame();
             _input = new WindowInput(Tree, frames, new NoPlatform());
             _input.SetActive(true);
-            if (!Tree.Focus.Focus(field))
+            if (!Tree.MainWindow.Focus.Focus(field))
             {
                 throw new InvalidOperationException("The text field did not take the focus.");
             }

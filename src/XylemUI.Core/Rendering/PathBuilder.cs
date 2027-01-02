@@ -349,7 +349,8 @@ public sealed class PathBuilder
     /// <param name="path">The shape.</param>
     /// <param name="fillRule">Which points are inside where the shape overlaps itself.</param>
     /// <exception cref="InvalidOperationException">
-    /// The shape does not change: <see cref="Build"/> or <see cref="PathGeometry.Parse"/> made it.
+    /// The shape does not change: <see cref="Build"/>, <see cref="PathGeometry.Parse"/>, <see cref="PathGeometry.Combine"/>, or
+    /// <see cref="PathGeometry.Transform"/> made it.
     /// </exception>
     public void BuildInto(PathGeometry path, FillRule fillRule = FillRule.NonZero)
     {

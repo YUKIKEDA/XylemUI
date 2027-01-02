@@ -252,6 +252,10 @@ public static partial class Primitive
             return true;
         }
 
+        // The text of a column's header, which a screen reader reads as the column's name; null while the header is not made.
+        public string? HeaderTextOf(TColumnKey columnKey) =>
+            _headerOf.TryGetValue(columnKey, out HeaderCell? header) ? Tree.WindowOfPart(_header).AccessibleTextOf(header.Node) : null;
+
         // A pointer's place across the window in the header row's frame: the row moves with the rows' box's scroll.
         private float HeaderX(float windowX) => windowX - _moveFrames!.WindowBox(_header).X;
 
@@ -373,7 +377,7 @@ public static partial class Primitive
             if (_moved is not null && PastMoveEdge() != 0)
             {
                 _moveScroller ??= new MoveScroller(this);
-                Tree.Animations.Add(_moveScroller);
+                Tree.WindowOfPart(_header).Animations.Add(_moveScroller);
             }
         }
 
@@ -408,7 +412,7 @@ public static partial class Primitive
             if (_moveScroller is not null)
             {
                 _moveScroller.Since = null;
-                Tree.Animations.Remove(_moveScroller);
+                _moveScroller.LeaveClock();
             }
         }
 

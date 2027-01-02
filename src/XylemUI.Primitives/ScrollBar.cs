@@ -256,7 +256,7 @@ public static partial class Primitive
             {
                 _scrollable.Scrolled -= _scrolled;
                 (_press, _ticking, _waiting) = (Press.None, false, Waiting.None);
-                _tree.Animations.Remove(this);
+                LeaveClock();
                 _timer?.Dispose();
                 _timer = null;
                 _armedAt = TimeSpan.MaxValue;
@@ -321,7 +321,7 @@ public static partial class Primitive
         /// <inheritdoc/>
         public string? Name => null;
 
-        private TimeSpan Now => _tree.Time.GetElapsedTime(0);
+        private TimeSpan Now => _tree.WindowOfPart(_root).Time.GetElapsedTime(0);
 
         // Pins the bar along the container's edge: a vertical bar at the right, or at the left where the text the bar is made in
         // runs right to left (Flutter's _resolvedOrientation, widgets/scrollbar.dart lines 492 to 498; design §13.1, "The parts
@@ -754,7 +754,7 @@ public static partial class Primitive
             else if (!repeats && _ticking)
             {
                 _ticking = false;
-                _tree.Animations.Remove(this);
+                LeaveClock();
             }
         }
 
@@ -796,7 +796,7 @@ public static partial class Primitive
             if (_ticking)
             {
                 _ticking = false;
-                _tree.Animations.Remove(this);
+                LeaveClock();
             }
 
             Hold(held: false);
@@ -878,7 +878,7 @@ public static partial class Primitive
             _last = Now;
             _due = _last + delay;
             _ticking = true;
-            _tree.Animations.Add(this);
+            _tree.WindowOfPart(_root).Animations.Add(this);
         }
 
         private void Scrolled(ScrollSource source) => Activity();
@@ -1004,7 +1004,9 @@ public static partial class Primitive
             _armedAt = _dueAt;
             if (_timer is null)
             {
-                _timer = _tree.Time.CreateTimer(static state => ((ScrollBarDriver)state!).TimerFired(), this, delay, Timeout.InfiniteTimeSpan);
+                _timer = _tree
+                    .WindowOfPart(_root)
+                    .Time.CreateTimer(static state => ((ScrollBarDriver)state!).TimerFired(), this, delay, Timeout.InfiniteTimeSpan);
             }
             else
             {

@@ -192,6 +192,12 @@ public static partial class Primitive
         // Tells a screen reader that the cell F2 was pressed on is read-only; null where nothing reads.
         private BurstAnnouncer? _readOnly;
 
+        // Tells a screen reader where a column the user moved went; null where nothing reads. The move the grid asked the app for, until
+        // the app's list changes: the column, the index it goes to, and its header's text; and the move the announcer tells of.
+        private BurstAnnouncer? _columnMoved;
+        private (TColumnKey Column, int To, string Name)? _moveAsked;
+        private (string Name, int Place, int Count) _moveTold;
+
         public DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
             Func<T, TKey> key,
@@ -279,7 +285,45 @@ public static partial class Primitive
                 return false;
             }
 
+            _moveAsked = _columnMoved is not null && _grid.HeaderTextOf(columnKey) is { } name ? (columnKey, index, name) : null;
             _options.MoveColumnRequested!(columnKey, index);
+            return true;
+        }
+
+        // Announces a move the user asked for once the app's list has it (design §13.1, "列の順"): the first change of the list after the
+        // request tells whether the app moved the column there, and a change the app makes of its own is not announced.
+        private void TellMove(IReadOnlyList<TableColumn<T, TColumnKey>> before, IReadOnlyList<TableColumn<T, TColumnKey>> now)
+        {
+            if (_moveAsked is not { } asked)
+            {
+                return;
+            }
+
+            _moveAsked = null;
+            int from = _grid.IndexOfColumn(asked.Column, before);
+            if (from != asked.To && IsMove(before, now, from, asked.To))
+            {
+                _moveTold = (asked.Name, asked.To + 1, now.Count);
+                _columnMoved!.Changed();
+            }
+        }
+
+        // Whether the columns differ only by the one at an index before, which stands at another index now.
+        private static bool IsMove(IReadOnlyList<TableColumn<T, TColumnKey>> before, IReadOnlyList<TableColumn<T, TColumnKey>> now, int from, int to)
+        {
+            if (from < 0 || to >= now.Count || before.Count != now.Count || !ColumnKeys.Equals(before[from].Key, now[to].Key))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < before.Count - 1; i++)
+            {
+                if (!ColumnKeys.Equals(before[i < from ? i : i + 1].Key, now[i < to ? i : i + 1].Key))
+                {
+                    return false;
+                }
+            }
+
             return true;
         }
 
@@ -289,6 +333,9 @@ public static partial class Primitive
             _ = Effect.Create(ColumnsChanged);
             _ = Effect.Create(Asked);
             _readOnly = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, static strings => strings.ReadOnlyCellMessage);
+            _columnMoved = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, strings =>
+                strings.ColumnMovedMessage(_moveTold.Name, _moveTold.Place, _moveTold.Count)
+            );
             return root;
         }
 
@@ -768,6 +815,7 @@ public static partial class Primitive
                 }
 
                 _order.Drop(key => _grid.IndexOfColumn(key, list) >= 0);
+                TellMove(before, list);
             }
             finally
             {
@@ -1005,7 +1053,9 @@ public static partial class Primitive
 
         // Whether the node is in a popup the editor opened: one that is open, and not the popup that holds the editor itself.
         private bool InEditorsPopup(NodeHandle node) =>
-            _edit is not null && Tree.Popups.PopupContaining(node) is { } popup && popup != Tree.Popups.PopupContaining(_editor);
+            _edit is not null
+            && Tree.WindowOfPart(BoxNode).Popups.PopupContaining(node) is { } popup
+            && popup != Tree.WindowOfPart(BoxNode).Popups.PopupContaining(_editor);
 
         // A press that is cancelled (the capture lost) clicks nothing.
         private void PressCancelled(in PointerEvent e) => (_pressInEditor, _pressedCurrent, _pressedTurn) = (false, null, null);
@@ -1085,9 +1135,9 @@ public static partial class Primitive
             (_edit, _editAt, _editScope, _editor) = (edit, at, made, editor.Node);
             ShowsReason(editor, made, frame);
             FramesError(at, made);
-            if (!Tree.Focus.Focus(editor.Node))
+            if (!Tree.WindowOfPart(BoxNode).Focus.Focus(editor.Node))
             {
-                _ = Tree.Focus.FocusFirstIn(editor.Node);
+                _ = Tree.WindowOfPart(BoxNode).Focus.FocusFirstIn(editor.Node);
             }
 
             edit.Focused();
@@ -1106,9 +1156,9 @@ public static partial class Primitive
             // The field inside the editor reads what was typed first, as it would when the focus left it, so that a number box, a
             // date picker, or a date and time field of the app's own does not lose it on Tab or a press on another cell (design
             // §13.1, "確定の前に読む").
-            if (commit && Within(Tree.Focus.Focused, _editor))
+            if (commit && Within(Tree.WindowOfPart(BoxNode).Focus.Focused, _editor))
             {
-                _ = Tree.Actions.Dispatch(Tree.Focus.KeyTarget, ReadInput);
+                _ = Tree.WindowOfPart(BoxNode).Actions.Dispatch(Tree.WindowOfPart(BoxNode).Focus.KeyTarget, ReadInput);
             }
 
             if (commit && !edit.Commit())
@@ -1126,7 +1176,7 @@ public static partial class Primitive
                 _order.Written();
             }
 
-            bool had = Within(Tree.Focus.Focused, _editor);
+            bool had = Within(Tree.WindowOfPart(BoxNode).Focus.Focused, _editor);
             if (_editableOf.TryGetValue(_editAt, out EditableCell cell))
             {
                 Tree.ReplaceChild(_editor, cell.Content);
@@ -1140,7 +1190,7 @@ public static partial class Primitive
             Scope.Dispose(scope);
             if (had && _cellOf.TryGetValue(_editAt, out Element made) && TryRowAt(made.Node, out _, out NodeHandle row))
             {
-                _ = Tree.Focus.Focus(row);
+                _ = Tree.WindowOfPart(BoxNode).Focus.Focus(row);
             }
 
             return true;
@@ -1211,7 +1261,7 @@ public static partial class Primitive
 
             if (NextEditable(from, backward) is not { } to)
             {
-                _ = Tree.Focus.MoveInTabOrder(backward);
+                _ = Tree.WindowOfPart(BoxNode).Focus.MoveInTabOrder(backward);
                 return;
             }
 
@@ -1267,7 +1317,7 @@ public static partial class Primitive
         // lines 5782 to 5788); a refused value stays in the cell with its reason, and the focus goes on.
         private void FocusLeft(in FocusEvent e)
         {
-            if (_edit is not null && !Within(Tree.Focus.Focused, BoxNode))
+            if (_edit is not null && !Within(Tree.WindowOfPart(BoxNode).Focus.Focused, BoxNode))
             {
                 _ = End(commit: true);
             }
