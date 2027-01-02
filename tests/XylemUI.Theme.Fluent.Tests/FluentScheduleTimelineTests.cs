@@ -140,10 +140,10 @@ public sealed class FluentScheduleTimelineTests
     /// - WARP; a week's timeline in a window of 960 by 480 at Monday 2000-01-03, of two rooms with no appointment, that makes new ones.
     ///
     /// Steps:
-    /// - Focus the slot; press Shift with Right twice; settle.
+    /// - Press Monday's free time of the Blue room at 9:00; press Shift with Right twice; settle.
     ///
     /// Expected:
-    /// - The frame matches the golden: the range over three slots of the first room, with its times.
+    /// - The frame matches the golden: the range of 9:00 to 10:30 in the Blue room, with its times.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
     /// <param name="golden">The golden's file name.</param>
@@ -179,7 +179,8 @@ public sealed class FluentScheduleTimelineTests
             }
         );
         _ = app.PumpAndSettle();
-        _ = app.Tree.MainWindow.Focus.Focus(Assert.Single(app.FindByRole(SemanticsRole.GridCell)).Node);
+        app.Pointer.Click(350, 138);
+        _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
         _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
         _ = app.PumpAndSettle();
