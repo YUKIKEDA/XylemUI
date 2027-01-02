@@ -7,6 +7,8 @@
 プロジェクトやフォルダは、それを必要とする Issue の PR で作る。先回りして空のものを作らない。プロジェクトを追加した PR で、下の表に1行足す。
 
 ```text
+README.md                    リポジトリの入口（英語。今の状態、試し方）
+LICENSE                      ライセンス（MIT）
 XylemUI.slnx                 ソリューション（.sln は使わない）
 global.json                  .NET SDK の固定（10.0 系）
 Directory.Build.props        全プロジェクト共通の設定（警告はエラー、解析、AOT 互換、パッケージ情報）
