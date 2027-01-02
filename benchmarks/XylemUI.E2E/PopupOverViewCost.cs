@@ -367,7 +367,7 @@ internal static unsafe class PopupOverViewCost
     {
         public bool IsOpaque => true;
 
-        public void Attached(nint layer) { }
+        public void Attached(nint layer, INativeViewSite site) { }
 
         public void Resized(int width, int height) { }
 

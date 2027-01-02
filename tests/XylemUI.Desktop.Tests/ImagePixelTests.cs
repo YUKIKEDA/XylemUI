@@ -139,6 +139,59 @@ public sealed class ImagePixelTests
         Assert.Equal(0, app.Tree.MainWindow.Images.Count);
     }
 
+    /// <summary>
+    /// A frame read back after a settle shows the image whose decode was still running at the settle: the read back waits for the
+    /// decodes the elements wait for, and draws their results (design §12.3, "Comparison"; Issue #2399).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A decode that takes half a second for one source and gives an opaque red image of 4 x 4, and decodes the other sources as
+    ///   the decoders do; a headless app of 100 x 80 on WARP that shows that source in a box of 4 x 4.
+    ///
+    /// Steps:
+    /// - Settle the app, which does not wait for the decode; read the frame back at once.
+    ///
+    /// Expected:
+    /// - The pixel at the top left is red, where the window's white showed before the fix.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Capture_AfterASettle_WaitsForTheDecodeOfAnImage()
+    {
+        ImageSource slow = ImageSource.FromBytes(new byte[] { 0x5A, 0x5A, 0x5A });
+        using var never = new ManualResetEventSlim();
+        ImageDecodeQueue.DecodeForTests = (source, width, height) =>
+        {
+            if (!source.Equals(slow))
+            {
+                return ImageDecodeQueue.DecodeSource(source, width, height);
+            }
+
+            _ = never.Wait(TimeSpan.FromMilliseconds(500));
+            byte[] pixels = new byte[4 * 4 * 4];
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                // Premultiplied BGRA.
+                (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (0, 0, 255, 255);
+            }
+
+            return new ImageResult(pixels, 4, 4);
+        };
+        try
+        {
+            await using HeadlessApp app = await HeadlessApp.StartAsync(() => Image(slow).Width(4).Height(4), Options());
+            _ = app.PumpAndSettle();
+
+            Color[] frame = app.Capture(out _, out _);
+
+            Assert.Equal(new Color(255, 0, 0), frame[0]);
+        }
+        finally
+        {
+            ImageDecodeQueue.DecodeForTests = null;
+        }
+    }
+
     private static HeadlessOptions Options() =>
         new()
         {

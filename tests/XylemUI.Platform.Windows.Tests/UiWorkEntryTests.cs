@@ -17,7 +17,7 @@ public sealed class UiWorkEntryTests
     // - NotificationActivator's count their references and answer COM from their own tables, and Activate copies the arguments
     //   and queues them: the app's handler is timed when the UI thread runs it.
     // - Win32PlatformApp.FindFront runs inside the call that looks for the window at a point, and compares windows.
-    // - GpuDoneWatch.Done runs on a thread of the pool and only stores the counter (row R2's 2 ms rule).
+    // - GpuDoneWatch.Done runs on a thread of the pool and only stores the counter (row R2, the margin of the late start).
     // - TextAnalysisSource answers while DirectWrite lays a text out, and TsfInputScope as TSF asks what a text field takes.
     // - The rest of TsfTextStore's read the field's text and the places of its characters, and change nothing.
     private static readonly string[] Untimed =

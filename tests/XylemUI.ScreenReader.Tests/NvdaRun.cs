@@ -17,8 +17,8 @@ namespace XylemUI.ScreenReader.Tests;
 /// ("Foreground took too long to change") and went on reading the window before it. NVDA starts with <c>--no-sr-flag</c>, so the
 /// system's screen reader flag stays as it was, and with its own copy of <c>nvda.ini</c> in a new folder, whose language is the run's
 /// locale. A run needs the desktop to itself: a window that takes the foreground stops it (build.ps1 runs this project alone, and a
-/// local run holds the exclusive gate). So the tests run only when asked (<c>XYLEM_NVDA_TESTS=1</c>, which <c>build.ps1
-/// -ScreenReader</c> sets), on an idle desktop, and keep only what NVDA logged while the sample held the foreground, after an event of
+/// local run holds the exclusive gate). So the tests run only when asked (<c>XYLEM_NVDA_TESTS=1</c>, or the
+/// locale for one language alone, which <c>build.ps1 -ScreenReader</c> sets), on an idle desktop, and keep only what NVDA logged while the sample held the foreground, after an event of
 /// the sample's process (<see cref="SpeechLog"/>).
 /// </remarks>
 internal static partial class NvdaRun
@@ -110,9 +110,11 @@ internal static partial class NvdaRun
         }
 
         // Opt-in: a run takes the keyboard and the foreground, and a person at the desktop stops it and is logged by NVDA.
-        if (Environment.GetEnvironmentVariable(OptIn) != "1")
+        // A locale instead of 1 runs the cases of that language alone: CI runs the two languages in two jobs.
+        string? asked = Environment.GetEnvironmentVariable(OptIn);
+        if (asked != "1" && asked != locale)
         {
-            Assert.Skip($"The NVDA tests run with {OptIn}=1 (build.ps1 -ScreenReader), on an idle desktop.");
+            Assert.Skip($"The NVDA tests run with {OptIn}=1, or {OptIn}={locale} for this language (build.ps1 -ScreenReader), on an idle desktop.");
         }
 
         string[] parsed = [.. steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];

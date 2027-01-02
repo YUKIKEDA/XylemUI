@@ -338,8 +338,8 @@ public sealed partial class DisplayList
     }
 
     /// <summary>
-    /// Ends the innermost scope that <see cref="PushOpacity"/>, <see cref="PushClip"/>, or <see cref="PushTransform"/> started.
-    /// For a group, whether its children are drawn into a layer is decided here, from whether they overlap: the bounds of each
+    /// Ends the innermost scope that <see cref="PushOpacity"/>, <see cref="PushClip(float, float, float, float, in CornerRadii)"/>, or
+    /// <see cref="PushTransform"/> started. For a group, whether its children are drawn into a layer is decided here, from whether they overlap: the bounds of each
     /// child are compared with the union of the bounds of the ones before it, as Flutter's display list compares them, so that two
     /// children are never taken as apart when they overlap.
     /// </summary>
@@ -408,6 +408,7 @@ public sealed partial class DisplayList
             Clip = clip,
             State = _state,
             ClipLayer = _clipLayer,
+            Path = -1,
         };
         _clipLayer = clip ? _groupRecords : _clipLayer;
         _groupRecords++;
@@ -435,6 +436,11 @@ public sealed partial class DisplayList
             CommandCount--;
             _usedColors--;
             _groupRecords--;
+            if (scopes.Records[_groupRecords].Path >= 0)
+            {
+                _paths[--_usedPaths] = default;
+            }
+
             return;
         }
 
@@ -444,7 +450,9 @@ public sealed partial class DisplayList
         record.Top = frame.Top;
         record.Right = frame.Right;
         record.Bottom = frame.Bottom;
-        if (_nativeViewCount > frame.NativeViews && !record.Clip)
+
+        // The layer of a clip has an opacity only when it is a path's that takes its node's.
+        if (_nativeViewCount > frame.NativeViews && (!record.Clip || record.Alpha < 1))
         {
             FadeNativeViews(ref record, frame);
         }

@@ -33,7 +33,7 @@
 3. UI キュー（`UiMessage` と `SynchronizationContext` に積まれた `await` の継続、§2.12）
 4. 予約済みのタイマー
 
-`Task.Run` 等でスレッドプールに投げた処理は待たない。フレームワークの管理下にないためである。テストで待つ必要がある場合は、その `Task` をテストコードから明示的に `await` してから `PumpAndSettle()` を呼ぶ。無限アニメーション等で静止しない場合に備えて、反復の上限（既定 1,000 回、`HeadlessOptions.MaxIterations`。フレームもタイマーも 1 回と数える）を超えたら失敗させる。
+`Task.Run` 等でスレッドプールに投げた処理は待たない。フレームワークの管理下にないためである。絵のデコード（§5.0.4）も `PumpAndSettle` は待たない。絵を読んでいる間の部品を試せるようにするためである。画素を読み戻す時だけは待つ（§12.3「比較」）。テストで待つ必要がある場合は、その `Task` をテストコードから明示的に `await` してから `PumpAndSettle()` を呼ぶ。無限アニメーション等で静止しない場合に備えて、反復の上限（既定 1,000 回、`HeadlessOptions.MaxIterations`。フレームもタイマーも 1 回と数える）を超えたら失敗させる。
 
 **1 回の反復（P02a の Grill、Issue #456）:** UI キューを空にする。予約したフレームがあれば、時計を 1 フレーム分（`HeadlessOptions.FrameInterval`、既定 1/60 秒）進めて 1 フレーム回す。無ければ、次のタイマーの時刻まで時計を飛ばしてそのタイマーを動かす（GPUI の `advance_clock_to_next_timer` と同じ。zed v1.25.3 の `crates/scheduler/src/test_scheduler.rs` 442〜449 行目）。どちらも無く UI キューも空なら静止とする。上限を超えたら `InvalidOperationException` を投げ、残っている待ちの種類を書く。時間を決めて進める `Pump(TimeSpan)` も出す（Flutter の `pump(duration)`、`flutter_test` 3.47.8 の `lib/src/binding.dart` 2249〜2265 行目）。
 
@@ -61,6 +61,8 @@ Assert.Single(app.FindAll("clicks: 1"));   // 文字で探す（§12.5「鍵」�
 **フォント:** テストモードでは OS のフォント解決を使わず、**テスト用のフォント**（§4.5 の「テストのフォント」、Noto Sans JP の ASCII とテストで使う日本語のサブセット）だけで描く（テスト用の `IFontProvider`、`XylemUI.Testing` の `TestFontProvider`。フォントは `XylemUI.Testing` に埋め込み、文字が初めて出るときに開くので、文字の無い木は HarfBuzz の無い OS でも動く。行 P02a）。製品の同梱フォントは基本ラテン文字だけなので、Latin / CJK のゴールデンテストを描けない（PR #146 のレビュー）。CI イメージの更新で OS のフォントが変わると、WARP を使っていてもゴールデン画像がずれるためである。
 
 **比較:** ゴールデン画像との比較は、チャンネルごとの差の許容値と、差のある画素数の上限の2つで判定する。`await app.MatchesGoldenAsync("counter.png")` は、合わなければ例外を投げ、実際の画像と差の画像を結果のフォルダに書く。ゴールデンはテストのプロジェクトの `Goldens/` に置き、環境変数 `XYLEMUI_UPDATE_GOLDENS=1` のときは比べずに書き直す（Flutter の `--update-goldens`、Zed の `UPDATE_BASELINE`）。ゴールデンの場所は、`XylemUI.Testing` が配る MSBuild の targets が、テストのプロジェクトのフォルダをテストのアセンブリの属性（`AssemblyMetadata`）に埋め込み、そこから読む。`[CallerFilePath]` は使わない。リポジトリの CI は `ContinuousIntegrationBuild` と `Deterministic` でソースのパスを `/_/` に書き換えるので、呼んだファイルのパスから元のフォルダに戻れないためである（PR #465 のレビュー）。属性に入るのはビルドしたマシンのテストのプロジェクトの絶対パスなので、ビルドしたマシンとは別のマシンでテストを走らせる形（ビルドの成果物を渡す）では見つからない。今の CI はビルドと実行が同じジョブである（PR #469 のレビュー）。ゴールデンは CI の Windows の画像（`windows-latest`）の WARP で作り、手元の Windows の版で合わないときの扱いは `CONTRIBUTING.md` に書く。環境変数が無く、ゴールデンも無いときは、作らずに失敗にする。CI で黙って通らないためである。合わなかったときの実際の画像と差の画像は、テストの出力のフォルダ（`AppContext.BaseDirectory`）の `GoldenFailures/` に書き、CI は失敗したジョブでそれを成果物に載せる。既定の許容差は、チャンネルごとに ±2、それを超える画素は 0 個で、呼ぶときに変えられる。Zed のアプリの比較は ±2 で 99 % の画素（zed v1.25.3 の `crates/zed/src/visual_test_runner.rs` 139 行目、784〜835 行目）、Flutter の `LocalFileComparator` は完全一致である（`flutter_test` 3.47.8 の `lib/src/_goldens_io.dart` 95〜108 行目）。WARP は同じ版なら同じ結果を出すので、超えてよい画素は 0 から始める。最初のゴールデンは Counter と Todo の 2 枚である（P02a2 の Grill）。WARP のバージョンや、グリフを描く DirectWrite のバージョンが変わった場合はゴールデン画像を更新する（§5.0.3）。
+
+**絵のデコードを待つ（Issue #2399、オーナーの決定、[Issue #2399 のコメント 8299420306](https://github.com/YUKIKEDA/XylemUI/issues/2399#issuecomment-8299420306)）:** `MatchesGoldenAsync` と `SaveScreenshotAsync` は、画素を読み戻す前に、アプリの窓の要素が待っている絵のデコードが終わるまで、実時間で待つ（上限 30 秒。越えたら `InvalidOperationException`）。待つ間は UI キューを回し、デコードの結果を受け取る。終わったら、結果が頼んだフレームを、仮想の時計を進めずに 1 回回す。デコードはスレッドプールで走るので、待たないと、ゴールデンがデコードの速さで変わる（チャットの見本のゴールデンが、絵の無いフレームで落ちた。Issue #2399）。テストがデコードの関数を差し替える口（`ImageDecodeQueue.DecodeForTests`）はプロセス全体に効くので、差し替える試験は、自分の物でない読み込み元を、そのまま本物のデコード（`DecodeSource`）へ渡す。
 
 **PNG:** PNG の書き出しと読み込みは、BCL の `ZLibStream`（deflate）を使って自前で書く。RGBA 8bit・非インターレースの最小限の実装とし、追加の依存は持たない。読み込みは、行 T9 で色のグリフのために書いたマネージドのデコーダ（`XylemUI.Testing` の `PngDecoder`）で、3 つの OS で読む。製品の PNG は IM1 から Wuffs で読む（§5.0.4）が、Wuffs を含む shim を Linux と macOS で作るのは行 P04・P06 なので、それまでゴールデン画像はこのデコーダで読み、P04・P06 で Imaging に替えて消す（IM1 の Grill の Q11、Issue #743）
 
@@ -476,6 +478,32 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 | 縦 | 時間は箱の幅 | 更新間隔の 2 倍で切る（225〜231 行目）。重ねる側は 3 倍（`stopwatch_dl.cc` 33〜36 行目） | 一番長い物に合わせる（`FrameTimeGraph.cs` 97 行目） |
 | 止める | 読んでいない | Pause と Resume（416〜431 行目） | 読んだ所には無い |
 | 重ねる場所 | ブラウザーが描く（`OverlayModel.ts` 263・264 行目） | 上の端に幅いっぱい（`app.dart` 1745 行目） | 右上に 360×64（`CompositionTargetOverlays.cs` 156・157 行目） |
+
+**描き直した理由の一覧の形（行 DT4d）**
+
+中身は `invalidations` の結果と同じで、並びも同じである（導いた。「どれも命令と同じ数を出す」から）。
+
+- **置き場所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 右半分の `Values`、`Changes` の横の、3 つ目の切り替え `Redraws` である。記録のボタンは、その切り替えの一番上に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **記録の対象:** 始めた時に選んでいた部品の窓である。記録の間に別の窓の部品を選んでも、変わらない（導いた。「対象は、選んだ部品の窓」から）。結果の上に、窓の名前、記録した秒、変化の数を出す（例: `Window "Main": 12.3 s, 340 changes`。[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **記録の間（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 経った秒と変化の数だけを出し、一覧は出さない。例は `Recording… 12 s, 340 changes` である（文の形は記録中の絵で[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）。秒は 1 秒ごとに新しくする（作り手の選択）
+- **1 件の形（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 2 行と、部品の例を 3 つまで並べる
+  - 1 行目は、`ファイル:行` のリンクと、書いたメソッドの名前である。アプリの行の無い変化は、`From XylemUI: animation` のように、何がしたかを出す（作り手の選択）
+  - 2 行目は、書いた回数、部品の数、フレームの数、種類ごとの変化の数である。例は `12 writes, 30 parts, 8 frames: layout 20, paint 10` である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **押した時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 場所を押すと、木の「作った場所」と同じ決まりでエディターを開く。開けない時の知らせは、この切り替えの中に出す（作り手の選択）。部品の例を押すと、木でその部品を選ぶ。今は無い部品には `not shown now` と出し、押せなくする
+- **残す長さ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 結果は、次の記録を始めるまで残す。消すボタンは置かない。道具の窓を閉じると捨てる
+- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 端末や AI の記録が動いている時は `A recording from the terminal or an agent is running`、5 分で止まった時は `Stopped after 5 minutes`、古い変化を捨てた時は `Dropped 120 older changes`、1 件も無い時は `No part was drawn again` である
+- **読み上げ:** 記録を終えた時に、`Recorded 12 lines of code, 340 changes` を 1 度知らせる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **キー:** 記録を始めるキーは付けない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）。アプリのキーとぶつからないからである
+
+比べたもの:
+
+| | Flutter DevTools（9636171a の `rebuild_stats.dart`） | React DevTools（599f5cd0 の `Profiler/`） | Avalonia（11.3.0） |
+| --- | --- | --- | --- |
+| 始めと終わり | 数える切り替え 1 つ（126 行目） | 1 つのボタン、`Start profiling` と `Stop profiling`、Ctrl+E（`RecordToggle.js` 36 行目） | 理由の一覧は無い。描き直した四角を重ねる切り替え（`MainViewModel.cs` 118〜121 行目） |
+| 記録の間 | 表が変わり続ける | 「記録中」の画面だけ（`Profiler.js` 127・128 行目） | — |
+| 1 件 | 部品、回数、`file:line` の 1 行（80〜90 行目）。回数の多い順（186 行目） | 部品ごとの「Why did this render?」（`WhatChanged.js` 59〜142 行目） | — |
+| 押した時 | エディターで開く（230 行目） | 読んでいない | — |
+| 消す | Clear（118 行目） | Clear。記録中は押せない（`ClearProfilingDataButton.js` 32〜34 行目） | — |
 
 **画面で値を試す（行 DT6）**
 

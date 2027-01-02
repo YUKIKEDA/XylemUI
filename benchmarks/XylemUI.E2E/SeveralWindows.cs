@@ -79,6 +79,8 @@ internal static class SeveralWindows
                 report.Number(name + "open_ms", window.OpenMilliseconds);
                 report.Series(name + "interval_ms", intervals);
                 report.Number(name + "missed_frames", intervals.Count(ms => ms > 1.5 * median));
+                report.Number(name + "missed_refreshes", window.Displayed.Missed);
+                report.Number(name + "refresh_answers", window.Displayed.Answers);
                 report.Series(name + "layout_ms", [.. window.Layout.Skip(Warm)]);
                 report.Series(name + "a11y_ms", [.. window.Accessibility.Skip(Warm)]);
                 report.Series(name + "build_ms", [.. window.Build.Skip(Warm)]);
@@ -148,6 +150,8 @@ internal static class SeveralWindows
 
         public List<double> Steps { get; }
 
+        public DisplayedRefreshes Displayed { get; } = new();
+
         public double OpenMilliseconds { get; set; }
 
         public int Frames { get; private set; }
@@ -199,6 +203,11 @@ internal static class SeveralWindows
                 Present.Add(Stopwatch.GetElapsedTime(target.DrawEnd, target.PresentEnd).TotalMilliseconds);
                 Cpu.Add(Stopwatch.GetElapsedTime(frame, target.PresentEnd).TotalMilliseconds);
                 NotPresented += _tree.Target.PresentEnd < start ? 1 : 0;
+                if (Frames >= Warm)
+                {
+                    Displayed.Read(Scene.Renderer);
+                }
+
                 if (Frames == _count - 1)
                 {
                     Bytes = GC.GetAllocatedBytesForCurrentThread() - _bytesAtStart;

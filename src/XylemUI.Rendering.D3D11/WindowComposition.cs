@@ -11,9 +11,11 @@ namespace XylemUI.Rendering.D3D11;
 /// the frame, for a window that is not transparent; the frame, a composition swap chain; the native views, each in a layer of its
 /// own; and over the first of these, a picture for each popup after it, before the popup's own native
 /// views. The DirectComposition device is bound to no Direct3D device, so the tree and the native views outlive a lost one: only the
-/// swap chains and the pictures are made again and put back (design §5.0.2, "デバイスの喪失からの復帰").
+/// swap chains and the pictures are made again and put back (design §5.0.2, "デバイスの喪失からの復帰"). It is the native views' site: a
+/// view that changes its layer's content outside a frame has it committed then, and one that changes it while a frame is under way has it
+/// shown with the frame's commit, so that no commit shows the layers before the frame's picture (Issue #2436).
 /// </summary>
-internal sealed unsafe class WindowComposition : IDisposable
+internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
 {
     // The backing is one pixel stretched past every side of the largest window, so no size message has to move it.
     private const float BackingSide = 65_536;
@@ -30,6 +32,8 @@ internal sealed unsafe class WindowComposition : IDisposable
     private IDCompositionVisual* _frame;
     private IDCompositionVisual* _backing;
     private IDXGISwapChain2* _backingChain;
+    private bool _inFrame;
+    private bool _asked;
 
     // Makes the surfaces of the pictures, for the Direct3D device they are drawn with.
     private IDCompositionSurfaceFactory* _factory;
@@ -58,6 +62,9 @@ internal sealed unsafe class WindowComposition : IDisposable
 
     /// <summary>Gets a value indicating whether the tree changed since <see cref="Commit"/> last showed it.</summary>
     public bool IsChanged { get; private set; }
+
+    /// <summary>Gets the number of commits so far, for the tests of when the tree is committed.</summary>
+    internal int Commits { get; private set; }
 
     /// <summary>
     /// Makes the tree of a window, with no picture in it yet.
@@ -344,6 +351,46 @@ internal sealed unsafe class WindowComposition : IDisposable
     }
 
     /// <summary>
+    /// Tells the tree that a frame is under way: from its drawing to its present, a native view's changed content waits for the frame's
+    /// commit (<see cref="INativeViewSite.ContentChanged"/>).
+    /// </summary>
+    public void BeginFrame() => _inFrame = true;
+
+    /// <summary>
+    /// Tells the tree that the frame was presented, or shows nothing: a native view's changed content is committed at once again. A
+    /// view that asked while the frame was under way is committed now when the frame did not commit, as one dropped for its size does
+    /// not: nothing of that frame is placed, so the commit shows only what the views changed.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">DirectComposition failed.</exception>
+    public void EndFrame()
+    {
+        _inFrame = false;
+        if (_asked && _device is not null)
+        {
+            Commit(wait: false);
+        }
+    }
+
+    /// <inheritdoc/>
+    void INativeViewSite.ContentChanged()
+    {
+        UiThread.VerifyAccess();
+        if (_device is null)
+        {
+            return;
+        }
+
+        if (_inFrame)
+        {
+            IsChanged = true;
+            _asked = true;
+            return;
+        }
+
+        Commit(wait: false);
+    }
+
+    /// <summary>
     /// Shows the changes of the tree.
     /// </summary>
     /// <param name="wait">Whether to return only when the compositor took them.</param>
@@ -351,6 +398,8 @@ internal sealed unsafe class WindowComposition : IDisposable
     public void Commit(bool wait)
     {
         IsChanged = false;
+        _asked = false;
+        Commits++;
         HResults.ThrowIfFailed(((IDCompositionDevice2*)_device)->Commit(), "IDCompositionDevice2::Commit");
         ReleaseRetired();
         if (wait)
@@ -588,7 +637,7 @@ internal sealed unsafe class WindowComposition : IDisposable
         HResults.ThrowIfFailed(_root->AddVisual(placed.Visual, BOOL.TRUE, below), "IDCompositionVisual::AddVisual");
         if (from < 0)
         {
-            Tell(view, (nint)placed.Layer!.Content, static (part, layer) => part.Attached(layer));
+            Tell(view, (Layer: (nint)placed.Layer!.Content, Site: this), static (part, given) => part.Attached(given.Layer, given.Site));
         }
     }
 
