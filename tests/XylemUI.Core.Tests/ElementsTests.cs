@@ -539,7 +539,8 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
     /// - Give it a checked look of opacity 2, then one of opacity NaN, and read its checked look.
     ///
     /// Expected:
-    /// - Each call throws <see cref="ArgumentOutOfRangeException"/> naming <c>style</c>; the look of opacity 0.5 is kept.
+    /// - Each throws <see cref="ArgumentOutOfRangeException"/>: the first from the call, naming <c>style</c>; the second from the
+    ///   style itself, naming <c>Opacity</c>, since a style keeps an opacity of none as a NaN; the look of opacity 0.5 is kept.
     /// </remarks>
     [Fact]
     public void Checked_OpacityOutOfRange_ThrowsAndKeepsTheLook() =>
@@ -557,7 +558,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
             ];
             float? kept = scene.Tree.Nodes.GetRef(box.Node).Visual?.States?.Rare?.Checked?.Opacity;
 
-            Assert.Equal(["style", "style"], names);
+            Assert.Equal(["style", "Opacity"], names);
             Assert.Equal(0.5f, kept);
             scene.Dispose();
         });
