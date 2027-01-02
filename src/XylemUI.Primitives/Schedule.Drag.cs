@@ -1077,6 +1077,13 @@ public static partial class Primitive
 
             bool ofSeries = _landedIn is not null;
             (_landed, _landedIn) = (null, null);
+            if (_rows is not null)
+            {
+                // A resource's own list shows the change some effects later: until then the box it leaves has the appointment as it was.
+                ReactiveRuntime.WhenSettled(() => FocusLandedIn(landed, ofSeries));
+                return;
+            }
+
             if (ofSeries)
             {
                 FocusSeries(landed);
@@ -1084,21 +1091,6 @@ public static partial class Primitive
             }
 
             NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
-            if (_rows is { } rows)
-            {
-                if (rows.AppointmentAt(focused) is { } changed && Keys.Equals(changed.Key, landed.Before.Key))
-                {
-                    _tree.RenewAccessibility(focused);
-                    _selected.Set(changed);
-                }
-                else if (!_tree.Nodes.IsAlive(focused))
-                {
-                    rows.FocusNear(landed.Before.Key);
-                }
-
-                return;
-            }
-
             if (_boxes.TryGetValue(focused, out ScheduleSegment<TKey> at) && Keys.Equals(at.Appointment.Key, landed.Before.Key))
             {
                 _activeDate = _shown![at.Day];
@@ -1108,6 +1100,32 @@ public static partial class Primitive
             else if (!_tree.Nodes.IsAlive(focused) || (_slotForDrag && focused == _slot))
             {
                 FocusAppointment(landed.Before.Key);
+            }
+        }
+
+        // As above, in the rows or the columns of the resources, unless another view has come since.
+        private void FocusLandedIn(in AppointmentChange<TKey> landed, bool ofSeries)
+        {
+            if (_rows is not { } rows)
+            {
+                return;
+            }
+
+            if (ofSeries)
+            {
+                FocusSeries(landed);
+                return;
+            }
+
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
+            if (rows.AppointmentAt(focused) is { } changed && Keys.Equals(changed.Key, landed.Before.Key))
+            {
+                _tree.RenewAccessibility(focused);
+                _selected.Set(changed);
+            }
+            else if (!_tree.Nodes.IsAlive(focused) || (_slotForDrag && focused == _slot))
+            {
+                rows.FocusNear(landed.Before.Key);
             }
         }
 

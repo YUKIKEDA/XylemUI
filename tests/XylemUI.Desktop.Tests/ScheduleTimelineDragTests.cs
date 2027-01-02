@@ -31,7 +31,8 @@ public sealed class ScheduleTimelineDragTests
     /// - Press m in Ann's row, move an hour to the right and to the row, and release.
     ///
     /// Expected:
-    /// - One change, to 10:00 to 11:00, with the resources of the row.
+    /// - One change, to 10:00 to 11:00, with the resources of the row. The focus is on the box held, in Ann's row, or where the drop took
+    ///   Ann away, on the one in the row of the drop, or on Bob's where nobody's row took it.
     /// </remarks>
     /// <param name="rows">How many rows down from Ann's.</param>
     /// <param name="resources">The resources after, joined by commas.</param>
@@ -55,6 +56,10 @@ public sealed class ScheduleTimelineDragTests
         {
             Assert.Same(change.Before.Resources, change.After.Resources);
         }
+
+        NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
+        Assert.False(focused.IsNone);
+        Assert.Equal(Boxes(scene, "m")[rows == 2 ? 1 : 0], scene.App.Tree.WindowBoxOf(focused));
     }
 
     /// <summary>

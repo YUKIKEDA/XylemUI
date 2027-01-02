@@ -95,7 +95,15 @@ public static partial class Primitive
             public void FocusNear(TKey key)
             {
                 int row = _slotAt.Get();
-                int item = row < 0 ? -1 : Array.FindIndex(_now[row].Items, one => Keys.Equals(one.Appointment.Key, key));
+                int item = row < 0 ? -1 : ItemOf(row, key);
+                for (int other = 0; item < 0 && other < _now.Length; other++)
+                {
+                    if (KeyOf(_now[other]).Kind != ScheduleTimelineRowKind.Group)
+                    {
+                        (row, item) = (other, ItemOf(other, key));
+                    }
+                }
+
                 if (item >= 0)
                 {
                     FocusItem(row, item);
@@ -371,6 +379,8 @@ public static partial class Primitive
                     FocusItem(at.Row + 1, at.Item);
                 }
             }
+
+            private int ItemOf(int row, TKey key) => Array.FindIndex(_now[row].Items, one => Keys.Equals(one.Appointment.Key, key));
 
             private void FocusItem(int row, int item)
             {
