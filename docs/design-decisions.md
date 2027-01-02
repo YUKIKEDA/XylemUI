@@ -6928,3 +6928,16 @@ Rejected:
   - 箱を今の List のままにする（見出しから行に入ると「リスト」と読み、表なのにリストと聞こえる）
   - 箱を GenericContainer にする（AccessKit が箱を木から外し、根の行の位置の「1の4」が読まれなくなる）
   - `RowGroup` を内部の値にとどめ、公開しない（NVDA に渡る内容は同じだが、アプリが自分の表の行の箱に使えない。オーナーが公開を選んだ）
+
+## 範囲のスライダーのつまみの名前の形（Issue #2534）
+
+Decision（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2534#issuecomment-8305940429)。設計書 §13.1「Slider」の「つまみの名前の形」）:
+  `SliderOptions.StartName`・`EndName` を `Func<string>?` にする。部品は effect の中で呼び、関数が読む signal が変わると、つまみの名前を書き直す。
+
+Reason:
+  前の `string?` は、つまみを作る時に 1 回だけ読んだので、アプリの言語を切り替えても前の言語の名前が残った。Core の `AppMenuItem.Title` がすでに同じ形（読む signal が変わると読み直す `Func<string>`）で、アプリは同じ書き方で済む。Primitives の内部の欄（`TextFieldOptions.PlaceholderSource`、`SliderOptions.DefaultName`）も同じ形である。固定の名前は `static () => "Low"` と書く。
+
+Rejected:
+  - `IReadOnlySignal<string>?` にする（アプリは `Computed.Create` で包んで渡すことになる。設定の文字に signal を取る前例が XylemUI に無い）
+  - `string?` を残し、`Func<string>?` の欄を別の名前で足す（同じ意味の欄が 2 つずつになる）
+  - `string?` のまま、アプリが言語の変化でスライダーを作り直す（Gallery の #2507 の回避。つまみのフォーカスとドラッグの途中が失われ、どのアプリも同じ回避を書くことになる）

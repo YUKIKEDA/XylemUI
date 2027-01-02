@@ -562,8 +562,8 @@ public sealed record SliderOptions
     public bool IsDirectionReversed { get; init; }
     public Action? ChangeEnd { get; init; }                  // 変更の終わり。型は PR #1047 の問い 2
     public Func<double, string>? ValueText { get; init; }    // a11y の値の文字
-    public string? StartName { get; init; }                  // 範囲のスライダーの始まりのつまみの名前。null は全体の名前（2 巡目の 11）
-    public string? EndName { get; init; }
+    public Func<string>? StartName { get; init; }            // 範囲のスライダーの始まりのつまみの名前。読む signal が変わると読み直す。null は全体の名前（2 巡目の 11、Issue #2534）
+    public Func<string>? EndName { get; init; }
     public Func<Element>? Track { get; init; }               // 溝の見た目。PR #1047 の問い 3
     public Func<SliderThumb, Element>? Thumb { get; init; }  // つまみの見た目。PR #1047 の問い 3
     public Func<SliderThumb, Element>? ValueTip { get; init; }   // 値の吹き出しの中身。PR #1047 の問い 4。つまみを受けるのは PR #1056 のレビューの O4 で決定（https://github.com/YUKIKEDA/XylemUI/pull/1056#issuecomment-7434488481 ）
@@ -680,6 +680,7 @@ public sealed record DialOptions
   - 溝の押下は近い方のつまみを動かす（2 つの値の中点で分ける）。2 つが重なった所を押した時は、最初に動いた向きでつまみを決める（Flutter の `range_slider.dart` 622〜643 行目）。押しただけで動かなければ、どちらのつまみも動かさない（Fluent v9 の `useRangeSliderState.tsx` 196〜198 行目は、重なったつまみの押下で最初の動きを待つ）
   - つまみごとに Tab で止まり、a11y の Slider の節を 1 つずつ持つ。各つまみの `Range` の最小と最大は、もう一方のつまみの値で狭める（1 巡目の 9）
   - つまみの名前: `StartName`・`EndName`。null なら全体の名前（アプリが `Slider` の返す要素に付けた `AccessibilityInfo.Name`。根の LabelledBy は追わない。決定（PR #1056 の問い 3））を両方に使う（Fluent v9 の `react-range-slider-preview/library/src/components/RangeSlider/useRangeSlider.ts` 76〜79・103〜106 行目）。組み込みの「最小」「最大」の文言は持たない（2 巡目の 11）
+  - つまみの名前の形（決定、https://github.com/YUKIKEDA/XylemUI/issues/2534#issuecomment-8305940429 ）: `StartName`・`EndName` は `Func<string>?` で、部品は effect の中で呼ぶ。関数が読む signal（アプリの言語の文言など）が変わると読み直し、つまみの部品の情報を書き直す。Core の `AppMenuItem.Title` と同じ形である。前は `string?` で、つまみを作る時に 1 回だけ読んだので、アプリの言語を切り替えても前の言語の名前が残った（Issue #2534）
   - 片方のつまみだけを使えなくする口は持たない（2 巡目の 11。Fluent v9 だけが `startDisabled`・`endDisabled` を持つ）
 - **評価（1 巡目の 10、2 巡目の 12・13・14・15 で決定）:**
   - 値は `double?` で、`null` が未評価である。描く時は半端な値も星の一部を塗って見せる（`RatingItem.Fill`）。WinUI の `Value` は既定 −1 が未評価で、`MaxRating` の既定は 5、`IsClearEnabled` の既定は true、`InitialSetValue` の既定は 1 である（`controls/dev/RatingControl/RatingControl.idl` 61〜73 行目）

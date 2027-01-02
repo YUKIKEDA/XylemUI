@@ -105,7 +105,10 @@ public sealed partial class UiaTests
                 () =>
                     Column(
                         Primitive
-                            .Slider(Signal.Create(new SliderRange(10, 80)), new SliderOptions { StartName = "Low", EndName = "High" })
+                            .Slider(
+                                Signal.Create(new SliderRange(10, 80)),
+                                new SliderOptions { StartName = static () => "Low", EndName = static () => "High" }
+                            )
                             .Width(200)
                             .Height(20),
                         Primitive
