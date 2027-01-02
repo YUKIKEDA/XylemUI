@@ -6557,6 +6557,57 @@ Rejected:
   - 隣の段落の、線に近い 1 字を消す。キャレットの側と逆の線を越えて文字が消え、どこが消えたかが見えない
   - 何もしない（キャレットも動かさない）。Backspace を押し続けても、キャレットが線の前から先へ進まない
 
+## 書式のある文字を編集する欄の、一覧・引用・コード・表の動き（行 RT1a〜RT1e、Issue #2026）
+
+上流の版は、設計書 §13.1「一覧・引用・コード・表の動き」の初めにある。
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)）:
+  いちばん上の項目の Tab は何もしない。いちばん外の項目の Shift+Tab は段落に戻す。引用の最初の段落の先頭の Backspace は、その段落を引用の外へ出す。コードブロックの先頭の Backspace は、中身があっても段落に変える。
+
+Reason:
+  いちばん上の項目を深くすると、中身の無い親の印だけの行ができる。ほかの 3 つは、見出しと項目の先頭の Backspace、空の項目の Enter で先に普通の段落へ戻すという決定と、同じ形になる。
+
+Rejected:
+  - いちばん上の項目も深くする。Lexical（`packages/lexical-list/src/formatList.ts` 626〜642 行目）、Quill（`packages/quill/src/modules/keyboard.ts` 362〜371 行目）、super_editor（`super_editor/lib/src/default_editor/list_items.dart` 956〜979 行目）はこの形である。3 つとも、深さを項目の数か、項目だけの入れ子で持つ
+  - いちばん外の項目の Shift+Tab で何もしない。Lexical の形である（`formatList.ts` 663〜669 行目）。同じ所の Backspace と結果が分かれる
+  - 引用の先頭の Backspace で、前のブロックとすぐつなぐ。引用だけを外すキーが無くなる
+  - コードブロックは、空の時だけ段落に変える。tiptap は、空の時と文書の先頭の時だけ変える（`packages/extension-code-block/src/code-block.ts` 215〜228 行目）。見出しと動きが分かれる
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)）:
+  表のセルをまたぐドラッグは四角い範囲を選ぶ。全部のセルを選んだ Backspace と Delete は、中身だけを消す。新しい表は `RichTextState.InsertTable(rows, columns)` で入れる。Tab と Shift+Tab で深さが変わったら、新しい段を読み上げる（「2 段目」、"Level 2"）。
+
+Reason:
+  四角い範囲なら、1 つの列だけを選べる。ProseMirror と Lexical も同じである。中身を消すつもりで表を失うことが無く、表はメニューから消せる。表を入れる命令が無いと、表はアプリが渡した物と貼った物だけになる。深さは、キーだけで使う人に、ほかに伝わる道が無い。
+
+Rejected:
+  - 文の順で、間のセルの全部を選ぶ。列だけを選べない
+  - 全部のセルを選んだら表ごと消す。tiptap の形である（`packages/extension-table/src/table/utilities/deleteTableWhenAllCellsSelected.ts`）。消すつもりの無かった表を失う
+  - 表を入れる命令を足さない
+  - 深さの変化を知らせない。行を読み直すまで、変わったことが分からない
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)）:
+  チェックの四角は、押すか Alt+Enter で切り替える。表の右クリックのメニューには、行と列と表の 7 つの項目をそのまま並べる。表のすぐ後の、文字のある段落の先頭の Backspace は、何も消さずに最後のセルへ移る。表の外から途中のセルまでの選択は、表の全体を選ぶ。
+
+Reason:
+  マウスを使わない人も印を付けられる。メニューは 1 回で押せる。表の後の Backspace は、区切りの線の横のキーと同じ考えである。外からの選択は、四角い範囲とも文の順とも読めるので、表の全体にそろえると、消える物が見えている物と合う。
+
+Rejected:
+  - 四角のキーは作らない。Lexical は、四角にフォーカスを移して Space で切り替える（`packages/lexical-list/src/checkList.ts` 225・246 行目）
+  - 7 つの項目を「表」の中に入れる。メニューは短くなるが、1 段開く
+  - 表の後の Backspace で、表の全部のセルを選ぶ。ProseMirror は、前のブロックを選ぶ命令を持つ（prosemirror-commands の `src/commands.ts` 138〜151 行目）。もう 1 回の Backspace で、表の中身が全部消える
+  - 途中のセルまでだけを選ぶ
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)）:
+  最後のセルの Tab で行が増えたら読み上げる。一覧の深さに上限を付けない。公開の名前と、細かい動きの 12 個は、設計書のとおりにする。
+
+Reason:
+  次のセルへ移っただけか、表が増えたかは、読み上げが無いと分からない。Tab は 1 回に 1 段で、いちばん上の項目は深くできないので、急に深くはならない。読み込んだ深い一覧も、そのまま直せる。行と列の命令が `RichTextState` にあれば、アプリは自分のボタンからも使える。
+
+Rejected:
+  - 行が増えたことを知らせない
+  - 6 段までにする。super_editor は 6 を超えない（`super_editor/lib/src/default_editor/list_items.dart` 971 行目）
+  - `RichTextState` の命令は `InsertTable` だけにする。アプリが自分で作るボタンから、行や列を足せない
+
 ## 伸ばした辺から絵の高さを決める（Issue #2270）
 
 Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8120361434)。設計書 §5「大きさ」）:

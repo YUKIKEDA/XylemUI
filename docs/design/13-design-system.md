@@ -6933,6 +6933,113 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
   - 矢印: 表の最後の行の下矢印で表の後ろへ、最初の行の上矢印で表の前へ移る。前か後ろにブロックが無ければ、空の段落を足して移る（決定（[7 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093036522)））。Ctrl+Z で消せる。Lexical も、表の端で段落を足す（`lexical-table/src/LexicalTableSelectionHelpers.ts` 2871〜2885 行目）。そこからの Tab は、次の部品へ移る
   - Ctrl+M: Tab が部品の間を移る形に切り替える（コードの欄と同じ）。切り替えは欄ごとに持ち、同じ文を読み上げる
 
+**一覧・引用・コード・表の動き（行 RT1a〜RT1e）:** 上の 2 つの表と「Tab と表」に足す動きである。上流は次の版で読んだ: prosemirror-schema-list 1.5.1、prosemirror-commands 1.7.1、prosemirror-example-setup 1.2.3、prosemirror-tables `eb522f25`、tiptap v3.35.4、Lexical v0.54.0、Quill v2.0.3、super_editor `068a20d3`。
+
+*一覧*
+
+- **いちばん上の項目の Tab（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** 何もしない。フォーカスも動かない。深くすると、中身の無い親の印だけの行ができるためである。ProseMirror も深くしない（`src/schema-list.ts` 250〜251 行目）
+- **いちばん外の項目の Shift+Tab（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** 段落に戻す。空の項目の Enter と、先頭の Backspace にそろう
+- **読み上げ（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** Tab か Shift+Tab で深さが変わったら、新しい段を行 AX5 の知らせ（`Normal`）で読ませる。文は「2 段目」、英語は "Level 2" である
+- **Tab の効く所（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 項目の文字のどこでも効く。Quill は文の先頭だけで効き（`packages/quill/src/modules/keyboard.ts` 362〜371 行目）、super_editor は場所を問わない（`super_editor/lib/src/default_editor/list_items.dart` 1325〜1343 行目）
+- **一緒に動く物（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 深さを変えた項目の子も一緒に動く。選択がいくつかの項目にかかる時は、その全部が動く
+- **元に戻す（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** Tab か Shift+Tab の 1 回を、元に戻すの 1 回分にする
+- **後ろの兄弟（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** Shift+Tab で浅くした項目の後ろにいた兄弟は、その項目の子になる。見た目の段は変わらない。ProseMirror も同じである（`src/schema-list.ts` 199〜215 行目）
+- **チェック済みの項目の Enter（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 次の項目は、チェックの無い四角にする。Lexical（`packages/lexical-list/src/LexicalListItemNode.ts` 534〜543 行目）と Quill（`keyboard.ts` 453〜474 行目）も同じである
+- **四角のクリック（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 四角を押すと、チェックが切り替わる。キャレットと選択は動かず、読むだけの欄では変わらない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **四角のキー（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** Alt+Enter で、キャレットのある項目のチェックを切り替える。四角の無い項目では何もしない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **深さの上限（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 付けない。Lexical も、設定した時だけ限る（`packages/lexical-extension/src/TabIndentationExtension.ts` 109〜129 行目）。super_editor は 6 を超えない（`list_items.dart` 971 行目）
+
+- **`Formats` に `Lists` が無い欄（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 一覧の命令と変換は働かない。初めからある一覧の中身は直せる
+  - Tab と Shift+Tab は、項目の中でも深さを変えず、次と前の部品へ移る（導いた: 上の「Tab と表」で、Tab を使うのは一覧と表の中の操作だけで、ほかは次の部品へ移る）
+  - Alt+Enter と、`RichTextState` の `Indent`・`Outdent`・`ToggleChecked` は何もしない。四角のクリックも、同じ切り替えなので何もしない（導いた）
+  - 「- 」「1. 」「[ ] 」などは、打った文字のまま残る
+  - 初めからある項目では、文字の編集と、上の表の Enter と Backspace（項目を分ける、つなぐ、段落に戻す）が働く（導いた: どれも、初めからある中身を直す操作である）
+
+*引用とコード*
+
+- **引用の最初の段落の先頭の Backspace（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** その段落を引用の外へ出す。もう 1 回で、前のブロックとつながる。引用の 2 つ目からの段落では、引用の中の前の段落とつなぐ（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **コードブロックの先頭の Backspace（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** 中身があっても段落に変える。行の終わりは、段落の中の改行になる（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。色分けと言語は消え、Ctrl+Z で戻る。Lexical（`packages/lexical-code-core/src/CodeNode.ts` 430〜436 行目）と super_editor（`default_editor/paragraph.dart` 1211〜1246 行目）も段落に変える
+- **文書の端のコード（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** コードブロックが文書の最初にあれば最初の行の ↑ で、最後にあれば最後の行の ↓ で、空の段落を足して移る。表の端と同じ形である。tiptap は、コードの最初の字の前の ↑ と、最後の字の後の ↓ でだけ外へ出る（`packages/extension-code-block/src/code-block.ts` 372〜434 行目）
+
+*打った記号の変換*
+
+- **変わる形（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 段落の先頭で、「- 」「* 」「+ 」は点、「1. 」「1) 」は番号、「[ ] 」「[x] 」はチェックの一覧に、「> 」は引用に変わる。「1」の所は、どの番号でもよい
+- **番号（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 一覧は、打った番号から始まる。すぐ前が同じ種類の一覧なら、番号によらず、その続きの項目になる
+- **コード（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 「```」の後に、空白か Enter を打つとコードブロックになる。「```csharp」のように続けた文字は `Language` に入る。tiptap も同じ所で変わる（`code-block.ts` 73 行目）
+- **使えない書式（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** `Formats` に無い物へは変換しない
+
+*表*
+
+- **新しい表（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** `RichTextState.InsertTable(rows, columns)` で入れる。キャレットのあるブロックの後に入り、そのブロックが空の段落なら置き換わり、キャレットは最初のセルへ移る（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。1 行目は見出しである（導いた: 見出しの行を消すと次の行が見出しになるので、表はいつも見出しの行を持つ。決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。1 より小さい数は `ArgumentOutOfRangeException` を投げる（導いた: 行か列の無い表は、最後の 1 行か 1 列を消すと表が消えるという決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)）と合わない。例外の型は、`Document.Replace` の `index` と `count` の誤りと同じである）
+- **セルをまたぐ選択（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** ドラッグが別のセルに入ると、2 つのセルを角とする四角い範囲を選ぶ。公開の型は足さず、`DocumentSelection` の 2 つの端が同じ表の別のセルにある時を、四角い範囲と読む（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。Shift+矢印がセルの端を越えた時も同じである（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。ProseMirror（`src/input.ts` 95〜116・173〜249 行目）と Lexical（`packages/lexical-table/src/LexicalTableSelectionHelpers.ts` 1471〜1487 行目）も四角い範囲を選ぶ
+- **選んだセルの Backspace と Delete（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** 中身だけを消す。全部のセルを選んでいても、表は残る。表は右クリックのメニューの「表を削除」で消す。ProseMirror（`src/commands.ts` 867〜888 行目）と Lexical（同じファイルの 938〜946 行目）も中身だけを消す
+- **選んだ上で打った時（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 選んだ中身を消し、打った文字は左上のセルに入る
+- **コピー（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））:** 四角い範囲は、列の間をタブ、行の間を改行で写す。文書の表示のコピーと同じ形である
+- **矢印（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** セルの文字の端の ← と → は、前と次のセルへ移る。いちばん上の行の ↑ といちばん下の行の ↓ は、上と下のセルへ移る
+- **表のすぐ後の段落の先頭の Backspace（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 段落が空なら消し、キャレットを最後のセルの終わりへ移す（空の時のキャレットの場所は決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。文字があれば、何も消さずにキャレットだけを移す。区切りの線の横のキーと同じ考えである。super_editor も、前のブロックへ移る（`default_editor/common_editor_operations.dart` 1198〜1213 行目）
+- **外から表の中までの選択（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 一方の端が表の外、もう一方が中にある時は、表の全体を選ぶ。選択の色も表の全体に付き、消すと表ごと消える。Lexical も表の全体に広げる（`LexicalTableSelectionHelpers.ts` 1428〜1470 行目）
+- **右クリックのメニュー（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 表の中では、いつもの項目の後に区切りを置き、次の 7 つを並べる
+
+  | 日本語 | 英語 |
+  | --- | --- |
+  | 上に行を挿入 | Insert row above |
+  | 下に行を挿入 | Insert row below |
+  | 左に列を挿入 | Insert column left |
+  | 右に列を挿入 | Insert column right |
+  | 行を削除 | Delete row |
+  | 列を削除 | Delete column |
+  | 表を削除 | Delete table |
+
+  - 右から左の画面でも、「左」「右」は画面の見たままの側である（導いた）。表の列の並びが反対になるので、「左に列を挿入」は文の順で後ろに入り、`InsertColumnAfter` を呼ぶ。命令の名前を `Before` と `After` にしたのは、このためである
+  - 見出しの行では「上に行を挿入」を使えなくする（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。四角い範囲を選んでいれば、「行を削除」と「列を削除」は、範囲にかかる行か列の全部を消す（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））
+  - 見出しの行を消すと、次の行が見出しになる。最後の 1 行か 1 列を消すと、表が消える（どちらも決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））
+  - 表が消えたら、同じ所に空の段落を置き、キャレットを移す（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+  - `Formats` に `Tables` が無い欄では、命令は働かず、初めからある表の中身は直せる（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。メニューの 7 つは出さない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **行を足した時の読み上げ（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 最後のセルの Tab で行が増えたら、「行を追加しました」（"Row added"）と読ませる。メニューから足した時は読ませない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+
+*公開の名前（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））*
+
+```csharp
+// 上の RichTextState に足す
+public sealed class RichTextState
+{
+    public IReadOnlySignal<bool> InTable { get; }    // キャレットか選択が 1 つの表の中にある
+    public void InsertTable(int rows, int columns);
+    public void InsertRowAbove();
+    public void InsertRowBelow();
+    public void InsertColumnBefore();                // 右から左の画面では右に入る
+    public void InsertColumnAfter();
+    public void DeleteRow();
+    public void DeleteColumn();
+    public void DeleteTable();
+    public void Indent();
+    public void Outdent();
+    public void ToggleChecked();
+}
+
+public abstract class RichTextAction : IAction;
+public static class RichTextActions
+{
+    public sealed class NextCell : RichTextAction;             // richtext::NextCell: tab
+    public sealed class PreviousCell : RichTextAction;         // richtext::PreviousCell: shift-tab
+    public sealed class Indent : RichTextAction;               // richtext::Indent: tab
+    public sealed class Outdent : RichTextAction;              // richtext::Outdent: shift-tab
+    public sealed class ToggleTabMovesFocus : RichTextAction;  // richtext::ToggleTabMovesFocus: ctrl-m（macOS は ctrl-shift-m）
+    public sealed class ToggleChecked : RichTextAction;        // richtext::ToggleChecked: alt-enter
+}
+```
+
+- `PrimitiveStrings` に足す名前（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））: `InsertRowAboveLabel`・`InsertRowBelowLabel`・`InsertColumnLeftLabel`・`InsertColumnRightLabel`・`DeleteRowLabel`・`DeleteColumnLabel`・`DeleteTableLabel`・`RichTextLevel`・`RichTextRowAdded`。Ctrl+M の文は、コードの欄の `CodeFieldTabLeaves`・`CodeFieldTabIndents`・`CodeFieldLeaveHint` を使う
+- Tab の行は 2 つある（作りの細部）。表の外では `NextCell` を受けずに `Indent` へ渡し、一覧の外では `Indent` も受けないので、Tab は次の部品へ移る
+
+*長い一覧（作り手の選択）*
+
+今の値は、1 万項目の一覧で 1 字打つ変更が 117 ms、元に戻す 1 回分が 61 KB である。1 万段落の文書では、11.5 µs と 469 B である（Intel N100、NativeAOT、PR #2338 の job 71）。
+
+- **子の差し替え:** `Document` の中に、一覧・項目・引用の子の一部だけを差し替える `internal` の口を足す。子の並びは、変わらない塊の木で持ち、差し替えは通り道の塊だけを作り直す。`Replace(BlockId, Block)` で一覧ごと替えると、中のブロックの全部を登録し直すので、Enter の費用が一覧の長さに比例する。終わりの条件（Intel N100、NativeAOT）: 1 万項目の一覧の真ん中の Enter と Tab の変更が、10 項目の一覧の 2 倍以内で、0.5 ms 以内
+- **後ろの番号:** ブロックの登録と、表示の行（行 DV6）は、親の中の番号を持たず、聞かれた時に塊の木から数える。番号を持つと、項目を 1 つ足すたびに、後ろの全部の行を書き直すことになる。番号の印は、作ってある行だけを書き直す。終わりの条件: 1 万項目の番号の一覧の先頭で Enter を押した時、差し替える行は足した項目の分だけで、その後のフレームは 10 項目の一覧の 2 倍以内
+- **元に戻す 1 回分:** 親のブロックの `Id`、子の番号、抜いた子と足した子だけを持ち、外側のブロックの前の版は持たない。終わりの条件: 1 万項目の一覧で、1 字打つ 1 回分が 1 KB 以内、Enter の 1 回分が 2 KB 以内
+
 **打った文字の書式:**
 
 - **境で続く物（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091755778)））:** 太字や色のすぐ後ろに打った文字には、同じ書式が続く。リンクは続かない。リンクの途中に打った文字は、リンクに入る（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））
@@ -6984,6 +7091,7 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 | 書式を消す | `ctrl-space` と `ctrl-\` | `cmd-\` |
 | 文字だけを貼る | `ctrl-shift-v` | `cmd-shift-v` |
 | Tab で移る形の切り替え | `ctrl-m` | `ctrl-shift-m` |
+| チェックの四角の切り替え | `alt-enter` | `alt-enter` |
 
 - 見出し・一覧・コード・引用・コードブロックは tiptap と同じである（`extension-blockquote/src/blockquote.tsx` 130 行目、`extension-code-block/src/code-block.ts` 212 行目など）。取り消し線は、読んだ製品の間で分かれている。`ctrl-alt-c` は、Word と Google ドキュメントでは「書式のコピー」である
 - macOS で書式を消すキーは `cmd-\` だけにする。`cmd-space` は OS の検索が使う
@@ -7039,7 +7147,18 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 
 1. **ヘッドレスの編集:** `Document.Replace` と `Changed`、`DocumentChange`、`DocumentSelection`。中の編集の仕組み（文字の挿入、ブロックをまたぐ削除、段落と見出しの分割と結合、範囲への印の付け外し、打つ前の書式とその取りやめ、`Id` の規則、元に戻すとやり直すとそのまとめ方、区切りの線の位置、外から替えた時の選択の置き直しと履歴の破棄）。終わり: 上の決まりの文ごとのテストと、乱数の編集の列のテスト（下の「確かめ方」）が全 OS で通る。1 万ブロックの文書と、1 万項目の一覧 1 つの文書で、1 回の編集の時間と割り当てを NativeAOT で測っている
 2. **`RichTextField`:** 段落と見出しの打ち込み、キャレットと選択、IME（1 つのブロックを 1 つの `ITextInputClient` で見せる、変換中の文字を書かない）、`OnSubmit`。終わり: 段落と見出しの表の行と、「確かめ方」の IME の項目のテストが通る
-3. **一覧・引用・コード・表:** ブロックの表の残りの行、Tab と Ctrl+M、表から外へ出る道、「# 」と番地の変換。終わり: その表と「表から外へ出る道」のテストが通る。元に戻す 1 回分が持ち続けるバイト数が、入れ子の外側の大きさに比例しない（変えたブロックと、そこまでの道だけを持つ）。1 本目の形では、一覧の中で打つたびに、いちばん外の一覧を前の版として丸ごと持つので、1 万項目の一覧で 1 回分が一覧の大きさに比例する（1 本目の PR #2338 が N100 で測った値を、この行の前後の比べの土台にする）。一覧の表示の仮想化は、この行ではなく行 DV6（Issue #2344）で行う
+3. **一覧・引用・コード・表:** 行 RT1a〜RT1e の 5 つの PR に分ける。動きは上の「一覧・引用・コード・表の動き」にある。2 本目（RichTextField）と行 DV6 の後に始める。一覧の表示の仮想化は行 DV6（Issue #2344）で行う
+   - **RT1a 一覧:** 入れ子の分割と結合、Tab と Shift+Tab、四角の切り替え、Ctrl+M、長い一覧の 3 つの作り。終わり: 一覧の文ごとのテストと、「長い一覧」の 3 つの数
+     - この PR の後: アプリが渡した一覧を、Enter・Backspace・Tab・Alt+Enter と四角のクリックで直せる。打った「- 」は文字のままなので、使う人は新しい一覧を作れない。引用とコードと表は 2 本目のままで、1 つのブロックの中の文字だけを直せる。表の中の Tab は次の部品へ移る
+   - **RT1b 変換:** 「# 」、一覧の記号、番地。終わり: 形ごとの変換と、Ctrl+Z 1 回で打った文字に戻るテスト
+     - この PR の後: 「# 」「- 」「1. 」「[ ] 」と番地が変わり、使う人が見出しと一覧を作れる。「> 」と「```」は、まだ打った文字のまま残る
+   - **RT1c 引用とコード:** 出入り、「> 」と「```」、文書の端の矢印。終わり: 文ごとのテスト
+     - この PR の後: 引用とコードブロックを作り、中を直し、外へ出られる。表は 2 本目のままである
+   - **RT1d 表の中:** セルの間の Tab と矢印、行を足す Tab、表から外へ出る道、表を入れる命令の中身。終わり: 文ごとのテストと「表から外へ出る道」のテスト
+     - この PR の後: アプリが渡した表の中を移り、最後のセルの Tab で行を足し、表から出られる。セルをまたぐ選択は文の順のままで、そこでの Backspace と Delete は何もしない。メニューに行と列の項目は無い。`InsertTable` は、まだアプリから呼べない
+   - **RT1e 表の選択とメニュー:** 四角い範囲、中身だけの削除、行と列の追加と削除。終わり: 文ごとのテストと、3 つのテーマの範囲の選択の絵
+     - この PR の後: この節の動きは、キーとマウスで全部使える。アプリが呼ぶ `RichTextState` の命令だけが残る
+   - キーの動作 `RichTextActions` は、それぞれの動きを入れる PR で公開する。`RichTextState` の命令は、型を足す 4 本目で公開する。そこで、アプリが自分のボタンから表を入れられるようになる
 4. **書式の命令とキー:** リンクの吹き出し、宛先の札、`RichTextState`、「太字 オン」の知らせ。終わり: キーの表の行ごとのテストと、「知らせ」のテストが通る
 5. **クリップボード:** HTML と画像の読み書き（行 PL4 の `IClipboard` の後）。終わり: 「確かめ方」の HTML の項目と、1 MB の HTML の貼り付けの測定
 6. **ボタンの列:** `RichTextToolbar`、選んだ時の列、Fluent の見た目。`RichTextToolbarOptions` の見た目の口は、この PR で伺う。終わり: 画素のテストと、使えない書式のボタンが出ないテスト
