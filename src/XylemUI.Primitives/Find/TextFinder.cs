@@ -51,6 +51,47 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
     public TimeProvider Time { get; set; } = TimeProvider.System;
 
     /// <summary>
+    /// Gets the range the search is kept in, which follows the edits of the text; <see langword="null"/> for the whole text (row CE1b,
+    /// design §13.1, "選択の中だけを探す範囲").
+    /// </summary>
+    public (int Start, int End)? Scope { get; private set; }
+
+    /// <summary>
+    /// Returns the range a selection keeps the search in, as VS Code's find in selection takes it: none for a caret; one over lines
+    /// grows to their whole lines, without the last when it ends at that line's start; one in a line keeps its characters.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="selection">The selection.</param>
+    /// <returns>The range, without the break of its last line; <see langword="null"/> for a caret.</returns>
+    public static (int Start, int End)? ScopeOf(TextBufferSnapshot text, TextSelection selection)
+    {
+        if (selection.IsCollapsed)
+        {
+            return null;
+        }
+
+        int first = text.LineAt(selection.Start);
+        int last = text.LineAt(selection.End);
+        if (first == last)
+        {
+            return (selection.Start, selection.End);
+        }
+
+        last -= selection.End == text.LineStart(last) ? 1 : 0;
+        return (text.LineStart(first), ContentEnd(text, last));
+    }
+
+    /// <summary>
+    /// Keeps the search in a range, or lets it look in the whole text again, and looks for the query again.
+    /// </summary>
+    /// <param name="scope">The range, from <see cref="ScopeOf"/>; <see langword="null"/> for the whole text.</param>
+    public void SearchIn((int Start, int End)? scope)
+    {
+        Scope = scope;
+        Start();
+    }
+
+    /// <summary>
     /// Looks for a query.
     /// </summary>
     /// <param name="query">The query; an empty one has no match.</param>
@@ -70,6 +111,11 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
     public void Changed(in TextBufferChange change)
     {
         Matches.Changed(change.Start, change.OldEnd, change.NewEnd);
+        if (Scope is { } scope)
+        {
+            Scope = (Moved(scope.Start, change, end: false), Moved(scope.End, change, end: true));
+        }
+
         if (_query.Length > 0)
         {
             Start();
@@ -113,13 +159,24 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
             Matches.Count > 0 ? Matches.Count + 16 : 0,
             _version
         );
-        (TimeSpan limit, TimeProvider time) = (Limit, Time);
+        (TimeSpan limit, TimeProvider time, (int Start, int End)? scope) = (Limit, Time, Scope);
         Worker(() =>
         {
             Func<bool> stopped = () => _version != version;
+
+            // In a range the search reads the range's characters alone, as VS Code's does, so that a match across its edge is not found.
+            TextBufferSnapshot searched = scope is { } range ? new TextBuffer(text.GetText(range.Start, range.End - range.Start)).Snapshot() : text;
             (FoundText matches, RegexOutcome outcome) = regex
-                ? FindRegex(text, query, matchCase, wholeWord, limit, time, stopped)
-                : (TextSearch.Find(text, query, matchCase, wholeWord, room, stopped), RegexOutcome.Found);
+                ? FindRegex(searched, query, matchCase, wholeWord, limit, time, stopped)
+                : (TextSearch.Find(searched, query, matchCase, wholeWord, room, stopped), RegexOutcome.Found);
+            if (scope is { Start: > 0 } moved)
+            {
+                for (int i = 0; i < matches.Count; i++)
+                {
+                    matches.Starts[i] += moved.Start;
+                }
+            }
+
             ui.Post(_ => Take(matches, outcome, version, ui), null);
         });
     }
@@ -143,6 +200,27 @@ internal sealed class TextFinder(TextBuffer buffer, Action found)
         RegexFound found = RegexSearch.Find(text, pattern, stopped, time);
         FoundText matches = found.Found;
         return (wholeWord ? TextSearch.Whole(text, matches) : matches, found.Outcome);
+    }
+
+    // Where an edge of the range goes with a change. The range grows with text typed at its edges, as VS Code's find scope does
+    // (findDecorations.ts: TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges): its start stays before text put at it, and its end
+    // goes after it. An edge in the text the change took out goes to the start of the change, or the end to the new text's end.
+    private static int Moved(int offset, in TextBufferChange change, bool end) =>
+        offset < change.Start || (!end && offset == change.Start) ? offset
+        : offset >= change.OldEnd ? offset + change.NewEnd - change.OldEnd
+        : end ? change.NewEnd
+        : change.Start;
+
+    // The end of a line's characters, before its line break.
+    private static int ContentEnd(TextBufferSnapshot text, int line)
+    {
+        if (line + 1 >= text.LineCount)
+        {
+            return text.Length;
+        }
+
+        int next = text.LineStart(line + 1);
+        return next - 2 >= text.LineStart(line) && text.GetText(next - 2, 2) == "\r\n" ? next - 2 : next - 1;
     }
 
     private void Take(FoundText matches, RegexOutcome outcome, int version, SynchronizationContext ui)
