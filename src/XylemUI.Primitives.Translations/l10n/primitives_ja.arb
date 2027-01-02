@@ -318,6 +318,7 @@
   "schedulePreviousLabel": "前へ",
   "scheduleRangeLabel": "{start} から {end}",
   "scheduleRepeatsLabel": "繰り返し",
+  "scheduleResourceNameLabel": "名前",
   "scheduleRowsLabel": "{count, plural, other {# 行}}",
   "scheduleSaveLabel": "保存",
   "scheduleScopeAllLabel": "全部",
