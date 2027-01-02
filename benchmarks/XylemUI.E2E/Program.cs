@@ -732,6 +732,8 @@ return SceneErrors.Finish(
         "datagrid-groups" => DataGridGroupCost.Run(),
         "datagrid-scroll" => DataGridScrollCost.Run(),
         "datagrid-scroll-variant" => DataGridScrollCost.Variant(int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture)),
+        "datagrid-scroll-pages" => DataGridScrollCost.Pages(3_000),
+        "datagrid-groups-pages" => DataGridGroupCost.Pages(3_000),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
         "datagrid-copy" => GridCopyCost.Run(),
