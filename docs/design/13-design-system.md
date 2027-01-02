@@ -6570,11 +6570,11 @@ public sealed class MarkdownDocument
 - **編集:** 選択・キャレット・元に戻す・クリップボード・IME は、§4.7 と §4.9 の決まりと同じである。IME との口 `ITextInputClient` は、範囲を渡して文字を写す形（`CopyText`）なので、rope でも文字の全体を作らずに答えられる。`TextEditor` は `string` を持つので、元に戻すのまとめ方と命令を、入れ物によらない形に分けて両方で使う（写しは作らない）
   - 変換中の文字は、入れ物に直に書き、確定した時に 1 回の「元に戻す」にまとめる（提案）。`TextField` は変換中の文字を Signal に出さないが、入れ物には、出す前の文字を別に持つ所が無い。zed と VS Code も、変換中の文字を文書に書く
   - アプリが入れ物を変えた時は、選択を文字に付けて動かし、元に戻す記録を捨てる。`TextField` の Signal への書き込みと同じである
-- **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、行 CE1a で足す（下の「本格的なコードエディタ」）。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
+- **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、`Language` に `CodeLanguage` を渡した時に、行 CE1a で入った（下の「本格的なコードエディタ」）。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
 - **Home（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668883)））:** 行の最初の、空白でない文字へ行く。もう 1 回押すと行の頭へ行く
 - **行の全体のコピー（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668460)））:** 何も選ばずにコピーか切り取りをすると、キャレットのある行の全体を、改行ごと取る。その文字をコードの欄に貼ると、キャレットのある行の上に入る（貼る場所も[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
 - **キャレットのある行（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））:** 細い枠で囲む。枠は行番号の所から右の端までで、文字を選んでいる間は出さない（範囲と、選んでいる間のことも[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
-- **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** コードの欄ではしない。言語ごとの設定と一緒に、行 CE1a で入れる（下の「本格的なコードエディタ」）
+- **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** `Language` が null のコードの欄ではしない。渡した時は、言語ごとの設定 `CodeLanguage` で閉じる（行 CE1a。下の「本格的なコードエディタ」）
 - **Tab（決定（[1 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014120576)））:** Tab は字下げで、Shift+Tab は戻す。Ctrl+M で、Tab が次の部品へ移る形と切り替え、もう一度押すと戻る（決定（[8069097996](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069097996)）。macOS は Ctrl+Shift+M で、VS Code から導いた）。今ある文字の欄（`TextField`）は変えない。zed の既定のキーも Tab と Shift+Tab を字下げに割り当てる（`assets/keymaps/default-windows.json` 65〜66 行目）
   - 選択が 2 行以上にかかる時は、かかる行の全部を字下げする。1 行の中の時は、次の `TabSize` の倍数の桁まで空白を入れる（`IndentWithSpaces = false` ではタブの文字を 1 つ）。既定は空白 4 つである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046538)）。zed `assets/settings/default.json` 1690・1692 行目）
   - 出る方法を利用者に知らせる（WCAG 2.1.2）。欄に入った時に読む説明文に、出るためのキーを書く（下の「欄から出るキーの説明と知らせ」）
@@ -6752,6 +6752,8 @@ public FoldRanges? Folding { get; init; } = FoldRanges.Indent;           // null
 
 - **測ること:**
   1. 行 CE1a と CE1b: コードの欄の無い見本（`samples/Todo`）と、ある見本の NativeAOT の実行ファイルの大きさ。前者は変わらないこと
+     - 行 CE1a の結果（Release、win-x64。main 2ff3bc0ee と [PR #2521](https://github.com/YUKIKEDA/XylemUI/pull/2521) の 861af9003）: `samples/Todo` は 8,307,200 B で変わらない。`samples/Code` は 7,947,776 → 8,355,328 B（+407,552 B）である。ILC の地図では、名前に `RegularExpressions` を含む項目が 148,524 B（`CLike` の Enter の規則が使う正規表現）、コードの欄と言語の設定の項目が 27,216 B で、残りは型の表と GC の情報などである。`RegexOptions` を渡すと NativeAOT が NonBacktracking の仕組みを残すので（地図で 260,269 B）、規則の式は options を取らずに作る
+     - 行 CE1b: その PR で測る
   2. 行 CE1b: N100 で、20 MB の文字を普通の語と普通の正規表現で探す時間。この値から時間の上限を決める
   3. 行 CE1c: 10 万行の欄で、100 個のカーソルで 1 字打った時の 1 打からフレームまでの時間と割り当て
   4. 行 CE1d: 10 万行の欄で、字下げから範囲を作る時間（背景のスレッド）と、1 つ畳んだ時と開いた時のフレームの時間
