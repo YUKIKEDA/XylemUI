@@ -251,6 +251,18 @@ internal sealed class UiWindow
     internal Action? FrameNeeded { get; set; }
 
     /// <summary>
+    /// Gets or sets the frames that draw the window, once they are made; they answer whether a node is seen in the frame drawn last
+    /// (<see cref="WindowFrames.IsDrawn"/>).
+    /// </summary>
+    internal WindowFrames? Frames { get; set; }
+
+    /// <summary>
+    /// Gets the parts that wait for a shown frame in which one of their nodes is seen again (<see cref="IShownFrameWatcher"/>); a
+    /// frame that is shown tells each of them.
+    /// </summary>
+    internal List<IShownFrameWatcher> ShownFrameWatchers { get; } = [];
+
+    /// <summary>
     /// Gets or sets what answers whether the pointer's capture or a drag's source is a node or one of its descendants: the window's
     /// input, which a virtualized list asks before it takes a row out (design §3.4, "The rows that leave the range").
     /// </summary>

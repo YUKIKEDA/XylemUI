@@ -161,7 +161,7 @@ public sealed class ProgressTests
 
     /// <summary>
     /// An indeterminate progress whose ancestor is hidden asks for no frame and keeps its phase; shown again, it goes on from there
-    /// at the end of the frame that draws it, as an animated image does (design §13.1, "Progress"; §5.0.4, "When it stops"; Issue
+    /// after the shown frame in which it is seen, as an animated image does (design §13.1, "Progress"; §5.0.4, "When it stops"; Issue
     /// #2506).
     /// </summary>
     /// <remarks>
@@ -212,6 +212,56 @@ public sealed class ProgressTests
         Assert.Equal(hidden.Phase, still);
         Assert.Equal(1, shown.Running);
         Assert.InRange(shown.Phase - hidden.Phase, 1e-9, 4 * Step);
+    }
+
+    /// <summary>
+    /// An indeterminate progress that is seen keeps moving when no frame draws it again: a look that does not read the phase (a
+    /// stepped spinner between its steps), and the app's own draw function on the part that Progress returns (Issue #2506's review
+    /// of PR #2552).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In one column, an indeterminate progress whose look is a 100 × 8 box that never reads the view, and an indeterminate progress
+    ///   with the same look and a draw function of the app's on the returned part; one frame of 16 ms.
+    ///
+    /// Steps:
+    /// - Read both phases; run 60 frames of 16 ms; read both phases and the animations.
+    ///
+    /// Expected:
+    /// - Each phase moved by 60 × 16 / 3000 (to 1e-9), and a frame is still asked for.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SeenButNotDrawnAgain_KeepsMoving()
+    {
+        ProgressView still = default;
+        ProgressView drawn = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Progress(Signal.Create<double?>(null), new ProgressOptions { Indicator = v => (still = v, Look()).Item2 }),
+                    Progress(Signal.Create<double?>(null), new ProgressOptions { Indicator = v => (drawn = v, Look()).Item2 })
+                        .Draw(static (_, _) => { })
+                ),
+            new HeadlessOptions()
+        );
+        app.Pump(16 * Ms);
+        (double Still, double Drawn) before = (still.Phase.Get(), drawn.Phase.Get());
+
+        for (int i = 0; i < 60; i++)
+        {
+            app.Pump(16 * Ms);
+        }
+
+        (double Still, double Drawn, bool Pending) moved = (still.Phase.Get() - before.Still, drawn.Phase.Get() - before.Drawn, app.FramePending);
+
+        // The loops stop under reduced motion, so that the app ends settled.
+        app.Tree.MainWindow.Animations.ReduceMotion = true;
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(60 * Step, moved.Still, 9);
+        Assert.Equal(60 * Step, moved.Drawn, 9);
+        Assert.True(moved.Pending);
     }
 
     /// <summary>

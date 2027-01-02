@@ -69,7 +69,6 @@ public static partial class Fluent
         private readonly SkeletonShape _shape;
         private readonly SkeletonAnimation _animation;
         private readonly bool _translucent;
-        private readonly MotionLoop _motion;
         private SkeletonLooks _looks = null!;
         private double _phase;
         private bool _reduced;
@@ -89,7 +88,9 @@ public static partial class Fluent
             _ = shape == SkeletonShape.Rectangle ? item.WidthFraction(1) : item.Width(size).FlexShrink(0);
             Element = item;
             MotionLoop motion = MotionLoop.Share(animation == SkeletonAnimation.Wave ? SkeletonWaveRound : SkeletonPulseRound);
-            _motion = motion;
+
+            // The shared motion stops while none of its items is seen (MotionLoop).
+            motion.Watch(item);
             _ = Effect.Create(() =>
             {
                 _looks = SkeletonLooks.Of(theme.Get());
@@ -105,8 +106,6 @@ public static partial class Fluent
 
         private void Paint(DrawingContext context, Rect box)
         {
-            // The shared motion goes on after a frame that draws one of its items; a hidden item is not drawn (MotionLoop).
-            _motion.NoteDrawn();
             SkeletonLooks looks = _looks;
             var radii = new CornerRadii(
                 _shape switch
