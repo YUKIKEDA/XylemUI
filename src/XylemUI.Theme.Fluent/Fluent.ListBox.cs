@@ -411,15 +411,13 @@ public static partial class Fluent
                 .Transition(NodeProperties.Opacity, PillFade, Curve.Linear)
                 .Transition(NodeProperties.Transform, PillScale, PillCurve)
                 .GroupPressed(RowGroup, PillPressed);
-            _ = pill.FlexGrow(1).MinWidth(0);
 
-            // The pill's place: the ground's height less 18 above and below, which a pill of 16 overflows on both sides alike.
-            Element place = Elements
-                .Column(pill)
-                .Absolute(0, 0, null, 0)
-                .Padding(0, 18, 0, 18)
-                .JustifyContent(JustifyContent.Center)
-                .HitTestVisible(false);
+            // The pill takes the ground's height less 18 above and below, and is centered where that is under its 16: the margins
+            // are the pill's own, so that a ground under 52 centers the pill and its margins together, and the pill of 16 lies in
+            // the ground's middle, 10 from the edges of a list's ground of 36 and 6 from those of a column view's of 28. Padding on
+            // the place instead keeps the pill 18 under the ground's top less half its overflow, right for 36 alone.
+            _ = pill.FlexGrow(1).MinWidth(0).Margin(0, 18, 0, 18);
+            Element place = Elements.Column(pill).Absolute(0, 0, null, 0).JustifyContent(JustifyContent.Center).HitTestVisible(false);
             Element ground = (after.IsNone ? Elements.Row(body, place) : Elements.Row(body, after, place))
                 .AlignItems(AlignItems.Center)
                 .CornerRadius(4)
