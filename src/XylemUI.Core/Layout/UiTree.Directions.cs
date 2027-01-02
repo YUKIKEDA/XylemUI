@@ -107,7 +107,11 @@ internal sealed partial class UiTree
 
         DirectionsResolved++;
         bool turned = n.Layout.Style.RightToLeft != (given == Direction.Rtl);
-        n.Layout.Style = n.Layout.Style with { GivenDirection = given };
+
+        // From the app's own style, as SetStyle writes it: a value the developer tools try stays over it, and does not become the app's.
+        LayoutStyle style = WrittenStyleOf(node) with { GivenDirection = given };
+        LayOverWritten(node, ref style);
+        n.Layout.Style = style;
         if (turned)
         {
             n.Versions.LayoutStyle++;

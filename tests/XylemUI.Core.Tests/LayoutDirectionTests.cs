@@ -341,6 +341,76 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
         }
     }
 
+    /// <summary>
+    /// A layout allocates nothing, in a tree without a direction and in one that runs right to left.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 400 x 300 with a row, a wrapping row, and a block, each with three boxes in the flow and an absolutely positioned
+    ///   one. It is laid out with each of the two widths of its first box.
+    /// - The tree has no direction, or its root is right to left.
+    ///
+    /// Steps:
+    /// - 300 times in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: give the first box of each container the other width, and
+    ///   lay the tree out.
+    ///
+    /// Expected:
+    /// - The layouts allocate 0 bytes, and the last one placed the second box of the row by the first one's width.
+    /// </remarks>
+    /// <param name="rightToLeft">Whether the root is right to left.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Layout_InEitherDirection_AllocatesNothing(bool rightToLeft) =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            LayoutAlgorithm[] containers =
+            [
+                LayoutAlgorithm.Flex.Row,
+                new LayoutAlgorithm.Flex(new FlexProps { Wrap = FlexWrap.Wrap }),
+                LayoutAlgorithm.Block.Instance,
+            ];
+            var firsts = new NodeHandle[containers.Length];
+            NodeHandle second = default;
+            for (int i = 0; i < containers.Length; i++)
+            {
+                NodeHandle container = Box(tree, root, new LayoutStyle { Algorithm = containers[i] });
+                firsts[i] = Box(tree, container, Fixed(20, 10));
+                NodeHandle next = Box(tree, container, Fixed(30, 10));
+                second = i == 0 ? next : second;
+                _ = Box(tree, container, Fixed(40, 10));
+                _ = Box(tree, container, Fixed(50, 10) with { Position = Position.Absolute });
+            }
+
+            if (rightToLeft)
+            {
+                tree.SetDirection(root, Direction.Rtl);
+            }
+
+            float width = 20;
+            void Step(int i)
+            {
+                width = width == 20 ? 25 : 20;
+                foreach (NodeHandle first in firsts)
+                {
+                    tree.SetStyle(first, Fixed(width, 10));
+                }
+
+                LayOut(tree, root, 400, 300);
+            }
+
+            for (int i = 0; i < 20; i++)
+            {
+                Step(i);
+            }
+
+            _ = PerformanceAssert.DoesNotAllocate(300, Step);
+
+            Assert.Equal(rightToLeft ? 400 - width - 30 : width, tree.GetRect(second).X);
+        });
+
     private static bool Near(float a, float b) => Math.Abs(a - b) < 0.01f;
 
     private static bool IsRightToLeft(UiTree tree, NodeHandle node) => tree.Nodes.GetRef(node).Layout.Style.RightToLeft;

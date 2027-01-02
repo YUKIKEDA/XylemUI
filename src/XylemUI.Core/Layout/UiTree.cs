@@ -3982,17 +3982,7 @@ internal sealed partial class UiTree
             CheckOverflowRowStyle(in style, nameof(style));
         }
 
-        if (TriedStyles.IsActive && _tried is { } tried)
-        {
-            style = tried.Keep(node, StyleSlot.Layout, style);
-        }
-
-        // The part that holds the place may show it again: the box stays out of the layout for as long as it is empty.
-        if (!style.Hidden && IsEmptyPlace(node))
-        {
-            style = style with { Hidden = true };
-        }
-
+        LayOverWritten(node, ref style);
         if (!n.Parent.IsNone && n.Layout.Style.IsInFlow != style.IsInFlow)
         {
             Nodes.GetRef(n.Parent).Layout.OutOfFlowChildren += style.IsInFlow ? -1 : 1;
@@ -4048,6 +4038,21 @@ internal sealed partial class UiTree
         {
             WindowOf(node).Actions.OrderChanged();
             ItemsChanged(parent);
+        }
+    }
+
+    // Makes a style the app wrote the one the node shows: the values the developer tools try lie over it, and the box of a place that is
+    // empty stays out of the layout for as long as it is, though the part that holds the place may show it again.
+    private void LayOverWritten(NodeHandle node, ref LayoutStyle style)
+    {
+        if (TriedStyles.IsActive && _tried is { } tried)
+        {
+            style = tried.Keep(node, StyleSlot.Layout, style);
+        }
+
+        if (!style.Hidden && IsEmptyPlace(node))
+        {
+            style = style with { Hidden = true };
         }
     }
 
