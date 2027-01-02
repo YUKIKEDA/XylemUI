@@ -6746,6 +6746,19 @@ Reason:
 Rejected:
   - 知らせごとに、答えを返す async の関数を 1 つ渡す形（例: `Func<WebPermissionRequest, Task>`。WebView2 と WinUI 3 の形と違い、イベントに関数を何人も付けられない）
 
+## 拡大した WebView の頁（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8307240185)。設計書 §5.0.6「拡大した頁の描き直し」）:
+  アプリの変形が頁を拡大する時、動く間は絵を伸ばし、止まったらその大きさで描き直す。描き直すのは 4 倍までで、それより上は伸ばす。
+
+Reason:
+  伸ばしただけの頁は、文字の縁がぼやけたまま残る。XylemUI の文字は、拡大が止まるとくっきりする（行 R13）ので、頁だけがぼやけて見える。4 倍で止めるのは、頁のプロセスの GPU のメモリが、240×150 の小さな頁でも 5.3〜6.0 MB から 24〜31 MB に増えるためである（i7-1065G7、125 %）。
+
+Rejected:
+  - 伸ばすだけにする（WinUI 3 と Flutter の webview_windows の形。作りは要らないが、止まった後もぼやけたままである）
+  - `put_ZoomFactor` で頁を拡大する（`SetBoundsAndZoomFactor`。3 回とも、4 倍で頁から見える高さが 151 から 150 に変わり、頁が並べ直された。頁の拡大は、利用者が Ctrl+ホイールで変える値でもある）
+  - 画素の大きさ（`Bounds`）と `RasterizationScale` を 2 つの呼び出しで変える（1 つの呼び出しで済む形に比べて利点が無い。重い頁の 4 倍で、GPU のメモリが 31 MB でなく 36 MB になった）
+
 ## 文書の表示の行の単位、引用の飾り、一覧の字下げ（行 DV6、Issue #2344）
 
 Decision（[2027-01-02 にオーナーが 3 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/2344#issuecomment-8302355910)。設計書 §13.1「文書の表示」の「行」と「見た目の口」）:
