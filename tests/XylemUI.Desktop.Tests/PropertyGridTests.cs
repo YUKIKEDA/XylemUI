@@ -413,6 +413,51 @@ public sealed class PropertyGridTests
     }
 
     /// <summary>
+    /// An editor whose field has a message (a part that reports a problem) keeps no line for it while the field shows none: its row
+    /// is as tall as a row without one. The message shows under the name while the part reports a problem, and the row is as tall
+    /// as before once it stops (Issue #2410).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid of "Item 1", whose editor reports a problem that is none, and "Item 2", a text field, in one category.
+    ///
+    /// Steps:
+    /// - Read the heights of both rows. Report the problem "Bad"; read the first row and the message. Report none; read the first row.
+    ///
+    /// Expected:
+    /// - The rows equally tall; the first row taller, the message "Bad" in the layout; the first row as tall as the second again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Message_NoneShown_TakesNoLine_ShownUnderTheName()
+    {
+        var problem = Signal.Create<string?>(null);
+        PropertyItem m = new("Item 1", "Values", () =>
+        {
+            FieldContext.Current.Use()!.ReportProblem(problem);
+            return TextField(Signal.Create(string.Empty)).TestId("p1");
+        });
+        await using Scene scene = await Scene.StartAsync([m, Item("p2", "Item 2", "Values", null)]);
+        float Height(string key) => scene.App.Tree.Nodes.GetRef(scene.RowOf(key).Node).Layout.Rect.Height;
+
+        float plain = Height("p2");
+        float before = Height("p1");
+        problem.Set("Bad");
+        _ = scene.App.PumpAndSettle();
+        float shown = Height("p1");
+        NodeHandle message = scene.App.Find("Bad").Node;
+        bool inLayout = scene.App.Tree.Nodes.GetRef(message).Layout.Rect.Height > 0;
+        problem.Set(null);
+        _ = scene.App.PumpAndSettle();
+        float after = Height("p1");
+
+        Assert.Equal(plain, before);
+        Assert.True(shown > plain, $"{shown} > {plain}");
+        Assert.True(inLayout);
+        Assert.Equal(plain, after);
+    }
+
+    /// <summary>
     /// The rows take no focus and the list holds no stop of Tab: Tab walks the editors in the order of the items, from the search
     /// field, making the rows past the ones made, and leaves the grid after the last; Shift+Tab walks back.
     /// </summary>

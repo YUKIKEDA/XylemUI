@@ -51,13 +51,15 @@ public static partial class Fluent
             FieldContext.Current.Use(),
             invalid: null
         );
-        return Primitive.TextField(
-            text,
-            options with
-            {
-                Dress = dress.Dress,
-                ScrollBars = options.ScrollBars ?? (options.Multiline ? ScrollBarOptions() : null),
-            }
+        return SettingsField.Mark(
+            Primitive.TextField(
+                text,
+                options with
+                {
+                    Dress = dress.Dress,
+                    ScrollBars = options.ScrollBars ?? (options.Multiline ? ScrollBarOptions() : null),
+                }
+            )
         );
     }
 
@@ -146,7 +148,7 @@ public static partial class Fluent
     )
     {
         ArgumentNullException.ThrowIfNull(value);
-        return Primitive.NumberBox(value, DressNumberBox(options, appearance, size));
+        return SettingsField.Mark(Primitive.NumberBox(value, DressNumberBox(options, appearance, size)));
     }
 
     /// <summary>
@@ -177,7 +179,7 @@ public static partial class Fluent
     )
     {
         ArgumentNullException.ThrowIfNull(value);
-        return Primitive.NumberBox(value, DressNumberBox(options, appearance, size));
+        return SettingsField.Mark(Primitive.NumberBox(value, DressNumberBox(options, appearance, size)));
     }
 
     // The options of a number box with the theme's look of its field and its buttons.

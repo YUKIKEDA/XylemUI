@@ -130,6 +130,71 @@ public sealed class FluentSettingsTests
     }
 
     /// <summary>
+    /// A row gives a text field, a number box, and a slider its least content width of 120, as SettingsCard gives its TextBox and
+    /// Slider (Issue #2414); a select keeps its own 250, and a switch and a button keep their widths. A text field out of a row keeps
+    /// its width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of six rows 600 wide titled "Setting", whose parts are an empty text field, a number box of 120, a
+    ///   slider, a select of "Blue", a switch, and a button "Open"; under them, an empty text field, a switch, and a button "Open"
+    ///   out of a row.
+    ///
+    /// Steps:
+    /// - Pump; read the parts' widths.
+    ///
+    /// Expected:
+    /// - The text field and the number box 120 wide, the slider at least 120, the select 250; the switch and the button as wide in
+    ///   a row as out of one; the text field out of a row narrower than 120.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_TextAndNumberFieldsAndSliders_TakeTheLeastContentWidth()
+    {
+        Element[] parts = new Element[9];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                Func<Element>[] made =
+                [
+                    () => Fluent.TextField(Signal.Create(string.Empty)),
+                    () => Fluent.NumberBox(Signal.Create<double?>(120)),
+                    () => Fluent.Slider(Signal.Create(50d)),
+                    () => Fluent.Select(Signal.Create("Blue"), ["Blue", "Green"], static c => Elements.Text(c)),
+                    () => Fluent.Switch(Elements.Text("On"), Signal.Create(true)),
+                    () => Fluent.Button(Elements.Text("Open"), static () => { }),
+                ];
+                var rows = new Element[made.Length + 3];
+                for (int i = 0; i < made.Length; i++)
+                {
+                    int at = i;
+                    rows[i] = Fluent.SettingsCard(Elements.Text("Setting"), () => parts[at] = made[at]()).Width(600);
+                }
+
+                rows[6] = Box(parts[6] = Fluent.TextField(Signal.Create(string.Empty)));
+                rows[7] = Box(parts[7] = Fluent.Switch(Elements.Text("On"), Signal.Create(true)));
+                rows[8] = Box(parts[8] = Fluent.Button(Elements.Text("Open"), static () => { }));
+                return Column(rows).AlignItems(AlignItems.FlexStart);
+            },
+            Options(Light) with
+            {
+                Width = 700,
+                Height = 900,
+            }
+        );
+        _ = app.PumpAndSettle();
+        float[] widths = [.. parts.Select(p => Absolute(app, p.Node).Width)];
+
+        Assert.Equal(120f, widths[0], 0.5f);
+        Assert.Equal(120f, widths[1], 0.5f);
+        Assert.True(widths[2] >= 120, $"{widths[2]}");
+        Assert.Equal(250f, widths[3], 0.5f);
+        Assert.Equal(widths[7], widths[4], 0.5f);
+        Assert.Equal(widths[8], widths[5], 0.5f);
+        Assert.True(widths[6] < 120, $"{widths[6]}");
+    }
+
+    /// <summary>
     /// A description longer than the row wraps in the room the part leaves, and the part keeps the width it has beside a short
     /// description, as in SettingsCard's Auto column (Issue #1584).
     /// </summary>

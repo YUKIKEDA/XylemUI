@@ -141,6 +141,10 @@ public static partial class Fluent
         // SC lines 100 and 101: SettingsCardMinWidth and SettingsCardMinHeight.
         public const float MinWidth = 148;
 
+        // SC line 105: SettingsCardContentMinWidth, the least width of a text field, a number box, or a slider in a row (SC lines
+        // 146 to 163).
+        public const float ContentMinWidth = 120;
+
         public const float MinHeight = 68;
 
         // SC line 98: SettingsCardBorderThickness, and ControlCornerRadius (SC line 124).
@@ -296,6 +300,11 @@ public static partial class Fluent
             if (control.IsNone)
             {
                 return text;
+            }
+
+            if (SettingsField.IsMarked(control))
+            {
+                _ = control.MinWidth(SettingsSizes.ContentMinWidth);
             }
 
             _ = text.Flex(1).MinWidth(0).Margin(0, 0, SettingsSizes.HeaderAfter, 0);

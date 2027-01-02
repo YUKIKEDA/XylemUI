@@ -756,9 +756,8 @@ public sealed class FieldTests
     /// - Read the first field's children , its message's live setting, and what describes the box. Read the second field's parts.
     ///
     /// Expected:
-    /// - Four children: the label, the box, the message, the help; the message is Polite; the box, with no message shown, is described
-    ///   by the help alone. The second: no message, no help, not
-    ///   required, its kind None.
+    /// - Four children: the label, the box, the message, the help; the message is Polite and, with no text, out of the layout; the
+    ///   box, with no message shown, is described by the help alone. The second: no message, no help, not required, its kind None.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -795,11 +794,63 @@ public sealed class FieldTests
         Assert.Equal(4, children.Count);
         Assert.Equal([help], app.AccessibilityOf(control).DescribedBy);
         Assert.Equal([label.Node, control.Node, help.Node], [children[0], children[1], children[3]]);
-        Assert.Equal(SemanticsLive.Polite, app.AccessibilityOf(new Element(app.Tree, children[2])).Live);
+        Assert.Equal(SemanticsLive.Polite, app.Tree.AccessibilityInfoOf(children[2])?.Live);
+        Assert.True(app.Tree.WrittenStyleOf(children[2]).Hidden);
         Assert.Null(bare.Message);
         Assert.Null(bare.Help);
         Assert.False(bare.Required);
         Assert.Equal(FieldMessageKind.None, bare.MessageKind.Get());
+    }
+
+    /// <summary>
+    /// With no layout, the message keeps no line while the field shows none: the help follows the control, and the message takes its
+    /// place between them while it shows (Issue #2410).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of a 10-high box, a validation whose rule fails on "bad", and a help, laid out by default; the value empty.
+    ///
+    /// Steps:
+    /// - Read the help's y. Set the value "bad" and validate; read the help's y and the message's height. Set the value "good" and
+    ///   validate; read the help's y.
+    ///
+    /// Expected:
+    /// - The help at the box's bottom; lower by the message's height, which is more than 0; at the box's bottom again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Stacked_NoMessageShown_TakesNoLine()
+    {
+        Element control = default;
+        Element help = default;
+        var value = Signal.Create(string.Empty);
+        var validation = new FieldValidation<string>(value, v => v == "bad" ? "Rule" : null);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Field(
+                default,
+                () => control = Box().Width(10).Height(10).Focusable(),
+                new FieldOptions { Help = help = Elements.Text("Help"), Validation = validation }
+            )
+        );
+        _ = app.PumpAndSettle();
+        Rect BoxOf(Element element) => app.Tree.Nodes.GetRef(element.Node).Layout.Rect;
+
+        float bottom = BoxOf(control).Y + BoxOf(control).Height;
+        float before = BoxOf(help).Y;
+        value.Set("bad");
+        _ = validation.Validate();
+        _ = app.PumpAndSettle();
+        float shown = BoxOf(help).Y;
+        float message = BoxOf(new Element(app.Tree, app.Tree.Nodes.GetRef(control.Node).NextSibling)).Height;
+        value.Set("good");
+        _ = validation.Validate();
+        _ = app.PumpAndSettle();
+        float after = BoxOf(help).Y;
+
+        Assert.Equal(bottom, before);
+        Assert.True(message > 0, $"{message} > 0");
+        Assert.Equal(bottom + message, shown);
+        Assert.Equal(bottom, after);
     }
 
     /// <summary>
