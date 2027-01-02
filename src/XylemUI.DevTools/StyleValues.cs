@@ -631,7 +631,10 @@ internal static class StyleValues
     private static ItemAlignment ReadItem(StyleText text)
     {
         AlignItems value = text.Name<AlignItems>(0);
-        return new ItemAlignment((AlignItemsKeyword)value, ReadSafe(text, value is >= AlignItems.Start and <= AlignItems.Center));
+        return new ItemAlignment(
+            (AlignItemsKeyword)value,
+            ReadSafe(text, value is (>= AlignItems.Start and <= AlignItems.Center) or >= AlignItems.SelfStart)
+        );
     }
 
     private static ContentAlignment ReadContent(StyleText text)
@@ -643,7 +646,7 @@ internal static class StyleValues
     // Safe goes with a position only, as in the chain's methods.
     private static bool ReadSafe(StyleText text, bool isPosition)
     {
-        const string Wanted = "an alignment, and after Start, End, FlexStart, FlexEnd, or Center also Safe";
+        const string Wanted = "an alignment, and after Start, End, FlexStart, FlexEnd, Center, SelfStart, or SelfEnd also Safe";
         text.CheckCount(Wanted, 1, 2);
         bool safe = text.Count == 2 && text.Name<OverflowAlignment>(1) == OverflowAlignment.Safe;
         return safe && !isPosition ? throw text.Wrong(Wanted) : safe;

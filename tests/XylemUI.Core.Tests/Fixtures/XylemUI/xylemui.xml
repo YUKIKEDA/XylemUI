@@ -2207,6 +2207,41 @@
       </node>
     </expectations>
   </test>
+  <test name="self_start_in_opposite_directions__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="flex" direction="ltr" position="absolute" width="200px">
+        <div display="flex" direction="ltr" position="relative" flex-direction="column" align-items="self-start" width="60px">
+          <div direction="ltr" position="relative" width="20px" height="10px" />
+          <div direction="rtl" position="relative" width="20px" height="10px" />
+          <div direction="rtl" position="relative" align-self="self-end" width="20px" height="10px" />
+          <div direction="rtl" position="relative" align-self="safe self-start" width="80px" height="10px" />
+        </div>
+        <div display="grid" direction="rtl" position="relative" justify-items="self-end" grid-template-columns="60px">
+          <div direction="ltr" position="relative" width="20px" height="10px" />
+          <div direction="ltr" position="relative" width="20px" height="10px" />
+          <div direction="ltr" position="relative" align-self="self-end" justify-self="self-start" width="20px" height="10px" />
+          <div direction="ltr" position="absolute" width="20px" height="10px" />
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="200" height="40">
+        <node x="0" y="0" width="60" height="40">
+          <node x="0" y="0" width="20" height="10" />
+          <node x="40" y="10" width="20" height="10" />
+          <node x="0" y="20" width="20" height="10" />
+          <node x="0" y="30" width="80" height="10" />
+        </node>
+        <node x="60" y="0" width="60" height="40" resolved-rows="13.3281px 13.3281px 13.3438px" resolved-columns="60px">
+          <node x="40" y="0" width="20" height="10" />
+          <node x="40" y="13" width="20" height="10" />
+          <node x="0" y="30" width="20" height="10" />
+          <node x="40" y="0" width="20" height="10" />
+        </node>
+      </node>
+    </expectations>
+  </test>
   <test name="subgrid_absolute_is_none__border_box_ltr" use-rounding="true">
     <viewport width="max-content" height="max-content" />
     <input>
@@ -3002,6 +3037,298 @@
             <node x="0" y="16" width="40" height="10" />
             <node x="0" y="26" width="40" height="15" />
           </node>
+        </node>
+      </node>
+    </expectations>
+  </test>
+  <test name="subgrid_opposite_direction_columns__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div
+        display="grid"
+        direction="ltr"
+        position="absolute"
+        justify-content="space-between"
+        width="300px"
+        column-gap="10px"
+        grid-template-columns="30px 40px 50px 60px"
+        grid-auto-rows="20px"
+      >
+        <div display="grid" direction="rtl" position="relative" grid-template-columns="subgrid" grid-column-start="2" grid-column-end="span 3">
+          <div direction="ltr" position="relative" />
+          <div direction="ltr" position="relative" grid-column-start="2" grid-column-end="span 2" />
+          <div direction="ltr" position="relative" justify-self="start" width="15px" grid-column-start="1" grid-column-end="span 2" />
+          <div direction="ltr" position="relative" justify-self="end" width="15px" margin-left="4px" margin-right="9px" grid-column-start="3" />
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="300" height="20" resolved-rows="20px" resolved-columns="30px 40px 50px 60px">
+        <node x="70" y="0" width="230" height="20" resolved-rows="10px 10px" resolved-columns="subgrid [] [] [] []">
+          <node x="170" y="0" width="60" height="10" />
+          <node x="0" y="0" width="130" height="10" />
+          <node x="215" y="10" width="15" height="10" />
+          <node x="4" y="10" width="15" height="10" />
+        </node>
+      </node>
+    </expectations>
+  </test>
+  <test name="subgrid_opposite_direction_edges_size_tracks__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="grid" direction="ltr" position="absolute" column-gap="6px" grid-template-columns="auto auto auto" grid-auto-rows="20px">
+        <div
+          display="grid"
+          direction="rtl"
+          position="relative"
+          column-gap="16px"
+          margin-left="3px"
+          margin-right="11px"
+          padding-left="7px"
+          padding-right="20px"
+          border-left="2px"
+          border-right="5px"
+          grid-template-columns="subgrid"
+          grid-column-start="1"
+          grid-column-end="span 3"
+        >
+          <div direction="ltr" position="relative" width="20px" />
+          <div direction="ltr" position="relative" width="30px" />
+          <div direction="ltr" position="relative" width="40px" />
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="170" height="20" resolved-rows="20px" resolved-columns="57px 40px 61px">
+        <node x="3" y="0" width="156" height="20" resolved-rows="20px" resolved-columns="subgrid [] [] [] []">
+          <node x="111" y="0" width="20" height="20" />
+          <node x="65" y="0" width="30" height="20" />
+          <node x="9" y="0" width="40" height="20" />
+        </node>
+      </node>
+    </expectations>
+  </test>
+  <test name="subgrid_opposite_direction_empty_edge_tracks__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="grid" direction="ltr" position="absolute" grid-template-columns="auto auto auto" grid-auto-rows="20px">
+        <div
+          display="grid"
+          direction="rtl"
+          position="relative"
+          padding-left="7px"
+          padding-right="20px"
+          grid-template-columns="subgrid"
+          grid-column-start="1"
+          grid-column-end="span 3"
+        >
+          <div direction="ltr" position="relative" width="30px" grid-column-start="2" />
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="57" height="20" resolved-rows="20px" resolved-columns="7px 30px 20px">
+        <node x="0" y="0" width="57" height="20" resolved-rows="20px" resolved-columns="subgrid [] [] [] []">
+          <node x="7" y="0" width="30" height="20" />
+        </node>
+      </node>
+    </expectations>
+  </test>
+  <test name="subgrid_opposite_direction_in_right_to_left_grid__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="block" direction="ltr" position="absolute" width="300px">
+        <div
+          display="grid"
+          direction="rtl"
+          position="relative"
+          column-gap="5px"
+          padding-left="6px"
+          padding-right="13px"
+          grid-template-columns="20px auto auto 1fr"
+          grid-auto-rows="20px"
+        >
+          <div
+            display="grid"
+            direction="ltr"
+            position="relative"
+            margin-right="4px"
+            padding-left="7px"
+            grid-template-columns="subgrid"
+            grid-column-start="2"
+            grid-column-end="span 3"
+          >
+            <div direction="ltr" position="relative" width="20px" />
+            <div direction="ltr" position="relative" width="30px" />
+            <div direction="ltr" position="relative" justify-self="end" width="40px" />
+          </div>
+          <div
+            display="grid"
+            direction="ltr"
+            position="relative"
+            margin-right="4px"
+            padding-left="7px"
+            grid-template-columns="subgrid"
+            grid-column-start="2"
+            grid-column-end="span 3"
+          >
+            <div direction="ltr" position="relative" width="50px" />
+            <div direction="ltr" position="relative" width="10px" />
+            <div direction="ltr" position="relative" justify-self="end" width="40px" />
+          </div>
+          <div
+            display="grid"
+            direction="ltr"
+            position="relative"
+            grid-template-rows="subgrid"
+            grid-row-start="span 2"
+            grid-column-start="1"
+            grid-column-end="span 2"
+          >
+            <div direction="ltr" position="relative" width="12px" />
+            <div direction="ltr" position="relative" />
+          </div>
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="300" height="80">
+        <node x="0" y="0" width="300" height="80" resolved-rows="20px 20px 20px 20px" resolved-columns="20px 44px 30px 172px">
+          <node x="6" y="0" width="252" height="20" resolved-rows="20px" resolved-columns="subgrid [] [] [] []">
+            <node x="7" y="0" width="20" height="20" />
+            <node x="177" y="0" width="30" height="20" />
+            <node x="212" y="0" width="40" height="20" />
+          </node>
+          <node x="6" y="20" width="252" height="20" resolved-rows="20px" resolved-columns="subgrid [] [] [] []">
+            <node x="7" y="0" width="50" height="20" />
+            <node x="177" y="0" width="10" height="20" />
+            <node x="212" y="0" width="40" height="20" />
+          </node>
+          <node x="218" y="40" width="69" height="40" resolved-rows="subgrid [] [] []" resolved-columns="69px">
+            <node x="0" y="0" width="12" height="20" />
+            <node x="0" y="20" width="69" height="20" />
+          </node>
+        </node>
+      </node>
+    </expectations>
+  </test>
+  <test name="subgrid_opposite_direction_line_names__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="grid" direction="ltr" position="absolute" grid-template-columns="10px [a] 30px [b] 40px [c] 50px [d]" grid-auto-rows="20px">
+        <div
+          display="grid"
+          direction="rtl"
+          position="relative"
+          grid-template-columns="subgrid [p] [q] [r] [s]"
+          grid-column-start="2"
+          grid-column-end="span 3"
+        >
+          <div direction="ltr" position="relative" grid-column-start="c" grid-column-end="b" />
+          <div direction="ltr" position="relative" grid-column-start="d" grid-column-end="c" />
+          <div direction="ltr" position="relative" grid-column-start="q" grid-column-end="r" />
+          <div direction="ltr" position="relative" grid-column-start="p" grid-column-end="r" />
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="130" height="20" resolved-rows="20px" resolved-columns="10px [a] 30px [b] 40px [c] 50px [d]">
+        <node x="10" y="0" width="120" height="20" resolved-rows="6.65625px 6.67188px 6.67188px" resolved-columns="subgrid [p] [q] [r] [s]">
+          <node x="30" y="0" width="40" height="7" />
+          <node x="70" y="7" width="50" height="6" />
+          <node x="30" y="7" width="40" height="6" />
+          <node x="30" y="13" width="90" height="7" />
+        </node>
+      </node>
+    </expectations>
+  </test>
+  <test name="subgrid_opposite_direction_nested__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="grid" direction="ltr" position="absolute" column-gap="4px" grid-template-columns="10px auto auto auto 20px" grid-auto-rows="20px">
+        <div
+          display="grid"
+          direction="rtl"
+          position="relative"
+          padding-left="3px"
+          padding-right="9px"
+          grid-template-columns="subgrid"
+          grid-column-start="1"
+          grid-column-end="span 4"
+        >
+          <div
+            display="grid"
+            direction="ltr"
+            position="relative"
+            column-gap="12px"
+            margin-left="5px"
+            padding-right="8px"
+            grid-template-columns="subgrid"
+            grid-column-start="1"
+            grid-column-end="span 3"
+          >
+            <div direction="ltr" position="relative" width="20px" />
+            <div direction="ltr" position="relative" width="30px" />
+            <div direction="ltr" position="relative" width="40px" />
+          </div>
+          <div direction="ltr" position="relative" grid-column-start="4" />
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="174" height="20" resolved-rows="20px" resolved-columns="10px 29px 38px 61px 20px">
+        <node x="0" y="0" width="150" height="20" resolved-rows="20px" resolved-columns="subgrid [] [] [] [] []">
+          <node x="19" y="0" width="122" height="20" resolved-rows="20px" resolved-columns="subgrid [] [] [] []">
+            <node x="0" y="0" width="20" height="20" />
+            <node x="32" y="0" width="30" height="20" />
+            <node x="74" y="0" width="40" height="20" />
+          </node>
+          <node x="3" y="0" width="7" height="20" />
+        </node>
+      </node>
+    </expectations>
+  </test>
+  <test name="subgrid_opposite_direction_padding_wider_than_area__border_box_ltr" use-rounding="true">
+    <viewport width="max-content" height="max-content" />
+    <input>
+      <div display="grid" direction="ltr" position="absolute" width="100px" grid-template-columns="20px 20px 20px" grid-auto-rows="20px">
+        <div
+          display="grid"
+          direction="rtl"
+          position="relative"
+          padding-left="30px"
+          padding-right="25px"
+          grid-template-columns="subgrid"
+          grid-column-start="1"
+          grid-column-end="span 2"
+        >
+          <div direction="ltr" position="relative" />
+          <div direction="ltr" position="relative" />
+        </div>
+        <div
+          display="grid"
+          direction="ltr"
+          position="relative"
+          padding-left="30px"
+          padding-right="25px"
+          grid-template-columns="subgrid"
+          grid-column-start="1"
+          grid-column-end="span 2"
+        >
+          <div direction="ltr" position="relative" />
+          <div direction="ltr" position="relative" />
+        </div>
+      </div>
+    </input>
+    <expectations>
+      <node x="0" y="0" width="100" height="40" resolved-rows="20px 20px" resolved-columns="20px 20px 20px">
+        <node x="0" y="0" width="40" height="20" resolved-rows="20px" resolved-columns="subgrid [] [] []">
+          <node x="15" y="0" width="0" height="20" />
+          <node x="20" y="0" width="0" height="20" />
+        </node>
+        <node x="0" y="20" width="40" height="20" resolved-rows="20px" resolved-columns="subgrid [] [] []">
+          <node x="30" y="0" width="0" height="20" />
+          <node x="20" y="0" width="0" height="20" />
         </node>
       </node>
     </expectations>

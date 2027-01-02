@@ -1,10 +1,11 @@
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using static XylemUI.Tests.LayoutTestTree;
 
 namespace XylemUI.Tests;
 
-// The direction the layout runs in (row P03b1, design §3.5): how the tree holds it, and the mirroring of blocks, flex containers, and
-// absolutely positioned children. Taffy's right-to-left tests (TaffyFixtureTests) compare the same with Chrome.
+// The direction the layout runs in (rows P03b1 and P03b2, design §3.5): how the tree holds it, and the mirroring of blocks, flex
+// containers, grids, subgrids, and absolutely positioned children. Taffy's right-to-left tests (TaffyFixtureTests) compare the same with Chrome.
 [Collection(UiThreadGroup.Name)]
 public sealed class LayoutDirectionTests(UiThreadFixture ui)
 {
@@ -16,7 +17,7 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - 3,000 random trees from seed 2467 of blocks, rows, columns, and wrapping ones, of up to 4 levels, with random alignments,
+    /// - 3,000 random trees from seed 2467 of blocks, rows, columns, wrapping ones, grids, and subgrids, of up to 4 levels, with random alignments,
     ///   gaps, sizes, margins (automatic ones too), paddings, borders, scrollbars' rooms, and children out of the flow. Each is built
     ///   twice: with the root right to left, and left to right with the left and the right of every edge changed.
     ///
@@ -89,6 +90,96 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
                         );
                     }
                 }
+            }
+        });
+
+    /// <summary>
+    /// A subgrid whose direction is not its grid's is laid out as one of the grid's direction whose items' lines are counted from the
+    /// other end and whose starts and ends have changed places (CSS Grid 2 §9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 2,000 random grids of 3 to 5 columns (pixels, fr, or automatic) with one or two subgrids of their columns, each with items of
+    ///   random size, lines, margins, and alignment, and with a random gap, margin, border, and padding; an item may be a subgrid
+    ///   again, in the grid's direction or not. Each is built twice: with the directions, and with all in one direction, where the
+    ///   lines and the alignments of a turned subgrid's items are written from the other end. A subgrid's edges are narrower than
+    ///   its area: an item they leave no room is at its subgrid's start, which the other writing makes the other side (Chrome's
+    ///   result for that is in Fixtures/XylemUI, subgrid_opposite_direction_padding_wider_than_area).
+    ///
+    /// Steps:
+    /// - Lay both out at 400 x 300, with the grid left to right and with it right to left.
+    ///
+    /// Expected:
+    /// - Every node has the same rectangle in both, within 0.01.
+    /// </remarks>
+    [Fact]
+    public void SubgridOfTheOtherDirection_CountsItsLinesFromTheOtherEnd() =>
+        ui.Invoke(() =>
+        {
+            for (int t = 0; t < 2000; t++)
+            {
+                Direction direction = t % 2 == 0 ? Direction.Ltr : Direction.Rtl;
+                (UiTree tree, List<NodeHandle> nodes) = SubgridTree(new Random(Seed + t), direction, written: true);
+                (UiTree wanted, List<NodeHandle> wantedNodes) = SubgridTree(new Random(Seed + t), direction, written: false);
+                LayOut(tree, nodes[0], 400, 300);
+                LayOut(wanted, wantedNodes[0], 400, 300);
+                for (int i = 0; i < nodes.Count; i++)
+                {
+                    Rect a = tree.GetRect(nodes[i]);
+                    Rect b = wanted.GetRect(wantedNodes[i]);
+                    Assert.True(
+                        Near(a.X, b.X) && Near(a.Y, b.Y) && Near(a.Width, b.Width) && Near(a.Height, b.Height),
+                        $"Grid {t}, node {i}: {a}; with its lines written from the other end, {b}."
+                    );
+                }
+            }
+        });
+
+    /// <summary>
+    /// A child aligned to the start of its own direction moves when that direction changes, though its parent's layout has no other
+    /// reason to run again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column, a block, and a grid of one column, each 100 wide, each with a box of 20 x 10 with the self-start alignment across,
+    ///   and with an absolutely positioned one. All were laid out left to right.
+    ///
+    /// Steps:
+    /// - Write Rtl on the boxes, lay out; take it away, lay out.
+    ///
+    /// Expected:
+    /// - Every box is at 80, then at 0.
+    /// </remarks>
+    [Fact]
+    public void SelfStart_FollowsTheChildsDirection() =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(Column());
+            var start = new ItemAlignment(AlignItemsKeyword.SelfStart);
+            var boxes = new List<NodeHandle>();
+            LayoutAlgorithm[] parents =
+            [
+                LayoutAlgorithm.Flex.Column,
+                LayoutAlgorithm.Block.Instance,
+                new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Px(100)] }),
+            ];
+            foreach (LayoutAlgorithm parent in parents)
+            {
+                NodeHandle container = Box(tree, root, Fixed(100, 40) with { Algorithm = parent });
+                foreach (Position position in (ReadOnlySpan<Position>)[Position.Relative, Position.Absolute])
+                {
+                    LayoutStyle style = Fixed(20, 10) with { Position = position, AlignSelf = start, JustifySelf = start };
+                    boxes.Add(Box(tree, container, style));
+                }
+            }
+
+            LayOut(tree, root, 400, 300);
+            foreach ((Direction? direction, float x) in (ReadOnlySpan<(Direction?, float)>)[(Direction.Rtl, 80), (null, 0)])
+            {
+                boxes.ForEach(box => tree.SetDirection(box, direction));
+                LayOut(tree, root, 400, 300);
+                Assert.Equal(boxes.Select(_ => x), boxes.Select(box => tree.GetRect(box).X));
             }
         });
 
@@ -255,7 +346,7 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column of 400 x 300 with a row, a wrapping row, and a block, each with three boxes in the flow and an absolutely positioned
+    /// - A column of 400 x 300 with a row, a wrapping row, a block, and a grid, each with three boxes in the flow and an absolutely positioned
     ///   one. It is laid out with each of the two widths of its first box.
     /// - The tree has no direction, or its root is right to left.
     ///
@@ -280,6 +371,7 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
                 LayoutAlgorithm.Flex.Row,
                 new LayoutAlgorithm.Flex(new FlexProps { Wrap = FlexWrap.Wrap }),
                 LayoutAlgorithm.Block.Instance,
+                new LayoutAlgorithm.Grid(new GridProps { Columns = [Track.Auto, Track.Fr(1)] }),
             ];
             var firsts = new NodeHandle[containers.Length];
             NodeHandle second = default;
@@ -324,6 +416,112 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
 
     private static bool IsRightToLeft(UiTree tree, NodeHandle node) => tree.Nodes.GetRef(node).Layout.Style.RightToLeft;
 
+    // A random grid with subgrids. written gives each subgrid its direction; otherwise all have the grid's, and what a turned subgrid
+    // says of its columns is said from the other end. The same seed gives the same grid in both.
+    private static (UiTree Tree, List<NodeHandle> Nodes) SubgridTree(Random random, Direction direction, bool written)
+    {
+        var tree = new UiTree();
+        int columns = 3 + random.Next(3);
+        var tracks = new GridTrack[columns];
+        for (int i = 0; i < columns; i++)
+        {
+            tracks[i] = random.Next(3) switch
+            {
+                0 => Track.Px(100 + random.Next(40)),
+                1 => Track.Fr(1),
+                _ => Track.Auto,
+            };
+        }
+
+        NodeHandle root = tree.CreateNode(
+            new LayoutStyle
+            {
+                Algorithm = new LayoutAlgorithm.Grid(
+                    new GridProps
+                    {
+                        Columns = [.. tracks],
+                        ColumnGap = LengthPercentage.Px(random.Next(4) * 3),
+                        JustifyContent = new ContentAlignment((AlignContentKeyword)random.Next(10)),
+                    }
+                ),
+                Padding = Sides(),
+            }
+        );
+        tree.SetDirection(root, direction);
+        List<NodeHandle> nodes = [root];
+        int subgrids = 1 + random.Next(2);
+        for (int i = 0; i < subgrids; i++)
+        {
+            Subgrid(root, i, columns, turned: false, depth: 0);
+        }
+
+        return (tree, nodes);
+
+        // A subgrid of some of its parent's columns; turned says whether its parent's direction is not the root's. Each item has a row
+        // of its own: an automatic row would depend on the order of the columns.
+        void Subgrid(NodeHandle parent, int row, int of, bool turned, int depth)
+        {
+            int span = 1 + random.Next(of);
+            bool opposite = random.Next(2) == 0;
+            bool nowTurned = turned != opposite;
+            NodeHandle node = tree.CreateNode(
+                new LayoutStyle
+                {
+                    Algorithm = new LayoutAlgorithm.Grid(
+                        new GridProps
+                        {
+                            Columns = [Track.Subgrid()],
+                            ColumnGap = random.Next(2) == 0 ? null : LengthPercentage.Px(random.Next(4) * 4),
+                        }
+                    ),
+                    GridColumn = Columns(1 + random.Next(of - span + 1), span, of, turned),
+                    GridRow = new(GridLine.At(row + 1), default),
+                    Margin = new(Auto(random.Next(5)), Auto(0), Auto(random.Next(5)), Auto(0)),
+                    Padding = Sides(),
+                    Border = Sides(),
+                }
+            );
+            if (written)
+            {
+                tree.SetDirection(node, nowTurned == (direction == Direction.Ltr) ? Direction.Rtl : Direction.Ltr);
+            }
+
+            tree.AppendChild(parent, node);
+            nodes.Add(node);
+            int items = random.Next(4);
+            for (int i = 0; i < items; i++)
+            {
+                if (depth < 2 && random.Next(3) == 0)
+                {
+                    Subgrid(node, i, span, nowTurned, depth + 1);
+                    continue;
+                }
+
+                int width = 1 + random.Next(span);
+                bool end = random.Next(2) == 0;
+                LayoutStyle style = Fixed(5 + random.Next(60), 10) with
+                {
+                    GridColumn = Columns(1 + random.Next(span - width + 1), width, span, nowTurned),
+                    GridRow = new(GridLine.At(i + 1), default),
+                    JustifySelf = new ItemAlignment(end != (nowTurned && !written) ? AlignItemsKeyword.End : AlignItemsKeyword.Start),
+                    Margin = new(Auto(random.Next(5)), Auto(0), Auto(random.Next(5)), Auto(0)),
+                };
+                nodes.Add(Box(tree, node, style));
+            }
+        }
+
+        GridPlacement Columns(int start, int span, int of, bool turned)
+        {
+            int first = turned && !written ? of + 2 - start - span : start;
+            return new(GridLine.At(first), GridLine.At(first + span));
+        }
+
+        EdgeInsets<LengthPercentage> Sides() =>
+            new(LengthPercentage.Px(random.Next(5)), LengthPercentage.Px(0), LengthPercentage.Px(random.Next(5)), LengthPercentage.Px(0));
+
+        static LengthPercentageAuto Auto(float pixels) => LengthPercentageAuto.Px(pixels);
+    }
+
     // A random tree that can be built more than once.
     private sealed class Spec
     {
@@ -334,8 +532,9 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
         public Spec(Random random, bool ownDirections)
         {
             (_random, _ownDirections) = (random, ownDirections);
-            _nodes.Add((-1, new LayoutStyle { Algorithm = Container() }, null, null));
-            Grow(0, 1);
+            LayoutAlgorithm root = Container(inGrid: false);
+            _nodes.Add((-1, new LayoutStyle { Algorithm = root }, null, null));
+            Grow(0, 1, root is LayoutAlgorithm.Grid);
         }
 
         public (UiTree Tree, List<NodeHandle> Nodes) Build(Direction? root, bool mirrored)
@@ -374,19 +573,20 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
         private static EdgeInsets<T> Swap<T>(EdgeInsets<T> edges)
             where T : struct, IEquatable<T> => new(edges.Right, edges.Top, edges.Left, edges.Bottom);
 
-        private void Grow(int parent, int depth)
+        private void Grow(int parent, int depth, bool inGrid)
         {
             int children = 1 + _random.Next(4);
             for (int c = 0; c < children; c++)
             {
                 bool container = depth < 4 && _random.Next(3) == 0;
-                LayoutStyle style = Child();
+                LayoutStyle style = Child(inGrid);
                 Direction? own = _ownDirections && _random.Next(6) == 0 ? (Direction)_random.Next(2) : null;
                 if (container)
                 {
                     int index = _nodes.Count;
-                    _nodes.Add((parent, style with { Algorithm = Container() }, null, own));
-                    Grow(index, depth + 1);
+                    LayoutAlgorithm algorithm = Container(inGrid);
+                    _nodes.Add((parent, style with { Algorithm = algorithm }, null, own));
+                    Grow(index, depth + 1, algorithm is LayoutAlgorithm.Grid);
                 }
                 else
                 {
@@ -395,21 +595,56 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
             }
         }
 
-        private LayoutAlgorithm Container() =>
-            _random.Next(3) == 0
-                ? new LayoutAlgorithm.Block(new BlockProps { JustifyItems = Item() })
-                : new LayoutAlgorithm.Flex(
-                    new FlexProps
-                    {
-                        Direction = (FlexDirection)_random.Next(4),
-                        Wrap = (FlexWrap)_random.Next(3),
-                        JustifyContent = Content(),
-                        AlignContent = Content(),
-                        AlignItems = Item(),
-                        ColumnGap = LengthPercentage.Px(_random.Next(3) * 2),
-                        RowGap = LengthPercentage.Px(_random.Next(3) * 2),
-                    }
-                );
+        private LayoutAlgorithm Container(bool inGrid) =>
+            _random.Next(3) == 0 ? Grid(inGrid)
+            : _random.Next(3) == 0 ? new LayoutAlgorithm.Block(new BlockProps { JustifyItems = Item() })
+            : new LayoutAlgorithm.Flex(
+                new FlexProps
+                {
+                    Direction = (FlexDirection)_random.Next(4),
+                    Wrap = (FlexWrap)_random.Next(3),
+                    JustifyContent = Content(),
+                    AlignContent = Content(),
+                    AlignItems = Item(),
+                    ColumnGap = LengthPercentage.Px(_random.Next(3) * 2),
+                    RowGap = LengthPercentage.Px(_random.Next(3) * 2),
+                }
+            );
+
+        private LayoutAlgorithm.Grid Grid(bool inGrid) =>
+            new(
+                new GridProps
+                {
+                    Columns = inGrid && _random.Next(2) == 0 ? [Track.Subgrid()] : Tracks(),
+                    Rows = inGrid && _random.Next(4) == 0 ? [Track.Subgrid()] : Tracks(),
+                    AutoFlow = (GridAutoFlow)_random.Next(4),
+                    JustifyContent = Content(),
+                    AlignContent = Content(),
+                    JustifyItems = Item(),
+                    AlignItems = Item(),
+                    ColumnGap = _random.Next(3) == 0 ? null : LengthPercentage.Px(_random.Next(4) * 2),
+                    RowGap = LengthPercentage.Px(_random.Next(3) * 2),
+                }
+            );
+
+        private ImmutableArray<GridTrack> Tracks()
+        {
+            var tracks = new GridTrack[_random.Next(5)];
+            for (int i = 0; i < tracks.Length; i++)
+            {
+                tracks[i] = Pick<GridTrack>(Track.Px(20 + _random.Next(40)), Track.Fr(1), Track.Auto, Track.MinContent);
+            }
+
+            return [.. tracks];
+        }
+
+        private GridPlacement Placement() =>
+            _random.Next(4) switch
+            {
+                0 => new(GridLine.At(1 + _random.Next(4)), GridLine.Span(1 + _random.Next(3))),
+                1 => new(GridLine.Span(1 + _random.Next(3)), default),
+                _ => default,
+            };
 
         private ItemAlignment Item() =>
             new(
@@ -421,7 +656,9 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
                     AlignItemsKeyword.FlexEnd,
                     AlignItemsKeyword.Center,
                     AlignItemsKeyword.Baseline,
-                    AlignItemsKeyword.Stretch
+                    AlignItemsKeyword.Stretch,
+                    AlignItemsKeyword.SelfStart,
+                    AlignItemsKeyword.SelfEnd
                 ),
                 _random.Next(4) == 0
             );
@@ -442,7 +679,7 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
                 _random.Next(4) == 0
             );
 
-        private LayoutStyle Child()
+        private LayoutStyle Child(bool inGrid)
         {
             bool absolute = _random.Next(5) == 0;
 
@@ -463,6 +700,8 @@ public sealed class LayoutDirectionTests(UiThreadFixture ui)
                 OverflowX = _random.Next(5) == 0 ? Overflow.Scroll : Overflow.Visible,
                 OverflowY = _random.Next(5) == 0 ? Overflow.Scroll : Overflow.Visible,
                 ScrollbarWidth = 12,
+                GridColumn = inGrid ? Placement() : default,
+                GridRow = inGrid ? Placement() : default,
             };
         }
 

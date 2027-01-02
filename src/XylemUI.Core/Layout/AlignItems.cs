@@ -48,4 +48,16 @@ public enum AlignItems : byte
     /// A child whose cross size, or height in a grid, is automatic fills its line's cross size or its cell's height.
     /// </summary>
     Stretch,
+
+    /// <summary>
+    /// The child goes to the start of its own direction, whatever its container's is. Where both have one direction, and in an axis
+    /// that runs down, it is <see cref="Start"/>.
+    /// </summary>
+    SelfStart,
+
+    /// <summary>
+    /// The child goes to the end of its own direction, whatever its container's is. Where both have one direction, and in an axis
+    /// that runs down, it is <see cref="End"/>.
+    /// </summary>
+    SelfEnd,
 }

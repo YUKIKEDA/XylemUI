@@ -379,7 +379,8 @@ public static partial class ElementExtensions
     /// <param name="element">The column, the row, or the grid.</param>
     /// <param name="value">The alignment.</param>
     /// <param name="overflow">What happens when a child is larger than its room: <see cref="OverflowAlignment.Safe"/> puts it at
-    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, and <c>Center</c> only.</param>
+    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, <c>Center</c>, <c>SelfStart</c>, and
+    /// <c>SelfEnd</c> only.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
     /// <see cref="XylemUI.AlignItems"/>, or <paramref name="overflow"/> not one of <see cref="OverflowAlignment"/>.</exception>
@@ -434,7 +435,8 @@ public static partial class ElementExtensions
     /// <param name="element">The grid or the block.</param>
     /// <param name="value">The alignment.</param>
     /// <param name="overflow">What happens when a child is larger than its room: <see cref="OverflowAlignment.Safe"/> puts it at
-    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, and <c>Center</c> only.</param>
+    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, <c>Center</c>, <c>SelfStart</c>, and
+    /// <c>SelfEnd</c> only.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
     /// <see cref="XylemUI.AlignItems"/>, or <paramref name="overflow"/> not one of <see cref="OverflowAlignment"/>.</exception>
@@ -460,7 +462,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="value">The alignment, or <see langword="null"/> to follow the parent.</param>
     /// <param name="overflow">What happens when the node is larger than its room: <see cref="OverflowAlignment.Safe"/> puts it at
-    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, and <c>Center</c> only.</param>
+    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, <c>Center</c>, <c>SelfStart</c>, and
+    /// <c>SelfEnd</c> only.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
     /// <see cref="XylemUI.AlignItems"/>, or <paramref name="overflow"/> not one of <see cref="OverflowAlignment"/>.</exception>
@@ -487,7 +490,8 @@ public static partial class ElementExtensions
     /// <param name="element">The node.</param>
     /// <param name="value">The alignment, or <see langword="null"/> to follow the parent.</param>
     /// <param name="overflow">What happens when the node is larger than its room: <see cref="OverflowAlignment.Safe"/> puts it at
-    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, and <c>Center</c> only.</param>
+    /// the start, and goes with <c>Start</c>, <c>End</c>, <c>FlexStart</c>, <c>FlexEnd</c>, <c>Center</c>, <c>SelfStart</c>, and
+    /// <c>SelfEnd</c> only.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of
     /// <see cref="XylemUI.AlignItems"/>, or <paramref name="overflow"/> not one of <see cref="OverflowAlignment"/>.</exception>
@@ -3122,7 +3126,7 @@ public static partial class ElementExtensions
     // An alignment of AlignItems with its overflow, checked as Content is.
     private static ItemAlignment Item(AlignItems value, OverflowAlignment overflow)
     {
-        if ((uint)value > (uint)global::XylemUI.AlignItems.Stretch)
+        if ((uint)value > (uint)global::XylemUI.AlignItems.SelfEnd)
         {
             throw new ArgumentOutOfRangeException(nameof(value), value, "The alignment is a value of AlignItems.");
         }
@@ -3136,6 +3140,8 @@ public static partial class ElementExtensions
                     or global::XylemUI.AlignItems.FlexStart
                     or global::XylemUI.AlignItems.FlexEnd
                     or global::XylemUI.AlignItems.Center
+                    or global::XylemUI.AlignItems.SelfStart
+                    or global::XylemUI.AlignItems.SelfEnd
             ? new ItemAlignment((AlignItemsKeyword)value, safe)
             : throw new ArgumentException(NotAPosition, nameof(overflow));
     }
@@ -3162,7 +3168,8 @@ public static partial class ElementExtensions
             ? overflow == OverflowAlignment.Safe
             : throw new ArgumentOutOfRangeException(nameof(overflow), overflow, "The overflow is a value of OverflowAlignment.");
 
-    private const string NotAPosition = "Safe goes with Start, End, FlexStart, FlexEnd, or Center only, as CSS's safe goes with a position.";
+    private const string NotAPosition =
+        "Safe goes with Start, End, FlexStart, FlexEnd, Center, SelfStart, or SelfEnd only, as CSS's safe goes with a position.";
 
     // The node's layout style, read in place, and its tree. A setter compares the field it writes with the value there and writes
     // nothing for an equal value: no new style, no mark of the layout, and no allocation, so that a theme's effect may write its

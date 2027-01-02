@@ -101,14 +101,6 @@ internal static class TaffyFixtureScope
             }
         }
 
-        if (
-            root.DescendantsAndSelf().Any(static e => e.Attribute("direction")?.Value == "rtl")
-            && root.DescendantsAndSelf().Any(static e => e.Attribute("display")?.Value == "grid")
-        )
-        {
-            return "a right-to-left grid (row P03b2)";
-        }
-
         foreach (XElement element in root.DescendantsAndSelf())
         {
             if (FeatureExclusion(element) is { } feature)
@@ -130,8 +122,6 @@ internal static class TaffyFixtureScope
                 "display" when value is not ("block" or "flow-root" or "flex" or "grid" or "none") => $"display {value}",
                 "flex-wrap" when value.Contains("balance", StringComparison.Ordinal) => "flex-wrap: balance (row L6)",
                 "flex-line-count" => "flex-line-count with flex-wrap: balance (row L6)",
-                "align-items" or "align-self" or "justify-items" or "justify-self" when value is "self-start" or "self-end" =>
-                    $"{attribute.Name.LocalName}: {value}, the item's own writing direction (row P03b2)",
                 "text-align" => "text-align moving a block's children (CSS's history; the design does not take it, §3.2)",
                 "writing-mode" => "a vertical writing mode (row P03)",
                 "box-sizing" when value is "content-box" => "content-box sizing (the design keeps border-box, §3.2)",

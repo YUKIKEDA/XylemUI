@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
@@ -64,6 +65,12 @@ internal enum AlignItemsKeyword : byte
 
     /// <summary>The whole cross size, when the item's cross size is automatic.</summary>
     Stretch,
+
+    /// <summary>The start of the item's own direction, whatever the container's is (row P03b2, design §3.5).</summary>
+    SelfStart,
+
+    /// <summary>The end of the item's own direction, whatever the container's is.</summary>
+    SelfEnd,
 }
 
 /// <summary>
@@ -123,6 +130,21 @@ internal readonly record struct ItemAlignment(AlignItemsKeyword Keyword, bool Sa
         var text = RecordText.Begin("ItemAlignment");
         return RecordText.End(text, PrintMembers(text));
     }
+
+    /// <summary>
+    /// Returns the alignment in the container's direction: a self-relative one is the start or the end its item's direction gives it
+    /// (Taffy's <c>resolve_self_relative</c>), and any other is itself.
+    /// </summary>
+    /// <param name="opposite">Whether the axis runs the other way in the item than in the container: never in the vertical one.</param>
+    /// <returns>An alignment that is neither <see cref="AlignItemsKeyword.SelfStart"/> nor <see cref="AlignItemsKeyword.SelfEnd"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ItemAlignment Resolve(bool opposite) =>
+        Keyword < AlignItemsKeyword.SelfStart
+            ? this
+            : this with
+            {
+                Keyword = (Keyword == AlignItemsKeyword.SelfStart) != opposite ? AlignItemsKeyword.Start : AlignItemsKeyword.End,
+            };
 }
 
 /// <summary>

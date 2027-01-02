@@ -62,7 +62,7 @@ internal static partial class LayoutEngine
             }
             else if (s.Position == Position.Absolute)
             {
-                ItemAlignment alignSelf = s.AlignSelf ?? constants.AlignItems;
+                ItemAlignment alignSelf = (s.AlignSelf ?? constants.AlignItems).Resolve(!row && s.RightToLeft != constants.RightToLeft);
                 AlignItemsKeyword keyword = alignSelf.Keyword == AlignItemsKeyword.Normal ? AlignItemsKeyword.Stretch : alignSelf.Keyword;
                 var crossStatic = new StaticPosition(crossArea, FlexCrossEdge(keyword, crossReversed), alignSelf.Safe);
                 LayOutAbsoluteChild(tree, child, in s, containerSize, border, row ? mainStatic : crossStatic, row ? crossStatic : mainStatic);
@@ -170,8 +170,8 @@ internal static partial class LayoutEngine
             }
             else
             {
-                ItemAlignment justify = s.JustifySelf ?? props.JustifyItems;
-                ItemAlignment align = s.AlignSelf ?? new ItemAlignment(AlignItemsKeyword.Normal);
+                ItemAlignment justify = (s.JustifySelf ?? props.JustifyItems).Resolve(s.RightToLeft != style.RightToLeft);
+                ItemAlignment align = (s.AlignSelf ?? new ItemAlignment(AlignItemsKeyword.Normal)).Resolve(opposite: false);
                 float y = staticY + alignOffset;
                 LayOutAbsoluteChild(
                     tree,
@@ -280,7 +280,7 @@ internal static partial class LayoutEngine
         StaticPosition across = staticX.Minus(border.Left);
         if (rightToLeft)
         {
-            across = across with { Area = new StaticArea(area.Width - across.Area.End, area.Width - across.Area.Start) };
+            across = across with { Area = across.Area.Mirrored(area.Width) };
         }
 
         // `auto` is `normal` for an absolutely positioned box: it does not follow the container's `*-items` here.
@@ -291,7 +291,7 @@ internal static partial class LayoutEngine
             rightToLeft ? margin.Right : margin.Left,
             rightToLeft ? margin.Left : margin.Right,
             across,
-            AlignmentOf(s.JustifySelf),
+            AlignmentOf(s.JustifySelf?.Resolve(s.RightToLeft != rightToLeft)),
             s.JustifySelf?.Safe == true,
             isInline: true
         );
@@ -302,7 +302,7 @@ internal static partial class LayoutEngine
             margin.Top,
             margin.Bottom,
             staticY.Minus(border.Top),
-            AlignmentOf(s.AlignSelf),
+            AlignmentOf(s.AlignSelf?.Resolve(opposite: false)),
             s.AlignSelf?.Safe == true,
             isInline: false
         );
@@ -688,6 +688,13 @@ internal static partial class LayoutEngine
         /// <param name="offset">The offset to take from both ends.</param>
         /// <returns>The line less <paramref name="offset"/>.</returns>
         public StaticArea Minus(float offset) => new(Start - offset, End - offset);
+
+        /// <summary>
+        /// Returns the line seen from the other edge.
+        /// </summary>
+        /// <param name="width">The distance between the edges.</param>
+        /// <returns>The line from <see cref="End"/> to <see cref="Start"/>, both from the other edge.</returns>
+        public StaticArea Mirrored(float width) => new(width - End, width - Start);
     }
 
     /// <summary>

@@ -220,6 +220,7 @@ internal static partial class LayoutEngine
                 tree,
                 firstChild,
                 props,
+                c.RightToLeft,
                 explicitColumns,
                 explicitRows,
                 columnNames,
@@ -327,7 +328,8 @@ internal static partial class LayoutEngine
                     rowGap,
                     (TKind.Subgrids && sharedColumns.IsShared) ? sharedColumns.BaseGap : columnGap,
                     (TKind.Subgrids && sharedRows.IsShared) ? sharedRows.BaseGap : rowGap,
-                    Maybe.Or(c.InnerNodeSize.Width, 0)
+                    Maybe.Or(c.InnerNodeSize.Width, 0),
+                    c.RightToLeft
                 );
                 subgrids ??= _subgrids ??= new SubgridStack();
                 if (subgrids.FrameCount == 0)
@@ -339,7 +341,7 @@ internal static partial class LayoutEngine
                 floatTop = subgrids.FloatCount;
                 subgridNameTop = subgrids.NameCount;
                 items = HoistSubgridItems(tree, itemScratch, itemTop, items, subgrids, in parent, c.InnerNodeSize, keep: frameTop > 0);
-                items = AddSubgridEdges(tree, itemScratch, itemTop, items, parent.MarginBasis);
+                items = AddSubgridEdges(tree, itemScratch, itemTop, items, parent.MarginBasis, c.RightToLeft);
             }
 
             // 6. The sizes of the tracks, the columns first.
@@ -481,7 +483,8 @@ internal static partial class LayoutEngine
             );
 
             // 8. The alignment of the tracks; a shared axis's tracks are where the parent's are.
-            // The columns start after a vertical scrollbar's room at the left (Taffy 0.15.1's grid/mod.rs line 676).
+            // The columns start after a vertical scrollbar's room at the left (Taffy 0.15.1's grid/mod.rs line 676), which a
+            // right-to-left grid has at its end.
             if (TKind.Subgrids && sharedColumns.IsShared)
             {
                 ApplySharedOffsets(columns, in sharedColumns, subgrids!);
@@ -516,6 +519,7 @@ internal static partial class LayoutEngine
             }
 
             // 9. The size, alignment, and place of each item in its grid area; a hoisted item's subgrid places it.
+            c.Width = borderBox.Width;
             foreach (ref GridItemState item in items)
             {
                 if (!TKind.Subgrids || PlacedHere(in item))
@@ -595,6 +599,17 @@ internal static partial class LayoutEngine
         Size gutter = style.ScrollbarGutter;
         Edges contentInset = WithGutter(padding + border, in style);
 
+        // A right-to-left grid is laid out in the mirror, as a flex container is (design §3.5): with the left and the right of its box
+        // changed places, its first column and line 1 are at the left there, and its items' places are mirrored back at the end
+        // (PositionGridItem).
+        bool rightToLeft = style.RightToLeft;
+        if (rightToLeft)
+        {
+            padding = Mirrored(padding);
+            border = Mirrored(border);
+            contentInset = Mirrored(contentInset);
+        }
+
         OptionalSize sized = input.KnownDimensions.Or(preferred);
         AvailableSize available = new(
             ConstrainedSpace(sized.Width, input.Available.Width, min.Width, max.Width, paddingBorder.Width),
@@ -614,7 +629,8 @@ internal static partial class LayoutEngine
             Max = max,
             PreferredSize = preferred,
             Gutter = gutter,
-            GutterLeft = style.ScrollbarGutterLeft,
+            GutterLeft = rightToLeft ? gutter.Width - style.ScrollbarGutterLeft : style.ScrollbarGutterLeft,
+            RightToLeft = rightToLeft,
             ContentInset = contentInset,
 
             // `normal` behaves as `stretch` for the tracks of a grid (Taffy's grid_align_content).
@@ -769,6 +785,7 @@ internal static partial class LayoutEngine
         UiTree tree,
         NodeHandle firstChild,
         GridProps props,
+        bool rightToLeft,
         int explicitColumns,
         int explicitRows,
         ReadOnlySpan<long> columnNames,
@@ -804,8 +821,8 @@ internal static partial class LayoutEngine
             if (tree.Nodes.GetRef(child).Layout.IsPlainGridItem)
             {
                 item.Bare = true;
-                item.AlignSelf = props.AlignItems;
-                item.JustifySelf = props.JustifyItems;
+                item.AlignSelf = props.AlignItems.Resolve(opposite: false);
+                item.JustifySelf = props.JustifyItems.Resolve(s.RightToLeft != rightToLeft);
                 continue;
             }
 
@@ -818,8 +835,8 @@ internal static partial class LayoutEngine
             anyPlaced |= s.GridColumn != default || s.GridRow != default;
             item.ColumnPlacement = OriginZeroPlacement.Of(s.GridColumn, explicitColumns, columnNames);
             item.RowPlacement = OriginZeroPlacement.Of(s.GridRow, explicitRows, rowNames);
-            item.AlignSelf = s.AlignSelf ?? props.AlignItems;
-            item.JustifySelf = s.JustifySelf ?? props.JustifyItems;
+            item.AlignSelf = (s.AlignSelf ?? props.AlignItems).Resolve(opposite: false);
+            item.JustifySelf = (s.JustifySelf ?? props.JustifyItems).Resolve(s.RightToLeft != rightToLeft);
 
             // A subgrid item shares the axes it is a subgrid in: its items size those tracks, and it stretches there (CSS Grid
             // 2 §9). Placed without a span there, it spans one track: Chrome does not take the span its names list
@@ -1447,6 +1464,13 @@ internal static partial class LayoutEngine
     // What the layout of a grid reads of its container, once (Taffy's GridContainerConstants).
     private struct GridConstants
     {
+        // Whether the grid runs right to left: then the edges here have their left and right changed places, and so has every place
+        // the grid finds, until an item is placed.
+        public bool RightToLeft;
+
+        // The width of the laid-out border box, which the places are mirrored back in; 0 until the tracks are aligned.
+        public float Width;
+
         public Edges Padding;
         public Edges Border;
         public Size PaddingBorder;

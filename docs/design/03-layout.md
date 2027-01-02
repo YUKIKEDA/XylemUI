@@ -96,19 +96,19 @@ public readonly record struct GridProps
 // 親のトラックを使う印（Subgrid: 線の名前の並びを持つ。行 P02f2）のどれか
 
 // 揃えの値には、あふれたときの揃え方を付けられる（CSS Box Alignment の safe / unsafe）。Safe は、はみ出すときに start に寄せる
-// （L1b の Grill で決定）。付けないときは unsafe と同じ。self-start / self-end は子自身の書字の向きによるので、SelfStart / SelfEnd として P03b2 で足す（§3.5）
+// （L1b の Grill で決定）。付けないときは unsafe と同じ。self-start / self-end は子自身の書字の向きによる（SelfStart / SelfEnd。行 P03b2、§3.5）
 // 欄の型は内部の 2 つで、キーワードとあふれたときの揃え方の組である（行 P02h1 の実装の PR #954 で、AlignItems と AlignContent から
 // 名前を変えた。Issue #952 でオーナーが決定）
 internal readonly record struct ItemAlignment(AlignItemsKeyword Keyword, bool Safe = false);       // 子をどこに置くか（*-items、*-self）
 internal readonly record struct ContentAlignment(AlignContentKeyword Keyword, bool Safe = false);   // 空きをどう配るか（*-content）
-internal enum AlignItemsKeyword : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch }
+internal enum AlignItemsKeyword : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch, SelfStart, SelfEnd }
 internal enum AlignContentKeyword : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }
 
 // 揃えの欄は、どれも公開の要素のメソッドで書く（容器の JustifyContent と AlignItems は行 P02h1、ほかの 4 つと safe は行 P02h。
 // §2.13「容器の揃え」「子の揃え、段の揃え、はみ出した時」）。呼ぶ側が渡すのは公開の enum で、メソッドは内部の値にして欄に書く。
 // 公開の JustifyContent は AlignContentKeyword と、公開の AlignItems は AlignItemsKeyword と、同じ値を同じ順に持つ
 public enum JustifyContent : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }   // → ContentAlignment
-public enum AlignItems : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch }                                   // → ItemAlignment
+public enum AlignItems : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch, SelfStart, SelfEnd }               // → ItemAlignment
 public enum OverflowAlignment : byte { Default, Safe }   // → Safe（Default が false）。既定の Default は今の動きで、CSS で書かない時と同じ（行 P02h の問い 9、名前は PR #1565 で決め直した）。Safe は位置の値にだけ付ける（問い 10）
 // 欄とメソッドの対応（行 P02h、Issue #1563）:
 //   FlexProps.JustifyContent・GridProps.JustifyContent ← .JustifyContent(JustifyContent, OverflowAlignment)
@@ -428,7 +428,7 @@ Grid(
 ```
 
 - **移植の元:** Taffy 0.15.1 の tag（`0064bd5`、2026-10-25）の `src/compute/grid`（8,219 行）。XML テストを作った版から移す（`.cursor/rules/testing.mdc`）。v0.15.0 の tag（`eb64506`）は `grid` 584 件・`gridflex` 7 件で、XML テストの件数が違う（PR #646 のレビュー）。Taffy の XML テストが確かめない場面を、Chrome から作った XML テスト（`Fixtures/XylemUI` の `grid_` の 6 件、Chrome 157）で確かめた。その結果、Chrome に合わせて Taffy と 4 か所を変えた（P02f の実装の 1 つ目の PR）。縦の `normal` は、aspect ratio を持つ子も stretch にする（Taffy は start）。1 本のトラックの子は、内容で大きさが決まる容器でも minimum contribution を使う（Taffy は CSS Grid §11.5 どおり limited min-content contribution。`min-width: 0` の子で違う）。子の寄与が 0 でも、トラックの growth limit を書く（Taffy は 0 より大きいときだけ書き、無限のまま残す。§11.5 の手順 2 は書く）。minimum contribution を上限を越えて配るときは、fit-content() の引数で止めない（Taffy は止める。上の変更と合わせて、Taffy の XML テストの結果が Chrome と合う）。実装の 2 つ目の PR で、もう 1 か所を Chrome に合わせた。揃えが伸ばさない子（`justify-self: start` など）の幅は、グリッドの領域の中の fit-content の幅に決めてから、行の寄与を測り、子を layout する（Taffy は幅を決めずに子を layout するので、子の中で幅に伸びる子が幅を見ない。Chrome 157 は、start に揃えた縦の flex の子が持つ aspect ratio の子の高さを、その幅から決める。`Fixtures/XylemUI` の `grid_start_aligned_column_child_aspect_ratio`）。aspect ratio を持ち、伸びる高さから幅が決まる子は、その幅のままにする。GPUI が出すのは列と行の数、開始の線、span だけである（zed の `crates/gpui/src/styled.rs` 752・808・836 行目、Taffy 0.13）
-- **受け入れ:** Taffy 0.15.1 の XML テスト（border-box・左から右）の `grid` 585 件・`gridflex` 11 件・`blockgrid` 14 件のうち、外す理由を名前で挙げたもの以外がすべて通る。外すのは、右から左の 24 件（行 P03b2 で入れる。§3.5）と、Flex と同じ既存の理由（`calc()` など）だけで、baseline の 24 件は外さない
+- **受け入れ:** Taffy 0.15.1 の XML テスト（border-box・左から右）の `grid` 585 件・`gridflex` 11 件・`blockgrid` 14 件のうち、外す理由を名前で挙げたもの以外がすべて通る。外すのは、Flex と同じ既存の理由（`calc()` など）だけで（右から左の 24 件は、行 P03b2 で通した。§3.5）、baseline の 24 件は外さない
 - **フレームの経路:** トラックの並び、置き場所の表、トラックの大きさの作業用の値は、layout の作業用の領域を使い回し、定常状態で割り当てない（`.cursor/rules/perf.mdc`）。名前付きの線から線の番号を引く表も、同じ領域に layout のたびに作る。子の寄与と置き場所の計算は、子ごとに何度もスタイルを読み直す。そこで、大きさ・限り・aspect ratio・余白・padding・枠の指定が無い子（`LayoutStyle.IsBare`）は、スタイルを読まずにグリッドの領域だけから寄与と置き場所を決める。さらに線・自分の揃え・`overflow` の指定も無い子（`LayoutStyle.IsPlainGridItem`）は、子の表を作る時にもスタイルを読まない。どちらも、スタイルを置く時に `LayoutState` に印を持つ（`HasKeywordLimits` と同じ形）。線も span も持つ子が無い時は、置き場所の見積もりと、線のある子を置く手順 1・2 を飛ばす。どの近道も、通常の経路と同じ結果を返す。Grid の場面で、幅の変更は 485 µs から 295 µs、1 か所の変更は 505 µs から 320 µs になり、3 つの値とも Taffy 0.15.1 より短くなった（`layout-loop grid`、NativeAOT、`docs/benchmarks/p02f.md`。P02f の実装の 2 つ目の PR）
 - **計測:** `benchmarks/compare` に Grid の場面を足し、Taffy 0.15.1 の Grid、Avalonia の `Grid`、Flutter の `Table`（CSS の Grid が無いので、いちばん近い物。`rendering/table.dart` の `IntrinsicColumnWidth` 94 行目、`FlexColumnWidth` 197 行目）と比べる。場面は、列 4 本（`120px`・`auto`・`1fr`・`minmax(80px, 2fr)`）と auto の行 250 本の各セルに葉を 1 つ置いた容器で、最初の layout、1 つのセルの葉の幅の変更、容器の幅の変更を測る。受け入れは Taffy より遅くないこと。Avalonia と Flutter との差は記録して説明する（`.cursor/rules/open-ends.mdc`）
 - **PR の分け方:** 設計の PR と、実装の 2 つの PR に分ける。実装の 1 つ目はトラックの大きさの計算・明示と暗黙の配置・`gap`・揃え、実装の 2 つ目は `repeat()` の `auto-fill`/`auto-fit`・名前付きの線・`dense`・グリッドの中の絶対配置・Flex と Block との組み合わせ（`gridflex`・`blockgrid`）である。実装の PR は、どちらも自分が入れる機能の XML テストだけを取り込む。実装の 1 つ目では、グリッドの中の絶対配置の子は、内容の箱を静的位置の範囲にして置いた（Taffy でグリッドが包含ブロックでないときの形）。実装の 2 つ目で、下の「グリッドの中の絶対配置」の形にした
@@ -1152,9 +1152,12 @@ public readonly record struct IconGlyph { public bool MatchDirection { get; init
 - Flex は、横に並べる時は主軸を、縦に並べる時は交差軸を反転する。Flutter の `_flipMainAxis` と `_flipCrossAxis`（`rendering/flex.dart` 847〜871 行目）、Taffy の `src/compute/flexbox.rs` 753〜760 行目と同じである。折り返す並びの行の中も反転する
   - 導いた: 計算は、箱の左右を入れ替えた鏡の中で、左から右のまま行う。入れ替えるのは、箱の余白と子のマージンの左右だけで、最後に子を置く時に `幅 − x − 子の幅` へ戻す。揃え、折り返し、空きの分け方の式は 1 組で済む。絶対配置の横の軸も同じ形で解く
 - Grid は 1 列目を右に置く。線の番号は右の端から数える。subgrid は、自分の向きで数える（CSS Grid 2 §9）
+  - 導いた: Grid も、Flex と同じ鏡の中で計算する。列の位置と揃えの式は 1 組のままで、子を置く時と、絶対配置の子の範囲を決める時に、画面の左からの位置へ戻す
+  - 導いた: 親と向きの違う subgrid には、親のトラックの大きさと位置、線の名前、両端の余りを、逆の順で渡す。subgrid が親へ渡す項目は、線の番号と左右の余りを逆にして戻す。向きの違う subgrid の中に、また向きの違う subgrid を置いても同じである。Chrome の結果と比べるテストを `Fixtures/XylemUI`（`subgrid_opposite_direction_*`）に置いた
 - Block の子と、位置を書いていない絶対配置の子は、右の端から置く
 - `Start`・`End`・`FlexStart`・`FlexEnd` は、向きの始まりと終わりの端になる
 - 揃えに `SelfStart` と `SelfEnd` を足す（Issue #88）。容器でなく、子自身の向きの端である。名前は CSS の `self-start`・`self-end` から導いた
+  - 導いた: 横の軸だけで効く。横は、子と容器の向きが違えば、容器の `Start` と `End` を入れ替えた物になる。縦の軸では、いつも `Start` と `End` と同じである（Taffy の `resolve_self_relative`）。子の向きだけが変わった時も、親を並べ直す
 - 文字の葉は、行 P03b9 から、ロケールでなくノードの向きを読んで寄せる（§4.12「書字の向き」）。向きを持つ文字の無い段落の並びも、この向きになる（§4.2「段落の向き」）
 
 **余白と位置**
@@ -1230,7 +1233,7 @@ public readonly record struct IconGlyph { public bool MatchDirection { get; init
 
 **確かめ方**
 
-- 取り込み済みの Taffy の XML テストのうち、`direction` が `rtl` の物は 51 件（`block` 10、`flex` 17、`grid` 24）、`self-start`・`self-end` だけを使う物は 5 件で、合わせて 56 件ある。どれも今は外している（`tests/XylemUI.Core.Tests/TaffyFixtureScope.cs`）。P03b1 と P03b2 で、この理由で外すのをやめ、Chrome の期待値と比べる。ほかの理由（マージンの相殺など）でなお外す物は、理由を書く
+- 取り込み済みの Taffy の XML テストのうち、`direction` が `rtl` の物は 51 件（`block` 10、`flex` 17、`grid` 24）、`self-start`・`self-end` だけを使う物は 5 件で、合わせて 56 件ある。P03b1 と P03b2 で、この理由で外すのをやめ、Chrome の期待値と比べる。ほかの理由（マージンの相殺など）でなお外す物は、理由を書く（`tests/XylemUI.Core.Tests/TaffyFixtureScope.cs`）
 - 右から左を使わない画面で、並べ直しと描画の時間と割り当てが、main のばらつきの中にあることを、P03b1〜P03b3 で測る
 - 実行中に向きを替えると、初めからその向きで作った時と同じ配置になることを、Flex・Grid・始まりと終わりの余白・横のスクロール・仮想化した一覧で確かめる
 - 部品ごとに、キー、位置、ドラッグを右から左で確かめる。`Fluent.ChatBubble` では、行の始めの 5 分の 1 の空きが右に、吹き出しが左に来ることを確かめる（§13.1「チャットの見本と吹き出し」）
