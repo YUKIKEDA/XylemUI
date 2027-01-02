@@ -6839,6 +6839,12 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - **四角のキー（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** Alt+Enter で、キャレットのある項目のチェックを切り替える。四角の無い項目では何もしない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
 - **深さの上限（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 付けない。Lexical も、設定した時だけ限る（`packages/lexical-extension/src/TabIndentationExtension.ts` 109〜129 行目）。super_editor は 6 を超えない（`list_items.dart` 971 行目）
 
+- **`Formats` に `Lists` が無い欄（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 一覧の命令と変換は働かない。初めからある一覧の中身は直せる
+  - Tab と Shift+Tab は、項目の中でも深さを変えず、次と前の部品へ移る（導いた: 上の「Tab と表」で、Tab を使うのは一覧と表の中の操作だけで、ほかは次の部品へ移る）
+  - Alt+Enter と、`RichTextState` の `Indent`・`Outdent`・`ToggleChecked` は何もしない。四角のクリックも、同じ切り替えなので何もしない（導いた）
+  - 「- 」「1. 」「[ ] 」などは、打った文字のまま残る
+  - 初めからある項目では、文字の編集と、上の表の Enter と Backspace（項目を分ける、つなぐ、段落に戻す）が働く（導いた: どれも、初めからある中身を直す操作である）
+
 *引用とコード*
 
 - **引用の最初の段落の先頭の Backspace（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** その段落を引用の外へ出す。もう 1 回で、前のブロックとつながる。引用の 2 つ目からの段落では、引用の中の前の段落とつなぐ（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
@@ -7033,11 +7039,16 @@ public static class RichTextActions
 2. **`RichTextField`:** 段落と見出しの打ち込み、キャレットと選択、IME（1 つのブロックを 1 つの `ITextInputClient` で見せる、変換中の文字を書かない）、`OnSubmit`。終わり: 段落と見出しの表の行と、「確かめ方」の IME の項目のテストが通る
 3. **一覧・引用・コード・表:** 行 RT1a〜RT1e の 5 つの PR に分ける。動きは上の「一覧・引用・コード・表の動き」にある。2 本目（RichTextField）と行 DV6 の後に始める。一覧の表示の仮想化は行 DV6（Issue #2344）で行う
    - **RT1a 一覧:** 入れ子の分割と結合、Tab と Shift+Tab、四角の切り替え、Ctrl+M、長い一覧の 3 つの作り。終わり: 一覧の文ごとのテストと、「長い一覧」の 3 つの数
+     - この PR の後: アプリが渡した一覧を、Enter・Backspace・Tab・Alt+Enter と四角のクリックで直せる。打った「- 」は文字のままなので、使う人は新しい一覧を作れない。引用とコードと表は 2 本目のままで、1 つのブロックの中の文字だけを直せる。表の中の Tab は次の部品へ移る
    - **RT1b 変換:** 「# 」、一覧の記号、番地。終わり: 形ごとの変換と、Ctrl+Z 1 回で打った文字に戻るテスト
+     - この PR の後: 「# 」「- 」「1. 」「[ ] 」と番地が変わり、使う人が見出しと一覧を作れる。「> 」と「```」は、まだ打った文字のまま残る
    - **RT1c 引用とコード:** 出入り、「> 」と「```」、文書の端の矢印。終わり: 文ごとのテスト
+     - この PR の後: 引用とコードブロックを作り、中を直し、外へ出られる。表は 2 本目のままである
    - **RT1d 表の中:** セルの間の Tab と矢印、行を足す Tab、表から外へ出る道、表を入れる命令の中身。終わり: 文ごとのテストと「表から外へ出る道」のテスト
+     - この PR の後: アプリが渡した表の中を移り、最後のセルの Tab で行を足し、表から出られる。セルをまたぐ選択は文の順のままで、そこでの Backspace と Delete は何もしない。メニューに行と列の項目は無い。`InsertTable` は、まだアプリから呼べない
    - **RT1e 表の選択とメニュー:** 四角い範囲、中身だけの削除、行と列の追加と削除。終わり: 文ごとのテストと、3 つのテーマの範囲の選択の絵
-   - `RichTextState` の命令は、型を足す 4 本目で公開する
+     - この PR の後: この節の動きは、キーとマウスで全部使える。アプリが呼ぶ `RichTextState` の命令だけが残る
+   - キーの動作 `RichTextActions` は、それぞれの動きを入れる PR で公開する。`RichTextState` の命令は、型を足す 4 本目で公開する。そこで、アプリが自分のボタンから表を入れられるようになる
 4. **書式の命令とキー:** リンクの吹き出し、宛先の札、`RichTextState`、「太字 オン」の知らせ。終わり: キーの表の行ごとのテストと、「知らせ」のテストが通る
 5. **クリップボード:** HTML と画像の読み書き（行 PL4 の `IClipboard` の後）。終わり: 「確かめ方」の HTML の項目と、1 MB の HTML の貼り付けの測定
 6. **ボタンの列:** `RichTextToolbar`、選んだ時の列、Fluent の見た目。`RichTextToolbarOptions` の見た目の口は、この PR で伺う。終わり: 画素のテストと、使えない書式のボタンが出ないテスト
