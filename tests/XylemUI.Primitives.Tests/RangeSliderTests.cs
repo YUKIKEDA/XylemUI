@@ -172,13 +172,48 @@ public sealed class RangeSliderTests
     [UiFact]
     public async Task Accessibility_NarrowsEachThumbsRange()
     {
-        await using Scene scene = await Scene.StartAsync(Signal.Create(new SliderRange(20, 80)), startName: "Low", name: "Price");
+        await using Scene scene = await Scene.StartAsync(Signal.Create(new SliderRange(20, 80)), startName: static () => "Low", name: "Price");
 
         AccessibilityNodeInfo start = scene.App.AccessibilityOf(scene.Start);
         AccessibilityNodeInfo end = scene.App.AccessibilityOf(scene.End);
 
         Assert.Equal((SemanticsRole.Slider, "Low", new SemanticsRange(0, 80, 20, 1, 10), "20"), (start.Role, start.Name, start.Range, start.Value));
         Assert.Equal((SemanticsRole.Slider, "Price", new SemanticsRange(20, 100, 80, 1, 10), "80"), (end.Role, end.Name, end.Range, end.Value));
+    }
+
+    /// <summary>
+    /// A thumb's name is read again when a signal it reads changes, as the app's strings of another language, and the thumb keeps
+    /// its role and range (Issue #2534).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range slider at 20 to 80 with the step 1, the start named by a function that reads a signal holding "Lowest price", the
+    ///   end unnamed, the slider named "Price" by the app.
+    ///
+    /// Steps:
+    /// - Read the start thumb's node; write "最低価格" to the signal and settle; read it again.
+    ///
+    /// Expected:
+    /// - Slider "Lowest price" of 0 to 80 at 20, then slider "最低価格" of 0 to 80 at 20; the end thumb is "Price" both times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_NameReadsASignal_FollowsItsChange()
+    {
+        Signal<string> word = Signal.Create("Lowest price");
+        await using Scene scene = await Scene.StartAsync(Signal.Create(new SliderRange(20, 80)), startName: () => word.Get(), name: "Price");
+        (SemanticsRole, string?, SemanticsRange?, string?) Read()
+        {
+            AccessibilityNodeInfo start = scene.App.AccessibilityOf(scene.Start);
+            return (start.Role, start.Name, start.Range, scene.App.AccessibilityOf(scene.End).Name);
+        }
+
+        (SemanticsRole, string?, SemanticsRange?, string?) before = Read();
+        word.Set("最低価格");
+        _ = scene.App.PumpAndSettle();
+
+        var range = new SemanticsRange(0, 80, 20, 1, 10);
+        Assert.Equal(((SemanticsRole.Slider, "Lowest price", range, "Price"), (SemanticsRole.Slider, "最低価格", range, "Price")), (before, Read()));
     }
 
     /// <summary>
@@ -326,7 +361,7 @@ public sealed class RangeSliderTests
 
         public static async Task<Scene> StartAsync(
             Signal<SliderRange> value,
-            string? startName = null,
+            Func<string>? startName = null,
             string? name = null,
             bool tip = false,
             double maximum = 100,
