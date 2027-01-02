@@ -126,6 +126,13 @@ internal sealed class TextLeaf
             return false;
         }
 
+        // The direction is that of the paragraphs with no strong character, and so part of what the text is shaped with (design §4.2).
+        // The lines stay until the text is shaped again: a draw function sets it between the layout and the drawing.
+        if (rightToLeft != RightToLeft)
+        {
+            Shaped?.Drop();
+        }
+
         _placement = (byte)(
             (_placement & (OwnAlignmentBit | OwnLanguageBit | TrimmingBits | OwnTrimmingBit)) | (int)alignment | (rightToLeft ? RightToLeftBit : 0)
         );
@@ -137,6 +144,11 @@ internal sealed class TextLeaf
     /// (<see cref="InheritedTextStyle.ResolveTrimming"/>). It is no part of <see cref="Style"/>.
     /// </summary>
     public TextTrimming Trimming => (TextTrimming)((_placement & TrimmingBits) >> TrimmingShift);
+
+    /// <summary>
+    /// Gets a value indicating whether the text is shown joined into one line, its hard line breaks spaces (design §4.13).
+    /// </summary>
+    public bool JoinsLines => Trimming is TextTrimming.Start or TextTrimming.Middle;
 
     /// <summary>
     /// Gets the most lines a trimmed text shows: 1 or more, with <see cref="Trimming"/>.
@@ -177,7 +189,14 @@ internal sealed class TextLeaf
             return false;
         }
 
+        // A text joined into one line is one paragraph to the bidirectional algorithm (design §4.2).
+        bool joined = JoinsLines;
         _placement = (byte)((_placement & ~TrimmingBits) | ((int)trimming << TrimmingShift));
+        if (joined != JoinsLines && Shaped is { Valid: true, Result.IsBidi: true })
+        {
+            Shaped.Drop();
+        }
+
         if (lines != TrimLines)
         {
             (LineBreaks ??= new LineBreakCache()).TrimLines = lines;
@@ -249,6 +268,14 @@ internal sealed class TextLeaf
             : (Alignment == TextAlignment.End) != RightToLeft ? room
             : 0;
     }
+
+    /// <summary>
+    /// Returns where the first glyph of a line starts, from the content box's left: at the line's left edge, or left of it by the
+    /// spaces that end a line of a paragraph that runs right to left (design §4.2).
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The first glyph's left.</returns>
+    public float FirstPen(in LaidLine line) => LineLeft(line.Width) - line.HangsLeft;
 
     /// <summary>
     /// Gets or sets the leaf's own color for its text; <see langword="null"/> for the color its ancestors resolve

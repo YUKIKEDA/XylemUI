@@ -1003,6 +1003,14 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-shift-end", new ListActions.SelectLast { Extend = true }, Grid);
         _ = keymap.Bind("f2", new DataGridActions.Edit(), Grid);
 
+        // On a header (design §13.1, "並べ替えの順"): Enter and Space sort by its column, and with Shift add it.
+        const string Header = TableHeaderContext + " && !resizing && " + DataGridContext;
+        foreach (string key in new[] { "enter", "space" })
+        {
+            _ = keymap.Bind(key, new DataGridActions.SortColumn(), Header);
+            _ = keymap.Bind("shift-" + key, new DataGridActions.SortColumn { Extend = true }, Header);
+        }
+
         // In an editor (design §13.1, "編集の終わり方"): Enter, Tab, and Shift with Tab commit and move; Esc cancels. An editor's own
         // keys win over these, as a text field's Enter does, which commits through the editor's look.
         const string Edit = DataGridEditContext;

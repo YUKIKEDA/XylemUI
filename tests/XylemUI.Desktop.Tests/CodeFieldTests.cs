@@ -370,6 +370,92 @@ public sealed class CodeFieldTests
     }
 
     /// <summary>
+    /// The selection of a line with a part read right to left covers the characters it holds, in each place they are drawn, and the line
+    /// break's room right of them all.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with the lines "nAB" and "n", where A and B are the Hebrew letters alef and bet; the first is drawn "nBA". It has the
+    ///   focus.
+    ///
+    /// Steps:
+    /// - Select "nA" with Shift and the right arrow; then the whole first line with its line break, with Shift and the down arrow from the
+    ///   line's start.
+    ///
+    /// Expected:
+    /// - Two backgrounds, with a gap between them as wide as bet; then the parts together reach from the line's left without a gap.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Selection_OfALineWithBothDirections_CoversItsParts()
+    {
+        await using Field field = await Field.StartAsync("n\u05D0\u05D1\nn");
+        Color background = field.App.Tree.TextEditing.SelectionBackground;
+        for (int i = 0; i < 2; i++)
+        {
+            _ = field.App.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        }
+
+        _ = field.App.PumpAndSettle();
+        FillRectCommand[] parts = Backgrounds();
+
+        Assert.Equal(2, parts.Length);
+        Assert.InRange(parts[1].X - (parts[0].X + parts[0].Width), 1, 20);
+
+        float left = parts[0].X;
+        float right = parts[1].X + parts[1].Width;
+        _ = field.App.Keyboard.Press(Key.Home);
+        _ = field.App.Keyboard.Press(Key.Down, KeyModifiers.Shift);
+        _ = field.App.PumpAndSettle();
+        parts = Backgrounds();
+
+        Assert.Equal(left, parts[0].X, 0.01f);
+        for (int i = 1; i < parts.Length; i++)
+        {
+            Assert.Equal(parts[i - 1].X + parts[i - 1].Width, parts[i].X, 0.01f);
+        }
+
+        Assert.True(parts[^1].X + parts[^1].Width > right + 1);
+
+        FillRectCommand[] Backgrounds()
+        {
+            var found = new List<FillRectCommand>();
+            DisplayListReader reader = field.App.Frames.List.GetReader();
+            while (reader.TryNext(out CommandTag tag))
+            {
+                switch (tag)
+                {
+                    case CommandTag.FillRect:
+                        FillRectCommand fill = reader.ReadFillRect();
+                        if (fill.Color == background)
+                        {
+                            found.Add(fill);
+                        }
+
+                        break;
+                    case CommandTag.GlyphRun:
+                        _ = reader.ReadGlyphRun();
+                        break;
+                    case CommandTag.Line:
+                        _ = reader.ReadCurve();
+                        break;
+                    case CommandTag.PushState:
+                        _ = reader.ReadState(out _);
+                        break;
+                    case CommandTag.Pop:
+                        reader.ReadPop();
+                        break;
+                    default:
+                        Assert.Fail($"The field draws a {tag}.");
+                        break;
+                }
+            }
+
+            return [.. found.OrderBy(f => f.X)];
+        }
+    }
+
+    /// <summary>
     /// The pixels: the numbers at the right of their room with the caret's line's in its own color, the tokens' colors, a tab's room, a
     /// selection over a line break, and the border around the caret's line.
     /// </summary>
