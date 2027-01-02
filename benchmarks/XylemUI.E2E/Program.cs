@@ -704,6 +704,7 @@ return SceneErrors.Finish(
             PathCost.Other(args)
         ),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
+        "windows-arena" => WindowsCost.Run(),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
         "texts-marker" => TextsMarkerCost.Run(
