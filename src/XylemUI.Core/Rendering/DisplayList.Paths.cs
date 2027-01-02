@@ -162,7 +162,7 @@ public sealed partial class DisplayList
         Vector2 from = (low * Scale) + cast.Offset - reach;
         Vector2 to = (high * Scale) + cast.Offset + reach;
         _pathShadows[_usedPathShadows++] = new PathShadowRecord(blur, from, to);
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             AccumulateLocal(from.X, from.Y, to.X, to.Y);
         }
@@ -305,7 +305,7 @@ public sealed partial class DisplayList
         record.Box = Around(start, ((high + new Vector2(half)) * Scale) + _shift);
         GrowthCount += Room(ref _paths, _usedPaths, 1);
         _paths[_usedPaths++] = record;
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             // With the pixel an edge is smoothed over.
             Vector2 from = (record.Low * Scale) + _shift - Vector2.One;

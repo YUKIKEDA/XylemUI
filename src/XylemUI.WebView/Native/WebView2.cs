@@ -151,6 +151,94 @@ internal static class WebView2
     {
         /// <summary>The slot of <c>put_RootVisualTarget</c>.</summary>
         public const int PutRootVisualTarget = 4;
+
+        /// <summary>The slot of <c>SendMouseInput</c>.</summary>
+        public const int SendMouseInput = 5;
+
+        /// <summary>The slot of <c>SendPointerInput</c>.</summary>
+        public const int SendPointerInput = 6;
+
+        /// <summary>The slot of <c>get_Cursor</c>.</summary>
+        public const int GetCursor = 7;
+
+        /// <summary>The slot of <c>add_CursorChanged</c>.</summary>
+        public const int AddCursorChanged = 9;
+
+        /// <summary>The slot of <c>DragEnter</c> (<c>ICoreWebView2CompositionController3</c>).</summary>
+        public const int DragEnter = 12;
+
+        /// <summary>The slot of <c>DragLeave</c>.</summary>
+        public const int DragLeave = 13;
+
+        /// <summary>The slot of <c>DragOver</c>.</summary>
+        public const int DragOver = 14;
+
+        /// <summary>The slot of <c>Drop</c>.</summary>
+        public const int Drop = 15;
+
+        /// <summary>The IID of <c>ICoreWebView2CompositionController3</c>, which takes a drag of the OS.</summary>
+        public static readonly Guid Iid3 = new("9570570e-4d76-4361-9ee1-f04d0dbdfb1e");
+    }
+
+    /// <summary><c>ICoreWebView2PointerInfo</c>: the slots of its setters.</summary>
+    public static class PointerInfo
+    {
+        /// <summary>The slot of <c>put_PointerKind</c>.</summary>
+        public const int PutPointerKind = 4;
+
+        /// <summary>The slot of <c>put_PointerId</c>.</summary>
+        public const int PutPointerId = 6;
+
+        /// <summary>The slot of <c>put_FrameId</c>.</summary>
+        public const int PutFrameId = 8;
+
+        /// <summary>The slot of <c>put_PointerFlags</c>.</summary>
+        public const int PutPointerFlags = 10;
+
+        /// <summary>The slot of <c>put_PixelLocation</c>.</summary>
+        public const int PutPixelLocation = 16;
+
+        /// <summary>The slot of <c>put_PixelLocationRaw</c>.</summary>
+        public const int PutPixelLocationRaw = 20;
+
+        /// <summary>The slot of <c>put_Time</c>.</summary>
+        public const int PutTime = 24;
+
+        /// <summary>The slot of <c>put_HistoryCount</c>.</summary>
+        public const int PutHistoryCount = 26;
+
+        /// <summary>The slot of <c>put_PerformanceCount</c>.</summary>
+        public const int PutPerformanceCount = 32;
+
+        /// <summary>The slot of <c>put_ButtonChangeKind</c>.</summary>
+        public const int PutButtonChangeKind = 34;
+
+        /// <summary>The slot of <c>put_PenFlags</c>.</summary>
+        public const int PutPenFlags = 36;
+
+        /// <summary>The slot of <c>put_PenMask</c>.</summary>
+        public const int PutPenMask = 38;
+
+        /// <summary>The slot of <c>put_PenPressure</c>.</summary>
+        public const int PutPenPressure = 40;
+
+        /// <summary>The slot of <c>put_PenRotation</c>.</summary>
+        public const int PutPenRotation = 42;
+
+        /// <summary>The slot of <c>put_PenTiltX</c>.</summary>
+        public const int PutPenTiltX = 44;
+
+        /// <summary>The slot of <c>put_PenTiltY</c>.</summary>
+        public const int PutPenTiltY = 46;
+
+        /// <summary>The slot of <c>put_TouchFlags</c>.</summary>
+        public const int PutTouchFlags = 48;
+
+        /// <summary>The slot of <c>put_TouchMask</c>.</summary>
+        public const int PutTouchMask = 50;
+
+        /// <summary>The slot of <c>put_TouchPressure</c>.</summary>
+        public const int PutTouchPressure = 58;
     }
 
     /// <summary><c>ICoreWebView2Environment3</c>.</summary>
@@ -158,6 +246,9 @@ internal static class WebView2
     {
         /// <summary>The slot of <c>CreateCoreWebView2CompositionController</c>.</summary>
         public const int CreateCoreWebView2CompositionController = 9;
+
+        /// <summary>The slot of <c>CreateCoreWebView2PointerInfo</c>.</summary>
+        public const int CreateCoreWebView2PointerInfo = 10;
 
         /// <summary>The IID of <c>Iid</c>.</summary>
         public static readonly Guid Iid = new("80a22ae3-be7c-4ce2-afe1-5a50056cdeeb");
@@ -263,6 +354,9 @@ internal static class WebView2
 
         /// <summary>The IID of <c>NavigationStarting</c>.</summary>
         public static readonly Guid NavigationStarting = new("9adbe429-f36d-432b-9ddc-f8881fbd76e3");
+
+        /// <summary>The IID of <c>CursorChanged</c>.</summary>
+        public static readonly Guid CursorChanged = new("9da43ccc-26e1-4dad-b56c-d8961c94c571");
 
         /// <summary>The IID of <c>NavigationCompleted</c>.</summary>
         public static readonly Guid NavigationCompleted = new("d33a35bf-1c49-4f98-93ab-006e0533fe1c");

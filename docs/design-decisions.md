@@ -3604,7 +3604,7 @@ Rejected:
   - Web のページに特有の形: 目次の追従（Anchor）、固定（Affix）、浮くボタンと「先頭へ戻る」、サイト用のナビゲーションメニュー、読み込み続ける記事の列（Feed）、透かし
   - 用途の狭いもの: QR コード、LCD 風の数字、音量と錠のボタン、アプリの選択、レコードを送る帯（BindingNavigator）、元に戻す履歴の一覧、付箋、起動時の画面、「これは何？」のヘルプ、画像の置き場
   - MDI（窓の中の子窓。ドッキングの行 DK1 で置き換える）
-  - OS が持つ機能を包むもの: 印刷のダイアログ。WebView・動画・地図・インク・カメラ・音・OS の通知・JumpList・トレイのアイコンは、部品の範囲でなく、行 D11・D12 と、要るときの別の行で決める
+  - OS が持つ機能を包むもの: 印刷のダイアログ。WebView・動画・地図・インク・カメラ・音・OS の通知・JumpList・トレイのアイコンは、部品の範囲でなく、行 D11・D12 と、要るときの別の行で決める（JumpList は行 PL7、サムネイルツールバーは行 PL8、メディア制御は行 PL9）
   - レイアウトの道具を部品に数える: 比率を保つ枠、高さが不揃いな格子、重ねる入れ物、幕（Dialog の一部）
   - 部品でない WinUI 3 Gallery のページ（Fundamentals・Design・Accessibility・Motion・Windowing・System・Shell）を部品の範囲に入れる（Gallery のページとしては G1 の設計で扱う）
 
@@ -5538,6 +5538,18 @@ Rejected:
   - 頁の中身を窓の UIA の木に入れるために、子の窓（HWND）に置く形へ戻す（2026-12-25 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557 。visual の形を選んだ時の「provider をノードの下に置けば頁が木に入る」という前提は、行 NV0 の測りで成り立たなかった。WinUI 3 の `WebView2` も、頁を窓の木に入れず、ブラウザーのプロセスの別の最上位の要素に出す。子の窓にすると、頁は窓の木の子として入るが、上の理由のとおり、メニューとポップアップを頁の上に開けず、角の丸みと不透明度も効かない。NVDA は visual の形でも頁を読んだ。ナレーターが読めない時は改めて伺う。設計書 §5.0.6 の 8 の「前提の訂正」と 12）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
 
+## ネイティブの部品の上に出すポップアップの層（行 NV1、Issue #1809）
+
+Decision:
+  部品の上のポップアップは、1 つずつ、描く範囲だけの大きさの `IDCompositionSurface` で見せる（§5.0.6「ポップアップの層の持ち方」）。層の絵、置く場所、大きさ、下の暗幕を、1 回の `Commit` で出す。
+Reason:
+  1 回の `Commit` の変更は、必ず同じ 1 フレームに出る（Microsoft Learn の「Basic concepts (DirectComposition)」）。ダイアログの暗幕は、層の絵と、その外側の 4 枚の visual に分かれるので、別のフレームに出ると境目に段差が見える。大きさを範囲だけにするのは、下の測った値による。Iris Plus のノート PC（60 Hz）の 3840×2160 の窓で、2027-01-02 に、3 つの形を同じ試作（NativeAOT）で測った。
+Rejected:
+  - 層を窓と同じ大きさにする（メニューを 1 つ開いている間の `Present` が、中央値 16.4 ms、最大 33.6 ms かかり、2,400 枚のうち 8 枚のフレームが落ちた。範囲だけの層では 0.5 ms と 0.9 ms で、落ちたフレームは無い。GPU のメモリは 66 MB から 195 MB になる。範囲だけの層では 74 MB）
+  - 層を、ポップアップごとの透明のスワップチェーンにする（`Present` には、`Commit` と同時に出る保証が無い。段差は、薄くなる暗幕を約 2,400 枚読んでも、どちらの形でも 1 枚も無かった。落ちたフレームも、どちらも 0 枚だった。だから、退ける理由は測った値ではなく仕様である。開くフレームの描く時間は、中央値で 1.6〜3.0 ms と、面の 0.7〜1.7 ms より長い。GPU のメモリは 69〜74 MB と、面の 74〜85 MB より少ない）
+
+---
+
 ## XylemUI Gallery の作り（行 G1、Issue #1795）
 
 Decision（2026-12-23 にオーナーが決定、[Issue #1795 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8001030936) ほか。設計書 §13.3「G1 の実装の Grill」）:
@@ -6624,6 +6636,17 @@ Rejected:
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
 
+## 予定表の標準の入力の画面の、リソースの欄（行 SC9、Issue #2294）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2294#issuecomment-8284630563)。設計書 §13.1「予定表のタイムライン」の「入力の画面」）:
+  開始と終了の下、分類の上に、ラベル「リソース」と、印の付く一覧（`Fluent.ListBox`、複数選択、高さは最大 160 でスクロール）を置く。
+
+Reason:
+  選べる行と選んだ行が、開かずに一度に見える。複数選ぶのに、開いて閉じる手間が無い。
+
+Rejected:
+  - 分類の欄と同じ、1 行の欄を開いて選ぶ形。画面は小さいが、選んだ行が 2 つ以上の時に 1 行に収まらず、選ぶたびに開く必要がある
+
 ## WebView の新しい窓、開発者ツール、データの置き場所、ランタイムが無い時（行 WV1、Issue #1810）
 
 Decision（[2027-01-02 にオーナーが 4 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)。設計書 §5.0.6「行 WV1 の作り」の決定 13〜16）:
@@ -6905,6 +6928,19 @@ Rejected:
   - 箱を今の List のままにする（見出しから行に入ると「リスト」と読み、表なのにリストと聞こえる）
   - 箱を GenericContainer にする（AccessKit が箱を木から外し、根の行の位置の「1の4」が読まれなくなる）
   - `RowGroup` を内部の値にとどめ、公開しない（NVDA に渡る内容は同じだが、アプリが自分の表の行の箱に使えない。オーナーが公開を選んだ）
+
+## 範囲のスライダーのつまみの名前の形（Issue #2534）
+
+Decision（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2534#issuecomment-8305940429)。設計書 §13.1「Slider」の「つまみの名前の形」）:
+  `SliderOptions.StartName`・`EndName` を `Func<string>?` にする。部品は effect の中で呼び、関数が読む signal が変わると、つまみの名前を書き直す。
+
+Reason:
+  前の `string?` は、つまみを作る時に 1 回だけ読んだので、アプリの言語を切り替えても前の言語の名前が残った。Core の `AppMenuItem.Title` がすでに同じ形（読む signal が変わると読み直す `Func<string>`）で、アプリは同じ書き方で済む。Primitives の内部の欄（`TextFieldOptions.PlaceholderSource`、`SliderOptions.DefaultName`）も同じ形である。固定の名前は `static () => "Low"` と書く。
+
+Rejected:
+  - `IReadOnlySignal<string>?` にする（アプリは `Computed.Create` で包んで渡すことになる。設定の文字に signal を取る前例が XylemUI に無い）
+  - `string?` を残し、`Func<string>?` の欄を別の名前で足す（同じ意味の欄が 2 つずつになる）
+  - `string?` のまま、アプリが言語の変化でスライダーを作り直す（Gallery の #2507 の回避。つまみのフォーカスとドラッグの途中が失われ、どのアプリも同じ回避を書くことになる）
 
 ## アプリが部品に渡す文字の形（行 LC6、Issue #2547）
 

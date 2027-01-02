@@ -18,6 +18,13 @@ public sealed record AppointmentDraft(string Title, DateTime Start, DateTime End
     /// </summary>
     public RecurrenceRule? Recurrence { get; init; }
 
+    /// <summary>
+    /// Gets the <see cref="ScheduleResource.Key"/> of each resource of the appointment (design §13.1, "予定表のタイムライン", "入力の画面"):
+    /// those of a timeline's row a new one was traced in, or those chosen in the standard editor; none, the default, for an
+    /// appointment given to nobody.
+    /// </summary>
+    public IReadOnlyList<string> Resources { get; init; } = [];
+
     /// <inheritdoc/>
     public override string ToString()
     {
