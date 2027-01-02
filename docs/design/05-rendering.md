@@ -1943,7 +1943,7 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 **行 WV1 の作り（Issue #1810）:**
 
-WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に置く。WebView2 の visual を、行 NV1 の内部の口（`INativeView`）で窓に置く。部品の型と名前は、オーナーに伺っている第 2 回の問いの答えで決める（下の「第 2 回で伺っていること」）。
+WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に置く。WebView2 の visual を、行 NV1 の内部の口（`INativeView`）で窓に置く。部品の型と名前は、オーナーに伺っている問いの答えで決める（下の「まだ伺っていること」）。
 
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)）:**
 
@@ -1963,21 +1963,25 @@ WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に�
 - 空の箱だけの exe と、同じ箱に WebView2 の頁を置いた exe を、NativeAOT で発行して比べた。箱だけは 7,232,000 バイト、頁を置いた方は 7,295,488 バイトで、差は 63,488 バイト（約 62 KB）だった。警告はどちらも 0 で、頁を置いた exe も `WebView2Loader.dll` を読み込まない（`dumpbin /dependents`）。
 - 頁を置いた exe は、窓が visual の層を渡した後に環境と visual の形の controller を作り、`NavigateToString` で頁を出す。頁から 1 通のメッセージを受け、`ExecuteScript` で頁の題を読み、画面の 2 点の色を読んで、頁が出たかを確かめる。窓を開く回は別の PC で走らせ、結果は PR #2403 に書く。
 
-**決定から導くこと（提案）:**
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 2 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297744350)）:**
 
-- 読み込みに失敗した時は、WebView2 自身の失敗の頁を出したまま、アプリにも読み込みの終わりと失敗を知らせる。WebView2 の初めの値は、失敗の頁を出す（REF `icorewebview2settings.md` 149〜155 行目の `IsBuiltInErrorPageEnabled`）。
-- Windows 以外では、行 WV2・WV3 までは、部品の箱に「この OS では使えない」ことを伝える 1 文を出す。アプリには、使えないことを状態で知らせる。Avalonia も、使えない OS では何もしない部品を置く（`NativeWebView.cs` 526〜527 行目）。
+17. **許可の求め:** 頁がカメラ、マイク、位置などを使いたいと求め、アプリが何も決めていない時は、WebView2 の窓で利用者に尋ねる。これは WebView2 の初めの動きである（REF `icorewebview2.md` 538 行目の `add_PermissionRequested`）。アプリは、この知らせを受けて、先に許すか断るかを決められる。
+18. **ダウンロード:** 頁の中で始めたダウンロードは、WebView2 の表示を出す。アプリは知らせ（REF `icorewebview2_4.md` 47 行目の `add_DownloadStarting`）を受けて、止める、保存先を変える、表示を隠すことができる。flutter-webview-windows は表示を隠してアプリに渡す（`webview.cc` 377〜384 行目）。
+19. **ホストのオブジェクト:** 頁の JavaScript からアプリの物を直に呼ぶ口は作らない。WebView2 の設定（REF `icorewebview2settings.md` 120〜126 行目の `AreHostObjectsAllowed`）も切る。アプリと頁のやりとりは、メッセージだけにする。
+20. **読み込む間の色:** 頁が出る前は、テーマの窓の地の色を出す。アプリは、ほかの色か透明を選べる。WinUI 3 の初めの値は白（MUX `WebView2.cpp` 42〜43 行目）で、Avalonia はアプリが決め、不透明か透明だけを受ける（`NativeWebView.cs` 69〜70 行目と 304 行目、`WebView2BaseAdapter.cs` 99〜104 行目）。
+
+**決定から導いたこと:**
+
 - 右クリックのメニュー、状態の帯、拡大、`alert` の窓は、WebView2 の初めの値のままにする。flutter-webview-windows は、メニューと状態の帯を切る（`webview.cc` 82〜83 行目）。
 - 入力、フォーカス、カーソルは、行 NV1 の決定のとおりにする（上の「行 NV1 の作り」）。
 - 起動の引数 `force-color-profile` を使うかと、拡大が止まった時に頁を描き直すかは、試作の窓の結果を見てから決める。
 
-**第 2 回で伺っていること（答えが来るまで、部品の PR は始めない）:**
+**提案（使う人に見えることで、まだ伺っていない）:**
 
-- 頁が位置やカメラなどの許可を求めた時の扱い（REF `icorewebview2.md` 538 行目の `add_PermissionRequested`）。
-- ダウンロードの扱い（REF `icorewebview2_4.md` 47 行目の `add_DownloadStarting`）。
-- ホストのオブジェクトを頁に見せるか（REF `icorewebview2settings.md` 120〜126 行目の `AreHostObjectsAllowed`）。
-- 読み込む間の地の色。WinUI 3 の初めの値は白（MUX `WebView2.cpp` 42〜43 行目）で、Avalonia はアプリが決め、不透明か透明だけを受ける（`NativeWebView.cs` 69〜70 行目と 304 行目、`WebView2BaseAdapter.cs` 99〜104 行目）。
-- アプリが使う型と名前。
+- 読み込みに失敗した時は、WebView2 自身の失敗の頁を出したまま、アプリにも読み込みの終わりと失敗を知らせる。WebView2 の初めの値は、失敗の頁を出す（REF `icorewebview2settings.md` 149〜155 行目の `IsBuiltInErrorPageEnabled`）。
+- Windows 以外では、行 WV2・WV3 までは、部品の箱に「この OS では使えない」ことを伝える 1 文を出す。アプリには、使えないことを状態で知らせる。Avalonia も、使えない OS では何もしない部品を置く（`NativeWebView.cs` 526〜527 行目）。
+
+**まだ伺っていること:** アプリが使う型と名前。答えが来るまで、部品の PR は始めない。
 
 **上流の比べ（WinUI 3 は MUX `316f5db7`、Avalonia は `Avalonia.Controls.WebView` 12.1.2、Flutter は flutter-webview-windows `ed81bbe`）:**
 
@@ -1986,8 +1990,8 @@ WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に�
 | データの置き場所 | 空を渡し、WebView2 の初めの値（exe の横）になる（`WebView2.cpp` 877〜899 行目） | アプリが環境を作る前の知らせで決める（`WindowsWebView2EnvironmentRequestedEventArgs.cs` 8〜68 行目） | `%LOCALAPPDATA%\flutter_webview_windows\<exe の名前>`（`webview_platform.cc` 62〜77 行目） | `%LOCALAPPDATA%` の下のアプリの名前のフォルダー（決定 15） |
 | 開発者ツール | 読んでいない | 初めは使えない（`IWebViewAdapter.cs` 42〜44 行目） | 読んでいない | 初めは使えない（決定 14） |
 | ランタイムが無い時 | 箱に文とリンク（`WebView2.cpp` 1022〜1035 行目） | 英語の文の例外（`CoreWebView2Environment.cs` 116〜120 行目） | `PlatformException`（プラグインの 146 行目と 193 行目） | 箱に文とリンク、アプリが替えられる（決定 16） |
-| メニューと状態の帯 | 読んでいない | 読んでいない | 切る（`webview.cc` 82〜83 行目） | WebView2 の初めの値（提案） |
-| ダウンロード | 読んでいない | 読んでいない | WebView2 の画面を隠し、アプリに知らせる（`webview.cc` 377〜384 行目） | 第 2 回で伺っている |
+| メニューと状態の帯 | 読んでいない | 読んでいない | 切る（`webview.cc` 82〜83 行目） | WebView2 の初めの値（導いた） |
+| ダウンロード | 読んでいない | 読んでいない | WebView2 の画面を隠し、アプリに知らせる（`webview.cc` 377〜384 行目） | WebView2 の表示を出し、アプリが止める、保存先を変える、隠すことができる（決定 18） |
 
 **行:** NV0（spike）→ NV1（Windows のネイティブ部品の土台、内部）→ NV2（a11y の埋め込み）と WV1（`XylemUI.WebView`、Windows）→ WV2（macOS）・WV3（Linux）。`docs/roadmap.md` の表に書く。
 
