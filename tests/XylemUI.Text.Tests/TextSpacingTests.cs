@@ -123,6 +123,72 @@ public sealed class TextSpacingTests(UiThreadFixture ui) : IDisposable
             Assert.Equal(TextSpacing.Default, scene.Leaf(text).Spacing);
         });
 
+    /// <summary>
+    /// AutoSpace reaches the shaping of a text that inherits it (design §4.14, "和文と欧文の間"), with the trimming or without it; a
+    /// text of code shapes with neither whatever it inherits, and a range of code in a paragraph has the space at its edges and none
+    /// inside (design §4.14, "コード").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of AutoSpace around three texts at 14 px of the punctuation test font: "日A" (a); "日A" run as code, as the code
+    ///   block of the document view runs its text (b); and "日" with "A日B" in a range of code (c). Beside the column, the same three
+    ///   texts with the spacing None, whose widths are the widths to compare.
+    ///
+    /// Steps:
+    /// - Mount and draw; read the width of each text's line.
+    ///
+    /// Expected:
+    /// - a 1.75 px wider (14 / 8), b as wide, and c 1.75 px wider: the space before A, none between A and 日 or 日 and B.
+    /// </remarks>
+    [Fact]
+    public void AutoSpace_SpacesTextButNotCode() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            var on = new Element[3];
+            var off = new Element[3];
+            scene.Mount(() =>
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    on[i] = Texts(i);
+                    off[i] = Texts(i).TextSpacing(TextSpacing.None);
+                }
+
+                return Row(Column(on[0], on[1], on[2]).TextSpacing(TextSpacing.AutoSpace), Column(off[0], off[1], off[2]));
+            });
+            scene.Draw();
+
+            Assert.Equal(Width(scene, off[0]) + (14f / 8), Width(scene, on[0]), 0.01f);
+            Assert.Equal(Width(scene, off[1]), Width(scene, on[1]), 0.01f);
+            Assert.Equal(Width(scene, off[2]) + (14f / 8), Width(scene, on[2]), 0.01f);
+        });
+
+    // The text of AutoSpace_SpacesTextButNotCode: "日A", "日A" run as code, and "日" with a range of code "A日B". The code is run as
+    // the document view runs its code blocks, when the text is made.
+    private static Element Texts(int index)
+    {
+        if (index == 1)
+        {
+            Element code = Elements.Text("日A");
+            code.Tree!.Nodes.GetRef(code.Node).Text!.RunAsCode();
+            return code;
+        }
+
+        return index == 0
+            ? Elements.Text("日A")
+            : Elements.Text(
+                (ref NodeTextWriter writer) =>
+                {
+                    writer.Write("日");
+                    using (writer.Code())
+                    {
+                        writer.Write("A日B");
+                    }
+                }
+            );
+    }
+
     private static float Width(TextScene scene, Element text)
     {
         TextLeaf leaf = scene.Leaf(text);

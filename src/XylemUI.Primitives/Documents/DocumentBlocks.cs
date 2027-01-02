@@ -238,10 +238,22 @@ internal static class DocumentBlocks
             style = style with { Decoration = own with { Lines = own.Lines | linked.Lines } };
         }
 
+        ReadOnlySpan<char> written = run.Image is { } image ? image.Alternative : chars.Slice(run.Start, run.Length);
         using (writer.Style(link ? look.Link : default))
         using (writer.Style(style))
         {
-            writer.Write(run.Image is { } image ? image.Alternative : chars.Slice(run.Start, run.Length));
+            // A run of code takes no space between Japanese and Latin text inside it (design §4.14, "コード").
+            if ((run.Marks & InlineMarks.Code) != 0)
+            {
+                using (writer.Code())
+                {
+                    writer.Write(written);
+                }
+            }
+            else
+            {
+                writer.Write(written);
+            }
         }
     }
 

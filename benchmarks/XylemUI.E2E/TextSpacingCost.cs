@@ -25,7 +25,11 @@ namespace XylemUI.E2E;
 // "text-spacing <noto|meiryo> <plain|punct|sentence> [width]" runs one case in a process of its own. With a width, each leaf has
 // that width and does not shrink, so that two commits break at the same width, and line_ends shows whether into the same lines. Noto Sans JP has the halt feature;
 // Meiryo does not. "punct" is the worst case, a trimmed pair (」、) in every leaf; "sentence" has a comma and a full stop between
-// words, as most Japanese sentences, and no two marks next to each other, so it trims nothing.
+// words, as most Japanese sentences, and no two marks next to each other, so it trims nothing. "mixed" has Latin words between
+// Japanese ones, two places where the space between Japanese and Latin text goes (design §4.14, "和文と欧文の間").
+//
+// "text-spacing <font> <text> <width|least> auto" gives every leaf TrimPunctuation | AutoSpace, as its own spacing, through the
+// leaf (a build before the space keeps the bit and shapes as it did): the same scene with the space on.
 internal static class TextSpacingCost
 {
     private const string Plain = "日本語のテキスト";
@@ -34,17 +38,21 @@ internal static class TextSpacingCost
     private const string PunctuatedOther = "「日本語」、テクスト。";
     private const string Sentence = "日本語の文、テキスト。";
     private const string SentenceOther = "日本語の文、テクスト。";
+    private const string Mixed = "日本語のText設定";
+    private const string MixedOther = "日本語のTest設定";
     private const int Samples = 51;
     private const int Warmup = 5;
 
-    public static int Run(string? font, string? text, string? width)
+    public static int Run(string? font, string? text, string? width, string? spacing)
     {
-        float fixedWidth = width is null ? float.NaN : float.Parse(width, System.Globalization.CultureInfo.InvariantCulture);
+        float fixedWidth = width is null or "least" ? float.NaN : float.Parse(width, System.Globalization.CultureInfo.InvariantCulture);
+        bool auto = spacing == "auto";
         string family = font == "meiryo" ? "Meiryo" : "Noto Sans JP";
         (string word, string other) = text switch
         {
             "punct" => (Punctuated, PunctuatedOther),
             "sentence" => (Sentence, SentenceOther),
+            "mixed" => (Mixed, MixedOther),
             _ => (Plain, PlainOther),
         };
         UiThread.Initialize();
@@ -69,6 +77,13 @@ internal static class TextSpacingCost
                     : new LayoutStyle { Width = Length.Px(fixedWidth), FlexShrink = 0 };
                 NodeHandle leaf = tree.CreateTextNode(leafStyle, style);
                 tree.SetText(leaf, word);
+                if (auto)
+                {
+                    TextLeaf own = tree.Nodes.GetRef(leaf).Text!;
+                    own.OwnSpacing = true;
+                    _ = own.SetSpacing((TextSpacing)3);
+                }
+
                 tree.AppendChild(row, leaf);
                 leaves.Add(leaf);
             }
@@ -102,6 +117,7 @@ internal static class TextSpacingCost
         report.Text("family", family);
         report.Text("text", word);
         report.Text("width", width ?? "least");
+        report.Text("spacing", auto ? "auto" : "default");
         GC.KeepAlive(tree);
         return 0;
     }

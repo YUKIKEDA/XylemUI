@@ -11,6 +11,9 @@ namespace XylemUI.Desktop.Tests;
 // Their texts need HarfBuzz (Windows only until rows P04 and P06), so these tests are here, not in XylemUI.Primitives.Tests.
 public sealed class DocumentViewTests
 {
+    // The positions of Marks_Images_Alignments_AndNumbers_AreShown whose ranges are read for the mark of code.
+    private static readonly int[] CodeAtPositions = [6, 8, 17, 19];
+
     /// <summary>
     /// The view makes only the blocks that show and those within the cache extent, at the top and after a scroll into the middle of
     /// a long document (design §13.1, "文書の表示": "長い文書でも、見える分だけを作る").
@@ -177,8 +180,9 @@ public sealed class DocumentViewTests
     /// Expected:
     /// - The paragraph reads "B I S U C a cat. O K". At 0 the font is bold; at 1 no run sets a font; at 2 it is italic; at 4 the
     ///   line goes through; at 6 it goes under; at 8 the family is "Consolas" and the weight bold; at 17 the family is "Arial", the
-    ///   weight bold, the size 20, the color red, and the background yellow; at 19 the family is "Georgia"; the leaf's accessible
-    ///   text is the same. The cells of both rows are aligned to the start, the end, and the center. The items read "3.", "4.", "•", "•".
+    ///   weight bold, the size 20, the color red, and the background yellow; at 19 the family is "Georgia"; the ranges at 8 and 19
+    ///   are code, which takes no space between Japanese and Latin text inside it (design §4.14, "コード"), and those at 6 and 17 are
+    ///   not; the leaf's accessible text is the same. The cells of both rows are aligned to the start, the end, and the center. The items read "3.", "4.", "•", "•".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -227,6 +231,7 @@ public sealed class DocumentViewTests
         Assert.Equal(("Arial", FontWeight.Bold, 20f), (FontAt(leaf, 17)?.Family, FontAt(leaf, 17)?.Weight, SizeAt(leaf, 17)));
         Assert.Equal((Red, Yellow), PaintAt(leaf, 17));
         Assert.Equal("Georgia", FontAt(leaf, 19)?.Family);
+        Assert.Equal([false, true, false, true], CodeAtPositions.Select(at => CodeAt(leaf, at)));
         _ = Assert.Single(app.FindByRole(SemanticsRole.Text, "B I S U C a cat. O K"));
         TextAlignment[] columns = [TextAlignment.Start, TextAlignment.End, TextAlignment.Center];
         Assert.Equal(columns, app.FindByRole(SemanticsRole.ColumnHeader).Select(e => app.Tree.Nodes.GetRef(e.Node).Text!.Alignment));
@@ -664,6 +669,19 @@ public sealed class DocumentViewTests
     }
 
     // The font of the layout run over a position of a text leaf, or null when no run sets one.
+    private static bool CodeAt(TextLeaf leaf, int position)
+    {
+        foreach (LayoutRun run in leaf.Ranges!.Layout)
+        {
+            if (run.Start <= position && position < run.Start + run.Length)
+            {
+                return run.Code;
+            }
+        }
+
+        return false;
+    }
+
     private static FontRequest? FontAt(TextLeaf leaf, int position)
     {
         foreach (LayoutRun run in leaf.Ranges!.Layout)

@@ -12,7 +12,16 @@ namespace XylemUI.Text.LineBreak;
 /// <param name="Features">The OpenType features; <see langword="null"/> for the font's defaults.</param>
 /// <param name="TrimPunctuation">Whether the spaces of punctuation marks that follow each other are trimmed (design §4.14, the
 /// leaf's <c>TextSpacing.TrimPunctuation</c>).</param>
-internal readonly record struct RunStyle(float Size, TextLanguage Language, float LetterSpacing, FontFeatures? Features, bool TrimPunctuation = false)
+/// <param name="AutoSpace">Whether 1/8 em is added between Japanese and Latin text (design §4.14, "和文と欧文の間", the leaf's
+/// <c>TextSpacing.AutoSpace</c>).</param>
+internal readonly record struct RunStyle(
+    float Size,
+    TextLanguage Language,
+    float LetterSpacing,
+    FontFeatures? Features,
+    bool TrimPunctuation = false,
+    bool AutoSpace = false
+)
 {
     /// <inheritdoc/>
     public override string ToString()
