@@ -44,10 +44,10 @@ public sealed class TextRevealTests
             return Column(field);
         });
         _ = app.PumpAndSettle();
-        using var provider = new Win32Accessibility(app.Tree, AccessKit.TreeUpdateFree);
+        using var provider = new Win32Accessibility(app.Tree.MainWindow, AccessKit.TreeUpdateFree);
         provider.StartIfAsked();
         _ = app.PumpAndSettle();
-        AccessibilityTextRuns runs = app.Tree.Accessibility.Find(field.Node)!.TextRuns!;
+        AccessibilityTextRuns runs = app.Tree.MainWindow.Accessibility.Find(field.Node)!.TextRuns!;
         Assert.Equal(multiline ? 20 : 3, runs.Nodes.Count);
         TextSelection selection = app.Tree.TextInputClientOf(field.Node)!.Selection;
         float Offset() => multiline ? app.Tree.ScrollOffsetOf(field.Node).Y : app.Tree.ScrollOffsetOf(field.Node).X;
@@ -150,7 +150,7 @@ public sealed class TextRevealTests
             return Column(field);
         });
         _ = app.PumpAndSettle();
-        using var provider = new Win32Accessibility(app.Tree, AccessKit.TreeUpdateFree);
+        using var provider = new Win32Accessibility(app.Tree.MainWindow, AccessKit.TreeUpdateFree);
         provider.StartIfAsked();
         _ = app.PumpAndSettle();
         TextSelection selection = app.Tree.TextInputClientOf(field.Node)!.Selection;
@@ -161,7 +161,7 @@ public sealed class TextRevealTests
             _ = app.PumpAndSettle();
             float offset = app.Tree.ScrollOffsetOf(field.Node).X;
             Assert.True(offset > 0);
-            AccessibilityTextRuns runs = app.Tree.Accessibility.Find(field.Node)!.TextRuns!;
+            AccessibilityTextRuns runs = app.Tree.MainWindow.Accessibility.Find(field.Node)!.TextRuns!;
             foreach (AccessibilityNode run in (AccessibilityNode[])[runs.Nodes[0], runs.Nodes[^1]])
             {
                 Ask(app, provider, run);

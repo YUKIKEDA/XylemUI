@@ -157,6 +157,7 @@ public sealed class WordBoundaryNearTests
         string[] lines = [string.Concat(Enumerable.Repeat("word ", 2_000)), string.Concat(Enumerable.Repeat("\U0001F1EF\U0001F1F5", 1_000))];
         int stops = Walk(lines);
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         stops += Walk(lines);
         long after = GC.GetAllocatedBytesForCurrentThread();

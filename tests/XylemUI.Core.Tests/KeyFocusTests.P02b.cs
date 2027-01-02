@@ -40,7 +40,7 @@ public sealed partial class KeyFocusTests
                 }
             });
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(child));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(child));
 
             Assert.False(scene.Type("é"));
             Assert.Equal(["root capture", "parent capture", "child é at child", "parent bubble", "root bubble"], log);
@@ -81,13 +81,13 @@ public sealed partial class KeyFocusTests
             scene.Start();
 
             _ = scene.Type("a");
-            Assert.True(scene.Tree.Focus.Focus(box));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(box));
             _ = scene.Type("b");
             scene.Tree.SetDisabled(box, true);
             _ = scene.Type("c");
             scene.Tree.SetDisabled(box, false);
             Scope.Dispose(scope);
-            Assert.True(scene.Tree.Focus.Focus(box));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(box));
             _ = scene.Type("d");
 
             Assert.Equal(["root a", "box b", "root b", "root c", "root d"], log);
@@ -125,20 +125,20 @@ public sealed partial class KeyFocusTests
             NodeHandle item = scene.Focusable(toolbar, 10, 10, 20, 20);
             scene.Start();
             scene.Draw();
-            Assert.True(scene.Tree.Focus.Focus(field));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(field));
 
             scene.Press(105, 15);
             scene.Release(105, 15);
-            Assert.Equal(field, scene.Tree.Focus.Focused);
+            Assert.Equal(field, scene.Tree.MainWindow.Focus.Focused);
             scene.Press(170, 40);
             scene.Release(170, 40);
-            Assert.Equal(field, scene.Tree.Focus.Focused);
+            Assert.Equal(field, scene.Tree.MainWindow.Focus.Focused);
             scene.Press(170, 90);
             scene.Release(170, 90);
-            Assert.Equal(field, scene.Tree.Focus.Focused);
+            Assert.Equal(field, scene.Tree.MainWindow.Focus.Focused);
             scene.Press(115, 75);
             scene.Release(115, 75);
-            Assert.Equal(item, scene.Tree.Focus.Focused);
+            Assert.Equal(item, scene.Tree.MainWindow.Focus.Focused);
         });
 
     private sealed partial class Scene

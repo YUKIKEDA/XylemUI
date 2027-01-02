@@ -431,13 +431,13 @@ public static partial class Primitive
 
             for (NodeHandle node = e.TargetNode; !node.IsNone && node != row; node = _tree.Nodes.GetRef(node).Parent)
             {
-                if (node == _field || _tree.Focus.CanFocus(node))
+                if (node == _field || _tree.WindowOfPart(_field).Focus.CanFocus(node))
                 {
                     return;
                 }
             }
 
-            _ = _tree.Focus.Focus(_field);
+            _ = _tree.WindowOfPart(_field).Focus.Focus(_field);
         }
 
         // The app's InsertAtomic (design §13.1, "不可分の範囲の API"): an app's edit, which no candidate list opens on, in a group of
@@ -861,7 +861,7 @@ public static partial class Primitive
         {
             string now = _editor.Text;
             TextSelection selection = _editor.Selection;
-            if (!_fromInputMethod && Focused && _tree.TextInput is { } platform)
+            if (!_fromInputMethod && Focused && _tree.WindowOfPart(_field).TextInput is { } platform)
             {
                 if (!ReferenceEquals(now, _known) && now != _known)
                 {
@@ -896,7 +896,7 @@ public static partial class Primitive
                 return;
             }
 
-            _tree.TextInput?.CommitComposition();
+            _tree.WindowOfPart(_field).TextInput?.CommitComposition();
             if (_composition is not null)
             {
                 ((ITextInputClient)this).EndComposition();
@@ -1086,7 +1086,7 @@ public static partial class Primitive
             // A composition the input method left when the focus moved away is committed (design §4.7); a window that stops being
             // active keeps it, as the OS keeps the window's input context. The selection stays, not drawn (design §4.9, "Drawing
             // the selection").
-            if (_composition is not null && _tree.Focus.Focused != _field)
+            if (_composition is not null && _tree.WindowOfPart(_field).Focus.Focused != _field)
             {
                 ((ITextInputClient)this).EndComposition();
             }
@@ -1576,7 +1576,7 @@ public static partial class Primitive
         {
             CommitComposition();
             bool focused = Focused;
-            if (!focused && !_tree.Focus.Focus(_field))
+            if (!focused && !_tree.WindowOfPart(_field).Focus.Focus(_field))
             {
                 return;
             }
@@ -1612,7 +1612,7 @@ public static partial class Primitive
         // after the frame's layout.
         private void TellLayout()
         {
-            if (!Focused || _tree.TextInput is not { } platform)
+            if (!Focused || _tree.WindowOfPart(_field).TextInput is not { } platform)
             {
                 _knownOrigin = new Vector2(float.NaN);
                 return;
@@ -1900,6 +1900,6 @@ public static partial class Primitive
             }
         }
 
-        private TimeSpan Now() => _tree.Time.GetElapsedTime(0);
+        private TimeSpan Now() => _tree.WindowOfPart(_field).Time.GetElapsedTime(0);
     }
 }

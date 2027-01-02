@@ -203,7 +203,7 @@ public sealed class TextShadowTransitionTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             using var scene = new TextScene(_font, time: new TestTime());
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             Signal<TextShadows?> shadows = Signal.Create<TextShadows?>(RedShadow);
             scene.Mount(() => Elements.Text("n").TextShadows(shadows).Transition(NodeProperties.TextShadows, Duration));
 

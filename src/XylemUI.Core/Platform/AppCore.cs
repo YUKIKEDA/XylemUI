@@ -428,8 +428,7 @@ internal sealed class AppCore : IDisposable
     {
         if (Front() is { } window)
         {
-            UiTree tree = window.Core.Tree;
-            return tree.Actions.Dispatch(Start(window), action);
+            return window.Core.UiWindow.Actions.Dispatch(Start(window), action);
         }
 
         return (_appDispatch ??= new ActionDispatch(new UiTree())).DispatchToApp(action);
@@ -444,7 +443,7 @@ internal sealed class AppCore : IDisposable
     public bool CanDispatch(IAction action)
     {
         UiThread.VerifyAccess();
-        return Front() is { } window ? window.Core.Tree.Actions.IsAvailable(Start(window), action) : ActionDispatch.IsAvailableToApp(action);
+        return Front() is { } window ? window.Core.UiWindow.Actions.IsAvailable(Start(window), action) : ActionDispatch.IsAvailableToApp(action);
     }
 
     /// <summary>
@@ -1002,7 +1001,7 @@ internal sealed class AppCore : IDisposable
     // Where a route of the window starts: its focused node, or its root.
     private static NodeHandle Start(WindowHandle window)
     {
-        NodeHandle focus = window.Core.Tree.Focus.KeyTarget;
+        NodeHandle focus = window.Core.UiWindow.Focus.KeyTarget;
         return focus.IsNone ? window.Core.RootNode : focus;
     }
 

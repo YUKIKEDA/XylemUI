@@ -517,7 +517,7 @@ public sealed class CodeFieldReadingTests
         _ = app.PumpAndSettle();
 
         AccessibilityTree tree = app.AccessibilityTree();
-        AccessibilityNode node = tree.Find(app.Tree.Focus.Focused)!;
+        AccessibilityNode node = tree.Find(app.Tree.MainWindow.Focus.Focused)!;
         Assert.Equal(SemanticsRole.Edit, node.Role);
         Assert.Equal(tree.Find(label.Node)!.Id, Assert.Single(node.LabelledBy!));
     }

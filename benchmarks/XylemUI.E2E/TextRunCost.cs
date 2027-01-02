@@ -77,7 +77,7 @@ internal static class TextRunCost
         input.SetActive(true);
         frames.Resize(new Size(800, 600), 1);
         frames.RunFrame();
-        if (!tree.Focus.Focus(field))
+        if (!tree.MainWindow.Focus.Focus(field))
         {
             throw new InvalidOperationException("The text field did not take the focus.");
         }
@@ -86,14 +86,14 @@ internal static class TextRunCost
         frames.RunFrame();
 
         using Win32Window? window = treeOnly ? null : new Win32Window("textruns", 800, 600);
-        using Win32Accessibility? provider = window is null ? null : new Win32Accessibility(window, tree);
+        using Win32Accessibility? provider = window is null ? null : new Win32Accessibility(window, tree.MainWindow);
         long firstBytes = GC.GetAllocatedBytesForCurrentThread();
         int firstCollections = GC.CollectionCount(0);
         TimeSpan firstPause = GC.GetTotalPauseDuration();
         long started = Stopwatch.GetTimestamp();
         if (window is null)
         {
-            tree.Accessibility.Start();
+            tree.MainWindow.Accessibility.Start();
         }
         else
         {
@@ -105,7 +105,7 @@ internal static class TextRunCost
         report.Number("first_gc_us", (GC.GetTotalPauseDuration() - firstPause).TotalMicroseconds);
         report.Number("first_gcs", GC.CollectionCount(0) - firstCollections);
         report.Number("first_bytes", GC.GetAllocatedBytesForCurrentThread() - firstBytes);
-        if (!tree.AccessibilityActive)
+        if (!tree.MainWindow.AccessibilityActive)
         {
             throw new InvalidOperationException("The window's WM_GETOBJECT did not make the accessibility tree.");
         }
@@ -135,7 +135,7 @@ internal static class TextRunCost
                 long t1 = Stopwatch.GetTimestamp();
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 long t2 = Stopwatch.GetTimestamp();
-                tree.Accessibility.Update();
+                tree.MainWindow.Accessibility.Update();
                 long t3 = Stopwatch.GetTimestamp();
                 long after = GC.GetAllocatedBytesForCurrentThread();
                 if (i >= 0)

@@ -229,14 +229,14 @@ internal static class CodeFieldCost
             report.Number("read_ms", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             _input = new WindowInput(_tree, frames, new NoPlatform());
             _input.SetActive(true);
-            if (!_tree.Focus.Focus(field))
+            if (!_tree.MainWindow.Focus.Focus(field))
             {
                 throw new InvalidOperationException("The code field did not take the focus.");
             }
 
             if (a11y)
             {
-                _accessibility = new Win32Accessibility(_tree, AccessKit.TreeUpdateFree);
+                _accessibility = new Win32Accessibility(_tree.MainWindow, AccessKit.TreeUpdateFree);
                 _accessibility.StartIfAsked();
             }
 

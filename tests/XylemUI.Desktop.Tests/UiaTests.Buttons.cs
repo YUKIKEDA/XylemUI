@@ -237,7 +237,7 @@ public sealed unsafe partial class UiaTests
             );
             HWND hwnd = window.Window.Hwnd;
             window.Input.SetActive(true);
-            Assert.True(window.Tree.Focus.Focus(split.Node));
+            Assert.True(window.Tree.MainWindow.Focus.Focus(split.Node));
             RunAccessibilityStage(window);
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
@@ -253,7 +253,7 @@ public sealed unsafe partial class UiaTests
                 // What the test saw at each step, for the message when the client hears nothing (Issue #1132).
                 var steps = new System.Collections.Concurrent.ConcurrentQueue<string>();
                 string Seen() =>
-                    $"open {open.Peek()}, focus {window.Tree.Focus.Focused}, builds {window.Frames.Builds}, presents {window.Frames.PresentCount}";
+                    $"open {open.Peek()}, focus {window.Tree.MainWindow.Focus.Focused}, builds {window.Frames.Builds}, presents {window.Frames.PresentCount}";
                 steps.Enqueue($"before: {Seen()}");
                 object? got = ListenByUia(
                     done =>
@@ -419,7 +419,7 @@ public sealed unsafe partial class UiaTests
             );
             HWND hwnd = window.Window.Hwnd;
             window.Input.SetActive(true);
-            Assert.True(window.Tree.Focus.Focus(split.Node));
+            Assert.True(window.Tree.MainWindow.Focus.Focus(split.Node));
             RunAccessibilityStage(window);
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);

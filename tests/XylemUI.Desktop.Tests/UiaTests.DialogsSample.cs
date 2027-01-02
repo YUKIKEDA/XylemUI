@@ -234,7 +234,7 @@ public sealed partial class UiaTests
                 );
                 HWND hwnd = window.Window.Hwnd;
                 window.Input.SetActive(true);
-                window.Tree.Focus.SetLastInputWasKeyboard(true);
+                window.Tree.MainWindow.Focus.SetLastInputWasKeyboard(true);
                 RunAccessibilityStage(window);
                 _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
                 _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
@@ -402,11 +402,11 @@ public sealed partial class UiaTests
                     break;
                 case "hovercard":
                     window.Input.SetActive(true);
-                    window.Tree.Focus.SetLastInputWasKeyboard(true);
-                    Assert.True(window.Tree.Focus.Focus(_card.Node));
+                    window.Tree.MainWindow.Focus.SetLastInputWasKeyboard(true);
+                    Assert.True(window.Tree.MainWindow.Focus.Focus(_card.Node));
                     using (var watchdog = new LoopWatchdog())
                     {
-                        LoopTestHelpers.RunLoop(watchdog, () => window.Tree.Popups.Count > 0, static () => { });
+                        LoopTestHelpers.RunLoop(watchdog, () => window.Tree.MainWindow.Popups.Count > 0, static () => { });
                         Assert.False(watchdog.Expired);
                     }
 
@@ -428,7 +428,7 @@ public sealed partial class UiaTests
                     );
                     using (var watchdog = new LoopWatchdog())
                     {
-                        LoopTestHelpers.RunLoop(watchdog, () => window.Tree.Popups.Count > 0, static () => { });
+                        LoopTestHelpers.RunLoop(watchdog, () => window.Tree.MainWindow.Popups.Count > 0, static () => { });
                         Assert.False(watchdog.Expired);
                     }
 

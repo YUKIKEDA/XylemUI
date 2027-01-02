@@ -31,6 +31,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     // The window, or null for the tests with none, whose updates _taken gets in AccessKit's place.
     private readonly Win32Window? _window;
     private readonly Action<nint>? _taken;
+    private readonly UiWindow _uiWindow;
     private readonly UiTree _tree;
     private readonly nint _id;
     private readonly List<AccessibilityNodeId> _pending = [];
@@ -53,11 +54,12 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     /// Initializes a new instance of the <see cref="Win32Accessibility"/> class: the adapter of a window and its tree.
     /// </summary>
     /// <param name="window">The window, made and not yet destroyed.</param>
-    /// <param name="tree">The window's tree.</param>
-    public Win32Accessibility(Win32Window window, UiTree tree)
+    /// <param name="uiWindow">The window's part of the tree.</param>
+    public Win32Accessibility(Win32Window window, UiWindow uiWindow)
     {
         _window = window;
-        _tree = tree;
+        _uiWindow = uiWindow;
+        _tree = uiWindow.Tree;
         _id = NativeHandleTable.Register(this);
         byte focused = GetFocus() == window.Hwnd ? (byte)1 : (byte)0;
         _adapter = AccessKit.WindowsAdapterNew((nint)window.Hwnd, focused, &OnAction, (nint)window.Hwnd);
@@ -68,11 +70,12 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     /// Initializes a new instance of the <see cref="Win32Accessibility"/> class with no window and no adapter, for the tests: the
     /// next <see cref="StartIfAsked"/> makes the trees.
     /// </summary>
-    /// <param name="tree">The tree.</param>
+    /// <param name="uiWindow">The window's part of the tree.</param>
     /// <param name="taken">What takes each update and frees it, at the moment the adapter's events of the update are raised.</param>
-    internal Win32Accessibility(UiTree tree, Action<nint> taken)
+    internal Win32Accessibility(UiWindow uiWindow, Action<nint> taken)
     {
-        _tree = tree;
+        _uiWindow = uiWindow;
+        _tree = uiWindow.Tree;
         _taken = taken;
         _asked = true;
     }
@@ -126,7 +129,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     /// </summary>
     public void StartIfAsked()
     {
-        if (_asked && HasTaker && !_tree.Root.IsNone)
+        if (_asked && HasTaker && !_uiWindow.Root.IsNone)
         {
             _asked = false;
             _ = StartTree();
@@ -173,9 +176,9 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
         _disposed = true;
         _messageTimer?.Dispose();
         _window?.ScaleChanged -= OnScaleChanged;
-        if (_tree.HasAccessibilityTree && ReferenceEquals(_tree.Accessibility.Bridge, this))
+        if (_uiWindow.HasAccessibilityTree && ReferenceEquals(_uiWindow.Accessibility.Bridge, this))
         {
-            _tree.Accessibility.Bridge = null;
+            _uiWindow.Accessibility.Bridge = null;
         }
 
         if (_adapter != 0)
@@ -410,7 +413,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     // then that the tree is not ready, and AccessKit gives a placeholder; StartIfAsked hands it the whole tree once the root is there.
     private nint Activate()
     {
-        if (_tree.Root.IsNone)
+        if (_uiWindow.Root.IsNone)
         {
             _asked = true;
             return 0;
@@ -423,7 +426,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     /// Makes the update that gives AccessKit the whole tree. The caller owns the update.
     /// </summary>
     /// <returns>The update.</returns>
-    internal nint MakeWholeUpdate() => MakeWholeTree(_tree.Accessibility.Root!);
+    internal nint MakeWholeUpdate() => MakeWholeTree(_uiWindow.Accessibility.Root!);
 
     private void AddPending(ReadOnlySpan<AccessibilityChange> changes)
     {
@@ -442,7 +445,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
 
     private AccessibilityNode StartTree()
     {
-        AccessibilityTree accessibility = _tree.Accessibility;
+        AccessibilityTree accessibility = _uiWindow.Accessibility;
         accessibility.Bridge = this;
         _activating = true;
         try
@@ -459,7 +462,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
 
     private nint MakeWholeTree(AccessibilityNode root)
     {
-        AccessibilityTree accessibility = _tree.Accessibility;
+        AccessibilityTree accessibility = _uiWindow.Accessibility;
         _rootId = root.Id.Value;
         _focus = FocusId(accessibility, root);
         _expanded.Clear();
@@ -520,7 +523,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     // Whether the update moves the focus and changes whether a node is expanded.
     private bool FocusMovesAsOneOpens()
     {
-        AccessibilityTree accessibility = _tree.Accessibility;
+        AccessibilityTree accessibility = _uiWindow.Accessibility;
         if (accessibility.Root is not { } root || FocusId(accessibility, root) == _focus)
         {
             return false;
@@ -547,7 +550,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
         if (_whole)
         {
             _whole = false;
-            return MakeWholeTree(_tree.Accessibility.Root!);
+            return MakeWholeTree(_uiWindow.Accessibility.Root!);
         }
 
         if (_handsMessages)
@@ -555,7 +558,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             return MakeMessagesUpdate();
         }
 
-        AccessibilityTree accessibility = _tree.Accessibility;
+        AccessibilityTree accessibility = _uiWindow.Accessibility;
         AccessibilityNode? root = accessibility.Root;
         _focus = root is null ? 0 : FocusId(accessibility, root);
         nint update = AccessKit.TreeUpdateWithCapacityAndFocus((nuint)_pending.Count, _focus);
@@ -601,16 +604,16 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     private nint MakeContentNode(AccessibilityNode root)
     {
         nint made = AccessKit.NodeNew(AccessKit.RoleGenericContainer);
-        if (_tree.Accessibility.HidesContent)
+        if (_uiWindow.Accessibility.HidesContent)
         {
             AccessKit.NodeSetHidden(made);
         }
 
-        SetChildren(made, root, _tree.Accessibility.ContentCount);
+        SetChildren(made, root, _uiWindow.Accessibility.ContentCount);
         return made;
     }
 
-    private bool IsWindow(AccessibilityNode node) => _tree.HasAccessibilityTree && ReferenceEquals(node, _tree.Accessibility.Root);
+    private bool IsWindow(AccessibilityNode node) => _uiWindow.HasAccessibilityTree && ReferenceEquals(node, _uiWindow.Accessibility.Root);
 
     // Makes the node an update hands AccessKit, and notes whether AccessKit has it as expanded; the first of an update handed in two
     // keeps the expanded state AccessKit had.
@@ -733,7 +736,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             return made;
         }
 
-        if (_tree.HasAccessibilityTree && _tree.Accessibility.HidesItself(node))
+        if (_uiWindow.HasAccessibilityTree && _uiWindow.Accessibility.HidesItself(node))
         {
             AccessKit.NodeSetHidden(made);
         }
@@ -1025,7 +1028,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     /// <param name="request">The request.</param>
     internal void Perform(AccessKit.ActionRequest* request)
     {
-        if (!_tree.HasAccessibilityTree || _tree.Accessibility.Find(new AccessibilityNodeId(request->TargetNode)) is not { } node)
+        if (!_uiWindow.HasAccessibilityTree || _uiWindow.Accessibility.Find(new AccessibilityNodeId(request->TargetNode)) is not { } node)
         {
             return;
         }
@@ -1033,7 +1036,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
         NodeHandle handle = node.Node;
 
         // Nothing reaches what is behind a modal popup (design §7.2, IsModal), also not a request made with a node read before.
-        if (_tree.Popups.IsBehindModal(handle))
+        if (_uiWindow.Popups.IsBehindModal(handle))
         {
             return;
         }
@@ -1044,7 +1047,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
             return;
         }
 
-        AccessibilityTree accessibility = _tree.Accessibility;
+        AccessibilityTree accessibility = _uiWindow.Accessibility;
 
         // The window's clock, which the pointer's and the keys' input carries: a click of assistive technology after a pointer's
         // click measures the interval on one clock.
@@ -1059,7 +1062,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
                 Input?.ClickFromKey(handle, now);
                 break;
             case AccessKit.ActionFocus:
-                _ = _tree.Focus.Focus(handle);
+                _ = _uiWindow.Focus.Focus(handle);
                 break;
             case AccessKit.ActionExpand:
                 accessibility.SetExpanded(node, open: true);
@@ -1075,7 +1078,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
                 break;
             case AccessKit.ActionScrollIntoView:
                 accessibility.ScrollToRun(node);
-                _tree.Focus.BringIntoView(handle);
+                _uiWindow.Focus.BringIntoView(handle);
                 break;
             case AccessKit.ActionScrollUp:
                 accessibility.Scroll(node, ScrollStep.LineUp, UnitOf(request), Input);
@@ -1255,7 +1258,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
         // A button of the window that a modal popup leaves is right under the window's node.
         if (KeptIndex(node) is >= 0 and int kept)
         {
-            bounds = _tree.Accessibility.KeptButtons[kept].Bounds;
+            bounds = _uiWindow.Accessibility.KeptButtons[kept].Bounds;
         }
 
         // A box that zooms scales its children too (design §7, "Gestures"): its own bounds take the scale back.
@@ -1271,9 +1274,9 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     // The place of a node among the window's buttons that a modal popup leaves, or -1.
     private int KeptIndex(AccessibilityNode node)
     {
-        if (_tree.HasAccessibilityTree)
+        if (_uiWindow.HasAccessibilityTree)
         {
-            ReadOnlySpan<AccessibilityTree.KeptNode> kept = _tree.Accessibility.KeptButtons;
+            ReadOnlySpan<AccessibilityTree.KeptNode> kept = _uiWindow.Accessibility.KeptButtons;
             for (int i = 0; i < kept.Length; i++)
             {
                 if (ReferenceEquals(kept[i].Node, node))
@@ -1289,8 +1292,8 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     // The window's node holds the node of its own content, the window's buttons that a modal popup leaves, and the open popups' nodes.
     private void SetWindowChildren(nint made, AccessibilityNode root)
     {
-        ReadOnlySpan<AccessibilityTree.KeptNode> kept = _tree.Accessibility.KeptButtons;
-        int content = _tree.Accessibility.ContentCount;
+        ReadOnlySpan<AccessibilityTree.KeptNode> kept = _uiWindow.Accessibility.KeptButtons;
+        int content = _uiWindow.Accessibility.ContentCount;
         int count = 2 + kept.Length + root.Children.Count - content;
         GrowChildren(count);
         int at = 0;
@@ -1331,7 +1334,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
         }
 
         GrowChildren(children + others);
-        bool someKept = _tree.HasAccessibilityTree && _tree.Accessibility.KeptButtons.Length > 0;
+        bool someKept = _uiWindow.HasAccessibilityTree && _uiWindow.Accessibility.KeptButtons.Length > 0;
         int count = 0;
         for (int i = 0; i < children; i++)
         {
@@ -1451,7 +1454,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
     // The window moved to a monitor of another scale: its node, which scales the tree, is given again.
     private void OnScaleChanged(object? sender, EventArgs e)
     {
-        if (_tree.HasAccessibilityTree && _tree.Accessibility.Root is { } root)
+        if (_uiWindow.HasAccessibilityTree && _uiWindow.Accessibility.Root is { } root)
         {
             _pending.Add(root.Id);
             Push();

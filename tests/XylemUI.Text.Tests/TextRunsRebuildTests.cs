@@ -261,35 +261,56 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
             AccessibilityTextRuns runs = New();
             runs.Build(leaf, null, default);
 
-            long allocated = 0;
+            int step = 0;
+            int touched = 0;
             int packed = 0;
-            for (int step = 0; step < 400; step++)
+            bool isPacked = false;
+            string text = string.Empty;
+            for (int i = 0; i < 200; i++)
             {
-                int paragraph = (step * 37) % Paragraphs;
-                int at = (paragraph * Length) + Length - 2;
-                letters[at] = letters[at] == 'm' ? 'n' : 'm';
-                string text = new(letters);
-                shown.Set(text);
-                scene.Draw();
-                int touched = runs.Builder.Touched;
-                long before = GC.GetAllocatedBytesForCurrentThread();
+                Edit();
                 runs.Build(leaf, null, default);
-                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                if (step >= 200)
-                {
-                    allocated += bytes;
-                    if (runs.Builder.Touched - touched >= runs.Builder.Count)
-                    {
-                        packed++;
-                        var expected = new TextRuns();
-                        expected.Build(leaf, words: true);
-                        AssertSame(expected, runs.Builder, text, $"step {step}");
-                    }
-                }
             }
 
-            Assert.InRange(packed, 1, 199);
-            Assert.Equal(0, allocated);
+            // What is not measured comes before each build: the check of the one before, and the next edit.
+            int builds = PerformanceAssert.DoesNotAllocate(
+                200,
+                _ =>
+                {
+                    CheckPacked();
+                    Edit();
+                },
+                _ =>
+                {
+                    runs.Build(leaf, null, default);
+                    isPacked = runs.Builder.Touched - touched >= runs.Builder.Count;
+                    packed += isPacked ? 1 : 0;
+                }
+            );
+            CheckPacked();
+
+            Assert.InRange(packed, 1, builds - 1);
+
+            void Edit()
+            {
+                int paragraph = (step++ * 37) % Paragraphs;
+                int at = (paragraph * Length) + Length - 2;
+                letters[at] = letters[at] == 'm' ? 'n' : 'm';
+                text = new string(letters);
+                shown.Set(text);
+                scene.Draw();
+                touched = runs.Builder.Touched;
+            }
+
+            void CheckPacked()
+            {
+                if (isPacked)
+                {
+                    var expected = new TextRuns();
+                    expected.Build(leaf, words: true);
+                    AssertSame(expected, runs.Builder, text, $"step {step}");
+                }
+            }
         });
 
     private static string Escaped(string text) =>

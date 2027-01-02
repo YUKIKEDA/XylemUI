@@ -178,7 +178,7 @@ public sealed class SliderDetailTests
         _ = scene.App.Keyboard.Press(Key.Right);
         double enabled = value.Peek();
         scene.App.Tree.SetDisabled(scene.Slider.Node, true);
-        NodeHandle focused = scene.App.Tree.Focus.Focused;
+        NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
         _ = scene.App.Keyboard.Press(Key.Right);
         _ = scene.App.PumpAndSettle();
 

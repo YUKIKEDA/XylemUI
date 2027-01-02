@@ -43,7 +43,7 @@ public sealed class DataGridEditingTests
         Assert.True(editing);
         Assert.Equal("n0x", scene.Values[("r0", 0)]);
         Assert.Equal(new DataGridCellKey<string, int>("r1", 0), scene.Current.Get());
-        Assert.Equal(scene.RowOf("r1"), scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.RowOf("r1"), scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -103,7 +103,7 @@ public sealed class DataGridEditingTests
 
         Assert.Equal("n0", scene.Values[("r0", 0)]);
         Assert.True(scene.App.Tree.Nodes.IsAlive(scene.Cell("r0", 0).Node));
-        Assert.Equal(scene.RowOf("r0"), scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.RowOf("r0"), scene.App.Tree.MainWindow.Focus.Focused);
         Assert.False(scene.EditorHasFocus("r0"));
     }
 
@@ -238,7 +238,7 @@ public sealed class DataGridEditingTests
         Assert.Equal(new DataGridCellKey<string, int>("r49", 0), next);
         Assert.Equal(new DataGridCellKey<string, int>("r48", 2), back);
         Assert.Equal(new DataGridCellKey<string, int>("r49", 2), last);
-        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.False(scene.EditorHasFocus("r49"));
     }
 
@@ -268,7 +268,7 @@ public sealed class DataGridEditingTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal("n0y", scene.Values[("r0", 0)]);
-        Assert.Equal(scene.Before.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Before.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -332,7 +332,7 @@ public sealed class DataGridEditingTests
         scene.Press(Key.F2);
 
         Assert.Equal(new DataGridCellKey<string, int>("r0", 1), scene.Current.Get());
-        Assert.Equal(scene.RowOf("r0"), scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.RowOf("r0"), scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -474,7 +474,7 @@ public sealed class DataGridEditingTests
         Assert.Equal((0, true), chosen);
         Assert.Equal((0, true), closed);
         Assert.Equal("a", scene.Values[("r0", 3)]);
-        Assert.Equal(scene.RowOf("r0"), scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.RowOf("r0"), scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -504,7 +504,7 @@ public sealed class DataGridEditingTests
         _ = scene.App.PumpAndSettle();
         scene.Press(Key.F2);
 
-        (int x, int y) = scene.App.CenterOf(new Element(scene.App.Tree, scene.App.Tree.Focus.Focused));
+        (int x, int y) = scene.App.CenterOf(new Element(scene.App.Tree, scene.App.Tree.MainWindow.Focus.Focused));
         scene.App.Pointer.Move(x, y);
         scene.App.Pointer.Down();
         (int ax, int ay) = scene.App.CenterOf(scene.After);
@@ -545,7 +545,7 @@ public sealed class DataGridEditingTests
         scene.Press(Key.F2);
         scene.LastLook!.Value.Value.Set(string.Empty);
         scene.Press(Key.Enter);
-        Element editor = new(scene.App.Tree, scene.App.Tree.Focus.Focused);
+        Element editor = new(scene.App.Tree, scene.App.Tree.MainWindow.Focus.Focused);
         string?[] described = [.. scene.App.AccessibilityOf(editor).DescribedBy.Select(e => scene.App.AccessibilityOf(e).Name)];
         (int, string?[], bool) refused = (scene.App.Popups.Count, described, scene.EditorHasFocus("r0"));
         scene.LastLook!.Value.Value.Set("ok");
@@ -591,7 +591,7 @@ public sealed class DataGridEditingTests
         (Element frame, IReadOnlySignal<bool> shown) = scene.ErrorFrames[0];
         ref UiNode node = ref scene.App.Tree.Nodes.GetRef(frame.Node);
         (NodeHandle, NodeHandle, bool) made = (node.Parent, node.NextSibling, shown.Get());
-        NodeHandle editorParent = scene.App.Tree.Nodes.GetRef(scene.App.Tree.Focus.Focused).Parent;
+        NodeHandle editorParent = scene.App.Tree.Nodes.GetRef(scene.App.Tree.MainWindow.Focus.Focused).Parent;
         scene.LastLook!.Value.Value.Set(string.Empty);
         scene.Press(Key.Enter);
         bool refused = shown.Get();
@@ -672,11 +672,11 @@ public sealed class DataGridEditingTests
         scene.FocusRow("r0");
         scene.Press(Key.F2);
         scene.Type("x");
-        NodeHandle editor = scene.App.Tree.Focus.Focused;
+        NodeHandle editor = scene.App.Tree.MainWindow.Focus.Focused;
 
         scene.Scroll.ScrollTo(new System.Numerics.Vector2(1_500, 0));
         _ = scene.App.PumpAndSettle();
-        bool alive = scene.App.Tree.Nodes.IsAlive(editor) && scene.App.Tree.Focus.Focused == editor;
+        bool alive = scene.App.Tree.Nodes.IsAlive(editor) && scene.App.Tree.MainWindow.Focus.Focused == editor;
         scene.Scroll.ScrollTo(System.Numerics.Vector2.Zero);
         _ = scene.App.PumpAndSettle();
         scene.Type("y");
@@ -980,7 +980,7 @@ public sealed class DataGridEditingTests
         public bool EditorHasFocus(string row)
         {
             NodeHandle rowNode = RowOf(row);
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             if (focused == rowNode)
             {
                 return false;

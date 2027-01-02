@@ -34,7 +34,7 @@ public sealed class DialTests
 
         scene.App.Pointer.Move(50, 0);
         scene.App.Pointer.Down();
-        (double, bool) pressed = (value.Peek(), scene.App.Tree.Focus.Focused == scene.Dial.Node);
+        (double, bool) pressed = (value.Peek(), scene.App.Tree.MainWindow.Focus.Focused == scene.Dial.Node);
         scene.App.Pointer.Move(100, 50);
         double moved = value.Peek();
         scene.App.Pointer.Up();
