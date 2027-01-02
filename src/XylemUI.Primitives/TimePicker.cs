@@ -82,7 +82,7 @@ public static partial class Primitive
                 States = SemanticsStates.Expandable | (IsOpenSignal.Get() ? SemanticsStates.Expanded : 0),
             };
 
-        protected override string DialogName(PrimitiveStrings strings) => strings.TimePickerDialHelpText;
+        protected override string OpeningName(PrimitiveStrings strings) => strings.TimePickerDialHelpText;
 
         // Opens the popup: the field is read first, so that the time typed is the one the columns show, and takes the focus, so that
         // the popup gives it back there.
