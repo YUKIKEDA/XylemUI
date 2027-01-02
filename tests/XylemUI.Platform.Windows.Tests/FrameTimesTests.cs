@@ -52,10 +52,11 @@ public sealed class FrameTimesTests
     /// <summary>Adding a time and reading the percentile allocate nothing: a frame does both (design §2.11).</summary>
     /// <remarks>
     /// Preconditions:
-    /// - Times with 10 added.
+    /// - Times with one more than <see cref="FrameTimes.Capacity"/> added, so that one has replaced the oldest: the first search for
+    ///   the oldest makes the runtime's sort helper for <see langword="long"/>, 24 bytes once in the process.
     ///
     /// Steps:
-    /// - Add 200 times, rising and falling, and read the percentile after each, while the thread's allocations are counted.
+    /// - Add 200 times, rising and falling, and read the percentile after each.
     ///
     /// Expected:
     /// - 0 bytes.
@@ -64,20 +65,17 @@ public sealed class FrameTimesTests
     public void Add_AllocatesNothing()
     {
         var times = new FrameTimes();
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i <= FrameTimes.Capacity; i++)
         {
             times.Add(i);
         }
 
-        long sum = times.Percentile90;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++)
+        long sum = 0;
+        _ = PerformanceAssert.DoesNotAllocate(200, i =>
         {
-            times.Add((i * 37) % 101);
+            times.Add(Math.Abs(i * 37) % 101);
             sum += times.Percentile90;
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        });
         Assert.NotEqual(0, sum);
     }
 }

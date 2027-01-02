@@ -6,7 +6,7 @@ namespace XylemUI.Platform.Windows;
 /// </summary>
 /// <remarks>
 /// One frame replaces the oldest in a ring and moves at most <see cref="Capacity"/> numbers in a sorted copy. Nothing is allocated
-/// after the constructor. UI thread only, as its scheduler is.
+/// after the constructor, but for the runtime's sort helper, once in the process. UI thread only, as its scheduler is.
 /// </remarks>
 internal sealed class FrameTimes
 {
