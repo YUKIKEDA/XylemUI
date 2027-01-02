@@ -95,6 +95,6 @@ internal enum SchedulePart : byte
     /// <summary>The head of a group of resources in a view side by side, which folds it.</summary>
     ResourceGroup,
 
-    /// <summary>The bar of the times that a folded group has an appointment in, in its column.</summary>
+    /// <summary>The bar of the times, or of the whole days, that a folded group has an appointment in, in its columns.</summary>
     ResourceBusy,
 }

@@ -67,7 +67,7 @@ public sealed class FluentScheduleColumnsTests
     /// Preconditions:
     /// - WARP; a schedule in a window of 960 by 560 at Saturday 2000-01-01, which is today, of rooms and people in groups, one of them
     ///   folded, with two columns of texts: appointments of two categories and of none, one of two columns that is selected, one that
-    ///   repeats, one of two whole days, three that overlap, and one given to nobody.
+    ///   repeats, one of two whole days, another of the folded group's, three that overlap, and one given to nobody.
     ///
     /// Steps:
     /// - Show it and settle.
@@ -159,6 +159,10 @@ public sealed class FluentScheduleColumnsTests
             At("call", "Call", 11, 12, "cid"),
             At("first", "First shift", 8, 10, "ann"),
             At("second", "Second shift", 11, 13, "bob"),
+            At("course", "Course", 0, 48, "ann") with
+            {
+                AllDay = true,
+            },
             At("nobody", "Who takes this?", 8, 9.5),
         ];
 

@@ -358,6 +358,98 @@ public sealed class ScheduleColumnsTests
     }
 
     /// <summary>
+    /// A folded group shows the whole days it has appointments in as one strip over its columns, and its head counts them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three days of Ann, and of Bob and Dan in Sales, which is folded, in columns 120 wide. Bob has an hour on Monday.
+    ///
+    /// Steps:
+    /// - Give Sales no appointment of whole days; one on Monday; two on Monday and one of both on Wednesday; one over Monday and Tuesday.
+    ///   Read the strips and the first head's name, with the days first and with the resources first.
+    ///
+    /// Expected:
+    /// - None; Monday's; Monday's and Wednesday's; Monday's and Tuesday's, which are one strip where their columns are next to each
+    ///   other. Each is 6 thick in the middle of the row's first line. An appointment of both counts once, and the hour counts too.
+    /// </remarks>
+    /// <param name="order">The order of the columns.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ScheduleResourceLayout.DaysFirst)]
+    [InlineData(ScheduleResourceLayout.ResourcesFirst)]
+    public async Task AFoldedGroup_ShowsItsWholeDays(ScheduleResourceLayout order)
+    {
+        List<Element> strips = [];
+        Element row = default;
+        var dress = new ScheduleDress(
+            (node, part) =>
+            {
+                if (part == SchedulePart.ResourceBusy)
+                {
+                    strips.Add(node);
+                }
+                else if (part == SchedulePart.AllDayRow)
+                {
+                    row = node;
+                }
+            }
+        );
+        Signal<IReadOnlyList<Appointment<string>>> data = Signal.Create<IReadOnlyList<Appointment<string>>>([]);
+        ScheduleOptions<string> options = Options(ScheduleView.ResourceDays(3)) with
+        {
+            Resources = static () => [People[1], People[0], People[3]],
+            ResourceLayout = order,
+            CollapsedGroups = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Sales" }),
+        };
+        await using Scene scene = await Scene.StartAsync(() => Schedule(_ => data.Get(), options, dress).Width(784).Height(400).FlexShrink(0));
+        List<(string, string)> shown = [];
+        foreach (Appointment<string>[] days in new Appointment<string>[][]
+            {
+                [],
+                [AllDay("trip", 0, 1, "b")],
+                [AllDay("trip", 0, 1, "b"), AllDay("camp", 0, 1, "d"), AllDay("fair", 2, 3, "b", "d")],
+                [AllDay("trip", 0, 2, "b")],
+            })
+        {
+            data.Set([At("call", 9, 10, "b"), .. days]);
+            _ = scene.App.PumpAndSettle();
+            float top = scene.App.Tree.WindowBoxOf(row.Node).Y;
+            Rect[] boxes =
+            [
+                .. strips
+                    .Where(strip => scene.App.Tree.Nodes.IsAlive(strip.Node))
+                    .Select(strip => scene.App.Tree.WindowBoxOf(strip.Node))
+                    .Where(static box => box.Width > 6)
+                    .OrderBy(static box => box.X),
+            ];
+            Assert.All(boxes, box => Assert.Equal((top + 9, 6), (box.Y, box.Height)));
+            shown.Add(
+                (string.Join(" ", boxes.Select(static box => $"{box.X - Axis}+{box.Width}")), scene.App.AccessibilityOf(scene.Group("Sales")).Name!)
+            );
+        }
+
+        const string Two = "Sales, 2 columns, ";
+        Assert.Equal(
+            order == ScheduleResourceLayout.DaysFirst
+                ?
+                [
+                    ("", Two + "1 appointment"),
+                    ("120+120", Two + "2 appointments"),
+                    ("120+120 600+120", Two + "3 appointments"),
+                    ("120+120 360+120", Two + "2 appointments"),
+                ]
+                :
+                [
+                    ("", Two + "1 appointment"),
+                    ("360+120", Two + "2 appointments"),
+                    ("360+120 600+120", Two + "4 appointments"),
+                    ("360+240", Two + "2 appointments"),
+                ],
+            shown
+        );
+    }
+
+    /// <summary>
     /// The arrows, the pages, and Alt with them move the slot over the columns, past the folded ones, and it shows with the focus.
     /// </summary>
     /// <remarks>

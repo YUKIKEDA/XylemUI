@@ -23,6 +23,9 @@ internal sealed class ScheduleLine<TKey>
     /// <summary>Gets, for each day, the minutes that a folded group has an appointment of the hours in, joined where they touch.</summary>
     public (float Start, float End)[][] Busy { get; init; } = [];
 
+    /// <summary>Gets the days that a folded group has an appointment of whole days in, joined where they touch.</summary>
+    public (int First, int Count)[] BusyDays { get; init; } = [];
+
     /// <summary>Gets a value indicating whether the line is that of the appointments given to nobody.</summary>
     public bool IsUnassigned => Resource is null && Folded == 0;
 

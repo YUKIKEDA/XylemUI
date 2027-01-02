@@ -375,12 +375,18 @@ public static partial class Primitive
                 Computed<(int First, int Count)> days = Computed.Create(() =>
                     run.Get().Day is int day and >= 0 ? (day, 1) : (0, run.Get().At.Columns)
                 );
+                if (run.Get().Line.Folded > 0)
+                {
+                    Element closed = Row(BusyDayBars(run, days));
+                    _ = Effect.Create(() => closed.Height(height.Get()));
+                    TellEdge(closed, run);
+                    return closed;
+                }
+
                 Computed<ScheduleSegment<TKey>[]> all = Computed.Create(() =>
                 {
                     (int first, int count) = days.Get();
-                    return run.Get().Line is { Folded: 0 } line
-                        ? [.. line.Places.AllDay.Where(bar => bar.Day >= first && bar.Day < first + count)]
-                        : Array.Empty<ScheduleSegment<TKey>>();
+                    return run.Get().Line.Places.AllDay.Where(bar => bar.Day >= first && bar.Day < first + count).ToArray();
                 });
                 Computed<IReadOnlyList<ScheduleSegment<TKey>>> shown = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
                     [.. all.Get().Where(static bar => bar.Lane < AllDayLines)]
@@ -634,6 +640,53 @@ public static partial class Primitive
                 _s.Fill(strip.Node);
 
                 // It names no appointment: those are read once the group is open.
+                _tree.SetPartAccessibility(strip.Node, new AccessibilityInfo { Excluded = true });
+                return strip;
+            }
+
+            // The whole days a folded group has an appointment in, across its columns in the first line of their row.
+            private Element BusyDayBars(IReadOnlySignal<ScheduleColumnRun<TKey>> run, Computed<(int First, int Count)> days)
+            {
+                Computed<IReadOnlyList<(int First, int Count)>> bars = Computed.Create<IReadOnlyList<(int First, int Count)>>(() =>
+                {
+                    (int first, int count) = days.Get();
+                    return
+                    [
+                        .. run.Get()
+                            .Line.BusyDays.Select(bar =>
+                            {
+                                int start = Math.Max(bar.First, first);
+                                return (First: start, Count: Math.Min(bar.First + bar.Count, first + count) - start);
+                            })
+                            .Where(static bar => bar.Count > 0),
+                    ];
+                });
+                Element strip = Box()
+                    .For(
+                        bars,
+                        static bar => bar.First,
+                        bar =>
+                        {
+                            Element band = Box();
+                            _s.Tell(band, SchedulePart.ResourceBusy);
+                            _ = Effect.Create(() =>
+                            {
+                                (int first, int count) = days.Get();
+                                (int start, int covered) = bar.Get();
+                                var inset = new EdgeInsets<LengthPercentageAuto>(
+                                    LengthPercentageAuto.Percent((start - first) / (float)count),
+                                    LengthPercentageAuto.Px((_dress.AllDayHeight - _dress.BusyHeight) / 2),
+                                    LengthPercentageAuto.Auto,
+                                    LengthPercentageAuto.Auto
+                                );
+                                _s.SetPlace(band.Node, inset, Length.Percent(covered / (float)count), Length.Px(_dress.BusyHeight));
+                            });
+                            return band;
+                        }
+                    );
+                _s.Fill(strip.Node);
+
+                // As the bars of the times: the group's head says how many there are.
                 _tree.SetPartAccessibility(strip.Node, new AccessibilityInfo { Excluded = true });
                 return strip;
             }

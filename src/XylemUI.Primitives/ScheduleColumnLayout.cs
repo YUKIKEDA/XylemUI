@@ -282,6 +282,7 @@ internal sealed class ScheduleColumnLayout<TKey>
             Folded = members.Length,
             Places = ScheduleLayout<TKey>.Folded(Dates, ScheduleLayout<TKey>.InOrder(bars), parts),
             Busy = [.. parts.Select(static day => Join(day))],
+            BusyDays = JoinDays(bars),
         };
 
         void Add(ScheduleSegment<TKey>[] from, List<ScheduleSegment<TKey>> to)
@@ -294,6 +295,29 @@ internal sealed class ScheduleColumnLayout<TKey>
                 }
             }
         }
+    }
+
+    // The days that at least one bar covers, joined where they overlap or touch.
+    private (int First, int Count)[] JoinDays(List<ScheduleSegment<TKey>> bars)
+    {
+        var joined = new List<(int First, int Count)>();
+        for (int day = 0; day < Dates.Count; day++)
+        {
+            if (!bars.Exists(bar => day >= bar.Day && day < bar.Day + bar.Days))
+            {
+                continue;
+            }
+
+            if (joined.Count > 0 && joined[^1].First + joined[^1].Count == day)
+            {
+                joined[^1] = (joined[^1].First, joined[^1].Count + 1);
+                continue;
+            }
+
+            joined.Add((day, 1));
+        }
+
+        return [.. joined];
     }
 
     // The minutes that at least one part covers, joined where they overlap or touch. The parts are in the order of their start.
