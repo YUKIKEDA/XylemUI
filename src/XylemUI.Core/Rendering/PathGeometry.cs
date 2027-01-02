@@ -4,9 +4,10 @@ using System.Numerics;
 namespace XylemUI;
 
 /// <summary>
-/// A shape of lines and curves, in logical pixels (design §5.0, "The API of paths"). <see cref="PathBuilder.Build"/> and
-/// <see cref="Parse"/> make one that does not change, which a style makes once and keeps, and which any thread may read. The
-/// constructor makes one that <see cref="PathBuilder.BuildInto"/> writes again, for a shape that changes each frame.
+/// A shape of lines and curves, in logical pixels (design §5.0, "The API of paths"). <see cref="PathBuilder.Build"/>,
+/// <see cref="Parse"/>, and <see cref="Transform"/> make one that does not change, which a style makes once and keeps, and which any
+/// thread may read. The constructor makes one that <see cref="PathBuilder.BuildInto"/> and <see cref="TransformInto"/> write again, for
+/// a shape that changes each frame.
 /// </summary>
 /// <remarks>
 /// A shape made with the constructor is used by one thread at a time. Writing it again changes it everywhere it is used, so two
@@ -22,7 +23,7 @@ public sealed class PathGeometry
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PathGeometry"/> class: an empty shape that
-    /// <see cref="PathBuilder.BuildInto"/> gives its contents, as often as they change.
+    /// <see cref="PathBuilder.BuildInto"/> or <see cref="TransformInto"/> gives its contents, as often as they change.
     /// </summary>
     public PathGeometry()
     {
@@ -57,13 +58,13 @@ public sealed class PathGeometry
     public float Length => (float)Lines().Length;
 
     /// <summary>
-    /// Gets the number that each <see cref="PathBuilder.BuildInto"/> raises, so that what is computed from the shape is computed
-    /// again only then.
+    /// Gets the number that each <see cref="PathBuilder.BuildInto"/> and <see cref="TransformInto"/> raises, so that what is computed
+    /// from the shape is computed again only then.
     /// </summary>
     internal int Version { get; private set; }
 
     /// <summary>
-    /// Gets a value indicating whether <see cref="PathBuilder.BuildInto"/> may write the shape again.
+    /// Gets a value indicating whether <see cref="PathBuilder.BuildInto"/> and <see cref="TransformInto"/> may write the shape again.
     /// </summary>
     internal bool IsRewritable { get; }
 
@@ -191,6 +192,48 @@ public sealed class PathGeometry
     }
 
     /// <summary>
+    /// Makes a shape of this one moved, turned, scaled, or skewed: its contours, its curves, and its <see cref="FillRule"/> stay, and its
+    /// points move. A matrix that flattens the plane gives a flat shape.
+    /// </summary>
+    /// <param name="matrix">The transform. Turns and scales are about the origin of the shape's coordinates.</param>
+    /// <returns>The shape, which does not change.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// An element of <paramref name="matrix"/> is not a finite number, or it moves a point out of the range of <see cref="float"/>.
+    /// </exception>
+    public PathGeometry Transform(Matrix3x2 matrix)
+    {
+        CheckMoved(matrix);
+        var result = new PathGeometry(Verbs, Points, FillRule);
+        Move(result._points, matrix);
+        return result;
+    }
+
+    /// <summary>
+    /// Replaces the contents of a shape made with <see cref="PathGeometry()"/> with what <see cref="Transform"/> makes of this one. Once
+    /// the arrays of <paramref name="result"/> have grown, it allocates nothing.
+    /// </summary>
+    /// <param name="matrix">The transform. Turns and scales are about the origin of the shape's coordinates.</param>
+    /// <param name="result">The shape to write, which may be this one. When an exception is thrown, it stays as it was.</param>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="result"/> does not change: it was not made with the constructor.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// An element of <paramref name="matrix"/> is not a finite number, or it moves a point out of the range of <see cref="float"/>.
+    /// </exception>
+    public void TransformInto(Matrix3x2 matrix, PathGeometry result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (!result.IsRewritable)
+        {
+            ThrowHelper.ThrowPathDoesNotChange();
+        }
+
+        CheckMoved(matrix);
+        result.Set(Verbs, Points, FillRule);
+        Move(result._points.AsSpan(0, result._pointCount), matrix);
+    }
+
+    /// <summary>
     /// Returns the box around the shape's lines and curves.
     /// </summary>
     /// <param name="low">The top left.</param>
@@ -246,6 +289,31 @@ public sealed class PathGeometry
         lines.Set(Verbs, Points, Version);
         Volatile.Write(ref _lines, lines);
         return lines;
+    }
+
+    private static void Move(Span<Vector2> points, in Matrix3x2 matrix)
+    {
+        foreach (ref Vector2 point in points)
+        {
+            point = Vector2.Transform(point, matrix);
+        }
+    }
+
+    private void CheckMoved(in Matrix3x2 matrix)
+    {
+        // A shape without points is checked too: whether the call throws does not depend on the contents.
+        bool isFinite = IsFinite(matrix.X) && IsFinite(matrix.Y) && IsFinite(matrix.Z);
+        foreach (Vector2 point in Points)
+        {
+            isFinite &= IsFinite(Vector2.Transform(point, matrix));
+        }
+
+        if (!isFinite)
+        {
+            ThrowHelper.ThrowTransformNotFinite(nameof(matrix));
+        }
+
+        static bool IsFinite(Vector2 value) => float.IsFinite(value.X) && float.IsFinite(value.Y);
     }
 
     private static void Copy<T>(ReadOnlySpan<T> from, ref T[] to)

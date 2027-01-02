@@ -73,6 +73,7 @@ internal sealed partial class UiTree
         }
 
         n.IsOverflowRow = true;
+        LayoutCacheKey.ForgetHeightReads(this, node);
         _overflowRows.States[node] = state;
         state.Attach(this, node, from);
         Invalidation.MarkStages(this, node, DirtyFlags.Layout);
@@ -446,6 +447,7 @@ internal sealed partial class UiTree
         // The children it hid are shown again by its next layout, as by the layout of any other box.
         ref UiNode n = ref Nodes.GetRef(node);
         n.IsOverflowRow = false;
+        LayoutCacheKey.ForgetHeightReads(this, node);
         for (NodeHandle child = n.FirstChild; !child.IsNone; child = Nodes.GetRef(child).NextSibling)
         {
             ref UiNode c = ref Nodes.GetRef(child);

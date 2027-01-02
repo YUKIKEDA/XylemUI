@@ -1101,6 +1101,45 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Cuts the node and its subtree to a path (design §5.0, "An element's clip to a path"): the node's shadow, background and border, draw
+    /// function, and text, and its subtree, are drawn and hit only inside it. The node's own focus ring (<see cref="PaintStyle.InnerRing"/>)
+    /// is not cut, so that it is seen whole. The path is placed from the top left of the node's border box and moves and turns with the
+    /// node's transform. A node has one: a second call, or <see cref="ClipToSize"/>, replaces the first. It changes no layout. The node is
+    /// drawn into a layer: for a rectangle, or one with rounded corners, set the corner radii and <c>Overflow</c> instead.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="path">The path, whose <see cref="PathGeometry.FillRule"/> says what is inside; <see langword="null"/> for no clip. After
+    /// one that can be written again is written, call this again.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Clip(this Element element, PathGeometry? path)
+    {
+        UiThread.VerifyAccess();
+        element.TreeOrThrow().SetClip(element.Node, path);
+        return element;
+    }
+
+    /// <summary>
+    /// Cuts the node and its subtree to a shape made for the node's size, as <see cref="Clip"/> cuts them to a path. The function is called
+    /// when the node is drawn, first and each time the size of its border box has changed. An exception from it goes to
+    /// <see cref="ErrorReporting"/>, and the shape before stays; before the first shape the node is not cut.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="shape">Writes the shape for a size.</param>
+    /// <param name="fillRule">Which points are inside where the shape overlaps itself.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element ClipToSize(this Element element, ClipShape shape, FillRule fillRule = FillRule.NonZero)
+    {
+        UiThread.VerifyAccess();
+        ArgumentNullException.ThrowIfNull(shape);
+        element.TreeOrThrow().SetClip(element.Node, shape, fillRule);
+        return element;
+    }
+
+    /// <summary>
     /// Cuts a rounded rectangle out of the node and its subtree (design §5.0, "The clip that cuts out", row R11): the node's shadow,
     /// background and border, draw function, and text, and its subtree, are drawn and hit only outside it. A circle is a rectangle
     /// whose radii are half its width and height. The rectangle is placed from the top left of the node's border box and moves and
@@ -1555,6 +1594,57 @@ public static partial class ElementExtensions
 
         ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
         return style.OverflowX == x && style.OverflowY == y ? element : Write(element, tree, style with { OverflowX = x, OverflowY = y });
+    }
+
+    /// <summary>
+    /// Sets the node's CSS containment (<c>contain</c>, design §3.2, "containment"). <see cref="Containment.Size"/> and
+    /// <see cref="Containment.InlineSize"/> measure the node as if it had no content on their axes, so that its parent reads none;
+    /// <see cref="Containment.Layout"/> gives the node no baseline and keeps its overflow out of the range an ancestor scrolls. A
+    /// node with both <see cref="Containment.Size"/> and <see cref="Containment.Layout"/> is a layout boundary: a change inside it
+    /// lays out the node alone.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="containment">The kinds of containment, combined; <see cref="Containment.None"/> takes them away.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="containment"/> holds a flag that is not a value of <see cref="Containment"/>.</exception>
+    [UiThreadOnly]
+    public static Element Contain(this Element element, Containment containment)
+    {
+        const Containment all = Containment.Size | Containment.InlineSize | Containment.Layout;
+        if ((containment & ~all) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(containment), "The containment is a combination of Size, InlineSize, and Layout.");
+        }
+
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Contain == containment ? element : Write(element, tree, style with { Contain = containment });
+    }
+
+    /// <summary>
+    /// Sets the size the layout takes for the node's content on an axis that <see cref="Contain"/> contains, in place of none
+    /// (CSS's <c>contain-intrinsic-size</c>, design §3.2, "containment"): the node's automatic size there is this size plus its
+    /// padding and border. It has no effect on an axis without size containment.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="width">The content's width in logical pixels, or null for none (a content width of 0).</param>
+    /// <param name="height">The content's height in logical pixels, or null for none (a content height of 0).</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A size is negative, infinite, or NaN.</exception>
+    [UiThreadOnly]
+    public static Element ContainIntrinsicSize(this Element element, float? width, float? height)
+    {
+        if (width is { } w && !(float.IsFinite(w) && w >= 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), w, "The width is a finite length of 0 or more.");
+        }
+
+        if (height is { } h && !(float.IsFinite(h) && h >= 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(height), h, "The height is a finite length of 0 or more.");
+        }
+
+        element.TreeOrThrow().SetContainIntrinsicSize(element.Node, new OptionalSize(width ?? float.NaN, height ?? float.NaN));
+        return element;
     }
 
     /// <summary>

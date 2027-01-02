@@ -508,8 +508,8 @@ left | Schedule | schedule::Previous
 right | Schedule | schedule::Next
 up | Schedule | schedule::Up
 down | Schedule | schedule::Down
-pageup | Schedule | schedule::PreviousPage
-pagedown | Schedule | schedule::NextPage
+pageup | Schedule | schedule::PageUp
+pagedown | Schedule | schedule::PageDown
 escape | Schedule | schedule::CancelDrag
 enter | Schedule | schedule::Open
 delete | Schedule | schedule::Delete

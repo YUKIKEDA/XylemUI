@@ -449,8 +449,9 @@ public static partial class Primitive
         }
 
         // One item's row: its name and its "Reset to default" button, its description, and its editor, laid out in a row; a field
-        // names the editor by the name and describes it by the description. The button is made only while the item has a Reset (the
-        // owner's decision on PR #1496's question 13): an item that gains one makes it, and one that loses it disposes it.
+        // names the editor by the name and describes it by the description, and its message takes no line while it is empty. The
+        // button is made only while the item has a Reset (the owner's decision on PR #1496's question 13): an item that gains one
+        // makes it, and one that loses it disposes it.
         private Element Row(ListRowLook<PropertyItem> look)
         {
             IReadOnlySignal<PropertyItem> item = look.Item;
@@ -468,9 +469,12 @@ public static partial class Primitive
                 {
                     Help = description,
                     Layout = parts =>
-                        lay is null
+                    {
+                        FieldEntry.HideEmptyMessage(parts);
+                        return lay is null
                             ? Lay(parts, reset, tree)
-                            : lay(new PropertyRowLook(item, parts.Label!.Value, reset, parts.Help!.Value, parts.Message, parts.Control)),
+                            : lay(new PropertyRowLook(item, parts.Label!.Value, reset, parts.Help!.Value, parts.Message, parts.Control));
+                    },
                 }
             );
             return Box(field);

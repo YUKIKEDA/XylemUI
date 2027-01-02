@@ -420,7 +420,7 @@ public sealed class ToolStyleTests
             _ = app.App.PumpAndSettle();
         }
 
-        Color[] pixels = app.Window.Capture(out int width, out int height);
+        Color[] pixels = app.CaptureWithoutFrames(out int width, out int height);
         await Goldens.MatchAsync(name + ".png", pixels, width, height, GoldenTolerance.Default);
     }
 
