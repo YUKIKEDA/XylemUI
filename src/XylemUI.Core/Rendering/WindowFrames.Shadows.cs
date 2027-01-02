@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using XylemUI.Text;
 using XylemUI.Text.LineBreak;
@@ -44,7 +45,7 @@ internal sealed partial class WindowFrames
         if (highContrast != _highContrast)
         {
             _highContrast = highContrast;
-            _tree.MarkRootsToBuild();
+            _window.MarkRootsToBuild();
         }
     }
 
@@ -95,7 +96,7 @@ internal sealed partial class WindowFrames
     // background of its neighbor. The selection's background comes after, over the shadows that reach it. Returns whether it drew them;
     // a leaf without a shadow to draw is left as it is.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private bool DrawUnderText(TextLeaf text, float left, float y)
+    private bool DrawUnderText(TextLeaf text, float left, float y, in Vector4 clip)
     {
         TextShadows? own = OwnShadows(text);
         TextRanges? ranges = text.Ranges;
@@ -119,7 +120,12 @@ internal sealed partial class WindowFrames
             foreach (LaidLine line in layout.Lines)
             {
                 float height = LayoutEngine.TextLine(text, result, line.Span).Height;
-                DrawBackgrounds(ranges, layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount), default, left + text.FirstPen(line), top, height);
+                float x = left + text.LineLeft(line.Width);
+                if (!IsBeside(clip, x, top, x + line.Width, top + height) || !IsLineBeside(clip, text, x, top, line.Width, height))
+                {
+                    DrawBackgrounds(ranges, layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount), default, x - line.HangsLeft, top, height);
+                }
+
                 top += height;
             }
         }
@@ -128,8 +134,13 @@ internal sealed partial class WindowFrames
         foreach (LaidLine line in layout.Lines)
         {
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
-            ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
-            DrawLineShadows(ranges, own, selection, result, trim, glyphs, left + text.FirstPen(line), at + baseline);
+            float x = left + text.LineLeft(line.Width);
+            if (!IsBeside(clip, x, at, x + line.Width, at + height) || !IsLineBeside(clip, text, x, at, line.Width, height))
+            {
+                ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
+                DrawLineShadows(ranges, own, selection, result, trim, glyphs, x - line.HangsLeft, at + baseline);
+            }
+
             at += height;
         }
 
@@ -246,6 +257,14 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        if (style == DecorationStyle.Wavy)
+        {
+            // Until the shadows of paths can blur the wave itself (row R5, PR #2018), it is an even band as high as the wave reaches, of the
+            // share the wave covers: 0.58 of it, whatever the thickness.
+            DrawEvenShadow(from, to, center, 2 * thickness, 0.58f, shadow);
+            return;
+        }
+
         float unit = size / 14;
         (float on, float off) = style switch
         {
@@ -264,9 +283,7 @@ internal sealed partial class WindowFrames
         if (period * _building.Scale < 0.25f)
         {
             // A pattern finer than a quarter of a pixel is an even line of the share it covers: its dots are not counted out one by one.
-            Color color = shadow.Color;
-            var even = new Color(color.R, color.G, color.B, (byte)MathF.Round(color.A * on / period));
-            _building.DrawRectShadow(from, top, to - from, thickness, shadow with { Color = even });
+            DrawEvenShadow(from, to, center, thickness, on / period, shadow);
             return;
         }
 
@@ -279,6 +296,14 @@ internal sealed partial class WindowFrames
                 _building.DrawRectShadow(start, top, end - start, thickness, shadow);
             }
         }
+    }
+
+    // The shadow of a line that covers a share of a band, in the middle of its height.
+    private void DrawEvenShadow(float from, float to, float center, float height, float share, in TextShadow shadow)
+    {
+        Color color = shadow.Color;
+        var even = new Color(color.R, color.G, color.B, (byte)MathF.Round(color.A * share));
+        _building.DrawRectShadow(from, center - (height / 2), to - from, height, shadow with { Color = even });
     }
 
     // What a decoration's lines are drawn as: the lines in a color, or one of their shadows, left out where the selection is

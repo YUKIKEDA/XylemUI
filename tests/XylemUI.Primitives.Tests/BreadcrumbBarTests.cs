@@ -341,7 +341,7 @@ public sealed class BreadcrumbBarTests
         scene.Items.Set(["r", "a", "x"]);
         _ = scene.App.PumpAndSettle();
         bool same = scene.Item("x").Node == third.Node;
-        bool focused = scene.App.Tree.Focus.Focused == third.Node;
+        bool focused = scene.App.Tree.MainWindow.Focus.Focused == third.Node;
         scene.Items.Set(["r", "a"]);
         _ = scene.App.PumpAndSettle();
         (bool, SemanticsCurrent, bool) last = scene.ReadCurrent("a");
@@ -611,7 +611,7 @@ public sealed class BreadcrumbBarTests
 
         public string FocusedName()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             if (focused == Editor.Node)
             {
                 return "editor";

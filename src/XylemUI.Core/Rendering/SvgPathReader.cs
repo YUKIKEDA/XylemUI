@@ -25,7 +25,7 @@ internal ref struct SvgPathReader
     /// <param name="builder">The builder the contours go to. After an error, it holds what is before the error.</param>
     /// <returns>
     /// −1, or the index where the text stops being path data: the length of the text when it ends too early, the end of a number that
-    /// is too large.
+    /// is too large or of an arc that reaches past the largest finite coordinate.
     /// </returns>
     internal static int Read(ReadOnlySpan<char> text, PathBuilder builder)
     {
@@ -157,8 +157,7 @@ internal ref struct SvgPathReader
                     return false;
                 }
 
-                builder.ArcTo(radii.X, radii.Y, rotation, isLarge, isClockwise, end.X, end.Y);
-                return true;
+                return builder.TryArcTo(radii.X, radii.Y, rotation, isLarge, isClockwise, end.X, end.Y);
         }
     }
 

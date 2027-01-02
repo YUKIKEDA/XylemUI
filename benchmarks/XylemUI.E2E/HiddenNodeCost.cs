@@ -68,7 +68,7 @@ internal static class HiddenNodeCost
 
             Invalidation.NotifyWindowResized(tree, root, new Size(800, 600));
             LayoutEngine.RunLayoutPass(tree);
-            tree.Accessibility.Start();
+            tree.MainWindow.Accessibility.Start();
             var hide = new List<double>();
             var show = new List<double>();
             long bytes = 0;
@@ -79,7 +79,7 @@ internal static class HiddenNodeCost
                 LayoutEngine.RunLayoutPass(tree);
                 long allocated = GC.GetAllocatedBytesForCurrentThread();
                 long start = Stopwatch.GetTimestamp();
-                tree.Accessibility.Update();
+                tree.MainWindow.Accessibility.Update();
                 double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
                 if (i >= 0)
                 {

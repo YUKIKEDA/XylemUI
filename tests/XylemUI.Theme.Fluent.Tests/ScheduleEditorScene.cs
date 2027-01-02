@@ -56,7 +56,7 @@ internal sealed class ScheduleEditorScene : IAsyncDisposable
             ];
             foreach (Element element in roles.SelectMany(role => App.FindByRole(role)))
             {
-                if (element.Node == App.Tree.Focus.Focused)
+                if (element.Node == App.Tree.MainWindow.Focus.Focused)
                 {
                     AccessibilityNodeInfo info = App.AccessibilityOf(element);
                     return (info.Role, info.Name);

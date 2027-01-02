@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A grid with size containment sizes its tracks as if it had no items
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; width: 300px; align-items: flex-start;">
+  <div style="display: grid; contain: size; grid-template-columns: 50px auto 60px; grid-template-rows: 20px auto;">
+    <div style="display: block; width: 100px; height: 40px;"></div>
+    <div style="display: block; width: 100px; height: 40px;"></div>
+  </div>
+</div>
+
+</body>
+</html>

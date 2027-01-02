@@ -64,6 +64,46 @@ internal static class HitCost
         return 0;
     }
 
+    // The cost of a move (Issue #1807): 1,000 times a frame, a move by whole pixels is pushed, a rectangle is written in it, and it is
+    // popped, at 100 % and at 175 %, where the distance as a float may miss the whole number.
+    public static int RunMoves()
+    {
+        using var report = new Report("push-move");
+        var list = new DisplayList();
+        foreach (int percent in new[] { 100, 175 })
+        {
+            float scale = percent / 100f;
+            void Frame(int frame)
+            {
+                list.Reset(scale);
+                for (int i = 0; i < Regions; i++)
+                {
+                    list.PushTransform(Matrix3x2.CreateTranslation(0, -(((frame + i) % 4_000) / scale)));
+                    list.FillRect((i * 37) % 780, 50, 16, 16, Color.FromRgb(0xCC3333));
+                    list.Pop();
+                }
+            }
+
+            for (int i = 0; i < 1_000; i++)
+            {
+                Frame(i);
+            }
+
+            report.Number($"ns_per_move_{percent}_p50", Median(21, () =>
+                {
+                    long start = Stopwatch.GetTimestamp();
+                    for (int i = 0; i < 1_000; i++)
+                    {
+                        Frame(i);
+                    }
+
+                    return Stopwatch.GetElapsedTime(start).TotalNanoseconds / (1_000.0 * Regions);
+                }));
+        }
+
+        return 0;
+    }
+
     // The microseconds of one of 100 tests, each long enough that the call of the delegate does not count.
     private static double TimeTests(Action test)
     {

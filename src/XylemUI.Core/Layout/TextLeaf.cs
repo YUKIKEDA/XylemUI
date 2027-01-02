@@ -24,10 +24,25 @@ internal sealed class TextLeaf
     private const int TrimmingBits = 0b11 << TrimmingShift;
     private const int OwnTrimmingBit = 1 << 7;
 
-    // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement.
+    // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement. Above
+    // the spacing, whether the text is code, which runs left to right, whether the paragraphs follow the layout's direction, and
+    // whether the leaf set that itself (design §4.2).
+    private const int CodeBit = 1 << 4;
+    private const int LayoutOrderBit = 1 << 5;
+    private const int OwnReadingOrderBit = 1 << 6;
     private const int OwnSpacingBit = 1 << 7;
     private byte _placement;
     private byte _spacing = (byte)TextSpacing.Default;
+
+    /// <summary>
+    /// The <see cref="Overhang"/> or <see cref="LineOverhang"/> of a leaf whose drawing was not measured since it last changed.
+    /// </summary>
+    public const byte UnknownOverhang = byte.MaxValue;
+
+    /// <summary>
+    /// The <see cref="Overhang"/> or <see cref="LineOverhang"/> of a leaf that draws farther out than the byte holds.
+    /// </summary>
+    public const byte FarOverhang = byte.MaxValue - 1;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TextLeaf"/> class, with no text.
@@ -121,6 +136,7 @@ internal sealed class TextLeaf
     /// <returns><see langword="true"/> when either changed.</returns>
     public bool SetPlacement(TextAlignment alignment, bool rightToLeft)
     {
+        rightToLeft &= (_spacing & CodeBit) == 0;
         if (alignment == Alignment && rightToLeft == RightToLeft)
         {
             return false;
@@ -136,6 +152,7 @@ internal sealed class TextLeaf
         _placement = (byte)(
             (_placement & (OwnAlignmentBit | OwnLanguageBit | TrimmingBits | OwnTrimmingBit)) | (int)alignment | (rightToLeft ? RightToLeftBit : 0)
         );
+        Overhang = UnknownOverhang;
         return true;
     }
 
@@ -209,7 +226,7 @@ internal sealed class TextLeaf
     /// <summary>
     /// Gets the spacing of punctuation the text is shaped with (design §4.14).
     /// </summary>
-    public TextSpacing Spacing => (TextSpacing)(_spacing & ~OwnSpacingBit);
+    public TextSpacing Spacing => (TextSpacing)(_spacing & ~(OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit | CodeBit));
 
     /// <summary>
     /// Gets or sets a value indicating whether the leaf set its spacing of punctuation itself, which its ancestors do not change.
@@ -233,9 +250,53 @@ internal sealed class TextLeaf
             return false;
         }
 
-        _spacing = (byte)((_spacing & OwnSpacingBit) | (int)spacing);
+        _spacing = (byte)((_spacing & (OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit | CodeBit)) | (int)spacing);
         DropCaches();
         return true;
+    }
+
+    /// <summary>
+    /// Gets what decides the direction of the paragraphs (design §4.2).
+    /// </summary>
+    public TextReadingOrder ReadingOrder => (_spacing & LayoutOrderBit) != 0 ? TextReadingOrder.Layout : TextReadingOrder.Content;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf set its reading order itself, which its ancestors do not change.
+    /// </summary>
+    public bool OwnReadingOrder
+    {
+        get => (_spacing & OwnReadingOrderBit) != 0;
+        set => _spacing = value ? (byte)(_spacing | OwnReadingOrderBit) : (byte)(_spacing & ~OwnReadingOrderBit);
+    }
+
+    /// <summary>
+    /// Replaces the reading order. When it changes, the text shaped once and the lines are dropped: a run's direction is part of the
+    /// shaping (design §4.2).
+    /// </summary>
+    /// <param name="order">The reading order.</param>
+    /// <returns><see langword="true"/> when it changed.</returns>
+    public bool SetReadingOrder(TextReadingOrder order)
+    {
+        if (order == ReadingOrder)
+        {
+            return false;
+        }
+
+        _spacing = (byte)(_spacing ^ LayoutOrderBit);
+        DropCaches();
+        return true;
+    }
+
+    /// <summary>
+    /// Makes every line run left to right for good, whatever its text and the locale: lines of code keep their indentation and their
+    /// comment marks at the left (design §4.2, "コードの行").
+    /// </summary>
+    public void RunAsCode()
+    {
+        _spacing |= CodeBit;
+        OwnReadingOrder = true;
+        _ = SetReadingOrder(TextReadingOrder.Layout);
+        _ = SetPlacement(Alignment, rightToLeft: false);
     }
 
     /// <summary>
@@ -302,6 +363,20 @@ internal sealed class TextLeaf
     /// selected or has <see cref="Shadows"/> of its own, with which it may be empty. It is no part of <see cref="Style"/>: the layout does not read it.
     /// </summary>
     public LeafSelection? Selection { get; set; }
+
+    /// <summary>
+    /// Gets or sets how far past the leaf's box its text can draw on any side, in whole logical pixels rounded up, or
+    /// <see cref="UnknownOverhang"/> or <see cref="FarOverhang"/> (design §5.0, "Lines beside the clip"). The draw stage measures it the
+    /// first time the box is outside the clip, and then tells from this byte alone that the text need not be drawn. What the leaf's lines,
+    /// ranges, and own shadows draw is in it; shadows that come from an ancestor are not.
+    /// </summary>
+    public byte Overhang { get; set; } = UnknownOverhang;
+
+    /// <summary>
+    /// Gets or sets how far past its own box any line of the leaf can draw on any side, as <see cref="Overhang"/> says it for the leaf:
+    /// for the lines of a leaf that is partly in the clip.
+    /// </summary>
+    public byte LineOverhang { get; set; } = UnknownOverhang;
 
     /// <summary>
     /// Gets or sets the padding and border widths the leaf's last layout run resolved, in logical pixels: the draw stage places the
@@ -415,6 +490,9 @@ internal sealed class TextLeaf
             (Ranges, writer.Ranges) = (writer.Ranges, Ranges);
         }
 
+        // Another decoration or shadow reaches another distance, with no layout.
+        ForgetOverhang();
+
         if (layout)
         {
             DropLayout();
@@ -448,7 +526,17 @@ internal sealed class TextLeaf
         {
             Selection ??= new LeafSelection();
             Selection.Shadows = shadows;
+            ForgetOverhang();
         }
+    }
+
+    /// <summary>
+    /// Forgets how far the text draws past its box and its lines': what they draw changed.
+    /// </summary>
+    public void ForgetOverhang()
+    {
+        Overhang = UnknownOverhang;
+        LineOverhang = UnknownOverhang;
     }
 
     /// <summary>

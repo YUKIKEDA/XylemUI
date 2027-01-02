@@ -12,7 +12,7 @@ namespace XylemUI;
 /// nothing.
 /// </summary>
 /// <remarks>
-/// It belongs to the UI thread, as the tree does. The tree asks for a frame (<see cref="UiTree.FrameNeeded"/>) when work is first
+/// It belongs to the UI thread, as the tree does. The tree asks for a frame (<see cref="UiWindow.FrameNeeded"/>) when work is first
 /// queued after a frame started, so work queued while a frame is drawn asks for the next one. Effects need no step of their own:
 /// they have run when the batch that set their signals closed (design §2.2).
 /// </remarks>
@@ -535,6 +535,7 @@ internal sealed partial class WindowFrames
 
         // The pictures copied since the start of the frame: what a frame callback drew may be shown in its own frame (design §5.0.5).
         pictures |= _window.Rows.Surfaces.Count > 0 && ExternalSurface.ShowNewest(_window.Rows.Surfaces);
+        pictures |= ReplacesStandIns();
         bool rootsChanged = _window.TakePopupsChanged();
         bool changed = layout || _window.PaintUpdates.Count > 0 || rootsChanged || captured;
         bool overlay = _overlayChanged && DevToolsSupport.IsSupported;
@@ -584,6 +585,8 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        _ = ReplacesStandIns();
+
         // Before the present, after which the back buffer has no defined content. A publish without the developer tools leaves it out.
         if (DevToolsSupport.IsSupported && _capture is not null)
         {
@@ -593,7 +596,7 @@ internal sealed partial class WindowFrames
             }
 
             // The picture had none of the overlay: what is presented has.
-            if (Overlay is not null && !_targetLost)
+            if (HasOverlays && !_targetLost)
             {
                 _ = Build(main: false, redraw: true);
             }
@@ -851,6 +854,24 @@ internal sealed partial class WindowFrames
         return layout;
     }
 
+    // Whether what the target drew in place of something it could not draw yet can be drawn as it is now (design §5.0, "The first path").
+    // Until then the next frame is asked for, which draws nothing when nothing else changed.
+    private bool ReplacesStandIns()
+    {
+        if (!_target.DrewStandIns)
+        {
+            return false;
+        }
+
+        if (_target.CanReplaceStandIns)
+        {
+            return true;
+        }
+
+        RequestFrame();
+        return false;
+    }
+
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
     // their frames were placed again; with a popup's alone, the atlas does not start a frame, so that the glyphs the other lists drew
     // with stay in it (design §7.3, "Display lists"). When another window's glyphs took the room of this one's since, every list is
@@ -859,10 +880,10 @@ internal sealed partial class WindowFrames
     {
         IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         int count = 1 + open.Count;
-        if (_drawn.Length <= count)
+        if (_drawn.Length < count + 2)
         {
-            // One more than the lists, for the developer tools' overlay.
-            Array.Resize(ref _drawn, Math.Max(count + 1, _drawn.Length * 2));
+            // Two more than the lists, for the developer tools' overlay and graph.
+            Array.Resize(ref _drawn, Math.Max(count + 2, _drawn.Length * 2));
         }
 
         // Until another window starts a frame of the atlas, the plots of this window's lists are used in the current one, and none of
@@ -879,8 +900,9 @@ internal sealed partial class WindowFrames
                 return false;
             }
 
-            // The popups' new glyphs may have taken the room of the lists that were not built.
-            main = shared && _atlas.Generation != _atlasGeneration;
+            // The popups' new glyphs may have taken the room of the lists that were not built. So may a path, which the target paints into
+            // the atlas as it draws: in a frame another window started, only the glyphs of the lists built in it are kept.
+            main = shared && (_atlas.Generation != _atlasGeneration || AnyPath(open));
         }
         else
         {
@@ -900,11 +922,11 @@ internal sealed partial class WindowFrames
         CollectDrawn(open);
 
         // Not in the picture the tools take.
-        if (Overlay is not null && _capture is null && DevToolsSupport.IsSupported)
+        if (HasOverlays && _capture is null && DevToolsSupport.IsSupported)
         {
             int lists = count;
             long before = _atlas.Generation;
-            count = AddOverlay(Overlay, lists);
+            count = AddOverlays(lists);
             built = true;
             if (!main && shared && _atlas.Generation != before)
             {
@@ -912,7 +934,7 @@ internal sealed partial class WindowFrames
                 main = true;
                 BuildAll(open, shared);
                 CollectDrawn(open);
-                count = AddOverlay(Overlay, lists);
+                count = AddOverlays(lists);
             }
         }
 
@@ -995,6 +1017,24 @@ internal sealed partial class WindowFrames
         for (int i = 0; i < open.Count; i++)
         {
             if (open[i].NeedsBuild)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool AnyPath(IReadOnlyList<PopupHandle> open)
+    {
+        if (_list.Paths.Length > 0)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < open.Count; i++)
+        {
+            if (open[i].List.Paths.Length > 0)
             {
                 return true;
             }
@@ -1323,7 +1363,7 @@ internal sealed partial class WindowFrames
 
         _settleDue = TimeSpan.MaxValue;
         _motion.ClearDeadline();
-        _tree.MarkRootsToBuild();
+        _window.MarkRootsToBuild();
     }
 
     /// <summary>
@@ -1362,7 +1402,7 @@ internal sealed partial class WindowFrames
         try
         {
             _window.CachedImages.TargetRecreated();
-            foreach (ISubtreePictures pictures in _tree.Pictures)
+            foreach (ISubtreePictures pictures in _window.Pictures)
             {
                 pictures.PicturesLost();
             }
@@ -1547,11 +1587,11 @@ internal sealed partial class WindowFrames
                 box = drawn.Apply(box);
             }
 
-            // A child of a strip's item that stays at the visible start of its span is moved across with its subtree, drawn and hit
-            // there (design §3.4, "項目の中の子を、見えている始まりの端に留める"), with no layout.
+            // A child of a strip's item or of a cell that stays at the visible start of its span is moved across with its subtree,
+            // drawn and hit there (design §3.4, "項目の中の子を、見えている始まりの端に留める"), with no layout.
             if (_tree.SpanPins > 0 && _tree.SpanPinOf(handle) is not null)
             {
-                box = new Rect(box.X + SpansHost.PinShiftOf(_tree, handle), box.Y, box.Width, box.Height);
+                box = new Rect(box.X + SpanPin.ShiftOf(_tree, handle), box.Y, box.Width, box.Height);
             }
 
             PseudoStyles? styles = visual.States;
@@ -1607,8 +1647,13 @@ internal sealed partial class WindowFrames
         ref UiNode after = ref _tree.Nodes.GetRef(handle);
         if (!hitsOnly && after.Text is { } leaf)
         {
-            Edges inset = leaf.PaddingBorder;
-            DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text));
+            // Asked before the text's own data is read, which takes longer than the check (design §5.0, "Lines beside the clip").
+            Vector4 clip = _building.ClipOfText();
+            if (!IsTextBeside(clip, leaf, box.X, box.Y, after.Layout.Rect))
+            {
+                Edges inset = leaf.PaddingBorder;
+                DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text), clip);
+            }
         }
 
         ref UiNode container = ref _tree.Nodes.GetRef(handle);
@@ -2082,8 +2127,9 @@ internal sealed partial class WindowFrames
 
     // A pseudo-state's ring just inside the border (design §13.1, "The two remaining parts of focus-visible"): the ring of the
     // strongest state that sets one, in the order the looks lie over each other, as a border of the ring's width around the padding
-    // box, rounded by the inner radii (the outer ones less the border, as the clip of the children). It is drawn inside the box the
-    // layout gave, so it changes no layout (§11.6, Invariant 14).
+    // box, rounded by the inner radii (the outer ones less the border, as the clip of the children); a ring with insets lies that far
+    // further in on each side, each corner less the smaller inset of its two sides (Issue #1800, after WinUI's FocusVisualMargin,
+    // FocusRectManager.cpp lines 68 to 89, whose margin is the same on every side). It is drawn inside the box the layout gave, so it changes no layout (§11.6, Invariant 14).
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void DrawInnerRing(NodeHandle handle, Rect box)
     {
@@ -2122,20 +2168,23 @@ internal sealed partial class WindowFrames
 
         Edges border = node.Layout.Border;
         CornerRadii outer = node.Visual.DrawnRadii;
-        float width = Math.Max(0, box.Width - border.Left - border.Right);
-        float height = Math.Max(0, box.Height - border.Top - border.Bottom);
+        float i = inside.Inset;
+        float insetLeft = inside.InsetLeft ?? i;
+        float insetRight = inside.InsetRight ?? i;
+        float width = Math.Max(0, box.Width - border.Left - border.Right - insetLeft - insetRight);
+        float height = Math.Max(0, box.Height - border.Top - border.Bottom - (2 * i));
         var inner = new CornerRadii(
-            Math.Max(0, outer.TopLeft - Math.Max(border.Left, border.Top)),
-            Math.Max(0, outer.TopRight - Math.Max(border.Right, border.Top)),
-            Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom)),
-            Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom))
+            Math.Max(0, outer.TopLeft - Math.Max(border.Left, border.Top) - Math.Min(insetLeft, i)),
+            Math.Max(0, outer.TopRight - Math.Max(border.Right, border.Top) - Math.Min(insetRight, i)),
+            Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom) - Math.Min(insetRight, i)),
+            Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom) - Math.Min(insetLeft, i))
         );
 
         // The two rings' far edges on whole pixels, each ring at least a pixel (row W3, design §6.1.1): two rings of 1.5 are 2 and 1.
         float scale = _building.Scale;
         float w = PixelThickness.Snap(inside.Width, scale);
         var edge = new Border(new BorderWidths(w, w, w, w), new Paint(inside.Color));
-        _building.FillRect(box.X + border.Left, box.Y + border.Top, width, height, new Paint(default(Color)), inner, edge);
+        _building.FillRect(box.X + border.Left + insetLeft, box.Y + border.Top + i, width, height, new Paint(default(Color)), inner, edge);
 
         // The second color, a ring just inside the first (as wide unless its own width is given), rounded by the radii less the first
         // ring's width.
@@ -2149,8 +2198,8 @@ internal sealed partial class WindowFrames
                 Math.Max(0, inner.BottomLeft - w)
             );
             var secondEdge = new Border(new BorderWidths(w2, w2, w2, w2), new Paint(second));
-            float x = box.X + border.Left + w;
-            float y = box.Y + border.Top + w;
+            float x = box.X + border.Left + insetLeft + w;
+            float y = box.Y + border.Top + i + w;
             _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);
         }
     }
@@ -2205,10 +2254,10 @@ internal sealed partial class WindowFrames
     internal void DrawLaidText(TextLayout layout, float x, float y, Color color)
     {
         TextLeaf text = layout.Leaf;
-        bool under = HasShadows(text) && DrawUnderText(text, x, y);
+        bool under = HasShadows(text) && DrawUnderText(text, x, y, _building.ClipOfText());
         if (text.LineBreaks is not { Committed: >= 0 } cache || text.Selection is { IsEmpty: false } || text.Ranges is not null)
         {
-            DrawText(text, x, y, color, under);
+            DrawText(text, x, y, color, _building.ClipOfText(), under);
             return;
         }
 
@@ -2237,17 +2286,26 @@ internal sealed partial class WindowFrames
         if (text.Shaped?.Result is not { } result || lines.Length != 1)
         {
             placed?.Forget();
-            DrawText(text, x, y, color, under);
+            DrawText(text, x, y, color, _building.ClipOfText(), under);
             return;
         }
 
         LaidLine line = lines[0];
+        (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
+        float left = x + text.LineLeft(line.Width);
+        Vector4 clip = _building.ClipOfText();
+        VerifyLineOverhang(text);
+        if (IsBeside(clip, left, y, left + line.Width, y + height) && IsLineBeside(clip, text, left, y, line.Width, height))
+        {
+            return;
+        }
+
+        left -= line.HangsLeft;
         placed ??= layout.Placed = new PlacedLine();
         placed.BreakWidth = entry.Width;
         placed.LineWidth = line.Width;
         placed.HangsLeft = line.HangsLeft;
-        placed.Baseline = LayoutEngine.TextLine(text, result, line.Span).Baseline;
-        float left = x + text.FirstPen(line);
+        placed.Baseline = baseline;
         _building.DrawLineAndKeep(
             placed,
             entry.Layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount),
@@ -2259,16 +2317,16 @@ internal sealed partial class WindowFrames
             color,
             coverage,
             aliased,
-            Near(entry.Layout, 0, result, left)
+            Near(entry.Layout, 0, result, left, clip)
         );
     }
 
     // The lines of the width the layout committed, from the content box's top left, each at its baseline and its left edge.
-    private void DrawText(TextLeaf text, float left, float y, Color color) =>
-        DrawText(text, left, y, color, HasShadows(text) && DrawUnderText(text, left, y));
+    private void DrawText(TextLeaf text, float left, float y, Color color, in Vector4 clip) =>
+        DrawText(text, left, y, color, clip, HasShadows(text) && DrawUnderText(text, left, y, clip));
 
     // The same, with what goes under the text (DrawUnderText) drawn already or not.
-    private void DrawText(TextLeaf text, float left, float y, Color color, bool under)
+    private void DrawText(TextLeaf text, float left, float y, Color color, in Vector4 clip, bool under)
     {
         ShapingResult? result = text.Shaped?.Result;
         LineBreakCache? cache = text.LineBreaks;
@@ -2277,6 +2335,7 @@ internal sealed partial class WindowFrames
             return;
         }
 
+        VerifyLineOverhang(text);
         LineBreakEntry entry = cache[cache.Committed];
         LineLayoutResult layout = entry.Layout;
 
@@ -2292,8 +2351,16 @@ internal sealed partial class WindowFrames
             (float height, float baseline) = LayoutEngine.TextLine(text, result, line.Span);
 
             // Each line from its left edge, which the alignment places (design §4.12).
-            float x = left + text.FirstPen(line);
-            GlyphWindow near = Near(layout, i, result, x);
+            float x = left + text.LineLeft(line.Width);
+            if (IsBeside(clip, x, top, x + line.Width, top + height) && IsLineBeside(clip, text, x, top, line.Width, height))
+            {
+                top += height;
+                continue;
+            }
+
+            // Its first glyph is left of that by what hangs there.
+            x -= line.HangsLeft;
+            GlyphWindow near = Near(layout, i, result, x, clip);
 
             // The last line of a text trimmed at its end holds the lines hidden after it too, behind its ellipsis (design §4.13).
             int reach = trim.Trimmed ? Math.Max(line.Span.End, trim.HiddenEnd) : line.Span.End;

@@ -14,6 +14,7 @@ internal sealed class LongPress
     private static readonly SendOrPostCallback Fire = static state => ((LongPress)state!).Elapsed();
 
     private readonly UiTree _tree;
+    private readonly Handle<UiNode> _node;
     private readonly Action<Handle<UiNode>> _pressed;
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private ITimer? _timer;
@@ -28,7 +29,7 @@ internal sealed class LongPress
     /// <param name="pressed">What a long press calls, with the node the press began on.</param>
     public LongPress(Element node, Action<Handle<UiNode>> pressed)
     {
-        (_tree, _pressed) = (node.Tree!, pressed);
+        (_tree, _node, _pressed) = (node.Tree!, node.Node, pressed);
         _ = node.On(PointerEventKind.Down, EventPhase.Bubble, Down)
             .On(PointerEventKind.Move, EventPhase.Bubble, Move)
             .On(PointerEventKind.Up, EventPhase.Bubble, End)
@@ -53,7 +54,7 @@ internal sealed class LongPress
         (_waiting, _target, _pressedAt) = (true, e.TargetNode, e.Position);
         if (_timer is null)
         {
-            _timer = _tree.Time.CreateTimer(static state => ((LongPress)state!).Tick(), this, Delay, Timeout.InfiniteTimeSpan);
+            _timer = _tree.WindowOfPart(_node).Time.CreateTimer(static state => ((LongPress)state!).Tick(), this, Delay, Timeout.InfiniteTimeSpan);
         }
         else
         {

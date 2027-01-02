@@ -148,7 +148,7 @@ public sealed partial class AccessibilityTests
             AssertSameAsATreeMadeFromScratch(app);
         }
 
-        NodeHandle window = app.Tree.Root;
+        NodeHandle window = app.Tree.MainWindow.Root;
         Read("start", window);
         hidden.Set(Visibility.Hidden);
         Read("hidden", window);
@@ -238,7 +238,7 @@ public sealed partial class AccessibilityTests
         );
         AssertSameAsATreeMadeFromScratch(app);
         kept.Set(-1);
-        app.Tree.NoteWork();
+        app.Tree.MainWindow.NoteWork();
         _ = app.PumpAndSettle();
 
         // The places count from 0, as AccessKit counts them.

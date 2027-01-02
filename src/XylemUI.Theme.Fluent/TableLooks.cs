@@ -43,6 +43,11 @@ internal sealed class TableLooks
             ThemeVariant.Dark => Color.FromRgb(0xFFFF00),
             _ => Color.FromRgb(0xC50500),
         };
+
+        // The surface of a data grid's row's details (design §13.1, "行の詳細"; the owner's answer on Issue #1822's comment
+        // 8116220848): a step darker than the window's ground, as WCT's ChromeMediumLow (DataGrid.xaml lines 94, 666 and 667); the
+        // OS's Window in high contrast, which the token holds.
+        Details = c.ColorNeutralBackground2;
         if (theme.Variant == ThemeVariant.HighContrast)
         {
             Color highlight = c.ColorBrandBackgroundHover;
@@ -114,6 +119,11 @@ internal sealed class TableLooks
     /// Gets the border of a data grid's cell whose value was refused.
     /// </summary>
     public Color Invalid { get; }
+
+    /// <summary>
+    /// Gets the surface of a data grid's row's details.
+    /// </summary>
+    public Color Details { get; }
 
     /// <summary>
     /// Gets the ground of the table, its header, and a row that is not selected.

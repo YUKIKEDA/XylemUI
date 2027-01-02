@@ -26,6 +26,9 @@ internal sealed class PopupBlock
 
     // The node the popup opens against: the one given, or the one it was last opened at (OpenAt).
     private NodeHandle _anchor;
+
+    // The window it opens in: the anchor's once that one is in a root.
+    private UiWindow _window;
     private ScopeHandle _part;
     private PopupHandle? _popup;
     private PopupOptions _options;
@@ -48,6 +51,7 @@ internal sealed class PopupBlock
     )
     {
         _tree = tree;
+        _window = tree.MainWindow;
         _maker = maker;
         _anchor = anchor;
         _isOpen = isOpen;
@@ -58,8 +62,9 @@ internal sealed class PopupBlock
         _framePresence = options.Motion is { } motion ? new Presence(this, motion) : null;
 
         // A standard or attached popup the anchor opens makes it expandable to assistive technology; a tooltip, a drag's preview,
-        // a popup that takes no focus, and a popup of the window do not (§4.4.1, "Expandable anchors").
-        if (options.MarksAnchor && !anchor.IsNone)
+        // a popup that takes no focus, a popup of the window, and the context menu of a node with an open state of its own do not
+        // (§4.4.1, "Expandable anchors").
+        if (options.MarksAnchor && !options.LeavesAnchorState && !anchor.IsNone)
         {
             tree.AddPopupAnchor(anchor, this);
         }
@@ -109,6 +114,13 @@ internal sealed class PopupBlock
     /// open the popup again at once. A flyout of <see cref="PopupShowMode.Transient"/> reads it, and clears it.
     /// </summary>
     internal bool ClosedByAnchorPress { get; set; }
+
+    /// <summary>
+    /// Gets or sets what runs when a press outside the popup has closed it, after <see cref="Dismiss"/>, with the node the press
+    /// landed on (none when it landed on no node): a date and time field reads what was typed then, though the press is consumed and
+    /// the focus comes back to the field, unless the press landed in the field itself (design §13.1, "カレンダーのボタン（行 B12a）").
+    /// </summary>
+    internal Action<NodeHandle>? OutsidePressed { get; set; }
 
     /// <summary>
     /// Gets the block whose popup's content is being made now, on the UI thread; <see langword="null"/> outside it. The content asks
@@ -314,7 +326,7 @@ internal sealed class PopupBlock
     /// now. A teaching tip with no target is declared while the window's root function runs, before the tree has its root (design
     /// §13.1, "TeachingTip").
     /// </summary>
-    internal NodeHandle Anchor => _anchor.IsNone ? _tree.Root : _anchor;
+    internal NodeHandle Anchor => _anchor.IsNone ? _window.Root : _anchor;
 
     /// <summary>
     /// Opens the popup that waited for its anchor to join a root, when it is still asked for (<see cref="OverlayPopupHost.OpenWaiting"/>).
@@ -349,6 +361,7 @@ internal sealed class PopupBlock
             return;
         }
 
+        _window = _tree.WindowOfPart(anchor);
         _presences.Clear();
         _flip = Vector2.One;
         _ = _placedSide?.Write(PopupSide.None, 0);
@@ -501,7 +514,7 @@ internal sealed class PopupBlock
         return options;
     }
 
-    private OverlayPopupHost OverlayHost() => _tree.Popups;
+    private OverlayPopupHost OverlayHost() => _window.Popups;
 
     // Makes the part in a new scope under the block's own, with the tree as the current one, as Show makes its parts: content that
     // throws, or that is a node that cannot be the popup's root, is reported, and the error node is the root (design §2.2.2).
@@ -571,7 +584,7 @@ internal sealed class PopupBlock
 
         public void Run(float to)
         {
-            if (!_course.Begin(to, motion, block._tree.Animations.ReduceMotion))
+            if (!_course.Begin(to, motion, block._window.Animations.ReduceMotion))
             {
                 Stop();
                 Write();
@@ -580,10 +593,10 @@ internal sealed class PopupBlock
             }
 
             _started = false;
-            block._tree.Animations.Add(this);
+            block._window.Animations.Add(this);
         }
 
-        public void Stop() => block._tree.Animations.Remove(this);
+        public void Stop() => LeaveClock();
 
         internal override bool Tick(TimeSpan now)
         {

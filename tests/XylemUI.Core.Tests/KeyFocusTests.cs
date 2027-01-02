@@ -52,7 +52,7 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             });
             scene.Tree.AddKeyHandler(child, KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent _) => log.Add("child bubble"));
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(child));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(child));
 
             Assert.False(scene.Key(Key.A));
             Assert.Equal(["root capture", "parent capture", "child capture", "child bubble", "parent bubble", "root bubble"], log);
@@ -89,7 +89,7 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             scene.Start();
 
             _ = scene.Input.Handle(new KeyInput(KeyEventKind.Down, Key.Enter, PhysicalKey.Enter, default, KeyModifiers.Shift, true, TimeSpan.Zero));
-            Assert.True(scene.Tree.Focus.Focus(box));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(box));
             scene.Input.SetActive(false);
             _ = scene.Key(Key.A);
 
@@ -120,19 +120,19 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             for (int i = 0; i < 5; i++)
             {
                 Assert.True(scene.Tab());
-                order.Add(scene.Tree.Focus.Focused);
+                order.Add(scene.Tree.MainWindow.Focus.Focused);
             }
 
             for (int i = 0; i < 2; i++)
             {
                 Assert.True(scene.Tab(shift: true));
-                order.Add(scene.Tree.Focus.Focused);
+                order.Add(scene.Tree.MainWindow.Focus.Focused);
             }
 
             Assert.Equal([b, a, c, d, b, d, c], order);
             (Scene fresh, _, _, _, NodeHandle last) = OrderScene();
             Assert.True(fresh.Tab(shift: true));
-            Assert.Equal(last, fresh.Tree.Focus.Focused);
+            Assert.Equal(last, fresh.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -173,29 +173,29 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
                 }
             });
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(first));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(first));
 
             Assert.False(scene.Key(Key.Tab, KeyModifiers.Control));
             Assert.False(scene.Key(Key.Tab, KeyModifiers.Alt));
             Assert.False(scene.Key(Key.Tab, KeyModifiers.Meta));
             Assert.False(scene.Key(Key.Tab, KeyModifiers.Control | KeyModifiers.Shift));
-            Assert.Equal((first, 4), (scene.Tree.Focus.Focused, seen));
+            Assert.Equal((first, 4), (scene.Tree.MainWindow.Focus.Focused, seen));
             stop = true;
             Assert.True(scene.Tab());
-            Assert.Equal((second, 4), (scene.Tree.Focus.Focused, seen));
+            Assert.Equal((second, 4), (scene.Tree.MainWindow.Focus.Focused, seen));
 
-            scene.Tree.Keymap = new Keymap();
-            _ = scene.Tree.Keymap.Bind("tab", null);
+            scene.Tree.MainWindow.Keymap = new Keymap();
+            _ = scene.Tree.MainWindow.Keymap.Bind("tab", null);
             Assert.True(scene.Tab());
             stop = false;
             Assert.False(scene.Tab());
-            Assert.Equal((second, 6), (scene.Tree.Focus.Focused, seen));
+            Assert.Equal((second, 6), (scene.Tree.MainWindow.Focus.Focused, seen));
 
             var empty = new Scene();
             _ = empty.Place(empty.Root, 0, 0, 50, 50);
             empty.Start();
             Assert.False(empty.Tab());
-            Assert.True(empty.Tree.Focus.Focused.IsNone);
+            Assert.True(empty.Tree.MainWindow.Focus.Focused.IsNone);
         });
 
     /// <summary>
@@ -223,7 +223,9 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             NodeHandle box = scene.Place(card, 10, 10, 50, 50);
             _ = scene.Focusable(scene.Root, 120, 0, 50, 50);
             NodeHandle seen = default;
-            scene.Tree.AddPointerHandler(box, PointerEventKind.Down, EventPhase.Capture, (in PointerEvent _) => seen = scene.Tree.Focus.Focused);
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Down, EventPhase.Capture, (in PointerEvent _) =>
+                seen = scene.Tree.MainWindow.Focus.Focused
+            );
             scene.Start();
 
             scene.Press(20, 20);
@@ -233,7 +235,7 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             scene.Release(130, 10, PointerButton.Right);
             scene.Press(190, 90);
             scene.Release(190, 90);
-            Assert.Equal(card, scene.Tree.Focus.Focused);
+            Assert.Equal(card, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -270,7 +272,7 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             Assert.True(scene.Tab());
             Assert.True(scene.Has(button, PseudoState.Focused | PseudoState.FocusVisible | PseudoState.FocusWithin));
             Assert.True(scene.Has(parent, PseudoState.FocusWithin) && scene.Has(scene.Root, PseudoState.FocusWithin));
-            Assert.Equal([button, parent], scene.Tree.PaintUpdates);
+            Assert.Equal([button, parent], scene.Tree.MainWindow.PaintUpdates);
             scene.Draw();
 
             scene.Press(130, 10);
@@ -278,7 +280,7 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             Assert.Equal(PseudoState.None, scene.Tree.Nodes.GetRef(button).Pseudo & ~PseudoState.Hovered);
             Assert.False(scene.Has(parent, PseudoState.FocusWithin));
             Assert.True(scene.Has(sibling, PseudoState.Focused) && !scene.Has(sibling, PseudoState.FocusVisible));
-            Assert.Equal([button, parent], scene.Tree.PaintUpdates);
+            Assert.Equal([button, parent], scene.Tree.MainWindow.PaintUpdates);
             scene.Draw();
 
             scene.Press(20, 20);
@@ -363,11 +365,11 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             scene.Draw();
             colors.Add(scene.BoxColor());
             scene.Release(20, 20);
-            Assert.True(scene.Tree.Focus.Focus(box));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(box));
             scene.Draw();
             colors.Add(scene.BoxColor());
             scene.Tree.SetPseudoState(box, PseudoState.Open, on: false);
-            scene.Tree.Focus.Lose(box);
+            scene.Tree.MainWindow.Focus.Lose(box);
             scene.Draw();
             colors.Add(scene.BoxColor());
 
@@ -402,12 +404,12 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             scene.LogFocus(a, "a", log);
             scene.LogFocus(b, "b", log);
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(a));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
             IReadOnlySignal<bool> focused = scene.Tree.IsFocusedSignal(a);
             log.Clear();
 
             scene.Input.SetActive(false);
-            Assert.Equal(a, scene.Tree.Focus.Focused);
+            Assert.Equal(a, scene.Tree.MainWindow.Focus.Focused);
             Assert.False(scene.Has(a, PseudoState.Focused) || scene.Has(scene.Root, PseudoState.FocusWithin));
             Assert.False(focused.Get());
             scene.Input.SetActive(true);
@@ -416,7 +418,7 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             log.Clear();
 
             scene.Input.SetActive(false);
-            Assert.True(scene.Tree.Focus.Focus(b));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(b));
             Assert.Equal(["out a"], log);
             scene.Input.SetActive(true);
             Assert.Equal(["out a", "in b"], log);
@@ -426,7 +428,7 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             scene.Hide(b);
             scene.Input.SetActive(true);
             Assert.Equal(["out b"], log);
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
         });
 
     /// <summary>
@@ -457,17 +459,17 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             scene.Tree.AddFocusHandler(b, FocusEventKind.FocusIn, EventPhase.Bubble, Log);
             scene.Frames.Resize(new Size(200, 100), 1);
 
-            Assert.True(scene.Tree.Focus.Focus(a));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
             scene.Input.SetActive(true);
             scene.Input.SetActive(false);
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(b));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(b));
             scene.Input.SetActive(false);
-            Assert.True(scene.Tree.Focus.Focus(a));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
             scene.Input.SetActive(true);
             scene.Input.SetActive(false);
-            Assert.True(scene.Tree.Focus.Focus(b));
-            Assert.True(scene.Tree.Focus.Focus(a));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(b));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
             scene.Input.SetActive(true);
 
             Assert.Equal(["a entry", "a entry", "a return", "a return", "b entry", "b entry", "a entry", "a entry", "a return", "a return"], log);
@@ -509,7 +511,7 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             }
 
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(a));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
             IReadOnlySignal<bool> aFocused = scene.Tree.IsFocusedSignal(a);
             IReadOnlySignal<bool> bFocused = scene.Tree.IsFocusedSignal(b);
             void Check(in FocusEvent e) =>
@@ -555,17 +557,17 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             scene.LogFocus(c, "c", log);
             scene.Tree.AddFocusHandler(b, FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) =>
             {
-                Assert.True(scene.Tree.Focus.Focus(c));
-                log.Add($"focused {(scene.Tree.Focus.Focused == b ? "b" : "other")}");
+                Assert.True(scene.Tree.MainWindow.Focus.Focus(c));
+                log.Add($"focused {(scene.Tree.MainWindow.Focus.Focused == b ? "b" : "other")}");
             });
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(a));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
             log.Clear();
 
             Assert.True(scene.Tab());
 
             Assert.Equal(["out a", "in b", "focused b", "out b", "in c"], log);
-            Assert.Equal(c, scene.Tree.Focus.Focused);
+            Assert.Equal(c, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -605,23 +607,23 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             scene.Tree.AddKeyHandler(scene.Root, KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) => keyTarget = e.TargetNode);
             scene.Start();
 
-            Assert.True(scene.Tree.Focus.Focus(c));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(c));
             scene.Tree.SetFocusable(c, false);
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
-            Assert.True(scene.Tree.Focus.Focus(b));
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(b));
             scene.Hide(container);
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
             scene.Show(container);
-            Assert.True(scene.Tree.Focus.Focus(a));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
             scene.Tree.Remove(container);
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
             Assert.Equal(["in c", "out c", "in b", "out b", "out a in the tree"], log.Where(l => !l.StartsWith("in a", StringComparison.Ordinal)));
 
             _ = scene.Key(Key.A);
             Assert.Equal(scene.Root, keyTarget);
             scene.Tree.SetFocusable(c, true);
             Assert.True(scene.Tab());
-            Assert.Equal(c, scene.Tree.Focus.Focused);
+            Assert.Equal(c, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -657,9 +659,9 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
 
             Assert.Equal(
                 [false, false, false, false, true],
-                new[] { plain, underHidden, detached, selfHidden, good }.Select(n => scene.Tree.Focus.Focus(n))
+                new[] { plain, underHidden, detached, selfHidden, good }.Select(n => scene.Tree.MainWindow.Focus.Focus(n))
             );
-            Assert.Equal(good, scene.Tree.Focus.Focused);
+            Assert.Equal(good, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -710,7 +712,7 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
 
             void Iteration(int index)
             {
-                _ = scene.Tree.Focus.Focus(deep);
+                _ = scene.Tree.MainWindow.Focus.Focus(deep);
                 _ = scene.Key(Key.A);
                 _ = scene.Key(Key.A, kind: KeyEventKind.Up);
                 _ = scene.Tab();

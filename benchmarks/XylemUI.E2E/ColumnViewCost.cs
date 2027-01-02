@@ -255,7 +255,7 @@ internal static class ColumnViewCost
                 throw new InvalidOperationException($"No row of {focus} is made.");
             }
 
-            _ = _tree.Focus.Focus(row);
+            _ = _tree.MainWindow.Focus.Focus(row);
             Settle();
         }
 

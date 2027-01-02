@@ -223,9 +223,9 @@ public static partial class Primitive
                 return;
             }
 
-            if (_tree!.Focus.Focused != node && _tree.Focus.CanFocus(node))
+            if (_tree!.WindowOfPart(_group).Focus.Focused != node && _tree.WindowOfPart(_group).Focus.CanFocus(node))
             {
-                _ = _tree.Focus.Focus(node);
+                _ = _tree.WindowOfPart(_group).Focus.Focus(node);
             }
 
             Set(radio.Value);
@@ -253,7 +253,7 @@ public static partial class Primitive
             Track();
             _ = _changes.Get();
             UiTree tree = _tree!;
-            tree.Actions.TrackOrder();
+            tree.WindowOfPart(_group).Actions.TrackOrder();
             NodeHandle chosen = default;
             foreach (KeyValuePair<NodeHandle, (T Value, bool Enabled)> radio in _radios)
             {
@@ -337,7 +337,7 @@ public static partial class Primitive
             RadioGroupStep step = e.Action.Step;
             int by = step is RadioGroupStep.SelectNext or RadioGroupStep.FocusNext ? 1 : -1;
             NodeHandle next = _order[(at + by + _order.Count) % _order.Count];
-            _ = tree.Focus.Focus(next);
+            _ = tree.WindowOfPart(_group).Focus.Focus(next);
             if (step is RadioGroupStep.SelectPrevious or RadioGroupStep.SelectNext)
             {
                 Set(_radios[next].Value);
@@ -351,7 +351,7 @@ public static partial class Primitive
             _order.Clear();
             for (NodeHandle node = _group; !node.IsNone; node = NextInSubtree(tree, node, _group))
             {
-                if (_radios.ContainsKey(node) && tree.Focus.CanFocus(node))
+                if (_radios.ContainsKey(node) && tree.WindowOfPart(_group).Focus.CanFocus(node))
                 {
                     _order.Add(node);
                 }

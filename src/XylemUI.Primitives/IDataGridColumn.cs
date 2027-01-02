@@ -33,6 +33,23 @@ public interface IDataGridColumn<T, TColumnKey>
     internal bool Edits(T item);
 
     /// <summary>
+    /// Gets a value indicating whether the rows can be sorted by the column.
+    /// </summary>
+    internal bool CanSort { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the user can grab the column's header and move it with the keys.
+    /// </summary>
+    internal bool CanMove { get; }
+
+    /// <summary>
+    /// Reads the column's value of each row once, for the grid's sort, which then compares the rows by their indexes.
+    /// </summary>
+    /// <param name="items">The rows' items.</param>
+    /// <returns>The values, in the items' order, and how two of them compare.</returns>
+    internal DataGridSortKeys SortKeys(IReadOnlyList<T> items);
+
+    /// <summary>
     /// Gets a value indicating whether a press or Space on a cell turns its value, a check box's, and commits it, with no editing.
     /// </summary>
     internal bool Turns { get; }
@@ -55,6 +72,13 @@ public interface IDataGridColumn<T, TColumnKey>
     /// <returns>The editing.</returns>
     /// <exception cref="InvalidOperationException">The column cannot edit.</exception>
     internal DataGridEdit Edit(T item, bool atEnd, Action commit, Action cancel, DataGridEditors editors);
+
+    /// <summary>
+    /// Writes the text a copy gives a row's cell of the column (design §13.1, "表のコピー").
+    /// </summary>
+    /// <param name="item">The row's item.</param>
+    /// <param name="text">What the text is written to; nothing is for an empty cell.</param>
+    internal void WriteCopy(T item, ref CopyWriter text);
 }
 
 /// <summary>
@@ -84,4 +108,35 @@ internal abstract class DataGridEdit
     /// selects its text).
     /// </summary>
     public virtual void Focused() { }
+}
+
+/// <summary>
+/// A column's values of the rows, read once for a sort, so that a comparison of two rows reads no item and calls no function of the
+/// app's but the comparer.
+/// </summary>
+internal abstract class DataGridSortKeys
+{
+    /// <summary>
+    /// Compares the values of two rows.
+    /// </summary>
+    /// <param name="x">The first row's index in the items.</param>
+    /// <param name="y">The second row's index in the items.</param>
+    /// <returns>Less than 0 when the first row's value comes first, 0 when they are equal, more than 0 otherwise.</returns>
+    public abstract int Compare(int x, int y);
+}
+
+/// <summary>
+/// The values of a column of one type: by the column's comparer, else a <see cref="string"/>'s UTF-16 code units
+/// (<see cref="StringComparer.Ordinal"/>), else the type's own order.
+/// </summary>
+/// <typeparam name="TValue">The type of the column's value.</typeparam>
+/// <param name="keys">The rows' values, in the items' order.</param>
+/// <param name="comparer">The column's comparer; <see langword="null"/> for the type's own order.</param>
+internal sealed class DataGridSortKeys<TValue>(TValue[] keys, IComparer<TValue>? comparer) : DataGridSortKeys
+{
+    /// <inheritdoc/>
+    public override int Compare(int x, int y) =>
+        comparer is { } given ? given.Compare(keys[x], keys[y])
+        : typeof(TValue) == typeof(string) ? string.CompareOrdinal((string?)(object?)keys[x], (string?)(object?)keys[y])
+        : Comparer<TValue>.Default.Compare(keys[x], keys[y]);
 }

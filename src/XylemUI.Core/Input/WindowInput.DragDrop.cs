@@ -801,7 +801,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
                 && targets is not null
                 && (n.Pseudo & PseudoState.Disabled) == 0
                 && targets.TryGetValue(node, out DropTargetEntry? candidate)
-                && candidate.Takes(drag.Value)
+                && candidate.Takes(drag.Value, position - TopLeft(node))
             )
             {
                 DragEffects both = drag.Entry.Options.Allowed & candidate.Accepts;

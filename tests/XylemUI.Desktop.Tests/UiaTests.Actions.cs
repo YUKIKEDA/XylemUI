@@ -130,9 +130,9 @@ public sealed unsafe partial class UiaTests
                 useWarp: true
             );
 
-            ActByUia(window, root => Named(root, "Second").SetFocus(), () => window.Tree.Focus.Focused == second.Node);
+            ActByUia(window, root => Named(root, "Second").SetFocus(), () => window.Tree.MainWindow.Focus.Focused == second.Node);
 
-            Assert.Equal(second.Node, window.Tree.Focus.Focused);
+            Assert.Equal(second.Node, window.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -490,8 +490,8 @@ public sealed unsafe partial class UiaTests
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             Win32Accessibility provider = window.Window.Accessibility!;
 
-            SetValue(provider, window.Tree.Accessibility.Find(freeField.Node)!.Id);
-            SetValue(provider, window.Tree.Accessibility.Find(fixedField.Node)!.Id);
+            SetValue(provider, window.Tree.MainWindow.Accessibility.Find(freeField.Node)!.Id);
+            SetValue(provider, window.Tree.MainWindow.Accessibility.Find(fixedField.Node)!.Id);
 
             Assert.Equal(("x", string.Empty), (free.Peek(), fixedText.Peek()));
         });
