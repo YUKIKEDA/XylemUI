@@ -1089,6 +1089,12 @@ public static partial class Primitive
                 case ListStep.SelectFocused when _mode != SelectionMode.None && !(action.Extend && _mode == SelectionMode.Single):
                     SelectFocused(row, at, action);
                     break;
+                case ListStep.Previous
+                or ListStep.Next
+                or ListStep.First
+                or ListStep.Last when HeadersTakeFocus && !action.Extend && HeaderOnTheWay(action.Step, at) is var header && header >= 0:
+                    FocusHeader(header);
+                    break;
                 case ListStep.Previous or ListStep.Next or ListStep.First or ListStep.Last or ListStep.PageUp or ListStep.PageDown when extends:
                     int to = Target(action.Step, at);
                     if (to >= 0)
@@ -1306,6 +1312,32 @@ public static partial class Primitive
 
         // Whether a virtualized row is a group's header, which is no item.
         protected virtual bool IsHeaderRow(int row) => false;
+
+        // Whether the headers take the focus, as a tree's nodes do (a data grid's groups, design §13.1, "行のグループの形"): the arrows
+        // along the rows, Home, and End stop at a header on their way. A list's headers do not (design §13.1, "グループの見出し").
+        protected virtual bool HeadersTakeFocus => false;
+
+        // Gives the focus to a header's row, when the headers take it.
+        protected virtual void FocusHeader(int row) { }
+
+        // With headers that take the focus, the header a move reaches before an item: the row just before or just after the item's, or
+        // the first or the last row; -1 when the move reaches an item.
+        private int HeaderOnTheWay(ListStep step, int at)
+        {
+            if (_tree.VirtualHostOf(_box) is not { } host)
+            {
+                return -1;
+            }
+
+            int row = step switch
+            {
+                ListStep.Previous => RowIndex(at) - 1,
+                ListStep.Next => RowIndex(at) + 1,
+                ListStep.First => 0,
+                _ => host.Count - 1,
+            };
+            return row >= 0 && row < host.Count && IsHeaderRow(row) ? row : -1;
+        }
 
         // Typing finds the next row whose text starts with what was typed in the last second, as a select finds an option (design
         // §13.1, round 10): the letters join in a buffer of the list's, and a match is compared without a string.
