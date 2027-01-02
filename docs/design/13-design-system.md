@@ -6634,12 +6634,12 @@ public sealed record CodeLanguage
     public IReadOnlyList<BracketPair> Brackets { get; init; } = [];      // かっこの間の Enter で 1 段下げ、閉じる方を次の行に置く
     public IReadOnlyList<EnterRule> EnterRules { get; init; } = [];      // Brackets より先に見る規則
     public string AutoCloseBefore { get; init; } = ";:.,=}])> \n\t";     // 後ろがこの字か行の終わりの時だけ閉じる
-    public static CodeLanguage CLike { get; }                            // {} [] () "" '' の組
+    public static CodeLanguage CLike { get; }                            // {} [] () "" '' の組、<> は囲むだけ、/// と // の Enter の規則
 }
 public readonly record struct BracketPair(string Open, string Close);
 public readonly record struct AutoClosePair(string Open, string Close, TokenPlaces NotIn = TokenPlaces.None);
 [Flags] public enum TokenPlaces : byte { None = 0, String = 1, Comment = 2 }
-public sealed record EnterRule(Regex Before, Regex? After, EnterAction Action);
+public sealed record EnterRule(Regex Before, Regex? After, EnterAction Action, string AppendText = "");  // AppendText は次の行の字下げの後に書く字
 public enum EnterAction : byte { None, Indent, IndentOutdent, Outdent }
 
 // 行 CE1b: 検索に足す動作（DV3 の Open・Next・Previous・Close・ToggleMatchCase・ToggleWholeWord は変えない）
