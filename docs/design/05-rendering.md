@@ -2018,8 +2018,17 @@ WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に�
 
 **行 WV1 の試作（PR #2403）:**
 
-- 空の箱だけの exe と、同じ箱に WebView2 の頁を置いた exe を、NativeAOT で発行して比べた。箱だけは 7,232,000 バイト、頁を置いた方は 7,295,488 バイトで、差は 63,488 バイト（約 62 KB）だった。警告はどちらも 0 で、頁を置いた exe も `WebView2Loader.dll` を読み込まない（`dumpbin /dependents`）。
-- 頁を置いた exe は、窓が visual の層を渡した後に環境と visual の形の controller を作り、`NavigateToString` で頁を出す。頁から 1 通のメッセージを受け、`ExecuteScript` で頁の題を読み、画面の 2 点の色を読んで、頁が出たかを確かめる。窓を開く回は別の PC で走らせ、結果は PR #2403 に書く。
+- 空の箱だけの exe と、同じ箱に WebView2 の頁を置いた exe を、NativeAOT で発行して比べた（PR #2403 の 5f03004f3）。箱だけは 7,232,000 バイト、頁を置いた方は 7,314,432 バイトで、差は 82,432 バイトだった。うち静的なローダーが 24,800 バイトで、残りは spike の C# のコード（下の確かめの形を含む）と取り込みの表である。部品の C# は作り直すので、部品が足す量は部品の PR で測る。警告はどちらも 0 で、頁を置いた exe も `WebView2Loader.dll` を読み込まない（`dumpbin /dependents`）。
+- 頁を置いた exe は、窓が visual の層を渡した後に環境と visual の形の controller を作り、`NavigateToString` で頁を出す。頁から 1 通のメッセージを受け、`ExecuteScript` で頁の題を読み、画面の 2 点の色を読んで、頁が出たかを確かめる。i7-1065G7（Iris Plus、125 %）のノート PC で、4 つの形を走らせた:
+
+  | 形 | 層に入れる物 | いつ | 頁の所の画素 |
+  | --- | --- | --- | --- |
+  | control-frame | spike 自身のスワップチェーン（緑） | 層をもらったフレームの中 | `#00FF00`（出る） |
+  | control-late | 同じスワップチェーン | そのフレームの 1 秒後、フレームの外 | `#292929`（窓の地。出ない） |
+  | page | WebView2 の頁 | controller ができた 745 ms、フレームの外 | `#292929`（出ない） |
+  | page-frame | 同じ頁。その後に部分を 1 画素低くして、層が変わるフレームを起こす | | `#404040`（頁の色。出る） |
+
+  controller の `IsVisible` は真、`Bounds` は 0,0,1000,600 で、読んだ点は窓の上、窓は前にあった。頁が出なかったのは、フレームの外で変えた層の中身を、窓が `Commit` しなかったためである。行 NV1 の口で直す（[Issue #2436](https://github.com/YUKIKEDA/XylemUI/issues/2436)、§5.0.6「部品の口」）。部品は、`put_RootVisualTarget` の後に窓へ知らせる。
 
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 2 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297744350)）:**
 
