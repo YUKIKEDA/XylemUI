@@ -629,7 +629,7 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
 
             scene.Swipe(fromY: 90, steps: 10, step: -10, milliseconds: 10);
             scene.Frames(2);
-            Assert.True(scene.Tree.Focus.Focus(far));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(far));
             scene.Frames(1);
             float revealed = scene.Offset.Y;
             scene.Frames(3);
@@ -640,7 +640,7 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
             float before = scene.Offset.Y;
             NodeHandle near = Box(scene.Tree, scene.Content, Scene.At(0, before + 50, 20, 20));
             scene.Tree.SetFocusable(near, true);
-            Assert.True(scene.Tree.Focus.Focus(near));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(near));
             scene.Frames(1);
             float first = scene.Offset.Y;
             scene.Frames(1);
@@ -682,7 +682,7 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
             scene.Swipe(fromY: 90, steps: 10, step: -10, milliseconds: 10);
             scene.Frames(2);
             bool flinging = scene.Scheduler.Pending;
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Frames(1);
             (float Inner, float Outer) revealed = (scene.Tree.ScrollOffsetOf(inner).Y, scene.Offset.Y);
             scene.Frames(3);
@@ -715,7 +715,7 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
             scene.Tree.SetFocusable(leaf, true);
             scene.Draw();
 
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Touch(PointerInputKind.Down, 1, 100, 80, 0);
             scene.Touch(PointerInputKind.Move, 1, 100, 50, 10);
             scene.Touch(PointerInputKind.Move, 1, 100, 20, 20);

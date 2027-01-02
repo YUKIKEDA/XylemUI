@@ -44,16 +44,16 @@ public sealed class DevToolsServerTests
         {
             JsonElement reply = await client.AskAsync("{\"id\":1,\"command\":" + rest + "}");
             Assert.Contains("\"Save\"", reply.GetRawText(), StringComparison.Ordinal);
-            Assert.True(tree.AccessibilityActive);
+            Assert.True(tree.MainWindow.AccessibilityActive);
             clock.Pass();
             _ = app.PumpAndSettle();
-            Assert.False(tree.HasAccessibilityTree);
+            Assert.False(tree.MainWindow.HasAccessibilityTree);
         }
 
         _ = await client.AskAsync(Tree);
-        AccessibilityTree first = tree.Accessibility;
+        AccessibilityTree first = tree.MainWindow.Accessibility;
         _ = await client.AskAsync(Tree);
-        Assert.Same(first, tree.Accessibility);
+        Assert.Same(first, tree.MainWindow.Accessibility);
         Assert.Equal(1, clock.Waiting);
 
         int begun = clock.Begun;
@@ -63,14 +63,14 @@ public sealed class DevToolsServerTests
             await Task.Delay(1, TestContext.Current.CancellationToken);
         }
 
-        Assert.False(tree.HasAccessibilityTree);
+        Assert.False(tree.MainWindow.HasAccessibilityTree);
         clock.Pass();
         _ = await frames;
 
         _ = await client.AskAsync(Tree);
-        Assert.True(tree.AccessibilityActive);
+        Assert.True(tree.MainWindow.AccessibilityActive);
         await client.DisposeAsync();
-        while (tree.HasAccessibilityTree)
+        while (tree.MainWindow.HasAccessibilityTree)
         {
             await Task.Delay(1, TestContext.Current.CancellationToken);
         }
@@ -106,7 +106,7 @@ public sealed class DevToolsServerTests
             _ = await client.AskAsync(Tree);
         }
 
-        AccessibilityTree taken = tree.Accessibility;
+        AccessibilityTree taken = tree.MainWindow.Accessibility;
         taken.Bridge = new SilentBridge();
         taken.Start();
         if (before)
@@ -116,8 +116,8 @@ public sealed class DevToolsServerTests
 
         clock.Pass();
         _ = app.PumpAndSettle();
-        Assert.True(tree.AccessibilityActive);
-        Assert.Same(taken, tree.Accessibility);
+        Assert.True(tree.MainWindow.AccessibilityActive);
+        Assert.Same(taken, tree.MainWindow.Accessibility);
     }
 
     /// <summary>

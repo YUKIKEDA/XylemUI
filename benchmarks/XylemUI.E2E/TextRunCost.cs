@@ -80,7 +80,7 @@ internal static class TextRunCost
         input.SetActive(true);
         frames.Resize(new Size(800, 600), 1);
         frames.RunFrame();
-        if (!tree.Focus.Focus(field))
+        if (!tree.MainWindow.Focus.Focus(field))
         {
             throw new InvalidOperationException("The text field did not take the focus.");
         }
@@ -90,7 +90,7 @@ internal static class TextRunCost
 
         setup.Write(report, "setup");
         using Win32Window? window = treeOnly ? null : new Win32Window("textruns", 800, 600);
-        using Win32Accessibility? provider = window is null ? null : new Win32Accessibility(window, tree);
+        using Win32Accessibility? provider = window is null ? null : new Win32Accessibility(window, tree.MainWindow);
         report.Number("native_padding", nativePadding);
         unsafe
         {
@@ -100,7 +100,7 @@ internal static class TextRunCost
         var first = Mark.Now();
         if (window is null)
         {
-            tree.Accessibility.Start();
+            tree.MainWindow.Accessibility.Start();
         }
         else
         {
@@ -109,7 +109,7 @@ internal static class TextRunCost
         }
 
         first.Write(report, "first");
-        if (!tree.AccessibilityActive)
+        if (!tree.MainWindow.AccessibilityActive)
         {
             throw new InvalidOperationException("The window's WM_GETOBJECT did not make the accessibility tree.");
         }
@@ -139,7 +139,7 @@ internal static class TextRunCost
                 long t1 = Stopwatch.GetTimestamp();
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 long t2 = Stopwatch.GetTimestamp();
-                tree.Accessibility.Update();
+                tree.MainWindow.Accessibility.Update();
                 long t3 = Stopwatch.GetTimestamp();
                 long after = GC.GetAllocatedBytesForCurrentThread();
                 if (i >= 0)

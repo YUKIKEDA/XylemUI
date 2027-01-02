@@ -43,13 +43,13 @@ public sealed class DataGridReadOnlyNoticeTests
         await using HeadlessApp app = await StartAsync(current);
         current.Set(new DataGridCellKey<string, int>(row, column));
         _ = app.PumpAndSettle();
-        NodeHandle before = app.Tree.Focus.Focused;
+        NodeHandle before = app.Tree.MainWindow.Focus.Focused;
 
         _ = app.Keyboard.Press(Key.F2);
         _ = app.PumpAndSettle();
 
         Assert.Equal(announced ? [new HeadlessAnnouncement("Read-only", AnnouncePriority.Normal)] : [], app.Announcements);
-        Assert.Equal(edits, app.Tree.Focus.Focused != before);
+        Assert.Equal(edits, app.Tree.MainWindow.Focus.Focused != before);
     }
 
     /// <summary>

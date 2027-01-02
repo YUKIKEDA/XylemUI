@@ -209,7 +209,7 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
         && (before.HasPartOf(tried) || (tried.ForAll && !before.ForAll && tried.IsOfLine(before)));
 
     private static IEnumerable<NodeHandle> Roots(InspectedWindow window) =>
-        window.Core.Tree.Popups.Opened.Select(popup => popup.Root).Prepend(window.Core.RootNode);
+        window.Core.UiWindow.Popups.Opened.Select(popup => popup.Root).Prepend(window.Core.RootNode);
 
     // The node and those below it, in the order of the tree.
     private static IEnumerable<NodeHandle> Below(UiTree tree, NodeHandle top)
@@ -420,7 +420,7 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
         }
 
         // A popup whose nodes no line of the app made cannot be told from another: its value would go to the next tooltip.
-        private bool IsKnown(PartPath path) => path.HasCall || path.Root == _tree.Root;
+        private bool IsKnown(PartPath path) => path.HasCall || path.Root == window.Core.UiWindow.Root;
 
         private bool IsInTree(NodeHandle node) => _tree.Nodes.IsAlive(node) && _tree.HangsFromRoot(node);
 

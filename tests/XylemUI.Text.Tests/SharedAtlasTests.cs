@@ -397,13 +397,13 @@ public sealed class SharedAtlasTests(UiThreadFixture ui) : IDisposable
 
     private static void DrawAgain(TextScene scene)
     {
-        Invalidation.Invalidate(scene.Tree, scene.Tree.Root, ChangeKind.Color);
+        Invalidation.Invalidate(scene.Tree, scene.Tree.MainWindow.Root, ChangeKind.Color);
         scene.Draw();
     }
 
     // Each glyph the window's lists draw: where, and the coverage the atlas holds at its place now.
     private static List<string> Drawn(TextScene scene, GlyphAtlas atlas) =>
-        [.. Drawn(scene.Window.List, atlas), .. scene.Tree.Popups.Opened.SelectMany(popup => Drawn(popup.List, atlas))];
+        [.. Drawn(scene.Window.List, atlas), .. scene.Tree.MainWindow.Popups.Opened.SelectMany(popup => Drawn(popup.List, atlas))];
 
     private static List<string> Drawn(DisplayList list, GlyphAtlas atlas)
     {

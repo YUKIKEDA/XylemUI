@@ -82,6 +82,27 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     public Func<DataGridEditorLook<TValue>, Element>? Editor { get; init; }
 
     /// <summary>
+    /// Gets how two values of the column compare when the rows are sorted by it (design §13.1, "並べ替えの公開の形");
+    /// <see langword="null"/>, the default, for the type's own order, a <see cref="string"/>'s by its UTF-16 code units
+    /// (<see cref="StringComparer.Ordinal"/>).
+    /// </summary>
+    public IComparer<TValue>? Comparer { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the rows can be sorted by the column (design §13.1, "並べ替えの公開の形"): a header of a column
+    /// that cannot sorts nothing when it is pressed, and Enter and Space on it do not either; <see langword="true"/> by default.
+    /// </summary>
+    public bool CanSort { get; init; } = true;
+
+    /// <summary>
+    /// Gets a value indicating whether the user can move the column (design §13.1, "列の順"; the owner's answers on Issue #1822's
+    /// comments 8088157260 and 8088229329): a header of a column that cannot is not grabbed, and Control with Shift and the arrows
+    /// across on it ask for no move. It still moves along when another column moves past it; a column that keeps its place is a
+    /// frozen one. <see langword="true"/> by default. The grid moves columns only with <c>MoveColumnRequested</c>.
+    /// </summary>
+    public bool CanMove { get; init; } = true;
+
+    /// <summary>
     /// Gets the narrowest the column is, in logical pixels; 0 by default.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative or not a finite number.</exception>
@@ -116,6 +137,14 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     /// </summary>
     public bool IsResizable { get; init; } = true;
 
+    /// <summary>
+    /// Gets the text a copy of the grid's rows gives the column's cell of a row's item (design §13.1, "表のコピー"; the owner's
+    /// decision on Issue #2331's comment 8285285821); <see langword="null"/>, the default, for the value's: its <see cref="Format"/>
+    /// when the column has one, and else the grid's text of the type, with every digit of a <see cref="double"/> or a
+    /// <see cref="decimal"/> as its editor shows, and <c>True</c> or <c>False</c> for a <see cref="bool"/>.
+    /// </summary>
+    public Func<T, string?>? CopyText { get; init; }
+
     /// <inheritdoc/>
     public override string ToString() => "DataGridColumn";
 
@@ -130,6 +159,21 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
 
     bool IDataGridColumn<T, TColumnKey>.IsEditable => Commit is not null;
 
+    bool IDataGridColumn<T, TColumnKey>.CanSort => CanSort;
+
+    bool IDataGridColumn<T, TColumnKey>.CanMove => CanMove;
+
+    DataGridSortKeys IDataGridColumn<T, TColumnKey>.SortKeys(IReadOnlyList<T> items)
+    {
+        var keys = new TValue[items.Count];
+        for (int i = 0; i < keys.Length; i++)
+        {
+            keys[i] = Value(items[i]);
+        }
+
+        return new DataGridSortKeys<TValue>(keys, Comparer);
+    }
+
     bool IDataGridColumn<T, TColumnKey>.Edits(T item) => Commit is not null && (CanEdit?.Invoke(item) ?? true);
 
     bool IDataGridColumn<T, TColumnKey>.Turns => Commit is not null && Format is null && DataGridDefaults.Checks<TValue>();
@@ -142,6 +186,22 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
             item,
             DataGridDefaults.Turned(Value(item))
         );
+
+    void IDataGridColumn<T, TColumnKey>.WriteCopy(T item, ref CopyWriter text)
+    {
+        if (CopyText is { } copy)
+        {
+            text.Write(copy(item));
+        }
+        else if (Format is { } format)
+        {
+            text.Write(format(Value(item)));
+        }
+        else
+        {
+            DataGridDefaults.WriteCopy(Value(item), ref _formats, ref text);
+        }
+    }
 
     // The check box of a cell of bool, which shows the row's value: assistive technology reads its state in the cell, and it takes
     // neither the presses, which are the grid's, nor a stop of Tab. Assistive technology's click still reaches the box and turns

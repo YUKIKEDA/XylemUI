@@ -34,8 +34,8 @@ internal sealed class InspectedWindow(int id, string title, WindowCore core)
     {
         if (_readers++ == 0)
         {
-            _madeAccessibility = !Core.Tree.AccessibilityActive;
-            Core.Tree.Accessibility.Start();
+            _madeAccessibility = !Core.UiWindow.AccessibilityActive;
+            Core.UiWindow.Accessibility.Start();
         }
     }
 
@@ -46,7 +46,7 @@ internal sealed class InspectedWindow(int id, string title, WindowCore core)
     {
         if (--_readers == 0 && _madeAccessibility)
         {
-            Core.Tree.DropAccessibility();
+            Core.UiWindow.DropAccessibility();
         }
     }
 }

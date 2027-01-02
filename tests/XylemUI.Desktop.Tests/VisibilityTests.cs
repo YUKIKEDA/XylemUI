@@ -168,15 +168,15 @@ public sealed class VisibilityTests
 
         _ = app.Focus(a);
         _ = app.Keyboard.Press(Key.Tab);
-        NodeHandle forward = app.Tree.Focus.Focused;
+        NodeHandle forward = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
-        NodeHandle backward = app.Tree.Focus.Focused;
+        NodeHandle backward = app.Tree.MainWindow.Focus.Focused;
         bool focusedHidden = app.Focus(b);
         visibility.Set(Visibility.Visible);
         _ = app.PumpAndSettle();
         _ = app.Focus(a);
         _ = app.Keyboard.Press(Key.Tab);
-        NodeHandle shown = app.Tree.Focus.Focused;
+        NodeHandle shown = app.Tree.MainWindow.Focus.Focused;
         _ = app.PumpAndSettle();
 
         Assert.Equal(d.Node, forward);
@@ -223,15 +223,15 @@ public sealed class VisibilityTests
         _ = app.Focus(a);
         visibility.Set(Visibility.Hidden);
         _ = app.PumpAndSettle();
-        NodeHandle other = app.Tree.Focus.Focused;
+        NodeHandle other = app.Tree.MainWindow.Focus.Focused;
         visibility.Set(Visibility.Visible);
         _ = app.PumpAndSettle();
         _ = app.Focus(c);
         visibility.Set(Visibility.Hidden);
-        (bool None, int Outs) lost = (app.Tree.Focus.Focused.IsNone, outs);
+        (bool None, int Outs) lost = (app.Tree.MainWindow.Focus.Focused.IsNone, outs);
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Tab);
-        NodeHandle next = app.Tree.Focus.Focused;
+        NodeHandle next = app.Tree.MainWindow.Focus.Focused;
         _ = app.PumpAndSettle();
 
         Assert.Equal(a.Node, other);
@@ -384,7 +384,11 @@ public sealed class VisibilityTests
         (int LayoutRoots, bool Painted, DirtyFlags RootLayout) Marks()
         {
             ref UiNode root = ref tree.Nodes.GetRef(app.RootNode);
-            return (tree.LayoutRoots.Count, tree.PaintUpdates.Count > 0, (root.Dirty.SelfDirty | root.Dirty.SubtreeDirty) & DirtyFlags.Layout);
+            return (
+                tree.MainWindow.LayoutRoots.Count,
+                tree.MainWindow.PaintUpdates.Count > 0,
+                (root.Dirty.SelfDirty | root.Dirty.SubtreeDirty) & DirtyFlags.Layout
+            );
         }
 
         visibility.Set(Visibility.Hidden);
@@ -394,7 +398,7 @@ public sealed class VisibilityTests
         (int, bool, DirtyFlags) showing = Marks();
         _ = app.PumpAndSettle();
         tree.SetStyle(box.Node, tree.Nodes.GetRef(box.Node).Layout.Style with { Hidden = true });
-        int styled = tree.LayoutRoots.Count;
+        int styled = tree.MainWindow.LayoutRoots.Count;
         _ = app.PumpAndSettle();
 
         Assert.Equal((0, true, DirtyFlags.None), hiding);

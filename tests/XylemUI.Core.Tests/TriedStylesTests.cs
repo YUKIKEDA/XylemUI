@@ -181,7 +181,7 @@ public sealed class TriedStylesTests : IDisposable
             _ = box.Padding(8).Border(new BorderWidths(1), new Paint(Blue));
             TryPadding(tree, box.Node, 12);
 
-            tree.Scale = 1.5f;
+            tree.MainWindow.Scale = 1.5f;
 
             Assert.Equal(EdgeInsets.Px(12, 12, 12, 12), Shown(tree, box.Node).Padding);
             Assert.Equal(EdgeInsets.Px(8, 8, 8, 8), tree.WrittenStyleOf(box.Node).Padding);

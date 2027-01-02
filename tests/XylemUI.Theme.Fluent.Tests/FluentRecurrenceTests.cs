@@ -321,7 +321,7 @@ public sealed class FluentRecurrenceTests
 
     private static (SemanticsRole Role, string? Name) Focused(HeadlessApp app)
     {
-        AccessibilityNodeInfo info = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused));
+        AccessibilityNodeInfo info = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
         return (info.Role, info.Name);
     }
 

@@ -64,8 +64,8 @@ public sealed unsafe partial class UiaTests
             RunAccessibilityStage(window);
             (string Names, System.Windows.Rect Close) before = ReadButtons(hwnd);
             Win32Accessibility provider = window.Window.Accessibility!;
-            AccessibilityNodeId saveId = window.Tree.Accessibility.Find(save.Node)!.Id;
-            AccessibilityNodeId fieldId = window.Tree.Accessibility.Find(field.Node)!.Id;
+            AccessibilityNodeId saveId = window.Tree.MainWindow.Accessibility.Find(save.Node)!.Id;
+            AccessibilityNodeId fieldId = window.Tree.MainWindow.Accessibility.Find(field.Node)!.Id;
             void Request()
             {
                 var click = new AccessKit.ActionRequest { Action = AccessKit.ActionClick, TargetNode = saveId.Value };

@@ -162,7 +162,7 @@ internal static class ProgressRingCost
             for (int i = 0; i < Samples; i++)
             {
                 _time.Now += TimeSpan.FromMilliseconds(16);
-                _tree.Animations.Tick(_time.Now);
+                _tree.MainWindow.Animations.Tick(_time.Now);
                 long start = Stopwatch.GetTimestamp();
                 LayoutEngine.RunLayoutPass(_tree);
                 layouts[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;

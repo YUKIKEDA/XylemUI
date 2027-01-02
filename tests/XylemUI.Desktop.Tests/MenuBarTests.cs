@@ -35,7 +35,7 @@ public sealed class MenuBarTests
         await using Bar bar = await Start();
         HeadlessApp app = bar.App;
         var steps = new List<(NodeHandle Focused, int Popups)>();
-        void Read() => steps.Add((app.Tree.Focus.Focused, app.Popups.Count));
+        void Read() => steps.Add((app.Tree.MainWindow.Focus.Focused, app.Popups.Count));
 
         PressAlt(app);
         Read();
@@ -54,20 +54,20 @@ public sealed class MenuBarTests
         _ = app.Keyboard.Press(Key.F5, KeyModifiers.Alt);
         _ = app.Keyboard.Up(Key.LeftAlt);
         _ = app.PumpAndSettle();
-        NodeHandle afterKey = app.Tree.Focus.Focused;
+        NodeHandle afterKey = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Down(Key.LeftAlt, KeyModifiers.Alt);
         app.Pointer.Click(bar.Content);
         _ = app.Keyboard.Up(Key.LeftAlt);
         _ = app.PumpAndSettle();
-        NodeHandle afterPress = app.Tree.Focus.Focused;
+        NodeHandle afterPress = app.Tree.MainWindow.Focus.Focused;
         bar.SecondMenu.Set(true);
         _ = app.PumpAndSettle();
         var withMenu = new List<(string Focused, int Popups)>();
         PressAlt(app);
-        withMenu.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+        withMenu.Add((bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count));
         _ = app.Keyboard.Press(Key.F10);
         _ = app.PumpAndSettle();
-        withMenu.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+        withMenu.Add((bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count));
 
         NodeHandle file = bar.File.Node;
         NodeHandle content = bar.Content.Node;
@@ -100,7 +100,7 @@ public sealed class MenuBarTests
         bar.Notice.Set(true);
         _ = app.PumpAndSettle();
         var steps = new List<(string Focused, int Popups)>();
-        void Read() => steps.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+        void Read() => steps.Add((bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count));
 
         PressAlt(app);
         Read();
@@ -139,8 +139,8 @@ public sealed class MenuBarTests
         HeadlessApp app = bar.App;
         bar.Attached.Set(true);
         _ = app.PumpAndSettle();
-        var steps = new List<(string Focused, int Popups)> { (bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count) };
-        void Read() => steps.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+        var steps = new List<(string Focused, int Popups)> { (bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count) };
+        void Read() => steps.Add((bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count));
 
         PressAlt(app);
         Read();
@@ -187,12 +187,12 @@ public sealed class MenuBarTests
         _ = app.PumpAndSettle();
         bar.NewNotice.Set(true);
         _ = app.PumpAndSettle();
-        var steps = new List<(string Focused, int Popups)> { (bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count) };
+        var steps = new List<(string Focused, int Popups)> { (bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count) };
         foreach (Key key in (Key[])[Key.Down, Key.Right, Key.Left, Key.Up, Key.Escape])
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            steps.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+            steps.Add((bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count));
         }
 
         Assert.Equal([("New", 2), ("Recent", 2), ("One", 3), ("Recent", 2), ("New", 2), ("File", 0)], steps);
@@ -225,7 +225,7 @@ public sealed class MenuBarTests
         foreach (Key key in (Key[])[Key.Right, Key.Right, Key.Left])
         {
             _ = app.Keyboard.Press(key);
-            moves.Add(app.Tree.Focus.Focused);
+            moves.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         var opens = new List<(string Focused, int Popups)>();
@@ -233,7 +233,7 @@ public sealed class MenuBarTests
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            opens.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+            opens.Add((bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count));
         }
 
         Assert.Equal([bar.View.Node, bar.File.Node, bar.View.Node], moves);
@@ -270,7 +270,7 @@ public sealed class MenuBarTests
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            steps.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+            steps.Add((bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count));
         }
 
         Assert.Equal([("Zoom", 1), ("New", 1), ("Recent", 1), ("One", 2), ("Recent", 1), ("One", 2), ("Zoom", 1), ("View", 0)], steps);
@@ -305,7 +305,7 @@ public sealed class MenuBarTests
         void Read()
         {
             _ = app.PumpAndSettle();
-            steps.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+            steps.Add((bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count));
         }
 
         _ = app.Keyboard.Press(Key.V, KeyModifiers.Alt);
@@ -327,7 +327,7 @@ public sealed class MenuBarTests
         void ReadDialog()
         {
             _ = app.PumpAndSettle();
-            inDialog.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+            inDialog.Add((bar.NameOf(app.Tree.MainWindow.Focus.Focused), app.Popups.Count));
         }
 
         ReadDialog();
@@ -366,7 +366,7 @@ public sealed class MenuBarTests
         void Read()
         {
             _ = app.PumpAndSettle();
-            steps.Add(app.Popups.Count == 0 ? "none" : bar.NameOf(app.Tree.Popups.Opened[0].Anchor));
+            steps.Add(app.Popups.Count == 0 ? "none" : bar.NameOf(app.Tree.MainWindow.Popups.Opened[0].Anchor));
         }
 
         MoveOver(app, bar.View);
@@ -404,19 +404,19 @@ public sealed class MenuBarTests
         for (int i = 0; i < 3; i++)
         {
             _ = app.Keyboard.Press(Key.Tab);
-            tabs.Add(bar.NameOf(app.Tree.Focus.Focused));
+            tabs.Add(bar.NameOf(app.Tree.MainWindow.Focus.Focused));
         }
 
         _ = app.Keyboard.Press(Key.F10);
         app.Pointer.Click(bar.Second);
         _ = app.PumpAndSettle();
-        string afterPress = bar.NameOf(app.Tree.Focus.Focused);
+        string afterPress = bar.NameOf(app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
 
         Assert.Equal(["second", "content", "second"], tabs);
         Assert.Equal("second", afterPress);
-        Assert.Equal("content", bar.NameOf(app.Tree.Focus.Focused));
+        Assert.Equal("content", bar.NameOf(app.Tree.MainWindow.Focus.Focused));
     }
 
     /// <summary>
@@ -463,12 +463,12 @@ public sealed class MenuBarTests
             _ = app.PumpAndSettle();
         }
 
-        (bool Cues, int Popups) selected = (app.Tree.AccessKeyCues.Get(), app.Popups.Count);
+        (bool Cues, int Popups) selected = (app.Tree.MainWindow.AccessKeyCues.Get(), app.Popups.Count);
         shown.Set(false);
         _ = app.PumpAndSettle();
 
         Assert.Equal((true, opens ? 1 : 0), selected);
-        Assert.Equal((false, 0), (app.Tree.AccessKeyCues.Get(), app.Popups.Count));
+        Assert.Equal((false, 0), (app.Tree.MainWindow.AccessKeyCues.Get(), app.Popups.Count));
     }
 
     // A popup that takes no focus, beside its anchor.
