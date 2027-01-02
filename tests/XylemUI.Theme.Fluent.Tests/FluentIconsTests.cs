@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text;
@@ -162,6 +163,210 @@ public sealed class FluentIconsTests
 
         Assert.Equal(["Add"], app.FindByRole(SemanticsRole.Button).Select(b => app.AccessibilityOf(b).Name));
         Assert.Equal(["Delete"], app.FindByRole(SemanticsRole.Image).Select(i => app.AccessibilityOf(i).Name));
+    }
+
+    /// <summary>
+    /// An icon that matches the direction is drawn mirrored about its middle where the layout runs from right to left, in the same
+    /// place, and one that does not match it is drawn as it is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app of 240 x 200 on WARP: rows of four icons of 24: Send24Regular, which its font's makers mark as mirrored;
+    ///   ChevronRight20Regular with MatchDirection set by the app; the same with 10 of padding at its left alone; and
+    ///   ChevronRight20Regular as it is. The rows run from left to right; in the second, each icon's own direction is right to left. In
+    ///   the third, the icons are turned left to right by a transform, which the row sets (the padded one in a box).
+    /// - Below, two boxes 12 wide that clip a Send24Regular at their left: one of each of the last two kinds.
+    ///
+    /// Steps:
+    /// - Settle and read the pixels of each icon; take the direction of the second row away, settle, and read again.
+    ///
+    /// Expected:
+    /// - In each row the icons are at the same places. In the second row the first three are, pixel by pixel, those of the third row,
+    ///   not empty, and differ from those of the first; the last is that of the first. The clipped icons are the same and not empty.
+    /// - With the direction gone, the second row is the first.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Icon_MatchingTheDirection_IsMirroredWhereItRunsRightToLeft()
+    {
+        var mirror = Matrix3x2.CreateScale(-1, 1);
+        IconGlyph chevron = FluentIcons.ChevronRight20Regular;
+        IconGlyph[] glyphs = [FluentIcons.Send24Regular, chevron with { MatchDirection = true }, chevron with { MatchDirection = true }, chevron];
+        Assert.Equal([true, true, true, false], glyphs.Select(static glyph => glyph.MatchDirection));
+        var second = new List<Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        IconRow("ltr", static (_, icon) => icon),
+                        IconRow("rtl", TurnByDirection),
+                        IconRow("turned", (at, icon) => at == 3 ? icon : icon.Transform(mirror)),
+                        Row(
+                                Elements
+                                    .Box(Icon(glyphs[0]).Direction(global::XylemUI.Direction.Rtl).FlexShrink(0))
+                                    .Width(12)
+                                    .Overflow(Overflow.Hidden, Overflow.Hidden)
+                                    .TestId("cut"),
+                                Elements
+                                    .Box(Icon(glyphs[0]).Transform(mirror).FlexShrink(0))
+                                    .Width(12)
+                                    .Overflow(Overflow.Hidden, Overflow.Hidden)
+                                    .TestId("cut-turned")
+                            )
+                            .Gap(20)
+                    )
+                    .Gap(10)
+                    .Padding(10),
+            new HeadlessOptions
+            {
+                Width = 240,
+                Height = 200,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Color[] frame = app.Capture(out int width, out _);
+
+        for (int i = 0; i < glyphs.Length; i++)
+        {
+            Color[] ltr = Pixels(frame, width, $"ltr{i}");
+            Color[] rtl = Pixels(frame, width, $"rtl{i}");
+            Color[] turned = Pixels(frame, width, $"turned{i}");
+            Assert.Equal(app.Tree.GetRect(app.Find($"ltr{i}").Node).X, app.Tree.GetRect(app.Find($"rtl{i}").Node).X);
+            Assert.Equal(turned, rtl);
+            Assert.True(rtl.Distinct().Count() > 1);
+            Assert.Equal(i == 3, ltr.SequenceEqual(rtl));
+        }
+
+        Color[] cut = Pixels(frame, width, "cut");
+        Assert.Equal(Pixels(frame, width, "cut-turned"), cut);
+        Assert.True(cut.Distinct().Count() > 1);
+
+        foreach (Element icon in second)
+        {
+            _ = icon.Direction(null);
+        }
+
+        _ = app.PumpAndSettle();
+        frame = app.Capture(out width, out _);
+        for (int i = 0; i < glyphs.Length; i++)
+        {
+            Assert.Equal(Pixels(frame, width, $"ltr{i}"), Pixels(frame, width, $"rtl{i}"));
+        }
+
+        Element TurnByDirection(int at, Element icon)
+        {
+            second.Add(icon);
+            return icon.Direction(global::XylemUI.Direction.Rtl);
+        }
+
+        // The padded icon is turned inside a box that has the padding, since a transform turns a node about the middle of its whole box.
+        Element IconRow(string name, Func<int, Element, Element> dress)
+        {
+            var icons = new Element[glyphs.Length];
+            for (int i = 0; i < icons.Length; i++)
+            {
+                Element icon = Icon(glyphs[i], 24);
+                if (i == 2)
+                {
+                    icon = name == "turned" ? Elements.Box(dress(i, icon)).Padding(10, 0, 0, 0) : dress(i, icon.Padding(10, 0, 0, 0));
+                }
+                else
+                {
+                    icon = dress(i, icon);
+                }
+
+                icons[i] = Elements.Box(icon).TestId($"{name}{i}");
+            }
+
+            return Row(icons).Gap(10);
+        }
+
+        Color[] Pixels(Color[] source, int stride, string id)
+        {
+            (int centerX, int centerY) = app.CenterOf(app.Find(id));
+            Rect box = app.Tree.GetRect(app.Find(id).Node);
+            (int w, int h) = ((int)box.Width, (int)box.Height);
+            var pixels = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                source.AsSpan(((centerY - (h / 2) + y) * stride) + centerX - (w / 2), w).CopyTo(pixels.AsSpan(y * w));
+            }
+
+            return pixels;
+        }
+    }
+
+    /// <summary>
+    /// A locale written from right to left alone mirrors no icon: no locale sets the layout's direction until the second PR of row P03b9
+    /// (design §3.5, "途中の段").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two headless apps of 60 x 60 on WARP with a Send24Regular at the middle: one whose only locale is "en", one "ar".
+    ///
+    /// Steps:
+    /// - Settle each and read its frame.
+    ///
+    /// Expected:
+    /// - The two frames are the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Icon_InAnArabicLocale_IsNotMirroredYet()
+    {
+        Color[] english = await FrameIn(CldrLocales.En);
+        Color[] arabic = await FrameIn(CldrLocales.Ar);
+
+        Assert.Equal(english, arabic);
+
+        static async Task<Color[]> FrameIn(LocaleData locale)
+        {
+            await using HeadlessApp app = await HeadlessApp.StartAsync(
+                () => Column(Icon(FluentIcons.Send24Regular)).AlignItems(AlignItems.Center).Padding(18),
+                new HeadlessOptions
+                {
+                    Width = 60,
+                    Height = 60,
+                    SupportedLocales = [locale],
+                    Renderer = () => new WarpRenderer(),
+                }
+            );
+            _ = app.PumpAndSettle();
+            return app.Capture(out _, out _);
+        }
+    }
+
+    /// <summary>
+    /// The tool writes, from the pinned maps and the list of mirrored icons, the file the repository holds.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The maps of vendor/versions.lock in vendor/out/fluent; the tool this project's build built, which holds MirroredIcons.txt.
+    ///
+    /// Steps:
+    /// - Run <c>FluentIconsTool generate</c> into a file of a temporary folder.
+    ///
+    /// Expected:
+    /// - The file is the same text as src/XylemUI.Theme.Fluent/FluentIcons.g.cs.
+    /// </remarks>
+    [Fact]
+    public void Generate_FromThePinnedMaps_WritesTheCommittedFile()
+    {
+        string root = RepositoryRoot();
+        string directory = Directory.CreateTempSubdirectory("xylemui-icons-").FullName;
+        try
+        {
+            string output = Path.Combine(directory, "FluentIcons.g.cs");
+
+            _ = RunTool(root, "generate", Path.Combine(root, "vendor", "out", "fluent"), output);
+
+            string committed = File.ReadAllText(Path.Combine(root, "src", "XylemUI.Theme.Fluent", "FluentIcons.g.cs")).ReplaceLineEndings("\n");
+            Assert.True(committed == File.ReadAllText(output), "FluentIcons.g.cs is not what the tool writes: run FluentIconsTool generate.");
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     /// <summary>

@@ -16,6 +16,13 @@ namespace XylemUI.Primitives;
 /// <param name="Size">The size the glyph was drawn for, in logical pixels.</param>
 public readonly record struct IconGlyph(string Family, int CodePoint, float Size)
 {
+    /// <summary>
+    /// Gets a value indicating whether the glyph is drawn mirrored, left and right, where the layout runs from right to left (design
+    /// §3.5, "部品"): that of an arrow that means back or forward, for example. Flutter's <c>IconData.matchTextDirection</c>. The place
+    /// and the size of the icon do not change. <see langword="false"/> unless set.
+    /// </summary>
+    public bool MatchDirection { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -91,6 +98,8 @@ public static partial class Primitive
         {
             _ = icon.Foreground(c);
         }
+
+        tree.Nodes.GetRef(icon.Node).Text!.MirrorsRightToLeft = glyph.MatchDirection;
 
         IconsOf.GetValue(tree, static made => new IconMarks(made)).Add(icon.Node, ownColor: color is not null);
 

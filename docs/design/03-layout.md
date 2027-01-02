@@ -1196,10 +1196,13 @@ public readonly record struct IconGlyph { public bool MatchDirection { get; init
 - **引き出しと通知:** `DrawerSide` の `Start`・`End`（Issue #1065 の問い 14、[コメント 7437500290](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）と、`ToastPlacement` の `Start`・`End` の付く値（[Issue #1302 の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）は、右から左で左右を替える。導いた: 対象の無い TeachingTip も、`BottomEnd` と同じ側へ移る
 - **ドック（決定、記録 3）:** `DockSide` の左右と、横に分けた区画の並びは変えない。利用者が置いた場所を、言語で動かさないためである。パネルの中身と、タブの並びは反対になる
 - **タイトルバー（決定、記録 1）:** 自前のタイトルバーでは、最小化・最大化・閉じるのボタンを左上へ移す。閉じるが左の端である。Microsoft の[タイトルバーの頁](https://learn.microsoft.com/en-us/windows/apps/develop/title-bar)も、右から左の言語では左上に置くと書く（2027-01-02 に読んだ）。システムメニューは `TPM_RIGHTALIGN` と `TPM_LAYOUTRTL` を付けて出す。OS のタイトルバーの窓は、この決定に入っていない。実装の 8 つ目で上流を調べて聞く
-- **アイコン（決定、記録 3）:** Fluent UI System Icons の配布元が「裏返す」と印を付けた物（`metadata.json` の `directionType` が `mirror`、約 100 種）は、右から左で左右を裏返す。印は版 1.1.344（コミット `a347af95`）から 1 度だけ読み、一覧をリポジトリに置く。生成器（`tools/FluentIconsTool`）がこの一覧から欄を書く
+- **アイコン（決定、記録 3）:** Fluent UI System Icons の配布元が「裏返す」と印を付けた物（`metadata.json` の `directionType` が `mirror`、101 種）は、右から左で左右を裏返す。印は版 1.1.344（コミット `a347af95`）から 1 度だけ読み、一覧をリポジトリに置く。生成器（`tools/FluentIconsTool`）がこの一覧から欄を書く
   - 印の無い物は、部品かアプリが付ける。ChevronRight と ArrowLeft には印が無いので、サブメニューの印、木の開閉の印、戻るボタンの矢印は、Fluent の部品が裏返す
   - 欄の名前は `IconGlyph.MatchDirection` にする（決定、記録 4）。Flutter の `IconData.matchTextDirection` に当たる
   - 裏返すのは絵だけで、置く場所と当たりの範囲は変わらない。Flutter の `Icon` も、中心の周りに横を −1 倍して描く（`widgets/icon.dart` 333〜340 行目）
+  - 導いた（行 P03b5）: 文字の葉が「右から左で裏返す」という 1 ビットを持ち（空いていたビットなので、葉は大きくならない）、描く時に、ノードの向きのビットと両方が立っていれば、葉の内側の中央を軸に横を −1 倍して描く。並べ直しの後の描き直しで向きが変わるので、`Icon` は向きを見張らない。アプリが `Transform` で回したアイコンは、裏返した絵が回る。裏返した字は、ほかの裏返した文字と同じくグレースケールで描く（§5.0.3「ClearType」）
+  - 導いた（行 P03b5）: 一覧は `tools/FluentIconsTool/MirroredIcons.txt` に置く。2,654 個のうち 101 個に印があり、2 つのフォントで 830 個の字形になる。名前に向きの付いた字形（`ic_fluent_calendar_rtl_24_regular` など、`_ltr` と `_rtl`）は、向きを決めて描いた別の字形なので、裏返さない。フォントの版を上げる時は、一覧も読み直す
+  - 導いた（行 P03b5）: 部品の描く関数が描く字形（チェックの印、星、棒の矢印、開閉の印）には、印のある物が無い。向きで入れ替える物は、行 P03b9 の 1 つ目で、部品が側を選ぶ
 - **自分で左右を替えている部品（導いた）:** `Cascader` と `AnnotatedScrollBar` は、ロケールを読んで自分で左右を入れ替えている。layout も反転すると 2 度入れ替わるので、ロケールが並びの向きを決めるようになる行 P03b9 で、自分の入れ替えを消す
 - **名前に左右の入った値（決定、記録 4）:** `NavigationViewMode` の `Left`・`LeftCompact`・`LeftMinimal`、`CommandBarLabelPosition.Right`、縦の Slider の `TickPlacement.TopLeft`・`BottomRight` は、右から左では反対の側になる。これらは、アプリが選ぶ部品の形だからである。そうなることを XML の説明に書く。`DockSide` は利用者が置いた場所なので、画面の左右のままである。WinUI は部品の全体を映す（`dxaml/xcp/core/core/elements/uielement.cpp` 2235〜2262 行目）ので、同じ名前のまま反対の側に来る
 - **色の面（決定、記録 4）:** 色を 2 つの軸で選ぶ面（`ColorArea`）も、横の軸を反対にする。導いた: 矢印は、つまみを画面の向きへ動かす。WinUI（`controls/dev/ColorPicker/ColorSpectrum.cpp` 188〜193 行目）と Avalonia（`Avalonia.Controls.ColorPicker/ColorSpectrum/ColorSpectrum.cs` 324〜329 行目）も、面が反転するのでキーを入れ替える

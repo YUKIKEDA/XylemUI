@@ -1652,7 +1652,11 @@ internal sealed partial class WindowFrames
         {
             // Asked before the text's own data is read, which takes longer than the check (design §5.0, "Lines beside the clip").
             Vector4 clip = _building.ClipOfText();
-            if (!IsTextBeside(clip, leaf, box.X, box.Y, after.Layout.Rect))
+            if (leaf.MirrorsRightToLeft && after.Layout.Style.RightToLeft)
+            {
+                DrawMirrored(leaf, box.X, box.Y, after.Layout.Rect.Width, TextColor(leaf, visual, text));
+            }
+            else if (!IsTextBeside(clip, leaf, box.X, box.Y, after.Layout.Rect))
             {
                 Edges inset = leaf.PaddingBorder;
                 DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text), clip);
@@ -2375,6 +2379,18 @@ internal sealed partial class WindowFrames
             aliased,
             Near(entry.Layout, 0, result, left, clip)
         );
+    }
+
+    // A text that has a direction, as an icon's glyph, in a node laid out from right to left: drawn mirrored about the middle of its
+    // content box, as Flutter's Icon mirrors its glyph (icon.dart lines 333 to 340; design §3.5). The clip is read inside the mirroring.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawMirrored(TextLeaf text, float x, float y, float width, Color color)
+    {
+        Edges inset = text.PaddingBorder;
+        float left = x + inset.Left;
+        _building.PushTransform(new Matrix3x2(-1, 0, 0, 1, left + x + width - inset.Right, 0));
+        DrawText(text, left, y + inset.Top, color, _building.ClipOfText());
+        _building.Pop();
     }
 
     // The lines of the width the layout committed, from the content box's top left, each at its baseline and its left edge.

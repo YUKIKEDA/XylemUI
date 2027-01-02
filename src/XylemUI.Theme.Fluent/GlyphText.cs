@@ -7,6 +7,7 @@ namespace XylemUI.Theme.Fluent;
 /// One glyph of the icon font laid out once and drawn from a draw function, centered in a box: the mark of a check box and a
 /// rating's star, which a draw function paints in the color of the part's state (design §13.1, "テーマ"). The layout is made once
 /// with the part; each draw lays it out again through the text tools' cache, which the same text, style, and width hit.
+/// It is never mirrored: none of the glyphs it draws has <see cref="IconGlyph.MatchDirection"/> (design §3.5, "部品").
 /// </summary>
 /// <param name="glyph">The glyph.</param>
 /// <param name="size">The size it is drawn at, in logical pixels.</param>
