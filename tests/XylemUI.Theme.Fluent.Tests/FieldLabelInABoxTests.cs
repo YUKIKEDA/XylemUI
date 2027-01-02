@@ -341,7 +341,10 @@ public sealed class FieldLabelInABoxTests
             ),
             "Slider" => Primitive.Slider(Signal.Create(0.5)),
             "Fluent.Slider" => Fluent.Slider(Signal.Create(0.5)),
-            "Range slider" => Primitive.Slider(Signal.Create(new SliderRange(0.2, 0.6)), new SliderOptions { StartName = static () => "From", EndName = static () => "To" }),
+            "Range slider" => Primitive.Slider(
+                Signal.Create(new SliderRange(0.2, 0.6)),
+                new SliderOptions { StartName = static () => "From", EndName = static () => "To" }
+            ),
             "ColorSlider" => Primitive.ColorSlider(Signal.Create(Red), HsvChannel.Hue),
             "ColorArea" => Primitive.ColorArea(Signal.Create(Red)),
             "Rating" => Primitive.Rating(Signal.Create<double?>(1), static _ => Elements.Text("star")),

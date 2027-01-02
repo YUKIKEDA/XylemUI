@@ -137,7 +137,9 @@ public static class SelectionApp
                     .Accessible(new AccessibilityInfo { Name = "Folders" }),
                 Fluent.Field(
                     Text("Budget"),
-                    () => Box(Fluent.Slider(budget, new SliderOptions { StartName = static () => "Lowest", EndName = static () => "Highest" })).Width(240),
+                    () =>
+                        Box(Fluent.Slider(budget, new SliderOptions { StartName = static () => "Lowest", EndName = static () => "Highest" }))
+                            .Width(240),
                     new FieldOptions { Required = true }
                 )
             )
