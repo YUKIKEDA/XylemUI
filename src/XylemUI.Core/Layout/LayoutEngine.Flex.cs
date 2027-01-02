@@ -265,6 +265,16 @@ internal static partial class LayoutEngine
         // scrollbar gutter); the floors of the container's sizes are the padding and border alone (GutterMain, GutterCross).
         Size gutter = style.ScrollbarGutter;
         Edges inset = WithGutter(PaddingBorder(tree, in style, input.ParentSize.Width), in style);
+
+        // A right-to-left container is laid out in its mirror: the left and the right of its inset and of its items' margins change
+        // places (MirrorMargins), the algorithm runs as it does left to right, and FinalLayoutPass mirrors each item's place back.
+        // So the main axis of a row and the cross axis of a column run from the right (Flutter's _flipMainAxis and _flipCrossAxis,
+        // rendering/flex.dart lines 847 to 871; Taffy 0.15.1's flexbox.rs lines 753 to 760).
+        if (style.RightToLeft)
+        {
+            inset = Mirrored(inset);
+        }
+
         bool mainIsDefinite = row ? widthIsDefinite : heightIsDefinite;
         bool crossIsDefinite = row ? heightIsDefinite : widthIsDefinite;
         bool hasDefiniteCross = crossIsDefinite && !float.IsNaN(known.Cross(row));
@@ -309,6 +319,7 @@ internal static partial class LayoutEngine
             HasDefiniteMainSize = mainIsDefinite && !float.IsNaN(known.Main(row)),
             HasDefiniteCrossSize = hasDefiniteCross,
             CrossAvailableSpaceIsDefinite = hasDefiniteCross || input.Available.Cross(row).IsDefinite,
+            RightToLeft = style.RightToLeft,
             GapMain = row ? columnGap : rowGap,
             GapCross = row ? rowGap : columnGap,
             AlignItems = alignItems,
@@ -406,7 +417,25 @@ internal static partial class LayoutEngine
             child = c.NextSibling;
             i++;
         }
+
+        if (constants.RightToLeft)
+        {
+            MirrorMargins(items);
+        }
     }
+
+    // The items of a right-to-left container in its mirror (FlexConstantsOf): the left and the right margin change places.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void MirrorMargins(Span<FlexItem> items)
+    {
+        foreach (ref FlexItem item in items)
+        {
+            item.Margin = Mirrored(item.Margin);
+            (item.AutoLeft, item.AutoRight) = (item.AutoRight, item.AutoLeft);
+        }
+    }
+
+    private static Edges Mirrored(Edges edges) => new(edges.Right, edges.Top, edges.Left, edges.Bottom);
 
     // The minimum and the maximum an item's sizing keywords give it (row L3): stretch takes the container's content box less
     // the item's margins, and a content keyword in a height is the content's height, measured with no height of the item on a
@@ -1613,17 +1642,21 @@ internal static partial class LayoutEngine
                 float crossOffset = totalCross + item.OffsetCross + line.OffsetCross;
                 float cross = crossOffset + item.Margin.CrossStart(row);
                 (float dx, float dy) = item.HasInset
-                    ? RelativeOffset(in tree.Nodes.GetRef(item.Node).Layout.Style, constants.NodeInnerSize.Width, constants.NodeInnerSize.Height)
+                    ? RelativeOffset(
+                        in tree.Nodes.GetRef(item.Node).Layout.Style,
+                        constants.NodeInnerSize.Width,
+                        constants.NodeInnerSize.Height,
+                        constants.RightToLeft
+                    )
                     : (0, 0);
                 tree.Nodes.GetRef(item.Node).Layout.RelativeY = dy;
-                if (row)
+                (float x, float y) = row ? (main, cross) : (cross, main);
+                if (constants.RightToLeft)
                 {
-                    Place(tree, item.Node, main + dx, cross + dy);
+                    x = containerSize.Width - x - size.Width;
                 }
-                else
-                {
-                    Place(tree, item.Node, cross + dx, main + dy);
-                }
+
+                Place(tree, item.Node, x + dx, y + dy);
 
                 totalMain += item.OffsetMain + item.Margin.MainSum(row) + (row ? size.Width : size.Height);
             }
@@ -1786,6 +1819,9 @@ internal static partial class LayoutEngine
         public bool HasDefiniteMainSize;
         public bool HasDefiniteCrossSize;
         public bool CrossAvailableSpaceIsDefinite;
+
+        // The container is laid out in its mirror (FlexConstantsOf): Inset's left is the box's right.
+        public bool RightToLeft;
         public float GapMain;
         public float GapCross;
         public ItemAlignment AlignItems;

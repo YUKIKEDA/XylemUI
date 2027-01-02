@@ -232,9 +232,9 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Gives the contents placed since the last layout what their new ancestors give: the text style, where it differs from the one
-    /// they had, and the disabled state; the readers of the routes and the orders are told. A content whose place is in no window yet
-    /// waits.
+    /// Gives the contents placed since the last layout what their new ancestors give: the text style and the direction, where they
+    /// differ from those they had, and the disabled state; the readers of the routes and the orders are told. A content whose place
+    /// is in no window yet waits.
     /// </summary>
     /// <param name="window">The window, whose contents alone take it.</param>
     internal void ArriveContents(UiWindow window)
@@ -268,6 +268,7 @@ internal sealed partial class UiTree
                 }
             }
 
+            DirectionAttached(box, root);
             bool disabled = (Nodes.GetRef(box).Pseudo & PseudoState.Disabled) != 0;
             if (disabled != ((Nodes.GetRef(root).Pseudo & PseudoState.Disabled) != 0))
             {

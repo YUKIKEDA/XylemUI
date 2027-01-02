@@ -818,6 +818,30 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets the direction the node and the nodes below it are laid out in (design §3.5): right to left, a row starts at the right, and
+    /// the start and the end of every alignment across change places. A nearer node with a direction wins for the nodes below it.
+    /// <see langword="null"/>, the default, follows the node above. The same value again changes nothing. Internal until every part
+    /// follows the direction (row P03b9).
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">The direction, or <see langword="null"/>.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of <see cref="global::XylemUI.Direction"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal static Element Direction(this Element element, global::XylemUI.Direction? value)
+    {
+        UiThread.VerifyAccess();
+        if (value is { } given && (uint)given > (uint)global::XylemUI.Direction.Rtl)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The direction is a value of Direction.");
+        }
+
+        element.TreeOrThrow().SetDirection(element.Node, value);
+        return element;
+    }
+
+    /// <summary>
     /// Sets where each line of text is placed in its node's content box (design §4.12): a text node's own, or, on another node, the
     /// alignment the text nodes below it take where neither they nor a nearer node set one; <see cref="TextAlignment.Start"/> where
     /// none does. Start and End change places in text that runs right to left. A text node's size does not change; its lines move

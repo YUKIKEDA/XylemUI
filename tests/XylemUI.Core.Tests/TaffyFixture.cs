@@ -153,6 +153,12 @@ internal static class TaffyFixture
             tree.SetContainIntrinsicSize(node, intrinsic);
         }
 
+        // The tests write the direction on every node, as Chrome computed it.
+        if (element.Attribute("direction")?.Value is { } direction)
+        {
+            tree.SetDirection(node, direction == "rtl" ? Direction.Rtl : Direction.Ltr);
+        }
+
         return node;
     }
 

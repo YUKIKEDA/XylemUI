@@ -189,6 +189,35 @@ public sealed class TriedStylesTests : IDisposable
             Assert.Equal(EdgeInsets.Px(8, 8, 8, 8), Shown(tree, box.Node).Padding);
         });
 
+    /// <summary>
+    /// A direction written above a box with a tried padding leaves the app's padding the app's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box with the padding 8.
+    ///
+    /// Steps:
+    /// - Try the padding 12, make the box's parent right to left, and take the tried padding away.
+    ///
+    /// Expected:
+    /// - The box is right to left with the padding 12, and the app's code still reads 8; then it has 8, and is still right to left.
+    /// </remarks>
+    [Fact]
+    public void Direction_ChangedOverATriedPadding_LeavesTheAppsPadding() =>
+        _ui.Invoke(() =>
+        {
+            (UiTree tree, Element box) = NewBox();
+            _ = box.Padding(8);
+            TryPadding(tree, box.Node, 12);
+
+            tree.SetDirection(tree.Nodes.GetRef(box.Node).Parent, Direction.Rtl);
+
+            Assert.Equal((EdgeInsets.Px(12, 12, 12, 12), true), (Shown(tree, box.Node).Padding, Shown(tree, box.Node).RightToLeft));
+            Assert.Equal(EdgeInsets.Px(8, 8, 8, 8), tree.WrittenStyleOf(box.Node).Padding);
+            UndoPadding(tree, box.Node);
+            Assert.Equal((EdgeInsets.Px(8, 8, 8, 8), true), (Shown(tree, box.Node).Padding, Shown(tree, box.Node).RightToLeft));
+        });
+
     private static (UiTree Tree, Element Box) NewBox()
     {
         var tree = new UiTree();

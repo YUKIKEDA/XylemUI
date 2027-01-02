@@ -1470,6 +1470,48 @@ public sealed class ScrollBarTests
     }
 
     /// <summary>
+    /// The vertical bar and its room follow a direction written on the container or above it rather than the locale, and the
+    /// locale again once it is taken away (design §3.5, "途中の段").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll view of 200 × 200 that scrolls on both axes over a box of 400 × 800, with bars that always show (each keeps 12 of
+    ///   room), in the locale "en" or "ar".
+    ///
+    /// Steps:
+    /// - Write the direction the locale does not have on the view; settle; read the vertical bar's box and the view's room at the left.
+    ///   Take the direction away; settle; read them.
+    ///
+    /// Expected:
+    /// - Right to left, by either: the vertical bar at 0 and 12 of room at the left. Left to right: 188 and 0. The horizontal bar is not
+    ///   read: content wider than a view with a written direction goes out at its left, which scrolls from row P03b3 on.
+    /// </remarks>
+    /// <param name="tag">The locale's tag.</param>
+    /// <param name="rightToLeft">Whether its text runs right to left.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("en", false)]
+    [InlineData("ar", true)]
+    public async Task Bars_FollowAWrittenDirection_BeforeTheLocale(string tag, bool rightToLeft)
+    {
+        await using Sides sides = await Sides.StartAsync(tag, Always);
+        UiTree tree = sides.App.Tree;
+        NodeHandle view = sides.View.Node;
+
+        tree.SetDirection(view, rightToLeft ? Direction.Ltr : Direction.Rtl);
+        _ = sides.App.PumpAndSettle();
+        (float X, float Room) written = (sides.Vertical().X, tree.Nodes.GetRef(view).Layout.Style.ScrollbarGutterLeft);
+        tree.SetDirection(view, null);
+        _ = sides.App.PumpAndSettle();
+        (float X, float Room) byLocale = (sides.Vertical().X, tree.Nodes.GetRef(view).Layout.Style.ScrollbarGutterLeft);
+
+        (float, float) atLeft = (0, 12);
+        (float, float) atRight = (188, 0);
+        Assert.Equal(rightToLeft ? atRight : atLeft, written);
+        Assert.Equal(rightToLeft ? atLeft : atRight, byLocale);
+    }
+
+    /// <summary>
     /// A vertical bar that does not hide keeps its room at the side it is on: at the left where the text runs right to left, so the
     /// content starts after the bar and the bar covers none of it; the range the content scrolls and the place a focused node is
     /// brought to leave that room out (design §13.1, "The side of the bars in right-to-left text", question 18).
@@ -1551,12 +1593,14 @@ public sealed class ScrollBarTests
         }
 
         // The boxes of the vertical bar and the horizontal one, in the container.
-        public (Rect Vertical, Rect Horizontal) Bars()
+        public (Rect Vertical, Rect Horizontal) Bars() => (Vertical(), BoxOf(SemanticsOrientation.Horizontal));
+
+        public Rect Vertical() => BoxOf(SemanticsOrientation.Vertical);
+
+        private Rect BoxOf(SemanticsOrientation orientation)
         {
-            IReadOnlyList<Element> bars = App.FindByRole(SemanticsRole.ScrollBar);
-            Element vertical = bars.Single(b => App.AccessibilityOf(b).Orientation == SemanticsOrientation.Vertical);
-            Element horizontal = bars.Single(b => App.AccessibilityOf(b).Orientation == SemanticsOrientation.Horizontal);
-            return (App.Tree.GetRect(vertical.Node), App.Tree.GetRect(horizontal.Node));
+            Element bar = App.FindByRole(SemanticsRole.ScrollBar).Single(b => App.AccessibilityOf(b).Orientation == orientation);
+            return App.Tree.GetRect(bar.Node);
         }
 
         public ValueTask DisposeAsync() => App.DisposeAsync();

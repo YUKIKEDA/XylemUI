@@ -287,15 +287,20 @@ internal static partial class LayoutEngine
         return input with { KnownDimensions = known };
     }
 
-    // The root's margin box sits at the origin of its viewport.
+    // The root's margin box sits at the origin of its viewport; a right-to-left root's, at the right end of one of definite width
+    // (Taffy's compute_in_flow_root_layout).
     private static void PlaceRoot(UiTree tree, NodeHandle root, in LayoutInput input)
     {
         ref readonly LayoutStyle style = ref tree.Nodes.GetRef(root).Layout.Style;
         Edges margin = EdgeInsets.ResolveOrZero(style.Margin, input.ParentSize.Width);
 
         // A relatively positioned root is shifted by its insets, against the viewport (Taffy's compute_root_layout).
-        (float dx, float dy) = RelativeOffset(in style, input.ParentSize.Width, input.ParentSize.Height);
-        Place(tree, root, margin.Left + dx, margin.Top + dy);
+        (float dx, float dy) = RelativeOffset(in style, input.ParentSize.Width, input.ParentSize.Height, style.RightToLeft);
+        float x =
+            style.RightToLeft && !float.IsNaN(input.ParentSize.Width)
+                ? input.ParentSize.Width - tree.Nodes.GetRef(root).Layout.Rect.Width - margin.Right
+                : margin.Left;
+        Place(tree, root, x + dx, margin.Top + dy);
     }
 
     /// <summary>
@@ -1297,7 +1302,7 @@ internal static partial class LayoutEngine
     }
 
     // Edges with the scrollbars' room added inside them: the vertical scrollbar's at the right, or at the left where the style puts
-    // it at the start (LayoutStyle.ScrollbarGutterAtStart, Taffy 0.15.1's block.rs lines 504 to 507 and flexbox.rs lines 530 to
+    // it there (LayoutStyle.HasGutterAtLeft, Taffy 0.15.1's block.rs lines 504 to 507 and flexbox.rs lines 530 to
     // 531), and the horizontal one's at the bottom. A style with no room returns the edges as they are: the addition, not inlined
     // there, took 2.5 % of a width change of row L1a's percent scene (row V2).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1309,7 +1314,7 @@ internal static partial class LayoutEngine
         }
 
         Size gutter = style.ScrollbarGutter;
-        return style.ScrollbarGutterAtStart
+        return style.HasGutterAtLeft
             ? new Edges(edges.Left + gutter.Width, edges.Top, edges.Right, edges.Bottom + gutter.Height)
             : new Edges(edges.Left, edges.Top, edges.Right + gutter.Width, edges.Bottom + gutter.Height);
     }

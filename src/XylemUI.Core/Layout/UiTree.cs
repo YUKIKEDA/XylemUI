@@ -1913,6 +1913,12 @@ internal sealed partial class UiTree
             throw new ArgumentException("A node with intrinsic widths needs a measure function.", nameof(intrinsicWidths));
         }
 
+        // A style copied from another node brings no direction with it (SetStyle).
+        if (style.GivenDirection is not null)
+        {
+            style = style with { GivenDirection = null };
+        }
+
         var node = new UiNode
         {
             Layout = new LayoutState
@@ -2236,7 +2242,7 @@ internal sealed partial class UiTree
             _ = Nodes.TryGetHandleAt(index, out NodeHandle node);
             TextLeaf leaf = Nodes.GetRef(node).Text!;
             bool shaped = !leaf.OwnLanguage && leaf.SetStyle(leaf.Style with { Language = text.Language });
-            bool placed = leaf.SetPlacement(leaf.Alignment, text.RightToLeft);
+            bool placed = leaf.SetPlacement(leaf.Alignment, LeafRunsRightToLeft(node, leaf));
             if (shaped || placed)
             {
                 Invalidation.Invalidate(this, node, shaped ? ChangeKind.Font : ChangeKind.Layout);
@@ -3667,6 +3673,7 @@ internal sealed partial class UiTree
         }
 
         TextStyleAttached(parent, child);
+        DirectionAttached(parent, child);
         Invalidation.MarkChildrenChanged(this, parent);
 
         // The subtree is in the order of Tab now, and a route that was read from inside it goes on through the parent: a menu's
@@ -3749,6 +3756,7 @@ internal sealed partial class UiTree
         }
 
         TextStyleAttached(parent, child);
+        DirectionAttached(parent, child);
         Invalidation.MarkChildrenChanged(this, parent);
         WindowOf(child).Actions.LinkChanged(child);
         ItemsChanged(parent);
@@ -3986,23 +3994,20 @@ internal sealed partial class UiTree
             CheckOverflowRowStyle(in style, nameof(style));
         }
 
-        if (TriedStyles.IsActive && _tried is { } tried)
-        {
-            style = tried.Keep(node, StyleSlot.Layout, style);
-        }
-
-        // The part that holds the place may show it again: the box stays out of the layout for as long as it is empty.
-        if (!style.Hidden && IsEmptyPlace(node))
-        {
-            style = style with { Hidden = true };
-        }
-
+        LayOverWritten(node, ref style);
         if (!n.Parent.IsNone && n.Layout.Style.IsInFlow != style.IsInFlow)
         {
             Nodes.GetRef(n.Parent).Layout.OutOfFlowChildren += style.IsInFlow ? -1 : 1;
         }
 
         ref UiNode changed = ref Nodes.GetRef(node);
+
+        // The direction is the tree's (UiTree.Directions.cs): the style given may come from another node, or from before it changed.
+        if (style.GivenDirection != changed.Layout.Style.GivenDirection)
+        {
+            style = style with { GivenDirection = changed.Layout.Style.GivenDirection };
+        }
+
         bool hides = style.Hidden && !changed.Layout.Style.Hidden;
         bool orderChanges = style.Hidden != changed.Layout.Style.Hidden;
         if (orderChanges)
@@ -4045,6 +4050,21 @@ internal sealed partial class UiTree
         {
             WindowOf(node).Actions.OrderChanged();
             ItemsChanged(parent);
+        }
+    }
+
+    // Makes a style the app wrote the one the node shows: the values the developer tools try lie over it, and the box of a place that is
+    // empty stays out of the layout for as long as it is, though the part that holds the place may show it again.
+    private void LayOverWritten(NodeHandle node, ref LayoutStyle style)
+    {
+        if (TriedStyles.IsActive && _tried is { } tried)
+        {
+            style = tried.Keep(node, StyleSlot.Layout, style);
+        }
+
+        if (!style.Hidden && IsEmptyPlace(node))
+        {
+            style = style with { Hidden = true };
         }
     }
 
@@ -4555,6 +4575,7 @@ internal sealed partial class UiTree
         }
 
         _textStyles?.Forget(node, (Nodes.GetRef(node).TextStyleMarks & TextStyleMarks.Holds) != 0);
+        _ = _directions?.Remove(node);
         ErrorReporting.Forget(this, node);
         Nodes.Free(node);
     }

@@ -119,9 +119,10 @@ public static partial class Primitive
         // The vertical bar's room is at the side its bar is pinned to: the left where the text runs right to left (question 18).
         NodeHandle node = container.Node;
         IReadOnlySignal<Locale>? locale = Localization.Locale.TryUse(out IReadOnlySignal<Locale>? found) ? found : null;
+        IReadOnlySignal<Direction?> direction = tree.WatchDirection(node);
         _ = Effect.Create(() =>
         {
-            bool atStart = vertical is not null && locale is not null && Localization.DirectionOf(locale.Get()) == Direction.Rtl;
+            bool atStart = vertical is not null && RunsRightToLeft(direction, locale);
             bool keeps = options.Visibility switch
             {
                 ScrollBarVisibility.Always => true,
@@ -150,6 +151,11 @@ public static partial class Primitive
             }
         });
     }
+
+    // Whether a bar's container runs right to left: by the direction written on it or above it, else by the locale (design §3.5,
+    // "途中の段"; row P03b9 leaves the direction alone).
+    private static bool RunsRightToLeft(IReadOnlySignal<Direction?> direction, IReadOnlySignal<Locale>? locale) =>
+        direction.Get() is { } given ? given == Direction.Rtl : locale is not null && Localization.DirectionOf(locale.Get()) == Direction.Rtl;
 
     // One scroll bar: its pieces, its state and the clock that moves it, and a press. An annotated bar is one with the parts of
     // AnnotatedScrollBar.cs besides.
@@ -325,14 +331,16 @@ public static partial class Primitive
 
         // Pins the bar along the container's edge: a vertical bar at the right, or at the left where the text the bar is made in
         // runs right to left (Flutter's _resolvedOrientation, widgets/scrollbar.dart lines 492 to 498; design §13.1, "The parts
-        // that take scroll bars", question 17), and a horizontal one at the bottom. The side follows the locale when it changes.
+        // that take scroll bars", question 17), and a horizontal one at the bottom. The side follows the locale, or the direction written
+        // on the container or above it, when it changes.
         public void Pin()
         {
             _ = Element.Pinned();
             IReadOnlySignal<Locale>? locale = Localization.Locale.TryUse(out IReadOnlySignal<Locale>? found) ? found : null;
+            IReadOnlySignal<Direction?> direction = _tree.WatchDirection(_root);
             _ = Effect.Create(() =>
             {
-                _rtl = locale is not null && Localization.DirectionOf(locale.Get()) == Direction.Rtl;
+                _rtl = RunsRightToLeft(direction, locale);
                 WriteInset();
             });
         }
