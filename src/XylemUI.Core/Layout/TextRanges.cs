@@ -41,9 +41,10 @@ internal readonly record struct LayoutRun(
 
     /// <summary>
     /// Returns a value indicating whether a style has the same layout as this range: the fields the shaping reads, the features
-    /// compared by reference.
+    /// compared by reference, and the mark of code.
     /// </summary>
     /// <param name="style">The style to compare.</param>
+    /// <param name="code">Whether the text of the style is code.</param>
     /// <returns><see langword="true"/> when the layout is the same; otherwise <see langword="false"/>.</returns>
     public bool SameLayout(in SpanStyle style, bool code) =>
         Code == code
