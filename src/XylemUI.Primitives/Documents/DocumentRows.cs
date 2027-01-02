@@ -22,15 +22,15 @@ internal enum DocumentRowKind : byte
 
 /// <summary>
 /// A block that holds others, as the rows in it see it (design §13.1, "文書の表示", "行"): what the rows read of it, and the blocks
-/// around it. It holds no block object: a change below the block copies it with the same identity, and its row stays as it is.
+/// around it. It holds no block object, nor the number of its children (<see cref="DocumentRowPlaces.CountOf"/> counts them): a change
+/// below the block copies it with the same identity, and its rows stay as they are.
 /// </summary>
 /// <param name="Id">The block's identity.</param>
 /// <param name="Kind">The block's kind: a list, an item, or a quote.</param>
-/// <param name="Count">The number of the block's children: a list's items, or an item's or a quote's blocks.</param>
 /// <param name="Start">A list's first number, or <see langword="null"/> for bullets and for the other kinds.</param>
 /// <param name="Checked">An item's check box, or <see langword="null"/> for none and for the other kinds.</param>
 /// <param name="Parent">The block around it, or <see langword="null"/> at the top.</param>
-internal sealed record DocumentRowParent(BlockId Id, DocumentRowKind Kind, int Count, int? Start, bool? Checked, DocumentRowParent? Parent)
+internal sealed record DocumentRowParent(BlockId Id, DocumentRowKind Kind, int? Start, bool? Checked, DocumentRowParent? Parent)
 {
     /// <summary>
     /// Gets the number of lists around the block, the block itself counted when it is one.
@@ -158,7 +158,7 @@ internal sealed class DocumentRows
         switch (block)
         {
             case ListBlock list:
-                var self = new DocumentRowParent(list.Id, DocumentRowKind.List, list.Items.Count, list.Start, null, parent);
+                var self = new DocumentRowParent(list.Id, DocumentRowKind.List, list.Start, null, parent);
                 _made.Add(new DocumentRow(list.Id, null, parent, self));
                 for (int i = 0; i < list.Items.Count; i++)
                 {
@@ -185,7 +185,7 @@ internal sealed class DocumentRows
     // Adds the row of length 0 of an item or a quote, and then the rows of its blocks.
     private void AddChildren(BlockId id, DocumentRowKind kind, IReadOnlyList<Block> children, bool? @checked, DocumentRowParent? parent)
     {
-        var self = new DocumentRowParent(id, kind, children.Count, null, @checked, parent);
+        var self = new DocumentRowParent(id, kind, null, @checked, parent);
         _made.Add(new DocumentRow(id, null, parent, self));
         for (int i = 0; i < children.Count; i++)
         {

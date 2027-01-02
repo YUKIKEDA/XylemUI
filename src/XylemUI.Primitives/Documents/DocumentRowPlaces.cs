@@ -9,11 +9,12 @@ namespace XylemUI.Primitives;
 /// <param name="document">The document the rows are of.</param>
 internal sealed class DocumentRowPlaces(Document document)
 {
-    // The last answer of each of a few parents, the oldest made replaced by a new parent's: rows that show alternate between a list's items and
-    // the blocks in them, so each parent keeps its own place to walk from. A parent's children are read again when the version changes.
+    // The last answer of each of a few parents, the one asked for least lately replaced by a new parent's: rows that show alternate
+    // between a list's items and the blocks in them, so the list, asked every other row, keeps its place to walk from while the items
+    // come and go. A parent's children are read again when the version changes.
     private const int Kept = 8;
     private readonly Answer[] _answers = new Answer[Kept];
-    private int _next;
+    private long _asked;
 
     /// <summary>
     /// Returns the place of a row's block among its parent's children, from 0; -1 for a block at the top, which is in no set.
@@ -49,27 +50,42 @@ internal sealed class DocumentRowPlaces(Document document)
         throw new InvalidOperationException("The row's block is not among its parent's children.");
     }
 
+    /// <summary>
+    /// Returns the number of the blocks in a row's set: its parent's children; 0 for a block at the top, which is in no set.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The number.</returns>
+    public int CountOf(in DocumentRow row) =>
+        row.Parent is { } parent ? AnswerOf(parent.Id, document.CurrentVersion).Children!.Count : 0;
+
     // The answer kept for a parent, its children read again at another version, or one made in the place of the oldest.
     private ref Answer AnswerOf(BlockId parent, int version)
     {
+        _asked++;
+        int least = 0;
         for (int i = 0; i < Kept; i++)
         {
             ref Answer kept = ref _answers[i];
+            if (kept.Asked < _answers[least].Asked)
+            {
+                least = i;
+            }
+
             if (kept.Children is not null && kept.Parent == parent)
             {
+                kept.Asked = _asked;
                 if (kept.Version != version)
                 {
                     IReadOnlyList<Block> children = ChildrenOf(parent);
-                    kept = new Answer(parent, version, children, Math.Min(kept.Place, children.Count));
+                    kept = new Answer(parent, version, children, Math.Min(kept.Place, children.Count), _asked);
                 }
 
                 return ref kept;
             }
         }
 
-        ref Answer made = ref _answers[_next];
-        _next = (_next + 1) % Kept;
-        made = new Answer(parent, version, ChildrenOf(parent), 0);
+        ref Answer made = ref _answers[least];
+        made = new Answer(parent, version, ChildrenOf(parent), 0, _asked);
         return ref made;
     }
 
@@ -90,11 +106,14 @@ internal sealed class DocumentRowPlaces(Document document)
     }
 
     // The last place found among a parent's children, in the version they were read in.
-    private struct Answer(BlockId parent, int version, IReadOnlyList<Block> children, int place)
+    private struct Answer(BlockId parent, int version, IReadOnlyList<Block> children, int place, long asked)
     {
         public readonly BlockId Parent = parent;
         public readonly int Version = version;
         public readonly IReadOnlyList<Block>? Children = children;
         public int Place = place;
+
+        // When the answer was last asked for, to replace the one asked for least lately.
+        public long Asked = asked;
     }
 }

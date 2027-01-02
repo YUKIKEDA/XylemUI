@@ -61,7 +61,7 @@ public sealed class DocumentRowsTests
         Assert.Equal((1, 0, 1), (places.PlaceOf(all[6]), places.PlaceOf(all[2]), places.PlaceOf(all[6])));
         Assert.True(second.Checked);
         Assert.Equal(3, second.Parent!.Start);
-        Assert.Equal(2, second.Parent.Count);
+        Assert.Equal(2, places.CountOf(all[6]));
         Assert.All([all[0], all[1], all[8]], row => Assert.Equal((-1, null), (places.PlaceOf(row), row.Parent)));
         Assert.Equal(7, rows.CountOf(list.Id));
         Assert.Equal(4, rows.CountOf(first.Id));
