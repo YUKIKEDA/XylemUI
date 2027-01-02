@@ -6395,3 +6395,14 @@ Reason:
 
 Rejected:
   - 行 V2D の `int` のまま、表を作る時に 1 度だけ渡す。数を変えるには表を作り直すことになり、スクロールの位置と編集中の値を失う
+
+## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:
+  見出しの行が今の行の間、`CurrentCell` は `null` である。覚えていた列は表の内に持ち、↓ でデータの行へ戻るとその列に戻る。今のグループをアプリが読む口は足さない。
+
+Reason:
+  公開の型 `Signal<DataGridCellKey<TKey, TColumnKey>?>` を変えずに済む。Avalonia DataGrid 12.1.2 も、見出しの上では今の行の項目を `null` にする（`DataGrid.cs` 1885〜1888 行目）。WinUI の TableView（microsoft-ui-xaml `63a885f3d6`）は、今のセルをアプリに見せない。口は後から足しても、今のアプリは壊れない。
+
+Rejected:
+  - 見出しも表せる値にする（`CurrentCell` の型に見出しの鍵を足す）。公開の型が変わり、今のセルを読むアプリが全部、見出しの場合を扱う必要が出る。上流の 2 つにも、今のグループを渡す口は無い
