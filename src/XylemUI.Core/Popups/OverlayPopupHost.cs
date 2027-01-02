@@ -101,6 +101,12 @@ internal sealed class PopupHandle
     public bool NeedsBuild { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the list was built with gray text, as the popup is drawn over a native view (design
+    /// §5.0.6).
+    /// </summary>
+    public bool HasGrayText { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the popup is leaving: it takes neither the pointer nor the focus.
     /// </summary>
     public bool Closing { get; set; }

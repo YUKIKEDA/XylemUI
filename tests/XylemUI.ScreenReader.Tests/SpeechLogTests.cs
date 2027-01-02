@@ -406,7 +406,7 @@ public sealed class SpeechLogTests
                 StringComparison.Ordinal
             );
             Assert.Contains(
-                "[3 right] (NVDA's check of the focus of \"Bold button\" took 150 ms) (the step did not finish in 6 s: it waited for a "
+                "[3 right] (NVDA's check of the focus of \"Bold button\" took 150 ms) (the step did not finish in 15 s: it waited for a "
                     + "still log)\n",
                 lost.Message,
                 StringComparison.Ordinal

@@ -210,6 +210,7 @@ public static partial class Primitive
             (_appointments, _options, _dress) = (appointments, options, dress);
             (_placeBar, _placeTimed, _placeInMonth) = (PlaceBar, PlaceTimed, PlaceInMonth);
             _tree = UiTree.Current!;
+            (_scroller, _filler) = (new DragScroller(this), new Filler(this));
             _use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? use24) ? use24 : null;
             DateTime now = _tree.MainWindow.Time.GetLocalNow().DateTime;
             _today = Signal.Create(DateOnly.FromDateTime(now));
@@ -262,13 +263,7 @@ public static partial class Primitive
             _root = root.Node;
             _ = Effect.Create(DescribeRoot);
             _ = Effect.Create(FillInView);
-            Scope.OnCleanup(() =>
-            {
-                if (_filler is not null)
-                {
-                    _filler.LeaveClock();
-                }
-            });
+            Scope.OnCleanup(() => _filler.LeaveClock());
 
             // It reads the view alone, so it runs before what reads the days: the app is not asked for the days shown before.
             _ = Effect.Create(ShowChosenDay);
@@ -1035,6 +1030,11 @@ public static partial class Primitive
             }
             else
             {
+                if (_rows?.AppointmentAt(e.TargetNode) is not null)
+                {
+                    _ = ClearStretch();
+                }
+
                 _rows?.FocusIn(e.TargetNode);
             }
         }
@@ -1112,9 +1112,21 @@ public static partial class Primitive
             }
             else if (step is ScheduleStep.StretchUp or ScheduleStep.StretchDown or ScheduleStep.StretchPrevious or ScheduleStep.StretchNext)
             {
-                if (OpensNew && e.TargetNode == _slot && TakesDrags)
+                if (
+                    OpensNew
+                    && e.TargetNode == _slot
+                    && TakesDrags
+                    && (_rows is null || step is ScheduleStep.StretchPrevious or ScheduleStep.StretchNext)
+                )
                 {
-                    Stretch(step);
+                    if (_rows is { } rows)
+                    {
+                        rows.Stretch(step == ScheduleStep.StretchNext ? 1 : -1);
+                    }
+                    else
+                    {
+                        Stretch(step);
+                    }
                 }
                 else
                 {

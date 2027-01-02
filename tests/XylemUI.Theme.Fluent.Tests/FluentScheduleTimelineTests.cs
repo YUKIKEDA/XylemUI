@@ -133,6 +133,62 @@ public sealed class FluentScheduleTimelineTests
     }
 
     /// <summary>
+    /// The times stretched from the slot with Shift and Right, in each variant.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; a week's timeline in a window of 960 by 480 at Monday 2000-01-03, of two rooms with no appointment, that makes new ones.
+    ///
+    /// Steps:
+    /// - Press Monday's free time of the Blue room at 9:00; press Shift with Right twice; settle.
+    ///
+    /// Expected:
+    /// - The frame matches the golden: the range of 9:00 to 10:30 in the Blue room, with its times.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-schedule-timeline-range-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-schedule-timeline-range-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-schedule-timeline-range-high-contrast.png")]
+    public async Task Range_EachVariant_MatchesItsGolden(ThemeVariant variant, string golden)
+    {
+        var options = new ScheduleOptions<string>
+        {
+            View = Signal.Create(ScheduleView.TimelineWeek),
+            Date = Signal.Create(new DateOnly(2000, 1, 3)),
+            Resources = static () => [new ScheduleResource("blue", "Blue room"), new ScheduleResource("green", "Green room")],
+            Create = static _ => null,
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Schedule(_ => [], options).Width(960).Height(480),
+            Options(
+                variant switch
+                {
+                    ThemeVariant.Light => Light,
+                    ThemeVariant.Dark => Dark,
+                    _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+                }
+            ) with
+            {
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+                Width = 960,
+                Height = 480,
+            }
+        );
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(350, 138);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
     /// The head of a column whose width the user changes, with the focus from a key and while its end is dragged.
     /// </summary>
     /// <remarks>
