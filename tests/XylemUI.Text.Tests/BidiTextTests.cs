@@ -711,36 +711,103 @@ public sealed class BidiTextTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
-    /// The places of a line's characters given to accessibility are those of their glyphs.
+    /// A line is given to accessibility as a run for each part of one direction, in the text's order, and each run's box and places are
+    /// those drawn (design §4.4.1, question 14).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - "ab ABG cd".
+    /// - Capitals are Hebrew letters. One line of the text of each row, and "ab ABG 12 GA cd" 60 px wide, on several lines.
     ///
     /// Steps:
     /// - Build the leaf's text runs.
     ///
     /// Expected:
-    /// - One run, whose box is the line's; each character's place and width are those of its glyph.
+    /// - The runs' texts and directions of the row (&lt; is right to left); the runs of a line but its last continue on the next. The
+    ///   places of a run right to left rise from its box's right, and those of another from its left; each character's sides are its
+    ///   glyph's. Every place in the text is found again from its run and character.
     /// </remarks>
-    [Fact]
-    public void AccessibilityRuns_HaveThePlacesDrawn() =>
+    /// <param name="text">The text.</param>
+    /// <param name="width">The leaf's width.</param>
+    /// <param name="runs">The runs expected, divided by bars; none to check the places alone.</param>
+    [Theory]
+    [InlineData("ab ABG cd", 1000, ">ab |<ABG|> cd")]
+    [InlineData("ABG ab 12", 1000, "<ABG |>ab 12")]
+    [InlineData("ABG 12 GA ", 1000, "<ABG |>12|< GA ")]
+    [InlineData("ab ABG\ncd", 1000, ">ab |<ABG|>\n|>cd")]
+    [InlineData("ab ABG 12 GA cd ABG", 60, null)]
+    public void AccessibilityRuns_AreOfOneDirection_AndHaveThePlacesDrawn(string text, float width, string? runs) =>
         ui.Invoke(() =>
         {
-            TextLeaf leaf = Mount(_hebrew, Hebrew("ab ABG cd"), out TextScene scene);
+            TextLeaf leaf = Mount(_hebrew, Hebrew(text), out TextScene scene, width);
+            using (scene)
+            {
+                var built = new TextRuns();
+                built.Build(leaf, words: true);
+                var seen = new List<string>();
+                for (int i = 0; i < built.Count; i++)
+                {
+                    TextRuns.Run run = built[i];
+                    seen.Add((run.RightToLeft ? "<" : ">") + text[run.Start..run.End]);
+                    Assert.Equal(run.ContinuesOnNext, i + 1 < built.Count && built[i + 1].Top == run.Top);
+                    ReadOnlySpan<float> positions = built.CharacterPositions(run);
+                    ReadOnlySpan<float> widths = built.CharacterWidths(run);
+                    for (int c = 0; c < run.CharacterCount; c++)
+                    {
+                        (float left, float right) = Box(leaf, run.Start + c);
+                        Assert.Equal(right - left, widths[c], 3);
+                        Assert.Equal(
+                            left,
+                            run.RightToLeft ? run.Bounds.X + run.Bounds.Width - positions[c] - widths[c] : run.Bounds.X + positions[c],
+                            3
+                        );
+                        Assert.True(c == 0 || positions[c] >= positions[c - 1]);
+                        Assert.Equal((i, c), built.Locate(run.Start + c));
+                        Assert.Equal(run.Start + c, built.OffsetOf(i, c));
+                    }
+                }
+
+                if (runs is not null)
+                {
+                    Assert.Equal(runs.Split('|'), seen);
+                }
+                else
+                {
+                    Assert.True(Layout(leaf).Lines.Length > 2);
+                }
+            }
+        });
+
+    /// <summary>
+    /// Building the runs of a text of both directions again allocates nothing once the buffers are large enough.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Twenty times "ab ABG 12 GA cd " (capitals are Hebrew letters) 90 px wide, whose runs were built twice.
+    ///
+    /// Steps:
+    /// - Build them 100 times.
+    ///
+    /// Expected:
+    /// - No allocation; more than one run right to left.
+    /// </remarks>
+    [Fact]
+    public void AccessibilityRuns_BuiltAgain_AllocateNothing() =>
+        ui.Invoke(() =>
+        {
+            TextLeaf leaf = Mount(_hebrew, Hebrew(string.Concat(Enumerable.Repeat("ab ABG 12 GA cd ", 20))), out TextScene scene, 90);
             using (scene)
             {
                 var runs = new TextRuns();
                 runs.Build(leaf, words: true);
-                Assert.Equal(1, runs.Count);
-                TextRuns.Run run = runs[0];
-                Assert.Equal(Layout(leaf).Lines[0].Width, run.Bounds.Width, 3);
-                for (int c = 0; c < leaf.Length; c++)
+                runs.Build(leaf, words: true);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 100; i++)
                 {
-                    (float left, float right) = Box(leaf, c);
-                    Assert.Equal(left, runs.CharacterPositions(run)[c], 3);
-                    Assert.Equal(right - left, runs.CharacterWidths(run)[c], 3);
+                    runs.Build(leaf, words: true);
                 }
+
+                Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+                Assert.True(Enumerable.Range(0, runs.Count).Count(i => runs[i].RightToLeft) > 1);
             }
         });
 
