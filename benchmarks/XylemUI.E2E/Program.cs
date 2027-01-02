@@ -182,6 +182,9 @@
 //                              --a11y-tree, with the accessibility tree alone (row SC2, ScheduleCost.cs)
 //   schedule --month [...]     the same of a month: the frames that make it, show the month after or before, and give it a height
 //                              with room for more or fewer lines (row SC3)
+//   schedule-timeline [--a11y-tree]  the timeline of a week of 300 rows with 60 appointments each: the rows' layout, the frames that
+//                              open it, show another week, scroll it both ways, change its width, and fold a group, and those of a
+//                              scroll without the lines of the times and without the titles that stay (row SC8, ScheduleCost.Timeline.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
@@ -639,6 +642,7 @@ return SceneErrors.Finish(
         : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
         : DatePickerCost.Run(),
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
+        "schedule-timeline" => ScheduleCost.RunTimeline(args.Contains("--a11y-tree")),
         "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree"), month: args.Contains("--month")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),

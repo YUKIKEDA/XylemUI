@@ -1042,8 +1042,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("right", new ScheduleActions.Next(), Schedule);
         _ = keymap.Bind("up", new ScheduleActions.Up(), Schedule);
         _ = keymap.Bind("down", new ScheduleActions.Down(), Schedule);
-        _ = keymap.Bind("pageup", new ScheduleActions.PreviousPage(), Schedule);
-        _ = keymap.Bind("pagedown", new ScheduleActions.NextPage(), Schedule);
+        _ = keymap.Bind("pageup", new ScheduleActions.PageUp(), Schedule);
+        _ = keymap.Bind("pagedown", new ScheduleActions.PageDown(), Schedule);
         _ = keymap.Bind("escape", new ScheduleActions.CancelDrag(), Schedule);
         _ = keymap.Bind("enter", new ScheduleActions.Open(), Schedule);
         _ = keymap.Bind("delete", new ScheduleActions.Delete(), Schedule);

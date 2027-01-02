@@ -184,27 +184,43 @@ internal sealed class ScheduleLayout<TKey>
     internal static ScheduleSegment<TKey>[] InOrder(List<ScheduleSegment<TKey>> segments)
     {
         ScheduleSegment<TKey>[] ordered = [.. segments];
-        int[] index = new int[ordered.Length];
-        for (int i = 0; i < index.Length; i++)
-        {
-            index[i] = i;
-        }
-
-        Array.Sort(index, (a, b) =>
-        {
-            (ScheduleSegment<TKey> x, ScheduleSegment<TKey> y) = (segments[a], segments[b]);
-            int order = x.Day.CompareTo(y.Day);
-            order = order != 0 ? order : x.Start.CompareTo(y.Start);
-            order = order != 0 ? order : y.Days.CompareTo(x.Days);
-            order = order != 0 ? order : y.End.CompareTo(x.End);
-            return order != 0 ? order : a.CompareTo(b);
-        });
-        for (int i = 0; i < index.Length; i++)
-        {
-            ordered[i] = segments[index[i]];
-        }
-
+        Order(ordered, static (x, y) => InOrder(x, y));
         return ordered;
+    }
+
+    /// <summary>
+    /// Puts boxes that have no line yet in an order, in their own place; those that are equal in it stay in the order they have.
+    /// </summary>
+    /// <param name="segments">The boxes.</param>
+    /// <param name="order">The order.</param>
+    internal static void Order(Span<ScheduleSegment<TKey>> segments, Comparison<ScheduleSegment<TKey>> order)
+    {
+        // The line keeps the order they have until they get one, as the sort is not stable.
+        for (int i = 0; i < segments.Length; i++)
+        {
+            segments[i] = segments[i] with { Lane = i };
+        }
+
+        segments.Sort(order);
+        for (int i = 0; i < segments.Length; i++)
+        {
+            segments[i] = segments[i] with { Lane = 0 };
+        }
+    }
+
+    /// <summary>
+    /// Compares two boxes by the order they take their places, and two that are equal in it by their line.
+    /// </summary>
+    /// <param name="x">A box.</param>
+    /// <param name="y">Another box.</param>
+    /// <returns>Less than 0 where <paramref name="x"/> is first.</returns>
+    internal static int InOrder(in ScheduleSegment<TKey> x, in ScheduleSegment<TKey> y)
+    {
+        int order = x.Day.CompareTo(y.Day);
+        order = order != 0 ? order : x.Start.CompareTo(y.Start);
+        order = order != 0 ? order : y.Days.CompareTo(x.Days);
+        order = order != 0 ? order : y.End.CompareTo(x.End);
+        return order != 0 ? order : x.Lane.CompareTo(y.Lane);
     }
 
     // Puts each box in the first column that is free at its start, and gives the boxes that overlap in a chain the columns the

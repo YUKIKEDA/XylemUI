@@ -20,6 +20,27 @@ public sealed class ScheduleSeriesTests
     private static readonly DateOnly First = new(1999, 12, 27);
 
     /// <summary>
+    /// The view that the schedule shows.
+    /// </summary>
+    public enum Shown
+    {
+        /// <summary>
+        /// The days' grid.
+        /// </summary>
+        Days,
+
+        /// <summary>
+        /// The month.
+        /// </summary>
+        Month,
+
+        /// <summary>
+        /// The timeline of the week.
+        /// </summary>
+        Timeline,
+    }
+
+    /// <summary>
     /// How the question ends with no change.
     /// </summary>
     public enum End
@@ -171,7 +192,8 @@ public sealed class ScheduleSeriesTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The series a, and b on Monday, 12:00 to 13:00, in the days' grid or the month; the focus on Monday's a.
+    /// - The series a, and b on Monday, 12:00 to 13:00, in the days' grid, the month, or the timeline of the week; the focus on
+    ///   Monday's a.
     ///
     /// Steps:
     /// - Press Delete, Down for each case, and Enter.
@@ -182,20 +204,29 @@ public sealed class ScheduleSeriesTests
     /// - The focus goes to b.
     /// </remarks>
     /// <param name="downs">How often Down is pressed.</param>
-    /// <param name="month">Whether the schedule shows the month.</param>
+    /// <param name="shown">Which view the schedule shows.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(0, false)]
-    [InlineData(1, false)]
-    [InlineData(2, false)]
-    [InlineData(0, true)]
-    [InlineData(1, true)]
-    [InlineData(2, true)]
-    public async Task Delete_AsksWhichOccurrences(int downs, bool month)
+    [InlineData(0, Shown.Days)]
+    [InlineData(1, Shown.Days)]
+    [InlineData(2, Shown.Days)]
+    [InlineData(0, Shown.Month)]
+    [InlineData(1, Shown.Month)]
+    [InlineData(2, Shown.Month)]
+    [InlineData(0, Shown.Timeline)]
+    [InlineData(1, Shown.Timeline)]
+    [InlineData(2, Shown.Timeline)]
+    public async Task Delete_AsksWhichOccurrences(int downs, Shown shown)
     {
         await using var series = await SeriesScene.StartAsync(
             Rule,
-            options => month ? options with { View = Signal.Create(ScheduleView.Month) } : options,
+            options =>
+                shown == Shown.Days
+                    ? options
+                    : options with
+                    {
+                        View = Signal.Create(shown == Shown.Month ? ScheduleView.Month : ScheduleView.TimelineWeek),
+                    },
             [At("b", 12, 13)]
         );
         ScheduleScene scene = series.Scene;
