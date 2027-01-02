@@ -52,6 +52,52 @@ public sealed class TextFieldTests
     }
 
     /// <summary>
+    /// The text typed into a field that was just made shows from the field's start, also when an input method asks for the caret's place
+    /// before the field's first frame and after each letter, which lays the field out outside a frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field 60 wide, not made yet, in the app's window or in one that it owns.
+    ///
+    /// Steps:
+    /// - Make the field and focus it; ask for the caret's place; run the frame. Type "n", ask, run the frame, two times.
+    ///
+    /// Expected:
+    /// - The field holds "nn", is not scrolled, and its viewport is 60 wide.
+    /// </remarks>
+    /// <param name="owned">Whether the field is in the owned window.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FieldJustMade_AskedForItsPlacesBeforeAFrame_ShowsWhatIsTyped(bool owned)
+    {
+        var open = Signal.Create(false);
+        var text = Signal.Create(string.Empty);
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => owned ? Window(Signal.Create(true), Part) : Part());
+        _ = app.PumpAndSettle();
+        HeadlessWindow window = app.Windows[^1];
+        Assert.Equal(owned ? 2 : 1, app.Windows.Count);
+
+        open.Set(true);
+        Assert.True(window.Focus(field));
+        _ = window.Ime.BoundsOf(0, 0);
+        _ = app.PumpAndSettle();
+        for (int length = 1; length <= 2; length++)
+        {
+            _ = window.Keyboard.Type("n");
+            _ = window.Ime.BoundsOf(length, length);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal("nn", text.Get());
+        Assert.Equal((Vector2.Zero, 60), (app.Tree.ScrollOffsetOf(field.Node), app.Tree.ScrollStateOf(field.Node)!.Viewport.Get().Width));
+
+        Element Part() => Column(Show(open, () => field = TextField(text).Width(60)));
+    }
+
+    /// <summary>
     /// Left, Right, Backspace, and Delete held down in a field over a long run of flags go a flag a step, and each walk reads the run
     /// of regional indicators about once, not once a step: the field's path snaps each caret to a cluster's start, and the snap and
     /// the edits keep the runs, cut at an edit's first change (Issue #1772, the reviews of PR #1918).

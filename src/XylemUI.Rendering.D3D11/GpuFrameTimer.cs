@@ -4,13 +4,17 @@ using static TerraFX.Interop.DirectX.D3D11_QUERY;
 namespace XylemUI.Rendering.D3D11;
 
 /// <summary>
-/// Measures how long the GPU takes for the work of a frame (the uploads and the draws), with timestamp queries read some frames later without waiting
-/// (design §11.3, GPU execution time; roadmap row M1a). For the benchmarks and the developer tools; off unless the renderer is asked to measure.
+/// Measures the time on the GPU from the first command of a frame (the uploads and the draws) to its last, with timestamp queries read some frames
+/// later without waiting (design §11.3, GPU execution time; roadmap row M1a). For the benchmarks and the developer tools; off unless the renderer is asked to measure.
 /// </summary>
 /// <remarks>
 /// A frame brackets its draws with <see cref="Begin"/> and <see cref="End"/>. The results come back in order through
 /// <see cref="TryRead(out double)"/> once the GPU has them; a frame begun while every slot still waits is not measured, so the CPU never
 /// waits for the GPU here. A result whose disjoint query reports a changed clock (a power state change) is dropped.
+/// <para>
+/// The time is not the GPU's work alone: a wait of the GPU between the two commands, or work it did for others, is in it. A window with a
+/// native view read 14 ms for frames drawn without a pause, and 4.3 ms for the same frames 40 ms apart (Issue #2374, an Iris Plus).
+/// </para>
 /// </remarks>
 internal sealed unsafe class GpuFrameTimer : IDisposable
 {

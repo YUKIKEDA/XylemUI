@@ -31,10 +31,11 @@ internal static partial class LayoutEngine
 
     /// <summary>
     /// Lays out every layout root of a window, shallowest first, until no request is left. A root that an earlier root's layout already
-    /// cleaned is skipped; a node marked during the pass is laid out in the next cycle.
+    /// cleaned is skipped; a node marked during the pass is laid out in the next cycle. The window's own frame calls it; everything else
+    /// calls <see cref="RunLayoutPass(UiWindow)"/>.
     /// </summary>
     /// <param name="window">The window whose layout roots are laid out.</param>
-    public static void RunLayoutPass(UiWindow window)
+    public static void RunFrameLayoutPass(UiWindow window)
     {
         UiThread.VerifyAccess();
         UiTree tree = window.Tree;
@@ -158,7 +159,18 @@ internal static partial class LayoutEngine
     }
 
     /// <summary>
-    /// Lays out the only window of a tree, as the tests, the benchmarks, and the parts that lay their own tree out do.
+    /// Lays out a window outside a frame, as the parts that need their places before the next frame do. That frame writes what this layout
+    /// gave the nodes (<see cref="UiWindow.LaidOutOutside"/>).
+    /// </summary>
+    /// <param name="window">The window whose layout roots are laid out.</param>
+    public static void RunLayoutPass(UiWindow window)
+    {
+        window.LaidOutOutside |= window.LayoutRoots.Count > 0;
+        RunFrameLayoutPass(window);
+    }
+
+    /// <summary>
+    /// Lays out the only window of a tree outside a frame, as the tests and the benchmarks do.
     /// </summary>
     /// <param name="tree">The tree.</param>
     public static void RunLayoutPass(UiTree tree) => RunLayoutPass(tree.MainWindow);
