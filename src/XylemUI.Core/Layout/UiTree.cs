@@ -3385,6 +3385,27 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets whether Tab and Shift+Tab pass the nodes below a node without stopping at them, whatever their own <see
+    /// cref="NodeInput.TabStop"/> says, which stays as the app set it: a data grid's rows but the one Tab stops at, and its cells but
+    /// the current one (design §13.1, "行の詳細", derived from the owner's answer on Issue #1822's comment 8088157657). The walk of
+    /// Tab reads the mark as it enters the node; a press and <see cref="ElementExtensions.Focus"/> still give the nodes the focus.
+    /// Equal to the value there, nothing changes.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="skips">Whether Tab passes the nodes below it.</param>
+    internal void SetTabSkipsInside(NodeHandle node, bool skips)
+    {
+        NodeInput input = InputOf(node);
+        if (input.TabSkipsInside != skips)
+        {
+            input.TabSkipsInside = skips;
+
+            // A move of the focus has nodes more or fewer to go to (FocusActions).
+            WindowOf(node).Actions.OrderChanged();
+        }
+    }
+
+    /// <summary>
     /// Gets the number of nodes marked to take the focus while disabled (design §13.1, "Focusable while disabled"). While it is 0, a
     /// press does not look for one under a disabled node: a tree without the mark takes the press path it took before row B1.
     /// </summary>

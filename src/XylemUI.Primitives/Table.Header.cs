@@ -70,12 +70,19 @@ public static partial class Primitive
                 .OnActionsOf<TableAction>(Act)
                 .OnAction<DataGridActions.SortColumn>(SortFocused)
                 .OnAction<DataGridActions.ClearSort>(ClearSortOf)
+                .OnAction<DataGridActions.MoveColumnPrevious>(MovePrevious)
+                .OnAction<DataGridActions.MoveColumnNext>(MoveNext)
+                .OnAction<DataGridActions.CancelColumnMove>(CancelMove)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, HeaderFocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, HeaderFocusOut)
                 .On(PointerEventKind.Down, EventPhase.Bubble, GripDown)
                 .On(PointerEventKind.Move, EventPhase.Bubble, GripMoved)
                 .On(PointerEventKind.Up, EventPhase.Bubble, GripUp)
-                .On(PointerEventKind.Cancel, EventPhase.Bubble, GripCancel);
+                .On(PointerEventKind.Cancel, EventPhase.Bubble, GripCancel)
+                .On(PointerEventKind.Down, EventPhase.Bubble, MoveDown)
+                .On(PointerEventKind.Move, EventPhase.Bubble, MoveMoved)
+                .On(PointerEventKind.Up, EventPhase.Bubble, MoveUp)
+                .On(PointerEventKind.Cancel, EventPhase.Bubble, MoveLost);
             _ = Effect.Create(() => Tree.SetTransform(_header, Matrix3x2.CreateTranslation(-List.Scroll.Offset.Get().X, 0)));
             _ = Effect.Create(ChooseHeaderStop);
             _widthAnnouncer = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, WidthText);
@@ -184,7 +191,8 @@ public static partial class Primitive
                 NodeHandle gripNode = grip.Node;
                 _ = cell.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
                 {
-                    if (e.ClickCount > 0 && !Within(e.TargetNode, gripNode))
+                    // The click that ends a drag of the header moved the column, and sorts nothing.
+                    if (e.ClickCount > 0 && !Within(e.TargetNode, gripNode) && !TakeMovedClick())
                     {
                         sorts(columnKey, (e.Modifiers & KeyModifiers.Shift) != 0);
                     }
@@ -215,6 +223,13 @@ public static partial class Primitive
                 {
                     EndResizing(keep: true);
                 }
+
+                if (_moved == header)
+                {
+                    EndMove(drop: false);
+                }
+
+                _ = _sliding.Remove(node);
 
                 ShowHeaderStop();
             });
@@ -364,11 +379,16 @@ public static partial class Primitive
         // current cell scrolls its column into view too (DataGridState).
         public void RevealColumn(int index)
         {
-            if (index >= _cells.CountValue)
+            if (index < _cells.CountValue)
             {
-                return;
+                RevealSpan(index, _cells.PositionValue(index), _cells.WidthValue(index));
             }
+        }
 
+        // Scrolls so that the column at an index shows, at a position across the row and of a width: its own, or those it takes when
+        // it moves (MoveByKey), before the layout places it there.
+        private void RevealSpan(int index, float position, float size)
+        {
             // A frozen column stays where it is; another comes into the part of the viewport past the frozen ones (design §3.4, "先頭の列の
             // 固定", derived).
             int frozen = _cells.FrozenValue;
@@ -377,8 +397,8 @@ public static partial class Primitive
                 return;
             }
 
-            float start = RowsStart() + _cells.PositionValue(index);
-            float end = start + _cells.WidthValue(index);
+            float start = RowsStart() + position;
+            float end = start + size;
             Vector2 offset = List.Scroll.OffsetValue;
             float width = List.Scroll.ViewportValue.Width;
             float before = frozen == 0 ? 0 : _cells.PositionValue(frozen);

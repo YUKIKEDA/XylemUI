@@ -98,7 +98,7 @@ public static partial class Primitive
 
     // One data grid: a table's list box and columns, with the current cell. The current row is the row focused last (the list's);
     // the grid keeps the current column, and writes the pair to the signal of the current cell, which the app may write too.
-    private sealed class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
+    private sealed partial class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
         where TKey : notnull
         where TColumnKey : notnull
     {
@@ -125,6 +125,14 @@ public static partial class Primitive
         private readonly Dictionary<DataGridCellKey<TKey, TColumnKey>, Element> _cellOf = [];
         private readonly Dictionary<NodeHandle, DataGridCellKey<TKey, TColumnKey>> _cellAt = [];
 
+        // The made rows' nodes that hold their details (DataGridOptions.RowDetails), which keys and presses inside pass by, and the
+        // same nodes by the rows' keys.
+        private readonly HashSet<NodeHandle> _detailsAt = [];
+        private readonly Dictionary<TKey, NodeHandle> _detailsOf = [];
+
+        // The made rows' nodes by their keys, which Tab passes into but for the row it stops at (StopChanged, _tabRow).
+        private readonly Dictionary<TKey, NodeHandle> _rowNodeOf = [];
+
         // The made cells of the columns that edit: the box that holds the content or the editor, the content, the cell's scope, under
         // which an editor is made, and the row's item.
         private readonly Dictionary<DataGridCellKey<TKey, TColumnKey>, EditableCell> _editableOf = [];
@@ -144,6 +152,10 @@ public static partial class Primitive
         // by a refused commit, cleared when the editing ends. Whether the reason's tooltip shows follows it.
         private readonly Signal<string?> _editError = Signal.Create<string?>(null);
         private readonly Signal<bool> _errorShown = Signal.Create(false);
+
+        // The key of the row Tab stops inside, whose parts Tab does not pass (StopChanged), and whether there is one.
+        private TKey _tabRow = default!;
+        private bool _hasTabRow;
 
         // The index of the current row before a sort ordered the rows again, until the list takes them (Reshaping); -1 otherwise.
         private int _reshapeAt = -1;
@@ -240,11 +252,35 @@ public static partial class Primitive
                 Sorts = SortBy,
                 ClearsSort = ClearSortBy,
                 SortOf = _order.DirectionOf,
+                CanMove = options.MoveColumnRequested is null ? null : CanMoveColumn,
+                Moves = options.MoveColumnRequested is null ? null : MoveColumn,
                 HeaderKeyContext = PrimitiveKeyBindings.DataGridContext,
                 CellRole = SemanticsRole.GridCell,
                 MarksLast = options.Cell is not null,
             };
             _current = options.CurrentCell ?? Signal.Create<DataGridCellKey<TKey, TColumnKey>?>(null);
+            FindCopyParts();
+        }
+
+        // Whether the user can move a column: a data grid's column's CanMove; a table's column moves.
+        private bool CanMoveColumn(TColumnKey columnKey)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            int index = _grid.IndexOfColumn(columnKey, list);
+            return index >= 0 && (!_dataOf.TryGetValue(list[index], out IDataGridColumn<T, TColumnKey>? data) || data.CanMove);
+        }
+
+        // Asks the app to move a column, once the editing cell commits (design §13.1, "列の順", derived from "並べ替えと編集"); a value
+        // the column refuses keeps the editing, and no move is asked for.
+        private bool MoveColumn(TColumnKey columnKey, int index)
+        {
+            if (!End(commit: true))
+            {
+                return false;
+            }
+
+            _options.MoveColumnRequested!(columnKey, index);
+            return true;
         }
 
         public Element BuildGrid()
@@ -260,6 +296,7 @@ public static partial class Primitive
         private Element BuildRows() =>
             Build()
                 .OnActionsOf<DataGridAction>(Act)
+                .OnActionsOf<TextAction>(Copy, CanCopy)
                 .OnAction<ListActions.SelectFocused>(SpaceTurns, EventPhase.Capture)
                 .On(PointerEventKind.Down, EventPhase.Capture, CellDown)
                 .On(PointerEventKind.Cancel, EventPhase.Capture, PressCancelled)
@@ -302,8 +339,119 @@ public static partial class Primitive
         // active descendant).
         protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected)
         {
-            Element row = _grid.MakeRow(k, item, isSelected, column => MakeCell(column, item, k));
-            return row.ActiveDescendant(Computed.Create(() => _current.Get() is { } cell && RowKeys.Equals(cell.Row, k) ? _active.Get() : default));
+            Element made = _options.RowDetails is { } details
+                ? _grid.MakeRow(k, item, isSelected, column => MakeCell(column, item, k), look => MakeDetails(details, look, k))
+                : _grid.MakeRow(k, item, isSelected, column => MakeCell(column, item, k));
+            NodeHandle node = made.Node;
+            _rowNodeOf[k] = node;
+            Tree.SetTabSkipsInside(node, !(TryStop(out TKey stop) && RowKeys.Equals(stop, k)));
+            Scope.OnCleanup(() =>
+            {
+                if (_rowNodeOf.TryGetValue(k, out NodeHandle kept) && kept == node)
+                {
+                    _ = _rowNodeOf.Remove(k);
+                }
+            });
+            return made.ActiveDescendant(Computed.Create(() => _current.Get() is { } cell && RowKeys.Equals(cell.Row, k) ? _active.Get() : default));
+        }
+
+        // The node that holds a row's details below its cells (design §13.1, "行の詳細"): the details DataGridOptions.RowDetails makes
+        // while the row shows them, made again each time they show, and nothing while it does not. Assistive technology reads the
+        // node as a group named "Details" after the cells, and nothing while it is empty. Frozen details stay at the start of the
+        // view while the rows scroll across, as wide as the view.
+        private Element MakeDetails(Func<TableRowLook<T>, Element> details, TableRowLook<T> look, TKey k)
+        {
+            DataGridRowDetailsVisibility visibility = _options.RowDetailsVisibility;
+            IReadOnlySignal<IReadOnlySet<TKey>>? open = _options.OpenRowDetails;
+            Computed<bool> shown = Computed.Create(() =>
+                visibility == DataGridRowDetailsVisibility.Visible
+                || (visibility == DataGridRowDetailsVisibility.WhenSelected && look.IsSelected.Get())
+                || (open is not null && open.Get().Contains(k))
+            );
+            Element holder = Elements.Column(Elements.Show(shown, () => details(look)));
+            NodeHandle node = holder.Node;
+            _ = Effect.Create(() =>
+                Tree.SetPartAccessibility(
+                    node,
+                    shown.Get() ? new AccessibilityInfo { Role = SemanticsRole.Group, Name = _grid.Strings.Get().RowDetailsLabel } : NoInfo
+                )
+            );
+            if (_options.RowDetailsFrozen)
+            {
+                _ = Effect.Create(() =>
+                {
+                    Tree.SetTransform(node, Matrix3x2.CreateTranslation(List.Scroll.Offset.Get().X, 0));
+                    Tree.SetStyle(node, Tree.WrittenStyleOf(node) with { Width = Length.Px(List.Scroll.Viewport.Get().Width) });
+                });
+            }
+
+            _ = _detailsAt.Add(node);
+            _detailsOf[k] = node;
+            Scope.OnCleanup(() =>
+            {
+                _ = _detailsAt.Remove(node);
+                if (_detailsOf.TryGetValue(k, out NodeHandle kept) && kept == node)
+                {
+                    _ = _detailsOf.Remove(k);
+                }
+            });
+            return holder;
+        }
+
+        // Tab stops inside the row it stops at alone, at the parts of the current cell and of the row's details, then leaves the grid
+        // (design §13.1, "行の詳細", derived from the owner's answer on Issue #1822's comment 8088157657); it passes the parts of the
+        // other rows and cells. A press still focuses any part, whose row the list then stops at.
+        protected override void StopChanged()
+        {
+            if (_hasTabRow && _rowNodeOf.TryGetValue(_tabRow, out NodeHandle old) && Tree.Nodes.IsAlive(old))
+            {
+                Tree.SetTabSkipsInside(old, true);
+            }
+
+            _hasTabRow = TryStop(out _tabRow);
+            if (_hasTabRow && _rowNodeOf.TryGetValue(_tabRow, out NodeHandle row) && Tree.Nodes.IsAlive(row))
+            {
+                Tree.SetTabSkipsInside(row, false);
+            }
+
+            ShowCellStops();
+        }
+
+        // In the row Tab stops at, Tab passes the parts of the cells but the current one.
+        private void ShowCellStops()
+        {
+            if (!_hasTabRow)
+            {
+                return;
+            }
+
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var at = new DataGridCellKey<TKey, TColumnKey>(_tabRow, list[i].Key);
+                if (_cellOf.TryGetValue(at, out Element cell) && Tree.Nodes.IsAlive(cell.Node))
+                {
+                    Tree.SetTabSkipsInside(cell.Node, !(_written is { } current && current.Equals(at)));
+                }
+            }
+        }
+
+        // Whether a place in the window is at or below the top of a row's details.
+        private bool InDetailsBand(TKey row, Vector2 position) =>
+            _detailsOf.TryGetValue(row, out NodeHandle node) && Tree.WindowBoxOf(node) is { } box && box.Height > 0 && position.Y >= box.Y;
+
+        // Whether a node is in a row's details, or in a popup of a part of them.
+        private bool InDetails(NodeHandle node)
+        {
+            for (; !node.IsNone && Tree.Nodes.IsAlive(node); node = Tree.KeyParent(node))
+            {
+                if (_detailsAt.Contains(node))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // A cell of a row: the column's content in the options' look, a grid's cell for assistive technology, kept by its key while
@@ -327,7 +475,13 @@ public static partial class Primitive
 
             _ = _grid.MarkCell(cell, columnKey);
 
+            // In the row Tab stops at, Tab stops at the parts of the current cell alone (ShowCellStops).
             NodeHandle node = cell.Node;
+            if (_hasTabRow && RowKeys.Equals(_tabRow, row))
+            {
+                Tree.SetTabSkipsInside(node, !(_written is { } current && current.Equals(at)));
+            }
+
             _cellOf[at] = cell;
             _cellAt[node] = at;
             ShowActive();
@@ -412,6 +566,12 @@ public static partial class Primitive
         // The moves along the current row: to the column before and after, stopping at the ends, and to the first and the last.
         private void Act(in ActionEvent<DataGridAction> e)
         {
+            if (InDetails(e.TargetNode))
+            {
+                e.Propagate();
+                return;
+            }
+
             // A key that ends the editing from inside a popup of the editor (a select's list, a date picker's calendar) is the popup's
             // first: Esc closes the popup alone, as the window's popup::Dismiss after this row does, and the editing goes on. The popup
             // that holds the grid (a dialog, a flyout) is not one: its keys are the editing's.
@@ -447,7 +607,11 @@ public static partial class Primitive
                 case DataGridStep.Cancel:
                     _ = End(commit: false);
                     return;
-                case DataGridStep.Sort or DataGridStep.ClearSort:
+                case DataGridStep.Sort
+                or DataGridStep.ClearSort
+                or DataGridStep.MoveColumnPrevious
+                or DataGridStep.MoveColumnNext
+                or DataGridStep.CancelColumnMove:
                     e.Propagate();
                     return;
             }
@@ -521,6 +685,12 @@ public static partial class Primitive
 
         private bool CellAt(NodeHandle target, Vector2 position, out DataGridCellKey<TKey, TColumnKey> at)
         {
+            if (InDetails(target))
+            {
+                at = default;
+                return false;
+            }
+
             for (NodeHandle node = target; !node.IsNone && Tree.Nodes.IsAlive(node); node = Tree.Nodes.GetRef(node).Parent)
             {
                 if (_cellAt.TryGetValue(node, out at))
@@ -529,7 +699,8 @@ public static partial class Primitive
                 }
             }
 
-            if (TryRowKey(target, out TKey row))
+            // A press on the row's details, which write no hit region of their own, is on no cell.
+            if (TryRowKey(target, out TKey row) && !InDetailsBand(row, position))
             {
                 IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
                 for (int i = 0; i < list.Count; i++)
@@ -710,6 +881,7 @@ public static partial class Primitive
                 }
 
                 _active.Set(active);
+                ShowCellStops();
             }
         }
 
@@ -733,7 +905,8 @@ public static partial class Primitive
         private int EditingIndex() => _edit is not null && TryIndexOf(_editAt.Row, out int index) ? index : -1;
 
         // The list's keys pass by the editor to its own keys and its text input; the grid's moves along the row pass by it too.
-        protected override bool PassesKeys(NodeHandle target) => _edit is not null && Within(target, _editor);
+        // The keys of the parts in a row's details are theirs too.
+        protected override bool PassesKeys(NodeHandle target) => (_edit is not null && Within(target, _editor)) || InDetails(target);
 
         // A press in the editor is the editor's: the list neither selects nor moves the focus.
         protected override bool PressPart(TKey k, in PointerEvent e) => _pressInEditor = _edit is not null && Within(e.TargetNode, _editor);
@@ -844,7 +1017,7 @@ public static partial class Primitive
         // DataGridCheckBoxColumn.cs lines 316 to 327, which turns the current cell's CheckBox on Space).
         private void SpaceTurns(in ActionEvent<ListActions.SelectFocused> e)
         {
-            if (_edit is null && !e.Action.Extend && !e.Action.Keep && _written is { } at && TurnAt(at))
+            if (_edit is null && !e.Action.Extend && !e.Action.Keep && _written is { } at && !InDetails(e.TargetNode) && TurnAt(at))
             {
                 e.StopPropagation();
             }
