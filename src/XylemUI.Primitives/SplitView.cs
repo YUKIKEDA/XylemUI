@@ -445,9 +445,7 @@ public static partial class Primitive
             (bool front, bool back) = (splitter.Front!.Collapsed.Peek(), splitter.Back!.Collapsed.Peek());
             if (Expand(splitter.Front!) | Expand(splitter.Back!))
             {
-                // The frame tells the watchers only after a layout it runs itself; this one places the bands now.
                 LayoutEngine.RunLayoutPass(_tree);
-                AfterLayout();
             }
 
             // Weights that add up to 0, which the layout splits equally, count as 1 each; the first write of the move makes them 1

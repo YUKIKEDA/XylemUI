@@ -193,11 +193,13 @@ public sealed unsafe class OleDragDropTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Enter at (120, 20) with Control; move to (10, 20); move to (130, 20); drop at (130, 20).
+    /// - A second drag: enter at (10, 20); drop at (10, 20).
     ///
     /// Expected:
     /// - The view has the enter with the data and the key state; the input's drag enters at (10, 20); the view has the move and the input's
-    ///   drag leaves; the view has the drop.
-    /// - The effects: Copy, none, Copy, Copy.
+    ///   drag leaves; the view has the drop, and the input none.
+    /// - Of the second drag, the input has the enter and the drop, and the view nothing.
+    /// - The effects: Copy, none, Copy, Copy; none, none.
     /// </remarks>
     [Fact]
     public void DropTarget_GivesTheDragOverANativeViewToTheView() =>
@@ -216,6 +218,8 @@ public sealed unsafe class OleDragDropTests(UiThreadFixture ui)
                     window.DropOver(0, Screen(window, 10, 20), allowed),
                     window.DropOver(0, Screen(window, 130, 20), allowed),
                     window.DropDrop(data, 0, Screen(window, 130, 20), allowed),
+                    window.DropEnter(data, 0, Screen(window, 10, 20), allowed),
+                    window.DropDrop(data, 0, Screen(window, 10, 20), allowed),
                 ];
 
                 Assert.Equal(
@@ -225,10 +229,12 @@ public sealed unsafe class OleDragDropTests(UiThreadFixture ui)
                         "view Over 130 20 data 0",
                         "leave",
                         "view Drop 130 20 data 0",
+                        @"enter C:\x 10 20 Copy, Move None",
+                        "drop 10 20 None",
                     ],
                     recorder.Calls
                 );
-                Assert.Equal([(uint)DragEffects.Copy, 0u, (uint)DragEffects.Copy, (uint)DragEffects.Copy], effects);
+                Assert.Equal([(uint)DragEffects.Copy, 0u, (uint)DragEffects.Copy, (uint)DragEffects.Copy, 0u, 0u], effects);
             }
             finally
             {
