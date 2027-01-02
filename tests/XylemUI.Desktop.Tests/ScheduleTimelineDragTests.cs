@@ -478,6 +478,40 @@ public sealed class ScheduleTimelineDragTests
     }
 
     /// <summary>
+    /// Shift with Right and Left stretches the times from the slot in its row, and Enter opens them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - No appointment; the app opens its own editor.
+    ///
+    /// Steps:
+    /// - Press a free time of Bob's row at 11:00; press Shift with Right twice, then Shift with Left; press Enter.
+    ///
+    /// Expected:
+    /// - One request, for 11:00 to 12:00 of Bob's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ShiftArrows_StretchTheSlot_ThatEnterOpens()
+    {
+        List<AppointmentRequest<string>> requests = [];
+        await using ScheduleScene scene = await StartAsync([], options => options with { OpenEditor = requests.Add });
+
+        scene.App.Pointer.Click(Six + (5 * 60) + 10, Top + Row + (Row / 2));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        AppointmentRequest<string> request = Assert.Single(requests);
+        Assert.Equal((At("x", 11, 12).Start, At("x", 11, 12).End), (request.Draft.Start, request.Draft.End));
+        Assert.Equal(["b"], request.Draft.Resources);
+    }
+
+    /// <summary>
     /// When the app changes the dragged appointment during the drag, a slot the pointer comes back to gives the changed appointment,
     /// not the one the drag made there before.
     /// </summary>
@@ -543,6 +577,61 @@ public sealed class ScheduleTimelineDragTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Empty(scene.Changes);
+    }
+
+    /// <summary>
+    /// After a drag that comes back to its place, the start of the same appointment still drags.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - m of Ann, 9:00 to 10:00; the app is asked about every change.
+    ///
+    /// Steps:
+    /// - Press m, move half an hour across, then an hour across and a row down, come back to the press, and release. Then hold m's
+    ///   start, move half an hour earlier, then an hour earlier.
+    ///
+    /// Expected:
+    /// - The app was asked about 8:30 and then 8:00 as m's start.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Start_AfterADragBack_StillDrags()
+    {
+        List<string> asked = [];
+        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "a")], options =>
+            options with
+            {
+                CanChange = change =>
+                {
+                    asked.Add($"{change.After.Start:HH:mm}");
+                    return true;
+                },
+            }
+        );
+        (int x, int y) = Inside(scene, "m", 0);
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(x + 30, y);
+        scene.App.Pump(TimeSpan.Zero);
+        scene.App.Pointer.Move(x + 60, y + Row);
+        scene.App.Pump(TimeSpan.Zero);
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        asked.Clear();
+
+        Rect box = Boxes(scene, "m")[0];
+        int at = (int)box.X + 2;
+        scene.App.Pointer.Move(at, y);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(at - 30, y);
+        scene.App.Pump(TimeSpan.Zero);
+        scene.App.Pointer.Move(at - 60, y);
+        scene.App.Pump(TimeSpan.Zero);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["08:30", "08:00"], asked);
     }
 
     /// <summary>

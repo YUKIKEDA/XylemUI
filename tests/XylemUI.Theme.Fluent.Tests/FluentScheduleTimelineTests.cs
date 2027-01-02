@@ -133,6 +133,60 @@ public sealed class FluentScheduleTimelineTests
     }
 
     /// <summary>
+    /// The times stretched from the slot with Shift and Right, in each variant.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - WARP; a week's timeline in a window of 960 by 480 at Monday 2000-01-03, of two rooms with no appointment.
+    ///
+    /// Steps:
+    /// - Focus the slot; press Shift with Right twice; settle.
+    ///
+    /// Expected:
+    /// - The frame matches the golden: the range over three slots of the first room, with its times.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-schedule-timeline-range-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-schedule-timeline-range-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-schedule-timeline-range-high-contrast.png")]
+    public async Task Range_EachVariant_MatchesItsGolden(ThemeVariant variant, string golden)
+    {
+        var options = new ScheduleOptions<string>
+        {
+            View = Signal.Create(ScheduleView.TimelineWeek),
+            Date = Signal.Create(new DateOnly(2000, 1, 3)),
+            Resources = static () => [new ScheduleResource("blue", "Blue room"), new ScheduleResource("green", "Green room")],
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Schedule(_ => [], options).Width(960).Height(480),
+            Options(
+                variant switch
+                {
+                    ThemeVariant.Light => Light,
+                    ThemeVariant.Dark => Dark,
+                    _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+                }
+            ) with
+            {
+                Renderer = () => new WarpRenderer(),
+                SupportedLocales = [CldrLocales.En],
+                Width = 960,
+                Height = 480,
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Tree.MainWindow.Focus.Focus(Assert.Single(app.FindByRole(SemanticsRole.GridCell)).Node);
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
     /// A narrow box drops the sign of a repetition before it cuts its title, shows no part of the mark of a trimmed text, and draws no
     /// title where not one letter fits.
     /// </summary>

@@ -479,6 +479,16 @@ public static partial class Primitive
             }
 
             // The slot stands for another time each time it moves, so its node of the accessibility tree is a new one, in the row's.
+            // The times stretched from the slot, in the slot's row, while no trace shows its own.
+            private void PlaceStretch()
+            {
+                if (_s._stretched.Get() is { } range && _s._traced.Get() is null)
+                {
+                    (float start, float end) = Minutes(range.Start, range.End, range.AllDay);
+                    _rangeAt.Set((_slotAt.Get(), start, end));
+                }
+            }
+
             private void NameSlot()
             {
                 int row = _slotAt.Get();
@@ -491,6 +501,7 @@ public static partial class Primitive
                     name = _s._strings.Get().CalendarDayLabel(time, name);
                 }
 
+                name = _s._stretched.Get() is { } stretched ? _s.NameOf(stretched) : name;
                 _owner.Set(row > 0 && _made.TryGetValue(KeyOf(_now[row]), out Element owner) ? owner : default);
                 _tree.RenewAccessibility(_s._slot);
                 _tree.SetPartAccessibility(_s._slot, new AccessibilityInfo { Role = SemanticsRole.GridCell, Name = name });

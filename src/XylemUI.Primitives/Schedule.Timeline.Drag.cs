@@ -251,10 +251,36 @@ public static partial class Primitive
                     return false;
                 }
 
-                DateOnly date = _s._dates.Get()[_s.SlotDay(_s._dates.Get())];
-                ScheduleCell cell = _wholeDays ? new ScheduleCell(date, -1) : new ScheduleCell(date, _s._slotIndex.Peek() * _options.SlotMinutes);
-                _s.Request(ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes), ResourcesOf(KeyOf(_now[row])));
+                ScheduleCell cell = SlotCell();
+                _s.Request(_s._stretched.Peek() ?? ScheduleDragMath.RangeOf(cell, cell, _options.SlotMinutes), ResourcesOf(KeyOf(_now[row])));
                 return true;
+            }
+
+            /// <summary>
+            /// Moves the slot a slot across, a day in a month, and stretches the times from where the stretch started, in the slot's row.
+            /// </summary>
+            /// <param name="sign">1 for later, -1 for earlier.</param>
+            public void Stretch(int sign)
+            {
+                if (_slotAt.Get() is not (int and > 0))
+                {
+                    return;
+                }
+
+                ScheduleCell from = _s._anchor ?? SlotCell();
+                (float start, float end) = SlotTimes();
+                float at = Math.Clamp(sign > 0 ? end : start - 1, 0, (_s._dates.Get().Count * DayMinutes) - 1);
+                _s.PutSlot(DateAt(at), _wholeDays ? _s._slotIndex.Peek() : (int)(at % DayMinutes) / _options.SlotMinutes);
+                ScheduleCell to = SlotCell();
+                _s._anchor = from;
+                _s._stretched.Set(to == from ? null : ScheduleDragMath.RangeOf(from, to, _options.SlotMinutes));
+            }
+
+            // The cell of the slot: its day in a month, else its slot.
+            private ScheduleCell SlotCell()
+            {
+                DateOnly date = _s._dates.Get()[_s.SlotDay(_s._dates.Get())];
+                return _wholeDays ? new ScheduleCell(date, -1) : new ScheduleCell(date, _s._slotIndex.Peek() * _options.SlotMinutes);
             }
 
             /// <summary>
@@ -467,7 +493,7 @@ public static partial class Primitive
                     Elements.Text(
                         (ref NodeTextWriter text) =>
                         {
-                            if (_s._traced.Get() is { } at)
+                            if ((_s._traced.Get() ?? _s._stretched.Get()) is { } at)
                             {
                                 _s.WriteTimes(ref text, at.Start, at.End, at.AllDay);
                             }

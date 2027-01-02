@@ -1030,6 +1030,11 @@ public static partial class Primitive
             }
             else
             {
+                if (_rows?.AppointmentAt(e.TargetNode) is not null)
+                {
+                    _ = ClearStretch();
+                }
+
                 _rows?.FocusIn(e.TargetNode);
             }
         }
@@ -1107,9 +1112,21 @@ public static partial class Primitive
             }
             else if (step is ScheduleStep.StretchUp or ScheduleStep.StretchDown or ScheduleStep.StretchPrevious or ScheduleStep.StretchNext)
             {
-                if (OpensNew && e.TargetNode == _slot && TakesDrags)
+                if (
+                    OpensNew
+                    && e.TargetNode == _slot
+                    && TakesDrags
+                    && (_rows is null || step is ScheduleStep.StretchPrevious or ScheduleStep.StretchNext)
+                )
                 {
-                    Stretch(step);
+                    if (_rows is { } rows)
+                    {
+                        rows.Stretch(step == ScheduleStep.StretchNext ? 1 : -1);
+                    }
+                    else
+                    {
+                        Stretch(step);
+                    }
                 }
                 else
                 {

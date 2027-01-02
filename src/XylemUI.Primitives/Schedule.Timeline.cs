@@ -716,7 +716,8 @@ public static partial class Primitive
                 _ = Effect.Create(SizeSlot);
                 _ = Effect.Create(MoveSlot);
                 _ = Effect.Create(NameSlot);
-                Element range = Elements.Row(Elements.Show(Computed.Create(() => _s._traced.Get() is not null), RangeBox));
+                Element range = Elements.Row(Elements.Show(Computed.Create(() => (_s._traced.Get() ?? _s._stretched.Get()) is not null), RangeBox));
+                _ = Effect.Create(PlaceStretch);
                 Element target = Elements.Row(Elements.Show(_s._dragging, TargetBox));
                 _s.Fill(range.Node);
                 _s.Fill(target.Node);

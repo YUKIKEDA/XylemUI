@@ -32,6 +32,9 @@ internal static partial class ScheduleCost
 
     private sealed partial class ScheduleScene
     {
+        // How far the time moves right for the drags of the edges: four hours of the default width.
+        private const int Away = 240;
+
         public void MeasureTimelineDrag(Report report, string prefix, bool all)
         {
             ScrollState rows = RowsOf();
@@ -56,7 +59,13 @@ internal static partial class ScheduleCost
                 return;
             }
 
-            foreach ((string name, int at, int way) in new[] { ("start_", (int)box.X + 2, -1), ("end_", (int)(box.X + box.Width) - 2, 1) })
+            // The edges are dragged with the box away from the ends of the time shown, where a drag scrolls: the box is at the left end of
+            // the time first, and a pointer past it would scroll the time under it between the frames measured.
+            rows.ScrollTo(start - new Vector2(Away, 0));
+            _frames.RunFrame();
+            foreach (
+                (string name, int at, int way) in new[] { ("start_", (int)box.X + Away + 2, -1), ("end_", (int)(box.X + box.Width) + Away - 2, 1) }
+            )
             {
                 Press(at, y, at + (way * (int)slot), y);
                 int side = 0;
@@ -65,14 +74,14 @@ internal static partial class ScheduleCost
                     int asked = _asked;
                     side = 1 - side;
                     Stage stage = Time(() => _input.Handle(Mouse(PointerInputKind.Move, at + (way * (int)slot * (1 + side)), y)));
-                    Require(
-                        _asked == asked + 1,
-                        $"The drag of the {name[..^1]} at {at} did not come to another slot: the box is {box}, a slot {slot}."
-                    );
+                    Require(_asked == asked + 1, $"The drag of the {name[..^1]} at {at} did not come to another slot in sample {sample}.");
                     return stage;
                 });
                 Release(at, y);
             }
+
+            rows.ScrollTo(start);
+            _frames.RunFrame();
 
             // The time starts where 6:00 is at first; the window is 960 wide.
             int moved = 0;
