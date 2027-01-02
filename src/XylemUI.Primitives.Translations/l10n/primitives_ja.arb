@@ -22,6 +22,7 @@
   "cascaderNotFoundLabel": "結果がありません",
   "clearButtonTooltip": "テキストを消去",
   "@clearButtonTooltip": {"x-xylem-flutter": "material"},
+  "clearSortLabel": "並べ替えを解除",
   "closeButtonLabel": "閉じる",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "codeFieldLeaveHint": "Tab で次へ移るには、先に {keys} を押します",

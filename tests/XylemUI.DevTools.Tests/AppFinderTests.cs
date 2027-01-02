@@ -157,6 +157,84 @@ public sealed class AppFinderTests
     }
 
     /// <summary>
+    /// An app given by its process number is connected to without a connection to any other app, so an app that hangs does not hold the
+    /// command up.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The apps "Todo" 200 and "Counter" 30, and a pipe of process 5 whose app never answers. A clock that never passes.
+    ///
+    /// Steps:
+    /// - Connect to "200"; read how many waits for the silent pipe are left and whether it has a connection.
+    ///
+    /// Expected:
+    /// - Todo, with no wait left and no connection to the silent pipe.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [Fact]
+    public async Task Connect_ByNumber_ConnectsToThatAppAlone()
+    {
+        CancellationToken stop = TestContext.Current.CancellationToken;
+        string prefix = FakeApp.NewPrefix();
+        var clock = new HeldClock();
+        await using NamedPipeServerStream silent = FakeApp.OpenPipe(prefix + "5");
+        Task reached = silent.WaitForConnectionAsync(stop);
+        await using var counter = new FakeApp(prefix, 30, "Counter");
+        await using var todo = new FakeApp(prefix, 200, "Todo");
+
+        await using AppConnection connection = await Step.EndsAsync("the connection", FakeApp.Finder(prefix, clock).ConnectAsync("200", stop), todo);
+
+        Assert.Equal((200, "Todo"), (connection.Info.Process, connection.Info.Name));
+        Assert.Equal(0, clock.Waiting);
+        Assert.False(reached.IsCompleted);
+    }
+
+    /// <summary>
+    /// A process number that no app answers for stops the tool with the apps that do answer, whether its pipe is there or not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The app "Counter" 30, and a pipe of process 5 whose app never answers, on a clock that the test lets pass.
+    ///
+    /// Steps:
+    /// - Connect to "5" and to "7".
+    ///
+    /// Expected:
+    /// - "no_app" with Counter, twice.
+    /// </remarks>
+    /// <param name="wanted">The process number.</param>
+    /// <param name="alone">How many waits the pipe of that number has before the other apps are asked.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [Theory]
+    [InlineData("5", 1)]
+    [InlineData("7", 0)]
+    public async Task Connect_ByANumberWithNoAnswer_ListsTheAppsThatAnswer(string wanted, int alone)
+    {
+        CancellationToken stop = TestContext.Current.CancellationToken;
+        string prefix = FakeApp.NewPrefix();
+        var clock = new HeldClock();
+        await using NamedPipeServerStream silent = FakeApp.OpenPipe(prefix + "5");
+        await using var counter = new FakeApp(prefix, 30, "Counter");
+
+        Task<AppConnection> connect = FakeApp.Finder(prefix, clock).ConnectAsync(wanted, stop);
+        while (!connect.IsCompleted)
+        {
+            // The wait for the one app asked for; then, once Counter's wait has ended too, the silent pipe's.
+            int begun = clock.Begun;
+            if (clock.Waiting == 1 && (begun == alone || begun >= alone + 2))
+            {
+                clock.Pass();
+            }
+
+            await Task.Delay(1, stop);
+        }
+
+        ToolException error = await Assert.ThrowsAsync<ToolException>(() => connect);
+        Assert.Equal("no_app", error.Error.GetProperty("code").GetString());
+        Assert.Equal(30, Assert.Single(error.Apps!).Process);
+    }
+
+    /// <summary>
     /// The wait for a pipe that takes no connection is as long as the clock given to it says, not the machine's.
     /// </summary>
     /// <remarks>
