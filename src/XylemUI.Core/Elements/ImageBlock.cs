@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace XylemUI;
 
@@ -467,8 +468,14 @@ internal sealed class ImageBlock
         {
             context.DrawImage(destination.X, destination.Y, destination.Z, destination.W, _image, part);
 
-            // An animation goes on to its next frame after a frame drew it (design §5.0.4, "When it stops").
-            _entry?.Playback?.NoteDrawn(_tree.WindowOf(Node));
+            if (_entry?.Playback is { } playback)
+            {
+                NoteDrawn(playback);
+            }
         }
     }
+
+    // An animation goes on to its next frame after a frame drew it (design §5.0.4, "When it stops"). Out of the draw of a still image.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void NoteDrawn(ImagePlayback playback) => playback.NoteDrawn(_tree.WindowOf(Node));
 }
