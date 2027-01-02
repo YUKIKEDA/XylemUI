@@ -65,6 +65,12 @@ public sealed record DocumentLook
     /// </summary>
     public SpanStyle Link { get; init; } = Underlined;
 
+    /// <summary>
+    /// Gets the ring around a link that has the focus from the keys, drawn around each piece of a line the link is on (design §13.1,
+    /// "文書の表示", "フォーカスの輪"); <see langword="null"/>, the plain look's, draws it in the link's text color, 2 wide.
+    /// </summary>
+    public InnerRing? LinkFocus { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {

@@ -66,6 +66,25 @@ public sealed class InlineText
     /// </summary>
     public IReadOnlyList<InlineRun> Runs => _runs;
 
+    /// <summary>
+    /// Gets a value indicating whether a run of the text is a link.
+    /// </summary>
+    internal bool HasLinks
+    {
+        get
+        {
+            foreach (InlineRun run in _runs)
+            {
+                if (run.Link is not null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     // Whether an image's width or height is none, or finite and above 0.
     private static bool IsSize(float? value) => value is not { } size || (float.IsFinite(size) && size > 0);
 }

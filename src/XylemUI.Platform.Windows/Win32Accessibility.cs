@@ -1062,6 +1062,15 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
                 when (node.States & (AccessibilityStates.Clickable | AccessibilityStates.Disabled)) == AccessibilityStates.Clickable:
                 Input?.ClickFromKey(handle, now);
                 break;
+            case AccessKit.ActionFocus when node.LinkIndex >= 0:
+                // The node of a link that takes the focus gives the focus to the link, not to the leaf's first (design §13.1,
+                // "文書の表示", "読み上げのフォーカス").
+                if (_tree.Nodes.GetRef(handle).Text?.Ranges is { IsLinkStop: true })
+                {
+                    _ = _uiWindow.Focus.FocusLink(handle, node.LinkIndex);
+                }
+
+                break;
             case AccessKit.ActionFocus:
                 _ = _uiWindow.Focus.Focus(handle);
                 break;
@@ -1079,7 +1088,7 @@ internal sealed unsafe partial class Win32Accessibility : IAccessibilityBridge, 
                 break;
             case AccessKit.ActionScrollIntoView:
                 accessibility.ScrollToRun(node);
-                _uiWindow.Focus.BringIntoView(handle);
+                _uiWindow.Focus.BringIntoView(handle, link: node.LinkIndex);
                 break;
             case AccessKit.ActionScrollUp:
                 accessibility.Scroll(node, ScrollStep.LineUp, UnitOf(request), Input);

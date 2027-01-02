@@ -47,6 +47,82 @@ public abstract class Block
     public BlockId Id { get; internal set; }
 
     /// <summary>
+    /// Gets a value indicating whether the block holds a link, in its own text or in a block inside it: counted once, the first time
+    /// it is asked, and kept, since a block does not change (design §13.1, "作っていないブロックのリンク", "文書の側の費用").
+    /// </summary>
+    internal bool HasLinks
+    {
+        get
+        {
+            if (_links == 0)
+            {
+                _links = FindLinks() ? (byte)2 : (byte)1;
+            }
+
+            return _links == 2;
+        }
+    }
+
+    // Whether the block holds a link, 0 before it is counted, 1 for no, and 2 for yes.
+    private byte _links;
+
+    // Counts the block's links: its text's runs, or the blocks inside it.
+    private bool FindLinks()
+    {
+        switch (this)
+        {
+            case ParagraphBlock paragraph:
+                return paragraph.Text.HasLinks;
+            case HeadingBlock heading:
+                return heading.Text.HasLinks;
+            case TableCellBlock cell:
+                return cell.Text.HasLinks;
+            case ListBlock list:
+                foreach (ListItemBlock item in list.Items)
+                {
+                    if (item.HasLinks)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            case ListItemBlock item:
+                return AnyLinks(item.Blocks);
+            case QuoteBlock quote:
+                return AnyLinks(quote.Blocks);
+            case TableBlock table:
+                foreach (TableBlockRow row in table.Rows)
+                {
+                    foreach (TableCellBlock cell in row.Cells)
+                    {
+                        if (cell.HasLinks)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    private static bool AnyLinks(IReadOnlyList<Block> blocks)
+    {
+        foreach (Block block in blocks)
+        {
+            if (block.HasLinks)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Gets or sets the document the block is in, at any depth; <see langword="null"/> while it is in none.
     /// </summary>
     internal Document? Owner { get; set; }

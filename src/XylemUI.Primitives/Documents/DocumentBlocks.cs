@@ -176,16 +176,23 @@ internal static class DocumentBlocks
     }
 
     // The text of a block in the style around it, each run in the style of its marks; an image as its alternative text, and a link
-    // as a range of a link in the look's link style. The links' targets are made once here, since the writer runs at each write.
+    // as a range of a link in the look's link style, in the order of Tab (design §4.8, "文書の表示だけの例外"). The links' targets are
+    // made once here, since the writer runs at each write.
     private static Element TextOf(InlineText text, DocumentParts parts, SpanStyle outer)
     {
         DocumentLook look = parts.Look;
         object?[]? targets = parts.LinkTargets(text);
-        return Elements.Text((ref NodeTextWriter writer) => Write(ref writer, text, look, targets, outer));
+        Element leaf = Elements.Text((ref NodeTextWriter writer) => Write(ref writer, text, look, targets, outer));
+        return targets is null ? leaf : parts.LinkText(leaf);
     }
 
     private static void Write(ref NodeTextWriter writer, InlineText text, DocumentLook look, object?[]? targets, SpanStyle outer)
     {
+        if (targets is not null)
+        {
+            writer.LinksTakeFocus();
+        }
+
         using (writer.Style(outer))
         {
             ReadOnlySpan<char> chars = text.Text;

@@ -219,6 +219,18 @@ public sealed record VirtualOptions
     /// </summary>
     public Func<int, AccessibilityInfo>? AccessibleItem { get; init; }
 
+    /// <summary>
+    /// Gets the function that names, for an item's index and the direction of Tab (<see langword="true"/> for Shift+Tab), the index of
+    /// the next item after it, or before it, whose row has a stop of Tab; -1 when none has (design §3.4.2, "作った行の先の止まり所").
+    /// When a row the list has not made lies between the row that has the focus and the stop the walk of Tab found in the rows made,
+    /// or the walk found none, the list asks it, and Tab goes to the nearer of the two: the row it names is made, scrolled to, and
+    /// walked into, however far it is. The focused row stays made when it is scrolled away (§3.4.2, "フォーカスとの契約"), so the
+    /// rows between are what tell whether a stop is passed. With <see langword="null"/>, the default, Tab makes up to one
+    /// <see cref="CacheExtent"/> of rows past the focused one, and leaves the list when they have no stop. A document view gives it,
+    /// so that Tab reaches a link far past a long run of text without one.
+    /// </summary>
+    public Func<int, bool, int>? NextTabStop { get; init; }
+
     private static ArgumentOutOfRangeException OutOfRange(string name, float? value, string bound) =>
         new(name, value, $"The {name} option is a finite length {bound}.");
 }

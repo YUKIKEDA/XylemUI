@@ -36,10 +36,19 @@ internal sealed partial class FocusManager
 
     // The node Tab or Focus moved the focus to, which the next frame scrolls into view; or any node, when _revealAny is set.
     private NodeHandle _reveal;
+
+    // The link of a leaf whose links take the focus (design §4.8, "文書の表示だけの例外") that has it, and the link that a move to such
+    // a leaf enters at: its first, its last for Shift+Tab, or the one pressed.
+    private int _link;
+    private NodeHandle _enterNode;
+    private int _enterLink;
     private bool _revealAny;
 
     // Whether a node larger than a viewport shows its center there, not its start.
     private bool _revealCenter;
+
+    // The link of the leaf _revealAny brings into view, whose box is shown and not the leaf's; -1 for none.
+    private int _revealLink = -1;
 
     // The node the window's scope had focused last, for a popup's scope that gives the focus back to it.
     private NodeHandle _rootFocused;
@@ -75,6 +84,15 @@ internal sealed partial class FocusManager
     /// Gets the focused node, kept while the window is not active; none when no node has the focus.
     /// </summary>
     public NodeHandle Focused { get; private set; }
+
+    /// <summary>
+    /// Gets the index of the link that has the focus in the focused leaf, when the leaf's links take the focus (design §4.8,
+    /// "文書の表示だけの例外"); -1 otherwise.
+    /// </summary>
+    internal int FocusedLink =>
+        Tree.Nodes.IsAlive(Focused) && Tree.Nodes.GetRef(Focused).Text?.Ranges is { IsLinkStop: true } ranges
+            ? Math.Min(_link, ranges.Links.Length - 1)
+            : -1;
 
     /// <summary>
     /// Gets the capture of the keys by the focused node (design §7, "Taking the keys as they come"); <see langword="null"/> until a
@@ -149,7 +167,11 @@ internal sealed partial class FocusManager
         }
 
         ref UiNode n = ref Tree.Nodes.GetRef(node);
-        if (!n.IsAttached || n.Input is not { Focusable: true } || ((n.Pseudo & PseudoState.Disabled) != 0 && !FocusableWhileDisabled(ref n)))
+        if (
+            !n.IsAttached
+            || (n.Input is not { Focusable: true } && !IsLinkStop(ref n))
+            || ((n.Pseudo & PseudoState.Disabled) != 0 && !FocusableWhileDisabled(ref n))
+        )
         {
             return false;
         }
@@ -520,11 +542,14 @@ internal sealed partial class FocusManager
     /// <param name="node">The node.</param>
     /// <param name="center">Whether a node larger than a viewport shows its center there by the least move, and not its start: the
     /// developer tools press the center (design §12.6).</param>
-    internal void BringIntoView(NodeHandle node, bool center = false)
+    /// <param name="link">The index of a link of the leaf whose box is brought into view, as for the node of a link that assistive
+    /// technology asks for (design §13.1, "文書の表示"); -1 for the node's own box.</param>
+    internal void BringIntoView(NodeHandle node, bool center = false, int link = -1)
     {
         _reveal = node;
         _revealAny = true;
         _revealCenter = center;
+        _revealLink = link;
         _window.NoteWork();
     }
 
@@ -542,9 +567,11 @@ internal sealed partial class FocusManager
         NodeHandle node = _reveal;
         bool any = _revealAny;
         bool center = _revealCenter;
+        int asked = _revealLink;
         _reveal = default;
         _revealAny = false;
         _revealCenter = false;
+        _revealLink = -1;
         if (node.IsNone || (!any && node != Focused) || !Tree.Nodes.IsAlive(node))
         {
             return;
@@ -557,10 +584,22 @@ internal sealed partial class FocusManager
             AskToReveal(node);
             _revealAny = any;
             _revealCenter = center;
+            _revealLink = asked;
             return;
         }
 
         Rect rect = Tree.DrawnRectOf(node);
+
+        // A leaf whose links take the focus shows its focused link, which a long paragraph may hold far from its start (design §13.1).
+        int link =
+            asked >= 0 ? asked
+            : node == Focused ? FocusedLink
+            : -1;
+        if (link >= 0 && AccessibilityTree.LinkBoxOf(Tree, node, link) is { Width: > 0 } linkBox)
+        {
+            rect = new Rect(rect.X + linkBox.X, rect.Y + linkBox.Y, linkBox.Width, linkBox.Height);
+        }
+
         var start = new Vector2(rect.X, rect.Y);
         var size = new Vector2(rect.Width, rect.Height);
         NodeHandle below = node;
@@ -694,6 +733,7 @@ internal sealed partial class FocusManager
                 _reveal = default;
                 _revealAny = false;
                 _revealCenter = false;
+                _revealLink = -1;
                 return;
             }
         }
@@ -717,6 +757,7 @@ internal sealed partial class FocusManager
     {
         _reveal = node;
         _revealCenter = false;
+        _revealLink = -1;
         _window.NoteWork();
     }
 
@@ -727,7 +768,13 @@ internal sealed partial class FocusManager
     /// focus (design §4.9, "A press that keeps the focus").
     /// </summary>
     /// <param name="pressed">The node the press is routed from.</param>
-    public void FocusFromPress(NodeHandle pressed)
+    /// <param name="linkLeaf">The text leaf whose link the press is on; none when it is on no link.</param>
+    /// <param name="link">The index of that link, or -1.</param>
+    /// <remarks>
+    /// A leaf whose links take the focus (design §4.8, "文書の表示だけの例外") takes it from a press on one of its links, at that link,
+    /// as a browser focuses a link that is clicked; a press on its other text passes it, as for a node that takes no focus.
+    /// </remarks>
+    public void FocusFromPress(NodeHandle pressed, NodeHandle linkLeaf = default, int link = -1)
     {
         for (NodeHandle node = pressed; !node.IsNone; node = Tree.Nodes.GetRef(node).Parent)
         {
@@ -742,6 +789,20 @@ internal sealed partial class FocusManager
                 }
 
                 continue;
+            }
+
+            if (IsLinkStop(ref Tree.Nodes.GetRef(node)))
+            {
+                if (node == linkLeaf && link >= 0)
+                {
+                    _ = FocusLink(node, link, reveal: false);
+                    return;
+                }
+
+                if (Tree.Nodes.GetRef(node).Input is not { Focusable: true })
+                {
+                    continue;
+                }
             }
 
             if (Tree.Nodes.GetRef(node).Input is { KeepsFocusOnPress: true })
@@ -821,13 +882,24 @@ internal sealed partial class FocusManager
             return false;
         }
 
-        NodeHandle next = Next(root, backward, current);
+        // A leaf whose links take the focus moves through them first, and leaves past its last or its first (design §4.8).
+        if (!current.IsNone && current == Focused && Tree.Nodes.GetRef(current).Text?.Ranges is { IsLinkStop: true } links)
+        {
+            int to = FocusedLink + (backward ? -1 : 1);
+            if (to >= 0 && to < links.Links.Length)
+            {
+                FocusLink(current, to);
+                return true;
+            }
+        }
+
+        NodeHandle next = Next(root, backward, current, out bool wrapped);
 
         // A move that would leave a virtualized list, or pass over items it has not made, makes them first and walks again (design
-        // §3.4.2, "Keyboard moves at a virtualized boundary").
+        // §3.4.2, "Keyboard moves at a virtualized boundary"). A walk that went round past the end found no next row in the list.
         if (!current.IsNone && FindListRow(current, out NodeHandle box, out NodeHandle row))
         {
-            NodeHandle nextRow = RowIn(next, box);
+            NodeHandle nextRow = wrapped ? default : RowIn(next, box);
             if (Tree.VirtualHostOf(box)!.MaterializeBeyond(row, nextRow, backward))
             {
                 next = Next(root, backward, current);
@@ -840,10 +912,67 @@ internal sealed partial class FocusManager
         }
 
         next = EnteredAtEnd(next, current, backward);
+        if (Tree.Nodes.GetRef(next).Text?.Ranges is { IsLinkStop: true } entered)
+        {
+            int at = backward ? entered.Links.Length - 1 : 0;
+            if (next == Focused)
+            {
+                FocusLink(next, at);
+                return true;
+            }
+
+            (_enterNode, _enterLink) = (next, at);
+        }
+
         Request(next, backward ? NativeViewEntryPoint.End : NativeViewEntryPoint.First);
         AskToReveal(next);
         return true;
     }
+
+    /// <summary>
+    /// Gives the focus to a link of a leaf whose links take it (design §4.8, "文書の表示だけの例外"): a press on the link, or a move
+    /// of Tab. The leaf is focused when it is not, and the link is brought into view when it is a move of Tab.
+    /// </summary>
+    /// <param name="leaf">The leaf.</param>
+    /// <param name="link">The index of the link.</param>
+    /// <param name="reveal">Whether to bring the link into view.</param>
+    /// <returns>Whether the leaf can take the focus.</returns>
+    internal bool FocusLink(NodeHandle leaf, int link, bool reveal = true)
+    {
+        if (!CanFocus(leaf))
+        {
+            return false;
+        }
+
+        if (leaf != Focused)
+        {
+            (_enterNode, _enterLink) = (leaf, link);
+            Request(leaf);
+        }
+        else if (_link != link)
+        {
+            _link = link;
+            LinkChanged(leaf);
+        }
+
+        if (reveal)
+        {
+            AskToReveal(leaf);
+        }
+
+        return true;
+    }
+
+    // The look and the accessibility of a leaf whose focused link, or whose focus, changed: its ring is drawn for each line the link
+    // is on, and the focus of assistive technology is on the link's node (design §13.1, "文書の表示").
+    private void LinkChanged(NodeHandle leaf)
+    {
+        Invalidation.Invalidate(Tree, leaf, ChangeKind.Color);
+        Tree.MarkAccessibilitySelf(leaf);
+    }
+
+    // Whether a node takes the focus at its links, which are in the order of Tab (design §4.8, "文書の表示だけの例外").
+    private static bool IsLinkStop(ref UiNode n) => n.Text is { Ranges: { IsLinkStop: true } };
 
     // Tells the lists that keep to their bottom which of their rows a node that took the focus is in.
     private void NoteInLists(NodeHandle node)
@@ -953,11 +1082,14 @@ internal sealed partial class FocusManager
     // Tab is passed but has its place, so a move from it goes on in the order; a disabled subtree is passed, but for its top node
     // when it takes the focus while disabled (design §13.1). The content of each open popup of Transient follows its anchor's
     // subtree, in the order of the layers (design §7.3, "Entering from the keyboard").
-    private NodeHandle Next(NodeHandle root, bool backward, NodeHandle current)
+    private NodeHandle Next(NodeHandle root, bool backward, NodeHandle current) => Next(root, backward, current, out _);
+
+    // The same, and whether the walk went round past the end of the order (or the start, for Shift+Tab) to the node it returns.
+    private NodeHandle Next(NodeHandle root, bool backward, NodeHandle current, out bool wrapped)
     {
         NodeHandle boundary = root;
         int depth = 0;
-        int currentIndex = current.IsNone ? 0 : Tree.Nodes.GetRef(current).Input!.TabIndex;
+        int currentIndex = current.IsNone ? 0 : Tree.Nodes.GetRef(current).Input?.TabIndex ?? 0;
         bool passed = false;
         NodeHandle best = default;
         int bestIndex = 0;
@@ -984,16 +1116,19 @@ internal sealed partial class FocusManager
             bool shown = !n.HidesSubtree;
             if ((shown || Tree.TabsWhileHidden(node)) && !n.IsInert && (enabled || FocusableWhileDisabled(ref n)))
             {
-                if (n.Input is { Focusable: true } input)
+                // A leaf whose links take the focus is a stop of Tab of its own (design §4.8, "文書の表示だけの例外").
+                NodeInput? input = n.Input;
+                bool focusable = input is { Focusable: true };
+                if (focusable || IsLinkStop(ref n))
                 {
                     bool isCurrent = node == current;
                     passed |= isCurrent;
 
                     // A node that is no stop of Tab is passed, as the current one is, but Tab does not stop at it (design §13.1); so is
                     // a node below one whose subtree Tab passes.
-                    if (input.TabStop && skipping.IsNone)
+                    if ((!focusable || input!.TabStop) && skipping.IsNone)
                     {
-                        int index = input.TabIndex;
+                        int index = input?.TabIndex ?? 0;
                         if (!backward)
                         {
                             // The smallest pair after the current one; the first of the smallest index past the end.
@@ -1040,6 +1175,7 @@ internal sealed partial class FocusManager
             node = NextAfterSubtree(node, ref boundary, ref depth);
         }
 
+        wrapped = !current.IsNone && best.IsNone;
         return current.IsNone || best.IsNone ? end : best;
     }
 
@@ -1512,6 +1648,8 @@ internal sealed partial class FocusManager
 
         PreviousFocused = previous;
         Focused = node;
+        _link = node == _enterNode ? _enterLink : 0;
+        (_enterNode, _enterLink) = (default, 0);
         NoteInLists(node);
         _window.Actions.FocusChanged();
         SyncTransientScopes(node, previous);

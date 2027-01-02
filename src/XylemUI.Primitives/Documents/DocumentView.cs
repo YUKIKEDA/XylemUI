@@ -41,11 +41,19 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(look);
         RequireScope(nameof(DocumentView));
+
+        // The view registers the group of its actions when it is made, so that its keys are in the keymap (design §7, "使わない部品の
+        // 動作を exe に入れない").
+        PrimitiveGroups.DocumentView();
         var parts = new DocumentParts(look, linkClicked);
         Element view = Box().Overflow(Overflow.Visible, Overflow.Scroll);
 
         // The document's role is the part's, under the app's, so that an app that names the view keeps it (Issue #2527).
         view.Tree!.SetPartAccessibility(view.Node, DocumentBlocks.DocumentInfo);
-        return view.VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, parts), state).Gap(look.BlockGap);
+
+        // Tab reaches the links of blocks far from the ones made: the document names the next block that holds one (design §13.1,
+        // "作っていないブロックのリンク").
+        var options = new VirtualOptions { NextTabStop = document.NextLinkBlock };
+        return view.VirtualFor(document.TopBlocks, item => DocumentBlocks.MakeRow(item, parts), state, options).Gap(look.BlockGap);
     }
 }

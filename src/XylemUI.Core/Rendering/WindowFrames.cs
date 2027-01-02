@@ -1721,7 +1721,12 @@ internal sealed partial class WindowFrames
             if (!IsTextBeside(clip, leaf, box.X, box.Y, after.Layout.Rect))
             {
                 Edges inset = leaf.PaddingBorder;
-                DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, TextColor(leaf, visual, text), clip);
+                Color ink = TextColor(leaf, visual, text);
+                DrawText(leaf, box.X + inset.Left, box.Y + inset.Top, ink, clip);
+                if (leaf.Ranges is { IsLinkStop: true } && (after.Pseudo & PseudoState.FocusVisible) != 0)
+                {
+                    DrawLinkRing(handle, leaf, box.X + inset.Left, box.Y + inset.Top, ink);
+                }
             }
         }
 
@@ -2244,12 +2249,13 @@ internal sealed partial class WindowFrames
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void DrawInnerRing(NodeHandle handle, Rect box)
     {
-        if (RingOf(handle) is not { Width: > 0 } inside)
+        // A leaf whose links take the focus draws the ring around its focused link, for each line (DrawLinkRing).
+        ref UiNode node = ref _tree.Nodes.GetRef(handle);
+        if (RingOf(handle) is not { Width: > 0 } inside || node.Text?.Ranges is { IsLinkStop: true })
         {
             return;
         }
 
-        ref UiNode node = ref _tree.Nodes.GetRef(handle);
         Edges border = node.Layout.Border;
         CornerRadii outer = node.Visual!.DrawnRadii;
         float i = inside.Inset;
@@ -2324,6 +2330,82 @@ internal sealed partial class WindowFrames
         }
 
         return ring;
+    }
+
+    // The ring of a leaf whose links take the focus, around the focused link for each piece of a line it is on (design §13.1,
+    // "文書の表示", "フォーカスの輪", as Chromium's outline of an inline and WinUI's focus rectangles of a Hyperlink): the ring of its
+    // states, or the link's text color 2 wide when they set none. The ring lies around the piece's glyphs, its width out at each
+    // side, over the line's height.
+    private void DrawLinkRing(NodeHandle handle, TextLeaf text, float left, float y, Color color)
+    {
+        int link = _window.Focus.Focused == handle ? _window.Focus.FocusedLink : -1;
+        ShapingResult? result = text.Shaped?.Result;
+        LineBreakCache? cache = text.LineBreaks;
+        if (link < 0 || result is null || cache is null || cache.Committed < 0 || text.Ranges is not { } ranges)
+        {
+            return;
+        }
+
+        InnerRing ring = _tree.Nodes.GetRef(handle).Visual?.States is not null && RingOf(handle) is { } own ? own : default;
+        if (ring.Width <= 0)
+        {
+            Color ink = color;
+            foreach (PaintRun run in ranges.Paint)
+            {
+                if (run.Link == link)
+                {
+                    ink = Look(ranges, run).Color ?? color;
+                    break;
+                }
+            }
+
+            ring = new InnerRing(ink, 2);
+        }
+
+        LineLayoutResult layout = cache[cache.Committed].Layout;
+        float top = y;
+        foreach (LaidLine line in layout.Lines)
+        {
+            (float height, float _) = LayoutEngine.TextLine(text, result, line.Span);
+            float x = left + text.LineLeft(line.Width);
+            var pieces = new Pieces(layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount), ranges.Paint, byFont: false);
+            float from = float.NaN;
+            float to = 0;
+            while (pieces.Next(out int _, out int _, out PaintRun run, out float pieceLeft, out float pieceRight))
+            {
+                if (run.Link == link && pieceRight > pieceLeft)
+                {
+                    from = float.IsNaN(from) ? pieceLeft : from;
+                    to = pieceRight;
+                    continue;
+                }
+
+                DrawRingPiece(ring, x, top, height, ref from, to);
+            }
+
+            DrawRingPiece(ring, x, top, height, ref from, to);
+            top += height;
+        }
+    }
+
+    // One piece of a link's ring on a line, when one is open; it is closed.
+    private void DrawRingPiece(in InnerRing ring, float x, float top, float height, ref float from, float to)
+    {
+        if (float.IsNaN(from))
+        {
+            return;
+        }
+
+        float w = ring.Width;
+        var edge = new Border(new BorderWidths(w, w, w, w), new Paint(ring.Color));
+        _building.FillRect(x + from - w, top, to - from + (2 * w), height, new Paint(default(Color)), default, edge);
+        if (ring.Inside is { } second && (ring.InsideWidth ?? w) is > 0 and float w2)
+        {
+            var secondEdge = new Border(new BorderWidths(w2, w2, w2, w2), new Paint(second));
+            _building.FillRect(x + from, top + w, to - from, Math.Max(0, height - (2 * w)), new Paint(default(Color)), default, secondEdge);
+        }
+
+        from = float.NaN;
     }
 
     private void DrawBox(BoxShadow? shadow, in CornerRadii radii, Paint? background, Paint? borderPaint, Edges border, Rect box)

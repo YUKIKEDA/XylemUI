@@ -126,6 +126,7 @@ internal static class Probe
             ),
             ["Schedule"] = ("schedule", static () => Schedule<int>(static _ => [])),
             ["Dock"] = ("dock", static () => Dock(Signal.Create(DockLayout.Create(static _ => null)))),
+            ["DocumentView"] = ("document", static () => DocumentView(new Document(new ParagraphBlock(new InlineText("a"))))),
             ["DataGrid"] = ("datagrid", static () =>
                 DataGrid(
                     Items(),
