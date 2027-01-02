@@ -335,9 +335,7 @@ internal static partial class LayoutEngine
         }
 
         Edges border = WithGutter(BorderOf(tree, in style, parentWidth), in style);
-        var x = new StaticPosition(new StaticArea(border.Left, border.Left), StaticEdge.Start, Safe: false);
-        var y = new StaticPosition(new StaticArea(border.Top, border.Top), StaticEdge.Start, Safe: false);
-        LayOutAbsoluteChild(tree, overlay, in s, size, border, x, y);
+        LayOutAbsoluteChild(tree, overlay, in s, size, border, PinnedStaticX(border, size), PinnedStaticY(border));
     }
 
     // The box's pinned children (LayoutStyle.Pinned), such as its scroll bars: positioned absolutely against the inner border edge,
@@ -360,7 +358,7 @@ internal static partial class LayoutEngine
                 }
                 else
                 {
-                    LayOutAbsoluteChild(tree, child, in s, size, frame, PinnedStatic(frame.Left), PinnedStatic(frame.Top));
+                    LayOutAbsoluteChild(tree, child, in s, size, frame, PinnedStaticX(frame, size), PinnedStaticY(frame));
                 }
             }
 

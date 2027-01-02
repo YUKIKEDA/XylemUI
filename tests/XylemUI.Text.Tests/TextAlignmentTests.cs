@@ -52,6 +52,42 @@ public sealed class TextAlignmentTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A text follows a direction written on it or above it rather than its locale's, and its locale's again once it is taken away
+    /// (design §3.5, "途中の段").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box with a text "nn nnnn", made under no locale (left to right) or under "ar" (right to left).
+    ///
+    /// Steps:
+    /// - Write the other direction on the box; read the text's. Write the locale's on the text itself; read it. Take both away; read it.
+    ///
+    /// Expected:
+    /// - The box's direction, the text's own, and the locale's.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Text_FollowsAWrittenDirection_BeforeTheLocale(bool rightToLeft) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font) { UiLocale = rightToLeft ? Locale.Parse("ar") : null };
+            Element text = default;
+            Element box = default;
+            scene.Mount(() => box = Box(text = Elements.Text("nn nnnn")));
+            TextLeaf leaf = scene.Leaf(text);
+
+            _ = box.Direction(rightToLeft ? Direction.Ltr : Direction.Rtl);
+            bool byBox = leaf.RightToLeft;
+            _ = text.Direction(rightToLeft ? Direction.Rtl : Direction.Ltr);
+            bool byText = leaf.RightToLeft;
+            _ = text.Direction(null);
+            _ = box.Direction(null);
+
+            Assert.Equal((!rightToLeft, rightToLeft, rightToLeft), (byBox, byText, leaf.RightToLeft));
+        });
+
+    /// <summary>
     /// The width the lines are aligned in is the content box's, the border box less its padding: positions stay from the content
     /// box, and the glyphs are drawn at the padding plus the line's left edge. A leaf measured at max-content is as wide as its
     /// widest line, so the lines a hard break splits are aligned with each other.

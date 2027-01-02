@@ -16,7 +16,10 @@ internal readonly record struct LayoutStyle
     private const int LineShift = 4;
     private const int LineBits = 0x30;
     private const int HasBorderBit = 0x08;
-    private const int Flags = PinnedBit | GutterAtStartBit | LineBits | HasBorderBit;
+    private const int RightToLeftBit = 0x04;
+    private const int DirectionGivenBit = 0x02;
+    private const int DirectionBits = RightToLeftBit | DirectionGivenBit;
+    private const int Flags = PinnedBit | GutterAtStartBit | LineBits | HasBorderBit | DirectionBits;
 
     // Hidden is the low bit of the byte that holds Contain in the next three: the layout tests the byte once for both, where it
     // tested Hidden alone, so that a node with no containment pays no test of its own for it (row L11, Issue #2009).
@@ -58,6 +61,40 @@ internal readonly record struct LayoutStyle
     {
         get => (Position)(_position & ~Flags);
         init => _position = (byte)((_position & Flags) | (byte)value);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node lays out its children right to left (row P03b, design §3.5). The tree alone writes it,
+    /// from the nearest direction written on the node or above it (<see cref="UiTree.SetDirection"/>): <see cref="UiTree.SetStyle"/>
+    /// keeps the node's own and drops the one of the style it is given.
+    /// </summary>
+    public bool RightToLeft
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_position & RightToLeftBit) != 0;
+    }
+
+    /// <summary>
+    /// Gets the direction written on the node or the nearest node above it that has one; <see langword="null"/> where none has. Until
+    /// the locale writes a direction too (row P03b9), what follows the locale by a way of its own (a text leaf, a scroll bar) follows
+    /// this one where there is one (design §3.5, "途中の段"). It is set as <see cref="RightToLeft"/> is.
+    /// </summary>
+    public Direction? GivenDirection
+    {
+        get =>
+            (_position & DirectionGivenBit) == 0 ? null
+            : RightToLeft ? Direction.Rtl
+            : Direction.Ltr;
+        init
+        {
+            int bits = value switch
+            {
+                null => 0,
+                Direction.Rtl => DirectionBits,
+                _ => DirectionGivenBit,
+            };
+            _position = (byte)((_position & ~DirectionBits) | bits);
+        }
     }
 
     /// <summary>
@@ -341,8 +378,9 @@ internal readonly record struct LayoutStyle
     /// padding box rather than at the right: the content box starts after it, and the viewport and the scroll range leave it out
     /// at that side (design §13.1, "The side of the bars in right-to-left text", question 18 of the fifth PR of row B10). The
     /// scroll bars of <c>ScrollBars</c> write it from the text's direction where they are made; the horizontal scrollbar's room
-    /// stays at the bottom. Taffy keeps the room at the start in a right-to-left box (0.15.1, block.rs lines 505 to 507). A container
-    /// reads it; a text leaf, which holds no bar, does not. Row P03b reads the side from the node's own direction.
+    /// stays at the bottom. Taffy keeps the room at the start in a right-to-left box (0.15.1, block.rs lines 505 to 507), and a node
+    /// that is <see cref="RightToLeft"/> has it there without this mark (<see cref="HasGutterAtLeft"/>). A container reads it; a text
+    /// leaf, which holds no bar, does not. Row P03b9 removes the mark.
     /// </summary>
     public bool ScrollbarGutterAtStart
     {
@@ -351,13 +389,23 @@ internal readonly record struct LayoutStyle
     }
 
     /// <summary>
+    /// Gets a value indicating whether the vertical scrollbar's room is at the left: the node has the mark
+    /// (<see cref="ScrollbarGutterAtStart"/>) or is <see cref="RightToLeft"/>. One test for both.
+    /// </summary>
+    public bool HasGutterAtLeft
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_position & (GutterAtStartBit | RightToLeftBit)) != 0;
+    }
+
+    /// <summary>
     /// Gets the room the vertical scrollbar takes at the left of the padding box: <see cref="ScrollbarGutter"/>'s width when
-    /// <see cref="ScrollbarGutterAtStart"/> is set, and 0 otherwise.
+    /// <see cref="HasGutterAtLeft"/>, and 0 otherwise.
     /// </summary>
     public float ScrollbarGutterLeft
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => ScrollbarGutterAtStart ? ScrollbarGutter.Width : 0;
+        get => HasGutterAtLeft ? ScrollbarGutter.Width : 0;
     }
 
     /// <summary>

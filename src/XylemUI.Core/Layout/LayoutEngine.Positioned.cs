@@ -28,7 +28,7 @@ internal static partial class LayoutEngine
         bool scrolls = style.IsScrollContainer;
         Edges frame = BorderOf(tree, in style, parentWidth);
         Edges border = WithGutter(frame, in style);
-        Edges inset = constants.Inset;
+        Edges inset = constants.RightToLeft ? Mirrored(constants.Inset) : constants.Inset;
         float mainSize = row ? containerSize.Width : containerSize.Height;
         float crossSize = row ? containerSize.Height : containerSize.Width;
         var mainArea = new StaticArea(inset.MainStart(row), mainSize - (row ? inset.Right : inset.Bottom));
@@ -58,7 +58,7 @@ internal static partial class LayoutEngine
             }
             else if (s.Position == Position.Absolute && s.Pinned && scrolls)
             {
-                LayOutAbsoluteChild(tree, child, in s, containerSize, frame, PinnedStatic(frame.Left), PinnedStatic(frame.Top));
+                LayOutAbsoluteChild(tree, child, in s, containerSize, frame, PinnedStaticX(frame, containerSize), PinnedStaticY(frame));
             }
             else if (s.Position == Position.Absolute)
             {
@@ -77,18 +77,21 @@ internal static partial class LayoutEngine
     private static bool IsAbsoluteRootIn(UiTree tree, NodeHandle root, in LayoutInput input) =>
         tree.Nodes.GetRef(root).Layout.Style.Position == Position.Absolute && input.ParentSize.IsComplete;
 
-    // Lays out an absolutely positioned root against the viewport, with its static position at the viewport's origin.
+    // Lays out an absolutely positioned root against the viewport, with its static position at the viewport's origin, or at its right
+    // end for a right-to-left root, whose own direction stands in for the viewport's (Taffy's compute_root_layout).
     private static void LayOutAbsoluteRoot(UiTree tree, NodeHandle root, Size viewport)
     {
         LayoutStyle style = tree.Nodes.GetRef(root).Layout.Style;
-        var origin = new StaticPosition(new StaticArea(0, 0), StaticEdge.Start, Safe: false);
-        LayOutAbsoluteChild(tree, root, in style, viewport, default, origin, origin);
+        LayOutAbsoluteChild(tree, root, in style, viewport, default, PinnedStaticX(default, viewport), PinnedStaticY(default));
     }
 
     // The static position of a scroll container's pinned child on one axis (LayoutStyle.Pinned): the start of the inner border
     // edge, in a flex container, a block, and a grid alike, since the child is placed against that edge and not in the content
-    // (design §13.1, "The scroll group").
-    private static StaticPosition PinnedStatic(float start) => new(new StaticArea(start, start), StaticEdge.Start, Safe: false);
+    // (design §13.1, "The scroll group"). Across, the area goes on to the other edge, where a right-to-left container starts.
+    private static StaticPosition PinnedStaticX(Edges border, Size containerSize) =>
+        new(new StaticArea(border.Left, containerSize.Width - border.Right), StaticEdge.Start, Safe: false);
+
+    private static StaticPosition PinnedStaticY(Edges border) => new(new StaticArea(border.Top, border.Top), StaticEdge.Start, Safe: false);
 
     // The edge of the content box that `align-self` takes an absolutely positioned flex child to.
     private static StaticEdge FlexCrossEdge(AlignItemsKeyword keyword, bool reversed) =>
@@ -163,7 +166,7 @@ internal static partial class LayoutEngine
             }
             else if (s.Pinned && scrolls)
             {
-                LayOutAbsoluteChild(tree, child, in s, outerSize, frame, PinnedStatic(frame.Left), PinnedStatic(frame.Top));
+                LayOutAbsoluteChild(tree, child, in s, outerSize, frame, PinnedStaticX(frame, outerSize), PinnedStaticY(frame));
             }
             else
             {
@@ -187,10 +190,13 @@ internal static partial class LayoutEngine
 
     // Sizes and places one absolutely positioned child against its parent's padding box less the scrollbars' room (Taffy's
     // layout_oof_box, and block.rs's absolute_position_inset of the border and the scrollbar gutter), and lays it out. The
-    // static positions are relative to the parent's border box; `border` holds the gutter at its right and bottom.
+    // static positions are relative to the parent's border box; `border` holds the gutter at its right, or its left
+    // (LayoutStyle.HasGutterAtLeft), and its bottom. The areas are from the left in either direction; the edges of the static
+    // positions are the parent's start and end.
     //
     // A clean child placed last time with the same container size, border, and static positions keeps its size and place
-    // (row L7): nothing else this reads can change without marking the child, as its style and its subtree do. Flutter's
+    // (row L7): nothing else this reads can change without marking the child, as its style, its subtree, and its parent's direction
+    // (UiTree.ResolveDirections) do. Flutter's
     // RenderObject.layout returns early the same way for a clean child under the same constraints, and Avalonia's
     // Layoutable.Arrange for a valid one in the same rectangle.
     private static void LayOutAbsoluteChild(
@@ -267,14 +273,24 @@ internal static partial class LayoutEngine
         Length heightStyle = s.HeightAt(tree.MainWindow.Scale);
         float aspectRatio = s.AspectRatio;
 
+        // In a right-to-left container the horizontal axis runs from the right edge of the area: its start is the right, and the place
+        // found is mirrored back below.
+        NodeHandle parent = tree.Nodes.GetRef(child).Parent;
+        bool rightToLeft = tree.Nodes.GetRef(parent.IsNone ? child : parent).Layout.Style.RightToLeft;
+        StaticPosition across = staticX.Minus(border.Left);
+        if (rightToLeft)
+        {
+            across = across with { Area = new StaticArea(area.Width - across.Area.End, area.Width - across.Area.Start) };
+        }
+
         // `auto` is `normal` for an absolutely positioned box: it does not follow the container's `*-items` here.
         var horizontal = new AbsoluteAxis(
             area.Width,
-            inset.Left,
-            inset.Right,
-            margin.Left,
-            margin.Right,
-            staticX.Minus(border.Left),
+            rightToLeft ? inset.Right : inset.Left,
+            rightToLeft ? inset.Left : inset.Right,
+            rightToLeft ? margin.Right : margin.Left,
+            rightToLeft ? margin.Left : margin.Right,
+            across,
             AlignmentOf(s.JustifySelf),
             s.JustifySelf?.Safe == true,
             isInline: true
@@ -380,9 +396,10 @@ internal static partial class LayoutEngine
             KnownHeightIsContentSize: !heightIsDefinite
         );
         _ = LayoutWithPercentHeight(tree, child, in input, heightIsDefinite ? percentHeight : float.NaN);
-        (float marginLeft, float marginRight) = horizontal.ResolveMargins(final.Width);
+        (float marginStart, float marginEnd) = horizontal.ResolveMargins(final.Width);
         (float marginTop, float marginBottom) = vertical.ResolveMargins(final.Height);
-        float x = horizontal.Position(final.Width, marginLeft, marginRight) + border.Left;
+        float fromStart = horizontal.Position(final.Width, marginStart, marginEnd);
+        float x = (rightToLeft ? area.Width - fromStart - final.Width : fromStart) + border.Left;
         float y = vertical.Position(final.Height, marginTop, marginBottom) + border.Top;
         Place(tree, child, x, y);
     }
@@ -471,8 +488,9 @@ internal static partial class LayoutEngine
         };
 
     // The shift of a relatively positioned child after its layout: its left inset, else minus its right; its top, else minus
-    // its bottom. It moves no other child.
-    private static (float X, float Y) RelativeOffset(in LayoutStyle style, float basisWidth, float basisHeight)
+    // its bottom. In a right-to-left container its right inset is the stronger one (CSS Position 3; Taffy's compute_root_layout). It
+    // moves no other child.
+    private static (float X, float Y) RelativeOffset(in LayoutStyle style, float basisWidth, float basisHeight, bool rightToLeft)
     {
         if (style.Position != Position.Relative)
         {
@@ -484,7 +502,8 @@ internal static partial class LayoutEngine
         float right = inset.Right.Resolve(basisWidth);
         float top = inset.Top.Resolve(basisHeight);
         float bottom = inset.Bottom.Resolve(basisHeight);
-        return (Maybe.Or(left, Maybe.Or(-right, 0)), Maybe.Or(top, Maybe.Or(-bottom, 0)));
+        float x = rightToLeft ? Maybe.Or(-right, Maybe.Or(left, 0)) : Maybe.Or(left, Maybe.Or(-right, 0));
+        return (x, Maybe.Or(top, Maybe.Or(-bottom, 0)));
     }
 
     // A node out of the layout and its subtree: empty rectangles at the origin, no baseline, and nothing left to lay out. Their
@@ -718,8 +737,9 @@ internal static partial class LayoutEngine
         public StaticPosition Minus(float offset) => this with { Area = Area.Minus(offset) };
     }
 
-    // One axis of an absolutely positioned box (Taffy's OofAxis, left to right only): the containing block's size, the insets
-    // and margins (NaN where auto), the static position, and the self-alignment. Coordinates are from the padding box's start.
+    // One axis of an absolutely positioned box (Taffy's OofAxis): the containing block's size, the insets and margins (NaN where
+    // auto), the static position, and the self-alignment. Coordinates are from the padding box's start, its right edge across a
+    // right-to-left container.
     private readonly struct AbsoluteAxis(
         float containingSize,
         float insetStart,

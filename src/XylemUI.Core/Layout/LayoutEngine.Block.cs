@@ -107,6 +107,7 @@ internal static partial class LayoutEngine
             outerWidth,
             percentHeight,
             resolvedInset,
+            style.RightToLeft,
             commit,
             measuresBaseline,
             out bool anyOutOfFlow,
@@ -226,6 +227,7 @@ internal static partial class LayoutEngine
         float outerWidth,
         float percentHeight,
         Edges inset,
+        bool rightToLeft,
         bool commit,
         bool measuresBaseline,
         out bool anyOutOfFlow,
@@ -350,12 +352,12 @@ internal static partial class LayoutEngine
                 float autoMargin = autoMargins == 0 ? 0 : Math.Max(0, stretchWidth - laidOut.Width) / autoMargins;
                 float left = autoLeft ? autoMargin : margin.Left;
                 float right = autoRight ? autoMargin : margin.Right;
-                float x = inset.Left + left;
+                float fromStart = 0;
                 if (aligned && autoMargins == 0)
                 {
                     float freeSpace = innerWidth - (laidOut.Width + left + right);
                     AlignItemsKeyword keyword = justify.Safe && freeSpace < 0 ? AlignItemsKeyword.Start : justify.Keyword;
-                    x += keyword switch
+                    fromStart = keyword switch
                     {
                         AlignItemsKeyword.Center => freeSpace / 2,
                         AlignItemsKeyword.End or AlignItemsKeyword.FlexEnd => freeSpace,
@@ -363,8 +365,10 @@ internal static partial class LayoutEngine
                     };
                 }
 
+                // The start is the left edge of the content box, or the right one in a right-to-left block.
+                float x = rightToLeft ? outerWidth - inset.Right - right - laidOut.Width - fromStart : inset.Left + left + fromStart;
                 (float dx, float dy) = tree.Nodes.GetRef(child).Layout.HasInset
-                    ? RelativeOffset(in childStyle, innerWidth, parentSize.Height)
+                    ? RelativeOffset(in childStyle, innerWidth, parentSize.Height, rightToLeft)
                     : (0, 0);
                 tree.Nodes.GetRef(child).Layout.RelativeY = dy;
                 Place(tree, child, x + dx, y + margin.Top + dy);

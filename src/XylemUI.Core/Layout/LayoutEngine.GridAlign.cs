@@ -86,7 +86,7 @@ internal static partial class LayoutEngine
             ratio
         );
         OptionalSize max = WithAspectRatio(new OptionalSize(s.MaxWidth.Resolve(area.Width), s.MaxHeight.Resolve(area.Height)), ratio);
-        (float dx, float dy) = RelativeOffset(in s, area.Width, area.Height);
+        (float dx, float dy) = RelativeOffset(in s, area.Width, area.Height, rightToLeft: false);
         EdgeInsets<LengthPercentageAuto> margin = s.Margin;
 
         ItemAlignment horizontal = item.JustifySelf;
@@ -376,7 +376,7 @@ internal static partial class LayoutEngine
             else if (s.Position == Position.Absolute && s.Pinned && scrolls)
             {
                 // A pinned child is placed against the inner border edge, not the grid's lines (design §13.1, "The scroll group").
-                LayOutAbsoluteChild(tree, child, in s, containerSize, c.Border, PinnedStatic(c.Border.Left), PinnedStatic(c.Border.Top));
+                LayOutAbsoluteChild(tree, child, in s, containerSize, c.Border, PinnedStaticX(c.Border, containerSize), PinnedStaticY(c.Border));
             }
             else if (s.Position == Position.Absolute)
             {
