@@ -2435,6 +2435,58 @@ public sealed record CheckRowOptions
     - 決定（[同じ行番号に置く](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8287837275)、2026-12-26。行 DG1b）: 同じ時、今のセルは同じ行番号と同じ列に残り、そこに来た別の行のセルへ移る。絞り込みで行が減った時は、最後の行にする。行の中のフォーカスも、同じ行番号の行へ移り、スクロールしない。選択は元の行に付いたまま動く。TableView も、並べ替えと絞り込みの後のフォーカスを同じ行番号に置く（13dc8e5 の `TableView_Keyboard.cpp` 1670 行目）。編集の途中なら、並べ替えの前に確定する（上の決定）
     - 今の動き（上の 2 つの決定の外。オーナーは決めていない）: 並べ替えの一覧が変わらない変化は、§3.4 のとおり、最初に見える行のキーで位置を持つ。確定した値で行が並べ直されて動いた時と、アプリの一覧の項目の変化がそうである。この時、今のセルは、キーで元の行に付いたまま、その行と一緒に動く
     - 作り手の選択（画面に出ない）: 表は項目の並びを変えず、並べた見方を作る。並べ替えは安定で、同じ値の行は項目の順に並ぶ。見方は、項目、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。`ListSignal` を受ける表は、並べていない間はアプリの一覧の差し替えを同じ差し替えとして写し（変わった行の数に比例）、並べている間は並べ直す（項目の数に比例。PropertyGrid の 8 と同じ形）。並べた見方を全部作り直すことと、並べている間にアプリの変化で並べ直すことは、行 DG1j で変える
+  - **絞り込みの形（決定（[1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285916387)、[4〜7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285949445)、[8・9・10・12](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285999704)、[11・13・14・15](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8286020171)）、2027-01-02（日本時間）。行 DG1c、Issue #2347。上流は WinUI.TableView v2.0.0 `2e044cbe`（以下 WTV。パスは `src/` から）、AG Grid `release-37.0.0` `1d14d74b`、zed v1.25.3（見える動きだけ）で読んだ）:**
+    - 決定: 一覧に出すのは、ほかの列の絞り込み（と `RowFilter`）で残る行の値だけである。開いた列の絞り込みは外して数える。WTV も、その列を除くすべての絞り込みを掛けた見方から値を集める（`ColumnFilterHandler.cs` 28〜33 行目）
+    - 決定: 表は、列ごとに隠した値を覚える。絞った後に足された行や、確定で新しい値になった行は見える。WTV は印の付いた値を覚えるので、新しい値の行は隠れる（`TableViewColumnHeader.cs` 280〜298 行目）
+    - 決定: 値は、セルの文字で 1 行にまとめる。セルで同じ文字に見える 2 つの値（書式で 1.0001 と 1.0002 がどちらも「1」）は 1 行で、覚えるのもその文字である。そのため、保存した絞り込みは、言語を変えて数や日付の書き方が変わると合わなくなる。WTV は値ごとに分け、`ToString()` を名前にする（`ColumnFilterHandler.cs` 84〜91 行目）
+      - 導いた（上の決定と「編集の公開の形」の `Format` から）: セルの文字は、列の `Format` が返す文字で、`Format` が `null` の列は型の既定の文字である。セルを描く部品をアプリが替えた列（`Cell`）でも、絞り込みはこの文字で行う。値を持たない `TableColumn` の列は、絞り込めない（並べ替えと同じ）
+      - 導いた（上の決定と、行 DG1f の写しの答え（[チェックボックスの列は True と False](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8087930978)）から）: `Format` の無い `bool` と `bool?` の列は、セルに文字を書かずチェックボックスを出すので、絞り込みは写しと同じ「True」と「False」で行う。`bool?` の空の値は空の文字である
+      - 導いた（下の 14 の ① と、上の決定から）: 文字が空になる行は「(空白)」の 1 行にまとめる。型の既定では `null` のセルが何も書かないので、`null` と空の文字の両方がここに入る。`Format` が `null` に「—」を返す列では、その行は「—」の行に入る。空白だけの文字は空とみなさない
+    - 決定: 印の結果は、OK を押した時に表へ出す。キャンセルと Esc は何も変えない。WTV も Ok と Cancel を持つ（`Controls/TableViewFilterItemsControl.xaml` 24〜84 行目）
+    - 決定: 見出しの絞り込みのボタンは、絞れる列にいつも出し、絞った列では形を変える。WTV も、絞れる列にいつもボタンを出し、絞るとじょうごの形に替える（`Themes/TableViewColumnHeader.xaml` 83〜92・120〜140 行目）
+    - 決定: 見出しにフォーカスがある時、Alt+↓ で開く（動作 `datagrid::OpenFilter`）。列のメニューにも「絞り込み…」（`OpenFilterLabel`）を置く。ボタンは Tab で止まらない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305042637)。WTV の `IsTabStop="False"`）。AG Grid は Ctrl+Enter で絞り込みを、Alt+↓ で列のメニューを開く（公式文書 keyboard-navigation）
+    - 決定: 選んでいた行が絞り込みで見えなくなったら、その行だけを選択から外す。絞り込みを解いても、外れた選択は戻らない。Avalonia の DataGrid も、消えた行を選択から外す（12.1.2 の `DataGridSelectedItemsCollection.cs` 431〜461 行目）
+    - 決定: 合う行が 1 行も無い時は、行の所に「一致する行がありません」（`NoMatchingRowsLabel`）と出す。項目がもともと無い表には出さない。AG Grid も、絞り込みで行が無くなった時だけ文字を出す（`clientSideRowModel.ts` 957〜966 行目）
+    - 決定: 値の横に行の数は出さない。WTV の既定も出さない（`TableView.Properties.cs` 319 行目の `ShowFilterItemsCount`）
+    - 決定: 一覧には値を上限なしで全部出し、一覧は仮想化する。Excel は最初の 10,000 の値だけを出す（Microsoft Support「Filter data in a range or table」）。開く時間は、下の「測ること」で測る
+    - 決定: 絞った後に、残った行の数を普通の重さで知らせる（`FilteredRowsAnnouncement`、「120 行中 8 行」。§4.4.1「命令で読ませる口」）。絞った列の見出しは、名前の後に「絞り込み中」（`FilteredStateLabel`）と読む。WTV も見出しの名前に「, Filtered」を足す（`AutomationPeers/TableViewColumnHeaderAutomationPeer.cs` 85〜89 行目）
+    - 決定: 列のメニューに、その列だけを解く「絞り込みを解除」（`datagrid::ClearFilter`、`ClearFilterLabel`）と、全部の列を解く「すべての絞り込みを解除」（`datagrid::ClearAllFilters`、`ClearAllFiltersLabel`）を置く。どちらも、絞っていない時は使えない。WTV も全部の列を解ける（`TableViewHeaderRow.OptionComamnds.cs` 106〜107・191〜193 行目）
+    - 決定（細かい 8 点）:
+      - ① 空のセルは「(空白)」（`FilterBlankLabel`）の 1 行にまとめ、一覧の最後に置く。空のセルがある時だけ出す
+      - ② 値は、並べ替えと同じ比べ方（列の `Comparer`、無ければ値の型の順）の昇順で並べる。1 行にまとめた値は、その中の最も小さい値の位置に置く
+      - ③ 探す欄に文字がある時の OK は、見えていて印のある値だけを見せ、ほかの値を全部隠す。WTV も同じである（`TableViewColumnHeader.cs` 275・280〜298 行目）
+      - ④ 「(すべて選択)」（`FilterSelectAllLabel`）は、見えている値の印をまとめて切り替える。印は、全部・一部・無しの 3 つの状態を持つ
+      - ⑤ 印が 1 つも無い時は、OK を押せない
+      - ⑥ 開いた時のフォーカスは、探す欄に置く
+      - ⑦ Esc は、変えずに閉じて見出しへ戻る
+      - ⑧ 列は `CanFilter`（既定は true）を持つ。偽の列には、ボタンもメニューの項目も出ない（WTV の `TableViewColumn.CanFilter`）
+    - 決定（名前）: 状態は `DataGridOptions.Filter`（`Signal<IReadOnlyList<DataGridFilter<TColumnKey>>>?`）で持つ。`DataGridFilter<TColumnKey>(TColumnKey Column, IReadOnlySet<string> Hidden)` は、列のキーと、隠したセルの文字の集合である（空の文字が「(空白)」）。`null` なら表が自分で持つ。アプリは読み書きでき、保存もできる（導いた: 「並べ替えの公開の形」の `Sort` と同じ形）。ほかに、アプリの条件 `RowFilter`、アプリが自分で絞る `FilterRows`、値の一覧を作る `FilterValues`、テーマが一覧を作る `FilterPanel`、列の `CanFilter`、上の 3 つの動作を持つ
+      - 導いた（形の細部。名前の決定と、並べ替えの口から）:
+        - `RowFilter` は `IReadOnlySignal<Func<T, bool>?>?` である。条件を替えたアプリは新しい関数を書き、表はそれで絞り直す。列の絞り込みと AND でつなぐ（1 巡目の 3。WTV も列どうしを AND でつなぐ。`CollectionView.cs` 598・1061〜1066 行目）
+        - `FilterRows` は `Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<int>>>?` である。項目と列の絞り込みを受けて、残る項目の番号を項目の順で返す。渡すと、表は列の絞り込みを自分では行わない。`RowFilter` は、その後で表が掛ける
+        - `FilterValues` は `Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<string>>>?` である。項目、一覧を開いた列、ほかの列の絞り込み（上の 1 つ目の決定。開いた列のものは外して渡す）を受け、一覧に出すセルの文字を返す。表は文字だけを受けるので比べ方で並べられない。そのため、返した順のまま出し、空の文字だけを「(空白)」として最後に置く
+    - 決定（[後から答える形](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)）: `FilterRows` と `FilterValues` は、行 DG1j の `SortRows` と同じく、取り消しの `CancellationToken` を受けて `Task` を返す。まだ公開していないので、DG1c の最初の PR からこの形で出し、使うアプリの書き換えを生まない。表自身の絞り込みは、DG1c では UI スレッドのまま行い、UI スレッドの外へ移すのは行 DG1j である
+      - 導いた（この決定と、並べ替えの失敗の決定から）:
+        - 終わっている `Task` は、その場で当てる。終わっていない間、表は見せていた行をそのまま見せる。最初に開いた時は、まだ見せた行が無いので、行を出さない（並べ替えの「並んでから行を見せる」と同じ）。絞った列の印は、書いた絞り込みのとおりにすぐ出す
+        - 新しい絞り込み、項目の変化、値の確定、表が外れることは、待っている問いを取り消す。取り消した問いの遅い答えは捨てる。前に答えた絞り込みへ戻した時は、その答えを使い、問い直さない。項目の変化と値の確定については、行 DG1j が、取り消さずに答えを待つ形に変える（「画面を止めない並べ替えと絞り込み」の「行が変わった時の `SortRows`」）
+        - 答えは UI スレッドで当てる。当てた時に、表は位置を保ち（並べ替えと同じ）、行の数を読み上げる
+        - 例外（関数がその場で投げた物、`Task` の例外、表が頼んでいない取り消し）は `ErrorReporting` に `Dispatch` として渡し、絞り込みを、行が見せている物へ戻す（並べ替えの失敗の「矢印も前の形へ戻す」と同じ）。待つ間の輪、絞り込みだけの表を最初に開く時の「絞り込み中…」、失敗の読み上げ「絞り込めませんでした」、失敗の後に待っていた行を一番下に出すことは、行 DG1j で足す
+        - 一覧の答えを待つ間は、オートコンプリートの読み込み中の行と同じく、400 ミリ秒の後に「読み込み中…」を一覧の上に出す（[同じ決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)）。一覧を閉じると取り消す。一覧の答えが例外の時は、報告して一覧を空のままにする。`FilterValues` が無く `FilterRows` がある時は、表は、ほかの列の絞り込みの答えを `FilterRows` に待ってから、自分で一覧を作る
+        - 待つ仕組みは、表の中の小さな部品（`AwaitedAnswer<TResult>`、`src/XylemUI.Primitives/AwaitedAnswer.cs`）1 つにまとめる。1 度に 1 つの問いを持ち、次の問いが前を取り消す。行 DG1j は、`SortRows` を待つ時にこれを使う
+        - 絞ってから並べる。表は、絞った後の項目の一覧に、並べ替え（`SortRows` か列の比べ方）を掛ける。そのため、`SortRows` が受けるのは絞った後の一覧で、返す番号もその一覧の中の番号である。絞っていない時は、今までどおり元の項目である。WTV も、1 つの見方で先に絞ってから並べる（`CollectionView.cs` 588〜611 行目）
+        - `DataGridFilter` は、列のキーが等しく `Hidden` が `SetEquals` で等しい時に等しい（record の `Equals` を上書きする）。表は、OK の後に前と等しくない時だけ、新しい一覧を `Filter` に書く。そのため、何も変えずに OK を押しても、絞り直さない。隠した値が 1 つも無くなった列は、一覧から外す
+      - 導いた（「解く」の決定と、上の名前から）: 一覧から外れた列の絞り込みは、`Filter` から外す。動いただけの列は残す
+    - 決定（[絵のとおりの見た目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296634910)）: ボタンは、見出しの右の端（並べ替えの矢印の後ろ、4 空ける）に、Fluent の控えめなボタンの小で置く。一覧は、見出しの下に、幅 240 の popover の面で開く。探す欄、「(すべて選択)」、高さ 240 の一覧、ダイアログのボタンを 8 ずつ空けて縦に並べ、OK とキャンセルは横に並べる。絞った列の印はブランドの色（青）にし、アイコンは、どの配色でも塗りつぶしの Filter の 16 に替える。ハイコントラストでは色が変わらないので、形で見分ける。合う行が無い時は、行の場所の真ん中に「No matching rows」を本文の文字で出す。WTV も、絞るとアイコンをじょうごの形に替える（`TableViewColumnHeader.xaml` 83〜92 行目）
+    - 決定（[口の名前と型](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296982812)）: 見た目を組み替える口は次のとおりである
+      - 見出しの見た目: `TableHeaderLook` に `Filter`（表が作ったボタン。絞れない列では節が無い）と `IsFiltered`（`IReadOnlySignal<bool>`）を足す。テーマは、ボタンを見出しのどこに置くかを決める。ボタンの中身は `DataGridOptions.FilterButtonContent`（`Func<IReadOnlySignal<bool>, Element>?`）で作り、テーマはそこにアイコンを入れる。引数は、その列で絞っているかどうかで、テーマはそれで形を替える。ボタンを押しても並べ替えない。WTV は、見出しのテンプレートの終わりにボタンを置く（`TableViewColumnHeader.xaml` 120〜126 行目）
+      - 一覧の形: `FilterPanel` の型は `Func<DataGridFilterLook, Element>` とする。`DataGridFilterLook` は、探す文字の `Query`、欄の設定の `Search`、表が作った「(すべて選択)」の `SelectAll`、一覧の `List`、OK とキャンセルの `Buttons`（`DialogButton<bool>`）、押した時に呼ぶ `Choose` を持つ。テーマは部品を並べるだけである。WTV の一覧も、探す欄、すべて選択、一覧、OK とキャンセルのボタンを縦に並べる（`TableViewFilterItemsControl.xaml` 24〜84 行目）
+    - 決定（[一覧の開き方、部品、英語の文言](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8297275043)）: 次のとおりである
+      - 一覧の開き方: 見出しに付けたフライアウト（`Primitive.Flyout`）で、見出しの下に開く。閉じると、フォーカスは見出しへ戻る
+      - 一覧の部品: 探す欄は、名前が「検索」の文字の欄（役は Edit）。一覧は、いくつも選べる一覧（`SelectionMode.Multiple`）で、選んだ項目に印が付き、支援技術には「選択」と伝わる。一覧と「(すべて選択)」の印は `CheckCell` で作る。WTV は、一覧の項目ごとにチェックボックスを置く（同じファイル）
+      - 英語の文言: 「Filter」「Filtered」「Search」「(Blanks)」「No matching rows」「{shown} of {total} rows」。「(Select All)」「Filter…」「Clear filter」「Clear all filters」も決定（[英語の文言 4 つ](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305042637)）。日本語の文言は、決定のとおりである
+      - 決定（[文言の名前](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8304861041)、2027-01-02。`PrimitiveStrings` の公開の名前）: 見出しのボタンと一覧の名前「Filter」は `FilterButtonLabel`、「Filtered」は `FilteredStateLabel`、探す欄の「Search」は `FilterSearchHint`、「(Blanks)」は `FilterBlankLabel`、「(Select All)」は `FilterSelectAllLabel`、「No matching rows」は `NoMatchingRowsLabel`、「{shown} of {total} rows」は `FilteredRowsAnnouncement`、列のメニューの 3 つは `OpenFilterLabel`、`ClearFilterLabel`、`ClearAllFiltersLabel` とする。並べ替えの `ClearSortLabel` と同じく、文言は `…Label` で終える
+    - 作り手の選択（画面に出ない）: 見方は、項目、絞り込み、`RowFilter`、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。セルの文字は、絞り込みを作り直す時に行ごとに 1 回作る。一覧は、開く時に UI スレッドで作る
+    - 測ること（作り手の選択）: 10 万行と 100 万行を、N100 の NativeAOT で測る。絞り込む時間と割り当て、一覧を作る時間、絞った後の 1 フレームの時間と割り当てである。100 万行で 1 フレームに収まらなければ、背景のスレッドで作る形をオーナーに問う
   - **画面を止めない並べ替えと絞り込み（行 DG1j、Issue #2466。決定は Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)、[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302806711)、2027-01-02）:** 上流は WinUI.TableView `v2.0.0`（WTV）、Avalonia の DataGrid `12.1.2`（Av）、AG Grid `release-37.0.0` のクライアント側（AG）、zed `v1.25.3`（GPL なので、見える動きだけを使う）で読んだ。WTV（`CollectionView.Sorting.cs` 46 行目）、Av（`DataGridColumnHeader.cs` 231〜234 行目、`DataGridCollectionView.cs` 3974〜3997 行目）、AG（`rowNodeSorter.ts` 56〜59 行目）は UI スレッドで並べるので、その間は画面が止まる。zed は裏で並べる（`table_view.rs` 214〜239 行目）
     - 決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)）: 並べている間は、前の順の行を見せたままにし、終わったら一度に入れ替える。その間もスクロールと選択ができる
       - 導いた（「同じ位置のまま」と「同じ行番号に置く」の決定から）: スクロールの位置、今のセル、選択は、入れ替えるその時の物に、上の 2 つの決定を当てる
