@@ -562,6 +562,145 @@ internal static class GalleryCatalog
                 ),
             ]
         ),
+        new(
+            "group:status",
+            static s => s.GroupStatus,
+            static () => new NavigationIcons(FluentIcons.Info20Regular, FluentIcons.Info20Filled),
+            [
+                Part(
+                    "Tooltip",
+                    "Fluent.Tooltip",
+                    FluentFolder + "Fluent.Tooltip.cs",
+                    static s => s.TooltipDescription,
+                    Sample(static s => s.SampleTipSimple, StatusSamples.SimpleTip, "StatusSamples.cs", nameof(StatusSamples.SimpleTip)),
+                    Sample(static s => s.SampleTipPlaced, StatusSamples.PlacedTip, "StatusSamples.cs", nameof(StatusSamples.PlacedTip)),
+                    Sample(static s => s.SampleTipRich, StatusSamples.RichTip, "StatusSamples.cs", nameof(StatusSamples.RichTip))
+                ),
+                Part(
+                    "ProgressBar",
+                    "Fluent.ProgressBar",
+                    FluentFolder + "Fluent.Progress.cs",
+                    static s => s.ProgressBarDescription,
+                    Sample(
+                        static s => s.SampleBarIndeterminate,
+                        StatusSamples.BarIndeterminate,
+                        "StatusSamples.cs",
+                        nameof(StatusSamples.BarIndeterminate)
+                    ),
+                    Sample(static s => s.SampleBarDeterminate, StatusSamples.BarDeterminate, "StatusSamples.cs", nameof(StatusSamples.BarDeterminate))
+                ),
+                Part(
+                    "ProgressRing",
+                    "Fluent.ProgressRing",
+                    FluentFolder + "Fluent.Progress.cs",
+                    static s => s.ProgressRingDescription,
+                    Sample(
+                        static s => s.SampleRingIndeterminate,
+                        StatusSamples.RingIndeterminate,
+                        "StatusSamples.cs",
+                        nameof(StatusSamples.RingIndeterminate)
+                    ),
+                    Sample(
+                        static s => s.SampleRingDeterminate,
+                        StatusSamples.RingDeterminate,
+                        "StatusSamples.cs",
+                        nameof(StatusSamples.RingDeterminate)
+                    )
+                ),
+                Part(
+                    "Meter",
+                    "Fluent.Meter",
+                    FluentFolder + "Fluent.Progress.cs",
+                    static s => s.MeterDescription,
+                    Sample(static s => s.SampleMeterLevels, StatusSamples.Levels, "StatusSamples.cs", nameof(StatusSamples.Levels))
+                ),
+                Part(
+                    "InfoBar",
+                    "Fluent.InfoBar",
+                    FluentFolder + "Fluent.InfoBar.cs",
+                    static s => s.InfoBarDescription,
+                    Sample(static s => s.SampleInfoBarSeverity, StatusSamples.Severity, "StatusSamples.cs", nameof(StatusSamples.Severity)),
+                    Sample(static s => s.SampleInfoBarLengths, StatusSamples.Lengths, "StatusSamples.cs", nameof(StatusSamples.Lengths)),
+                    Sample(static s => s.SampleInfoBarAction, StatusSamples.Acting, "StatusSamples.cs", nameof(StatusSamples.Acting))
+                ),
+                Part(
+                    "Toast",
+                    "Toasts.Use",
+                    "src/XylemUI.Primitives/Toasts.cs",
+                    static s => s.ToastDescription,
+                    Sample(static s => s.SampleToastSeverity, StatusSamples.ToastSeverity, "StatusSamples.cs", nameof(StatusSamples.ToastSeverity)),
+                    Sample(static s => s.SampleToastAction, StatusSamples.Undoable, "StatusSamples.cs", nameof(StatusSamples.Undoable))
+                ),
+                Part(
+                    "TeachingTip",
+                    "Fluent.TeachingTip",
+                    FluentFolder + "Fluent.TeachingTip.cs",
+                    static s => s.TeachingTipDescription,
+                    Sample(static s => s.SampleTeachingTipTargeted, StatusSamples.TargetedTip, "StatusSamples.cs", nameof(StatusSamples.TargetedTip)),
+                    Sample(static s => s.SampleTeachingTipFree, StatusSamples.FreeTip, "StatusSamples.cs", nameof(StatusSamples.FreeTip))
+                ),
+                Part(
+                    "ProgressDialog",
+                    "DialogHost.ProgressAsync",
+                    "src/XylemUI.Primitives/DialogHost.Progress.cs",
+                    static s => s.ProgressDialogDescription,
+                    Sample(static s => s.SampleProgressDialog, StatusSamples.Copying, "StatusSamples.cs", nameof(StatusSamples.Copying))
+                ),
+                Part(
+                    "InfoBadge",
+                    "Fluent.InfoBadge",
+                    FluentFolder + "Fluent.InfoBadge.cs",
+                    static s => s.InfoBadgeDescription,
+                    Sample(static s => s.SampleBadgeStyles, StatusSamples.BadgeStyles, "StatusSamples.cs", nameof(StatusSamples.BadgeStyles)),
+                    Sample(static s => s.SampleBadgeCount, StatusSamples.BadgeCount, "StatusSamples.cs", nameof(StatusSamples.BadgeCount))
+                ),
+                Part(
+                    "Skeleton",
+                    "Fluent.Skeleton",
+                    FluentFolder + "Fluent.Skeleton.cs",
+                    static s => s.SkeletonDescription,
+                    Sample(static s => s.SampleSkeletonCard, StatusSamples.Card, "StatusSamples.cs", nameof(StatusSamples.Card)),
+                    Sample(static s => s.SampleSkeletonAnimations, StatusSamples.Animated, "StatusSamples.cs", nameof(StatusSamples.Animated))
+                ),
+                Part(
+                    "EmptyState",
+                    "Fluent.EmptyState",
+                    FluentFolder + "Fluent.StatusPage.cs",
+                    static s => s.EmptyStateDescription,
+                    Sample(static s => s.SampleEmptyInbox, StatusSamples.Inbox, "StatusSamples.cs", nameof(StatusSamples.Inbox))
+                ),
+                Part(
+                    "Result",
+                    "Fluent.Result",
+                    FluentFolder + "Fluent.StatusPage.cs",
+                    static s => s.ResultDescription,
+                    Sample(static s => s.SampleResultSeverity, StatusSamples.Outcome, "StatusSamples.cs", nameof(StatusSamples.Outcome))
+                ),
+                Part(
+                    "Statistic",
+                    "Fluent.Statistic",
+                    FluentFolder + "Fluent.Statistic.cs",
+                    static s => s.StatisticDescription,
+                    Sample(static s => s.SampleStatistic, StatusSamples.Figures, "StatusSamples.cs", nameof(StatusSamples.Figures))
+                ),
+                Part(
+                    "Timeline",
+                    "Fluent.Timeline",
+                    FluentFolder + "Fluent.Timeline.cs",
+                    static s => s.TimelineDescription,
+                    Sample(static s => s.SampleTimelineOrder, StatusSamples.Order, "StatusSamples.cs", nameof(StatusSamples.Order)),
+                    Sample(static s => s.SampleTimelineOpposite, StatusSamples.Opposite, "StatusSamples.cs", nameof(StatusSamples.Opposite))
+                ),
+                Part(
+                    "DescriptionList",
+                    "Fluent.DescriptionList",
+                    FluentFolder + "Fluent.DescriptionList.cs",
+                    static s => s.DescriptionListDescription,
+                    Sample(static s => s.SampleDescriptionList, StatusSamples.FileDetails, "StatusSamples.cs", nameof(StatusSamples.FileDetails)),
+                    Sample(static s => s.SampleDescriptionStacked, StatusSamples.Stacked, "StatusSamples.cs", nameof(StatusSamples.Stacked))
+                ),
+            ]
+        ),
     ];
 
     /// <summary>
