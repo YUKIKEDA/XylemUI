@@ -66,6 +66,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             ClearTypeBlend = CreateClearTypeBlendState(device);
             CutBlend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ZERO);
             KeepBlend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ZERO, D3D11_BLEND.D3D11_BLEND_SRC_ALPHA);
+            BothSides = CreateRasterizerState(device);
             LossEvent = RegisterLossEvent(device, out _lossCookie);
             _fence = FenceRefused ? null : CreateFence(device, context, out _context4);
             if (_fence is null)
@@ -141,6 +142,12 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the blend state that keeps only the part of the target the source covers: a clip to a painted path (row R5).</summary>
     public ID3D11BlendState* KeepBlend { get; }
+
+    /// <summary>
+    /// Gets the rasterizer state of every draw, which draws both sides of a quad: a transform that mirrors turns a quad's corners the
+    /// other way around, and Direct3D's default state draws nothing of such a quad.
+    /// </summary>
+    public ID3D11RasterizerState* BothSides { get; }
 
     /// <summary>Gets the textures of the atlas's grayscale pages.</summary>
     public AtlasTextures GrayAtlas { get; } = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
@@ -352,6 +359,7 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         ComReference.Release((IUnknown*)_dxgiDevice);
         ComReference.Release((IUnknown*)_fence);
         ComReference.Release((IUnknown*)_context4);
+        ComReference.Release((IUnknown*)BothSides);
         ComReference.Release((IUnknown*)KeepBlend);
         ComReference.Release((IUnknown*)CutBlend);
         ComReference.Release((IUnknown*)ClearTypeBlend);
@@ -477,6 +485,20 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         device = result >= 0 ? createdDevice : null;
         context = result >= 0 ? createdContext : null;
         return result;
+    }
+
+    // Direct3D's default state (ID3D11Device::CreateRasterizerState) but for the culling.
+    private static ID3D11RasterizerState* CreateRasterizerState(ID3D11Device* device)
+    {
+        var description = new D3D11_RASTERIZER_DESC
+        {
+            FillMode = D3D11_FILL_MODE.D3D11_FILL_SOLID,
+            CullMode = D3D11_CULL_MODE.D3D11_CULL_NONE,
+            DepthClipEnable = true,
+        };
+        ID3D11RasterizerState* state;
+        HResults.ThrowIfFailed(device->CreateRasterizerState(&description, &state), "ID3D11Device::CreateRasterizerState");
+        return state;
     }
 
     // Premultiplied "over", with a source of ONE: the pixel shader multiplies the color by its alpha (the color's alpha times a glyph's
