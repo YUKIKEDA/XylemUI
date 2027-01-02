@@ -23,6 +23,17 @@ internal static class DataGridGroupCost
     private const int Width = 800;
     private const int Height = 600;
 
+    public static int Pages(int count)
+    {
+        UiThread.Initialize();
+        using var scene = new ToggleScene(10);
+        scene.Pages(200);
+        using var ticks = new AllocationTicks();
+        scene.Pages(count);
+        ticks.Print();
+        return 0;
+    }
+
     public static int Run()
     {
         UiThread.Initialize();
@@ -265,6 +276,17 @@ internal static class DataGridGroupCost
 
         // The median microseconds of a frame after the rows scroll down by a step (none for 0), and the bytes a frame allocates on the
         // thread; two frames of the step first warm the code. The scroll goes back to the top after.
+        // Many page jumps inside the rows, for an allocation profile.
+        public void Pages(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                _ = _scroll.SetOffset(new Vector2(0, ((i % 3000) + 1) * Height));
+                _time.Advance(TimeSpan.FromMilliseconds(16));
+                _frames.RunFrame();
+            }
+        }
+
         public (double Micros, double Bytes) Frames(int samples, float step)
         {
             var times = new double[samples];

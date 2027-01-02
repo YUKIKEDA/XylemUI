@@ -722,6 +722,8 @@ return SceneErrors.Finish(
         "datagrid-sort" => DataGridSortCost.Run(),
         "datagrid-groups" => DataGridGroupCost.Run(),
         "datagrid-scroll" => DataGridScrollCost.Run(),
+        "datagrid-scroll-pages" => DataGridScrollCost.Pages(20_000),
+        "datagrid-groups-pages" => DataGridGroupCost.Pages(20_000),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
         "datagrid-copy" => GridCopyCost.Run(),
