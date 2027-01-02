@@ -228,11 +228,12 @@ public float DrawText(ReadOnlySpan<ShapedGlyph> glyphs, Font font, float size, G
 ```csharp
 public enum FillRule : byte { NonZero, EvenOdd }
 public enum LineJoin : byte { Miter, Round, Bevel }
+public enum PathOperation : byte { Union, Intersect, Difference, Xor }   // 合わせる、重なりだけ、引く、重なりを除く
 
-// 形。座標は論理座標。Build と Parse が作る形は変わらず、どのスレッドで作ってもよい。
+// 形。座標は論理座標。Build・Parse・Combine・Transform が作る形は変わらず、どのスレッドで作ってもよい。
 public sealed class PathGeometry
 {
-    public PathGeometry();                                             // 空の形。中身を BuildInto で書き直せる
+    public PathGeometry();                                             // 空の形。中身を、名前が Into で終わるメソッドで書き直せる
     public static PathGeometry Parse(ReadOnlySpan<char> svgPathData, FillRule fillRule = FillRule.NonZero);
     public static bool TryParse(ReadOnlySpan<char> svgPathData, FillRule fillRule, out PathGeometry? path);
 
@@ -241,6 +242,14 @@ public sealed class PathGeometry
     public bool FillContains(Vector2 point);
     public bool StrokeContains(Vector2 point, in Stroke stroke);
     public bool TryGetPoint(float distance, out Vector2 point, out Vector2 direction);
+
+    // 新しい形を作る。行 R15。
+    public PathGeometry Combine(PathGeometry other, PathOperation operation);
+    public PathGeometry Transform(Matrix3x2 matrix);
+
+    // 同じ計算を、書き直せる形 result の中身にする。
+    public void CombineInto(PathGeometry other, PathOperation operation, PathGeometry result);
+    public void TransformInto(Matrix3x2 matrix, PathGeometry result);
 }
 
 // PathGeometry を組み立てる。Build の後も続けて使え、前に作った形は変わらない。
@@ -337,6 +346,51 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 - **点だけの形（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1866#issuecomment-8017950558)）:** 長さ 0 の形（点だけの円弧など）は、距離 0 でその点を返し、向きは右にする。SVG も、長さ 0 の線の端を右向きに描く
 - **計算の細かさ（作り手の選択）:** 長さと当たりは、曲線を短い直線に分けて計算する。直線と曲線の離れは 0.01 画素までで、形の幅と高さの大きい方の 1 万分の 1 がそれより小さければ、そちらまでにする。1 × 1 の箱に描いたアイコンを拡大しても、粗くならない。点と向きは、直線ではなく元の曲線から求める
 - **円弧の持ち方（作り手の選択）:** 45 度までの 3 次曲線に分けて持つ。離れは半径の 100 万分の 4.3 で、半径 1,000 でも 0.004 画素である。90 度ずつに分けると 0.27 画素になる
+
+**パス — 形どうしの計算と変換（行 R15、[Issue #1743](https://github.com/YUKIKEDA/XylemUI/issues/1743)）:**
+
+2 つの形から 1 つの形を作る `Combine` と、動かす・回す・拡大した形を作る `Transform` を持つ。次の 2 つの記録がオーナーの決定で、ほかの文には、この節の初めと同じ印を付けた。
+
+- **計算の種類と結果（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1743#issuecomment-8296908822)）:** 合わせる・重なりだけ・引く・重なりを除く、の 4 つを持つ。曲線でできた形の結果は、曲線のまま残す。形を変換することも、この行に入れる。結果は、新しい形としても、前に作った形への書き直しとしても受け取れる
+- **名前（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1743#issuecomment-8296982488)）:** 計算の種類は `PathOperation` の値で渡す。書き直す方は、`BuildInto` と同じく名前が `Into` で終わる
+
+```csharp
+// 札から円を抜いた形を作る。
+PathGeometry ticket = card.Combine(hole, PathOperation.Difference);
+
+// ドラッグの間、円を動かして、フレームごとに抜き直す。moved と cut は new PathGeometry() で 1 度だけ作る。
+hole.TransformInto(Matrix3x2.CreateTranslation(drag), moved);
+card.CombineInto(moved, PathOperation.Difference, cut);
+```
+
+**2 つの形の読み方と結果（導いた）:**
+
+- **計算するのは塗る範囲:** それぞれの形を、自分の `FillRule` で読む。閉じていない輪郭は、塗りと同じく、始まりへまっすぐ閉じたものとして読む。線の太さは入らない
+- **引く順:** `a.Combine(b, PathOperation.Difference)` は、`a` から `b` を引く
+- **空の形:** 何も塗らない形として計算する。空の形を足しても範囲は変わらず、空の形との重なりは空になる
+- **結果の輪郭:** どれも閉じていて、塗る範囲の縁だけを通る。2 つの形の中を通っていた線は残らないので、結果に線を引くと、合わせた形の輪郭だけが出る。穴の輪郭は、外の輪郭と逆に回る。だから `NonZero` でも `EvenOdd` でも同じ範囲になり、結果の `FillRule` は `NonZero` にする。輪郭の順、始まりの点、回る向きは約束しない
+- **接する形:** 同じ座標の辺で接する 2 つの形を合わせると、その辺は消えて 1 つの形になる。座標の丸めで離れた 2 つの辺の間には、すき間が残る
+- **曲線:** 結果の曲線は、元の曲線か、その一部である。2 次曲線は 2 次、3 次曲線は 3 次のまま残る。まっすぐに続く直線は 1 本にまとめる
+
+**変換（導いた）:** 輪郭の数と種類、`FillRule` は元のまま、点だけを動かす。円弧は曲線で持っているので、傾けても形は崩れない。拡大率 0 のようにつぶれる変換は、つぶれた形を返す。
+
+**書き直せる形と例外（`BuildInto` の決まりから導いた）:**
+
+- `Combine` と `Transform` の結果は変わらない形で、`Build` が作る形と同じ扱いになる
+- `CombineInto` と `TransformInto` は、`BuildInto` と同じ決まりで `result` を書き直す。版の番号を増やし、変わらない形を渡すと `InvalidOperationException` を投げる。`result` の配列が育った後は確保 0 になる
+- `result` には、元の形を渡してもよい。読み終えてから書くので、別の形へ書いた時と同じ結果になる
+- 変換の行列に NaN か無限大があるか、動かした点が `float` の範囲を超えると、`ArgumentOutOfRangeException` を投げる。例外を投げた時、`result` の中身は変わらない
+
+**計算のしかた（作り手の選択）:**
+
+1. **曲線を短い直線に分ける。** 直線と曲線の離れは 0.01 画素までで、2 つの形を囲む箱の長い方の辺の $2^{-15}$ がそれより小さければ、そちらまでにする。2 の升 4 つ分より細かくはしない
+2. **交わりを、整数の升の上で求める。** 箱の長い方の辺を $2^{25}$〜$2^{26}$ に分けた升に点を置き、交わる点も升に丸める。丸めた点の升を通る線は、その点を通るように折る（snap rounding。Hobby, "Practical segment intersection with finite precision output", 1999）。升は、左と下の縁だけを含むとみなす。4 つの縁を全部含めると、4 つの点の真ん中で交わる 2 本の線が、折った後も交わり続ける。どちら側にあるかの判断が 64 ビットの整数で正確に決まるので、辺が重なる形や、ほとんど同じ形でも、輪郭のつながりを取り違えない
+3. **辺の両側が内側かを数える。** 左から右へ掃きながら、辺ごとに 2 つの形の回る数を数え、片側だけが内側の辺を残す
+4. **残した辺をつないで輪郭にする。** 同じ点に戻った所で切り分けるので、1 つの輪郭が自分に触れることはない。同じ曲線から続く辺は、元の曲線の一部に戻す。まっすぐに続く辺は、始まりから終わりまでの線から升 2 つ以内に収まる間だけ、1 本にまとめる。曲線が交わる点は、短い直線の交わりから始めて、元の曲線の上で求め直す
+
+曲線が混ざる輪郭のうち、幅が 1 の離れより細い物は、直線に分けたためにできた物とみなして捨てる。直線だけの輪郭は、升 2 つの幅より細い物だけを捨てる。
+
+計算に使う配列は、スレッドごとに 1 組を持って使い回す。変わらない形どうしなら、別々のスレッドで同時に計算してよい。
 
 **パス — 任意の形での切り抜き（切り抜けることは決定。印の無い細部は、「角丸のクリップ（Q4）」から導いた物か、作り手の選択）:**
 
@@ -514,7 +568,6 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 
 **パス — この行に入れないこと:**
 
-- 形どうしの足し算と引き算（行 R15、Issue #1743）
 - 影の広がり、パスの一部の取り出し
 - 点の列をそのまま描く命令と、点を減らす関数。使う相手だったチャートは、オーナーが別のライブラリで作る（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014468236)）
 
@@ -524,6 +577,10 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 | --- | --- | --- |
 | 作った後は変わらない | `Build` の後に組み立て役を変えても、前の形の長さと当たりが同じ | Core |
 | 書き直せる形 | `BuildInto` の後の長さ・当たり・外接の矩形・絵が新しい形のもの。変わらない形に書くと例外で、中身が変わらない | Core・WARP |
+| 形どうしの計算（行 R15） | 4 つの計算と 2 つの塗り方で、乱数で作った多角形・円・曲線・接する矩形・同じ形・少しずらした形を計算し、画素ごとの塗る割合が、元の 2 つの形から別の方法で求めた値と合う。輪郭が全部閉じている | Core |
+| 計算の結果の輪郭（行 R15） | 辺で接する 2 つの矩形を合わせると 4 つの直線になる。2 つの円を合わせた結果の命令が曲線だけで、長さが、残る円弧の長さの和と合う | Core |
+| 形の変換（行 R15） | 平行移動・回転・拡大・つぶれる変換で、点・長さ・当たりが、動かした値と合う。`FillRule` が元のまま | Core |
+| 結果の書き直し（行 R15） | `CombineInto` と `TransformInto` が、`Combine` と `Transform` と同じ中身を書く。`result` が元の形でも同じ。変わらない形、数でない行列、範囲を超える点では例外で、中身が変わらない。配列が育った後の確保が 0 | Core |
 | 描いた後の書き直し | 描く、書き直す、もう一度描く、で 2 つの違う絵が出る。フレームの後に書き直しても、次のフレームまで当たりが絵と同じ | Core・WARP |
 | 閉じない輪郭も塗りは閉じる、線は閉じない | 開いた三角形で、塗りの当たりは閉じた時と同じ、線の当たりは最後の辺だけ外れる | Core |
 | 円弧の半径が 0・足りない | 直線と、広げた円弧の、途中の点を比べる | Core |
@@ -633,7 +690,7 @@ public readonly ref struct DrawingScope : IDisposable { public void Dispose(); }
   - 頂点シェーダが四隅に掛ける。形の距離は、変換の逆で戻した座標で求める。四隅は 1 物理画素だけ外へ広げ、回った縁も覆う面積でなめらかにする。幅か高さが 0 の矩形は広げず、何も描かない（広げると、覆う面積の無い所に半分の濃さの線が出る。Issue #1189）。距離は、変換が 1 単位で覆う物理画素（面積の拡大率の平方根）を掛けてから覆いにする。拡大率が軸で違う変換では近似である。x に 1 倍・y に 4 倍の変換（1 単位が 2 物理画素）では、左右の縁は 0.5 画素、上下の縁は 2 画素でなめらかになる。平面を潰す変換（拡大率 0）の中は何も描かない。その中のクリップは空の矩形になり、グループの外接矩形も空になるので、層を作らない
   - 平行移動だけの変換は、表示リストが命令を書くときに座標へ足し、状態を作らない（R4d の実装で決めた）。スクロールのような移動の中の命令は、移動の無い命令と同じ道で描ける
   - 矩形の辺を画素に合わせる W1 の丸めは、変換が物理座標で整数の平行移動のときだけ行う。丸めてから整数の移動を足すので、移動しても矩形の幅は変わらない
-  - 90 度、180 度、270 度の回転と、左右か上下の反転で、拡大の無い変換は、移動の量を一番近い整数の物理画素に丸める（導いた。グリフは回す前に整数の画素に置くので、半端な移動が残ると、全部のグリフが双線形で混ざってぼける。回した後に整数の画素へ置けば、回していない文字と同じ濃さになる）。移る量は半画素以下で、当たり判定には掛けない
+  - 90 度、180 度、270 度の回転と、左右か上下の反転で、拡大の無い変換は、移動の量を一番近い整数の物理画素に丸める（導いた。グリフは回す前に整数の画素に置くので、半端な移動が残ると、全部のグリフが双線形で混ざってぼける。回した後に整数の画素へ置けば、回していない文字と同じ濃さになる）。移る量は半画素以下である。当たり判定も、丸めた後の変換で行う。描いた所と当たる所が同じになる
   - 変換の中のグリフは、変換の拡大率の大きいほうの大きさでアトラスに描き、回転と斜めは双線形でサンプルする（Flutter の `text_contents.cc` 216〜235・325〜333 行目）。グレースケールで描く（上の契約）。双線形は 4 つのテクセルを読み、グリフの箱の外は 0 とする（アトラスのグリフの周りの 1 画素の余白と同じ）
   - 文字の拡大率は状態が持つ。グリフの箱とアトラスのテクセルは、ほかの命令の座標より拡大率だけ細かい画素にあり、レンダラが拡大率で割って命令の座標に戻す。物理画素で与えるグリフの run（`GlyphRun`）は、拡大率 1 の状態を自分で書く。グリフのインスタンスは今の整数の矩形のままで、回転した四角形は頂点シェーダが状態の変換から作る
   - 拡大率はアトラスのキー（`GlyphKey.PixelSize`）に入るので、拡大率が毎フレーム変わる変換の中の文字は、フレームごとに新しいグリフをアトラスに描く。同じ 1 行を 10 行（毎フレーム新しいグリフが約 23 個）拡大率を変えながら描く場面（`frames --scopes zoom`）の表示リストの段は 358〜381 µs で、拡大率を変えない場面の 50〜52 µs より約 310 µs 長かった（p95 は 467〜483 µs）。グリフ 1 つ約 13 µs で、T5 のワーカーが初めて出るグリフを描く費用（8 個で 281〜555 µs、1 つ 35〜69 µs、`docs/benchmarks/t5-glyph-workers.md`）に収まる

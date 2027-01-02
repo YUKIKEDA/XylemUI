@@ -95,13 +95,14 @@ public sealed class ClipListTests
     /// - A display list at the scale of the case.
     ///
     /// Steps:
-    /// - Push the move by (10.3, 20.6) logical pixels, then the case's turn about (8.1, 7.3) inside it; fill a rectangle; read the
-    ///   state's transform.
+    /// - Push the move by (10.3, 20.6) logical pixels, then the case's turn about (8.1, 7.3) inside it; fill a rectangle and add a
+    ///   hit region, both from (0, 0); read the state's transform, and the point of the region where that transform puts (0, 0).
     ///
     /// Expected:
     /// - For 90, 180, and 270 degrees and a mirroring: the transform's move is whole, and at most half a pixel from the exact one; its
     ///   other elements are the turn's.
     /// - For 30 degrees and for a turn by 90 degrees with the scale 2: the exact move.
+    /// - For every turn, the point is the region's top left: the region is hit where the rectangle is drawn.
     /// </remarks>
     /// <param name="scale">The scale of the window.</param>
     [Theory]
@@ -131,12 +132,14 @@ public sealed class ClipListTests
             list.PushTransform(Matrix3x2.CreateTranslation(10.3f, 20.6f));
             list.PushTransform(about);
             list.FillRect(0, 0, 10, 10, Red);
+            list.HitRegion(new NodeHandle(1, 1), 0, 0, 10, 10, default);
             list.Pop();
             list.Pop();
 
             Matrix3x2 state = list.States[0].Transform;
             Vector2 exact = (about.Translation + new Vector2(10.3f, 20.6f)) * scale;
             Assert.Equal((turn.M11, turn.M12, turn.M21, turn.M22), (state.M11, state.M12, state.M21, state.M22));
+            Assert.InRange(list.PointInRegion(0, state.Translation).Length(), 0, 0.001f);
             if (whole)
             {
                 Assert.Equal(MathF.Round(state.M31), state.M31, 4);
