@@ -1447,8 +1447,7 @@ public sealed class FluentStatusTests
     // The node under a part that draws its look: the first with a draw function, depth first.
     // The node that draws the part's look: the primitive's root of a progress bar or ring has a draw function too, which only notes
     // that the part was drawn (MotionLoop, Issue #2506).
-    private static NodeHandle Look(HeadlessApp app, NodeHandle node) =>
-        Find(app, node, v => v.Draw is { } draw && draw.Method.Name != "NoteDrawn");
+    private static NodeHandle Look(HeadlessApp app, NodeHandle node) => Find(app, node, v => v.Draw is { } draw && draw.Method.Name != "NoteDrawn");
 
     private static NodeHandle Find(HeadlessApp app, NodeHandle node, Func<NodeVisual, bool> match)
     {
