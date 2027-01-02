@@ -121,7 +121,7 @@ public static partial class Primitive
                     _ = made.Get();
                     if (_columnAwaited >= 0 && !_columnHeads[_columnAwaited].IsNone)
                     {
-                        _ = _tree.Focus.Focus(_columnHeads[_columnAwaited]);
+                        _ = _tree.WindowOfPart(_s._root).Focus.Focus(_columnHeads[_columnAwaited]);
                     }
 
                     _columnAwaited = -1;
@@ -200,7 +200,7 @@ public static partial class Primitive
                 }
                 else
                 {
-                    _ = _tree.Focus.Focus(_columnHeads[column]);
+                    _ = _tree.WindowOfPart(_s._root).Focus.Focus(_columnHeads[column]);
                 }
             }
 

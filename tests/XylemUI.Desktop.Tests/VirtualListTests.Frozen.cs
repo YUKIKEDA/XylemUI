@@ -84,11 +84,11 @@ public sealed partial class VirtualListTests
         table.State.Scroll.ScrollTo(new Vector2(2_000, 0));
         _ = app.PumpAndSettle();
 
-        _ = app.Tree.Focus.Focus(app.Find("c0_1").Node);
+        _ = app.Tree.MainWindow.Focus.Focus(app.Find("c0_1").Node);
         _ = app.PumpAndSettle();
         float frozen = table.State.Scroll.OffsetValue.X;
         IndexRange range = table.Columns.Range.Get();
-        _ = app.Tree.Focus.Focus(app.Find($"c0_{range.End - 1}").Node);
+        _ = app.Tree.MainWindow.Focus.Focus(app.Find($"c0_{range.End - 1}").Node);
         _ = app.PumpAndSettle();
 
         Assert.Equal(2_000, frozen);

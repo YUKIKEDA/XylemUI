@@ -46,7 +46,7 @@ internal static class ImagePlay
         float scale = scene.Window.ScaleFactor;
         frames.Resize(new Size(scene.Renderer.Width / scale, scene.Renderer.Height / scale), scale);
 
-        WindowImageCache cache = tree.CachedImages;
+        WindowImageCache cache = tree.MainWindow.CachedImages;
         var shownAt = new List<long>(1 << 16);
         int iterations = 0;
         int seen = 0;

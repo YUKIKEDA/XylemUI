@@ -52,7 +52,7 @@ public sealed class HoverCardTests
         app.Pump(Ms);
         open.Add(app.Popups.Count);
         bool group = app.FindByRole(SemanticsRole.Group).Any(g => app.Tree.Nodes.GetRef(card.Node).Parent == g.Node);
-        bool focusStayed = app.Tree.Focus.Focused == other.Node;
+        bool focusStayed = app.Tree.MainWindow.Focus.Focused == other.Node;
         (int X, int Y) center = app.CenterOf(card);
         app.Pointer.Move(center.X, center.Y);
         app.Pump(1_000 * Ms);
@@ -109,7 +109,7 @@ public sealed class HoverCardTests
         seen.Add(app.Popups.Count);
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
-        bool inCard = app.Tree.Focus.Focused == inside.Node;
+        bool inCard = app.Tree.MainWindow.Focus.Focused == inside.Node;
         app.Pump(1_000 * Ms);
         seen.Add(app.Popups.Count);
         _ = app.Keyboard.Press(Key.Escape);
@@ -120,7 +120,7 @@ public sealed class HoverCardTests
 
         Assert.Equal([0, 1, 1, 0, 0], seen);
         Assert.True(inCard);
-        Assert.Equal(anchor.Node, app.Tree.Focus.Focused);
+        Assert.Equal(anchor.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -336,7 +336,7 @@ public sealed class HoverCardTests
         app.Pointer.Click(anchor);
         app.Pump(1_000 * Ms);
         seen.Add(app.Popups.Count);
-        bool focused = app.Tree.Focus.Focused == anchor.Node;
+        bool focused = app.Tree.MainWindow.Focus.Focused == anchor.Node;
         app.Pointer.Move(700, 500);
         app.Pump(1_000 * Ms);
         app.Pointer.Move(50, 15);
@@ -345,7 +345,7 @@ public sealed class HoverCardTests
         app.Pointer.Move(700, 500);
         app.Pump(500 * Ms);
         seen.Add(app.Popups.Count);
-        focused &= app.Tree.Focus.Focused == anchor.Node;
+        focused &= app.Tree.MainWindow.Focus.Focused == anchor.Node;
 
         Assert.Equal([1, 0, 1, 0], seen);
         Assert.True(focused);
@@ -396,7 +396,7 @@ public sealed class HoverCardTests
             _ = app.PumpAndSettle();
             app.SetActive(true);
             app.Pump(1_000 * Ms);
-            seen.Add((app.Popups.Count, app.Tree.Focus.Focused == anchor.Node));
+            seen.Add((app.Popups.Count, app.Tree.MainWindow.Focus.Focused == anchor.Node));
         }
 
         Assert.Equal([(0, true), (0, true)], seen);
@@ -497,7 +497,7 @@ public sealed class HoverCardTests
         app.Pump(200 * Ms);
         app.Pointer.Down();
         app.Pointer.Up();
-        bool focused = app.Tree.Focus.Focused == anchor.Node;
+        bool focused = app.Tree.MainWindow.Focus.Focused == anchor.Node;
         app.Pump(1_000 * Ms);
 
         Assert.True(focused);
@@ -532,12 +532,12 @@ public sealed class HoverCardTests
         _ = app.Focus(anchor);
         app.Pointer.Move(50, 15);
         _ = app.PumpAndSettle();
-        NodeHandle before = app.Tree.Focus.Focused;
+        NodeHandle before = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.F6);
         _ = app.PumpAndSettle();
 
         Assert.Equal(anchor.Node, before);
-        Assert.Equal(inside.Node, app.Tree.Focus.Focused);
+        Assert.Equal(inside.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

@@ -198,7 +198,7 @@ public sealed class FluentScheduleTimelineTests
         {
             _ = app.Keyboard.Press(Key.Tab);
             _ = app.Keyboard.Press(Key.Right);
-            Assert.Equal(head.Node, app.Tree.Focus.Focused);
+            Assert.Equal(head.Node, app.Tree.MainWindow.Focus.Focused);
         }
 
         _ = app.PumpAndSettle();

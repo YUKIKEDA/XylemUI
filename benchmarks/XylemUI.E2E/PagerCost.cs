@@ -211,7 +211,7 @@ internal static class PagerCost
             _frames.RunFrame();
             NodeHandle left = Item(first);
             NodeHandle right = Item(second);
-            if (!_tree.Focus.Focus(left))
+            if (!_tree.MainWindow.Focus.Focus(left))
             {
                 throw new InvalidOperationException($"{_name}: page {first + 1} takes no focus.");
             }
@@ -230,7 +230,7 @@ internal static class PagerCost
                 long start = Stopwatch.GetTimestamp();
                 Arrow(step++);
                 times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-                if (_tree.Focus.Focused != (toRight ? right : left))
+                if (_tree.MainWindow.Focus.Focused != (toRight ? right : left))
                 {
                     throw new InvalidOperationException($"{_name}: the arrow did not move the focus to the next page.");
                 }
@@ -279,7 +279,7 @@ internal static class PagerCost
         public void WriteTotal(Report report, int first, int second)
         {
             NodeHandle field = FirstFocusable(_root);
-            if (field.IsNone || !_tree.Focus.Focus(field))
+            if (field.IsNone || !_tree.MainWindow.Focus.Focus(field))
             {
                 throw new InvalidOperationException($"{_name}: the field takes no focus.");
             }
@@ -302,7 +302,7 @@ internal static class PagerCost
                 long start = Stopwatch.GetTimestamp();
                 Total(step++);
                 times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-                if (_tree.Focus.Focused != field)
+                if (_tree.MainWindow.Focus.Focused != field)
                 {
                     throw new InvalidOperationException($"{_name}: the field lost its node or its focus.");
                 }
@@ -338,7 +338,7 @@ internal static class PagerCost
         // The first node under a node that can take the focus, in the order of the tree, or none.
         private NodeHandle FirstFocusable(NodeHandle node)
         {
-            if (_tree.Focus.CanFocus(node))
+            if (_tree.MainWindow.Focus.CanFocus(node))
             {
                 return node;
             }

@@ -460,12 +460,12 @@ public sealed class FluentDocumentTabsTests
         bool hidden = node.Layout.Style.Hidden;
         bool disabled = (node.Pseudo & PseudoState.Disabled) != 0;
         PaintStyle? look = node.Visual!.States!.Disabled;
-        NodeHandle focusBefore = app.Tree.Focus.Focused;
+        NodeHandle focusBefore = app.Tree.MainWindow.Focus.Focused;
 
         app.Pointer.Click(close);
         app.Pointer.Move(1, 1);
         _ = app.PumpAndSettle();
-        NodeHandle focusAfter = app.Tree.Focus.Focused;
+        NodeHandle focusAfter = app.Tree.MainWindow.Focus.Focused;
         bool focused = app.Focus(close);
 
         Assert.False(hidden);
@@ -475,7 +475,7 @@ public sealed class FluentDocumentTabsTests
         Assert.Empty(requests);
         Assert.Equal(focusBefore, focusAfter);
         Assert.False(focused);
-        Assert.NotEqual(close.Node, app.Tree.Focus.Focused);
+        Assert.NotEqual(close.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

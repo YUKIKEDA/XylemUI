@@ -394,7 +394,7 @@ public static partial class Primitive
 
             e.StopPropagation();
             ScheduleSegment<TKey> at = _boxes[box];
-            _ = _tree.Focus.Focus(box);
+            _ = _tree.WindowOfPart(_root).Focus.Focus(box);
             _selected.Set(at.Appointment);
             if (CanMove(at.Appointment))
             {
@@ -487,7 +487,7 @@ public static partial class Primitive
                     _slotIndex.Set(_from.Minute / _options.SlotMinutes);
                 }
 
-                _ = _tree.Focus.Focus(_slot);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(_slot);
                 _traced.Set(ScheduleDragMath.RangeOf(_from, _from, _options.SlotMinutes));
                 _input!.CapturePointer(_pointerId, _root);
                 return;
@@ -581,7 +581,7 @@ public static partial class Primitive
             if (Drags && PastEdge() != 0)
             {
                 _scroller ??= new DragScroller(this);
-                _tree.Animations.Add(_scroller);
+                _tree.WindowOfPart(_root).Animations.Add(_scroller);
             }
 
             WaitToTurn(_dragging.Peek() ? TurnAt() : 0);
@@ -610,12 +610,9 @@ public static partial class Primitive
             _turn = turn;
             if (_turnTimer is null)
             {
-                _turnTimer = _tree.Time.CreateTimer(
-                    static state => ((ScheduleState<TKey>)state!).TurnTick(),
-                    this,
-                    TurnDelay,
-                    Timeout.InfiniteTimeSpan
-                );
+                _turnTimer = _tree
+                    .WindowOfPart(_root)
+                    .Time.CreateTimer(static state => ((ScheduleState<TKey>)state!).TurnTick(), this, TurnDelay, Timeout.InfiniteTimeSpan);
                 return;
             }
 
@@ -652,7 +649,7 @@ public static partial class Primitive
 
             // The box that has the focus goes with its days, and Escape needs a focus in the schedule: the slot takes it, at the target
             // or the nearest place that shows whole, so that the hours do not scroll to it.
-            if (_boxes.ContainsKey(_tree.Focus.Focused))
+            if (_boxes.ContainsKey(_tree.WindowOfPart(_root).Focus.Focused))
             {
                 _slotForDrag = true;
                 _slotDate.Set(ScheduleDate(_to.Date, days));
@@ -661,7 +658,7 @@ public static partial class Primitive
                 int first = (int)MathF.Ceiling(top / height);
                 int last = (int)((top + _tree.WindowBoxOf(_body).Height) / height) - 1;
                 _slotIndex.Set(Math.Clamp(_to.IsDay ? first : _to.Minute / _options.SlotMinutes, first, Math.Max(first, last)));
-                _ = _tree.Focus.Focus(_slot);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(_slot);
             }
 
             _turned = true;
@@ -962,7 +959,7 @@ public static partial class Primitive
                 return;
             }
 
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             if (_rows is { } rows)
             {
                 if (rows.AppointmentAt(focused) is { } changed && Keys.Equals(changed.Key, landed.Before.Key))
@@ -993,7 +990,7 @@ public static partial class Primitive
         // Gives the focus to an appointment, unless one of its boxes has it.
         private void FocusAppointment(TKey key)
         {
-            if (_boxes.TryGetValue(_tree.Focus.Focused, out ScheduleSegment<TKey> at) && Keys.Equals(at.Appointment.Key, key))
+            if (_boxes.TryGetValue(_tree.WindowOfPart(_root).Focus.Focused, out ScheduleSegment<TKey> at) && Keys.Equals(at.Appointment.Key, key))
             {
                 return;
             }
@@ -1005,7 +1002,7 @@ public static partial class Primitive
             }
             else
             {
-                _ = _tree.Focus.Focus(box);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(box);
             }
         }
 
@@ -1122,7 +1119,7 @@ public static partial class Primitive
             if (_scroller is not null)
             {
                 _scroller.Since = null;
-                _tree.Animations.Remove(_scroller);
+                _scroller.LeaveClock();
             }
         }
 

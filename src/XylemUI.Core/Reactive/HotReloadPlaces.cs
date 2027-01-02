@@ -78,7 +78,7 @@ internal static class HotReloadPlaces
         Dictionary<NodeHandle, Row> rows = Rows.GetOrCreateValue(tree);
         Drop(tree, rows);
         var saved = new Saved();
-        NodeHandle focused = tree.Focus.Focused;
+        NodeHandle focused = tree.WindowOfPart(root).Focus.Focused;
         if (!focused.IsNone && tree.Nodes.IsAlive(focused) && tree.IsInSubtree(focused, root))
         {
             saved.Focus = PlaceOf(tree, rows, root, focused);
@@ -147,9 +147,9 @@ internal static class HotReloadPlaces
     internal static void RestoreFocusAndStates(UiTree tree, NodeHandle root, Saved saved)
     {
         Dictionary<NodeHandle, Row> rows = Rows.GetOrCreateValue(tree);
-        if (saved.Focus is { } focus && Find(tree, rows, root, focus) is { IsNone: false } focused && tree.Focus.CanFocus(focused))
+        if (saved.Focus is { } focus && Find(tree, rows, root, focus) is { IsNone: false } focused && tree.WindowOfPart(root).Focus.CanFocus(focused))
         {
-            _ = tree.Focus.Focus(focused);
+            _ = tree.WindowOfPart(root).Focus.Focus(focused);
         }
 
         if (States.TryGetValue(tree, out Dictionary<NodeHandle, IKeptNodeState>? states))

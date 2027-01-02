@@ -172,6 +172,8 @@ internal static class Probe
     public static Dictionary<string, string[]> Elsewhere { get; } =
         new()
         {
+            ["TextField"] = ["ListBox && datagrid"],
+            ["OnAction<TextActions.Copy>"] = ["ListBox && datagrid"],
             ["Menu"] = ["TextField && candidates", "SelectList", "PickerColumn"],
             ["Select"] = ["TextField && candidates", "DateTimeField"],
             ["TreeSelect"] = ["TextField && candidates", "DateTimeField"],

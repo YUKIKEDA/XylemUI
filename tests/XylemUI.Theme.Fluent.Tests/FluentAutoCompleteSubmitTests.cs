@@ -64,7 +64,7 @@ public sealed class FluentAutoCompleteSubmitTests
         Assert.Equal((1, true), opened);
         Assert.Equal((0, "ap"), (app.Popups.Count, text.Peek()));
         Assert.Equal(["ap"], submitted);
-        app.Tree.Focus.Lose(field.Node);
+        app.Tree.MainWindow.Focus.Lose(field.Node);
         _ = app.PumpAndSettle();
     }
 }

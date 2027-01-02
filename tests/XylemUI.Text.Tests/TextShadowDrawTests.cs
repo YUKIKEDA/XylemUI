@@ -589,7 +589,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                     .TextShadows(RedShadow)
             );
             List<Item> first = Read(scene);
-            scene.Tree.MarkRootsToBuild();
+            scene.Tree.MainWindow.MarkRootsToBuild();
             scene.Draw();
 
             (CommandTag, Color)[] expected =
@@ -782,10 +782,10 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
             Element text = default;
             scene.Mount(() => Column(inner = Column(text = Elements.Text("n")).Opacity(0.5f)).TextShadows(RedShadow));
             scene.Tree.SetHoveredStyle(inner.Node, new PaintStyle { Foreground = Green });
-            ImageHandle image = scene.Tree.Images.Reserve(10, 20);
+            ImageHandle image = scene.Tree.MainWindow.Images.Reserve(10, 20);
 
             Assert.True(scene.Window.Capture(text.Node, image, 1));
-            scene.Tree.MarkRootsToBuild();
+            scene.Tree.MainWindow.MarkRootsToBuild();
             scene.Draw();
 
             Assert.Equal([(CommandTag.StretchedGlyphs, Red), (CommandTag.GlyphRun, Color.FromRgb(0x000000))], target.Picture);

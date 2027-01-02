@@ -331,7 +331,7 @@ public static partial class Primitive
         // 391). It runs again when the nodes that can take the focus change, the hidden ones and the rows among them.
         private void ShowStops()
         {
-            tree.Actions.TrackOrder();
+            tree.WindowOfPart(_bar).Actions.TrackOrder();
             SetStops();
         }
 
@@ -369,7 +369,7 @@ public static partial class Primitive
         // The focus left the bar: Tab coming back stops at the "…" button or the first item shown again.
         private void FocusOut(in FocusEvent e)
         {
-            NodeHandle now = tree.Focus.Focused;
+            NodeHandle now = tree.WindowOfPart(_bar).Focus.Focused;
             if (!_focused.IsNone && (!tree.Nodes.IsAlive(now) || !IsWithin(tree, now, _bar)))
             {
                 _focused = default;
@@ -388,9 +388,9 @@ public static partial class Primitive
                 for (int k = at + by; k >= 0 && k < StopCount; k += by)
                 {
                     NodeHandle next = StopAt(k);
-                    if (!next.IsNone && tree.Focus.CanFocus(next))
+                    if (!next.IsNone && tree.WindowOfPart(_bar).Focus.CanFocus(next))
                     {
-                        _ = tree.Focus.Focus(next);
+                        _ = tree.WindowOfPart(_bar).Focus.Focus(next);
                         return;
                     }
                 }

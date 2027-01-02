@@ -208,7 +208,7 @@ internal static class SplitViewCost
             Rect line = _frames.WindowBox(Line());
             Pointer(PointerInputKind.Down, (int)(line.X + (line.Width / 2)), 400, PointerButton.Left, PointerButtons.Left);
             _frames.RunFrame();
-            if (_tree.Focus.Focused != Band())
+            if (_tree.MainWindow.Focus.Focused != Band())
             {
                 throw new InvalidOperationException("The press did not focus the splitter.");
             }
@@ -237,7 +237,7 @@ internal static class SplitViewCost
 
         public void FocusSplitter()
         {
-            if (!_tree.Focus.Focus(Band()))
+            if (!_tree.MainWindow.Focus.Focus(Band()))
             {
                 throw new InvalidOperationException("The splitter did not take the focus.");
             }
