@@ -142,7 +142,14 @@ internal static class DocumentLinkCost
 
             _input.SetActive(true);
             _frames.Resize(new Size(800, 600), 1);
-            _frames.RunFrame();
+
+            // A few frames, so that the document view has made its rows before the first key (a virtual list makes them after a
+            // layout).
+            for (int i = 0; i < 4; i++)
+            {
+                LayoutEngine.RunLayoutPass(_tree);
+                _frames.RunFrame();
+            }
         }
 
         public void FocusFirstButton()
@@ -158,6 +165,7 @@ internal static class DocumentLinkCost
         public void Tab()
         {
             Press(Key.Tab, KeyModifiers.None);
+            LayoutEngine.RunLayoutPass(_tree);
             _frames.RunFrame();
         }
 
@@ -253,8 +261,32 @@ internal static class DocumentLinkCost
             };
             if (!right)
             {
-                throw new InvalidOperationException($"After {(forward ? "Tab" : "Shift+Tab")} the focus is on \"{at}\", not where {expect} expects.");
+                throw new InvalidOperationException(
+                    $"After {(forward ? "Tab" : "Shift+Tab")} the focus is on \"{at}\" (none: {focused.IsNone}, link {_tree.MainWindow.Focus.FocusedLink}, key {_presses}, DEBUG {Dump()}), not where {expect} expects."
+                );
             }
+        }
+
+        private string Dump()
+        {
+            var sb = new System.Text.StringBuilder();
+            int n = 0;
+            void Walk(NodeHandle node, int depth)
+            {
+                ref UiNode at = ref _tree.Nodes.GetRef(node);
+                if (n++ < 60)
+                {
+                    sb.Append($"|{depth}:{(at.Text is { } t ? "T'" + t.Text.ToString() + "'" + (t.Ranges?.IsLinkStop == true ? "L" : string.Empty) : "n")}{(at.Input is { Focusable: true } ? "F" : string.Empty)} {at.Layout.Rect.Width}x{at.Layout.Rect.Height}");
+                }
+
+                for (NodeHandle c = at.FirstChild; !c.IsNone; c = _tree.Nodes.GetRef(c).NextSibling)
+                {
+                    Walk(c, depth + 1);
+                }
+            }
+
+            Walk(_root, 0);
+            return $"nodes {n} {sb}";
         }
 
         // Link focus: begin
