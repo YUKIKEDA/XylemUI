@@ -3,7 +3,8 @@ namespace XylemUI.Primitives;
 /// <summary>
 /// The edits to undo and to redo, in groups (design §4.9): an edit of typing or deletion joins the last group when it comes less than
 /// 300 ms after the last edit, with no move or other edit between. It knows nothing of what holds the text, so that the text field
-/// (<see cref="TextEditor"/>) and the code field (<c>CodeEditor</c>) group their edits by the same rule.
+/// (<see cref="TextEditor"/>), the code field (<c>CodeEditor</c>), and the document editor (<see cref="DocumentEditor"/>) group
+/// their edits by the same rule.
 /// </summary>
 /// <typeparam name="TEdit">One edit, with what it needs to be applied back and again.</typeparam>
 internal sealed class UndoHistory<TEdit>
@@ -60,6 +61,34 @@ internal sealed class UndoHistory<TEdit>
             _undo.Add([edit]);
         }
 
+        _redo.Clear();
+        _open = joins;
+        _last = now;
+    }
+
+    /// <summary>
+    /// Gets the last edit recorded, of the last group to undo. There must be one (<see cref="CanUndo"/>).
+    /// </summary>
+    public TEdit Last => _undo[^1][^1];
+
+    /// <summary>
+    /// Returns whether an edit at a time would join the last group: <see cref="Record"/> would add it there.
+    /// </summary>
+    /// <param name="joins">Whether the edit is typing or a deletion.</param>
+    /// <param name="now">The time of the edit.</param>
+    /// <returns>Whether the edit would join the last group.</returns>
+    public bool Joins(bool joins, TimeSpan now) => joins && _open && _undo.Count > 0 && now - _last < GroupInterval;
+
+    /// <summary>
+    /// Puts an edit in the place of the last one, as <see cref="Record"/> records one: for an editor that keeps each group as one
+    /// edit, the edit that does what the last one and a new one did (the document editor, design §13.1, "変更の単位").
+    /// </summary>
+    /// <param name="edit">The edit.</param>
+    /// <param name="joins">Whether the edit is typing or a deletion, which lets the next one join its group.</param>
+    /// <param name="now">The time of the edit.</param>
+    public void ReplaceLast(TEdit edit, bool joins, TimeSpan now)
+    {
+        _undo[^1][^1] = edit;
         _redo.Clear();
         _open = joins;
         _last = now;

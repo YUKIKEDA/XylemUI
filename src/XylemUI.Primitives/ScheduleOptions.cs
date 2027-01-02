@@ -240,6 +240,12 @@ public sealed record ScheduleOptions<TKey>
     public Signal<float> ResourceNameWidth { get; init; } = Signal.Create(160f);
 
     /// <summary>
+    /// Gets a value indicating whether the user can change the width of the column of the resources' names, by a drag of its head's
+    /// end or the keys; <see langword="true"/> by default.
+    /// </summary>
+    public bool IsResourceNameResizable { get; init; } = true;
+
+    /// <summary>
     /// Gets the signal of the names of the folded groups of a timeline, written both ways; a name that no resource has is no mistake.
     /// <see langword="null"/>, the default, lets the schedule keep it, with every group open at first.
     /// </summary>

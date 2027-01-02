@@ -40,7 +40,7 @@ public sealed partial class DisplayList
     /// <param name="color">The text's color.</param>
     /// <param name="coverage">Grayscale, or ClearType where the window allows it.</param>
     /// <param name="aliased">Whether the glyphs are bilevel.</param>
-    /// <param name="near">The glyphs that can show inside the clip (<see cref="TryGetClipAlong"/>): the only ones drawn.</param>
+    /// <param name="near">The glyphs that can show inside the clip (<see cref="ClipOfText"/>): the only ones drawn.</param>
     internal void DrawLineAndKeep(
         PlacedLine line,
         ReadOnlySpan<LaidGlyph> glyphs,

@@ -48,7 +48,9 @@ internal delegate MeasureResult MeasureFunc(OptionalSize known, AvailableSize av
 /// <param name="Max">The max-content width.</param>
 /// <param name="DependsOnHeight">
 /// The widths change with a decided content height (an aspect ratio, a vertical writing mode); otherwise one answer serves every
-/// height.
+/// height. A leaf that answers <see langword="false"/> also measures the same width at every known height, and the same size under a
+/// min-content and a max-content available height: the measure cache then keys its ancestors' runs of one axis without the height
+/// (<c>LayoutCacheKey.Of</c>, Issue #1361), and Debug builds check it (<c>LayoutEngine.VerifyIntrinsicWidths</c>).
 /// </param>
 internal readonly record struct IntrinsicWidths(float Min, float Max, bool DependsOnHeight)
 {

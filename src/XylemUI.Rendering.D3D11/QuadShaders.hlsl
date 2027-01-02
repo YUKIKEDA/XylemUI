@@ -52,6 +52,7 @@ Buffer<float4> States : register(t6);
 Texture2D<float4> Image : register(t7);
 Buffer<float4> Edges : register(t8);
 SamplerState Trilinear : register(s0);
+SamplerState Bordered : register(s1);
 // A shader compiled with FADED (D3D11Renderer's faded variants) takes the opacity of a group that gave it to its children
 // (row R4c): a shape multiplies its color by the opacity in its sixth row, and a gradient on a line or text by the instance
 // color's alpha. Without FADED the source is the shaders' of the lists without groups, compiled to the same code: a bool
@@ -641,6 +642,28 @@ float4 PSImage(VS_OUT input) : SV_Target
 #endif
     return Image.Sample(Trilinear, lerp(part.xy, part.zw, at)) * alpha CLIPPED;
 }
+// One direction of the blur of a path's shadow (design, "How the shadow of a path is drawn"), over a layer. Two rows from the instance's
+// shape row, as D3D11Renderer.WriteBlur writes them: the step between two taps, the rate r of their weights exp(-r n * n), and their
+// number on each side; how far the target's corner is from the layer's, and the size of a texel. Two taps side by side are read at once,
+// between them.
+float4 PSBlur(VS_OUT input) : SV_Target
+{
+    float4 taps = Shapes.Load(input.shape);
+    float4 source = Shapes.Load(input.shape + 1);
+    float2 at = input.position.xy + source.xy;
+    float sum = Layer.SampleLevel(Bordered, at * source.zw, 0).a;
+    float weights = 1;
+    [loop]
+    for (float n = 1; n <= taps.w; n += 2)
+    {
+        float next = n < taps.w ? exp(-taps.z * (n + 1) * (n + 1)) : 0;
+        float weight = exp(-taps.z * n * n) + next;
+        float2 aside = taps.xy * (n + next / weight);
+        sum += weight * (Layer.SampleLevel(Bordered, (at + aside) * source.zw, 0).a + Layer.SampleLevel(Bordered, (at - aside) * source.zw, 0).a);
+        weights += 2 * weight;
+    }
+    return sum / weights;
+}
 // A path painted on the CPU (design §5.0, "Small paths painted once"): the coverage of each pixel, from the grayscale atlas or a texture
 // of its own, on whole pixels in a state too, whose transform it was painted with. Its rows are a path's (below), but the first is the
 // way back from physical pixels to the commands' for the gradient, with its move in the second row after the gradient's row.
@@ -679,7 +702,8 @@ PathVertexOut VSPath(VertexIn input)
 {
     float4 place = Shapes.Load(input.shape);
     float2 corner = float2(input.vertexId & 1, input.vertexId >> 1);
-    float2 cell = input.rect.xy + corner * float2(input.rect.z, 1);
+    // A quad outside the path, for its shadow, may be more than a row high.
+    float2 cell = input.rect.xy + corner * float2(input.rect.z, input.page == 0xFFFFFFFF ? input.rect.w : 1);
     PathVertexOut output;
     output.local = place.xy + cell * 16 * place.z;
 #ifdef STATED
@@ -863,9 +887,29 @@ float4 PSPath(PathVertexOut input) : SV_Target
         coverage = PathCoverage(corner, unit, input.cell.x * 16 - 1, uint(input.cell.y), uint(input.cell.z), input.cell.w, (int(place.w) & 1) != 0,
             place.w >= 2);
     }
-    // With `?:` in place of the branch, a path of one color works out a gradient at each pixel and drops it (see ShapeColor).
+    // With `?:` in place of the inner branch, a path of one color works out a gradient at each pixel and drops it (see ShapeColor).
     float4 color = Premultiply(input.color);
-    [branch] if (gradient >= 0) { color = GradientColor(int(gradient), p, Shapes.Load(input.shape + 2)) * input.color.a; }
+    [branch]
+    if (gradient > -1.5)
+    {
+        [branch] if (gradient >= 0) { color = GradientColor(int(gradient), p, Shapes.Load(input.shape + 2)) * input.color.a; }
+    }
+    else
+    {
+        [branch]
+        if (gradient < -2.5)
+        {
+            // The shadow, around the path and not in it: how much its blurred picture covers, times the color.
+            float2 at = input.position.xy * Shapes.Load(input.shape + 2).xy + Shapes.Load(input.shape + 1).yz;
+            color = Premultiply(input.color) * Layer.SampleLevel(Bordered, at, 0).a;
+            coverage = input.cell.z < 0 ? 1 : 1 - coverage;
+        }
+        else
+        {
+            // The composite of a layer cut to the path: the layer's top left in the target is in the row. Outside the layer, Load gives 0.
+            color = Layer.Load(int3(int2(input.position.xy) - int2(Shapes.Load(input.shape + 1).yz), 0)) * input.color.a;
+        }
+    }
     return color * coverage CLIPPED;
 }
 #endif

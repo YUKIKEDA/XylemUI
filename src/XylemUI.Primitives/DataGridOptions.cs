@@ -70,12 +70,7 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     /// What it throws goes to <see cref="ErrorReporting"/>, and the filter goes back to the one the rows show. The answer applies on
     /// the UI thread. <see langword="null"/>, the default, for the grid's own filter by the cells' texts.
     /// </summary>
-    public Func<
-        IReadOnlyList<T>,
-        IReadOnlyList<DataGridFilter<TColumnKey>>,
-        CancellationToken,
-        Task<IReadOnlyList<int>>
-    >? FilterRows { get; init; }
+    public Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<int>>>? FilterRows { get; init; }
 
     /// <summary>
     /// Gets what makes the list of a column's filter in the grid's place (design §13.1, "絞り込みの形"): given the items, the column's

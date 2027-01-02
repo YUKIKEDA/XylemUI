@@ -733,7 +733,8 @@ public sealed class DataGridFilterTests
         public Func<IReadOnlyList<string>, Task<IReadOnlyList<int>>> RowsAnswer { get; set; } =
             static items => Task.FromResult<IReadOnlyList<int>>([items.Count - 1, 0]);
 
-        public Func<Task<IReadOnlyList<string>>> ValuesAnswer { get; set; } = static () => Task.FromResult<IReadOnlyList<string>>([string.Empty, "z", "y"]);
+        public Func<Task<IReadOnlyList<string>>> ValuesAnswer { get; set; } =
+            static () => Task.FromResult<IReadOnlyList<string>>([string.Empty, "z", "y"]);
 
         // The tokens the app's functions were given, in the order of the asks.
         public List<CancellationToken> Tokens { get; } = [];

@@ -251,6 +251,7 @@ public sealed class PrimitiveStringsArbTests
         "filteredRowsAnnouncement",
         "rowDetailsLabel",
         "scheduleUnassignedLabel",
+        "scheduleResourceNameLabel",
         "scheduleTimelineDayLabel",
         "scheduleTimelineWeekLabel",
         "scheduleTimelineWorkWeekLabel",

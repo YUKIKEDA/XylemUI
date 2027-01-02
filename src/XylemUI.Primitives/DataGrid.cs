@@ -1432,7 +1432,15 @@ public static partial class Primitive
         private readonly Signal<IReadOnlyList<DataGridFilter<TColumnKey>>> _filter;
         private readonly IReadOnlySignal<Func<T, bool>?>? _rowFilter;
         private readonly Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<int>>>? _filterRows;
-        private readonly Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<string>>>? _filterValues;
+
+        private readonly Func<
+            IReadOnlyList<T>,
+            TColumnKey,
+            IReadOnlyList<DataGridFilter<TColumnKey>>,
+            CancellationToken,
+            Task<IReadOnlyList<string>>
+        >? _filterValues;
+
         private readonly IReadOnlySignal<LocaleData> _locale;
         private readonly IReadOnlySignal<bool>? _use24;
         private readonly Signal<int> _commits = Signal.Create(0);
@@ -1454,8 +1462,13 @@ public static partial class Primitive
 
         // What the ask of the rows under way asked of, the last answer and what it answered, and the rows Rows showed last, which stay
         // while the rows are awaited.
-        private RowsAsk? _rowsAsked;
-        private (RowsAsk Ask, IReadOnlyList<int> Indexes)? _rowsKept;
+        private (IReadOnlyList<T> Items, ulong Version, IReadOnlyList<DataGridFilter<TColumnKey>> Filter, int Commits)? _rowsAsked;
+
+        private (
+            (IReadOnlyList<T> Items, ulong Version, IReadOnlyList<DataGridFilter<TColumnKey>> Filter, int Commits) Ask,
+            IReadOnlyList<int> Indexes
+        )? _rowsKept;
+
         private IReadOnlyList<T>? _shown;
 
         public RowOrder(
@@ -1466,7 +1479,13 @@ public static partial class Primitive
             Signal<IReadOnlyList<DataGridFilter<TColumnKey>>> filter,
             IReadOnlySignal<Func<T, bool>?>? rowFilter,
             Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<int>>>? filterRows,
-            Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<string>>>? filterValues
+            Func<
+                IReadOnlyList<T>,
+                TColumnKey,
+                IReadOnlyList<DataGridFilter<TColumnKey>>,
+                CancellationToken,
+                Task<IReadOnlyList<string>>
+            >? filterValues
         )
         {
             (_items, _columns, _sort, _sortRows) = (items, columns, sort, sortRows);
@@ -2109,9 +2128,6 @@ public static partial class Primitive
             }
         }
 
-        // What the app's FilterRows was asked of: the items, their version, the filter, and the commits.
-        private readonly record struct RowsAsk(IReadOnlyList<T> Items, ulong Version, IReadOnlyList<DataGridFilter<TColumnKey>> Filter, int Commits);
-
         private IReadOnlyList<T> Order()
         {
             IReadOnlyList<T> shown = Reorder();
@@ -2263,7 +2279,13 @@ public static partial class Primitive
         // cancels the one under way; false while it is awaited.
         private bool RowsOf(IReadOnlyList<T> items, IReadOnlyList<DataGridFilter<TColumnKey>> filter, int commits, out IReadOnlyList<int>? given)
         {
-            var ask = new RowsAsk(items, ItemsVersion(), filter, commits);
+            // What the app is asked of: the items, their version, the filter, and the commits; lists compare by reference.
+            (IReadOnlyList<T> Items, ulong Version, IReadOnlyList<DataGridFilter<TColumnKey>> Filter, int Commits) ask = (
+                items,
+                ItemsVersion(),
+                filter,
+                commits
+            );
             if (_rowsKept is { } kept && kept.Ask == ask)
             {
                 _rowsAnswer.Cancel();

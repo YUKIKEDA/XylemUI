@@ -20,7 +20,7 @@ internal static class TestFont
         return new Font(bytes);
     }
 
-    // The font with a false box, 1 unit wide, in an em of 200 units, and glyphs that advance by 50 units. Their ink reaches more than
+    // The font with a false box, 1 unit wide and high, in an em of 200 units, and glyphs that advance by 50 units. Their ink reaches more than
     // 2 em to the right of their origins, or, moved by their left side bearings, more than 2 em to the left.
     public static Font OpenWithFalseBox(bool left)
     {
@@ -29,6 +29,7 @@ internal static class TestFont
         BinaryPrimitives.WriteUInt16BigEndian(head[18..], 200);
         head.Slice(36, 8).Clear();
         BinaryPrimitives.WriteInt16BigEndian(head[40..], 1);
+        BinaryPrimitives.WriteInt16BigEndian(head[42..], 1);
         int metrics = BinaryPrimitives.ReadUInt16BigEndian(Table(bytes, "hhea"u8)[34..]);
         Span<byte> widths = Table(bytes, "hmtx"u8);
         for (int glyph = 0; glyph < metrics; glyph++)
