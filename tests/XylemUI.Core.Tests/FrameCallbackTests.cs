@@ -258,7 +258,7 @@ public sealed class FrameCallbackTests(UiThreadFixture ui)
     /// - Measure the UI thread's allocated bytes over 100 frames.
     ///
     /// Expected:
-    /// - 0 bytes.
+    /// - 0 bytes; the started callback ran in every frame.
     /// </remarks>
     [Fact]
     public void AFrame_AllocatesNothing() =>
@@ -281,16 +281,8 @@ public sealed class FrameCallbackTests(UiThreadFixture ui)
                 scene.Frame(16);
             }
 
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-            {
-                scene.Frame(16);
-            }
-
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0, allocated);
-            Assert.Equal(120, calls);
+            int runs = PerformanceAssert.DoesNotAllocate(100, _ => scene.Frame(16));
+            Assert.Equal(20 + runs, calls);
         });
 
     // A window's frames with no GPU, on a clock the test moves.

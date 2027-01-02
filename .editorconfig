@@ -124,6 +124,11 @@ dotnet_diagnostic.SA1642.severity = warning
 [tests/**/*.cs]
 dotnet_diagnostic.CA1707.severity = none
 
+# The tests that count allocated bytes on their own (BannedSymbols.Tests.txt): each compares the count with a bound, a size, or another
+# count, except Win32MessageLoopTests, whose loop calls the frames itself. A test that asserts zero uses PerformanceAssert.DoesNotAllocate.
+[tests/{XylemUI.Core.Tests/ClipboardImageTests,XylemUI.Core.Tests/HotReloadKeysTests,XylemUI.Core.Tests/WindowInputTests,XylemUI.Desktop.Tests/AccessibilityTests.Ax3,XylemUI.Desktop.Tests/AccessibilityTests.Ax4,XylemUI.Desktop.Tests/CalendarTests,XylemUI.Desktop.Tests/CommandPaletteTests,XylemUI.Desktop.Tests/ScheduleTimelineDragTests,XylemUI.Desktop.Tests/VirtualListTests.B4,XylemUI.Imaging.Tests/ColorTests,XylemUI.Platform.Windows.Tests/BitmapGlyphTests,XylemUI.Platform.Windows.Tests/Win32MessageLoopTests,XylemUI.Primitives.Tests/ColumnViewTests,XylemUI.Primitives.Tests/RecurrenceRuleTextTests,XylemUI.Primitives.Tests/ScheduleDragMemoTests,XylemUI.Testing.Tests/PngDecoderTests,XylemUI.Text.Tests/TextBufferTests,XylemUI.Text.Tests/TextLeafTests,XylemUI.Text.Tests/TextRangeTests,XylemUI.Theme.Fluent.Tests/FluentCommandPaletteTests}.cs]
+dotnet_diagnostic.RS0030.severity = none
+
 # Generated code.
 [*.g.cs]
 generated_code = true

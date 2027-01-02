@@ -154,15 +154,7 @@ public sealed partial class SentUpdateTests
         using var maker = new Win32Accessibility(app.Tree.MainWindow, _ => updates++);
         maker.Announce("Saved", AnnouncePriority.Normal);
 
-        PerformanceAssert.EndBackgroundGc();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            maker.Announce("Saved", AnnouncePriority.Normal);
-        }
-
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(0, allocated);
+        _ = PerformanceAssert.DoesNotAllocate(100, _ => maker.Announce("Saved", AnnouncePriority.Normal));
         Assert.Equal(0, updates);
         Assert.False(app.Tree.MainWindow.HasAccessibilityTree);
     }

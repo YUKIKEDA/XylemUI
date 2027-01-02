@@ -1006,7 +1006,8 @@ public sealed class CalendarTests
     /// Steps:
     /// - For each pair, press its first key, read the grid's name, and press its second. Count the bytes this thread allocates over
     ///   100 presses of Right and Left in turn, of Page Down and Page Up in turn, and, from 2000-01-31, of Right and Left in turn.
-    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before each count of 100 presses.
+    /// - The arrows inside the month are counted with PerformanceAssert; before each of the other counts, end a background GC in
+    ///   progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
     ///
     /// Expected:
     /// - 0 bytes for the arrows inside the month, which show January; for the pages and for the arrows over the month's end, which
@@ -1022,20 +1023,21 @@ public sealed class CalendarTests
         _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 12)));
         _ = scene.App.AccessibilityTree();
 
-        // The grid's name after the first key of the pair, read once before the counted presses, so that the reading is not counted.
-        (long Bytes, string? Shown) Bytes(Key forth, Key back)
+        void Pair(Key forth, Key back)
         {
-            void Pair()
-            {
-                _ = scene.App.Keyboard.Press(forth);
-                _ = scene.App.PumpAndSettle();
-                _ = scene.App.Keyboard.Press(back);
-                _ = scene.App.PumpAndSettle();
-            }
+            _ = scene.App.Keyboard.Press(forth);
+            _ = scene.App.PumpAndSettle();
+            _ = scene.App.Keyboard.Press(back);
+            _ = scene.App.PumpAndSettle();
+        }
 
+        // Warms the pair up; the grid's name after its first key, read once before the counted presses, so that the reading is not
+        // counted.
+        string? Shown(Key forth, Key back)
+        {
             for (int i = 0; i < 50; i++)
             {
-                Pair();
+                Pair(forth, back);
             }
 
             _ = scene.App.Keyboard.Press(forth);
@@ -1043,23 +1045,29 @@ public sealed class CalendarTests
             string? shown = scene.App.AccessibilityOf(scene.Grid()).Name;
             _ = scene.App.Keyboard.Press(back);
             _ = scene.App.PumpAndSettle();
+            return shown;
+        }
 
+        (long Bytes, string? Shown) Bytes(Key forth, Key back)
+        {
+            string? shown = Shown(forth, back);
             PerformanceAssert.EndBackgroundGc();
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 50; i++)
             {
-                Pair();
+                Pair(forth, back);
             }
 
             return (GC.GetAllocatedBytesForCurrentThread() - before, shown);
         }
 
-        (long inside, string? insideShown) = Bytes(Key.Right, Key.Left);
+        string? insideShown = Shown(Key.Right, Key.Left);
+        _ = PerformanceAssert.DoesNotAllocate(50, _ => Pair(Key.Right, Key.Left));
         (long pages, string? pagesShown) = Bytes(Key.PageDown, Key.PageUp);
         _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 31)));
         (long overTheEnd, string? overTheEndShown) = Bytes(Key.Right, Key.Left);
 
-        Assert.Equal((0, "January 2000"), (inside, insideShown));
+        Assert.Equal("January 2000", insideShown);
         Assert.Equal("February 2000", pagesShown);
         Assert.Equal("February 2000", overTheEndShown);
 

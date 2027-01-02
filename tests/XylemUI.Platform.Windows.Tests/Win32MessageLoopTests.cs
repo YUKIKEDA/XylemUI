@@ -427,7 +427,9 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the loop runs the frames and
     ///   calls back between them, so the bytes are read at frames 10 and 70 inside the callback, where PerformanceAssert cannot
     ///   drive the runs.
-    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) at frame 10, before its read.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) at frame 10, before its read. When another
+    ///   one overlapped the frames after it, run the 70 frames again, up to <see cref="PerformanceAssert.MaxRetries"/> times, and
+    ///   keep the fewest bytes, as PerformanceAssert does: the GC adds bytes the code did not allocate (Issue #332).
     ///
     /// Expected:
     /// - The two readings are equal.
@@ -439,6 +441,7 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
             int frames = 0;
             long atFrame10 = 0;
             long atFrame70 = 0;
+            long gcs = 0;
             Action? onFrame = null;
             onFrame = () =>
             {
@@ -446,6 +449,7 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
                 if (frames == 10)
                 {
                     PerformanceAssert.EndBackgroundGc();
+                    gcs = GC.GetGCMemoryInfo(GCKind.Background).Index;
                     atFrame10 = GC.GetAllocatedBytesForCurrentThread();
                 }
 
@@ -458,11 +462,22 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
                 Win32MessageLoop.FrameScheduler.RequestFrame(onFrame!);
             };
 
-            using var watchdog = new LoopWatchdog();
-            LoopTestHelpers.RunLoop(watchdog, () => frames >= 70, () => Win32MessageLoop.FrameScheduler.RequestFrame(onFrame));
+            long fewest = long.MaxValue;
+            bool overlapped = true;
+            for (int attempt = 0; overlapped && attempt <= PerformanceAssert.MaxRetries; attempt++)
+            {
+                frames = 0;
+                using var watchdog = new LoopWatchdog();
+                LoopTestHelpers.RunLoop(watchdog, () => frames >= 70, () => Win32MessageLoop.FrameScheduler.RequestFrame(onFrame));
+                Assert.False(watchdog.Expired);
 
-            Assert.False(watchdog.Expired);
-            Assert.Equal(atFrame10, atFrame70);
+                // One whose mark ended in the frames moves the index by the time the collection returns.
+                PerformanceAssert.EndBackgroundGc();
+                overlapped = GC.GetGCMemoryInfo(GCKind.Background).Index != gcs;
+                fewest = Math.Min(fewest, atFrame70 - atFrame10);
+            }
+
+            Assert.Equal(0, fewest);
         });
 
     // Runs the loop idle until another thread calls Wake 300 ms after the first wait; whileWaiting, if given, runs on that thread

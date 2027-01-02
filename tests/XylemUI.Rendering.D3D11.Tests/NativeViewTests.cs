@@ -718,23 +718,26 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
             }
 
             int taken = 0;
-            PerformanceAssert.EndBackgroundGc();
-            long start = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 20 && taken == i; i++)
+            int rendered = 0;
+            int runs = PerformanceAssert.DoesNotAllocate(20, _ =>
             {
-                Render();
-                taken += shown.WaitUntilTaken() ? 1 : 0;
-            }
-
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
-            Assert.Equal((20, 0L), (taken, allocated));
+                // After a frame that was not taken, no more are rendered: each would wait 5 s.
+                if (taken == rendered)
+                {
+                    Render();
+                    rendered++;
+                    taken += shown.WaitUntilTaken() ? 1 : 0;
+                }
+            });
+            Assert.Equal(runs, taken);
 
             void Render()
             {
                 list.Reset();
                 if (moves)
                 {
-                    frame++;
+                    // Kept small, so that the view stays in the clip also when windows run again.
+                    frame = (frame + 1) % 32;
                     list.PushOpacity(0.5f + (frame * 0.01f));
                     list.FillRect(0, 0, 80, 80, Picture);
                     list.PushTransform(Matrix3x2.CreateRotation(frame * 0.01f));

@@ -11,6 +11,15 @@
     <Using Include="XylemUI.TestSupport" />
     <Using Include="XylemUI.Testing" />
   </ItemGroup>
+  <!-- A test that asserts zero allocation does it with PerformanceAssert; the files that count for another reason are in .editorconfig. -->
+  <ItemGroup>
+    <PackageReference
+      Include="Microsoft.CodeAnalysis.BannedApiAnalyzers"
+      PrivateAssets="all"
+      IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive"
+    />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../BannedSymbols.Tests.txt" Link="BannedSymbols.Tests.txt" />
+  </ItemGroup>
   <!-- build.ps1 dumps the process and names the tests running when a run hangs (row Q5, Issue #2001). -->
   <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
     <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />

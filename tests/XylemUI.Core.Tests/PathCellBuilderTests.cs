@@ -18,7 +18,8 @@ public class PathCellBuilderTests
     /// - A builder that has prepared a list with a filled and a stroked star.
     ///
     /// Steps:
-    /// - Write the same list again and prepare it; then with the star moved by (0.4, 7.3) at 1.2 times the scale; then at 3 times.
+    /// - 100 times: write the same list again and prepare it; then with the star moved by (0.4, 7.3) at 1.2 times the scale.
+    /// - Then once at 3 times.
     ///
     /// Expected:
     /// - The first two make no cells and allocate 0 bytes; the third makes both again.
@@ -33,11 +34,11 @@ public class PathCellBuilderTests
         Frame(Matrix3x2.CreateScale(1.2f) * Matrix3x2.CreateTranslation(0.4f, 7.3f));
         Assert.Equal(2, builder.BuildCount);
 
-        PerformanceAssert.EndBackgroundGc();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Frame(Matrix3x2.Identity);
-        Frame(Matrix3x2.CreateScale(1.2f) * Matrix3x2.CreateTranslation(0.4f, 7.3f));
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        _ = PerformanceAssert.DoesNotAllocate(100, _ =>
+        {
+            Frame(Matrix3x2.Identity);
+            Frame(Matrix3x2.CreateScale(1.2f) * Matrix3x2.CreateTranslation(0.4f, 7.3f));
+        });
         Assert.Equal(2, builder.BuildCount);
 
         Frame(Matrix3x2.CreateScale(3));
@@ -128,11 +129,11 @@ public class PathCellBuilderTests
     ///
     /// Steps:
     /// - Draw a line with a pattern of four lengths, ten ellipses of different sizes with dashes, and an arc with the pattern; prepare the
-    ///   frame. Do it again twice, the second time 7.3 to the right.
-    /// - Then make every ellipse half a pixel larger and as large as before by turns in 30 frames, and measure the last ten.
+    ///   frame. Then 100 times: do it again twice, the second time 7.3 to the right, and measure.
+    /// - Then make every ellipse half a pixel larger and as large as before by turns in 20 frames, and in 20 more that are measured.
     ///
     /// Expected:
-    /// - The first frame computes 12 shapes; the next two compute none and allocate nothing.
+    /// - The first frame computes 12 shapes; the next ones compute none and allocate nothing.
     /// - A frame whose ellipses change computes those ten, and allocates nothing once it has run a few times.
     /// </remarks>
     [Fact]
@@ -147,11 +148,11 @@ public class PathCellBuilderTests
         Frame(0, 0);
         Assert.Equal(12, builder.BuildCount);
 
-        PerformanceAssert.EndBackgroundGc();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Frame(0, 0);
-        Frame(7.3f, 0);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        _ = PerformanceAssert.DoesNotAllocate(100, _ =>
+        {
+            Frame(0, 0);
+            Frame(7.3f, 0);
+        });
         Assert.Equal(12, builder.BuildCount);
 
         for (int i = 1; i <= 10; i++)
@@ -161,16 +162,12 @@ public class PathCellBuilderTests
         }
 
         int made = builder.BuildCount;
-        PerformanceAssert.EndBackgroundGc();
-        before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 1; i <= 5; i++)
+        int runs = PerformanceAssert.DoesNotAllocate(10, _ =>
         {
             Frame(0, 0.5f);
             Frame(0, 0);
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.Equal(100, builder.BuildCount - made);
+        });
+        Assert.Equal(20 * runs, builder.BuildCount - made);
 
         void Frame(float x, float larger)
         {
@@ -197,7 +194,7 @@ public class PathCellBuilderTests
     /// - A shape written with <see cref="PathBuilder.BuildInto"/> and drawn as a line in 40 frames, with a point that moves.
     ///
     /// Steps:
-    /// - Write and draw it in 40 more frames, with the same places of the point.
+    /// - 10 times: write and draw it in 40 more frames, with the same places of the point.
     ///
     /// Expected:
     /// - Each frame makes the cells once, 0 bytes are allocated, and the bytes kept do not grow.
@@ -214,11 +211,8 @@ public class PathCellBuilderTests
         long kept = builder.Bytes;
         int made = builder.BuildCount;
 
-        PerformanceAssert.EndBackgroundGc();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Run();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.Equal(40, builder.BuildCount - made);
+        int runs = PerformanceAssert.DoesNotAllocate(10, _ => Run());
+        Assert.Equal(40 * runs, builder.BuildCount - made);
         Assert.Equal(kept, builder.Bytes);
 
         void Run()

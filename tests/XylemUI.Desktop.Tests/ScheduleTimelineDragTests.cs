@@ -783,9 +783,12 @@ public sealed class ScheduleTimelineDragTests
     /// Preconditions:
     /// - 30 resources; m of the first, 9:00 to 10:00; a new schedule. The window's animation list has had a thing in it, which grows
     ///   it once for the window.
+    /// - Another schedule of the same kind went through the steps before, which makes what the process makes once: run alone, the first
+    ///   drag of the process allocated 88 bytes more (Issue #2557).
     ///
     /// Steps:
-    /// - Press m, move it 10 and pump a frame; move near the right and the bottom edges, measured; pump 2 frames, which scroll a little;
+    /// - Press m, move it 10 and pump a frame; end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>); move
+    ///   near the right and the bottom edges, measured; pump 2 frames, which scroll a little;
     ///   Escape and release.
     /// - The same again.
     ///
@@ -796,24 +799,42 @@ public sealed class ScheduleTimelineDragTests
     [UiFact]
     public async Task FirstDragToAnEdge_AllocatesAsALaterOne()
     {
-        await using ScheduleScene scene = await StartAsync([Of(At("m", 9, 10), "0")], options =>
-            options with
-            {
-                Resources = static () => [.. Enumerable.Range(0, 30).Select(static i => new ScheduleResource($"{i}", $"P{i}"))],
-            }
-        );
-        var warm = new Idle();
-        scene.App.Tree.MainWindow.Animations.Add(warm);
-        scene.App.Tree.MainWindow.Animations.Remove(warm);
-        Rect before = Boxes(scene, "m")[0];
+        await using (ScheduleScene other = await StartOfThirty())
+        {
+            _ = ToTheEdges(other);
+        }
 
-        long ToTheEdges()
+        await using ScheduleScene scene = await StartOfThirty();
+        Rect before = Boxes(scene, "m")[0];
+        long first = ToTheEdges(scene);
+        Rect moved = Boxes(scene, "m")[0];
+        long later = ToTheEdges(scene);
+
+        Assert.Equal(later, first);
+        Assert.True(moved.X < before.X, $"{before} to {moved}");
+
+        static async Task<ScheduleScene> StartOfThirty()
+        {
+            ScheduleScene made = await StartAsync([Of(At("m", 9, 10), "0")], options =>
+                options with
+                {
+                    Resources = static () => [.. Enumerable.Range(0, 30).Select(static i => new ScheduleResource($"{i}", $"P{i}"))],
+                }
+            );
+            var warm = new Idle();
+            made.App.Tree.MainWindow.Animations.Add(warm);
+            made.App.Tree.MainWindow.Animations.Remove(warm);
+            return made;
+        }
+
+        static long ToTheEdges(ScheduleScene scene)
         {
             (int x, int y) = Inside(scene, "m", 0);
             scene.App.Pointer.Move(x, y);
             scene.App.Pointer.Down();
             scene.App.Pointer.Move(x + 10, y + 10);
             scene.App.Pump(TimeSpan.FromMilliseconds(16));
+            PerformanceAssert.EndBackgroundGc();
             long start = GC.GetAllocatedBytesForCurrentThread();
             scene.App.Pointer.Move(764 - 5, 500 - 5);
             long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
@@ -824,13 +845,6 @@ public sealed class ScheduleTimelineDragTests
             _ = scene.App.PumpAndSettle();
             return bytes;
         }
-
-        long first = ToTheEdges();
-        Rect moved = Boxes(scene, "m")[0];
-        long later = ToTheEdges();
-
-        Assert.Equal(later, first);
-        Assert.True(moved.X < before.X, $"{before} to {moved}");
     }
 
     // A thing for the window's animation list that ends at once.

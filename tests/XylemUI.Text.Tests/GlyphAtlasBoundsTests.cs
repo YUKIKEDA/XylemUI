@@ -123,7 +123,8 @@ public sealed class GlyphAtlasBoundsTests
     /// - The test font, the test rasterizer, and an atlas that has forgotten once (so that what runs is compiled).
     ///
     /// Steps:
-    /// - In one frame, get the space at PlotlessLimit + 1 sizes; start a frame, counting the bytes this thread allocates.
+    /// - 10 times: in one frame, get the space at PlotlessLimit + 1 sizes, which is not measured; start a frame, counting the bytes
+    ///   this thread allocates.
     ///
     /// Expected:
     /// - 0 bytes; no glyph with no plot is left.
@@ -135,14 +136,9 @@ public sealed class GlyphAtlasBoundsTests
         var atlas = new GlyphAtlas(new TestRasterizer(), pageSize: 256, plotSize: 128, maxPages: 1);
         Fill(atlas, font);
         atlas.BeginFrame();
-        Fill(atlas, font);
 
-        PerformanceAssert.EndBackgroundGc();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        atlas.BeginFrame();
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        _ = PerformanceAssert.DoesNotAllocate(10, _ => Fill(atlas, font), _ => atlas.BeginFrame());
 
-        Assert.Equal(0, allocated);
         Assert.Equal(0, atlas.PlotlessCount);
 
         static void Fill(GlyphAtlas atlas, Font font)

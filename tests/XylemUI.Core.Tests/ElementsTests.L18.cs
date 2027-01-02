@@ -124,7 +124,7 @@ public sealed partial class ElementsTests
     ///
     /// Steps:
     /// - Call <c>FlexGrow(1)</c>, <c>FlexShrink(1)</c>, and <c>FlexBasis(null)</c> on the first box and <c>Flex(2)</c> on the second
-    ///   once to warm them up; then again, counting the bytes allocated; read both styles' versions, the boxes' marks, the layout
+    ///   once to warm them up; then 100 times, counting the bytes allocated; read both styles' versions, the boxes' marks, the layout
     ///   roots, and the frame asked for.
     ///
     /// Expected:
@@ -145,16 +145,15 @@ public sealed partial class ElementsTests
             _ = box.FlexGrow(1).FlexShrink(1).FlexBasis(null);
             _ = flex.Flex(2);
 
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            _ = box.FlexGrow(1).FlexShrink(1).FlexBasis(null);
-            _ = flex.Flex(2);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            _ = PerformanceAssert.DoesNotAllocate(100, run =>
+            {
+                _ = box.FlexGrow(1).FlexShrink(1).FlexBasis(null);
+                _ = flex.Flex(2);
+            });
 
             Assert.Equal(
-                (0L, version, flexVersion, DirtyFlags.None, DirtyFlags.None, 0, false),
+                (version, flexVersion, DirtyFlags.None, DirtyFlags.None, 0, false),
                 (
-                    allocated,
                     scene.Tree.Nodes.GetRef(box.Node).Versions.LayoutStyle,
                     scene.Tree.Nodes.GetRef(flex.Node).Versions.LayoutStyle,
                     scene.Tree.Nodes.GetRef(box.Node).Dirty.SelfDirty,

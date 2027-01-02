@@ -1123,14 +1123,14 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A node's input part; a pointer handler and a text input handler added and removed once to warm the path, then added again.
+    /// - A node's input part.
     ///
     /// Steps:
-    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>); read the thread's allocated bytes;
-    ///   remove the pointer handler and the text input handler; read them again.
+    /// - 100 times: add a pointer handler and a text input handler, which is not measured; remove both, counting the bytes the thread
+    ///   allocates.
     ///
     /// Expected:
-    /// - Both removals return true, 0 bytes, and both arrays are the shared empty array.
+    /// - Every removal returns true, 0 bytes, and both arrays are the shared empty array.
     /// </remarks>
     [Fact]
     public void Remove_TheLastHandler_AllocatesNothing()
@@ -1138,22 +1138,22 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         var input = new NodeInput();
         PointerHandler pointer = static (in PointerEvent e) => { };
         TextInputHandler text = static (in TextInputEvent e) => { };
-        input.Add(new HandlerEntry(PointerEventKind.Down, EventPhase.Bubble, pointer, default));
-        input.Add(new TextHandlerEntry(EventPhase.Bubble, text, default));
-        _ = input.Remove(PointerEventKind.Down, EventPhase.Bubble, pointer);
-        _ = input.Remove(EventPhase.Bubble, text);
-        input.Add(new HandlerEntry(PointerEventKind.Down, EventPhase.Bubble, pointer, default));
-        input.Add(new TextHandlerEntry(EventPhase.Bubble, text, default));
+        int removed = 0;
+        int runs = PerformanceAssert.DoesNotAllocate(
+            100,
+            _ =>
+            {
+                input.Add(new HandlerEntry(PointerEventKind.Down, EventPhase.Bubble, pointer, default));
+                input.Add(new TextHandlerEntry(EventPhase.Bubble, text, default));
+            },
+            _ =>
+            {
+                removed += input.Remove(PointerEventKind.Down, EventPhase.Bubble, pointer) ? 1 : 0;
+                removed += input.Remove(EventPhase.Bubble, text) ? 1 : 0;
+            }
+        );
 
-        PerformanceAssert.EndBackgroundGc();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        bool removedPointer = input.Remove(PointerEventKind.Down, EventPhase.Bubble, pointer);
-        bool removedText = input.Remove(EventPhase.Bubble, text);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.True(removedPointer);
-        Assert.True(removedText);
-        Assert.Equal(0, bytes);
+        Assert.Equal(2 * runs, removed);
         Assert.Same(Array.Empty<HandlerEntry>(), input.Handlers);
         Assert.Same(Array.Empty<TextHandlerEntry>(), input.TextHandlers);
     }

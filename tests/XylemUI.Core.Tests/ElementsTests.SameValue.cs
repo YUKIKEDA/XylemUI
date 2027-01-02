@@ -49,7 +49,7 @@ public sealed partial class ElementsTests
     ///   the node it works on when it is made; laid out and drawn by the first frame.
     ///
     /// Steps:
-    /// - Call the setter with the same value once to warm it up, and once more between two reads of the thread's allocated bytes;
+    /// - Call the setter with the same value once to warm it up, and 100 times more, counting the bytes the thread allocates;
     ///   read the style's version, the node's marks, the layout roots, and the frame asked for.
     ///
     /// Expected:
@@ -81,15 +81,11 @@ public sealed partial class ElementsTests
             ulong version = scene.Tree.Nodes.GetRef(node.Node).Versions.LayoutStyle;
             Set(name, node);
 
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            Set(name, node);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            _ = PerformanceAssert.DoesNotAllocate(100, _ => Set(name, node));
 
             Assert.Equal(
-                (0L, version, DirtyFlags.None, 0, false),
+                (version, DirtyFlags.None, 0, false),
                 (
-                    allocated,
                     scene.Tree.Nodes.GetRef(node.Node).Versions.LayoutStyle,
                     scene.Tree.Nodes.GetRef(node.Node).Dirty.SelfDirty,
                     scene.Tree.MainWindow.LayoutRoots.Count,

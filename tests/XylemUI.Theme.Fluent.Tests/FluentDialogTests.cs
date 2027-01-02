@@ -167,13 +167,13 @@ public sealed class FluentDialogTests
     ///   and "Cancel"; settled; the window resized across 480 and back once.
     ///
     /// Steps:
-    /// - 20 times: resize the window from 490 to 470, then from 470 to 490, settling after each, and count the bytes; resize it
-    ///   from 490 to 495 and from 495 to 490 the same way, and count the bytes. After each first resize, note whether the second
+    /// - 20 times: resize the window from 490 to 470, then from 470 to 490, settling after each, and count the bytes. Then 20 times:
+    ///   resize it from 490 to 495 and from 495 to 490 the same way, and count the bytes. After each first resize, note whether the second
     ///   button sits below the first (read from the layout, which allocates nothing).
     ///
     /// Expected:
-    /// - The fewest bytes of both are 0. The buttons were stacked after each of the 21 resizes to 470 (the one before the loop
-    ///   included) and after none of the 20 to 495; the last crossing left the row in a row.
+    /// - 0 bytes in both. The buttons were stacked after each resize to 470 (the one before the count included) and after none to
+    ///   495; the last crossing left the row in a row.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -191,22 +191,17 @@ public sealed class FluentDialogTests
         );
         _ = app.PumpAndSettle();
         int stacked = 0;
-        _ = Twice(470, 490);
+        Twice(470, 490);
 
-        long crossing = long.MaxValue;
-        long staying = long.MaxValue;
-        for (int i = 0; i < 20; i++)
-        {
-            crossing = Math.Min(crossing, Twice(470, 490));
-            staying = Math.Min(staying, Twice(495, 490));
-        }
+        int crossed = PerformanceAssert.DoesNotAllocate(20, _ => Twice(470, 490));
+        AssertButtonRow(app, row.Node, stacked: false);
+        _ = PerformanceAssert.DoesNotAllocate(20, _ => Twice(495, 490));
 
-        Assert.Equal((0L, 0L, 21), (staying, crossing, stacked));
+        Assert.Equal(1 + crossed, stacked);
         AssertButtonRow(app, row.Node, stacked: false);
 
-        long Twice(float first, float then)
+        void Twice(float first, float then)
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
             app.Resize(first, 400);
             _ = app.PumpAndSettle();
             NodeHandle a = app.Tree.Nodes.GetRef(row.Node).FirstChild;
@@ -217,7 +212,6 @@ public sealed class FluentDialogTests
 
             app.Resize(then, 400);
             _ = app.PumpAndSettle();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
         }
     }
 

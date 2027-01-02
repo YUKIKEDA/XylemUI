@@ -702,10 +702,9 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
     /// - Run 60 steps: with the decode arrived and the UI queue's entries taken before the measured part, measure the bytes the
     ///   thread allocates while the timer rings (the clock advanced by 100 ms) and the frame is drawn, which shows the next frame
     ///   and asks for the one after it.
-    /// - Before each step's measured part, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
     ///
     /// Expected:
-    /// - 0 bytes in every step.
+    /// - 0 bytes in every step; each step uploaded a frame.
     /// </remarks>
     [Fact]
     public void Playing_AllocatesNothingOnTheUiThread() =>
@@ -727,20 +726,24 @@ public sealed class ImagePlaybackTests(UiThreadFixture ui)
                     }
 
                     scene.Target.Uploads.Clear();
-                    scene.Target.Uploads.Capacity = 128;
-                    long most = 0;
-                    for (int i = 0; i < 60; i++)
-                    {
-                        posts.Settle();
-                        StartPoolWorkers();
-                        PerformanceAssert.EndBackgroundGc();
-                        long before = GC.GetAllocatedBytesForCurrentThread();
-                        scene.Time.Advance(TimeSpan.FromMilliseconds(100));
-                        scene.Frames.RunFrame();
-                        most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - before);
-                    }
 
-                    Assert.Equal((0L, 60), (most, scene.Target.Uploads.Count));
+                    // Room for every step there can be: the warm-up's 6, and the 60 with each window's retries.
+                    scene.Target.Uploads.Capacity = 6 + (60 * (1 + PerformanceAssert.MaxRetries));
+                    int runs = PerformanceAssert.DoesNotAllocate(
+                        60,
+                        _ =>
+                        {
+                            posts.Settle();
+                            StartPoolWorkers();
+                        },
+                        _ =>
+                        {
+                            scene.Time.Advance(TimeSpan.FromMilliseconds(100));
+                            scene.Frames.RunFrame();
+                        }
+                    );
+
+                    Assert.Equal(runs, scene.Target.Uploads.Count);
                 },
                 posts,
                 (_, _, _) => frames.First()

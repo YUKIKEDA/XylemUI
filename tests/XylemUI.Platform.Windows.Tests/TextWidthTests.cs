@@ -57,7 +57,7 @@ public sealed class TextWidthTests(UiThreadFixture ui)
     /// - As above at 14 px; 10,000 texts made before, the longest first, and measured once to warm the arrays.
     ///
     /// Steps:
-    /// - Measure the 10,000 texts again, counting the bytes allocated on the thread.
+    /// - 10 times: measure the 10,000 texts again, counting the bytes allocated on the thread.
     ///
     /// Expected:
     /// - 0 bytes; the measuring leaf's caches hold no result after.
@@ -82,16 +82,14 @@ public sealed class TextWidthTests(UiThreadFixture ui)
                 _ = tree.TextWidth(row, text, Japanese);
             }
 
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            foreach (string text in texts)
+            _ = PerformanceAssert.DoesNotAllocate(10, run =>
             {
-                _ = tree.TextWidth(row, text, Japanese);
-            }
+                foreach (string text in texts)
+                {
+                    _ = tree.TextWidth(row, text, Japanese);
+                }
+            });
 
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            Assert.Equal(0, allocated);
             Assert.False(tree.MeasuringLeafHoldsAResult);
         });
 
@@ -105,11 +103,11 @@ public sealed class TextWidthTests(UiThreadFixture ui)
     /// - As above at 14 px; 1,000 texts "区 N 市町村 Item", whose 900th is "東京都千代田区丸の内一丁目 Marunouchi".
     ///
     /// Steps:
-    /// - Find the widest of the texts twice, counting the bytes of the second; measure the 900th; estimate each text of the first
+    /// - Find the widest of the texts once, and 10 times more, counting the bytes; measure the 900th; estimate each text of the first
     ///   test.
     ///
     /// Expected:
-    /// - The widest is the 900th's width; 64 texts are measured; 0 bytes; each estimate is within 10 % of the width.
+    /// - The widest is the 900th's width; 64 texts are measured each time; 0 bytes; each estimate is within 10 % of the width.
     /// </remarks>
     [Fact]
     public void WidestText_OfALongList_FindsTheWidestByTheEstimate() =>
@@ -129,13 +127,12 @@ public sealed class TextWidthTests(UiThreadFixture ui)
             texts[899] = "東京都千代田区丸の内一丁目 Marunouchi";
             _ = tree.WidestText(row, texts, texts.Length, TextAt, Japanese, float.PositiveInfinity);
             int measured = tree.TextsMeasured;
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            float widest = tree.WidestText(row, texts, texts.Length, TextAt, Japanese, float.PositiveInfinity);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            float widest = 0;
+            int runs = PerformanceAssert.DoesNotAllocate(10, _ =>
+                widest = tree.WidestText(row, texts, texts.Length, TextAt, Japanese, float.PositiveInfinity)
+            );
 
-            Assert.Equal(UiTree.MeasuredOfEstimated, tree.TextsMeasured - measured);
-            Assert.Equal(0, allocated);
+            Assert.Equal(UiTree.MeasuredOfEstimated * runs, tree.TextsMeasured - measured);
             Assert.Equal(tree.TextWidth(row, texts[899], Japanese), widest);
             foreach (string text in Texts[..3])
             {
