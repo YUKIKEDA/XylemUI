@@ -135,6 +135,7 @@ public sealed class Document
         }
     }
 
+    /// <summary>
     /// Puts blocks at the top in the place of others (design §13.1, "文書を変える口"). A block put in keeps the identity it was made
     /// with: a block of the document that is passed again keeps its own. A block is in one document at most, a rule derived from the design (§13.1, "Id を保って中身を替える口"): a block of
     /// another document is refused, and a block taken out of one can go into another.
