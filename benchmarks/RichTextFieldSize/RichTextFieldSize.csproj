@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The app of the size check of the field that edits a document (row RT1's second part, design §13.1, "書式のある文字を編集する欄"): a
+    window with a document of three paragraphs. RichTextFieldSizeVariant picks the view: field (Primitive.RichTextField, which edits
+    it) and view (Primitive.DocumentView, which shows it and does not edit it). measure.ps1 publishes each with NativeAOT and the map
+    file.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <RootNamespace>RichTextFieldSize</RootNamespace>
+    <RichTextFieldSizeVariant Condition="'$(RichTextFieldSizeVariant)' == ''">field</RichTextFieldSizeVariant>
+    <DefineConstants Condition="'$(RichTextFieldSizeVariant)' == 'field'">$(DefineConstants);FIELD</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\XylemUI.Primitives\XylemUI.Primitives.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+  <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
+  <Import Project="..\..\samples\PlatformHost.targets" />
+</Project>
