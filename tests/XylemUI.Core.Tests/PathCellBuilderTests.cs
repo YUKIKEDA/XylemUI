@@ -33,6 +33,7 @@ public class PathCellBuilderTests
         Frame(Matrix3x2.CreateScale(1.2f) * Matrix3x2.CreateTranslation(0.4f, 7.3f));
         Assert.Equal(2, builder.BuildCount);
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         Frame(Matrix3x2.Identity);
         Frame(Matrix3x2.CreateScale(1.2f) * Matrix3x2.CreateTranslation(0.4f, 7.3f));
@@ -146,6 +147,7 @@ public class PathCellBuilderTests
         Frame(0, 0);
         Assert.Equal(12, builder.BuildCount);
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         Frame(0, 0);
         Frame(7.3f, 0);
@@ -159,6 +161,7 @@ public class PathCellBuilderTests
         }
 
         int made = builder.BuildCount;
+        PerformanceAssert.EndBackgroundGc();
         before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 1; i <= 5; i++)
         {
@@ -211,6 +214,7 @@ public class PathCellBuilderTests
         long kept = builder.Bytes;
         int made = builder.BuildCount;
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         Run();
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);

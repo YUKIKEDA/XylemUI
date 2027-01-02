@@ -202,6 +202,7 @@ public static partial class Primitive
                 return;
             }
 
+            _rows?.StayIn(_tree.WindowOfPart(_root).Focus.Focused);
             if (!appointment.ReadOnly && SeriesOf(appointment) is { } series)
             {
                 ChooseScope(series, appointment, null, opens: true);
@@ -362,6 +363,18 @@ public static partial class Primitive
         // Opens the slot, with the times stretched from it, or the appointment that has the focus. Returns whether the action was its.
         private bool Open(NodeHandle target)
         {
+            if (_rows is { } rows)
+            {
+                // A new appointment of a row is row SC9's.
+                if (rows.AppointmentAt(target) is not { } given || !CanOpen(given))
+                {
+                    return false;
+                }
+
+                Request(given);
+                return true;
+            }
+
             if (target == _slot && OpensNew && _view.Peek().IsMonth)
             {
                 RequestDay(_dates.Get()[MonthSlotDay(_dates.Get())]);
@@ -387,18 +400,23 @@ public static partial class Primitive
         // Asks the app to delete the appointment that has the focus. Returns whether the action was its.
         private bool Delete(NodeHandle target)
         {
-            if (!_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) || !CanDelete(at.Appointment))
+            Appointment<TKey>? found =
+                _rows is { } rows ? rows.AppointmentAt(target)
+                : _boxes.TryGetValue(target, out ScheduleSegment<TKey> at) ? at.Appointment
+                : null;
+            if (found is not { } appointment || !CanDelete(appointment))
             {
                 return false;
             }
 
-            if (SeriesOf(at.Appointment) is { } series)
+            _rows?.StayIn(target);
+            if (SeriesOf(appointment) is { } series)
             {
-                ChooseScope(series, at.Appointment, null);
+                ChooseScope(series, appointment, null);
             }
             else
             {
-                Delete(at.Appointment, _options.Delete!);
+                Delete(appointment, _options.Delete!);
             }
 
             return true;
@@ -421,6 +439,12 @@ public static partial class Primitive
         private string? AskToDelete(Appointment<TKey> appointment, Func<Appointment<TKey>, string?> delete)
         {
             (NodeHandle box, Appointment<TKey>? next) = (default, null);
+            if (_rows is { } rows)
+            {
+                box = rows.BoxInRow(appointment.Key);
+                next = box.IsNone ? null : rows.After(box);
+            }
+
             foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
                 if (Keys.Equals(at.Appointment.Key, appointment.Key) && (box.IsNone || node == _tree.WindowOfPart(_root).Focus.Focused))
@@ -471,6 +495,12 @@ public static partial class Primitive
 
             if (deleted.Next is { } next)
             {
+                if (_rows is { } rows)
+                {
+                    rows.FocusNear(next.Key);
+                    return;
+                }
+
                 NodeHandle box = BoxOf(next.Key, out ScheduleSegment<TKey>? unmade);
                 if (!box.IsNone)
                 {

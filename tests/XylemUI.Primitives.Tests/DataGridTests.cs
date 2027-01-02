@@ -209,7 +209,7 @@ public sealed class DataGridTests
     [UiFact]
     public async Task FrozenCount_FreezesTheFirstColumns_AndAFrozenCurrentCellScrollsNothing()
     {
-        await using Scene scene = await Scene.StartAsync(options: new() { FrozenCount = 2 });
+        await using Scene scene = await Scene.StartAsync(options: new() { FrozenCount = Signal.Create(2) });
         _ = scene.App.Focus(scene.RowElement("r0"));
         _ = scene.App.PumpAndSettle();
         Rect start = scene.BoxOfActive("r0");

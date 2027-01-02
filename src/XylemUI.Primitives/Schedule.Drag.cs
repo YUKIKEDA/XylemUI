@@ -73,8 +73,8 @@ public static partial class Primitive
 
         private bool Changes => _options.Change is not null || AsksScope;
 
-        // Whether the view shown takes a drag: the month has none yet (row SC4's rest, Issue #1956).
-        private bool TakesDrags => !_view.Peek().IsMonth;
+        // Whether the view shown takes a drag: the month has none yet (row SC4's rest, Issue #1956), nor has a timeline (row SC9).
+        private bool TakesDrags => !_view.Peek().IsMonth && !_view.Peek().IsTimeline;
 
         // What the drag puts on the root: the press, the moves, and the release of every box, so that a box costs no handler of its own.
         private Element WithDrag(Element root)
@@ -135,7 +135,7 @@ public static partial class Primitive
             Signal<ScheduleSegment<TKey>> segment = _targets[part];
             Signal<bool> shown = _targetShown[part];
             bool allDay = part == TargetBar;
-            Element box = Elements.Row(Look(segment, allDay, _always).FlexGrow(1).MinWidth(0)).HitTestVisible(false);
+            Element box = Elements.Row(Look(segment, allDay, isPlaced: true, _always).FlexGrow(1).MinWidth(0)).HitTestVisible(false);
             _dress.Target?.Invoke(box, _refused);
             if (part == 0)
             {
@@ -231,13 +231,28 @@ public static partial class Primitive
             return null;
         }
 
-        // The days shown, of the month or of the days' grid, whose appointments an effect then follows.
-        private object Placed() => _isMonth.Get() ? _month.Get() : _layout.Get();
+        // The days shown, of the month, of the timeline, or of the days' grid, whose appointments an effect then follows.
+        private object Placed() =>
+            _isMonth.Get() ? _month.Get()
+            : _isTimeline.Get() ? _timelinePlaced.Get()
+            : _layout.Get();
 
-        private IReadOnlyList<DateOnly> DatesPlaced() => _isMonth.Get() ? _month.Get().Dates : _layout.Get().Dates;
+        private IReadOnlyList<DateOnly> DatesPlaced()
+        {
+            if (_isTimeline.Get())
+            {
+                _ = _timeline.Get();
+                return _dates.Get();
+            }
+
+            return _isMonth.Get() ? _month.Get().Dates : _layout.Get().Dates;
+        }
 
         // The appointment of a key among those shown, as the app gave it last.
-        private Appointment<TKey>? Given(TKey key) => _isMonth.Get() ? _month.Get().Find(key) : InLayout(_layout.Get(), key);
+        private Appointment<TKey>? Given(TKey key) =>
+            _isMonth.Get() ? _month.Get().Find(key)
+            : _isTimeline.Get() ? _timelineGiven.Get().FirstOrDefault(one => Keys.Equals(one.Key, key))
+            : InLayout(_layout.Get(), key);
 
         // The appointment of a key that the app gave last. The boxes follow a change of its data later than an effect may run.
         private static Appointment<TKey>? InLayout(ScheduleLayout<TKey> layout, TKey key)
@@ -850,6 +865,7 @@ public static partial class Primitive
                 }
             }
 
+            box = _rows?.BoxOf(key) ?? box;
             var inset = new EdgeInsets<LengthPercentageAuto>(
                 LengthPercentageAuto.Px(box.X - root.X),
                 LengthPercentageAuto.Px(box.Y - root.Y),
@@ -944,6 +960,21 @@ public static partial class Primitive
             }
 
             NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
+            if (_rows is { } rows)
+            {
+                if (rows.AppointmentAt(focused) is { } changed && Keys.Equals(changed.Key, landed.Before.Key))
+                {
+                    _tree.RenewAccessibility(focused);
+                    _selected.Set(changed);
+                }
+                else if (!_tree.Nodes.IsAlive(focused))
+                {
+                    rows.FocusNear(landed.Before.Key);
+                }
+
+                return;
+            }
+
             if (_boxes.TryGetValue(focused, out ScheduleSegment<TKey> at) && Keys.Equals(at.Appointment.Key, landed.Before.Key))
             {
                 _activeDate = _shown![at.Day];
