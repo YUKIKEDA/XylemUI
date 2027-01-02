@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace XylemUI;
 
 /// <content>
@@ -12,7 +14,12 @@ internal sealed partial class UiTree
     /// <summary>
     /// Gets a value indicating whether a node has a native view that takes the keyboard (<see cref="SetNativeView"/>).
     /// </summary>
-    internal bool HasNativeViews => _nativeViews is { Count: > 0 };
+    internal bool HasNativeViews
+    {
+        // Each move of the focus reads it; NativeAOT made it a call.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _nativeViews is { Count: > 0 };
+    }
 
     /// <summary>
     /// Gives a node the native view that takes the keyboard while the node has the focus, or takes it away. The node's draw function shows
