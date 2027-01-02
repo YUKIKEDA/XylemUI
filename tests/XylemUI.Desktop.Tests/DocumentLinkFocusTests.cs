@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
@@ -396,6 +397,142 @@ public sealed class DocumentLinkFocusTests
         Assert.Equal((1, 1), (document.NextLinkBlock(0, false), document.NextLinkBlock(2, true)));
     }
 
+    /// <summary>
+    /// Assistive technology's Focus on the node of a link gives the focus to that link, and moves it from one link of the text to
+    /// another (design §13.1, "文書の表示", "読み上げのフォーカス").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The document of the first test; its view 400 × 300, nothing focused; the Windows provider started.
+    ///
+    /// Steps:
+    /// - Give the provider AccessKit's request Focus for the link node "cc"; settle; read the focused text and link, and the
+    ///   accessibility tree's focus. Give it Focus for the link node "aa"; settle; read them again.
+    ///
+    /// Expected:
+    /// - ("aa bb cc", 1) with the focus of assistive technology on "cc"; then ("aa bb cc", 0) with it on "aa".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusFromAssistiveTechnology_GoesToTheLink()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => DocumentView(ThreeParagraphs()).Width(400).Height(300));
+        _ = app.PumpAndSettle();
+        using var provider = new Win32Accessibility(app.Tree, AccessKit.TreeUpdateFree);
+        provider.StartIfAsked();
+        _ = app.PumpAndSettle();
+        AccessibilityNode text = app.Tree.Accessibility.Find(Leaves(app)[0])!;
+        var read = new List<((string Text, int Link) Focused, string? Reader)>();
+
+        foreach (int link in (int[])[1, 0])
+        {
+            Ask(app, provider, text.Links[link], AccessKit.ActionFocus);
+            _ = app.AccessibilityTree();
+            read.Add((FocusedLink(app), app.Tree.Accessibility.FocusNode()?.Name));
+        }
+
+        Assert.Equal([(("aa bb cc", 1), "cc"), (("aa bb cc", 0), "aa")], read);
+    }
+
+    /// <summary>
+    /// Assistive technology's ScrollIntoView on the node of a link far down a paragraph taller than the view shows the link, not the
+    /// paragraph's start (design §13.1, "文書の表示"; §4.4.1, "States and actions").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of one paragraph of 80 words "word" and, at its end, the link "end"; its view 200 × 100, at its start; the
+    ///   Windows provider started.
+    ///
+    /// Steps:
+    /// - Read the window box of the link. Give the provider AccessKit's request ScrollIntoView for the link's node; settle; read the
+    ///   window box of the link again.
+    ///
+    /// Expected:
+    /// - The link is below the view before, and inside it (0 to 100 down) after.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScrollIntoView_OfALink_ShowsTheLink()
+    {
+        string words = string.Join(' ', Enumerable.Repeat("word", 80)) + " ";
+        var document = new Document(
+            new ParagraphBlock(new InlineText(words + "end", new InlineRun(words.Length, 3, InlineMarks.None, "https://example.com/end")))
+        );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => DocumentView(document).Width(200).Height(100));
+        _ = app.PumpAndSettle();
+        using var provider = new Win32Accessibility(app.Tree, AccessKit.TreeUpdateFree);
+        provider.StartIfAsked();
+        _ = app.PumpAndSettle();
+        NodeHandle leaf = Leaves(app)[0];
+        AccessibilityNode link = app.Tree.Accessibility.Find(leaf)!.Links[0];
+        Rect before = LinkBox(app, leaf);
+
+        Ask(app, provider, link, AccessKit.ActionScrollIntoView);
+        Rect after = LinkBox(app, leaf);
+
+        Assert.True(before.Y >= 100, $"The link was at {before} before.");
+        Assert.True(after.Y >= 0 && after.Y + after.Height <= 100, $"The link is at {after} after.");
+    }
+
+    /// <summary>
+    /// The frames of Tab between the links of a document allocate nothing, with the accessibility tree made: between two links of one
+    /// text, and from a text to a link of two lines and back, whose ring is drawn on each line (design §13.1, "文書の表示", "測ること";
+    /// perf.mdc, zero allocation on the frame path).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of "aa bb cc" with "aa" and "cc" links and the link "aaaa bbbb cccc dddd"; its view 80 × 300, so that the
+    ///   second link takes two lines; Tab pressed once, onto "aa"; the tree made; warmed up with the iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: press Tab, Tab, Shift+Tab, and Shift+Tab,
+    ///   settling after each, from "aa" to "cc", to the second text, to "cc", and back to "aa".
+    ///
+    /// Expected:
+    /// - 0 bytes in every window; each iteration ends on "aa", after passing the second text.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_TabBetweenLinks_AllocatesNothing()
+    {
+        var document = new Document(ThreeParagraphs().Blocks[0], Link("aaaa bbbb cccc dddd"));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => DocumentView(document).Width(80).Height(300));
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        NodeHandle first = Leaves(app)[0];
+        NodeHandle second = Leaves(app)[1];
+        LineBreakCache lines = app.Tree.Nodes.GetRef(second).Text!.LineBreaks!;
+        Assert.Equal(2, lines[lines.Committed].Layout.Lines.Length);
+        int passed = 0;
+        int back = 0;
+        void Step(int index)
+        {
+            _ = app.Keyboard.Press(Key.Tab);
+            _ = app.PumpAndSettle();
+            _ = app.Keyboard.Press(Key.Tab);
+            _ = app.PumpAndSettle();
+            passed += app.Tree.Focus.Focused == second ? 1 : 0;
+            _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+            _ = app.PumpAndSettle();
+            _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+            _ = app.PumpAndSettle();
+            back += app.Tree.Focus.Focused == first && app.Tree.Focus.FocusedLink == 0 ? 1 : 0;
+        }
+
+        for (int i = 0; i < 40; i++)
+        {
+            Step(i);
+        }
+
+        (passed, back) = (0, 0);
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, Step);
+
+        // The helper runs unmeasured iterations before the 1,000, and a window again when a background GC overlapped it.
+        Assert.Equal((runs, runs), (passed, back));
+    }
+
     // "aa bb cc" with "aa" and "cc" links, "dd" with none, and "ee" a link.
     private static Document ThreeParagraphs() =>
         new(
@@ -422,6 +559,22 @@ public sealed class DocumentLinkFocusTests
         {
             Link = new SpanStyle(Color: Blue, Decoration: new TextDecoration(DecorationLines.Underline)),
         };
+
+    // Gives the provider AccessKit's request of an action for a node, and runs the frames after it.
+    private static unsafe void Ask(HeadlessApp app, Win32Accessibility provider, AccessibilityNode node, byte action)
+    {
+        var request = new AccessKit.ActionRequest { Action = action, TargetNode = node.Id.Value };
+        provider.Perform(&request);
+        _ = app.PumpAndSettle();
+    }
+
+    // The window box of a text's first link.
+    private static Rect LinkBox(HeadlessApp app, NodeHandle leaf)
+    {
+        Rect box = app.Tree.WindowBoxOf(leaf);
+        Rect link = AccessibilityTree.LinkBoxOf(app.Tree, leaf, 0);
+        return new Rect(box.X + link.X, box.Y + link.Y, link.Width, link.Height);
+    }
 
     private static void Click(HeadlessApp app, float x, float y)
     {

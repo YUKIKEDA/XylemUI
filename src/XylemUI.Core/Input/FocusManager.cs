@@ -47,6 +47,9 @@ internal sealed class FocusManager
     // Whether a node larger than a viewport shows its center there, not its start.
     private bool _revealCenter;
 
+    // The link of the leaf _revealAny brings into view, whose box is shown and not the leaf's; -1 for none.
+    private int _revealLink = -1;
+
     // The node the window's scope had focused last, for a popup's scope that gives the focus back to it.
     private NodeHandle _rootFocused;
 
@@ -535,11 +538,14 @@ internal sealed class FocusManager
     /// <param name="node">The node.</param>
     /// <param name="center">Whether a node larger than a viewport shows its center there by the least move, and not its start: the
     /// developer tools press the center (design §12.6).</param>
-    internal void BringIntoView(NodeHandle node, bool center = false)
+    /// <param name="link">The index of a link of the leaf whose box is brought into view, as for the node of a link that assistive
+    /// technology asks for (design §13.1, "文書の表示"); -1 for the node's own box.</param>
+    internal void BringIntoView(NodeHandle node, bool center = false, int link = -1)
     {
         _reveal = node;
         _revealAny = true;
         _revealCenter = center;
+        _revealLink = link;
         _window.NoteWork();
     }
 
@@ -557,9 +563,11 @@ internal sealed class FocusManager
         NodeHandle node = _reveal;
         bool any = _revealAny;
         bool center = _revealCenter;
+        int asked = _revealLink;
         _reveal = default;
         _revealAny = false;
         _revealCenter = false;
+        _revealLink = -1;
         if (node.IsNone || (!any && node != Focused) || !Tree.Nodes.IsAlive(node))
         {
             return;
@@ -572,13 +580,18 @@ internal sealed class FocusManager
             AskToReveal(node);
             _revealAny = any;
             _revealCenter = center;
+            _revealLink = asked;
             return;
         }
 
         Rect rect = Tree.DrawnRectOf(node);
 
         // A leaf whose links take the focus shows its focused link, which a long paragraph may hold far from its start (design §13.1).
-        if (node == Focused && FocusedLink is >= 0 and int link && AccessibilityTree.LinkBoxOf(Tree, node, link) is { Width: > 0 } linkBox)
+        int link =
+            asked >= 0 ? asked
+            : node == Focused ? FocusedLink
+            : -1;
+        if (link >= 0 && AccessibilityTree.LinkBoxOf(Tree, node, link) is { Width: > 0 } linkBox)
         {
             rect = new Rect(rect.X + linkBox.X, rect.Y + linkBox.Y, linkBox.Width, linkBox.Height);
         }
@@ -685,6 +698,7 @@ internal sealed class FocusManager
                 _reveal = default;
                 _revealAny = false;
                 _revealCenter = false;
+                _revealLink = -1;
                 return;
             }
         }
@@ -695,6 +709,7 @@ internal sealed class FocusManager
     {
         _reveal = node;
         _revealCenter = false;
+        _revealLink = -1;
         _window.NoteWork();
     }
 

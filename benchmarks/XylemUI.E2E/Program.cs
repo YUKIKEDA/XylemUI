@@ -352,6 +352,9 @@
 //                              frames of Right or Left and of a selection set from outside, their bytes and layouts; and 1,000 pips
 //                              pagers made, their time, bytes, and scopes (row B5, PagerCost.cs)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
+//   document-links             no window: Tab in a document view: past a document with no link, between the links of one text, of two
+//                              texts, and to a link of many lines; the stages and bytes of each frame (row DV4,
+//                              DocumentLinkCost.cs)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
 //                              values under the JIT (design §0.1, "record の文字", row TH3)
@@ -751,6 +754,7 @@ return SceneErrors.Finish(
         "hit-region" => HitCost.Run(),
         "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),
         "segment" => SegmentCost.Run(),
+        "document-links" => DocumentLinkCost.Run(),
         "record-text" => RecordTextScene.Run(),
         "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
         "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
