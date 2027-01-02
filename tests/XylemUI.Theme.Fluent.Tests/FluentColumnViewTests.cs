@@ -87,6 +87,54 @@ public sealed class FluentColumnViewTests
     }
 
     /// <summary>
+    /// A column view's focus ring keeps the list's place, 3 outside the ground, so that the path end's bar stays seen beside it
+    /// (Issue #1800; the list's ring 1 in from a row whose ground is 4 in, moved in with the ground by the column's padding). The row
+    /// draws it itself, as the list's row does, with no node for it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of the column view; each row's content a box of 20 by 20; the path "Documents" and "Work".
+    ///
+    /// Steps:
+    /// - Settle; read the root, the ground, and the bar of "Work"'s row.
+    ///
+    /// Expected:
+    /// - The root at (200, 0), 193 by 32, with the corners 4 and the ground (212, 2, 175, 28) as its only child; a focus-visible
+    ///   inner ring of strokeWidthThick in colorStrokeFocus2 on the root, 1 in at the top and the bottom, 9 at the left, and 3 at the
+    ///   right, so at (209, 1), 181 by 30 with the corners 3, 3 outside the ground on each side; none on the ground; the ring's band
+    ///   ends before the bar.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusRing_LiesOutsideTheGround_LeavingTheBarSeen()
+    {
+        var made = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => View(made), Options(Light) with { Width = 700, Height = 320 });
+        _ = app.PumpAndSettle();
+        FluentTheme t = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        RowParts work = RowOf(app, made["Work"]);
+        float thick = t.Sizes.StrokeWidths.StrokeWidthThick;
+
+        Rect root = BoxOf(app, work.Root);
+        Assert.Equal((new Rect(200, 0, 193, 32), new Rect(212, 2, 175, 28)), (root, BoxOf(app, work.Ground)));
+        Assert.Equal(new CornerRadii(4), Visual(app, work.Root).Radii);
+        Assert.Equal((work.Ground, work.Ground), (FirstChild(app, work.Root), app.Tree.Nodes.GetRef(work.Root).LastChild));
+        InnerRing ring = Visual(app, work.Root).States!.Focus!.FocusVisible!.Value.InnerRing!.Value;
+        Assert.Equal(new InnerRing(t.Colors.ColorStrokeFocus2, thick, Inset: 1, InsetLeft: 9, InsetRight: 3), ring);
+        Assert.Equal(
+            new Rect(209, 1, 181, 30),
+            new Rect(
+                root.X + ring.InsetLeft!.Value,
+                root.Y + ring.Inset,
+                root.Width - ring.InsetLeft.Value - ring.InsetRight!.Value,
+                root.Height - (2 * ring.Inset)
+            )
+        );
+        Assert.Null(Visual(app, work.Ground).States?.Group?.Focus?.FocusVisible);
+        Assert.True(root.X + ring.InsetLeft.Value + thick < BoxOf(app, work.Bar).X);
+    }
+
+    /// <summary>
     /// A preview column is a column too: as wide as the others, with the same line of 1 in colorNeutralStroke2 at its right edge.
     /// </summary>
     /// <remarks>
@@ -298,6 +346,34 @@ public sealed class FluentColumnViewTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// The bar of the row the path ends at is 16 high and centered in the row's ground of 28, 6 from its top and its bottom, as a
+    /// list's bar is centered in its ground of 36, 10 from each (the list's rule, max(16, H − 40) high and centered; LC lines 52 to 58).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - As in the test of the sizes.
+    ///
+    /// Steps:
+    /// - Settle; read the box of "Work"'s ground and of its bar.
+    ///
+    /// Expected:
+    /// - The bar 3 by 16 at the ground's start, 6 below the ground's top, and 6 above its bottom.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PathEnd_ItsBarIsCenteredInTheGround()
+    {
+        var made = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => View(made), Options(Light) with { Width = 700, Height = 320 });
+        _ = app.PumpAndSettle();
+        RowParts work = RowOf(app, made["Work"]);
+        Rect ground = BoxOf(app, work.Ground);
+
+        Assert.Equal(28f, ground.Height);
+        Assert.Equal(new Rect(ground.X, ground.Y + 6, 3, 16), BoxOf(app, work.Bar));
+    }
+
     private static Element View(Dictionary<string, Element> made, ColumnViewOptions<string>? options = null, string[]? path = null) =>
         Fluent
             .ColumnView(
@@ -322,14 +398,15 @@ public sealed class FluentColumnViewTests
         };
 
     // The parts of a row from its content: the content's parent is the body, whose parent is the ground; the ground's next child
-    // is the chevron, then the bar's place, which holds the bar.
+    // is the chevron, then the bar's place, which holds the bar; the ground's next sibling in the row is the focus ring.
     private static RowParts RowOf(HeadlessApp app, Element content)
     {
         NodeHandle body = Parent(app, content.Node);
         NodeHandle ground = Parent(app, body);
         NodeHandle chevron = app.Tree.Nodes.GetRef(body).NextSibling;
         NodeHandle place = app.Tree.Nodes.GetRef(chevron).NextSibling;
-        return new RowParts(Parent(app, ground), ground, chevron, FirstChild(app, place));
+        NodeHandle root = Parent(app, ground);
+        return new RowParts(root, ground, chevron, FirstChild(app, place));
     }
 
     // The column a row lies in: the nearest ancestor with a border at its right.

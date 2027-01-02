@@ -171,11 +171,48 @@ public sealed class NativeViewListTests
         }
     }
 
+    /// <summary>
+    /// A clip to a path that takes its node's opacity gives it to the native views in it, as a group of that opacity does; one without an
+    /// opacity changes nothing. Both cut the view to the box around the path.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A clip to the triangle (0, 0), (60, 0), (0, 40), with a rectangle and an opaque native view over it.
+    ///
+    /// Steps:
+    /// - Read the view's opacity, the holes, and the view's rectangle with an opacity of 0.5 on the clip, and of 1.
+    ///
+    /// Expected:
+    /// - 0.5 and one hole of 1; 1 and no hole. Both views are cut to (0, 0, 60, 40).
+    /// </remarks>
+    [Fact]
+    public void ClipToAPath_GivesItsOpacityToTheView()
+    {
+        DisplayList faded = Cut(0.5f);
+        DisplayList full = Cut(1);
+
+        Assert.Equal((0.5f, 1f), (faded.NativeViews[0].Opacity, full.NativeViews[0].Opacity));
+        Assert.Equal([1], faded.Holes.ToArray().Select(static hole => hole.Cut));
+        Assert.Equal(0, full.Holes.Length);
+        Assert.Equal(new Vector4(0, 0, 60, 40), faded.States[faded.NativeViews[0].State].ClipRect);
+        Assert.Equal(new Vector4(0, 0, 60, 40), full.States[full.NativeViews[0].State].ClipRect);
+
+        static DisplayList Cut(float alpha)
+        {
+            var list = new DisplayList();
+            list.PushClip(new PathBuilder().MoveTo(0, 0).LineTo(60, 0).LineTo(0, 40).Close().Build(), Vector2.Zero, alpha);
+            list.FillRect(0, 0, 80, 80, Color.FromRgb(0x0000FF));
+            list.NativeView(new Part(), 0, 0, 80, 80);
+            list.PopTo(0);
+            return list;
+        }
+    }
+
     private sealed class Part : INativeView
     {
         public bool IsOpaque { get; init; } = true;
 
-        public void Attached(nint layer) { }
+        public void Attached(nint layer, INativeViewSite site) { }
 
         public void Resized(int width, int height) { }
 

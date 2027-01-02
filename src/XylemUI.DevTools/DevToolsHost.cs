@@ -53,6 +53,11 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
     internal IEditorPrograms Editors { get; init; } = new EditorPrograms();
 
     /// <summary>
+    /// Gets the clock that times the app's frames and its code; the tests give their own.
+    /// </summary>
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>
     /// Gets the tools' window; <see langword="null"/> while it is closed.
     /// </summary>
     internal ToolScreen? Screen => _screen;
@@ -75,7 +80,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
 
         if (_server is not null || options.OpenKey is not null)
         {
-            UiWork.Current = _work = new UiWork();
+            UiWork.Current = _work = new UiWork(Time);
             CreationPlaces.SetActive(true);
         }
     }
@@ -173,7 +178,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
             return;
         }
 
-        var screen = new ToolScreen(() => _windows, _dispatcher!, Editors, Folder, Tried);
+        var screen = new ToolScreen(() => _windows, _dispatcher!, Editors, Folder, Tried, Time);
         _screen = screen;
         screen.Closed += () => _screen = null;
         try

@@ -7,6 +7,8 @@
 プロジェクトやフォルダは、それを必要とする Issue の PR で作る。先回りして空のものを作らない。プロジェクトを追加した PR で、下の表に1行足す。
 
 ```text
+README.md                    リポジトリの入口（英語。今の状態、試し方）
+LICENSE                      ライセンス（MIT）
 XylemUI.slnx                 ソリューション（.sln は使わない）
 global.json                  .NET SDK の固定（10.0 系）
 Directory.Build.props        全プロジェクト共通の設定（警告はエラー、解析、AOT 互換、パッケージ情報）
@@ -34,7 +36,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `src/XylemUI.Primitives` | 見た目のない部品（設計書 §13.1）。今は `Primitive.Button`（押せることと押した状態だけを持つ箱） |
 | `src/XylemUI.Primitives.Translations` | Primitives の文言（`PrimitiveStrings`）の訳（設計書 §4.11「部品の文言」）。Flutter 3.47.8 の ARB から取り込んだ 82 言語と、Flutter に無いメッセージの日本語。`[assembly: MessageTranslations(typeof(PrimitiveStrings), ...)]` で書く。行 LC4 の実装の 2 つ目で作る |
 | `src/XylemUI.Theme.Fluent` | Fluent 2 のテーマ（設計書 §13.2）。今はアイコン（§5.0.4）: `FluentIcons`（`tools/FluentIconsTool` が `vendor/out/fluent` の JSON から生成した `FluentIcons.g.cs`）と、最初の字形でフォントを登録する `FluentIconFonts`。使うプロジェクトは `XylemUI.Theme.Fluent.targets` を取り込み、使う字形だけがビルドで残る。Fluent UI System Icons の MIT の表示は `LICENSE-FluentSystemIcons.txt` |
-| `src/XylemUI.WebView` | まだ無い。行 WV1 で作る。Windows の WebView（設計書 §5.0.6）: WebView2 の COM を自分の宣言で呼び、公式の `WebView2LoaderStatic.lib` を静的にリンクする。WebView を使うアプリだけが参照する |
+| `src/XylemUI.WebView` | Windows の WebView（行 WV1、設計書 §5.0.6「行 WV1 の作り」）。`WebViewController` が頁を持ち、`Web.WebView` が頁を木に置く。WebView2 の COM を自分の宣言で呼び（`Native/`）、公式の `WebView2LoaderStatic.lib` を静的にリンクする。ランタイムが無い時の文とリンクのために `XylemUI.Primitives` を参照し、NV1 の内部の口（`INativeView`、`DrawingContext.NativeView`）のために Core の内部を見る。WebView を使うアプリだけが参照する |
 | `src/XylemUI.Desktop` | アプリの起動（`XylemApp.Run`・`WindowOptions`）と、最後の窓を閉じたら終える数え方。アプリのモジュールの初期化子が登録したホスト（Core の `PlatformHostRegistry`）から `IPlatformApp` を作り、窓は契約（`IPlatformApp.OpenWindow`）で開いて Core の窓の核（`WindowCore`）につなぐ（設計書 §6.0）。ホストが登録されていなければ、RID を名指しして投げる。どのホストも参照せず、OS の型を使わない（`net10.0`） |
 | `tools/FluentIconsTool` | Theme.Fluent のビルドの道具（設計書 §5.0.4）。`keep` はアプリのコンパイルの後に、IL から `FluentIcons` のゲッターへの参照を集め、その字形だけを HarfBuzz の subset（`vendor/out/win-x64/tool`）で残し、Mono.Cecil でアプリのアセンブリへリソースとして書き足す。`generate` は `FluentIcons.g.cs` を書く。ビルドの機械で動き、アプリには入らない |
 | `src/XylemUI.Generators` | Source Generator（設計書 §7「ショートカットと動作」）。今は `ActionTableGenerator`: `[Action]` を付けた動作の型から、名前の表（`XylemUI.Generated.<アセンブリ>Actions`）と、アプリのモジュール初期化子を書く。モジュール初期化子は、参照するアセンブリの動作の表と、既定のキーの行（`[assembly: DefaultKeyBindings]`、設計書 §7「既定のキーと動作」）を登録し、アプリ自身の `[assembly: WindowTheme(typeof(...))]` が名指す型の `Wrap` を `WindowRoot.SetWrapper` に渡す（設計書 §13.2「根で置くもの」。2 つは XYLEM010、`Wrap` が無ければ XYLEM011）。コンパイラの中で動き、アプリには入らない（`netstandard2.0`、Roslyn のコンポーネント）。リポジトリの中では、`Directory.Build.props` が全プロジェクト（Generator 自身、`XylemUI.Core`、Core が載る `XylemUI.Text` と `XylemUI.Imaging` を除く）にアナライザとして足す。実行ファイル（テスト、サンプル、ベンチマーク）は、これが無いと既定のキーが効かない。`XylemUI.Core` は、パッケージに入れるために自分で参照する。参照したアセンブリの `[assembly: PlatformHost(typeof(...))]` を読み、アプリのモジュールの初期化子からその型の `Register()` を呼ぶ（設計書 §6.0「ホストの選び方」。2 つは XYLEM008、`Register` が無ければ XYLEM009） |
@@ -50,7 +52,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `benchmarks/XylemUI.E2E` | End-to-end の計測（M1a、`docs/benchmarks/m1-baseline.md`）。起動・アイドル・フレーム・入力の代理指標・テキスト込みのリサイズ・Scope の cleanup（ADR 0001）など。`external` は他のフレームワークのアプリを、`app-startup` は部品の API のアプリ（`samples/Counter`）の起動を、プロセスの外から測る（`PublishAot`、記録するがゲートにしない） |
 | `benchmarks/MessagesRegistration` | アセンブリをまたぐ辞書の大きさの確認（行 LC3、`docs/benchmarks/lc3-registration-size.md`）。`tests/Fixtures` の辞書と翻訳を参照するアプリで、`measure.ps1` が 4 つの形を NativeAOT で発行し、宣言しないロケールのクラスと文が残らないことを ILC のマップと実行ファイルで確かめる（`PublishAot`、記録するがゲートにしない） |
 | `benchmarks/PrimitiveTranslationsSize` | 部品の文言の訳の大きさの確認（行 LC4、`docs/benchmarks/lc4-translations-size.md`）。`measure.ps1` が、訳を参照しない形、宣言しない形、`ja` を宣言した形、すべてのロケールを宣言した形を NativeAOT で発行し、実行ファイルの増分と、残ったロケールのクラスと文を確かめる（`PublishAot`、記録するがゲートにしない） |
-| `benchmarks/DevToolsWindow` | 開発者の道具の窓が、10,000 個の部品を持つアプリを 1 回読む時間（行 DT4a。設計書 §12.6 の表）。窓を出さず、色、幅、部品の増減の 3 つの変え方と、木を開いた形と閉じた形を 1 行ずつ出す。`--frames N` は、道具が無い、窓を開いたことがない、開いて閉じた、の 3 つで、アプリの 1 フレームの時間と割り当てを出す。`--stages N` は、窓を開いたまま、選んだ部品の枠を出した時と出さない時で、アプリのフレームの段ごとの時間を出す（描く物が無い時と、WARP で描く時） |
+| `benchmarks/DevToolsWindow` | 開発者の道具の窓が、10,000 個の部品を持つアプリを 1 回読む時間（行 DT4a。設計書 §12.6 の表）。窓を出さず、色、幅、部品の増減の 3 つの変え方と、木を開いた形と閉じた形を 1 行ずつ出す。`--frames N` は、道具が無い、窓を開いたことがない、開いて閉じた、の 3 つで、アプリの 1 フレームの時間と割り当てを出す。`--stages N` は、窓を開いたまま、選んだ部品の枠を出した時と出さない時で、アプリのフレームの段ごとの時間を出す（描く物が無い時と、WARP で描く時）。`--graph N` は、フレームのグラフ（行 DT4c）をアプリに重ねた時と重ねない時の、段ごとの時間を出す |
 | `benchmarks/compare` | 比較のための同じ場面のアプリ（Avalonia・Flutter・GPUI）と、`build.ps1`・`measure.ps1`・`summarize.py`。リポジトリのビルドの設定は引き継がない。Avalonia のアプリは `XylemUI.slnx` に入れない。比べる相手のパッケージを、ゲートのたびに復元しないため。比べる時に `build.ps1` でビルドする |
 | `benchmarks/NativeViews`・`benchmarks/NativeViews.Wrapper` | ネイティブの部品の試作（行 NV0、設計書 §5.0.6）。`XylemUI.slnx` に入れない。リポジトリのビルドの設定（警告をエラーにすることなど）を外した使い捨てのコードで、`NativeViews.Wrapper` は、オーナーが手元の試作だけに許した WebView2 の SDK のパッケージを使うため。ほかのプロジェクトは、どれも `XylemUI.slnx` に入れる。入れないとビルドできなくなっても気付けない |
 | `samples/HelloWindow` | D3D11 で矩形と 1 行のテキストを描くウィンドウのサンプル。`--auto` で S1・S7・S8b の検査（120 フレーム、フレームの CPU 時間）をして終了する。画素とテキストのインクは `OffscreenRenderTests` が確かめる（P02a2）（`PublishAot`。フォントは埋め込みリソース） |
@@ -102,6 +104,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `tests/XylemUI.Analyzers.Tests` | アナライザーと修正の提案のテスト。コンパイラの API で、テストが書いたソースを Core を参照するコンパイルにし、`CompilationWithAnalyzers` で診断を、`AdhocWorkspace` で修正の後の文を確かめる。`[UiThreadOnly]` を付けた API とソースの `UiThread.VerifyAccess` の呼び出しが揃っていることも確かめる |
 | `tests/XylemUI.Primitives.Tests` | 見た目のない部品のテスト。ウィンドウの無い木で、文字を使わずに確かめる |
 | `tests/XylemUI.Theme.Fluent.Tests` | アイコンのテスト（Windows のみ）。`XylemUI.Theme.Fluent.targets` を取り込み、道具がこのアセンブリに残した字形を、登録・大きさ・画素（WARP）・a11y・道具の全部を残す設定で確かめる |
+| `tests/XylemUI.WebView.Tests` | WebView のテスト（Windows のみ）。窓の無い木で、ランタイムが無い時と Windows 以外の箱、窓の無い時の `Failed`、頁の前の呼び出しを確かめる。頁を窓に出すことは `benchmarks/WebViewSpike` を窓のある PC で走らせて確かめる |
 | `tests/XylemUI.Gallery.Tests` | Gallery の E2E（設計書 §13.3「CI」、§12.1 の第 5 層、Windows のみ）。ヘッドレスで各ページを開き、見本のテーマと言語を替え、例外が無いことと a11y の木の役と名前を確かめる。設定の読み書き、検索、見本のコードの切り出しも確かめる。golden は撮らない（設計書 §13.3「CI」） |
 | `tests/XylemUI.Desktop.Tests` | アプリのテスト（設計書 §12.1 の第 5 層）。`samples/Counter` と `samples/Todo` の振る舞い・画素・ゴールデン（`Goldens/`）は `HeadlessApp`（画素は `WarpRenderer`）で、起動・メッセージで送った Click・閉じたときの後始末は本物のウィンドウ（WARP）で確かめる（文字を HarfBuzz で整形するので Windows のみ） |
 | `tests/XylemUI.Rendering.D3D11.Tests` | D3D11 レンダラのテスト。WARP で描き、バックバッファの readback で画素を確かめる。グリフはテキストのテストのフォントで描く（Windows のみ） |

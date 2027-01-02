@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.DirectX;
@@ -23,6 +24,12 @@ namespace XylemUI.E2E;
 //   links-5, links-20        that many of the curves, which all change in each frame
 //   still-1000               the line of 1,000 points, which does not change
 //   none                     500 boxes and no path
+//   cards-1, -10, -100       cards of ten boxes, each cut to a ticket with a round bite on two sides (a layer each)
+//   nested-10, scrolled-10   ten cards cut to a star inside the ticket too; ten whose boxes move in each frame
+//   plain-1, -10, -100       the cards of cards-N, not cut
+//   shade-10, -100           cards that are one ticket filled, over its shadow of a blur of 16 (three layers each)
+//   shade-wide               one ticket of 1,440 x 880 over its shadow of a blur of 64
+//   bare-10, -100, -wide     the cards of shade-N, without a shadow
 //   curves, curves-turned    500 cells with a dashed line, an ellipse, an arc, and a sector, and no path; each cell turned
 //   boxes, boxes-turned      500 rounded boxes with a border and a shadow, and no path; each turned (Issue #1886)
 // With -gradient after the name, the paths and the curves of the scene are painted with a gradient of two colors.
@@ -123,6 +130,8 @@ internal static unsafe class PathCost
         Write(report, "gpu_ms", gpu);
         report.Number("bytes_per_frame", (double)bytes / frames);
         report.Number("draw_calls", (long)renderer.LastDrawCount);
+        report.Number("layers", (long)renderer.LayerCount);
+        report.Number("layers_refused", (long)renderer.LayersRefused);
         report.Number("cells", (long)PathCellBuilder.Shared.CellCount);
         report.Number("edges", (long)PathCellBuilder.Shared.EdgeCount);
         report.Number("kept_bytes", PathCellBuilder.Shared.Bytes);
@@ -466,12 +475,15 @@ internal static unsafe class PathCost
 
         private static readonly Color Ink = Color.FromRgb(0x60A0F0);
         private static readonly Color Box = Color.FromRgb(0x806040);
+        private static readonly Color Fill = Color.FromRgb(0x203050);
 
         private readonly string _scene;
         private readonly Paint _ink = Ink;
-        private readonly Paint _fill = Color.FromRgb(0x203050);
+        private readonly Paint _fill = Fill;
         private readonly PathBuilder _builder = new();
         private readonly PathGeometry[] _paths;
+        private readonly int _cards;
+        private readonly int _shaded;
         private readonly int _size;
         private readonly Font? _font;
         private readonly ShapedGlyph[] _glyphs = [];
@@ -494,6 +506,16 @@ internal static unsafe class PathCost
             }
 
             _scene = scene;
+            _cards = scene is "cards-1" or "cards-10" or "cards-100" or "plain-1" or "plain-10" or "plain-100" or "nested-10" or "scrolled-10"
+                ? int.Parse(scene.AsSpan(scene.IndexOf('-') + 1), CultureInfo.InvariantCulture)
+                : 0;
+            _shaded = scene switch
+            {
+                "shade-10" or "bare-10" => 10,
+                "shade-100" or "bare-100" => 100,
+                "shade-wide" or "bare-wide" => 1,
+                _ => 0,
+            };
             if (scene == "glyphs")
             {
                 _font = Font.FromFile(@"C:\Windows\Fonts\segmdl2.ttf");
@@ -504,11 +526,13 @@ internal static unsafe class PathCost
 
             _paths = scene switch
             {
+                _ when _cards > 0 => [Ticket(), PathGeometry.Parse("M90 0L142 110L6 42L174 42L38 110Z")],
                 "line-1000" or "line-10000" or "still-1000" => [new PathGeometry()],
                 "area-10000" => [new PathGeometry(), new PathGeometry()],
                 "links" => [.. Enumerable.Range(0, _size > 0 ? _size : Links).Select(static _ => new PathGeometry())],
                 "icons" or "icons-moving" => [.. Enumerable.Range(0, _size > 0 ? FewIcons : Icons).Select(Icon)],
                 "none" or "glyphs" or "curves" or "curves-turned" or "boxes" or "boxes-turned" => [],
+                _ when _shaded > 0 => [Ticket()],
                 _ => throw new ArgumentException($"There is no scene {scene}.", nameof(scene)),
             };
         }
@@ -550,6 +574,20 @@ internal static unsafe class PathCost
         {
             switch (_scene)
             {
+                case { } when _cards > 0:
+                    for (int i = 0; i < _cards; i++)
+                    {
+                        Card(list, i, frame);
+                    }
+
+                    break;
+                case { } when _shaded > 0:
+                    for (int i = 0; i < _shaded; i++)
+                    {
+                        Shaded(list, i);
+                    }
+
+                    break;
                 case "none" or "links":
                     for (int i = 0; i < Links; i++)
                     {
@@ -605,6 +643,50 @@ internal static unsafe class PathCost
             }
         }
 
+        private void Card(DisplayList list, int index, int frame)
+        {
+            list.PushTransform(Matrix3x2.CreateTranslation(8.3f + ((index % 10) * 190), 6.6f + ((index / 10) * 118)));
+            int clips = _scene[0] switch
+            {
+                'p' => 0,
+                'n' => 2,
+                _ => 1,
+            };
+            for (int clip = 0; clip < clips; clip++)
+            {
+                list.PushClip(_paths[clip]);
+            }
+
+            float moved = _scene[0] == 's' ? frame % 20 : 0;
+            list.FillRect(0, 0, 180, 110, Fill);
+            for (int row = 0; row < 9; row++)
+            {
+                list.FillRect(10, 6 + (row * 12) - moved, 160, 9, Box);
+            }
+
+            for (int clip = 0; clip <= clips; clip++)
+            {
+                list.Pop();
+            }
+        }
+
+        private void Shaded(DisplayList list, int index)
+        {
+            bool isWide = _shaded == 1;
+            list.PushTransform(
+                isWide
+                    ? Matrix3x2.CreateScale(8) * Matrix3x2.CreateTranslation(200.3f, 120.6f)
+                    : Matrix3x2.CreateTranslation(8.3f + ((index % 10) * 190), 6.6f + ((index / 10) * 118))
+            );
+            if (_scene[0] == 's')
+            {
+                list.DrawShadow(_paths[0], new PathShadow(new Color(0, 0, 0, 0x80), new Vector2(0, isWide ? 2 : 4), isWide ? 8 : 16));
+            }
+
+            list.FillPath(_paths[0], Fill);
+            list.Pop();
+        }
+
         // A box, or a line and three curves, in a cell of 74 by 56, turned about the cell's middle in the turned scenes.
         private void Shape(DisplayList list, float x, float y)
         {
@@ -632,6 +714,20 @@ internal static unsafe class PathCost
                 list.Pop();
             }
         }
+
+        // A card of 180 by 110 with a half circle taken out of its left and its right side.
+        private PathGeometry Ticket() =>
+            _builder
+                .MoveTo(0, 0)
+                .LineTo(180, 0)
+                .LineTo(180, 43)
+                .ArcTo(12, 12, 0, false, false, 180, 67)
+                .LineTo(180, 110)
+                .LineTo(0, 110)
+                .LineTo(0, 67)
+                .ArcTo(12, 12, 0, false, false, 0, 43)
+                .Close()
+                .Build();
 
         // Two slow waves, and noise that differs for each point and moves with the frame.
         private void Series(int frame, int count, PathGeometry path)

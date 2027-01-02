@@ -28,7 +28,8 @@ public sealed class HeadlessWindow
     private readonly HeadlessRenderer? _renderer;
 
     // The atlas and its one rasterizer, which it leaves to the window that made it (GlyphAtlas.Dispose). A desktop app's windows share
-    // one atlas; here each window has a renderer, and so textures, of its own (design §6.0.1, "グリフアトラス").
+    // one atlas; here each window has its own, and the textures of the shared device take the pages of the one that draws (design
+    // §6.0.1, "グリフアトラス").
     private readonly IGlyphRasterizer _rasterizer;
     private readonly GlyphAtlas _atlas;
     private readonly WindowCore _core;
@@ -53,13 +54,18 @@ public sealed class HeadlessWindow
         // A renderer that fails to size, or a part made after it that throws, does not leave its device behind (PR #469's review).
         try
         {
-            _renderer?.Connect(app.Time, () => _core!.Frames.TargetLost(), () => _core!.Frames.TargetRecreated());
+            _renderer?.Connect(app.Time, TargetLost, TargetRecreated);
+            if (app.FirstRenderer is { } first)
+            {
+                _renderer?.ShareDeviceOf(first);
+            }
+
             float scale = app.Options.Scale;
             _scheduler.RefreshInterval = app.Options.FrameInterval;
             _target = new HeadlessTarget(_renderer);
             _rasterizer = _renderer?.CreateRasterizer() ?? new HeadlessGlyphs();
             _atlas = new GlyphAtlas(_rasterizer);
-            _core = new WindowCore(app.Text, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale)
+            _core = new WindowCore(app.Text, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale, app.Images)
             {
                 Tool = tool,
                 Owned = owned,
@@ -222,6 +228,11 @@ public sealed class HeadlessWindow
     /// tested with it).
     /// </summary>
     internal bool FramePending => _scheduler.Pending;
+
+    /// <summary>
+    /// Gets the renderer; <see langword="null"/> for an app that draws nothing.
+    /// </summary>
+    internal HeadlessRenderer? Renderer => _renderer;
 
     /// <summary>
     /// Gets the window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
@@ -565,12 +576,13 @@ public sealed class HeadlessWindow
     }
 
     /// <summary>
-    /// Reads back the frame drawn last.
+    /// Reads back the frame drawn last, after the pictures that the app's windows wait for are decoded and drawn
+    /// (<see cref="HeadlessApp.WaitForPictures"/>).
     /// </summary>
     /// <param name="width">Its width, in physical pixels.</param>
     /// <param name="height">Its height.</param>
     /// <returns>Its colors.</returns>
-    /// <exception cref="InvalidOperationException">The app has no renderer.</exception>
+    /// <exception cref="InvalidOperationException">The app has no renderer, or a picture's decode did not end in time.</exception>
     internal Color[] Capture(out int width, out int height)
     {
         VerifyOpen();
@@ -581,6 +593,7 @@ public sealed class HeadlessWindow
             );
         }
 
+        _app.WaitForPictures();
         return _renderer.Capture(out width, out height);
     }
 
@@ -721,6 +734,23 @@ public sealed class HeadlessWindow
         _atlas?.Dispose();
         (_rasterizer as IDisposable)?.Dispose();
         _renderer?.Dispose();
+    }
+
+    // A window that closed keeps its renderer until the app ends, and draws no more.
+    private void TargetLost()
+    {
+        if (!_core.IsClosed)
+        {
+            _core.Frames.TargetLost();
+        }
+    }
+
+    private void TargetRecreated()
+    {
+        if (!_core.IsClosed)
+        {
+            _core.Frames.TargetRecreated();
+        }
     }
 
     private static AccessibilityScrollActions ScrollActionsOf(AccessibilityStates states) =>

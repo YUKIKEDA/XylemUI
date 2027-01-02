@@ -24,6 +24,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     private readonly ID3D11InputLayout* _statedInputLayout;
     private readonly uint _lossCookie;
 
+    // The textures of each cache of images that the renderers on the device draw: one for an app.
+    private readonly List<ImageTextures> _imageTextures = [];
+
     // The GPU's completion marks (design §2.11, "GPU の完了を待つ形"): one fence of the device, whose value each mark advances, or
     // IDXGIDevice2::EnqueueSetEvent on a device with no fence. Both null on neither.
     private readonly ID3D11Fence* _fence;
@@ -49,16 +52,18 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             {
                 // The paths' are made with the first path (PathShaders).
                 var kind = (PixelKind)(i % QuadShaderBytecode.PixelKinds);
-                if (kind != PixelKind.Path)
+                if (kind is not (PixelKind.Path or PixelKind.Blur))
                 {
                     PixelShaders[i] = QuadShaders.CreatePixelShader(device, kind, stated: i >= QuadShaderBytecode.PixelKinds);
                 }
             }
 
             Trilinear = CreateTrilinearSampler(device);
+            Bordered = CreateBorderedSampler(device);
             Blend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ONE);
             ClearTypeBlend = CreateClearTypeBlendState(device);
             CutBlend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ZERO);
+            KeepBlend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ZERO, D3D11_BLEND.D3D11_BLEND_SRC_ALPHA);
             LossEvent = RegisterLossEvent(device, out _lossCookie);
             _fence = FenceRefused ? null : CreateFence(device, context, out _context4);
             if (_fence is null)
@@ -115,6 +120,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// <summary>Gets the sampler of the images.</summary>
     public ID3D11SamplerState* Trilinear { get; }
 
+    /// <summary>Gets the sampler of the shadows' layers: nothing is outside one.</summary>
+    public ID3D11SamplerState* Bordered { get; }
+
     /// <summary>Gets the blend state of every draw but the ClearType glyphs'.</summary>
     public ID3D11BlendState* Blend { get; }
 
@@ -123,6 +131,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the blend state that only fades the target, by the source's alpha: the hole of a native view (design §5.0.6).</summary>
     public ID3D11BlendState* CutBlend { get; }
+
+    /// <summary>Gets the blend state that keeps only the part of the target the source covers: a clip to a painted path (row R5).</summary>
+    public ID3D11BlendState* KeepBlend { get; }
 
     /// <summary>Gets the textures of the atlas's grayscale pages.</summary>
     public AtlasTextures GrayAtlas { get; } = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
@@ -266,6 +277,40 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     }
 
     /// <summary>
+    /// Gives a renderer the textures of a cache's images, which it shares with the device's other renderers.
+    /// </summary>
+    /// <param name="images">The images.</param>
+    /// <returns>The textures; the renderer gives them back (<see cref="LeaveImageTextures"/>).</returns>
+    public ImageTextures TakeImageTextures(TextureCache images)
+    {
+        foreach (ImageTextures textures in _imageTextures)
+        {
+            if (ReferenceEquals(textures.Images, images))
+            {
+                textures.Renderers++;
+                return textures;
+            }
+        }
+
+        var made = new ImageTextures(images) { Renderers = 1 };
+        _imageTextures.Add(made);
+        return made;
+    }
+
+    /// <summary>
+    /// Takes back the textures a renderer drew with. They stay, for the next window of the app, while one of them is an image's that
+    /// lives.
+    /// </summary>
+    /// <param name="textures">The textures.</param>
+    public void LeaveImageTextures(ImageTextures textures)
+    {
+        if (--textures.Renderers == 0 && textures.Count == 0)
+        {
+            _ = _imageTextures.Remove(textures);
+        }
+    }
+
+    /// <summary>
     /// Releases the objects, the context, and the device.
     /// </summary>
     public void Dispose()
@@ -288,16 +333,24 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             _ = CloseHandle(LossEvent);
         }
 
+        foreach (ImageTextures textures in _imageTextures)
+        {
+            textures.Dispose();
+        }
+
+        _imageTextures.Clear();
         GrayAtlas.Dispose();
         RgbAtlas.Dispose();
         ColorAtlas.Dispose();
         ComReference.Release((IUnknown*)_dxgiDevice);
         ComReference.Release((IUnknown*)_fence);
         ComReference.Release((IUnknown*)_context4);
+        ComReference.Release((IUnknown*)KeepBlend);
         ComReference.Release((IUnknown*)CutBlend);
         ComReference.Release((IUnknown*)ClearTypeBlend);
         ComReference.Release((IUnknown*)Blend);
         ComReference.Release((IUnknown*)Trilinear);
+        ComReference.Release((IUnknown*)Bordered);
         foreach (ID3D11PixelShader* shader in PixelShaders)
         {
             ComReference.Release((IUnknown*)shader);
@@ -420,18 +473,23 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     }
 
     // Premultiplied "over", with a source of ONE: the pixel shader multiplies the color by its alpha (the color's alpha times a glyph's
-    // coverage). With a source of ZERO, the target loses the part the source would have covered.
-    private static ID3D11BlendState* CreateBlendState(ID3D11Device* device, D3D11_BLEND source)
+    // coverage). With a source of ZERO, the target loses the part the source would have covered, and with a
+    // destination of SRC_ALPHA too it keeps that part alone.
+    private static ID3D11BlendState* CreateBlendState(
+        ID3D11Device* device,
+        D3D11_BLEND source,
+        D3D11_BLEND destination = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA
+    )
     {
         var description = default(D3D11_BLEND_DESC);
         description.RenderTarget[0] = new D3D11_RENDER_TARGET_BLEND_DESC
         {
             BlendEnable = true,
             SrcBlend = source,
-            DestBlend = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
+            DestBlend = destination,
             BlendOp = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
             SrcBlendAlpha = source,
-            DestBlendAlpha = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
+            DestBlendAlpha = destination,
             BlendOpAlpha = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
             RenderTargetWriteMask = (byte)D3D11_COLOR_WRITE_ENABLE.D3D11_COLOR_WRITE_ENABLE_ALL,
         };
@@ -473,6 +531,23 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             AddressU = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
             AddressV = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
             AddressW = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
+            ComparisonFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_NEVER,
+            MaxLOD = float.MaxValue,
+        };
+        ID3D11SamplerState* sampler;
+        HResults.ThrowIfFailed(device->CreateSamplerState(&description, &sampler), "ID3D11Device::CreateSamplerState");
+        return sampler;
+    }
+
+    // Linear between the texels, with nothing past the texture's edge: the blur of a shadow reads past its layer.
+    private static ID3D11SamplerState* CreateBorderedSampler(ID3D11Device* device)
+    {
+        var description = new D3D11_SAMPLER_DESC
+        {
+            Filter = D3D11_FILTER.D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT,
+            AddressU = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER,
+            AddressV = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER,
+            AddressW = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER,
             ComparisonFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_NEVER,
             MaxLOD = float.MaxValue,
         };

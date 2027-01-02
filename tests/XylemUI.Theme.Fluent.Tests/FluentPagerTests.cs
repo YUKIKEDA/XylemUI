@@ -120,7 +120,7 @@ public sealed class FluentPagerTests
     }
 
     /// <summary>
-    /// The buttons before and after the pips are WinUI's 24 around an arrow of 8, in the pips' colors: at 60 % of the text's color, 75 %
+    /// The buttons before and after the pips are WinUI's 24 around its caret of 8 by 6, in the pips' colors: at 60 % of the text's color, 75 %
     /// while hovered, and 100 % at 0.875 of the size while pressed, and in the disabled color while the pager is disabled. In high
     /// contrast the arrow and the button's border are Highlight while hovered and pressed.
     /// </summary>
@@ -133,7 +133,7 @@ public sealed class FluentPagerTests
     /// - Pump; read the two buttons, their arrows, and the looks of the arrows' states.
     ///
     /// Expected:
-    /// - Each button is 24 by 24 and its arrow 8 by 8 in its middle, in the variant's text color and opacity; the states' looks are
+    /// - Each button is 24 by 24 and its arrow's box 16 by 16 in its middle (Fluent's Caret Filled 16 at 16, WinUI's caret of 8 by 6), in the variant's text color and opacity; the states' looks are
     ///   the summary's.
     /// </remarks>
     /// <param name="highContrast">Whether the OS is in high contrast.</param>
@@ -158,7 +158,7 @@ public sealed class FluentPagerTests
             PaintStyle pressed = look.States.Group.Pressed!.Value;
             PaintStyle disabled = look.States.Disabled!.Value;
             Assert.Equal((24f, 24f), (box.Width, box.Height));
-            Assert.Equal(new Rect(8, 8, 8, 8), inner);
+            Assert.Equal(new Rect(4, 4, 16, 16), inner);
             Assert.Equal(System.Numerics.Matrix3x2.CreateScale(0.875f), pressed.Transform);
             if (highContrast)
             {

@@ -33,13 +33,15 @@ internal static class ImageDecodeQueue
 
     /// <summary>
     /// Gets the decodes queued whose results are not posted yet: a test waits for 0 before it runs the UI queue, since a headless
-    /// app's <c>PumpAndSettle</c> does not wait for work on other threads (as Flutter's does not).
+    /// app's <c>PumpAndSettle</c> does not wait for work on other threads (as Flutter's does not). A headless app waits for the
+    /// decodes its elements wait for before it reads a frame back (design §12.3, "Comparison").
     /// </summary>
     public static int InFlight => Volatile.Read(ref _inFlight);
 
     /// <summary>
     /// Gets or sets the decode a test puts in place of the decoders, which a test of the elements runs without the native shim; null
-    /// for the decoders.
+    /// for the decoders. It replaces the decode of the whole process: one that a test runs beside others gives the sources it does
+    /// not replace to <see cref="DecodeSource"/>.
     /// </summary>
     internal static Func<ImageSource, int, int, ImageResult>? DecodeForTests { get; set; }
 
@@ -76,13 +78,19 @@ internal static class ImageDecodeQueue
         }
     }
 
-    private static ImageResult ReadAndDecode(ImageSource source, int width, int height)
-    {
-        if (DecodeForTests is { } decode)
-        {
-            return decode(source, width, height);
-        }
+    private static ImageResult ReadAndDecode(ImageSource source, int width, int height) =>
+        DecodeForTests is { } decode ? decode(source, width, height) : DecodeSource(source, width, height);
 
+    /// <summary>
+    /// Reads and decodes an image with the decoders, past <see cref="DecodeForTests"/>: a test's decode calls it for the sources it
+    /// does not replace, since the decode of the process is replaced, and a test that runs beside it decodes its own images.
+    /// </summary>
+    /// <param name="source">The source.</param>
+    /// <param name="width">The width asked for, in pixels; 0 for the image's.</param>
+    /// <param name="height">The height asked for, in pixels; 0 for the image's.</param>
+    /// <returns>The result; one with no pixels when the image could not be read.</returns>
+    internal static ImageResult DecodeSource(ImageSource source, int width, int height)
+    {
         if (source.Read() is not { } bytes)
         {
             return default;
@@ -270,7 +278,7 @@ internal abstract class DecodeWork
 }
 
 /// <summary>
-/// One decode of a window's image cache: what to read, at what size, and where its result goes. It is run on a worker, then
+/// One decode of the app's image cache: what to read, at what size, and where its result goes. It is run on a worker, then
 /// completed on the UI thread. A request nobody waits for is skipped while it has not started (<see cref="TryCancel"/>); one that
 /// started always completes, and the cache decides what its result is for.
 /// </summary>

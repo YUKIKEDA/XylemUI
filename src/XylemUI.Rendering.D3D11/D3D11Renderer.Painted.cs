@@ -59,7 +59,9 @@ public sealed unsafe partial class D3D11Renderer
     // The instance of a painted path, on whole pixels, and its three rows, as QuadShaders' PSPainted reads them. One that is not in the atlas
     // is a draw of its own, whose layer is the path's index. Returns the next instance.
     private int WritePainted<TMode>(
-        in PathCommand command,
+        in PathRecord record,
+        int index,
+        Color color,
         Span<QuadInstance> destination,
         int i,
         Span<Vector4> rows,
@@ -73,7 +75,6 @@ public sealed unsafe partial class D3D11Renderer
     )
         where TMode : struct, IListMode
     {
-        ref readonly PathRecord record = ref command.Record;
         bool isImage = record.Form == PathForm.Image;
         Vector4 rect = isImage ? new Vector4(record.PlaceLeft, record.PlaceTop, record.PlaceWidth, record.PlaceHeight) : PaintedPart(record, target);
         if (record.Form == PathForm.None || !(rect.Z > 0 && rect.W > 0))
@@ -81,7 +82,7 @@ public sealed unsafe partial class D3D11Renderer
             return i;
         }
 
-        int layer = isImage ? -1 : command.Index;
+        int layer = isImage ? -1 : index;
         bool stated = TMode.States && state >= 0;
         draws = stated ? AddToStated(draws, i, PixelKind.Painted, stream, layer) : AddToDraw(draws, i, PixelKind.Painted, layer);
         _ = Matrix3x2.Invert(record.Transform, out Matrix3x2 inverse);
@@ -94,7 +95,62 @@ public sealed unsafe partial class D3D11Renderer
         destination[i++] = new QuadInstance
         {
             Rect = rect - new Vector4(move.X, move.Y, 0, 0),
-            Color = Faded<TMode>(record.Brush >= 0 ? Opaque : command.Color, alpha),
+            Color = Faded<TMode>(record.Brush >= 0 ? Opaque : color, alpha),
+            AtlasOrigin = isImage ? record.ImageOrigin : 0,
+            Page = isImage ? record.ImagePage : 0,
+            Shape = (uint)row,
+        };
+        return i;
+    }
+
+    // The edges of the layer of a clip to a path, cut to what composites it or paints over it: nothing for a path that shows nothing, and the
+    // picture's box for a painted one, which WriteKept covers the layer with.
+    private static void CutToPainted(in PathRecord record, ref float left, ref float top, ref float right, ref float bottom)
+    {
+        if (record.Form == PathForm.None || (record.Form == PathForm.Cells && record.Cells is not { Cells.Length: > 0 }))
+        {
+            right = left;
+        }
+        else if (record.Form != PathForm.Cells)
+        {
+            left = MathF.Max(left, record.PlaceLeft);
+            top = MathF.Max(top, record.PlaceTop);
+            right = MathF.Min(right, record.PlaceLeft + record.PlaceWidth);
+            bottom = MathF.Min(bottom, record.PlaceTop + record.PlaceHeight);
+        }
+    }
+
+    // The last draw in the layer of a clip to a painted path: the path's picture over all of the layer, which keeps the covered part of what
+    // is there (KeepBlend). The layer is then composited as any other. It is in no state: the picture is in the frame's pixels. Returns the
+    // next instance.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int WriteKept(DisplayList list, in GroupState group, Span<QuadInstance> destination, int i, Span<Vector4> rows, int row, ref int draws)
+    {
+        ref readonly PathRecord record = ref list.Paths[group.Path];
+        bool isImage = record.Form == PathForm.Image;
+        int layer = isImage ? -1 : group.Path;
+        draws = AddRange(
+            draws,
+            i,
+            new DrawRange
+            {
+                Start = i,
+                Pixel = PixelKind.Painted,
+                Layer = layer,
+                Key = DrawKey(DrawOp.Draw, PixelKind.Painted, layer) | CutKey,
+                Keep = true,
+            }
+        );
+        Vector4 place = isImage
+            ? new Vector4(record.PlaceLeft, record.PlaceTop, record.PlaceWidth, record.PlaceHeight)
+            : PaintedPart(record, group.Bounds);
+        rows[row] = default;
+        rows[row + 1] = new Vector4(-1, 0, 0, 0);
+        rows[row + 2] = default;
+        destination[i++] = new QuadInstance
+        {
+            Rect = place - new Vector4(group.Bounds.X, group.Bounds.Y, 0, 0),
+            Color = Opaque.Packed,
             AtlasOrigin = isImage ? record.ImageOrigin : 0,
             Page = isImage ? record.ImagePage : 0,
             Shape = (uint)row,
@@ -110,7 +166,9 @@ public sealed unsafe partial class D3D11Renderer
         Vector4 part = PaintedPart(record, target);
         int width = (int)part.Z;
         int height = (int)part.W;
-        ReadOnlySpan<byte> pixels = _pathImages!.Paint(list, record, part, _capturing);
+        ReadOnlySpan<byte> pixels = record.IsCutOut
+            ? _pathImages!.PaintShadow(list, draw.Layer, part, _capturing)
+            : _pathImages!.Paint(list, record, part, _capturing);
         _painted.Write(_device, _context, pixels, width, height);
         ID3D11ShaderResourceView* view = _painted.View;
         _context->PSSetShaderResources(0, 1, &view);
