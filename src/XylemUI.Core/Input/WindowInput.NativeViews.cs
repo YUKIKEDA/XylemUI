@@ -49,6 +49,23 @@ internal sealed partial class WindowInput
         return true;
     }
 
+    // After a capture handler stopped an event on its way to a node: a view that was told of the press hears that the capture is lost when what was
+    // stopped is the press's end, or it would stay pressed.
+    private void EndStoppedPress(PointerEventKind kind, NodeHandle target, in PointerInput input)
+    {
+        if (kind is not (PointerEventKind.Up or PointerEventKind.Cancel))
+        {
+            return;
+        }
+
+        PointerState pointer = _pointers[input.PointerId];
+        bool ends = kind == PointerEventKind.Cancel || (pointer.ViewButtons & ButtonsOf(input.Button)) != 0;
+        if (ends && pointer.View is { } view && pointer.ViewNode == target)
+        {
+            GiveToNativeView(pointer, view, pointer.ViewToBox, PointerEventKind.Cancel, target, input);
+        }
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void GiveToNativeView(
         PointerState pointer,

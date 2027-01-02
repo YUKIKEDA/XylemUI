@@ -1392,7 +1392,13 @@ internal sealed partial class WindowInput
                     Invoke(kind, EventPhase.Capture, target, _route[i], input, fromKey);
                 }
 
-                if (_stopped || TellNativeView(kind, target, input))
+                if (_stopped)
+                {
+                    EndStoppedPress(kind, target, input);
+                    return;
+                }
+
+                if (TellNativeView(kind, target, input))
                 {
                     return;
                 }

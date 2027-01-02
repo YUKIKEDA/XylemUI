@@ -212,6 +212,48 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A press the view was told of ends for it also when a capture handler around it stops the release or the cancel: it hears that the capture
+    /// is lost, and is not left pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A view at (10, 10, 40 x 40) whose parent's capture handlers stop the ups and the cancels.
+    ///
+    /// Steps:
+    /// - Press at (20, 20) and release there. Press again and lose the capture. Move to (100, 20).
+    ///
+    /// Expected:
+    /// - A down and a capture lost, two times; then a leave alone.
+    /// </remarks>
+    [Fact]
+    public void StoppedRelease_EndsThePressOfTheView() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var view = new Recorder();
+            _ = scene.Place(scene.Root, 10, 10, 40, 40, view);
+            foreach (PointerEventKind kind in new[] { PointerEventKind.Up, PointerEventKind.Cancel })
+            {
+                scene.Tree.AddPointerHandler(scene.Root, kind, EventPhase.Capture, (in PointerEvent e) => e.StopPropagation());
+            }
+
+            scene.Draw();
+
+            scene.Send(PointerInputKind.Down, 20, 20, PointerButton.Left, PointerButtons.Left);
+            scene.Send(PointerInputKind.Up, 20, 20, PointerButton.Left, PointerButtons.None);
+            PointerInputKind[] released = view.Kinds();
+            scene.Send(PointerInputKind.Down, 20, 20, PointerButton.Left, PointerButtons.Left);
+            scene.Send(PointerInputKind.CaptureLost, 0, 0, PointerButton.None, PointerButtons.None);
+            PointerInputKind[] canceled = view.Kinds();
+            scene.Move(100, 20);
+            PointerInputKind[] left = view.Kinds();
+
+            Assert.Equal([PointerInputKind.Down, PointerInputKind.CaptureLost], released);
+            Assert.Equal([PointerInputKind.Down, PointerInputKind.CaptureLost], canceled);
+            Assert.Equal([PointerInputKind.Leave], left);
+        });
+
+    /// <summary>
     /// A view that a frame takes from under a pointer at rest hears the leave; one that is no longer drawn during a press keeps the pointer until the
     /// release, where its box was last; and one whose node is removed during a press hears that the press is lost.
     /// </summary>
