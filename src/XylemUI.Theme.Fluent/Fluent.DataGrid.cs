@@ -96,7 +96,7 @@ public static partial class Fluent
                 HeaderCell = given.HeaderCell ?? HeaderCell,
                 HeaderRow = given.HeaderRow ?? HeaderRow,
                 FilterPanel = given.FilterPanel ?? FilterPanel,
-                FilterButtonContent = given.FilterButtonContent ?? (static () => Primitive.Icon(FluentIcons.Filter16Regular, 16)),
+                FilterButtonContent = given.FilterButtonContent ?? FilterIcon,
                 ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
             };
         }
@@ -171,6 +171,17 @@ public static partial class Fluent
             Element list = look.List.Height(240);
             return PopoverSurface(theme, Elements.Column(search, look.SelectAll, list, buttons).Width(240).Gap(8));
         }
+
+        // The filter button's icon: Filter of 16, filled while the column filters the rows, in every theme, so that high contrast,
+        // which does not show the brand's color, shows it by the shape (the owner's decision on Issue #1822's comment 8296634910).
+        private static Element FilterIcon(IReadOnlySignal<bool> filtered) =>
+            Elements.Box(
+                Elements.Show(
+                    filtered,
+                    static () => Primitive.Icon(FluentIcons.Filter16Filled, 16),
+                    static () => Primitive.Icon(FluentIcons.Filter16Regular, 16)
+                )
+            );
 
         // A cell's check box: Fluent's of the medium size, with no label.
         private static Element CheckCell(Signal<bool?> state, CheckboxOptions options) => Fluent.Checkbox(Elements.Box(), state, options);

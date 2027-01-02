@@ -322,10 +322,11 @@ public static partial class Fluent
             return root;
         }
 
-        // A data grid's filter button at the header's end (design §13.1, "絞り込みの形"): Fluent's subtle button of the small size, which
-        // holds the Filter icon of 16 (Fluent.DataGrid's FilterButtonContent), 4 after the arrow, as WinUI.TableView's options button stands at the header's end
-        // (TableViewColumnHeader.xaml lines 120 to 126); in the brand's foreground while its column filters the rows, where
-        // TableView turns its glyph into the funnel (lines 83 to 92).
+        // A data grid's filter button at the header's end (design §13.1, "絞り込みの形", the owner's decision on Issue #1822's comment
+        // 8296634910): Fluent's subtle button of the small size, which holds the Filter icon of 16 (Fluent.DataGrid's
+        // FilterButtonContent, filled while its column filters the rows), 4 after the arrow, as WinUI.TableView's options button
+        // stands at the header's end (TableViewColumnHeader.xaml lines 120 to 126); in the brand's foreground while its column
+        // filters the rows, where TableView turns its glyph into the funnel (lines 83 to 92).
         private Element FilterButton(Element button, IReadOnlySignal<bool> filtered)
         {
             ButtonDress.Dress(

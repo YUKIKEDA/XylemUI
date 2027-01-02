@@ -84,10 +84,12 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     public Func<DataGridFilterLook, Element>? FilterPanel { get; init; }
 
     /// <summary>
-    /// Gets what makes the content of each header's filter button (design §13.1, "絞り込みの形"), a theme's icon; with
-    /// <see langword="null"/>, the default, the button holds an empty box and the header's look draws it.
+    /// Gets what makes the content of each header's filter button (design §13.1, "絞り込みの形"), a theme's icon, given whether the
+    /// column filters the rows: the icon of a filtered column is another shape, so that high contrast shows it too (the owner's
+    /// decision on Issue #1822's comment 8296634910). With <see langword="null"/>, the default, the button holds an empty box and the
+    /// header's look draws it.
     /// </summary>
-    public Func<Element>? FilterButtonContent { get; init; }
+    public Func<IReadOnlySignal<bool>, Element>? FilterButtonContent { get; init; }
 
     /// <summary>
     /// Gets the signal of the grid's current cell, which the app reads and writes (design §13.1, "編集できる表", "今のセルを読み書きする",

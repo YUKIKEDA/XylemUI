@@ -509,7 +509,7 @@ public sealed class DataGridFilterTests
                 Filter = scene.Filter,
 
                 // The buttons' content has a size, so that a press can reach them.
-                FilterButtonContent = () => Box().Width(12).Height(12),
+                FilterButtonContent = _ => Box().Width(12).Height(12),
                 RowFilter = rowFilter ? Signal.Create<Func<string, bool>?>(row => scene._owners[row] != "Dan") : null,
                 FilterRows = appFunctions
                     ? (items, filters) =>

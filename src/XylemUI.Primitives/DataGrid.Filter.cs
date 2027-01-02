@@ -71,7 +71,7 @@ public static partial class Primitive
             }
 
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
-            Element content = _options.FilterButtonContent?.Invoke() ?? Box();
+            Element content = _options.FilterButtonContent?.Invoke(_order.FiltersBy(columnKey)) ?? Box();
             ErrorNode.Verify(Tree, content, "The content a data grid's FilterButtonContent makes must be a node of the same tree with no parent.");
             Element button = Button(content.HitTestVisible(false), () => OpenFilter(columnKey));
             return button
