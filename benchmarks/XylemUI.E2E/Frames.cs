@@ -130,6 +130,7 @@ internal static class Frames
         var interval = new List<double>(frames);
         var gpu = new List<double>(frames);
         var latency = new List<double>(frames);
+        var displayed = new DisplayedRefreshes();
 
         // A resize drag that starts while a frame waits for its late start (--resizes-late N, PR #695's review): N presents on the
         // synchronous resize path at the first loop iteration after frame 300 that finds the late start waiting, as WM_SIZE would
@@ -203,6 +204,11 @@ internal static class Frames
             if (scene.Renderer.TryReadPresentLatency(out double latencyMs, out _))
             {
                 latency.Add(latencyMs);
+            }
+
+            if (frame >= Warm)
+            {
+                displayed.Read(scene.Renderer);
             }
 
             if (++frame < frames)
@@ -451,6 +457,8 @@ internal static class Frames
         report.Series("present_latency_ms", [.. latency.Skip(Warm)]);
         report.Series("interval_ms", [.. interval.Skip(Warm)]);
         report.Number("missed_frames", missed);
+        report.Number("missed_refreshes", displayed.Missed);
+        report.Number("refresh_answers", displayed.Answers);
 
         // Whether the window had the foreground at the end, one of the window states Issue #184 compares against missed frames.
         report.Number(
@@ -463,6 +471,7 @@ internal static class Frames
         report.Number("frame_clock_timeouts", scene.Frames.ClockTimeouts);
         report.Number("signals_owed", scene.Frames.SignalsOwed);
         report.Number("late_starts", scene.Frames.LateStarts);
+        report.Number("late_margin_ms", scene.Frames.LateStartMargin);
         report.Number("waits_after_at_once", scene.Frames.WaitsAfterAtOnce);
         report.Number("derived_period_ms", derivedPeriod);
         report.Number("late_wakes", lateWakes);
@@ -488,7 +497,7 @@ internal static class Frames
             report.Number("frames_not_presented", notPresented);
             report.Number("main_builds", treeScene.MainBuilds);
             report.Number("text_input", scene.HostWindow!.TextInput is null ? 0 : 1);
-            report.Number("accessibility_tree", scene.Core!.Tree.HasAccessibilityTree ? 1 : 0);
+            report.Number("accessibility_tree", scene.Core!.Tree.MainWindow.HasAccessibilityTree ? 1 : 0);
             report.Series("a11y_ms", [.. accessibility.Skip(Warm)]);
 
             // The two experiments of the measurement (Scene's XYLEMUI_E2E_NO_UIA and XYLEMUI_E2E_NO_OS_POINTER), read back.

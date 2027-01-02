@@ -18,7 +18,14 @@ internal readonly record struct LayoutStyle
     private const int HasBorderBit = 0x08;
     private const int Flags = PinnedBit | GutterAtStartBit | LineBits | HasBorderBit;
 
+    // Hidden is the low bit of the byte that holds Contain in the next three: the layout tests the byte once for both, where it
+    // tested Hidden alone, so that a node with no containment pays no test of its own for it (row L11, Issue #2009).
+    private const int HiddenBit = 0x01;
+    private const int ContainShift = 1;
+    private const int ContainBits = 0x07 << ContainShift;
+
     private readonly byte _position;
+    private readonly byte _display;
 
     /// <inheritdoc/>
     public override string ToString()
@@ -76,7 +83,11 @@ internal readonly record struct LayoutStyle
     /// L2): they are not laid out, take no room, and get an empty rectangle. Leaving it out of the algorithm keeps the
     /// algorithm for when the node is shown again.
     /// </summary>
-    public bool Hidden { get; init; }
+    public bool Hidden
+    {
+        get => (_display & HiddenBit) != 0;
+        init => _display = (byte)(value ? _display | HiddenBit : _display & ~HiddenBit);
+    }
 
     /// <summary>
     /// Gets a value indicating whether an absolutely positioned child of a scroll container stays in place while the content
@@ -89,6 +100,69 @@ internal readonly record struct LayoutStyle
     {
         get => (_position & PinnedBit) != 0;
         init => _position = (byte)(value ? _position | PinnedBit : _position & ~PinnedBit);
+    }
+
+    /// <summary>
+    /// Gets the CSS containment of the node (design §3.2, "containment"): <see cref="Containment.Size"/> and
+    /// <see cref="Containment.InlineSize"/> measure the node as if it had no content on their axes, and
+    /// <see cref="Containment.Layout"/> takes its baseline and its overflow out of its ancestors' layout.
+    /// </summary>
+    public Containment Contain
+    {
+        get => (Containment)((_display & ContainBits) >> ContainShift);
+        init => _display = (byte)((_display & ~ContainBits) | (((int)value << ContainShift) & ContainBits));
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node's width is measured as if it had no content (<see cref="Containment.Size"/> or
+    /// <see cref="Containment.InlineSize"/>).
+    /// </summary>
+    public bool ContainsWidth
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_display & ((int)(Containment.Size | Containment.InlineSize) << ContainShift)) != 0;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node's height is measured as if it had no content (<see cref="Containment.Size"/>).
+    /// </summary>
+    public bool ContainsHeight
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_display & ((int)Containment.Size << ContainShift)) != 0;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node has layout containment (<see cref="Containment.Layout"/>).
+    /// </summary>
+    public bool ContainsLayout
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_display & ((int)Containment.Layout << ContainShift)) != 0;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node is <see cref="Hidden"/> or has a kind of <see cref="Contain"/>: one test for both,
+    /// which a node with neither passes at the cost <see cref="Hidden"/> alone had.
+    /// </summary>
+    public bool IsHiddenOrContained
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _display != 0;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a change inside the node never passes it (design §2.4.1): it has size containment on both
+    /// axes and layout containment, so its parent reads nothing of its content.
+    /// </summary>
+    public bool IsContainedBoundary
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            const int both = (int)(Containment.Size | Containment.Layout) << ContainShift;
+            return (_display & both) == both;
+        }
     }
 
     /// <summary>

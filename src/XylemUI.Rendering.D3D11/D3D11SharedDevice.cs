@@ -90,6 +90,11 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
     /// </summary>
     internal Func<bool, D3D11DeviceResources?> CreateHardware { get; set; } = D3D11DeviceResources.TryCreateHardware;
 
+    /// <summary>
+    /// Gets how long the driver is given to make the paths' shaders ready (<see cref="PathShaders.Wait"/>).
+    /// </summary>
+    internal TimeSpan PathWait { get; init; } = TimeSpan.FromSeconds(1);
+
     /// <summary>Gets the device's resources; <see langword="null"/> before the first renderer and while the device is lost.</summary>
     public D3D11DeviceResources? Resources => _resources;
 
@@ -191,7 +196,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
                 out D3D11DeviceResources made,
                 CreateHardware
             );
-            _resources = made;
+            _resources = Clocked(made);
             WatchAdapters();
             LossEventChanged?.Invoke();
         }
@@ -343,7 +348,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
             return;
         }
 
-        _resources = hardware;
+        _resources = Clocked(hardware);
         ReturnsToHardware++;
         StopWatchingAdapters();
         Trace.TraceInformation("XylemUI: the renderers went back from WARP to the GPU.");
@@ -479,6 +484,13 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
         _adapters = null;
         _adaptersEvent = HANDLE.NULL;
         _adaptersCookie = 0;
+    }
+
+    // Each device gives the paths' shaders the device's clock and wait: a new device makes them anew.
+    private D3D11DeviceResources Clocked(D3D11DeviceResources made)
+    {
+        (made.Paths.Time, made.Paths.Wait) = (_time, PathWait);
+        return made;
     }
 
     // Counts a loss of a run: one more when it is within RunWindow of the run's last, else the first of a new run.
@@ -647,7 +659,7 @@ internal sealed unsafe class D3D11SharedDevice : IDisposable
             return;
         }
 
-        _resources = made;
+        _resources = Clocked(made);
         _recovering = false;
         Recoveries++;
         WatchAdapters();

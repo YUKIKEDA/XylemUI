@@ -40,7 +40,8 @@ internal static partial class LayoutEngine
         }
 
         LineBreakCache cache = leaf.LineBreaks ??= new LineBreakCache();
-        if (!cache.TryGet(width, out int index))
+        bool made = !cache.TryGet(width, out int index);
+        if (made)
         {
             LineBreakEntry entry = cache.Take(width, out index);
             cache.SetResult(index, Fill(context, leaf, shaped.Result, entry));
@@ -48,6 +49,11 @@ internal static partial class LayoutEngine
 
         if (commit)
         {
+            if (made || index != cache.Committed)
+            {
+                leaf.ForgetOverhang();
+            }
+
             cache.Commit(index);
         }
 
@@ -130,6 +136,7 @@ internal static partial class LayoutEngine
         context.Order.Order(result, entry.Trim, entry.Layout);
 
         entry.JustifiedWidth = width;
+        leaf.ForgetOverhang();
     }
 
     // Breaks a leaf's text into lines at an entry's width and lays them out, cut with an ellipsis when the leaf is trimmed and none
@@ -401,7 +408,7 @@ internal static partial class LayoutEngine
             FillRooms(context, ranges);
         }
 
-        context.Order.Cut(text, leaf.RightToLeft, fromContent: true, leaf.JoinsLines, context.Runs, context.RunStyles);
+        context.Order.Cut(text, leaf.RightToLeft, leaf.ReadingOrder == TextReadingOrder.Content, leaf.JoinsLines, context.Runs, context.RunStyles);
 
         // Not known while the result is written, which a font that cannot be shaped with stops.
         shaped.FontsKnown = false;

@@ -20,7 +20,8 @@ public abstract class TextAction : IAction
     internal abstract TextCommand Command { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the command goes forward: right, down, or to the end.
+    /// Gets a value indicating whether the command goes forward: right, down, or to the end. In a paragraph read right to left the field
+    /// goes on in the text to the left, and back to the right (design §4.2, "← と →").
     /// </summary>
     internal virtual bool Forward => false;
 
@@ -96,7 +97,8 @@ internal enum TextCommand
 public static class TextActions
 {
     /// <summary>
-    /// Moves the caret one character to the left, or to the start of the selection; the default of the left arrow.
+    /// Moves the caret one character to the left, or to the start of the selection
+    /// (its end in a paragraph read right to left); the default of the left arrow.
     /// </summary>
     [Action("text::MoveLeft")]
     public sealed class MoveLeft : TextAction
@@ -106,7 +108,8 @@ public static class TextActions
     }
 
     /// <summary>
-    /// Moves the caret one character to the right, or to the end of the selection; the default of the right arrow.
+    /// Moves the caret one character to the right, or to the end of the selection
+    /// (its start in a paragraph read right to left); the default of the right arrow.
     /// </summary>
     [Action("text::MoveRight")]
     public sealed class MoveRight : TextAction

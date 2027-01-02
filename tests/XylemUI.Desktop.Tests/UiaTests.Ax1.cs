@@ -144,7 +144,7 @@ public sealed unsafe partial class UiaTests
         ui.Invoke(() =>
         {
             using var window = new Win32Window("AccessKit node", 200, 200);
-            using var provider = new Win32Accessibility(window, new UiTree());
+            using var provider = new Win32Accessibility(window, new UiTree().MainWindow);
             var parent = new AccessibilityNode(new AccessibilityNodeId(1), default) { Role = SemanticsRole.Group };
             var full = new AccessibilityNode(new AccessibilityNodeId(2), default)
             {
@@ -346,7 +346,7 @@ public sealed unsafe partial class UiaTests
 
             (AccessKit.OptionalIndex, AccessKit.OptionalByte, AccessKit.OptionalByte, AccessKit.OptionalDouble, AccessKit.OptionalDouble) Read()
             {
-                nint made = provider.MakeNode(window.Tree.Accessibility.Find(slider.Node)!);
+                nint made = provider.MakeNode(window.Tree.MainWindow.Accessibility.Find(slider.Node)!);
                 try
                 {
                     return (
@@ -1107,7 +1107,7 @@ public sealed unsafe partial class UiaTests
             );
             HWND hwnd = window.Window.Hwnd;
             window.Input.SetActive(true);
-            Assert.True(window.Tree.Focus.Focus(list.Node));
+            Assert.True(window.Tree.MainWindow.Focus.Focus(list.Node));
             RunAccessibilityStage(window);
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);

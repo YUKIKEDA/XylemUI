@@ -238,13 +238,13 @@ public sealed class HotReloadWindowsTests(UiThreadFixture ui)
                     1
                 );
 
-                NodeHandle mounted = core.Tree.KeyRoot;
+                NodeHandle mounted = core.Tree.MainWindow.KeyRoot;
                 HotReload.RebuildAll();
-                NodeHandle rebuilt = core.Tree.KeyRoot;
+                NodeHandle rebuilt = core.Tree.MainWindow.KeyRoot;
                 HotReload.RebuildAll();
-                NodeHandle failed = core.Tree.KeyRoot;
+                NodeHandle failed = core.Tree.MainWindow.KeyRoot;
                 HotReload.RebuildAll();
-                NodeHandle mended = core.Tree.KeyRoot;
+                NodeHandle mended = core.Tree.MainWindow.KeyRoot;
 
                 Assert.Equal(3, inner.Count);
                 Assert.Equal(inner[0], mounted);

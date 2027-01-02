@@ -806,7 +806,7 @@ public sealed partial class AccessibilityTests
         void Step(int i)
         {
             app.Tree.SetAccessibility(invalid.Node, info);
-            app.Tree.UpdateAccessibility();
+            app.Tree.MainWindow.UpdateAccessibility();
         }
 
         int Run()

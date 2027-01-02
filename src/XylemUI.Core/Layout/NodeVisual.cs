@@ -15,7 +15,7 @@ internal sealed class NodeVisual
 {
     private float _opacity = 1;
     private Matrix3x2? _transform;
-    private NodeClipOut? _clipOut;
+    private NodeClips? _clips;
     private NodeRareLook? _rare;
 
     /// <summary>
@@ -71,7 +71,7 @@ internal sealed class NodeVisual
     public float Opacity
     {
         get => _opacity;
-        internal set => SetScope(value, _transform, _clipOut);
+        internal set => SetScope(value, _transform);
     }
 
     /// <summary>
@@ -81,7 +81,7 @@ internal sealed class NodeVisual
     public Matrix3x2? Transform
     {
         get => _transform;
-        internal set => SetScope(_opacity, value, _clipOut);
+        internal set => SetScope(_opacity, value);
     }
 
     /// <summary>
@@ -90,12 +90,18 @@ internal sealed class NodeVisual
     /// </summary>
     public NodeClipOut? ClipOut
     {
-        get => _clipOut;
-        internal set => SetScope(_opacity, _transform, value);
+        get => _clips?.CutOut;
+        internal set => SetClipOut(value);
     }
 
     /// <summary>
-    /// Gets a value indicating whether the node has an opacity below 1, a transform, or a clip that cuts out, so that the draw stage
+    /// Gets the node's clips, or <see langword="null"/> when it never had one: the cut-out above, and the path the node and its subtree
+    /// are cut to (design §5.0, "An element's clip to a path", row R5).
+    /// </summary>
+    public NodeClips? Clips => _clips;
+
+    /// <summary>
+    /// Gets a value indicating whether the node has an opacity below 1, a transform, or a clip of its own, so that the draw stage
     /// pushes a scope around its subtree. The draw stage reads it instead of the two values, which a frame would otherwise copy for every node (row V1c).
     /// </summary>
     internal bool Scoped { get; private set; }
@@ -156,12 +162,50 @@ internal sealed class NodeVisual
         (_rare.DrawnSize, _rare.TextShadows) = (drawnSize, textShadows);
     }
 
-    private void SetScope(float opacity, Matrix3x2? transform, NodeClipOut? clipOut)
+    /// <summary>
+    /// Sets the path the node is cut to.
+    /// </summary>
+    /// <param name="path">The path; <see langword="null"/> for none.</param>
+    /// <returns>Whether anything changed.</returns>
+    internal bool SetClipPath(PathGeometry? path)
+    {
+        if (path is null && _clips is null)
+        {
+            return false;
+        }
+
+        bool isChanged = (_clips ??= new NodeClips()).SetPath(path);
+        SetScope(_opacity, _transform);
+        return isChanged;
+    }
+
+    /// <summary>
+    /// Sets the function that writes the path the node is cut to for its size.
+    /// </summary>
+    /// <param name="shape">The function.</param>
+    /// <param name="fillRule">Which points are inside the path.</param>
+    /// <returns>Whether anything changed.</returns>
+    internal bool SetClipShape(ClipShape shape, FillRule fillRule)
+    {
+        bool isChanged = (_clips ??= new NodeClips()).SetShape(shape, fillRule);
+        SetScope(_opacity, _transform);
+        return isChanged;
+    }
+
+    private void SetClipOut(NodeClipOut? value)
+    {
+        if (value is not null || _clips is not null)
+        {
+            (_clips ??= new NodeClips()).CutOut = value;
+            SetScope(_opacity, _transform);
+        }
+    }
+
+    private void SetScope(float opacity, Matrix3x2? transform)
     {
         _opacity = opacity;
         _transform = transform;
-        _clipOut = clipOut;
-        Scoped = opacity != 1 || transform is not null || clipOut is not null;
+        Scoped = opacity != 1 || transform is not null || _clips is { CutOut: not null } or { IsCutToPath: true };
     }
 }
 
@@ -202,15 +246,71 @@ internal sealed class NodeClipOut(Rect box, CornerRadii radii)
 }
 
 /// <summary>
-/// The mark of a child of a strip's item that stays at the visible start of its span (<see cref="ElementExtensions.PinToSpanStart"/>),
-/// with the shift its node of the accessibility tree took last, so that a scroll that leaves the shift marks nothing.
+/// The mark of a child of a strip's item, or of a table row's cell, that stays at the visible start of its span (<see
+/// cref="ElementExtensions.PinToSpanStart"/>), with the shift the accessibility tree took last, so that a scroll that leaves the
+/// shift marks nothing.
 /// </summary>
 internal sealed class SpanPin
 {
     /// <summary>
-    /// Gets or sets the shift the node's box for assistive technology was last marked for.
+    /// Gets or sets the shift the accessibility tree last placed the node, or a node inside it, with.
     /// </summary>
-    public float Marked { get; set; }
+    public float Taken { get; set; }
+
+    /// <summary>
+    /// Returns how far the draw, the hit test, and the accessibility tree move a marked child across: by min(edge − the item's
+    /// start, the item's length − the child's length), and at least 0 (design §3.4, "項目の中の子を、見えている始まりの端に留める");
+    /// the item is the strip's item or the cell the child is in, and the edge the viewport's start, or the frozen columns' end when
+    /// columns are frozen. A child of a frozen column's cell, which stays itself, and a node in neither are not moved.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="child">A live node with the mark.</param>
+    /// <returns>The shift, in logical pixels.</returns>
+    public static float ShiftOf(UiTree tree, NodeHandle child)
+    {
+        NodeHandle item = tree.Nodes.GetRef(child).Parent;
+        NodeHandle holder = item.IsNone ? default : tree.Nodes.GetRef(item).Parent;
+        if (holder.IsNone)
+        {
+            return 0;
+        }
+
+        float edge;
+        switch (tree.Nodes.GetRef(holder).Layout.Style.Algorithm)
+        {
+            case LayoutAlgorithm.Spans { Host: { } strip }:
+                edge = strip.PinEdge;
+                break;
+            case LayoutAlgorithm.Cells { Host: { } row } when !row.IsFrozen(item):
+                edge = row.PinEdge;
+                break;
+            default:
+                return 0;
+        }
+
+        Rect box = tree.Nodes.GetRef(item).Layout.Rect;
+        return Math.Max(0, Math.Min(edge - box.X, box.Width - tree.Nodes.GetRef(child).Layout.Rect.Width));
+    }
+
+    /// <summary>
+    /// Marks the marked children of a strip's items, or of a row's cells, for the accessibility tree, when their shift is not the one
+    /// it took: their boxes there are where they are drawn.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="holder">The live strip or row.</param>
+    public static void MarkIn(UiTree tree, NodeHandle holder)
+    {
+        for (NodeHandle item = tree.Nodes.GetRef(holder).FirstChild; !item.IsNone; item = tree.Nodes.GetRef(item).NextSibling)
+        {
+            for (NodeHandle child = tree.Nodes.GetRef(item).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (tree.SpanPinOf(child) is { } pin && !ShiftOf(tree, child).Equals(pin.Taken))
+                {
+                    tree.MarkAccessibilityMoved(child);
+                }
+            }
+        }
+    }
 }
 
 /// <summary>

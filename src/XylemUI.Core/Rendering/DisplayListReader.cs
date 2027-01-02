@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -27,6 +28,8 @@ public ref struct DisplayListReader
     private readonly ReadOnlySpan<StateRecord> _states;
     private readonly ReadOnlySpan<ClipCommand> _clips;
     private readonly ReadOnlySpan<ImageRecord> _images;
+    private readonly ReadOnlySpan<PathRecord> _paths;
+    private readonly DisplayList _list;
     private int _command;
     private int _rect;
     private int _color;
@@ -39,6 +42,7 @@ public ref struct DisplayListReader
     private int _group;
     private int _state;
     private int _image;
+    private int _path;
     private CommandTag? _current;
 
     /// <summary>
@@ -63,6 +67,8 @@ public ref struct DisplayListReader
         _states = list.States;
         _clips = list.Clips;
         _images = list.Images;
+        _paths = list.Paths;
+        _list = list;
         Brushes = list.Brushes;
     }
 
@@ -102,6 +108,7 @@ public ref struct DisplayListReader
                 || _group != _groups.Length
                 || _state != _states.Length
                 || _image != _images.Length
+                || _path != _paths.Length
             )
             {
                 Invariant.Fail("A display list stream has data left after its last command.");
@@ -259,7 +266,16 @@ public ref struct DisplayListReader
         ref readonly GroupRecord record = ref _groups[_group++];
         float width = MathF.Max(0, record.Right - record.Left);
         float height = MathF.Max(0, record.Bottom - record.Top);
-        return new GroupCommand(width > 0 ? record.Left : 0, height > 0 ? record.Top : 0, width, height, record.Alpha, record.Layer, record.Clip);
+        if (record.Path >= 0)
+        {
+            // The paths are in the order they were written, and a clip's is written at its start.
+            _path++;
+        }
+
+        return new GroupCommand(width > 0 ? record.Left : 0, height > 0 ? record.Top : 0, width, height, record.Alpha, record.Layer, record.Clip)
+        {
+            Path = record.Path,
+        };
     }
 
     /// <summary>
@@ -309,6 +325,24 @@ public ref struct DisplayListReader
         Color color = Unpack(_colors[_color++]);
         ref readonly ImageRecord record = ref _images[_image++];
         return new ImageCommand(rect[0], rect[1], rect[2], rect[3], color, record.Image, record.Source);
+    }
+
+    /// <summary>
+    /// Reads the current command as a path (row R5).
+    /// </summary>
+    /// <returns>The path; it is valid until the display list is written again.</returns>
+    internal PathCommand ReadPath()
+    {
+        if (_current != CommandTag.Path)
+        {
+            Invariant.Fail("ReadPath was called for a command that is not a Path.");
+        }
+
+        _current = null;
+        Color color = Unpack(_colors[_color++]);
+        ref readonly PathRecord record = ref _paths[_path++];
+        _list.GetPath(record, out ReadOnlySpan<PathVerb> verbs, out ReadOnlySpan<Vector2> points);
+        return new PathCommand(in record, _path - 1, _list.Scale, color, verbs, points);
     }
 
     /// <summary>

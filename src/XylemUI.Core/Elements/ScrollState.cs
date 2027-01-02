@@ -33,6 +33,9 @@ public sealed class ScrollState : IScrollable
     // Whether a position was given since the state has no range (MoveTo), also one it had already.
     private bool _placed;
 
+    // Whether the content of the last range starts at its right end (StartLeaf).
+    private bool _startsAtRight;
+
     /// <summary>
     /// Gets the scroll position, in logical pixels: how far the content is moved up and to the left, from 0 to
     /// <see cref="MaxOffset"/>.
@@ -118,6 +121,13 @@ public sealed class ScrollState : IScrollable
     /// Gets the node it is attached to.
     /// </summary>
     internal NodeHandle Node { get; private set; }
+
+    /// <summary>
+    /// Gets or sets the text leaf whose text the container shows on one line, or none. While that line is read from right to left, a
+    /// layout keeps how far the position is from the right end, where the text starts, as it keeps the position from the left end for
+    /// any other content (design §4.9, "The start of a line longer than the field").
+    /// </summary>
+    internal NodeHandle StartLeaf { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether a layout wrote the state's range since it was attached.
@@ -236,7 +246,7 @@ public sealed class ScrollState : IScrollable
         if (after != before)
         {
             _zoom.Set(after);
-            PublishZoomedRange();
+            PublishZoomedRange(_offset.Peek());
             Invalidation.Invalidate(tree, Node, ChangeKind.TransformProp);
             tree.MarkAccessibilitySelf(Node);
         }
@@ -265,7 +275,7 @@ public sealed class ScrollState : IScrollable
             _zoom.Set(zoom);
             if (_hasRange)
             {
-                PublishZoomedRange();
+                PublishZoomedRange(_offset.Peek());
             }
         }
     }
@@ -311,7 +321,7 @@ public sealed class ScrollState : IScrollable
             return false;
         }
 
-        target = snap.Step(_offset.Peek(), delta, _maxOffset.Peek(), _viewport.Peek(), SnapPoints.SlackFor(Tree.Scale));
+        target = snap.Step(_offset.Peek(), delta, _maxOffset.Peek(), _viewport.Peek(), SnapPoints.SlackFor(Tree.WindowOfPart(Node).Scale));
         return true;
     }
 
@@ -447,8 +457,19 @@ public sealed class ScrollState : IScrollable
     /// <param name="viewport">The viewport.</param>
     /// <param name="extent">The size of the content at a factor of 1, from the start of the viewport to the end of its overflow;
     /// for a box that zooms only, the largest position plus the viewport for another.</param>
-    internal void Publish(Vector2 maxOffset, Size viewport, Vector2 extent)
+    /// <param name="startsAtRight">Whether the content starts at its right end (<see cref="StartLeaf"/>).</param>
+    internal void Publish(Vector2 maxOffset, Size viewport, Vector2 extent, bool startsAtRight = false)
     {
+        Vector2 offset = _offset.Peek();
+        float before = _maxOffset.Peek().X;
+        if (startsAtRight != _startsAtRight || (startsAtRight && maxOffset.X != before))
+        {
+            // The distance from the start stays: 0 before the first range, so that the start shows first.
+            float read = _startsAtRight ? before - offset.X : offset.X;
+            offset.X = startsAtRight ? maxOffset.X - read : read;
+            _startsAtRight = startsAtRight;
+        }
+
         _hasRange = true;
         _layoutMax = maxOffset;
         _extent = extent;
@@ -456,7 +477,7 @@ public sealed class ScrollState : IScrollable
         _viewport.Set(viewport);
         if (!_zoomOwed)
         {
-            PublishZoomedRange();
+            PublishZoomedRange(offset);
             return;
         }
 
@@ -465,18 +486,18 @@ public sealed class ScrollState : IScrollable
         _zoomOwed = false;
         Vector2 center = _zoomOwedCenter ?? new Vector2(viewport.Width * 0.5f, viewport.Height * 0.5f);
         Vector2 point = (center + _offset.Peek()) / _zoomOwedFrom;
-        PublishZoomedRange();
+        PublishZoomedRange(offset);
         _ = ZoomKeeping(_zoom.Peek(), point, center, ScrollSource.App);
     }
 
     // Writes the range of the zoomed content, the content's size times the factor less the viewport and at least 0 (at 1, the
-    // layout's range), and keeps the position in it.
-    private void PublishZoomedRange()
+    // layout's range), and keeps a position in it.
+    private void PublishZoomedRange(Vector2 offset)
     {
         Size viewport = _viewport.Peek();
         float zoom = _zoom.Peek();
         Vector2 maxOffset = zoom == 1 ? _layoutMax : Vector2.Max(Vector2.Zero, (_extent * zoom) - new Vector2(viewport.Width, viewport.Height));
         _maxOffset.Set(maxOffset);
-        _ = SetOffset(Vector2.Clamp(_offset.Peek(), Vector2.Zero, maxOffset));
+        _ = SetOffset(Vector2.Clamp(offset, Vector2.Zero, maxOffset));
     }
 }

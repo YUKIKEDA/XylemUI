@@ -32,7 +32,7 @@ public sealed partial class DisplayList
     internal int Build { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether <see cref="HitRegion"/> writes nothing: a draw function inside a subtree that takes
+    /// Gets or sets a value indicating whether no hit region is written: a draw function inside a subtree that takes
     /// no pointer (design §7.3, "Passing the pointer").
     /// </summary>
     internal bool HitsSuppressed { get; set; }
@@ -259,11 +259,21 @@ public sealed partial class DisplayList
             return false;
         }
 
+        if (entry.Path >= 0 && !HoldsPath(entry.Path, local))
+        {
+            return false;
+        }
+
         // A clip's layer draws its children with its own clip alone; the clips around it are applied when it is composited.
         for (int group = entry.Group; group >= 0; group = _scopes!.Records[group].ClipLayer)
         {
-            int around = _scopes!.Records[group].State;
-            if (around >= 0 && !InClips(_scopes.States[around], point))
+            ref readonly GroupRecord layer = ref _scopes!.Records[group];
+            if (layer.State >= 0 && !InClips(_scopes.States[layer.State], point))
+            {
+                return false;
+            }
+
+            if (layer.Path >= 0 && !InClipPath(layer, point))
             {
                 return false;
             }

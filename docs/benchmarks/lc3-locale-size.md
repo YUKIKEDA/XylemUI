@@ -4,7 +4,7 @@
 
 ## 条件
 
-2026-12-05、Windows 11（ビルド 26300）、.NET SDK 10.0.404（ILCompiler 10.0.15）、NativeAOT の Release、win-x64、`-p:IlcGenerateMapFile=true`。コードは PR #1032 のヘッド（`ab740e01`。実装の 3 つ目までの生成器）に、計測のプロジェクト `benchmarks/MessagesSize/` を足したもの（`bffd97dd`）である。PR #1032 は、その後の直し（`Interlocked.CompareExchange`、`UsesHours` の絞り込みなど）を入れて `5ae5825c` でマージされた。マージされた生成器では測り直していない。結論（すべてを登録すると 2 MB を超え、登録しないロケールは残らない）は、この直しでは変わらない見込みである。大きさの計測なので、CPU の負荷は結果に効かない。5 つの変種の発行は合わせて 40 秒だった。`none`・`ten`・`all` は、もう一度発行して、同じバイト数になることを確かめた。
+2026-12-05、Windows 11（ビルド 26300）、.NET SDK 10.0.404（ILCompiler 10.0.15）、NativeAOT の Release、win-x64、`-p:IlcGenerateMapFile=true`。コードは PR #1032 のヘッド（`ab740e01`。実装の 3 つ目までの生成器）に、計測のプロジェクト `benchmarks/MessagesSize/` を足したもの（`bffd97dd`）である。このプロジェクトは今の main には無く、`ea1118a9` にある（下の「再現」。Issue #2421）。PR #1032 は、その後の直し（`Interlocked.CompareExchange`、`UsesHours` の絞り込みなど）を入れて `5ae5825c` でマージされた。マージされた生成器では測り直していない。結論（すべてを登録すると 2 MB を超え、登録しないロケールは残らない）は、この直しでは変わらない見込みである。大きさの計測なので、CPU の負荷は結果に効かない。5 つの変種の発行は合わせて 40 秒だった。`none`・`ten`・`all` は、もう一度発行して、同じバイト数になることを確かめた。
 
 ## 走らせる前の見込み
 
@@ -108,7 +108,11 @@ Flutter は、`GlobalMaterialLocalizations.delegate` が `getMaterialTranslation
 
 ## 再現
 
+測った時のコード（PR #1035 のマージのコミット `ea1118a9`）を取り出し、その中で走らせる。
+
 ```powershell
+git worktree add <folder> ea1118a9
+Set-Location <folder>
 $env:PATH += ';C:\Program Files (x86)\Microsoft Visual Studio\Installer'
 pwsh -NoProfile -File benchmarks/MessagesSize/measure.ps1 -Flutter <Flutter のチェックアウト> -Out <dir>
 # 変種ごとに <dir>\<変種>\MessagesSize.exe と <dir>\<変種>.map.xml を書き、大きさと警告の数を出す
@@ -118,4 +122,4 @@ dumpbin /headers <dir>\all\MessagesSize.exe
 
 Flutter のチェックアウトは、タグ 3.47.8 の git のオブジェクトがあればよい（sparse checkout でよい）。`convert_material.py` は、タグのコミットが上の SHA と違えば止まる。
 
-実装の 4 つ目（PR #1044）の後は、生成器が、実行ファイルのアプリ自身の辞書のロケールをすべてモジュールの初期化子で登録する（設計書 §4.11「実装の 4 つ目が置いた形」）。そのため、このプログラムの `none`・`en`・`en-ja`・`ten` は、登録を減らした形にならず、このままでは再現しない。上の数を再現するには、測った時のコード（PR #1035 のマージのコミット `ea1118a9`）で走らせる。`measure.ps1` は、実装の 4 つ目の後のコード（`MessageBundles` のあるコード）では、そう書いて止まる。
+実装の 4 つ目（PR #1044）の後は、生成器が、実行ファイルのアプリ自身の辞書のロケールをすべてモジュールの初期化子で登録する（設計書 §4.11「実装の 4 つ目が置いた形」）。そのため、このプログラムの `none`・`en`・`en-ja`・`ten` は、登録を減らした形にならず、今のコードでは再現しない。そのため main から消した（Issue #2421）。

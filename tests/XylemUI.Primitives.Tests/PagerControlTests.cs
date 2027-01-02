@@ -91,7 +91,7 @@ public sealed class PagerControlTests
         _ = scene.App.Focus(four);
         _ = scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
-        (int, bool, bool) entered = (scene.Selected.Get(), scene.App.Tree.Focus.Focused == four.Node, scene.Button(3).Node == four.Node);
+        (int, bool, bool) entered = (scene.Selected.Get(), scene.App.Tree.MainWindow.Focus.Focused == four.Node, scene.Button(3).Node == four.Node);
         _ = scene.App.Focus(scene.Button(19));
         _ = scene.App.Keyboard.Press(Key.Space);
         _ = scene.App.PumpAndSettle();
@@ -486,7 +486,7 @@ public sealed class PagerControlTests
 
         public string FocusedName()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             if (focused == Editor.Node)
             {
                 return "editor";

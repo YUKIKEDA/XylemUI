@@ -52,7 +52,7 @@ public static partial class Fluent
         ArgumentNullException.ThrowIfNull(value);
         CheckSlider(size, tickFrequency, tickPlacement);
         var dress = new SliderDress(options ?? new SliderOptions(), size, tickFrequency, tickPlacement, style, () => value.Get(), null);
-        return dress.Mark(Primitive.Slider(value, dress.Options(showValueTip)));
+        return SettingsField.Mark(dress.Mark(Primitive.Slider(value, dress.Options(showValueTip))));
     }
 
     /// <summary>
@@ -89,7 +89,7 @@ public static partial class Fluent
         ArgumentNullException.ThrowIfNull(value);
         CheckSlider(size, tickFrequency, tickPlacement);
         var dress = new SliderDress(options ?? new SliderOptions(), size, tickFrequency, tickPlacement, style, null, () => value.Get());
-        return dress.Mark(Primitive.Slider(value, dress.Options(showValueTip)));
+        return SettingsField.Mark(dress.Mark(Primitive.Slider(value, dress.Options(showValueTip))));
     }
 
     /// <summary>

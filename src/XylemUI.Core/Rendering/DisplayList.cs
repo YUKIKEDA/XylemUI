@@ -146,7 +146,7 @@ public sealed partial class DisplayList
     /// (row R4): shapes, shadows, lines, ellipses, arcs, sectors, glyph runs with a gradient, and images (row IM1). A renderer sizes
     /// its buffers by it.
     /// </summary>
-    public int ShapeCount => _usedShapes + _usedCurves + _brushedRuns + _usedImages;
+    public int ShapeCount => _usedShapes + _usedCurves + _brushedRuns + _usedImages + _usedPaths;
 
     /// <summary>
     /// Gets the number of opacity groups written since the last <see cref="Reset"/> (row R4c); a renderer writes a list without
@@ -183,6 +183,19 @@ public sealed partial class DisplayList
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a positive number.</exception>
     public void Reset(float scale = 1)
     {
+        ClearCommands(scale);
+        _curves?.BeginFrame();
+        _waves?.BeginFrame();
+    }
+
+    /// <summary>
+    /// Forgets the commands as <see cref="Reset"/> does, but without a new frame for the kept shapes: for a list that is cleared again
+    /// before it is written, whose shapes would otherwise all count as not drawn.
+    /// </summary>
+    /// <param name="scale">The scale, as for <see cref="Reset"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a positive number.</exception>
+    internal void ClearCommands(float scale)
+    {
         if (!(scale > 0) || !float.IsFinite(scale))
         {
             throw new ArgumentOutOfRangeException(nameof(scale), scale, "The scale is not a positive number.");
@@ -209,6 +222,13 @@ public sealed partial class DisplayList
             _usedSurfaces = 0;
         }
 
+        // The records hold the paths themselves: a list drawn without paths afterwards keeps none of them alive.
+        Array.Clear(_paths, 0, _usedPaths);
+        Array.Clear(_hitPaths, 0, _usedHitPaths);
+        _usedPaths = 0;
+        _usedHitPaths = 0;
+        _usedVerbs = 0;
+        _usedPoints = 0;
         _textPaintCount = 0;
         _brushedRuns = 0;
         _groupDepth = 0;
@@ -317,8 +337,8 @@ public sealed partial class DisplayList
     }
 
     /// <summary>
-    /// Ends the innermost scope that <see cref="PushOpacity"/>, <see cref="PushClip"/>, or <see cref="PushTransform"/> started.
-    /// For a group, whether its children are drawn into a layer is decided here, from whether they overlap: the bounds of each
+    /// Ends the innermost scope that <see cref="PushOpacity"/>, <see cref="PushClip(float, float, float, float, in CornerRadii)"/>, or
+    /// <see cref="PushTransform"/> started. For a group, whether its children are drawn into a layer is decided here, from whether they overlap: the bounds of each
     /// child are compared with the union of the bounds of the ones before it, as Flutter's display list compares them, so that two
     /// children are never taken as apart when they overlap.
     /// </summary>
@@ -387,6 +407,7 @@ public sealed partial class DisplayList
             Clip = clip,
             State = _state,
             ClipLayer = _clipLayer,
+            Path = -1,
         };
         _clipLayer = clip ? _groupRecords : _clipLayer;
         _groupRecords++;
@@ -414,6 +435,11 @@ public sealed partial class DisplayList
             CommandCount--;
             _usedColors--;
             _groupRecords--;
+            if (scopes.Records[_groupRecords].Path >= 0)
+            {
+                _paths[--_usedPaths] = default;
+            }
+
             return;
         }
 
@@ -423,7 +449,9 @@ public sealed partial class DisplayList
         record.Top = frame.Top;
         record.Right = frame.Right;
         record.Bottom = frame.Bottom;
-        if (_nativeViewCount > frame.NativeViews && !record.Clip)
+
+        // The layer of a clip has an opacity only when it is a path's that takes its node's.
+        if (_nativeViewCount > frame.NativeViews && (!record.Clip || record.Alpha < 1))
         {
             FadeNativeViews(ref record, frame);
         }
@@ -712,6 +740,12 @@ public sealed partial class DisplayList
             return;
         }
 
+        if (dash.Pattern is not null)
+        {
+            DrawLinePath(new Vector2(x1, y1), new Vector2(x2, y2), stroke);
+            return;
+        }
+
         float ax = TScope.In ? (x1 * scale) + _shift.X : x1 * scale;
         float ay = TScope.In ? (y1 * scale) + _shift.Y : y1 * scale;
         float bx = TScope.In ? (x2 * scale) + _shift.X : x2 * scale;
@@ -774,9 +808,8 @@ public sealed partial class DisplayList
     }
 
     /// <summary>
-    /// Appends the outline of an ellipse given by its center and radii in logical pixels. A dashed outline needs equal radii (a
-    /// circle), whose dashes start at the top and run clockwise; the dashes of an ellipse come with roadmap row R5. A radius or a
-    /// width of 0 draws nothing.
+    /// Appends the outline of an ellipse given by its center and radii in logical pixels. Its dashes start at the top
+    /// and run clockwise. A radius or a width of 0 draws nothing.
     /// </summary>
     /// <param name="centerX">The center's x, in logical pixels.</param>
     /// <param name="centerY">The center's y.</param>
@@ -784,7 +817,7 @@ public sealed partial class DisplayList
     /// <param name="radiusY">The radius along y.</param>
     /// <param name="stroke">How the outline is drawn; a gradient's fractions are of the ellipse's box grown by half the width.</param>
     /// <exception cref="ArgumentOutOfRangeException">A radius or the stroke's width is negative or not a number.</exception>
-    /// <exception cref="ArgumentException">The dash pattern is not valid, or the ellipse with a dash pattern is not a circle.</exception>
+    /// <exception cref="ArgumentException">The dash pattern is not valid.</exception>
     public void DrawEllipse(float centerX, float centerY, float radiusX, float radiusY, in Stroke stroke)
     {
         if (_mode != 0)
@@ -808,13 +841,14 @@ public sealed partial class DisplayList
         CheckRadius(radiusY, nameof(radiusY));
         float scale = Scale;
         float width = StrokeWidth(stroke, scale, out Dash dash, out bool dashed);
-        if (dashed && radiusX != radiusY)
-        {
-            throw new ArgumentException("A dashed outline is that of a circle: the dashes of an ellipse come with row R5.", nameof(stroke));
-        }
-
         if (width == 0 || radiusX == 0 || radiusY == 0)
         {
+            return;
+        }
+
+        if (dashed && (radiusX != radiusY || dash.Pattern is not null))
+        {
+            DrawArcPath(centerX, centerY, radiusX, radiusY, 0, 360, stroke);
             return;
         }
 
@@ -860,6 +894,12 @@ public sealed partial class DisplayList
         float width = StrokeWidth(stroke, Scale, out Dash dash, out bool dashed);
         if (width == 0 || radius == 0 || (sweepAngle == 0 && stroke.Cap == LineCap.Flat))
         {
+            return;
+        }
+
+        if (dash.Pattern is not null)
+        {
+            DrawArcPath(centerX, centerY, radius, radius, startAngle, sweepAngle, stroke);
             return;
         }
 
@@ -1570,25 +1610,12 @@ public sealed partial class DisplayList
     // The stroke's width in physical pixels, 0 for none, and its dash pattern in physical pixels.
     private static float StrokeWidth(in Stroke stroke, float scale, out Dash dash, out bool dashed)
     {
-        if (!(stroke.Width >= 0) || !float.IsFinite(stroke.Width))
-        {
-            throw new ArgumentOutOfRangeException(nameof(stroke), stroke.Width, "The stroke's width is not a number at or above 0.");
-        }
-
+        StrokeValues.Check(stroke, nameof(stroke));
         dashed = stroke.Dash is not null;
         dash = default;
         if (stroke.Dash is { } pattern)
         {
-            bool numbers = float.IsFinite(pattern.On) && float.IsFinite(pattern.Off) && float.IsFinite(pattern.Offset);
-            if (!numbers || pattern.On < 0 || pattern.Off < 0 || pattern.On + pattern.Off == 0)
-            {
-                throw new ArgumentException(
-                    "A dash pattern's lengths are numbers at or above 0 and not both 0, and its offset is a number.",
-                    nameof(stroke)
-                );
-            }
-
-            dash = new Dash(pattern.On * scale, pattern.Off * scale, pattern.Offset * scale);
+            dash = pattern.Pattern is null ? new Dash(pattern.On * scale, pattern.Off * scale, pattern.Offset * scale) : pattern;
         }
 
         return stroke.Width * scale;
