@@ -869,6 +869,30 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets what decides the direction each paragraph of text is read in (design §4.2): a text node's own, or, on another node, the
+    /// value the text nodes below it take where neither they nor a nearer node set one; <see cref="TextReadingOrder.Content"/> where
+    /// none does. The lines stay at the side the layout's direction starts at. A new value shapes the text nodes again; the same
+    /// value again changes nothing. A password field follows the layout's direction whatever this says.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">What decides the direction.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of <see cref="TextReadingOrder"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element ReadingOrder(this Element element, TextReadingOrder value)
+    {
+        UiThread.VerifyAccess();
+        if ((uint)value > (uint)TextReadingOrder.Layout)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The reading order is a value of TextReadingOrder.");
+        }
+
+        return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.ReadingOrder, ReadingOrder = value });
+    }
+
+    /// <summary>
     /// Sets how a text node that does not fit its content box is cut with an ellipsis, "…" (design §4.13): a text node's own, or, on
     /// another node, the trimming the text nodes below it take where neither they nor a nearer node set one; none, on one line, where
     /// none does. The trimming and the most lines are one value, which is inherited whole. A trimmed text node shows at most

@@ -1534,7 +1534,12 @@ internal sealed partial class UiTree
         Size viewport = ViewportOf(node);
         Vector2 size = new(viewport.Width, viewport.Height);
         Vector2 extent = _zooms.Count > 0 && _zooms.ContainsKey(node) ? Vector2.Max(Vector2.Zero, reach + size) : max + size;
-        state.Publish(max, viewport, extent);
+        bool startsAtRight =
+            state.StartLeaf != default
+            && Nodes.IsAlive(state.StartLeaf)
+            && Nodes.GetRef(state.StartLeaf).Text is { } leaf
+            && TextCaret.StartsAtRight(leaf);
+        state.Publish(max, viewport, extent, startsAtRight);
     }
 
     /// <summary>
@@ -2012,6 +2017,7 @@ internal sealed partial class UiTree
         {
             OwnAlignment = (own & TextStyleFields.Alignment) != 0,
             OwnSpacing = (own & TextStyleFields.Spacing) != 0,
+            OwnReadingOrder = (own & TextStyleFields.ReadingOrder) != 0,
         };
         created.TextOwnFields = own;
         return handle;
