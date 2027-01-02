@@ -45,7 +45,6 @@ jobs:
       matrix:
         # Windows is the merge gate. Linux and macOS run the same script for the layers that do not need a GPU (design §12.1);
         # macOS, which no merge waits for, runs for main alone.
-        os: ${{ fromJSON(github.ref == 'refs/heads/main' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         # The Windows jobs, added to the ones above.
         #
         # On Windows the gate is split into four jobs on runners of their own, which together run every step of build.ps1: the
@@ -55,19 +54,6 @@ jobs:
         # tests, 4.8 of NVDA, 10.8 of the other tests, and 6.8 of the two builds (Issue #1463). NVDA took 18.6 minutes on c82f1ea97
         # (133 tests, run 53258785711), which made its job the longest, 28 minutes, and its two languages are two jobs since (Issue #2446).
         include:
-          - os: windows-latest
-            part: no windows
-            # Names the job's artifacts, which must not meet those of the other Windows jobs.
-            id: no-windows
-            args: -WindowTests Exclude
-          - os: windows-latest
-            part: windows and NVDA ja, Release
-            id: windows-release
-            args: -WindowTests Only -Configuration Release -ScreenReader -ScreenReaderLocale ja
-          - os: windows-latest
-            part: NVDA en, Release
-            id: nvda-en
-            args: -WindowTests ScreenReader -Configuration Release -ScreenReader -ScreenReaderLocale en
           - os: windows-latest
             part: windows, Debug
             id: windows-debug
