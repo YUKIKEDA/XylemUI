@@ -12,9 +12,8 @@ namespace XylemUI.Text.LineBreak;
 // the space; a line that starts there has the space at the end of the line before.
 internal sealed partial class ShapingResult
 {
-    private int[] _spaces = [];
-    private float[] _spaceWidths = [];
-    private int _spaceCount;
+    // Made when a text first has a place: a field of a reference, not the arrays and their count, in every text leaf.
+    private Spaces? _spaces;
 
     private enum AutoSpaceClass : byte
     {
@@ -27,7 +26,11 @@ internal sealed partial class ShapingResult
     // Adds the spaces to the glyphs shaped and keeps their positions: a walk of the text, only when a run asks for them.
     private void AddAutoSpaces(ReadOnlySpan<char> text, bool asked)
     {
-        _spaceCount = 0;
+        if (_spaces is not null)
+        {
+            _spaces.Count = 0;
+        }
+
         if (!asked)
         {
             return;
@@ -77,27 +80,41 @@ internal sealed partial class ShapingResult
             _unsafe[_glyphAt[position]] = true;
         }
 
-        if (_spaceCount == _spaces.Length)
-        {
-            int size = Math.Max(4, 2 * _spaceCount);
-            Array.Resize(ref _spaces, size);
-            Array.Resize(ref _spaceWidths, size);
-        }
-
-        _spaces[_spaceCount] = position;
-        _spaceWidths[_spaceCount++] = space;
+        _spaces ??= new Spaces();
+        _spaces.Add(position, space);
     }
 
     // The space before a position, which a line that ends there leaves out as it does its trailing spaces: 0 for a text without
     // one. Inlined, so that such a text tests one field.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private float AutoSpaceAt(int position) => _spaceCount == 0 ? 0 : AutoSpaceBefore(position);
+    private float AutoSpaceAt(int position) => _spaces is { Count: > 0 } spaces ? spaces.Before(position) : 0;
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private float AutoSpaceBefore(int position)
+    // The places of a text, in order, and their widths.
+    private sealed class Spaces
     {
-        int found = Array.BinarySearch(_spaces, 0, _spaceCount, position);
-        return found >= 0 ? _spaceWidths[found] : 0;
+        private int[] _positions = new int[4];
+        private float[] _widths = new float[4];
+
+        public int Count { get; set; }
+
+        public void Add(int position, float width)
+        {
+            if (Count == _positions.Length)
+            {
+                Array.Resize(ref _positions, 2 * Count);
+                Array.Resize(ref _widths, 2 * Count);
+            }
+
+            _positions[Count] = position;
+            _widths[Count++] = width;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public float Before(int position)
+        {
+            int found = Array.BinarySearch(_positions, 0, Count, position);
+            return found >= 0 ? _widths[found] : 0;
+        }
     }
 
     // CSS Text 4 §8.4.1: ideographs are the kana of U+3041 to U+30FF but their punctuation, the CJK strokes, the Katakana phonetic

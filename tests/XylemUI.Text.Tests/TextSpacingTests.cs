@@ -181,7 +181,7 @@ public sealed class TextSpacingTests(UiThreadFixture ui) : IDisposable
                 (ref NodeTextWriter writer) =>
                 {
                     writer.Write("日");
-                    using (writer.Style(new SpanStyle { Code = true }))
+                    using (writer.Code())
                     {
                         writer.Write("A日B");
                     }

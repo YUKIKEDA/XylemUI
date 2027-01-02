@@ -14,7 +14,8 @@ namespace XylemUI;
 /// <param name="Language">The language, or <see langword="null"/>.</param>
 /// <param name="LetterSpacing">The logical pixels added to each grapheme cluster's advance, or <see langword="null"/>.</param>
 /// <param name="Features">The OpenType features, or <see langword="null"/>.</param>
-/// <param name="Code">Whether the range is code, with no space between Japanese and Latin text inside it (<see cref="SpanStyle.Code"/>).</param>
+/// <param name="Code">Whether the range is code, with no space between Japanese and Latin text inside it (design §4.14, "コード";
+/// <see cref="NodeTextWriterExtensions.Code"/>).</param>
 internal readonly record struct LayoutRun(
     int Start,
     int Length,
@@ -44,13 +45,13 @@ internal readonly record struct LayoutRun(
     /// </summary>
     /// <param name="style">The style to compare.</param>
     /// <returns><see langword="true"/> when the layout is the same; otherwise <see langword="false"/>.</returns>
-    public bool SameLayout(in SpanStyle style) =>
-        Font == style.Font
+    public bool SameLayout(in SpanStyle style, bool code) =>
+        Code == code
+        && Font == style.Font
         && Size == style.Size
         && Language == style.Language
         && LetterSpacing == style.LetterSpacing
-        && ReferenceEquals(Features, style.Features)
-        && Code == style.Code;
+        && ReferenceEquals(Features, style.Features);
 }
 
 /// <summary>
@@ -383,25 +384,17 @@ internal sealed class TextRanges
     /// <param name="length">Its length.</param>
     /// <param name="style">Its style, resolved through the ranges around it.</param>
     /// <param name="link">Its link, or -1.</param>
-    public void Add(int start, int length, in SpanStyle style, int link)
+    /// <param name="code">Whether it is code.</param>
+    public void Add(int start, int length, in SpanStyle style, int link, bool code = false)
     {
-        if (_layoutCount > 0 && _layout[_layoutCount - 1].SameLayout(style))
+        if (_layoutCount > 0 && _layout[_layoutCount - 1].SameLayout(style, code))
         {
             _layout[_layoutCount - 1] = _layout[_layoutCount - 1] with { Length = start + length - _layout[_layoutCount - 1].Start };
         }
         else
         {
             Grow(ref _layout, _layoutCount);
-            _layout[_layoutCount++] = new LayoutRun(
-                start,
-                length,
-                style.Font,
-                style.Size,
-                style.Language,
-                style.LetterSpacing,
-                style.Features,
-                style.Code
-            );
+            _layout[_layoutCount++] = new LayoutRun(start, length, style.Font, style.Size, style.Language, style.LetterSpacing, style.Features, code);
         }
 
         if (_paintCount > 0 && _paint[_paintCount - 1].SameLook(style, link) && TextShadows.Same(ShadowsOf(_paint[_paintCount - 1]), style.Shadows))
@@ -487,7 +480,7 @@ internal sealed class TextRanges
 /// </summary>
 internal sealed class TextRangeWriter
 {
-    private (SpanStyle Style, int Link)[] _open = new (SpanStyle, int)[4];
+    private (SpanStyle Style, int Link, bool Code)[] _open = new (SpanStyle, int, bool)[4];
     private int _depth;
     private int _boundary;
 
@@ -529,16 +522,17 @@ internal sealed class TextRangeWriter
     /// <param name="at">Where the range starts: what the writer has written.</param>
     /// <param name="style">Its style.</param>
     /// <param name="link">Its link, or -1 to keep the link of the range around it.</param>
-    public void Open(int at, in SpanStyle style, int link)
+    /// <param name="code">Whether the range is code; a range inside code is code too.</param>
+    public void Open(int at, in SpanStyle style, int link, bool code = false)
     {
         Close(at, pop: false);
-        (SpanStyle Style, int Link) outer = _depth > 0 ? _open[_depth - 1] : (default, -1);
+        (SpanStyle Style, int Link, bool Code) outer = _depth > 0 ? _open[_depth - 1] : (default, -1, false);
         if (_depth == _open.Length)
         {
             Array.Resize(ref _open, _depth * 2);
         }
 
-        _open[_depth++] = (style.Over(outer.Style), link >= 0 ? link : outer.Link);
+        _open[_depth++] = (style.Over(outer.Style), link >= 0 ? link : outer.Link, code || outer.Code);
         Used = true;
     }
 
@@ -620,8 +614,8 @@ internal sealed class TextRangeWriter
     {
         if (at > _boundary)
         {
-            (SpanStyle style, int link) = _depth > 0 ? _open[_depth - 1] : (default(SpanStyle), -1);
-            Ranges.Add(_boundary, at - _boundary, style, link);
+            (SpanStyle style, int link, bool code) = _depth > 0 ? _open[_depth - 1] : (default(SpanStyle), -1, false);
+            Ranges.Add(_boundary, at - _boundary, style, link, code);
             _boundary = at;
         }
 

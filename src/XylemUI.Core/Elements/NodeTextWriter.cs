@@ -47,6 +47,11 @@ public struct NodeTextWriter
     internal readonly void OpenSpan(in SpanStyle style) => _ranges.Open(_length, style, -1);
 
     /// <summary>
+    /// Opens a range of code at what has been written (design §4.14, "コード").
+    /// </summary>
+    internal readonly void OpenCode() => _ranges.Open(_length, default, -1, code: true);
+
+    /// <summary>
     /// Opens the range of a link at what has been written.
     /// </summary>
     /// <param name="link">The link.</param>
@@ -169,6 +174,19 @@ public static class NodeTextWriterExtensions
     public static TextSpanScope Style(this ref NodeTextWriter writer, in SpanStyle style)
     {
         writer.OpenSpan(style);
+        return new TextSpanScope(ref writer);
+    }
+
+    /// <summary>
+    /// Opens a range of code, closed by <c>using</c>: it takes no space between Japanese and Latin text inside it, and its edges
+    /// take the space of the text around it (design §4.14, "コード"; CSS Text 4 gives <c>code</c> <c>text-spacing: none</c>). The
+    /// document view writes its runs of code in one.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <returns>The scope that closes the range.</returns>
+    internal static TextSpanScope Code(this ref NodeTextWriter writer)
+    {
+        writer.OpenCode();
         return new TextSpanScope(ref writer);
     }
 

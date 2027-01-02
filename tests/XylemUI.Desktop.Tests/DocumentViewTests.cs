@@ -11,6 +11,9 @@ namespace XylemUI.Desktop.Tests;
 // Their texts need HarfBuzz (Windows only until rows P04 and P06), so these tests are here, not in XylemUI.Primitives.Tests.
 public sealed class DocumentViewTests
 {
+    // The positions of Marks_Images_Alignments_AndNumbers_AreShown whose ranges are read for the mark of code.
+    private static readonly int[] CodeAtPositions = [6, 8, 17, 19];
+
     /// <summary>
     /// The view makes only the blocks that show and those within the cache extent, at the top and after a scroll into the middle of
     /// a long document (design §13.1, "文書の表示": "長い文書でも、見える分だけを作る").
@@ -228,7 +231,7 @@ public sealed class DocumentViewTests
         Assert.Equal(("Arial", FontWeight.Bold, 20f), (FontAt(leaf, 17)?.Family, FontAt(leaf, 17)?.Weight, SizeAt(leaf, 17)));
         Assert.Equal((Red, Yellow), PaintAt(leaf, 17));
         Assert.Equal("Georgia", FontAt(leaf, 19)?.Family);
-        Assert.Equal([false, true, false, true], new[] { 6, 8, 17, 19 }.Select(at => CodeAt(leaf, at)));
+        Assert.Equal([false, true, false, true], CodeAtPositions.Select(at => CodeAt(leaf, at)));
         _ = Assert.Single(app.FindByRole(SemanticsRole.Text, "B I S U C a cat. O K"));
         TextAlignment[] columns = [TextAlignment.Start, TextAlignment.End, TextAlignment.Center];
         Assert.Equal(columns, app.FindByRole(SemanticsRole.ColumnHeader).Select(e => app.Tree.Nodes.GetRef(e.Node).Text!.Alignment));

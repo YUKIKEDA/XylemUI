@@ -870,7 +870,7 @@ internal sealed partial class ShapingResult
                 float spaced = Spacing(scratch, shaped, g, style.LetterSpacing);
 
                 // The space between Japanese and Latin text, inside the line only: the line's end takes none.
-                if (_spaceCount > 0)
+                if (_spaces is { Count: > 0 })
                 {
                     int next = g + 1 < shaped.Length ? shaped[g + 1].Cluster + contextStart : runEnd;
                     if (next != glyph.Cluster + contextStart && next < contextEnd)
