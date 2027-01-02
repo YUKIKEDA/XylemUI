@@ -82,6 +82,9 @@
 //                              TextSpacingCost.cs)
 //   bidi-text [english|japanese|arabic|hebrew|mixed]  no window: 1,000 wrapped leaves of text of one direction or both: their
 //                              text replaced, new widths, and the draw stage, and their bytes (row P03a, BidiTextCost.cs)
+//   dictionary-text [thai|lao|khmer|burmese|english] [N] [spaced|solid]  no window: 1,000 wrapped leaves of a sentence and a
+//                              paragraph of N characters: their first layout, new widths, one keystroke in the paragraph, and a
+//                              walk and moves by word through it, and their bytes (row T26, DictionaryTextCost.cs)
 //   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
 //                              and 16, with a shadow whose blur moves, and 1,000 lines; --plain leaves the shadows out (row T14,
 //                              TextShadowCost.cs)
@@ -791,6 +794,7 @@ return SceneErrors.Finish(
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "bidi-text" => BidiTextCost.Run(args.Length > 1 ? args[1] : null),
+        "dictionary-text" => DictionaryTextCost.Run(args.Length > 1 ? args[1] : null, Number(2, 10_000), args.Length > 3 ? args[3] : null),
         "text-shadow-move" => TextShadowMoveCost.Run(),
         "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),

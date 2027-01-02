@@ -51,10 +51,12 @@ internal sealed class LineBreaker
     private byte[] _flags = new byte[64];
     private LineBreakOpportunity[] _breaks = new LineBreakOpportunity[64];
     private bool[] _gaps = [];
+    private int[] _dictionaryBreaks = [];
+    private int _dictionaryBreakCount;
     private int _count;
 
     /// <summary>
-    /// Gets a value indicating whether the text of the last <see cref="Find"/> has two characters next to each other that may be a
+    /// Gets a value indicating whether the text of the last <see cref="Find(ReadOnlySpan{char}, ReadOnlySpan{char}, ReadOnlySpan{int})"/> has two characters next to each other that may be a
     /// pair of punctuation marks whose space is trimmed (design §4.14, "費用"): both have a class other than "other", and not both
     /// are middle or narrow marks, which never pair. Which dots, colons, and quotes pair depends on the font, so they count here
     /// whatever their class in it. A text without such two characters, as most sentences with a comma and a full stop between words,
@@ -63,7 +65,7 @@ internal sealed class LineBreaker
     public bool HasPunctuationPair { get; private set; }
 
     /// <summary>
-    /// Gets a value indicating whether the text of the last <see cref="Find"/> has a character that may be a close mark in some font
+    /// Gets a value indicating whether the text of the last <see cref="Find(ReadOnlySpan{char}, ReadOnlySpan{char}, ReadOnlySpan{int})"/> has a character that may be a close mark in some font
     /// (design §4.14, "行の終わり"): a full-width close bracket, a dot, a colon, a semicolon, or a close quote. Only these may be halved
     /// at a line's end, so a text without one asks for no line's last mark. Read from the properties the walk reads anyway.
     /// </summary>
@@ -74,22 +76,64 @@ internal sealed class LineBreaker
     /// </summary>
     /// <param name="text">The text, in UTF-16.</param>
     /// <returns>The opportunities; empty for an empty text. Valid until the next call.</returns>
-    public ReadOnlySpan<LineBreakOpportunity> Find(ReadOnlySpan<char> text)
+    public ReadOnlySpan<LineBreakOpportunity> Find(ReadOnlySpan<char> text) => Find(text, default, default);
+
+    /// <summary>
+    /// Gets the word breaks that the dictionaries found inside the runs of Thai, Lao, Khmer, and Burmese of the text of the last
+    /// <see cref="Find(ReadOnlySpan{char}, ReadOnlySpan{char}, ReadOnlySpan{int})"/>, in order (design §4.15). Valid until the next
+    /// call.
+    /// </summary>
+    public ReadOnlySpan<int> WordBreaks => _dictionaryBreaks.AsSpan(0, _dictionaryBreakCount);
+
+    /// <summary>
+    /// Gets the number of runs of Thai, Lao, Khmer, and Burmese whose breaks the last call asked a dictionary for: the runs that
+    /// were not the same as in the text before.
+    /// </summary>
+    public int RunsCut { get; private set; }
+
+    /// <summary>
+    /// Returns the line break opportunities of a text, as <see cref="Find(ReadOnlySpan{char})"/>, when the text is an edit of one
+    /// whose dictionary breaks are known (design §4.15, "1 字打った時"): a run of Thai, Lao, Khmer, or Burmese that the edit left as
+    /// it was, in the text's common start or common end, keeps its breaks, and only the other runs are cut.
+    /// </summary>
+    /// <param name="text">The text, in UTF-16.</param>
+    /// <param name="previous">The text before the edit; empty when there is none.</param>
+    /// <param name="previousBreaks">The <see cref="WordBreaks"/> of the text before the edit.</param>
+    /// <returns>The opportunities; empty for an empty text. Valid until the next call.</returns>
+    public ReadOnlySpan<LineBreakOpportunity> Find(ReadOnlySpan<char> text, ReadOnlySpan<char> previous, ReadOnlySpan<int> previousBreaks)
     {
         HasPunctuationPair = false;
         HasCloseMark = false;
+        _dictionaryBreakCount = 0;
+        RunsCut = 0;
         if (text.IsEmpty)
         {
             return default;
         }
 
         TakeUnits(text);
+        int dictionaryBreaks = FindDictionaryBreaks(text, previous, previousBreaks);
+        _dictionaryBreakCount = dictionaryBreaks;
+        int nextDictionaryBreak = 0;
         int breaks = 0;
         int regional = 0;
         for (int i = 1; i < _count; i++)
         {
             regional = _classes[i - 1] == RI ? regional + 1 : 0;
             Decision decision = Decide(i, regional);
+
+            // Between two characters of a run of Thai, Lao, Khmer, or Burmese, which the rules take as letters (AL, or CM for a
+            // mark), the dictionary's word breaks are the opportunities (design §4.15).
+            while (nextDictionaryBreak < dictionaryBreaks && _dictionaryBreaks[nextDictionaryBreak] < _starts[i])
+            {
+                nextDictionaryBreak++;
+            }
+
+            if (decision == Decision.None && nextDictionaryBreak < dictionaryBreaks && _dictionaryBreaks[nextDictionaryBreak] == _starts[i])
+            {
+                decision = Decision.Allowed;
+            }
+
             if (decision != Decision.None)
             {
                 if (breaks == _breaks.Length)
@@ -171,6 +215,76 @@ internal sealed class LineBreaker
         None,
         Allowed,
         Mandatory,
+    }
+
+    // The word breaks of the runs of the languages whose words a dictionary finds (class SA, design §4.15), in order; their count.
+    // A text without such a character pays one vectorized search.
+    private int FindDictionaryBreaks(ReadOnlySpan<char> text, ReadOnlySpan<char> previous, ReadOnlySpan<int> previousBreaks)
+    {
+        // The start and the end that the edit left: a run that ends before the common start, or starts after the common end, has
+        // the characters on both its sides as before, so it is the same run with the same breaks.
+        int prefix = text.CommonPrefixLength(previous);
+        int suffix = CommonSuffix(text[prefix..], previous[prefix..]);
+        int shift = previous.Length - text.Length;
+        int count = 0;
+        int position = 0;
+        while (position < text.Length)
+        {
+            int found = text[position..].IndexOfAny(WordDictionaries.Characters);
+            if (found < 0)
+            {
+                break;
+            }
+
+            position += found;
+            WordDictionary dictionary = WordDictionaries.Of(text[position]);
+            int end = DictionaryBreaks.RunEnd(text, position, dictionary);
+            if (end < prefix || (end == text.Length && prefix == text.Length && prefix == previous.Length))
+            {
+                Copy(previousBreaks, position, end, 0, ref count);
+            }
+            else if (position > text.Length - suffix)
+            {
+                Copy(previousBreaks, position + shift, end + shift, -shift, ref count);
+            }
+            else
+            {
+                DictionaryBreaks.Find(dictionary, text, position, end, ref _dictionaryBreaks, ref count);
+                RunsCut++;
+            }
+
+            position = end;
+        }
+
+        return count;
+    }
+
+    // The number of characters at the ends of two texts that are the same.
+    private static int CommonSuffix(ReadOnlySpan<char> a, ReadOnlySpan<char> b)
+    {
+        int length = Math.Min(a.Length, b.Length);
+        int same = 0;
+        while (same < length && a[a.Length - 1 - same] == b[b.Length - 1 - same])
+        {
+            same++;
+        }
+
+        return same;
+    }
+
+    // Adds the breaks of the text before that are inside a run of it, moved by `shift`.
+    private void Copy(ReadOnlySpan<int> breaks, int start, int end, int shift, ref int count)
+    {
+        int first = breaks.BinarySearch(start + 1);
+        for (int k = first < 0 ? ~first : first; k < breaks.Length && breaks[k] < end; k++)
+        {
+            if (count == _dictionaryBreaks.Length)
+            {
+                Array.Resize(ref _dictionaryBreaks, Math.Max(16, count * 2));
+            }
+
+            _dictionaryBreaks[count++] = breaks[k] + shift;
+        }
     }
 
     // The units of the text, with rules LB1, LB9, and LB10 applied. With kanaBreaks, a small kana and an iteration mark are taken as

@@ -819,7 +819,9 @@ internal sealed partial class TextRuns
         int offsets = 0;
         if (words && !lineStarts.IsEmpty)
         {
-            // A word never goes over a line feed, so the boundaries from a paragraph's start are those from the text's.
+            // A word never goes over a line feed, so the boundaries from a paragraph's start are those from the text's. The walk
+            // cuts each run of Thai, Lao, Khmer, or Burmese once (design §4.15).
+            var run = default(WordRun);
             for (int start = lineStarts[0]; start < end; )
             {
                 Grow(ref _wordOffsets, offsets + end - start);
@@ -829,7 +831,7 @@ internal sealed partial class TextRuns
                     break;
                 }
 
-                int next = Words.NextBoundary(text, start);
+                int next = Words.NextBoundary(text, start, ref run);
                 if (!Words.IsSpaceOrPunctuation(text[start..next]))
                 {
                     _wordOffsets[offsets++] = start;
