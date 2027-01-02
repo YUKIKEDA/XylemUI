@@ -886,7 +886,7 @@ public sealed partial class KeyFocusTests
 
             void Iteration()
             {
-                _ = scene.Tree.Focus.Focus(b);
+                _ = scene.Tree.MainWindow.Focus.Focus(b);
                 _ = scene.Tab();
                 scene.Draw();
                 ringed += (scene.Tree.Nodes.GetRef(a).Pseudo & PseudoState.FocusVisible) != 0 ? 1 : 0;
