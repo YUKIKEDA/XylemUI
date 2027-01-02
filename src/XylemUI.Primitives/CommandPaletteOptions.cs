@@ -24,6 +24,7 @@ public sealed record CommandPaletteOptions
         "dock",
         "dropdown",
         "editablelabel",
+        "find",
         "flipview",
         "focus",
         "list",

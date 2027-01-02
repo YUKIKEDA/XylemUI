@@ -55,6 +55,9 @@ internal static class Probe
             // An app's node that takes a part's action: the action type derives from the base that implements RegisterGroup.
             ["OnAction<TextActions.Copy>"] = ("text", static () => Box().Focusable().OnAction(static (in ActionEvent<TextActions.Copy> _) => { })),
             ["CodeField"] = ("code", static () => CodeField(new XylemUI.Text.TextBuffer("a"))),
+            ["CodeField with a find bar"] = ("find", static () =>
+                CodeField(new XylemUI.Text.TextBuffer("a"), new CodeFieldOptions { FindBar = static _ => Box() })
+            ),
             ["AutoComplete"] = ("candidates", static () => AutoComplete(Signal.Create(string.Empty), Items(), static _ => Box(), static s => s)),
             ["Menu"] = ("menu", static () => Box().Menu(Signal.Create(true), static () => Column(MenuItem(Box(), static () => { })))),
             ["Select"] = ("select", static () => Select(Signal.Create("a"), ["a", "b"], static _ => Box())),
