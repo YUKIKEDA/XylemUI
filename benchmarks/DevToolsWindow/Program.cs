@@ -20,7 +20,9 @@ using static XylemUI.Elements;
 // --frames N measures the app's own frames instead, with the tools' window not there (design §12.6, the table of figures): without the
 // tools, with the tools and their window never opened, and with their window opened and closed again before the first frame.
 // --graph N gives the median time of each stage of N frames (600 at most) without the graph of the frames over the window, with it, and
-// without it again, and then of the graph in the tools' window: reading the frames, and the frame of that window after it.
+// without it again, and then of the graph in the tools' window: reading the frames, and the frame of that window after it (--readings
+// times). For the longest of these frames: which it was, how long a collection stopped it, and the cycles of CycleTimes in it, beside the
+// median of the thread's.
 // --stages N measures the stages of N frames of the app that draw a change, with the tools' window open and the frame of the selected part
 // shown or not (design §12.6, "アプリの窓に重ねる物"), each half of the frames in turns of 50: first with nothing that
 // draws them, then with WARP.
@@ -52,7 +54,7 @@ await HeadlessSession.Run(async () =>
 
     if (graph > 0)
     {
-        await MeasureGraph(Math.Min(graph, FrameLog.Kept));
+        await MeasureGraph(Math.Min(graph, FrameLog.Kept), readings);
         return;
     }
 
@@ -225,7 +227,7 @@ static async Task MeasureFrames(string tools, string change, int frames)
     }
 }
 
-static async Task MeasureGraph(int frames)
+static async Task MeasureGraph(int frames, int readings)
 {
     string folder = Path.Combine(Path.GetTempPath(), "xylemui-bench-" + Guid.NewGuid().ToString("N")[..12]);
     var host = new DevToolsHost(new DevToolsOptions { AllowConnections = false }) { Folder = folder };
@@ -264,8 +266,11 @@ static async Task MeasureGraph(int frames)
     core.Frames.SetGraph(null);
     _ = app.Keyboard.Press(Key.F12);
     _ = app.PumpAndSettle();
-    var read = new double[101];
+    var read = new double[readings];
     var drawn = new double[read.Length];
+    var cycles = new ulong[read.Length];
+    (int At, double Collecting, CycleTimes Cycles) longest = default;
+    double most = 0;
     for (int i = -200; i < read.Length; i++)
     {
         step.Set(step.Peek() + 1);
@@ -273,20 +278,32 @@ static async Task MeasureGraph(int frames)
         long start = Stopwatch.GetTimestamp();
         host.Screen!.Graph.Read(host.Windows[0]);
         TimeSpan reading = Stopwatch.GetElapsedTime(start);
+        TimeSpan collected = GC.GetTotalPauseDuration();
+        int processor = Thread.GetCurrentProcessorId();
+        CycleTimes before = CycleTimes.Read(processor);
         start = Stopwatch.GetTimestamp();
         app.Pump(TimeSpan.Zero);
+        TimeSpan drawing = Stopwatch.GetElapsedTime(start);
+        CycleTimes took = CycleTimes.Read(processor) - before;
+        collected = GC.GetTotalPauseDuration() - collected;
         if (i >= 0)
         {
-            (read[i], drawn[i]) = (reading.TotalMicroseconds, Stopwatch.GetElapsedTime(start).TotalMicroseconds);
+            (read[i], drawn[i], cycles[i]) = (reading.TotalMicroseconds, drawing.TotalMicroseconds, took.Thread);
+            if (drawn[i] > most)
+            {
+                most = drawn[i];
+                longest = (i, collected.TotalMicroseconds, took);
+            }
         }
     }
 
     Array.Sort(read);
     Array.Sort(drawn);
+    Array.Sort(cycles);
     Console.WriteLine(
         string.Create(
             CultureInfo.InvariantCulture,
-            $"{{\"graph\":\"window\",\"readings\":{read.Length},\"read_us_p50\":{read[read.Length / 2]:F2},\"frame_us_p50\":{drawn[read.Length / 2]:F2},\"frame_us_max\":{drawn[^1]:F2}}}"
+            $"{{\"graph\":\"window\",\"readings\":{read.Length},\"read_us_p50\":{read[read.Length / 2]:F2},\"frame_us_p50\":{drawn[read.Length / 2]:F2},\"frame_us_max\":{drawn[^1]:F2},\"max_at\":{longest.At},\"max_gc_us\":{longest.Collecting:F2},\"max_kcycles\":{longest.Cycles.Thread / 1000},\"max_process_kcycles\":{longest.Cycles.Process / 1000},\"max_idle_kcycles\":{longest.Cycles.Idle / 1000},\"frame_kcycles_p50\":{cycles[read.Length / 2] / 1000}}}"
         )
     );
     _ = app.PumpAndSettle();
