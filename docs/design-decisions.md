@@ -1606,7 +1606,7 @@ Rejected:
   - 1 つの木のアリーナを 64 個ずつに区切り、空いた区切りを手放す（残るメモリは 9.8 MB に減るが、窓が 1 枚でも、1,000 個の色を書く時間が 45 µs から 60 µs へ、全部の並べ直しが 13 % 長くなる）
 
 1 つの木の作り方（行 RP1 の PR 2 の設計、PR #1982。上の決定と今のコードから導いた。契約は §2.7「アプリで 1 つの木」）:
-  並べた後の処理の表と、窓に 1 つの値は窓が持ち、ノードから引くだけの表は木が持つ。時計と画像のキャッシュは窓ごとに残す。窓の番号は、その窓のノードがすべて解放されてから返す。
+  並べた後の処理の表と、窓に 1 つの値は窓が持ち、ノードから引くだけの表は木が持つ。時計は窓ごとに残す。画像のキャッシュも、この時は窓ごとに残した（2027-01-02 に、アプリに 1 つへ替えた。下の「別の窓へ移す時の動き」）。窓の番号は、その窓のノードがすべて解放されてから返す。
 
 Reason:
   1 つの窓のフレームが、ほかの窓の分を回さない。部分木が窓を移る時に動かす行も少ない。
@@ -1617,6 +1617,23 @@ Rejected:
   - アプリに 1 つの時計にする（Flutter と Avalonia の形。窓ごとに更新の間隔が違い、隠れた窓は止まる決まり（§2.11）に合わない）
   - 窓の番号に世代を付け、閉じた時にすぐ返す（どのノードも世代の分だけ大きくなる。生きたノードがある間は返さなければ、世代は要らない）
   - 別の窓で作った要素を子にした時、黙って移す（要素の Scope は作った窓の物なので、その窓を閉じた時に中身が消える）
+
+別の窓へ移す時の動き（2027-01-02 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8299408704 と https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8299419991 と https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8300755865。契約は §2.7「別の窓へ移す時」）:
+  フォーカスは中身に付いていき、元の窓が前に出ていた時は先の窓を前に出す。押している途中の操作は取り消す。画像は途切れずに出す。中身から開いた窓は、持ち主が先の窓に替わり、ポップアップは閉じる。作った窓を閉じた後のテーマは、今いる窓に従う。先の窓が前に出ていて利用者がそこで入力している時は、打っている欄のフォーカスを残す。中身から開いたモーダルの窓とダイアログは、答えるまで元の窓に残す。画像のキャッシュはアプリに 1 つにする。最初の決定（Grill の 9 巡目）の「ポインタのキャプチャ、IME の変換、a11y の節の ID を保つ」は、同じ窓の中で移す時だけに当たる。
+
+Reason:
+  入力の途中で中身を移しても、そのまま打ち続けられる。押している途中の操作を続けると、途中で座標の基準が別の窓に替わる。変換は OS の側で窓ごとの入力の相手に結び付くので、確定してから移す。画像のキャッシュがアプリに 1 つなら、移しても画像の側は何も替わらず、同じ画像を出す窓が増えてもデコードとメモリは増えない。Flutter も 1 つである（`packages/flutter/lib/src/painting/binding.dart`）。
+
+Rejected:
+  - フォーカスは付いていくが、先の窓を前に出さない（次に打った文字が、元の窓へ行く）
+  - 移した時にフォーカスを外す（Avalonia の形。打ち続けるには、先の窓の欄を選び直すことになる）
+  - 押している途中の操作を、先の窓で続ける（Flutter の形。座標の基準が途中で替わる）
+  - 画像を先の窓で読み直す（読み込みが済むまで、絵が消える）
+  - 中身から開いた窓の持ち主を、元の窓のままにする（元の窓を閉じると、先の窓で使っている中身の窓まで閉じる）
+  - 打っている欄からも、移ってきた中身がフォーカスを取る（アプリが裏の窓から部品を引き取っただけで、次に打った文字が別の欄へ行く）
+  - 中身から開いたモーダルの窓を、先の窓へ一緒に移す（先の窓が突然使えなくなる）
+  - 画像のキャッシュを窓ごとのままにし、移す時にテクスチャを手渡す（同じ動く画像が 2 つの窓に分かれると、デコーダを 2 つに分け、新しい方を今のフレームまで進めることになる）
+  - 作った窓を閉じた後も、閉じた時のテーマを保つ（OS の明るい・暗いを替えても、移した中身だけが前の色で残る）
 
 ---
 
@@ -2473,7 +2490,7 @@ Rejected:
   - 4 桁の年の文のために、スケルトン `"yyyyMd"` を受ける（Flutter の 41 個の外になり、行 LC3 の差し込みが受ける名前と、表の生成器の規則が変わる。同じ PR の問い 23）
   - 4 桁の年の文のために、部品が年だけを別の文字で書く（日付の中の年の位置と区切りが、ロケールのパターンと合わない。同じ問い 23）
   - CalendarDatePicker のポップアップの中で Tab を回す（WAI-ARIA APG の「Date Picker Dialog」）（APG はダイアログをモーダルにするが、XylemUI のポップアップは §7.3 のモーダルでないポップアップで、後ろも使えるので、最後の後の Tab でポップアップを出て閉じる。同じ PR の問い 25）
-  - ポップアップの根の Dialog に `Modal` を付ける（APG）（フォーカスを後ろの窓へ移せば後ろの部品も使えるので、Modal と書くと支援技術に後ろが使えないと伝えることになる。外の押下はポップアップを閉じるだけで後ろには届かない（`ConsumeOutsidePress`。行 B12 の実装の 2 つ目の問い 5）。同じ PR の問い 26）
+  - ポップアップの根（この時は役 Dialog。Issue #2408 で Group にした）に `Modal` を付ける（APG）（フォーカスを後ろの窓へ移せば後ろの部品も使えるので、Modal と書くと支援技術に後ろが使えないと伝えることになる。外の押下はポップアップを閉じるだけで後ろには届かない（`ConsumeOutsidePress`。行 B12 の実装の 2 つ目の問い 5）。同じ PR の問い 26）
   - 回る列を役 SpinButton にする（SpinButton は UIA の RangeValue（数の値）を持つ役で、月の名前の列の値が数として出る。ListBox なら行の名前（「11 月」）がそのまま読まれ、Select の一覧と同じ役になる。同じ問い 26）
   - TimePicker の欄で、貼り付けと a11y の SetValue を受けない（欄全体の文字を受ける道が `DateTimeField` と TimePicker で違うことになる。`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)` を足す。同じ PR の問い 28）
   - `DateTimeField` の範囲を `DateTime?` にする（Qt 6.10.3 の `QDateTimeEdit::minimumDateTime` と Windows Forms の `DateTimePicker.MinDate` は日時の範囲を持つ）（範囲の外の誤りは、`y` が 1 つの読み方で年を読み違えたことを伝えるためのもので、日付で足りる。日時にすると `DateInputProblem` に読めた日時の欄が要る。時刻の範囲（営業時間など）は、アプリの検証として行 B9 のフォームの枠の誤りで出す。同じ PR の問い 31）
@@ -4068,7 +4085,7 @@ Rejected:
   - skcms を MSVC で作る（skcms は MSVC では SIMD を持たない portable の道になり、1,220 万画素の P3 から sRGB への変換が 1 画素 39.5〜41.4 ns、clang-cl では 6.3〜6.6 ns。IM1 の Grill の Q31、Issue #761）
   - Visual Studio の「C++ Clang ツール」の部品を開発の機械と CI に入れる（開発の機械にも CI にも何も入れない決まりに反する。Q31）
   - skcms の変換を C# で書き直す（ネイティブは増えず、ICC をマネージドで読めるが、CMYK などの表の補間まで skcms と同じ結果にする手間が大きく、速さを測っていない。Q31）
-  - 画像のキャッシュをプロセスに 1 つにする（Flutter の形。`ImageHandle` とテクスチャは窓の `TextureCache` とレンダラのもので、ほかの窓では描けない。IM1 の Grill の Q32、Issue #765）
+  - 画像のキャッシュを窓ごとに持つ（IM1 の Grill の Q32、Issue #765 で選んだ形。`ImageHandle` とテクスチャが窓の `TextureCache` とレンダラの物で、ほかの窓では描けなかった。行 MW1 でデバイスがアプリに 1 つになり、この理由は無くなった。窓ごとでは、同じ画像を窓の数だけデコードして持ち、別の窓へ移した部品の画像が途切れる。[2027-01-02 にオーナーが、アプリに 1 つへ替えた](https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8300755865)。§5.0.4「範囲と鍵」）
   - キャッシュに上限を付けない（GPUI の `RetainAllImageCache`。アプリが外すまで、デコードした画像を持ち続ける。Q33）
   - フレームの時間が 10 ms 以下のアニメーションを 100 ms に上げる（ブラウザの形。Flutter も GPUI も上げない。Q34）
   - アニメーションのフレームごとに新しいテクスチャを作る（フレームのたびにテクスチャの確保と解放が走る。同じテクスチャへ書けば `ImageHandle` が変わらず、表示リストも変わらない。Q36）
@@ -6259,6 +6276,22 @@ Rejected:
 
 ---
 
+## カレンダーの小窓の役（Issue #2408）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2408#issuecomment-8299992482)。設計書 §13.1「CalendarDatePicker」の a11y）:
+  CalendarDatePicker が開くカレンダーの面を、役 Dialog でなく、名前の付いた役 Group にする。
+  日付と時刻の欄（DateTimeField）が開くカレンダーの面も同じにする（オーナーの決定から導いた。中身は同じ Calendar である）。
+
+Reason:
+  役 Dialog の面を開くと、ナレーターは選んだ日を読んだ後に、年や月のボタン、曜日、ほかの日を自分で読み進む。役 Group の面では、名前と選んだ日を読んで止まる（[2 つの形の聞き比べ](https://github.com/YUKIKEDA/XylemUI/issues/2408#issuecomment-8299915882)、Windows 11、日本語）。
+  WinUI と Fluent UI React v9 は役 Dialog を付ける。XylemUI は、頼んでいない読みを無くす方を採り、ここだけ上流と分ける。この面はモーダルでなく、外の押下で閉じるので、Group と書いても、閉じ方や後ろの使い方について誤ったことは伝えない。
+
+Rejected:
+  - 役 Dialog のままにする（WinUI、Fluent UI React v9、APG）。読み進みが残る
+  - 名前の無い Group にする（日付と時刻の選択の面と同じ形）。カレンダーの面の名前は、ナレーターが 1 度だけ読むので、外す理由が無い（作り手の判断）
+
+---
+
 ## 文書の表示のリンクのフォーカスの輪（行 DV4、Issue #1999）
 
 Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)。設計書 §13.1「文書の表示」の「リンク」）:
@@ -6455,6 +6488,46 @@ Rejected:
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
 
+## WebView の新しい窓、開発者ツール、データの置き場所、ランタイムが無い時（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが 4 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)。設計書 §5.0.6「行 WV1 の作り」の決定 13〜16）:
+  頁が求めた新しい窓は開かず、アプリに知らせる。開発者ツールは初めは使えず、設定の項目 1 つで使えるようにする。データは人ごとに `%LOCALAPPDATA%` の下のアプリの名前のフォルダーに置き、アプリが別の場所を指定できる。ランタイムが無い時は、部品の箱に英語か日本語の 1 文と取りに行くリンクを出し、アプリが文を替えられる。
+
+Reason:
+  WebView2 の初めの値のままだと、頁が XylemUI の外の窓を開き、配った exe で誰でも開発者ツールを開け、データは exe の横に置かれる（EDGE `concepts/user-data-folder.md` 102〜114 行目）。`Program Files` の下の exe では、そこに書けない。ランタイムが無い時に何も出さないと、使う人には空の箱しか見えない。
+
+Rejected:
+  - 新しい窓を WebView2 のポップアップの窓で開く（WebView2 の初めの値、REF `icorewebview2.md` 421 行目。XylemUI の窓でなく、テーマも a11y の木も外れる）
+  - 開発者ツールを初めから使えるようにする（WebView2 の初めの値、REF `icorewebview2settings.md` 112〜118 行目。配った exe で頁の中を誰でも見て書き換えられる）
+  - データを exe の横に置く（WebView2 と WinUI 3 の初めの値、MUX `WebView2.cpp` 877〜899 行目。上の理由）
+  - ランタイムが無い時は、アプリに状態で知らせるだけにする（アプリが書き忘れると、空の箱だけが出る）
+
+## WebView の許可、ダウンロード、ホストのオブジェクト、読み込む間の色（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが 4 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297744350)。設計書 §5.0.6「行 WV1 の作り」の決定 17〜20）:
+  アプリが決めていない許可の求めは、WebView2 の窓で利用者に尋ねる。ダウンロードは WebView2 の表示を出し、アプリは止める、保存先を変える、隠すことができる。ホストのオブジェクトの口は作らず、WebView2 の設定も切る。読み込む間はテーマの窓の地の色を出し、アプリはほかの色か透明を選べる。
+
+Reason:
+  許可とダウンロードは、WebView2 の初めの動きが利用者に見える形で、WinUI 3 と Avalonia もそのままにする。アプリは知らせで先に決められる。ホストのオブジェクトは、頁の JavaScript にアプリの物を直に渡すので、頁が変わっても呼べてしまう。やりとりはメッセージで足りる。白の地は、暗いテーマの窓で読み込みのたびに光る。
+
+Rejected:
+  - アプリが決めていない許可の求めを、いつも断る（頁の機能が、知らせないまま動かなくなる）
+  - ダウンロードの表示を隠し、アプリに任せる（flutter-webview-windows の形、`webview.cc` 377〜384 行目。アプリが書かないと、利用者にはダウンロードが見えない）
+  - ホストのオブジェクトを使えるようにする（WinUI 3 の形。上の理由）
+  - 読み込む間を白にする（WinUI 3 の初めの値、MUX `WebView2.cpp` 42〜43 行目。上の理由）
+
+## WebView の名前と、頁を開けなかった時（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297769216)。設計書 §5.0.6「行 WV1 の作り」の決定 21・22）:
+  頁を持つ `WebViewController` と、見せる部品 `WebView` を分け、名前に `WebView2` を入れない。頁を開けなかった時は、WebView2 自身の失敗の頁を出し、アプリにも `NavigationCompleted` で知らせる。
+
+Reason:
+  `ExternalSurface` と `ExternalSurfaceView`（§5.0.5）と同じ分け方で、アプリは持ち主を木の外に持ち、部品を置き直せる。行 WV2・WV3 で macOS（WKWebView）と Linux（WebKitGTK）も同じ名前で出すので、Windows の部品の名前を入れない。失敗の頁は、WinUI 3、Avalonia、flutter-webview-windows も WebView2 の物をそのまま出す（担当の調べ）。
+
+Rejected:
+  - 名前に `WebView2` を入れる（`WebView2Controller` など。macOS と Linux で同じ名前が使えない）
+  - XylemUI の失敗の画面を出す（頁ごとの失敗の理由は WebView2 の頁の方が詳しく、言葉もランタイムが訳す。アプリが自分の画面を出したい時は、`NavigationCompleted` で出せる）
+
 ## 固定する列の数を後から変える（行 DG1d、Issue #2329）
 
 Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285150033)。設計書 §13.1「編集できる表」の「列の固定」）:
@@ -6476,3 +6549,28 @@ Reason:
 
 Rejected:
   - 見出しも表せる値にする（`CurrentCell` の型に見出しの鍵を足す）。公開の型が変わり、今のセルを読むアプリが全部、見出しの場合を扱う必要が出る。上流の 2 つにも、今のグループを渡す口は無い
+
+## WebView の頁の中の道具、答えを待つ口、Windows 以外、頁の言葉（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが 4 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297858535)。設計書 §5.0.6「行 WV1 の作り」の決定 23〜26）:
+  右クリックのメニュー、状態の帯、拡大、`alert` の窓は初めから使える。許可とダウンロードの知らせで、アプリは答えを待ってから決められる。Windows 以外では、対応するまで部品の箱に 1 文を出し、状態 `Unsupported` で知らせる。`Language` を指定しない時は、アプリの表示言語をブラウザーに伝える。
+
+Reason:
+  どれも WebView2 の初めの値か、WinUI 3 と Avalonia と同じ形で、頁を作る人が見込むブラウザーの動きになる。尋ねる画面はアプリの物なので、答えはその画面が閉じた後に来る。言葉は、アプリの画面と頁とメニューで揃う。
+
+Rejected:
+  - メニューと状態の帯を切る（flutter-webview-windows の形、`webview.cc` 82〜83 行目。リンクを新しいタブで開くなどの、使う人が見込む操作が消える）
+  - 許可とダウンロードは、知らせの関数の中で決めるだけにする（アプリが自分のダイアログで尋ねられない）
+  - Windows 以外では、部品ごとに形を決める（どのアプリも同じ所で同じ知らせを書くことになる）
+  - `Language` を指定しない時は、Windows の表示言語に任せる（アプリが Windows と別の言葉で動く時に、頁とメニューだけが別の言葉になる）
+
+## WebView の待つ口と、引数の型の名前（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが 2 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8298994966)。設計書 §5.0.6「行 WV1 の作り」の決定 27・28）:
+  答えを待つ口は、`WebPermissionRequest` と `WebDownload` の `GetDeferral()` で、`WebDeferral`（`IDisposable`、`Complete()` と `Dispose()`）を返す。部品は `Web.WebView(controller, options)` で置き、知らせの引数の型は `WebNavigationStarting`、`WebNavigationCompleted`、`WebPermissionRequest`、`WebDownload`、`WebMessage`、`WebNewWindowRequest`、`WebProcessFailure` とする。
+
+Reason:
+  WebView2 の COM と WinUI 3 が、同じ `GetDeferral` と `Complete` の形を使う。WebView2 を知る人は、説明を読まずに書ける。`using` で書けば、例外で抜けた時も待ちが終わる。
+
+Rejected:
+  - 知らせごとに、答えを返す async の関数を 1 つ渡す形（例: `Func<WebPermissionRequest, Task>`。WebView2 と WinUI 3 の形と違い、イベントに関数を何人も付けられない）
