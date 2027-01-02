@@ -221,11 +221,13 @@ internal abstract class DropTargetEntry(ScopeRef scope)
     public abstract DragEffects Accepts { get; }
 
     /// <summary>
-    /// Returns whether the target takes a value now: its type matches and <see cref="DropTargetOptions{T}.CanDrop"/> says so.
+    /// Returns whether the target takes a value now: its type matches, and <see cref="DropTargetOptions{T}.CanDrop"/> and
+    /// <see cref="DropTargetOptions{T}.CanDropAt"/> say so.
     /// </summary>
     /// <param name="value">The value dragged.</param>
+    /// <param name="position">Where the pointer is, in logical pixels from the target's top left.</param>
     /// <returns>Whether it takes the value.</returns>
-    public bool Takes(object value)
+    public bool Takes(object value, Vector2 position)
     {
         ScopeRef previous = default;
         if (!scope.IsNone && !Scope.TryEnter(scope, out previous))
@@ -235,7 +237,7 @@ internal abstract class DropTargetEntry(ScopeRef scope)
 
         try
         {
-            bool takes = Test(value);
+            bool takes = Test(value, position);
             ErrorReporting.Succeeded(ExceptionSource.Input, this, default, nameof(Takes));
             return takes;
         }
@@ -302,8 +304,9 @@ internal abstract class DropTargetEntry(ScopeRef scope)
     /// Returns whether the target takes the value, outside the scope's handling.
     /// </summary>
     /// <param name="value">The value dragged.</param>
+    /// <param name="position">Where the pointer is.</param>
     /// <returns>Whether it takes the value.</returns>
-    protected abstract bool Test(object value);
+    protected abstract bool Test(object value, Vector2 position);
 
     /// <summary>
     /// Calls one of the handlers, outside the scope's handling.
@@ -329,7 +332,8 @@ internal sealed class DropTargetEntry<T>(DropTargetOptions<T> options, ScopeRef 
     public override DragEffects Accepts => options.Accepts;
 
     /// <inheritdoc/>
-    protected override bool Test(object value) => value is T typed && (options.CanDrop?.Invoke(typed) ?? true);
+    protected override bool Test(object value, Vector2 position) =>
+        value is T typed && (options.CanDrop?.Invoke(typed) ?? true) && (options.CanDropAt?.Invoke(typed, position) ?? true);
 
     /// <inheritdoc/>
     protected override void Call(DropCall call, object value, Vector2 position, DragEffects effect, KeyModifiers modifiers)

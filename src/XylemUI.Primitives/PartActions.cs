@@ -1248,8 +1248,9 @@ public static class SearchFieldActions
 public static class TokenFieldActions
 {
     /// <summary>
-    /// Moves the focus to the last chip while the caret is at the start of the text with no selection; otherwise does what the key
-    /// does in a text field (Backspace deletes, Left moves). The default of Backspace and Left in the token field's text field.
+    /// Moves the focus to the last chip while the caret is at the start of the text with no selection (for Left in a text read right
+    /// to left, at its end, which is beside the chips); otherwise does what the key does in a text field (Backspace deletes, Left
+    /// moves). The default of Backspace and Left in the token field's text field.
     /// </summary>
     [Action("tokenfield::FocusLastChip")]
     public sealed class FocusLastChip : IAction

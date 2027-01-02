@@ -305,19 +305,21 @@ public sealed class FluentScheduleSeriesEditorTests
     }
 
     /// <summary>
-    /// A rule that the fields cannot show stays as it is with another hour, and holds the day of the start, which is text; another rule
-    /// frees it.
+    /// A rule that the fields cannot show stays as it is with another hour, and holds the day of the start, which is text, with no
+    /// calendar to open on the start (Issue #2289); another rule frees it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A on the 3rd and the 27th of each month, 9:00 to 10:00, opened for all: from 1999-12-27.
     ///
     /// Steps:
-    /// - Give the start 10 o'clock, and press Save. Open it again, choose the next kind, and look.
+    /// - Count the buttons "Open calendar"; press Alt+Down on the start's hour, and count the grids it added. Give the start 10
+    ///   o'clock, and press Save. Open it again, choose the next kind, and look.
     ///
     /// Expected:
-    /// - One day to change, the end's, and the start's group described by its day; then one change, to 10:00 to 11:00 with the same rule.
-    /// - With the other rule, two days to change.
+    /// - One day to change, the end's, and the start's group described by its day; one calendar button, the end's, and no grid from
+    ///   the start; then one change, to 10:00 to 11:00 with the same rule.
+    /// - With the other rule, two days to change and two calendar buttons.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -331,7 +333,11 @@ public sealed class FluentScheduleSeriesEditorTests
         int days = scene.App.FindByRole(SemanticsRole.SpinButton, "Day").Count;
         string? kept = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Group, "Start Date"))).Description;
         int texts = scene.App.FindByRole(SemanticsRole.Text, "12/27/1999").Count;
+        int buttons = scene.App.FindByRole(SemanticsRole.Button, "Open calendar").Count;
         scene.PressSegment("Hour", 0);
+        int grids = scene.App.FindByRole(SemanticsRole.Grid).Count;
+        scene.Press(Key.Down, KeyModifiers.Alt);
+        grids = scene.App.FindByRole(SemanticsRole.Grid).Count - grids;
         scene.Type("10");
         scene.Press(Key.Enter);
         scene.PressButton("Save");
@@ -339,9 +345,10 @@ public sealed class FluentScheduleSeriesEditorTests
         series.Answer(2);
         series.ChooseKind(1);
 
-        Assert.Equal((1, "12/27/1999", 0), (days, kept, texts));
+        Assert.Equal((1, "12/27/1999", 0, 1, 0), (days, kept, texts, buttons, grids));
         Assert.Equal(first with { Start = first.Start.AddHours(1), End = first.End.AddHours(1) }, Assert.Single(series.Changes).After);
         Assert.Equal(2, scene.App.FindByRole(SemanticsRole.SpinButton, "Day").Count);
+        Assert.Equal(2, scene.App.FindByRole(SemanticsRole.Button, "Open calendar").Count);
     }
 
     /// <summary>

@@ -24,7 +24,8 @@ public static partial class Fluent
     /// <returns>The field.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The options' <see cref="DateTimeFieldOptions.Min"/> is after their
-    /// <see cref="DateTimeFieldOptions.Max"/>.</exception>
+    /// <see cref="DateTimeFieldOptions.Max"/>, or their <see cref="DateTimeFieldOptions.Calendar"/> gives a Min, a Max, or a
+    /// DayDisabled of its own.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -49,7 +50,8 @@ public static partial class Fluent
     /// <returns>The field.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="start"/> or <paramref name="end"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The options' <see cref="DateTimeFieldOptions.Min"/> is after their
-    /// <see cref="DateTimeFieldOptions.Max"/>.</exception>
+    /// <see cref="DateTimeFieldOptions.Max"/>, or their <see cref="DateTimeFieldOptions.Calendar"/> gives a Min, a Max, or a
+    /// DayDisabled of its own.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -76,6 +78,7 @@ public static partial class Fluent
         private readonly Func<int, Element, Element?, Element>? _side;
         private readonly Signal<bool> _startInvalid = Signal.Create(false);
         private readonly Signal<bool> _endInvalid = Signal.Create(false);
+        private CalendarLook? _calendar;
 
         public SegmentedLook(IReadOnlySignal<FluentTheme> theme, DateTimeFieldOptions? options, PickerStyle? style)
         {
@@ -83,11 +86,24 @@ public static partial class Fluent
             _size = InputSizeOf(InputAppearance.Outline, null);
             _field = FieldContext.Current.Use();
             _side = options?.SideDress;
-            Options = (options ?? new DateTimeFieldOptions()) with
+            DateTimeFieldOptions given = options ?? new DateTimeFieldOptions();
+            Func<Element, Element>? panel = given.Panel;
+            Options = given with
             {
                 SideDress = Box,
                 SegmentDress = Segment,
                 Invalid = (_startInvalid, _endInvalid),
+
+                // The calendar's button and popup are a calendar date picker's (design §13.1, "テーマと見本"): the month's icon at the
+                // box's end, and Fluent's calendar in the popup's surface.
+                CalendarButtonContent = () => FieldIcon(FluentIcons.CalendarMonth20Regular, _size),
+                CalendarLook = Calendar,
+                Panel = calendar =>
+                {
+                    _ = _calendar?.Dress(calendar);
+                    Element surface = PopupSurface(_theme, _style?.PanelBackground, calendar);
+                    return panel?.Invoke(surface) ?? surface;
+                },
             };
         }
 
@@ -124,6 +140,13 @@ public static partial class Fluent
             }
 
             return _side?.Invoke(index, frame, null) ?? frame;
+        }
+
+        // The calendar of the popup: Fluent's calendar's cells, in the popup's surface.
+        private (CalendarOptions? Options, Action<Element, CalendarPart> Part) Calendar(CalendarOptions? options)
+        {
+            _calendar = new CalendarLook(_theme, options, null, surface: false);
+            return (_calendar.Options, _calendar.Part);
         }
 
         // The clock of a time picker's button, of the size of the Input's icons, as a calendar date picker's calendar.
