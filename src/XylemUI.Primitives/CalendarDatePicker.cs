@@ -337,7 +337,8 @@ public static partial class Primitive
         }
 
         // The popup: the calendar of the picker's mode in the app's panel, a group named by the picker (design §13.1, PR #1003's
-        // question 26). It is not modal: the window behind it can still be used.
+        // question 26). It is not modal: the window behind it can still be used. And it is no dialog: in one,
+        // Narrator goes on from the chosen day and reads the buttons and the other days (Issue #2408).
         private Element Popup()
         {
             (CalendarOptions? options, Action<Element, CalendarPart>? part) = (_options.Calendar, null);
@@ -358,8 +359,6 @@ public static partial class Primitive
             // A box of the picker's own holds the panel, so that the popup's context and information do not take the calendar's.
             Element panel = Box(_options.Panel?.Invoke(calendar) ?? calendar);
             _popupRoot = panel.Node;
-            // A group, not a dialog: in a dialog Narrator goes on from the chosen day and reads the buttons and the other days
-            // (Issue #2408).
             _tree.SetPartAccessibility(
                 _popupRoot,
                 new AccessibilityInfo { Role = SemanticsRole.Group, Name = Untracked(_strings).DatePickerHelpText }
