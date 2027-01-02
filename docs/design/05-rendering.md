@@ -2038,6 +2038,15 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に置く。WebView2 の visual を、行 NV1 の内部の口（`INativeView`）で窓に置く。部品の型と名前は、下の決定 21 のとおりである。
 
+作りの細部（作り手の選択、または決定から導いた物）:
+
+- 窓の手（`HWND`）は、NV1 の口の窓の側（`INativeViewSite.Window`）から受ける。WebView2 の visual の形の controller は、親の窓の手を要る。
+- 部品が別の窓へ移った時（`MovableContent` で中身を別の窓へ移す時など）は、層を入れる前に `put_ParentWindow` で新しい窓を親にする。WebView2 は、親の窓を、入力とフォーカスと、ブラウザーが開く窓（ダイアログなど）の持ち主に使う。親が古い窓のままだと、それらが古い窓に付いたままになる。移す時、新しい窓の層が古い窓の手放しより先に来ることがあるので、どの窓も層を持たなくなった時だけブラウザーを隠す。
+- 部品は、`put_RootVisualTarget` で層に visual を入れた後、`INativeViewSite.ContentChanged` で窓に知らせる。controller はフレームの外でできるので、知らせないと頁が出ない（Issue #2436）。
+- ランタイムが無い時の文とリンク（決定 16）は `XylemUI.Primitives` の部品で出すので、パッケージは Primitives を 1 つ参照する。
+- ほかの理由で `Failed` になった時（環境や controller を作れなかった時、ブラウザーの主の処理が終わった時）も、決定 32 の文を出す（決定 32 から導いた）。
+- そのリンクは `https://developer.microsoft.com/microsoft-edge/webview2/consumer/` とする。Microsoft Learn の「Distribute your app and the WebView2 Runtime」が、ランタイムの無い利用者を送る先として挙げるページである（「Windows 11 devices and Windows 10 devices (details)」）。WinUI 3 は `https://aka.ms/winui3/webview2download/` に送る（MUX `WebView2.cpp` の `CreateMissingAnaheimWarning`）。
+
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)）:**
 
 13. **新しい窓の求め:** 頁が新しい窓を求めた時（`window.open`、`target="_blank"` のリンク）、XylemUI は窓を開かない。アプリに知らせ、開くかどうかはアプリが決める。WebView2 は、この知らせ（`add_NewWindowRequested`）を誰も扱わなければ、自分でポップアップの窓を開く（REF `icorewebview2.md` 421 行目）。そのため、アプリが何もしなくても、XylemUI が扱ったことにして窓を出さない。
@@ -2063,7 +2072,7 @@ WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に�
   | page | WebView2 の頁 | controller ができた 745 ms、フレームの外 | `#292929`（出ない） |
   | page-frame | 同じ頁。その後に部分を 1 画素低くして、層が変わるフレームを起こす | | `#404040`（頁の色。出る） |
 
-  controller の `IsVisible` は真、`Bounds` は 0,0,1000,600 で、読んだ点は窓の上、窓は前にあった。頁が出なかったのは、フレームの外で変えた層の中身を、窓が `Commit` しなかったためである。行 NV1 の口で直す（[Issue #2436](https://github.com/YUKIKEDA/XylemUI/issues/2436)、§5.0.6「部品の口」）。部品は、`put_RootVisualTarget` の後に窓へ知らせる。
+  controller の `IsVisible` は真、`Bounds` は 0,0,1000,600 で、読んだ点は窓の上、窓は前にあった。頁が出なかったのは、フレームの外で変えた層の中身を、窓が `Commit` しなかったためである。行 NV1 の口で直した（[Issue #2436](https://github.com/YUKIKEDA/XylemUI/issues/2436)、§5.0.6「部品の口」）。部品は、`put_RootVisualTarget` の後に窓へ知らせる（上の「作りの細部」）。直した後、Commit を起こすためだけの形 page-frame は spike から外した（PR #2449）。
 
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 2 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297744350)）:**
 
@@ -2171,6 +2180,13 @@ public sealed class WebViewOptions
     ```
 
 28. **引数の型と、部品を置く呼び出し:** 部品は `Web.WebView(controller, options)` で置く（パッケージ `XylemUI.Theme.Fluent` の `Fluent` と同じ、静的なクラスの形）。知らせの引数の型は、`WebNavigationStarting`、`WebNavigationCompleted`、`WebPermissionRequest`、`WebDownload`、`WebMessage`、`WebNewWindowRequest`、`WebProcessFailure` である。
+
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 6 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8302500195)）:**
+
+29. **データのフォルダーの名前:** 決定 15 の「アプリの名前」は、`AppOptions.AppId` があればそれ、無ければ exe の名前（`Environment.ProcessPath` から拡張子を除いた物）とする。フォルダーの名前に使えない文字と、末尾の点と空白は `_` にし、Windows が装置に取っておく名前（`CON`、`COM1` など）には前に `_` を付ける。アプリは `DataFolder` で別の場所を指定できる。
+30. **準備の前の呼び出し:** 頁の準備ができる前の `Navigate` と `NavigateToString` は、最後の 1 つだけを覚え、準備ができた時に行う。ほかの呼び出し（`Reload`、`ExecuteScriptAsync` など）は、準備の前は `InvalidOperationException` を投げる。
+31. **2 か所に置いた時:** 1 つの controller を 2 つの要素に置くと、その更新の終わりに `InvalidOperationException` を `ErrorReporting` に渡す。頁を描くのは、木に残っている最初の要素だけで、ほかは空のまま残る。1 つの更新の中で移す時（新しい要素が、古い要素が外れる前にできる時）と、`MovableContent` で移す時は、終わりには 1 つなので何も渡さない。
+32. **層を作れなかった時:** 窓が WebView を出す層を作れなかった時（NV1 の `Refused`）、controller は `Failed` になり、箱に短い文「Web ページを表示できませんでした」（英語は「This web page couldn’t be displayed」）を出す。ランタイムが無い時の文（決定 16）とは分ける。
 
 **上流の比べ（WinUI 3 は MUX `316f5db7`、Avalonia は `Avalonia.Controls.WebView` 12.1.2、Flutter は flutter-webview-windows `ed81bbe`）:**
 
