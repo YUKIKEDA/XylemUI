@@ -20,10 +20,11 @@ public static partial class Fluent
     // ScrollBarCornerRadius (line 190); the track's corners are twice it (line 702's converter of 2x).
     private const float ScrollBarCorner = 3;
 
-    // ScrollBarButtonArrowIconFontSize (line 186) and ScrollBarButtonArrowScalePressed (line 187); the arrow's glyph keeps 4 from
-    // the bar's end (ScrollBarVerticalDecreaseMargin and the others, lines 195 to 198).
-    private const float ArrowGlyphSize = 8;
-    private const float ArrowGlyphPressed = 8 * 0.875f;
+    // The caret drawn as large as ScrollBarButtonArrowIconFontSize's 8 of Segoe (line 186), and ScrollBarButtonArrowScalePressed
+    // (line 187); the arrow's glyph keeps 4 from the bar's end (ScrollBarVerticalDecreaseMargin and the others, lines 195 to 198).
+    // Segoe's caret at 8 is 8 across and 6 deep; Fluent's Caret Filled 16 at 16 is the same caret, while its Filled 12 at 8 was half as large.
+    private const float ArrowGlyphSize = 16;
+    private const float ArrowGlyphPressed = 16 * 0.875f;
     private const float ArrowEndMargin = 4;
 
     // ScrollBarExpandDuration and ScrollBarContractDuration (lines 173 and 176), with KeySpline 0,0,0,1 (line 587); and
@@ -114,11 +115,11 @@ public static partial class Fluent
                 IconGlyph icon =
                     kind == ScrollBarPieceKind.Start
                         ? _vertical
-                            ? FluentIcons.CaretUp12Filled
-                            : FluentIcons.CaretLeft12Filled
+                            ? FluentIcons.CaretUp16Filled
+                            : FluentIcons.CaretLeft16Filled
                         : _vertical
-                            ? FluentIcons.CaretDown12Filled
-                            : FluentIcons.CaretRight12Filled;
+                            ? FluentIcons.CaretDown16Filled
+                            : FluentIcons.CaretRight16Filled;
                 _glyph = new GlyphText(icon, ArrowGlyphSize);
                 _pressedGlyph = new GlyphText(icon, ArrowGlyphPressed);
             }

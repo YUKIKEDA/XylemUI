@@ -13,6 +13,12 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\XylemUI.Core\XylemUI.Core.csproj" />
+    <!-- The link to the runtime's page when none is installed is a hyperlink button (design §5.0.6, 16). -->
+    <ProjectReference Include="..\XylemUI.Primitives\XylemUI.Primitives.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The web view's strings (design §5.0.6, 16 and 25), which the generator of XylemUI.Core turns into WebViewStrings. -->
+    <AdditionalFiles Include="l10n\*.arb" />
   </ItemGroup>
   <!-- Under the JIT the loader is the package's DLL next to the app; a NativeAOT app links the static loader (XylemUI.WebView.targets). -->
   <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\vendor\out\win-x64\shared\WebView2Loader.dll')">
@@ -25,6 +31,8 @@
   <ItemGroup>
     <!-- The spike of row WV1 shows a page through the internal seam of row NV1 (benchmarks/WebViewSpike). -->
     <InternalsVisibleTo Include="WebViewSpike" />
+    <!-- The tests make controllers in the states a test host never starts a browser in (no runtime, another OS). -->
+    <InternalsVisibleTo Include="XylemUI.WebView.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- The WebView2 SDK's license (the text of BSD-3-Clause), which asks that its notice come with every copy in binary form: an app

@@ -83,6 +83,12 @@ internal sealed class AppCore : IDisposable
     public AppDrag Drag { get; }
 
     /// <summary>
+    /// Gets the app's one cache of decoded images, which its windows show (design §5.0.4, "Cache"). An image stays past the window
+    /// that showed it, until a limit takes it out or the app ends.
+    /// </summary>
+    public AppImageCache Images { get; } = new();
+
+    /// <summary>
     /// Gets a value indicating whether more than one window is open, an owned one counted.
     /// </summary>
     public bool HasSeveralWindows => _windows.Count > 1 || (_windows.Count == 1 && _windows[0].Owns.Count > 0);
@@ -101,6 +107,12 @@ internal sealed class AppCore : IDisposable
     /// Gets the app's exit code; <see langword="null"/> while the app has not ended.
     /// </summary>
     public int? ExitCode { get; private set; }
+
+    /// <summary>
+    /// Gets the app's ID (<see cref="AppOptions.AppId"/>), which the web view names the folder of its data after (design §5.0.6, 15
+    /// and 29); <see langword="null"/> when the app has none.
+    /// </summary>
+    internal string? AppId { get; init; }
 
     /// <summary>
     /// Gets the handlers of actions that hold for every window, in the order they were added (design §6.0.1, "アプリの動作"). A change
@@ -681,6 +693,7 @@ internal sealed class AppCore : IDisposable
         }
 
         Try(DestroyClosed, ref errors);
+        Try(Images.ReleaseAll, ref errors);
         if (errors is [var only])
         {
             ExceptionDispatchInfo.Throw(only);

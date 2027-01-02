@@ -110,7 +110,11 @@ internal sealed partial class WindowInput
     }
 
     // Whether a node shows a native view.
-    private bool IsNativeView(NodeHandle node) => _frames.MayShowNativeViews && !node.IsNone && _frames.FindNativeView(node, out _) is not null;
+    private bool IsNativeView(NodeHandle node) => _frames.MayShowNativeViews && ShowsNativeView(node);
+
+    // Apart from the check above, so that the matrix it finds takes no room in the callers' frames, which each input would clear.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool ShowsNativeView(NodeHandle node) => !node.IsNone && _frames.FindNativeView(node, out _) is not null;
 
     // The cursor the native view of a node shows, or 0.
     private nint NativeCursorOf(NodeHandle node) => !_frames.MayShowNativeViews || node.IsNone ? 0 : _frames.FindNativeView(node, out _)?.Cursor ?? 0;
@@ -220,9 +224,19 @@ internal sealed partial class WindowInput
 
     // After an input, a lost capture, or a frame: the view that had the pointer hears that it left, once the pointer is over another node and no
     // press holds it.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void CheckNativeView(PointerState pointer)
     {
-        if (pointer.View is not null && Target(pointer) != pointer.ViewNode)
+        if (pointer.View is not null)
+        {
+            LeaveUnlessOver(pointer);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void LeaveUnlessOver(PointerState pointer)
+    {
+        if (Target(pointer) != pointer.ViewNode)
         {
             LeaveNativeView(pointer);
         }

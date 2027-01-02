@@ -201,8 +201,8 @@ public sealed class TreeTableTests
     ///   a1y's cell of column 3.
     ///
     /// Expected:
-    /// - TreeGrid, multiselectable, 8 rows, 10 columns. The box of the rows, the virtualized list's node as in a table, holds the
-    ///   roots' count 3 and the roots a b c in its outline; a1 a2 a3 under a, a1x a1y under a1. a: row,
+    /// - TreeGrid, multiselectable, 8 rows, 10 columns. The box of the rows, a RowGroup in the tree grid as in a table (row AX9), holds
+    ///   the roots' count 3 and the roots a b c in its outline; a1 a2 a3 under a, a1x a1y under a1. a: row,
     ///   level 1, place 1, open, 3 children. a1y: row, level 3, place 2, selected, row index 4. b: level 1, place 2, closed. Column
     ///   header and cell of columns 3 and 4.
     /// </remarks>
@@ -230,7 +230,8 @@ public sealed class TreeTableTests
             (grid.Role, grid.States & AccessibilityStates.Multiselectable, grid.RowCount, grid.ColumnCount)
         );
         AccessibilityNode box = tree.Find(scene.Box)!;
-        Assert.Equal((SemanticsRole.List, 3), (box.Role, box.SizeOfSet));
+        Assert.Equal((SemanticsRole.RowGroup, 3), (box.Role, box.SizeOfSet));
+        Assert.Same(grid, box.Parent);
         Assert.Equal(["a", "b", "c"], box.Outline.Select(scene.NameOf));
         Assert.Equal(["a1", "a2", "a3"], a.Outline.Select(scene.NameOf));
         Assert.Equal(["a1x", "a1y"], a1.Outline.Select(scene.NameOf));

@@ -1727,6 +1727,8 @@ public sealed class SampleSpeechTests
     /// - Tab into the header reads the table and the column header Name as a data item (AccessKit gives UIA's DataItem to the
     ///   role); the rows are read as data items named notes.txt、Text、4 KB, photo.png、Image、2 MB, Reports、Folder, and
     ///   song.mp3、Audio、5 MB ("notes.txt, Text, 4 KB" and so on in en), 1 to 4 of 4. No step reads a data item with no name.
+    /// - Tab into the rows reads no list: the box of the rows is a row group, a group with no name, which NVDA does not read (row
+    ///   AX9, Issue #2455).
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -1745,6 +1747,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(header, "テーブル", "table");
         log.AssertSaid(header, "Name データ項目", "Name data item");
         log.AssertSaid(notes, "notes.txt、Text、4 KB データ項目 1の4", "notes.txt, Text, 4 KB data item 1 of 4");
+        log.AssertNotSaidAlone(notes, log.InLocale("リスト", "list"));
         log.AssertSaid(photo, "photo.png、Image、2 MB データ項目 2の4", "photo.png, Image, 2 MB data item 2 of 4");
         log.AssertSaid(reports, "Reports、Folder データ項目 3の4", "Reports, Folder data item 3 of 4");
         log.AssertSaid(song, "song.mp3、Audio、5 MB データ項目 4の4", "song.mp3, Audio, 5 MB data item 4 of 4");
@@ -1753,6 +1756,79 @@ public sealed class SampleSpeechTests
         {
             log.AssertNotSaidAlone(step, dataItem);
         }
+    }
+
+    /// <summary>
+    /// Row AX9's tree table reads its rows as a tree grid's, with no list on the way in (design §13.1, "Table", Issue #2455): the box
+    /// of the rows is a row group, which holds the roots' count, so that a root row keeps its place among the roots.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Table with --tree: a Fluent tree table of the folders Documents and Music with the columns Name and Kind, Documents
+    ///   open on notes.txt and photo.png.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the header and Tab to the rows; Down twice.
+    ///
+    /// Expected:
+    /// - Tab into the header reads the data grid (AccessKit gives UIA's DataGrid to the tree grid) and the column header Name.
+    /// - Tab into the rows reads no list, and reads Documents、Folder as an expanded data item, 1 of 2 at level 1; Down reads
+    ///   notes.txt、Text and photo.png、Image, 1 and 2 of 2 at level 2.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TreeTable_EnteringTheRows_ReadsNoListAndEachRowsPlace(string locale)
+    {
+        var keys = new KeySteps();
+        int header = keys.Add("tab");
+        int documents = keys.Add("tab");
+        int notes = keys.Add("down");
+        int photo = keys.Add("down");
+
+        SpeechLog log = NvdaRun.Run("Table", locale, keys.Text, ["--tree"]);
+
+        log.AssertSaid(header, "データグリッド", "data grid");
+        log.AssertSaid(header, "Name データ項目", "Name data item");
+        log.AssertNotSaidAlone(documents, log.InLocale("リスト", "list"));
+        log.AssertSaid(documents, "Documents、Folder データ項目 展開 1の2 レベル1", "Documents, Folder data item expanded 1 of 2 level 1");
+        log.AssertSaid(notes, "notes.txt、Text データ項目 1の2 レベル2", "notes.txt, Text data item 1 of 2 level 2");
+        log.AssertSaid(photo, "photo.png、Image データ項目 2の2 レベル2", "photo.png, Image data item 2 of 2 level 2");
+    }
+
+    /// <summary>
+    /// Row AX9's table with no rows reads the box of the rows, which then holds the focus, as a group with no name, not as a list
+    /// (design §13.1, "Table", Issue #2455).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Table with --empty: a Fluent table with the column Name and no rows.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the header and Tab to the box of the rows.
+    ///
+    /// Expected:
+    /// - Tab into the header reads the table and the column header Name; Tab into the box reads a grouping, and no list.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Table_WithNoRows_ReadsTheBoxAsAGroup(string locale)
+    {
+        var keys = new KeySteps();
+        int header = keys.Add("tab");
+        int box = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Table", locale, keys.Text, ["--empty"]);
+
+        log.AssertSaid(header, "テーブル", "table");
+        log.AssertSaid(header, "Name データ項目", "Name data item");
+        log.AssertSaid(box, "グループ", "grouping");
+        log.AssertNotSaidAlone(box, log.InLocale("リスト", "list"));
     }
 
     /// <summary>
@@ -1771,8 +1847,9 @@ public sealed class SampleSpeechTests
     ///   once no change has come for half a second.
     ///
     /// Expected:
-    /// - Tab into the rows reads the first row's first cell, notes.txt, as a data item of the data grid; Right reads Text, End
-    ///   4 KB, and Down 2 MB, each as a data item. F2, in a column that does not edit, reads that the cell is read-only.
+    /// - Tab into the rows reads the first row's first cell, notes.txt, as a data item of the data grid, and no list on the way in
+    ///   (the box of the rows is a row group, row AX9); Right reads Text, End 4 KB, and Down 2 MB, each as a data item. F2, in a
+    ///   column that does not edit, reads that the cell is read-only.
     /// - Each move of Name reads its new place among the three columns.
     /// </remarks>
     [Theory]
@@ -1798,6 +1875,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(after, afterEnd, "Nameを 2 列目に移しました（全 3 列）", "Moved Name to column 2 of 3");
         log.AssertSaid(back, backEnd, "Nameを 1 列目に移しました（全 3 列）", "Moved Name to column 1 of 3");
         log.AssertSaid(rows, "notes.txt データ項目", "notes.txt data item");
+        log.AssertNotSaidAlone(rows, log.InLocale("リスト", "list"));
         log.AssertSaid(right, "Text データ項目", "Text data item");
         log.AssertSaid(end, "4 KB データ項目", "4 KB data item");
         log.AssertSaid(down, "2 MB データ項目", "2 MB data item");
@@ -1952,7 +2030,8 @@ public sealed class SampleSpeechTests
 
     /// <summary>
     /// Row SC8's timeline reads a row's name, how many appointments it has, and its columns as the focus comes to it, and not again
-    /// as the focus moves in it (design §13.1, "予定表のタイムライン", "キーと a11y").
+    /// as the focus moves in it; and the head of the names, which shows no text, and the width a key gives it (row SC13; design
+    /// §13.1, "予定表のタイムライン", "キーと a11y").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -1961,11 +2040,13 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to the choice of the view and Right to the timeline; Tab to the appointments; Right; Down; Tab to the slot.
+    /// - Tab to the choice of the view and Right to the timeline; Tab to the head of the names; Alt+Right, and wait 1.5 seconds; Tab to
+    ///   the appointments; Right; Down; Tab to the slot.
     ///
     /// Expected:
-    /// - Room 1 with its two appointments and its seats, and Review, the first that shows; Dentist without the room; Room 2 and Lunch;
-    ///   the row of nobody's with its two appointments, and the slot at 6:00 of Sunday in it.
+    /// - The head as "Name", and its width of 170; Room 1 with its two appointments and its seats, and Review, the first that shows;
+    ///   Dentist without the room; Room 2 and Lunch; the row of nobody's with its two appointments, and the slot at 6:00 of Sunday in
+    ///   it.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -1977,6 +2058,9 @@ public sealed class SampleSpeechTests
         _ = keys.Add("tab", 4);
         _ = keys.Add("right", 2);
         _ = keys.Add("wait:400");
+        int head = keys.Add("tab");
+        int wider = keys.Add("alt+right");
+        _ = keys.Add("wait:1500");
         int review = keys.Add("tab");
         int dentist = keys.Add("right");
         int lunch = keys.Add("down");
@@ -1984,6 +2068,8 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
 
+        log.AssertSaid(head, "名前 データ項目", "Name data item");
+        log.AssertSaid(wider, "列 名前 の幅: 170 ピクセル", "Column Name width: 170 pixels.");
         log.AssertSaid(review, "Room 1、予定 2 件、Seats 8 リスト 2の3", "Room 1, 2 appointments, Seats 8 list 2 of 3");
         log.AssertSaid(
             review,

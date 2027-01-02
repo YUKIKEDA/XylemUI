@@ -169,6 +169,7 @@ internal sealed partial class WindowFrames
         _presentDrawn = PresentDrawn;
         _building = _list;
         _window.FrameNeeded = RequestFrame;
+        _window.CachedImages.TargetConnected(target.TextureDevice);
     }
 
     /// <summary>
@@ -362,7 +363,11 @@ internal sealed partial class WindowFrames
     /// Gets a value indicating whether <see cref="FindNativeView"/> has lists to look in: the window's has a native view, or a popup is
     /// open. Every input asks this first, so that a window without one looks for none.
     /// </summary>
-    internal bool MayShowNativeViews => _list.HasNativeViews || _window.Popups.Count > 0;
+    internal bool MayShowNativeViews
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _list.HasNativeViews || _window.Popups.Count > 0;
+    }
 
     /// <summary>
     /// Finds the native view a node shows in the last display lists, the window's or an open popup's
@@ -1432,7 +1437,7 @@ internal sealed partial class WindowFrames
         ChangeSource before = log?.Enter(ChangeSource.Device) ?? ChangeSource.None;
         try
         {
-            _window.CachedImages.TargetRecreated();
+            _window.CachedImages.TargetRecreated(_target.TextureDevice);
             foreach (ISubtreePictures pictures in _window.Pictures)
             {
                 pictures.PicturesLost();
@@ -1535,6 +1540,8 @@ internal sealed partial class WindowFrames
         }
         else if (!_resizing)
         {
+            // The frame wanted while the window was hidden is this one: an image that goes on when the window shows asks before SetVisible.
+            _frameWanted = false;
             IsFrameRequested = true;
             _scheduler.RequestFrame(_runFrame);
         }

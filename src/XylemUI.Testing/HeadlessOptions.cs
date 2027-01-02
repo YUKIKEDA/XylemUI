@@ -56,8 +56,8 @@ public sealed record HeadlessOptions
     public QuitMode QuitMode { get; init; } = QuitMode.LastWindowClosed;
 
     /// <summary>
-    /// Gets the app's ID for its notifications, as <see cref="AppOptions.AppId"/> of a desktop app; <see langword="null"/> by default,
-    /// with which showing a notification throws.
+    /// Gets the app's ID for its notifications and the folder of a web view's data, as <see cref="AppOptions.AppId"/> of a desktop app;
+    /// <see langword="null"/> by default, with which showing a notification throws.
     /// </summary>
     public string? AppId { get; init; }
 

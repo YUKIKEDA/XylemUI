@@ -627,6 +627,7 @@ internal sealed class FocusManager
   - 左右の矢印: 横が `Scroll` なら ±50
   - PageUp と PageDown: 縦が `Scroll` なら、見える大きさ（`ScrollState.Viewport`）の高さの ±0.8 倍（Flutter の 1 ページ、同 445 行目。Avalonia は見える大きさの 1 倍、`ScrollViewer.cs` 428〜433・797〜809 行目）
   - Home と End: 縦が `Scroll` なら縦の 0 と最大へ、縦が無く横が `Scroll` なら横の 0 と最大へ
+  - 縦書きのページ（§3.6「スクロール」、行 P03c）: 矢印は画面の向きのままである。横の位置は `VerticalRl` では右の端が 0 なので、Home は右の端（文の始まり）、End は左の端へ動く（導いた）。縦書きの入力欄の中のキーは §4.16「キー」
   - Flutter は Ctrl+矢印と PageUp・PageDown を割り当て、矢印だけはデスクトップではフォーカスの方向移動に使う（`app.dart` 1275〜1305 行目）。XylemUI は矢印でのフォーカス移動を部品に任せる（§7.2）ので、部品が止めなかった矢印を行のスクロールにし、Home と End を端にあてる（K1 の Grill の Q15）。GPUI はキーでスクロールしない（`div.rs` 2833 行目のホイールだけ）
 - **見える所まで動かす（K1b）:** キーボード（Tab）か `Element.Focus()` でフォーカスが移ったら、次のフレームの layout の pass の後（スクロールの範囲を書いた後、§3.4.1）、フォーカスしたノードから祖先へ、スクロールする箱（`Hidden` か `Scroll` の軸）ごとに、ノードの枠の箱が見える大きさに入るよう最小の量だけ位置を動かす。箱より大きいノードは、始まりの辺をそろえる。ただし、一覧の箱は、見える幅より広い行（表の行）のために横へは動かさない（導いた。行は横のどの位置でも一部が見えていて、始まりにそろえると、行を移るたびに表が左へ戻る）。列を固定した表では、固定したセルの中のノードのために横へは動かさず、ほかのノードは固定した列の終わりより後に見せる（導いた、§3.4「先頭の列の固定」）。外側の箱へは、内側の箱で動かした後の位置で続ける。押したときのフォーカスでは動かさない。Flutter は移動の後に `Scrollable.ensureVisible` を呼び（`focus_traversal.dart` 202〜215 行目）、Avalonia は `BringIntoViewOnFocusChange`（既定 true、`ScrollViewer.cs` 22〜23・789〜795 行目）で同じことをする。フォーカスが移ってから次のフレームまでの間に、ホイール・`ScrollBy`・`ScrollTo` でその箱をスクロールしたときは、箱の中のノードを見える所まで動かす予約を取り消し、あとのスクロールを勝たせる。`ScrollBy` には、キー・ドラッグ・タッチパッドのパン・D&D の端での自動スクロールが通る（`WindowInput.ScrollBy`）。Avalonia はフォーカスが移ったその場で動かす（`ScrollContentPresenter.cs` 845〜849 行目）ので、あとから来たスクロールが勝つ。これと同じ結果にする（オーナーが決定、Issue #1218）
   - 取り消しの形（オーナーが決定、[PR #1222 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1222#issuecomment-7626675917)）: 取り消すのは、箱の位置が実際に動いたときだけにする。端に着いた箱へのホイールのように位置が動かないときは、予約を残す。取り消すのは予約全体で、外側の箱へ動かす分も含む。予約したノードがその箱自身のときは取り消さない（見える所まで動かすのは祖先の箱だけだから）
@@ -772,9 +773,9 @@ internal sealed class FocusManager
 | `NavigationView && !horizontal` / `NavigationView && horizontal` | `up` / `down`、`left` / `right` | `navigationview::FocusPrevious` / `navigationview::FocusNext`（左の形の一覧と Flyout と「その他」のメニューは上下、上の形の帯は左右。フォーカスだけを動かし、表示中の項目の端で止まって祖先へ渡す。§13.1「ナビゲーションの組」の「キー」。行 B5） |
 | `NavigationView` | `home` / `end` / `enter`・`space` | `navigationview::FocusFirst` / `navigationview::FocusLast` / `navigationview::Invoke`（行 B5） |
 | `OverflowList` | `up` / `down` / `home` / `end` | `overflowlist::FocusPrevious` / `overflowlist::FocusNext` / `overflowlist::FocusFirst` / `overflowlist::FocusLast`（動作と文脈の名前は提案。「+N」の一覧の各人の間でフォーカスだけを動かし、端で止まって祖先へ渡す。§13.1「そのほかの組」の「「+N」の一覧」。Issue #1462） |
-| `BreadcrumbBar` | `left` / `right` | `breadcrumbbar::FocusPrevious` / `breadcrumbbar::FocusNext`（動作と文脈の名前は提案。帯の「…」と見えている項目の間でフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでの入れ替えは行 P03b。§13.1「BreadcrumbBar」。Issue #1258） |
-| `PipsPager` | `left` / `right`（横）、`up` / `down`（縦） | `pager::FocusPrevious` / `pager::FocusNext`（動作と文脈 `PipsPager`・`PipsPagerVertical` の名前は提案。点の間でフォーカスだけを動かし、選択は変えない。端で止まって祖先へ渡す。横の帯は上下を、縦の帯は左右を取らない。右から左の向きでの入れ替えは行 P03b。§13.1「PipsPager」。Issue #1258） |
-| `PagerControl` | `left` / `right` | `pager::FocusPrevious` / `pager::FocusNext`（文脈 `PagerControl` の名前は提案。番号のボタンの帯で、「…」を飛ばしてフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでの入れ替えは行 P03b。§13.1「PagerControl」。Issue #1258） |
+| `BreadcrumbBar` | `left` / `right` | `breadcrumbbar::FocusPrevious` / `breadcrumbbar::FocusNext`（動作と文脈の名前は提案。帯の「…」と見えている項目の間でフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでは行 P03b6 で入れ替える（§3.5「キー」）。§13.1「BreadcrumbBar」。Issue #1258） |
+| `PipsPager` | `left` / `right`（横）、`up` / `down`（縦） | `pager::FocusPrevious` / `pager::FocusNext`（動作と文脈 `PipsPager`・`PipsPagerVertical` の名前は提案。点の間でフォーカスだけを動かし、選択は変えない。端で止まって祖先へ渡す。横の帯は上下を、縦の帯は左右を取らない。右から左の向きでは行 P03b6 で入れ替える（§3.5「キー」）。§13.1「PipsPager」。Issue #1258） |
+| `PagerControl` | `left` / `right` | `pager::FocusPrevious` / `pager::FocusNext`（文脈 `PagerControl` の名前は提案。番号のボタンの帯で、「…」を飛ばしてフォーカスだけを動かし、端で止まって祖先へ渡す。右から左の向きでは行 P03b6 で入れ替える（§3.5「キー」）。§13.1「PagerControl」。Issue #1258） |
 | `FlipView` | `left`・`up`・`pageup` / `right`・`down`・`pagedown` / `home` / `end` | `flipview::Previous` / `flipview::Next` / `flipview::First` / `flipview::Last`（動作の名前は提案。アニメーションなしでページを替え、端でも受けて動かない。§13.1「一覧とデータの組」の「FlipView」。行 B4） |
 | `GridView && !horizontal` / `GridView && horizontal` | `left` / `right` / `up` / `down`（横の格子は上下と左右を入れ替える）、`home` / `end` / `alt-left` / `alt-right` / `alt-up` / `alt-down` | `list::SelectPrevious` / `list::SelectNext` / `list::SelectAbove` / `list::SelectBelow`（矢印と Home・End は、ListBox と同じく Shift で `Extend`、Ctrl で `Keep` の値を持つ） / `list::SelectFirst` / `list::SelectLast` / `list::MovePrevious` / `list::MoveNext` / `list::MoveAbove` / `list::MoveBelow`（PageUp・PageDown、Space、Ctrl+A、Enter は ListBox と同じ動作。§13.1「一覧とデータの組」の「GridView」。行 B4 の実装の 12 番目） |
 | `TextField && CodeField` | `tab` / `shift-tab` | `code::Indent` / `code::Outdent`（読むだけの欄と、Tab で移る形の時は受けず、`Window` の行へ通す。行 DV3。提案） |
@@ -1105,9 +1106,9 @@ public readonly record struct PopupPlacement(
     PopupAdjustment Adjustment = PopupAdjustment.All, Rect? AnchorRect = null)   // AnchorRect は窓の座標。null はアンカーのノードの箱
 {
     public static PopupPlacement Below { get; }          // (BottomLeft, BottomRight)
-    public static PopupPlacement Right { get; }          // (TopRight, BottomRight)。サブメニュー
+    public static PopupPlacement Right { get; }          // (TopRight, BottomRight)。サブメニュー。行 P03b4 で始まりと終わりの値を足し、Below は (BottomStart, BottomEnd)、サブメニューは End にする（§3.5）
     public static PopupPlacement Fill { get; }           // 内容を根いっぱいに置く（モーダルの背景）
-    public static PopupPlacement AtPoint(Vector2 point); // ポインタの位置。(TopLeft, BottomRight)
+    public static PopupPlacement AtPoint(Vector2 point); // ポインタの位置。(TopLeft, BottomRight)。行 P03b4 で (TopStart, BottomEnd) にする（§3.5）
 }
 
 public enum PopupAnchor : byte { Center, Top, Bottom, Left, Right, TopLeft, TopRight, BottomLeft, BottomRight }   // Gravity も同じ値
