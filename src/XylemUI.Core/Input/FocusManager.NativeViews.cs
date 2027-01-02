@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace XylemUI;
 
 // The OS's keyboard focus between the window and its native views (row NV1, design §5.0.6, "フォーカスとキー", and §7.1). A view has a window of
@@ -40,10 +42,22 @@ internal sealed partial class FocusManager
     /// Gives the keyboard to the native view of the focused node, or takes it back to the window, when that changed. While the window is not
     /// active it does nothing: a focus set then would activate the window.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SyncNativeView()
     {
         NativeViewEntryPoint entry = _entry;
         _entry = NativeViewEntryPoint.Last;
+
+        // Each move of the focus comes here, and most windows have no native view: two tests and no call.
+        if (_keyboardView is not null || Tree.HasNativeViews)
+        {
+            SyncNativeView(entry);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void SyncNativeView(NativeViewEntryPoint entry)
+    {
         if (!IsWindowActive)
         {
             return;

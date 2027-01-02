@@ -497,7 +497,9 @@ internal sealed partial class WindowInput
         return DeliverKey(input, altUpAlone);
     }
 
-    // Follows whether Alt went down alone. Returns whether the key is its up with no other key or press between.
+    // Follows whether Alt went down alone. Returns whether the key is its up with no other key or press between. Inlined, as what each key runs
+    // in a window with no native view: a few tests and no call.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool NoteAlt(in KeyInput input)
     {
         bool isAlt = input.Key is Key.LeftAlt or Key.RightAlt;
@@ -563,11 +565,12 @@ internal sealed partial class WindowInput
             return AccessKeyTakes(input);
         }
 
-        return MenuBarTakes(input, altUpAlone);
+        return _window.MenuBarKeys is not null && MenuBarTakes(input, altUpAlone);
     }
 
     // Alt and a letter or a digit is the window's access key, after no handler stopped it (design §13.1, "The window's access keys");
     // Control and Alt together (AltGr) are not.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsAccessKey(in KeyInput input) =>
         input.Kind == KeyEventKind.Down
         && (input.Modifiers & (KeyModifiers.Alt | KeyModifiers.Control)) == KeyModifiers.Alt

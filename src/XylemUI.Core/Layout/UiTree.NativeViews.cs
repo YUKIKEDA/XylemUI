@@ -10,6 +10,11 @@ internal sealed partial class UiTree
     private List<(NodeHandle Node, INativeView View)>? _nativeViews;
 
     /// <summary>
+    /// Gets a value indicating whether a node has a native view that takes the keyboard (<see cref="SetNativeView"/>).
+    /// </summary>
+    internal bool HasNativeViews => _nativeViews is { Count: > 0 };
+
+    /// <summary>
     /// Gives a node the native view that takes the keyboard while the node has the focus, or takes it away. The node's draw function shows
     /// the view (<see cref="DrawingContext.NativeView"/>). What made the view takes it away as the node goes.
     /// </summary>
