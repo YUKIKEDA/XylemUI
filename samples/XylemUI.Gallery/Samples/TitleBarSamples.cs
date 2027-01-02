@@ -8,8 +8,9 @@ namespace Gallery.Samples;
 /// <summary>
 /// The samples of the title bar's page (design §13.3, "ナビゲーションの組（行 B5）のページ"): a title bar moves its own window and its
 /// buttons act on it, so each sample is a button that opens a small window of the Gallery's own with that bar, which closes with the
-/// Gallery (the owner's decision, Issue #1795, issuecomment-8299466529; WinUI Gallery's TitleBar page opens a window for its drag
-/// regions, WinUIGallery/Samples/TitleBar/TitleBarPage.xaml lines 104 to 121 at WinUI-Gallery 4b8855ba).
+/// Gallery (the owner's decisions, Issue #1795, issuecomment-8299466529 for the button and issuecomment-8302830219 for the page and
+/// the windows as shown; WinUI Gallery's TitleBar page opens a window for its drag regions,
+/// WinUIGallery/Samples/TitleBar/TitleBarPage.xaml lines 104 to 121 at WinUI-Gallery 4b8855ba).
 /// </summary>
 internal static class TitleBarSamples
 {
