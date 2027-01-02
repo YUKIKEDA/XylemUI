@@ -253,7 +253,8 @@ public sealed record ScheduleOptions<TKey>
 
     /// <summary>
     /// Gets the content of the head of a resource's column in a view side by side; <see langword="null"/>, the default, is the
-    /// resource's name, with the texts of <see cref="ResourceColumns"/> under it.
+    /// resource's name, with the texts of <see cref="ResourceColumns"/> under it. It is called again when <see cref="Resources"/> gives
+    /// a resource with the same key that is not equal to the one before.
     /// </summary>
     public Func<ScheduleResource, Element>? ResourceHeader { get; init; }
 

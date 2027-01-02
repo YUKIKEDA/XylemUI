@@ -297,9 +297,13 @@ public static partial class Primitive
             private Element MakeLineHead(IReadOnlySignal<ScheduleColumnRun<TKey>> run)
             {
                 Element content;
-                if (run.Get().Line.Resource is { } resource && _options.ResourceHeader is { } look)
+                if (run.Get().Line.Resource is not null && _options.ResourceHeader is { } look)
                 {
-                    content = look(resource);
+                    // Made again once the app gives something else under the resource's key.
+                    Computed<IReadOnlyList<ScheduleResource>> shown = Computed.Create<IReadOnlyList<ScheduleResource>>(() =>
+                        run.Get().Line.Resource is { } resource ? [resource] : []
+                    );
+                    content = Box().For(shown, static one => one, one => look(one.Get()));
                 }
                 else if (run.Get().Line.Folded > 0)
                 {

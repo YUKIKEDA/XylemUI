@@ -256,6 +256,52 @@ public sealed class ScheduleColumnsTests
     }
 
     /// <summary>
+    /// The app's head of a resource is made again when what the app gives under the resource's key changes, and only then.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A day of Ann and Bob with the app's heads, which show the name.
+    ///
+    /// Steps:
+    /// - Give Ann another name under her key; give the same two again; put Bob first.
+    ///
+    /// Expected:
+    /// - Ann's head has the new name, and the old one is gone. Bob's was made once, and Ann's twice.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Head_OfTheApp_FollowsItsResource()
+    {
+        ScheduleResource bob = new("b", "Bob");
+        Signal<IReadOnlyList<ScheduleResource>> people = Signal.Create<IReadOnlyList<ScheduleResource>>([new ScheduleResource("a", "Ann"), bob]);
+        List<string> made = [];
+        await using Scene scene = await StartAsync(
+            _ => [],
+            Options(ScheduleView.ResourceDays(1)) with
+            {
+                Resources = () => people.Get(),
+                ResourceHeader = one =>
+                {
+                    made.Add(one.Name);
+                    return Elements.Text($"<{one.Name}>");
+                },
+            }
+        );
+        float ann = scene.TextOf("<Ann>").X;
+        people.Set([new ScheduleResource("a", "Anna"), bob]);
+        _ = scene.App.PumpAndSettle();
+        float anna = scene.TextOf("<Anna>").X;
+        people.Set([new ScheduleResource("a", "Anna"), new ScheduleResource("b", "Bob")]);
+        _ = scene.App.PumpAndSettle();
+        people.Set([bob, new ScheduleResource("a", "Anna")]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(ann, anna);
+        Assert.True(scene.TextOf("<Bob>").X < scene.TextOf("<Anna>").X);
+        Assert.Equal(["Ann", "Bob", "Anna"], made);
+    }
+
+    /// <summary>
     /// A group's head folds its columns into one in every day, and opens them, with a press, the keys, and assistive technology.
     /// </summary>
     /// <remarks>
