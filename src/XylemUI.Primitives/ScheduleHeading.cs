@@ -10,5 +10,14 @@ namespace XylemUI.Primitives;
 internal readonly record struct ScheduleHeading(int Column, int Columns, int Line, int Day)
 {
     /// <inheritdoc/>
-    public override string ToString() => "ScheduleHeading";
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ScheduleHeading";
+        }
+
+        var text = RecordText.Begin("ScheduleHeading");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }

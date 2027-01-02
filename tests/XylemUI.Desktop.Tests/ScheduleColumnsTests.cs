@@ -709,7 +709,7 @@ public sealed class ScheduleColumnsTests
     /// - Each throws.
     /// </remarks>
     /// <param name="width">The width.</param>
-    [Theory]
+    [UiTheory]
     [InlineData(0)]
     [InlineData(-1)]
     [InlineData(float.NaN)]

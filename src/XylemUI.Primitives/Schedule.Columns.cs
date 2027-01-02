@@ -33,22 +33,6 @@ public static partial class Primitive
             return Column().For(views, static view => view, _ => new ColumnGrid(this).Build()).FlexGrow(1).FlexShrink(1).MinHeight(0);
         }
 
-        // One column, or a run of them under one head: the line and the date of its first, and its day, or -1 over more than one.
-        private readonly record struct ColumnRun(ScheduleHeading At, ScheduleLine<TKey> Line, DateOnly Date, int Day)
-        {
-            public (ScheduleTimelineRowKind Kind, string Name) Id => ColumnGrid.IdOf(Line);
-
-            public static ColumnRun Of(ScheduleColumnLayout<TKey> layout, ScheduleHeading at) =>
-                new(
-                    at,
-                    layout.Lines[at.Line],
-                    layout.Dates[at.Day],
-                    layout.At(at.Column + at.Columns - 1).Day == at.Day && (at.Columns == 1 || layout.At(at.Column + 1).Day == at.Day) ? at.Day : -1
-                );
-
-            public override string ToString() => "ColumnRun";
-        }
-
         // The columns of one view: the heads and the row of whole days over them, and a list of one row, as tall as the day.
         private sealed partial class ColumnGrid : ResourceGrid
         {
@@ -59,8 +43,8 @@ public static partial class Primitive
             private readonly VirtualListState _list = new();
             private readonly Computed<float> _width;
             private readonly VirtualColumns _cells;
-            private readonly Computed<IReadOnlyList<ColumnRun>> _columns;
-            private readonly Computed<IReadOnlyList<ColumnRun>> _lines;
+            private readonly Computed<IReadOnlyList<ScheduleColumnRun<TKey>>> _columns;
+            private readonly Computed<IReadOnlyList<ScheduleColumnRun<TKey>>> _lines;
             private readonly Element _heading;
             private readonly Element _allDay;
 
@@ -71,7 +55,7 @@ public static partial class Primitive
             {
                 (_s, _options, _dress, _tree) = (schedule, schedule._options, schedule._dress, schedule._tree);
                 _width = Computed.Create(() => Layout.WidthIn(_list.Scroll.Viewport.Get().Width, _options.ResourceMinWidth));
-                _columns = Computed.Create<IReadOnlyList<ColumnRun>>(() =>
+                _columns = Computed.Create<IReadOnlyList<ScheduleColumnRun<TKey>>>(() =>
                 {
                     ScheduleColumnLayout<TKey> layout = Layout;
                     _lineOf.Clear();
@@ -80,11 +64,11 @@ public static partial class Primitive
                         _lineOf[IdOf(layout.Lines[i])] = i;
                     }
 
-                    var columns = new ColumnRun[layout.Count];
+                    var columns = new ScheduleColumnRun<TKey>[layout.Count];
                     for (int i = 0; i < columns.Length; i++)
                     {
                         (int line, int day) = layout.At(i);
-                        columns[i] = ColumnRun.Of(layout, new ScheduleHeading(i, 1, line, day));
+                        columns[i] = ScheduleColumnRun<TKey>.Of(layout, new ScheduleHeading(i, 1, line, day));
                     }
 
                     return columns;
@@ -139,7 +123,7 @@ public static partial class Primitive
             {
                 Element days = HeadRow(
                     Runs(static layout => layout.DayHeadings()),
-                    static run => (run.At.Line == 0 ? default : run.Id, run.Date),
+                    static run => (run.At.Line == 0 ? default : IdOf(run.Line), run.Date),
                     MakeDayHead,
                     _dress.DayHeadHeight
                 );
@@ -151,22 +135,22 @@ public static partial class Primitive
                         _dress.ResourceHeadHeight
                     )
                 );
-                Element lines = HeadRow(_lines, static run => (run.Id, run.Day), MakeLineHead, _dress.ResourceHeadHeight + DetailHeight);
+                Element lines = HeadRow(_lines, static run => (IdOf(run.Line), run.Day), MakeLineHead, _dress.ResourceHeadHeight + DetailHeight);
                 bool daysFirst = _s._dates.Get().Count == 1 || _options.ResourceLayout == ScheduleResourceLayout.DaysFirst;
                 Element heads = daysFirst ? Column(days, groups, lines) : Column(groups, lines, days);
                 _s.Tell(heads, SchedulePart.Header);
                 return heads;
             }
 
-            private Computed<IReadOnlyList<ColumnRun>> Runs(Func<ScheduleColumnLayout<TKey>, ScheduleHeading[]> headings) =>
-                Computed.Create<IReadOnlyList<ColumnRun>>(() =>
+            private Computed<IReadOnlyList<ScheduleColumnRun<TKey>>> Runs(Func<ScheduleColumnLayout<TKey>, ScheduleHeading[]> headings) =>
+                Computed.Create<IReadOnlyList<ScheduleColumnRun<TKey>>>(() =>
                 {
                     ScheduleColumnLayout<TKey> layout = Layout;
-                    return [.. headings(layout).Select(at => ColumnRun.Of(layout, at))];
+                    return [.. headings(layout).Select(at => ScheduleColumnRun<TKey>.Of(layout, at))];
                 });
 
             // The columns of the list, each as wide as its run.
-            private VirtualColumns Widths(Computed<IReadOnlyList<ColumnRun>> runs)
+            private VirtualColumns Widths(Computed<IReadOnlyList<ScheduleColumnRun<TKey>>> runs)
             {
                 var columns = new VirtualColumns(_list);
                 _ = Effect.Create(() =>
@@ -179,9 +163,9 @@ public static partial class Primitive
 
             // A row over the list, which moves across with it, beside the room of the hours' labels.
             private Element HeadRow<THead>(
-                Computed<IReadOnlyList<ColumnRun>> runs,
-                Func<ColumnRun, THead> key,
-                Func<IReadOnlySignal<ColumnRun>, Element> make,
+                Computed<IReadOnlyList<ScheduleColumnRun<TKey>>> runs,
+                Func<ScheduleColumnRun<TKey>, THead> key,
+                Func<IReadOnlySignal<ScheduleColumnRun<TKey>>, Element> make,
                 float height
             )
                 where THead : notnull
@@ -198,7 +182,7 @@ public static partial class Primitive
             }
 
             // Tells the theme a head or a column, and whether the days or the resources, whichever come first, start anew at it.
-            private void TellEdge(Element node, IReadOnlySignal<ColumnRun> run) =>
+            private void TellEdge(Element node, IReadOnlySignal<ScheduleColumnRun<TKey>> run) =>
                 _dress.ResourceEdge?.Invoke(
                     node,
                     Computed.Create(() =>
@@ -210,7 +194,7 @@ public static partial class Primitive
                 );
 
             // The head of a day, whose text stays in view while its columns do.
-            private Element MakeDayHead(IReadOnlySignal<ColumnRun> run)
+            private Element MakeDayHead(IReadOnlySignal<ScheduleColumnRun<TKey>> run)
             {
                 Element head = _s.DayHead(run.Get().Date, out Element content).Height(_dress.DayHeadHeight);
                 _ = content.PinToSpanStart();
@@ -221,7 +205,7 @@ public static partial class Primitive
             }
 
             // The head of a group, which a press, Enter, and Space fold and open in every day; a blank over those in none.
-            private Element MakeGroupHead(IReadOnlySignal<ColumnRun> run)
+            private Element MakeGroupHead(IReadOnlySignal<ScheduleColumnRun<TKey>> run)
             {
                 if (run.Get().Line.Group is not { } group)
                 {
@@ -233,10 +217,12 @@ public static partial class Primitive
 
                 Computed<bool> folded = Computed.Create(() => run.Get().Line.Folded > 0);
                 Element name = Elements.Text(group).TextTrimming(TextTrimming.End);
-                Element count = Elements.Text(() =>
-                    folded.Get() ? _s._strings.Get().ScheduleResourceCountLabel(run.Get().Line.Folded) : string.Empty
-                );
-                Element content = (_dress.Group?.Invoke(name, count, folded) ?? Row(name, count)).MinWidth(0).FlexShrink(1).PinToSpanStart();
+
+                // How many columns it has is under it, where a resource's head is: one column has no room for both.
+                Element content = (_dress.Group?.Invoke(name, Elements.Text(string.Empty), folded) ?? Row(name))
+                    .MinWidth(0)
+                    .FlexShrink(1)
+                    .PinToSpanStart();
                 Element head = Row(content)
                     .Height(_dress.ResourceHeadHeight)
                     .Focusable()
@@ -265,7 +251,7 @@ public static partial class Primitive
             }
 
             // How many resources a group has, and how many appointments in the days its head is over; one of two of them counts once.
-            private (int Resources, int Appointments) CountsOf(ColumnRun run)
+            private (int Resources, int Appointments) CountsOf(ScheduleColumnRun<TKey> run)
             {
                 int resources = 0;
                 int only = run.Day;
@@ -308,12 +294,17 @@ public static partial class Primitive
             }
 
             // The head of a resource: the app's, or its name over the texts of its columns. The lists under it are read with them.
-            private Element MakeLineHead(IReadOnlySignal<ColumnRun> run)
+            private Element MakeLineHead(IReadOnlySignal<ScheduleColumnRun<TKey>> run)
             {
                 Element content;
                 if (run.Get().Line.Resource is { } resource && _options.ResourceHeader is { } look)
                 {
                     content = look(resource);
+                }
+                else if (run.Get().Line.Folded > 0)
+                {
+                    content = Elements.Text(() => _s._strings.Get().ScheduleResourceCountLabel(run.Get().Line.Folded)).TextTrimming(TextTrimming.End);
+                    _s.Tell(content, SchedulePart.ResourceDetail);
                 }
                 else
                 {
@@ -370,7 +361,7 @@ public static partial class Primitive
                     int rows = Layout.Lines.Max(static line => (int?)line.Places.AllDayRows) ?? 0;
                     return (rows > AllDayLines ? AllDayLines + 1 : Math.Max(rows, 1)) * _dress.AllDayHeight;
                 });
-                Element cells = Box().VirtualCells(Widths(_lines), _lines, static run => (run.Id, run.Day), run => AllDayCell(run, height));
+                Element cells = Box().VirtualCells(Widths(_lines), _lines, static run => (IdOf(run.Line), run.Day), run => AllDayCell(run, height));
                 _tree.SetPartAccessibility(cells.Node, Roles.Group);
                 Element row = Across(label, cells);
                 _ = Effect.Create(() => row.Height(height.Get()));
@@ -378,7 +369,7 @@ public static partial class Primitive
                 return row;
             }
 
-            private Element AllDayCell(IReadOnlySignal<ColumnRun> run, Computed<float> height)
+            private Element AllDayCell(IReadOnlySignal<ScheduleColumnRun<TKey>> run, Computed<float> height)
             {
                 // The first day of the cell, and how many it has.
                 Computed<(int First, int Count)> days = Computed.Create(() =>
@@ -394,7 +385,7 @@ public static partial class Primitive
                 Computed<IReadOnlyList<ScheduleSegment<TKey>>> shown = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
                     [.. all.Get().Where(static bar => bar.Lane < AllDayLines)]
                 );
-                Element bars = Boxes(run.Get().Id, shown, allDay: true, (node, at) =>
+                Element bars = Boxes(IdOf(run.Get().Line), shown, allDay: true, (node, at) =>
                 {
                     (int first, int count) = days.Get();
                     var inset = new EdgeInsets<LengthPercentageAuto>(
@@ -407,7 +398,7 @@ public static partial class Primitive
                 });
                 _ = Effect.Create(() =>
                 {
-                    ColumnRun now = run.Get();
+                    ScheduleColumnRun<TKey> now = run.Get();
                     PrimitiveStrings strings = _s._strings.Get();
                     string name = strings.CalendarDayLabel(strings.ScheduleAllDayLabel, TitleOf(now.Line));
                     if (now.Day >= 0 && now.Line.Places.Timed.Length > 1)
@@ -486,8 +477,11 @@ public static partial class Primitive
                         static row => row,
                         _ =>
                         {
-                            Element cells = Box().VirtualCells(_cells, _columns, static run => (run.Id, run.At.Day), HoursCell).Height(height);
+                            Element cells = Box()
+                                .VirtualCells(_cells, _columns, static run => (IdOf(run.Line), run.At.Day), HoursCell)
+                                .Height(height);
                             _s.Tell(cells, SchedulePart.Days);
+                            _tree.SetPartAccessibility(cells.Node, Roles.Group);
                             return cells;
                         },
                         _list,
@@ -527,9 +521,9 @@ public static partial class Primitive
 
             // The hours of a column: its appointments, a list named by the resource and the day, and the line of now while it is today;
             // for a folded group, the times it is busy.
-            private Element HoursCell(IReadOnlySignal<ColumnRun> run)
+            private Element HoursCell(IReadOnlySignal<ScheduleColumnRun<TKey>> run)
             {
-                (ScheduleTimelineRowKind Kind, string Name) id = run.Get().Id;
+                (ScheduleTimelineRowKind Kind, string Name) id = IdOf(run.Get().Line);
                 Element content = id.Kind == ScheduleTimelineRowKind.Group ? BusyBars(run) : HoursList(run, id);
                 Element now = Box().HitTestVisible(false);
                 _tree.SetPartAccessibility(now.Node, new AccessibilityInfo { Excluded = true });
@@ -548,7 +542,7 @@ public static partial class Primitive
                 return cell;
             }
 
-            private Element HoursList(IReadOnlySignal<ColumnRun> run, (ScheduleTimelineRowKind Kind, string Name) id)
+            private Element HoursList(IReadOnlySignal<ScheduleColumnRun<TKey>> run, (ScheduleTimelineRowKind Kind, string Name) id)
             {
                 int day = run.Get().At.Day;
                 Computed<IReadOnlyList<ScheduleSegment<TKey>>> parts = Computed.Create<IReadOnlyList<ScheduleSegment<TKey>>>(() =>
@@ -558,7 +552,7 @@ public static partial class Primitive
                 DateOnly named = run.Get().Date;
                 _ = Effect.Create(() =>
                 {
-                    ColumnRun now = run.Get();
+                    ScheduleColumnRun<TKey> now = run.Get();
                     if (now.Date != named)
                     {
                         // Another list for assistive technology, as the columns of the days alone.
@@ -584,7 +578,7 @@ public static partial class Primitive
 
             // The name, the day where there are more, how many appointments, and the texts of the resource's columns. Of another day of
             // the same resource, the day and how many alone.
-            private string NameOf(ColumnRun run, bool isShort)
+            private string NameOf(ScheduleColumnRun<TKey> run, bool isShort)
             {
                 PrimitiveStrings strings = _s._strings.Get();
                 string name = strings.ScheduleCountLabel(run.Line.CountOf(run.At.Day));
@@ -607,7 +601,7 @@ public static partial class Primitive
                 return name;
             }
 
-            private Element BusyBars(IReadOnlySignal<ColumnRun> run)
+            private Element BusyBars(IReadOnlySignal<ScheduleColumnRun<TKey>> run)
             {
                 Computed<IReadOnlyList<(float Start, float End)>> bars = Computed.Create<IReadOnlyList<(float Start, float End)>>(() =>
                     run.Get().Line.Busy is { Length: > 0 } busy ? busy[run.Get().At.Day] : []

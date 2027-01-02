@@ -290,7 +290,7 @@ public static partial class Primitive
                     .. layout
                         .GroupHeadings()
                         .Where(at => layout.Lines[at.Line].Group is not null)
-                        .Select(at => ((layout.Lines[at.Line].Group!, ColumnRun.Of(layout, at).Day), at)),
+                        .Select(at => ((layout.Lines[at.Line].Group!, ScheduleColumnRun<TKey>.Of(layout, at).Day), at)),
                 ];
             }
 
@@ -484,6 +484,12 @@ public static partial class Primitive
                     (int line, int day) = Layout.At(column);
                     name = _s._strings.Get().CalendarDayLabel(name, _s.Format("yMMMMEEEEd", Layout.Dates[day]));
                     _owner.Set(_made.GetValueOrDefault((IdOf(Layout.Lines[line]), day)));
+                }
+
+                if (column >= 0 && _tree.Focus.Focused == _s._slot)
+                {
+                    (int line, int day) = Layout.At(column);
+                    Read((IdOf(Layout.Lines[line]), day));
                 }
 
                 _tree.RenewAccessibility(_s._slot);
