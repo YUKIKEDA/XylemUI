@@ -102,6 +102,61 @@ public sealed unsafe partial class D3D11Renderer
         return i;
     }
 
+    // The edges of the layer of a clip to a path, cut to what composites it or paints over it: nothing for a path that shows nothing, and the
+    // picture's box for a painted one, which WriteKept covers the layer with.
+    private static void CutToPainted(in PathRecord record, ref float left, ref float top, ref float right, ref float bottom)
+    {
+        if (record.Form == PathForm.None || (record.Form == PathForm.Cells && record.Cells is not { Cells.Length: > 0 }))
+        {
+            right = left;
+        }
+        else if (record.Form != PathForm.Cells)
+        {
+            left = MathF.Max(left, record.PlaceLeft);
+            top = MathF.Max(top, record.PlaceTop);
+            right = MathF.Min(right, record.PlaceLeft + record.PlaceWidth);
+            bottom = MathF.Min(bottom, record.PlaceTop + record.PlaceHeight);
+        }
+    }
+
+    // The last draw in the layer of a clip to a painted path: the path's picture over all of the layer, which keeps the covered part of what
+    // is there (KeepBlend). The layer is then composited as any other. It is in no state: the picture is in the frame's pixels. Returns the
+    // next instance.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int WriteKept(DisplayList list, in GroupState group, Span<QuadInstance> destination, int i, Span<Vector4> rows, int row, ref int draws)
+    {
+        ref readonly PathRecord record = ref list.Paths[group.Path];
+        bool isImage = record.Form == PathForm.Image;
+        int layer = isImage ? -1 : group.Path;
+        draws = AddRange(
+            draws,
+            i,
+            new DrawRange
+            {
+                Start = i,
+                Pixel = PixelKind.Painted,
+                Layer = layer,
+                Key = DrawKey(DrawOp.Draw, PixelKind.Painted, layer) | CutKey,
+                Keep = true,
+            }
+        );
+        Vector4 place = isImage
+            ? new Vector4(record.PlaceLeft, record.PlaceTop, record.PlaceWidth, record.PlaceHeight)
+            : PaintedPart(record, group.Bounds);
+        rows[row] = default;
+        rows[row + 1] = new Vector4(-1, 0, 0, 0);
+        rows[row + 2] = default;
+        destination[i++] = new QuadInstance
+        {
+            Rect = place - new Vector4(group.Bounds.X, group.Bounds.Y, 0, 0),
+            Color = Opaque.Packed,
+            AtlasOrigin = isImage ? record.ImageOrigin : 0,
+            Page = isImage ? record.ImagePage : 0,
+            Shape = (uint)row,
+        };
+        return i;
+    }
+
     // Paints a path and draws it. The next one is painted over it: the context keeps the order.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void DrawPainted(DisplayList list, in DrawRange draw, in Vector4 target)
