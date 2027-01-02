@@ -93,7 +93,7 @@ internal static class NodeSizeCost
             }
 
             long setEnd = Stopwatch.GetTimestamp();
-            roots = tree.LayoutRoots.Count;
+            roots = tree.MainWindow.LayoutRoots.Count;
             LayoutEngine.RunLayoutPass(tree);
             long layoutEnd = Stopwatch.GetTimestamp();
             if (i >= Warm)

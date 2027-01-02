@@ -274,7 +274,7 @@ internal static class FlipViewCost
         // Focuses the current page.
         public void FocusCurrent()
         {
-            _ = _tree.Focus.Focus(_pages[_current.Peek()]);
+            _ = _tree.MainWindow.Focus.Focus(_pages[_current.Peek()]);
             Settle();
         }
 

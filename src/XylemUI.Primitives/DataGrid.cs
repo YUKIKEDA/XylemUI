@@ -88,20 +88,17 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(selection);
         RequireScope(nameof(DataGrid));
-        var state = new DataGridState<T, TKey, TColumnKey>(
-            items,
-            items.Key,
-            columns,
-            selection,
-            options ?? new DataGridOptions<T, TKey, TColumnKey>()
-        );
-        _ = state.From(items);
+        DataGridOptions<T, TKey, TColumnKey> given = options ?? new DataGridOptions<T, TKey, TColumnKey>();
+        var shown = new ShownRows<T, TKey, TColumnKey>(items, given, columns);
+        var state = new DataGridState<T, TKey, TColumnKey>(shown.Rows, items.Key, columns, selection, given, shown.Order);
+        _ = state.From(shown.Rows);
+        shown.Start();
         return state.BuildGrid();
     }
 
     // One data grid: a table's list box and columns, with the current cell. The current row is the row focused last (the list's);
     // the grid keeps the current column, and writes the pair to the signal of the current cell, which the app may write too.
-    private sealed class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
+    private sealed partial class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
         where TKey : notnull
         where TColumnKey : notnull
     {
@@ -112,6 +109,7 @@ public static partial class Primitive
         private static readonly EditorActions.ReadInput ReadInput = new();
 
         private readonly IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> _columns;
+        private readonly RowOrder<T, TColumnKey> _order;
         private readonly DataGridOptions<T, TKey, TColumnKey> _options;
 
         // The parts the default editors are made of, from the options.
@@ -126,6 +124,14 @@ public static partial class Primitive
         // The made cells, by their keys and by their nodes.
         private readonly Dictionary<DataGridCellKey<TKey, TColumnKey>, Element> _cellOf = [];
         private readonly Dictionary<NodeHandle, DataGridCellKey<TKey, TColumnKey>> _cellAt = [];
+
+        // The made rows' nodes that hold their details (DataGridOptions.RowDetails), which keys and presses inside pass by, and the
+        // same nodes by the rows' keys.
+        private readonly HashSet<NodeHandle> _detailsAt = [];
+        private readonly Dictionary<TKey, NodeHandle> _detailsOf = [];
+
+        // The made rows' nodes by their keys, which Tab passes into but for the row it stops at (StopChanged, _tabRow).
+        private readonly Dictionary<TKey, NodeHandle> _rowNodeOf = [];
 
         // The made cells of the columns that edit: the box that holds the content or the editor, the content, the cell's scope, under
         // which an editor is made, and the row's item.
@@ -146,6 +152,13 @@ public static partial class Primitive
         // by a refused commit, cleared when the editing ends. Whether the reason's tooltip shows follows it.
         private readonly Signal<string?> _editError = Signal.Create<string?>(null);
         private readonly Signal<bool> _errorShown = Signal.Create(false);
+
+        // The key of the row Tab stops inside, whose parts Tab does not pass (StopChanged), and whether there is one.
+        private TKey _tabRow = default!;
+        private bool _hasTabRow;
+
+        // The index of the current row before a sort ordered the rows again, until the list takes them (Reshaping); -1 otherwise.
+        private int _reshapeAt = -1;
 
         // The editing, while a cell is in it: the cell, its column's editing, the editor's scope, and the editor.
         private DataGridEdit? _edit;
@@ -176,6 +189,15 @@ public static partial class Primitive
         private IReadOnlyList<TableColumn<T, TColumnKey>> _shownColumns = [];
         private DataGridCellKey<TKey, TColumnKey>? _written;
 
+        // Tells a screen reader that the cell F2 was pressed on is read-only; null where nothing reads.
+        private BurstAnnouncer? _readOnly;
+
+        // Tells a screen reader where a column the user moved went; null where nothing reads. The move the grid asked the app for, until
+        // the app's list changes: the column, the index it goes to, and its header's text; and the move the announcer tells of.
+        private BurstAnnouncer? _columnMoved;
+        private (TColumnKey Column, int To, string Name)? _moveAsked;
+        private (string Name, int Place, int Count) _moveTold;
+
         public DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
             Func<T, TKey> key,
@@ -183,7 +205,18 @@ public static partial class Primitive
             SelectionModel<TKey> selection,
             DataGridOptions<T, TKey, TColumnKey> options
         )
-            : this(items, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex)) { }
+            : this(items, key, columns, selection, options, RowOrder<T, TColumnKey>.Of(items, columns, options)) { }
+
+        // A grid of a list signal's rows, which ShownRows keeps in the order that sorts them.
+        public DataGridState(
+            ListSignal<T, TKey> shown,
+            Func<T, TKey> key,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            SelectionModel<TKey> selection,
+            DataGridOptions<T, TKey, TColumnKey> options,
+            RowOrder<T, TColumnKey> order
+        )
+            : this(shown, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex), order) { }
 
         private DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -191,10 +224,23 @@ public static partial class Primitive
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
             SelectionModel<TKey> selection,
             DataGridOptions<T, TKey, TColumnKey> options,
-            EditKeep keep
+            RowOrder<T, TColumnKey> order
+        )
+            : this(order.Rows, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex), order) { }
+
+        private DataGridState(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            Func<T, TKey> key,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            SelectionModel<TKey> selection,
+            DataGridOptions<T, TKey, TColumnKey> options,
+            EditKeep keep,
+            RowOrder<T, TColumnKey> order
         )
             : base(items, key, selection, NoLook, ListOptions(options, keep))
         {
+            _order = order;
+            order.Reshaping = Reshaping;
             _columns = columns;
             _options = options;
             _editors = new DataGridEditors(
@@ -209,10 +255,76 @@ public static partial class Primitive
             _tableColumns = Computed.Create(TableColumns);
             _grid = new TableGrid<T, TKey, TColumnKey>(_tableColumns, TableOptionsOf(options))
             {
+                Sorts = SortBy,
+                ClearsSort = ClearSortBy,
+                SortOf = _order.DirectionOf,
+                CanMove = options.MoveColumnRequested is null ? null : CanMoveColumn,
+                Moves = options.MoveColumnRequested is null ? null : MoveColumn,
+                HeaderKeyContext = PrimitiveKeyBindings.DataGridContext,
                 CellRole = SemanticsRole.GridCell,
                 MarksLast = options.Cell is not null,
             };
             _current = options.CurrentCell ?? Signal.Create<DataGridCellKey<TKey, TColumnKey>?>(null);
+            FindCopyParts();
+        }
+
+        // Whether the user can move a column: a data grid's column's CanMove; a table's column moves.
+        private bool CanMoveColumn(TColumnKey columnKey)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            int index = _grid.IndexOfColumn(columnKey, list);
+            return index >= 0 && (!_dataOf.TryGetValue(list[index], out IDataGridColumn<T, TColumnKey>? data) || data.CanMove);
+        }
+
+        // Asks the app to move a column, once the editing cell commits (design §13.1, "列の順", derived from "並べ替えと編集"); a value
+        // the column refuses keeps the editing, and no move is asked for.
+        private bool MoveColumn(TColumnKey columnKey, int index)
+        {
+            if (!End(commit: true))
+            {
+                return false;
+            }
+
+            _moveAsked = _columnMoved is not null && _grid.HeaderTextOf(columnKey) is { } name ? (columnKey, index, name) : null;
+            _options.MoveColumnRequested!(columnKey, index);
+            return true;
+        }
+
+        // Announces a move the user asked for once the app's list has it (design §13.1, "列の順"): the first change of the list after the
+        // request tells whether the app moved the column there, and a change the app makes of its own is not announced.
+        private void TellMove(IReadOnlyList<TableColumn<T, TColumnKey>> before, IReadOnlyList<TableColumn<T, TColumnKey>> now)
+        {
+            if (_moveAsked is not { } asked)
+            {
+                return;
+            }
+
+            _moveAsked = null;
+            int from = _grid.IndexOfColumn(asked.Column, before);
+            if (from != asked.To && IsMove(before, now, from, asked.To))
+            {
+                _moveTold = (asked.Name, asked.To + 1, now.Count);
+                _columnMoved!.Changed();
+            }
+        }
+
+        // Whether the columns differ only by the one at an index before, which stands at another index now.
+        private static bool IsMove(IReadOnlyList<TableColumn<T, TColumnKey>> before, IReadOnlyList<TableColumn<T, TColumnKey>> now, int from, int to)
+        {
+            if (from < 0 || to >= now.Count || before.Count != now.Count || !ColumnKeys.Equals(before[from].Key, now[to].Key))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < before.Count - 1; i++)
+            {
+                if (!ColumnKeys.Equals(before[i < from ? i : i + 1].Key, now[i < to ? i : i + 1].Key))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         public Element BuildGrid()
@@ -220,6 +332,10 @@ public static partial class Primitive
             Element root = DataGridDefaults.CheckCell.Provide(_options.CheckCell, () => _grid.Build(this, BuildRows, GridInfo, ItemCount));
             _ = Effect.Create(ColumnsChanged);
             _ = Effect.Create(Asked);
+            _readOnly = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, static strings => strings.ReadOnlyCellMessage);
+            _columnMoved = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, strings =>
+                strings.ColumnMovedMessage(_moveTold.Name, _moveTold.Place, _moveTold.Count)
+            );
             return root;
         }
 
@@ -227,6 +343,7 @@ public static partial class Primitive
         private Element BuildRows() =>
             Build()
                 .OnActionsOf<DataGridAction>(Act)
+                .OnActionsOf<TextAction>(Copy, CanCopy)
                 .OnAction<ListActions.SelectFocused>(SpaceTurns, EventPhase.Capture)
                 .On(PointerEventKind.Down, EventPhase.Capture, CellDown)
                 .On(PointerEventKind.Cancel, EventPhase.Capture, PressCancelled)
@@ -269,8 +386,119 @@ public static partial class Primitive
         // active descendant).
         protected override Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected)
         {
-            Element row = _grid.MakeRow(k, item, isSelected, column => MakeCell(column, item, k));
-            return row.ActiveDescendant(Computed.Create(() => _current.Get() is { } cell && RowKeys.Equals(cell.Row, k) ? _active.Get() : default));
+            Element made = _options.RowDetails is { } details
+                ? _grid.MakeRow(k, item, isSelected, column => MakeCell(column, item, k), look => MakeDetails(details, look, k))
+                : _grid.MakeRow(k, item, isSelected, column => MakeCell(column, item, k));
+            NodeHandle node = made.Node;
+            _rowNodeOf[k] = node;
+            Tree.SetTabSkipsInside(node, !(TryStop(out TKey stop) && RowKeys.Equals(stop, k)));
+            Scope.OnCleanup(() =>
+            {
+                if (_rowNodeOf.TryGetValue(k, out NodeHandle kept) && kept == node)
+                {
+                    _ = _rowNodeOf.Remove(k);
+                }
+            });
+            return made.ActiveDescendant(Computed.Create(() => _current.Get() is { } cell && RowKeys.Equals(cell.Row, k) ? _active.Get() : default));
+        }
+
+        // The node that holds a row's details below its cells (design §13.1, "行の詳細"): the details DataGridOptions.RowDetails makes
+        // while the row shows them, made again each time they show, and nothing while it does not. Assistive technology reads the
+        // node as a group named "Details" after the cells, and nothing while it is empty. Frozen details stay at the start of the
+        // view while the rows scroll across, as wide as the view.
+        private Element MakeDetails(Func<TableRowLook<T>, Element> details, TableRowLook<T> look, TKey k)
+        {
+            DataGridRowDetailsVisibility visibility = _options.RowDetailsVisibility;
+            IReadOnlySignal<IReadOnlySet<TKey>>? open = _options.OpenRowDetails;
+            Computed<bool> shown = Computed.Create(() =>
+                visibility == DataGridRowDetailsVisibility.Visible
+                || (visibility == DataGridRowDetailsVisibility.WhenSelected && look.IsSelected.Get())
+                || (open is not null && open.Get().Contains(k))
+            );
+            Element holder = Elements.Column(Elements.Show(shown, () => details(look)));
+            NodeHandle node = holder.Node;
+            _ = Effect.Create(() =>
+                Tree.SetPartAccessibility(
+                    node,
+                    shown.Get() ? new AccessibilityInfo { Role = SemanticsRole.Group, Name = _grid.Strings.Get().RowDetailsLabel } : NoInfo
+                )
+            );
+            if (_options.RowDetailsFrozen)
+            {
+                _ = Effect.Create(() =>
+                {
+                    Tree.SetTransform(node, Matrix3x2.CreateTranslation(List.Scroll.Offset.Get().X, 0));
+                    Tree.SetStyle(node, Tree.WrittenStyleOf(node) with { Width = Length.Px(List.Scroll.Viewport.Get().Width) });
+                });
+            }
+
+            _ = _detailsAt.Add(node);
+            _detailsOf[k] = node;
+            Scope.OnCleanup(() =>
+            {
+                _ = _detailsAt.Remove(node);
+                if (_detailsOf.TryGetValue(k, out NodeHandle kept) && kept == node)
+                {
+                    _ = _detailsOf.Remove(k);
+                }
+            });
+            return holder;
+        }
+
+        // Tab stops inside the row it stops at alone, at the parts of the current cell and of the row's details, then leaves the grid
+        // (design §13.1, "行の詳細", derived from the owner's answer on Issue #1822's comment 8088157657); it passes the parts of the
+        // other rows and cells. A press still focuses any part, whose row the list then stops at.
+        protected override void StopChanged()
+        {
+            if (_hasTabRow && _rowNodeOf.TryGetValue(_tabRow, out NodeHandle old) && Tree.Nodes.IsAlive(old))
+            {
+                Tree.SetTabSkipsInside(old, true);
+            }
+
+            _hasTabRow = TryStop(out _tabRow);
+            if (_hasTabRow && _rowNodeOf.TryGetValue(_tabRow, out NodeHandle row) && Tree.Nodes.IsAlive(row))
+            {
+                Tree.SetTabSkipsInside(row, false);
+            }
+
+            ShowCellStops();
+        }
+
+        // In the row Tab stops at, Tab passes the parts of the cells but the current one.
+        private void ShowCellStops()
+        {
+            if (!_hasTabRow)
+            {
+                return;
+            }
+
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var at = new DataGridCellKey<TKey, TColumnKey>(_tabRow, list[i].Key);
+                if (_cellOf.TryGetValue(at, out Element cell) && Tree.Nodes.IsAlive(cell.Node))
+                {
+                    Tree.SetTabSkipsInside(cell.Node, !(_written is { } current && current.Equals(at)));
+                }
+            }
+        }
+
+        // Whether a place in the window is at or below the top of a row's details.
+        private bool InDetailsBand(TKey row, Vector2 position) =>
+            _detailsOf.TryGetValue(row, out NodeHandle node) && Tree.WindowBoxOf(node) is { } box && box.Height > 0 && position.Y >= box.Y;
+
+        // Whether a node is in a row's details, or in a popup of a part of them.
+        private bool InDetails(NodeHandle node)
+        {
+            for (; !node.IsNone && Tree.Nodes.IsAlive(node); node = Tree.KeyParent(node))
+            {
+                if (_detailsAt.Contains(node))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // A cell of a row: the column's content in the options' look, a grid's cell for assistive technology, kept by its key while
@@ -294,7 +522,13 @@ public static partial class Primitive
 
             _ = _grid.MarkCell(cell, columnKey);
 
+            // In the row Tab stops at, Tab stops at the parts of the current cell alone (ShowCellStops).
             NodeHandle node = cell.Node;
+            if (_hasTabRow && RowKeys.Equals(_tabRow, row))
+            {
+                Tree.SetTabSkipsInside(node, !(_written is { } current && current.Equals(at)));
+            }
+
             _cellOf[at] = cell;
             _cellAt[node] = at;
             ShowActive();
@@ -332,8 +566,29 @@ public static partial class Primitive
         // first column before any.
         protected override void CurrentRowChanged() => Write();
 
+        // A sort orders the rows again (the owner's decision on Issue #1822's comment 8287837275): the list keeps its scroll
+        // position, and the current cell stays at its row's index and its column, on the row that comes there, the last row when there
+        // are fewer; a focus in a row goes with it (VirtualListState.KeepPlace). The selection stays with its rows, by their keys.
+        private void Reshaping()
+        {
+            _reshapeAt = TryCurrentRow(out TKey k) && TryIndexOf(k, out int at) ? at : -1;
+            KeepPlace();
+        }
+
+        // The list took the rows in their new order: the current row is the one at the index the current row had.
+        protected override void TookItems()
+        {
+            int at = _reshapeAt;
+            _reshapeAt = -1;
+            if (at >= 0 && ItemCountRead > 0)
+            {
+                SetCurrent(KeyAt(Math.Min(at, ItemCountRead - 1)));
+            }
+        }
+
         // Control with Home and End, the list's moves to the first and the last row, take the current column to the first and the
-        // last (PrimitiveKeyBindings.AddDataGrid); the list then moves the row.
+        // last (PrimitiveKeyBindings.AddDataGrid); the list then moves the row. A move to another row brings the current column into
+        // view across, as WCT's grid does (DataGrid.cs lines 4489 to 4516); a press does not.
         protected override bool TakeAction(TKey k, ListAction action)
         {
             if (action.Step is ListStep.First or ListStep.Last && _grid.ColumnList is { Count: > 0 } list)
@@ -343,6 +598,14 @@ public static partial class Primitive
                 Write();
                 _grid.RevealColumn(index);
             }
+            else if (action.Step is ListStep.Previous or ListStep.Next or ListStep.PageUp or ListStep.PageDown && _hasColumn)
+            {
+                int index = _grid.IndexOfColumn(_column, _grid.ColumnList);
+                if (index >= 0)
+                {
+                    _grid.RevealColumn(index);
+                }
+            }
 
             return false;
         }
@@ -350,6 +613,12 @@ public static partial class Primitive
         // The moves along the current row: to the column before and after, stopping at the ends, and to the first and the last.
         private void Act(in ActionEvent<DataGridAction> e)
         {
+            if (InDetails(e.TargetNode))
+            {
+                e.Propagate();
+                return;
+            }
+
             // A key that ends the editing from inside a popup of the editor (a select's list, a date picker's calendar) is the popup's
             // first: Esc closes the popup alone, as the window's popup::Dismiss after this row does, and the editing goes on. The popup
             // that holds the grid (a dialog, a flyout) is not one: its keys are the editing's.
@@ -367,6 +636,11 @@ public static partial class Primitive
                 case DataGridStep.Edit:
                     if (_edit is not null || _written is not { } currentCell || !Begin(currentCell, atEnd: true))
                     {
+                        if (_edit is null && _written is { } shown && IsReadOnly(shown))
+                        {
+                            _readOnly?.Changed();
+                        }
+
                         e.Propagate();
                     }
 
@@ -379,6 +653,13 @@ public static partial class Primitive
                     return;
                 case DataGridStep.Cancel:
                     _ = End(commit: false);
+                    return;
+                case DataGridStep.Sort
+                or DataGridStep.ClearSort
+                or DataGridStep.MoveColumnPrevious
+                or DataGridStep.MoveColumnNext
+                or DataGridStep.CancelColumnMove:
+                    e.Propagate();
                     return;
             }
 
@@ -451,6 +732,12 @@ public static partial class Primitive
 
         private bool CellAt(NodeHandle target, Vector2 position, out DataGridCellKey<TKey, TColumnKey> at)
         {
+            if (InDetails(target))
+            {
+                at = default;
+                return false;
+            }
+
             for (NodeHandle node = target; !node.IsNone && Tree.Nodes.IsAlive(node); node = Tree.Nodes.GetRef(node).Parent)
             {
                 if (_cellAt.TryGetValue(node, out at))
@@ -459,7 +746,8 @@ public static partial class Primitive
                 }
             }
 
-            if (TryRowKey(target, out TKey row))
+            // A press on the row's details, which write no hit region of their own, is on no cell.
+            if (TryRowKey(target, out TKey row) && !InDetailsBand(row, position))
             {
                 IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
                 for (int i = 0; i < list.Count; i++)
@@ -481,6 +769,26 @@ public static partial class Primitive
             at = default;
             return false;
         }
+
+        // A press on a header, or Enter or Space on it, sorts by its column (design §13.1, "並べ替えの順" and "複数の列での並べ替え"):
+        // alone, turned when the rows were sorted by it and rising otherwise; with Shift added at the end, or turned where it is
+        // (Avalonia's DataGridColumnHeader.cs lines 270 to 302). An editing
+        // cell commits first, and a commit the column refuses keeps the order (the owner's decision on Issue #1822's comment
+        // 8016203920).
+        private void SortBy(TColumnKey columnKey, bool extend)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            int at = _grid.IndexOfColumn(columnKey, list);
+            if (at < 0 || !_dataOf.TryGetValue(list[at], out IDataGridColumn<T, TColumnKey>? column) || !column.CanSort || !End(commit: true))
+            {
+                return;
+            }
+
+            _order.Toggle(columnKey, extend);
+        }
+
+        // The column menu's "並べ替えを解除" (design §13.1, "並べ替えの順"; the owner's decision on Issue #2024's comment 8092679472): an editing cell commits first, as for a sort.
+        private bool ClearSortBy(TColumnKey columnKey) => End(commit: true) && _order.Clear(columnKey);
 
         // A column the current cell is at that leaves the columns (the app hides it, design §13.1, "列を隠す") ends its editing first:
         // the value is committed, and a value the column refuses is dropped (the owner's decision on Issue #1822's comment
@@ -505,6 +813,9 @@ public static partial class Primitive
                     _hasColumn = ColumnBeside(_column, before, list, out _column);
                     Write();
                 }
+
+                _order.Drop(key => _grid.IndexOfColumn(key, list) >= 0);
+                TellMove(before, list);
             }
             finally
             {
@@ -618,6 +929,7 @@ public static partial class Primitive
                 }
 
                 _active.Set(active);
+                ShowCellStops();
             }
         }
 
@@ -641,7 +953,8 @@ public static partial class Primitive
         private int EditingIndex() => _edit is not null && TryIndexOf(_editAt.Row, out int index) ? index : -1;
 
         // The list's keys pass by the editor to its own keys and its text input; the grid's moves along the row pass by it too.
-        protected override bool PassesKeys(NodeHandle target) => _edit is not null && Within(target, _editor);
+        // The keys of the parts in a row's details are theirs too.
+        protected override bool PassesKeys(NodeHandle target) => (_edit is not null && Within(target, _editor)) || InDetails(target);
 
         // A press in the editor is the editor's: the list neither selects nor moves the focus.
         protected override bool PressPart(TKey k, in PointerEvent e) => _pressInEditor = _edit is not null && Within(e.TargetNode, _editor);
@@ -740,7 +1053,9 @@ public static partial class Primitive
 
         // Whether the node is in a popup the editor opened: one that is open, and not the popup that holds the editor itself.
         private bool InEditorsPopup(NodeHandle node) =>
-            _edit is not null && Tree.Popups.PopupContaining(node) is { } popup && popup != Tree.Popups.PopupContaining(_editor);
+            _edit is not null
+            && Tree.WindowOfPart(BoxNode).Popups.PopupContaining(node) is { } popup
+            && popup != Tree.WindowOfPart(BoxNode).Popups.PopupContaining(_editor);
 
         // A press that is cancelled (the capture lost) clicks nothing.
         private void PressCancelled(in PointerEvent e) => (_pressInEditor, _pressedCurrent, _pressedTurn) = (false, null, null);
@@ -750,7 +1065,7 @@ public static partial class Primitive
         // DataGridCheckBoxColumn.cs lines 316 to 327, which turns the current cell's CheckBox on Space).
         private void SpaceTurns(in ActionEvent<ListActions.SelectFocused> e)
         {
-            if (_edit is null && !e.Action.Extend && !e.Action.Keep && _written is { } at && TurnAt(at))
+            if (_edit is null && !e.Action.Extend && !e.Action.Keep && _written is { } at && !InDetails(e.TargetNode) && TurnAt(at))
             {
                 e.StopPropagation();
             }
@@ -772,6 +1087,7 @@ public static partial class Primitive
             }
 
             cell.Column.Turn(item);
+            _order.Written();
             return true;
         }
 
@@ -819,9 +1135,9 @@ public static partial class Primitive
             (_edit, _editAt, _editScope, _editor) = (edit, at, made, editor.Node);
             ShowsReason(editor, made, frame);
             FramesError(at, made);
-            if (!Tree.Focus.Focus(editor.Node))
+            if (!Tree.WindowOfPart(BoxNode).Focus.Focus(editor.Node))
             {
-                _ = Tree.Focus.FocusFirstIn(editor.Node);
+                _ = Tree.WindowOfPart(BoxNode).Focus.FocusFirstIn(editor.Node);
             }
 
             edit.Focused();
@@ -840,9 +1156,9 @@ public static partial class Primitive
             // The field inside the editor reads what was typed first, as it would when the focus left it, so that a number box, a
             // date picker, or a date and time field of the app's own does not lose it on Tab or a press on another cell (design
             // §13.1, "確定の前に読む").
-            if (commit && Within(Tree.Focus.Focused, _editor))
+            if (commit && Within(Tree.WindowOfPart(BoxNode).Focus.Focused, _editor))
             {
-                _ = Tree.Actions.Dispatch(Tree.Focus.KeyTarget, ReadInput);
+                _ = Tree.WindowOfPart(BoxNode).Actions.Dispatch(Tree.WindowOfPart(BoxNode).Focus.KeyTarget, ReadInput);
             }
 
             if (commit && !edit.Commit())
@@ -855,7 +1171,12 @@ public static partial class Primitive
 
             _errorShown.Set(false);
             _editError.Set(null);
-            bool had = Within(Tree.Focus.Focused, _editor);
+            if (commit)
+            {
+                _order.Written();
+            }
+
+            bool had = Within(Tree.WindowOfPart(BoxNode).Focus.Focused, _editor);
             if (_editableOf.TryGetValue(_editAt, out EditableCell cell))
             {
                 Tree.ReplaceChild(_editor, cell.Content);
@@ -869,7 +1190,7 @@ public static partial class Primitive
             Scope.Dispose(scope);
             if (had && _cellOf.TryGetValue(_editAt, out Element made) && TryRowAt(made.Node, out _, out NodeHandle row))
             {
-                _ = Tree.Focus.Focus(row);
+                _ = Tree.WindowOfPart(BoxNode).Focus.Focus(row);
             }
 
             return true;
@@ -940,7 +1261,7 @@ public static partial class Primitive
 
             if (NextEditable(from, backward) is not { } to)
             {
-                _ = Tree.Focus.MoveInTabOrder(backward);
+                _ = Tree.WindowOfPart(BoxNode).Focus.MoveInTabOrder(backward);
                 return;
             }
 
@@ -981,11 +1302,22 @@ public static partial class Primitive
             return null;
         }
 
+        // Whether no editing can ever start in a cell now: its column has no commit, or the column refuses the row (design §13.1, "読むだけの
+        // セル"). A check box's cell is not read-only, though F2 starts no editing there: a press or Space turns it.
+        private bool IsReadOnly(DataGridCellKey<TKey, TColumnKey> at)
+        {
+            IReadOnlyList<TableColumn<T, TColumnKey>> list = _grid.ColumnList;
+            int column = _grid.IndexOfColumn(at.Column, list);
+            return column >= 0
+                && TryIndexOf(at.Row, out int row)
+                && !(_dataOf.TryGetValue(list[column], out IDataGridColumn<T, TColumnKey>? data) && data.Edits(Items.Get()[row]));
+        }
+
         // The focus leaving the grid commits the editing (the owner's decision on Issue #1822's comment 8066284800; WCT's DataGrid.cs
         // lines 5782 to 5788); a refused value stays in the cell with its reason, and the focus goes on.
         private void FocusLeft(in FocusEvent e)
         {
-            if (_edit is not null && !Within(Tree.Focus.Focused, BoxNode))
+            if (_edit is not null && !Within(Tree.WindowOfPart(BoxNode).Focus.Focused, BoxNode))
             {
                 _ = End(commit: true);
             }
@@ -1068,6 +1400,326 @@ public static partial class Primitive
             public Func<int>? Editing { get; set; }
 
             public int Kept() => Editing?.Invoke() is int index and >= 0 ? index : app?.Invoke() ?? -1;
+        }
+    }
+
+    // The order the rows show in (design §13.1, "並べ替えの公開の形"): the items as they are while nothing sorts them, else a view
+    // of them that the app's SortRows orders, or a stable sort by the sorted columns that the grid has and can sort by. A commit
+    // sorts the rows again, so that a row whose value changed goes to its place. The view is made when the items, the sorting,
+    // the columns, or a commit change it, not in a frame.
+    private sealed class RowOrder<T, TColumnKey>
+        where TColumnKey : notnull
+    {
+        private readonly IReadOnlySignal<IReadOnlyList<T>> _items;
+        private readonly IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> _columns;
+        private readonly Signal<IReadOnlyList<DataGridSort<TColumnKey>>> _sort;
+        private readonly Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? _sortRows;
+        private readonly Signal<int> _commits = Signal.Create(0);
+
+        // The sort the rows were ordered by last, to tell a change of it from the other changes.
+        private IReadOnlyList<DataGridSort<TColumnKey>>? _sorted;
+
+        public RowOrder(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            Signal<IReadOnlyList<DataGridSort<TColumnKey>>> sort,
+            Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? sortRows
+        )
+        {
+            (_items, _columns, _sort, _sortRows) = (items, columns, sort, sortRows);
+            Rows = Computed.Create(Order);
+        }
+
+        public IReadOnlySignal<IReadOnlyList<T>> Rows { get; }
+
+        // Whether the rows were in an order of their own when Rows last read them.
+        public bool Sorts { get; private set; }
+
+        // Called as Rows orders the rows again because the sort changed, before anything reads the new order: the grid keeps its
+        // place (the owner's decision on Issue #1822's comment 8287837275). Another change, the items' or a commit's, does not call it.
+        public Action? Reshaping { get; set; }
+
+        public static RowOrder<T, TColumnKey> Of<TKey>(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            DataGridOptions<T, TKey, TColumnKey> options
+        )
+            where TKey : notnull => new(items, columns, options.Sort ?? Signal.Create<IReadOnlyList<DataGridSort<TColumnKey>>>([]), options.SortRows);
+
+        // The direction the rows are sorted by a column; null while they are not.
+        public Computed<SortDirection?> DirectionOf(TColumnKey columnKey) =>
+            Computed.Create<SortDirection?>(() =>
+            {
+                foreach (DataGridSort<TColumnKey> by in _sort.Get())
+                {
+                    if (EqualityComparer<TColumnKey>.Default.Equals(by.Column, columnKey))
+                    {
+                        return by.Direction;
+                    }
+                }
+
+                return null;
+            });
+
+        // The sorting by the columns that left the grid is undone, and the columns that only moved keep theirs (the owner's
+        // decision on Issue #1822's comment 8088158030).
+        public void Drop(Func<TColumnKey, bool> kept)
+        {
+            IReadOnlyList<DataGridSort<TColumnKey>> now = _sort.Peek();
+            int stays = 0;
+            foreach (DataGridSort<TColumnKey> by in now)
+            {
+                stays += kept(by.Column) ? 1 : 0;
+            }
+
+            if (stays == now.Count)
+            {
+                return;
+            }
+
+            var list = new List<DataGridSort<TColumnKey>>(stays);
+            foreach (DataGridSort<TColumnKey> by in now)
+            {
+                if (kept(by.Column))
+                {
+                    list.Add(by);
+                }
+            }
+
+            _sort.Set(list);
+        }
+
+        // A value was committed: the rows are sorted again.
+        public void Written() => _commits.Set(_commits.Peek() + 1);
+
+        // Stops sorting by a column; false when the rows were not sorted by it.
+        public bool Clear(TColumnKey columnKey)
+        {
+            IReadOnlyList<DataGridSort<TColumnKey>> now = _sort.Peek();
+            var list = new List<DataGridSort<TColumnKey>>(now.Count);
+            foreach (DataGridSort<TColumnKey> by in now)
+            {
+                if (!EqualityComparer<TColumnKey>.Default.Equals(by.Column, columnKey))
+                {
+                    list.Add(by);
+                }
+            }
+
+            if (list.Count == now.Count)
+            {
+                return false;
+            }
+
+            _sort.Set(list);
+            return true;
+        }
+
+        public void Toggle(TColumnKey columnKey, bool extend)
+        {
+            IReadOnlyList<DataGridSort<TColumnKey>> now = _sort.Peek();
+            int at = -1;
+            for (int i = 0; i < now.Count && at < 0; i++)
+            {
+                if (EqualityComparer<TColumnKey>.Default.Equals(now[i].Column, columnKey))
+                {
+                    at = i;
+                }
+            }
+
+            DataGridSort<TColumnKey> next =
+                at >= 0 ? now[at] with { Direction = Turned(now[at].Direction) } : new(columnKey, SortDirection.Ascending);
+            if (!extend)
+            {
+                _sort.Set([next]);
+                return;
+            }
+
+            var list = new List<DataGridSort<TColumnKey>>(now);
+            if (at >= 0)
+            {
+                list[at] = next;
+            }
+            else
+            {
+                list.Add(next);
+            }
+
+            _sort.Set(list);
+        }
+
+        private static SortDirection Turned(SortDirection direction) =>
+            direction == SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
+
+        private IReadOnlyList<T> Order()
+        {
+            IReadOnlyList<T> items = _items.Get();
+            IReadOnlyList<DataGridSort<TColumnKey>> sort = _sort.Get();
+            _ = _commits.Get();
+            if (_sorted is not null && !ReferenceEquals(sort, _sorted))
+            {
+                Reshaping?.Invoke();
+            }
+
+            _sorted = sort;
+            Sorts = false;
+            if (sort.Count == 0)
+            {
+                return items;
+            }
+
+            if (_sortRows is { } sortRows)
+            {
+                IReadOnlyList<int> order = sortRows(items, sort);
+                var shown = new T[order.Count];
+                for (int i = 0; i < shown.Length; i++)
+                {
+                    shown[i] = items[order[i]];
+                }
+
+                Sorts = true;
+                return shown;
+            }
+
+            IReadOnlyList<IDataGridColumn<T, TColumnKey>> columns = _columns.Get();
+            var by = new List<(DataGridSortKeys Keys, int Sign)>(sort.Count);
+            foreach (DataGridSort<TColumnKey> one in sort)
+            {
+                foreach (IDataGridColumn<T, TColumnKey> column in columns)
+                {
+                    if (column.CanSort && EqualityComparer<TColumnKey>.Default.Equals(column.Key, one.Column))
+                    {
+                        by.Add((column.SortKeys(items), one.Direction == SortDirection.Ascending ? 1 : -1));
+                        break;
+                    }
+                }
+            }
+
+            if (by.Count == 0)
+            {
+                return items;
+            }
+
+            int[] indexes = new int[items.Count];
+            for (int i = 0; i < indexes.Length; i++)
+            {
+                indexes[i] = i;
+            }
+
+            // Each column's values are read once, and the comparisons compare them by the rows' indexes. Array.Sort is not stable;
+            // the indexes break the ties, so that equal rows keep the items' order.
+            (DataGridSortKeys Keys, int Sign)[] keys = [.. by];
+            Array.Sort(indexes, (x, y) =>
+            {
+                foreach ((DataGridSortKeys column, int sign) in keys)
+                {
+                    int compared = column.Compare(x, y);
+                    if (compared != 0)
+                    {
+                        return compared * sign;
+                    }
+                }
+
+                return x.CompareTo(y);
+            });
+            var sorted = new T[indexes.Length];
+            for (int i = 0; i < sorted.Length; i++)
+            {
+                sorted[i] = items[indexes[i]];
+            }
+
+            Sorts = true;
+            return sorted;
+        }
+    }
+
+    // The rows of a grid of a list signal (design §13.1, "並べ替えの公開の形"): a list signal of the grid's own that the rows are
+    // made from. While nothing sorts the rows, each splice of the app's list is the same splice of this one, in proportion to the
+    // rows it changes; while the rows are sorted, a change of the app's list sorts them again, in proportion to the items, as
+    // PropertyGrid's shown list does while a query hides items (§13.1, "PropertyGrid", 8).
+    private sealed class ShownRows<T, TKey, TColumnKey> : IListSpliceListener
+        where TKey : notnull
+        where TColumnKey : notnull
+    {
+        private readonly ListSignal<T, TKey> _source;
+        private readonly List<(int Start, int Removed, T[] Items)> _pending = [];
+        private bool _sorted;
+
+        public ShownRows(
+            ListSignal<T, TKey> source,
+            DataGridOptions<T, TKey, TColumnKey> options,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns
+        )
+        {
+            _source = source;
+            Order = RowOrder<T, TColumnKey>.Of(source, columns, options);
+            T[] items = new T[source.Count];
+            int i = 0;
+            foreach (T item in source)
+            {
+                items[i++] = item;
+            }
+
+            Rows = Signal.CreateList<T, TKey>(items, source.Key);
+        }
+
+        public ListSignal<T, TKey> Rows { get; }
+
+        public RowOrder<T, TColumnKey> Order { get; }
+
+        public void Start()
+        {
+            _source.AddListener(this);
+            Scope.OnCleanup(() => _source.RemoveListener(this));
+            _ = Effect.Create(Follow);
+        }
+
+        void IListSpliceListener.Removing(int start, int count) { }
+
+        void IListSpliceListener.Inserted(int start, int count) { }
+
+        // A list signal cannot be written while another of its type is (ListSignal.BeginWrite), so a splice of the app's list is
+        // kept here and made on the shown list by Follow, which the same change runs before the effects that read the rows.
+        void IListSpliceListener.Spliced(int start, int removed, int inserted)
+        {
+            if (_sorted)
+            {
+                return;
+            }
+
+            var items = new T[inserted];
+            ListSignal<T, TKey>.Reader reader = inserted > 0 ? _source.From(start) : default;
+            for (int i = 0; i < inserted; i++)
+            {
+                _ = reader.Next(out items[i]);
+            }
+
+            _pending.Add((start, removed, items));
+        }
+
+        // The sorted rows replace the shown ones, and once the app's order when the rows stop being sorted; while they are not sorted, the
+        // splices of the app's list are made on the shown one.
+        private void Follow()
+        {
+            // The app's list itself, as the rows in its order are the same list after a splice, which tells Rows' readers nothing.
+            _ = _source.Get();
+            IReadOnlyList<T> rows = Order.Rows.Get();
+            bool sorted = Order.Sorts;
+            if (sorted || _sorted)
+            {
+                T[] list = rows as T[] ?? [.. rows];
+                Rows.Set(list);
+            }
+            else
+            {
+                foreach ((int start, int removed, T[] items) in _pending)
+                {
+                    Rows.Splice(start, removed, items);
+                }
+            }
+
+            _pending.Clear();
+
+            _sorted = sorted;
         }
     }
 }

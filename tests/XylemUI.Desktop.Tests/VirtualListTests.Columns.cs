@@ -589,7 +589,8 @@ public sealed partial class VirtualListTests
         Signal<float>? padding = null,
         bool header = true,
         float borderLeft = 0,
-        Func<int, int, Element, Element>? decorate = null
+        Func<int, int, Element, Element>? decorate = null,
+        Func<int, Element?>? heading = null
     )
     {
         private readonly Signal<IReadOnlyList<int>> _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
@@ -607,7 +608,7 @@ public sealed partial class VirtualListTests
         {
             Columns = new VirtualColumns(State);
             Columns.SetWidths([.. Enumerable.Repeat(100f, 100)]);
-            Element headerRow = Box().TestId("header").VirtualCells(Columns, _columns, static c => c, column => HeaderCell($"h{column.Get()}"));
+            Element headerRow = Box().TestId("header").VirtualCells(Columns, _columns, static c => c, column => HeaderCell(column.Get()));
             Element list = Box()
                 .Width(400)
                 .Height(300)
@@ -653,6 +654,10 @@ public sealed partial class VirtualListTests
             Made++;
             return Box(Box().Height(24)).TestId(id);
         }
+
+        // A header's cell that holds the heading the test gives for its column, 24 high.
+        private Element HeaderCell(int column) =>
+            heading?.Invoke(column) is { } child ? Box(child.Height(24)).TestId($"h{column}") : HeaderCell($"h{column}");
 
         private Element Cell(string id, Signal<float>? width)
         {

@@ -402,5 +402,5 @@ public sealed class ToolRedrawsTests
         _ = app.App.PumpAndSettle();
     }
 
-    private static string Text(ScreenApp app, string testId) => app.Window.Tree.AccessibleTextOf(app.Window.Find(testId).Node);
+    private static string Text(ScreenApp app, string testId) => app.Window.Core.UiWindow.AccessibleTextOf(app.Window.Find(testId).Node);
 }

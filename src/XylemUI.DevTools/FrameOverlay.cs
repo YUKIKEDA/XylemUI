@@ -102,7 +102,7 @@ internal sealed class FrameOverlay(InspectedWindow window) : IWindowOverlay
     // At most as often as the tools' window reads the app: digits that change with every frame cannot be read, and take time to shape.
     private void Tell(ReadOnlySpan<FrameRecord> shown)
     {
-        TimeProvider time = window.Core.Tree.Time;
+        TimeProvider time = window.Core.UiWindow.Time;
         if (shown.IsEmpty || (_tells && time.GetElapsedTime(_told) < ToolScreen.Period))
         {
             return;

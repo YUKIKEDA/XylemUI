@@ -39,14 +39,14 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
 
             Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
             Invalidation.NotifyWindowResized(tree, root, new Size(80, 300));
-            Assert.Equal(boundary, tree.LayoutRoots[0].Node);
+            Assert.Equal(boundary, tree.MainWindow.LayoutRoots[0].Node);
             LayoutEngine.RunLayoutPass(tree);
 
             Assert.Equal(1, runs[boundary]);
             Assert.Equal(1, runs[leaf]);
             Assert.Equal(80, tree.Nodes.GetRef(boundary).Layout.LastInput.ParentSize.Width);
             Assert.Equal(100, tree.GetRect(boundary).Width);
-            Assert.Empty(tree.LayoutRoots);
+            Assert.Empty(tree.MainWindow.LayoutRoots);
         });
 
     /// <summary>
@@ -102,7 +102,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             Assert.Equal(1, runs[y]);
             Assert.True(IsLayoutClean(tree, x));
             Assert.True(IsLayoutClean(tree, y));
-            Assert.Empty(tree.LayoutRoots);
+            Assert.Empty(tree.MainWindow.LayoutRoots);
         });
 
     /// <summary>
@@ -147,7 +147,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
                 reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.IsType<InvalidOperationException>(Assert.Single(reported));
                 Assert.Equal(25, tree.GetRect(y).Height);
-                Assert.Equal(a, Assert.Single(tree.LayoutRoots).Node);
+                Assert.Equal(a, Assert.Single(tree.MainWindow.LayoutRoots).Node);
                 Assert.False(IsLayoutClean(tree, x));
 
                 fail = false;
@@ -159,7 +159,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             }
 
             Assert.True(IsLayoutClean(tree, x));
-            Assert.Empty(tree.LayoutRoots);
+            Assert.Empty(tree.MainWindow.LayoutRoots);
         });
 
     /// <summary>
@@ -236,7 +236,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             }
 
             Assert.True(IsLayoutClean(tree, x));
-            Assert.Empty(tree.LayoutRoots);
+            Assert.Empty(tree.MainWindow.LayoutRoots);
         });
 
     /// <summary>
@@ -270,10 +270,10 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
 
             Invalidation.MarkDirty(tree, root, DirtyFlags.Layout);
             Invalidation.RestoreRequest(tree, resize);
-            Assert.Equal(resize, Assert.Single(tree.LayoutRoots));
+            Assert.Equal(resize, Assert.Single(tree.MainWindow.LayoutRoots));
 
             Invalidation.RestoreRequest(tree, new LayoutRequest { Node = root, Reason = LayoutReason.IntrinsicSizeChanged });
-            Assert.Equal(resize, Assert.Single(tree.LayoutRoots));
+            Assert.Equal(resize, Assert.Single(tree.MainWindow.LayoutRoots));
         });
 
     /// <summary>
@@ -316,7 +316,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
 
             Assert.Equal(LayoutEngine.MaxLayoutIterations, measures);
             Assert.IsType<LayoutStabilizationException>(Assert.Single(reported));
-            Assert.Single(tree.LayoutRoots);
+            Assert.Single(tree.MainWindow.LayoutRoots);
         });
 
     /// <summary>
@@ -387,13 +387,13 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             }
 
             Invalidation.Invalidate(tree, y, ChangeKind.Size);
-            NodeHandle[] roots = [.. tree.LayoutRoots.Select(static r => r.Node)];
+            NodeHandle[] roots = [.. tree.MainWindow.LayoutRoots.Select(static r => r.Node)];
             bool[] marked = [Queued(tree, a), Queued(tree, b), Queued(tree, x), Queued(tree, y), Queued(tree, root)];
             LayoutEngine.RunLayoutPass(tree);
 
             Assert.Equal([a, b], roots);
             Assert.Equal([true, true, false, false, false], marked);
-            Assert.Empty(tree.LayoutRoots);
+            Assert.Empty(tree.MainWindow.LayoutRoots);
             Assert.Equal([false, false], [Queued(tree, a), Queued(tree, b)]);
         });
 
@@ -423,11 +423,11 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
 
             Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
             Invalidation.NotifyWindowResized(tree, root, new Size(200, 100));
-            LayoutRequest first = Assert.Single(tree.LayoutRoots);
+            LayoutRequest first = Assert.Single(tree.MainWindow.LayoutRoots);
             LayoutEngine.RunLayoutPass(tree);
             Invalidation.NotifyWindowResized(tree, root, new Size(300, 100));
             Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
-            LayoutRequest second = Assert.Single(tree.LayoutRoots);
+            LayoutRequest second = Assert.Single(tree.MainWindow.LayoutRoots);
             LayoutEngine.RunLayoutPass(tree);
 
             Assert.Equal((root, LayoutReason.WindowResize, LayoutInput.Exact(new Size(200, 100))), (first.Node, first.Reason, first.Input));
@@ -469,15 +469,15 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
                 fail = true;
                 Invalidation.Invalidate(tree, x, ChangeKind.Size);
                 LayoutEngine.RunLayoutPass(tree);
-                (NodeHandle, bool) back = (Assert.Single(tree.LayoutRoots).Node, Queued(tree, a));
+                (NodeHandle, bool) back = (Assert.Single(tree.MainWindow.LayoutRoots).Node, Queued(tree, a));
                 Invalidation.Invalidate(tree, x, ChangeKind.Size);
-                int again = tree.LayoutRoots.Count;
+                int again = tree.MainWindow.LayoutRoots.Count;
                 fail = false;
                 LayoutEngine.RunLayoutPass(tree);
 
                 Assert.Equal((a, true), back);
                 Assert.Equal(1, again);
-                Assert.Empty(tree.LayoutRoots);
+                Assert.Empty(tree.MainWindow.LayoutRoots);
                 Assert.False(Queued(tree, a));
             }
             finally
@@ -519,7 +519,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             NodeHandle c = tree.CreateNode(Fixed(100, 50));
             NodeHandle leaf = tree.CreateNode(Fixed(10, 10));
             (bool, bool, bool) made = (c.Index == a.Index || leaf.Index == a.Index, Queued(tree, c), Queued(tree, leaf));
-            NodeHandle[] roots = [.. tree.LayoutRoots.Select(static r => r.Node)];
+            NodeHandle[] roots = [.. tree.MainWindow.LayoutRoots.Select(static r => r.Node)];
             tree.AppendChild(c, leaf);
             tree.AppendChild(root, c);
             LayoutEngine.RunLayoutPass(tree);
@@ -528,7 +528,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             Assert.True(before);
             Assert.Equal((true, false, false), made);
             Assert.Equal([root], roots);
-            Assert.Equal(leaf, Assert.Single(tree.LayoutRoots).Node);
+            Assert.Equal(leaf, Assert.Single(tree.MainWindow.LayoutRoots).Node);
             Assert.Equal((false, true), (Queued(tree, c), Queued(tree, leaf)));
         });
 
@@ -554,16 +554,16 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             NodeHandle root = tree.CreateNode(new LayoutStyle());
             NodeHandle leaf = Leaf(tree, root, 10, 10);
             LayOut(tree, root, 400, 300);
-            tree.LayoutRoots.Add(new LayoutRequest { Node = root, Reason = LayoutReason.IntrinsicSizeChanged });
+            tree.MainWindow.LayoutRoots.Add(new LayoutRequest { Node = root, Reason = LayoutReason.IntrinsicSizeChanged });
 
             Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
-            NodeHandle[] roots = [.. tree.LayoutRoots.Select(static r => r.Node)];
+            NodeHandle[] roots = [.. tree.MainWindow.LayoutRoots.Select(static r => r.Node)];
             bool marked = Queued(tree, root);
             LayoutEngine.RunLayoutPass(tree);
 
             Assert.Equal([root, root], roots);
             Assert.True(marked);
-            Assert.Empty(tree.LayoutRoots);
+            Assert.Empty(tree.MainWindow.LayoutRoots);
             Assert.False(Queued(tree, root));
         });
 
@@ -595,14 +595,14 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             NodeHandle fixedBox = Box(tree, root, Fixed(100, 50));
             _ = Leaf(tree, fixedBox, 10, 10);
             LayOut(tree, root, 400, 300);
-            tree.LayoutRoots.Add(new LayoutRequest { Node = box, Reason = LayoutReason.IntrinsicSizeChanged });
+            tree.MainWindow.LayoutRoots.Add(new LayoutRequest { Node = box, Reason = LayoutReason.IntrinsicSizeChanged });
 
             Invalidation.MarkMaterialized(tree, box);
             Invalidation.MarkMaterialized(tree, fixedBox);
 
-            Assert.Equal(LayoutReason.IntrinsicSizeChanged, tree.LayoutRoots.Single(r => r.Node == box).Reason);
-            Assert.Contains(tree.LayoutRoots, r => r.Node == root);
-            LayoutRequest boundary = Assert.Single(tree.LayoutRoots, r => r.Node == fixedBox);
+            Assert.Equal(LayoutReason.IntrinsicSizeChanged, tree.MainWindow.LayoutRoots.Single(r => r.Node == box).Reason);
+            Assert.Contains(tree.MainWindow.LayoutRoots, r => r.Node == root);
+            LayoutRequest boundary = Assert.Single(tree.MainWindow.LayoutRoots, r => r.Node == fixedBox);
             Assert.Equal((LayoutReason.MaterializationChanged, true), (boundary.Reason, Queued(tree, fixedBox)));
         });
 

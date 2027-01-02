@@ -129,7 +129,7 @@ public sealed class DefaultKeysPartsTests
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            focused.Add(Array.FindIndex(items, item => item.Node == app.Tree.Focus.Focused));
+            focused.Add(Array.FindIndex(items, item => item.Node == app.Tree.MainWindow.Focus.Focused));
         }
 
         Assert.Equal([2, 0, 1, 0], focused);
@@ -189,7 +189,7 @@ public sealed class DefaultKeysPartsTests
         _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
         _ = app.PumpAndSettle();
         Assert.Empty(app.Popups);
-        Assert.Equal(before.Node, app.Tree.Focus.Focused);
+        Assert.Equal(before.Node, app.Tree.MainWindow.Focus.Focused);
 
         Assert.True(app.Focus(select));
         _ = app.Keyboard.Press(Key.Enter);
@@ -198,7 +198,7 @@ public sealed class DefaultKeysPartsTests
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
         Assert.Empty(app.Popups);
-        Assert.Equal(after.Node, app.Tree.Focus.Focused);
+        Assert.Equal(after.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

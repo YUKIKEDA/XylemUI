@@ -329,7 +329,10 @@ public static partial class Primitive
                 return;
             }
 
-            if (_window.Shown is not null || (_window.LastClose is { } closed && _tree.Time.GetElapsedTime(closed) <= _options.BetweenShowDelay))
+            if (
+                _window.Shown is not null
+                || (_window.LastClose is { } closed && _tree.WindowOfPart(_anchor).Time.GetElapsedTime(closed) <= _options.BetweenShowDelay)
+            )
             {
                 _ = Show(_pointer);
                 return;
@@ -427,7 +430,7 @@ public static partial class Primitive
         // Not while the developer tools keep the popups open (design §12.6, "画面で選ぶ").
         private void HideAtPress()
         {
-            if (!_tree.Popups.KeepsOpen)
+            if (!_tree.WindowOfPart(_anchor).Popups.KeepsOpen)
             {
                 Hide();
             }
@@ -447,7 +450,7 @@ public static partial class Primitive
 
         private void LeftBoth()
         {
-            if (!_overAnchor && !_overTip && _open.Peek() && !_shownByPress && !_tree.Popups.KeepsOpen)
+            if (!_overAnchor && !_overTip && _open.Peek() && !_shownByPress && !_tree.WindowOfPart(_anchor).Popups.KeepsOpen)
             {
                 Wait(Waiting.Hide, _options.HideDelay);
             }
@@ -514,7 +517,7 @@ public static partial class Primitive
             if (_window.Shown == this)
             {
                 _window.Shown = null;
-                _window.LastClose = _tree.Time.GetTimestamp();
+                _window.LastClose = _tree.WindowOfPart(_anchor).Time.GetTimestamp();
             }
         }
 
@@ -537,7 +540,9 @@ public static partial class Primitive
 
             if (_timer is null)
             {
-                _timer = _tree.Time.CreateTimer(static state => ((TooltipState)state!).Tick(), this, delay, Timeout.InfiniteTimeSpan);
+                _timer = _tree
+                    .WindowOfPart(_anchor)
+                    .Time.CreateTimer(static state => ((TooltipState)state!).Tick(), this, delay, Timeout.InfiniteTimeSpan);
             }
             else
             {
@@ -554,7 +559,7 @@ public static partial class Primitive
             }
         }
 
-        private TimeSpan Now => _tree.Time.GetElapsedTime(0);
+        private TimeSpan Now => _tree.WindowOfPart(_anchor).Time.GetElapsedTime(0);
 
         // The timer may fire on another thread: its work runs on the UI thread.
         private void Tick()

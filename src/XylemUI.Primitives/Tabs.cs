@@ -75,6 +75,9 @@ public static partial class Primitive
         /// </summary>
         public TabStripState<T, TKey> Strip => _strip;
 
+        // What sets up the strip before it is built.
+        public Action<TabStripState<T, TKey>>? Prepare { get; set; }
+
         /// <summary>
         /// Gives the focus to the content of the selected key: to the node of it that had the focus last, else its first node that can
         /// take it, else the selected tab.
@@ -91,6 +94,7 @@ public static partial class Primitive
         )
         {
             _strip = new TabStripState<T, TKey>(items, key, selected, tab, stripOptions);
+            Prepare?.Invoke(_strip);
             Element strip = _strip.Build(_links.TabMade);
             _strip.Closing = Closing;
             _tree = strip.Tree!;
@@ -113,7 +117,7 @@ public static partial class Primitive
         // A tab asked to close while the focus is in its content: the content shown next takes the focus, as after Control+Tab.
         private void Closing(TKey key)
         {
-            if (_tree.IsInSubtree(_tree.Focus.Focused, _stack.Element.Node))
+            if (_tree.IsInSubtree(_tree.WindowOfPart(_strip.List).Focus.Focused, _stack.Element.Node))
             {
                 _stack.FocusOnRemovalOf(key);
             }
@@ -150,7 +154,8 @@ public static partial class Primitive
         /// <param name="tab">The node of its tab.</param>
         public void Select(TKey next, NodeHandle tab)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            FocusManager focus = _tree.WindowOfPart(_strip.List).Focus;
+            NodeHandle focused = focus.Focused;
             bool onStrip = _tree.IsInSubtree(focused, _strip.List);
             if (_tree.IsInSubtree(focused, _stack.Element.Node))
             {
@@ -158,9 +163,9 @@ public static partial class Primitive
             }
 
             selected.Set(next);
-            if (onStrip && _tree.Focus.Focused != tab && _tree.Focus.CanFocus(tab))
+            if (onStrip && focus.Focused != tab && focus.CanFocus(tab))
             {
-                _ = _tree.Focus.Focus(tab);
+                _ = focus.Focus(tab);
             }
         }
     }
@@ -179,9 +184,9 @@ public static partial class Primitive
         where TKey : notnull
     {
         NodeHandle node = strip.SelectedNode();
-        if (!node.IsNone && tree.Focus.CanFocus(node))
+        if (!node.IsNone && tree.WindowOfPart(node).Focus.CanFocus(node))
         {
-            _ = tree.Focus.Focus(node);
+            _ = tree.WindowOfPart(node).Focus.Focus(node);
         }
     }
 

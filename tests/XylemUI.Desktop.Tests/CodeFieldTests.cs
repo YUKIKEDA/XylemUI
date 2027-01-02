@@ -44,7 +44,7 @@ public sealed class CodeFieldTests
             string outdented = field.Text;
             _ = field.App.Keyboard.Press(Key.M, KeyModifiers.Control);
             _ = field.App.Keyboard.Press(Key.Tab);
-            (string, NodeHandle) moved = (field.Text, field.App.Tree.Focus.Focused);
+            (string, NodeHandle) moved = (field.Text, field.App.Tree.MainWindow.Focus.Focused);
             Assert.True(field.App.Focus(field.Element));
             _ = field.App.Keyboard.Press(Key.M, KeyModifiers.Control);
             _ = field.App.Keyboard.Press(Key.Tab);
@@ -53,12 +53,12 @@ public sealed class CodeFieldTests
             Assert.Equal("    n", indented);
             Assert.Equal("n", outdented);
             Assert.Equal(("n", field.Other.Node), moved);
-            Assert.Equal(("    n", field.Element.Node), (field.Text, field.App.Tree.Focus.Focused));
+            Assert.Equal(("    n", field.Element.Node), (field.Text, field.App.Tree.MainWindow.Focus.Focused));
         }
 
         await using Field readOnly = await Field.StartAsync("n", new CodeFieldOptions { ReadOnly = true });
         _ = readOnly.App.Keyboard.Press(Key.Tab);
-        Assert.Equal(("n", readOnly.Other.Node), (readOnly.Text, readOnly.App.Tree.Focus.Focused));
+        Assert.Equal(("n", readOnly.Other.Node), (readOnly.Text, readOnly.App.Tree.MainWindow.Focus.Focused));
         _ = readOnly.App.PumpAndSettle();
     }
 
@@ -190,7 +190,7 @@ public sealed class CodeFieldTests
         Assert.Equal(new Vector2(0, 500 * LineHeight), left);
         Assert.Equal(left, back);
         Assert.Equal("n", copied);
-        Assert.Equal((field.Element.Node, Vector2.Zero), (field.App.Tree.Focus.Focused, field.ScrollOffset));
+        Assert.Equal((field.Element.Node, Vector2.Zero), (field.App.Tree.MainWindow.Focus.Focused, field.ScrollOffset));
     }
 
     /// <summary>
@@ -263,18 +263,18 @@ public sealed class CodeFieldTests
 
         _ = app.Keyboard.Press(Key.G, KeyModifiers.Control);
         _ = app.PumpAndSettle();
-        bool focused = app.Tree.Focus.Focused == input.Node;
+        bool focused = app.Tree.MainWindow.Focus.Focused == input.Node;
         _ = app.Keyboard.Type("500");
         _ = app.PumpAndSettle();
         float shown = field.ScrollOffset.Y;
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
-        (float, NodeHandle) back = (field.ScrollOffset.Y, app.Tree.Focus.Focused);
+        (float, NodeHandle) back = (field.ScrollOffset.Y, app.Tree.MainWindow.Focus.Focused);
 
         _ = app.Keyboard.Press(Key.G, KeyModifiers.Control);
         _ = app.Keyboard.Type("x");
         _ = app.Keyboard.Press(Key.Enter);
-        bool open = app.Tree.Focus.Focused == input.Node;
+        bool open = app.Tree.MainWindow.Focus.Focused == input.Node;
         _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
         _ = app.Keyboard.Type("9999");
         _ = app.Keyboard.Press(Key.Enter);
@@ -294,7 +294,7 @@ public sealed class CodeFieldTests
         app.Pointer.Up();
         _ = app.PumpAndSettle();
         Assert.False(app.Tree.Nodes.IsAlive(input.Node));
-        Assert.Equal(field.Element.Node, app.Tree.Focus.Focused);
+        Assert.Equal(field.Element.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -367,6 +367,92 @@ public sealed class CodeFieldTests
         ErrorReport report = Assert.Single(field.App.TakeExceptions());
         Assert.Equal((ExceptionSource.Paint, nameof(Words)), (report.Source, report.Owner));
         Assert.StartsWith("!nn\n", field.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The selection of a line with a part read right to left covers the characters it holds, in each place they are drawn, and the line
+    /// break's room right of them all.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with the lines "nAB" and "n", where A and B are the Hebrew letters alef and bet; the first is drawn "nBA". It has the
+    ///   focus.
+    ///
+    /// Steps:
+    /// - Select "nA" with Shift and the right arrow; then the whole first line with its line break, with Shift and the down arrow from the
+    ///   line's start.
+    ///
+    /// Expected:
+    /// - Two backgrounds, with a gap between them as wide as bet; then the parts together reach from the line's left without a gap.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Selection_OfALineWithBothDirections_CoversItsParts()
+    {
+        await using Field field = await Field.StartAsync("n\u05D0\u05D1\nn");
+        Color background = field.App.Tree.TextEditing.SelectionBackground;
+        for (int i = 0; i < 2; i++)
+        {
+            _ = field.App.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        }
+
+        _ = field.App.PumpAndSettle();
+        FillRectCommand[] parts = Backgrounds();
+
+        Assert.Equal(2, parts.Length);
+        Assert.InRange(parts[1].X - (parts[0].X + parts[0].Width), 1, 20);
+
+        float left = parts[0].X;
+        float right = parts[1].X + parts[1].Width;
+        _ = field.App.Keyboard.Press(Key.Home);
+        _ = field.App.Keyboard.Press(Key.Down, KeyModifiers.Shift);
+        _ = field.App.PumpAndSettle();
+        parts = Backgrounds();
+
+        Assert.Equal(left, parts[0].X, 0.01f);
+        for (int i = 1; i < parts.Length; i++)
+        {
+            Assert.Equal(parts[i - 1].X + parts[i - 1].Width, parts[i].X, 0.01f);
+        }
+
+        Assert.True(parts[^1].X + parts[^1].Width > right + 1);
+
+        FillRectCommand[] Backgrounds()
+        {
+            var found = new List<FillRectCommand>();
+            DisplayListReader reader = field.App.Frames.List.GetReader();
+            while (reader.TryNext(out CommandTag tag))
+            {
+                switch (tag)
+                {
+                    case CommandTag.FillRect:
+                        FillRectCommand fill = reader.ReadFillRect();
+                        if (fill.Color == background)
+                        {
+                            found.Add(fill);
+                        }
+
+                        break;
+                    case CommandTag.GlyphRun:
+                        _ = reader.ReadGlyphRun();
+                        break;
+                    case CommandTag.Line:
+                        _ = reader.ReadCurve();
+                        break;
+                    case CommandTag.PushState:
+                        _ = reader.ReadState(out _);
+                        break;
+                    case CommandTag.Pop:
+                        reader.ReadPop();
+                        break;
+                    default:
+                        Assert.Fail($"The field draws a {tag}.");
+                        break;
+                }
+            }
+
+            return [.. found.OrderBy(f => f.X)];
+        }
     }
 
     /// <summary>

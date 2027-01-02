@@ -791,7 +791,7 @@ public sealed class PropertyGridTests
         public string FocusedKey()
         {
             NodeHandle search = App.Tree.Nodes.GetRef(Grid.Node).FirstChild;
-            for (NodeHandle at = App.Tree.Focus.Focused; !at.IsNone; at = App.Tree.Nodes.GetRef(at).Parent)
+            for (NodeHandle at = App.Tree.MainWindow.Focus.Focused; !at.IsNone; at = App.Tree.Nodes.GetRef(at).Parent)
             {
                 if (App.Tree.TestIdOf(at) is { } id)
                 {

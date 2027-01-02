@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 using XylemUI.Text.LineBreak;
 
@@ -243,7 +244,7 @@ internal sealed partial class WindowFrames
         }
     }
 
-    // A glyph run of one color, `pen` from the left edge of its line at `x`; with inline objects, a run on each side of each one's
+    // A glyph run of one color, `pen` from the first glyph of its line, at `x`; with inline objects, a run on each side of each one's
     // room, which has no glyph to draw.
     private void DrawGlyphs(TextRanges ranges, ShapingResult result, ReadOnlySpan<LaidGlyph> glyphs, float x, float pen, float baseline, Color color)
     {
@@ -361,8 +362,10 @@ internal sealed partial class WindowFrames
             return;
         }
 
-        float top = (center - (thickness / 2)) / size;
-        float bottom = (center + (thickness / 2)) / size;
+        // A wave reaches as far as the line is thick, half of it by its curve.
+        float reach = style == DecorationStyle.Wavy ? thickness : thickness / 2;
+        float top = (center - reach) / size;
+        float bottom = (center + reach) / size;
         float last = left;
         float pen = left;
         foreach (LaidGlyph glyph in glyphs)
@@ -394,7 +397,7 @@ internal sealed partial class WindowFrames
     // A piece of a decoration's line, a line with flat ends: the rectangle SkParagraph fills (draw_line_as_rect, src/Decorations.cpp lines 11 to 19),
     // at its thickness. A FillRect would put its edges on pixels, and the 0.7 px underline of a 14 px text would be 0 or 1 px. A
     // dotted or dashed one keeps the pattern of the whole line, which starts at `origin` (SkParagraph's intervals: a dot of a
-    // fourteenth of the size and a gap of 1.5 dots; a dash of four and a gap of two).
+    // fourteenth of the size and a gap of 1.5 dots; a dash of four and a gap of two), and a wavy one its wave.
     private void DrawDecorationPiece(
         DecorationStyle style,
         float size,
@@ -408,9 +411,26 @@ internal sealed partial class WindowFrames
     {
         if (ink.Shadow is { } shadow)
         {
-            // The parts of the line on each side of the selection.
-            DrawDecorationShadow(style, size, origin, from, MathF.Min(to, ink.CutFrom), center, thickness, shadow);
-            DrawDecorationShadow(style, size, origin, MathF.Max(from, ink.CutTo), to, center, thickness, shadow);
+            // The parts of the line between those selected.
+            foreach ((float left, float right) in _selectedParts)
+            {
+                DrawDecorationShadow(style, size, origin, from, MathF.Min(to, left), center, thickness, shadow);
+                from = MathF.Max(from, right);
+            }
+
+            DrawDecorationShadow(style, size, origin, from, to, center, thickness, shadow);
+            return;
+        }
+
+        if (style == DecorationStyle.Wavy)
+        {
+            if (thickness > 0 && to > from)
+            {
+                _building.PushTransform(Matrix3x2.CreateTranslation(from, center));
+                _building.DrawPath(_building.Waves.Get(thickness, from - origin, to - from), new Stroke(new Paint(ink.Color), thickness));
+                _building.Pop();
+            }
+
             return;
         }
 
@@ -425,8 +445,9 @@ internal sealed partial class WindowFrames
     }
 
     // The pieces of a line's glyphs that share a range of the look, and with byFont a font run too: their glyphs, their range,
-    // and where they start and end from the line's left edge. The glyphs of a line are left to right, so their clusters do not go
-    // back, and the ranges are walked once, from the first glyph of `near` on.
+    // and where they start and end from the line's first glyph. The glyphs are in the order they are drawn, so the clusters go back
+    // only where a part runs right to left, and the ranges are walked from the last one found, at first that of the first glyph of
+    // `near`.
     private ref struct Pieces(ReadOnlySpan<LaidGlyph> glyphs, ReadOnlySpan<PaintRun> paint, bool byFont, GlyphWindow near = default)
     {
         private readonly ReadOnlySpan<LaidGlyph> _glyphs = glyphs;
@@ -465,6 +486,11 @@ internal sealed partial class WindowFrames
         private int RangeOf(int cluster)
         {
             int range = _range;
+            while (range > 0 && cluster < _paint[range].Start)
+            {
+                range--;
+            }
+
             while (range + 1 < _paint.Length && cluster >= _paint[range + 1].Start)
             {
                 range++;
@@ -530,6 +556,11 @@ internal sealed partial class WindowFrames
         private int RangeOf(int cluster)
         {
             int range = _range;
+            while (range > 0 && cluster < _paint[range].Start)
+            {
+                range--;
+            }
+
             while (range + 1 < _paint.Length && cluster >= _paint[range + 1].Start)
             {
                 range++;

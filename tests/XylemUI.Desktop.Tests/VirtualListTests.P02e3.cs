@@ -162,7 +162,7 @@ public sealed partial class VirtualListTests
         Assert.Equal(seven, app.Find("row7").Node);
         Assert.True(state.Host!.LaysOut(five, out int fiveAt));
         Assert.Equal(0, fiveAt);
-        Assert.Equal(five, app.Tree.Focus.Focused);
+        Assert.Equal(five, app.Tree.MainWindow.Focus.Focused);
         Assert.Empty(app.FindAll("row3"));
         Assert.Empty(app.FindAll("row9"));
 
@@ -170,7 +170,7 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
 
         Assert.False(app.Tree.Nodes.IsAlive(five));
-        Assert.True(app.Tree.Focus.Focused.IsNone);
+        Assert.True(app.Tree.MainWindow.Focus.Focused.IsNone);
     }
 
     /// <summary>

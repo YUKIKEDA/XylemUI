@@ -265,7 +265,7 @@ public sealed class AccessibilityNameJoinTests(UiThreadFixture ui)
         // Makes the accessibility tree and brings it up to date.
         public AccessibilityTree Start()
         {
-            AccessibilityTree accessibility = Tree.Accessibility;
+            AccessibilityTree accessibility = Tree.MainWindow.Accessibility;
             accessibility.Start();
             accessibility.Update();
             return accessibility;
