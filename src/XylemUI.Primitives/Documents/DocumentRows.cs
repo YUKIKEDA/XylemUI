@@ -151,6 +151,52 @@ internal sealed class DocumentRows
         }
     }
 
+    /// <summary>
+    /// Puts blocks in the place of a range of the children of a list, an item, or a quote, as the document's splice of children does
+    /// (design §13.1, "子の差し替え"; row RT1a): the rows of the children taken out go, the rows of the new ones come in their place, and
+    /// the rows of the other children, which are the same blocks, stay. An item put before the others of a long list adds its rows alone.
+    /// </summary>
+    /// <param name="parent">The list, the item, or the quote.</param>
+    /// <param name="index">The place of the first child taken out, or of the child the new ones go before when none is.</param>
+    /// <param name="removed">The children taken out, which follow one another from <paramref name="index"/>.</param>
+    /// <param name="blocks">The children put in.</param>
+    public void ReplaceChildren(BlockId parent, int index, ReadOnlySpan<Block> removed, ReadOnlySpan<Block> blocks)
+    {
+        int row = Rows.IndexOf(parent);
+        DocumentRow own = Rows[row];
+        DocumentRowParent self = own.Self ?? throw new ArgumentException("The block holds no blocks.", nameof(parent));
+
+        // The rows of the children before the range: each child's rows follow one another after the parent's own row.
+        int at = row + 1;
+        for (int i = 0; i < index; i++)
+        {
+            at += _counts[Rows[at].Key];
+        }
+
+        int count = 0;
+        foreach (Block block in removed)
+        {
+            count += _counts[block.Id];
+        }
+
+        Forget(at, count);
+        int made = 0;
+        foreach (Block block in blocks)
+        {
+            made += Add(block, self);
+        }
+
+        Rows.Splice(at, count, CollectionsMarshal.AsSpan(_made));
+        _made.Clear();
+        if (made != count)
+        {
+            for (DocumentRowParent? around = self; around is not null; around = around.Parent)
+            {
+                _counts[around.Id] += made - count;
+            }
+        }
+    }
+
     // Adds the rows of a block and of the blocks in it to the rows made, depth first; returns their number.
     private int Add(Block block, DocumentRowParent? parent)
     {

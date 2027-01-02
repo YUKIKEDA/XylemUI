@@ -55,8 +55,7 @@ internal sealed class DocumentRowPlaces(Document document)
     /// </summary>
     /// <param name="row">The row.</param>
     /// <returns>The number.</returns>
-    public int CountOf(in DocumentRow row) =>
-        row.Parent is { } parent ? AnswerOf(parent.Id, document.CurrentVersion).Children!.Count : 0;
+    public int CountOf(in DocumentRow row) => row.Parent is { } parent ? AnswerOf(parent.Id, document.CurrentVersion).Children!.Count : 0;
 
     // The answer kept for a parent, its children read again at another version, or one made in the place of the oldest.
     private ref Answer AnswerOf(BlockId parent, int version)

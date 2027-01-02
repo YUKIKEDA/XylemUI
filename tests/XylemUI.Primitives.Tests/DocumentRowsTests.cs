@@ -113,6 +113,54 @@ public sealed class DocumentRowsTests
     }
 
     /// <summary>
+    /// A splice of a list's children, as the document's splice of children will make it (design §13.1, "子の差し替え"; row RT1a), adds
+    /// the rows of the item put in alone: one splice of its rows before the first item's, the other rows the same, and the counts of the
+    /// list's rows grown. A splice of blocks at the top keeps the rows of the blocks around it too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of a paragraph, a list of 10,000 items of a paragraph each, and a paragraph; its rows, with a listener.
+    ///
+    /// Steps:
+    /// - Splice a new item of a paragraph before the list's first item, in the rows. Splice a new paragraph at the top before the list,
+    ///   in the document and in the rows.
+    ///
+    /// Expected:
+    /// - The splices (2, 0, 2) and then (1, 0, 1); the list's rows are 20,003, and each old item keeps its row of length 0 (the same
+    ///   record); the new item's rows come after the list's own row.
+    /// </remarks>
+    [UiFact]
+    public void ReplaceChildren_AddsTheRowsOfTheNewItemAlone()
+    {
+        var items = new ListItemBlock[10_000];
+        for (int i = 0; i < items.Length; i++)
+        {
+            items[i] = new ListItemBlock(null, Paragraph($"p{i}"));
+        }
+
+        var list = new ListBlock(null, items);
+        var document = new Document(Paragraph("top"), list, Paragraph("end"));
+        var rows = new DocumentRows(document.Blocks);
+        var splices = new Splices();
+        rows.Rows.AddListener(splices);
+        DocumentRowParent? firstItem = rows.Rows[rows.Rows.IndexOf(items[0].Id)].Self;
+        DocumentRowParent? lastItem = rows.Rows[rows.Rows.IndexOf(items[^1].Id)].Self;
+        var added = new ListItemBlock(null, Paragraph("new"));
+
+        rows.ReplaceChildren(list.Id, 0, [], [added]);
+        Block before = Paragraph("before");
+        document.Replace(1, 0, [before]);
+        rows.ReplaceTop(list.Id, [], [before]);
+
+        Assert.Equal([(2, 0, 2), (1, 0, 1)], splices.Seen);
+        Assert.Equal(20_003, rows.CountOf(list.Id));
+        Assert.Same(firstItem, rows.Rows[rows.Rows.IndexOf(items[0].Id)].Self);
+        Assert.Same(lastItem, rows.Rows[rows.Rows.IndexOf(items[^1].Id)].Self);
+        Assert.Equal(rows.Rows.IndexOf(list.Id) + 1, rows.Rows.IndexOf(added.Id));
+        Assert.Equal("new", Text(rows.Rows[rows.Rows.IndexOf(added.Id) + 1].Content!));
+    }
+
+    /// <summary>
     /// After any sequence of changes, at the top and at any depth, the rows kept are those made again from the document's blocks:
     /// the same keys, kinds, places, blocks around them, and counts of rows, and the same block objects (design §13.1, "行の並び").
     /// </summary>

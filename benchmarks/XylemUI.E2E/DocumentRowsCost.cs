@@ -8,12 +8,16 @@ namespace XylemUI.E2E;
 // allocates:
 // - make: the rows of the document made from its blocks (7 samples);
 // - type: a paragraph in the middle item replaced in the document and in the rows, as one character typed there (101 samples);
-// - front: an item put before the others, the list replaced in the document and in the rows (7 samples);
+// - front: an item put before the others, the list replaced in the document and in the rows (7 samples): the public
+//   Replace(BlockId, Block) takes new items for the whole list, so all its rows are made again (a known limit until row RT1a's splice
+//   of children);
 // - scroll_all: a window of 60 rows moved down by one row, 10,000 times, with the place of each of its rows asked, as the accessibility
 //   tree asks (the step's time, over 11 passes of 1,000 steps);
 // - scroll_new: the same steps with the place of the row that comes in alone asked, as the number mark of a new row asks;
 // - jump: the place of the first item and of the last asked in turn, as a drag of the scroll bar far away asks, which walks the
-//   list's children from the last place (101 samples).
+//   list's children from the last place (101 samples);
+// - front_children: an item put before the others in the rows alone, as row RT1a's splice of children in the document will make it
+//   (DocumentRows.ReplaceChildren; 101 samples), last, since the document does not hold those items.
 // The places are checked against a walk over the parent's children after each pass, and their sum is reported, so that no call is
 // optimized away.
 internal static class DocumentRowsCost
@@ -72,6 +76,9 @@ internal static class DocumentRowsCost
         );
 
         report.Number("list_items_at_end", ((ListBlock)document.Blocks[0]).Items.Count);
+        BlockId listId = document.Blocks[0].Id;
+        Measure(report, "front_children", 101, () => rows.ReplaceChildren(listId, 0, [], [new ListItemBlock(null, Paragraph("new"))]));
+        report.Number("rows_at_end", rows.Rows.Count);
         return 0;
     }
 
