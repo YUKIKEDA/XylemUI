@@ -17,19 +17,18 @@ public sealed class GalleryPageTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The Gallery headless at 1,200 by 800, in English, with settings kept in memory.
+    /// - The Gallery headless at 1,200 by 800, in English, with settings kept in memory; with reduced motion for the pages of
+    ///   ProgressBar, ProgressRing, and Skeleton, whose samples would move for ever.
     ///
     /// Steps:
     /// - Open the control's page; read the accessibility tree.
     /// - Press the header's button of the samples' theme; pump.
     /// - Set the language to Japanese; pump; read the tree again.
-    /// - Close the window; pump.
     ///
     /// Expected:
     /// - The tree has the role and the name of the first sample's control, both before and after the language changes.
     /// - The first sample's title shows in English, and in Japanese after the change.
     /// - Nothing threw, and no scope leaked.
-    /// - Closing the window throws nothing.
     /// </remarks>
     /// <param name="name">The control's name.</param>
     /// <param name="role">The role of the first sample's control.</param>
@@ -111,7 +110,16 @@ public sealed class GalleryPageTests
     )
     {
         GalleryPart part = GalleryCatalog.Find(name)!;
-        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+
+        // A progress bar or ring that does not know how far the work is, and a skeleton, move for as long as they show, and the
+        // navigation view keeps a page it left; under reduced motion they hold still, so that the app ends with no frame due.
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(
+            GallerySettings.Load(null),
+            Options() with
+            {
+                ReduceMotion = name is "ProgressBar" or "ProgressRing" or "Skeleton",
+            }
+        );
         await using HeadlessApp owned = app;
 
         nav.Open(GalleryApp.KeyOf(part));
@@ -128,12 +136,6 @@ public sealed class GalleryPageTests
         Assert.NotEmpty(app.FindAll(ja));
         Assert.Empty(app.TakeExceptions());
         app.AssertNoLeakedScopes();
-
-        // The progress bars and rings that do not know how far the work is, and the skeletons, move for as long as they show, and the
-        // navigation view keeps a page it left: closing the window stops them, so that the app ends with no frame due.
-        app.Windows[0].Close();
-        _ = app.PumpAndSettle();
-        Assert.Empty(app.TakeExceptions());
     }
 
     /// <summary>
