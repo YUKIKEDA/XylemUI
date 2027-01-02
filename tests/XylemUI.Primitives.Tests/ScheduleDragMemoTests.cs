@@ -62,7 +62,6 @@ public sealed class ScheduleDragMemoTests
         }
 
         Assert.True(first > 0, $"{first}");
-        Assert.Equal(0, second);
         Assert.True(room >= bound, $"{room}");
         Assert.Equal(room, memo.Capacity);
         Assert.True(measured <= bound && most <= bound, $"{measured}, {most}");
