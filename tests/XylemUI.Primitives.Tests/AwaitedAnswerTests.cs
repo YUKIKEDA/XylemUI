@@ -71,7 +71,7 @@ public sealed class AwaitedAnswerTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An awaited answer made on the UI thread; a handler of ErrorReporting that keeps the reports.
+    /// - An awaited answer made on the UI thread; a handler of ErrorReporting that keeps the reports of this test's exception.
     ///
     /// Steps:
     /// - Ask with a task that waits; in what takes its failure, read Pending and the reports, and ask again with a task that waits.
@@ -83,14 +83,27 @@ public sealed class AwaitedAnswerTests
     [Fact]
     public void Failed_MayAskAgain()
     {
+        // Tests that run beside this one report to the same handler: it keeps only this test's exception, and passes the others on.
         var reports = new List<ErrorReport>();
+        var thrown = new InvalidOperationException("The database is gone.");
         Action<ErrorReport> handler = ErrorReporting.Handler;
-        ErrorReporting.Handler = reports.Add;
+        ErrorReporting.Handler = report =>
+        {
+            if (!ReferenceEquals(report.Exception, thrown))
+            {
+                handler(report);
+                return;
+            }
+
+            lock (reports)
+            {
+                reports.Add(report);
+            }
+        };
         try
         {
             var ui = new QueueContext();
             var first = new TaskCompletionSource<int>();
-            var thrown = new InvalidOperationException("The database is gone.");
             (bool Pending, int Reports)? inside = null;
             CancellationToken secondToken = default;
             AwaitedAnswer<int> awaited = null!;
