@@ -130,7 +130,7 @@ public static partial class Primitive
 
         private void CloseCalendar() => _block?.Dismiss();
 
-        // The popup: a calendar of one day in the app's panel, a dialog named as a calendar date picker's, not modal.
+        // The popup: a calendar of one day in the app's panel, a group named as a calendar date picker's, not modal.
         private Element Popup()
         {
             Side side = _sides[Math.Min(_calendarSide.Peek(), _sides.Length - 1)];
@@ -159,12 +159,12 @@ public static partial class Primitive
             Element calendar = state.Build(single: _chosen);
             _calendar = state;
 
-            // A box of the field's own holds the panel, so that the dialog's context and information do not take the calendar's.
+            // A box of the field's own holds the panel, so that the popup's context and information do not take the calendar's.
             Element panel = Box(_options.Panel?.Invoke(calendar) ?? calendar);
             _popupRoot = panel.Node;
             _tree.SetPartAccessibility(
                 _popupRoot,
-                new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = Untracked(_strings).DatePickerHelpText }
+                new AccessibilityInfo { Role = SemanticsRole.Group, Name = Untracked(_strings).DatePickerHelpText }
             );
             return panel
                 .PartKeyContext(PrimitiveKeyBindings.DatePickerPopupContext)

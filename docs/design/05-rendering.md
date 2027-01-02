@@ -883,7 +883,25 @@ internal sealed class WindowFrames
 - **変換の中:** 切り抜きの矩形を、文字を置く座標へ戻した範囲で比べる。回した文字では広めになるが、見える字は省かない
 - **上流:** GPUI は、フォントの箱の大きさの矩形を字ごとに作り、切り抜きと重なる字だけを描く（`crates/gpui/src/text_system/line.rs` 726〜732 行目）。箱の大きさだけを使い、原点より左へ出る分は見ない。Skia は、文字の並びの大きさを、字の位置の範囲に `head` の表の箱を足して決め、余りも字ごとの確かめも足さない（`src/core/SkTextBlob.cpp` 325〜385 行目の `ConservativeRunBounds`）。XylemUI は、左と右を分けて見て、字の箱も確かめる
 - **角丸の切り抜きと、パスの切り抜き:** 省く判断には使わない。その外側にある矩形の切り抜きだけを使う
-- **縦:** 見ない。行を縦に省くのは、行を並べる側（仮想化した一覧、コードの欄）が受け持つ
+- **縦:** 行 T27 が、行の単位で見る（次の項）
+
+**切り抜きの外の行（行 T27、[Issue #2291](https://github.com/YUKIKEDA/XylemUI/issues/2291)）:** 文字の 1 行が描く物のすべてが切り抜きの外に出る時、その行は、表示リストに書かず、アトラスも引かない。予定表の週の表示や、長い文章を全部持ってスクロールする画面で効く。仮想化した一覧とコードの欄は、見える行だけを描くので、もとから無駄がない。見える絵は変わらない。
+
+- **文字の葉ごとに、先に見る（作り手の選択）:** 文字の葉は、自分の文字が箱からどれだけはみ出して描くかを、整数の画素へ切り上げた 1 バイト（`TextLeaf.Overhang`）で覚える。描画の段は、葉の箱をこの分だけ広げて切り抜きと比べ、外なら、文字の色、整形の結果、行の組みを読まずに、その葉の文字を飛ばす。行ごとに見るだけの形は、予定表（Fluent）のなぞりで同じ数の字を省いても 936 µs で、箱で先に見る試作は 599 µs だった（N100 の PC）。差は、外に出た文字のデータを読む時間と見ている（推測。キャッシュの外れは測っていない）
+  - はみ出す分は、葉の箱が初めて切り抜きの外に出た時に、次の「行が描く物の届く範囲」から求める。layout が葉を確定した時、揃え方、範囲（下線や影）、葉の影が変わった時に捨てる。画面の倍率には依らない論理の値である。祖先から受ける影と、変化の途中の影は、文字が変わらなくても変わるので、覚えずに、比べる時に足す
+  - 253 画素を超える葉は、外に出ても飛ばさない。とても大きい字（高さのある箱のフォントで 90 画素ほどから。計算）か、遠くへ落とす影の時だけである
+  - Debug では、文字を描くたびに求め直し、覚えた値より増えていれば止める。捨て忘れを、テストで見つけるためである
+- **行ごとに、2 段で比べる（作り手の選択）:** 葉の一部が切り抜きに重なる時は、行ごとに見る。先に、行の箱（行の幅と行の高さ）を切り抜きと比べる。重なれば、そのまま描く。外に出た時だけ、行が描く物の届く範囲を足して、もう 1 度比べる。切り抜きの中の行が払うのは、初めの比べ（大小の比較 4 つまで）と、葉ごとに 1 回の切り抜きの範囲の計算だけである
+- **行が描く物の届く範囲:** 次を足した範囲で、大きめに取る。行の箱からはみ出す分を、葉の全部の行と 4 つの向きのうち最も大きい 1 つの値にし、同じく 1 バイト（`TextLeaf.LineOverhang`）で葉に覚える。行が初めて切り抜きの外に出た時に 1 度だけ求め、行の組みか見た目が変わると捨てる。別の物を作らないので、描画の段の割り当ては 0 バイトのままである
+  - 字の絵: 上の項と同じ、フォントの `head` の表の箱に 1 em を足し、はみ出す字の箱で広げた幅を、上下左右に使う。字の位置のずれと、行の終わりの空白も数える。右から左の行（§4.2）では、その空白が行の左の端の外へ出るので、行の左の端でなく、最初に描く字から数える
+  - 下線、上線、取り消し線: フォントの言う位置のうち基準線から最も遠い物に、太さの 1.5 倍（波線の高さ）と、二重線の間を足す
+  - 影: 最も遠いずれに、ぼかしの半径の 2 倍（標準偏差の 4 倍）を足す。影の絵は標準偏差の 3 倍で終わる
+  - 範囲の背景と選択の背景: 行の箱を縦には出ず、横は字の位置で終わる
+- **変換の中、角丸の切り抜き、余り:** 上の項と同じ。切り抜きの矩形を、文字を置く座標へ戻して比べる
+- **変わらない物:** 省くのは文字だけである。箱、背景、ヒット領域、支援技術の木、フォーカスは、外に出ても今までどおりである。アプリの描く関数も、外に出たノードで今までどおり呼ぶ。その中で描いた文字にも、同じ決まりが効く
+- **字をアトラスに作る時:** 見えていない行の字は、見えるフレームで初めてアトラスに作る。最初のフレームが払っていた分が、スクロールして行が見えたフレームへ移る
+- **箱と部分木:** この行では省かない。箱だけも省く形は、試作では予定表の描画の段に 5 % までの差しか付けなかった。部分木を丸ごと飛ばす形は、さらに減らせるが、影、あふれた子、変換、アプリの描く関数のように、箱の外へ描く物の範囲を部分木ごとに覚える仕組みが要る。行 R16 に分ける
+- **上流:** GPUI は、図形 1 つごとに、外接の矩形が切り抜きと交わらなければ捨てる（`crates/gpui/src/scene.rs` 86〜95 行目）。Flutter 3.47.8 は、文字の描画の命令ごとに、外接の矩形が切り抜きと交わらなければ積まない（`display_list/dl_builder.cc` の `drawText`、1831 行目）。Avalonia 12.1.4 は、ノードごとに部分木の境界を覚えて飛ばす（`ServerCompositionVisual.Update.cs` の `FinalizeSubtreeBounds`、`ServerCompositionVisual.Render.cs` 84〜87 行目）
 
 ### 5.0.1 レンダリング更新方式：全体線形再構築
 
@@ -1999,6 +2017,154 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 - WebView2 自身のポップアップ（`select` の一覧、右クリックのメニュー）がどう出るか。1 度も試していない。
 - 窓を前に出しただけで `SetFocus` をしない時に、フォーカスがどの窓にあるか。2026-12-26 の 4:00 の回では Tab が XylemUI の窓に届かず、次の回は途中で止まった。原因は分かっていない。行 NV1 の PR 5 は、フォーカスが窓にあることを前提にしないで作る。
 - macOS（WKWebView）と Linux（WebKitGTK）の置き方。今夜は読んでいない。行 WV2・WV3 で読む。
+
+**行 WV1 の作り（Issue #1810）:**
+
+WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に置く。WebView2 の visual を、行 NV1 の内部の口（`INativeView`）で窓に置く。部品の型と名前は、下の決定 21 のとおりである。
+
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)）:**
+
+13. **新しい窓の求め:** 頁が新しい窓を求めた時（`window.open`、`target="_blank"` のリンク）、XylemUI は窓を開かない。アプリに知らせ、開くかどうかはアプリが決める。WebView2 は、この知らせ（`add_NewWindowRequested`）を誰も扱わなければ、自分でポップアップの窓を開く（REF `icorewebview2.md` 421 行目）。そのため、アプリが何もしなくても、XylemUI が扱ったことにして窓を出さない。
+14. **開発者ツール:** 初めは使えない。設定の項目 1 つで使えるようにする。WebView2 の初めの値は「使える」（REF `icorewebview2settings.md` 112〜118 行目の `AreDevToolsEnabled`）なので、XylemUI が作る時に切る。Avalonia も初めは使えない（`IWebViewAdapter.cs` 42〜44 行目）。
+15. **データの置き場所:** 人ごとに、`%LOCALAPPDATA%` の下の、アプリの名前のフォルダーに置く。アプリは別の場所を指定できる。WebView2 は、何も渡さなければ exe の横（exe のパスに `.WebView2` を付けたフォルダー）に置く（EDGE `concepts/user-data-folder.md` 102〜114 行目）。exe を `Program Files` に入れると、そこには書けない。
+16. **ランタイムが無い時:** 部品の箱に、ランタイムが無いことを伝える 1 文と、取りに行くリンクを出す。文は英語と日本語で持ち、アプリが替えられる。WinUI 3 も、文とリンクを箱に出す（MUX `WebView2.cpp` 1022〜1035 行目、`Resources.resw` 120〜126 行目）。
+
+**ローダー（2027-01-02 にオーナーが取り込みを許可、[Issue #1810 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296767842)）:**
+
+- パッケージ `Microsoft.Web.WebView2` 1.0.4402.50（2026-12-14 公開）を取り込んだ。公開から 2 週間の決まり（`dependencies.mdc`）を満たす。ハッシュは `vendor/versions.lock` に書く。
+- `vendor/build.ps1` が、パッケージの `build/native/x64` と `build/native/arm64` の `WebView2LoaderStatic.lib`（どちらも約 11 MB）を、`vendor/out/win-x64/static` と `vendor/out/win-arm64/static` に置く。NativeAOT の発行は、決定 7 のとおり、この静的ライブラリを exe に入れる。JIT で走らせる時の `WebView2Loader.dll` は x64 の物だけを置く。
+- ライセンスの文（BSD-3-Clause）は `LICENSE-WebView2.txt` として、パッケージ `XylemUI.WebView` に入れて配る（§9）。
+
+**行 WV1 の試作（PR #2403）:**
+
+- 空の箱だけの exe と、同じ箱に WebView2 の頁を置いた exe を、NativeAOT で発行して比べた（PR #2403 の 5f03004f3）。箱だけは 7,232,000 バイト、頁を置いた方は 7,314,432 バイトで、差は 82,432 バイトだった。うち静的なローダーが 24,800 バイトで、残りは spike の C# のコード（下の確かめの形を含む）と取り込みの表である。部品の C# は作り直すので、部品が足す量は部品の PR で測る。警告はどちらも 0 で、頁を置いた exe も `WebView2Loader.dll` を読み込まない（`dumpbin /dependents`）。
+- 頁を置いた exe は、窓が visual の層を渡した後に環境と visual の形の controller を作り、`NavigateToString` で頁を出す。頁から 1 通のメッセージを受け、`ExecuteScript` で頁の題を読み、画面の 2 点の色を読んで、頁が出たかを確かめる。i7-1065G7（Iris Plus、125 %）のノート PC で、4 つの形を走らせた:
+
+  | 形 | 層に入れる物 | いつ | 頁の所の画素 |
+  | --- | --- | --- | --- |
+  | control-frame | spike 自身のスワップチェーン（緑） | 層をもらったフレームの中 | `#00FF00`（出る） |
+  | control-late | 同じスワップチェーン | そのフレームの 1 秒後、フレームの外 | `#292929`（窓の地。出ない） |
+  | page | WebView2 の頁 | controller ができた 745 ms、フレームの外 | `#292929`（出ない） |
+  | page-frame | 同じ頁。その後に部分を 1 画素低くして、層が変わるフレームを起こす | | `#404040`（頁の色。出る） |
+
+  controller の `IsVisible` は真、`Bounds` は 0,0,1000,600 で、読んだ点は窓の上、窓は前にあった。頁が出なかったのは、フレームの外で変えた層の中身を、窓が `Commit` しなかったためである。行 NV1 の口で直す（[Issue #2436](https://github.com/YUKIKEDA/XylemUI/issues/2436)、§5.0.6「部品の口」）。部品は、`put_RootVisualTarget` の後に窓へ知らせる。
+
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 2 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297744350)）:**
+
+17. **許可の求め:** 頁がカメラ、マイク、位置などを使いたいと求め、アプリが何も決めていない時は、WebView2 の窓で利用者に尋ねる。これは WebView2 の初めの動きである（REF `icorewebview2.md` 538 行目の `add_PermissionRequested`）。アプリは、この知らせを受けて、先に許すか断るかを決められる。
+18. **ダウンロード:** 頁の中で始めたダウンロードは、WebView2 の表示を出す。アプリは知らせ（REF `icorewebview2_4.md` 47 行目の `add_DownloadStarting`）を受けて、止める、保存先を変える、表示を隠すことができる。flutter-webview-windows は表示を隠してアプリに渡す（`webview.cc` 377〜384 行目）。
+19. **ホストのオブジェクト:** 頁の JavaScript からアプリの物を直に呼ぶ口は作らない。WebView2 の設定（REF `icorewebview2settings.md` 120〜126 行目の `AreHostObjectsAllowed`）も切る。アプリと頁のやりとりは、メッセージだけにする。
+20. **読み込む間の色:** 頁が出る前は、テーマの窓の地の色を出す。アプリは、ほかの色か透明を選べる。WinUI 3 の初めの値は白（MUX `WebView2.cpp` 42〜43 行目）で、Avalonia はアプリが決め、不透明か透明だけを受ける（`NativeWebView.cs` 69〜70 行目と 304 行目、`WebView2BaseAdapter.cs` 99〜104 行目）。
+
+**決定から導いたこと:**
+
+- 入力、フォーカス、カーソルは、行 NV1 の決定のとおりにする（上の「行 NV1 の作り」）。
+- 起動の引数 `force-color-profile` を使うかと、拡大が止まった時に頁を描き直すかは、試作の窓の結果を見てから決める。
+
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の名前の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297769216)）:**
+
+21. **名前と形:** 頁を持つ物（`WebViewController`）と、それを見せる部品（`WebView`）を分ける。外部サーフェスの `ExternalSurface` と `ExternalSurfaceView`（§5.0.5）と同じ分け方である。名前に `WebView2` は入れない。行 WV2・WV3 で、macOS と Linux も同じ名前で出す。名前は次のコードのとおりである。
+22. **頁を開けなかった時:** WebView2 自身の失敗の頁を出す（REF `icorewebview2settings.md` 149〜155 行目の `IsBuiltInErrorPageEnabled` の初めの値のまま）。アプリには `NavigationCompleted` で失敗を知らせる。WinUI 3、Avalonia、flutter-webview-windows も同じである（担当の調べ）。
+
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 4 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297858535)）:**
+
+23. **頁の中の道具:** 右クリックのメニュー、リンク先を出す状態の帯、Ctrl+ホイールの拡大、頁の `alert` の窓は、初めから使える。WebView2 の初めの値のままである（設定は WebView2.h 1.0.4402.50 の `ICoreWebView2Settings` の `put_AreDefaultScriptDialogsEnabled`、`put_IsStatusBarEnabled`、`put_AreDefaultContextMenusEnabled`、`put_IsZoomControlEnabled`、64241〜64271 行目。初めの値が「使える」ことは REF `icorewebview2settings.md` の各項目）。アプリが個別に切る設定は、今は持たない。flutter-webview-windows は、メニューと状態の帯を切る（`webview.cc` 82〜83 行目）。
+24. **答えを待つ:** 許可の知らせとダウンロードの知らせで、アプリは自分の画面で利用者に尋ね、答えを待ってから決められる。そのための口を、2 つの知らせの引数に 1 つずつ足す。中では WebView2 の `GetDeferral` を使う。口の名前は、下の決定 27 のとおり。
+25. **Windows 以外:** 行 WV2・WV3 で対応するまで、部品の箱に「この OS では使えない」ことを伝える 1 文を出す。アプリには、状態 `Unsupported` で知らせる。Avalonia も、使えない OS では何もしない部品を置く（`NativeWebView.cs` 526〜527 行目）。
+26. **頁に伝える言葉:** `WebViewSettings.Language` を指定しない時は、アプリの表示言語をブラウザーに伝える。頁の言葉（`Accept-Language`）と、WebView2 のメニューの言葉が、アプリと同じになる。中では、環境の作り方の `Language`（WebView2.h の `ICoreWebView2EnvironmentOptions::put_Language`、48610 行目）に渡す。
+
+```csharp
+public sealed class WebViewController : IDisposable              // すべて UI スレッド（§2.12）
+{
+    public WebViewController(WebViewSettings? settings = null);
+
+    public IReadOnlySignal<WebViewState> State { get; }
+    public IReadOnlySignal<string?> RuntimeVersion { get; }      // ランタイムの版。無ければ null
+    public IReadOnlySignal<Uri?> Source { get; }
+    public IReadOnlySignal<string> Title { get; }
+    public IReadOnlySignal<bool> IsLoading { get; }
+    public IReadOnlySignal<bool> CanGoBack { get; }
+    public IReadOnlySignal<bool> CanGoForward { get; }
+    public Signal<double> ZoomFactor { get; }
+
+    public void Navigate(Uri uri);
+    public void NavigateToString(string html);
+    public void Reload();
+    public void Stop();
+    public void GoBack();
+    public void GoForward();
+    public Task<string> ExecuteScriptAsync(string script);       // 結果は JSON の文字列
+    public Task<WebScript> AddScriptOnEveryPageAsync(string script);
+    public void PostMessage(string text);
+    public void PostMessageJson(string json);
+
+    public event Action<WebNavigationStarting>? NavigationStarting;
+    public event Action<WebNavigationCompleted>? NavigationCompleted;
+    public event Action<WebMessage>? MessageReceived;
+    public event Action<WebNewWindowRequest>? NewWindowRequested;
+    public event Action<WebPermissionRequest>? PermissionRequested;
+    public event Action<WebDownload>? DownloadStarting;
+    public event Action<WebProcessFailure>? ProcessFailed;
+}
+
+public enum WebViewState { Starting, Ready, NoRuntime, Failed, Unsupported }
+
+public sealed class WebViewSettings
+{
+    public string? DataFolder { get; init; }                     // 無ければ決定 15 の場所
+    public bool DevToolsEnabled { get; init; }                   // 初めは false（決定 14）
+    public Color? Background { get; init; }                      // 無ければテーマの窓の地の色（決定 20）。透明も選べる
+    public string? Language { get; init; }                       // 頁に伝える言葉。無ければアプリの表示言語（決定 26）
+}
+
+public sealed class WebScript { public void Remove(); }
+
+// イベントの引数（名前は決定 28 のとおり）
+//   WebNavigationStarting:   Uri, IsUserInitiated, Cancel()
+//   WebNavigationCompleted:  IsSuccess, Error, HttpStatus
+//   WebMessage:              Origin, Text, Json
+//   WebNewWindowRequest:     Uri, IsUserInitiated
+//   WebPermissionRequest:    Kind, Origin, Allow(), Deny(), GetDeferral()（決定 24・27）
+//   WebDownload:             Uri, SuggestedPath, Cancel(), SaveTo(string path), HideUi(), GetDeferral()（決定 24・27）
+//   WebProcessFailure:       Kind
+
+public sealed class WebViewOptions
+{
+    public Func<Element>? NoRuntime { get; init; }               // ランタイムが無い時に箱に出す物。無ければ決定 16 の文とリンク
+    public string? Label { get; init; }                          // 読み上げの名前
+}
+
+// 要素: Web.WebView(WebViewController web, WebViewOptions? options = null)（決定 28）
+```
+
+- **導いた:** 列挙の `WebViewState` は、決定 21 の状態の名前から導いた。`Kind`（許可と、プロセスの失敗）と `Error` の値は、WebView2 の列挙（`COREWEBVIEW2_PERMISSION_KIND`、`COREWEBVIEW2_PROCESS_FAILED_KIND`、`COREWEBVIEW2_WEB_ERROR_STATUS`）を 1 つずつ写す。macOS と Linux の値との対応は、行 WV2・WV3 で書く。
+- **導いた:** イベントの引数の `Cancel()`、`Allow()`、`Deny()`、`SaveTo()`、`HideUi()` は、イベントの関数の中で呼ぶ。関数が戻った後は、決定 24 の口で待っている間だけ効く。
+- **導いた:** `WebViewController` を `Dispose` すると、WebView2 の controller を閉じ（`Close`）、持っている COM の物をすべて放す。`WebView` の部品が木から外れても、controller は閉じない。同じ controller を別の所に置き直せる。
+
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 5 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8298994966)）:**
+
+27. **待つ口の名前:** 決定 24 の口は `GetDeferral()` とし、`WebPermissionRequest` と `WebDownload` に置く。返すのは `WebDeferral` で、`IDisposable` である。`Complete()` か `Dispose()` で待つのを終える。終える前に `Allow()` などを呼べば、その答えが頁に届く。どれも呼ばずに終えると、初めの動き（許可は WebView2 の窓で尋ねる、ダウンロードは WebView2 の表示を出す）になる。WebView2 の COM（`ICoreWebView2PermissionRequestedEventArgs::GetDeferral` が返す `ICoreWebView2Deferral` の `Complete`）と、WinUI 3 の投影（`GetDeferral()` が返す `Windows.Foundation.Deferral`）も、同じ名前と形である。イベントは `Action<WebPermissionRequest>` なので、関数は引数を 1 つ取る:
+
+    ```csharp
+    web.PermissionRequested += async request =>
+    {
+        using WebDeferral wait = request.GetDeferral();
+        bool yes = await AskAsync($"{request.Origin} がカメラを使おうとしています。許しますか？");   // アプリの自分のダイアログ
+        if (yes) { request.Allow(); } else { request.Deny(); }
+    };
+    ```
+
+28. **引数の型と、部品を置く呼び出し:** 部品は `Web.WebView(controller, options)` で置く（パッケージ `XylemUI.Theme.Fluent` の `Fluent` と同じ、静的なクラスの形）。知らせの引数の型は、`WebNavigationStarting`、`WebNavigationCompleted`、`WebPermissionRequest`、`WebDownload`、`WebMessage`、`WebNewWindowRequest`、`WebProcessFailure` である。
+
+**上流の比べ（WinUI 3 は MUX `316f5db7`、Avalonia は `Avalonia.Controls.WebView` 12.1.2、Flutter は flutter-webview-windows `ed81bbe`）:**
+
+| 項目 | WinUI 3 | Avalonia | flutter-webview-windows | XylemUI |
+| --- | --- | --- | --- | --- |
+| データの置き場所 | 空を渡し、WebView2 の初めの値（exe の横）になる（`WebView2.cpp` 877〜899 行目） | アプリが環境を作る前の知らせで決める（`WindowsWebView2EnvironmentRequestedEventArgs.cs` 8〜68 行目） | `%LOCALAPPDATA%\flutter_webview_windows\<exe の名前>`（`webview_platform.cc` 62〜77 行目） | `%LOCALAPPDATA%` の下のアプリの名前のフォルダー（決定 15） |
+| 開発者ツール | 読んでいない | 初めは使えない（`IWebViewAdapter.cs` 42〜44 行目） | 読んでいない | 初めは使えない（決定 14） |
+| ランタイムが無い時 | 箱に文とリンク（`WebView2.cpp` 1022〜1035 行目） | 英語の文の例外（`CoreWebView2Environment.cs` 116〜120 行目） | `PlatformException`（プラグインの 146 行目と 193 行目） | 箱に文とリンク、アプリが替えられる（決定 16） |
+| メニューと状態の帯 | 読んでいない | 読んでいない | 切る（`webview.cc` 82〜83 行目） | WebView2 の初めの値で、使える（決定 23、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297858535)） |
+| ダウンロード | 読んでいない | 読んでいない | WebView2 の画面を隠し、アプリに知らせる（`webview.cc` 377〜384 行目） | WebView2 の表示を出し、アプリが止める、保存先を変える、隠すことができる（決定 18） |
 
 **行:** NV0（spike）→ NV1（Windows のネイティブ部品の土台、内部）→ NV2（a11y の埋め込み）と WV1（`XylemUI.WebView`、Windows）→ WV2（macOS）・WV3（Linux）。`docs/roadmap.md` の表に書く。
 

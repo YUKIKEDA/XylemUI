@@ -576,12 +576,13 @@ public sealed class HeadlessWindow
     }
 
     /// <summary>
-    /// Reads back the frame drawn last.
+    /// Reads back the frame drawn last, after the pictures that the app's windows wait for are decoded and drawn
+    /// (<see cref="HeadlessApp.WaitForPictures"/>).
     /// </summary>
     /// <param name="width">Its width, in physical pixels.</param>
     /// <param name="height">Its height.</param>
     /// <returns>Its colors.</returns>
-    /// <exception cref="InvalidOperationException">The app has no renderer.</exception>
+    /// <exception cref="InvalidOperationException">The app has no renderer, or a picture's decode did not end in time.</exception>
     internal Color[] Capture(out int width, out int height)
     {
         VerifyOpen();
@@ -592,8 +593,14 @@ public sealed class HeadlessWindow
             );
         }
 
+        _app.WaitForPictures();
         return _renderer.Capture(out width, out height);
     }
+
+    /// <summary>
+    /// Gets a value indicating whether an element of the window waits for a picture's decode.
+    /// </summary>
+    internal bool WaitsForPictures => _core.UiWindow.CachedImages.AnyWaiting;
 
     /// <summary>
     /// Gets the window's core.

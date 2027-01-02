@@ -22,6 +22,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     // What the apps give for the keys' characters, made once so that each app sets the same function.
     private static readonly Func<Key, Rune> UsKeys = static key => UsKeyboard.UnnamedCharOf(key);
 
+    // How long a read back waits for the decodes of the pictures (WaitForPictures): the time the tests of the decodes wait.
+    private static readonly TimeSpan PictureTimeout = TimeSpan.FromSeconds(30);
+
     private readonly IFontProvider _fonts;
     private readonly UiDispatcher _dispatcher;
     private readonly AppCore _app;
@@ -1096,6 +1099,47 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal Color[] Capture(out int width, out int height) => _main.Capture(out width, out height);
 
     /// <summary>
+    /// Waits, in real time, until no element of the app's windows waits for a picture's decode, running the UI queue that the decodes
+    /// post their results to; then runs the frames the results asked for, without moving the clock (design §12.3, "Comparison"). A
+    /// golden or a screenshot is read back after it, so that it does not depend on how fast the thread pool decodes.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="PumpAndSettle"/> does not wait for the decodes (§12.2): a test can look at a part while its picture is read.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">A decode did not end in <see cref="PictureTimeout"/>.</exception>
+    internal void WaitForPictures()
+    {
+        if (!AnyWaitsForPictures())
+        {
+            return;
+        }
+
+        bool decoded = SpinWait.SpinUntil(
+            () =>
+            {
+                _ = DrainQueue();
+                return !AnyWaitsForPictures();
+            },
+            PictureTimeout
+        );
+        if (!decoded)
+        {
+            throw new InvalidOperationException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"A picture's decode did not end in {PictureTimeout.TotalSeconds} seconds, and the frame was not read back."
+                )
+            );
+        }
+
+        if (AnyFramePending())
+        {
+            RunPendingFrames();
+            _ = DrainQueue();
+        }
+    }
+
+    /// <summary>
     /// Throws when the app is disposed, or when the caller is not on the UI thread.
     /// </summary>
     internal void VerifyRunning()
@@ -1112,6 +1156,9 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             (false, true) => "work on the UI queue",
             _ => "a timer",
         };
+
+    private bool AnyWaitsForPictures() =>
+        _windows.Exists(static window => window.WaitsForPictures) || _tools.Exists(static window => window.WaitsForPictures);
 
     private bool AnyFramePending()
     {
