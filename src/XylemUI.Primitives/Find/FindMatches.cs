@@ -6,8 +6,9 @@ namespace XylemUI.Primitives;
 /// that typing at one place costs the same for any number of them.
 /// </summary>
 /// <remarks>
-/// The matches of plain text all have the query's length, which is kept once. Only this type and <see cref="FoundText"/> know that:
-/// whoever reads a match takes its start and its end.
+/// The matches of plain text all have the query's length, which is kept once; those of a regular expression each have their own, which
+/// may be 0 (row CE1b). Only this type and <see cref="FoundText"/> know that: whoever reads a match takes its start and its end. The ends
+/// are in order as the starts are, since matches do not overlap.
 /// </remarks>
 internal sealed class FindMatches
 {
@@ -16,6 +17,9 @@ internal sealed class FindMatches
     private int _gap;
     private int _shift;
     private int _length;
+
+    // The length of each match when they differ; null when all have _length.
+    private int[]? _lengths;
 
     /// <summary>
     /// Gets the number of matches.
@@ -32,7 +36,7 @@ internal sealed class FindMatches
         get
         {
             int start = StartOf(index);
-            return new TextSelection(start, start + _length);
+            return new TextSelection(start, start + LengthOf(index));
         }
     }
 
@@ -42,7 +46,7 @@ internal sealed class FindMatches
     /// <param name="found">What it found; its array is kept.</param>
     public void Take(in FoundText found)
     {
-        (_starts, Count, _length) = (found.Starts, found.Count, found.Length);
+        (_starts, Count, _length, _lengths) = (found.Starts, found.Count, found.Length, found.Lengths);
         (_gap, _shift) = (0, 0);
     }
 
@@ -76,7 +80,30 @@ internal sealed class FindMatches
     /// </summary>
     /// <param name="offset">The offset.</param>
     /// <returns>The match; <see cref="Count"/> when there is none.</returns>
-    public int FirstEndingAfter(int offset) => FirstFrom(offset - _length + 1);
+    public int FirstEndingAfter(int offset)
+    {
+        if (_lengths is null)
+        {
+            return FirstFrom(offset - _length + 1);
+        }
+
+        int low = 0;
+        int high = Count;
+        while (low < high)
+        {
+            int middle = (int)(((uint)low + (uint)high) / 2);
+            if (StartOf(middle) + _lengths[middle] <= offset)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
 
     /// <summary>
     /// Follows a change of the text.
@@ -93,11 +120,18 @@ internal sealed class FindMatches
         if (after > first)
         {
             Array.Copy(_starts, after, _starts, first, Count - after);
+            if (_lengths is not null)
+            {
+                Array.Copy(_lengths, after, _lengths, first, Count - after);
+            }
+
             Count -= after - first;
         }
 
         _shift += newEnd - oldEnd;
     }
+
+    private int LengthOf(int index) => _lengths is null ? _length : _lengths.AsSpan(0, Count)[index];
 
     private int StartOf(int index) => _starts.AsSpan(0, Count)[index] + (index >= _gap ? _shift : 0);
 
