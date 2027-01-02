@@ -346,10 +346,9 @@ public sealed class ImageRenderTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - An offscreen WARP renderer of 64 x 64, a texture cache with two 8 x 8 images, and a display list.
-    /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread over the frames after 20 frames of warm-up.
+    /// - 20 frames of warm-up.
     ///
     /// Steps:
-    /// - After the warm-up, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
     /// - 100 times: reset the list; draw the two images, then both again in an opacity group of 0.5 where they overlap, then one in
     ///   a rotation; draw the list.
     ///
@@ -388,14 +387,7 @@ public sealed class ImageRenderTests(UiThreadFixture ui)
                 Frame();
             }
 
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-            {
-                Frame();
-            }
-
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            _ = PerformanceAssert.DoesNotAllocate(100, _ => Frame());
         });
 
     // The four squares of a 32 x 32 image: red, green, blue, and yellow, from the top left.

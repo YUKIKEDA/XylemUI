@@ -21,7 +21,7 @@ public sealed unsafe class GpuDoneWatchTests
     /// - Arm the watch on the event; read it; set the event, and read it until it has a time, for at most 5 s.
     /// - Reset the event and arm the watch again; read the first frame's number and the second's; set the event and wait for the
     ///   time.
-    /// - Count the bytes the thread allocates for a reset, an arm, a set, and the reads until the time comes. The first callback on
+    /// - 10 times: count the bytes the thread allocates for a reset, an arm, a set, and the reads until the time comes. The first callback on
     ///   a thread of the pool attaches it to the runtime, which makes its Thread object once: the steps before warm that up, and
     ///   the pool's threads are not counted here.
     ///
@@ -54,13 +54,13 @@ public sealed unsafe class GpuDoneWatchTests
             _ = SetEvent(done);
             _ = WaitForTime(watch, second, out _);
 
-            PerformanceAssert.EndBackgroundGc();
-            long start = GC.GetAllocatedBytesForCurrentThread();
-            _ = ResetEvent(done);
-            ushort third = watch.Arm(done);
-            _ = SetEvent(done);
-            _ = WaitForTime(watch, third, out _);
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - start);
+            _ = PerformanceAssert.DoesNotAllocate(10, run =>
+            {
+                _ = ResetEvent(done);
+                ushort again = watch.Arm(done);
+                _ = SetEvent(done);
+                _ = WaitForTime(watch, again, out long _);
+            });
         }
         finally
         {

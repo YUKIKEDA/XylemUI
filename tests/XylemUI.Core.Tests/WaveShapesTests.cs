@@ -58,12 +58,13 @@ public class WaveShapesTests
     ///
     /// Steps:
     /// - Get a piece at 3, and at 3 + 16 with the same length.
-    /// - In each of three frames get 1,000 pieces of other lengths; then in one frame only one of them, and start another frame.
-    /// - Then get pieces of a new length in each of 40 frames, and measure the last 20.
+    /// - In a frame get 1,000 pieces of other lengths; in each of 10 more, measured, the same; then in one frame only one of them, and
+    ///   start another frame.
+    /// - Then get a piece of a new length in each of 20 frames, and in 20 more that are measured.
     ///
     /// Expected:
     /// - One shape for the first two.
-    /// - The other two frames get the 1,000 shapes of the first, and the last of them allocates nothing.
+    /// - The other frames get the 1,000 shapes of the first, and allocate nothing.
     /// - One shape is kept at the end, and frames with a new shape each allocate nothing, as they write over one let go.
     /// </remarks>
     [Fact]
@@ -80,40 +81,36 @@ public class WaveShapesTests
         }
 
         // The first of these frames also lets the shape of the first two pieces go.
-        long before = 0;
         int same = 0;
-        for (int frame = 0; frame < 2; frame++)
+        int runs = PerformanceAssert.DoesNotAllocate(10, _ =>
         {
-            PerformanceAssert.EndBackgroundGc();
-            before = GC.GetAllocatedBytesForCurrentThread();
             waves.BeginFrame();
             for (int i = 0; i < shapes.Length; i++)
             {
                 same += ReferenceEquals(shapes[i], waves.Get(2, 0, i + 1)) ? 1 : 0;
             }
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.Equal(2 * shapes.Length, same);
+        });
+        Assert.Equal(runs * shapes.Length, same);
 
         waves.BeginFrame();
         Assert.Same(shapes[6], waves.Get(2, 0, 7));
         waves.BeginFrame();
         Assert.Equal(1, waves.Count);
 
-        for (int i = 0; i < 40; i++)
+        // A length of its own in every frame, those of a window run again included: at most 102 after the 20.
+        int length = 200;
+        for (int i = 0; i < 20; i++)
         {
-            if (i == 20)
-            {
-                PerformanceAssert.EndBackgroundGc();
-                before = GC.GetAllocatedBytesForCurrentThread();
-            }
-
-            waves.BeginFrame();
-            _ = waves.Get(2, 0, 100 - i);
+            Frame();
         }
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        _ = PerformanceAssert.DoesNotAllocate(20, _ => Frame());
+
+        void Frame()
+        {
+            waves.BeginFrame();
+            _ = waves.Get(2, 0, length--);
+        }
     }
 
     /// <summary>

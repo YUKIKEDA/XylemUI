@@ -798,10 +798,10 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
     ///   and AddedBelow; the last row grew, and the list stopped and followed again, three times before.
     ///
     /// Steps:
-    /// - Grow the last row and run a frame; turn the wheel up by 60, and back down, a frame each.
+    /// - 10 times: grow the last row and run a frame; turn the wheel up by 60, and back down, a frame each.
     ///
     /// Expected:
-    /// - Neither allocates a byte.
+    /// - No byte is allocated; the effect ran twice each time.
     /// </remarks>
     [Fact]
     public void FollowingFrames_AllocateNothing() =>
@@ -825,18 +825,15 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             }
 
             int before = reads;
-            PerformanceAssert.EndBackgroundGc();
-            long start = GC.GetAllocatedBytesForCurrentThread();
-            Grow();
-            long grown = GC.GetAllocatedBytesForCurrentThread() - start;
-            PerformanceAssert.EndBackgroundGc();
-            start = GC.GetAllocatedBytesForCurrentThread();
-            StopAndFollow();
-            long moved = GC.GetAllocatedBytesForCurrentThread() - start;
+            int runs = PerformanceAssert.DoesNotAllocate(10, _ =>
+            {
+                Grow();
+                StopAndFollow();
+            });
             Scope.Dispose(readers);
 
             Assert.True(scene.List.IsFollowing.Get());
-            Assert.Equal((0L, 0L, 2), (grown, moved, reads - before));
+            Assert.Equal(2 * runs, reads - before);
 
             void Grow()
             {

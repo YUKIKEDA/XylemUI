@@ -145,11 +145,11 @@ public sealed class WordBoundaryNearTests
     ///   counted.
     ///
     /// Steps:
-    /// - Read the thread's allocated bytes, walk each line back with Words.PreviousBoundary and forward with Words.AtOrBefore and
-    ///   Words.NextBoundary, checking Words.IsBoundary at each stop, and read the bytes again.
+    /// - 10 times, counting the thread's allocated bytes: walk each line back with Words.PreviousBoundary and forward with Words.AtOrBefore and
+    ///   Words.NextBoundary, checking Words.IsBoundary at each stop.
     ///
     /// Expected:
-    /// - The bytes are the same.
+    /// - 0 bytes.
     /// </remarks>
     [Fact]
     public void Walks_AllocateNothing()
@@ -157,13 +157,9 @@ public sealed class WordBoundaryNearTests
         string[] lines = [string.Concat(Enumerable.Repeat("word ", 2_000)), string.Concat(Enumerable.Repeat("\U0001F1EF\U0001F1F5", 1_000))];
         int stops = Walk(lines);
 
-        PerformanceAssert.EndBackgroundGc();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        stops += Walk(lines);
-        long after = GC.GetAllocatedBytesForCurrentThread();
+        _ = PerformanceAssert.DoesNotAllocate(10, _ => stops += Walk(lines));
 
         Assert.True(stops > 0);
-        Assert.Equal(before, after);
     }
 
     private static int Walk(string[] lines)

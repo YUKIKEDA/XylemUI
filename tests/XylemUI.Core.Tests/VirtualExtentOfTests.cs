@@ -169,8 +169,8 @@ public sealed class VirtualExtentOfTests(UiThreadFixture ui)
     /// - The list, drawn once.
     ///
     /// Steps:
-    /// - Count the calls of the first frame. Scroll by 1 inside the first row twice, and measure the second's allocations. Scroll far. Put
-    ///   3 items before the first; count the calls.
+    /// - Count the calls of the first frame. Scroll by 1 inside the first row 102 times, and measure the allocations of the last 100.
+    ///   Scroll far. Put 3 items before the first; count the calls.
     ///
     /// Expected:
     /// - 10,000 calls first, none for the scrolls, 0 bytes; then 10,003 calls for the signal of a list and 3 for the list signal; the
@@ -185,30 +185,26 @@ public sealed class VirtualExtentOfTests(UiThreadFixture ui)
         {
             using var scene = new Scene(signal);
             int first = scene.Calls;
-            _ = Scroll(1);
-            _ = Scroll(2);
-            PerformanceAssert.EndBackgroundGc();
-            long allocated = Scroll(3);
-            _ = Scroll(50_000);
+            Scroll(1);
+            Scroll(2);
+            _ = PerformanceAssert.DoesNotAllocate(100, i => Scroll(3 - (i & 1)));
+            Scroll(50_000);
             int scrolled = scene.Calls;
-            _ = Scroll(0);
+            Scroll(0);
 
             scene.Insert(3);
             scene.Frame();
 
             Assert.Equal((Count, Count), (first, scrolled));
-            Assert.Equal(0, allocated);
             Assert.Equal(signal ? 3 : Count + 3, scene.Calls - scrolled);
 
             // The function goes by index: the list signal's rows kept the lengths they had.
             Assert.Equal(signal ? PositionOf(Count) + PositionOf(3) : PositionOf(Count + 3), scene.List.PositionOf(Count + 3));
 
-            long Scroll(float y)
+            void Scroll(float y)
             {
-                long before = GC.GetAllocatedBytesForCurrentThread();
                 scene.List.Scroll.ScrollTo(new Vector2(0, y));
                 scene.Frame();
-                return GC.GetAllocatedBytesForCurrentThread() - before;
             }
         });
 

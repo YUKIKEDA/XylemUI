@@ -903,15 +903,13 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A keymap with no tree whose default rows are taken out; a row bound and taken out once to warm the path, then a row bound
-    ///   again.
+    /// - A keymap with no tree whose default rows are taken out.
     ///
     /// Steps:
-    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>); read the thread's allocated bytes; take
-    ///   the row out; read them again.
+    /// - 100 times: bind a row, which is not measured; take it out, counting the bytes the thread allocates.
     ///
     /// Expected:
-    /// - The removal returns true, 0 bytes, and the keymap has no row.
+    /// - Each removal returns true, 0 bytes, and the keymap has no row.
     /// </remarks>
     [Fact]
     public void KeymapRemove_TheLastRow_AllocatesNothing() =>
@@ -923,16 +921,11 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
                 _ = keymap.Remove(binding);
             }
 
-            _ = keymap.Remove(keymap.Bind("tab", null));
-            KeyBinding row = keymap.Bind("tab", null);
+            KeyBinding row = null!;
+            int removed = 0;
+            int runs = PerformanceAssert.DoesNotAllocate(100, _ => row = keymap.Bind("tab", null), _ => removed += keymap.Remove(row) ? 1 : 0);
 
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            bool removed = keymap.Remove(row);
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            Assert.True(removed);
-            Assert.Equal(0, bytes);
+            Assert.Equal(runs, removed);
             Assert.Empty(keymap.Bindings);
         });
 }

@@ -364,10 +364,10 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
     /// - 20 frames ran, each with its copy.
     ///
     /// Steps:
-    /// - Run 100 frames and measure the bytes the thread allocates in each; between them the host copies, which is not measured.
+    /// - Run 100 frames and measure the bytes the thread allocates in each; before each the host copies, which is not measured.
     ///
     /// Expected:
-    /// - 0 bytes in every frame; 120 updates, and the picture shown changed on each of the 100 frames.
+    /// - 0 bytes in every frame; an update for every frame run, and the picture shown changed on each.
     /// </remarks>
     [Fact]
     public void Pictures_AllocateNothingOnTheUiThread() =>
@@ -386,22 +386,14 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
             draw.Start();
             for (int i = 0; i < 20; i++)
             {
-                scene.Frame();
                 scene.Host.Copy();
+                scene.Frame();
             }
 
             int shown = surface.ShownVersion;
-            long most = 0;
-            for (int i = 0; i < 100; i++)
-            {
-                PerformanceAssert.EndBackgroundGc();
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                scene.Frame();
-                most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - before);
-                scene.Host.Copy();
-            }
+            int runs = PerformanceAssert.DoesNotAllocate(100, _ => scene.Host.Copy(), _ => scene.Frame());
 
-            Assert.Equal((0L, 120L, 100), (most, given, surface.ShownVersion - shown));
+            Assert.Equal((20L + runs, runs), (given, surface.ShownVersion - shown));
         });
 
     /// <summary>
@@ -437,19 +429,15 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
                 scene.Frame();
             }
 
-            long most = 0;
             int wrong = 0;
-            for (int i = 0; i < 100; i++)
+            _ = PerformanceAssert.DoesNotAllocate(100, i =>
             {
-                PerformanceAssert.EndBackgroundGc();
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                Resize(28 + (i % 2));
+                Resize(28 + (i & 1));
                 scene.Frame();
-                most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - before);
-                wrong += surface.SizeNow.Width == 28 + (i % 2) ? 0 : 1;
-            }
+                wrong += surface.SizeNow.Width == 28 + (i & 1) ? 0 : 1;
+            });
 
-            Assert.Equal((0L, 0), (most, wrong));
+            Assert.Equal(0, wrong);
 
             void Resize(int width) => scene.Tree.SetStyle(node, scene.Tree.Nodes.GetRef(node).Layout.Style with { Width = Length.Px(width) });
         });

@@ -461,11 +461,12 @@ public sealed class OverflowTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Make the window 300 wide and update the tree; read the nodes of items 4 and 5. Then 50 times: make the window 200 wide and
-    ///   update the tree (items 4 and 5 hidden, the button shown), and 300 wide and update it (items 4 and 5 shown, the button
-    ///   hidden); count the bytes of each frame and read the nodes of items 4 and 5 and of the button.
+    ///   update the tree (items 4 and 5 hidden, the button shown), counting the bytes, and 300 wide and update it (items 4 and 5
+    ///   shown, the button hidden); then 50 times the same with the bytes of the second counted. Read the nodes of items 4 and 5 and
+    ///   of the button after each frame that is not counted.
     ///
     /// Expected:
-    /// - The fewest bytes of each frame are 0 (a collection that starts in a window only adds bytes, so the fewest are the frame's own).
+    /// - 0 bytes in the frames that hide and in the frames that show.
     /// - At 200: items 4 and 5 have no node, and the button is in the tree as "Part 5". At 300: items 4 and 5 are in the tree as
     ///   "Part 3" and "Part 4", each the same node object as before, and the button has no node.
     /// </remarks>
@@ -480,24 +481,33 @@ public sealed class OverflowTests(UiThreadFixture ui)
             accessibility.Start();
             for (int i = 0; i < 20; i++)
             {
-                _ = Resize(200 + ((i & 1) * 100));
+                Resize(200 + ((i & 1) * 100));
             }
 
-            _ = Resize(300);
+            Resize(300);
             (AccessibilityNode Fourth, AccessibilityNode Fifth) kept = (accessibility.Find(items[3].Node)!, accessibility.Find(items[4].Node)!);
-            long hide = long.MaxValue;
-            long show = long.MaxValue;
             bool hidden = true;
             bool shown = true;
-            for (int i = 0; i < 50; i++)
+            _ = PerformanceAssert.DoesNotAllocate(50, _ => Show(), _ => Resize(200));
+            _ = PerformanceAssert.DoesNotAllocate(50, _ => Hide(), _ => Resize(300));
+
+            Assert.Equal(("Part 3", "Part 4"), (kept.Fourth.Name, kept.Fifth.Name));
+            Assert.True(hidden);
+            Assert.True(shown);
+
+            void Hide()
             {
-                hide = Math.Min(hide, Resize(200));
+                Resize(200);
                 hidden &=
                     state.HiddenCountValue == 2
                     && accessibility.Find(items[3].Node) is null
                     && accessibility.Find(items[4].Node) is null
                     && accessibility.Find(button.Node)?.Name == "Part 5";
-                show = Math.Min(show, Resize(300));
+            }
+
+            void Show()
+            {
+                Resize(300);
                 shown &=
                     state.HiddenCountValue == 0
                     && ReferenceEquals(accessibility.Find(items[3].Node), kept.Fourth)
@@ -505,17 +515,10 @@ public sealed class OverflowTests(UiThreadFixture ui)
                     && accessibility.Find(button.Node) is null;
             }
 
-            Assert.Equal(("Part 3", "Part 4"), (kept.Fourth.Name, kept.Fifth.Name));
-            Assert.True(hidden);
-            Assert.True(shown);
-            Assert.Equal((0L, 0L), (hide, show));
-
-            long Resize(float width)
+            void Resize(float width)
             {
-                long before = GC.GetAllocatedBytesForCurrentThread();
                 scene.ResizeTo(width);
                 accessibility.Update();
-                return GC.GetAllocatedBytesForCurrentThread() - before;
             }
         });
 

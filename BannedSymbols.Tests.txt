@@ -1,0 +1,2 @@
+M:System.GC.GetAllocatedBytesForCurrentThread;Assert that nothing is allocated with PerformanceAssert.DoesNotAllocate: a background GC adds up to 8 KB to a count taken by hand (Issue #332). A test that counts for anything else is listed in .editorconfig (.cursor/rules/testing.mdc)
+M:System.GC.GetTotalAllocatedBytes(System.Boolean);Assert that nothing is allocated with PerformanceAssert.DoesNotAllocate. A test that counts for anything else is listed in .editorconfig (.cursor/rules/testing.mdc)

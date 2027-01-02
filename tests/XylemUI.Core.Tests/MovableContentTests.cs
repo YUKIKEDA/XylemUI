@@ -52,20 +52,23 @@ public sealed class MovableContentTests(UiThreadFixture ui)
                 scene.Frame(16);
             }
 
-            PerformanceAssert.EndBackgroundGc();
-            long allocated = 0;
-            for (int i = 0; i < 10; i++)
-            {
-                NodeHandle place = scene.Tree.Nodes.GetRef(root.Node).Parent;
-                first.Set(value = !value);
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                scene.Frame(16);
-                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
-                Assert.NotEqual(place, scene.Tree.Nodes.GetRef(root.Node).Parent);
-            }
+            NodeHandle place = default;
+            int moved = 0;
+            int runs = PerformanceAssert.DoesNotAllocate(
+                10,
+                _ =>
+                {
+                    place = scene.Tree.Nodes.GetRef(root.Node).Parent;
+                    first.Set(value = !value);
+                },
+                _ =>
+                {
+                    scene.Frame(16);
+                    moved += scene.Tree.Nodes.GetRef(root.Node).Parent != place ? 1 : 0;
+                }
+            );
 
-            Assert.Equal(0, allocated);
-            Assert.Equal(1, renders);
+            Assert.Equal((runs, 1), (moved, renders));
         });
 
     /// <summary>

@@ -9,14 +9,13 @@ public sealed partial class KeyFocusTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A started scene with two boxes and no input of their own, the first marked inert and back once to warm the path.
+    /// - A started scene with a box and no input of its own, marked inert and back once to warm the path.
     ///
     /// Steps:
-    /// - Read the thread's allocated bytes; mark the second box inert; read them again.
-    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before the first read.
+    /// - 100 times: place a new box, which is not measured; mark it inert, counting the bytes the thread allocates.
     ///
     /// Expected:
-    /// - 0 bytes; the second box has no input part, and it is inert.
+    /// - 0 bytes; the last box has no input part, and it is inert.
     /// </remarks>
     [Fact]
     public void SetInert_OnANodeWithNoInput_AllocatesNothing() =>
@@ -24,17 +23,13 @@ public sealed partial class KeyFocusTests
         {
             var scene = new Scene();
             NodeHandle warm = scene.Place(scene.Root, 0, 0, 50, 50);
-            NodeHandle box = scene.Place(scene.Root, 60, 0, 50, 50);
             scene.Start();
             scene.Tree.SetInert(warm, inert: true);
             scene.Tree.SetInert(warm, inert: false);
 
-            PerformanceAssert.EndBackgroundGc();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            scene.Tree.SetInert(box, inert: true);
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            NodeHandle box = default;
+            _ = PerformanceAssert.DoesNotAllocate(100, _ => box = scene.Place(scene.Root, 60, 0, 50, 50), _ => scene.Tree.SetInert(box, inert: true));
 
-            Assert.Equal(0, bytes);
             Assert.Null(scene.Tree.Nodes.GetRef(box).Input);
             Assert.True(scene.Tree.Nodes.GetRef(box).IsInert);
         });

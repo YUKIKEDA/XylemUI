@@ -330,10 +330,11 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A text node of seven lines, drawn inside the clip of its box. Another scene went through the steps before.
+    /// - A text node of seven lines, drawn inside the clip of its box, in a scene of its own each time.
     ///
     /// Steps:
-    /// - Move it so that the clip cuts it between its lines, and draw; then wholly above the clip, and draw.
+    /// - 10 times each, counting the bytes of the frame alone: move it so that the clip cuts it between its lines, and draw; then from
+    ///   there wholly above the clip, and draw.
     ///
     /// Expected:
     /// - 0 bytes in the two frames. The first writes some of the lines, the second none.
@@ -343,35 +344,49 @@ public sealed class LinesBesideClipTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using Font font = TestFont.Open();
-            _ = Allocated(font);
-            Assert.Equal(0, Allocated(font));
+            TextScene? scene = null;
+            Element mover = default;
+            Element text = default;
+            int whole = 0;
+            _ = PerformanceAssert.DoesNotAllocate(10, _ => MountInside(), _ => MoveTo(-58));
+            AssertPartly();
+            _ = PerformanceAssert.DoesNotAllocate(
+                10,
+                _ =>
+                {
+                    MountInside();
+                    MoveTo(-58);
+                    AssertPartly();
+                },
+                _ => MoveTo(-300)
+            );
+            Assert.Empty(Read(scene!));
+            scene!.Dispose();
 
-            static long Allocated(Font font)
+            void MountInside()
             {
-                using var scene = new TextScene(font);
-                (Element mover, Element text) = MountNode(scene, Past.Glyph, Overflow.Hidden);
+                scene?.Dispose();
+                scene = new TextScene(font);
+                (mover, text) = MountNode(scene, Past.Glyph, Overflow.Hidden);
                 scene.Tree.SetText(text.Node, "n\nn\nn\nn\nn\nn\nn");
                 Redraw(scene);
                 Redraw(scene);
-                int whole = Read(scene).Count;
+                whole = Read(scene).Count;
                 Assert.Equal(TextLeaf.UnknownOverhang, scene.Leaf(text).LineOverhang);
                 scene.Tree.SetTransform(mover.Node, Matrix3x2.Identity);
                 Redraw(scene);
+            }
 
-                PerformanceAssert.EndBackgroundGc();
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                scene.Tree.SetTransform(mover.Node, Matrix3x2.CreateTranslation(0, -58));
+            void MoveTo(float y)
+            {
+                scene!.Tree.SetTransform(mover.Node, Matrix3x2.CreateTranslation(0, y));
                 Redraw(scene);
-                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-                Assert.NotEqual(TextLeaf.UnknownOverhang, scene.Leaf(text).LineOverhang);
+            }
+
+            void AssertPartly()
+            {
+                Assert.NotEqual(TextLeaf.UnknownOverhang, scene!.Leaf(text).LineOverhang);
                 Assert.InRange(Read(scene).Count, 1, whole - 1);
-
-                before = GC.GetAllocatedBytesForCurrentThread();
-                scene.Tree.SetTransform(mover.Node, Matrix3x2.CreateTranslation(0, -300));
-                Redraw(scene);
-                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
-                Assert.Empty(Read(scene));
-                return allocated;
             }
         });
 
