@@ -231,13 +231,12 @@ internal static class DataGridGroupCost
                 {
                     Element Grid() =>
                         Primitive
-                            .GroupedDataGrid(
+                            .DataGrid(
                                 Signal.Create<IReadOnlyList<(int Key, int Group)>>(rows),
                                 static row => row.Key,
                                 Signal.Create<IReadOnlyList<IDataGridColumn<(int Key, int Group), int>>>(columns),
                                 new SelectionModel<int>(SelectionMode.Single),
-                                static row => row.Group,
-                                _open,
+                                new DataGridGroups<(int Key, int Group), int>(static row => row.Group) { State = _open },
                                 new DataGridOptions<(int Key, int Group), int, int> { Cell = static cell => Elements.Row(cell.Content).Height(20) }
                             )
                             .Width(Width)

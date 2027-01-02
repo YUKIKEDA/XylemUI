@@ -9,10 +9,13 @@ namespace XylemUI.Primitives;
 public static partial class Primitive
 {
     /// <summary>
-    /// Makes a data grid whose rows are in groups (row DG1e), as the public form will make it: the key of a row's group, and
-    /// which groups are open.
+    /// Makes a data grid whose rows are in groups (design §13.1, "行のグループの形"): a header before each group's rows, which opens
+    /// and closes it. The grid is <see cref="DataGrid{T, TKey, TColumnKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{IReadOnlyList{IDataGridColumn{T, TColumnKey}}}, SelectionModel{TKey}, DataGridOptions{T, TKey, TColumnKey}?)"/>
+    /// with its sorted and filtered rows in the groups: the groups come in the order of their first rows, and a closed group's rows
+    /// leave the selection as a row that goes does. A header takes the focus as a tree's node does: → opens it, ← closes it, Enter
+    /// and Space toggle it, and * opens every group (<see cref="PrimitiveKeyBindings.DataGridGroupHeaderContext"/>).
     /// </summary>
-    /// <typeparam name="T">The type of a row.</typeparam>
+    /// <typeparam name="T">The type of a row's item.</typeparam>
     /// <typeparam name="TKey">The type of a row's key.</typeparam>
     /// <typeparam name="TColumnKey">The type of a column's key.</typeparam>
     /// <typeparam name="TGroupKey">The type of a group's key.</typeparam>
@@ -20,17 +23,15 @@ public static partial class Primitive
     /// <param name="key">Gives a row's key.</param>
     /// <param name="columns">The columns.</param>
     /// <param name="selection">The selection of the rows.</param>
-    /// <param name="group">Gives a row's group's key.</param>
-    /// <param name="groupState">Which groups are open, which the grid's keys write too.</param>
+    /// <param name="groups">How the rows go in groups.</param>
     /// <param name="options">The grid's options.</param>
     /// <returns>The grid.</returns>
-    internal static Element GroupedDataGrid<T, TKey, TColumnKey, TGroupKey>(
+    public static Element DataGrid<T, TKey, TColumnKey, TGroupKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,
         IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
         SelectionModel<TKey> selection,
-        Func<T, TGroupKey> group,
-        Signal<DataGridGroupState<TGroupKey>> groupState,
+        DataGridGroups<T, TGroupKey> groups,
         DataGridOptions<T, TKey, TColumnKey>? options = null
     )
         where TKey : notnull
@@ -39,18 +40,66 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(key);
+        return GroupedDataGrid(items, key, columns, selection, groups, options);
+    }
+
+    /// <summary>
+    /// Makes a data grid whose rows are in groups from a list signal of the rows, whose keys are the list's (design §13.1,
+    /// "行のグループの形"). It is
+    /// <see cref="DataGrid{T, TKey, TColumnKey, TGroupKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, IReadOnlySignal{IReadOnlyList{IDataGridColumn{T, TColumnKey}}}, SelectionModel{TKey}, DataGridGroups{T, TGroupKey}, DataGridOptions{T, TKey, TColumnKey}?)"/>
+    /// otherwise.
+    /// </summary>
+    /// <typeparam name="T">The type of a row's item.</typeparam>
+    /// <typeparam name="TKey">The type of a row's key.</typeparam>
+    /// <typeparam name="TColumnKey">The type of a column's key.</typeparam>
+    /// <typeparam name="TGroupKey">The type of a group's key.</typeparam>
+    /// <param name="items">The rows, with their keys.</param>
+    /// <param name="columns">The columns.</param>
+    /// <param name="selection">The selection of the rows.</param>
+    /// <param name="groups">How the rows go in groups.</param>
+    /// <param name="options">The grid's options.</param>
+    /// <returns>The grid.</returns>
+    public static Element DataGrid<T, TKey, TColumnKey, TGroupKey>(
+        ListSignal<T, TKey> items,
+        IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+        SelectionModel<TKey> selection,
+        DataGridGroups<T, TGroupKey> groups,
+        DataGridOptions<T, TKey, TColumnKey>? options = null
+    )
+        where TKey : notnull
+        where TColumnKey : notnull
+        where TGroupKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return GroupedDataGrid(items, items.Key, columns, selection, groups, options);
+    }
+
+    private static Element GroupedDataGrid<T, TKey, TColumnKey, TGroupKey>(
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+        SelectionModel<TKey> selection,
+        DataGridGroups<T, TGroupKey> groups,
+        DataGridOptions<T, TKey, TColumnKey>? options
+    )
+        where TKey : notnull
+        where TColumnKey : notnull
+        where TGroupKey : notnull
+    {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(selection);
-        ArgumentNullException.ThrowIfNull(group);
-        ArgumentNullException.ThrowIfNull(groupState);
+        ArgumentNullException.ThrowIfNull(groups);
+        ArgumentNullException.ThrowIfNull(groups.Key);
         RequireScope(nameof(DataGrid));
-        var view = new GroupView<T, TKey, TGroupKey>(items, key, group, groupState);
+        Signal<DataGridGroupState<TGroupKey>> groupState = groups.State ?? Signal.Create(DataGridGroupState<TGroupKey>.AllExpanded);
+        var view = new GroupView<T, TKey, TGroupKey>(items, key, groups.Key, groupState);
         var state = new GroupedDataGridState<T, TKey, TColumnKey, TGroupKey>(
             items,
             key,
             columns,
             selection,
             view,
+            groups,
             options ?? new DataGridOptions<T, TKey, TColumnKey>()
         );
         _ = state.From(view.Visible);
@@ -69,6 +118,7 @@ public static partial class Primitive
     {
         private readonly GroupView<T, TKey, TGroupKey> _view;
         private readonly Func<T, TKey> _key;
+        private readonly DataGridGroups<T, TGroupKey> _groups;
 
         // Whether the group closing holds the current row, and whether the focus that comes in now is a header's.
         private bool _closingCurrent;
@@ -80,12 +130,14 @@ public static partial class Primitive
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
             SelectionModel<TKey> selection,
             GroupView<T, TKey, TGroupKey> view,
+            DataGridGroups<T, TGroupKey> groups,
             DataGridOptions<T, TKey, TColumnKey> options
         )
             : base(items, key, columns, selection, options, view.Of)
         {
             _view = view;
             _key = key;
+            _groups = groups;
         }
 
         protected override bool HeadersTakeFocus => true;
@@ -124,7 +176,8 @@ public static partial class Primitive
         {
             _view.Closing = Closing;
             _view.Closed = Closed;
-            _ = box.VirtualFor(_view.LineList, MakeLine, list, RowOptions).On(FocusEventKind.FocusIn, EventPhase.Bubble, LineFocused);
+            VirtualOptions? options = _groups.StickyHeaders ? (RowOptions ?? new VirtualOptions()) with { StickyParent = HeaderOfLine } : RowOptions;
+            _ = box.VirtualFor(_view.LineList, MakeLine, list, options).On(FocusEventKind.FocusIn, EventPhase.Bubble, LineFocused);
         }
 
         private Element MakeLine(IReadOnlySignal<GroupLine<T, TKey, TGroupKey>> line)
@@ -135,9 +188,13 @@ public static partial class Primitive
                 return MakeRow(new LineItem<T, TKey, TGroupKey>(line));
             }
 
-            // The header's look and its place for assistive technology come with the public form (Issue #2361).
+            // The header's content, made again when what it shows changes; the band, the mark, and the header's place for assistive
+            // technology come with the grid's look (Issue #2361).
             TGroupKey group = first.Key.Group;
-            Element content = Elements.Text(group.ToString() ?? string.Empty);
+            Computed<IReadOnlyList<DataGridGroupLook<TGroupKey>>> look = Computed.Create<IReadOnlyList<DataGridGroupLook<TGroupKey>>>(() =>
+                [LookOf(group)]
+            );
+            Element content = Box().For(look, static l => l, shown => MakeHeader(shown.Get()));
             Element header = Box(content).LabelledBy(content).Focusable().KeyContext(PrimitiveKeyBindings.DataGridGroupHeaderContext);
             NodeHandle node = header.Node;
             return header
@@ -151,6 +208,35 @@ public static partial class Primitive
                         OnHeader();
                     }
                 });
+        }
+
+        // What a group's header shows: its text, how many of the shown rows it holds, and whether it is open.
+        private DataGridGroupLook<TGroupKey> LookOf(TGroupKey group)
+        {
+            int count = _view.CountOf(group);
+            bool expanded = _view.State.Get().IsExpanded(group);
+            string text = _groups.Text is { } textOf ? textOf(group) : group.ToString() ?? string.Empty;
+            return new DataGridGroupLook<TGroupKey>(group, text, count, expanded);
+        }
+
+        // The content of a header: the app's, or the group's text.
+        private Element MakeHeader(DataGridGroupLook<TGroupKey> look)
+        {
+            if (_groups.Header is not { } header)
+            {
+                return Elements.Text(look.Text);
+            }
+
+            Element made = header(look);
+            ErrorNode.Verify(Tree, made, "The header a data grid's groups make must be a node of the same tree with no parent.");
+            return made;
+        }
+
+        // The line of the header of a line's group, which stays at the top while the group's rows scroll; none for a header.
+        private int HeaderOfLine(int line)
+        {
+            DataGridGroupRows<T, TGroupKey> lines = _view.Lines;
+            return line >= lines.Count || lines.IsHeader(line) ? -1 : lines.HeaderOf(lines.GroupOf(line));
         }
 
         // A header took the focus: it is the current line.
@@ -371,6 +457,17 @@ public static partial class Primitive
 
         public DataGridGroupRows<T, TGroupKey> Lines { get; private set; } = DataGridGroupRows<T, TGroupKey>.Of([], [], group, static _ => true);
 
+        // The groups by their keys, made again with the lines; the signal tells the headers that their counts may have changed.
+        private readonly Dictionary<TGroupKey, int> _groupOf = [];
+        private readonly Signal<int> _made = Signal.Create(0);
+
+        // How many of the shown rows a group holds, open or closed; 0 for a group with no rows.
+        public int CountOf(TGroupKey key)
+        {
+            _ = _made.Get();
+            return _groupOf.TryGetValue(key, out int g) ? Lines.CountOf(g) : 0;
+        }
+
         // The grid's list reads the rows of the open groups, from the shown rows.
         public ListSignal<T, TKey> Of(IReadOnlySignal<IReadOnlyList<T>> shown)
         {
@@ -402,6 +499,13 @@ public static partial class Primitive
             (_readRows, _readItems, _rowsVersion, _itemsVersion) = (rows, all, VersionOf(_shown), VersionOf(items));
             DataGridGroupRows<T, TGroupKey> lines = DataGridGroupRows<T, TGroupKey>.Of(all, rows, group, open.IsExpanded);
             Lines = lines;
+            _groupOf.Clear();
+            for (int g = 0; g < lines.GroupCount; g++)
+            {
+                _groupOf[lines.KeyOf(g)] = g;
+            }
+
+            _made.Set(_made.Peek() + 1);
             var visible = new T[lines.ItemCount];
             var made = new GroupLine<T, TKey, TGroupKey>[lines.Count];
             int item = 0;

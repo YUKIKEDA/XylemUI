@@ -323,6 +323,189 @@ public sealed class DataGridGroupsTests
         }
     }
 
+    /// <summary>
+    /// With no state of the app's, the grid keeps its own, every group open at first, which the headers' keys write; the text of a
+    /// header is the groups' Text, which names it too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with groups whose State is none and whose Text adds "!" to the city.
+    ///
+    /// Steps:
+    /// - Read the lines. Click Tokyo/Abe; press the up arrow to Tokyo's header, then the left arrow; read the lines.
+    ///
+    /// Expected:
+    /// - Osaka!, Osaka/Sato, Osaka/Kato, Tokyo!, Tokyo/Abe, Tokyo/Baba, Nagoya!, Nagoya/Ito; then the same without Tokyo's rows.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnState_StartsOpen_AndTheHeadersTextIsTheGroups()
+    {
+        await using Scene scene = await Scene.StartAsync(groups: g => g with { State = null, Text = static city => city + "!" });
+        string[] open = scene.LineNames();
+        scene.Click("Tokyo/Abe");
+
+        scene.Press(Key.Up);
+        scene.Press(Key.Left);
+
+        Assert.Equal(["Osaka!", "Osaka/Sato", "Osaka/Kato", "Tokyo!", "Tokyo/Abe", "Tokyo/Baba", "Nagoya!", "Nagoya/Ito"], open);
+        Assert.Equal(["Osaka!", "Osaka/Sato", "Osaka/Kato", "Tokyo!", "Nagoya!", "Nagoya/Ito"], scene.LineNames());
+    }
+
+    /// <summary>
+    /// The groups' Header makes a header's content from its look: the key, the text, the count of its rows, and whether it is open;
+    /// the grid makes it again when the group opens or closes, or its count changes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with a Header that writes "text:count:expanded".
+    ///
+    /// Steps:
+    /// - Read Tokyo's header's name. Close Tokyo; read it. Open it, and take Tokyo/Baba out of the rows; read it.
+    ///
+    /// Expected:
+    /// - Tokyo:2:True, then Tokyo:2:False, then Tokyo:1:True.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Header_IsMadeFromTheLook_AndAgainWhenItChanges()
+    {
+        await using Scene scene = await Scene.StartAsync(groups: static g =>
+            g with
+            {
+                Header = static look => Elements.Text($"{look.Text}:{look.Count}:{look.Expanded}"),
+            }
+        );
+        string open = scene.HeaderName("Tokyo");
+        scene.SetClosed("Tokyo");
+        string closed = scene.HeaderName("Tokyo");
+
+        scene.SetClosed();
+        scene.Items.Set(["Osaka/Sato", "Tokyo/Abe", "Osaka/Kato", "Nagoya/Ito"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("Tokyo:2:True", "Tokyo:2:False", "Tokyo:1:True"), (open, closed, scene.HeaderName("Tokyo")));
+    }
+
+    /// <summary>
+    /// The grid over a list signal of the rows puts them in the same groups as over a signal of a list.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid over a list signal of the rows, every group open.
+    ///
+    /// Steps:
+    /// - Read the lines. Close Osaka; read them.
+    ///
+    /// Expected:
+    /// - Osaka, Osaka/Sato, Osaka/Kato, Tokyo, Tokyo/Abe, Tokyo/Baba, Nagoya, Nagoya/Ito; then the same without Osaka's rows.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ListSignal_PutsTheRowsInTheSameGroups()
+    {
+        await using Scene scene = await Scene.StartAsync(listSignal: true);
+        string[] open = scene.LineNames();
+
+        scene.SetClosed("Osaka");
+
+        Assert.Equal(["Osaka", "Osaka/Sato", "Osaka/Kato", "Tokyo", "Tokyo/Abe", "Tokyo/Baba", "Nagoya", "Nagoya/Ito"], open);
+        Assert.Equal(["Osaka", "Tokyo", "Tokyo/Abe", "Tokyo/Baba", "Nagoya", "Nagoya/Ito"], scene.LineNames());
+    }
+
+    /// <summary>
+    /// The groups cannot be none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Make a grid with no groups, in each form.
+    ///
+    /// Expected:
+    /// - Both throw ArgumentNullException for groups.
+    /// </remarks>
+    [UiFact]
+    public void Groups_CannotBeNone()
+    {
+        var columns = Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>([]);
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+
+        ArgumentNullException signal = Assert.Throws<ArgumentNullException>(() =>
+            DataGrid(Signal.Create<IReadOnlyList<string>>([]), static s => s, columns, selection, (DataGridGroups<string, string>)null!)
+        );
+        ArgumentNullException list = Assert.Throws<ArgumentNullException>(() =>
+            DataGrid(Signal.CreateList<string, string>([], static s => s), columns, selection, (DataGridGroups<string, string>)null!)
+        );
+
+        Assert.Equal(("groups", "groups"), (signal.ParamName, list.ParamName));
+    }
+
+    /// <summary>
+    /// A group's header stays at the start of the rows while its rows scroll under it; with StickyHeaders off, it scrolls away with
+    /// them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two grids of 30 rows of Osaka and 30 of Tokyo: one with the default groups, one with StickyHeaders off.
+    ///
+    /// Steps:
+    /// - Scroll each grid's rows to 100; read Osaka's header's top against the rows' viewport's top.
+    ///
+    /// Expected:
+    /// - 0 in the first; −100 in the second.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Header_StaysAtTheStart_UnlessStickyHeadersIsOff()
+    {
+        string[] rows = [.. Enumerable.Range(0, 30).Select(static i => $"Osaka/{i}"), .. Enumerable.Range(0, 30).Select(static i => $"Tokyo/{i}")];
+        float stuck;
+        await using (Scene scene = await Scene.StartAsync(rows: rows))
+        {
+            stuck = scene.HeaderTopAfterScroll("Osaka", "Osaka/0", 100);
+        }
+
+        await using Scene plain = await Scene.StartAsync(groups: static g => g with { StickyHeaders = false }, rows: rows);
+
+        Assert.Equal((0f, -100f), (stuck, plain.HeaderTopAfterScroll("Osaka", "Osaka/0", 100)));
+    }
+
+    /// <summary>
+    /// Ctrl+C on a header with no row selected copies nothing: a header has no current cell. On a row it copies the current cell.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, whose first column copies the row's text; the clipboard is empty.
+    ///
+    /// Steps:
+    /// - Click Tokyo/Abe; press the up arrow to Tokyo's header; clear the selection; press Ctrl+C; read the clipboard. Press the down
+    ///   arrow; clear the selection; press Ctrl+C; read it.
+    ///
+    /// Expected:
+    /// - Nothing, then Tokyo/Abe.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CopyOnAHeader_WithNoRowSelected_CopiesNothing()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.Click("Tokyo/Abe");
+        scene.Press(Key.Up);
+        scene.Selection.Clear();
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.C, KeyModifiers.Control);
+        string? onHeader = scene.App.Clipboard.Text;
+        scene.Press(Key.Down);
+        scene.Selection.Clear();
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.C, KeyModifiers.Control);
+
+        Assert.Equal((null, "Tokyo/Abe"), (onHeader, scene.App.Clipboard.Text));
+    }
+
     private sealed class PairScene : IAsyncDisposable
     {
         private readonly Signal<IReadOnlyList<string>>[] _items = new Signal<IReadOnlyList<string>>[2];
@@ -459,13 +642,12 @@ public sealed class DataGridGroupsTests
                 );
             }
 
-            _grids[grid] = GroupedDataGrid(
+            _grids[grid] = DataGrid(
                     _items[grid],
                     s => s,
                     Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
                     _selections[grid],
-                    CityOf,
-                    _open[grid],
+                    new DataGridGroups<string, string>(CityOf) { State = _open[grid] },
                     new DataGridOptions<string, string, int> { CurrentCell = Current[grid] }
                 )
                 .Width(300)
@@ -479,7 +661,11 @@ public sealed class DataGridGroupsTests
         private readonly Dictionary<string, Element> _cells = [];
         private readonly Signal<DataGridGroupState<string>> _open = Signal.Create(DataGridGroupState<string>.AllExpanded);
 
-        private Scene(SelectionModel<string> selection) => Selection = selection;
+        private Scene(SelectionModel<string> selection, IReadOnlyList<string>? rows)
+        {
+            Selection = selection;
+            Rows = rows ?? ["Osaka/Sato", "Tokyo/Abe", "Osaka/Kato", "Tokyo/Baba", "Nagoya/Ito"];
+        }
 
         public HeadlessApp App { get; private set; } = null!;
 
@@ -487,11 +673,20 @@ public sealed class DataGridGroupsTests
 
         public Signal<DataGridCellKey<string, int>?> Current { get; } = Signal.Create<DataGridCellKey<string, int>?>(null);
 
-        public IReadOnlyList<string> Rows { get; } = ["Osaka/Sato", "Tokyo/Abe", "Osaka/Kato", "Tokyo/Baba", "Nagoya/Ito"];
+        public IReadOnlyList<string> Rows { get; }
 
-        public static async Task<Scene> StartAsync(SelectionMode mode = SelectionMode.Single)
+        public Signal<IReadOnlyList<string>> Items { get; private set; } = null!;
+
+        // The grid over the rows, with the groups the function makes from the test's (the city, and the scene's state); over a list
+        // signal of the rows when listSignal is set.
+        public static async Task<Scene> StartAsync(
+            SelectionMode mode = SelectionMode.Single,
+            Func<DataGridGroups<string, string>, DataGridGroups<string, string>>? groups = null,
+            bool listSignal = false,
+            IReadOnlyList<string>? rows = null
+        )
         {
-            var scene = new Scene(new SelectionModel<string>(mode));
+            var scene = new Scene(new SelectionModel<string>(mode), rows);
             var columns = new TableColumn<string, int>[2];
             for (int i = 0; i < columns.Length; i++)
             {
@@ -501,19 +696,23 @@ public sealed class DataGridGroupsTests
                     () => Box().Height(20),
                     item => scene.MakeCell(item.Get(), column),
                     Signal.Create(ColumnWidth.Fixed(100))
-                );
+                )
+                {
+                    CopyText = column == 0 ? static s => s : null,
+                };
             }
 
+            scene.Items = Signal.Create(scene.Rows);
+            var made = new DataGridGroups<string, string>(static s => s[..s.IndexOf('/', StringComparison.Ordinal)]) { State = scene._open };
+            DataGridGroups<string, string> given = groups is null ? made : groups(made);
+            var shown = Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns);
+            var options = new DataGridOptions<string, string, int> { CurrentCell = scene.Current };
             scene.App = await HeadlessApp.StartAsync(() =>
-                GroupedDataGrid(
-                        Signal.Create(scene.Rows),
-                        s => s,
-                        Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
-                        scene.Selection,
-                        static s => s[..s.IndexOf('/', StringComparison.Ordinal)],
-                        scene._open,
-                        new DataGridOptions<string, string, int> { CurrentCell = scene.Current }
-                    )
+                (
+                    listSignal
+                        ? DataGrid(Signal.CreateList<string, string>([.. scene.Rows], static s => s), shown, scene.Selection, given, options)
+                        : DataGrid(scene.Items, s => s, shown, scene.Selection, given, options)
+                )
                     .Width(400)
                     .Height(300)
             );
@@ -561,6 +760,42 @@ public sealed class DataGridGroupsTests
             _ = App.PumpAndSettle();
         }
 
+        // The name of a group's header, found by the start of its name.
+        public string HeaderName(string city) => Find(App.AccessibilityTree().Root!, city)?.Name ?? string.Empty;
+
+        // Scrolls the grid's rows to the offset and reads the top of the group's header against the rows' viewport's top.
+        public float HeaderTopAfterScroll(string city, string row, float offset)
+        {
+            NodeHandle rows = App.Tree.Nodes.GetRef(_cells[row].Node).Parent;
+            while (App.Tree.ScrollStateOf(rows) is null)
+            {
+                rows = App.Tree.Nodes.GetRef(rows).Parent;
+            }
+
+            App.Tree.ScrollStateOf(rows)!.ScrollTo(new System.Numerics.Vector2(0, offset));
+            _ = App.PumpAndSettle();
+            AccessibilityNode header = Find(App.AccessibilityTree().Root!, city)!;
+            return App.Frames.WindowBox(header.Node).Y - App.Frames.WindowBox(rows).Y;
+        }
+
+        private static AccessibilityNode? Find(AccessibilityNode node, string city)
+        {
+            if (node.Role != SemanticsRole.Row && node.Name is { } name && (name == city || name.StartsWith(city + ":", StringComparison.Ordinal)))
+            {
+                return node;
+            }
+
+            foreach (AccessibilityNode child in node.Children)
+            {
+                if (Find(child, city) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
         public string FocusedName() => App.AccessibilityTree().Find(App.Tree.MainWindow.Focus.Focused)?.Name ?? string.Empty;
 
         // The names of the lines, top to bottom: each header's (a city), and each row's first cell's text.
@@ -579,7 +814,7 @@ public sealed class DataGridGroupsTests
                 return;
             }
 
-            if (node.Name is "Osaka" or "Tokyo" or "Nagoya")
+            if (node.Name is "Osaka" or "Tokyo" or "Nagoya" or "Osaka!" or "Tokyo!" or "Nagoya!")
             {
                 names[node.Bounds.Y] = node.Name;
             }
