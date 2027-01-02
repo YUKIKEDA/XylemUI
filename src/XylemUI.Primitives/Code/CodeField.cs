@@ -397,10 +397,17 @@ public static partial class Primitive
                 _tree.WindowOfPart(_field).TextInput?.SelectionChanged();
             }
 
+            bool moved = selection != _knownSelection;
             _knownSelection = selection;
             _tree.MarkAccessibilitySelf(_field);
             if (Finding)
             {
+                if (moved && Focused)
+                {
+                    // The user went on in the text: a search that is not done yet no longer takes the selection to a match.
+                    (_toFirst, _steps) = (false, 0);
+                }
+
                 _findFrom = selection.Start;
                 CountMatches();
             }

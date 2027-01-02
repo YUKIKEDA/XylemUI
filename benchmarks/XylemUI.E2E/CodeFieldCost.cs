@@ -202,6 +202,7 @@ internal static class CodeFieldCost
         private readonly InputClock _clock = new();
         private readonly Win32Accessibility? _accessibility;
         private readonly string? _find;
+        private int _searches;
 
         public Scene(Report report, int lines, Posts posts, bool a11y, bool longLines, bool mixed, string? find)
         {
@@ -235,6 +236,7 @@ internal static class CodeFieldCost
                                     Tokenizer = _lexer,
                                     TokenStyle = StyleOf,
                                     FindBar = bar,
+                                    FindWorker = RunSearch,
                                 }
                             )
                             .Width(800)
@@ -355,20 +357,34 @@ internal static class CodeFieldCost
         // The frames due and what the tokenizer read on the pool, until neither is left at once.
         public void Settle()
         {
-            // The search that runs on the pool ends, and its matches come.
-            if (_find is not null)
-            {
-                _scheduler.Run();
-                _ = _posts.Run();
-                Thread.Sleep(20);
-            }
-
             bool more = true;
             while (more)
             {
                 _scheduler.Run();
+
+                // The search that runs on the pool ends, and its matches come.
+                SpinWait wait = default;
+                while (Volatile.Read(ref _searches) > 0)
+                {
+                    wait.SpinOnce();
+                }
+
                 more = _posts.Run() || _scheduler.Due;
             }
+        }
+
+        // Runs a search on the pool, as the part does alone, and counts it until its matches are posted.
+        private void RunSearch(Action work)
+        {
+            _ = Interlocked.Increment(ref _searches);
+            _ = ThreadPool.UnsafeQueueUserWorkItem(
+                _ =>
+                {
+                    work();
+                    _ = Interlocked.Decrement(ref _searches);
+                },
+                null
+            );
         }
 
         public void Dispose()

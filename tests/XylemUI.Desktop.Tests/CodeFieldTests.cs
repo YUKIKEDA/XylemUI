@@ -545,6 +545,70 @@ public sealed class CodeFieldTests
     }
 
     /// <summary>
+    /// A search that is done after the user moved the caret in the text, or typed there, leaves the selection: the matches are counted and
+    /// marked, and what is typed next takes the place of no match. One that is done while the user is in the bar goes to the first match.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A code field of "foo bar foo" whose searches the test runs, focused, with the bar open by F3, which leaves the focus in the text.
+    ///
+    /// Steps:
+    /// - Look for "foo"; press Right; run the searches; type "x". Look for "bar" and type "y" before the searches run; type "z" after.
+    ///   Control+F; look for "foo"; run the searches.
+    ///
+    /// Expected:
+    /// - "fxoo bar foo" with 2 matches found; then "fxyzoo bar foo" with 1; then the match "foo" at the end is the one gone to.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Find_DoneAfterTheUserWentOnInTheText_LeavesTheSelection()
+    {
+        FindBarLook look = null!;
+        var works = new Queue<Action>();
+        await using Field field = await Field.StartAsync("foo bar foo", FindOptions(made => look = made.Look) with { FindWorker = works.Enqueue });
+        HeadlessApp app = field.App;
+        _ = app.Keyboard.Press(Key.Right);
+        _ = app.Keyboard.Press(Key.Left);
+        _ = app.Keyboard.Press(Key.F3);
+        RunSearches();
+        _ = app.Keyboard.Press(Key.Home);
+
+        look.Query.Set("foo");
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Right);
+        int found = RunSearches();
+        _ = app.Keyboard.Type("x");
+        _ = RunSearches();
+        Assert.Equal(("fxoo bar foo", 2), (field.Text, found));
+
+        look.Query.Set("bar");
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Type("y");
+        found = RunSearches();
+        _ = app.Keyboard.Type("z");
+        _ = RunSearches();
+        Assert.Equal(("fxyzoo bar foo", 1), (field.Text, found));
+
+        _ = app.Keyboard.Press(Key.F, KeyModifiers.Control);
+        look.Query.Set("foo");
+        _ = app.PumpAndSettle();
+        _ = RunSearches();
+        Assert.Equal((1, 1), (look.Current.Get(), look.Count.Get()));
+
+        int RunSearches()
+        {
+            while (works.TryDequeue(out Action? work))
+            {
+                work();
+                _ = app.PumpAndSettle();
+            }
+
+            _ = app.PumpAndSettle();
+            return look.Count.Get();
+        }
+    }
+
+    /// <summary>
     /// The match gone to and the number of matches are announced when the bar opens on a word, when the text changes, and on each step.
     /// </summary>
     /// <remarks>
