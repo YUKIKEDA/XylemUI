@@ -1876,7 +1876,8 @@ public sealed class SampleSpeechTests
 
     /// <summary>
     /// Row DG1c's filter reads its panel and its result (design §13.1, "絞り込みの形"): Alt+Down on a header opens the panel with the
-    /// focus in its search field; the list reads each value with whether it is checked; OK tells how many rows show and the focus
+    /// focus in its search field; the list reads the value it comes to and its place, and Space reads the value's new state; OK
+    /// tells how many rows show and the focus
     /// comes back to the header, which reads that it is filtered.
     /// </summary>
     /// <remarks>
@@ -1888,8 +1889,9 @@ public sealed class SampleSpeechTests
     /// - Tab to Name's header; Alt+Down; Tab to "(Select All)"; Tab to the list; Space; Tab to OK; Enter.
     ///
     /// Expected:
-    /// - The search field; "(Select All)" checked; notes.txt selected; notes.txt not selected; OK; "3 of 4 rows" and Name's header
-    ///   with "Filtered".
+    /// - The search field; "(Select All)" checked; Reports, 1 of 4, the first value, as the values are in Ordinal order (design
+    ///   §13.1, "絞り込み", ②), where capitals come first; Space reads Reports as "not selected", what Space did (NVDA says nothing
+    ///   for a selected item of a list that selects several); OK; "3 of 4 rows" and Name's header with "Filtered".
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -1910,8 +1912,8 @@ public sealed class SampleSpeechTests
 
         AssertSaidWith(log, open, log.InLocale("検索", "Search"), log.InLocale("エディット", "edit"));
         AssertSaidWith(log, all, log.InLocale("(すべて選択)", "(Select All)"), log.InLocale("チェックボックス チェック", "check box checked"));
-        AssertSaidWith(log, list, "notes.txt", log.InLocale("選択", "selected"));
-        AssertSaidWith(log, off, "notes.txt", log.InLocale("選択解除", "not selected"));
+        log.AssertSaid(list, "Reports 1の4", "Reports 1 of 4");
+        log.AssertSaid(off, "選択なし", "not selected");
         AssertSaidWith(log, ok, "OK", log.InLocale("ボタン", "button"));
         log.AssertSaid(apply, "4 行中 3 行", "3 of 4 rows");
         AssertSaidWith(log, apply, "Name", log.InLocale("絞り込み中", "Filtered"));
