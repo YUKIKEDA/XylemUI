@@ -114,9 +114,10 @@ public sealed partial class DisplayList
                 entry.Top + entry.Height,
                 default,
                 entry.State,
-                entry.Group
+                entry.Group,
+                HitTestEntry.NativeView
             );
-            if (Holds(box, point, cuts: false))
+            if (Holds(box, point))
             {
                 return entry.Node;
             }

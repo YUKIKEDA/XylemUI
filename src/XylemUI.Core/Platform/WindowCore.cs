@@ -27,6 +27,10 @@ internal sealed class WindowCore : IDisposable
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
     private readonly ILauncher? _launcher;
     private readonly IClipboard? _clipboard;
+
+    // Whether the window's images are its tree's alone: the window is made in no app.
+    private readonly bool _ownsImages;
+
     private IPlatformWindow? _window;
     private IRenderTarget? _target;
     private FileDialogQueue? _fileDialogs;
@@ -64,6 +68,8 @@ internal sealed class WindowCore : IDisposable
     /// <see langword="null"/> for a tree that provides none, as the benchmarks' trees.</param>
     /// <param name="supportedLocales">The tables of the locales the app supports; <see langword="null"/> for none.</param>
     /// <param name="resolveLocale">What resolves the app's locale; <see langword="null"/> for <see cref="Localization.Resolve"/>.</param>
+    /// <param name="images">The app's cache of decoded images (<see cref="AppCore.Images"/>); <see langword="null"/> for a window of
+    /// no app, in a test or a benchmark, which has one of its own.</param>
     /// <exception cref="ArgumentNullException"><paramref name="settings"/> is <see langword="null"/>.</exception>
     public WindowCore(
         TextContext? text,
@@ -71,7 +77,8 @@ internal sealed class WindowCore : IDisposable
         IClipboard? clipboard,
         ILauncher? launcher,
         IReadOnlyList<LocaleData>? supportedLocales,
-        Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolveLocale
+        Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolveLocale,
+        AppImageCache? images = null
     )
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -84,7 +91,8 @@ internal sealed class WindowCore : IDisposable
         _launcher = launcher;
         Announcer = new WindowAnnouncer(this);
         _clipboard = clipboard;
-        Tree = new UiTree(text);
+        _ownsImages = images is null;
+        Tree = new UiTree(text, images);
         UiWindow = Tree.MainWindow;
         UiWindow.Core = this;
         RootNode = Tree.CreateNode(new LayoutStyle());
@@ -614,7 +622,7 @@ internal sealed class WindowCore : IDisposable
 
     /// <summary>
     /// Stops the tree from asking for frames, from following the OS's settings, from painting what the window's surface is told,
-    /// and the window's controls from reaching the window, disposes the root scope, and lets go of the images the tree's cache kept. It may be called more than once, and before
+    /// and the window's controls from reaching the window, and disposes the root scope. It may be called more than once, and before
     /// <see cref="Connect"/>. It does not cancel a frame already asked for, so that the headless app can run the frames left after
     /// it (<c>AssertNoLeakedScopes</c>); <see cref="WindowClosed"/> and <see cref="Dispose"/> cancel it.
     /// </summary>
@@ -647,8 +655,14 @@ internal sealed class WindowCore : IDisposable
         // No frame comes to end this one: a movable content that outlived the scope that made it goes with the window that showed it.
         Tree.SettleContents(Tree.MainWindow);
 
-        // The tree is thrown away with its window: the images its cache kept for a later element go too (design §5.0.4, "Cache").
-        UiWindow.CachedImages.ReleaseAll();
+        // No frame runs in it from here on: an animated image that another window shows too goes on there. The images the cache keeps
+        // for a later element are the app's and stay; with no app they go with the window (design §5.0.4, "Cache").
+        UiWindow.SetVisible(false);
+        UiWindow.CachedImages.WindowClosed(UiWindow);
+        if (_ownsImages)
+        {
+            UiWindow.CachedImages.ReleaseAll();
+        }
     }
 
     /// <summary>

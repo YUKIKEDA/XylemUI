@@ -40,6 +40,9 @@ internal static class FrameDoubles
 
         public Action? OnDraw { get; set; }
 
+        // What the textures are on, for a test that loses it.
+        public object? TextureDevice { get; set; }
+
         // Whether the GPU has not finished the frame presented last, and what each present returns (row R2).
         public bool Busy { get; set; }
 
