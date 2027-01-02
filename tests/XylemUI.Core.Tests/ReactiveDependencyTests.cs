@@ -209,4 +209,64 @@ public sealed class ReactiveDependencyTests(UiThreadFixture ui)
             InvalidOperationException second = Assert.Throws<InvalidOperationException>(() => self.Get());
             Assert.Same(first, second);
         });
+
+    /// <summary>
+    /// An effect that reads one signal keeps its source in an array of one edge, not four (row Q32, Issue #1384: 5 of the 7 effects
+    /// of a row of a table or a data grid read one signal); one that reads more grows the array and keeps every source.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Five signals; an effect that reads the first, so that its list of observers has room for the effects made next.
+    ///
+    /// Steps:
+    /// - Make and dispose an effect that reads nothing and one that reads the first signal, twice each, and count, the second time,
+    ///   what each allocates, after the end of a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
+    /// - Make an effect that reads the five signals; set the fifth.
+    ///
+    /// Expected:
+    /// - The effect that reads one signal allocates at most 48 bytes more than the one that reads nothing: an array of one edge of
+    ///   24 bytes (an array of four took 120).
+    /// - The effect that reads five has five sources, and setting the fifth runs it again.
+    /// </remarks>
+    [Fact]
+    public void EffectOfOneSignal_KeepsItsSourceInAnArrayOfOne() =>
+        ui.Invoke(() =>
+        {
+            Signal<int>[] signals = [Signal.Create(0), Signal.Create(1), Signal.Create(2), Signal.Create(3), Signal.Create(4)];
+            Signal<int> first = signals[0];
+            using Effect holder = Effect.Create(() => _sink += first.Get());
+            Action none = static () => { };
+            Action one = () => _sink += first.Get();
+
+            long noneBytes = MadeAndDisposed(none);
+            long oneBytes = MadeAndDisposed(one);
+
+            Assert.InRange(oneBytes - noneBytes, 0, 48);
+
+            int runs = 0;
+            using Effect five = Effect.Create(() =>
+            {
+                runs++;
+                foreach (Signal<int> signal in signals)
+                {
+                    _sink += signal.Get();
+                }
+            });
+            signals[4].Set(5);
+
+            Assert.Equal(5, five.SourceCount);
+            Assert.Equal(2, runs);
+        });
+
+    // What making an effect that runs the body allocates, counted the second time; each effect is disposed after it is counted.
+    private static long MadeAndDisposed(Action body)
+    {
+        Effect.Create(body).Dispose();
+        PerformanceAssert.EndBackgroundGc();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Effect effect = Effect.Create(body);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        effect.Dispose();
+        return bytes;
+    }
 }

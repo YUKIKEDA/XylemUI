@@ -221,6 +221,29 @@ public static class Scope
     public static void OnCleanup(Action cleanup)
     {
         ArgumentNullException.ThrowIfNull(cleanup);
+        Register(new CleanupEntry(cleanup, default));
+    }
+
+    /// <summary>
+    /// Registers the cleanup of a node with the current scope, or with the running effect, as <see cref="OnCleanup(Action)"/> does:
+    /// the function is given the tree and the node, so that a <see langword="static"/> function allocates nothing for the node.
+    /// </summary>
+    /// <param name="cleanup">The cleanup, a <see langword="static"/> function.</param>
+    /// <param name="tree">The node's tree.</param>
+    /// <param name="node">The node.</param>
+    /// <exception cref="InvalidOperationException">As <see cref="OnCleanup(Action)"/>.</exception>
+    internal static void OnCleanup(Action<UiTree, NodeHandle> cleanup, UiTree tree, NodeHandle node) =>
+        Register(
+            new CleanupEntry(null, default)
+            {
+                RunOn = cleanup,
+                Tree = tree,
+                Node = node,
+            }
+        );
+
+    private static void Register(CleanupEntry cleanup)
+    {
         UiThread.VerifyAccess();
         VerifyNotInComputed();
         ScopeRef scope = CurrentRef;
@@ -237,7 +260,7 @@ public static class Scope
         }
 
         Handle<CleanupEntry> older = Scopes.GetRef(scope).LastCleanup;
-        Handle<CleanupEntry> entry = Cleanups.Allocate(new CleanupEntry(cleanup, older));
+        Handle<CleanupEntry> entry = Cleanups.Allocate(cleanup with { Older = older });
         Scopes.GetRef(scope).LastCleanup = entry;
     }
 
@@ -832,7 +855,14 @@ public static class Scope
             Cleanups.Free(handle);
             try
             {
-                entry.Run();
+                if (entry.Run is { } run)
+                {
+                    run();
+                }
+                else
+                {
+                    entry.RunOn!(entry.Tree!, entry.Node);
+                }
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {

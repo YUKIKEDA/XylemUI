@@ -21,7 +21,11 @@ internal sealed class NodeVisual
     /// <summary>
     /// Gets or sets the shadow under the box; <see langword="null"/> for none.
     /// </summary>
-    public BoxShadow? Shadow { get; internal set; }
+    public BoxShadow? Shadow
+    {
+        get => _rare?.Shadow;
+        internal set => RareFor(value is not null)?.Shadow = value;
+    }
 
     /// <summary>
     /// Gets or sets the box's background; <see langword="null"/> for none.
@@ -131,24 +135,43 @@ internal sealed class NodeVisual
     /// Gets or sets how far a <c>Show</c>'s part is in, 0 to 1 (design §2.14, "The entry and exit of Show"): it multiplies the
     /// opacity, apart from the node's own; 1 when the node is no entering or leaving part.
     /// </summary>
-    internal float Presence { get; set; } = 1;
+    internal float Presence
+    {
+        get => _rare?.Presence ?? 1;
+        set => RareFor(value != 1)?.Presence = value;
+    }
 
     /// <summary>
     /// Gets or sets where the part is when it is wholly out, in logical pixels: the node is moved by it times 1 − <see cref="Presence"/>.
     /// </summary>
-    internal Vector2 PresenceOffset { get; set; }
+    internal Vector2 PresenceOffset
+    {
+        get => _rare?.PresenceOffset ?? Vector2.Zero;
+        set => RareFor(value != Vector2.Zero)?.PresenceOffset = value;
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether <see cref="PresenceOffset"/> is in parts of the node's laid-out size rather than in
     /// logical pixels (<see cref="ShowMotion.FadeSlideBySize"/>).
     /// </summary>
-    internal bool PresenceBySize { get; set; }
+    internal bool PresenceBySize
+    {
+        get => _rare?.PresenceBySize ?? false;
+        set => RareFor(value)?.PresenceBySize = value;
+    }
 
     /// <summary>
     /// Gets or sets the node's scale when the part is wholly out (<see cref="ShowMotion.OutScale"/>): the node is scaled about its
     /// center by it, moved toward 1 by <see cref="Presence"/>.
     /// </summary>
-    internal float PresenceScale { get; set; } = 1;
+    internal float PresenceScale
+    {
+        get => _rare?.PresenceScale ?? 1;
+        set => RareFor(value != 1)?.PresenceScale = value;
+    }
+
+    // The rare look, made for a value that is not the default; none while it was never made and the value is the default.
+    private NodeRareLook? RareFor(bool isSet) => isSet ? _rare ??= new NodeRareLook() : _rare;
 
     // The record of the two is made for the first of them, and stays.
     private void SetRare(NodeDrawnSize? drawnSize, TextShadows? textShadows)
@@ -211,7 +234,8 @@ internal sealed class NodeVisual
 
 /// <summary>
 /// The parts of a node's look that few nodes have, so that the look of the others does not grow by them (design §5.0, "The look of a
-/// box is one reference").
+/// box is one reference"): the drawn size, the text's shadows, the box's shadow, and the presence of a <c>Show</c>'s part in its
+/// motion. A box with a background and no more has no record (row Q32, Issue #1384).
 /// </summary>
 internal sealed class NodeRareLook
 {
@@ -224,6 +248,31 @@ internal sealed class NodeRareLook
     /// Gets or sets the shadows of the subtree's text (<see cref="NodeVisual.TextShadows"/>).
     /// </summary>
     public TextShadows? TextShadows { get; set; }
+
+    /// <summary>
+    /// Gets or sets the shadow under the box (<see cref="NodeVisual.Shadow"/>).
+    /// </summary>
+    public BoxShadow? Shadow { get; set; }
+
+    /// <summary>
+    /// Gets or sets how far a <c>Show</c>'s part is in (<see cref="NodeVisual.Presence"/>).
+    /// </summary>
+    public float Presence { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets where the part is when it is wholly out (<see cref="NodeVisual.PresenceOffset"/>).
+    /// </summary>
+    public Vector2 PresenceOffset { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the offset is in parts of the node's size (<see cref="NodeVisual.PresenceBySize"/>).
+    /// </summary>
+    public bool PresenceBySize { get; set; }
+
+    /// <summary>
+    /// Gets or sets the node's scale when the part is wholly out (<see cref="NodeVisual.PresenceScale"/>).
+    /// </summary>
+    public float PresenceScale { get; set; } = 1;
 }
 
 /// <summary>

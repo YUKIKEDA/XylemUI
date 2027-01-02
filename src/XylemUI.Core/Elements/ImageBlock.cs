@@ -116,13 +116,7 @@ internal sealed class ImageBlock
                 tree.Nodes.GetRef(node).Layout.MeasuresKnownSize = true;
                 made = new ImageBlock(tree, node, options, Scope.CurrentRef);
                 block = made;
-                Scope.OnCleanup(() =>
-                {
-                    if (tree.Nodes.IsAlive(node))
-                    {
-                        tree.Remove(node);
-                    }
-                });
+                Elements.Own(tree, node);
                 Scope.OnCleanup(made.Dispose);
                 tree.SetDraw(node, made.Draw);
                 AccessibilityInfo info = options.Label is null

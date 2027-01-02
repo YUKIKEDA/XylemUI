@@ -282,6 +282,8 @@
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
 //   slider                     a slider and a range slider over the todo sample: the input, layout, and frame stages of a drag move
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
+//   row-bytes                  no window: the bytes and the time of the rows VirtualFor makes, in a bare list, the Primitives table,
+//                              and the Primitives data grid, each jumping a page a frame and stepping 7 px (row Q32, RowBytesCost.cs)
 //   scrollbar                  no window: a drag of the Fluent scroll bar's thumb over 10,000 rows of VirtualFor: the input, layout,
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
 //   table-scroll               no window: 10,000 rows of VirtualFor with 100 virtualized columns (VirtualCells) set 3 px a frame
@@ -746,6 +748,7 @@ return SceneErrors.Finish(
         "slider" => SliderCost.Run(),
         "number-box" => NumberBoxCost.Run(),
         "masked-otp" => MaskedOtpCost.Run(),
+        "row-bytes" => RowBytesCost.Run(),
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
         "timeline" => TimelineCost.Run(),

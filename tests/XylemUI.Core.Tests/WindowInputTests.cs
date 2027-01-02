@@ -1063,14 +1063,15 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     /// look, so that a node with a background alone pays for neither (PR #319's review); the focus looks live apart from the hovered
     /// and pressed ones (row K1a), and the open look apart from the state looks (row P02d4). P02f added 16 bytes to 576: a grid
     /// item's lines in its style (four lines of two bytes each) and the relative shift a baseline leaves out. R11 added 8 bytes to
-    /// the box look: the reference to the node's cut-out (<c>Element.ClipOut</c>).
+    /// the box look: the reference to the node's cut-out (<c>Element.ClipOut</c>). Row Q32 moved the box's shadow and a <c>Show</c>'s
+    /// presence into the rare look, which a node with one of them alone makes (Issue #1384: each row of a list has a box look).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The types as built.
     ///
     /// Steps:
-    /// - Read <c>Unsafe.SizeOf</c> of <see cref="UiNode"/>, <see cref="PaintStyle"/>, and <see cref="HandlerEntry"/>; allocate one <see cref="NodeVisual"/>, one
+    /// - Read <c>Unsafe.SizeOf</c> of <see cref="UiNode"/>, <see cref="PaintStyle"/>, and <see cref="HandlerEntry"/>; allocate one <see cref="NodeVisual"/>, one <see cref="NodeRareLook"/>, one
     ///   <see cref="PseudoStyles"/>, one <see cref="FocusStyles"/>, one <see cref="RareStyles"/>, one <see cref="NodeInput"/>,
     ///   one <see cref="GroupStyles"/> of a key made before, and one <see cref="TextLeaf"/>, and read what each allocated.
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: each count is the size of one
@@ -1078,8 +1079,9 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     /// - Before each object is allocated, end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>).
     ///
     /// Expected:
-    /// - The node is at most 592 bytes, a style at most 80 (row T14 packed its paints: 96 before), a box look at most 208 (192 before the
-    ///   cut-out's reference, row R11, and 200 before the drawn size's, row R14, which holds the text's shadows too, row T14),
+    /// - The node is at most 592 bytes, a style at most 80 (row T14 packed its paints: 96 before), a box look at most 168 (208 before row Q32
+    ///   moved its shadow and presence out; 192 before the cut-out's reference, row R11, and 200 before the drawn size's, row R14,
+    ///   which holds the text's shadows too, row T14), its rare look at most 80,
     ///   the state looks at most 296 (344 before row T14; with the disabled look, row K1b, and the reference to the open look, row
     ///   P02d4), and the focus looks at most 328. The rare looks are at
     ///   most 432 (with the checked look, row B1: 224 before; with the selected look's 104 bytes, row B4, design §2.13: 328
@@ -1099,7 +1101,8 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 80);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PointerInput>(), 0, 64);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<HandlerEntry>(), 0, 32);
-        Assert.InRange(Allocated(static () => new NodeVisual()), 0, 208);
+        Assert.InRange(Allocated(static () => new NodeVisual()), 0, 168);
+        Assert.InRange(Allocated(static () => new NodeRareLook()), 0, 80);
         Assert.InRange(Allocated(static () => new PseudoStyles()), 0, 296);
         Assert.InRange(Allocated(static () => new FocusStyles()), 0, 328);
 

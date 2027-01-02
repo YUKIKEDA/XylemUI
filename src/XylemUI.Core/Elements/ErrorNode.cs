@@ -59,13 +59,7 @@ internal static class ErrorNode
         }
 
         NodeHandle node = tree.CreateNode(new LayoutStyle { Hidden = true });
-        Scope.OnCleanup(() =>
-        {
-            if (tree.Nodes.IsAlive(node))
-            {
-                tree.Remove(node);
-            }
-        });
+        Elements.Own(tree, node);
         return new Element(tree, node);
     }
 }

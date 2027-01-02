@@ -68,6 +68,12 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     // The name of the scope that made the block, which the report of a row that failed carries.
     private string? _maker;
 
+    // The row that Make renders now, and what its render returned: fields, so that the scope of a row is made with one delegate of
+    // the block and no closure for each row (row Q32, Issue #1384).
+    private Signal<T>? _making;
+    private Element _made;
+    private Action? _renderMaking;
+
     // The items, their keys by index, and the index of each key.
     private IReadOnlyList<T> _items = [];
     private TKey[] _keys = [];
@@ -1832,26 +1838,16 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             HotReloadKeys.NextIsRow("VirtualFor row", _key(item), 0);
         }
 
+        (Signal<T>? outerMaking, Element outerMade) = (_making, _made);
         try
         {
-            scope = Scope.Create(
-                () =>
-                {
-                    try
-                    {
-                        element = _render(value);
-                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.", _box);
-                    }
-                    catch (Exception exception) when (exception is not InvariantViolationException)
-                    {
-                        element = ErrorNode.Create(_tree, exception, _maker);
-                    }
-                },
-                "VirtualFor row"
-            );
+            (_making, _made) = (value, default);
+            scope = Scope.Create(_renderMaking ??= RenderMaking, "VirtualFor row");
+            element = _made;
         }
         finally
         {
+            (_making, _made) = (outerMaking, outerMade);
             asked = VirtualRowIndex.End(outer);
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
@@ -1873,6 +1869,21 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         _rows[row.Key] = row;
         _rowOf[row.Node] = row;
         _order.Add(row);
+    }
+
+    // The body of the scope of the row Make renders: its render, or the error node when the render throws or returns a node the box
+    // cannot take.
+    private void RenderMaking()
+    {
+        try
+        {
+            _made = _render(_making!);
+            ErrorNode.Verify(_tree, _made, "A row of VirtualFor must return a node of the same tree with no parent.", _box);
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            _made = ErrorNode.Create(_tree, exception, _maker);
+        }
     }
 
     // Takes a row out of the block; Relink takes it out of the box, and its scope is disposed then.

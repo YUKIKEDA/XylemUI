@@ -260,6 +260,8 @@ public abstract class Computation : ReactiveNode
         }
     }
 
+    // The first array holds one source: most of the effects and computed values of a row read one signal (row Q32, Issue #1384: 5
+    // of the 7 effects of a row of a table or a data grid). One that reads more grows to 4, then doubles.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void GrowSources() => Array.Resize(ref _sources, Math.Max(4, _sources.Length * 2));
+    private void GrowSources() => Array.Resize(ref _sources, _sources.Length == 0 ? 1 : Math.Max(4, _sources.Length * 2));
 }
