@@ -66,6 +66,9 @@ public static partial class Primitive
                 ? Box(indicator(new ProgressView(_shown, _motion.Phase, _state, _motion.Reduced)))
                 : Box();
             (_tree, _root) = (root.Tree!, root.Node);
+
+            // The motion stops while the part is not seen (MotionLoop).
+            _motion.Watch(root);
             _tree.SetPartAccessibility(_root, Roles.ProgressBar);
             _tree.SetAccessibilityRange(_root, this);
             Element = root;

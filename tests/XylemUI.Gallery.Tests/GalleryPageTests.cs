@@ -115,9 +115,9 @@ public sealed class GalleryPageTests
     {
         GalleryPart part = GalleryCatalog.Find(name)!;
 
-        // A progress bar or ring that does not know how far the work is, and a skeleton, move for as long as they show, and the
-        // navigation view keeps a page it left; under reduced motion they hold still, so that the app ends with no frame due. The
-        // motion goes on after its page is hidden, which is the bug of Issue #2506; its fix takes this setting away.
+        // A progress bar or ring that does not know how far the work is, and a skeleton, move for as long as they show, and the test
+        // stays on their page; under reduced motion they hold still, so that each settle ends. A page the navigation view keeps after
+        // it is left stops moving (Issue #2506).
         (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(
             GallerySettings.Load(null),
             Options() with

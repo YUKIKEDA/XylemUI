@@ -88,6 +88,9 @@ public static partial class Fluent
             _ = shape == SkeletonShape.Rectangle ? item.WidthFraction(1) : item.Width(size).FlexShrink(0);
             Element = item;
             MotionLoop motion = MotionLoop.Share(animation == SkeletonAnimation.Wave ? SkeletonWaveRound : SkeletonPulseRound);
+
+            // The shared motion stops while none of its items is seen (MotionLoop).
+            motion.Watch(item);
             _ = Effect.Create(() =>
             {
                 _looks = SkeletonLooks.Of(theme.Get());

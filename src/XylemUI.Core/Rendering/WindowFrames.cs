@@ -173,6 +173,7 @@ internal sealed partial class WindowFrames
         _presentDrawn = PresentDrawn;
         _building = _list;
         _window.FrameNeeded = RequestFrame;
+        _window.Frames = this;
         _window.CachedImages.TargetConnected(target.TextureDevice);
     }
 
@@ -722,6 +723,17 @@ internal sealed partial class WindowFrames
 
         // The animated images this frame drew ask for their next frames (design §5.0.4, "How it advances").
         _window.CachedImages.FrameEnded();
+
+        // The motions that stopped with all their nodes hidden look whether one is seen now (design §5.0.4, "When it stops"). From
+        // the end, as one that is seen leaves the list.
+        List<IShownFrameWatcher> watchers = _window.ShownFrameWatchers;
+        for (int i = watchers.Count - 1; i >= 0; i--)
+        {
+            if (i < watchers.Count)
+            {
+                watchers[i].FrameShown();
+            }
+        }
     }
 
     /// <summary>
