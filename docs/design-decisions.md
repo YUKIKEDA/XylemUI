@@ -6679,6 +6679,31 @@ Rejected:
 
 ---
 
+## 表の絞り込み（行 DG1c、Issue #2347）
+
+Decision（2027-01-02 にオーナーが決定。Issue #1822 の [1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285916387)、[4〜7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285949445)、[8・9・10・12](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285999704)、[11・13・14・15](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8286020171)、[見た目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296634910)、[口の名前](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296982812)、[残りの 3 点](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8297275043)、[後から答える形](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)。設計書 §13.1「絞り込みの形」）:
+  見出しのボタンか Alt+↓ で、見出しの下に値の一覧を開く。一覧は、ほかの列の絞り込みで残る行のセルの文字を、1 行ずつにまとめて出す。表は列ごとに隠した文字を覚え、OK で当てる。アプリは `FilterRows` と `FilterValues` で行と一覧を差し替えられ、どちらも `CancellationToken` を受けて `Task` で答える。
+
+Reason:
+  隠した文字を覚えると、後から足した行や新しい値の行が見える。残る行の値だけを出すと、選んでも何も見えない値が並ばない。OK で当てると、100 万行の表でも、印を変えるたびに絞り直さない。行がデータベースにあるアプリは、行と一覧の両方を自分で作る必要があり、答えを待つ間も画面を止めない。
+
+Rejected:
+  - 一覧に全部の行の値を出す（ほかの列で隠れた行の値も並び、選んでも何も見えない値が出る）
+  - 印の付いた値を覚える（後から足した行や、確定で新しい値になった行が隠れる。WinUI.TableView の形）
+  - セルで同じ文字に見える値を、値ごとに分ける（一覧に同じ文字の行が 2 つ並ぶ）
+  - 印を変えるたびに表へ出す（100 万行では、印のたびに絞り直す）
+  - ボタンを、乗せた時と絞った時だけ出す（キーやタッチで見つけにくい）
+  - 見出しから Ctrl+Enter で開く（Alt+↓ は、一覧を開く Windows のふつうのキーである）
+  - 見えなくなった行を、選んだままにしておく（見えない行が、コピーや削除の対象に残る）
+  - 合う行が無い時に何も出さない（空の表が、壊れたように見える）
+  - 値の横に行の数を出す（WinUI.TableView の既定も出さない）
+  - 一覧を最初の 10,000 の値までにする（Excel の形。それより後の値を選べない）
+  - 列ごとの解除だけを置く（全部の列を解くのに、列の数だけ操作が要る）
+  - 絞った後に、残った行の数を知らせない（目で見ないと、何行残ったか分からない）
+  - アプリが差し替えられるのを `FilterRows` だけにする（一覧の値も、データベースにしか無いことがある）
+  - 絞り込み中の印を、ハイコントラストの時だけ塗りつぶしに替える（ほかの配色では、印が色だけで分かれる）
+  - `FilterRows` と `FilterValues` を、答えをその場で返す形にする（データベースに任せると、答えが来るまで画面が止まる）
+
 ## 画面を止めない並べ替えと絞り込み（行 DG1j、Issue #2466）
 
 Decision（2027-01-02 にオーナーが決定。Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)、[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302806711)。設計書 §13.1「画面を止めない並べ替えと絞り込み」）:
