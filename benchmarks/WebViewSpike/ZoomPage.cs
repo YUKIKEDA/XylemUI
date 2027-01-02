@@ -307,7 +307,7 @@ internal sealed unsafe class ZoomPage : INativeView
             case 5:
                 Report(2, "2x");
                 Layout("redrawn");
-                WritePair(_stretched, _capture.Snapshot());
+                WritePair(_stretched, _capture.Snapshot(), "2x");
                 Next(2500);
                 break;
             case 6:
@@ -333,6 +333,20 @@ internal sealed unsafe class ZoomPage : INativeView
                 Change(1);
                 Phase("1x-again");
                 Next(2500);
+                break;
+            case 11:
+                // The picture of 4x: the page drawn at 1x stretched to 4x, as a layer's scale alone shows it, then drawn again at 4x.
+                SetScale(4);
+                Next(1500);
+                break;
+            case 12:
+                _stretched = _capture.Snapshot();
+                Change(4);
+                Next(2500);
+                break;
+            case 13:
+                WritePair(_stretched, _capture.Snapshot(), "4x");
+                Next(500);
                 break;
             default:
                 Phase("end");
@@ -467,7 +481,7 @@ internal sealed unsafe class ZoomPage : INativeView
         Line("sharp_after_" + name, sharpFrom is { } at ? at.ToString("0.0", CultureInfo.InvariantCulture) + " ms" : "never");
     }
 
-    private void WritePair(byte[]? stretched, byte[]? redrawn)
+    private void WritePair(byte[]? stretched, byte[]? redrawn, string scale)
     {
         if (stretched is null || redrawn is null)
         {
@@ -492,7 +506,7 @@ internal sealed unsafe class ZoomPage : INativeView
             }
         }
 
-        string path = Path.ChangeExtension(_report, null) + "-" + _method + (_heavy ? "-heavy" : "-plain") + ".png";
+        string path = Path.ChangeExtension(_report, null) + "-" + _method + (_heavy ? "-heavy" : "-plain") + "-" + scale + ".png";
         Png.Write(path, width, CropHeight, rgb);
         Line("png", Path.GetFileName(path));
     }
