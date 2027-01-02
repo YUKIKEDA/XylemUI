@@ -86,6 +86,11 @@ public sealed unsafe partial class WebViewController
         /// <param name="allowed">The <c>DROPEFFECT_</c> flags the source allows.</param>
         /// <returns>The <c>DROPEFFECT_</c> flags the page chose; 0 for the leave, or when WebView2 takes no drag.</returns>
         int Drag(NativeViewDropKind kind, nint data, int keyState, int x, int y, int allowed);
+
+        /// <summary>Gives the page the OS's keyboard focus (<c>MoveFocus</c>).</summary>
+        /// <param name="reason">Where in the page it goes: <c>COREWEBVIEW2_MOVE_FOCUS_REASON</c>'s 0 for where it was, 1 for the first
+        /// element, 2 for the last.</param>
+        void MoveFocus(int reason);
     }
 
     private IBrowserInput? Input => _placement as IBrowserInput;

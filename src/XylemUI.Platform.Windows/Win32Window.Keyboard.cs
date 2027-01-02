@@ -426,6 +426,15 @@ public sealed unsafe partial class Win32Window
         return input;
     }
 
+    /// <summary>
+    /// Returns the input of a key that a native view reports with a message's values (<see cref="ReadKey"/>), received now.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="wParam">The message's <c>wParam</c>, the virtual key.</param>
+    /// <param name="lParam">The message's <c>lParam</c>.</param>
+    /// <returns>The input; <see langword="null"/> for a key that goes to the OS alone.</returns>
+    internal KeyInput? ReadNativeViewKey(uint message, nint wParam, nint lParam) => ReadKey(message, (WPARAM)(nuint)wParam, lParam, Now());
+
     // The keyboard's messages and the window's activation. Returns whether the message was handled, with the result it returns.
     private bool HandleKeyMessage(uint message, WPARAM wParam, LPARAM lParam, ref LRESULT result)
     {

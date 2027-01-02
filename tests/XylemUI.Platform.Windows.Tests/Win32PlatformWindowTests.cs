@@ -127,13 +127,14 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     /// Steps:
     /// - Read what the window's notices are bound to. Send <c>WM_ACTIVATE</c> with <c>WA_ACTIVE</c>, then with
     ///   <c>WA_INACTIVE</c>, reading the tree's activation after each. Cancel the window's frame, then raise the touchpad's
-    ///   <c>GestureFrameNeeded</c>.
+    ///   <c>GestureFrameNeeded</c>. Read a key a native view reports, a <c>WM_KEYDOWN</c> of K, through the tree's window.
     ///
     /// Expected:
     /// - The pointer's, the keys', and the text's handlers are the core's input's, the drops go to the core's input, and the
     ///   adapter's input is the core's. The tree's input method is the window's.
     /// - The tree is active after the first message and not after the second.
     /// - The window's scheduler holds a frame after the touchpad's notice.
+    /// - The native view's key is read by the window, as a down of K.
     /// </remarks>
     [Fact]
     public void Attach_BindsTheWindowsNoticesToTheCore() =>
@@ -152,6 +153,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 native.GestureFrameNeeded!();
                 bool frameAsked = window.Frames.HasPendingFrame;
                 window.Frames.CancelFrame();
+                KeyInput? key = core.Tree.MainWindow.ReadNativeKey?.Invoke(WM.WM_KEYDOWN, 'K', 0x250001);
 
                 Assert.Same(core.Input, native.PointerInputReceived!.Target);
                 Assert.Same(core.Input, native.KeyInputReceived!.Target);
@@ -162,6 +164,9 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 Assert.True(activeAfterFirst);
                 Assert.False(activeAfterSecond);
                 Assert.True(frameAsked);
+                Assert.Same(native, core.Tree.MainWindow.ReadNativeKey!.Target);
+                KeyInput read = Assert.NotNull(key);
+                Assert.Equal((KeyEventKind.Down, Key.K), (read.Kind, read.Key));
             }
         });
 

@@ -2097,6 +2097,12 @@ a11y の埋め込み（頁の中身を読み上げソフトに渡す）は行 NV
 - カーソル: 頁のカーソルは、WebView2 の `CursorChanged` で `get_Cursor` を読み、`INativeView.Cursor` で返して、`INativeViewSite.CursorChanged` で窓に知らせる。窓の側では、描き先（`IRenderTarget.UseNativeCursor`）が、窓の入力のカーソルの出し直しを受け取っている。窓が部品を放した時は、カーソルを 0 に戻す
 - OS からのドロップ: 窓の `IDropTarget` は、OS の呼び出しのたびに、まず `IExternalDropTarget.DropOnNativeView` で点の最前の部品を探す。部品があれば、`IDataObject`、キーの状態（`MK_*`）、箱の中の座標、許された効果を `INativeView.Drop` で渡す。部品が変わった時と、部品から外れた時は、前の部品に「出る」を渡す。部品の無い所では、今までどおり XylemUI のドラッグにする。XylemUI のドラッグは、点が初めて部品の外に出た時に始まり、部品に入った時に終わる。アプリ自身のドラッグ（§6.0.1）は、部品に渡さない
   - WebView2 には、`ICoreWebView2CompositionController3` の `DragEnter`・`DragOver`・`DragLeave`・`Drop` で渡す。座標は頁の中の画素で、ポインタと同じく箱の座標の床を取る。入っていない頁には、動く・出るを渡さない
+- フォーカスとキー（行 WV1 の PR 2）: `Web.WebView` の箱は、フォーカスを受けるノードで、`UiTree.SetNativeView` で部品を持つ。頁を描く 1 つ目の要素のノードが、頁のフォーカスのノードである
+  - 窓が `INativeView.TakeKeyboard` を呼んだら、`MoveFocus` で頁にキーボードを渡す。入る所は、Tab（最初）なら `NEXT`、Shift+Tab（最後）なら `PREVIOUS`、ほかは `PROGRAMMATIC` で、WinUI 3 と同じである。WebView2 ができる前に来た時は覚えておき、できた時に、ノードがまだフォーカスを持ち、窓がアクティブなら渡す
+  - `MoveFocusRequested` の理由が次か前なら、`FocusManager.LeaveNativeView` で頁の外へ出し、`Handled` にする。理由がそれ以外なら、何もしない
+  - `GotFocus`（頁の中を押した時など）で、`FocusManager.NativeViewTookKeyboard` を呼ぶ
+  - `AcceleratorKeyPressed` のキーは、種類を `WM_KEYDOWN`・`WM_KEYUP`・`WM_SYSKEYDOWN`・`WM_SYSKEYUP` に直し、仮想キーと `lParam` と一緒に `UiWindow.ReadNativeKey` で窓の入力の形に読む。読むのは窓（Win32 では、窓のキーと同じ `ReadKey`）で、押している修飾キーと打つ文字もそこで読む。それを `UiWindow.NativeViewKey` に聞き、窓が受けたら `Handled` にする
+  - 窓を壊す前（`INativeView.WindowClosing`）に、controller を `Close` する。頁はその後は空のままである
 
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)）:**
 

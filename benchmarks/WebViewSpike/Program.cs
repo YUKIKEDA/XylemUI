@@ -1,5 +1,6 @@
 // The window of the spike of row WV1 (WebViewSpike.csproj): a line of XylemUI's text over a lower part that is a WebView2 page, or a
-// gray box in the variant box; in the variant part, the page is XylemUI.WebView's element, `--pointer` gives it the OS's input (PointerCheck.cs), and `--drop` takes a person's drops (DropCheck.cs). `--report PATH` writes what the page variant saw and closes the window (run.ps1); `--mode M` picks what
+// gray box in the variant box; in the variant part, the page is XylemUI.WebView's element, `--pointer` gives it the OS's input (PointerCheck.cs), and `--drop` takes a person's drops (DropCheck.cs), and `--keys` gives
+// it keys and the IME (KeysCheck.cs). `--report PATH` writes what the page variant saw and closes the window (run.ps1); `--mode M` picks what
 // the page variant puts in the layer (WebPage.cs).
 using XylemUI;
 using XylemUI.Theme.Fluent;
@@ -20,6 +21,11 @@ internal static class Program
         if (args.Contains("--drop"))
         {
             return XylemApp.Run(DropCheck.Root, new WindowOptions(DropCheck.Title, 800, 600));
+        }
+
+        if (args.Contains("--keys"))
+        {
+            return XylemApp.Run(() => KeysCheck.Root(report), new WindowOptions(KeysCheck.Title, 800, 600));
         }
 
         if (args.Contains("--pointer"))

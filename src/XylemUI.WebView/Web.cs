@@ -1,5 +1,6 @@
 using XylemUI.Primitives;
 using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.WebView;
 
@@ -49,11 +50,20 @@ public static class Web
         web.UseDefaults(language, background);
         _ = Effect.Create(() => web.SetZoom(web.ZoomFactor.Get()));
 
-        // The browser has one visual: the first element in the tree that shows the controller draws it (design §5.0.6, 31).
-        object place = new();
+        // The browser has one visual: the first element in the tree that shows the controller draws it (design §5.0.6, 31). The
+        // element takes the focus in the order of Tab, and gives the page the keyboard while it has it ("フォーカスとキー").
+        Element place = Box();
+        UiTree tree = place.Tree!;
+        NodeHandle node = place.Node;
         web.Place(place);
-        Scope.OnCleanup(() => web.Unplace(place));
-        return Box()
+        tree.SetNativeView(node, web.View);
+        Scope.OnCleanup(() =>
+        {
+            web.Unplace(place);
+            tree.SetNativeView(node, null);
+        });
+        return place
+            .Focusable()
             .Draw(
                 (context, bounds) =>
                 {
