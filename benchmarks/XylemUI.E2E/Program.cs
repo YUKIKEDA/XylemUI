@@ -76,10 +76,11 @@
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
 //   text-shadow-move           no window: the frames in which the shadow of 100 texts, or of one of them, moves its color or its blur
 //                              (row T14)
-//   text-spacing [noto|meiryo] [plain|punct|sentence] [width]  no window: resize-text's tree in a font with or without halt, of a
-//                              text without punctuation, with a trimmed pair, or with marks that do not pair, its leaves shrunk
-//                              or of a fixed width: the first layout, the lines, the resizes, their bytes, and reshapes (row T22,
-//                              TextSpacingCost.cs)
+//   text-spacing [noto|meiryo] [plain|punct|sentence|mixed] [width|least] [auto]  no window: resize-text's tree in a font with
+//                              or without halt, of a text without punctuation, with a trimmed pair, with marks that do not pair,
+//                              or with Latin words, its leaves shrunk or of a fixed width, with the space between Japanese and
+//                              Latin text or without: the first layout, the lines, the resizes, their bytes, and reshapes (row
+//                              T22, TextSpacingCost.cs)
 //   bidi-text [english|japanese|arabic|hebrew|mixed]  no window: 1,000 wrapped leaves of text of one direction or both: their
 //                              text replaced, new widths, and the draw stage, and their bytes (row P03a, BidiTextCost.cs)
 //   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
@@ -770,7 +771,12 @@ return SceneErrors.Finish(
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "bidi-text" => BidiTextCost.Run(args.Length > 1 ? args[1] : null),
         "text-shadow-move" => TextShadowMoveCost.Run(),
-        "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null),
+        "text-spacing" => TextSpacingCost.Run(
+            args.Length > 1 ? args[1] : null,
+            args.Length > 2 ? args[2] : null,
+            args.Length > 3 ? args[3] : null,
+            args.Length > 4 ? args[4] : null
+        ),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),
