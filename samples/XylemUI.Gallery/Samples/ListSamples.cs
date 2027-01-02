@@ -184,7 +184,11 @@ internal static class ListSamples
     private static Element Tile(ListRowLook<string> look, float height)
     {
         string name = look.Item.Get();
-        return Column(Text(name).Foreground(Color.FromRgb(0xFFFFFF))).Height(height).Padding(8).JustifyContent(JustifyContent.FlexEnd).Background(ColorOf(name));
+        return Column(Text(name).Foreground(Color.FromRgb(0xFFFFFF)))
+            .Height(height)
+            .Padding(8)
+            .JustifyContent(JustifyContent.FlexEnd)
+            .Background(ColorOf(name));
     }
 
     private static Color ColorOf(string name) =>
