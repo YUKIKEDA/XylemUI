@@ -2171,12 +2171,13 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to Review; Enter; Down twice and Enter, for all; Tab four times, to the list of the recurrence, and once more, to the box of
-    ///   the interval; Escape.
+    /// - Tab to Review; Enter; Down twice and Enter, for all; Tab four times, to the list of the resources, once more, to the list of the
+    ///   recurrence, and once more, to the box of the interval; Escape.
     ///
     /// Expected:
-    /// - The question; the dialog Edit appointment, with its name once and no unit of the recurrence; the group Repeat with "Every week on
-    ///   Monday", and the list with Weekly; the box Every at 1 with its unit, week; then Review with its times.
+    /// - The question; the dialog Edit appointment, with its name once and no unit of the recurrence; the list Resources with Room 1,
+    ///   the series' room, chosen; the group Repeat with "Every week on Monday", and the list with Weekly; the box Every at 1 with its
+    ///   unit, week; then Review with its times.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -2193,6 +2194,7 @@ public sealed class SampleSpeechTests
         // the unit (PR #2300).
         _ = keys.AddUntilSaid("enter", ("予定の編集 ダイアログ", "Edit appointment dialog"));
         _ = keys.Add("tab", 3);
+        int resources = keys.Add("tab");
         int repeats = keys.Add("tab");
         int interval = keys.Add("tab");
         _ = keys.AddUntilSaid(
@@ -2205,6 +2207,8 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys);
 
+        log.AssertSaid(resources, "リソース リスト", "Resources list");
+        log.AssertSaid(resources, "Room 1 1の2", "Room 1 1 of 2");
         AssertSaidWith(log, repeats, log.InLocale("繰り返し グループ", "Repeat grouping"), log.InLocale("毎週月曜", "Every week on Monday"));
         AssertSaidWith(log, repeats, log.InLocale("繰り返し コンボボックス", "Repeat combo box"), log.InLocale("毎週", "Weekly"));
         log.AssertSaid(interval, "間隔 スピンボタン 1 週ごと", "Every spin button 1 week");
@@ -2272,12 +2276,13 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to Review; Enter, and Enter on the choice of this one; Tab through the switch, the start, the end, the category, and the
-    ///   three buttons; Escape.
+    /// - Tab to Review; Enter, and Enter on the choice of this one; Tab through the switch, the start, the end, the resources, the
+    ///   category, and the three buttons; Escape.
     ///
     /// Expected:
     /// - The dialog Edit appointment, its name once and no other text, and its field Title with the text Review; the switch All day;
-    ///   the groups Start Date and End Date, required, each with its first segment; the category Work; Save, Delete, and Cancel; then Review with its times.
+    ///   the groups Start Date and End Date, required, each with its first segment; the list Resources with Room 1, Review's room,
+    ///   chosen; the category Work; Save, Delete, and Cancel; then Review with its times.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -2295,6 +2300,7 @@ public sealed class SampleSpeechTests
         int allDay = keys.Add("tab");
         int start = keys.Add("tab");
         int end = keys.Add("tab");
+        int resources = keys.Add("tab");
         int category = keys.Add("tab");
         int save = keys.Add("tab");
         int delete = keys.Add("tab");
@@ -2314,6 +2320,8 @@ public sealed class SampleSpeechTests
         log.AssertSaid(start, "開始日 グループ 必須", "Start Date grouping required");
         log.AssertSaid(start, "年 スピンボタン 2000", "Month spin button 1");
         log.AssertSaid(end, "終了日 グループ 必須", "End Date grouping required");
+        log.AssertSaid(resources, "リソース リスト", "Resources list");
+        log.AssertSaid(resources, "Room 1 1の2", "Room 1 1 of 2");
         AssertSaidWith(log, category, log.InLocale("分類 コンボボックス", "Category combo box"), "Work");
         log.AssertSaid(save, "保存 ボタン", "Save button");
         log.AssertSaid(delete, "削除 ボタン", "Delete button");
