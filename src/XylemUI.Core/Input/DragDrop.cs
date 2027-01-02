@@ -98,6 +98,12 @@ public sealed record DropTargetOptions<T>
     public Func<T, bool>? CanDrop { get; init; }
 
     /// <summary>
+    /// Gets whether the target takes a value at a point, in logical pixels from its top left; with <see langword="null"/>, the default,
+    /// it takes it anywhere. It is asked after <see cref="CanDrop"/>, at each move of the drag.
+    /// </summary>
+    internal Func<T, Vector2, bool>? CanDropAt { get; init; }
+
+    /// <summary>
     /// Gets the effects the target accepts; all three by default.
     /// </summary>
     public DragEffects Accepts { get; init; } = DragEffects.Copy | DragEffects.Move | DragEffects.Link;
