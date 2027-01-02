@@ -58,8 +58,9 @@ internal sealed class PopupBlock
         _framePresence = options.Motion is { } motion ? new Presence(this, motion) : null;
 
         // A standard or attached popup the anchor opens makes it expandable to assistive technology; a tooltip, a drag's preview,
-        // a popup that takes no focus, and a popup of the window do not (§4.4.1, "Expandable anchors").
-        if (options.MarksAnchor && !anchor.IsNone)
+        // a popup that takes no focus, a popup of the window, and the context menu of a node with an open state of its own do not
+        // (§4.4.1, "Expandable anchors").
+        if (options.MarksAnchor && !options.LeavesAnchorState && !anchor.IsNone)
         {
             tree.AddPopupAnchor(anchor, this);
         }
