@@ -259,6 +259,7 @@ public static partial class Primitive
                 Scope.OnCleanup(() => editing.Unbind(_field));
                 editing.Inserter = InsertAtomic;
                 editing.ForgetUndo = _editor.ForgetUndo;
+                editing.ReadsRightToLeft = ReadsRightToLeft;
             }
 
             // A field of many lines is as high as its lines between its fewest and its most (design §13.1, "内容で伸びる複数行の欄"):

@@ -402,15 +402,71 @@ public sealed class BidiFieldTests
         }
     }
 
-    private static async Task<HeadlessApp> Start(string text, TextFieldOptions options)
+    /// <summary>
+    /// A field with no reading order of its own has that of the nodes around it, and the content's with none there; its own wins.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with the text and the reading order of the case and the focus, in a box with the reading order of the case, in a window
+    ///   of the locale "ar" or "en".
+    ///
+    /// Steps:
+    /// - Press Home, then Left; read the caret.
+    ///
+    /// Expected:
+    /// - 1 when the text is read right to left, where Left goes on; else 0.
+    /// </remarks>
+    /// <param name="around">The reading order of the box; <see langword="null"/> for none.</param>
+    /// <param name="own">The field's reading order; <see langword="null"/> for none.</param>
+    /// <param name="arabic">Whether the locale is "ar", whose layout goes right to left.</param>
+    /// <param name="text">The text, A and B the Hebrew letters.</param>
+    /// <param name="rightToLeft">Whether the text is read right to left.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(null, null, false, "AB", true)]
+    [InlineData(null, null, true, "nn", false)]
+    [InlineData(TextReadingOrder.Content, null, true, "nn", false)]
+    [InlineData(TextReadingOrder.Layout, null, false, "AB", false)]
+    [InlineData(TextReadingOrder.Layout, null, true, "nn", true)]
+    [InlineData(TextReadingOrder.Layout, TextReadingOrder.Content, false, "AB", true)]
+    [InlineData(TextReadingOrder.Layout, TextReadingOrder.Content, true, "nn", false)]
+    [InlineData(TextReadingOrder.Content, TextReadingOrder.Layout, false, "AB", false)]
+    [InlineData(TextReadingOrder.Content, TextReadingOrder.Layout, true, "nn", true)]
+    public async Task ReadingOrder_IsThatAroundTheField_UnlessItHasItsOwn(
+        TextReadingOrder? around,
+        TextReadingOrder? own,
+        bool arabic,
+        string text,
+        bool rightToLeft
+    )
+    {
+        var selection = Signal.Create(default(TextSelection));
+        await using HeadlessApp app = await Start(
+            text,
+            new TextFieldOptions { ReadingOrder = own, Selection = selection },
+            around,
+            arabic ? CldrLocales.Ar : CldrLocales.En
+        );
+
+        Press(app, Key.Home);
+        Press(app, Key.Left);
+
+        Assert.Equal(TextSelection.Collapsed(rightToLeft ? 1 : 0), selection.Get());
+    }
+
+    private static async Task<HeadlessApp> Start(string text, TextFieldOptions options, TextReadingOrder? around = null, LocaleData? locale = null)
     {
         Element field = default;
         string written = text.Replace('A', '\u05D0').Replace('B', '\u05D1').Replace('G', '\u05D2');
         HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Row(field = TextField(Signal.Create(written), options).Width(300)),
+            () =>
+            {
+                Element row = Row(field = TextField(Signal.Create(written), options).Width(300));
+                return around is { } order ? row.ReadingOrder(order) : row;
+            },
             new HeadlessOptions
             {
-                SupportedLocales = [CldrLocales.En],
+                SupportedLocales = [locale ?? CldrLocales.En],
                 Width = 400,
                 Height = 200,
                 CaretBlink = false,
