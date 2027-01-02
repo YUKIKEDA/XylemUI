@@ -67,6 +67,17 @@ internal sealed partial class WindowInput
             Vector2 current = state.OffsetValue;
             Vector2 max = state.MaxOffsetValue;
             Vector2 next = current;
+
+            // What a layout moved the position by since the last frame, to keep what shows in place, moves the fling's way too.
+            Vector2 corrected = state.Corrected - drag.Corrected;
+            if (corrected != Vector2.Zero)
+            {
+                drag.Corrected = state.Corrected;
+                drag.Shift += corrected;
+                drag.SnapPosition += corrected;
+                drag.SnapTarget += corrected;
+            }
+
             if (drag.Snapping)
             {
                 double seconds = (frameTime - drag.Last).TotalSeconds;
@@ -75,12 +86,12 @@ internal sealed partial class WindowInput
             }
             else if (drag.FlingX)
             {
-                next.X = Step(ref drag.FlingX, drag.X, t, max.X);
+                next.X = Step(ref drag.FlingX, drag.X, t, drag.Shift.X, max.X);
             }
 
             if (!drag.Snapping && drag.FlingY)
             {
-                next.Y = Step(ref drag.FlingY, drag.Y, t, max.Y);
+                next.Y = Step(ref drag.FlingY, drag.Y, t, drag.Shift.Y, max.Y);
             }
 
             if (next != current)
@@ -151,9 +162,9 @@ internal sealed partial class WindowInput
     // One axis of a fling at t seconds: its position, kept in the range; the axis stops when its time is over or the range cut it
     // (Flutter's BallisticScrollActivity goes idle when the position does not move all the way, scroll_activity.dart lines 620 to
     // 621).
-    private static float Step(ref bool running, in ClampingFling fling, double t, float max)
+    private static float Step(ref bool running, in ClampingFling fling, double t, float shift, float max)
     {
-        double position = fling.At(t);
+        double position = fling.At(t) + shift;
         double kept = Math.Clamp(position, 0, max);
         if (kept != position || t >= fling.Duration)
         {
@@ -563,6 +574,8 @@ internal sealed partial class WindowInput
         drag.SnapVelocity = new Vector2(drag.FlingX ? velocity.X : 0, drag.FlingY ? velocity.Y : 0);
         drag.Flinging = true;
         drag.Started = false;
+        drag.Corrected = _tree.ScrollStateOf(drag.Container)?.Corrected ?? default;
+        drag.Shift = default;
         drag.IndexMoves = _tree.ScrollStateOf(drag.Container)?.IndexMoves ?? 0;
         return true;
     }
@@ -632,6 +645,8 @@ internal sealed partial class WindowInput
         drag.Snapping = false;
         drag.Flinging = true;
         drag.Started = false;
+        drag.Corrected = _tree.ScrollStateOf(drag.Container)?.Corrected ?? default;
+        drag.Shift = default;
         drag.IndexMoves = _tree.ScrollStateOf(drag.Container)?.IndexMoves ?? 0;
         return true;
     }
@@ -699,6 +714,10 @@ internal sealed partial class WindowInput
 
         // The container's count of moves by index when the fling started (ScrollState.IndexMoves).
         public uint IndexMoves;
+
+        // The container's corrections by layouts (ScrollState.Corrected) that the fling has taken, and those since it started.
+        public Vector2 Corrected;
+        public Vector2 Shift;
         public TimeSpan Start;
         public bool FlingX;
         public bool FlingY;

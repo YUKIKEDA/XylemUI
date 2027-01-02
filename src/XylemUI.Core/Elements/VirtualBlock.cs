@@ -644,15 +644,23 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return false;
         }
 
-        SyncAnchor();
-        if (_following || _toEnd)
+        if (Unlimited)
         {
-            StartWherePlaced();
+            // The pass's hold gave the anchor (BeginHold); the layouts since may have moved the box.
+            ReadShown();
         }
-
-        if (_following || _toEnd)
+        else
         {
-            PlaceEnd();
+            SyncAnchor();
+            if (_following || _toEnd)
+            {
+                StartWherePlaced();
+            }
+
+            if (_following || _toEnd)
+            {
+                PlaceEnd();
+            }
         }
 
         if (_anchorUnmeasured && EstimateKnown)
@@ -743,6 +751,12 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return;
         }
 
+        // The container around a list as long as its rows moves in place of its box (UiTree.MoveToHeldPlaces).
+        if (Unlimited)
+        {
+            return;
+        }
+
         // A move by index whose row is laid out now: the position again, with the row's measured length.
         if (!KeepEnd() && _hasPending && _rows.TryGetValue(_pendingKey!, out Row? target) && target.Live)
         {
@@ -755,7 +769,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         Vector2 next = OnAxis(offset);
         if (next != now)
         {
-            _ = _state.Scroll.SetOffset(next);
+            _ = _state.Scroll.Correct(next);
         }
 
         _lastOffset = offset;
@@ -764,9 +778,15 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     /// <inheritdoc/>
     public void NotePosition()
     {
+        if (Unlimited && _tree.Nodes.IsAlive(_box))
+        {
+            NoteShown();
+            return;
+        }
+
         SyncAnchor();
         FollowAtEnd();
-        WriteVisibleRange(_lastOffset);
+        WriteVisibleRange(_lastOffset, _lastOffset + ViewportLength());
         if (_options.StickyParent is not null)
         {
             PlaceSticky(_lastOffset);
@@ -862,6 +882,12 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return false;
         }
 
+        // The container around the list can have moved since the rows that show were read: the clip of the boxes cuts the others.
+        if (Unlimited)
+        {
+            return true;
+        }
+
         float offset = OffsetOnAxis(_state.Scroll.OffsetValue);
         float start = PositionOf(r.Index);
         return start < offset + ViewportLength() && start + LengthOf(r.Index) > offset;
@@ -875,9 +901,19 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             throw new ArgumentOutOfRangeException(nameof(index), index, "The index is an index of the list's items.");
         }
 
+        bool measured = _rows.TryGetValue(KeyAt(index), out Row? row) && row.Live;
+        if (Unlimited)
+        {
+            _hasPending = !measured;
+            _pendingKey = KeyAt(index);
+            _pendingAlign = align;
+            MoveAround(index, align);
+            _tree.WindowOf(_box).NoteWork();
+            return;
+        }
+
         _state.Scroll.NoteIndexMove();
         SyncAnchor();
-        bool measured = _rows.TryGetValue(KeyAt(index), out Row? row) && row.Live;
         PlaceIndex(index, align);
         _hasPending = !measured;
         _pendingKey = KeyAt(index);
@@ -1119,10 +1155,18 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return;
         }
 
+        if (TargetOf(index, align, AnchorOffset(), ViewportLength()) is { } target)
+        {
+            PlaceAt(target);
+        }
+    }
+
+    // The position that shows a row as an alignment says, in a viewport of a length at a position; null when the nearest shows it
+    // already.
+    private float? TargetOf(int index, ScrollAlign align, float offset, float view)
+    {
         float start = PositionOf(index);
         float length = LengthOf(index);
-        float view = ViewportLength();
-        float offset = AnchorOffset();
 
         // The rows that would stay at the start over the row take that much of the viewport's start.
         float stack = _options.StickyParent is { } parentOf ? StackOver(parentOf, index) : 0;
@@ -1130,7 +1174,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         {
             if (start >= offset + stack && start + length <= offset + view)
             {
-                return;
+                return null;
             }
 
             align = start < offset + stack || length > view - stack ? ScrollAlign.Top : ScrollAlign.Bottom;
@@ -1142,7 +1186,9 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             ScrollAlign.Center => start - ((view - length) / 2),
             _ => start + length - view,
         };
-        PlaceAt(Math.Max(0, target));
+
+        // Parts of the page before a list as long as its rows can show over its first row.
+        return Unlimited ? target : Math.Max(0, target);
     }
 
     // Puts the anchor on the row at a position, and how far into it.
@@ -1545,10 +1591,11 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return (_anchor, _anchor);
         }
 
-        float offset = AnchorOffset();
         float cache = _options.CacheExtent;
-        int first = IndexAt(Math.Max(0, offset - cache));
-        int last = IndexAt(Math.Max(0, offset + ViewportLength() + cache));
+        float from = Unlimited ? _shownStart : AnchorOffset();
+        float to = Unlimited ? _shownEnd : from + ViewportLength();
+        int first = IndexAt(Math.Max(0, from - cache));
+        int last = IndexAt(Math.Max(0, to + cache));
         if (round > 0 && _last >= 0)
         {
             int more = 1 << Math.Min(round - 1, 20);
@@ -1719,8 +1766,8 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         return _horizontal ? viewport.Width : viewport.Height;
     }
 
-    // The rows that show at a position: from the row at it to the last that starts before the viewport's end.
-    private void WriteVisibleRange(float offset)
+    // The rows that show from a position to another: from the row at the first to the last that starts before the second.
+    private void WriteVisibleRange(float offset, float end)
     {
         if (_count == 0)
         {
@@ -1728,7 +1775,6 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             return;
         }
 
-        float end = offset + ViewportLength();
         int first = IndexAt(offset);
         int last = IndexAt(end);
         if (last > first && PositionOf(last) >= end)
@@ -2094,7 +2140,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     {
         _stickyCount = 0;
         _askedCount = 0;
-        if (_count == 0)
+        if (_count == 0 || (Unlimited && !Shows))
         {
             return;
         }
@@ -2129,6 +2175,13 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
                 }
             }
 
+            // The end of a list as long as its rows can show under the viewport's start: it pushes the rows out as the next one does.
+            if (Unlimited && !pushed && ContentLength() - extent < y)
+            {
+                at = ContentLength() - extent;
+                pushed = true;
+            }
+
             if (_stickyCount == _stickyIndex.Length)
             {
                 Array.Resize(ref _stickyIndex, _stickyCount * 2);
@@ -2157,7 +2210,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             row.Sticky = false;
         }
 
-        FindSticky(_options.StickyParent!, AnchorOffset());
+        FindSticky(_options.StickyParent!, Unlimited ? Math.Clamp(_shownStart, 0, RowsLength) : AnchorOffset());
         for (int slot = 0; slot < _stickyCount; slot++)
         {
             int index = _stickyIndex[slot];

@@ -1391,6 +1391,7 @@ internal sealed partial class UiTree
             return;
         }
 
+        rows.HeldPlaces.Clear();
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -1455,11 +1456,25 @@ internal sealed partial class UiTree
                 pair.Value.AfterLayout();
             }
 
+            // The containers around the lists as long as their rows move before the ranges keep their positions.
+            if (rows.HoldsPlaces)
+            {
+                MoveToHeldPlaces(rows);
+            }
+
             foreach (KeyValuePair<NodeHandle, ScrollState> pair in rows.ScrollStates)
             {
                 if (Nodes.IsAlive(pair.Key) && Nodes.GetRef(pair.Key).Layout.WasLaidOut)
                 {
                     PublishScrollRange(pair.Key, pair.Value);
+                }
+            }
+
+            if (rows.HoldsPlaces)
+            {
+                foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in rows.VirtualHosts)
+                {
+                    pair.Value.EndHold();
                 }
             }
 
@@ -1916,9 +1931,18 @@ internal sealed partial class UiTree
 
         // A row made or taken out may make or end a list inside it: the lists are read into a list of their own first.
         rows.HostsToRun.Clear();
+        bool unlimited = false;
         foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in rows.VirtualHosts)
         {
             rows.HostsToRun.Add(pair.Key);
+            unlimited |= pair.Value.Unlimited;
+        }
+
+        // Only a window with a list as long as its rows looks at the boxes around one.
+        rows.HoldsPlaces = unlimited;
+        if (unlimited)
+        {
+            HoldPlaces(rows, round);
         }
 
         bool changed = false;

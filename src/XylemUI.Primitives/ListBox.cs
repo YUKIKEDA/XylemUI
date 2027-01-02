@@ -1184,8 +1184,7 @@ public static partial class Primitive
         // can be chosen, toward the move and then back.
         private int Page(int at, int step)
         {
-            Rect rect = _tree.Nodes.GetRef(_box).Layout.Rect;
-            float viewport = _settings.Orientation == SemanticsOrientation.Horizontal ? rect.Width : rect.Height;
+            float viewport = _tree.PageLengthOf(_box, _settings.Orientation == SemanticsOrientation.Horizontal);
             float position = _list.PositionOf(RowIndex(at)) + (step * viewport);
             int reached = _list.IndexAt(position);
 
@@ -1280,8 +1279,7 @@ public static partial class Primitive
         // and then back.
         private int GridPage(IVirtualHost host, TileLines lines, int at, int step, int column)
         {
-            Rect rect = _tree.Nodes.GetRef(_box).Layout.Rect;
-            float viewport = host.Horizontal ? rect.Width : rect.Height;
+            float viewport = _tree.PageLengthOf(_box, host.Horizontal);
             IndexRange own = lines.LineOf(RowIndex(at));
             float position = host.PositionOf(own.Start) + (step * viewport);
             int row = host.IndexAt(position);

@@ -148,6 +148,58 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     bool LengthChanged { get; set; }
 
     /// <summary>
+    /// Gets a value indicating whether the last layout gave the box the length of all its rows, with no length or limit of its own
+    /// (design §3.4, "長さの限りが無い場所の一覧"): the container around it scrolls its rows.
+    /// </summary>
+    bool Unlimited { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the list joined the running pass's hold (<see cref="BeginHold"/>).
+    /// </summary>
+    bool IsHolding { get; }
+
+    /// <summary>
+    /// Notes, at the layout of the box, whether its length is that of all its rows (<see cref="Unlimited"/>).
+    /// </summary>
+    /// <param name="asLongAsRows">Whether it is.</param>
+    void NoteLength(bool asLongAsRows);
+
+    /// <summary>
+    /// Begins the hold of an <see cref="Unlimited"/> list in a layout pass: reads the part of it that shows, and takes the row at the
+    /// start of that part as the anchor.
+    /// </summary>
+    /// <param name="offset">The position of the container that scrolls it, along its axis.</param>
+    /// <param name="pageAtEnd">Whether that container is at its end.</param>
+    /// <returns>What the list can hold where it shows.</returns>
+    HoldKind BeginHold(float offset, bool pageAtEnd);
+
+    /// <summary>
+    /// Returns where a held place was when the hold began, from the start of the box's border box.
+    /// </summary>
+    /// <param name="kind">What is held.</param>
+    /// <returns>The place.</returns>
+    float HeldStart(HoldKind kind);
+
+    /// <summary>
+    /// Returns where a held place is now, from the start of the box's border box.
+    /// </summary>
+    /// <param name="kind">What is held.</param>
+    /// <returns>The place.</returns>
+    float HeldPosition(HoldKind kind);
+
+    /// <summary>
+    /// Returns how far the list's own rows moved a held place since the hold began.
+    /// </summary>
+    /// <param name="kind">What is held.</param>
+    /// <returns>The way; negative toward the start.</returns>
+    float HeldGrowth(HoldKind kind);
+
+    /// <summary>
+    /// Ends the hold, after the scroll ranges are written: a move by index whose row is measured now is placed again.
+    /// </summary>
+    void EndHold();
+
+    /// <summary>
     /// Returns the end of the box's scrollable overflow along the axis that scrolls, from its padding box's start: the padding
     /// before, the rows, and the padding after.
     /// </summary>
