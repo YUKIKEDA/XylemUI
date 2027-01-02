@@ -160,9 +160,9 @@ internal static class DockCost
 
         public int Nodes => Count(_root);
 
-        // Times the stages of an input's frame over the samples, after a warm-up; then the bytes and the layouts of a number of frames. The warm-up of a
-        // sweep is two of them: a text keeps its lines at the last four widths, and each of the four grows when it first meets a width
-        // that gives the text more lines. From the third sweep on, the drag allocates nothing.
+        // Times the stages of an input's frame over the samples, after a warm-up; then the bytes and the layouts of a number of frames.
+        // The warm-up of a sweep is two of them: a text keeps its lines at the last four widths, and each of the four grows when it
+        // first meets a width that gives the text more lines. From the third sweep on, the drag allocates nothing.
         public void Write(Report report, string name, Action input, int frames, int warmUp = 40)
         {
             for (int i = 0; i < warmUp; i++)
