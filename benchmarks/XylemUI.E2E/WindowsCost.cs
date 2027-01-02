@@ -16,6 +16,7 @@ internal static class WindowsCost
     {
         UiThread.Initialize();
         using var report = new Report("windows-arena");
+        report.Number("code", CodeBefore.Take(1, 2) + CodeAfter.Take(3, 4));
         foreach (bool states in new[] { false, true })
         {
             string name = states ? "states" : "plain";
