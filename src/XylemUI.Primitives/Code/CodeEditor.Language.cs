@@ -229,28 +229,30 @@ internal sealed partial class CodeEditor
         string after = _buffer.GetText(selection.End, end - selection.End);
         string indent = before[..BlankLength(start, selection.Start)];
         string lineBreak = LineBreak(line);
-        switch (EnterActionOf(language, before, after))
+        (EnterAction action, string append) = EnterActionOf(language, before, after);
+        switch (action)
         {
             case EnterAction.Indent:
-                return Type(string.Concat(lineBreak, Deeper(indent)), now);
+                return Type(string.Concat(lineBreak, Deeper(indent), append), now);
             case EnterAction.IndentOutdent:
-                string inner = string.Concat(lineBreak, Deeper(indent));
+                string inner = string.Concat(lineBreak, Deeper(indent), append);
                 string text = string.Concat(inner, lineBreak, indent);
                 return Replace(selection.Start, selection.End, text, TextSelection.Collapsed(selection.Start + inner.Length), now, joins: true);
             case EnterAction.Outdent:
-                return Type(string.Concat(lineBreak, Shallower(indent)), now);
+                return Type(string.Concat(lineBreak, Shallower(indent), append), now);
             default:
-                return Type(string.Concat(lineBreak, indent), now);
+                return Type(string.Concat(lineBreak, indent, append), now);
         }
     }
 
-    private static EnterAction EnterActionOf(CodeLanguage language, string before, string after)
+    // The action of the first rule that matches, with its text for the new line, else the action of the brackets.
+    private static (EnterAction Action, string Append) EnterActionOf(CodeLanguage language, string before, string after)
     {
         foreach (EnterRule rule in language.EnterRules)
         {
             if (rule.Before.IsMatch(before) && (rule.After is null || rule.After.IsMatch(after)))
             {
-                return rule.Action;
+                return (rule.Action, rule.AppendText);
             }
         }
 
@@ -260,7 +262,7 @@ internal sealed partial class CodeEditor
             {
                 if (EndsWithOpen(before, pair.Open) && StartsWithClose(after, pair.Close))
                 {
-                    return EnterAction.IndentOutdent;
+                    return (EnterAction.IndentOutdent, string.Empty);
                 }
             }
         }
@@ -271,12 +273,12 @@ internal sealed partial class CodeEditor
             {
                 if (EndsWithOpen(before, pair.Open))
                 {
-                    return EnterAction.Indent;
+                    return (EnterAction.Indent, string.Empty);
                 }
             }
         }
 
-        return EnterAction.None;
+        return (EnterAction.None, string.Empty);
     }
 
     // An indent to the next tab stop.

@@ -39,8 +39,10 @@ public sealed record CodeLanguage
 
     /// <summary>
     /// Gets the settings of the languages written like C: <c>{}</c>, <c>[]</c>, and <c>()</c> closed, indented after, and put around a
-    /// selection; <c>""</c> and <c>''</c> closed outside strings and comments and put around a selection; and <c>&lt;&gt;</c> put around
-    /// a selection.
+    /// selection; <c>""</c> and <c>''</c> closed outside strings and comments and put around a selection; <c>&lt;&gt;</c> put around
+    /// a selection; and <c>/// </c> or <c>// </c> written on the next line by Enter in a comment, as VS Code's C# settings write them
+    /// (<c>extensions/csharp/language-configuration.json</c>, lines 103 to 122): after <c>///</c> always, and after <c>//</c> and a
+    /// character when text follows the caret.
     /// </summary>
     public static CodeLanguage CLike { get; } =
         new()
@@ -55,6 +57,16 @@ public sealed record CodeLanguage
             ],
             Surround = [new("{", "}"), new("[", "]"), new("(", ")"), new("<", ">"), new("'", "'"), new("\"", "\"")],
             Brackets = [new("{", "}"), new("[", "]"), new("(", ")")],
+            EnterRules =
+            [
+                new(new Regex(@"^\s*///", RegexOptions.CultureInvariant), null, EnterAction.None, "/// "),
+                new(
+                    new Regex(@"^\s*//\s*\S|\s//\s+\S", RegexOptions.CultureInvariant),
+                    new Regex(@"^(?!\s*$)", RegexOptions.CultureInvariant),
+                    EnterAction.None,
+                    "// "
+                ),
+            ],
         };
 
     /// <inheritdoc/>
@@ -129,12 +141,14 @@ public enum TokenPlaces : byte
 
 /// <summary>
 /// A rule for Enter (design §13.1, "本格的なコードエディタ"): where the text before the caret in its line matches <paramref name="Before"/>
-/// and the text after it matches <paramref name="After"/>, the new line is indented by <paramref name="Action"/>.
+/// and the text after it matches <paramref name="After"/>, the new line is indented by <paramref name="Action"/> and starts with
+/// <paramref name="AppendText"/> after its indent (VS Code's <c>appendText</c>).
 /// </summary>
 /// <param name="Before">What the line's text before the caret matches.</param>
 /// <param name="After">What the line's text after the caret matches; <see langword="null"/> for any.</param>
 /// <param name="Action">How the new line is indented.</param>
-public sealed record EnterRule(Regex Before, Regex? After, EnterAction Action)
+/// <param name="AppendText">The text written on the new line after its indent.</param>
+public sealed record EnterRule(Regex Before, Regex? After, EnterAction Action, string AppendText = "")
 {
     /// <inheritdoc/>
     public override string ToString()

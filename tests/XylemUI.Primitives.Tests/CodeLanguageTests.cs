@@ -370,6 +370,72 @@ public sealed class CodeLanguageTests
     }
 
     /// <summary>
+    /// Enter in a comment writes "/// " or "// " on the next line as VS Code's C# settings do (design §13.1, the six points of the 11th
+    /// round): after "///" always (a); after "//" only when text follows the caret (b); not when no character follows "//" (c); always
+    /// with a space (d); at the indent of the line, and after code only with spaces around "//" (e); "///" before "//", and both before
+    /// the brackets (f).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text and a caret; the language <see cref="CodeLanguage.CLike"/>.
+    ///
+    /// Steps:
+    /// - Press Enter.
+    ///
+    /// Expected:
+    /// - The text and the caret given.
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    /// <param name="caret">The caret.</param>
+    /// <param name="expected">The text after.</param>
+    /// <param name="after">The caret after.</param>
+    [Theory]
+    [InlineData("/// ab", 6, "/// ab\n/// ", 11)]
+    [InlineData("  /// ab", 6, "  /// \n  /// ab", 13)]
+    [InlineData("// abcd", 5, "// ab\n// cd", 9)]
+    [InlineData("// abcd", 7, "// abcd\n", 8)]
+    [InlineData("//x", 2, "//\nx", 3)]
+    [InlineData("// x", 3, "// \nx", 4)]
+    [InlineData("//abcd", 4, "//ab\n// cd", 8)]
+    [InlineData("    x = 1; // abcd", 16, "    x = 1; // ab\n    // cd", 24)]
+    [InlineData("x=1;//abcd", 8, "x=1;//ab\ncd", 9)]
+    [InlineData("// {}", 4, "// {\n// }", 8)]
+    public void Newline_WritesTheCommentOnTheNextLine(string text, int caret, string expected, int after)
+    {
+        (TextBuffer buffer, CodeEditor editor) = Make(text, TextSelection.Collapsed(caret), CodeLanguage.CLike);
+
+        Assert.True(editor.Newline(Start));
+
+        Assert.Equal(expected, TextOf(buffer));
+        Assert.Equal(TextSelection.Collapsed(after), editor.Selection);
+    }
+
+    /// <summary>
+    /// Enter and the comment it writes on the next line are undone in one step (design §13.1, 導いた: one key's edit).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The text "// abcd" with the caret after "ab"; the language <see cref="CodeLanguage.CLike"/>.
+    ///
+    /// Steps:
+    /// - Press Enter; undo.
+    ///
+    /// Expected:
+    /// - "// abcd" again, with the caret after "ab".
+    /// </remarks>
+    [Fact]
+    public void Newline_UndoesTheCommentWithEnter()
+    {
+        (TextBuffer buffer, CodeEditor editor) = Make("// abcd", TextSelection.Collapsed(5), CodeLanguage.CLike);
+        Assert.True(editor.Newline(Start));
+
+        Assert.True(editor.Undo());
+
+        Assert.Equal("// abcd", TextOf(buffer));
+        Assert.Equal(TextSelection.Collapsed(5), editor.Selection);
+    }
+
+    /// <summary>
     /// Without a language, typing, Backspace, and Enter do what they did before row CE1a.
     /// </summary>
     /// <remarks>
