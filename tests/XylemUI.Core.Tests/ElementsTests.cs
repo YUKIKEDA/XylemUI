@@ -1599,14 +1599,14 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
     ///   <see cref="AlignItems"/> in turn on the row and on the grid, and read the property after each.
     ///
     /// Expected:
-    /// - The same counts (10 and 8); after each set, the property is the keyword whose name is the value's, with <c>Safe</c> false.
+    /// - The same counts (10 each); after each set, the property is the keyword whose name is the value's, with <c>Safe</c> false.
     /// </remarks>
     [Fact]
     public void JustifyContentAndAlignItems_EachValue_MapsToTheKeywordOfTheSameName() =>
         ui.Invoke(() =>
         {
             Assert.Equal((10, 10), (Enum.GetValues<JustifyContent>().Length, Enum.GetValues<AlignContentKeyword>().Length));
-            Assert.Equal((8, 8), (Enum.GetValues<AlignItems>().Length, Enum.GetValues<AlignItemsKeyword>().Length));
+            Assert.Equal((10, 10), (Enum.GetValues<AlignItems>().Length, Enum.GetValues<AlignItemsKeyword>().Length));
             var scene = new Scene();
             Element row = default;
             Element grid = default;
@@ -1769,7 +1769,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
     /// - A scene with a row and a grid of one column.
     ///
     /// Steps:
-    /// - Call <c>JustifyContent</c> with 10 and 255 and <c>AlignItems</c> with 8 and 255 on each; then <c>SpaceEvenly</c> (9) and
+    /// - Call <c>JustifyContent</c> with 10 and 255 and <c>AlignItems</c> with 10 and 255 on each; then <c>SpaceEvenly</c> (9) and
     ///   <c>Stretch</c> (7).
     ///
     /// Expected:
@@ -1790,7 +1790,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
             {
                 Assert.Throws<ArgumentOutOfRangeException>(() => container.JustifyContent((JustifyContent)10));
                 Assert.Throws<ArgumentOutOfRangeException>(() => container.JustifyContent((JustifyContent)255));
-                Assert.Throws<ArgumentOutOfRangeException>(() => container.AlignItems((AlignItems)8));
+                Assert.Throws<ArgumentOutOfRangeException>(() => container.AlignItems((AlignItems)10));
                 Assert.Throws<ArgumentOutOfRangeException>(() => container.AlignItems((AlignItems)255));
             }
 

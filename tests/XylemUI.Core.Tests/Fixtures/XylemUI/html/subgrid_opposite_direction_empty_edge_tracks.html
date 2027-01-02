@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    The empty edge tracks of a right-to-left subgrid take the padding at their own sides
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: auto auto auto; grid-auto-rows: 20px;">
+  <div style="display: grid; direction: rtl; grid-column: 1 / span 3; grid-template-columns: subgrid; padding-left: 7px; padding-right: 20px;">
+    <div style="width: 30px; grid-column: 2;"></div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    self-start and self-end follow the item's own direction across a column, a block, and a grid's cell
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: flex; width: 200px;">
+  <div style="display: flex; flex-direction: column; width: 60px; align-items: self-start;">
+    <div style="width: 20px; height: 10px;"></div>
+    <div style="width: 20px; height: 10px; direction: rtl;"></div>
+    <div style="width: 20px; height: 10px; direction: rtl; align-self: self-end;"></div>
+    <div style="width: 80px; height: 10px; direction: rtl; align-self: safe self-start;"></div>
+  </div>
+  <div style="display: grid; grid-template-columns: 60px; justify-items: self-end; direction: rtl;">
+    <div style="width: 20px; height: 10px;"></div>
+    <div style="width: 20px; height: 10px; direction: ltr;"></div>
+    <div style="width: 20px; height: 10px; direction: ltr; justify-self: self-start; align-self: self-end;"></div>
+    <div style="position: absolute; width: 20px; height: 10px; direction: ltr;"></div>
+  </div>
+</div>
+
+</body>
+</html>

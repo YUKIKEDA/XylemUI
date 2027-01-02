@@ -491,7 +491,16 @@ public sealed partial class ElementsTests
                 JustifyContent.FlexEnd,
                 JustifyContent.Center,
             ];
-            AlignItems[] itemPositions = [AlignItems.Start, AlignItems.End, AlignItems.FlexStart, AlignItems.FlexEnd, AlignItems.Center];
+            AlignItems[] itemPositions =
+            [
+                AlignItems.Start,
+                AlignItems.End,
+                AlignItems.FlexStart,
+                AlignItems.FlexEnd,
+                AlignItems.Center,
+                AlignItems.SelfStart,
+                AlignItems.SelfEnd,
+            ];
             var written = new List<(OverflowAlignment, JustifyContent)>();
             written.AddRange(Enum.GetValues<JustifyContent>().Select(v => (OverflowAlignment.Default, v)));
             written.AddRange(contentPositions.Select(v => (OverflowAlignment.Safe, v)));

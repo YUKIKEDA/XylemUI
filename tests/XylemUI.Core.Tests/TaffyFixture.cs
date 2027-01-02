@@ -537,6 +537,8 @@ internal static class TaffyFixture
                 "center" => AlignItemsKeyword.Center,
                 "baseline" => AlignItemsKeyword.Baseline,
                 "stretch" => AlignItemsKeyword.Stretch,
+                "self-start" => AlignItemsKeyword.SelfStart,
+                "self-end" => AlignItemsKeyword.SelfEnd,
                 _ => throw new InvalidOperationException($"The alignment {value} is not read by these tests."),
             },
             safe

@@ -41,7 +41,13 @@ internal sealed partial class UiTree
             return;
         }
 
+        bool before = Nodes.GetRef(node).Layout.Style.RightToLeft;
         ResolveDirections(node, value ?? (parent.IsNone ? null : Nodes.GetRef(parent).Layout.Style.GivenDirection));
+        if (!parent.IsNone && Nodes.GetRef(node).Layout.Style.RightToLeft != before)
+        {
+            // The parent reads the child's direction (AlignItems.SelfStart), as it reads the rest of its style (SetStyle).
+            Invalidation.MarkStages(this, parent, DirtyFlags.Layout);
+        }
     }
 
     /// <summary>

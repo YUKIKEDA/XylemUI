@@ -392,7 +392,7 @@ internal static partial class LayoutEngine
             item.HasKeywordLimits = c.Layout.HasKeywordLimits;
             item.IsScrollContainer = s.OverflowX >= Overflow.Hidden || s.OverflowY >= Overflow.Hidden;
             item.MainScrolls = (row ? s.OverflowX : s.OverflowY) >= Overflow.Hidden;
-            ItemAlignment alignSelf = s.AlignSelf ?? constants.AlignItems;
+            ItemAlignment alignSelf = (s.AlignSelf ?? constants.AlignItems).Resolve(!row && s.RightToLeft != constants.RightToLeft);
             item.AlignSelf = alignSelf.Keyword == AlignItemsKeyword.Normal ? alignSelf with { Keyword = AlignItemsKeyword.Stretch } : alignSelf;
             constants.AnyBaseline |= item.AlignSelf.Keyword == AlignItemsKeyword.Baseline;
             constants.AnyAutoMargin |= item.AutoLeft | item.AutoTop | item.AutoRight | item.AutoBottom;

@@ -7,7 +7,7 @@ internal static partial class LayoutEngine
     private static ref readonly LayoutStyle StyleOf(UiTree tree, in GridItemState item) => ref tree.Nodes.GetRef(item.Node).Layout.Style;
 
     // 8. The tracks' offsets in an axis by its content alignment (Taffy's align_tracks, alignment.rs): the free space goes before
-    // and between the tracks that are not collapsed; the gaps are tracks already. Left to right only (row P03 adds the other).
+    // and between the tracks that are not collapsed; the gaps are tracks already. A right-to-left grid's columns are in the mirror.
     private static void AlignTracks(float contentSize, float origin, Span<GridTrackState> tracks, ContentAlignment alignment)
     {
         float free = contentSize - SumBaseSizes(tracks);
@@ -67,7 +67,7 @@ internal static partial class LayoutEngine
         var area = new Size(right - left, bottom - top);
         if (item.Bare && !tree.Nodes.GetRef(item.Node).Layout.HasInset)
         {
-            return PositionBareGridItem(tree, in item, left, right, top, bottom, area, measureOnly);
+            return PositionBareGridItem(tree, in item, left, right, top, bottom, area, in c, measureOnly);
         }
 
         // What the item's style gives, read before its layout: no ref into the arena is held across a measurement (design §2.5),
@@ -86,7 +86,7 @@ internal static partial class LayoutEngine
             ratio
         );
         OptionalSize max = WithAspectRatio(new OptionalSize(s.MaxWidth.Resolve(area.Width), s.MaxHeight.Resolve(area.Height)), ratio);
-        (float dx, float dy) = RelativeOffset(in s, area.Width, area.Height, rightToLeft: false);
+        (float dx, float dy) = RelativeOffset(in s, area.Width, area.Height, c.RightToLeft);
         EdgeInsets<LengthPercentageAuto> margin = s.Margin;
 
         ItemAlignment horizontal = item.JustifySelf;
@@ -107,6 +107,11 @@ internal static partial class LayoutEngine
 
         float marginLeft = margin.Left.Resolve(area.Width);
         float marginRight = margin.Right.Resolve(area.Width);
+        if (c.RightToLeft)
+        {
+            (marginLeft, marginRight) = (marginRight, marginLeft);
+        }
+
         float marginTop = margin.Top.Resolve(area.Width);
         float marginBottom = margin.Bottom.Resolve(area.Width);
         var stretch = new Size(
@@ -270,6 +275,7 @@ internal static partial class LayoutEngine
         }
 
         float x = AlignInArea(left, right, horizontal, final.Width, marginLeft, marginRight, 0);
+        x = c.RightToLeft ? c.Width - x - final.Width : x;
         tree.Nodes.GetRef(item.Node).Layout.RelativeY = dy;
         Place(tree, item.Node, x + dx, y + dy);
         return float.NaN;
@@ -285,6 +291,7 @@ internal static partial class LayoutEngine
         float top,
         float bottom,
         Size area,
+        in GridConstants c,
         bool measureOnly
     )
     {
@@ -318,12 +325,13 @@ internal static partial class LayoutEngine
 
         float width = Math.Max(knownWidth, 0);
         float x = AlignInArea(left, right, horizontal, width, 0, 0, 0);
+        x = c.RightToLeft ? c.Width - x - width : x;
         tree.Nodes.GetRef(item.Node).Layout.RelativeY = 0;
         Place(tree, item.Node, x, y);
         return float.NaN;
     }
 
-    // An item's start in one axis of its grid area (Taffy's align_item_within_area, left to right): auto margins share the free
+    // An item's start in one axis of its grid area (Taffy's align_item_within_area, in the mirror for a right-to-left grid): auto margins share the free
     // space; a safe alignment that overflows starts; baseline and stretch start.
     private static float AlignInArea(float start, float end, ItemAlignment alignment, float size, float marginStart, float marginEnd, float shim)
     {
@@ -376,7 +384,8 @@ internal static partial class LayoutEngine
             else if (s.Position == Position.Absolute && s.Pinned && scrolls)
             {
                 // A pinned child is placed against the inner border edge, not the grid's lines (design §13.1, "The scroll group").
-                LayOutAbsoluteChild(tree, child, in s, containerSize, c.Border, PinnedStaticX(c.Border, containerSize), PinnedStaticY(c.Border));
+                Edges frame = c.RightToLeft ? Mirrored(c.Border) : c.Border;
+                LayOutAbsoluteChild(tree, child, in s, containerSize, frame, PinnedStaticX(frame, containerSize), PinnedStaticY(frame));
             }
             else if (s.Position == Position.Absolute)
             {
@@ -386,6 +395,13 @@ internal static partial class LayoutEngine
                 (int rowStart, int rowEnd) = AbsoluteLines(OriginZeroPlacement.Of(s.GridRow, rowLines.Counts.Explicit, rowLines.Names));
                 StaticArea areaX = columnLines.ContainingBlock(columnStart, columnEnd, paddingX);
                 StaticArea areaY = rowLines.ContainingBlock(rowStart, rowEnd, paddingY);
+                StaticArea staticX = columnLines.StaticArea(columnStart, columnEnd, paddingX);
+                if (c.RightToLeft)
+                {
+                    // LayOutAbsoluteChild takes places from the left edge, and finds the container's start itself.
+                    areaX = areaX.Mirrored(containerSize.Width);
+                    staticX = staticX.Mirrored(containerSize.Width);
+                }
 
                 // The containing block, given as the border that leaves it inside the container.
                 var area = new Edges(areaX.Start, areaY.Start, containerSize.Width - areaX.End, containerSize.Height - areaY.End);
@@ -395,8 +411,8 @@ internal static partial class LayoutEngine
                     in s,
                     containerSize,
                     area,
-                    StaticPosition.Of(s.JustifySelf ?? c.JustifyItems, columnLines.StaticArea(columnStart, columnEnd, paddingX)),
-                    StaticPosition.Of(s.AlignSelf ?? c.AlignItems, rowLines.StaticArea(rowStart, rowEnd, paddingY))
+                    StaticPosition.Of((s.JustifySelf ?? c.JustifyItems).Resolve(s.RightToLeft != c.RightToLeft), staticX),
+                    StaticPosition.Of((s.AlignSelf ?? c.AlignItems).Resolve(opposite: false), rowLines.StaticArea(rowStart, rowEnd, paddingY))
                 );
             }
 

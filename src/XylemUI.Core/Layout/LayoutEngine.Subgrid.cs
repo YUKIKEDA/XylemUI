@@ -285,7 +285,8 @@ internal static partial class LayoutEngine
         ScratchStack<GridItemState> itemScratch,
         int itemTop,
         Span<GridItemState> items,
-        float marginBasis
+        float marginBasis,
+        bool rightToLeft
     )
     {
         int count = 0;
@@ -327,10 +328,10 @@ internal static partial class LayoutEngine
 
                 ref readonly GridItemState subgrid = ref items[i];
                 ref readonly LayoutStyle style = ref StyleOf(tree, in subgrid);
-                Edges room =
+                Edges box =
                     EdgeInsets.ResolveOrZero(style.Margin, marginBasis)
-                    + SideOf(in subgrid).Extra
                     + WithGutter(EdgeInsets.ResolveOrZero(style.Padding, marginBasis) + BorderOf(tree, in style, marginBasis), in style);
+                Edges room = (rightToLeft ? Mirrored(box) : box) + SideOf(in subgrid).Extra;
                 float before = inline ? room.Left : room.Top;
                 float after = inline ? room.Right : room.Bottom;
                 int start = inline ? subgrid.ColumnStart : subgrid.RowStart;
@@ -425,6 +426,9 @@ internal static partial class LayoutEngine
         // What the margins of the subgrid items resolve against.
         public readonly float MarginBasis;
 
+        // Whether the grid runs right to left.
+        public readonly bool RightToLeft;
+
         public SubgridParent(
             TrackCounts columnCounts,
             TrackCounts rowCounts,
@@ -434,7 +438,8 @@ internal static partial class LayoutEngine
             float rowGap,
             float columnBaseGap,
             float rowBaseGap,
-            float marginBasis
+            float marginBasis,
+            bool rightToLeft
         )
         {
             ColumnCounts = columnCounts;
@@ -446,6 +451,7 @@ internal static partial class LayoutEngine
             ColumnBaseGap = columnBaseGap;
             RowBaseGap = rowBaseGap;
             MarginBasis = marginBasis;
+            RightToLeft = rightToLeft;
         }
     }
 
@@ -530,7 +536,7 @@ internal static partial class LayoutEngine
                 SideOf(in items[i]).HoistStart = next;
                 for (int k = 0; k < count; k++)
                 {
-                    items[next++] = Hoist(subgrids, start + k, in items[i]);
+                    items[next++] = Hoist(subgrids, start + k, in items[i], subgrids.Frames[SideOf(in items[i]).Frame].Columns.Reversed);
                 }
             }
 
@@ -551,7 +557,7 @@ internal static partial class LayoutEngine
 
     // An item a subgrid gave, with its lines in this grid in the axes the subgrid shares; in the others it takes the subgrid's
     // area and does not size this grid's tracks.
-    private static GridItemState Hoist(SubgridStack subgrids, int entry, in GridItemState subgrid)
+    private static GridItemState Hoist(SubgridStack subgrids, int entry, in GridItemState subgrid, bool reversed)
     {
         GridItemState item = subgrids.Exports[entry];
         SubgridItemState side = subgrids.ExportSides[entry];
@@ -559,8 +565,17 @@ internal static partial class LayoutEngine
         byte shared = parent.SubgridAxes;
         if ((shared & ColumnAxis) != 0)
         {
-            item.ColumnStart += subgrid.ColumnStart;
-            item.ColumnEnd += subgrid.ColumnStart;
+            if (reversed)
+            {
+                // The subgrid counts its columns from this grid's end, and its items' start is their end here.
+                (item.ColumnStart, item.ColumnEnd) = (subgrid.ColumnEnd - item.ColumnEnd, subgrid.ColumnEnd - item.ColumnStart);
+                side.Extra = Mirrored(side.Extra);
+            }
+            else
+            {
+                item.ColumnStart += subgrid.ColumnStart;
+                item.ColumnEnd += subgrid.ColumnStart;
+            }
         }
         else
         {
@@ -618,7 +633,10 @@ internal static partial class LayoutEngine
     // item of the grid's own, the names of the lines it spans.
     private static int PushSubgridFrame(UiTree tree, SubgridStack subgrids, in GridItemState item, SubgridMode mode, scoped in SubgridParent parent)
     {
-        Edges margin = EdgeInsets.ResolveOrZero(StyleOf(tree, in item).Margin, parent.MarginBasis);
+        ref readonly LayoutStyle style = ref StyleOf(tree, in item);
+        Edges margin = EdgeInsets.ResolveOrZero(style.Margin, parent.MarginBasis);
+        margin = parent.RightToLeft ? Mirrored(margin) : margin;
+        bool reversed = style.RightToLeft != parent.RightToLeft;
         SubgridItemState side = SideOf(in item);
         SubgridAxis columns = default;
         SubgridAxis rows = default;
@@ -633,7 +651,8 @@ internal static partial class LayoutEngine
                 margin.Left + side.Extra.Left,
                 margin.Right + side.Extra.Right,
                 parent.ColumnBaseGap,
-                side.Hoisted ? side.ParentGapColumns : parent.ColumnGap
+                side.Hoisted ? side.ParentGapColumns : parent.ColumnGap,
+                reversed
             );
         }
 
@@ -648,7 +667,8 @@ internal static partial class LayoutEngine
                 margin.Top + side.Extra.Top,
                 margin.Bottom + side.Extra.Bottom,
                 parent.RowBaseGap,
-                side.Hoisted ? side.ParentGapRows : parent.RowGap
+                side.Hoisted ? side.ParentGapRows : parent.RowGap,
+                reversed: false
             );
         }
 
@@ -672,15 +692,17 @@ internal static partial class LayoutEngine
         float leadIn,
         float leadOut,
         float baseGap,
-        float parentGap
+        float parentGap,
+        bool reversed
     )
     {
         var axis = new SubgridAxis
         {
             Span = end - start,
             TrackIndex = counts.LineToTrackListIndex(start),
-            LeadIn = leadIn,
-            LeadOut = leadOut,
+            Reversed = reversed,
+            LeadIn = reversed ? leadOut : leadIn,
+            LeadOut = reversed ? leadIn : leadOut,
             BaseGap = baseGap,
             ParentGap = parentGap,
         };
@@ -703,7 +725,7 @@ internal static partial class LayoutEngine
             int line = OriginZeroOf(pair);
             if (line >= start && line <= end)
             {
-                local[next++] = (pair & ~0xFFFF_FFFFL) | (uint)(line - start + 1);
+                local[next++] = (pair & ~0xFFFF_FFFFL) | (uint)(reversed ? end - line + 1 : line - start + 1);
             }
         }
 
@@ -737,6 +759,24 @@ internal static partial class LayoutEngine
 
             int entries = axis.Entries;
             Span<float> floats = subgrids.Floats.AsSpan(axis.Floats, 2 * entries);
+            int last = axis.TrackIndex + entries - 1;
+            if (axis.Reversed)
+            {
+                // From the area's end: an entry's place there is its end here, which for a line is where the next track starts.
+                float areaEnd = tracks[last].Offset;
+                for (int j = 0; j < entries; j++)
+                {
+                    ref GridTrackState track = ref tracks[last - j];
+                    floats[j] = j == 0 || j == entries - 1 ? 0 : track.BaseSize;
+                    floats[entries + j] =
+                        j == 0 ? 0
+                        : j % 2 == 1 ? areaEnd - track.Offset - track.BaseSize
+                        : areaEnd - tracks[last - j + 1].Offset;
+                }
+
+                return;
+            }
+
             float origin = tracks[axis.TrackIndex + 1].Offset;
             for (int j = 0; j < entries; j++)
             {
@@ -1046,15 +1086,19 @@ internal static partial class LayoutEngine
         // The index in the parent's track list of the area's first line.
         public int TrackIndex;
 
+        // Columns of a subgrid whose direction is not its parent's: its first track and line 1 are the area's last in the parent
+        // (CSS Grid 2 §9). The floats, the names, and the leads are the subgrid's, so a kept frame's key needs no more than them.
+        public bool Reversed;
+
         // The index in SubgridStack.Floats of the sizes of the shared track list's entries, then their places from the area's
-        // start.
+        // start, both in the subgrid's order.
         public int Floats;
 
         // The parent's names of the lines, from 1 at the subgrid's first line, in SubgridStack.Names.
         public int Names;
         public int NameCount;
 
-        // The subgrid's margins and the extra margins its parent gives it, at the start and the end.
+        // The subgrid's margins and the extra margins its parent gives it, at the subgrid's own start and end.
         public float LeadIn;
         public float LeadOut;
 

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    A right-to-left subgrid takes the names its parent gives the lines, and names its own from the right
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: grid; grid-template-columns: 10px [a] 30px [b] 40px [c] 50px [d]; grid-auto-rows: 20px;">
+  <div style="display: grid; direction: rtl; grid-column: 2 / span 3; grid-template-columns: subgrid [p] [q] [r] [s];">
+    <div style="grid-column: c / b;"></div>
+    <div style="grid-column: d / c;"></div>
+    <div style="grid-column: q / r;"></div>
+    <div style="grid-column: p / r;"></div>
+  </div>
+</div>
+
+</body>
+</html>
