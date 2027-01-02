@@ -17,6 +17,10 @@ internal sealed unsafe partial class ZoomPage
 {
     private const nuint HoldTimer = 3;
 
+    // `--short`: the cover for as short a time as it can lie there: a JPEG picture, one frame of the compositor before the page changes
+    // and one after the page's second frame.
+    public bool Short { get; init; }
+
     private static readonly Guid IID_CapturePreviewCompleted = new("697e05e9-3d8f-45fa-96f4-8ffe1ededaf5");
 
     private readonly CoverView _cover = new();
@@ -104,9 +108,9 @@ internal sealed unsafe partial class ZoomPage
             _picture = stream;
             ComHandler taken = Keep(new ComHandler(IID_CapturePreviewCompleted, (hr, _) => Pictured((int)hr)));
 
-            // ICoreWebView2: 30 CapturePreview, 0 for PNG.
+            // ICoreWebView2: 30 CapturePreview, 0 for PNG and 1 for JPEG.
             Com.Check(
-                ((delegate* unmanaged<void*, int, void*, void*, int>)Com.Slot(_webView, 30))(_webView, 0, stream, taken.Pointer),
+                ((delegate* unmanaged<void*, int, void*, void*, int>)Com.Slot(_webView, 30))(_webView, Short ? 1 : 0, stream, taken.Pointer),
                 "CapturePreview"
             );
             return;
@@ -146,7 +150,11 @@ internal sealed unsafe partial class ZoomPage
 
         // The cover is on the screen before the page under it changes.
         _ = DwmFlush();
-        _ = DwmFlush();
+        if (!Short)
+        {
+            _ = DwmFlush();
+        }
+
         _pictureAt = Stopwatch.GetTimestamp();
         SetRaster(_dpiScale * SwitchScale);
         SetScale(1);
@@ -179,7 +187,16 @@ internal sealed unsafe partial class ZoomPage
 
         if (_method == "cover")
         {
-            _ = SetTimer(_window, HoldTimer, 50, &OnTimer);
+            if (Short)
+            {
+                // The page's second frame is made: the compositor has it at its next one.
+                _ = DwmFlush();
+                EndCover();
+            }
+            else
+            {
+                _ = SetTimer(_window, HoldTimer, 50, &OnTimer);
+            }
         }
         else
         {

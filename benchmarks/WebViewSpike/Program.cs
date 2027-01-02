@@ -29,6 +29,7 @@ internal static class Program
             MenuRedrawn = args.Contains("--redrawn"),
             MenuForm = Word(args, "--form", "web"),
             MenuTarget = Word(args, "--target", "page"),
+            Short = args.Contains("--short"),
             Moving = args.Contains("--moving"),
             MostPixels = Number(args, "--cap", 0) * 1_000_000,
         };
