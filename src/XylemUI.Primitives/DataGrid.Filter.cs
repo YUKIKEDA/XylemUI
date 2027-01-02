@@ -60,6 +60,12 @@ public static partial class Primitive
                 int shown = PeekOf(_order.Rows).Count;
                 return s.FilteredRowsAnnouncement(shown, _order.ItemCount);
             });
+
+            // The count of rows an answer of the app's FilterRows that came later shows is told then; the grid's removal cancels
+            // what is awaited.
+            _order.RowsAnswered = () => _countAnnouncer?.Changed();
+            RowOrder<T, TColumnKey> order = _order;
+            Scope.OnCleanup(order.Dispose);
         }
 
         // The button of a header whose column can filter, which opens the column's filter; a press on it sorts nothing.
@@ -122,12 +128,17 @@ public static partial class Primitive
 
         private bool ClearFilters() => End(commit: true) && Filtered(_order.ClearFilters());
 
-        // Tells assistive technology how many rows show, when the filter changed.
+        // Tells assistive technology how many rows show, when the filter changed, or when the app's FilterRows answers it.
         private bool Filtered(bool changed)
         {
             if (changed)
             {
-                _countAnnouncer?.Changed();
+                // Reading the rows filters them, or asks the app's FilterRows.
+                _ = PeekOf(_order.Rows);
+                if (!_order.AwaitsRows)
+                {
+                    _countAnnouncer?.Changed();
+                }
             }
 
             return changed;
@@ -144,21 +155,78 @@ public static partial class Primitive
                 return Box();
             }
 
-            List<string> listed = _order.Values(column);
             IReadOnlySet<string>? hidden = RowOrder<T, TColumnKey>.HiddenOf(PeekOf(_order.Filter), columnKey);
             Signal<string> query = Signal.Create(string.Empty);
+
+            // The texts the list offers; while the app's answer is awaited, none, and the loading row from LoadingDelay on.
+            Signal<List<string>> listed = Signal.Create(new List<string>());
+            Signal<bool> loading = Signal.Create(false);
+            ITimer? wait = null;
+            bool now = _order.Values(
+                column,
+                later =>
+                {
+                    wait?.Dispose();
+                    loading.Set(false);
+                    listed.Set(later);
+                },
+                out List<string> values
+            );
+            if (now)
+            {
+                listed.Set(values);
+            }
+            else
+            {
+                SynchronizationContext? ui = SynchronizationContext.Current;
+                void Elapsed()
+                {
+                    if (_order.AwaitsValues)
+                    {
+                        loading.Set(true);
+                    }
+                }
+
+                wait = Tree.WindowOfPart(BoxNode)
+                    .Time.CreateTimer(
+                        _ =>
+                        {
+                            if (SynchronizationContext.Current == ui)
+                            {
+                                Elapsed();
+                            }
+                            else
+                            {
+                                ui!.Post(_ => Elapsed(), null);
+                            }
+                        },
+                        null,
+                        LoadingDelay,
+                        Timeout.InfiniteTimeSpan
+                    );
+            }
+
+            Scope.OnCleanup(() =>
+            {
+                wait?.Dispose();
+                if (!now)
+                {
+                    _order.CancelValues();
+                }
+            });
             string Label(string text) => text.Length == 0 ? PeekOf(strings).FilterBlankLabel : text;
             Computed<IReadOnlyList<string>> shown = Computed.Create<IReadOnlyList<string>>(() =>
             {
                 string text = query.Get();
+                List<string> all = listed.Get();
                 if (text.Length == 0)
                 {
-                    return listed;
+                    return all;
                 }
 
                 CompareInfo compare = CultureInfo.CurrentCulture.CompareInfo;
                 var found = new List<string>();
-                foreach (string value in listed)
+                foreach (string value in all)
                 {
                     if (compare.IndexOf(Label(value), text, CompareOptions.IgnoreCase) >= 0)
                     {
@@ -195,7 +263,7 @@ public static partial class Primitive
                         if (!searching)
                         {
                             off.Clear();
-                            foreach (string value in listed)
+                            foreach (string value in listed.Peek())
                             {
                                 if (!checks.PeekSelected(value))
                                 {
@@ -249,7 +317,7 @@ public static partial class Primitive
             {
                 if (apply && PeekOf(canApply))
                 {
-                    ApplyFilter(columnKey, listed, hidden, PeekOf(shown), checks, PeekOf(query).Length > 0);
+                    ApplyFilter(columnKey, listed.Peek(), hidden, PeekOf(shown), checks, PeekOf(query).Length > 0);
                 }
 
                 open.Set(false);
@@ -259,12 +327,27 @@ public static partial class Primitive
             {
                 Element made = arrange(new DataGridFilterLook(query, search, selectAll, list, buttons, Choose));
                 ErrorNode.Verify(Tree, made, "The panel a data grid's FilterPanel makes must be a node of the same tree with no parent.");
-                return made;
+                return Loading(made);
             }
 
             Element field = TextField(query, search)
                 .Accessible(Computed.Create(() => new AccessibilityInfo { Name = strings.Get().FilterSearchHint }));
-            return Column(field, selectAll, list.Height(240), DialogButtons(buttons, Choose));
+            return Loading(Column(field, selectAll, list.Height(240), DialogButtons(buttons, Choose)));
+
+            // A panel whose list is awaited shows the loading row's text over it, as a list that loads does (design §13.1, "文字の入力の
+            // 組", "読み込み中"), until the answer comes.
+            Element Loading(Element panel)
+            {
+                if (!now)
+                {
+                    Element row = Show(loading, () => Elements.Text(() => strings.Get().AutoCompleteLoading));
+                    Element overlay = Column(row).Absolute(0, 0, 0, 0).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center);
+                    _ = overlay.HitTestVisible(false);
+                    Tree.AppendChild(panel.Node, overlay.Node);
+                }
+
+                return panel;
+            }
         }
 
         // A row of the list: the check, which the row's selection shows, and the text; the row is the list's option, whose selection

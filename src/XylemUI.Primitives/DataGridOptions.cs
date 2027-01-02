@@ -63,19 +63,35 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
 
     /// <summary>
     /// Gets what filters the rows by the columns' filter in the grid's place (design §13.1, "絞り込みの形"), such as a database that
-    /// filters them itself: given the items and the filter, it returns the indexes of the items that show, in the items' order. The
-    /// grid then applies <see cref="RowFilter"/> and sorts what is left; <see cref="SortRows"/> is given that list.
-    /// <see langword="null"/>, the default, for the grid's own filter by the cells' texts.
+    /// filters them itself: given the items, the filter, and a token that cancels the ask, it answers, now or later, with the indexes
+    /// of the items that show, in the items' order. The grid then applies <see cref="RowFilter"/> and sorts what is left;
+    /// <see cref="SortRows"/> is given that list. A task that is complete applies at once; while one is not, the grid shows the rows
+    /// it showed, and a new filter, a change of the items, a commit, or the grid's removal cancels it, and its answer is dropped.
+    /// What it throws goes to <see cref="ErrorReporting"/>, and the filter goes back to the one the rows show. The answer applies on
+    /// the UI thread. <see langword="null"/>, the default, for the grid's own filter by the cells' texts.
     /// </summary>
-    public Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<int>>? FilterRows { get; init; }
+    public Func<
+        IReadOnlyList<T>,
+        IReadOnlyList<DataGridFilter<TColumnKey>>,
+        CancellationToken,
+        Task<IReadOnlyList<int>>
+    >? FilterRows { get; init; }
 
     /// <summary>
     /// Gets what makes the list of a column's filter in the grid's place (design §13.1, "絞り込みの形"): given the items, the column's
-    /// key, and the filter of the other columns, it returns the texts the list offers, in the order it shows them; the empty text is
-    /// the list's "(空白)", which the grid puts last. <see langword="null"/>, the default, for the texts of the cells of the rows the
-    /// other columns leave, in the order the column sorts.
+    /// key, the filter of the other columns, and a token that cancels the ask, it answers, now or later, with the texts the list
+    /// offers, in the order it shows them; the empty text is the list's "(空白)", which the grid puts last. While a task is not
+    /// complete, the list shows the loading row from 400 ms on; closing the list or removing the grid cancels it. What it throws
+    /// goes to <see cref="ErrorReporting"/>, and the list stays empty. <see langword="null"/>, the default, for the texts of the
+    /// cells of the rows the other columns leave, in the order the column sorts.
     /// </summary>
-    public Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<string>>? FilterValues { get; init; }
+    public Func<
+        IReadOnlyList<T>,
+        TColumnKey,
+        IReadOnlyList<DataGridFilter<TColumnKey>>,
+        CancellationToken,
+        Task<IReadOnlyList<string>>
+    >? FilterValues { get; init; }
 
     /// <summary>
     /// Gets what lays out the panel a column's filter button opens, from its parts (design §13.1, "絞り込みの形"); with

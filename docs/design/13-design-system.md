@@ -2460,8 +2460,16 @@ public sealed record CheckRowOptions
     - 決定（名前）: 状態は `DataGridOptions.Filter`（`Signal<IReadOnlyList<DataGridFilter<TColumnKey>>>?`）で持つ。`DataGridFilter<TColumnKey>(TColumnKey Column, IReadOnlySet<string> Hidden)` は、列のキーと、隠したセルの文字の集合である（空の文字が「(空白)」）。`null` なら表が自分で持つ。アプリは読み書きでき、保存もできる（導いた: 「並べ替えの公開の形」の `Sort` と同じ形）。ほかに、アプリの条件 `RowFilter`、アプリが自分で絞る `FilterRows`、値の一覧を作る `FilterValues`、テーマが一覧を作る `FilterPanel`、列の `CanFilter`、上の 3 つの動作を持つ
       - 導いた（形の細部。名前の決定と、並べ替えの口から）:
         - `RowFilter` は `IReadOnlySignal<Func<T, bool>?>?` である。条件を替えたアプリは新しい関数を書き、表はそれで絞り直す。列の絞り込みと AND でつなぐ（1 巡目の 3。WTV も列どうしを AND でつなぐ。`CollectionView.cs` 598・1061〜1066 行目）
-        - `FilterRows` は `Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<int>>?` で、`SortRows` と同じ形である。項目と列の絞り込みを受けて、残る項目の番号を項目の順で返す。渡すと、表は列の絞り込みを自分では行わない。`RowFilter` は、その後で表が掛ける
-        - `FilterValues` は `Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<string>>?` である。項目、一覧を開いた列、ほかの列の絞り込み（上の 1 つ目の決定。開いた列のものは外して渡す）を受け、一覧に出すセルの文字を返す。表は文字だけを受けるので比べ方で並べられない。そのため、返した順のまま出し、空の文字だけを「(空白)」として最後に置く
+        - `FilterRows` は `Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<int>>>?` である。項目と列の絞り込みを受けて、残る項目の番号を項目の順で返す。渡すと、表は列の絞り込みを自分では行わない。`RowFilter` は、その後で表が掛ける
+        - `FilterValues` は `Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<string>>>?` である。項目、一覧を開いた列、ほかの列の絞り込み（上の 1 つ目の決定。開いた列のものは外して渡す）を受け、一覧に出すセルの文字を返す。表は文字だけを受けるので比べ方で並べられない。そのため、返した順のまま出し、空の文字だけを「(空白)」として最後に置く
+    - 決定（[後から答える形](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)）: `FilterRows` と `FilterValues` は、行 DG1j の `SortRows` と同じく、取り消しの `CancellationToken` を受けて `Task` を返す。まだ公開していないので、DG1c の最初の PR からこの形で出し、使うアプリの書き換えを生まない。表自身の絞り込みは、DG1c では UI スレッドのまま行い、UI スレッドの外へ移すのは行 DG1j である
+      - 導いた（この決定と、並べ替えの失敗の決定から）:
+        - 終わっている `Task` は、その場で当てる。終わっていない間、表は見せていた行をそのまま見せる。最初に開いた時は、まだ見せた行が無いので、行を出さない（並べ替えの「並んでから行を見せる」と同じ）。絞った列の印は、書いた絞り込みのとおりにすぐ出す
+        - 新しい絞り込み、項目の変化、値の確定、表が外れることは、待っている問いを取り消す。取り消した問いの遅い答えは捨てる。前に答えた絞り込みへ戻した時は、その答えを使い、問い直さない。項目の変化と値の確定については、行 DG1j が、取り消さずに答えを待つ形に変える（「並べ替えと絞り込みを UI スレッドの外で」の決定）
+        - 答えは UI スレッドで当てる。当てた時に、表は位置を保ち（並べ替えと同じ）、行の数を読み上げる
+        - 例外（関数がその場で投げた物、`Task` の例外、表が頼んでいない取り消し）は `ErrorReporting` に `Dispatch` として渡し、絞り込みを、行が見せている物へ戻す（並べ替えの失敗の「矢印も前の形へ戻す」と同じ）。待つ間の輪、絞り込みだけの表を最初に開く時の「絞り込み中…」、失敗の読み上げ「絞り込めませんでした」、失敗の後に待っていた行を一番下に出すことは、行 DG1j で足す
+        - 一覧の答えを待つ間は、オートコンプリートの読み込み中の行と同じく、400 ミリ秒の後に「読み込み中…」を一覧の上に出す（[同じ決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)）。一覧を閉じると取り消す。一覧の答えが例外の時は、報告して一覧を空のままにする。`FilterValues` が無く `FilterRows` がある時は、表は、ほかの列の絞り込みの答えを `FilterRows` に待ってから、自分で一覧を作る
+        - 待つ仕組みは、表の中の小さな部品（`AwaitedAnswer<TResult>`、`src/XylemUI.Primitives/AwaitedAnswer.cs`）1 つにまとめる。1 度に 1 つの問いを持ち、次の問いが前を取り消す。行 DG1j は、`SortRows` を待つ時にこれを使う
         - 絞ってから並べる。表は、絞った後の項目の一覧に、並べ替え（`SortRows` か列の比べ方）を掛ける。そのため、`SortRows` が受けるのは絞った後の一覧で、返す番号もその一覧の中の番号である。絞っていない時は、今までどおり元の項目である。WTV も、1 つの見方で先に絞ってから並べる（`CollectionView.cs` 588〜611 行目）
         - `DataGridFilter` は、列のキーが等しく `Hidden` が `SetEquals` で等しい時に等しい（record の `Equals` を上書きする）。表は、OK の後に前と等しくない時だけ、新しい一覧を `Filter` に書く。そのため、何も変えずに OK を押しても、絞り直さない。隠した値が 1 つも無くなった列は、一覧から外す
       - 導いた（「解く」の決定と、上の名前から）: 一覧から外れた列の絞り込みは、`Filter` から外す。動いただけの列は残す

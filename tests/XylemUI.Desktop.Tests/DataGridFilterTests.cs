@@ -498,7 +498,7 @@ public sealed class DataGridFilterTests
 
     /// <summary>
     /// The app's FilterRows and FilterValues take the place of the grid's: the grid shows the rows FilterRows gives, in its order, and
-    /// the list holds the texts FilterValues gives, with the empty text last as "(Blanks)".
+    /// the list holds the texts FilterValues gives, with the empty text last as "(Blanks)". Their tasks are complete, and apply at once.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -525,6 +525,185 @@ public sealed class DataGridFilterTests
         Assert.Equal(["z", "y", "(Blanks)"], scene.Values());
     }
 
+    /// <summary>
+    /// While the app's FilterRows has not answered, the grid shows the rows it showed; the answer, when it comes, shows (the owner's
+    /// decision on Issue #1822's comment 8302238371).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with a FilterRows whose answer waits, and a FilterValues.
+    ///
+    /// Steps:
+    /// - Write a filter on City; read the rows and whether City shows as filtered. Answer r5, r0; read the rows.
+    ///
+    /// Expected:
+    /// - All six rows, and City's header "Filtered"; then r5, r0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PendingRows_KeepTheRowsShown_UntilTheyAnswer()
+    {
+        await using Scene scene = await Scene.StartAsync(appFunctions: true);
+        var answer = new TaskCompletionSource<IReadOnlyList<int>>();
+        scene.RowsAnswer = _ => answer.Task;
+
+        scene.SetFilter(Hide(0, "Osaka"));
+        (string[] Rows, string? Mark) waiting = (scene.Order(), scene.App.AccessibilityOf(scene.Header(0)).Description);
+        answer.SetResult([5, 0]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(Scene.AllRows, waiting.Rows);
+        Assert.Equal("Filtered", waiting.Mark);
+        Assert.Equal(["r5", "r0"], scene.Order());
+    }
+
+    /// <summary>
+    /// A new filter cancels the ask of the one before it, and the late answer of the cancelled ask is dropped.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with a FilterRows whose answers wait.
+    ///
+    /// Steps:
+    /// - Write a filter on City; write another; read whether the first token is cancelled. Answer the first with r1; read the rows.
+    ///   Answer the second with r0; read the rows.
+    ///
+    /// Expected:
+    /// - Cancelled; all six rows; then r0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SecondFilter_CancelsTheFirstAsk()
+    {
+        await using Scene scene = await Scene.StartAsync(appFunctions: true);
+        var first = new TaskCompletionSource<IReadOnlyList<int>>();
+        var second = new TaskCompletionSource<IReadOnlyList<int>>();
+        scene.RowsAnswer = _ => first.Task;
+        scene.SetFilter(Hide(0, "Osaka"));
+        scene.RowsAnswer = _ => second.Task;
+
+        scene.SetFilter(Hide(0, "Tokyo"));
+        bool cancelled = scene.Tokens[0].IsCancellationRequested;
+        first.SetResult([1]);
+        _ = scene.App.PumpAndSettle();
+        string[] late = scene.Order();
+        second.SetResult([0]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(cancelled);
+        Assert.Equal(Scene.AllRows, late);
+        Assert.Equal(["r0"], scene.Order());
+    }
+
+    /// <summary>
+    /// What the app's FilterRows throws goes to ErrorReporting, and the filter goes back to the one the rows show, as a failed sort's
+    /// does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with a FilterRows whose answer waits; a handler of ErrorReporting that keeps the reports.
+    ///
+    /// Steps:
+    /// - Write a filter on City; fail the answer; read the reports, the filter, and the rows.
+    ///
+    /// Expected:
+    /// - The exception, from Dispatch; no filter; all six rows.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FailedRows_AreReported_AndTheFilterGoesBack()
+    {
+        var reports = new List<ErrorReport>();
+        Action<ErrorReport> handler = ErrorReporting.Handler;
+        ErrorReporting.Handler = reports.Add;
+        try
+        {
+            await using Scene scene = await Scene.StartAsync(appFunctions: true);
+            var answer = new TaskCompletionSource<IReadOnlyList<int>>();
+            scene.RowsAnswer = _ => answer.Task;
+            var thrown = new InvalidOperationException("The database is gone.");
+
+            scene.SetFilter(Hide(0, "Osaka"));
+            answer.SetException(thrown);
+            _ = scene.App.PumpAndSettle();
+
+            Assert.Equal([(thrown, ExceptionSource.Dispatch)], reports.Select(r => (r.Exception, r.Source)));
+            Assert.Empty(scene.Filter.Peek());
+            Assert.Equal(Scene.AllRows, scene.Order());
+        }
+        finally
+        {
+            ErrorReporting.Handler = handler;
+        }
+    }
+
+    /// <summary>
+    /// Removing the grid cancels the ask of the app's FilterRows that waits.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with a FilterRows whose answer waits.
+    ///
+    /// Steps:
+    /// - Write a filter on City; end the app; read whether the token is cancelled.
+    ///
+    /// Expected:
+    /// - Not before; cancelled after.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RemovedGrid_CancelsTheAsk()
+    {
+        Scene scene = await Scene.StartAsync(appFunctions: true);
+        scene.RowsAnswer = _ => new TaskCompletionSource<IReadOnlyList<int>>().Task;
+        scene.SetFilter(Hide(0, "Osaka"));
+        bool before = scene.Tokens[0].IsCancellationRequested;
+
+        await scene.DisposeAsync();
+
+        Assert.False(before);
+        Assert.True(scene.Tokens[0].IsCancellationRequested);
+    }
+
+    /// <summary>
+    /// While the app's FilterValues has not answered, the list shows "Loading…" from 400 ms on, and then the texts of the answer.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with a FilterValues whose answer waits.
+    ///
+    /// Steps:
+    /// - Open City's filter; after 399 ms, read the texts "Loading…"; after 1 ms more, read them and the list. Answer "b", "a"; read
+    ///   them and the list.
+    ///
+    /// Expected:
+    /// - None; one, and an empty list; none, and b, a.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PendingValues_ShowLoading_UntilTheyAnswer()
+    {
+        await using Scene scene = await Scene.StartAsync(appFunctions: true);
+        var answer = new TaskCompletionSource<IReadOnlyList<string>>();
+        scene.ValuesAnswer = () => answer.Task;
+
+        _ = scene.App.Focus(scene.Header(0));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        scene.App.Pump(LoadingDelay - TimeSpan.FromMilliseconds(1));
+        int early = scene.Loading();
+        scene.App.Pump(TimeSpan.FromMilliseconds(1));
+        (int Rows, string[] Values) waited = (scene.Loading(), scene.Values());
+        answer.SetResult(["b", "a"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(0, early);
+        Assert.Equal(1, waited.Rows);
+        Assert.Empty(waited.Values);
+        Assert.Equal(0, scene.Loading());
+        Assert.Equal(["b", "a"], scene.Values());
+    }
+
     private static DataGridFilter<int> Hide(int column, params string[] texts) => new(column, new HashSet<string>(texts, StringComparer.Ordinal));
 
     private sealed class Scene : IAsyncDisposable
@@ -549,6 +728,15 @@ public sealed class DataGridFilterTests
         public IReadOnlyList<DataGridFilter<int>> Taken { get; private set; } = [];
 
         public Signal<IReadOnlyList<IDataGridColumn<string, int>>> Columns { get; private set; } = null!;
+
+        // What the app's FilterRows and FilterValues answer, by default at once: the last row and the first; "", "z", and "y".
+        public Func<IReadOnlyList<string>, Task<IReadOnlyList<int>>> RowsAnswer { get; set; } =
+            static items => Task.FromResult<IReadOnlyList<int>>([items.Count - 1, 0]);
+
+        public Func<Task<IReadOnlyList<string>>> ValuesAnswer { get; set; } = static () => Task.FromResult<IReadOnlyList<string>>([string.Empty, "z", "y"]);
+
+        // The tokens the app's functions were given, in the order of the asks.
+        public List<CancellationToken> Tokens { get; } = [];
 
         public static async Task<Scene> StartAsync(bool spliced = false, bool rowFilter = false, bool appFunctions = false)
         {
@@ -593,13 +781,20 @@ public sealed class DataGridFilterTests
                 FilterButtonContent = _ => Box().Width(12).Height(12),
                 RowFilter = rowFilter ? Signal.Create<Func<string, bool>?>(row => scene._owners[row] != "Dan") : null,
                 FilterRows = appFunctions
-                    ? (items, filters) =>
+                    ? (items, filters, token) =>
                     {
                         scene.Taken = filters;
-                        return [items.Count - 1, 0];
+                        scene.Tokens.Add(token);
+                        return scene.RowsAnswer(items);
                     }
                     : null,
-                FilterValues = appFunctions ? (_, _, _) => [string.Empty, "z", "y"] : null,
+                FilterValues = appFunctions
+                    ? (_, _, _, token) =>
+                    {
+                        scene.Tokens.Add(token);
+                        return scene.ValuesAnswer();
+                    }
+                    : null,
             };
             scene.App = await HeadlessApp.StartAsync(() =>
             {
@@ -705,6 +900,9 @@ public sealed class DataGridFilterTests
         public Element Button(string name) => App.FindByRole(SemanticsRole.Button, name).Single();
 
         public Element Search() => App.FindByRole(SemanticsRole.Edit, "Search").Single();
+
+        // The number of texts "Loading…" the tree shows.
+        public int Loading() => App.FindByRole(SemanticsRole.Text, "Loading…").Count;
 
         public Element SelectAll() => App.FindByRole(SemanticsRole.CheckBox, "(Select All)").Single();
 

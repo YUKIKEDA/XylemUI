@@ -1420,7 +1420,7 @@ public static partial class Primitive
     // sorted columns that the grid has and can sort by). A commit filters and sorts the rows again, so that a row whose value
     // changed goes to its place or leaves. The view is made when the items, the filter, the sorting, the columns, or a commit change
     // it, not in a frame.
-    private sealed class RowOrder<T, TColumnKey>
+    private sealed class RowOrder<T, TColumnKey> : IDisposable
         where TColumnKey : notnull
     {
         private static readonly EqualityComparer<TColumnKey> ColumnKeys = EqualityComparer<TColumnKey>.Default;
@@ -1431,8 +1431,8 @@ public static partial class Primitive
         private readonly Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? _sortRows;
         private readonly Signal<IReadOnlyList<DataGridFilter<TColumnKey>>> _filter;
         private readonly IReadOnlySignal<Func<T, bool>?>? _rowFilter;
-        private readonly Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<int>>? _filterRows;
-        private readonly Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<string>>? _filterValues;
+        private readonly Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<int>>>? _filterRows;
+        private readonly Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<string>>>? _filterValues;
         private readonly IReadOnlySignal<LocaleData> _locale;
         private readonly IReadOnlySignal<bool>? _use24;
         private readonly Signal<int> _commits = Signal.Create(0);
@@ -1440,11 +1440,23 @@ public static partial class Primitive
         // The kinds of the cell texts of each column a filter or a value list read (Kinds), for the items they were made of.
         private readonly Dictionary<TColumnKey, Kinds> _kinds = new(ColumnKeys);
 
+        // The answers of the app's FilterRows and FilterValues, which may come later (the owner's decision on Issue #1822's comment
+        // 8302238371), and a signal an answer of the rows that came later moves, so that Rows reads it.
+        private readonly AwaitedAnswer<IReadOnlyList<int>> _rowsAnswer = new();
+        private readonly AwaitedAnswer<List<string>> _valuesAnswer = new();
+        private readonly Signal<int> _rowsCame = Signal.Create(0);
+
         // The sort the rows were ordered by last, to tell a change of it from the other changes.
         private IReadOnlyList<DataGridSort<TColumnKey>>? _sorted;
 
         // The filter the rows were last filtered by, to tell a new one from an items change.
         private IReadOnlyList<DataGridFilter<TColumnKey>>? _filtered;
+
+        // What the ask of the rows under way asked of, the last answer and what it answered, and the rows Rows showed last, which stay
+        // while the rows are awaited.
+        private RowsAsk? _rowsAsked;
+        private (RowsAsk Ask, IReadOnlyList<int> Indexes)? _rowsKept;
+        private IReadOnlyList<T>? _shown;
 
         public RowOrder(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -1453,8 +1465,8 @@ public static partial class Primitive
             Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? sortRows,
             Signal<IReadOnlyList<DataGridFilter<TColumnKey>>> filter,
             IReadOnlySignal<Func<T, bool>?>? rowFilter,
-            Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<int>>? filterRows,
-            Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, IReadOnlyList<string>>? filterValues
+            Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<int>>>? filterRows,
+            Func<IReadOnlyList<T>, TColumnKey, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<string>>>? filterValues
         )
         {
             (_items, _columns, _sort, _sortRows) = (items, columns, sort, sortRows);
@@ -1475,6 +1487,12 @@ public static partial class Primitive
         public int ItemCount { get; private set; }
 
         public IReadOnlySignal<IReadOnlyList<DataGridFilter<TColumnKey>>> Filter => _filter;
+
+        // Whether the rows wait for the app's FilterRows, as Rows last read them.
+        public bool AwaitsRows => _rowsAnswer.Pending;
+
+        // Called when an answer of the app's FilterRows that came later shows.
+        public Action? RowsAnswered { get; set; }
 
         // Called as Rows orders the rows again because the sort or the filter changed, before anything reads the new order: the grid keeps its
         // place (the owner's decision on Issue #1822's comment 8287837275). Another change, the items' or a commit's, does not call it.
@@ -1670,8 +1688,9 @@ public static partial class Primitive
 
         // The texts the list of a column's filter offers (design §13.1, "絞り込みの形"): those of the cells of the items the other
         // columns' filter and the app's condition leave, once each, in the order the column sorts, the empty text last; or the
-        // app's FilterValues, in its order, the empty text last.
-        public List<string> Values(IDataGridColumn<T, TColumnKey> column)
+        // app's FilterValues, in its order, the empty text last. An answer of the app's is awaited (AwaitedAnswer).
+        // Returns false while the app's answer is awaited: it comes to later on the UI thread, an empty list if it fails.
+        public bool Values(IDataGridColumn<T, TColumnKey> column, Action<List<string>> later, out List<string> values)
         {
             IReadOnlyList<T> items = PeekOf(_items);
             IReadOnlyList<DataGridFilter<TColumnKey>> filter = _filter.Peek();
@@ -1684,52 +1703,95 @@ public static partial class Primitive
                 }
             }
 
-            bool blank = false;
-            var values = new List<string>();
+            Func<CancellationToken, Task<List<string>>> ask;
             if (_filterValues is { } make)
             {
-                var seen = new HashSet<string>(StringComparer.Ordinal);
-                foreach (string text in make(items, column.Key, others))
-                {
-                    if (text.Length == 0)
-                    {
-                        blank = true;
-                    }
-                    else if (seen.Add(text))
-                    {
-                        values.Add(text);
-                    }
-                }
+                ask = async token => Listed(await make(items, column.Key, others, token).ConfigureAwait(true));
+            }
+            else if (_filterRows is { } filterRows && FilteredColumns(others).Count > 0)
+            {
+                ask = async token => OwnValues(column, items, others, await filterRows(items, others, token).ConfigureAwait(true));
             }
             else
             {
-                // The kinds the items the other filters leave hold, in the column's order.
-                int[] left = KeptAt(items, others, _rowFilter is { } rowFilter ? PeekOf(rowFilter) : null, out bool hid);
-                Kinds kinds = KindsOf(column, items);
-                bool[]? seen = null;
-                if (hid)
-                {
-                    seen = new bool[kinds.Texts.Length];
-                    foreach (int item in left)
-                    {
-                        seen[kinds.Of[item]] = true;
-                    }
-                }
+                values = OwnValues(column, items, others, null);
+                return true;
+            }
 
-                int[] ranked = kinds.Ranked();
-                values.Capacity = ranked.Length + 1;
-                foreach (int kind in ranked)
-                {
-                    if (seen is null || seen[kind])
-                    {
-                        values.Add(kinds.Texts[kind]);
-                    }
-                }
+            return _valuesAnswer.Ask(ask, later, _ => later([]), out values);
+        }
 
-                blank = kinds.Blank >= 0 && (seen is null || seen[kinds.Blank]);
+        // Whether the list waits for the app's answer.
+        public bool AwaitsValues => _valuesAnswer.Pending;
+
+        // Drops the answer of the list that is awaited, as the list closes.
+        public void CancelValues() => _valuesAnswer.Cancel();
+
+        // Cancels what is awaited, as the grid goes.
+        public void Dispose()
+        {
+            _rowsAnswer.Dispose();
+            _valuesAnswer.Dispose();
+        }
+
+        // The texts of the app's FilterValues, once each, the empty text last.
+        private static List<string> Listed(IReadOnlyList<string> texts)
+        {
+            bool blank = false;
+            var values = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string text in texts)
+            {
+                if (text.Length == 0)
+                {
+                    blank = true;
+                }
+                else if (seen.Add(text))
+                {
+                    values.Add(text);
+                }
             }
 
             if (blank)
+            {
+                values.Add(string.Empty);
+            }
+
+            return values;
+        }
+
+        // The texts of the cells of the items the other columns' filter (or the app's FilterRows, given) and the app's condition
+        // leave, the kinds they hold in the column's order, the empty text last.
+        private List<string> OwnValues(
+            IDataGridColumn<T, TColumnKey> column,
+            IReadOnlyList<T> items,
+            IReadOnlyList<DataGridFilter<TColumnKey>> others,
+            IReadOnlyList<int>? given
+        )
+        {
+            int[] left = KeptAt(items, others, _rowFilter is { } rowFilter ? PeekOf(rowFilter) : null, given, out bool hid);
+            Kinds kinds = KindsOf(column, items);
+            bool[]? seen = null;
+            if (hid)
+            {
+                seen = new bool[kinds.Texts.Length];
+                foreach (int item in left)
+                {
+                    seen[kinds.Of[item]] = true;
+                }
+            }
+
+            int[] ranked = kinds.Ranked();
+            var values = new List<string>(ranked.Length + 1);
+            foreach (int kind in ranked)
+            {
+                if (seen is null || seen[kind])
+                {
+                    values.Add(kinds.Texts[kind]);
+                }
+            }
+
+            if (kinds.Blank >= 0 && (seen is null || seen[kinds.Blank]))
             {
                 values.Add(string.Empty);
             }
@@ -1774,9 +1836,15 @@ public static partial class Primitive
             direction == SortDirection.Ascending ? SortDirection.Descending : SortDirection.Ascending;
 
         // The items a filter and a condition leave, in the items' order; hid tells whether they left out an item.
-        private T[] Kept(IReadOnlyList<T> items, IReadOnlyList<DataGridFilter<TColumnKey>> filter, Func<T, bool>? condition, out bool hid)
+        private T[] Kept(
+            IReadOnlyList<T> items,
+            IReadOnlyList<DataGridFilter<TColumnKey>> filter,
+            Func<T, bool>? condition,
+            IReadOnlyList<int>? given,
+            out bool hid
+        )
         {
-            int[] at = KeptAt(items, filter, condition, out hid);
+            int[] at = KeptAt(items, filter, condition, given, out hid);
             var kept = new T[at.Length];
             for (int i = 0; i < kept.Length; i++)
             {
@@ -1786,9 +1854,10 @@ public static partial class Primitive
             return kept;
         }
 
-        // The indexes of the items a filter and a condition leave, in the items' order. The grid's own filter compares the kind
-        // numbers of the cells (Kinds), so that it reads no cell text and looks up no text once the kinds are made.
-        private int[] KeptAt(IReadOnlyList<T> items, IReadOnlyList<DataGridFilter<TColumnKey>> filter, Func<T, bool>? condition, out bool hid)
+        // The columns that can filter and whose texts a filter hides, with those texts.
+        private List<(IDataGridColumn<T, TColumnKey> Column, IReadOnlySet<string> Hidden)> FilteredColumns(
+            IReadOnlyList<DataGridFilter<TColumnKey>> filter
+        )
         {
             IReadOnlyList<IDataGridColumn<T, TColumnKey>> columns = PeekOf(_columns);
             var by = new List<(IDataGridColumn<T, TColumnKey> Column, IReadOnlySet<string> Hidden)>(filter.Count);
@@ -1809,11 +1878,25 @@ public static partial class Primitive
                 }
             }
 
+            return by;
+        }
+
+        // The indexes of the items a filter and a condition leave, in the items' order: the app's FilterRows gave the filter's, or
+        // the grid's own filter compares the kind numbers of the cells (Kinds), so that it reads no cell text and looks up no text
+        // once the kinds are made.
+        private int[] KeptAt(
+            IReadOnlyList<T> items,
+            IReadOnlyList<DataGridFilter<TColumnKey>> filter,
+            Func<T, bool>? condition,
+            IReadOnlyList<int>? given,
+            out bool hid
+        )
+        {
+            List<(IDataGridColumn<T, TColumnKey> Column, IReadOnlySet<string> Hidden)> by = given is null ? FilteredColumns(filter) : [];
             int[] kept;
             int n;
-            if (_filterRows is { } filterRows && by.Count > 0)
+            if (given is { } indexes)
             {
-                IReadOnlyList<int> indexes = filterRows(items, filter);
                 kept = new int[indexes.Count];
                 for (int i = 0; i < kept.Length; i++)
                 {
@@ -2026,13 +2109,42 @@ public static partial class Primitive
             }
         }
 
+        // What the app's FilterRows was asked of: the items, their version, the filter, and the commits.
+        private readonly record struct RowsAsk(IReadOnlyList<T> Items, ulong Version, IReadOnlyList<DataGridFilter<TColumnKey>> Filter, int Commits);
+
         private IReadOnlyList<T> Order()
+        {
+            IReadOnlyList<T> shown = Reorder();
+            _shown = shown;
+            return shown;
+        }
+
+        private IReadOnlyList<T> Reorder()
         {
             IReadOnlyList<T> items = _items.Get();
             IReadOnlyList<DataGridSort<TColumnKey>> sort = _sort.Get();
             IReadOnlyList<DataGridFilter<TColumnKey>> filter = _filter.Get();
             Func<T, bool>? condition = _rowFilter?.Get();
-            _ = _commits.Get();
+            int commits = _commits.Get();
+            _ = _rowsCame.Get();
+
+            // While the app's FilterRows is awaited, the rows stay as they show, none at first (the owner's decision on Issue
+            // #1822's comment 8302238371): the grid keeps its place when the answer shows.
+            IReadOnlyList<int>? given = null;
+            if (_filterRows is not null && HasHidden(filter))
+            {
+                _ = _columns.Get();
+                if (FilteredColumns(filter).Count > 0 && !RowsOf(items, filter, commits, out given))
+                {
+                    return _shown ?? [];
+                }
+            }
+
+            if (given is null)
+            {
+                _rowsAnswer.Cancel();
+                _rowsAsked = null;
+            }
 
             // A sort or a filter that the app or a press writes anew orders the rows again: the grid keeps its place and the current
             // row's index (Reshaping); a change of the items does not.
@@ -2073,7 +2185,7 @@ public static partial class Primitive
             IReadOnlyList<T> left = items;
             if (filters)
             {
-                left = Kept(items, filter, condition, out bool hid);
+                left = Kept(items, filter, condition, given, out bool hid);
                 Filters = hid;
                 Shapes = true;
             }
@@ -2145,6 +2257,59 @@ public static partial class Primitive
 
             Shapes = true;
             return sorted;
+        }
+
+        // The app's FilterRows's answer for the items and the filter: the last answer when it answered them, else a new ask that
+        // cancels the one under way; false while it is awaited.
+        private bool RowsOf(IReadOnlyList<T> items, IReadOnlyList<DataGridFilter<TColumnKey>> filter, int commits, out IReadOnlyList<int>? given)
+        {
+            var ask = new RowsAsk(items, ItemsVersion(), filter, commits);
+            if (_rowsKept is { } kept && kept.Ask == ask)
+            {
+                _rowsAnswer.Cancel();
+                _rowsAsked = null;
+                given = kept.Indexes;
+                return true;
+            }
+
+            given = null;
+            if (_rowsAsked == ask && _rowsAnswer.Pending)
+            {
+                return false;
+            }
+
+            _rowsAsked = ask;
+            Func<IReadOnlyList<T>, IReadOnlyList<DataGridFilter<TColumnKey>>, CancellationToken, Task<IReadOnlyList<int>>> filterRows = _filterRows!;
+            if (!_rowsAnswer.Ask(token => filterRows(items, filter, token), RowsCame, _ => RowsFailed(), out IReadOnlyList<int> now))
+            {
+                return false;
+            }
+
+            (_rowsAsked, _rowsKept, given) = (null, (ask, now), now);
+            return true;
+        }
+
+        private void RowsCame(IReadOnlyList<int> indexes)
+        {
+            if (_rowsAsked is not { } ask)
+            {
+                return;
+            }
+
+            (_rowsAsked, _rowsKept) = (null, (ask, indexes));
+            _rowsCame.Set(_rowsCame.Peek() + 1);
+            RowsAnswered?.Invoke();
+        }
+
+        // The filter goes back to the one the rows show, as a failed sort's does.
+        private void RowsFailed()
+        {
+            _rowsAsked = null;
+            IReadOnlyList<DataGridFilter<TColumnKey>> shown = _filtered ?? [];
+            if (!ReferenceEquals(_filter.Peek(), shown))
+            {
+                _filter.Set(shown);
+            }
         }
 
         private static bool HasHidden(IReadOnlyList<DataGridFilter<TColumnKey>> filter)
