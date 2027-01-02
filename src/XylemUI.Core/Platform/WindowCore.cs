@@ -1051,6 +1051,9 @@ internal sealed class WindowCore : IDisposable
     {
         _scheduler?.CancelFrame();
 
+        // Before the parts go and the OS's window is destroyed.
+        UiWindow.CloseNativeViews();
+
         // A dialog open over the window closes with it, and the ones waiting do not open (design §6.0.3, "持ち主の窓が閉じる時").
         _fileDialogs?.WindowClosed();
         if (KeptSignals.IsActive)

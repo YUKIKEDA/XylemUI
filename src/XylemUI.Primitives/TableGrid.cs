@@ -84,6 +84,24 @@ public static partial class Primitive
         // What the column menu's "並べ替えを解除" does on a data grid's header: false when the rows were not sorted by the column.
         public Func<TColumnKey, bool>? ClearsSort { get; init; }
 
+        // A data grid's filter (design §13.1, "絞り込みの形"): the button a header shows, none for a column that cannot filter; whether
+        // the rows are filtered by a column; what the column menu's items and Alt+Down do on a header, false when they did nothing;
+        // and what a made header is given, the flyout of its column's filter. All null for a table.
+        public Func<TColumnKey, Element>? FilterButton { get; init; }
+
+        public Func<TColumnKey, IReadOnlySignal<bool>>? FilteredOf { get; init; }
+
+        public Func<TColumnKey, bool>? OpensFilter { get; init; }
+
+        public Func<TColumnKey, bool>? ClearsFilter { get; init; }
+
+        public Func<bool>? ClearsFilters { get; init; }
+
+        public Action<TColumnKey, Element>? HeaderMade { get; init; }
+
+        // The node of a column's made header; none while it is not made.
+        public NodeHandle HeaderNode(TColumnKey columnKey) => _headerOf.TryGetValue(columnKey, out HeaderCell? header) ? header.Node : default;
+
         // Whether the user can move a column, and what asks the app to move it to an index, false when the editing refused to end
         // (design §13.1, "列の順"): a data grid's with MoveColumnRequested; null for a table and a grid whose columns do not move.
         public Func<TColumnKey, bool>? CanMove { get; init; }

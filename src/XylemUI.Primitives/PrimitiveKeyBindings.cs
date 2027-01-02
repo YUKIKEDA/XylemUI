@@ -1047,6 +1047,9 @@ public static class PrimitiveKeyBindings
             _ = keymap.Bind("shift-" + key, new DataGridActions.SortColumn { Extend = true }, Header);
         }
 
+        // Alt+Down opens the filter of the header's column (design §13.1, "絞り込みの形").
+        _ = keymap.Bind("alt-down", new DataGridActions.OpenFilter(), Header);
+
         // On a header (design §13.1, "列の順"): Control and Shift with the arrows across move its column; Escape ends a drag of it.
         _ = keymap.Bind("ctrl-shift-left", new DataGridActions.MoveColumnPrevious(), Header);
         _ = keymap.Bind("ctrl-shift-right", new DataGridActions.MoveColumnNext(), Header);

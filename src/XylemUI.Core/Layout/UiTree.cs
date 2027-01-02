@@ -385,6 +385,36 @@ internal sealed partial class UiTree
     /// <param name="info">The information.</param>
     internal void SetPartAccessibility(NodeHandle node, AccessibilityInfo info)
     {
+        if (_a11y.Theme.Count > 0 && _a11y.Theme.TryGetValue(node, out AccessibilityInfo? theme))
+        {
+            _a11y.PartOwn[node] = info;
+            info = theme.Over(info);
+        }
+
+        WritePart(node, info);
+    }
+
+    /// <summary>
+    /// Sets the accessibility information a theme gives a node on top of its primitive's, as the part's (design §4.4.1, "テーマの部品の情報"): each
+    /// value the theme leaves unset is the primitive's, also after the primitive sets its own again, as a toggle button does when it turns;
+    /// the app's information stays above both.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="info">The information.</param>
+    internal void SetThemeAccessibility(NodeHandle node, AccessibilityInfo info)
+    {
+        AccessibilityInfo? own = _a11y.Theme.ContainsKey(node) ? _a11y.PartOwn.GetValueOrDefault(node) : PartAccessibilityOf(node);
+        _a11y.Theme[node] = info;
+        if (own is not null)
+        {
+            _a11y.PartOwn[node] = own;
+        }
+
+        WritePart(node, info.Over(own));
+    }
+
+    private void WritePart(NodeHandle node, AccessibilityInfo info)
+    {
         _a11y.Part[node] = info;
         bool changed = Note(_a11y.ExcludedByPart, node, info.Excluded);
         MarkAccessibility(node);
@@ -412,6 +442,13 @@ internal sealed partial class UiTree
     /// <param name="node">The node.</param>
     internal void ClearPartAccessibility(NodeHandle node)
     {
+        if (_a11y.Theme.Count > 0 && _a11y.Theme.TryGetValue(node, out AccessibilityInfo? theme))
+        {
+            _ = _a11y.PartOwn.Remove(node);
+            WritePart(node, theme);
+            return;
+        }
+
         if (_a11y.Part.Remove(node))
         {
             bool changed = _a11y.ExcludedByPart.Remove(node);
@@ -3421,10 +3458,12 @@ internal sealed partial class UiTree
         // After the subtree's states are written: a watcher reads its own node's (a slider ends its drag, design §13.1).
         WindowOf(node).Rows.RunWatchers(static watcher => watcher.DisabledChanged());
 
-        // A node that keeps the focus while disabled takes no text then, and takes it again when enabled (TextInputClientOf).
+        // A node that keeps the focus while disabled takes no text and no native view's keys then, and takes them again when enabled
+        // (TextInputClientOf, NativeViewOf).
         if (FocusableWhenDisabledNodes > 0)
         {
             WindowOf(node).Focus.SyncTextInput();
+            WindowOf(node).Focus.SyncNativeView();
         }
     }
 
@@ -4442,6 +4481,11 @@ internal sealed partial class UiTree
             _ = _a11y.ExcludedByPart.Remove(node);
         }
 
+        if (_a11y.Theme.Count > 0 && _a11y.Theme.Remove(node))
+        {
+            _ = _a11y.PartOwn.Remove(node);
+        }
+
         if (_a11y.Values.Count > 0)
         {
             _ = _a11y.Values.Remove(node);
@@ -4689,6 +4733,12 @@ internal sealed partial class UiTree
 
         // The parts' information of the nodes that have one.
         public Dictionary<NodeHandle, AccessibilityInfo> Part { get; } = [];
+
+        // The themes' information of the nodes that have one (SetThemeAccessibility), which Part holds over the primitive's.
+        public Dictionary<NodeHandle, AccessibilityInfo> Theme { get; } = [];
+
+        // The primitives' own information of the nodes a theme gave information, before the theme's went over it.
+        public Dictionary<NodeHandle, AccessibilityInfo> PartOwn { get; } = [];
 
         // The nodes the app's or the part's information leaves out of the tree (AccessibilityInfo.Excluded).
         public HashSet<NodeHandle> ExcludedByApp { get; } = [];

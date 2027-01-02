@@ -3,9 +3,9 @@ namespace XylemUI;
 /// <summary>
 /// A part the window shows but does not draw: a layer of the OS's compositor over the window's picture, such as a web view's (design
 /// §5.0.6). A draw function gives its place with <see cref="DrawingContext.NativeView"/>, and the renderer of the window makes the
-/// layer and tells the part. Every call comes on the UI thread: <see cref="Pointer"/> while an input is delivered, the others while a
-/// frame is drawn. A part that changes its layer's content outside a frame asks the window to show it
-/// (<see cref="INativeViewSite.ContentChanged"/>).
+/// layer and tells the part. Every call comes on the UI thread: <see cref="Pointer"/>, <see cref="Drop"/>, and
+/// <see cref="TakeKeyboard"/> while an input is delivered or the focus moves, the others while a frame is drawn or the window closes. A
+/// part that changes its layer's content outside a frame asks the window to show it (<see cref="INativeViewSite.ContentChanged"/>).
 /// </summary>
 internal interface INativeView
 {
@@ -55,6 +55,21 @@ internal interface INativeView
     /// </summary>
     /// <param name="pointer">The input, and where it is in the part's box.</param>
     void Pointer(in NativeViewPointer pointer) { }
+
+    /// <summary>
+    /// Gives the part the OS's keyboard focus, since its node (<see cref="UiTree.SetNativeView"/>) has the focus of the window (design §5.0.6,
+    /// "フォーカスとキー"). The part hands the focus back with <see cref="FocusManager.LeaveNativeView"/>, tells
+    /// <see cref="FocusManager.NativeViewTookKeyboard"/> when it took the keyboard by itself, and asks <see cref="UiWindow.NativeViewKey"/>
+    /// about a key before it uses it.
+    /// </summary>
+    /// <param name="entry">Where in the part the focus goes.</param>
+    void TakeKeyboard(NativeViewEntryPoint entry) { }
+
+    /// <summary>
+    /// Tells the part that the OS's window is about to be destroyed: what the part has in the window is closed now, before its layer goes
+    /// (<see cref="Detached"/>). It is told once, whether it has a layer or not.
+    /// </summary>
+    void WindowClosing() { }
 
     /// <summary>
     /// Gives the part a drag from outside the app over it (design §5.0.6, "OS からのドロップ"): it came over the part, moved, left, or dropped.

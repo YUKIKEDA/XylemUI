@@ -2451,7 +2451,7 @@ public sealed record CheckRowOptions
     - 決定: 値の横に行の数は出さない。WTV の既定も出さない（`TableView.Properties.cs` 319 行目の `ShowFilterItemsCount`）
     - 決定: 一覧には値を上限なしで全部出し、一覧は仮想化する。Excel は最初の 10,000 の値だけを出す（Microsoft Support「Filter data in a range or table」）。開く時間は、下の「測ること」で測る
     - 決定: 絞った後に、残った行の数を普通の重さで知らせる（`FilteredRowsAnnouncement`、「120 行中 8 行」。§4.4.1「命令で読ませる口」）。絞った列の見出しは、名前の後に「絞り込み中」（`FilteredStateLabel`）と読む。WTV も見出しの名前に「, Filtered」を足す（`AutomationPeers/TableViewColumnHeaderAutomationPeer.cs` 85〜89 行目）
-    - 決定: 列のメニューに、その列だけを解く「絞り込みを解除」（`datagrid::ClearFilter`、`ClearFilterLabel`）と、全部の列を解く「すべての絞り込みを解除」（`datagrid::ClearAllFilters`、`ClearAllFiltersLabel`）を置く。どちらも、絞っていない時は使えない。WTV も全部の列を解ける（`TableViewHeaderRow.OptionComamnds.cs` 106〜107・191〜193 行目）
+    - 決定: 列のメニューに、その列だけを解く「絞り込みを解除」（`datagrid::ClearFilter`、`ClearFilterLabel`）と、全部の列を解く「すべての絞り込みを解除」（`datagrid::ClearAllFilters`、`ClearAllFiltersLabel`）を置く。どちらも、絞っていない時はメニューに残したまま、薄くして押せなくする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305221431)）。列のメニューはアプリかテーマが作る（`ColumnMenu`）ので、作り手は `Filter` を読んで項目を薄くする。絞っていない時の動作は何もせず、次へ渡す。WTV も全部の列を解ける（`TableViewHeaderRow.OptionComamnds.cs` 106〜107・191〜193 行目）
     - 決定（細かい 8 点）:
       - ① 空のセルは「(空白)」（`FilterBlankLabel`）の 1 行にまとめ、一覧の最後に置く。空のセルがある時だけ出す
       - ② 値は、並べ替えと同じ比べ方（列の `Comparer`、無ければ値の型の順）の昇順で並べる。1 行にまとめた値は、その中の最も小さい値の位置に置く
@@ -2477,6 +2477,7 @@ public sealed record CheckRowOptions
         - 絞ってから並べる。表は、絞った後の項目の一覧に、並べ替え（`SortRows` か列の比べ方）を掛ける。そのため、`SortRows` が受けるのは絞った後の一覧で、返す番号もその一覧の中の番号である。絞っていない時は、今までどおり元の項目である。WTV も、1 つの見方で先に絞ってから並べる（`CollectionView.cs` 588〜611 行目）
         - `DataGridFilter` は、列のキーが等しく `Hidden` が `SetEquals` で等しい時に等しい（record の `Equals` を上書きする）。表は、OK の後に前と等しくない時だけ、新しい一覧を `Filter` に書く。そのため、何も変えずに OK を押しても、絞り直さない。隠した値が 1 つも無くなった列は、一覧から外す
       - 導いた（「解く」の決定と、上の名前から）: 一覧から外れた列の絞り込みは、`Filter` から外す。動いただけの列は残す
+    - 決定（[画面のスレッドで作る](https://github.com/YUKIKEDA/XylemUI/issues/2347#issuecomment-8308618250)）: `FilterValues` を渡さない時、表は値の一覧を、開く時に画面のスレッドで 1 回だけ作る。裏のスレッドには移さない。Intel N100 の NativeAOT で、10 万行で 16 ms、100 万行で 21 ms かかり、1 フレームを少し超える（PR #2509 の計測）。その代わり、「読み込み中…」が一瞬出ることが無い
     - 決定（[絵のとおりの見た目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296634910)）: ボタンは、見出しの右の端（並べ替えの矢印の後ろ、4 空ける）に、Fluent の控えめなボタンの小で置く。一覧は、見出しの下に、幅 240 の popover の面で開く。探す欄、「(すべて選択)」、高さ 240 の一覧、ダイアログのボタンを 8 ずつ空けて縦に並べ、OK とキャンセルは横に並べる。絞った列の印はブランドの色（青）にし、アイコンは、どの配色でも塗りつぶしの Filter の 16 に替える。ハイコントラストでは色が変わらないので、形で見分ける。合う行が無い時は、行の場所の真ん中に「No matching rows」を本文の文字で出す。WTV も、絞るとアイコンをじょうごの形に替える（`TableViewColumnHeader.xaml` 83〜92 行目）
     - 決定（[口の名前と型](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296982812)）: 見た目を組み替える口は次のとおりである
       - 見出しの見た目: `TableHeaderLook` に `Filter`（表が作ったボタン。絞れない列では節が無い）と `IsFiltered`（`IReadOnlySignal<bool>`）を足す。テーマは、ボタンを見出しのどこに置くかを決める。ボタンの中身は `DataGridOptions.FilterButtonContent`（`Func<IReadOnlySignal<bool>, Element>?`）で作り、テーマはそこにアイコンを入れる。引数は、その列で絞っているかどうかで、テーマはそれで形を替える。ボタンを押しても並べ替えない。WTV は、見出しのテンプレートの終わりにボタンを置く（`TableViewColumnHeader.xaml` 120〜126 行目）
@@ -6876,7 +6877,7 @@ public FoldRanges? Folding { get; init; } = FoldRanges.Indent;           // null
 
 **Fluent の見た目（`Fluent.CodeField`、`Fluent.DocumentView`）:** Fluent v9 にも WinUI にも、色分けのあるコードの部品は無い。v9 にあるのは、文字の部品の等幅の書体（`react-text` の `Text.types.ts` 33 行目の `monospace`）と、その書体の組 `fontFamilyMonospace`（Consolas、`tokens/src/global/fonts.ts` 41 行目）である。
 
-- 欄の枠・角・フォーカスの線は `Fluent.TextArea` と同じ、書体は `fontFamilyMonospace`、大きさは 14/20 である
+- 欄の枠・角・フォーカスの線は `Fluent.TextArea` と同じ、書体は `fontFamilyMonospace`、大きさは 14/20 である。OS の文字の大きさでは、ほかの文字と同じく伸びる（行 AX11、§4.17「掛ける所」。アプリは `.TextScaling(false)` で止める）
 - コードブロックの地は `colorNeutralBackground3`、角は `borderRadiusMedium`、余白は 12 である。行番号は `colorNeutralForeground3` で、キャレットのある行だけ `colorNeutralForeground1` にし、その行を細い枠で囲む（枠は決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））
 - 種類ごとの色は、パレットのトークンから選び、地との比を 4.5 以上にする（ライト、ダーク）。ハイコントラストでは色分けをせず、文字の色 1 つで出す。色の組は、種類ごとに分ける案に決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067659915)）した
 
@@ -8648,6 +8649,14 @@ public enum TitleBarHeight : byte { Compact, Expanded }  // 32 と 48。名前�
 - **sample（決定（実装の PR 3 の問い 2）、同じコメント）:** `samples/TitleBar` に、Fluent の棒の上に題と検索の欄を置いた窓を足した。棒は部品を持つので 48 の高さ（`TitleBarHeight.Expanded`）にする。Gallery のページは行 G1 が足す。`XylemUI.E2E` の `titlebar` の場面は素の箱の棒のまま変えない
 - **題を切ること（決定、2026-12-22、[Issue #1105 のコメント 7954765059](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7954765059)）:** 棒は、中身の箱に `TextTrimming(TextTrimming.End)` を書き、中の文字の葉が受け継ぐ（§4.13）。棒が狭くて題が入らなければ、題の末尾を「…」で切る。WinUI の TitleBar も、題と副題を `CharacterEllipsis` で切り、全文のツールチップは出さない（`controls/dev/TitleBar/TitleBar.xaml` 241・256 行目、microsoft-ui-xaml 3f2cbed）。ツールチップは出さず、全文は a11y の名前で読む。中身が自分で `TextTrimming` を書けば、それが勝つ。検索の欄の文字は、TextField が None を書くので切らない。アイコン（`Primitive.Icon`）は自分で None を書くので、切らず、縮まない。切る葉の自動の最小の幅は 0 だが、題を包む箱は今のままなので、アプリが題を行で包むなら、その行に `MinWidth(0)` を書く（§4.13「自動の最小の幅」。`samples/TitleBar` がそうしている）
 
+**OS の文字の大きさ（行 AX11、§4.17）:** Windows の「テキストのサイズ」で文字が伸びた時の、Fluent の部品の見た目である。100 % の時の見た目は変わらない。
+
+- **部品の高さ（決定、[Issue #2592 の 1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310270769)）:** 文字の入る箱の決まった高さ（`.Height`）を、最低の高さ（`.MinHeight`）に変え、文字に合わせて伸ばす。WinUI の部品も最低の高さを使う（§4.17「部品の高さ」）。今の `src/XylemUI.Theme.Fluent` には、`.Height(` が 46 のファイルに 105 か所、`MinHeight(` が 41 か所ある（コミット `cc06f41e9` で数えた）。文字の入らない箱（アイコンだけの箱、区切りの線、色の見本など）は変えない。どの 1 か所を変えるかは、行 AX11b が 1 つずつ見て PR に並べる。文字の欄の高さ（Small 24・Medium 32・Large 40）も、最低の高さになる
+- **タイトルバー（決定、[2 巡目の後半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310412380)）:** 上の「タイトルバーの見た目」の棒の高さ 32 と 48 を、最低の高さにする。題が入らなくなると棒が伸び、最小化・最大化・閉じるのボタンも棒と同じ高さになる。ボタンの字形（10 論理画素）は伸ばさない（下の「アイコン」）
+- **アイコン（導いた）:** 部品の中のアイコンは、既定のとおり伸ばさない（§4.17「アイコン」）。アイコンは箱の真ん中に描くので（§5.0.4）、伸びた行の中でも真ん中に残る
+- **日付と時刻の列:** 行は最初に並べた行の長さを取るので、文字と一緒に伸びる（§4.17「長い一覧」）
+- **確かめ方（作り手の選択）:** 部品の組ごとの golden を、150 % と 225 % で撮り、1 枚ずつ見る。100 % の今の golden は 1 枚も変わらない
+
 **Mica と Acrylic:**
 - **v1 で入れるもの**: ウィンドウ背景の **Mica**（Mica のウィンドウは背景が不透明でないので、文字は ClearType でなくグレースケールで描く。§5.0.3「ClearType」）。DWM のシステムバックドロップ（Windows 11 22H2 以降）を使い、フレームワーク側ではぼかしの描画をしない。対応しない環境（Windows 11 21H2・macOS・Linux）ではテーマの単色にフォールバックする（§11.2）。入れるのは行 TB1 で、Mica の窓だけを DirectComposition の premultiplied のスワップチェーンで描く（Issue #995 の Grill の 2 巡目でオーナーが決定。§5.2、§6.0.2「Mica の描き方」）。窓が Mica かは `WindowSurface.UsesMica` で読み、`FluentRoot.Wrap` はその窓で根の箱の背景を塗らない（決定（PR #1012 の問い 11）、§6.0.2）
 - **v1.x に送るもの**: アプリ内の **Acrylic**（背後の UI をぼかす効果）。v1 の部品の範囲に要らないためである。レンダラは層を持てる形にしたので（§5.0「描く語彙とオフスクリーンの層」、D10 の Grill）、背景のぼかしはその上に乗せる。以前の理由「v1 の 1 パスのレンダラの前提が崩れる」は、D10 で 1 パスにこだわらないと決めたので取り下げた（Issue #54 の見直し）
@@ -8707,7 +8716,7 @@ WinUI 3 Gallery に相当するショーケースアプリ `samples/XylemUI.Gall
   - 決定（[Issue #1795 のコメント 8300136717](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8300136717)）: 組のアイコンは Navigation（3 本の横線）である。WG の Navigation の組の字（`\uE700`）と同じ形である
 - **状態と知らせの組（行 B6）のページ（組の名前とアイコンは決定（[Issue #1795 のコメント 8302597320](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302597320)））:** 組の名前は英語で「Status & info」、日本語で「状態と知らせ」にし、ナビゲーションの組の次に置く。アイコンは Info（丸の中の i）で、WG の組 `StatusAndInfo` の字（`\uE946`）と同じ形である（`WinUIGallery/SampleSupport/Data/ControlInfoData.json`、4b8855ba）。WG のその組にあるのは InfoBadge、InfoBar、ProgressBar、ProgressRing、ToolTip で、TeachingTip は「DialogsAndFlyouts」の組にある
   - 導いた（§13.1 の行 B6 の部品の一覧）: ページは Tooltip、ProgressBar、ProgressRing、Meter、InfoBar、Toast、TeachingTip、進み具合のダイアログ（`DialogHost.ProgressAsync`）、InfoBadge、Skeleton、空の状態（`EmptyState`）、結果の画面（`Result`）、数値の強調（`Statistic`）、時系列（`Timeline`）、キーと値の一覧（`DescriptionList`）の 15 である。TeachingTip、テーマだけの 7 つ、進み具合のダイアログも §13.1 が行 B6 に置くので、この組に置く
-  - 提案（見た目の確認で、オーナーに絵で確かめていただく）: 見本は WG の見本に合わせる。Tooltip がボタンの文字のツールチップ、右に出るツールチップ、アイコンと 2 行のツールチップ（WG の `ToolTipPage.xaml` の 3 つ）、ProgressBar と ProgressRing が進み具合の分からない物と値のある物（WG の 2 つずつ。棒には状態の切り替えを付ける）、InfoBar が重さの切り替え、短い文と長い文、ボタンのある知らせ（WG の 3 つ）、TeachingTip が部品を指す物と指さない物（WG の 3 つのうち、絵のある物を除く 2 つ）、InfoBadge が色と大きさ、数の変わるバッジ（WG の 4 つのうち、NavigationView の中とほかの部品の中を除く 2 つ）である。WG に無い部品は、Meter が低い値と高い値のある計器、Toast が重さを選んだトーストと操作のあるトースト、進み具合のダイアログが 10 個のファイルのコピー、Skeleton がカードの骨組みと動きの切り替え、空の状態が空の受信トレイ、結果の画面が重さの切り替え、数値の強調が前と後ろに文字のある数、時系列が注文の時系列と反対側の時刻、キーと値の一覧が値の横のキーと値の上のキーである
+  - 決定（[Issue #1795 のコメント 8305741701](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8305741701)。15 ページの絵で、見た目と中身をオーナーが承認）: 見本は WG の見本に合わせる。Tooltip がボタンの文字のツールチップ、右に出るツールチップ、アイコンと 2 行のツールチップ（WG の `ToolTipPage.xaml` の 3 つ）、ProgressBar と ProgressRing が進み具合の分からない物と値のある物（WG の 2 つずつ。棒には状態の切り替えを付ける）、InfoBar が重さの切り替え、短い文と長い文、ボタンのある知らせ（WG の 3 つ）、TeachingTip が部品を指す物と指さない物（WG の 3 つのうち、絵のある物を除く 2 つ）、InfoBadge が色と大きさ、数の変わるバッジ（WG の 4 つのうち、NavigationView の中とほかの部品の中を除く 2 つ）である。WG に無い部品は、Meter が低い値と高い値のある計器、Toast が重さを選んだトーストと操作のあるトースト、進み具合のダイアログが 10 個のファイルのコピー、Skeleton がカードの骨組みと動きの切り替え、空の状態が空の受信トレイ、結果の画面が重さの切り替え、数値の強調が前と後ろに文字のある数、時系列が注文の時系列と反対側の時刻、キーと値の一覧が値の横のキーと値の上のキーである
 - **CI（決定、§11.4）:** Gallery のすべてのページを E2E で開き、Zero-Alloc ゲートの場面も Gallery のページで測る（11-acceptance.md「Gallery」の行）
   - 作り手の選択（提案 10。使う人には見えない）: E2E は、ページごとに、開く・見本のテーマを替える・言語を替える・向きを替えるを流し、例外が無いこと、a11y の木に見本の部品の役と名前が出ることを確かめる。golden は撮らない（部品ごとの golden は Theme.Fluent.Tests が撮る）
 - **配布の形（決定（[Issue #1795 のコメント 8014499899](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014499899)））:** Gallery は NativeAOT の単一の実行ファイル（win-x64）にし、GitHub の Releases に zip で置く。署名はしない（コード署名を受け持つ行はまだ無い。最初に開く時に Windows の警告が出ることがある）。MSIX と Microsoft Store は使わない。XylemUI の配布の要件は単一のバイナリで（01-requirements.md の 10）、見本帳もその形で配ると、アプリの作り手が受け取る物と同じ物を試せる。WG は、MSIX にして署名する形と、パッケージなしの単一ファイルの形の両方を持つ（`WinUIGallery.csproj` 37・46〜57 行目）

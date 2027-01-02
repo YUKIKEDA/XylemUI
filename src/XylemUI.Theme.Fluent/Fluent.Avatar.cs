@@ -127,7 +127,7 @@ public static partial class Fluent
         // To assistive technology (useAvatar.tsx lines 80 to 88 and 142 to 170): an image named by the name, else the initials,
         // then the badge's text and the activity's.
         IReadOnlySignal<bool>? outOfOffice = options.OutOfOffice;
-        _ = root.Accessible(
+        _ = root.PartAccessible(
             Computed.Create(() =>
             {
                 PrimitiveStrings text = strings.Get();
@@ -215,7 +215,7 @@ public static partial class Fluent
         Element badge = PresenceBadgeOf(theme, status, outOfOffice, settings.Size);
 
         // usePresenceBadge.tsx lines 97 to 107: role img, named by the status and "out of office" after another status.
-        return badge.Accessible(
+        return badge.PartAccessible(
             Computed.Create(() =>
                 new AccessibilityInfo { Role = SemanticsRole.Image, Name = PresenceText(strings.Get(), status.Get(), outOfOffice?.Get() ?? false) }
             )

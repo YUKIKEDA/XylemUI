@@ -32,8 +32,8 @@ internal sealed class KeySteps(string? locale = null)
 
     /// <summary>
     /// Adds a step that ends once NVDA has spoken the utterances of the run's locale, each whole and in any order, and not before: for
-    /// a key that opens or closes a part, whose focus can come later than <see cref="StepWatch.Quiet"/> after the key. The run fails
-    /// when one of them is not spoken in the step.
+    /// a key that opens or closes a part or changes a value, whose event can come later than <see cref="StepWatch.Quiet"/> after the
+    /// key. The run fails when one of them is not spoken in the step.
     /// </summary>
     /// <param name="step">The step, not a wait.</param>
     /// <param name="utterances">The utterances, each in a run in <c>ja</c> and in a run in <c>en</c>.</param>

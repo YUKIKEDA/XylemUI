@@ -1,3 +1,5 @@
+using XylemUI.Primitives;
+
 namespace XylemUI.Theme.Fluent;
 
 // The Fluent divider (design §13.1, "区切り線").
@@ -217,7 +219,7 @@ public static partial class Fluent
 
     // The separator Fluent's root is (useDivider.ts lines 42 to 50): role separator with aria-orientation.
     private static void SeparatorOf(Element root, bool vertical) =>
-        _ = root.Accessible(
+        _ = root.PartAccessible(
             new AccessibilityInfo
             {
                 Role = SemanticsRole.Separator,

@@ -497,6 +497,7 @@ enter | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=False
 shift-enter | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=True
 space | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=False
 shift-space | TableHeader && !resizing && datagrid | datagrid::SortColumn Extend=True
+alt-down | TableHeader && !resizing && datagrid | datagrid::OpenFilter
 ctrl-shift-left | TableHeader && !resizing && datagrid | datagrid::MoveColumnPrevious
 ctrl-shift-right | TableHeader && !resizing && datagrid | datagrid::MoveColumnNext
 escape | TableHeader && !resizing && datagrid | datagrid::CancelColumnMove

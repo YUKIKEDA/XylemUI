@@ -794,6 +794,15 @@ Rejected:
   - `XylemApp.OnAction` に `can` を持たせない（メニューとコマンドパレットが、アプリの段の動作を今受けられるかを問えず、受けられない動作の項目が Enabled に見える。行 B1 の `OnActionsOf<T>` は `can` を持つ。同じ PR）
   - 持ち主のある窓の閉じる問いを、窓のハンドルのイベントで受ける（MW1-i。同じ PR。持ち主のある窓は宣言する要素で開き、アプリは `WindowHandle` を持たないので、イベントを付ける相手が無い。`Window` の要素からハンドルを返すと、宣言の形と命令の形が混ざる）
 
+Decision（持ち主のある窓が持つ窓の最小化。[2027-01-02 にオーナーが推奨のとおりに決定](https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8305506418)。設計書 §6.0.1「Win32 の持ち主のある窓」、Issue #2537）:
+  窓 A が B を、B が C を持つ時、A を最小化すると C も一緒に隠し、戻すと一緒に出す。
+
+Reason:
+  利用者は A を片付けたので、A の中から開いた窓だけが画面に残るのは意外な動きになる。掛かりは、最小化と復元の時の OS の呼び出しだけで、フレームには無い。
+
+Rejected:
+  - Windows のまま、C を残す（読んだ 3 つは、どれも最小化を OS に任せ、持っている窓を自分では隠さない。WPF v10.0.0 の `Window.cs` 5008 行目の `WmShowWindow` は自分の `Visibility` を書き換えるだけ、Avalonia 12.1.4 の `src/Avalonia.Controls/Window.cs` 680 行目の `HandleWindowStateChanged` は描画を止めるだけ、Qt 6.10.0 の `qwindowswindow.cpp` 2602 行目も描画を止めるだけである。動かしては確かめていない）
+
 Decision（窓の大きさの範囲。2026-12-27 と 2027-01-02 にオーナーがすべて推奨のとおりに決定。[書き方と最大](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120140150)・[固定の窓](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120199010)・[開く大きさと最大化](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285030404)・[開いた後の変更](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285092860)。設計書 §6.0.1「窓の大きさの範囲」）:
   最小と最大を 1 つの値 `WindowSizeLimits` で渡し、開いた後も変えられる。最大化は最大の大きさで止まる。最小と最大が同じ窓は、最大化のボタンが灰色で押せない。
 
@@ -6959,3 +6968,27 @@ Rejected:
   - 開いている間だけ出る物の文字も関数にする（開いたまま言語を切り替える時のためだけに、依頼のたびに関数を書かせることになる。オーナーが文字のままを選んだ）
   - 欄を `string` のまま残し、言語の切り替えで部品を作り直すようアプリに求める（Gallery の #2507 の回避と同じで、フォーカスや入力の途中が失われ、どのアプリも同じ回避を書くことになる）
   - `IReadOnlySignal<string>` で受け取る（Issue #2534 で却下した形。設定の文字に signal を取る前例が無く、関数の形と二通りになる）
+
+## OS の文字の大きさ（行 AX11、Issue #2592）
+
+Decision（オーナーが決定: [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310270769)、[Web ページ](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310298727)、[2 巡目の前半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310400272)、[2 巡目の後半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310412380)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310679462)、1 点ずつの問い（[MaxTextScale](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310842722)、[残る 4 点](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310883625)）。設計書 §4.17）:
+  Windows の「テキストのサイズ」に合わせ、文字の葉の効く大きさを WinUI と同じ式で伸ばす。行の高さは同じ割合で伸ばし、文字の入る Fluent の部品の決まった高さは最低の高さにする。アイコンは既定で伸ばさず、`Icon` の `scalesWithText` で選べる。合わせない所と上限は、要素に付ける `TextScaling`・`MaxTextScale` で書く。アプリは `TextScale.Current` で倍率を読み、アプリ全体の倍率を自分の値に置き換えられる。Web ページは頁の描く倍率に掛ける。Linux は v1.0 で合わせ、macOS は 1 倍のまま。
+
+Reason:
+  小さい字ほど大きく伸ばす WinUI の式では、本文は読みやすく大きくなり、大きい見出しは窓に収まる。Windows の部品と並べても同じ大きさに見える。伸ばすのは葉の大きさを解く時の 1 回だけなので、layout と描画のフレームの経路は変わらず、100 % の間は何も払わない。
+
+Rejected:
+  - どの字も同じ割合で伸ばす（Flutter の Windows と GTK の形）。225 % で 68 の見出しが 153 になり、窓からあふれる。オーナーが WinUI の式を選んだ
+  - 行の高さを伸ばさない（WinUI も `LineHeight` の値は伸ばさない。`BlockLayoutHelpers.cpp` 607〜660 行目）。XylemUI の行の高さは決まった値なので、本文の 14/20 が 225 % で文字 27.5 に行の高さ 20 になり、行が重なる
+  - 決まった高さのまま文字だけを伸ばす（WinUI の `TitleBar` の形）。225 % で、32 の行に 35 ほどの高さの題が入らず、字が切れる
+  - 文字と余白と高さをまとめて大きくする（GPUI の `rem_size` の形）。画面の拡大率を上げた時と同じになり、設定の「文字だけを大きく」と違う動きになる
+  - アイコンも文字と同じだけ伸ばす。ボタンの中のアイコンと字形が、文字と一緒に大きくなる。WinUI も Flutter も既定では伸ばさない
+  - 合わせない所と上限を、ロケールと同じ `TextScale.Current.Provide` で包んで書く。本体を関数で包むことになり、今の文字のスタイル（`FontSize`・`LineHeight`）と書き方が分かれる。オーナーが要素に付ける形を選んだ
+  - 上限を OS の設定の値（150 % など）で止めてから式を掛ける。書いた 1.5 より小さい 1.39 倍（14 → 19.4）で止まり、書いた数と見える大きさが合わない
+  - 囲みに付けて、下のアイコンを全部伸ばす `IconTextScaling(true)`。オーナーが `Icon` の引数を選んだ
+  - 倍率を読む口を置かない。自分で文字を並べて描くアプリと HyperPlot が、部品の文字と同じ大きさにできない
+  - アプリの値を、窓の根を包む `WindowRoot.SetWrapper` で置く。包みはプロセスに 1 つで、Fluent を使うアプリではテーマが先に置くので（`WindowRoot.cs` 33〜62 行目）、書けない
+  - アプリの値を、アプリの根の関数の中で `TextScale.Current.Provide` で置き、文字の葉がロケールと同じく作る時に引く。窓ごとに書くことになり、文字の葉がそれぞれシグナルへの参照を持つ（ロケールの参照と同じ 8 バイト、§3.2「メモリ」）。オーナーが決めたのはアプリ全体の値なので、プロセスに 1 つの値で足りる
+  - アプリの倍率に 1 倍より小さい値も許す。Windows の設定は 1〜2.25 で、式は 1 より小さい倍率で小さい字を負の大きさにしうる（大きさ 1 で倍率 0.1 なら 1 + 18 × (−0.9)）。オーナーが Windows と同じ範囲を選んだ（3 巡目）
+  - アプリが数で決めた一覧の行の長さ（`FixedExtent`）も伸ばす。アプリが書いた数と並ぶ長さが合わなくなる。オーナーが書いた数のままを選んだ
+  - v1.0 は Windows だけにする。v1.0 は 3 つの OS が揃う版で（§10）、Linux の設定は GTK も Flutter も読む。オーナーが Linux も v1.0 で合わせることを選んだ
