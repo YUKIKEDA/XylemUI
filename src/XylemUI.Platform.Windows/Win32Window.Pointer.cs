@@ -66,6 +66,10 @@ public sealed unsafe partial class Win32Window : IPointerPlatform
     private bool _trackingLeave;
     private bool _releasingCapture;
     private CursorKind _cursor;
+
+    // A native view's own cursor, shown in the place of _cursor; null for none (design §5.0.6).
+    private HCURSOR _nativeCursor;
+    private int _wheelDelta;
     private PointerButton _clickButton;
     private PointerType _clickType;
     private int _clickCount;
@@ -331,13 +335,30 @@ public sealed unsafe partial class Win32Window : IPointerPlatform
     void IPointerPlatform.SetCursor(CursorKind cursor)
     {
         _cursor = cursor;
+        _nativeCursor = HCURSOR.NULL;
+        ShowCursor();
+    }
 
+    /// <inheritdoc/>
+    void IPointerPlatform.SetNativeCursor(nint cursor)
+    {
+        _nativeCursor = (HCURSOR)cursor;
+        ShowCursor();
+    }
+
+    /// <inheritdoc/>
+    int IPointerPlatform.WheelDelta => _wheelDelta;
+
+    private void ShowCursor()
+    {
         // Shown at once while the pointer is over the client area or captured; elsewhere WM_SETCURSOR shows it when the pointer comes.
         if (_trackingLeave || GetCapture() == _hwnd)
         {
-            _ = SetCursor(LoadCursorW(HINSTANCE.NULL, CursorId(cursor)));
+            _ = SetCursor(CurrentCursor);
         }
     }
+
+    private HCURSOR CurrentCursor => _nativeCursor != HCURSOR.NULL ? _nativeCursor : LoadCursorW(HINSTANCE.NULL, CursorId(_cursor));
 
     // A pen's pressure (0 to 1), tilts, and twist, each 0 when its mask leaves it out; a pressure left out is 0.5 in contact.
     private static (float Pressure, float TiltX, float TiltY, float Twist) PenValues(in POINTER_PEN_INFO pen)
@@ -398,7 +419,7 @@ public sealed unsafe partial class Win32Window : IPointerPlatform
                 if (((nuint)lParam & 0xFFFF) == HTCLIENT)
                 {
                     // TRUE stops the processing; FALSE would let the parent window or DefWindowProc set its own (PR #327's review).
-                    _ = SetCursor(LoadCursorW(HINSTANCE.NULL, CursorId(_cursor)));
+                    _ = SetCursor(CurrentCursor);
                     result = 1;
                     return true;
                 }
@@ -451,7 +472,16 @@ public sealed unsafe partial class Win32Window : IPointerPlatform
             input = input with { ClickCount = Count(input) };
         }
 
-        Deliver(input);
+        _wheelDelta = input.Kind == PointerInputKind.Wheel ? (short)(((nuint)wParam >> 16) & 0xFFFF) : 0;
+        try
+        {
+            Deliver(input);
+        }
+        finally
+        {
+            _wheelDelta = 0;
+        }
+
         return true;
     }
 

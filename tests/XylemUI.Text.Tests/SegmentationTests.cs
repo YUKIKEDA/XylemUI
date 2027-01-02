@@ -55,7 +55,7 @@ public sealed class SegmentationTests
     /// - Find the opportunities of each, and the hard ones alone.
     ///
     /// Expected:
-    /// - The same mandatory ones, in both ways, and the same answer whether the text has a pair of punctuation marks.
+    /// - The same mandatory ones, in both ways, and the same answers whether the text has a pair of punctuation marks and a close mark.
     /// - A text of ASCII without a hard line break has its end alone.
     /// </remarks>
     [Fact]
@@ -80,6 +80,7 @@ public sealed class SegmentationTests
 
             Assert.Equal(all.Find(text).ToArray().Where(one => one.Mandatory), found.Where(one => one.Mandatory));
             Assert.Equal(all.HasPunctuationPair, hard.HasPunctuationPair);
+            Assert.Equal(all.HasCloseMark, hard.HasCloseMark);
             if (Ascii.IsValid(text) && text.AsSpan().IndexOfAny("\n\v\f\r") < 0)
             {
                 plain++;

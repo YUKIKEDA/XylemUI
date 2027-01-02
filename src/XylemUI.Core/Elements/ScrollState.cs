@@ -451,6 +451,24 @@ public sealed class ScrollState : IScrollable
     }
 
     /// <summary>
+    /// Gets how far layouts moved the position to keep what shows in place (<see cref="Correct"/>), added up: a fling that runs goes on
+    /// from there.
+    /// </summary>
+    internal Vector2 Corrected { get; private set; }
+
+    /// <summary>
+    /// Writes the position as <see cref="SetOffset(Vector2)"/> does, for a layout that keeps what shows in place while the lengths of
+    /// the rows before it change.
+    /// </summary>
+    /// <param name="offset">The position.</param>
+    /// <returns><see langword="true"/> when the position changed.</returns>
+    internal bool Correct(Vector2 offset)
+    {
+        Corrected += offset - _offset.Peek();
+        return SetOffset(offset);
+    }
+
+    /// <summary>
     /// Writes the range a layout gave the node, and keeps the position in it (a content that shrank brings the position back).
     /// </summary>
     /// <param name="maxOffset">The largest position.</param>

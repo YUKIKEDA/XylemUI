@@ -15,15 +15,16 @@ public static partial class Fluent
     private const float PipWide = 16;
     private const float PipBox = 24;
 
-    // P's glyph of the buttons before and after, and its scale while pressed.
-    private const float PipArrow = 8;
+    // The glyph of the buttons before and after, and its scale while pressed. P draws Segoe's EDDB and EDDC at 8 (lines 102 to 106), a
+    // caret 8 across and 6 deep; Fluent's Caret Filled 16 at 16 is the same caret, 8.1 by 6.0, while its Filled 12 at 8 was 4.0 by 2.7.
+    private const float PipArrow = 16;
     private const float PipArrowPressed = 0.875f;
 
     /// <summary>
     /// Makes a pips pager (<see cref="Primitive.PipsPager(IReadOnlySignal{int}, Signal{int}, Func{PipLook, Element}, PipsPagerOptions?)"/>) drawn as Fluent v9's <c>CarouselNav</c> (design §13.1, "The navigation
     /// group", "Theme"): each page is a dot of 8 in a button of 24, in the text's color at 60 %, 75 % while hovered, and 100 % while
     /// pressed; the selected page's is 16 wide and at 100 %. The buttons before and after the pips, which Fluent v9 has not, take
-    /// WinUI's size, 24 with an arrow of 8 that shrinks while pressed, in the pips' colors.
+    /// WinUI's size, 24 with a caret 8 across and 6 deep that shrinks while pressed, in the pips' colors.
     /// </summary>
     /// <param name="count">The number of pages; a number below 0 counts as 0.</param>
     /// <param name="selected">The selected page, from 0, written both ways.</param>
@@ -53,8 +54,8 @@ public static partial class Fluent
         PipsPagerOptions given = options ?? new PipsPagerOptions();
         bool vertical = given.Orientation == SemanticsOrientation.Vertical;
         (IconGlyph back, IconGlyph on) = vertical
-            ? (FluentIcons.CaretUp12Filled, FluentIcons.CaretDown12Filled)
-            : (FluentIcons.CaretLeft12Filled, FluentIcons.CaretRight12Filled);
+            ? (FluentIcons.CaretUp16Filled, FluentIcons.CaretDown16Filled)
+            : (FluentIcons.CaretLeft16Filled, FluentIcons.CaretRight16Filled);
         return Primitive.PipsPager(
             count,
             selected,
@@ -97,7 +98,7 @@ public static partial class Fluent
         return pip;
     }
 
-    // A button before or after the pips: P's 24 with an arrow of 8, in the pips' colors. The border of 1, clear but in high contrast,
+    // A button before or after the pips: P's 24 with its caret of 8 by 6, in the pips' colors. The border of 1, clear but in high contrast,
     // is P's.
     private static void DressPipArrow(IReadOnlySignal<FluentTheme> theme, Element button, Element icon)
     {

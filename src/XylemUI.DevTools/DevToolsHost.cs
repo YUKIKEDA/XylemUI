@@ -178,7 +178,7 @@ internal sealed class DevToolsHost(DevToolsOptions options) : IDevToolsHost
             return;
         }
 
-        var screen = new ToolScreen(() => _windows, _dispatcher!, Editors, Folder, Tried);
+        var screen = new ToolScreen(() => _windows, _dispatcher!, Editors, Folder, Tried, Time);
         _screen = screen;
         screen.Closed += () => _screen = null;
         try

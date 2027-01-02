@@ -97,6 +97,9 @@ internal sealed partial class WindowFrames
     private float _scale = 1;
     private TextRenderingParameters _textRendering;
 
+    // How the list being built draws text: the window's way, or gray for a popup drawn over a native view (design §5.0.6).
+    private TextRenderingParameters _listText;
+
     // The atlas's frame the window's lists were last built in, all of them, and the generation of the atlas when they were last drawn:
     // another window's glyphs may have taken the room of theirs since (design §6.0.1, "フレームの番号").
     private long _atlasFrame;
@@ -163,12 +166,14 @@ internal sealed partial class WindowFrames
         _scheduler = scheduler;
         ClearColor = clearColor;
         _textRendering = CheckTextRendering(textRendering ?? TextRenderingParameters.Default, nameof(textRendering));
+        _listText = _textRendering;
         _time = time ?? TimeProvider.System;
         _window.Time = _time;
         _runFrame = RunFrame;
         _presentDrawn = PresentDrawn;
         _building = _list;
         _window.FrameNeeded = RequestFrame;
+        _window.CachedImages.TargetConnected(target.TextureDevice);
     }
 
     /// <summary>
@@ -356,6 +361,38 @@ internal sealed partial class WindowFrames
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="FindNativeView"/> has lists to look in: the window's has a native view, or a popup is
+    /// open. Every input asks this first, so that a window without one looks for none.
+    /// </summary>
+    internal bool MayShowNativeViews
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _list.HasNativeViews || _window.Popups.Count > 0;
+    }
+
+    /// <summary>
+    /// Finds the native view a node shows in the last display lists, the window's or an open popup's
+    /// (<see cref="DisplayList.FindNativeView"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="toBox">Takes a point of the window's client area to the view's box.</param>
+    /// <returns>The view; <see langword="null"/> when the node shows none.</returns>
+    internal INativeView? FindNativeView(NodeHandle node, out Matrix3x2 toBox)
+    {
+        INativeView? view = _list.FindNativeView(node, out toBox);
+        if (view is null && _window.Popups.Count > 0)
+        {
+            IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
+            for (int i = 0; i < open.Count && view is null; i++)
+            {
+                view = open[i].List.FindNativeView(node, out toBox);
+            }
+        }
+
+        return view;
     }
 
     /// <summary>
@@ -609,7 +646,7 @@ internal sealed partial class WindowFrames
         // its animated images ask for no next frame, which would be dropped too (design §5.0.2, "インスタンスのバッファの上限"). The
         // frame is presented at once when the GPU has finished the one presented before; otherwise the scheduler presents it when
         // the GPU has, handling the window's messages meanwhile (design §2.11, "待つ順"). The scheduler reads the event either way,
-        // and after the present it tells when the GPU finishes this frame (row R2's 2 ms rule).
+        // and after the present it tells when the GPU finishes this frame (row R2, the margin of the late start).
         if (!_target.DroppedLastDraw)
         {
             _unpresented = true;
@@ -825,7 +862,8 @@ internal sealed partial class WindowFrames
 
     // One layout pass of the frame: the materialization stage, which makes the rows each virtualized list's range needs and takes out
     // the others (design §2.10, §3.4), then the layout of the requests; then the rounds of both while a list's range is not filled.
-    // Returns whether there was a request to lay out after the materialization stage, and notes the display lists its roots are in.
+    // Returns whether there was a request to lay out after the materialization stage, or one was laid out outside a frame since the last
+    // (UiWindow.LaidOutOutside), and notes the display lists the roots are in.
     private bool LayOut(bool popups, ref bool mainLayout)
     {
         SkipToMark();
@@ -833,6 +871,15 @@ internal sealed partial class WindowFrames
         _ = _tree.Materialize(_window, 0);
         bool layout = _window.LayoutRoots.Count > 0;
         mainLayout |= layout && (!popups || NoteLayoutRoots());
+
+        // The requests laid out outside a frame are gone, and with them which lists they were in: all are built.
+        if (_window.LaidOutOutside)
+        {
+            _window.LaidOutOutside = false;
+            layout = true;
+            mainLayout = true;
+        }
+
         LayoutEngine.RunLayoutPass(_window);
 
         // Rows shorter than their estimate may leave a list's range unfilled: the list makes more and lays its box out again, in
@@ -994,22 +1041,27 @@ internal sealed partial class WindowFrames
 
     private void BuildLists(IReadOnlyList<PopupHandle> open)
     {
-        BuildList(_list, _root, RootText);
+        BuildList(_list, _root, RootText, grayText: false);
         _ = BuildPopups(open, all: true);
     }
 
+    // Builds the popups that changed, or all of them. Those after a list with a native view draw gray text (design §5.0.6).
     private bool BuildPopups(IReadOnlyList<PopupHandle> open, bool all)
     {
         bool built = false;
+        bool overView = open.Count > 0 && _list.NativeViews.Length > 0 && _target.LayersNativeViews;
         for (int i = 0; i < open.Count; i++)
         {
             PopupHandle popup = open[i];
-            if (all || popup.NeedsBuild)
+            if (all || popup.NeedsBuild || popup.HasGrayText != overView)
             {
                 popup.NeedsBuild = false;
-                BuildList(popup.List, popup.Root, _popupText);
+                popup.HasGrayText = overView;
+                BuildList(popup.List, popup.Root, _popupText, overView);
                 built = true;
             }
+
+            overView |= popup.List.NativeViews.Length > 0 && _target.LayersNativeViews;
         }
 
         return built;
@@ -1027,6 +1079,9 @@ internal sealed partial class WindowFrames
 
         return false;
     }
+
+    // The window's way to draw text, without ClearType.
+    private TextRenderingParameters GrayText => _textRendering with { Coverage = GlyphCoverage.Gray };
 
     private bool AnyPath(IReadOnlyList<PopupHandle> open)
     {
@@ -1046,12 +1101,19 @@ internal sealed partial class WindowFrames
         return false;
     }
 
-    private void BuildList(DisplayList list, NodeHandle root, Color text)
+    // With `grayText`, the list is drawn into a transparent picture over a native view, whose pixels ClearType's coverage would need.
+    private void BuildList(DisplayList list, NodeHandle root, Color text, bool grayText)
     {
         list.Reset(_scale);
         list.Build = ++Builds;
         list.Motion = _motion;
         _building = list;
+        if (grayText)
+        {
+            _listText = GrayText;
+            list.GatherInk();
+        }
+
         IsBuilding = true;
         SkipToMark();
         try
@@ -1061,6 +1123,7 @@ internal sealed partial class WindowFrames
         finally
         {
             _building = _list;
+            _listText = _textRendering;
             _noHitDepth = 0;
             _ringCount = 0;
             ResetShadows();
@@ -1302,6 +1365,7 @@ internal sealed partial class WindowFrames
         if (value != _textRendering)
         {
             _textRendering = value;
+            _listText = value;
             Invalidation.Invalidate(_tree, _root, ChangeKind.Color);
         }
     }
@@ -1404,7 +1468,7 @@ internal sealed partial class WindowFrames
         ChangeSource before = log?.Enter(ChangeSource.Device) ?? ChangeSource.None;
         try
         {
-            _window.CachedImages.TargetRecreated();
+            _window.CachedImages.TargetRecreated(_target.TextureDevice);
             foreach (ISubtreePictures pictures in _window.Pictures)
             {
                 pictures.PicturesLost();
@@ -1507,6 +1571,8 @@ internal sealed partial class WindowFrames
         }
         else if (!_resizing)
         {
+            // The frame wanted while the window was hidden is this one: an image that goes on when the window shows asks before SetVisible.
+            _frameWanted = false;
             IsFrameRequested = true;
             _scheduler.RequestFrame(_runFrame);
         }
@@ -2319,8 +2385,8 @@ internal sealed partial class WindowFrames
 
         LineBreakEntry entry = cache[cache.Committed];
         PlacedLine? placed = layout.Placed;
-        GlyphCoverage coverage = _textRendering.Coverage;
-        bool aliased = _textRendering.IsAliased;
+        GlyphCoverage coverage = _listText.Coverage;
+        bool aliased = _listText.IsAliased;
         if (
             placed?.Atlas is not null
             && placed.BreakWidth == entry.Width
@@ -2443,8 +2509,8 @@ internal sealed partial class WindowFrames
                 x,
                 top + baseline,
                 color,
-                _textRendering.Coverage,
-                _textRendering.IsAliased,
+                _listText.Coverage,
+                _listText.IsAliased,
                 near.Pen
             );
             top += height;

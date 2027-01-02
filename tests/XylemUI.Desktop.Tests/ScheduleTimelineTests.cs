@@ -242,6 +242,175 @@ public sealed class ScheduleTimelineTests
     }
 
     /// <summary>
+    /// A drag of the end of a column's head gives the column a width between 40 and the one that leaves the time half of the view; a
+    /// double press there fits the texts, without the name of a group; and a column the app keeps has no such end.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A timeline 760 wide with two groups, the first with a name longer than any resource's; the names 160 wide, a column Seats of
+    ///   80, and a column Floor of 50, which the app keeps.
+    ///
+    /// Steps:
+    /// - Drag the names' end 30 right in two moves, then 1000 right, then 1000 left, each from a press of its own; press it twice;
+    ///   then press the end of Floor and move 30 right.
+    ///
+    /// Expected:
+    /// - The names are 190, then 250, which with 80 and 50 is half of the view, then 40; then as wide as the widest of the resources'
+    ///   names. Floor stays 50.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_ChangesAColumnWithinItsLimits()
+    {
+        var seats = new ScheduleResourceColumn("Seats", static _ => "8");
+        var floor = new ScheduleResourceColumn("Floor", static _ => "2F") { Width = Signal.Create(50f), IsResizable = false };
+        ScheduleResource[] people = [new("a", "Ann") { Group = "A group with a long name" }, new("b", "Bartholomew") { Group = "Ops" }];
+        ScheduleOptions<string> options = Options(ScheduleView.TimelineWeek) with { Resources = () => people, ResourceColumns = [seats, floor] };
+        await using Scene scene = await Scene.StartAsync(static _ => [], options);
+        Signal<float> names = options.ResourceNameWidth;
+        int y = (int)scene.TextOf("Seats").Y + 2;
+        float Drag(int end, params int[] by)
+        {
+            scene.App.Pointer.Move(end - 3, y);
+            scene.App.Pointer.Down();
+            foreach (int x in by)
+            {
+                scene.App.Pointer.Move(end - 3 + x, y);
+                _ = scene.App.PumpAndSettle();
+            }
+
+            scene.App.Pointer.Up();
+            _ = scene.App.PumpAndSettle();
+            return names.Peek();
+        }
+
+        float[] widths = [Drag(160, 10, 30), Drag(190, 1000), Drag(250, -1000)];
+        float seatsAt = scene.TextOf("8").X;
+        scene.App.Pointer.Move(37, y);
+        for (int i = 1; i <= 2; i++)
+        {
+            scene.App.Pointer.Down(clickCount: i);
+            scene.App.Pointer.Up();
+        }
+
+        _ = scene.App.PumpAndSettle();
+        float fitted = names.Peek();
+        float text = scene.TextOf("Bartholomew").Width;
+        _ = Drag((int)fitted + 130, 30);
+
+        Assert.Equal([190, 250, 40], widths);
+        Assert.Equal(40, seatsAt);
+        Assert.Equal(text, fitted, 0.01f);
+        Assert.Equal((fitted, 80f, 50f), (names.Peek(), seats.Width.Peek(), floor.Width.Peek()));
+    }
+
+    /// <summary>
+    /// Tab stops at one head of the columns the user can change; the arrows go between them, and Alt and the arrows change the width by
+    /// 10, with Shift by 40, up to the limit, which is announced. Where the app keeps every column, no head is a stop.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A timeline 760 wide, the names 160 wide, and the columns Seats of 80 and Floor of 50, which the app keeps; then one whose
+    ///   columns the app keeps all.
+    ///
+    /// Steps:
+    /// - Tab from the box before it; Alt+Right, Alt+Shift+Left; Right, Right; Alt+Right, and Alt+Shift+Right three times; Home; Tab.
+    ///
+    /// Expected:
+    /// - The head "Name", whose column goes to 170 and to 130; the head "Seats", where the second Right stays; the time stays where it
+    ///   was at both. The column of "Seats" goes to 90, 130, 170, and 200, with which the columns have half of the view; "Name" again;
+    ///   then the slot. Each width is announced. Where the app keeps all, Tab goes to the slot.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Keys_ChangeAColumn()
+    {
+        var seats = new ScheduleResourceColumn("Seats", static _ => "8");
+        var floor = new ScheduleResourceColumn("Floor", static _ => "2F") { Width = Signal.Create(50f), IsResizable = false };
+        ScheduleOptions<string> options = Options(ScheduleView.TimelineWeek) with { ResourceColumns = [seats, floor] };
+        await using Scene scene = await Scene.StartAsync(static _ => [], options);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Before.Node);
+        float across = scene.Offset.X;
+        List<string> focused = [scene.Press(Key.Tab)];
+        float focusedAt = scene.Offset.X;
+        List<(float Names, float Seats)> widths = [];
+        List<string> told = [];
+        void Change(Key key, KeyModifiers with)
+        {
+            _ = scene.Press(key, with);
+            widths.Add((options.ResourceNameWidth.Peek(), seats.Width.Peek()));
+            told.Add(scene.App.Announcements[^1].Message);
+            scene.App.Time.Advance(TimeSpan.FromSeconds(2));
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Change(Key.Right, KeyModifiers.Alt);
+        Change(Key.Left, KeyModifiers.Alt | KeyModifiers.Shift);
+        focused.Add(scene.Press(Key.Right));
+        float movedAt = scene.Offset.X;
+        focused.Add(scene.Press(Key.Right));
+        Change(Key.Right, KeyModifiers.Alt);
+        for (int i = 0; i < 3; i++)
+        {
+            Change(Key.Right, KeyModifiers.Alt | KeyModifiers.Shift);
+        }
+
+        focused.Add(scene.Press(Key.Home));
+        string slot = scene.Press(Key.Tab);
+
+        await using Scene kept = await Scene.StartAsync(static _ => [], options with { IsResourceNameResizable = false, ResourceColumns = [floor] });
+        _ = kept.App.Tree.MainWindow.Focus.Focus(kept.Before.Node);
+
+        Assert.Equal((across, across), (focusedAt, movedAt));
+        Assert.Equal(["Name", "Seats", "Seats", "Name"], focused);
+        Assert.Equal([(170f, 80f), (130f, 80f), (130f, 90f), (130f, 130f), (130f, 170f), (130f, 200f)], widths);
+        Assert.Equal(
+            [
+                "Column Name width: 170 pixels.",
+                "Column Name width: 130 pixels.",
+                "Column Seats width: 90 pixels.",
+                "Column Seats width: 130 pixels.",
+                "Column Seats width: 170 pixels.",
+                "Column Seats width: 200 pixels.",
+            ],
+            told
+        );
+        Assert.NotEqual(string.Empty, slot);
+        Assert.Equal(slot, kept.Press(Key.Tab));
+    }
+
+    /// <summary>
+    /// Where the columns leave the time no room and are scrolled away, Tab brings their head back, whose width the keys make smaller.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A timeline of a week 760 wide, the names 800 wide, scrolled 1800 across.
+    ///
+    /// Steps:
+    /// - Tab from the box before it; then Alt+Shift+Left and Alt+Right.
+    ///
+    /// Expected:
+    /// - The focus is on the head "Name", which shows; the width goes to 760, then stays, as it is past half of the view.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Head_ComesBackWhereTheColumnsScroll()
+    {
+        ScheduleOptions<string> options = Options(ScheduleView.TimelineWeek) with { ResourceNameWidth = Signal.Create(800f) };
+        await using Scene scene = await Scene.StartAsync(static _ => [], options);
+        scene.Wheel(-1800, 0);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Before.Node);
+        string focused = scene.Press(Key.Tab);
+        float at = scene.Offset.X;
+        _ = scene.Press(Key.Left, KeyModifiers.Alt | KeyModifiers.Shift);
+        float narrowed = options.ResourceNameWidth.Peek();
+        _ = scene.Press(Key.Right, KeyModifiers.Alt);
+
+        Assert.Equal(("Name", 760f, 760f), (focused, narrowed, options.ResourceNameWidth.Peek()));
+        Assert.InRange(at, 0, 800);
+    }
+
+    /// <summary>
     /// Appointments that overlap are one under the other in a taller row, whose height is the list's own; those over the limit are
     /// behind a button, which shows them.
     /// </summary>
@@ -531,8 +700,8 @@ public sealed class ScheduleTimelineTests
     }
 
     /// <summary>
-    /// Tab stops at a heading, an appointment, and the slot, once each, and without groups at the last two; the arrows move over the
-    /// headings.
+    /// Tab stops at a head of a column, a heading, an appointment, and the slot, once each, and without groups at no heading; the arrows
+    /// move over the headings.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -540,10 +709,10 @@ public sealed class ScheduleTimelineTests
     ///   focusable box before and after each.
     ///
     /// Steps:
-    /// - Tab from the box before to the one after; focus the heading, and press Down and Up.
+    /// - Tab from the box before to the one after; scroll 100 across, focus the heading, and press Down and Up.
     ///
     /// Expected:
-    /// - Three stops, the selected appointment one of them; two without groups. Ops, then Sales.
+    /// - Four stops, the selected appointment one of them; three without groups. Ops, then Sales, with the time where it was.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -571,13 +740,17 @@ public sealed class ScheduleTimelineTests
             return stops;
         }
 
-        Assert.Equal(["two", "Sales", "6:00 AM"], Stops(scene));
-        Assert.Equal(["two", "6:00 AM"], Stops(flat));
+        Assert.Equal(["Name", "two", "Sales", "6:00 AM"], Stops(scene));
+        Assert.Equal(["Name", "two", "6:00 AM"], Stops(flat));
         Element sales = scene.Group("Sales");
+        scene.Wheel(-100, 0);
+        float across = scene.Offset.X;
         _ = scene.App.Tree.MainWindow.Focus.Focus(sales.Node);
         Assert.StartsWith("Ops", scene.Press(Key.Down), StringComparison.Ordinal);
         Assert.StartsWith("Ops", scene.Press(Key.Down), StringComparison.Ordinal);
         Assert.StartsWith("Sales", scene.Press(Key.Up), StringComparison.Ordinal);
+        Assert.NotEqual(0, across);
+        Assert.Equal(across, scene.Offset.X);
     }
 
     /// <summary>
@@ -742,8 +915,8 @@ public sealed class ScheduleTimelineTests
     }
 
     /// <summary>
-    /// An appointment opens and is deleted from a timeline, whose focus then goes to the next of the row; the timeline asks for no new
-    /// one yet.
+    /// An appointment opens and is deleted from a timeline, whose focus then goes to the next of the row; Enter on the slot asks for
+    /// a new one, as a press of it twice does.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -753,7 +926,7 @@ public sealed class ScheduleTimelineTests
     /// - Focus the first; press Enter, then Delete; press Enter on the slot.
     ///
     /// Expected:
-    /// - The first opens and goes; the second has the focus. The slot opens nothing.
+    /// - The first opens and goes; the second has the focus. The slot opens a new appointment, with no existing one.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -780,7 +953,7 @@ public sealed class ScheduleTimelineTests
         _ = scene.App.Tree.MainWindow.Focus.Focus(Assert.Single(scene.App.FindByRole(SemanticsRole.GridCell)).Node);
         _ = scene.Press(Key.Enter);
 
-        Assert.Equal(["one"], opened);
+        Assert.Equal(["one", null], opened);
         Assert.StartsWith("two, ", next, StringComparison.Ordinal);
     }
 
@@ -843,10 +1016,11 @@ public sealed class ScheduleTimelineTests
     /// - A timeline of a week of 30 people with an appointment an hour, whose slot and line of now show, and whose titles are cut.
     ///
     /// Steps:
-    /// - Scroll 10 both ways, off the hours and the rows; then 1 across, and 1 down, 8 frames each, after as many to warm up.
+    /// - Scroll 10 both ways, off the hours and the rows; then 1 across, 8 frames on and 8 back, 10 times over, and the same down, each
+    ///   after 16 frames to warm up.
     ///
     /// Expected:
-    /// - No byte is allocated.
+    /// - No byte is allocated, and each frame moves the rows.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -862,23 +1036,65 @@ public sealed class ScheduleTimelineTests
         );
         ScrollState scroll = scene.Scroll;
         scene.Wheel(-10, -10);
-        long Step(Vector2 by)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            scroll.ScrollTo(scroll.OffsetValue + by);
-            scene.App.Pump(TimeSpan.Zero);
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         foreach (Vector2 by in new[] { new Vector2(1, 0), new Vector2(0, 1) })
         {
-            for (int i = 0; i < 8; i++)
+            // Its own count, as a window that a background collection overlaps runs again with the same indices.
+            int step = 0;
+            int moved = 0;
+            int runs = PerformanceAssert.DoesNotAllocate(160, _ =>
             {
-                _ = Step(by);
-            }
-
-            Assert.All(Enumerable.Range(0, 8).ToArray(), _ => Assert.Equal(0, Step(by)));
+                Vector2 before = scroll.OffsetValue;
+                scroll.ScrollTo(before + (step++ % 16 < 8 ? by : -by));
+                scene.App.Pump(TimeSpan.Zero);
+                moved += scroll.OffsetValue == before ? 0 : 1;
+            });
+            Assert.Equal(runs, moved);
         }
+    }
+
+    /// <summary>
+    /// A frame of a drag of a column's end that makes no box allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A timeline of a week with 30 rows of 20 appointments, scrolled 30 across, half an hour, and 10 down; the end of the head "Name"
+    ///   pressed.
+    ///
+    /// Steps:
+    /// - Move the pointer 1 to the right and back, a frame after each, 16 times; then 160 times while the allocations are read.
+    ///
+    /// Expected:
+    /// - The width follows each move; no byte is allocated.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_ThatMakesNothing_AllocatesNothing()
+    {
+        ScheduleOptions<string> options = Options(ScheduleView.TimelineWeek) with { Resources = static () => Many, Date = Signal.Create(Monday) };
+        await using Scene scene = await Scene.StartAsync(
+            _ => [.. Enumerable.Range(0, 30 * 20).Select(static i => At($"Appointment {i}", i % 20, (i % 20) + 1, 0, $"{i / 20}"))],
+            options
+        );
+        scene.Wheel(-30, -10);
+        Element head = scene.App.FindByRole(SemanticsRole.ColumnHeader).Single(one => scene.App.AccessibilityOf(one).Name == "Name");
+        Rect box = scene.App.AccessibilityOf(head).Bounds;
+        (int x, int y) = ((int)(box.X + box.Width) - 3, (int)(box.Y + (box.Height / 2)));
+        scene.App.Pointer.Move(x, y);
+        scene.App.Pointer.Down();
+        float from = options.ResourceNameWidth.Peek();
+
+        // Its own count, as a window that a background collection overlaps runs again with the same indices.
+        int step = 0;
+        int followed = 0;
+        int runs = PerformanceAssert.DoesNotAllocate(160, _ =>
+        {
+            int by = ++step % 2;
+            scene.App.Pointer.Move(x + by, y);
+            scene.App.Pump(TimeSpan.Zero);
+            followed += options.ResourceNameWidth.Peek() == from + by ? 1 : 0;
+        });
+
+        Assert.Equal(runs, followed);
     }
 
     /// <summary>

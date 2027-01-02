@@ -96,10 +96,11 @@ public sealed class CodeLineTests
     /// Steps:
     /// - Lay each line out, and place its characters, the line break with them; for one line in four, only some of
     ///   them, and for another, each code unit as a character, so that one glyph stands for several.
-    /// - Place them again by walking the glyphs for each character.
+    /// - Place them again by walking the glyphs for each character: in the text's order, or all of them in a line with something right
+    ///   to left.
     ///
     /// Expected:
-    /// - The same bits in every place and width.
+    /// - The same bits in every place and width; NaN for a character with no glyph in a line with something right to left.
     /// - Some line has a glyph for two of the characters asked for, some has two glyphs of one, and some has a tab.
     /// </remarks>
     [UiFact]
@@ -288,6 +289,33 @@ public sealed class CodeLineTests
         float[] positions = new float[offsets.Length];
         float[] widths = new float[offsets.Length];
         int drawn = line.FromShown(int.MaxValue);
+        if (TextCaret.CommittedLayout(line.Text.Leaf) is { Lines: [{ Span.Turned: true }, ..] })
+        {
+            // Not drawn in the text's order: the glyphs of each character are looked for in the whole line.
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                int from = offsets[i] > drawn ? line.Text.Leaf.Length : line.ToShown(offsets[i]);
+                int to =
+                    i + 1 == offsets.Length ? int.MaxValue
+                    : offsets[i + 1] > drawn ? line.Text.Leaf.Length
+                    : line.ToShown(offsets[i + 1]);
+                positions[i] = float.NaN;
+                float pen = 0;
+                foreach (LaidGlyph one in glyphs)
+                {
+                    if (one.Cluster >= from && one.Cluster < to)
+                    {
+                        positions[i] = float.IsNaN(positions[i]) ? pen : positions[i];
+                        widths[i] += one.Advance;
+                    }
+
+                    pen += one.Advance;
+                }
+            }
+
+            return (positions, widths);
+        }
+
         int glyph = 0;
         float x = 0;
         for (int i = 0; i <= offsets.Length; i++)

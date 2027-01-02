@@ -226,6 +226,7 @@ public sealed partial class DisplayList
         Array.Clear(_paths, 0, _usedPaths);
         Array.Clear(_hitPaths, 0, _usedHitPaths);
         _usedPaths = 0;
+        _usedPathShadows = 0;
         _usedHitPaths = 0;
         _usedVerbs = 0;
         _usedPoints = 0;
@@ -233,6 +234,7 @@ public sealed partial class DisplayList
         _brushedRuns = 0;
         _groupDepth = 0;
         _opacityDepth = 0;
+        _gathersInk = false;
         _groupRecords = 0;
         _scopeDepth = 0;
         _stateDepth = 0;
@@ -467,7 +469,7 @@ public sealed partial class DisplayList
         // The group's bounds are in physical pixels and cut to the clips of its children already, which hold the clips around it.
         if (_opacityDepth > 0)
         {
-            Accumulate(frame.Left, frame.Top, frame.Right, frame.Bottom);
+            AccumulateInGroup(frame.Left, frame.Top, frame.Right, frame.Bottom);
             if (frame.Text)
             {
                 MarkText();
@@ -642,7 +644,7 @@ public sealed partial class DisplayList
 
         // Here rather than in AppendShape, which a shadow shares: there the check kept the tag in one more saved register on every
         // call (R4c, in the machine code).
-        if (TScope.In && _opacityDepth > 0)
+        if (TScope.In && Accumulates)
         {
             AccumulateLastRect();
         }
@@ -690,7 +692,7 @@ public sealed partial class DisplayList
         record.Sigma = shadow.BlurRadius * 0.5f * scale;
         record.Spread = shadow.Spread * scale;
         record.Inset = shadow.Inset;
-        if (TScope.In && _opacityDepth > 0)
+        if (TScope.In && Accumulates)
         {
             // What the shadow draws: the shape for an inset one; the shape moved and grown by the spread, and three sigmas past
             // that, for an outer one (D3D11Renderer.WriteShadow's quad).
@@ -1488,7 +1490,7 @@ public sealed partial class DisplayList
 
                     instanceKind = resolved.Coverage;
                     instance = Place(resolved, room.Position, room.Pixel, room.Row);
-                    if (open > 0)
+                    if (open > 0 || _gathersInk)
                     {
                         Widen(open, new Vector4(instance.X, instance.Y, instance.X + instance.Width, instance.Y + instance.Height));
                     }
@@ -1564,6 +1566,11 @@ public sealed partial class DisplayList
         if (bounds.Z <= bounds.X || bounds.W <= bounds.Y)
         {
             return;
+        }
+
+        if (_gathersInk)
+        {
+            _ink = Union(_ink, bounds);
         }
 
         foreach (int index in scopesOpen)
@@ -1708,7 +1715,7 @@ public sealed partial class DisplayList
         rect[3] = d;
         _usedRects += FloatsPerRect;
         _colors[_usedColors++] = color.Packed;
-        if (TScope.In && _opacityDepth > 0)
+        if (TScope.In && Accumulates)
         {
             float margin = (half * 1.4143f) + 1;
             if (tag == CommandTag.Line)
@@ -1869,10 +1876,22 @@ public sealed partial class DisplayList
         AccumulateLocal(rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]);
     }
 
+    // Adds a command's bounds to the list's ink and to the innermost recorded group.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void Accumulate(float left, float top, float right, float bottom)
+    {
+        if (_gathersInk)
+        {
+            _ink = Union(_ink, new Vector4(left, top, right, bottom));
+        }
+
+        AccumulateInGroup(left, top, right, bottom);
+    }
+
     // Adds a child's bounds to the innermost recorded group: the child overlaps the ones before it when it meets their union.
     // Inlined: the call cost a child about 0.6 ns more (R4c, 1,000 rectangles in one group).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Accumulate(float left, float top, float right, float bottom)
+    private void AccumulateInGroup(float left, float top, float right, float bottom)
     {
         Span<GroupFrame> frames = _scopes!.Frames.AsSpan(0, _groupDepth);
         for (int i = frames.Length - 1; i >= 0; i--)

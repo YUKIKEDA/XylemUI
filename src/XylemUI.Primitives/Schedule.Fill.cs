@@ -23,7 +23,9 @@ public static partial class Primitive
         // The columns of the days, and whether one of them has appointments without a box.
         private readonly List<DayFill> _fills = [];
         private readonly Signal<bool> _filling = Signal.Create(false);
-        private Filler? _filler;
+
+        // Made with the schedule, so that the first frame that fills allocates nothing for it.
+        private readonly Filler _filler;
 
         // The appointment that takes the focus once it has a box.
         private ScheduleSegment<TKey>? _wanted;
@@ -75,7 +77,7 @@ public static partial class Primitive
             _ = _scroll.Offset.Get();
             _ = _scroll.Viewport.Get();
             _ = _selected.Get();
-            (_filler ??= new Filler(this)).Start();
+            _filler.Start();
             FillAll();
         }
 

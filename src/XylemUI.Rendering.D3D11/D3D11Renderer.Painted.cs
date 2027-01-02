@@ -25,6 +25,11 @@ public sealed unsafe partial class D3D11Renderer
     /// </summary>
     internal PathShaders PathShaders => _resources!.Paths;
 
+    /// <summary>
+    /// Gets the shaders for uneven scales of the renderer's device.
+    /// </summary>
+    internal UnevenShaders UnevenShaders => _resources!.Uneven;
+
     // Lets the memory go that painting paths for their draws took, at the first draw with the shaders ready.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void FreePainted()
@@ -59,7 +64,9 @@ public sealed unsafe partial class D3D11Renderer
     // The instance of a painted path, on whole pixels, and its three rows, as QuadShaders' PSPainted reads them. One that is not in the atlas
     // is a draw of its own, whose layer is the path's index. Returns the next instance.
     private int WritePainted<TMode>(
-        in PathCommand command,
+        in PathRecord record,
+        int index,
+        Color color,
         Span<QuadInstance> destination,
         int i,
         Span<Vector4> rows,
@@ -73,7 +80,6 @@ public sealed unsafe partial class D3D11Renderer
     )
         where TMode : struct, IListMode
     {
-        ref readonly PathRecord record = ref command.Record;
         bool isImage = record.Form == PathForm.Image;
         Vector4 rect = isImage ? new Vector4(record.PlaceLeft, record.PlaceTop, record.PlaceWidth, record.PlaceHeight) : PaintedPart(record, target);
         if (record.Form == PathForm.None || !(rect.Z > 0 && rect.W > 0))
@@ -81,9 +87,9 @@ public sealed unsafe partial class D3D11Renderer
             return i;
         }
 
-        int layer = isImage ? -1 : command.Index;
+        int layer = isImage ? -1 : index;
         bool stated = TMode.States && state >= 0;
-        draws = stated ? AddToStated(draws, i, PixelKind.Painted, stream, layer) : AddToDraw(draws, i, PixelKind.Painted, layer);
+        draws = stated ? AddToStated(draws, i, PixelKind.Painted, stream, state, layer) : AddToDraw(draws, i, PixelKind.Painted, layer);
         _ = Matrix3x2.Invert(record.Transform, out Matrix3x2 inverse);
         rows[row] = new Vector4(inverse.M11, inverse.M12, inverse.M21, inverse.M22);
         rows[row + 1] = new Vector4(BrushRow(record.Brush), inverse.M31, inverse.M32, 0);
@@ -94,7 +100,7 @@ public sealed unsafe partial class D3D11Renderer
         destination[i++] = new QuadInstance
         {
             Rect = rect - new Vector4(move.X, move.Y, 0, 0),
-            Color = Faded<TMode>(record.Brush >= 0 ? Opaque : command.Color, alpha),
+            Color = Faded<TMode>(record.Brush >= 0 ? Opaque : color, alpha),
             AtlasOrigin = isImage ? record.ImageOrigin : 0,
             Page = isImage ? record.ImagePage : 0,
             Shape = (uint)row,
@@ -165,7 +171,9 @@ public sealed unsafe partial class D3D11Renderer
         Vector4 part = PaintedPart(record, target);
         int width = (int)part.Z;
         int height = (int)part.W;
-        ReadOnlySpan<byte> pixels = _pathImages!.Paint(list, record, part, _capturing);
+        ReadOnlySpan<byte> pixels = record.IsCutOut
+            ? _pathImages!.PaintShadow(list, draw.Layer, part, _capturing)
+            : _pathImages!.Paint(list, record, part, _capturing);
         _painted.Write(_device, _context, pixels, width, height);
         ID3D11ShaderResourceView* view = _painted.View;
         _context->PSSetShaderResources(0, 1, &view);

@@ -232,6 +232,23 @@ internal sealed class LoopBlock : IVirtualHost
     /// <inheritdoc/>
     public bool LengthChanged { get; set; }
 
+    // A list that loops has no end, so that a box without a limit cannot be as long as its rows.
+    bool IVirtualHost.Unlimited => false;
+
+    bool IVirtualHost.IsHolding => false;
+
+    void IVirtualHost.NoteLength(bool asLongAsRows) { }
+
+    HoldKind IVirtualHost.BeginHold(float offset, bool pageAtEnd) => HoldKind.None;
+
+    float IVirtualHost.HeldStart(HoldKind kind) => 0;
+
+    float IVirtualHost.HeldPosition(HoldKind kind) => 0;
+
+    float IVirtualHost.HeldGrowth(HoldKind kind) => 0;
+
+    void IVirtualHost.EndHold() { }
+
     /// <inheritdoc/>
     public float ScrollableEnd() => _paddingStart + ContentLength() + _paddingEnd;
 

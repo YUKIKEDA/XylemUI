@@ -12,12 +12,13 @@ executable's size and the warnings of the publish. The map is copied next to the
 The folder the variants are published under, one folder each.
 
 .PARAMETER Variants
-The variants to publish; box and page by default.
+The variants to publish; box, page, and part by default. part is the page shown by XylemUI.WebView's element: its difference from box
+is what the package adds to an app that uses it.
 #>
 param(
     [Parameter(Mandatory = $true)]
     [string]$OutRoot,
-    [string[]]$Variants = @('box', 'page')
+    [string[]]$Variants = @('box', 'page', 'part')
 )
 
 $ErrorActionPreference = 'Stop'

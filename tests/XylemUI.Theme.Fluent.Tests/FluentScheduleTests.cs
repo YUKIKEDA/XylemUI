@@ -279,10 +279,10 @@ public sealed class FluentScheduleTests
     /// - samples/Schedule in a window of 960 x 640.
     ///
     /// Steps:
-    /// - Tab four times, to the choice of the view; Right twice, to the timeline; Tab; Right; Down; Tab.
+    /// - Tab four times, to the choice of the view; Right twice, to the timeline; Tab twice; Right; Down; Tab.
     ///
     /// Expected:
-    /// - Review, the first appointment that shows; Dentist; Lunch; the slot at 6:00 of Sunday.
+    /// - The head of the names; Review, the first appointment that shows; Dentist; Lunch; the slot at 6:00 of Sunday.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -299,14 +299,14 @@ public sealed class FluentScheduleTests
         );
         _ = app.PumpAndSettle();
         List<string> names = [];
-        foreach (Key key in new[] { Key.Tab, Key.Tab, Key.Tab, Key.Tab, Key.Right, Key.Right, Key.Tab, Key.Right, Key.Down, Key.Tab })
+        foreach (Key key in new[] { Key.Tab, Key.Tab, Key.Tab, Key.Tab, Key.Right, Key.Right, Key.Tab, Key.Tab, Key.Right, Key.Down, Key.Tab })
         {
             app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
             names.Add(app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused)).Name!.Split(',')[0].Replace('\u202F', ' '));
         }
 
-        Assert.Equal(["Timeline (week)", "Review", "Dentist", "Lunch", "6:00 AM"], names.Skip(5));
+        Assert.Equal(["Timeline (week)", "Name", "Review", "Dentist", "Lunch", "6:00 AM"], names.Skip(5));
     }
 
     /// <summary>
@@ -323,6 +323,7 @@ public sealed class FluentScheduleTests
     ///
     /// Expected:
     /// - The focus is on the hour of the start, whose group is described by the 6th.
+    /// - Once saved, the focus is on Club of the 6th, now of all day, the first of one.
     /// - The editor is open again with no hour, and the group of the start is described by the 6th.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -354,6 +355,9 @@ public sealed class FluentScheduleTests
         Press(Key.Tab, KeyModifiers.Shift);
         Press(Key.Enter);
         Assert.Empty(app.FindByRole(SemanticsRole.Group, "Start Date"));
+        AccessibilityNodeInfo saved = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
+        Assert.Equal(("Club, All day, January 6, 2000, Home, Repeats", 1), (saved.Name, saved.PositionInSet));
+        Assert.Equal(1, app.AccessibilityOf(app.FindByRole(SemanticsRole.List, "All day")[0]).SizeOfSet);
         Press(Key.Enter);
         Press(Key.Down);
         Press(Key.Enter);

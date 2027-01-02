@@ -95,7 +95,15 @@ public static partial class Primitive
             public void FocusNear(TKey key)
             {
                 int row = _slotAt.Get();
-                int item = row < 0 ? -1 : Array.FindIndex(_now[row].Items, one => Keys.Equals(one.Appointment.Key, key));
+                int item = row < 0 ? -1 : ItemOf(row, key);
+                for (int other = 0; item < 0 && other < _now.Length; other++)
+                {
+                    if (KeyOf(_now[other]).Kind != ScheduleTimelineRowKind.Group)
+                    {
+                        (row, item) = (other, ItemOf(other, key));
+                    }
+                }
+
                 if (item >= 0)
                 {
                     FocusItem(row, item);
@@ -156,6 +164,11 @@ public static partial class Primitive
                         _s._selected.Set(at.Mark.Item.Appointment);
                     }
 
+                    return;
+                }
+
+                if (ColumnFocusIn(node))
+                {
                     return;
                 }
 
@@ -367,6 +380,8 @@ public static partial class Primitive
                 }
             }
 
+            private int ItemOf(int row, TKey key) => Array.FindIndex(_now[row].Items, one => Keys.Equals(one.Appointment.Key, key));
+
             private void FocusItem(int row, int item)
             {
                 ScheduleTimelineItem<TKey> to = _now[row].Items[item];
@@ -479,6 +494,16 @@ public static partial class Primitive
             }
 
             // The slot stands for another time each time it moves, so its node of the accessibility tree is a new one, in the row's.
+            // The times stretched from the slot, in the slot's row, while no trace shows its own.
+            private void PlaceStretch()
+            {
+                if (_s._stretched.Get() is { } range && _s._traced.Get() is null)
+                {
+                    (float start, float end) = Minutes(range.Start, range.End, range.AllDay);
+                    _rangeAt.Set((_slotAt.Get(), start, end));
+                }
+            }
+
             private void NameSlot()
             {
                 int row = _slotAt.Get();
@@ -491,6 +516,7 @@ public static partial class Primitive
                     name = _s._strings.Get().CalendarDayLabel(time, name);
                 }
 
+                name = _s._stretched.Get() is { } stretched ? _s.NameOf(stretched) : name;
                 _owner.Set(row > 0 && _made.TryGetValue(KeyOf(_now[row]), out Element owner) ? owner : default);
                 _tree.RenewAccessibility(_s._slot);
                 _tree.SetPartAccessibility(_s._slot, new AccessibilityInfo { Role = SemanticsRole.GridCell, Name = name });

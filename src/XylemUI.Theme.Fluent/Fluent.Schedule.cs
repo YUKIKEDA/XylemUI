@@ -720,7 +720,14 @@ public static partial class Fluent
                         .Foreground(c.ColorNeutralForeground3)
                         .Background(c.ColorNeutralBackground1)
                         .Border(new BorderWidths(0, 0, stroke, 0), c.ColorNeutralStroke2)
-                        .Padding(theme.Spacing.SpacingHorizontalS, theme.Spacing.SpacingVerticalXS);
+                        .Padding(theme.Spacing.SpacingHorizontalS, theme.Spacing.SpacingVerticalXS)
+                        .FocusVisible(ring);
+                    break;
+                case SchedulePart.TimelineColumnGrip:
+                    // Over the head's own line, which it is drawn on while it is dragged, as a table's (Fluent.Table.cs).
+                    _ = node.Absolute(null, 0, -stroke, 0)
+                        .Border(new BorderWidths(0, 0, stroke, 0), default(Color))
+                        .Pressed(new PaintStyle { BorderPaint = TableLooks.Of(theme).GripPressed.Background });
                     break;
                 case SchedulePart.TimelineDayHeader:
                     _ = node.Border(new BorderWidths(stroke, 0, 0, 0), c.ColorNeutralStroke2);
@@ -767,14 +774,13 @@ public static partial class Fluent
                         .Border(theme.Sizes.StrokeWidths.StrokeWidthThick, c.ColorCompoundBrandStroke);
                     break;
                 case SchedulePart.Range:
-                    // The lines of the hours and the appointments show through it, but for a high contrast, which has the frame alone.
+                    // The lines of the hours and the appointments show through it. A high contrast has no see-through color, so the range
+                    // has the surface's own ground there, as an appointment has, and the lines stop at its frame instead of crossing its times.
                     Color brand = c.ColorCompoundBrandStroke;
                     _ = Set(node, theme.Typography.Caption1)
                         .Foreground(c.ColorNeutralForeground1)
                         .Background(
-                            theme.Variant == ThemeVariant.HighContrast
-                                ? c.ColorTransparentBackground
-                                : new Color(brand.R, brand.G, brand.B, RangeAlpha)
+                            theme.Variant == ThemeVariant.HighContrast ? c.ColorNeutralBackground1 : new Color(brand.R, brand.G, brand.B, RangeAlpha)
                         )
                         .CornerRadius(theme.Radii.BorderRadiusMedium)
                         .Border(theme.Variant == ThemeVariant.HighContrast ? theme.Sizes.StrokeWidths.StrokeWidthThick : stroke, brand)

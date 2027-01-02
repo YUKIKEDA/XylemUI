@@ -163,6 +163,39 @@ public sealed class ScheduleDragMathTests
         Assert.Same(late, ScheduleDragMath.Apply(late, ScheduleGrip.Whole, new(last, 540), new(last, 1410), 30));
     }
 
+    /// <summary>
+    /// A drag to another row of a timeline gives the appointment that row's resource in place of the one it was held in, and the others
+    /// stay; the row of nobody's takes the one held away, and gives one of nobody's to the row it goes to, after the keys no row has.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A meeting of t (Tanaka) and s (Sato), held in t's row; one of nobody's; one of x and y, keys no row has, held in nobody's
+    ///   row.
+    ///
+    /// Steps:
+    /// - Drop the meeting on the rows of u (Suzuki), s, nobody, and t; drop the others on u's row and on nobody's.
+    ///
+    /// Expected:
+    /// - u and s; the same list for s's row and t's; s alone; u alone for the one of nobody; x, y, and u for the one of x and y; the
+    ///   same lists on nobody's row.
+    /// </remarks>
+    [Fact]
+    public void Resources_GiveWayToTheRowDroppedOn()
+    {
+        string[] meeting = ["t", "s"];
+        string[] nobody = [];
+        string[] unknown = ["x", "y"];
+
+        Assert.Equal(["u", "s"], ScheduleDragMath.ResourcesAfter(meeting, "t", "u"));
+        Assert.Same(meeting, ScheduleDragMath.ResourcesAfter(meeting, "t", "s"));
+        Assert.Equal(["s"], ScheduleDragMath.ResourcesAfter(meeting, "t", null));
+        Assert.Same(meeting, ScheduleDragMath.ResourcesAfter(meeting, "t", "t"));
+        Assert.Equal(["u"], ScheduleDragMath.ResourcesAfter(nobody, null, "u"));
+        Assert.Equal(["x", "y", "u"], ScheduleDragMath.ResourcesAfter(unknown, null, "u"));
+        Assert.Same(nobody, ScheduleDragMath.ResourcesAfter(nobody, null, null));
+        Assert.Same(unknown, ScheduleDragMath.ResourcesAfter(unknown, null, null));
+    }
+
     private static ScheduleCell Slot(int day, int minute) => new(Monday.AddDays(day), minute);
 
     private static ScheduleCell Day(int day) => new(Monday.AddDays(day), -1);

@@ -43,7 +43,6 @@ internal sealed class UiWindow
         Actions = new ActionDispatch(tree);
         Animations = new AnimationClock(this);
         Popups = new OverlayPopupHost(this);
-        CachedImages = new WindowImageCache(Images, this);
     }
 
     /// <summary>
@@ -195,15 +194,15 @@ internal sealed class UiWindow
     internal AnimationClock Animations { get; }
 
     /// <summary>
-    /// Gets the images of the tree's window, which its display lists draw (design §5.0.4, "Owner and lifetime").
+    /// Gets the images the window's display lists draw, which are the app's (design §5.0.4, "Owner and lifetime").
     /// </summary>
-    internal TextureCache Images { get; } = new();
+    internal TextureCache Images => CachedImages.Images;
 
     /// <summary>
-    /// Gets the cache of the images the tree's image elements decoded (design §5.0.4, "Cache"), which adds to and releases from
+    /// Gets the cache of the images the app's image elements decoded (design §5.0.4, "Cache"), which adds to and releases from
     /// <see cref="Images"/>.
     /// </summary>
-    internal WindowImageCache CachedImages { get; }
+    internal AppImageCache CachedImages => _tree.CachedImages;
 
     /// <summary>
     /// Gets what draws pictures of the tree's subtrees while the window's frames run (<see cref="ISubtreePictures"/>): the tab
@@ -228,6 +227,12 @@ internal sealed class UiWindow
     /// the nodes, to know whether an effect changed the tree (design §3.4.1, "layout が出す値を Signal に書く時").
     /// </summary>
     internal int LayoutRequestsMade { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether requests were laid out outside a frame since the last one (<see
+    /// cref="LayoutEngine.RunLayoutPass(UiTree)"/>): the next frame does not find them, and goes on as if it had laid them out.
+    /// </summary>
+    internal bool LaidOutOutside { get; set; }
 
     /// <summary>
     /// Gets the nodes whose change needs paint, hit testing, or semantics but no layout. A frame of <see cref="WindowFrames"/>
@@ -256,6 +261,12 @@ internal sealed class UiWindow
     /// input, which a virtualized list asks before it takes a row out (design §3.4, "The rows that leave the range").
     /// </summary>
     internal Func<NodeHandle, bool>? HoldsPointer { get; set; }
+
+    /// <summary>
+    /// Gets or sets what a native view calls when its own cursor (<see cref="INativeView.Cursor"/>) changes: the window's input, which shows it
+    /// at once while the pointer is over the view.
+    /// </summary>
+    internal Action? NativeCursorChanged { get; set; }
 
     /// <summary>
     /// Gets or sets what takes back the press on a node or one of its descendants, so that its release makes no click: the window's
@@ -481,7 +492,7 @@ internal sealed class UiWindow
     }
 
     /// <summary>
-    /// Tells the surfaces the window shows whether it is neither hidden nor minimized (design §5.0.5, "窓が見えているか").
+    /// Tells the surfaces and the animated images the window shows whether it is neither hidden nor minimized (design §5.0.5, "窓が見えているか").
     /// </summary>
     /// <param name="visible">Whether it is.</param>
     internal void SetVisible(bool visible)
@@ -492,6 +503,7 @@ internal sealed class UiWindow
         }
 
         IsVisible = visible;
+        CachedImages.WindowsChanged();
         if (Rows.Surfaces.Count == 0)
         {
             return;

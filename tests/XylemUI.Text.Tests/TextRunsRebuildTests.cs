@@ -25,6 +25,9 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
         "\u0301",
         "\u0434\u0430 ",
         "\u306E\u30C6",
+        "\u05D0\u05D1 ",
+        "\u05D2",
+        "\u0628\u0661",
         "\U0001F468\u200D\U0001F469\u200D\U0001F467",
         "\uD83D",
         "\uDC68",
@@ -45,7 +48,7 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
     /// <remarks>
     /// Preconditions:
     /// - A text 120 px wide, which wraps, of 30 paragraphs of random pieces: Latin letters of two fonts, digits, spaces, Cyrillic, kana,
-    ///   combining marks, a family emoji, CRLF, CR, a line separator, and a lone surrogate.
+    ///   Hebrew, Arabic, combining marks, a family emoji, CRLF, CR, a line separator, and a lone surrogate.
     ///
     /// Steps:
     /// - 300 edits, from a random generator with the seed given: insert a piece; delete a range of up to 6 UTF-16 units, which also cuts
@@ -349,7 +352,7 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
         {
             TextRuns.Run a = expected[i];
             TextRuns.Run b = runs[i];
-            Assert.Equal((when, i, a.Start, a.End, a.ContinuesOnNext), (when, i, b.Start, b.End, b.ContinuesOnNext));
+            Assert.Equal((when, i, a.Start, a.End, a.ContinuesOnNext, a.RightToLeft), (when, i, b.Start, b.End, b.ContinuesOnNext, b.RightToLeft));
             Assert.Equal((when, i, a.Bounds, a.Top, a.Hash), (when, i, b.Bounds, b.Top, b.Hash));
             Assert.True(expected.Value(a).SequenceEqual(runs.Value(b)), $"{when}, run {i}: the value.");
             Assert.True(expected.CharacterLengths(a).SequenceEqual(runs.CharacterLengths(b)), $"{when}, run {i}: the lengths.");

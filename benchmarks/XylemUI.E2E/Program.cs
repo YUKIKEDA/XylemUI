@@ -7,8 +7,8 @@
 // `--no-late-start` runs each frame when the swap chain's object signals, without the late start (design §2.11, row R3), to
 // compare with it. `--no-gpu-wait` presents each frame at once, so that the thread stops inside Present while the GPU has not
 // finished the frame before, as before row R2 (design §2.11, "GPU を待つ間も UI スレッドを止めない"), to compare with the wait.
-// `--no-gpu-end` decides the late start's 2 ms rule by the callback's length alone, as before row R2, to compare with the rule
-// that counts to the GPU's end (design §2.11, "待たない場合").
+// `--no-gpu-end` takes a frame's time from the callback's length alone for the late start's margin, as before row R2, to compare
+// with the time that runs to the GPU's end (design §2.11, "余裕").
 //   startup [runs]             launch to the first frame on the display, launch to Main, and the executable's size
 //                              (--scopes as frames' draws the first frame in clips and transforms, row R4d)
 //   idle [runs] [--gray]       CPU time and memory of 10 idle seconds after the first frame (--gray: grayscale text)
@@ -76,9 +76,10 @@
 //                              resizes, the draw stage, and a row moved with trimmed states on the rows (row T17, TextTrimCost.cs)
 //   text-shadow-move           no window: the frames in which the shadow of 100 texts, or of one of them, moves its color or its blur
 //                              (row T14)
-//   text-spacing [noto|meiryo] [plain|punct|sentence]  no window: resize-text's tree in a font with or without halt, of a text
-//                              without punctuation, with a trimmed pair, or with marks that do not pair: the first layout, the
-//                              resizes, their bytes, and reshapes (row T22, TextSpacingCost.cs)
+//   text-spacing [noto|meiryo] [plain|punct|sentence] [width]  no window: resize-text's tree in a font with or without halt, of a
+//                              text without punctuation, with a trimmed pair, or with marks that do not pair, its leaves shrunk
+//                              or of a fixed width: the first layout, the lines, the resizes, their bytes, and reshapes (row T22,
+//                              TextSpacingCost.cs)
 //   bidi-text [english|japanese|arabic|hebrew|mixed]  no window: 1,000 wrapped leaves of text of one direction or both: their
 //                              text replaced, new widths, and the draw stage, and their bytes (row P03a, BidiTextCost.cs)
 //   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
@@ -87,9 +88,10 @@
 //   text-buffer N [string|rope [chunk]]  no window: a character typed into a text of N characters held by a string or by a
 //                              TextBuffer, with the 40 lines around it: each stage to the frame's end, the bytes the text keeps,
 //                              and its reads (row DV2, TextBufferCost.cs)
-//   code-field N [--a11y] [--long]  no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
+//   code-field N [--a11y] [--long] [--mixed]
+//                              no window: a code field over N lines: a character, Enter, scrolls, and the lines drawn again, each to
 //                              the frame's end; --a11y: with the tree for assistive technology active; --long: lines of
-//                              10,000 characters (row DV3, CodeFieldCost.cs)
+//                              10,000 characters; --mixed: lines with Hebrew words (row DV3, CodeFieldCost.cs)
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
 //                              leaves marked and resolved, and the setters' bytes (row TS1, TextStyleCost.cs)
@@ -130,6 +132,12 @@
 //   image-tree [frames]        a frame of 100 image elements against 100 boxes, its CPU time and bytes (row IM1, 1b-2)
 //   image-scroll [frames]      the 100 images of design §11.3 scrolled under the default limits of the image cache: the frame's
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
+//   image-windows [frames]     no window: two windows of an app that show the same 100 images, painted in turn: the frame's CPU
+//                              time and bytes, and the textures (row RP1, ImageWindowsCost.cs)
+//   image-renderers [frames] [--warp]  no window: the CPU time of the renderer's Draw of 100 images, on one renderer and on two of
+//                              one device, against 100 boxes (row RP1)
+//   image-across-windows [report]  opens windows for about 6 s: one picture in two windows, one that moves between them, and a lost
+//                              device, with the decodes, the uploads, the textures, and the pixels (row RP1, ImageAcrossWindows.cs)
 //   listbox                    no window: a list box of 10,000 items, and one in 100 groups: the arrows', typing's, the band's,
 //                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs); with
 //                              --a11y, the lists in groups with the accessibility tree, its update a stage of its own
@@ -147,7 +155,8 @@
 //                              (row B4, FlipViewCost.cs)
 //   virtual-auto-length        no window: a list of 10,000 rows in a box whose length its rows give, up to a MaxHeight of 300,
 //                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
-//                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
+//                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs); then the list with no
+//                              limit in a column that scrolls (Issue #2400)
 //   chatlist                   no window: lists of 10,000 and 100,000 rows that keep to their end, against ones that do not: the first
 //                              frame, an item added at the end, the last row growing, and a scroll, with their bytes (row CT1a,
 //                              ChatListCost.cs)
@@ -185,6 +194,9 @@
 //   schedule-timeline [--a11y-tree]  the timeline of a week of 300 rows with 60 appointments each: the rows' layout, the frames that
 //                              open it, show another week, scroll it both ways, change its width, and fold a group, and those of a
 //                              scroll without the lines of the times and without the titles that stay (row SC8, ScheduleCost.Timeline.cs)
+//   schedule-timeline-drag     the same timeline without a look: the frames of drags of an appointment from a row to the next and
+//                              back, of its start and its end, at the edges where it scrolls, and of a trace over free time (row SC9,
+//                              ScheduleCost.TimelineDrag.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
@@ -194,7 +206,7 @@
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
-//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits] [--character-only] [--native-padding N]
+//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits] [--character-only] [--native-padding N] [--mixed]
 //                              a focused field of 10,000 lines: the accessibility stage after a scroll, a caret move, a character,
 //                              and Enter, in a hidden window's tree; with --a11y-tree, in the tree alone; with --no-edits, only the
 //                              first two (row P02g2, TextRunCost.cs)
@@ -204,6 +216,9 @@
 //                              (row P02d2); with fluent, Fluent's tooltip on its board under the theme (row B6, TooltipCost.cs)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
+//   popup-over-view <width> <height> [rounds] [scene]  opens a window: popups over a native view opened and closed, their pictures' time
+//   popup-fade [frames]  opens a window: a fading dialog over a native view, its picture's edges read from the screen
+//                              and memory (row NV1, PopupOverViewCost.cs)
 //   popup-place                100 open popups of Transient whose anchors move in each frame: the frame that places them again,
 //                              and its bytes (row B6, PopupPlaceCost.cs)
 //   fluent-teaching-tip        100 open Fluent teaching tips whose anchors move in each frame: the frame that places them and
@@ -239,7 +254,7 @@
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
-//                              links, icons, icons-moving, none, curves and boxes, both -turned; each with -gradient, cards-10 and the others): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
+//                              links, icons, icons-moving, none, curves and boxes, both -turned, -uneven, or -mixed; each with -gradient, cards-10 and the others): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
 //                              GPUs, screens, and processor
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
@@ -289,6 +304,8 @@
 //   datagrid-sort              no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, sorted by one
 //                              column and by three, rising and falling in turn: the milliseconds and the bytes of a sort with its
 //                              frame, and the frame that changes nothing (row DG1b, DataGridSortCost.cs)
+//   document-edit              no window: an edit of one item of a list of 10,000 items, and of one of 10,000 paragraphs, in the
+//                              document view: the change, the layout, the rest of the frame, and their bytes (row RT1)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -593,6 +610,9 @@ return SceneErrors.Finish(
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),
         "image-scroll" => ImageCost.Scroll(Number(1, 600)),
+        "image-windows" => ImageWindowsCost.Windows(Number(1, 600)),
+        "image-renderers" => ImageWindowsCost.Renderers(Number(1, 600), args.Contains("--warp")),
+        "image-across-windows" => ImageAcrossWindows.Run(args.Length > 1 ? args[1] : null),
         "external-surface-window" => ExternalSurfaceWindow.Run(args.Length > 1 ? args[1] : "."),
         "external-surface" => ExternalSurfaceCost.Run(args[1], Number(2, 1280), Number(3, 720), Number(4, 6), Number(5, 10)),
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
@@ -603,6 +623,7 @@ return SceneErrors.Finish(
         "touchpad" => TouchpadCost.Run(),
         "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
         "todo" => TodoCost.Run(),
+        "document-edit" => DocumentEditCost.Run(),
         "context" => ContextCost.Run(),
         "theme-follow" => ThemeFollowCost.Run(),
         "locale-wrap" => LocaleWrapCost.Run(),
@@ -628,7 +649,8 @@ return SceneErrors.Finish(
             treeOnly: args.Contains("--a11y-tree"),
             edits: !args.Contains("--no-edits"),
             characterOnly: args.Contains("--character-only"),
-            nativePadding: Option("--native-padding", 0)
+            nativePadding: Option("--native-padding", 0),
+            mixed: args.Contains("--mixed")
         ),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
@@ -648,6 +670,7 @@ return SceneErrors.Finish(
         : DatePickerCost.Run(),
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "schedule-timeline" => ScheduleCost.RunTimeline(args.Contains("--a11y-tree")),
+        "schedule-timeline-drag" => ScheduleCost.RunTimelineDrag(),
         "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree"), month: args.Contains("--month")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
@@ -661,7 +684,8 @@ return SceneErrors.Finish(
         "code-field" => CodeFieldCost.Run(
             args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 100_000,
             a11y: args.Contains("--a11y"),
-            longLines: args.Contains("--long")
+            longLines: args.Contains("--long"),
+            mixed: args.Contains("--mixed")
         ),
         "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
         "actions" => ActionCost.Run(),
@@ -673,6 +697,8 @@ return SceneErrors.Finish(
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
         "popup-place" => PopupPlaceCost.Run(),
+        "popup-over-view" => PopupOverViewCost.Run(Number(1, 640), Number(2, 400), Number(3, 40), args.Length > 4 ? args[4] : "menu"),
+        "popup-fade" => PopupOverViewCost.Fade(Number(1, 600)),
         "fluent-teaching-tip" => FluentTeachingTipCost.Run(),
         "toast" => ToastCost.Run(),
         "teaching-tip" => TeachingTipCost.Run(),
@@ -766,7 +792,7 @@ return SceneErrors.Finish(
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
         "bidi-text" => BidiTextCost.Run(args.Length > 1 ? args[1] : null),
         "text-shadow-move" => TextShadowMoveCost.Run(),
-        "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
+        "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
         "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
         "layout" => LayoutCost.Run(Number(1, 15)),

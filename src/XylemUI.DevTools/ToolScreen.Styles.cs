@@ -6,7 +6,8 @@ using static XylemUI.Elements;
 
 namespace XylemUI;
 
-// The values that are tried from the window (design §12.6, "画面で値を試す"): the group "Style" and the list "Changes".
+// The values that are tried from the window (design §12.6, "画面で値を試す"): the group "Style" and the list "Changes"; and the tabs of the
+// details.
 internal sealed partial class ToolScreen
 {
     private const float NameWidth = 140;
@@ -90,21 +91,24 @@ internal sealed partial class ToolScreen
     }
 
     // The part of a change: shown in the tree also when it is one that XylemUI made.
-    private void SelectPart(ToolChange change)
+    private void SelectPart(ToolChange change) => _ = ShowPart(change.Value.Window, change.Node);
+
+    // Selects a part in the tree, also one that XylemUI made; false when it is gone.
+    private bool ShowPart(InspectedWindow window, NodeHandle node)
     {
-        InspectedWindow window = change.Value.Window;
-        if (window.Core.IsClosed || !window.Core.Tree.Nodes.IsAlive(change.Node))
+        if (window.Core.IsClosed || !window.Core.Tree.Nodes.IsAlive(node))
         {
-            return;
+            return false;
         }
 
-        if (window.Core.Tree.KnowsAppParts && !window.Core.Tree.IsMadeByApp(change.Node))
+        if (window.Core.Tree.KnowsAppParts && !window.Core.Tree.IsMadeByApp(node))
         {
             _library.Set(true);
         }
 
         Read();
-        Select(window, change.Node);
+        Select(window, node);
+        return true;
     }
 
     // The button is pressed in the reactive flow; what it does to the app is done after it.
@@ -114,7 +118,7 @@ internal sealed partial class ToolScreen
         Column(
                 Fluent
                     .TabStrip(
-                        Signal.Create<IReadOnlyList<string>>(["values", "changes"]),
+                        Signal.Create<IReadOnlyList<string>>(["values", "changes", "redraws"]),
                         static tab => tab,
                         _tab,
                         look => Elements.Text(() => TabText(look.Item.Get())),
@@ -123,13 +127,15 @@ internal sealed partial class ToolScreen
                     .Accessible(new AccessibilityInfo { Name = "Details" })
                     .TestId("tabs"),
                 Show(Computed.Create(() => _tab.Get() == "values"), () => ValuesPane(quiet).FlexGrow(1).FlexShrink(1).MinHeight(0)),
-                Show(Computed.Create(() => _tab.Get() == "changes"), () => ChangesPane(quiet).FlexGrow(1).FlexShrink(1).MinHeight(0))
+                Show(Computed.Create(() => _tab.Get() == "changes"), () => ChangesPane(quiet).FlexGrow(1).FlexShrink(1).MinHeight(0)),
+                Show(Computed.Create(() => _tab.Get() == "redraws"), () => RedrawsPane(quiet).FlexGrow(1).FlexShrink(1).MinHeight(0))
             )
             .WidthFraction(1)
             .HeightFraction(1);
 
     private string TabText(string tab) =>
         tab == "values" ? "Values"
+        : tab == "redraws" ? "Redraws"
         : _changeCount.Get() is > 0 and var count ? string.Create(CultureInfo.InvariantCulture, $"Changes ({count})")
         : "Changes";
 
