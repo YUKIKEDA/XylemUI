@@ -565,7 +565,7 @@ public sealed class ScheduleColumnsTests
     /// - Press Bob's box of the first; press Enter, then Delete.
     ///
     /// Expected:
-    /// - Both boxes are selected, and Bob's has the focus. The first is opened. The focus goes to Bob's other.
+    /// - Both boxes are selected, and Bob's has the focus. Ann's list is the first column, of one box, and Bob's the second, of two. The first is opened. The focus goes to Bob's other.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -590,12 +590,14 @@ public sealed class ScheduleColumnsTests
         scene.App.Pointer.Click(bob);
         _ = scene.App.PumpAndSettle();
         bool focused = scene.App.Tree.MainWindow.Focus.Focused == bob.Node;
+        AccessibilityNodeInfo[] lists = [.. scene.App.FindByRole(SemanticsRole.List).Select(e => scene.App.AccessibilityOf(e))];
         bool[] selected = [.. scene.Items("one").Select(e => (scene.App.AccessibilityOf(e).States & SemanticsStates.Selected) != 0)];
         _ = scene.Press(Key.Enter);
         string next = scene.Press(Key.Delete);
 
         Assert.True(focused);
         Assert.Equal([true, true], selected);
+        Assert.Equal([(1, 1), (2, 2)], lists.Select(static list => (list.PositionInSet, list.SizeOfSet)));
         Assert.Equal(["one"], opened);
         Assert.StartsWith("two, ", next, StringComparison.Ordinal);
     }

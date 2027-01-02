@@ -481,7 +481,9 @@ public static partial class Primitive
                                 .VirtualCells(_cells, _columns, static run => (IdOf(run.Line), run.At.Day), HoursCell)
                                 .Height(height);
                             _s.Tell(cells, SchedulePart.Days);
-                            _tree.SetPartAccessibility(cells.Node, Roles.Group);
+
+                            // Each list has its place among all the columns, those not made too.
+                            _ = Effect.Create(() => _tree.SetPartAccessibility(cells.Node, Roles.Group with { SizeOfSet = _columns.Get().Count }));
                             return cells;
                         },
                         _list,
@@ -566,6 +568,7 @@ public static partial class Primitive
                         {
                             Role = SemanticsRole.List,
                             Name = NameOf(now, _short.Get() == (id, day)),
+                            PositionInSet = now.At.Column + 1,
                             SizeOfSet = parts.Get().Count,
                         }
                     );
