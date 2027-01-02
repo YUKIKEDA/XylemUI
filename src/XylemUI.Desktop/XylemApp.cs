@@ -313,7 +313,15 @@ public static class XylemApp
         ArgumentNullException.ThrowIfNull(options);
         options.Verify(nameof(options));
         UiThread.VerifyAccess();
-        var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale)
+        var core = new WindowCore(
+            text,
+            app.Settings,
+            app.Clipboard,
+            new PlatformLauncher(app),
+            options.SupportedLocales,
+            options.ResolveLocale,
+            AppCore.Current?.Images
+        )
         {
             Tool = tool,
             Owned = owned,

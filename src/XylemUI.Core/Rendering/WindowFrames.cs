@@ -169,6 +169,7 @@ internal sealed partial class WindowFrames
         _presentDrawn = PresentDrawn;
         _building = _list;
         _window.FrameNeeded = RequestFrame;
+        _window.CachedImages.TargetConnected(target.TextureDevice);
     }
 
     /// <summary>
@@ -356,6 +357,38 @@ internal sealed partial class WindowFrames
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="FindNativeView"/> has lists to look in: the window's has a native view, or a popup is
+    /// open. Every input asks this first, so that a window without one looks for none.
+    /// </summary>
+    internal bool MayShowNativeViews
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _list.HasNativeViews || _window.Popups.Count > 0;
+    }
+
+    /// <summary>
+    /// Finds the native view a node shows in the last display lists, the window's or an open popup's
+    /// (<see cref="DisplayList.FindNativeView"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="toBox">Takes a point of the window's client area to the view's box.</param>
+    /// <returns>The view; <see langword="null"/> when the node shows none.</returns>
+    internal INativeView? FindNativeView(NodeHandle node, out Matrix3x2 toBox)
+    {
+        INativeView? view = _list.FindNativeView(node, out toBox);
+        if (view is null && _window.Popups.Count > 0)
+        {
+            IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
+            for (int i = 0; i < open.Count && view is null; i++)
+            {
+                view = open[i].List.FindNativeView(node, out toBox);
+            }
+        }
+
+        return view;
     }
 
     /// <summary>
@@ -1404,7 +1437,7 @@ internal sealed partial class WindowFrames
         ChangeSource before = log?.Enter(ChangeSource.Device) ?? ChangeSource.None;
         try
         {
-            _window.CachedImages.TargetRecreated();
+            _window.CachedImages.TargetRecreated(_target.TextureDevice);
             foreach (ISubtreePictures pictures in _window.Pictures)
             {
                 pictures.PicturesLost();
@@ -1507,6 +1540,8 @@ internal sealed partial class WindowFrames
         }
         else if (!_resizing)
         {
+            // The frame wanted while the window was hidden is this one: an image that goes on when the window shows asks before SetVisible.
+            _frameWanted = false;
             IsFrameRequested = true;
             _scheduler.RequestFrame(_runFrame);
         }

@@ -2347,6 +2347,9 @@ public sealed record CheckRowOptions
     - **列のメニュー（問い 11）:** アプリかテーマが `TableOptions.ColumnMenu`（`Func<TColumnKey, Element>?`）で、列のキーから板を作って渡す。項目は操作 `table::ResizeColumn` と `table::FitColumn` を指し、文言は `PrimitiveStrings` に足す（下の文言の表）。null ならメニューは出ないが、Alt+左右とドラッグで幅を変えられる。Fluent の既定の板は実装の 13 で渡す（TextField の `ContextMenu` と同じ形。WinUI の `TableView.idl` 132 行目の `HeaderContextFlyout`）
   - **実装の 7 つ目で書いた形（提案。オーナーの決定ではない）:** (1) 見出しの右の端のつまみは幅 8 論理画素で、SplitView の `HitThickness` の既定と同じにした。見た目を持たず、a11y の節にしない。(2) `ColumnWidth` は `Value`・`IsFixed`・`IsRatio`・`IsFit` を公開で読める。(3) 幅を変えるモードで見出しからフォーカスが離れると、その幅に決める。(4) Esc はポインタのドラッグを取り消さない。(5) 行が変わっても Fit の列の測った幅は戻さない（伸びるだけの決まりのまま）。(6) 右から左の向きでも、見出しとつまみを鏡に写さない（行 P03b7 で変える。1 列目を右に置き、つまみは列の左の端に来て、Alt+← で広がる。[決定 1](https://github.com/YUKIKEDA/XylemUI/issues/163#issuecomment-8302271692)、[決定 2](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302371906)、§3.5）。(7) 比率の列の幅は装置の画素に丸めない。(8) `TableOptions` は `ListBoxOptions` と同じく `TextOf`・`OnInvoke`・`Virtual`・`ScrollBars` を持ち、`Virtual` の軸は縦に決める。(9) 見出しのキーの文脈は `TableHeader`、幅を変えるモードは `TableHeader resizing` である。(10) `IsResizable` が false の列は、ドラッグ、ダブルクリック、Alt+左右、メニューの 2 つの操作のどれでも幅を変えない。(11) `MaxWidth` が `MinWidth` より小さい列は、最小を採る。(12) 測り直すのは、Fit でない幅から Fit に書いた時と、メニューの「列の幅を内容に合わせる」と、境目のダブルクリックである。すでに Fit の列に Fit を書いても、シグナルは同じ値を知らせない（`Signal.Set`）ので、測り直さない
   - **a11y の行と列の番号（1 巡目の 20）:** 行 AX4 を表の実装の PR より前に入れ、表は最初から行と列の番号と数（`RowIndex`・`ColumnIndex`・`RowCount`・`ColumnCount`）を書く。仮想化した表では a11y の木に Active の行しか載らないので、何行目かは番号の欄でしか伝わらない。WinUI の DataGrid の peer は行と列の数を出す（`Automation/DataGridAutomationPeer.cs` 25〜30・252〜268 行目）
+  - **行の箱の役（行 AX9、Issue #2455。決定（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/issues/2455#issuecomment-8302525351)））:** 表・列のあるツリー（TreeTable）・編集できる表（DataGrid）の行を入れる箱は、役 `RowGroup`（§4.4.1）の節である。表の根の節の下、列の見出しの後に置き、行はその子になる。箱は行の数を持ち、列のあるツリーでは根の行の数と、根の行の入れ子を持つ。AccessKit の `RowGroup` は UIA の名前の無い Group になり、aria の役は rowgroup である
+    - NVDA の読み上げ（[CI の試し](https://github.com/YUKIKEDA/XylemUI/issues/2455#issuecomment-8302497911)）: 見出しから Tab で行に入った時に、前の形（箱が List）は「リスト」と読んだ。`RowGroup` は何も足さずに行を読み、位置（1の4）も残る。行の無い表では、フォーカスが箱に来て「グループ」と読む（オーナーに見せた形）
+    - 退けた形（箱を List のままにする、箱を GenericContainer にする）は `docs/design-decisions.md` の「表の行の箱の役（行 AX9）」にある
 - **編集できる表（行 DG1、Issue #1822）:** 上の「表」の列と行の形の上に、セルの編集、並べ替え、絞り込み、行のグループ、列の固定を足す。上流は WinUI の microsoft-ui-xaml `63a885f3d6` の TableView（以下 TV）、Windows Community Toolkit `winui-7.1.2` の DataGrid（以下 WCT。パスは `CommunityToolkit.WinUI.UI.Controls.DataGrid/DataGrid/` から）、Avalonia の DataGrid `12.1.2`（`src/Avalonia.Controls.DataGrid/` から）、Fluent v9 `f9720c35` の react-table、zed v1.25.3（GPL なので、見える動きだけを使う）で読んだ。行のキー、型付きの列、表が持つ見え方の索引、安定な並べ替え、上書きの口は、行 DG1 の決定（Issue #931）のとおりである
   - **選ぶもの（決定（[2 巡目の 4](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013783092)））:** 選ぶのは行である（上の「表」と同じ）。編集のために、矢印の左右で動く「今のセル」を 1 つ持つ。TV も行を選ぶ（`TableView.idl` 14〜18・327〜328 行目の `SelectionMode` は None と Single）
   - **編集の始め方（決定（[1 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8013630460)））:** F2 か、今のセルをもう一度押した時に始める。文字キーを打っても始めない。WCT の形である（`DataGrid.cs` 7141〜7158 行目の F2、8645〜8649 行目の今のセルの押下）。Avalonia の DataGrid にも、文字の入力で始める処理は無い（`DataGrid.cs` 4916 行目の F2）
@@ -2432,7 +2435,7 @@ public sealed record CheckRowOptions
     - 決定（[同じ行番号に置く](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8287837275)、2026-12-26。行 DG1b）: 同じ時、今のセルは同じ行番号と同じ列に残り、そこに来た別の行のセルへ移る。絞り込みで行が減った時は、最後の行にする。行の中のフォーカスも、同じ行番号の行へ移り、スクロールしない。選択は元の行に付いたまま動く。TableView も、並べ替えと絞り込みの後のフォーカスを同じ行番号に置く（13dc8e5 の `TableView_Keyboard.cpp` 1670 行目）。編集の途中なら、並べ替えの前に確定する（上の決定）
     - 今の動き（上の 2 つの決定の外。オーナーは決めていない）: 並べ替えの一覧が変わらない変化は、§3.4 のとおり、最初に見える行のキーで位置を持つ。確定した値で行が並べ直されて動いた時と、アプリの一覧の項目の変化がそうである。この時、今のセルは、キーで元の行に付いたまま、その行と一緒に動く
     - 作り手の選択（画面に出ない）: 表は項目の並びを変えず、並べた見方を作る。並べ替えは安定で、同じ値の行は項目の順に並ぶ。見方は、項目、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。`ListSignal` を受ける表は、並べていない間はアプリの一覧の差し替えを同じ差し替えとして写し（変わった行の数に比例）、並べている間は並べ直す（項目の数に比例。PropertyGrid の 8 と同じ形）。並べた見方を全部作り直すことと、並べている間にアプリの変化で並べ直すことは、行 DG1j で変える
-  - **絞り込みの形（決定（[1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285916387)、[4〜7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285949445)、[8・9・10・12](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285999704)、[11・13・14・15](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8286020171)）、2026-12-26。行 DG1c、Issue #2347。上流は WinUI.TableView v2.0.0 `2e044cbe`（以下 WTV。パスは `src/` から）、AG Grid `release-37.0.0` `1d14d74b`、zed v1.25.3（見える動きだけ）で読んだ）:**
+  - **絞り込みの形（決定（[1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285916387)、[4〜7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285949445)、[8・9・10・12](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285999704)、[11・13・14・15](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8286020171)）、2027-01-02（日本時間）。行 DG1c、Issue #2347。上流は WinUI.TableView v2.0.0 `2e044cbe`（以下 WTV。パスは `src/` から）、AG Grid `release-37.0.0` `1d14d74b`、zed v1.25.3（見える動きだけ）で読んだ）:**
     - 決定: 一覧に出すのは、ほかの列の絞り込み（と `RowFilter`）で残る行の値だけである。開いた列の絞り込みは外して数える。WTV も、その列を除くすべての絞り込みを掛けた見方から値を集める（`ColumnFilterHandler.cs` 28〜33 行目）
     - 決定: 表は、列ごとに隠した値を覚える。絞った後に足された行や、確定で新しい値になった行は見える。WTV は印の付いた値を覚えるので、新しい値の行は隠れる（`TableViewColumnHeader.cs` 280〜298 行目）
     - 決定: 値は、セルの文字で 1 行にまとめる。セルで同じ文字に見える 2 つの値（書式で 1.0001 と 1.0002 がどちらも「1」）は 1 行で、覚えるのもその文字である。そのため、保存した絞り込みは、言語を変えて数や日付の書き方が変わると合わなくなる。WTV は値ごとに分け、`ToString()` を名前にする（`ColumnFilterHandler.cs` 84〜91 行目）
@@ -2441,18 +2444,18 @@ public sealed record CheckRowOptions
       - 導いた（下の 14 の ① と、上の決定から）: 文字が空になる行は「(空白)」の 1 行にまとめる。型の既定では `null` のセルが何も書かないので、`null` と空の文字の両方がここに入る。`Format` が `null` に「—」を返す列では、その行は「—」の行に入る。空白だけの文字は空とみなさない
     - 決定: 印の結果は、OK を押した時に表へ出す。キャンセルと Esc は何も変えない。WTV も Ok と Cancel を持つ（`Controls/TableViewFilterItemsControl.xaml` 24〜84 行目）
     - 決定: 見出しの絞り込みのボタンは、絞れる列にいつも出し、絞った列では形を変える。WTV も、絞れる列にいつもボタンを出し、絞るとじょうごの形に替える（`Themes/TableViewColumnHeader.xaml` 83〜92・120〜140 行目）
-    - 決定: 見出しにフォーカスがある時、Alt+↓ で開く（動作 `datagrid::OpenFilter`）。列のメニューにも「絞り込み…」（`OpenFilterLabel`）を置く。ボタンは Tab で止まらない（WTV の `IsTabStop="False"`）。AG Grid は Ctrl+Enter で絞り込みを、Alt+↓ で列のメニューを開く（公式文書 keyboard-navigation）
+    - 決定: 見出しにフォーカスがある時、Alt+↓ で開く（動作 `datagrid::OpenFilter`）。列のメニューにも「絞り込み…」（`OpenFilterLabel`）を置く。ボタンは Tab で止まらない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305042637)。WTV の `IsTabStop="False"`）。AG Grid は Ctrl+Enter で絞り込みを、Alt+↓ で列のメニューを開く（公式文書 keyboard-navigation）
     - 決定: 選んでいた行が絞り込みで見えなくなったら、その行だけを選択から外す。絞り込みを解いても、外れた選択は戻らない。Avalonia の DataGrid も、消えた行を選択から外す（12.1.2 の `DataGridSelectedItemsCollection.cs` 431〜461 行目）
-    - 決定: 合う行が 1 行も無い時は、行の所に「一致する行がありません」（`NoMatchingRows`）と出す。項目がもともと無い表には出さない。AG Grid も、絞り込みで行が無くなった時だけ文字を出す（`clientSideRowModel.ts` 957〜966 行目）
+    - 決定: 合う行が 1 行も無い時は、行の所に「一致する行がありません」（`NoMatchingRowsLabel`）と出す。項目がもともと無い表には出さない。AG Grid も、絞り込みで行が無くなった時だけ文字を出す（`clientSideRowModel.ts` 957〜966 行目）
     - 決定: 値の横に行の数は出さない。WTV の既定も出さない（`TableView.Properties.cs` 319 行目の `ShowFilterItemsCount`）
     - 決定: 一覧には値を上限なしで全部出し、一覧は仮想化する。Excel は最初の 10,000 の値だけを出す（Microsoft Support「Filter data in a range or table」）。開く時間は、下の「測ること」で測る
-    - 決定: 絞った後に、残った行の数を普通の重さで知らせる（`FilteredRowsAnnouncement`、「120 行中 8 行」。§4.4.1「命令で読ませる口」）。絞った列の見出しは、名前の後に「絞り込み中」（`FilteredState`）と読む。WTV も見出しの名前に「, Filtered」を足す（`AutomationPeers/TableViewColumnHeaderAutomationPeer.cs` 85〜89 行目）
-    - 決定: 列のメニューに、その列だけを解く「絞り込みを解除」（`datagrid::ClearFilter`、`ClearFilterLabel`）と、全部の列を解く「すべての絞り込みを解除」（`datagrid::ClearAllFilters`、`ClearAllFiltersLabel`）を置く。どちらも、絞っていない時は使えない。WTV も全部の列を解ける（`TableViewHeaderRow.OptionComamnds.cs` 106〜107・191〜193 行目）
+    - 決定: 絞った後に、残った行の数を普通の重さで知らせる（`FilteredRowsAnnouncement`、「120 行中 8 行」。§4.4.1「命令で読ませる口」）。絞った列の見出しは、名前の後に「絞り込み中」（`FilteredStateLabel`）と読む。WTV も見出しの名前に「, Filtered」を足す（`AutomationPeers/TableViewColumnHeaderAutomationPeer.cs` 85〜89 行目）
+    - 決定: 列のメニューに、その列だけを解く「絞り込みを解除」（`datagrid::ClearFilter`、`ClearFilterLabel`）と、全部の列を解く「すべての絞り込みを解除」（`datagrid::ClearAllFilters`、`ClearAllFiltersLabel`）を置く。どちらも、絞っていない時はメニューに残したまま、薄くして押せなくする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305221431)）。列のメニューはアプリかテーマが作る（`ColumnMenu`）ので、作り手は `Filter` を読んで項目を薄くする。絞っていない時の動作は何もせず、次へ渡す。WTV も全部の列を解ける（`TableViewHeaderRow.OptionComamnds.cs` 106〜107・191〜193 行目）
     - 決定（細かい 8 点）:
-      - ① 空のセルは「(空白)」（`FilterBlank`）の 1 行にまとめ、一覧の最後に置く。空のセルがある時だけ出す
+      - ① 空のセルは「(空白)」（`FilterBlankLabel`）の 1 行にまとめ、一覧の最後に置く。空のセルがある時だけ出す
       - ② 値は、並べ替えと同じ比べ方（列の `Comparer`、無ければ値の型の順）の昇順で並べる。1 行にまとめた値は、その中の最も小さい値の位置に置く
       - ③ 探す欄に文字がある時の OK は、見えていて印のある値だけを見せ、ほかの値を全部隠す。WTV も同じである（`TableViewColumnHeader.cs` 275・280〜298 行目）
-      - ④ 「(すべて選択)」（`FilterSelectAll`）は、見えている値の印をまとめて切り替える。印は、全部・一部・無しの 3 つの状態を持つ
+      - ④ 「(すべて選択)」（`FilterSelectAllLabel`）は、見えている値の印をまとめて切り替える。印は、全部・一部・無しの 3 つの状態を持つ
       - ⑤ 印が 1 つも無い時は、OK を押せない
       - ⑥ 開いた時のフォーカスは、探す欄に置く
       - ⑦ Esc は、変えずに閉じて見出しへ戻る
@@ -2473,6 +2476,7 @@ public sealed record CheckRowOptions
         - 絞ってから並べる。表は、絞った後の項目の一覧に、並べ替え（`SortRows` か列の比べ方）を掛ける。そのため、`SortRows` が受けるのは絞った後の一覧で、返す番号もその一覧の中の番号である。絞っていない時は、今までどおり元の項目である。WTV も、1 つの見方で先に絞ってから並べる（`CollectionView.cs` 588〜611 行目）
         - `DataGridFilter` は、列のキーが等しく `Hidden` が `SetEquals` で等しい時に等しい（record の `Equals` を上書きする）。表は、OK の後に前と等しくない時だけ、新しい一覧を `Filter` に書く。そのため、何も変えずに OK を押しても、絞り直さない。隠した値が 1 つも無くなった列は、一覧から外す
       - 導いた（「解く」の決定と、上の名前から）: 一覧から外れた列の絞り込みは、`Filter` から外す。動いただけの列は残す
+    - 決定（[画面のスレッドで作る](https://github.com/YUKIKEDA/XylemUI/issues/2347#issuecomment-8308618250)）: `FilterValues` を渡さない時、表は値の一覧を、開く時に画面のスレッドで 1 回だけ作る。裏のスレッドには移さない。Intel N100 の NativeAOT で、10 万行で 16 ms、100 万行で 21 ms かかり、1 フレームを少し超える（PR #2509 の計測）。その代わり、「読み込み中…」が一瞬出ることが無い
     - 決定（[絵のとおりの見た目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296634910)）: ボタンは、見出しの右の端（並べ替えの矢印の後ろ、4 空ける）に、Fluent の控えめなボタンの小で置く。一覧は、見出しの下に、幅 240 の popover の面で開く。探す欄、「(すべて選択)」、高さ 240 の一覧、ダイアログのボタンを 8 ずつ空けて縦に並べ、OK とキャンセルは横に並べる。絞った列の印はブランドの色（青）にし、アイコンは、どの配色でも塗りつぶしの Filter の 16 に替える。ハイコントラストでは色が変わらないので、形で見分ける。合う行が無い時は、行の場所の真ん中に「No matching rows」を本文の文字で出す。WTV も、絞るとアイコンをじょうごの形に替える（`TableViewColumnHeader.xaml` 83〜92 行目）
     - 決定（[口の名前と型](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296982812)）: 見た目を組み替える口は次のとおりである
       - 見出しの見た目: `TableHeaderLook` に `Filter`（表が作ったボタン。絞れない列では節が無い）と `IsFiltered`（`IReadOnlySignal<bool>`）を足す。テーマは、ボタンを見出しのどこに置くかを決める。ボタンの中身は `DataGridOptions.FilterButtonContent`（`Func<IReadOnlySignal<bool>, Element>?`）で作り、テーマはそこにアイコンを入れる。引数は、その列で絞っているかどうかで、テーマはそれで形を替える。ボタンを押しても並べ替えない。WTV は、見出しのテンプレートの終わりにボタンを置く（`TableViewColumnHeader.xaml` 120〜126 行目）
@@ -2480,7 +2484,8 @@ public sealed record CheckRowOptions
     - 決定（[一覧の開き方、部品、英語の文言](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8297275043)）: 次のとおりである
       - 一覧の開き方: 見出しに付けたフライアウト（`Primitive.Flyout`）で、見出しの下に開く。閉じると、フォーカスは見出しへ戻る
       - 一覧の部品: 探す欄は、名前が「検索」の文字の欄（役は Edit）。一覧は、いくつも選べる一覧（`SelectionMode.Multiple`）で、選んだ項目に印が付き、支援技術には「選択」と伝わる。一覧と「(すべて選択)」の印は `CheckCell` で作る。WTV は、一覧の項目ごとにチェックボックスを置く（同じファイル）
-      - 英語の文言: 「Filter」「Filtered」「Search」「(Blanks)」「No matching rows」「{shown} of {total} rows」。日本語の文言は、決定のとおりである
+      - 英語の文言: 「Filter」「Filtered」「Search」「(Blanks)」「No matching rows」「{shown} of {total} rows」。「(Select All)」「Filter…」「Clear filter」「Clear all filters」も決定（[英語の文言 4 つ](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305042637)）。日本語の文言は、決定のとおりである
+      - 決定（[文言の名前](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8304861041)、2027-01-02。`PrimitiveStrings` の公開の名前）: 見出しのボタンと一覧の名前「Filter」は `FilterButtonLabel`、「Filtered」は `FilteredStateLabel`、探す欄の「Search」は `FilterSearchHint`、「(Blanks)」は `FilterBlankLabel`、「(Select All)」は `FilterSelectAllLabel`、「No matching rows」は `NoMatchingRowsLabel`、「{shown} of {total} rows」は `FilteredRowsAnnouncement`、列のメニューの 3 つは `OpenFilterLabel`、`ClearFilterLabel`、`ClearAllFiltersLabel` とする。並べ替えの `ClearSortLabel` と同じく、文言は `…Label` で終える
     - 作り手の選択（画面に出ない）: 見方は、項目、絞り込み、`RowFilter`、並べ替え、列、確定が変わった時に作り直し、フレームでは作らない。セルの文字は、絞り込みを作り直す時に行ごとに 1 回作る。一覧は、開く時に UI スレッドで作る
     - 測ること（作り手の選択）: 10 万行と 100 万行を、N100 の NativeAOT で測る。絞り込む時間と割り当て、一覧を作る時間、絞った後の 1 フレームの時間と割り当てである。100 万行で 1 フレームに収まらなければ、背景のスレッドで作る形をオーナーに問う
   - **画面を止めない並べ替えと絞り込み（行 DG1j、Issue #2466。決定は Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)、[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302806711)、2027-01-02）:** 上流は WinUI.TableView `v2.0.0`（WTV）、Avalonia の DataGrid `12.1.2`（Av）、AG Grid `release-37.0.0` のクライアント側（AG）、zed `v1.25.3`（GPL なので、見える動きだけを使う）で読んだ。WTV（`CollectionView.Sorting.cs` 46 行目）、Av（`DataGridColumnHeader.cs` 231〜234 行目、`DataGridCollectionView.cs` 3974〜3997 行目）、AG（`rowNodeSorter.ts` 56〜59 行目）は UI スレッドで並べるので、その間は画面が止まる。zed は裏で並べる（`table_view.rs` 214〜239 行目）
@@ -2559,6 +2564,10 @@ public sealed record CheckRowOptions
       - 決定（[開閉の状態の形](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296861222)）: `DataGridGroupState<TGroupKey>(bool Expanded, IReadOnlySet<TGroupKey> Toggled)` は record で、基準の開閉と、そこから切り替えた鍵である。静的な `AllExpanded`（既定）と `AllCollapsed` を持ち、`IsExpanded(group)` で読む。アプリの「全部開く」「全部閉じる」は、`AllExpanded` と `AllCollapsed` を `State` に書く。基準を動かすので、まだ無いグループもその状態で出る（MUX の `GroupedSourceAdapter/GroupedSourceAdapter.cpp` 227〜236 行目）。初めに閉じて出すアプリは、`AllCollapsed` で `State` を作る。シグナルで読み書きする形は、`CurrentCell` や `OpenRowDetails` と同じである。開閉を鍵で覚えるので、並べ替えと絞り込みでずれない。WTV も鍵で覚える（`src/ItemsSource/CollectionView.cs` 755〜762 行目）
       - 導いた（見出しの行をツリーの節と同じに扱う上の決まりから）: `datagrid::ToggleGroup` は Enter と Space である。MUX の見出しも、Enter と Space で開閉する（`TableView/TableViewGroupHeader.cpp` 668〜686 行目）
       - 導いた（文脈の名前は部品の名前から作る、上の「編集の終わり方」の決まりから）: キーの文脈は、見出しの行の `DataGridGroupHeader` である
+      - 決定（[宣言の 1〜3](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8304748573)）: 文脈の名前の定数は `PrimitiveKeyBindings.DataGridGroupHeaderContext` である（`DataGridEditContext` と同じ形）
+      - 決定（[宣言の 1〜3](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8304748573)）: `DataGridGroups<T, TGroupKey>` は、`DataGridOptions` と同じ `sealed record` で、`Key` を受ける作り手と、`init` の `Text`・`Header`・`State`・`StickyHeaders` を持つ。`DataGridGroupLook<TGroupKey>` は、`DataGridCellLook` と同じ `readonly record struct` である
+      - 決定（[宣言の 1〜3](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8304748573)）: 表を作る 2 つの形は `DataGrid(items, key, columns, selection, groups, options = null)` と `DataGrid(items, columns, selection, groups, options = null)`（`ListSignal` を受ける形）で、`groups` は `null` にできない
+      - 導いた（Fluent の `DataGrid` の形は、`options` の後に `TableStyle? style = null` を取ることから）: Fluent の 2 つの形も、`groups` を足し、`options` の後に `style` を取る
     - 決定（2 巡目の 2・3）: 見出しは「東京 (12)」と出し、読み上げの名前も同じにする。数は、英語でも日本語でも `(12)` と書き、その言語の区切りを使う（1,234）。MUX の名前も「鍵の文字、空白、数の文字」である（`TableView/TableViewAutomationHelpers.h` 413〜421 行目）。数の訳の文字は、en-us も ja-JP も `({0})` である（`TableView/Strings/en-us/Resources.resw` と `ja-JP/Resources.resw` の 62〜63 行目）。数はその言語で書く（`TableView/TableViewGroupInfo.cpp` 18〜44 行目）。WTV の名前も `$"{Key} ({Count})"` である（`src/AutomationPeers/TableViewGroupHeaderRowAutomationPeer.cs` 51 行目）
     - 決定（2 巡目の 4）: 見出しの帯は、表の幅いっぱいに出す。横にスクロールしても、開閉の印と鍵と数は左に残る。Av（`DataGrid.cs` 381〜384 行目の `AreRowGroupHeadersFrozen`。既定は true。`Primitives/DataGridRowsPresenter.cs` 105 行目）と WCT（`DataGrid.cs` 559〜564 行目）と同じである
     - 決定（[今のセルの値](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)）: 見出しの行が今の行の間、`CurrentCell` は `null` である。覚えていた列は表の内に持ち、↓ でデータの行へ戻ると、その列のセルが今のセルになる。どのグループの見出しにいるかを、アプリが読む口は足さない。足すなら後からでも、今のアプリは壊れない。Av の今の行の項目も、見出しの上では `null` である（`DataGrid.cs` 1885〜1888 行目）。公開の `CurrentColumn` は列を返し続ける（1382〜1391 行目）。MUX は今のセルをアプリに見せない（`TableView/TableView.idl` に無い）。内側の今の項目は、データの行がフォーカスを取った時だけ書く（`TableView/TableView_Keyboard.cpp` 3245〜3251・3273〜3285 行目）。採らなかった形は `docs/design-decisions.md` にある
@@ -2568,13 +2577,17 @@ public sealed record CheckRowOptions
     - 導いた（3 巡目の 2 から）: 確定で鍵が変わった行は、確定の後に今のグループ分けで置き直す。閉じたグループへ移った行は見えなくなり、今のセルは、絞り込みで消えた行と同じく次の行の同じ列へ動く（7 巡目の提案 4）
     - 導いた（絞り込みの「残った行の値」から）: 見出しの数は、絞った後に残った行で数える。行が 1 つも残らないグループは、見出しも消える。MUX も、GroupBy で作ったグループの最後の行を消すと、見出しを消す（`TableView/APITests/TableView_Grouping_APITests.cs` 1279〜1305 行目）。閉じたグループの行は、隠れているだけで、絞られてはいない。だから値の一覧に出る
     - 導いた（並べ替えと絞り込みの後の位置の決定、[Issue #1822 のコメント 8287837275](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8287837275)）: 並べ替えや絞り込みの後、今のセルは同じ行番号へ行く。その行番号に見出しがあれば、今のセルは見出しになる。覚えていた列はそのままで、↓ で下の行の同じ列へ戻る。MUX も、映した並びの同じ番号にある物へフォーカスを戻し（`TableView/TableView_Keyboard.cpp` 1667〜1670・2201〜2205 行目）、その並びには見出しの帯も入る。列は 1682 行目で覚えている
-    - 導いた（ツリーの節と同じ見出しの行から）: ↑ と ↓ は見出しにも止まり、Home と End も見出しを含めて数える。今のセルがあるグループを閉じると、今のセルは見出しへ動く（Av の `DataGridRows.cs` 2828〜2832 行目も同じ）。見出しにはセルが無いので、F2 は何もせず、「読み取り専用」とも読まない
+    - 導いた（ツリーの節と同じ見出しの行から）: ↑ と ↓ は見出しにも止まり、Ctrl+Home と Ctrl+End も見出しを含めて数える（表の Home と End は、行の中で列を移る）。今のセルがあるグループを閉じると、今のセルは見出しへ動く（Av の `DataGridRows.cs` 2828〜2832 行目も同じ）。見出しにはセルが無いので、F2 は何もせず、「読み取り専用」とも読まない
     - 導いた（ListBox のグループの見出しの決まりから）: 見出しの行は選べない。範囲の選択は見出しを飛ばし、Ctrl+C の写しにも入らない。MUX（`TableView/TableView_Selection.cpp` 864〜866 行目）、Av（`DataGrid.cs` 6094〜6117 行目）、WCT（`DataGrid.cs` 6788〜6816 行目）と同じである
     - 導いた（1 巡目の 3 から）: Ctrl+A は、見えている行だけを選ぶ
     - 導いた（ツリーの打って探すと同じ）: 打って探す（`TextOf`）は、見えている行だけから探す。閉じたグループは開かない
     - 導いた（行の詳細の決定から）: 詳細は、データの行にだけ付く。グループを閉じると中の行の詳細も隠れ、開き直すと戻る。`OpenRowDetails` は行のキーで覚えているからである
     - 導いた（列の固定から）: 見出しの行は、固定した列とスクロールする列にまたがる 1 つの帯である。MUX も、見える列の幅の和で見出しを作る（`TableView/APITests/TableView_Grouping_APITests.cs` 597〜601 行目）
     - 導いた（ListBox のグループの a11y から）: 見出しは UIA の Group で、ExpandCollapse を持つ。中の行の位置と数は、グループの中で数える。開閉が変わると知らせる。MUX も同じである（`TableView/TableViewGroupHeaderAutomationPeer.cpp` 34〜37・43〜46・160〜168 行目、`TableView/TableViewRowAutomationPeer.cpp` 21〜22 行目）
+    - 作り手の選択（案 b）: 表の下の一覧の項目は、開いたグループの行を、線の順に並べた物にする。見出しは、項目を持たない行として挟む（ListBox のグループ版と同じ）。閉じたグループの行は一覧から消えるので、選択からは、消えた行と同じ決まりで外れる（1 巡目の 3）。Ctrl+A も、一覧の項目だけを選ぶ。見出しは、ツリーの節と同じく矢印と Ctrl+Home、Ctrl+End で止まる。これは一覧に、見出しがフォーカスを取ってよいという既定では切った口を足して作る。切ったままの一覧は、今の道を通る。見出しのキーは表が自分で受ける（文脈 `DataGridGroupHeader`）。却下した案 a は、一覧の項目を全部の行のままにし、閉じた行を隠す形である。閉じた行を選択から外すこと、Ctrl+A を見える行に限ること、↑↓ で隠れた行を飛ばすことを、どれも一覧の外で別に作ることになる
+    - 作り手の選択（開閉の組み替え）: グループの開閉は、表を作り直さず、開閉したグループの行だけを一覧に差し込むか抜く（`ListSignal.Splice`）。並べ替え、絞り込み、項目の変化は、今までどおり作り直す。閉じる時の費用は、そのグループの行の数に比例する
+    - 導いた（今のセルの値の決定と、アプリが書く今のセルから）: 見出しが今の行の間に、アプリが `CurrentCell` にセルを書くと、そのセルの行が今の行になる
+    - 導いた（1 巡目の 3 と見出しのキーから）: 見出しの上でも、PageUp、PageDown、Ctrl+A は行の上と同じに働く。PageUp と PageDown は、線を 1 画面分動き、見出しにも止まる
   - **追加の機能（行 DG1g と DG1i。列の順と行の詳細は行 DG1i で、行 DG1b の見出しの口の上に作る。Grill の 1〜3 巡目、Issue #1822。TableView は microsoft-ui-xaml `13dc8e5` で読んだ。WCT と Av は上の版）:**
     - **列の順（決定（[アプリの一覧が持つ](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088014485)））:** 見出しのドラッグと、見出しにフォーカスがある時の Ctrl+Shift+左右で、表は列を動かす要求を出し、アプリが列のシグナルの一覧を並べ替える。表は自分で並べ替えない。順の正本はアプリの一覧だけである。TV も、順をアプリの `Columns` に書き戻す（`TableView_ColumnReorder.cpp` 183・196 行目）。キーで 1 つずつ動かす形と、動かした後に列の名前・位置・数を知らせる形も TV に合わせる（`TableView_Keyboard.cpp` 299〜321 行目、`TableView_ColumnReorder.cpp` 275〜289 行目）。固定の列と、ほかの列の境は越えない（同 47〜65 行目の `IsColumnMoveAllowed`、WCT の `DataGridColumnHeader.cs` 725〜726 行目）。要求の口が無い表（`null`）は動かせない。TV の `CanUserReorderColumns` の既定 false（`TableView.idl` 338〜340 行目）に合う。位置の知らせは行 DG1h で入れる（行 AX5 の口を使う）。文は「名前を 3 列目に移しました（全 5 列）」（英語は Moved Name to column 3 of 5）の形である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2360#issuecomment-8287417814)）
       - 導いた（上の「アプリの一覧が持つ」と「動かした後に知らせる」から。行 DG1h）: 知らせるのは、要求を出した時ではなく、要求の後の最初の一覧の変化で、その列だけが頼んだ位置へ動いた時である。アプリが動かさない時と、アプリが自分で順を変えた時は知らせない。キーでもドラッグでも知らせる。列の名前は見出しの文字である
@@ -2613,7 +2626,7 @@ public sealed record CheckRowOptions
     1. 開閉の印と字下げは `TableOptions.Expander`（`Func<TreeRowLook<T>, Element>?`）が作り、部品は `ExpanderColumn` のセルの中身の前に置く。ツリーの見た目の関数と同じく、印には `.TreeDisclosure()` を付ける。null なら何も置かない。Primitives は見た目を持たないので、字下げの幅はアプリかテーマが決める（TreeDataGrid はテーマのテンプレートで 1 段 20 px。`Converters/IndentConverter.cs` 15 行目、`Themes/Generic.axaml` 224〜247 行目）
     2. `ExpanderColumn` が別の列に移ると、2 つの列のセルを作り直す（セルを列のキーと「開閉の列か」で見分ける）
     3. 打って探すのは `textOf` の文字で、`TableOptions.TextOf` を渡すと `ArgumentException` にする（ツリーと同じく、文字は節から読む）
-    4. a11y: 行は Row で、ツリーの項目と同じ Level・Expanded・兄弟の組の位置と数を持ち、子の行は親の行の下に入れ子にする（2 巡目の 11）。行の名前は表の行と同じで、`TableOptions.RowName`、無ければセルの名前をつなぐ（上の「行の名前」）。作っていない祖先の行は `textOf` の文字で書く。行の箱は役を書かない（表と同じ）ので、AccessKit では List の節として TreeGrid と行の間に残る。根の数はこの節に書く。役を None にすると箱が木から外れ、根の行の入れ子が切れる。Core に RowGroup の役を足して箱をその役にするかは、行 AX9 で決める（問い 5）
+    4. a11y: 行は Row で、ツリーの項目と同じ Level・Expanded・兄弟の組の位置と数を持ち、子の行は親の行の下に入れ子にする（2 巡目の 11）。行の名前は表の行と同じで、`TableOptions.RowName`、無ければセルの名前をつなぐ（上の「行の名前」）。作っていない祖先の行は `textOf` の文字で書く。行の箱は表と同じく役 `RowGroup` の節で（上の「表」の「行の箱の役」、行 AX9）、TreeGrid と行の間に置く。根の数と根の行の入れ子は、この節が持つ
     5. 列のあるツリーには、チェック、上に残る祖先の行、使えない行が無い（`TableOptions` が持たない）
   - **表の見た目の口（行 B4 の実装の 13c。作り手の選択。ListBox とツリーの行の見た目の口と同じ形）:** 行の地・選んだ印・ホバー・罫線は行全体とセルの間に描くもので、列の `Header` と `Cell` の関数（アプリが渡す中身）からは描けない。そこで、ListBox とツリーが行の見た目の関数を受けるのと同じく、`TableOptions` に見た目の関数を 4 つ足す。どれも既定は null で、null の時は今と同じ形（行はセルの並びの箱、見出しのセルは中身とつまみの箱）にし、今の呼び出し側は変わらない。WinUI の TableView も、行と見出しの形をテンプレートで替えさせる（`controls/dev/TableView/TableView.xaml` 97〜268・276〜571 行目、見出しは `TableView.idl` の `ColumnHeaderStyle`）
     1. `Row`（`Func<TableRowLook<T>, Element>?`）: 行を作る。`TableRowLook<T>` は `Item`（`IReadOnlySignal<T>`）・`IsSelected`（`IReadOnlySignal<bool>`）・`Cells`（セルの並びの要素）を持つ値の型で、返す要素は `Cells` を中に持つ。返した要素が行になり、フォーカス・疑似状態 `Selected`・役 Row・行の名前を受ける（関数が無い時の `Cells` と同じ）。列のあるツリーでも同じで、開け閉めのキーと Expanded の状態も返した要素が受ける。`TableRowLook<T>.RowIndex()` は、行の番号（0 から）のシグナルを返す。番号は Core の仮想化の行が持つ番号で、作った行の番号を書く所（項目が替わった時の照らし合わせ、差し込みと取り除きの splice、行を作る時。`VirtualBlock.cs`）が、そのシグナルにも書く。等しい値は誰にも知らせない。シグナルは、見た目の関数が呼んだ行にだけ作るので、呼ばない一覧と表は行ごとのシグナルを持たない。差し込み 1 回の仕事は、もともと作った行をたどる所で、呼んだ行のシグナルに 1 回ずつ書く分だけ増える。1 行おきの地は、この番号の偶奇で描く
@@ -6558,11 +6571,11 @@ public sealed class MarkdownDocument
 - **編集:** 選択・キャレット・元に戻す・クリップボード・IME は、§4.7 と §4.9 の決まりと同じである。IME との口 `ITextInputClient` は、範囲を渡して文字を写す形（`CopyText`）なので、rope でも文字の全体を作らずに答えられる。`TextEditor` は `string` を持つので、元に戻すのまとめ方と命令を、入れ物によらない形に分けて両方で使う（写しは作らない）
   - 変換中の文字は、入れ物に直に書き、確定した時に 1 回の「元に戻す」にまとめる（提案）。`TextField` は変換中の文字を Signal に出さないが、入れ物には、出す前の文字を別に持つ所が無い。zed と VS Code も、変換中の文字を文書に書く
   - アプリが入れ物を変えた時は、選択を文字に付けて動かし、元に戻す記録を捨てる。`TextField` の Signal への書き込みと同じである
-- **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、行 CE1 で足す。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
+- **行の頭:** Enter は、前の行の頭の空白を次の行に写す。「{」で終わる行の後でも同じである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046916)））。言語に合わせて下げる動きは、行 CE1a で足す（下の「本格的なコードエディタ」）。行の頭の空白の中の Backspace は、手前の `TabSize` の倍数の桁まで消す（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069047296)）。VS Code `common/config/editorOptions.ts` 7040〜7041 行目の `useTabStops`）
 - **Home（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668883)））:** 行の最初の、空白でない文字へ行く。もう 1 回押すと行の頭へ行く
 - **行の全体のコピー（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067668460)））:** 何も選ばずにコピーか切り取りをすると、キャレットのある行の全体を、改行ごと取る。その文字をコードの欄に貼ると、キャレットのある行の上に入る（貼る場所も[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
 - **キャレットのある行（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））:** 細い枠で囲む。枠は行番号の所から右の端までで、文字を選んでいる間は出さない（範囲と、選んでいる間のことも[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)）
-- **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** コードの欄ではしない。言語ごとの設定と一緒に、行 CE1 で入れる
+- **かっこを自動で閉じること（決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067695657)））:** コードの欄ではしない。言語ごとの設定と一緒に、行 CE1a で入れる（下の「本格的なコードエディタ」）
 - **Tab（決定（[1 巡目の 2](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014120576)））:** Tab は字下げで、Shift+Tab は戻す。Ctrl+M で、Tab が次の部品へ移る形と切り替え、もう一度押すと戻る（決定（[8069097996](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069097996)）。macOS は Ctrl+Shift+M で、VS Code から導いた）。今ある文字の欄（`TextField`）は変えない。zed の既定のキーも Tab と Shift+Tab を字下げに割り当てる（`assets/keymaps/default-windows.json` 65〜66 行目）
   - 選択が 2 行以上にかかる時は、かかる行の全部を字下げする。1 行の中の時は、次の `TabSize` の倍数の桁まで空白を入れる（`IndentWithSpaces = false` ではタブの文字を 1 つ）。既定は空白 4 つである（決定（[https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069046538)）。zed `assets/settings/default.json` 1690・1692 行目）
   - 出る方法を利用者に知らせる（WCAG 2.1.2）。欄に入った時に読む説明文に、出るためのキーを書く（下の「欄から出るキーの説明と知らせ」）
@@ -6602,7 +6615,7 @@ public sealed class MarkdownDocument
 
 **色分け:**
 
-- **口（決定（[1 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014119146)））:** アプリは、1 行の文字と前の行の終わりの状態を受けて、色の種類の並びとこの行の終わりの状態を返す `LineTokenizer` を渡す。文法の全体を読む道具（tree-sitter など）には別の口が要り、行 CE1 で決める
+- **口（決定（[1 巡目の 1](https://github.com/YUKIKEDA/XylemUI/issues/1841#issuecomment-8014119146)））:** アプリは、1 行の文字と前の行の終わりの状態を受けて、色の種類の並びとこの行の終わりの状態を返す `LineTokenizer` を渡す。文法の全体を読む道具（tree-sitter など）には別の口が要り、行 CE1e で入れる（下の「本格的なコードエディタ」）
 - **状態:** 変わらない値で、`Equals` で比べる。編集した行から下へ計算し直し、前と同じ状態になった行で止める。状態が変わらない行では、受けた物をそのまま返せば、割り当ては起きない
 - **どこで計算するか:** 編集した行と見える行は、前の行の状態が分かっていれば、そのフレームの中で計算する。残りは背景のスレッドが写しの上で上から計算し、結果を UI スレッドへ渡す。このため `Tokenize` は 2 つのスレッドから同時に呼ばれうる。tokenizer は変わる値を欄に持たない
 - **まだ計算できていない行:** 色なしで先に出し、計算できたら色を付ける。文字の位置と幅は変わらない（種類の `SpanStyle` のうち、色・背景・装飾だけを使い、書体と大きさは使わない）
@@ -6613,9 +6626,137 @@ public sealed class MarkdownDocument
 
 - Ctrl+F で右上に開き、選んだ文字（1 行の中の時）を検索の語にする。Enter と F3 で次、Shift+Enter と Shift+F3 で前、Esc で閉じて元の欄へフォーカスを戻す。zed も Ctrl+F・F3・Shift+F3 である（`default-windows.json` 137・522・523 行目）
 - 端まで行ったら、反対の端から続ける（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)。VS Code `editorOptions.ts` 1869 行目の `loop: true`）。件数は「3/12」の形で出し、語を変えた時と移った時に読み上げる
-- 大文字と小文字の区別、単語の単位の 2 つの切り替えを持つ。正規表現と置き換えは行 CE1 で決める
+- 大文字と小文字の区別、単語の単位の 2 つの切り替えを持つ。正規表現と置き換えは行 CE1b で足す（下の「本格的なコードエディタ」）
 - 検索は写しの上で背景のスレッドが行う。計算の間も打てる。見つけた所は薄い印、今の所は濃い印にする
 - 文書の表示では、見えている文字（Markdown の記号を除いた文字）を探す
+
+**本格的なコードエディタ（行 CE1、Issue #2494）:** コードの欄（行 DV3）に、言語ごとの設定、検索の正規表現と置き換え、複数のカーソル、折りたたみ、文法の全体を読む色分けの口を足す。DV3 の部品、検索の欄、動作の名前は変えず、足すだけにする。上流は、VS Code 1.151.1（`src/vs/editor/` から）、AvaloniaEdit 9eeba9bd、Scintilla（ScintillaDoc.html）、tree-sitter v0.27.3、Neovim v0.13.0、Helix 25.07.1、.NET の runtime v10.0.16 で読んだ。Flutter の re_editor（7426377f）と flutter_code_editor（57cb04c7）、WinUI の WinUIEdit（d9f60dbc）と TextControlBox（eb921359）も読んだ。Flutter の `TextField` と、この 4 つのうち 3 つは、複数のカーソルを持たない。zed のコードは読んでいない。印の無い文と名前は、すべて提案（オーナーの確認待ち）である。答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825) のコメントにある。2 巡目の名前とキーの問いでオーナーに見せたのは、下の型のうち `CodeLanguage` の `AutoClose`・`Brackets`・`CLike`、`AutoClosePair`、`BracketPair`、`TokenPlaces.String`、`CodeFieldOptions.Language`・`Folding`、`FoldRanges.Indent`（`Folding` が null なら畳まない）と、動作の名前と Windows のキーである。これらは決定である。3 巡目（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)）で、残りの公開の名前（`Surround`・`EnterRules`・`AutoCloseBefore`、`EnterRule`・`EnterAction`、`FindBarLook` に足す物、`ReplaceLook`、`FoldRanges.Find`・`FoldRangeWriter`、`CodeFieldColors.FoldPlaceholder`）と、時間の上限の文も決まった。4 巡目（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304542566)）で macOS と Linux のキー、Enter の規則の順、複数のカーソルでの変換と写しが、5 巡目（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)）で細かい動き 7 つ（閉じる方の上書き、対の削除、全部の置き換えと全部のカーソルの編集を 1 回の「元に戻す」にすること、重なったカーソルをまとめること、Esc、畳んだ所が文字に付いて動くこと）が決まった。6 巡目（[6 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304898353)）で、自動で閉じない所と上書きしない所の 3 つが、7 巡目（[7 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305042928)）で `CLike` の中身、`NotIn` の見方、自動で足した閉じる方を覚える範囲が決まった。
+
+- **言語ごとの設定（行 CE1a）:** `CodeFieldOptions.Language` に `CodeLanguage` を渡すと、かっこと引用符を自動で閉じ、選んだ文字を囲み、かっこの間の Enter で 1 段下げる。null の時は、今のとおり何もしない（DV3 の決定のまま）。形は値の表で書く（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)の問い 13）。VS Code の `languageConfiguration.ts` 44〜242 行目の `autoClosingPairs`・`surroundingPairs`・`brackets`・`onEnterRules` と同じ形）
+  - 閉じる方を足すのは、キャレットの後ろが `AutoCloseBefore` の字か行の終わりの時だけである（VS Code の `autoCloseBefore`）。`AutoCloseBefore`・`Surround`・`EnterRules` の名前と形は決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)）である。`NotIn` は、色の種類（`TokenKind.String` と `Comment`）で見る。見方は、下の「`NotIn` の見方」にある。色分けの無い欄では、どこでも閉じる
+  - 自動で足した閉じる方の上にその字を打つと、足さずに進む。すぐに Backspace を押すと、対の両方を消す（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)）。VS Code の既定 `autoClosingOvertype` と `autoClosingDelete` が `auto`、`editorOptions.ts` 6301〜6368 行目）
+  - かっこの間で Enter を押すと、中の行を 1 段下げ、閉じる方を次の行に置く（VS Code の `IndentOutdent`、`onEnter.ts` 52〜99 行目）。開く方だけの後では、1 段下げる。これは、PR #1919 で「行 CE1 で足す」と決めた動きである
+  - Enter では、先に `EnterRules` を順に見て、最初に合った規則の `Action` を使う。どれも合わない時に、`Brackets` を見る（決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304542566)）。VS Code の `onEnter.ts` 52〜99 行目と同じ順で、正規表現の規則を先に、かっこを後に見る）。アプリの規則が、かっこの動きより先に効く
+  - **`CLike` の中身（決定（[7 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305042928)））:** VS Code 1.151.1 の `extensions/csharp/language-configuration.json` の `brackets`・`autoClosingPairs`・`surroundingPairs` を写した。閉じるのは `{}`・`[]`・`()` と、文字列とコメントの外の `''`・`""` である（`NotIn` は `String | Comment`）。囲むのは、その 5 つと `<>` である。1 段下げるのは `{}`・`[]`・`()` である。`EnterRules` は、`//` のコメントの途中で Enter を押した時に、次の行の頭にも `// ` を書く規則を持つ（決定（[10 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305220816)）。VS Code のその表の `onEnterRules`）。そのため `EnterRule` に、次の行の字下げの後に足す字の項目を 1 つ足す。形は `EnterRule(Regex Before, Regex? After, EnterAction Action, string AppendText = "")` で、名前は VS Code の `appendText` に合わせた（決定（[11 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305272253)））。`CLike` の規則は VS Code の C# の設定（`extensions/csharp/language-configuration.json` 103〜122 行目）と同じで、次の 6 点である（決定（[11 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305272253)））。`|` はキャレットである。(a) `///` の文書コメントでは、行の終わりでも次の行に `/// ` を足す。例: `/// 説明|` → `/// |`。(b) `//` のコメントでは、キャレットの後ろに字がある時だけ足す（後ろの字の条件 `^(?!\s*$)`）。例: `// ab|cd` → 次の行は `// cd`。`// abcd|` では足さない。(c) `//` の後に空白でない字が無ければ足さない。例: `//|x`、`// |x`。(d) 足す字は、いつも空白付きの `// ` である。例: `//ab|cd` → `// cd`。(e) 字下げは今の行のままで、コードの後ろのコメントも行の頭の字下げに付ける。コードの後ろでは、`//` の前と後に空白が要る（`\s//\s+\S`）。例: `    x = 1; // ab|cd` → `    // cd`。`x=1;//ab|cd` では足さない。(f) `///` の規則が `//` の規則より先で、どちらも括弧の字下げより先に見る。例: `// {|}` でも `// ` を足し、括弧の間の字下げはしない。カーソルがいくつもある時は、キャレットごとに規則を当てる（導いた。[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304542566)と[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)の、全部のカーソルで同じ編集をする決定から）。Enter と足した字は、1 回の「元に戻す」で戻る（導いた。Enter の字下げが Enter と 1 回で戻るのと同じ、1 回の打鍵の編集だから）。2 巡目でオーナーに見せた注釈は「{} [] () "" '' の組」である
+  - **閉じない所と上書きしない所（決定（[6 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304898353)））:** 単語の字（英字、数字、`_`）のすぐ後では、1 字の `'`・`"` を閉じない（VS Code `cursorTypeEditOperations.ts` 293〜301 行目。`don't` の `'`）。`NotIn` の付いた対は、色分けがまだその行の前まで読めていない時は閉じない（同じファイル 303〜306 行目。VS Code は、そのために色分けを急がない）。`\` のすぐ後の引用符（`'`・`"`・`` ` ``）は、上書きせずに打つ（同じファイル 1069〜1074 行目）
+  - **`NotIn` の見方（決定（[7 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305042928)））:** キャレットの前の字の種類と、キャレットの所に数字か英字を 1 字打ったと仮定した時の種類の、両方で見る。どちらかが `NotIn` に入れば閉じない。VS Code の `shouldAutoClose` と `getTokenTypeIfInsertingCharacter`（同じファイル 307〜327 行目）と同じである。`LineTokenizer` は行ごとなので、仮定の行は、その 1 行を読み直して作る。閉じた文字列の直後で `"` を打っても、前の字が文字列なので閉じない（VS Code と同じ）
+  - **自動で足した閉じる方を覚える範囲（決定（[7 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305042928)））:** 開く方の始まりから閉じる方の終わりまでを覚え、選択がその中に無くなった時、範囲が 2 行にまたがった時、閉じる方に変更が触れた時、アプリが文字を変えた時に忘れる（VS Code `cursor.ts` 90〜106 行目と 682〜746 行目の `AutoClosedAction`。アプリの変更は、VS Code では飾りが付いて動くが、ここでは元に戻すの記録と同じく忘れる）
+- **検索の正規表現と置き換え（行 CE1b）:** DV3 の検索の欄に、正規表現、置き換え、大文字と小文字の形を保つこと、選択の中だけを探すことの切り替えを足す。正規表現は、コードの欄を使うアプリに入れる（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)）。行 B9 で測った実行時の `new Regex` の +393,216 B）。コードの欄を使わないアプリの実行ファイルは大きくならない（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)）。PR で、コードの欄の無い見本の発行の大きさが変わらないことを測って示す）。文書の表示の検索には足さない（導いた。答えは「コードの欄を使うアプリ」である）
+  - **掛け方（作りの選択。`\W` を入れることは決定（[8 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305095380)））:** 正規表現に改行の字も `\n`・`\r`・`\W` も無い時は、写しの行を、改行を除いて 1 行ずつ `ReadOnlySpan<char>` にして掛ける。ある時は、写しを 1 つの連なりにしてから掛ける（VS Code の、複数行の形かどうかで分ける動き。`textModelSearch.ts` 69〜99 行目の `isMultilineRegexSource`。`\W` は改行にも合うので入る）。見本: `a\Wb` は、行の終わりの「a」と次の行の頭の「b」に合う。.NET の正規表現は、塊に分かれた文字を受けない（`Regex.EnumerateMatches.cs` 26〜79 行目。塊で受ける提案 dotnet/runtime#117535 は "Future" のまま）
+  - **動かし方（作りの選択）:** 普通の .NET の正規表現（後方参照と先読みが使える。VS Code の JS の正規表現と同じ書き方）を、解釈で動かす形で使う。NativeAOT では `RegexOptions.Compiled` は何もしない（`Regex.cs` 105〜110 行目）。`NonBacktracking` は、後方参照、先読み・後読み、原子グループが使えないので使わない。悪い形の正規表現には、時間の上限（`matchTimeout`）で備える。全体に掛ける時の `$` は、VS Code と同じく CR の前でも合う（決定（[8 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305095380)））。そのため全体に掛ける時は、VS Code と同じく、改行をどれも LF 1 字にした写しに掛け、見つけた所の位置と長さを、前と中にある CRLF の数だけ戻す（導いた。`textModelSearch.ts` 112〜200 行目の `LineFeedCounter` と `_getMultilineMatchRange`）。これで `$` は CRLF の改行の前で 1 度だけ合い、`\W` と `\n` は CRLF の改行にも 1 字として合う。式の `$` を `(?=\r\n|(?<!\r)\n|\r|\z)` のように書き換える形は、`$` は直せるが、`\W` が CRLF の改行に合わない（`\r` と `\n` の 2 字になる）ので採らない。掛かる物は、CR のある文に、改行を含む形の式を掛ける時だけの写し 1 つで、置き場は使い回しの配列（`ArrayPool`）から借りる。CR の無い文は写しを変えない。写しは CR だけの改行も LF にする（文の CR だけの改行も、行の区切りなので）。その結果、全体に掛ける式の `\r` は何にも合わない（VS Code と同じ。決定（[12 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305545309)））。見本: CRLF の文で、`x$\r?\n` は「x」と改行に合い、`a\Wb` は行の終わりの「a」と次の行の頭の「b」に合い、`x\r` は合わない。検索は DV3 と同じく背景のスレッドが写しの上で行うので、上限までの間も打てる
+  - **時間の上限（作りの選択）:** 値は、N100 で 20 MB の文字を普通の語と普通の正規表現で探す時間を測ってから決め、その値と測り方をここに書く（行 CE1b の PR で測る）。上限に着いたら、検索の欄に「検索に時間がかかりすぎました」（英語は "The search took too long"）と出し、途中までの件数は出さない（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)））。正規表現の誤りも、同じ所に「正規表現が正しくありません」（英語は "The regular expression is not valid"）とだけ出し、.NET の例外の説明は出さない（決定（[8 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305095380)））。`FindBarLook` に足す物と `ReplaceLook` の名前と形も決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)）である
+  - 置き換えの書き方は、.NET の `$1`・`${名前}`・`$&` に、VS Code の `\n`・`\t`・`\u`・`\U`・`\l`・`\L` を足す（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)の問い 9）。VS Code `replacePattern.ts` 214〜330 行目）。`$12` のように、その番号のグループが無い時は、VS Code と同じく短い番号と字に読む（決定（[8 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305095380)））。グループが 1 つなら「`$1` と字の 2」である。1 つも無ければ `$12` のまま残す（決定（[12 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305545309)）。VS Code と同じ。`replacePattern.ts` 111〜130 行目の `_substitute`。.NET の `Regex.Replace` も字のまま残す）。形を保つ切り替えは、VS Code の `buildReplaceStringWithCasePreserved`（`base/common/search.ts` 8〜23 行目）と同じ規則である
+  - **長さ 0 の一致（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305102535)））:** `^`・`$`・`a*` のように字を含まない所に合う一致も、VS Code と同じく数え、次と前で移り、置き換える。色の印は付かず、次へ移るとキャレットが次の場所へ移る（決定）。次の 2 つも決定（[12 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305545309)）で、どちらも VS Code と同じである。同じ所で止まらないよう、長さ 0 の一致の次は 1 字（サロゲートの対なら 2 つ）先から探す（`textModelSearch.ts` 513〜545 行目。`a*` は「baa」で、b の前の長さ 0、「aa」、終わりの長さ 0 の 3 つに合う）。次と前は、キャレットの所の長さ 0 の一致を飛ばす（`findModel.ts` 295〜310・390〜405 行目）。見本: 3 行の文で `^` を探すと「1/3」、`// ` で全部置き換えると 3 行ともコメントになる。読み上げは、上の件数の読み上げ（「3/12」を、語を変えた時と移った時に読む）に従い、足す物は無い（導いた）
+  - **検索と置き換えの細かい動き（決定（[13 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305632566)））:** 1〜4 と 6 は VS Code 1.151.1 と同じ形で、5 だけが違う。行は `src/vs/editor/contrib/find/browser/` から
+    1. 形を保つ時の規則: 全部大文字の所は全部大文字、全部小文字の所は全部小文字、頭だけ大文字なら頭だけ大文字にする。`-` か `_` で区切った語は、区切りの数が同じ時だけ区切りごとに合わせる。置き換えの欄が `$1` などを持つ時は保たない（`base/common/search.ts` 8〜48 行目、`replacePattern.ts` の `buildReplaceString`）。例: `foo` を `bar` にする時、`FOO` は `BAR`、`Foo` は `Bar`、`Foo-BAR` を `baz-qux` にすると `Baz-QUX`
+    2. 選択の中だけを探す範囲: 切り替えを入れた時の選択に決め、その後に選択を動かしても変えない。範囲は文の編集について動く。2 行以上の選択は、行の全体に広げる（終わりが行の頭なら、その行は入れない）。1 行の中の選択は、その字の範囲のままにする。選択が無い時は、切り替えは入らない。範囲の行には薄い帯を引く（`findController.ts` 282〜305 行目、`findModel.ts` 199〜213 行目、`findDecorations.ts` 223〜224・344〜348 行目）。例: 3 行目の途中から 5 行目の頭までを選んで入れると、3〜4 行目の全体を探す
+    3. 1 つずつの置き換え: 今の一致を選んでいる時だけ置き換えて、次の一致へ移る。選んでいない時は、次の一致を選ぶだけで、置き換えは次に押した時にする（`findModel.ts` 481〜506 行目）。例: キャレットが文の頭にある時、置き換えの欄で Enter を 1 回押すと 1 つ目の一致を選び、2 回目で置き換えて 2 つ目へ移る
+    4. 範囲の外と境: 選択の中だけを探す時は、範囲の中の一致だけを数え、移り、置き換える。範囲の境をまたぐ一致は、範囲の中の字だけで探すので、見つからない（`findModel.ts` 179〜186 行目、`_findMatches`）。例: 範囲が「ab」までで、文が「abc」の時、`abc` は見つからない
+    5. 全部の置き換えの後の読み上げ: 置き換えた数を「12 件を置き換えました」（英語は "12 replaced"）と読み、新しい件数は読まない。数の形は、ほかの文言と同じく ICU の複数の形で書く。0 件の時は、新しく決めた事は無く、いつもの件数の読み上げに従う（導いた）。VS Code は置き換えた数を読まず、新しい件数を読む（`findModel.ts` 529 行目の `research`、`findWidget.ts` 466〜486 行目）。例: `foo` を全部 `bar` にすると「12 件を置き換えました」と読む
+    6. 検索の欄の Alt+Enter は、見つけた所の全部を選んで、複数のカーソルにし、本文へフォーカスを移す（`findController.ts` 432〜439・1201〜1208 行目の `SelectAllMatchesAction`。行 CE1c で入れる）。検索の欄と置き換えの欄の Ctrl+Enter は、欄の中に改行を入れる（`findWidget.ts` 894〜902・933〜941 行目。複数行の語を探せる。行 CE1b で入れる）
+  - **検索の欄の文言の名前（決定（[14 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305742584)））:** 隣の `findCount`（DV3）と同じく、`find` に中身の名前を続ける。アプリが訳を差し替える時に使う。
+
+    ```json
+    "findReplacedCount": "{count, plural, one {# replaced} other {# replaced}}",
+    "findTooLong": "The search took too long",
+    "findInvalidPattern": "The regular expression is not valid",
+    ```
+
+    日本語は「{count} 件を置き換えました」「検索に時間がかかりすぎました」「正規表現が正しくありません」である
+  - 全部の置き換えは、1 回の「元に戻す」にまとめる（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)）。VS Code `findModel.ts` 515〜618 行目、AvaloniaEdit `SearchPanel.cs` 401〜429 行目、Scintilla の `SCI_BEGINUNDOACTION`）
+- **複数のカーソル（行 CE1c）:** 足す操作は VS Code と同じである（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)）。動作の名前と Windows のキーも決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)））。macOS と Linux のキーは、VS Code 1.151.1 の既定を写した下の表のとおりである（決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304542566)）。出典は `src/vs/editor/` の行）。Alt+クリック、Ctrl+Alt+↑/↓（Linux は Shift+Alt+↑/↓）、Ctrl+D、Ctrl+K Ctrl+D、Ctrl+Shift+L、Shift+Alt+I、Shift+Alt+ドラッグと Ctrl+Shift+Alt+矢印の四角の選択（`multicursor.ts` 50〜808 行目、`coreCommands.ts` 527〜572 行目）。Shift+Alt+I は 1 巡目の問いに無かったキーで、2 巡目の名前とキーの問いで決まった（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)）
+  - 打つ、消す、貼るは、全部のカーソルに同じに効き、1 回の「元に戻す」にまとまる（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)）。VS Code `cursor.ts` 354〜395 行目、AvaloniaEdit の `RunUpdate`）
+  - 重なったカーソルは 1 つにまとめる（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)））。Esc で主のカーソル 1 つに戻り、カーソルが 1 つの時の Esc は受けず、外へ通す（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)）。VS Code と Scintilla の `SCI_CANCEL`）
+  - **まとめ方と上限（作りの選択）:** 範囲の無いカーソルは触れた範囲とまとめ、範囲のある選択どうしは重なった時だけまとめる。まとめた後は、最後に足したカーソルの向きを残す。数の上限は 10,000 である。どれも VS Code と同じにした（`cursorCollection.ts` 161〜251 行目、`multiCursorLimit` は `editorOptions.ts` 6719 行目）。VS Code の指の動きに合わせるためで、上限は、打つたびに全部のカーソルを回す時間を抑えるためである（行 CE1c の PR で、100 個の時の 1 打を測る）
+  - カーソルと同じ行の数の文字を貼ると、1 行ずつ配る（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)）。行の数が違う時は、どのカーソルにも全部を貼る。VS Code の `multiCursorPaste: spread`、`cursorTypeEditOperations.ts` 714〜777 行目）
+  - 変換（IME）は、全部のカーソルに書く。変換中の文字も、どのカーソルの所にも同じに出る。候補の窓は主のカーソルの所に出し、確定した文字は Ctrl+Z 1 回で全部戻る（決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304542566)））。選択のあるカーソルでは、選んだ文字が変換中の文字に替わる（作りの選択。1 つのカーソルで打つ時と同じにするため）（VS Code `cursorTypeEditOperations.ts` 807〜830 行目の `CompositionOperation`、`cursor.ts` 546〜606 行目）
+  - 写しと切り取りは、全部のカーソルから取る。選んだ文字を上から順に改行でつなぎ、何も選んでいないカーソルはその行の全体を取る（決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304542566)））。同じ行に範囲の無いカーソルが 2 つあっても、その行は 1 回だけ取る。カーソルごとの区切りも覚える（作りの選択。VS Code と同じで、同じ行を 2 度貼らないため）。その区切りで、同じ数のカーソルへの貼り付けは 1 つずつ配る。切り取りは、取った範囲を全部消す（VS Code `viewModelImpl.ts` 1005〜1055 行目の `getPlainTextToCopy`、`clipboardUtils.ts` 50〜55 行目、`cursorDeleteOperations.ts` 235〜299 行目の `cut`）
+  - 読み上げには主のカーソルの文字と選択を渡し、足した時と減った時に数を読む。次と前のカーソルへ移る動作を置く（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)）。VS Code `screenReaderSupport.ts` 118〜124 行目、`multicursor.ts` 32〜37 行目）。AccessKit は選択を 1 つしか渡せない（`adapters/windows/src/node.rs` 1475〜1483 行目の `SupportedTextSelection_Single`）
+  - **キーの重なり（調べた）:** Ctrl+D、Ctrl+Shift+L、Shift+Alt+I、Ctrl+Shift+Alt+矢印は、既定のキーの表のどこにも無い。Ctrl+Alt+↑/↓ は文脈 `Dock` の `dock::MoveUp`・`dock::MoveDown` にある（§7「ショートカットと動作」の Windows の表）。深い文脈が勝つので、Dock の中のコードの欄では、カーソルを足す方が効く。パネルを動かすには、F6 で欄の外へ出てから押す。Alt+クリックでは、押した時に「Alt だけ」の印が消えるので（`WindowInput.cs` の `_altAlone`）、Alt を離してもメニューバーは選ばれない。アプリのメニューの項目に同じキーを割り当てても、欄の中では欄の動作が勝つ
+  - **macOS と Linux のキー（決定（[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304542566)））:** 複数のカーソル、検索、折りたたみの動作の、VS Code 1.151.1 の既定を写した。Windows のキーは決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)）である
+
+    | 動作 | Windows | Linux | macOS | VS Code の行（`src/vs/editor/`） |
+    | --- | --- | --- | --- | --- |
+    | `code::AddCaretAbove` / `code::AddCaretBelow` | `ctrl-alt-up` / `ctrl-alt-down` | `shift-alt-up` / `shift-alt-down` | `cmd-alt-up` / `cmd-alt-down` | `contrib/multicursor/browser/multicursor.ts` 55〜57・107〜109 行目 |
+    | `code::AddCaretsToLineEnds` | `shift-alt-i` | `shift-alt-i` | `shift-alt-i` | 同じファイル 159 行目 |
+    | `code::AddNextMatch` | `ctrl-d` | `ctrl-d` | `cmd-d` | 同じファイル 734 行目 |
+    | `code::MoveToNextMatch` | `ctrl-k ctrl-d` | `ctrl-k ctrl-d` | `cmd-k cmd-d` | 同じファイル 777 行目 |
+    | `code::SelectAllMatches` | `ctrl-shift-l` | `ctrl-shift-l` | `cmd-shift-l` | 同じファイル 808 行目 |
+    | `code::ColumnSelectUp`・`Down`・`Left`・`Right` | `ctrl-shift-alt-矢印` | 既定のキーなし | `cmd-shift-alt-矢印` | `browser/coreCommands.ts` 534〜573 行目（Linux は `primary: 0`） |
+    | `find::ToggleRegex` / `find::ToggleInSelection` / `find::TogglePreserveCase` | `alt-r` / `alt-l` / `alt-p` | 同じ | `cmd-alt-r` / `cmd-alt-l` / `cmd-alt-p` | `contrib/find/browser/findModel.ts` 48〜57 行目 |
+    | `find::OpenReplace` | `ctrl-h` | `ctrl-h` | `cmd-alt-f` | `contrib/find/browser/findController.ts` 1010〜1011 行目 |
+    | `find::ReplaceNext` | 置き換えの欄の `enter`、`ctrl-shift-1` | 同じ | 置き換えの欄の `enter`、`cmd-shift-1` | 同じファイル 1160・1171 行目 |
+    | `find::ReplaceAll` | `ctrl-alt-enter` | 同じ | `cmd-alt-enter`、置き換えの欄の中では `cmd-enter` も | 同じファイル 1182・1195 行目 |
+    | `code::Fold` / `code::Unfold` | `ctrl-shift-[` / `ctrl-shift-]` | 同じ | `cmd-alt-[` / `cmd-alt-]` | `contrib/folding/browser/folding.ts` 727〜729・644〜646 行目 |
+    | `code::FoldAll` / `code::UnfoldAll` | `ctrl-k ctrl-0` / `ctrl-k ctrl-j` | 同じ | `cmd-k cmd-0` / `cmd-k cmd-j` | 同じファイル 1003・1023 行目 |
+
+    Linux の四角の選択は、VS Code と同じく既定のキーを持たない。マウスの Shift+Alt+ドラッグでは選べる。アプリは `ColumnSelectUp` などを、`Keymap.Bind` で好きなキーに割り当てられる。macOS のマウスは、Option+クリックで足し、Shift+Option+ドラッグで四角に選ぶ（`multiCursorModifier` の既定 `alt`、`common/config/editorOptions.ts` 6683 行目）
+- **折りたたみ（行 CE1d）:** 範囲は字下げから作る。正確な範囲を知っているアプリは、`FoldRanges` を渡して替えられる（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)）。VS Code の `IndentRangeProvider` と `FoldingRangeProvider`）。`FoldRanges.Find` と `FoldRangeWriter` の形は決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)）である。範囲は背景のスレッドが写しの上で作り、編集の後に作り直す。VS Code と同じく、範囲の数は 5,000 までにする（`editorOptions.ts` 6577〜6578 行目）
+  - 畳んだ所の最初の行の後ろに「⋯」を出し、押すと開く（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)）。絵は行 CE1d の PR で見せる。VS Code `folding.css` 48〜54 行目、WinUIEdit）。行番号の右に、開閉の印を出す。「⋯」の色 `CodeFieldColors.FoldPlaceholder`（null は行番号の色）は決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)）である
+  - 検索が畳んだ所の中で見つけた時は、開いて見せる（決定（[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)）。VS Code `folding.ts` 365〜395 行目）
+  - 畳んだ所は、その中の文字に付いて動く。中で選択を始めると開く（決定（[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)）。VS Code `foldingModel.ts` 132〜182 行目、AvaloniaEdit `FoldingManager.cs` 381〜391 行目）
+  - 隠れた行は、読み上げの文字の範囲にも出さない。畳んだ行には「折りたたみ」の状態を付ける（提案。行 CE1d の PR で NVDA で確かめる）
+- **文法の全体を読む色分けの口（行 CE1e。作りの選択）:** 編集（`TextBufferChange`）と写しを受け、背景のスレッドで読み、色が変わった範囲を返す形にする（tree-sitter の `ts_tree_get_changed_ranges`、Neovim の `on_changedtree`、Helix の `changed_ranges`）。`LineTokenizer` は、そのまま残す。公開の宣言は、オーナーに聞く（まだ聞いていない）
+- **tree-sitter（行 CE1f）:** 任意のパッケージ `XylemUI.TreeSitter` にする（DV1 の 4 巡目の決定）。C の本体（MIT。`lib/src/unicode/` は Unicode のライセンス）を vendor で自分でビルドし、AccessKit と同じく静的に結ぶ（作りの選択。`XylemUI.Platform.Windows.targets` の `DirectPInvoke` と `NativeLibrary`）。.NET の結び付けは、どれも NativeAOT と 1 つの実行ファイルに合わないので使わない。文法は XylemUI が言語ごとのパッケージで出し、まず 1 つの言語で実行ファイルの大きさと 1 打の時間を測ってから広げる（決定（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)））。候補は C#、JSON、XML、JavaScript と TypeScript、Python、Markdown である
+  - 文法の元の文字は大きい（tree-sitter-c-sharp v0.25.2 の `parser.c` は 29,282,556 B）。組み込んだ後の大きさは、測る必要がある
+  - 取得する物の一覧（ファイル、版、大きさ、ライセンス）は、行 CE1f の前にオーナーに聞く。まだ何も取得していない。公開から 2 週間たっていない版は取らない（`.cursor/rules/dependencies.mdc`）
+- **PR の間にアプリが見る物（導いた）:** 行ごとの PR は、どれもそれだけで使える形で入る。CE1a の後は、`Language` を渡した欄だけが閉じ、1 段下げる。CE1b の後は、コードの欄の検索の欄に正規表現と置き換えの切り替えが出る（文書の表示の検索の欄は変わらない）。CE1c の後は、どのコードの欄でもカーソルを足せる。CE1d の後は、どのコードの欄も字下げから畳める（`Folding = null` で止められる）。CE1e の後は、アプリが文法の全体を読む道具を渡せる。CE1f の後は、`XylemUI.TreeSitter` と言語ごとの文法のパッケージを足したアプリだけが、それを使う。`LineTokenizer` を渡しているアプリは、どの段階でも変わらない
+
+```csharp
+// どの名前も決定（2 巡目と 3 巡目）
+// 行 CE1a: 言語ごとの設定
+public sealed record CodeLanguage
+{
+    public IReadOnlyList<AutoClosePair> AutoClose { get; init; } = [];   // 打つと閉じる方も足す対
+    public IReadOnlyList<BracketPair> Surround { get; init; } = [];      // 選んで開く方を打つと、選択を囲む対
+    public IReadOnlyList<BracketPair> Brackets { get; init; } = [];      // かっこの間の Enter で 1 段下げ、閉じる方を次の行に置く
+    public IReadOnlyList<EnterRule> EnterRules { get; init; } = [];      // Brackets より先に見る規則
+    public string AutoCloseBefore { get; init; } = ";:.,=}])> \n\t";     // 後ろがこの字か行の終わりの時だけ閉じる
+    public static CodeLanguage CLike { get; }                            // {} [] () "" '' の組、<> は囲むだけ、/// と // の Enter の規則
+}
+public readonly record struct BracketPair(string Open, string Close);
+public readonly record struct AutoClosePair(string Open, string Close, TokenPlaces NotIn = TokenPlaces.None);
+[Flags] public enum TokenPlaces : byte { None = 0, String = 1, Comment = 2 }
+public sealed record EnterRule(Regex Before, Regex? After, EnterAction Action, string AppendText = "");  // AppendText は次の行の字下げの後に書く字
+public enum EnterAction : byte { None, Indent, IndentOutdent, Outdent }
+
+// 行 CE1b: 検索に足す動作（DV3 の Open・Next・Previous・Close・ToggleMatchCase・ToggleWholeWord は変えない）
+// find::ToggleRegex（alt-r）、find::TogglePreserveCase（alt-p）、find::ToggleInSelection（alt-l）、
+// find::OpenReplace（ctrl-h）、find::ReplaceNext（置き換えの欄の enter、ctrl-shift-1）、find::ReplaceAll（ctrl-alt-enter）
+// FindBarLook に init で足す（位置の引数は変えない。文書の表示では null）
+public Signal<bool>? UseRegex { get; init; }
+public Signal<bool>? InSelection { get; init; }
+public ReplaceLook? Replace { get; init; }                               // null は置き換えの欄を出さない
+public IReadOnlySignal<string?>? Problem { get; init; }                  // 正規表現の誤りと、時間の上限
+public sealed record ReplaceLook(Signal<string> Text, Signal<bool> PreserveCase, Action ReplaceNext, Action ReplaceAll);
+
+// 行 CE1c: CodeFieldActions に足す動作
+// code::AddCaretAbove（ctrl-alt-up）、code::AddCaretBelow（ctrl-alt-down）、code::AddNextMatch（ctrl-d）、
+// code::MoveToNextMatch（ctrl-k ctrl-d）、code::SelectAllMatches（ctrl-shift-l）、code::AddCaretsToLineEnds（shift-alt-i）、
+// code::ColumnSelectUp・Down・Left・Right（ctrl-shift-alt-矢印）、code::KeepOneCaret（escape）、
+// code::FocusNextCaret・FocusPreviousCaret（既定のキーなし）
+
+// 行 CE1d: 折りたたみ
+public abstract class FoldRanges                                         // 背景のスレッドで呼ぶ
+{
+    public abstract void Find(TextBufferSnapshot text, ref FoldRangeWriter ranges, CancellationToken cancel);
+    public static FoldRanges Indent { get; }                             // 既定。字下げから作る
+}
+public ref struct FoldRangeWriter { public void Add(int firstLine, int lastLine); }
+// code::Fold（ctrl-shift-[）、code::Unfold（ctrl-shift-]）、code::FoldAll（ctrl-k ctrl-0）、code::UnfoldAll（ctrl-k ctrl-j）
+
+// CodeFieldOptions に足す
+public CodeLanguage? Language { get; init; }                             // null は閉じず、1 段下げない
+public FoldRanges? Folding { get; init; } = FoldRanges.Indent;           // null は畳まない
+// CodeFieldColors の末尾に、既定 null の FoldPlaceholder を足す
+```
+
+- **測ること:**
+  1. 行 CE1a と CE1b: コードの欄の無い見本（`samples/Todo`）と、ある見本の NativeAOT の実行ファイルの大きさ。前者は変わらないこと
+  2. 行 CE1b: N100 で、20 MB の文字を普通の語と普通の正規表現で探す時間。この値から時間の上限を決める
+  3. 行 CE1c: 10 万行の欄で、100 個のカーソルで 1 字打った時の 1 打からフレームまでの時間と割り当て
+  4. 行 CE1d: 10 万行の欄で、字下げから範囲を作る時間（背景のスレッド）と、1 つ畳んだ時と開いた時のフレームの時間
+  5. 行 CE1f: tree-sitter の本体と 1 つの文法を結んだ実行ファイルの増分と、10 万行の欄で 1 打の後に読み直して色を出すまでの時間
 
 **文書の形（ブロックの木は Issue #931 の決定）:**
 
@@ -6874,6 +7015,113 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
   - 矢印: 表の最後の行の下矢印で表の後ろへ、最初の行の上矢印で表の前へ移る。前か後ろにブロックが無ければ、空の段落を足して移る（決定（[7 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093036522)））。Ctrl+Z で消せる。Lexical も、表の端で段落を足す（`lexical-table/src/LexicalTableSelectionHelpers.ts` 2871〜2885 行目）。そこからの Tab は、次の部品へ移る
   - Ctrl+M: Tab が部品の間を移る形に切り替える（コードの欄と同じ）。切り替えは欄ごとに持ち、同じ文を読み上げる
 
+**一覧・引用・コード・表の動き（行 RT1a〜RT1e）:** 上の 2 つの表と「Tab と表」に足す動きである。上流は次の版で読んだ: prosemirror-schema-list 1.5.1、prosemirror-commands 1.7.1、prosemirror-example-setup 1.2.3、prosemirror-tables `eb522f25`、tiptap v3.35.4、Lexical v0.54.0、Quill v2.0.3、super_editor `068a20d3`。
+
+*一覧*
+
+- **いちばん上の項目の Tab（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** 何もしない。フォーカスも動かない。深くすると、中身の無い親の印だけの行ができるためである。ProseMirror も深くしない（`src/schema-list.ts` 250〜251 行目）
+- **いちばん外の項目の Shift+Tab（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** 段落に戻す。空の項目の Enter と、先頭の Backspace にそろう
+- **読み上げ（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** Tab か Shift+Tab で深さが変わったら、新しい段を行 AX5 の知らせ（`Normal`）で読ませる。文は「2 段目」、英語は "Level 2" である
+- **Tab の効く所（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 項目の文字のどこでも効く。Quill は文の先頭だけで効き（`packages/quill/src/modules/keyboard.ts` 362〜371 行目）、super_editor は場所を問わない（`super_editor/lib/src/default_editor/list_items.dart` 1325〜1343 行目）
+- **一緒に動く物（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 深さを変えた項目の子も一緒に動く。選択がいくつかの項目にかかる時は、その全部が動く
+- **元に戻す（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** Tab か Shift+Tab の 1 回を、元に戻すの 1 回分にする
+- **後ろの兄弟（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** Shift+Tab で浅くした項目の後ろにいた兄弟は、その項目の子になる。見た目の段は変わらない。ProseMirror も同じである（`src/schema-list.ts` 199〜215 行目）
+- **チェック済みの項目の Enter（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 次の項目は、チェックの無い四角にする。Lexical（`packages/lexical-list/src/LexicalListItemNode.ts` 534〜543 行目）と Quill（`keyboard.ts` 453〜474 行目）も同じである
+- **四角のクリック（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 四角を押すと、チェックが切り替わる。キャレットと選択は動かず、読むだけの欄では変わらない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **四角のキー（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** Alt+Enter で、キャレットのある項目のチェックを切り替える。四角の無い項目では何もしない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **深さの上限（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 付けない。Lexical も、設定した時だけ限る（`packages/lexical-extension/src/TabIndentationExtension.ts` 109〜129 行目）。super_editor は 6 を超えない（`list_items.dart` 971 行目）
+
+- **`Formats` に `Lists` が無い欄（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 一覧の命令と変換は働かない。初めからある一覧の中身は直せる
+  - Tab と Shift+Tab は、項目の中でも深さを変えず、次と前の部品へ移る（導いた: 上の「Tab と表」で、Tab を使うのは一覧と表の中の操作だけで、ほかは次の部品へ移る）
+  - Alt+Enter と、`RichTextState` の `Indent`・`Outdent`・`ToggleChecked` は何もしない。四角のクリックも、同じ切り替えなので何もしない（導いた）
+  - 「- 」「1. 」「[ ] 」などは、打った文字のまま残る
+  - 初めからある項目では、文字の編集と、上の表の Enter と Backspace（項目を分ける、つなぐ、段落に戻す）が働く（導いた: どれも、初めからある中身を直す操作である）
+
+*引用とコード*
+
+- **引用の最初の段落の先頭の Backspace（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** その段落を引用の外へ出す。もう 1 回で、前のブロックとつながる。引用の 2 つ目からの段落では、引用の中の前の段落とつなぐ（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **コードブロックの先頭の Backspace（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** 中身があっても段落に変える。行の終わりは、段落の中の改行になる（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。色分けと言語は消え、Ctrl+Z で戻る。Lexical（`packages/lexical-code-core/src/CodeNode.ts` 430〜436 行目）と super_editor（`default_editor/paragraph.dart` 1211〜1246 行目）も段落に変える
+- **文書の端のコード（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** コードブロックが文書の最初にあれば最初の行の ↑ で、最後にあれば最後の行の ↓ で、空の段落を足して移る。表の端と同じ形である。tiptap は、コードの最初の字の前の ↑ と、最後の字の後の ↓ でだけ外へ出る（`packages/extension-code-block/src/code-block.ts` 372〜434 行目）
+
+*打った記号の変換*
+
+- **変わる形（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 段落の先頭で、「- 」「* 」「+ 」は点、「1. 」「1) 」は番号、「[ ] 」「[x] 」はチェックの一覧に、「> 」は引用に変わる。「1」の所は、どの番号でもよい
+- **番号（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 一覧は、打った番号から始まる。すぐ前が同じ種類の一覧なら、番号によらず、その続きの項目になる
+- **コード（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 「```」の後に、空白か Enter を打つとコードブロックになる。「```csharp」のように続けた文字は `Language` に入る。tiptap も同じ所で変わる（`code-block.ts` 73 行目）
+- **使えない書式（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** `Formats` に無い物へは変換しない
+
+*表*
+
+- **新しい表（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** `RichTextState.InsertTable(rows, columns)` で入れる。キャレットのあるブロックの後に入り、そのブロックが空の段落なら置き換わり、キャレットは最初のセルへ移る（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。1 行目は見出しである（導いた: 見出しの行を消すと次の行が見出しになるので、表はいつも見出しの行を持つ。決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。1 より小さい数は `ArgumentOutOfRangeException` を投げる（導いた: 行か列の無い表は、最後の 1 行か 1 列を消すと表が消えるという決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)）と合わない。例外の型は、`Document.Replace` の `index` と `count` の誤りと同じである）
+- **セルをまたぐ選択（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** ドラッグが別のセルに入ると、2 つのセルを角とする四角い範囲を選ぶ。公開の型は足さず、`DocumentSelection` の 2 つの端が同じ表の別のセルにある時を、四角い範囲と読む（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。Shift+矢印がセルの端を越えた時も同じである（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。ProseMirror（`src/input.ts` 95〜116・173〜249 行目）と Lexical（`packages/lexical-table/src/LexicalTableSelectionHelpers.ts` 1471〜1487 行目）も四角い範囲を選ぶ
+- **選んだセルの Backspace と Delete（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** 中身だけを消す。全部のセルを選んでいても、表は残る。表は右クリックのメニューの「表を削除」で消す。ProseMirror（`src/commands.ts` 867〜888 行目）と Lexical（同じファイルの 938〜946 行目）も中身だけを消す
+- **選んだ上で打った時（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 選んだ中身を消し、打った文字は左上のセルに入る
+- **コピー（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））:** 四角い範囲は、列の間をタブ、行の間を改行で写す。文書の表示のコピーと同じ形である
+- **矢印（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** セルの文字の端の ← と → は、前と次のセルへ移る。いちばん上の行の ↑ といちばん下の行の ↓ は、上と下のセルへ移る
+- **表のすぐ後の段落の先頭の Backspace（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 段落が空なら消し、キャレットを最後のセルの終わりへ移す（空の時のキャレットの場所は決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。文字があれば、何も消さずにキャレットだけを移す。区切りの線の横のキーと同じ考えである。super_editor も、前のブロックへ移る（`default_editor/common_editor_operations.dart` 1198〜1213 行目）
+- **外から表の中までの選択（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 一方の端が表の外、もう一方が中にある時は、表の全体を選ぶ。選択の色も表の全体に付き、消すと表ごと消える。Lexical も表の全体に広げる（`LexicalTableSelectionHelpers.ts` 1428〜1470 行目）
+- **右クリックのメニュー（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 表の中では、いつもの項目の後に区切りを置き、次の 7 つを並べる
+
+  | 日本語 | 英語 |
+  | --- | --- |
+  | 上に行を挿入 | Insert row above |
+  | 下に行を挿入 | Insert row below |
+  | 左に列を挿入 | Insert column left |
+  | 右に列を挿入 | Insert column right |
+  | 行を削除 | Delete row |
+  | 列を削除 | Delete column |
+  | 表を削除 | Delete table |
+
+  - 右から左の画面でも、「左」「右」は画面の見たままの側である（導いた）。表の列の並びが反対になるので、「左に列を挿入」は文の順で後ろに入り、`InsertColumnAfter` を呼ぶ。命令の名前を `Before` と `After` にしたのは、このためである
+  - 見出しの行では「上に行を挿入」を使えなくする（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。四角い範囲を選んでいれば、「行を削除」と「列を削除」は、範囲にかかる行か列の全部を消す（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））
+  - 見出しの行を消すと、次の行が見出しになる。最後の 1 行か 1 列を消すと、表が消える（どちらも決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））
+  - 表が消えたら、同じ所に空の段落を置き、キャレットを移す（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+  - `Formats` に `Tables` が無い欄では、命令は働かず、初めからある表の中身は直せる（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。メニューの 7 つは出さない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **行を足した時の読み上げ（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 最後のセルの Tab で行が増えたら、「行を追加しました」（"Row added"）と読ませる。メニューから足した時は読ませない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+
+*公開の名前（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））*
+
+```csharp
+// 上の RichTextState に足す
+public sealed class RichTextState
+{
+    public IReadOnlySignal<bool> InTable { get; }    // キャレットか選択が 1 つの表の中にある
+    public void InsertTable(int rows, int columns);
+    public void InsertRowAbove();
+    public void InsertRowBelow();
+    public void InsertColumnBefore();                // 右から左の画面では右に入る
+    public void InsertColumnAfter();
+    public void DeleteRow();
+    public void DeleteColumn();
+    public void DeleteTable();
+    public void Indent();
+    public void Outdent();
+    public void ToggleChecked();
+}
+
+public abstract class RichTextAction : IAction;
+public static class RichTextActions
+{
+    public sealed class NextCell : RichTextAction;             // richtext::NextCell: tab
+    public sealed class PreviousCell : RichTextAction;         // richtext::PreviousCell: shift-tab
+    public sealed class Indent : RichTextAction;               // richtext::Indent: tab
+    public sealed class Outdent : RichTextAction;              // richtext::Outdent: shift-tab
+    public sealed class ToggleTabMovesFocus : RichTextAction;  // richtext::ToggleTabMovesFocus: ctrl-m（macOS は ctrl-shift-m）
+    public sealed class ToggleChecked : RichTextAction;        // richtext::ToggleChecked: alt-enter
+}
+```
+
+- `PrimitiveStrings` に足す名前（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））: `InsertRowAboveLabel`・`InsertRowBelowLabel`・`InsertColumnLeftLabel`・`InsertColumnRightLabel`・`DeleteRowLabel`・`DeleteColumnLabel`・`DeleteTableLabel`・`RichTextLevel`・`RichTextRowAdded`。Ctrl+M の文は、コードの欄の `CodeFieldTabLeaves`・`CodeFieldTabIndents`・`CodeFieldLeaveHint` を使う
+- Tab の行は 2 つある（作りの細部）。表の外では `NextCell` を受けずに `Indent` へ渡し、一覧の外では `Indent` も受けないので、Tab は次の部品へ移る
+
+*長い一覧（作り手の選択）*
+
+今の値は、1 万項目の一覧で 1 字打つ変更が 117 ms、元に戻す 1 回分が 61 KB である。1 万段落の文書では、11.5 µs と 469 B である（Intel N100、NativeAOT、PR #2338 の job 71）。
+
+- **子の差し替え:** `Document` の中に、一覧・項目・引用の子の一部だけを差し替える `internal` の口を足す。子の並びは、変わらない塊の木で持ち、差し替えは通り道の塊だけを作り直す。`Replace(BlockId, Block)` で一覧ごと替えると、中のブロックの全部を登録し直すので、Enter の費用が一覧の長さに比例する。終わりの条件（Intel N100、NativeAOT）: 1 万項目の一覧の真ん中の Enter と Tab の変更が、10 項目の一覧の 2 倍以内で、0.5 ms 以内
+- **後ろの番号:** ブロックの登録と、表示の行（行 DV6）は、親の中の番号を持たず、聞かれた時に塊の木から数える。番号を持つと、項目を 1 つ足すたびに、後ろの全部の行を書き直すことになる。番号の印は、作ってある行だけを書き直す。終わりの条件: 1 万項目の番号の一覧の先頭で Enter を押した時、差し替える行は足した項目の分だけで、その後のフレームは 10 項目の一覧の 2 倍以内
+- **元に戻す 1 回分:** 親のブロックの `Id`、子の番号、抜いた子と足した子だけを持ち、外側のブロックの前の版は持たない。終わりの条件: 1 万項目の一覧で、1 字打つ 1 回分が 1 KB 以内、Enter の 1 回分が 2 KB 以内
+
 **打った文字の書式:**
 
 - **境で続く物（決定（[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8091755778)））:** 太字や色のすぐ後ろに打った文字には、同じ書式が続く。リンクは続かない。リンクの途中に打った文字は、リンクに入る（決定（[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8093868019)））
@@ -6925,6 +7173,7 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 | 書式を消す | `ctrl-space` と `ctrl-\` | `cmd-\` |
 | 文字だけを貼る | `ctrl-shift-v` | `cmd-shift-v` |
 | Tab で移る形の切り替え | `ctrl-m` | `ctrl-shift-m` |
+| チェックの四角の切り替え | `alt-enter` | `alt-enter` |
 
 - 見出し・一覧・コード・引用・コードブロックは tiptap と同じである（`extension-blockquote/src/blockquote.tsx` 130 行目、`extension-code-block/src/code-block.ts` 212 行目など）。取り消し線は、読んだ製品の間で分かれている。`ctrl-alt-c` は、Word と Google ドキュメントでは「書式のコピー」である
 - macOS で書式を消すキーは `cmd-\` だけにする。`cmd-space` は OS の検索が使う
@@ -6980,7 +7229,18 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 
 1. **ヘッドレスの編集:** `Document.Replace` と `Changed`、`DocumentChange`、`DocumentSelection`。中の編集の仕組み（文字の挿入、ブロックをまたぐ削除、段落と見出しの分割と結合、範囲への印の付け外し、打つ前の書式とその取りやめ、`Id` の規則、元に戻すとやり直すとそのまとめ方、区切りの線の位置、外から替えた時の選択の置き直しと履歴の破棄）。終わり: 上の決まりの文ごとのテストと、乱数の編集の列のテスト（下の「確かめ方」）が全 OS で通る。1 万ブロックの文書と、1 万項目の一覧 1 つの文書で、1 回の編集の時間と割り当てを NativeAOT で測っている
 2. **`RichTextField`:** 段落と見出しの打ち込み、キャレットと選択、IME（1 つのブロックを 1 つの `ITextInputClient` で見せる、変換中の文字を書かない）、`OnSubmit`。終わり: 段落と見出しの表の行と、「確かめ方」の IME の項目のテストが通る
-3. **一覧・引用・コード・表:** ブロックの表の残りの行、Tab と Ctrl+M、表から外へ出る道、「# 」と番地の変換。終わり: その表と「表から外へ出る道」のテストが通る。元に戻す 1 回分が持ち続けるバイト数が、入れ子の外側の大きさに比例しない（変えたブロックと、そこまでの道だけを持つ）。1 本目の形では、一覧の中で打つたびに、いちばん外の一覧を前の版として丸ごと持つので、1 万項目の一覧で 1 回分が一覧の大きさに比例する（1 本目の PR #2338 が N100 で測った値を、この行の前後の比べの土台にする）。一覧の表示の仮想化は、この行ではなく行 DV6（Issue #2344）で行う
+3. **一覧・引用・コード・表:** 行 RT1a〜RT1e の 5 つの PR に分ける。動きは上の「一覧・引用・コード・表の動き」にある。2 本目（RichTextField）と行 DV6 の後に始める。一覧の表示の仮想化は行 DV6（Issue #2344）で行う
+   - **RT1a 一覧:** 入れ子の分割と結合、Tab と Shift+Tab、四角の切り替え、Ctrl+M、長い一覧の 3 つの作り。終わり: 一覧の文ごとのテストと、「長い一覧」の 3 つの数
+     - この PR の後: アプリが渡した一覧を、Enter・Backspace・Tab・Alt+Enter と四角のクリックで直せる。打った「- 」は文字のままなので、使う人は新しい一覧を作れない。引用とコードと表は 2 本目のままで、1 つのブロックの中の文字だけを直せる。表の中の Tab は次の部品へ移る
+   - **RT1b 変換:** 「# 」、一覧の記号、番地。終わり: 形ごとの変換と、Ctrl+Z 1 回で打った文字に戻るテスト
+     - この PR の後: 「# 」「- 」「1. 」「[ ] 」と番地が変わり、使う人が見出しと一覧を作れる。「> 」と「```」は、まだ打った文字のまま残る
+   - **RT1c 引用とコード:** 出入り、「> 」と「```」、文書の端の矢印。終わり: 文ごとのテスト
+     - この PR の後: 引用とコードブロックを作り、中を直し、外へ出られる。表は 2 本目のままである
+   - **RT1d 表の中:** セルの間の Tab と矢印、行を足す Tab、表から外へ出る道、表を入れる命令の中身。終わり: 文ごとのテストと「表から外へ出る道」のテスト
+     - この PR の後: アプリが渡した表の中を移り、最後のセルの Tab で行を足し、表から出られる。セルをまたぐ選択は文の順のままで、そこでの Backspace と Delete は何もしない。メニューに行と列の項目は無い。`InsertTable` は、まだアプリから呼べない
+   - **RT1e 表の選択とメニュー:** 四角い範囲、中身だけの削除、行と列の追加と削除。終わり: 文ごとのテストと、3 つのテーマの範囲の選択の絵
+     - この PR の後: この節の動きは、キーとマウスで全部使える。アプリが呼ぶ `RichTextState` の命令だけが残る
+   - キーの動作 `RichTextActions` は、それぞれの動きを入れる PR で公開する。`RichTextState` の命令は、型を足す 4 本目で公開する。そこで、アプリが自分のボタンから表を入れられるようになる
 4. **書式の命令とキー:** リンクの吹き出し、宛先の札、`RichTextState`、「太字 オン」の知らせ。終わり: キーの表の行ごとのテストと、「知らせ」のテストが通る
 5. **クリップボード:** HTML と画像の読み書き（行 PL4 の `IClipboard` の後）。終わり: 「確かめ方」の HTML の項目と、1 MB の HTML の貼り付けの測定
 6. **ボタンの列:** `RichTextToolbar`、選んだ時の列、Fluent の見た目。`RichTextToolbarOptions` の見た目の口は、この PR で伺う。終わり: 画素のテストと、使えない書式のボタンが出ないテスト
@@ -8429,6 +8689,9 @@ WinUI 3 Gallery に相当するショーケースアプリ `samples/XylemUI.Gall
   - 決定（ページと窓の絵を見せて承認、[Issue #1795 のコメント 8302830219](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302830219)）: ボタンは「Show window」で、アクセントの見た目である（WG と同じ言葉と見た目、同じ `.xaml` 115〜119 行目）。ボタンの上には、帯は本物の窓で働くので窓を開く、という 1 行を置く（WG もボタンの上に同じ役目の文を置く、同じ `.xaml` 110〜114 行目）。開く窓は 480 × 240 で、帯の下に、帯をドラッグすると窓が動く、という 1 行を出す。高さの切り替えの見本では、開いている窓の帯も、選択の欄に従ってすぐ高さを変える。開く窓は Gallery の窓が持ち主の窓（`Window` の要素、§6.0.1）で、Gallery と一緒に閉じる
   - 決定（[Issue #1795 のコメント 8302397122](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302397122)）: 開いた窓は、ページを離れても開いたままにする。同じボタンをもう一度押しても、2 つ目は開かない。WG の見本の窓も、ページを離れても閉じない（`TitleBarPage.xaml.cs` 25〜29 行目は、窓を作って開くだけで、押すたびに新しい窓を開く）
   - 決定（[Issue #1795 のコメント 8300136717](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8300136717)）: 組のアイコンは Navigation（3 本の横線）である。WG の Navigation の組の字（`\uE700`）と同じ形である
+- **状態と知らせの組（行 B6）のページ（組の名前とアイコンは決定（[Issue #1795 のコメント 8302597320](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302597320)））:** 組の名前は英語で「Status & info」、日本語で「状態と知らせ」にし、ナビゲーションの組の次に置く。アイコンは Info（丸の中の i）で、WG の組 `StatusAndInfo` の字（`\uE946`）と同じ形である（`WinUIGallery/SampleSupport/Data/ControlInfoData.json`、4b8855ba）。WG のその組にあるのは InfoBadge、InfoBar、ProgressBar、ProgressRing、ToolTip で、TeachingTip は「DialogsAndFlyouts」の組にある
+  - 導いた（§13.1 の行 B6 の部品の一覧）: ページは Tooltip、ProgressBar、ProgressRing、Meter、InfoBar、Toast、TeachingTip、進み具合のダイアログ（`DialogHost.ProgressAsync`）、InfoBadge、Skeleton、空の状態（`EmptyState`）、結果の画面（`Result`）、数値の強調（`Statistic`）、時系列（`Timeline`）、キーと値の一覧（`DescriptionList`）の 15 である。TeachingTip、テーマだけの 7 つ、進み具合のダイアログも §13.1 が行 B6 に置くので、この組に置く
+  - 提案（見た目の確認で、オーナーに絵で確かめていただく）: 見本は WG の見本に合わせる。Tooltip がボタンの文字のツールチップ、右に出るツールチップ、アイコンと 2 行のツールチップ（WG の `ToolTipPage.xaml` の 3 つ）、ProgressBar と ProgressRing が進み具合の分からない物と値のある物（WG の 2 つずつ。棒には状態の切り替えを付ける）、InfoBar が重さの切り替え、短い文と長い文、ボタンのある知らせ（WG の 3 つ）、TeachingTip が部品を指す物と指さない物（WG の 3 つのうち、絵のある物を除く 2 つ）、InfoBadge が色と大きさ、数の変わるバッジ（WG の 4 つのうち、NavigationView の中とほかの部品の中を除く 2 つ）である。WG に無い部品は、Meter が低い値と高い値のある計器、Toast が重さを選んだトーストと操作のあるトースト、進み具合のダイアログが 10 個のファイルのコピー、Skeleton がカードの骨組みと動きの切り替え、空の状態が空の受信トレイ、結果の画面が重さの切り替え、数値の強調が前と後ろに文字のある数、時系列が注文の時系列と反対側の時刻、キーと値の一覧が値の横のキーと値の上のキーである
 - **CI（決定、§11.4）:** Gallery のすべてのページを E2E で開き、Zero-Alloc ゲートの場面も Gallery のページで測る（11-acceptance.md「Gallery」の行）
   - 作り手の選択（提案 10。使う人には見えない）: E2E は、ページごとに、開く・見本のテーマを替える・言語を替える・向きを替えるを流し、例外が無いこと、a11y の木に見本の部品の役と名前が出ることを確かめる。golden は撮らない（部品ごとの golden は Theme.Fluent.Tests が撮る）
 - **配布の形（決定（[Issue #1795 のコメント 8014499899](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8014499899)））:** Gallery は NativeAOT の単一の実行ファイル（win-x64）にし、GitHub の Releases に zip で置く。署名はしない（コード署名を受け持つ行はまだ無い。最初に開く時に Windows の警告が出ることがある）。MSIX と Microsoft Store は使わない。XylemUI の配布の要件は単一のバイナリで（01-requirements.md の 10）、見本帳もその形で配ると、アプリの作り手が受け取る物と同じ物を試せる。WG は、MSIX にして署名する形と、パッケージなしの単一ファイルの形の両方を持つ（`WinUIGallery.csproj` 37・46〜57 行目）

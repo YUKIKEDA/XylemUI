@@ -73,7 +73,7 @@ internal static class PickerSamples
     {
         var rating = Signal.Create<double?>(null);
         return Row(
-                Fluent.Rating(rating, new RatingOptions { AllowClear = true }),
+                Fluent.Rating(rating, new RatingOptions { AllowClear = true }).Named(static s => s.NameRating),
                 Text(() => rating.Get() is { } value ? "Your rating: " + value.ToString("0.#") : "No rating")
             )
             .Gap(16)
@@ -87,7 +87,7 @@ internal static class PickerSamples
     public static Element RatingPlaceholder()
     {
         var rating = Signal.Create<double?>(null);
-        return Fluent.Rating(rating, new RatingOptions { Placeholder = 3.5 });
+        return Fluent.Rating(rating, new RatingOptions { Placeholder = 3.5 }).Named(static s => s.NameRating);
     }
 
     /// <summary>

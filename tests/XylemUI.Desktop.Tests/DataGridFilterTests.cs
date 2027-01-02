@@ -704,6 +704,99 @@ public sealed class DataGridFilterTests
         Assert.Equal(["b", "a"], scene.Values());
     }
 
+    /// <summary>
+    /// Values of the app's FilterValues that come late keep the values the column hides unchecked, when a filtered column's list
+    /// opens again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with a FilterValues whose answer waits; a filter that hides "Osaka" in City.
+    ///
+    /// Steps:
+    /// - Open City's filter; answer "Tokyo", "Osaka", ""; read the list and its checks.
+    ///
+    /// Expected:
+    /// - Tokyo, Osaka, (Blanks); checked, unchecked, checked.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LateValues_KeepTheHiddenValuesUnchecked()
+    {
+        await using Scene scene = await Scene.StartAsync(appFunctions: true);
+        scene.SetFilter(Hide(0, "Osaka"));
+        var answer = new TaskCompletionSource<IReadOnlyList<string>>();
+        scene.ValuesAnswer = () => answer.Task;
+
+        scene.Open(0);
+        answer.SetResult(["Tokyo", "Osaka", string.Empty]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["Tokyo", "Osaka", "(Blanks)"], scene.Values());
+        Assert.Equal([true, false, true], scene.Checks());
+    }
+
+    /// <summary>
+    /// The list of the grid's own values, which waits for the app's FilterRows to answer the other columns' filter, keeps the values
+    /// the column hides unchecked when it opens again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with a FilterRows and no FilterValues; a filter that hides "Osaka" in City and "Ann" in Owner, answered at once;
+    ///   then a FilterRows whose answer waits.
+    ///
+    /// Steps:
+    /// - Open City's filter; answer r1, r2, r4, r5 (the rows without Ann); read the list and its checks.
+    ///
+    /// Expected:
+    /// - Osaka, Tokyo, (Blanks); unchecked, checked, checked.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LateRowsOfTheList_KeepTheHiddenValuesUnchecked()
+    {
+        await using Scene scene = await Scene.StartAsync(appFunctions: true, appValues: false);
+        scene.SetFilter(Hide(0, "Osaka"), Hide(2, "Ann"));
+        var answer = new TaskCompletionSource<IReadOnlyList<int>>();
+        scene.RowsAnswer = _ => answer.Task;
+
+        scene.Open(0);
+        answer.SetResult([1, 2, 4, 5]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["Osaka", "Tokyo", "(Blanks)"], scene.Values());
+        Assert.Equal([false, true, true], scene.Checks());
+    }
+
+    /// <summary>
+    /// OK before the app's values came changes no filter, and the values that come after it change nothing either.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid with a FilterValues whose answer waits; a filter that hides "Osaka" in City.
+    ///
+    /// Steps:
+    /// - Open City's filter; press Enter, the key of OK; answer "Tokyo", "Osaka", ""; read the filter.
+    ///
+    /// Expected:
+    /// - The filter that hides "Osaka" in City.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OkBeforeTheValues_KeepsTheFilter()
+    {
+        await using Scene scene = await Scene.StartAsync(appFunctions: true);
+        scene.SetFilter(Hide(0, "Osaka"));
+        var answer = new TaskCompletionSource<IReadOnlyList<string>>();
+        scene.ValuesAnswer = () => answer.Task;
+
+        scene.Open(0);
+        scene.Press(Key.Enter);
+        answer.SetResult(["Tokyo", "Osaka", string.Empty]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([Hide(0, "Osaka")], scene.Filter.Peek());
+    }
+
     private static DataGridFilter<int> Hide(int column, params string[] texts) => new(column, new HashSet<string>(texts, StringComparer.Ordinal));
 
     private sealed class Scene : IAsyncDisposable
@@ -739,7 +832,7 @@ public sealed class DataGridFilterTests
         // The tokens the app's functions were given, in the order of the asks.
         public List<CancellationToken> Tokens { get; } = [];
 
-        public static async Task<Scene> StartAsync(bool spliced = false, bool rowFilter = false, bool appFunctions = false)
+        public static async Task<Scene> StartAsync(bool spliced = false, bool rowFilter = false, bool appFunctions = false, bool appValues = true)
         {
             var scene = new Scene();
             string?[] cities = ["Tokyo", "Osaka", "Tokyo", null, string.Empty, "Osaka"];
@@ -789,13 +882,14 @@ public sealed class DataGridFilterTests
                         return scene.RowsAnswer(items);
                     }
                     : null,
-                FilterValues = appFunctions
-                    ? (_, _, _, token) =>
-                    {
-                        scene.Tokens.Add(token);
-                        return scene.ValuesAnswer();
-                    }
-                    : null,
+                FilterValues =
+                    appFunctions && appValues
+                        ? (_, _, _, token) =>
+                        {
+                            scene.Tokens.Add(token);
+                            return scene.ValuesAnswer();
+                        }
+                        : null,
             };
             scene.App = await HeadlessApp.StartAsync(() =>
             {
