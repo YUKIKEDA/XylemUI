@@ -75,6 +75,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     private const int StateRows = QuadShaders.StateRows;
 
+    // The register of the edges of the paths (QuadShaders' Edges).
+    private const uint EdgesRegister = 8;
+
     // The register of an image's texture, after the state buffer's (QuadShaders' Image).
     private const uint ImageRegister = 7;
 
@@ -92,6 +95,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private const DXGI_FORMAT BackBufferFormat = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
 
     private static readonly Color Opaque = Color.FromRgb(0xFFFFFF);
+
+    // The number of the last upload of the edges of paths, over all the renderers: a path's cells are drawn by any of them.
+    private static long _pathUploads;
 
     // The place the captures' drops are reported at, apart from the draws': a capture that keeps failing while the frames fit is
     // reported once, and a fitting capture clears its own record only.
@@ -219,6 +225,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private float[] _savedTextScales = new float[8];
     private RowBuffer _shapeRows;
     private RowBuffer _brushRows;
+
+    // The edges of the cells of a list's paths (row R5).
+    private RowBuffer _pathEdges;
     private int[] _brushStarts = new int[16];
     private GpuFrameTimer? _gpuTimer;
 
@@ -567,14 +576,26 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     /// <returns>The renderer.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device,
     /// the texture, or the shaders.</exception>
-    internal static D3D11Renderer CreateOffscreen(int width, int height, bool useWarp = true)
+    internal static D3D11Renderer CreateOffscreen(int width, int height, bool useWarp = true) =>
+        CreateOffscreen(width, height, useWarp, adapter: null);
+
+    /// <summary>
+    /// As <see cref="CreateOffscreen(int, int, bool)"/>, on one of several GPUs: a benchmark's.
+    /// </summary>
+    /// <param name="width">The width, in physical pixels.</param>
+    /// <param name="height">The height, in physical pixels.</param>
+    /// <param name="useWarp">Whether the device is WARP, not the hardware's.</param>
+    /// <param name="adapter">The GPU, or null for the system's choice.</param>
+    /// <returns>The renderer.</returns>
+    internal static D3D11Renderer CreateOffscreen(int width, int height, bool useWarp, IDXGIAdapter* adapter)
     {
         UiThread.VerifyAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         D3D11DeviceResources resources = D3D11DeviceResources.CreateOn(
             useWarp ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE,
-            featureLevel10: false
+            featureLevel10: false,
+            adapter
         );
         try
         {
@@ -849,6 +870,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _shapeRows.Dispose();
         _stateRows.Dispose();
         _brushRows.Dispose();
+        _pathEdges.Dispose();
+        _painted.Dispose();
         ComReference.Release((IUnknown*)_targetConstants);
         _targetConstants = null;
         _layers.Dispose();
@@ -1035,6 +1058,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     bool IRenderTarget.DroppedLastDraw => _dropped;
 
     /// <inheritdoc/>
+    bool IRenderTarget.DrewStandIns => _painted.View is not null;
+
+    /// <inheritdoc/>
+    bool IRenderTarget.CanReplaceStandIns => _resources is not null && _resources.Paths.IsReady;
+
+    /// <inheritdoc/>
     nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
 
     /// <inheritdoc/>
@@ -1196,6 +1225,19 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         _dropped = false;
+        if (_painted.View is not null)
+        {
+            FreePainted();
+        }
+
+        foreach (DisplayList list in lists)
+        {
+            if (list.Paths.Length > 0)
+            {
+                PreparePaths(list, atlas);
+            }
+        }
+
         BeginGpuWork(atlas, images);
         try
         {
@@ -1229,6 +1271,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _cutsHoles = false;
 
         LastDrawCount = drawCalls;
+        _pathImages?.EndFrame();
         _surfaces?.LetUndrawnGo();
         _gpuTimer?.End();
         _measuring = false;
@@ -1281,6 +1324,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private void CaptureList(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images)
     {
         images.GetSize(image, out int width, out int height);
+        if (list.Paths.Length > 0)
+        {
+            PreparePaths(list, atlas);
+        }
+
         BeginGpuWork(atlas, images);
         _droppedCapture = false;
         try
@@ -1310,7 +1358,15 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         _rootSize = new Vector4(0, 0, width, height);
         WriteTargetConstants(_rootSize);
         StartRoot(clearColor);
-        _ = DrawList(list);
+        _capturing = true;
+        try
+        {
+            _ = DrawList(list);
+        }
+        finally
+        {
+            _capturing = false;
+        }
 
         // The constants are the back buffer's between frames, and the texture is not left as the target: the frame's list reads it.
         WriteTargetConstants();
@@ -1352,6 +1408,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             _layers.BeginFrame();
         }
 
+        PathCellBuilder.Shared.BeginFrame();
         if (atlas is not null)
         {
             _grayAtlas!.Upload(_device, _context, atlas);
@@ -1409,6 +1466,14 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     {
         // The buffers were grown for the list before the target was cleared (Reserve).
         int bound = InstancesOf(list);
+        int cells = PathCellsOf(list, out int edgeCount);
+        bool paths = cells > 0;
+        if (paths)
+        {
+            bound += cells;
+            WritePathEdges(list, edgeCount);
+        }
+
         int draws = bound > 0 ? WriteInstances(list, bound) : 0;
         int drawCalls = 0;
         foreach (DrawRange range in _draws.AsSpan(0, draws))
@@ -1445,6 +1510,15 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         {
             ID3D11SamplerState* sampler = _trilinear;
             _context->PSSetSamplers(0, 1, &sampler);
+        }
+
+        if (paths)
+        {
+            // The vertex shader of paths places the cells by their path's rows.
+            ID3D11ShaderResourceView* rows = _shapeRows.View;
+            ID3D11ShaderResourceView* edges = _pathEdges.View;
+            _context->VSSetShaderResources(3, 1, &rows);
+            _context->PSSetShaderResources(EdgesRegister, 1, &edges);
         }
 
         if (list.StateCount > 0)
@@ -1521,6 +1595,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             {
                 ID3D11ShaderResourceView* image = draw.Layer >= SurfaceLayer ? _surfaces!.View(draw.Layer - SurfaceLayer) : _images[draw.Layer].View;
                 _context->PSSetShaderResources(ImageRegister, 1, &image);
+            }
+
+            if (draw.Pixel == PixelKind.Painted && draw.Layer >= 0)
+            {
+                DrawPainted(list, draw, targets == 0 ? _rootSize : _targetStack[targets - 1]);
+                continue;
             }
 
             _context->DrawInstanced(4, (uint)draw.Count, 0, (uint)draw.Start);
@@ -2353,6 +2433,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                     draws = WriteImage<TMode>(ref reader, destination, i, shapes, shape, draws, alpha, at, stream, state);
                     shape += ShapeRows;
                 }
+                else if (tag == CommandTag.Path)
+                {
+                    i = WritePath<TMode>(ref reader, destination, i, shapes, shape, ref draws, alpha, at, stream, state, target);
+                    shape += ShapeRows;
+                    continue;
+                }
                 else if (tag == CommandTag.StretchedGlyphs)
                 {
                     i = WriteStretched<TMode>(ref reader, destination, i, ref draws, alpha, at, stream, state, textScale);
@@ -2941,6 +3027,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
             case CommandTag.Image:
                 _ = reader.ReadImage();
                 break;
+            case CommandTag.Path:
+                _ = reader.ReadPath();
+                break;
             case CommandTag.StretchedGlyphs:
                 _ = reader.ReadStretchedGlyphs(out _);
                 break;
@@ -3398,6 +3487,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private void Reserve(DisplayList list)
     {
         int bound = InstancesOf(list);
+        if (list.Paths.Length > 0)
+        {
+            bound += ReservePaths(list);
+        }
+
         if (bound > _instanceCapacity)
         {
             GrowInstances(bound);
@@ -3417,6 +3511,108 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         {
             _brushRows.Reserve(_device, list.BrushRowCount, BufferLimit, "brush");
         }
+    }
+
+    // Gives the paths of a list their cells and returns the number of them, an instance each.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int ReservePaths(DisplayList list)
+    {
+        PathCellBuilder builder = PathCellBuilder.Shared;
+        builder.Prepare(list);
+        if (builder.CellCount > 0)
+        {
+            _pathEdges.Reserve(_device, Math.Max(builder.EdgeCount, 64), BufferLimit, "path");
+        }
+
+        return builder.CellCount;
+    }
+
+    // The number of cells of a list's paths, each an instance; ReservePaths gave them.
+    private static int PathCellsOf(DisplayList list, out int edges)
+    {
+        int count = 0;
+        edges = 0;
+        foreach (ref readonly PathRecord record in list.Paths)
+        {
+            count += record.Cells is null ? 0 : record.Cells.Cells.Length;
+            edges += record.Cells is null ? 0 : record.Cells.Edges.Length;
+        }
+
+        return count;
+    }
+
+    // Writes the edges of a list's paths, those of a path drawn many times once.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WritePathEdges(DisplayList list, int bound)
+    {
+        long upload = ++_pathUploads;
+        Span<Vector4> rows = _pathEdges.Map(_context, bound);
+        int used = 0;
+        foreach (ref readonly PathRecord record in list.Paths)
+        {
+            if (record.Cells is { } cells && cells.Upload != upload)
+            {
+                cells.Upload = upload;
+                cells.UploadStart = used;
+                cells.Edges.CopyTo(rows[used..]);
+                used += cells.Edges.Length;
+            }
+        }
+
+        _pathEdges.Unmap(_context);
+    }
+
+    // The instances of a path, one a cell, and its three rows, as QuadShaders' VSPath and PSPath read them. Returns the next instance.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int WritePath<TMode>(
+        ref DisplayListReader reader,
+        Span<QuadInstance> destination,
+        int i,
+        Span<Vector4> rows,
+        int row,
+        ref int draws,
+        float alpha,
+        Vector4 move,
+        Span<StateRef> stream,
+        int state,
+        in Vector4 target
+    )
+        where TMode : struct, IListMode
+    {
+        PathCommand command = reader.ReadPath();
+        ref readonly PathRecord record = ref command.Record;
+        if (record.Form != PathForm.Cells)
+        {
+            return WritePainted<TMode>(command, destination, i, rows, row, ref draws, alpha, move, stream, state, target);
+        }
+
+        if (record.Cells is not { } cells || cells.Cells.IsEmpty)
+        {
+            return i;
+        }
+
+        draws = TMode.States && state >= 0 ? AddToStated(draws, i, PixelKind.Path, stream) : AddToDraw(draws, i, PixelKind.Path);
+        float unit = command.Scale / cells.Scale;
+        Vector2 origin = record.Offset + (cells.Origin * unit) - new Vector2(move.X, move.Y);
+        int rule = (record.FillRule == FillRule.EvenOdd && !record.IsStroke ? 1 : 0) + (record.IsAliased ? 2 : 0);
+        rows[row] = new Vector4(origin, unit, rule);
+        rows[row + 1] = new Vector4(BrushRow(record.Brush), 0, 0, 0);
+        rows[row + 2] = record.Box - new Vector4(move.X, move.Y, 0, 0);
+        uint color = Faded<TMode>(record.Brush >= 0 ? Opaque : command.Color, alpha);
+        foreach (ref readonly PathCell cell in cells.Cells)
+        {
+            Stated<TMode>(stream, i, state, 1);
+            destination[i++] = new QuadInstance
+            {
+                Rect = new Vector4(cell.Column, cell.Row, cell.Columns, cell.Backdrop),
+                Color = color,
+                AtlasOrigin = (uint)(cells.UploadStart + cell.Start),
+                Page = (uint)cell.Count,
+                Shape = (uint)row,
+            };
+        }
+
+        return i;
     }
 
     // A state's rows, and those of a copy of it for each layer that starts in it and for each hole, and the empty state after them.

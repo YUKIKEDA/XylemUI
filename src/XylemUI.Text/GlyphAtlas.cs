@@ -1132,6 +1132,8 @@ public sealed partial class GlyphAtlas : IDisposable
         private readonly int _plotsPerPage = side / atlas.PlotSize * (side / atlas.PlotSize);
         private readonly List<Plot> _plots = [];
 
+        public int PlotCount => _plots.Count;
+
         public ref Plot PlotAt(int index) => ref CollectionsMarshal.AsSpan(_plots)[index];
 
         public void DropUnusedExtraPages(long frame)
@@ -1272,6 +1274,9 @@ public sealed partial class GlyphAtlas : IDisposable
         // The shadows of glyphs in the plot (row T14), or null when it never held one.
         public List<ShadowKey>? Shadows;
         public long LastUsedFrame;
+
+        // The number of the plot's contents, given with its first image that is no glyph's, or 0 while it holds none (TryAddImage).
+        public long Stamp;
         private readonly int _size = size;
         private int _shelfX = Padding;
         private int _shelfY = Padding;
@@ -1282,6 +1287,7 @@ public sealed partial class GlyphAtlas : IDisposable
             Keys.Clear();
             Shadows?.Clear();
             LastUsedFrame = 0;
+            Stamp = 0;
             _shelfX = Padding;
             _shelfY = Padding;
             _shelfHeight = 0;
