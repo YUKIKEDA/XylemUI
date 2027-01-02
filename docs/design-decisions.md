@@ -3716,7 +3716,7 @@ Rejected:
   - `auto` の余白を持つ（同じ置き方に 2 つの書き方ができる。問い 2）
   - `.Absolute()` と `.Inset()` を分ける（`Inset` だけで relative のずらしを黙って許す。問い 3）
   - `RowReverse(...)`・`ColumnReverse(...)` を足す（並びの関数が 4 つになる。問い 4）
-  - 論理の辺（start・end）で受ける（`Padding` と辺の名前が食い違う。右から左は行 P03b。問い 5）
+  - 論理の辺（start・end）で受ける（`Padding` と辺の名前が食い違う。別の名前の口を行 P03b4 で足す。問い 5）
   - 印に後ろの面の色の輪を描く（zed。Mica と画像の上で色が合わない。問い 6）
   - WinUI の頭文字の規則（最初と最後の語。テーマは Fluent v9 を写す。問い 7）
   - Avatar を役 Text にする（WinUI）か、節を作らない（Flutter）（在席の状態が絵からしか読めない。問い 8）
@@ -4056,6 +4056,59 @@ Reason:
 
 Rejected:
   - 描く時に部分木を −1 の変形で映し、文字と画像を外す（案 b。Avalonia 12.1.4 は向きの違う部分木に `new Matrix(-1.0, 0.0, 0.0, 1.0, visual.Bounds.Width, 0)` を積み（`src/Avalonia.Base/Rendering/ImmediateRenderer.cs` 56 行目、`src/Avalonia.Base/Visual.cs` 797〜818 行目）、`TextBlock` と `Image` は `BypassFlowDirectionPolicies` で外れる（`src/Avalonia.Controls/TextBlock.cs` 383 行目、`Image.cs` 90 行目））（layout が左から右のままなので、Chrome の右から左の期待値を合否の基準に使えない。文字・画像・描く関数ごとに外す印が要り、ヒットテストも反転させる必要がある。Grill の 13 巡目、Issue #931）
+
+Decision（行 P03b の Grill の 1 巡目、2027-01-02 にオーナーが決定。[記録 1](https://github.com/YUKIKEDA/XylemUI/issues/163#issuecomment-8302271692)、[記録 2](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302279879)）:
+  向きは要素に付け、中の要素が受け継ぐ。既定の向きは、言語と文字の種類から決める。`left`・`right` は右から左でも入れ替えず、始まりと終わりで書く口を足す。表と予定表は左右を反対にする。Slider・進み具合の棒・Switch の最小とオフは右の端にする。横のスクロールの位置は、右の端を 0 にする。自前のタイトルバーのボタンは左上へ移す（設計書 §3.5）。
+
+Reason:
+  `left` がいつも画面の左なのは、CSS と Flutter の形である。Flutter は、表の列（`rendering/table.dart` 1337〜1344 行目）、Slider（`material/slider.dart` 1561 行目）、横のスクロールの軸（`widgets/basic.dart` 4573〜4583 行目）を、どれも向きで反転する（Flutter 3.50.4）。同じ言語でも、`uz-Arab` のように文字の種類で向きが変わる物がある。タイトルバーは、Windows が右から左の言語で左上をボタンに使う。
+
+Rejected:
+  - 画面の一部の向きを、囲む関数で渡す（要素に付ける形を選んだ）
+  - 言語の 6 つの一覧だけで既定の向きを決める（`sd-Deva` が右から左に、`uz-Arab` が左から右になる）
+  - `Padding` などの `left` と `right` を、右から左で入れ替える（名前と画面の側が食い違う）
+  - 表だけを反対にする、または表も予定表も左から右のままにする（画面のほかの部分と、読む向きが食い違う）
+  - Slider などの最小を左の端のままにする（読み始めの側と、最小の側が食い違う）
+  - 横のスクロールの位置を、いつも左の端から数える（右から左の画面を開いた時の位置が、中身の幅で変わる）
+  - 自前のタイトルバーのボタンを右上のままにする（Windows の右から左の窓と食い違う）
+
+Decision（行 P03b の Grill の 2 巡目、2027-01-02 にオーナーが決定。[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302371906)）:
+  口の名前は `.Direction(Direction.Rtl)` と、`PaddingDirectional`・`MarginDirectional`・`AbsoluteDirectional`・`PinnedDirectional` にする。`PopupPlacement.Right` は画面の右のままで、始まりと終わりの値を足す。言語と `.Direction` は、近い方に従う。ドックの左右は変えない。列の幅のキーは、つまみを画面の向きへ動かす。戻るキーは Alt+← のままにする。向きのあるアイコンは、配布元の印で自動で裏返す（設計書 §3.5）。
+
+Reason:
+  `Direction` は、もう公開の型である。別の型を足すと、同じ意味の型が 2 つになる。Chromium は、表の列の幅のキーを右から左で入れ替え（`ui/views/controls/table/table_view.cc` 847〜861 行目）、戻るキーは入れ替えない（`chrome/browser/ui/accelerator_table.cc` 143 行目）。アイコンは、配布元の `metadata.json` が、裏返す物に `directionType` の `mirror` を書いている。
+
+Rejected:
+  - `.Direction(LayoutDirection.RightToLeft)`、`.FlowDirection(FlowDirection.RightToLeft)`（今ある公開の型と、意味の重なる型が増える）
+  - `PaddingInline` などの CSS の名前
+  - `.Padding(start: …)` のように、同じ名前で始まりと終わりを受ける（C# では、型の並びが同じ 2 つの形を並べて置けない）
+  - `PopupPlacement.Right` を右から左で左に入れ替える（WinUI の `FlyoutBase_partial.cpp` 230〜241 行目と、Avalonia の形。`left`・`right` をいつも画面の側にする決定と食い違う）
+  - `.Direction` がいつも言語より強い（右から左の画面に置いた日本語の部分まで、右から左になる）
+  - ドックの左に置いたパネルを、右から左で右へ移す
+  - 列の幅のキーを、いつも Alt+→ で広げる（つまみが列の左の端にあるので、キーと逆の向きへ動く）
+  - 戻るキーを、右から左で Alt+→ にする
+  - 裏返すアイコンの印を、全部、部品とアプリが付ける
+
+Decision（行 P03b の Grill の 3 巡目、2027-01-02 にオーナーが決定。[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302635358)）:
+  点に置くメニューは、右から左では左下へ開く。`NavigationViewMode.Left` のように名前に左右の入った部品の形と、色を選ぶ面は、反対の側になる。`Localization.Locale.Provide` で言語だけを渡した所も、並びの向きが変わる。アイコンの欄は `MatchDirection`、要素の向きを読む `DirectionOf` はシグナルを返す（設計書 §3.5）。
+
+Reason:
+  サブメニューと、色の面のすぐ下のスライダーは、右から左で向きが変わると決まっており、それとそろえる。言語だけを渡した所でも、文字の寄せ方と縦の棒は今も変わる。
+
+Rejected:
+  - 点に置くメニューを、いつも右下へ開く（Flutter の `MenuAnchor` の形。サブメニューと逆の向きになる）
+  - 名前のとおり、画面の左右のままにする（右から左の画面でも、ナビゲーションが左端に残る）
+  - 色の面はそのままにする（すぐ下のスライダーと向きが逆になる）
+  - 言語だけを渡した所は、文字と書式だけを変える（文字は右に寄り、並びは左から右のままになる）
+  - 欄の名前を `MirroredWhenRightToLeft` にする（WinUI の `FontIcon` の名前）
+  - 向きを、その時の値だけで返す（言語を替えても、自分で描く絵が古いまま残る）
+
+Decision（作る順。導いた。PR #2478 のレビューの B1）:
+  行 P03b9 の最後の PR まで、ロケールは並びの向きを変えず、今ロケールに従う文字の寄せ方と棒の側は、今の経路のまま残す。切り替えと、今の経路を消すことを、同じ PR で行う（設計書 §3.5「途中の段」）。
+
+Rejected:
+  - 行 P03b1 で、文字の葉と溝を新しい向きのビットだけから読む（ロケールがビットを立てるまで、アラビア語の画面の右寄せと左の棒が失われる）
+  - 行 P03b1 から、ロケールがビットを立てる（Flex と Block だけが先に反転し、Grid、キー、スクロールが左から右のまま残る）
 
 ---
 

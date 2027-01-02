@@ -1026,7 +1026,7 @@ public sealed class HeadlessWindow
 3. **ボタンの入力:** ボタンの上のマウス・タッチ・ペンは、木のポインタの入力に作り直し、部品のクリックで働かせる。閉じるは `WM_CLOSE` を通り、行 MW1 の閉じる問い（§6.0.1「閉じる順と取り消し」）を通る
 4. **Mica:** Mica の窓は、DirectComposition の premultiplied のスワップチェーンで描く。ほかの窓は今の不透明のスワップチェーンのままにする。すべての窓を DirectComposition に移すかは、実装の PR 4（PR #1082）が測った後に、移さないと決めた（下の「すべての窓を DirectComposition にするか」、決定（Issue #995 の問い 6）、2026-12-06）。例外は、WebView を初めて置いた窓だけである（§5.0.6）。22621 より前の Windows では単色にする（§1、§13.2）。スパイクでは、GDI の窓で Mica の素材は出たが、透明度を持たない GDI の文字とボタンはその上で読めなかった（スパイクの記録の「7. Mica（GDI で描いた窓）」）
 5. **a11y:** 棒は役 `TitleBar`（`main` にある値。行 AX1 の PR #896 が §4.4.1 で足した）、名前は窓の題。ボタンの名前は行 LC4 の辞書から読み、最大化のボタンは最大化の間「元に戻す」に名前を変える。ボタンは Tab で止まらない
-6. **大きさと状態:** 棒の高さは部品のレイアウトで決まる。上のリサイズの帯の厚さは、窓の DPI で読む（GPUI の形）。非活性の色はテーマのトークンで決める。全画面の間は OS の既定の扱いに戻す。右から左の並びは行 P03b で決める
+6. **大きさと状態:** 棒の高さは部品のレイアウトで決まる。上のリサイズの帯の厚さは、窓の DPI で読む（GPUI の形）。非活性の色はテーマのトークンで決める。全画面の間は OS の既定の扱いに戻す。右から左では、ボタンを左上に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/163#issuecomment-8302271692)、§3.5。行 P03b8 で入れる）
 7. **スパイクで流していない項目:** 4（150% の `DWMWA_CAPTION_BUTTON_BOUNDS`）、5（縁と角の見た目）、9（`HTCAPTION` を押したまま止めた時の止まり）、10（タッチとペン）は、実装の PR の確かめに回す（下の「確かめ方」）
 
 **比べたもの:** GPUI（zed v1.25.3、`.repos/zed` は `8dd255c` の v1.25.3）、Avalonia 12.1.4、Flutter 3.47.8。
@@ -1138,7 +1138,7 @@ public static class ElementExtensions
 
 - **右クリック（2 巡目の 2）:** 当たりが `HTCAPTION` の `WM_NCRBUTTONUP` で、ホストが `GetSystemMenu(hwnd, FALSE)` のメニューを `TrackPopupMenu` で点の位置に出す。`TPM_RETURNCMD` で選んだコマンドを受け、0 でなければ `WM_SYSCOMMAND` を窓に積む（`PostMessageW`）。出す前に、今の状態に合わせて項目を使える・使えないにする（決定（PR #1012 の問い 8））: 最大化の間は「元のサイズに戻す」（`SC_RESTORE`）を使え、「最大化」（`SC_MAXIMIZE`）・「移動」（`SC_MOVE`）・「サイズ変更」（`SC_SIZE`）を使えなくし、通常の間はその逆にする。`DefWindowProc` が自分でメニューを出す時に行うことの代わりである。メニューの間は OS のモーダルループで、§2.11.1 のシステムメニューの対策がそのまま効く。スパイクは項目を選んだ時の動きを確かめていないので、実装の PR で 6 つの項目を確かめる
   - 出す前後（決定（PR #1012 の問い 8））: 出す前に `SetForegroundWindow(hwnd)` を呼び、`TrackPopupMenu` が戻った後に `PostMessageW(hwnd, WM_NULL, 0, 0)` を積む。Microsoft Learn の `TrackPopupMenu` の頁の Remarks が、前面でない窓のメニューの外を押しても閉じないことと、2 度目に出したメニューがすぐ消えることへの対策として書く形である（その記述は通知領域のアイコンのメニューについてで、この PR では頁を開いていない。非活性の窓の棒を右クリックした時に要るかを、実装の PR 2 で確かめる）。「閉じる」（`SC_CLOSE`）を `SetMenuDefaultItem` で既定の項目（太字）にする。OS が自分で出すメニューと同じ見た目にするためで、OS のメニューで太字であることは実装の PR 2 の実機で並べて確かめる
-  - 右から左: 右から左の窓で `TPM_RIGHTALIGN` と `TPM_LAYOUTRTL` を付けるかは、ボタンの並びと一緒に行 P03b で決める（2 巡目の 6）。それまでは付けない
+  - 右から左: 右から左の窓で `TPM_RIGHTALIGN` と `TPM_LAYOUTRTL` は、ボタンの並びと一緒に行 P03b8 で付ける（2 巡目の 6、[決定](https://github.com/YUKIKEDA/XylemUI/issues/163#issuecomment-8302271692)、§3.5）。それまでは付けない
 - **ダブルクリック（1 巡目の 5）:** `HTCAPTION` の `WM_NCLBUTTONDBLCLK` は `DefWindowProc` に任せる。最大化と元に戻すを OS が行う。スパイクで、OS のタイトルバーの窓と同じに動いた
 - **Alt+Space（1 巡目の 5 と 2 巡目の 2 で、`DefWindowProc` に任せると決まった）:** 今の窓は、§7「Alt とメニューのキー」のとおり、`WM_SYSCOMMAND` の `SC_KEYMENU` に 0 を返して `DefWindowProc` に渡さない（`src/XylemUI.Platform.Windows/Win32Window.Keyboard.cs` の `WmSysCommand`、360〜367 行目）。そのため、このままでは Alt+Space は何も開かず、決まった形にならない
   - 決定（PR #1012 の問い 23）: 自前のタイトルバーの窓では、`lParam` が空白（`' '`、0x20）の `SC_KEYMENU` だけを `DefWindowProc` に渡す。ほかの `SC_KEYMENU`（Alt を押して離した時、F10、Alt と文字）は、今どおり 0 を返す。Alt+Space のキーの押下は、その前に木のキーの入力を通るので、Space で働くフォーカスのある部品（ボタン）が Alt の有無を見ずに押下を処理済みにすると、`SC_KEYMENU` は作られない。PR 2 のテストに、フォーカスのあるボタンの上で Alt+Space がシステム メニューを開くことを足す
