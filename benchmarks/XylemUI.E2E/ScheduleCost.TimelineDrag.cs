@@ -109,9 +109,9 @@ internal static partial class ScheduleCost
             Rect widest = default;
             for (int i = 0; i < 20; i++)
             {
-                _ = _tree.Focus.MoveInTabOrder(backward: false);
+                _ = _tree.MainWindow.Focus.MoveInTabOrder(backward: false);
                 _frames.RunFrame();
-                Rect box = _tree.WindowBoxOf(_tree.Focus.Focused);
+                Rect box = _tree.WindowBoxOf(_tree.MainWindow.Focus.Focused);
                 if (box.Width > widest.Width)
                 {
                     widest = box;
@@ -120,7 +120,7 @@ internal static partial class ScheduleCost
                 {
                     PressKey(Key.Down);
                     _frames.RunFrame();
-                    Rect next = _tree.WindowBoxOf(_tree.Focus.Focused);
+                    Rect next = _tree.WindowBoxOf(_tree.MainWindow.Focus.Focused);
                     PressKey(Key.Up);
                     _frames.RunFrame();
                     Require(next.Y > box.Y, "Down did not come to the next row.");

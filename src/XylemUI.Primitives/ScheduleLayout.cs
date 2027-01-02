@@ -44,6 +44,30 @@ internal sealed class ScheduleLayout<TKey>
     public static ScheduleLayout<TKey> Create(IReadOnlyList<Appointment<TKey>> appointments, IReadOnlyList<DateOnly> dates, int leastMinutes)
     {
         var keys = new HashSet<TKey>(appointments.Count);
+        foreach (Appointment<TKey> appointment in appointments)
+        {
+            Check(appointment, keys);
+        }
+
+        return Place(appointments, dates, leastMinutes, splitsBars: false);
+    }
+
+    /// <summary>
+    /// Places appointments that <see cref="Check"/> has seen.
+    /// </summary>
+    /// <param name="appointments">The appointments; one outside the days is left out.</param>
+    /// <param name="dates">The days shown, in their order, at least one.</param>
+    /// <param name="leastMinutes">The least minutes a box covers.</param>
+    /// <param name="splitsBars">Whether an appointment of whole days has a box in each of them, as where the days are not side by
+    /// side.</param>
+    /// <returns>The places.</returns>
+    internal static ScheduleLayout<TKey> Place(
+        IReadOnlyList<Appointment<TKey>> appointments,
+        IReadOnlyList<DateOnly> dates,
+        int leastMinutes,
+        bool splitsBars
+    )
+    {
         var allDay = new List<ScheduleSegment<TKey>>();
         var timed = new List<ScheduleSegment<TKey>>[dates.Count];
         for (int day = 0; day < timed.Length; day++)
@@ -53,12 +77,11 @@ internal sealed class ScheduleLayout<TKey>
 
         foreach (Appointment<TKey> appointment in appointments)
         {
-            Check(appointment, keys);
             if (ScheduleDragMath.IsBar(appointment))
             {
                 if (TryPlaceDays(appointment, dates, out ScheduleSegment<TKey> bar))
                 {
-                    allDay.Add(bar);
+                    AddBar(allDay, bar, splitsBars);
                 }
 
                 continue;
@@ -83,6 +106,16 @@ internal sealed class ScheduleLayout<TKey>
         ScheduleSegment<TKey>[] rows = InOrder(allDay);
         return new ScheduleLayout<TKey>(dates, rows, StackRows(rows), columns);
     }
+
+    /// <summary>
+    /// Returns the places of a folded group, which has no boxes: its appointments take no line of their own.
+    /// </summary>
+    /// <param name="dates">The days shown.</param>
+    /// <param name="allDay">The parts of whole days, by their first day.</param>
+    /// <param name="timed">Each day's parts of the hours, by their start.</param>
+    /// <returns>The places.</returns>
+    internal static ScheduleLayout<TKey> Folded(IReadOnlyList<DateOnly> dates, ScheduleSegment<TKey>[] allDay, ScheduleSegment<TKey>[][] timed) =>
+        new(dates, allDay, 0, timed);
 
     /// <summary>
     /// Returns the first and the last day an appointment covers; one that ends at midnight does not cover the day that starts then.
@@ -221,6 +254,29 @@ internal sealed class ScheduleLayout<TKey>
         order = order != 0 ? order : y.Days.CompareTo(x.Days);
         order = order != 0 ? order : y.End.CompareTo(x.End);
         return order != 0 ? order : x.Lane.CompareTo(y.Lane);
+    }
+
+    // Adds the box of an appointment of whole days, or one for each day it covers.
+    private static void AddBar(List<ScheduleSegment<TKey>> allDay, in ScheduleSegment<TKey> bar, bool splits)
+    {
+        if (!splits)
+        {
+            allDay.Add(bar);
+            return;
+        }
+
+        for (int i = 0; i < bar.Days; i++)
+        {
+            allDay.Add(
+                bar with
+                {
+                    Day = bar.Day + i,
+                    Days = 1,
+                    ContinuesBefore = bar.ContinuesBefore || i > 0,
+                    ContinuesAfter = bar.ContinuesAfter || i < bar.Days - 1,
+                }
+            );
+        }
     }
 
     // Puts each box in the first column that is free at its start, and gives the boxes that overlap in a chain the columns the

@@ -12,6 +12,10 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
     private static readonly Color Ink = Color.FromRgb(0x202020);
     private static readonly string Long = string.Concat(Enumerable.Repeat("nH n", 500));
 
+    // Of 2,000 characters too: a line read from left to right with Hebrew words in it, and one read from right to left with Latin ones.
+    private static readonly string Mixed = string.Concat(Enumerable.Repeat("nH \u05D0\u05D1\u05D2 12 ", 200));
+    private static readonly string Turned = string.Concat(Enumerable.Repeat("\u05D0\u05D1 nH \u05D2 12", 200))[..1_999] + " ";
+
     private readonly Font _font = TestFont.Open();
 
     public void Dispose() => _font.Dispose();
@@ -23,7 +27,8 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
     /// <remarks>
     /// Preconditions:
     /// - A line of 2,000 characters, drawn from x = -5,000 inside a clip of 100 x 60 at (50, 40), at scales 1 and 1.5; plain, moved
-    ///   by a fraction, scaled by 0.8, mirrored, turned by 30 degrees, and turned by 90 degrees.
+    ///   by a fraction, scaled by 0.8, mirrored, turned by 30 degrees, and turned by 90 degrees. The line is of Latin letters, or of
+    ///   Latin and Hebrew words read from left to right or from right to left, whose glyphs are not in the order of the text.
     ///
     /// Steps:
     /// - Draw the line without the clip and with it.
@@ -32,14 +37,20 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
     /// - Every glyph written under the clip is one of the whole line. No point of a glyph left out is in the clip. At most 256
     ///   glyphs are written: the clip shows about 20, and the line is cut in blocks of 64.
     /// </remarks>
+    /// <param name="mode">How the line is placed.</param>
+    /// <param name="text">Which line.</param>
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    public void LongLine_WritesTheGlyphsNearTheClip(int mode) =>
+    [InlineData(0, "latin")]
+    [InlineData(1, "latin")]
+    [InlineData(2, "latin")]
+    [InlineData(3, "latin")]
+    [InlineData(4, "latin")]
+    [InlineData(5, "latin")]
+    [InlineData(0, "mixed")]
+    [InlineData(4, "mixed")]
+    [InlineData(0, "turned")]
+    [InlineData(3, "turned")]
+    public void LongLine_WritesTheGlyphsNearTheClip(int mode, string text) =>
         ui.Invoke(() =>
         {
             var clip = new Rect(50, 40, 100, 60);
@@ -52,7 +63,7 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
             using var scene = new TextScene(_font);
             Mount(scene, context =>
             {
-                var layout = new TextLayout(Long, Style);
+                var layout = new TextLayout(LineOf(text), Style);
                 _ = context.LayoutText(layout, float.PositiveInfinity);
                 using DrawingScope outer = clipped ? context.PushClip(clip.X, clip.Y, clip.Width, clip.Height, default) : context.PushOpacity(1);
                 using DrawingScope scope = context.PushTransform(transform);
@@ -94,7 +105,7 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A kept layout and a new one of the same 2,000 characters, drawn at one place in a clip 100 px wide, for 3 frames.
+    /// - A kept layout and a new one of the same 2,000 characters, Latin, or mixed as above, drawn at one place in a clip 100 px wide, for 3 frames.
     ///
     /// Steps:
     /// - Move the clip by 200 px, move the line by 200 px under it, there and back, make the clip wider, and take it away; draw 3
@@ -103,11 +114,15 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
     /// Expected:
     /// - In each frame both layouts write the same glyphs, and after 3 frames the kept one holds its places.
     /// </remarks>
-    [Fact]
-    public void KeptLine_IsDrawnAnewUnderAnotherClip() =>
+    /// <param name="text">Which line.</param>
+    [Theory]
+    [InlineData("latin")]
+    [InlineData("mixed")]
+    [InlineData("turned")]
+    public void KeptLine_IsDrawnAnewUnderAnotherClip(string text) =>
         ui.Invoke(() =>
         {
-            var kept = new TextLayout(Long, Style);
+            var kept = new TextLayout(LineOf(text), Style);
             float left = 50;
             float width = 100;
             float at = -3_000;
@@ -115,7 +130,7 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
             Mount(scene, context =>
             {
                 DrawIn(context, kept, at, left, width);
-                DrawIn(context, new TextLayout(Long, Style), at, left, width);
+                DrawIn(context, new TextLayout(LineOf(text), Style), at, left, width);
             });
             (float Left, float Width, float Move)[] steps =
             [
@@ -151,7 +166,8 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
     /// <remarks>
     /// Preconditions:
     /// - A line of 2,000 characters in ranges of 7: a color, a background, an underline, and none, in turn; drawn in a clip 200 px
-    ///   wide from its start, from 5,000 px on, and up to its end; without a selection and with one from 5 to 1,995.
+    ///   wide from its left end, from 5,000 px on, and up to its right end; without a selection and with one from 5 to 1,995. The line
+    ///   is of Latin letters, or mixed as above.
     ///
     /// Steps:
     /// - Draw the line without the clip and with it.
@@ -161,13 +177,19 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
     ///   clip. At most 256 are written.
     /// - The rectangles and the lines, cut to the clip, are the whole line's.
     /// </remarks>
+    /// <param name="text">Which line.</param>
+    /// <param name="selected">Whether the line has the selection.</param>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void LongLineWithRanges_DrawsWhatTheWholeLineDraws(bool selected) =>
+    [InlineData("latin", false)]
+    [InlineData("latin", true)]
+    [InlineData("mixed", false)]
+    [InlineData("mixed", true)]
+    [InlineData("turned", false)]
+    [InlineData("turned", true)]
+    public void LongLineWithRanges_DrawsWhatTheWholeLineDraws(string text, bool selected) =>
         ui.Invoke(() =>
         {
-            var layout = new TextLayout(Long, Style);
+            var layout = new TextLayout(LineOf(text), Style);
             var writer = new TextRangeWriter();
             SpanStyle[] looks =
             [
@@ -456,6 +478,14 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
         context.DrawText(layout, x, 10, Ink);
     }
 
+    private static string LineOf(string text) =>
+        text switch
+        {
+            "mixed" => Mixed,
+            "turned" => Turned,
+            _ => Long,
+        };
+
     private static Matrix3x2 Transform(int mode) =>
         mode switch
         {
@@ -473,7 +503,7 @@ public sealed class GlyphsBesideClipTests(UiThreadFixture ui) : IDisposable
     private static void Redraw(TextScene scene)
     {
         // A frame with nothing marked draws nothing.
-        scene.Tree.MarkRootsToBuild();
+        scene.Tree.MainWindow.MarkRootsToBuild();
         scene.Window.RequestFrame();
         scene.Draw();
     }

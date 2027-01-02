@@ -346,9 +346,11 @@ internal static class NavigationCost
                 Frame(width);
                 whole[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
                 Check(NavigationViewMode.Left, passes: 10);
-                if (_writes - writes != 10 || _tree.LayoutRoots.Count == 0)
+                if (_writes - writes != 10 || _tree.MainWindow.LayoutRoots.Count == 0)
                 {
-                    throw new InvalidOperationException($"The effect wrote {_writes - writes} times, with {_tree.LayoutRoots.Count} requests left.");
+                    throw new InvalidOperationException(
+                        $"The effect wrote {_writes - writes} times, with {_tree.MainWindow.LayoutRoots.Count} requests left."
+                    );
                 }
             }
 

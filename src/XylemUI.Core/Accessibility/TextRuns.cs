@@ -602,8 +602,7 @@ internal sealed partial class TextRuns
     }
 
     // Each run's box, and its characters' places from the box's left and widths: the glyphs of the run's line, a cluster's advances
-    // summed into the character that holds it, and a character with no glyph (a line break) at the pen with no width. Runs are left to
-    // right until row P03 (design §4.4.1, question 14).
+    // summed into the character that holds it, and a character with no glyph (a line break) at the pen with no width.
     // It places the runs added, `top` being the top of the first one's line, and returns the bottom of the last one's.
     private float Place(TextLeaf leaf, LineLayoutResult layout, float top)
     {
@@ -615,6 +614,7 @@ internal sealed partial class TextRuns
         float pen = 0;
         int glyph = 0;
         int glyphEnd = 0;
+        bool turned = false;
         for (int i = Count; i < Count + Added; i++)
         {
             ref Run run = ref _runs[i];
@@ -629,9 +629,17 @@ internal sealed partial class TextRuns
                 }
 
                 LaidLine laid = lines[line];
-                pen = leaf.LineLeft(laid.Width);
+                pen = leaf.FirstPen(laid);
+                turned = laid.Span.Turned;
                 glyph = laid.GlyphStart;
                 glyphEnd = laid.GlyphStart + laid.GlyphCount;
+            }
+
+            if (turned)
+            {
+                (float from, float to) = PlaceTurned(run, glyphs[glyph..glyphEnd], leaf.FirstPen(lines[line]));
+                run = run with { Top = top, Bounds = new Rect(edges.Left + from, edges.Top + top, to - from, height) };
+                continue;
             }
 
             float left = pen;
@@ -654,6 +662,47 @@ internal sealed partial class TextRuns
         }
 
         return top + height;
+    }
+
+    // The places of a run's characters on a line that is not drawn in the text's order, from the run's leftmost glyph, and the sides of
+    // the run. A character with no glyph is where the one before it is.
+    private (float Left, float Right) PlaceTurned(in Run run, ReadOnlySpan<LaidGlyph> glyphs, float pen)
+    {
+        Span<float> positions = _positions.AsSpan(run.CharacterStart, run.CharacterCount);
+        Span<float> widths = _widths.AsSpan(run.CharacterStart, run.CharacterCount);
+        ReadOnlySpan<int> starts = _starts.AsSpan(run.CharacterStart, run.CharacterCount);
+        positions.Fill(float.NaN);
+        widths.Clear();
+        float left = float.PositiveInfinity;
+        float right = float.NegativeInfinity;
+        foreach (LaidGlyph glyph in glyphs)
+        {
+            if (glyph.Cluster >= run.Start && glyph.Cluster < run.End && !starts.IsEmpty)
+            {
+                int at = starts.BinarySearch(glyph.Cluster - run.Start);
+                at = at < 0 ? Math.Max(~at - 1, 0) : at;
+                positions[at] = float.IsNaN(positions[at]) ? pen : positions[at];
+                widths[at] += glyph.Advance;
+                left = Math.Min(left, pen);
+                right = Math.Max(right, pen + glyph.Advance);
+            }
+
+            pen += glyph.Advance;
+        }
+
+        if (left > right)
+        {
+            left = right = pen;
+        }
+
+        float last = 0;
+        foreach (ref float position in positions)
+        {
+            position = float.IsNaN(position) ? last : position - left;
+            last = position;
+        }
+
+        return (left, right);
     }
 
     // The line that holds a place: the last whose start is at or before it, and the last line for the text's end.

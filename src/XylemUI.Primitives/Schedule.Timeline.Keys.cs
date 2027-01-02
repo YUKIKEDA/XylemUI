@@ -35,20 +35,12 @@ public static partial class Primitive
             // What gets the focus once it is made: its row and its key there.
             private ((ScheduleTimelineRowKind Kind, string Name) Row, (TimelineMarkKind Kind, TKey? Key, int Index) Mark)? _awaited;
 
-            /// <summary>
-            /// Returns the appointment a node is the box of, or <see langword="null"/>.
-            /// </summary>
-            /// <param name="node">The node.</param>
-            /// <returns>The appointment.</returns>
-            public Appointment<TKey>? AppointmentAt(NodeHandle node) =>
+            /// <inheritdoc/>
+            public override Appointment<TKey>? AppointmentAt(NodeHandle node) =>
                 _marks.TryGetValue(node, out var at) && at.Mark.Kind == TimelineMarkKind.Appointment ? at.Mark.Item.Appointment : null;
 
-            /// <summary>
-            /// Returns the appointment that takes the focus when a box's goes: the next of its row, else the one before.
-            /// </summary>
-            /// <param name="node">The box.</param>
-            /// <returns>The appointment, or <see langword="null"/> when the row has no other.</returns>
-            public Appointment<TKey>? After(NodeHandle node)
+            /// <inheritdoc/>
+            public override Appointment<TKey>? After(NodeHandle node)
             {
                 var (row, mark) = _marks[node];
                 ScheduleTimelineItem<TKey>[] items = _now[_indexOf[row]].Items;
@@ -58,11 +50,8 @@ public static partial class Primitive
                     : null;
             }
 
-            /// <summary>
-            /// Has the slot in the row of a box, so that what takes the focus after it is in that row.
-            /// </summary>
-            /// <param name="node">The box; any other node changes nothing.</param>
-            public void StayIn(NodeHandle node)
+            /// <inheritdoc/>
+            public override void StayIn(NodeHandle node)
             {
                 if (_marks.TryGetValue(node, out var at))
                 {
@@ -70,12 +59,8 @@ public static partial class Primitive
                 }
             }
 
-            /// <summary>
-            /// Returns an appointment's box in the row of the slot.
-            /// </summary>
-            /// <param name="key">The appointment's key.</param>
-            /// <returns>The box, or none when the row has made none.</returns>
-            public NodeHandle BoxInRow(TKey key)
+            /// <inheritdoc/>
+            public override NodeHandle BoxInRow(TKey key)
             {
                 foreach ((NodeHandle node, var at) in _marks)
                 {
@@ -88,11 +73,8 @@ public static partial class Primitive
                 return default;
             }
 
-            /// <summary>
-            /// Gives the focus to an appointment in the row of the slot.
-            /// </summary>
-            /// <param name="key">The appointment's key.</param>
-            public void FocusNear(TKey key)
+            /// <inheritdoc/>
+            public override void FocusNear(TKey key)
             {
                 int row = _slotAt.Get();
                 int item = row < 0 ? -1 : Array.FindIndex(_now[row].Items, one => Keys.Equals(one.Appointment.Key, key));
@@ -106,17 +88,17 @@ public static partial class Primitive
                 }
             }
 
-            /// <summary>
-            /// Returns the part that shows of an appointment's box, the one that has the focus first, or <see langword="null"/>.
-            /// </summary>
-            /// <param name="key">The appointment's key.</param>
-            /// <returns>The box in the window.</returns>
-            public Rect? BoxOf(TKey key)
+            /// <inheritdoc/>
+            public override Rect? BoxOf(TKey key)
             {
                 NodeHandle found = default;
                 foreach (NodeHandle node in _marks.Keys)
                 {
-                    if (AppointmentAt(node) is { } one && Keys.Equals(one.Key, key) && (found.IsNone || node == _tree.Focus.Focused))
+                    if (
+                        AppointmentAt(node) is { } one
+                        && Keys.Equals(one.Key, key)
+                        && (found.IsNone || node == _tree.WindowOfPart(_s._root).Focus.Focused)
+                    )
                     {
                         found = node;
                     }
@@ -136,11 +118,8 @@ public static partial class Primitive
                 return new Rect(left, top, right - left, bottom - top);
             }
 
-            /// <summary>
-            /// Follows the focus to an appointment, a button, or a heading.
-            /// </summary>
-            /// <param name="node">The node that took it.</param>
-            public void FocusIn(NodeHandle node)
+            /// <inheritdoc/>
+            public override void FocusIn(NodeHandle node)
             {
                 _awaited = null;
                 if (_marks.TryGetValue(node, out var at))
@@ -166,13 +145,8 @@ public static partial class Primitive
                 }
             }
 
-            /// <summary>
-            /// Does what a key asks.
-            /// </summary>
-            /// <param name="target">The node that has the focus.</param>
-            /// <param name="step">The step.</param>
-            /// <returns>Whether the step was the timeline's.</returns>
-            public bool Act(NodeHandle target, ScheduleStep step)
+            /// <inheritdoc/>
+            public override bool Act(NodeHandle target, ScheduleStep step)
             {
                 bool isPeriod = step is ScheduleStep.PreviousPage or ScheduleStep.NextPage;
                 int sign = step is ScheduleStep.Previous or ScheduleStep.Up or ScheduleStep.PageUp or ScheduleStep.PreviousPage ? -1 : 1;
@@ -236,10 +210,8 @@ public static partial class Primitive
                 return true;
             }
 
-            /// <summary>
-            /// Scrolls the slot into view.
-            /// </summary>
-            public void RevealSlot()
+            /// <inheritdoc/>
+            public override void RevealSlot()
             {
                 if (_slotAt.Get() is int row and > 0)
                 {
@@ -383,7 +355,7 @@ public static partial class Primitive
                 {
                     if (at.Row == row && at.Mark.Key.Equals(mark))
                     {
-                        _ = _tree.Focus.Focus(node);
+                        _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                         return;
                     }
                 }
@@ -420,7 +392,7 @@ public static partial class Primitive
                     {
                         if (!_gone && _tree.Nodes.IsAlive(node) && _awaited is { } now && now.Row == row && now.Mark.Equals(mark))
                         {
-                            _ = _tree.Focus.Focus(node);
+                            _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                         }
                     });
                 });
@@ -565,7 +537,7 @@ public static partial class Primitive
                     return;
                 }
 
-                NodeHandle focused = _tree.Focus.Focused;
+                NodeHandle focused = _tree.WindowOfPart(_s._root).Focus.Focused;
                 if (_marks.ContainsKey(focused))
                 {
                     _s.SetStop(focused);

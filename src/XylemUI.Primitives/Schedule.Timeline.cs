@@ -23,8 +23,8 @@ public static partial class Primitive
         private readonly Computed<ScheduleTimelineLayout<TKey>> _timelinePlaced;
         private readonly Computed<ScheduleTimelineLayout<TKey>> _timeline;
 
-        // The timeline shown, or none.
-        private TimelineRows? _rows;
+        // The timeline or the columns of resources shown, or none.
+        private ResourceGrid? _rows;
 
         // How far down the timeline last shown was, where the one of another view opens.
         private float _timelineTop;
@@ -74,7 +74,7 @@ public static partial class Primitive
         }
 
         // The rows of one timeline: the heads of the time, then the layout's rows.
-        private sealed partial class TimelineRows
+        private sealed partial class TimelineRows : ResourceGrid
         {
             private const int DayMinutes = 24 * 60;
 
@@ -553,7 +553,7 @@ public static partial class Primitive
                 return box.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
                 {
                     e.StopPropagation();
-                    _ = _tree.Focus.Focus(node);
+                    _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                     _s._selected.Set(appointment.Get());
                     if (e.ClickCount == 2)
                     {
@@ -672,7 +672,7 @@ public static partial class Primitive
                 _ = button.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
                 {
                     e.StopPropagation();
-                    _ = _tree.Focus.Focus(node);
+                    _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                     open.Set(true);
                 });
 

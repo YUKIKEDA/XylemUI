@@ -33,7 +33,7 @@ public sealed unsafe partial class UiaTests
         ui.Invoke(() =>
         {
             using var window = new Win32Window("AccessKit AX4", 200, 200);
-            using var provider = new Win32Accessibility(window, new UiTree());
+            using var provider = new Win32Accessibility(window, new UiTree().MainWindow);
             var full = new AccessibilityNode(new AccessibilityNodeId(1), default)
             {
                 Role = SemanticsRole.Cell,
@@ -128,7 +128,7 @@ public sealed unsafe partial class UiaTests
             HWND hwnd = window.Window.Hwnd;
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             Win32Accessibility provider = window.Window.Accessibility!;
-            ulong node = window.Tree.Accessibility.Find(box.Node)!.Id.Value;
+            ulong node = window.Tree.MainWindow.Accessibility.Find(box.Node)!.Id.Value;
             var seen = new List<Vector2>();
 
             ScrollRequest(provider, node, AccessKit.ActionScrollDown, unit: 0);

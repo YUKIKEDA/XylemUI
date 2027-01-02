@@ -106,7 +106,7 @@ public static partial class Primitive
             {
                 Apply(scope, question.Series, question.Before, question.After, question.Opens);
             }
-            else if (!_tree.Nodes.IsAlive(_tree.Focus.Focused))
+            else if (!_tree.Nodes.IsAlive(_tree.WindowOfPart(_root).Focus.Focused))
             {
                 // The app took the occurrence away, and its box with the focus.
                 FocusTimes(question.Before);
@@ -206,7 +206,7 @@ public static partial class Primitive
         // to the one that had it, else to the slot at those times. A focus that has gone elsewhere stays there.
         private void FocusSeries(in AppointmentChange<TKey> landed)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             if (_rows is { } rows)
             {
                 bool had =
@@ -255,7 +255,7 @@ public static partial class Primitive
             }
             else
             {
-                _ = _tree.Focus.Focus(box);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(box);
             }
         }
 

@@ -91,7 +91,7 @@ public sealed partial class VirtualListTests
         Assert.Equal(0, ShownAt(app, state, "row100"));
         Assert.Equal(top, app.Find("row100").Node);
         Assert.Equal(focused, app.Find("row105").Node);
-        Assert.Equal(focused, app.Tree.Focus.Focused);
+        Assert.Equal(focused, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal(2_200, state.Scroll.Offset.Get().Y);
     }
 
@@ -520,7 +520,7 @@ public sealed partial class VirtualListTests
         {
             _ = app.Keyboard.Press(Key.Tab);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.TestIdOf(app.Tree.Focus.Focused));
+            focused.Add(app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused));
         }
 
         lastShown = ShownAt(app, state, "row999");
@@ -528,7 +528,7 @@ public sealed partial class VirtualListTests
         {
             _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.TestIdOf(app.Tree.Focus.Focused));
+            focused.Add(app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused));
         }
 
         Assert.Equal([.. Enumerable.Range(1, 999).Select(i => $"row{i}"), "row998", "row997", "row996"], focused);
@@ -584,10 +584,10 @@ public sealed partial class VirtualListTests
 
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
-        string? first = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        string? first = app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
-        string? second = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        string? second = app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused);
 
         Assert.Equal(("row30", "after"), (first, second));
         Assert.DoesNotContain(500, made);
@@ -635,7 +635,7 @@ public sealed partial class VirtualListTests
 
         Assert.True(laidOut);
         Assert.InRange(shown, 0, 280);
-        Assert.Equal("row4", app.Tree.TestIdOf(app.Tree.Focus.Focused));
+        Assert.Equal("row4", app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused));
     }
 
     /// <summary>
@@ -748,7 +748,7 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
 
         Assert.Equal(0, ShownAt(app, state, "row500"));
-        Assert.Equal("row20", app.Tree.TestIdOf(app.Tree.Focus.Focused));
+        Assert.Equal("row20", app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused));
     }
 
     // A box 200 x 300 that scrolls vertically, with a row for each item, each fifth 60 high and the others 20, with an estimated

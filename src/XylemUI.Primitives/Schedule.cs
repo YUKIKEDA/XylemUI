@@ -110,8 +110,8 @@ public static partial class Primitive
     /// <returns>The function, which may be called after the build.</returns>
     internal static Func<DateOnly> ScheduleClock()
     {
-        UiTree tree = UiTree.Current!;
-        return () => DateOnly.FromDateTime(tree.Time.GetLocalNow().DateTime);
+        UiWindow window = UiTree.Current!.MainWindow;
+        return () => DateOnly.FromDateTime(window.Time.GetLocalNow().DateTime);
     }
 
     // Whether a day is of the locale's weekend.
@@ -211,7 +211,7 @@ public static partial class Primitive
             (_placeBar, _placeTimed, _placeInMonth) = (PlaceBar, PlaceTimed, PlaceInMonth);
             _tree = UiTree.Current!;
             _use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? use24) ? use24 : null;
-            DateTime now = _tree.Time.GetLocalNow().DateTime;
+            DateTime now = _tree.MainWindow.Time.GetLocalNow().DateTime;
             _today = Signal.Create(DateOnly.FromDateTime(now));
             _minute = Signal.Create(MinuteOf(now));
             _view = options.View ?? Signal.Create(ScheduleView.Week);
@@ -221,11 +221,14 @@ public static partial class Primitive
             _slotIndex = Signal.Create(MinuteOf(options.InitialTime) / options.SlotMinutes);
             _isMonth = Computed.Create(() => _view.Get().IsMonth);
             _isTimeline = Computed.Create(() => _view.Get().IsTimeline);
+            _isColumns = Computed.Create(() => _view.Get().HasResourceColumns && options.Resources is not null);
             _dates = Computed.Create(DatesShown, SameDates);
             _layout = Computed.Create(Place);
             _month = Computed.Create(PlaceMonth);
             _dayWidth = Computed.Create(() =>
-                _isMonth.Get() ? _monthSize.Size.Get().Width / WeekDays : _daysSize.Size.Get().Width / _dates.Get().Count
+                _isMonth.Get() ? _monthSize.Size.Get().Width / WeekDays
+                : _columnWidth.Get() is { } shown ? shown.Get()
+                : _daysSize.Size.Get().Width / _dates.Get().Count
             );
             _lines = Computed.Create(LinesOfADay);
             _fit = Computed.Create(() => _month.Get().Fit(_lines.Get()));
@@ -234,6 +237,8 @@ public static partial class Primitive
             _timelineGiven = Computed.Create(() => _appointments(new DateRange(_dates.Get()[0], _dates.Get()[^1])));
             _timelinePlaced = Computed.Create(PlaceTimeline);
             _timeline = Computed.Create(() => _timelinePlaced.Get().Folded(_collapsed.Get()));
+            _columnsPlaced = Computed.Create(PlaceColumns);
+            _columnsShown = Computed.Create(() => _columnsPlaced.Get().Collapse(_collapsed.Get()));
             _timeFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "jm", Use24));
             _dayTimeFormat = Computed.Create(() => DateFormatter.FromSkeletons(_locale.Get(), "yMMMMd", "jm", Use24));
             _dayFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false));
@@ -256,7 +261,7 @@ public static partial class Primitive
 
             // A column would else keep it as tall as its hours, past the height the column has.
             // The reason the app refused a change for is over the grid of the days, that of the month, and the timeline.
-            Element grid = Show(_isMonth, MonthGrid, () => Show(_isTimeline, TimelineGrid, DaysGrid));
+            Element grid = Show(_isMonth, MonthGrid, () => Show(_isTimeline, TimelineGrid, () => Show(_isColumns, ColumnsGrid, DaysGrid)));
             bool explains = Changes || _options.Delete is not null;
             Element root = (explains ? Column(grid, ReasonAnchor()) : Column(grid)).MinHeight(0);
             _root = root.Node;
@@ -266,7 +271,7 @@ public static partial class Primitive
             {
                 if (_filler is not null)
                 {
-                    _tree.Animations.Remove(_filler);
+                    _filler.LeaveClock();
                 }
             });
 
@@ -290,11 +295,12 @@ public static partial class Primitive
 
         private static int MinuteOf(TimeOnly time) => (time.Hour * 60) + time.Minute;
 
-        // It reads _isMonth and _isTimeline and not the view alone, so that what reads the days is deeper than the switches of the
+        // It reads _isMonth, _isTimeline, and _isColumns and not the view alone, so that what reads the days is deeper than the switches of the
         // grids, which then run first: the grid that goes never makes the days of the one that comes.
         private IReadOnlyList<DateOnly> DatesShown()
         {
             _ = _isTimeline.Get();
+            _ = _isColumns.Get();
             ScheduleView view = _isMonth.Get() ? ScheduleView.Month : _view.Get();
             return ScheduleDates(view, _date.Get(), _options.FirstDayOfWeek, _locale.Get());
         }
@@ -584,7 +590,7 @@ public static partial class Primitive
         // Whether the user holds a box: it has the focus, a press, the mouse, a drag, the standard editor, or a question about its
         // appointment. Such a box goes with its appointment.
         private bool IsHeld(NodeHandle node) =>
-            node == _tree.Focus.Focused
+            node == _tree.WindowOfPart(_root).Focus.Focused
             || node == _edged
             || (_tree.Nodes.GetRef(node).Pseudo & PseudoState.Pressed) != 0
             || (_before is { } dragged && Keys.Equals(_boxes[node].Appointment.Key, dragged.Key))
@@ -731,7 +737,7 @@ public static partial class Primitive
             return box.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
             {
                 e.StopPropagation();
-                _ = _tree.Focus.Focus(node);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(node);
                 _selected.Set(segment.Get().Appointment);
                 if (e.ClickCount == 2)
                 {
@@ -1011,14 +1017,14 @@ public static partial class Primitive
             _slotDate.Set(date);
             _slotIndex.Set(slot);
             Choose(date);
-            _ = _tree.Focus.Focus(_slot);
+            _ = _tree.WindowOfPart(_root).Focus.Focus(_slot);
             if (_rows is { } rows)
             {
                 rows.RevealSlot();
             }
             else
             {
-                _tree.Focus.BringIntoView(_slot);
+                _tree.WindowOfPart(_root).Focus.BringIntoView(_slot);
             }
         }
 
@@ -1033,10 +1039,8 @@ public static partial class Primitive
                 _selected.Set(at.Appointment);
                 SetStop(e.TargetNode);
             }
-            else
-            {
-                _rows?.FocusIn(e.TargetNode);
-            }
+
+            _rows?.FocusIn(e.TargetNode);
         }
 
         // The one appointment that Tab stops at: the one that has the focus, else the selected one, else the first.
@@ -1045,7 +1049,7 @@ public static partial class Primitive
             _ = _taken.Get();
             ScheduleLayout<TKey> layout = _layout.Get();
             Appointment<TKey>? selected = _selected.Get();
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             if (_boxes.ContainsKey(focused))
             {
                 SetStop(focused);
@@ -1089,11 +1093,11 @@ public static partial class Primitive
 
         private void Act(in ActionEvent<ScheduleAction> e)
         {
-            bool inTimeline = _view.Peek().IsTimeline;
+            bool inRows = _rows is not null;
             ScheduleStep step = e.Action.Step switch
             {
-                ScheduleStep.PageUp when !inTimeline => ScheduleStep.PreviousPage,
-                ScheduleStep.PageDown when !inTimeline => ScheduleStep.NextPage,
+                ScheduleStep.PageUp when !inRows => ScheduleStep.PreviousPage,
+                ScheduleStep.PageDown when !inRows => ScheduleStep.NextPage,
                 ScheduleStep same => same,
             };
             if (step == ScheduleStep.CancelDrag)
@@ -1125,7 +1129,7 @@ public static partial class Primitive
             {
                 ActInMonth(e, step);
             }
-            else if (inTimeline)
+            else if (inRows)
             {
                 if (_rows?.Act(e.TargetNode, step) != true)
                 {
@@ -1259,7 +1263,7 @@ public static partial class Primitive
             _activeDate = date;
             if (BoxOf(segment) is { IsNone: false } box)
             {
-                _ = _tree.Focus.Focus(box);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(box);
             }
             else
             {
@@ -1279,12 +1283,9 @@ public static partial class Primitive
             // Without a SynchronizationContext the timer's thread would write the signals (as the calendar's).
             if (_tree.WatchesMidnight && _ui is not null)
             {
-                _clock = _tree.Time.CreateTimer(
-                    static state => ((ScheduleState<TKey>)state!).Tick(),
-                    this,
-                    Timeout.InfiniteTimeSpan,
-                    Timeout.InfiniteTimeSpan
-                );
+                _clock = _tree
+                    .WindowOfPart(_root)
+                    .Time.CreateTimer(static state => ((ScheduleState<TKey>)state!).Tick(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 _ = Effect.Create(() =>
                 {
                     _ = _dates.Get();
@@ -1326,7 +1327,7 @@ public static partial class Primitive
                 return;
             }
 
-            TimeProvider time = _tree.Time;
+            TimeProvider time = _tree.WindowOfPart(_root).Time;
             DateTime now = time.GetLocalNow().DateTime;
             var today = DateOnly.FromDateTime(now);
             _today.Set(today);

@@ -303,10 +303,79 @@ public sealed class FluentScheduleTests
         {
             app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            names.Add(app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name!.Split(',')[0].Replace('\u202F', ' '));
+            names.Add(app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused)).Name!.Split(',')[0].Replace('\u202F', ' '));
         }
 
         Assert.Equal(["Timeline (week)", "Review", "Dentist", "Lunch", "6:00 AM"], names.Skip(5));
+    }
+
+    /// <summary>
+    /// The sample's week side by side is walked as the NVDA test walks it: a change of the sample's appointments shows here first.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule in a window of 960 x 640.
+    ///
+    /// Steps:
+    /// - Tab four times, to the choice of the view; Right three times, to the columns; Tab; Right four times; Tab.
+    ///
+    /// Expected:
+    /// - Design and Club of nobody's; Dentist, the nearest of Room 1's Monday; Offsite in Room 1; Lunch in Room 2; the slot. The list
+    ///   the focus is in has the room when it is another, and the day alone when it is not.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sample_TheColumnsAreWalkedWithTheKeys()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => global::Schedule.ScheduleApp.Root(),
+            Options(Light) with
+            {
+                Width = 960,
+                Height = 640,
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        List<(string, string?)> names = [];
+        foreach (
+            Key key in new[]
+            {
+                Key.Tab,
+                Key.Tab,
+                Key.Tab,
+                Key.Tab,
+                Key.Right,
+                Key.Right,
+                Key.Right,
+                Key.Tab,
+                Key.Right,
+                Key.Right,
+                Key.Right,
+                Key.Right,
+                Key.Tab,
+            }
+        )
+        {
+            app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+            NodeHandle focused = app.Tree.MainWindow.Focus.Focused;
+            string name = app.AccessibilityOf(new Element(app.Tree, focused)).Name!.Split(',')[0].Replace('\u202F', ' ');
+            names.Add((name, app.AccessibilityTree().Find(focused)?.Parent?.Name));
+        }
+
+        Assert.Equal("Side by side (week)", names[6].Item1);
+        Assert.Equal(
+            [
+                ("Design", "Unassigned, Tuesday, January 4, 2000, 1 appointment"),
+                ("Club", "Thursday, January 6, 2000, 1 appointment"),
+                ("Dentist", "Room 1, Monday, January 3, 2000, 2 appointments, Seats 8"),
+                ("Offsite", "Friday, January 7, 2000, 1 appointment"),
+                ("Lunch", "Room 2, Tuesday, January 4, 2000, 1 appointment, Seats 20"),
+            ],
+            names[7..12]
+        );
+        Assert.Equal("6:00 AM", names[12].Item1);
     }
 
     /// <summary>
@@ -346,7 +415,7 @@ public sealed class FluentScheduleTests
             _ = app.PumpAndSettle();
         }
 
-        Assert.Equal(app.FindByRole(SemanticsRole.SpinButton, "Hour")[0].Node, app.Tree.Focus.Focused);
+        Assert.Equal(app.FindByRole(SemanticsRole.SpinButton, "Hour")[0].Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal("1/6/2000", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Start Date"))).Description);
 
         Press(Key.Tab, KeyModifiers.Shift);

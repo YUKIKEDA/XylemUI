@@ -439,7 +439,7 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
         // Makes the accessibility tree and brings it up to date.
         public AccessibilityTree Start()
         {
-            AccessibilityTree accessibility = Tree.Accessibility;
+            AccessibilityTree accessibility = Tree.MainWindow.Accessibility;
             accessibility.Start();
             accessibility.Update();
             return accessibility;
@@ -449,9 +449,9 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
         public bool UpdateChanges(AccessibilityNode node)
         {
             var recorder = new Recorder();
-            Tree.Accessibility.Bridge = recorder;
-            Tree.Accessibility.Update();
-            Tree.Accessibility.Bridge = null;
+            Tree.MainWindow.Accessibility.Bridge = recorder;
+            Tree.MainWindow.Accessibility.Update();
+            Tree.MainWindow.Accessibility.Bridge = null;
             return recorder.Changes.Contains(new AccessibilityChange(node.Id, AccessibilityChangeKind.Updated));
         }
 

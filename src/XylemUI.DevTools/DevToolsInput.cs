@@ -71,7 +71,7 @@ internal static class DevToolsInput
 
         WindowCore core = window.Core;
         NodeHandle node = TargetOf(window, request);
-        if (core.Tree.Popups.IsBehindModal(node))
+        if (core.UiWindow.Popups.IsBehindModal(node))
         {
             return false;
         }
@@ -89,7 +89,7 @@ internal static class DevToolsInput
             return false;
         }
 
-        core.Tree.Focus.BringIntoView(node, center: true);
+        core.UiWindow.Focus.BringIntoView(node, center: true);
         return true;
     }
 
@@ -295,7 +295,7 @@ internal static class DevToolsInput
         return key != Key.None;
     }
 
-    private static TimeSpan Now(WindowCore core) => core.Tree.Time.GetElapsedTime(0);
+    private static TimeSpan Now(WindowCore core) => core.UiWindow.Time.GetElapsedTime(0);
 
     // A node that is hidden, or in one that is, or that has no size, has no center to press.
     private static void CheckShown(UiTree tree, NodeHandle target)

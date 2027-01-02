@@ -346,9 +346,9 @@ public sealed class TreeTableTests
         _ = scene.App.PumpAndSettle();
 
         scene.Press(Key.Tab);
-        bool header = scene.App.Tree.Focus.Focused == scene.Header(0);
+        bool header = scene.App.Tree.MainWindow.Focus.Focused == scene.Header(0);
         scene.Press(Key.Tab);
-        bool row = scene.App.Tree.Focus.Focused == scene.RowOf("a");
+        bool row = scene.App.Tree.MainWindow.Focus.Focused == scene.RowOf("a");
         Rect edge = scene.App.Frames.WindowBox(scene.Header(0));
         scene.App.Pointer.Move((int)(edge.X + edge.Width - 2), (int)edge.Y + 10);
         scene.App.Pointer.Down();
@@ -387,7 +387,7 @@ public sealed class TreeTableTests
             _ = scene.App.Input.Handle(new TextInput("a", scene.App.Time.Elapsed));
             _ = scene.App.Input.Handle(new TextInput("2", scene.App.Time.Elapsed));
             _ = scene.App.PumpAndSettle();
-            Assert.Equal(scene.RowOf("a2"), scene.App.Tree.Focus.Focused);
+            Assert.Equal(scene.RowOf("a2"), scene.App.Tree.MainWindow.Focus.Focused);
         }
 
         ArgumentException? refused = null;
@@ -670,7 +670,7 @@ public sealed class TreeTableTests
 
         public string FocusedText()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             foreach ((string row, NodeHandle node) in MadeRows())
             {
                 if (node == focused)
