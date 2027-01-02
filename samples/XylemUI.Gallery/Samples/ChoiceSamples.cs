@@ -140,7 +140,7 @@ internal static class ChoiceSamples
         return Row(
                 Fluent.Switch(Text("Work"), isOn),
                 Text(() => isOn.Get() ? "Working" : "Do work"),
-                Show(isOn, () => Fluent.ProgressRing(Signal.Create<double?>(null), size: ProgressRingSize.Small))
+                Show(isOn, () => Fluent.ProgressRing(Signal.Create<double?>(null), size: ProgressRingSize.Small).Named(static s => s.NameLoading))
             )
             .Gap(16)
             .AlignItems(AlignItems.Center);

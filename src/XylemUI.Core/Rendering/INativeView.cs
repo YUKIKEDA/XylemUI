@@ -3,8 +3,9 @@ namespace XylemUI;
 /// <summary>
 /// A part the window shows but does not draw: a layer of the OS's compositor over the window's picture, such as a web view's (design
 /// §5.0.6). A draw function gives its place with <see cref="DrawingContext.NativeView"/>, and the renderer of the window makes the
-/// layer and tells the part. Every call comes on the UI thread, while a frame is drawn. A part that changes its layer's content
-/// outside a frame asks the window to show it (<see cref="INativeViewSite.ContentChanged"/>).
+/// layer and tells the part. Every call comes on the UI thread: <see cref="Pointer"/> while an input is delivered, the others while a
+/// frame is drawn. A part that changes its layer's content outside a frame asks the window to show it
+/// (<see cref="INativeViewSite.ContentChanged"/>).
 /// </summary>
 internal interface INativeView
 {
@@ -13,6 +14,12 @@ internal interface INativeView
     /// opacity group fades such a part, what the group draws behind it is taken out of the window's picture (<see cref="NativeViewHole"/>).
     /// </summary>
     bool IsOpaque { get; }
+
+    /// <summary>
+    /// Gets the OS's cursor to show while the pointer is over the part, such as the one a web page made (on Windows an <c>HCURSOR</c>); 0 for the
+    /// cursor of the part's node. The part calls <see cref="UiWindow.NativeCursorChanged"/> when it changes.
+    /// </summary>
+    nint Cursor => 0;
 
     /// <summary>
     /// Tells the part that it has a layer in the window, before the first frame that shows it. On Windows the layer is an
@@ -38,7 +45,14 @@ internal interface INativeView
 
     /// <summary>
     /// Tells the part that this window cannot show it, since the compositor's objects could not be made (design §5.0.6, "移せない時").
-    /// The window goes on without it, and does not try again for the same part.
+    /// The window goes on without it, and does not try again for the same part. A place written after this still takes the pointer.
     /// </summary>
     void Refused();
+
+    /// <summary>
+    /// Gives the part an input of a pointer over it, or of one it has captured since a press (design §5.0.6, "ポインタ"). No handler of
+    /// the nodes around it gets the input after it. A part that takes no input does nothing.
+    /// </summary>
+    /// <param name="pointer">The input, and where it is in the part's box.</param>
+    void Pointer(in NativeViewPointer pointer) { }
 }

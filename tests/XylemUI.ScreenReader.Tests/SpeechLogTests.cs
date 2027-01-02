@@ -100,6 +100,47 @@ public sealed class SpeechLogTests
     }
 
     /// <summary>
+    /// A key that NVDA logs within the millisecond of the step's mark is the step's, since NVDA's log cuts its times to whole
+    /// milliseconds.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A log in NVDA's format with the input of one key at 10:00:02.010.
+    /// - Step 1 is marked at 10:00:01, and step 2 at 10:00:02.0107, later in the millisecond of the key's entry.
+    ///
+    /// Steps:
+    /// - Read the log.
+    ///
+    /// Expected:
+    /// - NVDA received the key of step 2, and none in step 1.
+    /// </remarks>
+    [Fact]
+    public void Read_AKeyInTheMillisecondOfItsMark_IsTheStepsOwn()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "xylem-speechlog-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string log = Path.Combine(folder, "nvda.log");
+            File.WriteAllText(log, "IO - inputCore.InputManager.executeGesture (10:00:02.010) - winInputHook (2):\nInput: kb(laptop):tab\n");
+            List<(DateTime Time, int Step)> marks =
+            [
+                (Day.AddHours(10), 0),
+                (Day.AddHours(10).AddSeconds(1), 1),
+                (Day.AddHours(10).AddSeconds(2).AddTicks(107_000), 2),
+            ];
+
+            SpeechLog speech = SpeechLog.Read("Sample", "en", ["tab", "tab"], log, Path.Combine(folder, "kept.log"), marks, Sample, Reader);
+
+            Assert.Equal((false, true), (speech.Received(1), speech.Received(2)));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// A character the review cursor spells is kept as the word NVDA's symbol table gave it, so a no-break space that the table did
     /// not read as a space would differ from a space; the names of two texts that differ only in a space at their end would not.
     /// </summary>
@@ -365,7 +406,7 @@ public sealed class SpeechLogTests
                 StringComparison.Ordinal
             );
             Assert.Contains(
-                "[3 right] (NVDA's check of the focus of \"Bold button\" took 150 ms) (the step did not finish in 6 s: it waited for a "
+                "[3 right] (NVDA's check of the focus of \"Bold button\" took 150 ms) (the step did not finish in 15 s: it waited for a "
                     + "still log)\n",
                 lost.Message,
                 StringComparison.Ordinal
