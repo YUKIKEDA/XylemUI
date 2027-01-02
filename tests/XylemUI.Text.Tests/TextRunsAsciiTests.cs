@@ -97,7 +97,7 @@ public sealed class TextRunsAsciiTests
             var runs = new TextRuns();
             runs.Build(text, [0, start], [0, 1], 0, text.Length, 0, 20);
             int first = Enumerable.Range(0, runs.Count).First(run => runs[run].Start == start);
-            var lines = new RandomLines(random);
+            var lines = new RandomLines(random, [0, start]);
 
             Assert.True(runs.PlaceLine(first, lines, 1, out int next));
 
@@ -225,7 +225,7 @@ public sealed class TextRunsAsciiTests
     }
 
     // A line whose characters have random widths, each reaching to the next; what it was asked for and what it gave.
-    private sealed class RandomLines(Random random) : ITextRunLines
+    private sealed class RandomLines(Random random, int[] starts) : ITextRunLines
     {
         public int[] Offsets { get; private set; } = [];
 
@@ -237,7 +237,7 @@ public sealed class TextRunsAsciiTests
 
         public ReadOnlySpan<char> Text => throw new NotSupportedException();
 
-        public ReadOnlySpan<int> Starts => throw new NotSupportedException();
+        public ReadOnlySpan<int> Starts => starts;
 
         public ReadOnlySpan<int> Rows => throw new NotSupportedException();
 

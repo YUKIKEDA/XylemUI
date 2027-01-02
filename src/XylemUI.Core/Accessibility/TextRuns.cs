@@ -334,11 +334,9 @@ internal sealed partial class TextRuns
     /// <returns>Whether the runs were given places now.</returns>
     public bool PlaceLine(int index, ITextRunLines lines, int line, out int next)
     {
-        next = index + 1;
-        while (_runs[next - 1].ContinuesOnNext)
-        {
-            next++;
-        }
+        // Searched for, not walked to: each move of the caret asks this of every line on the screen, and a line of 10,000 characters of
+        // both directions can have 840 runs.
+        next = line + 1 < lines.Starts.Length ? IndexAt(lines.Starts[line + 1]) : Count;
 
         if (_runs[index].Placed)
         {
