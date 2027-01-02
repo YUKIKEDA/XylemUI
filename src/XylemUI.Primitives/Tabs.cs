@@ -84,6 +84,11 @@ public static partial class Primitive
         /// </summary>
         public void FocusContent() => _stack.FocusShown();
 
+        /// <summary>
+        /// Gets the box that holds the contents, under the strip.
+        /// </summary>
+        public Element Content => _stack.Element;
+
         public Element Build(
             IReadOnlySignal<IReadOnlyList<T>> items,
             Func<T, TKey> key,

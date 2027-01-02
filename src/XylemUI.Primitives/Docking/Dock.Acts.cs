@@ -123,10 +123,11 @@ public static partial class Primitive
             return true;
         }
 
-        private bool CanFold(string id, GroupView group)
+        private bool CanFold(string id, GroupView group) => CanFold(_panels[id].Definition.Peek(), group.Area);
+
+        private static bool CanFold(DockPanel panel, Area area)
         {
-            DockPanel panel = _panels[id].Definition.Peek();
-            DockPlaces place = (DockPlaces)(1 << (int)(group.Area.Side ?? panel.DefaultPlace));
+            DockPlaces place = (DockPlaces)(1 << (int)(area.Side ?? panel.DefaultPlace));
             return panel.Kind == DockPanelKind.Tool && panel.CanAutoHide && (panel.Places & place) != 0;
         }
 
@@ -268,6 +269,7 @@ public static partial class Primitive
             NodeHandle node = e.TargetNode;
             if (IsSlid(node))
             {
+                _active.Set(null);
                 _panels[_slid.Peek()!].LastFocused = node;
                 return;
             }
@@ -279,6 +281,7 @@ public static partial class Primitive
 
             _ = _recent.Remove(part);
             _recent.Insert(0, part);
+            _active.Set(part as GroupView);
             if (part is not GroupView group)
             {
                 return;
@@ -293,6 +296,17 @@ public static partial class Primitive
                 _layout.Set(DockEdits.Use(layout, group.Model.Selected));
             }
         }
+
+        // The focus left a node of the dock: unless it is in the dock again once the move is over, as it is from a tab to its content or
+        // to a menu, no group has it.
+        private void FocusOut(in FocusEvent e) =>
+            ReactiveRuntime.WhenSettled(() =>
+            {
+                if (!IsWithin(Window.Focus.Focused, _root))
+                {
+                    _active.Set(null);
+                }
+            });
 
         // The part a node is in, a popup's nodes with its anchor's; none for the edges' buttons and the lines.
         private DockNodeView? PartAt(NodeHandle node) => GroupAt(node) ?? (IsWithin(node, _empty.Node) ? _empty : (DockNodeView?)null);

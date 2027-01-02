@@ -20,7 +20,7 @@ public sealed class NarratorSampleTests
     /// <remarks>
     /// Preconditions:
     /// - Buttons.dll, Selection.dll, Status.dll, Containers.dll, PageStack.dll, Commands.dll, Columns.dll, Navigation.dll,
-    ///   TabOverview.dll, Dialogs.dll, People.dll, Calendar.dll, TitleBar.dll, TextInput.dll, Todo.dll, and Colors.dll beside the tests,
+    ///   TabOverview.dll, Dialogs.dll, Docking.dll, People.dll, Calendar.dll, TitleBar.dll, TextInput.dll, Todo.dll, and Colors.dll beside the tests,
     ///   read as files: loading them would run their module initializers, which set the windows' root wrapper once in a process.
     ///
     /// Steps:
@@ -42,6 +42,7 @@ public sealed class NarratorSampleTests
     [InlineData("TabOverview.dll")]
     [InlineData("PageStack.dll")]
     [InlineData("Dialogs.dll")]
+    [InlineData("Docking.dll")]
     [InlineData("People.dll")]
     [InlineData("Calendar.dll")]
     [InlineData("TitleBar.dll")]
@@ -88,7 +89,7 @@ public sealed class NarratorSampleTests
     /// <remarks>
     /// Preconditions:
     /// - Buttons.dll, Selection.dll, Status.dll, Containers.dll, PageStack.dll, Commands.dll, Columns.dll, Navigation.dll,
-    ///   TabOverview.dll, Dialogs.dll, People.dll, Calendar.dll, TitleBar.dll, TextInput.dll, Todo.dll, and Colors.dll beside the tests,
+    ///   TabOverview.dll, Dialogs.dll, Docking.dll, People.dll, Calendar.dll, TitleBar.dll, TextInput.dll, Todo.dll, and Colors.dll beside the tests,
     ///   read as files, as above.
     ///
     /// Steps:
@@ -112,6 +113,7 @@ public sealed class NarratorSampleTests
     [InlineData("TabOverview.dll")]
     [InlineData("PageStack.dll")]
     [InlineData("Dialogs.dll")]
+    [InlineData("Docking.dll")]
     [InlineData("People.dll")]
     [InlineData("Calendar.dll")]
     [InlineData("TitleBar.dll")]

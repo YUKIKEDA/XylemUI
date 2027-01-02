@@ -60,7 +60,7 @@ public static partial class Primitive
             for (int i = 0; i < groups.Count; i++)
             {
                 (DockGroup model, Area area) = groups[i];
-                GroupView view = views[i] ??= Make(() => new GroupView(this, model));
+                GroupView view = views[i] ??= Make(() => new GroupView(this, model, area));
                 view.Generation = _generation;
                 view.Area = area;
                 view.Take(model);
@@ -136,6 +136,7 @@ public static partial class Primitive
                 _slid.Set(null);
             }
 
+            DropSlides();
             if (slide is not null)
             {
                 Reveal(slide);
@@ -235,7 +236,8 @@ public static partial class Primitive
             };
 
         // The view of each group: the old one that has the most panels in common with it, each view for one group. The nodes of a group
-        // then stay when a panel joins it or leaves it.
+        // then stay when a panel joins it or leaves it. A group of the documents and one of an edge have tabs of two kinds, so neither
+        // takes the other's view.
         private GroupView?[] Match(List<(DockGroup Model, Area Area)> groups)
         {
             var views = new GroupView?[groups.Count];
@@ -244,7 +246,10 @@ public static partial class Primitive
             {
                 foreach (IGrouping<GroupView, string> shared in groups[i].Model.Panels.Where(_groupOf.ContainsKey).GroupBy(id => _groupOf[id]))
                 {
-                    pairs.Add((shared.Count(), i, shared.Key));
+                    if ((shared.Key.Area == _documents) == (groups[i].Area == _documents))
+                    {
+                        pairs.Add((shared.Count(), i, shared.Key));
+                    }
                 }
             }
 
@@ -436,11 +441,13 @@ public static partial class Primitive
             private readonly DockState _dock;
             private readonly Signal<IReadOnlyList<string>> _shown;
             private readonly Signal<string> _selected;
+            private readonly Signal<Area> _area;
             private TabsState<string, string>? _tabs;
 
-            public GroupView(DockState dock, DockGroup model)
+            public GroupView(DockState dock, DockGroup model, Area area)
             {
                 (_dock, Model) = (dock, model);
+                _area = Signal.Create(area);
                 _shown = Signal.Create(model.Panels);
                 _selected = Signal.Create(model.Selected);
                 View = MovableContent.Create(Content, "Dock group");
@@ -473,7 +480,11 @@ public static partial class Primitive
 
             public DockGroup Model { get; private set; }
 
-            public Area Area { get; set; } = null!;
+            public Area Area
+            {
+                get => _area.Peek();
+                set => _area.Set(value);
+            }
 
             // The node of the tabs and the content, once made.
             public NodeHandle Node { get; private set; }
@@ -505,7 +516,7 @@ public static partial class Primitive
                     .For(
                         Computed.Create<IReadOnlyList<GroupView>>(() => _dock._zoomShown.Get() == this ? [] : [this]),
                         static g => g,
-                        static g => g.Get().View.Place().FlexGrow(1).MinWidth(0)
+                        g => Fill(_dock.Placed(g.Get().View))
                     );
 
             // Selects a tab, with the focus going with it.
@@ -533,20 +544,24 @@ public static partial class Primitive
                         strip.Arrived = (id, index) => _dock.Drop(id, layout => DockEdits.MoveTo(layout, id, Model.Selected, index), Area);
                     },
                 };
+                DockGroupDress? dress = _dock._dress.Group?.Invoke(Look());
+                var options = new TabStripOptions<string>
+                {
+                    IsClosable = id => _dock.Allows(id, static p => p.CanClose),
+                    CloseRequested = _dock.Close,
+                    IsMovable = id => _dock.Allows(id, static p => p.CanMove),
+                    MoveRequested = (id, index) => _dock._layout.Set(DockEdits.Reorder(_dock._layout.Peek(), id, index)),
+                };
                 Element element = _tabs.Build(
                     _shown,
                     static id => id,
-                    TabStripState<string, string>.LookOf(_dock.TabLook),
-                    id => _dock.Used(id.Get(), _dock._panels[id.Get()].Content.Place()),
-                    new TabStripOptions<string>
-                    {
-                        IsClosable = id => _dock.Allows(id, static p => p.CanClose),
-                        CloseRequested = _dock.Close,
-                        IsMovable = id => _dock.Allows(id, static p => p.CanMove),
-                        MoveRequested = (id, index) => _dock._layout.Set(DockEdits.Reorder(_dock._layout.Peek(), id, index)),
-                    },
+                    TabStripState<string, string>.LookOf(look => _dock.TabLook(look, dress)),
+                    id => _dock.Used(id.Get(), _dock.Placed(_dock._panels[id.Get()].Content)),
+                    dress?.Strip?.Invoke(options) ?? options,
                     null
                 );
+                dress?.Root?.Invoke(element);
+                _ = _tabs.Content.FlexBasis(0);
                 Node = element.Node;
                 _ = new Element(_dock._tree, _tabs.Strip.Frame).On(PointerEventKind.Down, EventPhase.Bubble, PressStrip);
                 _dock._groupAt[Node] = this;
@@ -554,12 +569,36 @@ public static partial class Primitive
                 return element;
             }
 
+            private DockGroupLook Look() =>
+                new()
+                {
+                    IsDocuments = Area.Side is null,
+                    Panels = _shown,
+                    Selected = _selected,
+                    IsActive = Computed.Create(() => _dock._active.Get() == this),
+                    IsZoomed = Computed.Create(() => _dock._zoomShown.Get() == this),
+                    ToggleZoom = ToggleZoom,
+                    PanelOf = id => _dock._panels[id].Look,
+                    Tool = new DockToolLook
+                    {
+                        CanFold = Computed.Create(() =>
+                            _dock._panels.TryGetValue(_selected.Get(), out Panel? panel) && CanFold(panel.Definition.Get(), _area.Get())
+                        ),
+                        CanClose = Computed.Create(() => _dock.Allows(_selected.Get(), static p => p.CanClose)),
+                        ToggleFold = () => _ = _dock.Fold(Model.Selected, this),
+                        Close = () => _ = _dock.TryClose(Model.Selected),
+                        Menu = () => _dock.MenuOf(Model.Selected),
+                    },
+                };
+
+            private void ToggleZoom() => _dock._zoomed.Set(_dock._zoomShown.Peek() == this ? null : Model.Selected);
+
             // A double press on an empty part of the strip zooms the group, and ends the zoom.
             private void PressStrip(in PointerEvent e)
             {
                 if (e.Button == PointerButton.Left && e.ClickCount == 2 && _tabs!.Strip.IsBlank(e.TargetNode))
                 {
-                    _dock._zoomed.Set(_dock._zoomShown.Peek() == this ? null : Model.Selected);
+                    ToggleZoom();
                 }
             }
         }

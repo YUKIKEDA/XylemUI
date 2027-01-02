@@ -33,6 +33,7 @@
     <ProjectReference Include="..\..\samples\Navigation\Navigation.csproj" />
     <ProjectReference Include="..\..\samples\PageStack\PageStack.csproj" />
     <ProjectReference Include="..\..\samples\Dialogs\Dialogs.csproj" />
+    <ProjectReference Include="..\..\samples\Docking\Docking.csproj" />
     <ProjectReference Include="..\..\samples\People\People.csproj" />
     <!-- Its assembly alone, not a reference: an app's generated code registers the actions of the assemblies it references, and
          doing so for this sample's actions runs its module initializer, which sets a second root wrapper (TestRootWrapper). -->

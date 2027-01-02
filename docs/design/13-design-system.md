@@ -8168,6 +8168,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 - **文書と道具（同じ決定）:** 1 つの型 `DockPanel` の `Kind` で分け、既定は `Document`。ID から定義を返す関数が 1 つで済む。言葉は Visual Studio の「ツール ウィンドウ」に合わせて `Tool` にし、AvalonDock の `Anchorable` は採らない
 - **題名（同じ決定）:** `IReadOnlySignal<string>`。「main.cs ●」のように変わると、配置を作り直さずにタブの文字だけが変わる
 - **中身（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091068874)）:** 中身を作る関数 `Func<Element>`。ドックは、パネルを初めて置く時に 1 度だけ呼び、作った中身を `MovableContent`（§2.7「移せる中身」）で包む。区画や窓の間で動かしても、入力中の文字、スクロールの位置、取り消しの履歴、フォーカスが残る（導いた。行 RP1 の目的）。パネルを配置から外した時に、中身を捨てる（導いた。閉じた道具は `Hidden` に残るので、中身も残す）
+- **中身の大きさ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8301773559)）:** ドックは中身に、区画のタブの下の大きさをそのまま渡す。中身が要る大きさは尋ねない（`Tabs` の中身と同じ）。文は区画の幅で折り返し、残りの高さを取る `ScrollView` はスクロールできる。渡した大きさからはみ出す分は、SplitView の区画の端で切れる（「入れ物の組」の実装の 6 つ目の問い 7）。高さや幅を決めた箱を並べた `Column` と `Row` は、`FlexShrink` の既定が 1 なので、はみ出す代わりに縮む。縮めたくない中身は、アプリが `ScrollView` で包むか、箱に `FlexShrink(0)` を付ける。VS Code（`editorGroupView.ts` 2451〜2455 行目）、AvalonDock（`Themes/generic.xaml` 28〜33 行目）、Dock for Avalonia（`ProportionalStackPanel.cs` 498 行目）も、中身に区画の大きさを渡す。AvalonDock と Dock for Avalonia では、並べる部品の `StackPanel` が縮めないので、固定の箱は縮まずに切れる。Visual Studio は調べていない
 - **パネルの定義が無い時（導いた）:** `panels` が ID に null を返した時、`FromJson` はそのパネルを落とし、空になった区画をたたむ（13 巡目の決定）。`Open` と `Move` は `ArgumentException` を投げる。描いている途中で null になった時は、そのパネルを配置から外す
 - **制限（問い 12 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090701667)、名前は [2-5 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090900444)）:** パネルごとに `CanClose`・`CanMove`・`CanFloat`・`CanAutoHide` と、置ける所 `Places` を持つ。既定はどれも許す。Dock（`CanClose`・`CanPin`・`CanFloat`、`IDockable.cs` 121〜157 行目）と AvalonDock（`CanHide`・`CanAutoHide`・`CanMove`、`LayoutAnchorable.cs` 117・131・159 行目）と同じ形である。Dock の `DockGroup` のような組の名前は持たない（別々のドックの島は、ドックを 2 つ置けば作れる）。制限は、ドラッグの落とす先、メニュー、キーの 3 つで同じに効く（導いた）。使えない操作のメニューの項目は灰色にして残し（[2-28 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)）、キーは何もせずに祖先へ渡す（導いた。§13.1「Tabs」の端のキーと同じ）
 - **置ける所と端の数（[2-6 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090900444)）:** 上下左右の 4 つの端と、文書の区画と、浮いた窓。Visual Studio、Qt（`Qt::DockWidgetArea`）、Dock、AvalonDock と同じである。`Places` の既定は、道具が `All`、文書が `Documents | Floating` である（問い 2 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090669248)から導いた: 道具は文書の区画にも入れ、文書は端へ出さない）。`Places` を書いた時も、文書の `Places` に端は入れられない（導いた。同じ決定。入れると `ArgumentException`）。`Places` に無い所には、ドラッグの間も落とす先の面と的を出さない（導いた）
@@ -8278,9 +8279,16 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 
 - **落とす先の面:** `colorBrandBackground2` の面に、1 px の `colorBrandStroke1` の線、角の丸みは 4。窓の端の的も同じである（導いた）。ハイコントラストでは面を塗らず、`Highlight` の 2 px の枠だけにする
 - **今の区画:** フォーカスのある区画の、選んでいるタブの印をブランドの色にし、ほかの区画の選んでいるタブの印は灰色（`colorNeutralStroke1`、[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091184830)）にする。キーのフォーカスの輪は、今までどおり別に出す
+- **文書のタブの印（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8285502987)）:** 選んでいる文書のタブの上の端に、太さ 2（`strokeWidthThick`）の線を引く。色は上の「今の区画」と同じである。線は、左右の丸い角（8）の内側だけに引く。VS Code 1.151.1 にも、選んだタブの上の線の色の設定がある（`theme.ts` の `tab.activeBorderTop` と、使っていない区画の `tab.unfocusedActiveBorderTop`）。ドックの外の `Fluent.DocumentTabs` には引かない（導いた。区画が 1 つなので、見分ける物が無い）
 - **文書の区画:** `Fluent.DocumentTabs`（WinUI の TabView の形）
 - **道具の区画:** 上に `Tabs`（Fluent 2 の TabList の形、下線の印）、右に「畳む」（`Pin`）、「…」（`MoreHorizontal`）、「閉じる」（`Dismiss`）の順のボタン（順は [2-24 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090948655)。アイコンは導いた。Fluent の同じ意味のアイコン）。パネルが 1 つの時もタブを出す（導いた。名前がいつも同じ所にある）。制限で使えないボタン（`CanClose` が false の「閉じる」、`CanAutoHide` が false の「畳む」）は出さない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8091184830)。メニューの項目は灰色で残すが、ボタンは消しても並びが崩れない）
-- **畳んだ道具の名前:** 左右の端は 90 度回した文字、上下の端は横の文字。アイコンがあれば、文字の前に出す
+- **畳んだ道具の名前（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8296633003)）:** 左右の端は 90 度回した文字、上下の端は横の文字。アイコンがあれば、文字の前に出す。左右の端の文字は、どちらも上から下へ読む向きにし、アイコンは回さない。名前のボタンの幅は 28 で、帯はその左右に 2 ずつと、中身の側の線の 1 を足した 33 になる。帯の地は、中身より一段違う色（`colorNeutralBackground2`）にする
+- **畳んだ道具のピン（同じ決定）:** 「畳む」のボタンのピンは、道具を畳んでいる間、90 度回して描く。AvalonDock v5.1.0 も、畳んだ道具のピンを横に倒す（`generic.xaml` 362〜368 行目）
+- **滑り出る動き（同じ決定）:** 250 ms（`durationGentle`）で滑り出て、同じ長さで戻る。滑り出た道具には影（`shadow16`）を付ける
+- **フォーカスがドックの外にある時（同じ決定）:** 選んだタブの印を、どの区画でも灰色（`colorNeutralStroke1`）にする
+- **滑り出た道具の題名の行（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2181#issuecomment-8285502987)）:** 中身の上に 1 行を出す。左に題名、右に道具の区画と同じ 3 つのボタン（「畳む」「…」「閉じる」）を置く。「畳む」のボタンを押すと、道具は元の端へ戻り、出たままになる。使えないボタンは、道具の区画と同じく出さない。AvalonDock v5.1.0 も、滑り出た道具に題名の行（`AnchorablePaneTitle`）を出す（`generic.xaml`、`LayoutAutoHideWindowControl.cs`）
+- **端へ戻した時の滑り（作り手の選択）:** 滑り出た道具を、ピンやアプリが端へ戻した時と、ほかの端へ移した時は、滑り戻る動きを出さず、すぐに消す。中身は 1 か所にしか置けないので、動きの間も中身を持つと、戻した先と 2 か所になるためである
+- **「畳む」のボタンの読み方（導いた）:** 切り替えのボタンとして読ませ、畳んだ道具ではオンにする。メニューの「自動的に隠す」が、同じ言葉のままオンの印を出すためである
 - **区画の間の線:** SplitView の Fluent の線（`Fluent.SplitView`）と同じ（導いた）
 
 **読み上げ（[2-27 の決定](https://github.com/YUKIKEDA/XylemUI/issues/2060#issuecomment-8090954170)）:**
@@ -8324,7 +8332,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 1. **配置のモデル（行 DK2）:** `DockLayout` と木の型、`DockTarget`、7 つのメソッド、`ToJson`・`FromJson` と 2 つの版、`DockPanel` と制限の型。窓も描く物も要らない。今すぐ始められる
 2. **1 つの窓の中のドック（行 DK3）:** `Dock` の要素、区画（Tabs）と SplitView の組み立て、4 つの端、端へ畳む、ドラッグと落とす先の面、キー、右クリックのメニュー、広げる区画、`Fluent.Dock`、読み上げ。1 つ目と、行 AX5（#2050）の後に始める。窓の中で動かす `MovableContent` は、もう main にある（#1945）
 3. **浮いた窓（行 DK4）:** `Float`、Ctrl+ダブルクリックと Ctrl+ドラッグ、窓の外へのドラッグ、浮いた窓の中の木、OS の閉じるボタン、位置の保存。2 つ目と、行 MW1 の持ち主のある窓（#1943）、行 RP1 の窓をまたぐつなぎ替え（設計の #1982、実装の #1960）の後に始める
-4. **見本と Gallery（行 DK4 の 2 つ目の PR）:** `samples/Docking`（文書 3 つ、道具 3 つ、保存と読み戻し）と、Gallery のページ。3 つ目の後
+4. **見本と Gallery（行 DK4 の 2 つ目の PR）:** `samples/Docking`（文書 3 つ、道具 3 つ、保存と読み戻し）と、Gallery のページ。3 つ目の後。`samples/Docking` の、1 つの窓の中の部分は、NVDA のテストが使うので、行 DK3 で先に作った
 
 **終わりの条件と確かめ方:** 上の文ごとに、次のテストを書く。どれも、書いた結果になることを条件とする。
 

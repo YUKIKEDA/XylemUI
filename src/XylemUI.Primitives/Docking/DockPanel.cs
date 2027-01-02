@@ -7,7 +7,12 @@ namespace XylemUI.Primitives;
 /// The app returns one from the function it gives <see cref="DockLayout.Create"/> and <see cref="DockLayout.FromJson"/>.
 /// </summary>
 /// <param name="Title">The title, which the panel's tab shows; a signal, so that "main.cs ●" changes only the tab (answer 2-4).</param>
-/// <param name="Content">Makes the content; the dock calls it once, when it first puts the panel (design §13.1, "中身").</param>
+/// <param name="Content">
+/// Makes the content; the dock calls it once, when it first puts the panel (design §13.1, "中身"). The content gets the size of its
+/// group, whatever size it needs. A column or a row that needs more shrinks its children, those with a set size too: put it in a
+/// <see cref="Elements.ScrollView"/>, or give the children a <see cref="ElementExtensions.FlexShrink(Element, float)"/> of 0. What does
+/// not fit then is cut off at the group's edge.
+/// </param>
 public sealed record DockPanel(IReadOnlySignal<string> Title, Func<Element> Content)
 {
     private readonly DockPlaces? _places;

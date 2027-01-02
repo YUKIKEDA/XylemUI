@@ -348,11 +348,11 @@ public static partial class Primitive
         }
 
         /// <summary>
-        /// Returns whether a node of the strip is an empty part of it: no tab, no button, and nothing the app put around the tabs.
+        /// Returns whether a node of the strip is an empty part of it: no tab, and nothing in the boxes before and after the tabs.
         /// </summary>
         /// <param name="node">The node.</param>
-        /// <returns>Whether it is the strip's own box.</returns>
-        public bool IsBlank(NodeHandle node) => node == Frame || node == List || node == _tree.Nodes.GetRef(List).Parent;
+        /// <returns>Whether it is the strip's own box, or one of those it lays its parts out in.</returns>
+        public bool IsBlank(NodeHandle node) => node == Frame || node == List || _tree.Nodes.GetRef(node).Parent == Frame;
 
         /// <summary>
         /// Gets the node of the selected tab, or none before it is made.

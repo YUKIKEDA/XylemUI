@@ -39,6 +39,7 @@
     <Project Path="samples/Recurrence/Recurrence.csproj" />
     <Project Path="samples/Schedule/Schedule.csproj" />
     <Project Path="samples/Chat/Chat.csproj" />
+    <Project Path="samples/Docking/Docking.csproj" />
     <Project Path="samples/Documents/Documents.csproj" />
     <Project Path="samples/Table/Table.csproj" />
     <Project Path="samples/ExternalPlot/ExternalPlot.csproj" />

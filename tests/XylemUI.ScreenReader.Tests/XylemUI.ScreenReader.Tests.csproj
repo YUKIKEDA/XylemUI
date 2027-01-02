@@ -30,6 +30,7 @@
     <ProjectReference Include="..\..\samples\Recurrence\Recurrence.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Schedule\Schedule.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Table\Table.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Docking\Docking.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Documents\Documents.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\PropertyGrid\PropertyGrid.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\TextInput\TextInput.csproj" ReferenceOutputAssembly="false" Private="false" />

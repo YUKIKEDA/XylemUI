@@ -1244,6 +1244,107 @@ public sealed partial class DockTests
     }
 
     /// <summary>
+    /// A content gets the size of its group's place, not its own: a box in it that scrolls has the height the group leaves it, and
+    /// so scrolls.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A dock of 800 by 600 with "o1" and "a1" side by side. The content of "o1" is a column of a box 900 wide and 20 high, and a box
+    ///   that scrolls 1,000 and grows.
+    ///
+    /// Steps:
+    /// - Read the boxes of the content.
+    ///
+    /// Expected:
+    /// - The column and the box that scrolls are as wide as the group; the latter ends at the group's bottom. The box of 900 keeps its
+    ///   width.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ContentLargerThanItsGroup_GetsTheSizeOfThePlace()
+    {
+        await using Scene scene = await Scene.StartAsync(l => l.Open("o1").Open("a1", DockTarget.Split("o1", DockSide.Right)));
+        UiTree tree = scene.App.Tree;
+        Rect group = scene.GroupBox("o1");
+        Rect wide = tree.WindowBoxOf(scene.X["o1"].Node);
+        Rect scroll = tree.WindowBoxOf(scene.Y["o1"].Node);
+        Rect column = tree.WindowBoxOf(tree.Nodes.GetRef(scene.X["o1"].Node).Parent);
+
+        Assert.InRange(group.Width, 395, 405);
+        Assert.Equal((group.X, group.Width), (column.X, column.Width));
+        Assert.Equal((group.X, group.Width), (scroll.X, scroll.Width));
+        Assert.Equal(group.Y + group.Height, scroll.Y + scroll.Height, 0.01f);
+        Assert.Equal(900, wide.Width);
+    }
+
+    /// <summary>
+    /// A box of a set height in a column that is higher than its group shrinks, as in any column; one with a shrink factor of 0 keeps
+    /// its height.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A dock of 800 by 600 with "h1", whose content is a column of two boxes 900 high; the second has a shrink factor of 0.
+    ///
+    /// Steps:
+    /// - Read the heights of the boxes.
+    ///
+    /// Expected:
+    /// - The first box has no height left; the second has its 900.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task BoxesHigherThanTheGroup_ShrinkUnlessToldNotTo()
+    {
+        await using Scene scene = await Scene.StartAsync(l => l.Open("h1"));
+
+        Assert.Equal((0, 900), (scene.App.Tree.WindowBoxOf(scene.X["h1"].Node).Height, scene.App.Tree.WindowBoxOf(scene.Y["h1"].Node).Height));
+    }
+
+    /// <summary>
+    /// A drag of a line lays the rows of a panel out about twice a frame, as a split view alone does: the boxes of the dock
+    /// around the content do not multiply the layouts.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Panels "r1" and "r2" side by side, each with 20 rows; a press on the line between them.
+    ///
+    /// Steps:
+    /// - 100 moves by 2, each to a place not met before, each with its frame.
+    ///
+    /// Expected:
+    /// - Every move changed the width, and a row has at most 2.25 layout runs a frame on average: one that measures its height, one that
+    ///   places it, and every eighth frame another measuring one, as a node keeps four measured sizes. With a cell around the content
+    ///   that asks for its size, the average is 2.43.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DragOfALine_DoesNotMultiplyTheLayoutsOfARow()
+    {
+        await using Scene scene = await Scene.StartAsync(l => l.Open("r1").Open("r2", DockTarget.Split("r1", DockSide.Right)));
+        NodeHandle r1 = scene.GroupNode("r1");
+        scene.App.Pointer.Move(400, 300);
+        scene.App.Pointer.Down();
+        _ = scene.App.PumpAndSettle();
+        int runs = 0;
+        int changed = 0;
+        scene.App.Tree.LayoutRunHook = node => runs += scene.Rows.Contains(node) ? 1 : 0;
+        for (int i = 1; i <= 100; i++)
+        {
+            float before = scene.App.Tree.GetRect(r1).Width;
+            scene.App.Pointer.Move(400 + (2 * i), 300);
+            _ = scene.App.PumpAndSettle();
+            changed += scene.App.Tree.GetRect(r1).Width != before ? 1 : 0;
+        }
+
+        scene.App.Tree.LayoutRunHook = null;
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((40, 100), (scene.Rows.Count, changed));
+        Assert.InRange((double)runs / (40 * 100), 2, 2.25);
+    }
+
+    /// <summary>
     /// A layout that floats a panel is shown without it, and the panel comes back with the content it had.
     /// </summary>
     /// <remarks>

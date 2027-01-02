@@ -97,6 +97,12 @@ public static partial class Fluent
         return Primitive.Tabs(items, key, selected, look => dress.Tab(look, label), content, dress.Spaced(settings), stack);
     }
 
+    // The mark of the selected tab of a strip that is one of several groups, as a dock's are (design §13.1, "ドッキング"): the brand's
+    // color in the group the focus is in, and a quiet one in the others. colorNeutralStroke1 is the text's color in high contrast, far
+    // from Highlight. It is here and not in DockLooks, so that an app with tabs and no dock keeps none of the dock.
+    private static Color GroupMark(FluentTheme theme, bool active) =>
+        active ? theme.Colors.ColorCompoundBrandStroke : theme.Colors.ColorNeutralStroke1;
+
     /// <summary>
     /// The look of one underline tab strip: its appearance, size, and orientation, the selected tab, and the slide of the selected
     /// indicator from the tab selected before (row B3's Q2; A lines 78 to 145). The slide moves the indicator's start by the
@@ -148,6 +154,28 @@ public static partial class Fluent
         /// Gets a value indicating whether the appearance is a circular one.
         /// </summary>
         public bool Circular => Appearance is TabListAppearance.SubtleCircular or TabListAppearance.FilledCircular;
+
+        /// <summary>
+        /// Gets whether the set of tabs is the one in use among several (a dock's groups), whose indicator alone has the brand's color;
+        /// <see langword="null"/> for a set of its own, whose indicator always has it.
+        /// </summary>
+        public IReadOnlySignal<bool>? IsActive { get; private set; }
+
+        /// <summary>
+        /// Makes the indicator follow whether the set is the one in use.
+        /// </summary>
+        /// <param name="isActive">Whether it is.</param>
+        /// <returns>This strip.</returns>
+        public TabStripDress Following(IReadOnlySignal<bool> isActive)
+        {
+            IsActive = isActive;
+            _ = Effect.Create(() =>
+            {
+                _ = isActive.Get();
+                _selected?.Redraw();
+            });
+            return this;
+        }
 
         /// <summary>
         /// Makes the look of a strip, after checking its appearance and its size.
@@ -519,6 +547,7 @@ public static partial class Fluent
 
             Color selected =
                 disabled ? looks.IndicatorDisabled
+                : _strip.IsActive is { } active ? GroupMark(theme, active.Get())
                 : (states & PartStates.Pressed) != 0 ? looks.IndicatorPressed
                 : (states & PartStates.Hovered) != 0 ? looks.IndicatorHovered
                 : looks.Indicator;

@@ -72,6 +72,9 @@ public static partial class Primitive
         // The tool slid out over the content, or null.
         private readonly Signal<string?> _slid = Signal.Create<string?>(null);
         private readonly Signal<GroupView?> _zoomShown = Signal.Create<GroupView?>(null);
+
+        // The group the focus is in, or null.
+        private readonly Signal<GroupView?> _active = Signal.Create<GroupView?>(null);
         private readonly Dictionary<string, NodeHandle> _buttons = [];
 
         // The column between the left and the right edge: the top edge, the documents, the bottom edge, and the names folded to the two.
@@ -84,8 +87,8 @@ public static partial class Primitive
             _strings = PrimitiveStrings.Use();
             _owner = Scope.CurrentRef;
             Element root = Row();
-            Element main = Row().FlexGrow(1).MinWidth(0);
-            Element front = Row().FlexGrow(1).MinWidth(0);
+            Element main = Fill(Row());
+            Element front = Fill(Row());
             (_tree, _root, _main, _front) = (root.Tree!, root.Node, main.Node, front.Node);
             Hide(_front, true);
             _announcer = BurstAnnouncer.Use(_tree, AnnouncePriority.Normal, strings => _said(strings));
@@ -98,14 +101,15 @@ public static partial class Primitive
             _tree.AppendChild(_main, Strip(_edges[2]).Node);
             _tree.AppendChild(_root, _main);
             Computed<IReadOnlyList<GroupView>> zoomed = Computed.Create<IReadOnlyList<GroupView>>(() => _zoomShown.Get() is { } group ? [group] : []);
-            _ = front.For(zoomed, static g => g, static g => g.Get().View.Place().FlexGrow(1).MinWidth(0));
+            _ = front.For(zoomed, static g => g, g => Fill(Placed(g.Get().View)));
             _tree.AppendChild(_root, _front);
             TakeDrops(root);
 
             Element = root.PartKeyContext(PrimitiveKeyBindings.DockContext)
                 .OnActionsOf<DockAction>(Act)
                 .OnActionsOf<PopupActions.Dismiss>(Dismiss, _ => _slid.Get() is not null)
-                .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn);
+                .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
+                .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
         }
 
         public Element Element { get; }
@@ -176,13 +180,35 @@ public static partial class Primitive
             return [new AreaPane((int)edge.Side!, pane, () => Region(edge))];
         }
 
+        // Lets a box take the room its parent has left, whatever its content: the basis of 0 keeps the layout from measuring the content
+        // first, at each level of the dock.
+        private static Element Fill(Element box) => box.FlexGrow(1).FlexBasis(0).MinWidth(0);
+
+        // Shows a movable content in a cell that is as large as the place, where its own cell is at least as large as the content: that
+        // one measures the content several times a layout, and a content in a content multiplies it.
+        private Element Placed(MovableContent content)
+        {
+            Element box = content.Place();
+            TrackSize fill = Track.MinMax(Track.Px(0), Track.Fr(1));
+            _tree.SetStyle(
+                box.Node,
+                _tree.WrittenStyleOf(box.Node) with
+                {
+                    Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [fill], Rows = [fill] }),
+                }
+            );
+            return box;
+        }
+
         // The content between two strips, with the tools that slide out over it.
         private Element Body(Element view, Area first, Area last)
         {
-            Element slides = Row(view.FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0).MinHeight(0);
+            Element slides = Fill(Row(Fill(view))).MinHeight(0);
             _tree.AppendChild(slides.Node, Slide(first).Node);
             _tree.AppendChild(slides.Node, Slide(last).Node);
-            return slides;
+
+            // A tool on its way in or out goes behind the edge, not over the names folded there.
+            return _dress.Slide is null ? slides : slides.Overflow(Overflow.Clip, Overflow.Clip);
         }
 
         // A named region that shows what an area holds.
@@ -191,7 +217,7 @@ public static partial class Primitive
             Computed<IReadOnlyList<DockNodeView>> shown = Computed.Create<IReadOnlyList<DockNodeView>>(() =>
                 area.Root.Get() is { } root ? [root] : []
             );
-            Element region = Row().For(shown, static v => v, static v => v.Get().Build().FlexGrow(1).MinWidth(0));
+            Element region = Row().For(shown, static v => v, static v => Fill(v.Get().Build()));
             NodeHandle node = region.Node;
             area.Region = node;
             _ = Effect.Create(() =>
@@ -236,6 +262,7 @@ public static partial class Primitive
                     .For(edge.Folded, static id => id, id => FoldedButton(edge, id.Get()))
                     .FlexShrink(0);
                 edge.Strip = strip.Node;
+                _dress.Strip?.Invoke(edge.Side!.Value, strip);
                 return strip;
             });
 
@@ -261,11 +288,10 @@ public static partial class Primitive
             return button;
         }
 
-        private Element TabLook(TabLook<string> look)
+        private Element TabLook(TabLook<string> look, DockGroupDress? dress)
         {
             string id = look.Item.Get();
-            DockPanelLook panel = _panels[id].Look;
-            return (_dress.Tab?.Invoke(panel, look) ?? PlainLook(panel)).ContextMenu(() => MenuOf(id));
+            return (dress?.Tab(look) ?? PlainLook(_panels[id].Look)).ContextMenu(() => MenuOf(id));
         }
 
         private static Element PlainLook(DockPanelLook panel)
@@ -346,6 +372,11 @@ public static partial class Primitive
 
             // The box of the slid-out tool, while there is one.
             public NodeHandle Slide { get; set; }
+
+            // The tool that box shows, or showed last, and the number of times the box was taken away for it (DropSlides).
+            public string? SlideOf { get; set; }
+
+            public Signal<int> SlideTurn { get; } = Signal.Create(0);
         }
 
         // A panel the layout holds: its definition, asked for at each layout, and its content, made once.
@@ -369,6 +400,9 @@ public static partial class Primitive
 
             // The layout pass that saw the panel last (_generation).
             public int Generation { get; set; }
+
+            // The box of the content while the tool is slid out, under its title row.
+            public NodeHandle SlidContent { get; set; }
 
             // The node of the slid-out content that had the focus last.
             public NodeHandle LastFocused { get; set; }

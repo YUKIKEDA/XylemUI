@@ -112,6 +112,10 @@ public static partial class Fluent
         private readonly TabWidthMode _widthMode;
         private readonly IReadOnlySignal<FluentTheme> _theme;
 
+        // Whether the strip is the one in use among several (a dock's groups), which the line at the selected tab's top shows; null
+        // for a strip of its own, which has no such line.
+        private readonly IReadOnlySignal<bool>? _isActive;
+
         // The key of the tab under the pointer, which hides the separators on its two sides (TabViewItem.cpp lines 503 to 573).
         private readonly Signal<(bool Has, TKey Key)> _hovered = Signal.Create<(bool, TKey)>((false, default!));
 
@@ -124,7 +128,8 @@ public static partial class Fluent
             Signal<TKey> selected,
             Func<TabLook<T>, Element> label,
             TabStripOptions<T>? options,
-            TabWidthMode widthMode
+            TabWidthMode widthMode,
+            IReadOnlySignal<bool>? isActive = null
         )
         {
             if (widthMode is not (TabWidthMode.Equal or TabWidthMode.SizeToContent or TabWidthMode.Compact))
@@ -139,6 +144,7 @@ public static partial class Fluent
             }
 
             (_items, _key, _selected, _label, _widthMode) = (items, key, selected, label, widthMode);
+            _isActive = isActive;
             _theme = FluentTheme.UseForControl();
             Func<Element>? leading = given.Leading;
             Options = given with
@@ -185,7 +191,7 @@ public static partial class Fluent
                 );
             }
 
-            Element outline = Box().Absolute(0, 0, 0, DocumentTabSizes.Foot + 1).HitTestVisible(false);
+            Element outline = (_isActive is null ? Box() : Box(Mark(_isActive))).Absolute(0, 0, 0, DocumentTabSizes.Foot + 1).HitTestVisible(false);
             DocumentTabFoot start = FootPart(true);
             DocumentTabFoot end = FootPart(false);
             Element line = Box().Height(1).PixelThickness(LineAxis.Height).HitTestVisible(false);
@@ -226,6 +232,21 @@ public static partial class Fluent
             var parts = new DocumentTabParts(tab, group, label, outline, start, end, line, separator, look.CloseButton, _icons);
             _ = Effect.Create(() => parts.Apply(_theme.Get(), look.IsSelected.Get(), places.Get(), look.IsClosable.Get(), _widthMode));
             return tab;
+        }
+
+        // The line at the top of the selected tab of a dock's documents, between the tab's round corners (the owner's answer, Issue
+        // #2181). It is in the outline, which shows on the selected tab alone, over the outline's border of 1.
+        private Element Mark(IReadOnlySignal<bool> active)
+        {
+            const float Side = DocumentTabSizes.TabRadius - 1;
+            Element mark = Box().Absolute(Side, -1, Side);
+            _ = Effect.Create(() =>
+            {
+                FluentTheme theme = _theme.Get();
+                Color color = GroupMark(theme, active.Get());
+                _ = mark.Height(theme.Sizes.StrokeWidths.StrokeWidthThick).Background(color);
+            });
+            return mark;
         }
 
         // The selected tab's curve at one bottom corner (TX 547 to 551): a box of 5 by 5 past the tab's side, clipped, that holds a

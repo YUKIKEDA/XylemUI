@@ -32,6 +32,11 @@ internal sealed class DockScene : IAsyncDisposable
 
     public Dictionary<string, Element> Y { get; } = [];
 
+    // The rows of the panels "r…", whose content is 20 rows of two boxes. That of a panel "o…" is larger than its group: a box 900 wide
+    // (X) over a box that scrolls 1,000 and takes the rest (Y). That of "h…" is two boxes 900 high, of which only the first (X) may
+    // shrink.
+    public HashSet<NodeHandle> Rows { get; } = [];
+
     private Dictionary<string, IReadOnlySignal<string>> Titles { get; } = [];
 
     public static async Task<DockScene> StartAsync(
@@ -44,7 +49,7 @@ internal sealed class DockScene : IAsyncDisposable
         scene.Layout = Signal.Create(layout(DockLayout.Create(scene.Define)));
         string NameOf(DockPanelLook look) => look.Title.Get();
         var dress = new DockDress(
-            (panel, _) => scene.Tabs[NameOf(panel)] = Box().Width(40).Height(20),
+            group => new DockGroupDress(look => scene.Tabs[NameOf(group.PanelOf(look.Item.Get()))] = Box().Width(40).Height(20)),
             (panel, _, _) => scene.Folded[NameOf(panel)] = Box().Width(30).Height(20),
             dropFace: () => scene._face = Box()
         );
@@ -284,6 +289,18 @@ internal sealed class DockScene : IAsyncDisposable
             _ => [],
         };
 
+    private Element RowsOf()
+    {
+        var made = new Element[20];
+        for (int i = 0; i < made.Length; i++)
+        {
+            made[i] = Row(Box().Width(50).Height(10), Box().Width(20).Height(8));
+            _ = Rows.Add(made[i].Node);
+        }
+
+        return Column(made);
+    }
+
     private DockPanel? Define(string id)
     {
         if (Forgotten.Contains(id))
@@ -301,7 +318,13 @@ internal sealed class DockScene : IAsyncDisposable
             Made[id] = Made.GetValueOrDefault(id) + 1;
             X[id] = Box().Width(50).Height(20).Focusable();
             Y[id] = Box().Width(50).Height(20).Focusable();
-            return Column(X[id], Y[id]);
+            return id[0] switch
+            {
+                'r' => RowsOf(),
+                'o' => Column(X[id].Width(900).FlexShrink(0), Y[id] = ScrollView(Box().Height(1000)).FlexGrow(1).MinHeight(0)),
+                'h' => Column(X[id].Height(900), Y[id].Height(900).FlexShrink(0)),
+                _ => Column(X[id], Y[id]),
+            };
         });
         return id[0] switch
         {

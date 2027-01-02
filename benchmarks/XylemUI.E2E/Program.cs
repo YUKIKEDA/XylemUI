@@ -362,6 +362,9 @@
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
+//   dock                       no window: a Fluent.Dock: the resize of 20 panels in groups split four deep, the drag of the line between
+//                              two groups, and the move of a panel of 1,000 and of 10,000 nodes: the input, layout, and frame stages
+//                              and the bytes (row DK3, DockCost.cs)
 //   fluent-step                no window: row B3's Fluent stepper and splitter over the todo sample: the input, layout, and frame
 //                              stages and the bytes of a splitter's press and release and of a step's selection (FluentStepCost.cs);
 //                              `fluent-step primitive` makes the stepper without the theme's look
@@ -772,6 +775,7 @@ return SceneErrors.Finish(
         "fluent-rows" => FluentRowCost.Run(),
         "fluent-tabs" => FluentTabsCost.Run(args.Length > 1 && args[1] is "plain" or "bold" ? args[1] : string.Empty),
         "splitview" => SplitViewCost.Run(),
+        "dock" => DockCost.Run(),
         "fluent-step" => FluentStepCost.Run(args.Length > 1 && args[1] == "primitive"),
         "fluent-inputs" => FluentInputsCost.Run(args.Length > 1 && args[1] == "primitive"),
         "navigation" => args.Length > 2 && args[1] == "--count"
