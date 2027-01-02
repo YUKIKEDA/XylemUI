@@ -7,8 +7,8 @@
 // `--no-late-start` runs each frame when the swap chain's object signals, without the late start (design §2.11, row R3), to
 // compare with it. `--no-gpu-wait` presents each frame at once, so that the thread stops inside Present while the GPU has not
 // finished the frame before, as before row R2 (design §2.11, "GPU を待つ間も UI スレッドを止めない"), to compare with the wait.
-// `--no-gpu-end` decides the late start's 2 ms rule by the callback's length alone, as before row R2, to compare with the rule
-// that counts to the GPU's end (design §2.11, "待たない場合").
+// `--no-gpu-end` takes a frame's time from the callback's length alone for the late start's margin, as before row R2, to compare
+// with the time that runs to the GPU's end (design §2.11, "余裕").
 //   startup [runs]             launch to the first frame on the display, launch to Main, and the executable's size
 //                              (--scopes as frames' draws the first frame in clips and transforms, row R4d)
 //   idle [runs] [--gray]       CPU time and memory of 10 idle seconds after the first frame (--gray: grayscale text)
@@ -239,7 +239,7 @@
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
-//                              links, icons, icons-moving, none, curves and boxes, both -turned; each with -gradient): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
+//                              links, icons, icons-moving, none, curves and boxes, both -turned; each with -gradient, cards-10 and the others): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
 //                              GPUs, screens, and processor
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
@@ -289,6 +289,8 @@
 //   datagrid-sort              no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, sorted by one
 //                              column and by three, rising and falling in turn: the milliseconds and the bytes of a sort with its
 //                              frame, and the frame that changes nothing (row DG1b, DataGridSortCost.cs)
+//   document-edit              no window: an edit of one item of a list of 10,000 items, and of one of 10,000 paragraphs, in the
+//                              document view: the change, the layout, the rest of the frame, and their bytes (row RT1)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -603,6 +605,7 @@ return SceneErrors.Finish(
         "touchpad" => TouchpadCost.Run(),
         "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
         "todo" => TodoCost.Run(),
+        "document-edit" => DocumentEditCost.Run(),
         "context" => ContextCost.Run(),
         "theme-follow" => ThemeFollowCost.Run(),
         "locale-wrap" => LocaleWrapCost.Run(),

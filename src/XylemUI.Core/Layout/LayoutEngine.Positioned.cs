@@ -293,22 +293,30 @@ internal static partial class LayoutEngine
         var stretchFit = new Size(horizontal.StretchFitSize(), vertical.StretchFitSize());
 
         // Keyword limits stretch to the stretch-fit size (row L3). Nothing is measured before them here, so the style still
-        // holds.
+        // holds. A stretched box's children's percentages see its fixed limits only (Issue #1911).
+        float percentHeight = float.NaN;
         if (tree.Nodes.GetRef(child).Layout.HasKeywordLimits)
         {
             readContent = true;
 
             // From the minimum before its floor of the padding and border, so that the aspect ratio fills an axis left auto.
             OptionalSize styleMin = MinSize(in s, area);
+            var keywordLimits = KeywordLimits.Of(in s);
+            bool heightStretched = float.IsNaN(styleSize.Height) && vertical.IsStretchSized;
+            if (heightStretched && HasContentKeywordHeightLimit(keywordLimits))
+            {
+                percentHeight = Maybe.Clamp(stretchFit.Height, min.Height, max.Height);
+            }
+
             ResolveKeywordLimits(
                 tree,
                 child,
-                KeywordLimits.Of(in s),
+                keywordLimits,
                 styleSize,
                 area,
                 stretchFit,
                 heightIsFlexMain: false,
-                heightStretched: float.IsNaN(styleSize.Height) && vertical.IsStretchSized,
+                heightStretched,
                 ref styleMin,
                 ref max
             );
@@ -371,7 +379,7 @@ internal static partial class LayoutEngine
             RequestedAxis.Both,
             KnownHeightIsContentSize: !heightIsDefinite
         );
-        _ = LayoutChild(tree, child, in input, commit: true);
+        _ = LayoutWithPercentHeight(tree, child, in input, heightIsDefinite ? percentHeight : float.NaN);
         (float marginLeft, float marginRight) = horizontal.ResolveMargins(final.Width);
         (float marginTop, float marginBottom) = vertical.ResolveMargins(final.Height);
         float x = horizontal.Position(final.Width, marginLeft, marginRight) + border.Left;

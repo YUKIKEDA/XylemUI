@@ -2500,7 +2500,7 @@ public sealed record CheckRowOptions
       - 決定（[確定し、だめなら取り消す](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088229631)）: 編集中のセルの列が外れた時は、確定し、列が値を拒めば取り消してから、今のセルを上の決まりで動かす。WCT（`DataGridColumns.cs` 770〜777 行目）と Av（`DataGridColumns.cs` 697〜705 行目）も同じである。拒まれた値はこの場合だけ残らない（上の「誤った値」の決まりの例外）
       - 導いた（PR の行 DG1g）: 外れた列が今のセルの列でない時は、今のセルは動かない。並べ替えと絞り込みを解く決まりは、行 DG1b（並べ替え）と行 DG1c（絞り込み）が、それぞれ入れる
     - **確かめていないこと:** TV で、セルの中の入力欄がフォーカスを持つ時に列を外すと、フォーカスがどこへ行くか。WCT と Av で、Tab が詳細の中のボタンに届くか。AccessKit が Row の子の Group を UIA にどう出すか。どれも実装の PR で確かめる
-  - **測ること（作り手の選択。画面に出ない）:** 行 DG1 の残りの 1・2 として、`int`・`double`・`DateTime`・`string`・`bool` の 5 列の sample の NativeAOT の実行ファイルの大きさと、10 万行と 100 万行を 1 列と 3 列で並べる時間と割り当てを、実装の最初の PR で測る。100 万行で UI スレッドの 1 フレームに収まらなければ、索引を背景のスレッドで作る形（zed の `table_data_engine.rs` 93 行目）を問う。行 DG1b の測定では、100 万行が DESKTOP-G0OTAV7（Intel N100）で 1,146〜1,486 ms かかり、1 フレームに収まらなかった。この問いは行 DG1j の Grill で扱う
+  - **測ること（作り手の選択。画面に出ない）:** 行 DG1 の残りの 1・2 として、`int`・`double`・`DateTime`・`string`・`bool` の 5 列の sample の NativeAOT の実行ファイルの大きさと、10 万行と 100 万行を 1 列と 3 列で並べる時間と割り当てを、実装の最初の PR で測る。100 万行で UI スレッドの 1 フレームに収まらなければ、索引を背景のスレッドで作る形（zed の `table_data_engine.rs` 93 行目）を問う。行 DG1b の測定では、100 万行が Intel N100 で 1,146〜1,486 ms かかり、1 フレームに収まらなかった。この問いは行 DG1j の Grill で扱う
 - **列のあるツリー（1 巡目の 14、2 巡目の 5 で決定）:** 表の行の元として、ツリーの子を返す関数と開いた節の集合を受ける。最初の列（か `ExpanderColumn`）に開閉の印と字下げを置く。`ExpanderColumn` の `TColumnKey?` は、`TColumnKey` が値の型（列挙のキー）の時に「指定なし」を持てない（`where TColumnKey : notnull` の型の引数に付けた `?` は、値の型では null を持てない。3 巡目の 21 の `TKey?` と同じ欠陥）。形は表の実装の PR（7 つ目）で問う。a11y は TreeGrid・Row・Cell・ColumnHeader で、行に Level と Expanded を書く。Avalonia TreeDataGrid の `HierarchicalExpanderColumn`（`Models/TreeDataGrid/HierarchicalExpanderColumn.cs` 22〜23・43〜44 行目）と同じ形である。左右はツリーと同じ動き（下のキーの表）で、TreeDataGrid の行の選択と同じである（`Selection/TreeDataGridRowSelectionModel.cs` 90・98〜112・478〜502 行目）
   - **実装の 8 つ目で決めた形（実装の 8 つ目の問い 1〜5。2026-12-20 にオーナーが決定、PR #1483）:** 表の列の仕組み（見出しの行、列の幅、セルの仮想化、行の名前）を表と列のあるツリーで分け合い、行と開け閉めとキーはツリーのものを使う。
     1. 開閉の印と字下げは `TableOptions.Expander`（`Func<TreeRowLook<T>, Element>?`）が作り、部品は `ExpanderColumn` のセルの中身の前に置く。ツリーの見た目の関数と同じく、印には `.TreeDisclosure()` を付ける。null なら何も置かない。Primitives は見た目を持たないので、字下げの幅はアプリかテーマが決める（TreeDataGrid はテーマのテンプレートで 1 段 20 px。`Converters/IndentConverter.cs` 15 行目、`Themes/Generic.axaml` 224〜247 行目）
@@ -2575,6 +2575,8 @@ public sealed record CheckRowOptions
     2. 大きさは SettingsCard と SettingsExpander の値を写す（`SettingsCard.xaml` 98〜110 行目と 124・411 行目: 余白 16、高さ 68 以上、幅 148 以上、枠 1、角 4、説明は Caption1、題の後ろ 24、折り返した部品は 8 下、閾値 476。`SettingsExpander.xaml` 15〜19・30 行目: 子の行は上だけの枠、余白 58・8・44・8（押せる子の行は右 16）、高さ 52 以上、子の行の箱は余白なしで高さ 16 以上）。見出しは行 B3 の Expander の見出しの形（左の余白 16、矢印のボタン 32）に、SettingsCard の右の余白 4 と上下の余白 16 を足す
     3. 色は SettingsCard の WinUI の資源を、行 B3 の Expander と同じ対応で Fluent 2 のトークンへ写す: 地は `colorNeutralCardBackground`、ポインタの下は `colorNeutralCardBackgroundHover`（`ControlFillColorSecondary`）、押した時は `colorNeutralCardBackgroundPressed`（`ControlFillColorTertiary`）、枠は `colorNeutralStroke2`、題は `colorNeutralForeground1`（押した時は `colorNeutralForeground2`）、説明は `colorNeutralForeground2`（`TextFillColorSecondary`）。ハイコントラストは ButtonFace・ButtonText・Highlight・HighlightText（`SettingsCard.xaml` 68〜96 行目）を、Expander と同じトークンから読む。使えない行は、題・説明・矢印を `colorNeutralForegroundDisabled`（`TextFillColorDisabled`。ハイコントラストは GrayText）で描き、地と枠は変えない（`SettingsCard.xaml` 268〜295 行目。使えない時の地と枠の資源は 17・18・35・36 行目にあるが、どの状態も使わない）。題の色は行に付け、文字の葉の自分の色にしない。自分の色は状態の色より先なので、使えない時と、ポインタの下と押した時の題の色が届かなくなる（Issue #1095）。上の「テーマ」の値の表と golden は実装の 13 番目で書き、その時に見直す
     4. 折り返しは行の幅（`LayoutSizeState`）で決め、476 未満（`SettingsCard.xaml` 110 行目の `SettingsCardWrapThreshold`）で部品を題の下の左に置く。Toolkit の 286 未満の段（111 行目の `SettingsCardWrapNoIconThreshold`、313〜342 行目の `RightWrappedNoIcon`）も部品を題の下に置いたまま、題の前の印を隠す段で、印を持たない XylemUI の行には無い。折り返さない時は、題と説明の列が、basis 0 から部品の残りの幅を取り、部品は自分の幅を保つ（`text.Flex(1).MinWidth(0)`）。Toolkit は列を Auto・*・Auto・Auto に分け（`SettingsCard.xaml` 199〜205 行目）、部品を Auto の列に置く（452〜454 行目）ので、長い説明は折り返し、部品は縮まない。basis を中身の幅にすると、行に入りきらない説明の横で部品も縮む（Issue #1584）
+  - 部品の最小の幅（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2377#issuecomment-8298245856)、Issue #2414）: 設定の行（SettingsCard、SettingsExpander の行、PropertyGrid の行）に置いた、文字を 1 つ入れる欄（`Fluent.TextField`・`Fluent.PasswordField`・`Fluent.MaskedTextBox`・`Fluent.SearchField`）と `Fluent.NumberBox`・`Fluent.Slider` は、幅 120 より狭くならない。アプリがこれより大きな最小の幅を付けた時は、そちらを残す。Toolkit の SettingsCard が、カードの中の TextBox・ComboBox・Slider に `SettingsCardContentMinWidth`（120）を型ごとに付けるのと同じである（`SettingsCard.xaml` 105・146〜163 行目。NumberBox の行はコメントアウトされているが、TextBox と同じ欄の形なので入れる）。`Fluent.Select` は自分の最小の幅 250 を持つので、そのままである。Switch とボタンには付けない。行は渡された要素を作った部品の型を見られないので、それぞれの部品が返す要素に印を付け、行は置く要素の印を読む
+  - 欄の知らせ（Issue #2410）: PropertyGrid の行は、欄が知らせを出していない間、知らせの文に場所を取らせない。`Layout` を渡さない `Field` の縦の並びも同じである。Fluent の `Field` が知らせの行を隠すのと同じである
 - **a11y の役と状態:**
 
   | 部品 | 役 | 状態・関係 |
@@ -6811,6 +6813,8 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 
 **区切りの線の位置（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)））:** `RuleBlock` の位置は、`Offset` が 0（線の前）と 1（線の後）の 2 つである。0 から 1 までの選択が、線の全体を選ぶ。選択の型は `DocumentSelection` の 1 つのままで、9 巡目の「区切りの線は、選んで消せる」をこの形で行う。super_editor も、線や画像のような箱を upstream と downstream の 2 つの位置で持つ（`default_editor/box_component.dart` 17・25・28 行目）
 
+- 線の横のキー（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8285031252)））: 線の 0 で Backspace、線の 1 で Delete を押し、その側の隣が文字のブロックの時は、キャレットをそのブロックの終わり（前）か始まり（後）へ動かし、何も消さない。super_editor も、キャレットを隣のブロックへ動かす（`default_editor/common_editor_operations.dart` 1174・947〜953 行目）。隣も線の時は、その線を消す（提案（オーナーの確認待ち））。線の 1 で Backspace、線の 0 で Delete、線の後ろの段落の先頭で Backspace、前の段落の終わりで Delete は、線を消す（導いた。線を 1 文字として扱う）
+
 **編集の仕組み:**
 
 - **変更の単位:** 1 回の編集は、「いちばん外のブロックの、どこからいくつを、どの並びに替えたか」と、前と後の選択で表す。ブロックは変わらない値なので、触っていないブロックは参照を使い回す。元に戻す時は、前のブロックの参照を戻すだけで、文書の写しは作らない
@@ -6841,7 +6845,7 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 
 1. **ヘッドレスの編集:** `Document.Replace` と `Changed`、`DocumentChange`、`DocumentSelection`。中の編集の仕組み（文字の挿入、ブロックをまたぐ削除、段落と見出しの分割と結合、範囲への印の付け外し、打つ前の書式とその取りやめ、`Id` の規則、元に戻すとやり直すとそのまとめ方、区切りの線の位置、外から替えた時の選択の置き直しと履歴の破棄）。終わり: 上の決まりの文ごとのテストと、乱数の編集の列のテスト（下の「確かめ方」）が全 OS で通る。1 万ブロックの文書と、1 万項目の一覧 1 つの文書で、1 回の編集の時間と割り当てを NativeAOT で測っている
 2. **`RichTextField`:** 段落と見出しの打ち込み、キャレットと選択、IME（1 つのブロックを 1 つの `ITextInputClient` で見せる、変換中の文字を書かない）、`OnSubmit`。終わり: 段落と見出しの表の行と、「確かめ方」の IME の項目のテストが通る
-3. **一覧・引用・コード・表:** ブロックの表の残りの行、Tab と Ctrl+M、表から外へ出る道、「# 」と番地の変換。終わり: その表と「表から外へ出る道」のテストが通る
+3. **一覧・引用・コード・表:** ブロックの表の残りの行、Tab と Ctrl+M、表から外へ出る道、「# 」と番地の変換。終わり: その表と「表から外へ出る道」のテストが通る。元に戻す 1 回分が持ち続けるバイト数が、入れ子の外側の大きさに比例しない（変えたブロックと、そこまでの道だけを持つ）。1 本目の形では、一覧の中で打つたびに、いちばん外の一覧を前の版として丸ごと持つので、1 万項目の一覧で 1 回分が一覧の大きさに比例する（1 本目の PR #2338 が N100 で測った値を、この行の前後の比べの土台にする）。一覧の表示の仮想化は、この行ではなく行 DV6（Issue #2344）で行う
 4. **書式の命令とキー:** リンクの吹き出し、宛先の札、`RichTextState`、「太字 オン」の知らせ。終わり: キーの表の行ごとのテストと、「知らせ」のテストが通る
 5. **クリップボード:** HTML と画像の読み書き（行 PL4 の `IClipboard` の後）。終わり: 「確かめ方」の HTML の項目と、1 MB の HTML の貼り付けの測定
 6. **ボタンの列:** `RichTextToolbar`、選んだ時の列、Fluent の見た目。`RichTextToolbarOptions` の見た目の口は、この PR で伺う。終わり: 画素のテストと、使えない書式のボタンが出ないテスト
@@ -7149,6 +7153,7 @@ public sealed record ScheduleResource(string Key, string Name)     // 1 つの�
 public sealed record ScheduleResourceColumn(string Header, Func<ScheduleResource, string> Text)   // Text は、出す文字と読み上げの両方に使う
 {
     public Signal<float> Width { get; init; } = Signal.Create(80f);       // 列の幅。アプリと部品の両方が書く
+    public bool IsResizable { get; init; } = true;                        // 使う人が幅を変えられるか（行 SC13）
 }
 
 // Appointment<TKey> に足す
@@ -7158,6 +7163,7 @@ public IReadOnlyList<string> Resources { get; init; } = [];        // 予定が�
 public Func<IReadOnlyList<ScheduleResource>>? Resources { get; init; }         // 渡した順に並べる。読んだシグナルが変わると呼び直す
 public IReadOnlyList<ScheduleResourceColumn> ResourceColumns { get; init; } = [];   // 名前の列の後に並ぶ
 public Signal<float> ResourceNameWidth { get; init; } = Signal.Create(160f);   // 名前の列の幅。アプリと部品の両方が書く
+public bool IsResourceNameResizable { get; init; } = true;         // 使う人が名前の列の幅を変えられるか（行 SC13）
 public Signal<IReadOnlySet<string>>? CollapsedGroups { get; init; }            // 畳んだまとまり。null は部品が持ち、全部を開いて始める
 public float TimelineHourWidth { get; init; } = 60;                // 日と週の、1 時間の幅の下限
 public float TimelineDayWidth { get; init; } = 40;                 // 月の、1 日の幅の下限
@@ -7188,7 +7194,13 @@ public sealed class PageUp; public sealed class PageDown;
 
 - **1 つの予定を 2 つ以上の行に出す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088253995)）:** `Appointment.Resources` に `Key` を並べると、その行の全部に箱を出す。予定は 1 つなので、時刻を変えると、全部の行の箱が同じ時刻へ動く。同じ `Key` が 2 度あっても、箱は 1 つである（導いた）。日・週・月の今の表示は `Resources` を見ず、予定を 1 度だけ出す（導いた）
 - **行の ID（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088473864)）:** `string` である。`Resources` の関数が同じ `Key` の行を 2 つ返したら `ArgumentException` にする（導いた。予定の `Key` と同じ決まり）。Syncfusion は `Object`（`resource_view/calendar_resource.dart` 162 行目）で、FullCalendar は渡した値を文字に変える（[resource parsing](https://fullcalendar.io/docs/resource-parsing)）
-- **左の欄（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256568)）:** 名前の列の後に、`ResourceColumns` の列（定員や階）を並べる。初めの幅は、名前の列が 160、ほかの列が 80 で、どちらもアプリが変えられる。ほかの列は `Width` で変える。名前の列は `ResourceNameWidth` で変える（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8114764494)）。名前の列の見出しは空にする（同じ決定。部屋か担当者かを、部品は知らない）。使う人も、境を引いて幅を変えられるようにする（同じ決定。前の「変えられない」（[2030 の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604196)）を置き換える）。作るのは行 SC13 で、行 SC8 の間は引けない。幅は `Signal<float>` で持つ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283448108)）。アプリが書くと、列と時間の側が並び直る。負や有限でない幅は誤りとして知らせ、列は前の幅のままにする（導いた）。引く時の決まりも同じ答えで決まった: 名前の列とアプリの列の全部を引ける（アプリは列ごとに止められる）。幅は 40 から、見える幅の半分まで。引き方は表（`Table`）と同じで、見出しの右の端を引き、2 度押すと、今見えている行の中身に合う。キーと読み上げも表と同じで、見出しに Tab で移り、Alt と左右の矢印で 10 ずつ、Shift も押すと 40 ずつ変わる。アプリが何も指定しない時も変えられる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283464934)）。FullCalendar は、使う人が幅を変えた後の決まりを、[v7 の変更点](https://fullcalendar.io/docs/upgrading-from-v6)に書いている。Syncfusion の `settings/resource_view_settings.dart` には見つからなかった。左の欄の列の全部を、行 V2D の `FrozenCount` で固定する。左の欄だけで幅が埋まる狭い窓では、固定をやめて全体を横に動かす（[行 V2D の決定](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）
+- **左の欄（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088256568)）:** 名前の列の後に、`ResourceColumns` の列（定員や階）を並べる。初めの幅は、名前の列が 160、ほかの列が 80 で、どちらもアプリが変えられる。ほかの列は `Width` で変える。名前の列は `ResourceNameWidth` で変える（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8114764494)）。名前の列の見出しは空にする（同じ決定。部屋か担当者かを、部品は知らない）。使う人も、境を引いて幅を変えられるようにする（同じ決定。前の「変えられない」（[2030 の答え](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088604196)）を置き換える）。作るのは行 SC13 で、行 SC8 の間は引けない。幅は `Signal<float>` で持つ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283448108)）。アプリが書くと、列と時間の側が並び直る。負や有限でない幅は誤りとして知らせ、列は前の幅のままにする（導いた）。引いて変える時の決まりは、下の「左の欄の幅を変える」にある。FullCalendar は、使う人が幅を変えた後の決まりを、[v7 の変更点](https://fullcalendar.io/docs/upgrading-from-v6)に書いている。Syncfusion の `settings/resource_view_settings.dart` には見つからなかった。左の欄の列の全部を、行 V2D の `FrozenCount` で固定する。左の欄だけで幅が埋まる狭い窓では、固定をやめて全体を横に動かす（[行 V2D の決定](https://github.com/YUKIKEDA/XylemUI/issues/2021#issuecomment-8087840075)）
+- **左の欄の幅を変える（行 SC13。引ける列、限度、引き方は[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283448108)、キーと読み上げ、初めから変えられることは[決定](https://github.com/YUKIKEDA/XylemUI/issues/2041#issuecomment-8283464934)）:** 名前の列とアプリの列の全部を変えられる。アプリは列ごとに止められる（`ScheduleResourceColumn.IsResizable` と、名前の列の `ScheduleOptions.IsResourceNameResizable`。どちらも初めは変えられる。[決定](https://github.com/YUKIKEDA/XylemUI/issues/2351#issuecomment-8296859213)）
+  - **限度:** 狭さは 40 まで、広さは、時間の側が見える幅の半分になるまでである。アプリの書いた幅や狭くした窓のために、もう限度の外にある時は、その幅を残し、外へは広がらず、使う人が戻した分だけ変わる（導いた。押しただけで幅が飛ばない）
+  - **マウス:** 見出しの右の端の幅 8 の所を引く（表の見出しと同じ所）。2 度押すと、見出しと、今作ってある行の中身の、最も広い物に合う。まとまりの名前は、列の全部にまたがるので数えない（導いた）。この幅にも上の限度がある（導いた）。Esc は引いた幅を戻さない（導いた。表と同じ）
+  - **キー:** 変えられる列の見出しの 1 つに Tab が止まる。左右、Home、End で、変えられる列の見出しの間を動く（導いた。変えられない見出しには、する事が無い）。Alt と左右の矢印で 10 ずつ、Shift も押すと 40 ずつ変わる。動作は表の `TableActions` と、表の見出しのキーの文脈を使う（内部の選択）。変えられる列が無ければ、止まる所も無い。左の欄が固定でない狭い窓で、見出しが左へ出ている時は、Tab で見出しを見える所へ戻す（導いた）
+  - **読み上げ:** 変えられる列の見出しは、役 ColumnHeader と見出しの文字を持つ。キーで変えるたびに、表の文（`columnWidthMessage`）で知らせる。引いた時は知らせない（導いた。表と同じ）。名前の列の見出しは、画面には何も出さず、読む時だけ「名前」（英語は Name）とする（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2351#issuecomment-8296826879)）
+  - **見た目（Fluent。[決定](https://github.com/YUKIKEDA/XylemUI/issues/2351#issuecomment-8296826879)）:** キーでフォーカスの来た見出しを、表と同じ色と太さの四角い枠で囲む（表の枠は角が丸い）。引いている間は、見出しの右の端に、表のつまみの色の線を出す
 - **まとまり（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088255854)）:** `Group` が同じ行を 1 つにまとめ、見出しの行を付ける。使う人は、見出しを押して畳み、もう 1 度押して開く。中の行が見えている間は、見出しを時間の見出しの下に残す（導いた。ListBox の「グループの見出し」の決定と同じ）。`CollapsedGroups` に、並びに無い名前があっても投げない（導いた。行の一覧が後から届くことがある）
 - **まとまりの順（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088603641)）:** まとまりは、アプリが渡した一覧で初めて出た順に並べる。まとまりに入らない行は、まとまりより上に置く
 - **畳んだ行（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2030#issuecomment-8088352406)）:** まとまりの名前と行の数を出し、時間の側には、中の予定のどれかがある時間を細い帯で描く。帯は、重なる予定と隣り合う予定をつないだ区間である。帯は押せず、a11y の木に載せない（導いた。どの予定かを言えない。中の予定は、開くと届く）。見出しの a11y の名前は、まとまりの名前、行の数、予定の件数にする（導いた）
@@ -7251,6 +7263,7 @@ public sealed class PageUp; public sealed class PageDown;
 
 - **表示と幅（Primitives）:** 4 つの表示が渡す期間。31 日、30 日、28 日の月。月の、時刻のある予定の幅が 1 日の幅であること。開いた時の横の位置（週の途中の日と、月の途中の日）と、期間を移っても横の位置が変わらないこと。月に今の時刻の線が出ないこと。見える幅が期間より 1 狭い時は下限の幅、1 広い時は端まで広がること。左の欄が見える幅を埋めた時に、固定をやめること。悪い幅と悪い上限で投げること。見出しの日付と時刻が、横にスクロールしても、下のマスと同じ位置にあること。今の時刻の線が、今日の無い期間に出ないこと
 - **行（Primitives）:** 2 つの行に出る予定の箱が 2 つで、日の表示では 1 つであること。同じ行の `Key` が 2 つで投げること。割り当ての無い予定が現れると行が足され、無くなると消えること。一覧に無い `Key` だけの予定がこの行に出て、`Resources` が変わらないこと。一覧を渡さない時に、左の欄が無く 1 行であること。まとまりの順と、入らない行の位置。左の欄の列の初めの幅と、`Width` を渡した時の幅。まとまりを畳むと中の行が無くなり、開くと戻ること。`CollapsedGroups` をアプリが書いた時と、使う人が押した時の両方。まとまりの見出しが、中の行が見えている間だけ上に残ること。畳んだ帯が、中の予定の区間の和と同じこと（乱数の予定で、1 分ごとに比べる）
+- **左の欄の幅を変える（Primitives、Fluent）:** 引いた時と、キーの 10 と 40 の幅。狭い側の 40 と、広い側の見える幅の半分。止めた列が変わらず、全部を止めると Tab の止まりが無いこと。2 度押しが、名前に合い、長いまとまりの名前に合わないこと。狭い窓で、左へ出た見出しに Tab で戻れること。知らせる文。フォーカスのある見出しと、引いている見出しのゴールデン（ライト、ダーク、ハイコントラスト）
 - **積み方（Primitives）:** 乱数の予定で、「同じ段の 2 つは重ならない」「どの予定も、上の段に空きが無い」「終日の予定が、時刻のある予定より上にある」を確かめる。深夜をまたぐ予定と 24 時間以上の予定が 1 本であること。平日だけの週で、金曜から月曜への帯がつながること。長さ 0 の予定の幅。上限のある時の「他 N 件」の数と、吹き出しの中身。計算した行の高さが、行の実際の高さと同じこと
 - **題名（Core の §3.4 のテストと、Primitives の 1 件）:** 予定の始まりが左へ出ても、題名の枠が左の欄の右の端にあること。箱の終わりが近づくと、題名が箱の中に収まるように切れ、戻ると元の幅になること
 - **ドラッグ（Primitives、行 SC9）:** 上の表の 4 行と、割り当てなしからの移動。時刻も動かした時に、全部の行の箱が動くこと。`CanChange` を呼ぶ回数が、マスか行の変わった回数と同じこと。断られたら行も時刻も戻ること。見出しの行に落とせないこと。長さを変える間に行が変わらないこと。なぞった行が `AppointmentDraft.Resources` で `OpenEditor` に渡ること。標準の画面の欄が、一覧を渡した時だけ出て、2 つ選んで保存すると 2 つの `Key` が渡ること。変わらない所で離すと `Change` を呼ばないこと

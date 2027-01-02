@@ -8,7 +8,7 @@ namespace XylemUI.Platform.Windows;
 
 /// <summary>
 /// Reads when the GPU finished a frame that was not finished at the end of its callback: a thread pool wait on the frame's event,
-/// whose callback stores the counter with one interlocked write (design §2.11, "GPU の時間で決める 2 ms の判定", row R2).
+/// whose callback stores the counter with one interlocked write (design §2.11, "余裕", row R2).
 /// </summary>
 /// <remarks>
 /// <para>

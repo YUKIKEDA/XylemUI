@@ -116,17 +116,25 @@ internal static partial class LayoutEngine
 
         // The sizing keywords of the minimum and the maximum (row L3, Issue #1188), as an absolutely positioned child's: stretch takes
         // the area less the margins, and a content keyword measures the item. The limits are copied out of the style before the
-        // item is measured, and the style is not read after it (design §2.5).
+        // item is measured, and the style is not read after it (design §2.5). A stretched item's children's percentages see its
+        // fixed limits only (Issue #1911).
+        float percentHeight = float.NaN;
         if (tree.Nodes.GetRef(item.Node).Layout.HasKeywordLimits)
         {
             var areaSize = new OptionalSize(area.Width, area.Height);
             OptionalSize styleMin = MinSize(in s, areaSize);
             bool heightStretched =
                 vertical.Keyword == AlignItemsKeyword.Stretch && float.IsNaN(inherent.Height) && !margin.Top.IsAuto && !margin.Bottom.IsAuto;
+            var keywordLimits = KeywordLimits.Of(in s);
+            if (heightStretched && HasContentKeywordHeightLimit(keywordLimits))
+            {
+                percentHeight = Maybe.Clamp(stretch.Height, min.Height, max.Height);
+            }
+
             ResolveKeywordLimits(
                 tree,
                 item.Node,
-                KeywordLimits.Of(in s),
+                keywordLimits,
                 inherent,
                 areaSize,
                 stretch,
@@ -229,6 +237,7 @@ internal static partial class LayoutEngine
             vertical = sharesRows ? new ItemAlignment(AlignItemsKeyword.Stretch) : vertical;
             min = new OptionalSize(sharesColumns ? float.NaN : min.Width, sharesRows ? float.NaN : min.Height);
             max = new OptionalSize(sharesColumns ? float.NaN : max.Width, sharesRows ? float.NaN : max.Height);
+            percentHeight = sharesRows ? float.NaN : percentHeight;
         }
 
         // Not stretched, and no height that gives it through the aspect ratio: the fit-content width in the area.
@@ -247,7 +256,9 @@ internal static partial class LayoutEngine
             RequestedAxis.Both
         );
         float baseline = float.NaN;
-        Size laidOut = measureOnly ? MeasureBaseline(tree, item.Node, in input, out baseline) : LayoutChild(tree, item.Node, in input, commit: true);
+        Size laidOut = measureOnly
+            ? MeasureBaseline(tree, item.Node, in input, out baseline)
+            : LayoutWithPercentHeight(tree, item.Node, in input, percentHeight);
         var final = new OptionalSize(Maybe.Or(size.Width, laidOut.Width), Maybe.Or(size.Height, laidOut.Height)).Clamp(min, max);
 
         float y = AlignInArea(top, bottom, vertical, final.Height, marginTop, marginBottom, item.BaselineShim);

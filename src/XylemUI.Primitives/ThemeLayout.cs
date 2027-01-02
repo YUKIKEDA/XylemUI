@@ -116,6 +116,19 @@ internal static class ThemeLayout
     }
 
     /// <summary>
+    /// Gives an element a least width unless its least width is already larger: a least width in pixels below it, or none, becomes
+    /// it; a larger one, or one the app gave in another unit, stays (a settings row's editor, Issue #2414).
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="width">The least width, in pixels.</param>
+    /// <returns>The same element.</returns>
+    public static Element AtLeastWide(Element element, float width)
+    {
+        Length least = element.Tree!.WrittenStyleOf(element.Node).MinWidth;
+        return least.IsAuto || (least.Kind == LengthKind.Px && least.Value < width) ? element.MinWidth(width) : element;
+    }
+
+    /// <summary>
     /// Makes an element a column whose height may go below its content's, so that a box that scrolls inside shrinks to the room. The
     /// gaps between its children stay (Issue #2109).
     /// </summary>

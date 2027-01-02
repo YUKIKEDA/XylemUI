@@ -479,6 +479,32 @@ src\Todo.cs:42 App.Todo.Row  42.7 #row
 | 止める | 読んでいない | Pause と Resume（416〜431 行目） | 読んだ所には無い |
 | 重ねる場所 | ブラウザーが描く（`OverlayModel.ts` 263・264 行目） | 上の端に幅いっぱい（`app.dart` 1745 行目） | 右上に 360×64（`CompositionTargetOverlays.cs` 156・157 行目） |
 
+**描き直した理由の一覧の形（行 DT4d）**
+
+中身は `invalidations` の結果と同じで、並びも同じである（導いた。「どれも命令と同じ数を出す」から）。
+
+- **置き場所（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 右半分の `Values`、`Changes` の横の、3 つ目の切り替え `Redraws` である。記録のボタンは、その切り替えの一番上に置く（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **記録の対象:** 始めた時に選んでいた部品の窓である。記録の間に別の窓の部品を選んでも、変わらない（導いた。「対象は、選んだ部品の窓」から）。結果の上に、窓の名前、記録した秒、変化の数を出す（例: `Window "Main": 12.3 s, 340 changes`。[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **記録の間（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 経った秒と変化の数だけを出し、一覧は出さない。例は `Recording… 12 s, 340 changes` である（文の形は記録中の絵で[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）。秒は 1 秒ごとに新しくする（作り手の選択）
+- **1 件の形（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 2 行と、部品の例を 3 つまで並べる
+  - 1 行目は、`ファイル:行` のリンクと、書いたメソッドの名前である。アプリの行の無い変化は、`From XylemUI: animation` のように、何がしたかを出す（作り手の選択）
+  - 2 行目は、書いた回数、部品の数、フレームの数、種類ごとの変化の数である。例は `12 writes, 30 parts, 8 frames: layout 20, paint 10` である（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **押した時（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 場所を押すと、木の「作った場所」と同じ決まりでエディターを開く。開けない時の知らせは、この切り替えの中に出す（作り手の選択）。部品の例を押すと、木でその部品を選ぶ。今は無い部品には `not shown now` と出し、押せなくする
+- **残す長さ（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 結果は、次の記録を始めるまで残す。消すボタンは置かない。道具の窓を閉じると捨てる
+- **文言（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2029#issuecomment-8285150432)）:** 端末や AI の記録が動いている時は `A recording from the terminal or an agent is running`、5 分で止まった時は `Stopped after 5 minutes`、古い変化を捨てた時は `Dropped 120 older changes`、1 件も無い時は `No part was drawn again` である
+- **読み上げ:** 記録を終えた時に、`Recorded 12 lines of code, 340 changes` を 1 度知らせる（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）
+- **キー:** 記録を始めるキーは付けない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2330#issuecomment-8287725080)）。アプリのキーとぶつからないからである
+
+比べたもの:
+
+| | Flutter DevTools（9636171a の `rebuild_stats.dart`） | React DevTools（599f5cd0 の `Profiler/`） | Avalonia（11.3.0） |
+| --- | --- | --- | --- |
+| 始めと終わり | 数える切り替え 1 つ（126 行目） | 1 つのボタン、`Start profiling` と `Stop profiling`、Ctrl+E（`RecordToggle.js` 36 行目） | 理由の一覧は無い。描き直した四角を重ねる切り替え（`MainViewModel.cs` 118〜121 行目） |
+| 記録の間 | 表が変わり続ける | 「記録中」の画面だけ（`Profiler.js` 127・128 行目） | — |
+| 1 件 | 部品、回数、`file:line` の 1 行（80〜90 行目）。回数の多い順（186 行目） | 部品ごとの「Why did this render?」（`WhatChanged.js` 59〜142 行目） | — |
+| 押した時 | エディターで開く（230 行目） | 読んでいない | — |
+| 消す | Clear（118 行目） | Clear。記録中は押せない（`ClearProfilingDataButton.js` 32〜34 行目） | — |
+
 **画面で値を試す（行 DT6）**
 
 試した値の仕組みは、上の「動いているアプリの値を変えて試す」（行 DT5）のままである。端末や AI が変えた値も、画面で変えた値も、同じ 1 つの一覧に入る。

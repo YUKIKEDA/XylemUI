@@ -48,11 +48,12 @@ jobs:
         os: ${{ fromJSON(github.ref == 'refs/heads/main' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         # The Windows jobs, added to the ones above.
         #
-        # On Windows the gate is split into three jobs on runners of their own, which together run every step of build.ps1: the
-        # test projects without windows in both configurations, the window test projects and NVDA in Release, and the window test
-        # projects in Debug. The window tests and NVDA take the foreground, so on one runner they run one after the other; on
+        # On Windows the gate is split into four jobs on runners of their own, which together run every step of build.ps1: the
+        # test projects without windows in both configurations, the window test projects and NVDA in Japanese in Release, NVDA in
+        # English in Release, and the window test projects in Debug. The window tests and NVDA take the foreground, so on one runner they run one after the other; on
         # separate runners they do not meet. In one job the gate took 51.3 minutes on a06f2ab8 (run 50522735839): 24.9 of window
-        # tests, 4.8 of NVDA, 10.8 of the other tests, and 6.8 of the two builds (Issue #1463).
+        # tests, 4.8 of NVDA, 10.8 of the other tests, and 6.8 of the two builds (Issue #1463). NVDA took 18.6 minutes on c82f1ea97
+        # (133 tests, run 53258785711), which made its job the longest, 28 minutes, and its two languages are two jobs since (Issue #2446).
         include:
           - os: windows-latest
             part: no windows
@@ -60,9 +61,13 @@ jobs:
             id: no-windows
             args: -WindowTests Exclude
           - os: windows-latest
-            part: windows and NVDA, Release
+            part: windows and NVDA ja, Release
             id: windows-release
-            args: -WindowTests Only -Configuration Release -ScreenReader
+            args: -WindowTests Only -Configuration Release -ScreenReader -ScreenReaderLocale ja
+          - os: windows-latest
+            part: NVDA en, Release
+            id: nvda-en
+            args: -WindowTests ScreenReader -Configuration Release -ScreenReader -ScreenReaderLocale en
           - os: windows-latest
             part: windows, Debug
             id: windows-debug

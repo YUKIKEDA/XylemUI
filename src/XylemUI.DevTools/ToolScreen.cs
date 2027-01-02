@@ -15,12 +15,14 @@ namespace XylemUI;
 /// <param name="editors">What starts the editor.</param>
 /// <param name="folder">The folder the window's place is kept in.</param>
 /// <param name="tried">The values that are tried on the app, also by the commands.</param>
+/// <param name="recordingTime">The clock of the recordings, the one the commands' recordings have.</param>
 internal sealed partial class ToolScreen(
     Func<IReadOnlyList<InspectedWindow>> windows,
     UiDispatcher dispatcher,
     IEditorPrograms editors,
     string folder,
-    TriedParts tried
+    TriedParts tried,
+    TimeProvider recordingTime
 )
 {
     // The space at the sides of the values, as wide as the padding of a hyperlink button: the link's text starts where the others do.
@@ -219,22 +221,25 @@ internal sealed partial class ToolScreen(
     /// <summary>
     /// Opens the line that made the selected part in an editor, or puts it in the clipboard and says so.
     /// </summary>
-    internal void OpenPlace()
+    internal void OpenPlace() => OpenPlace(_place.Peek(), _message);
+
+    // A line of the app's code in an editor, or in the clipboard; what happened goes to the message.
+    private void OpenPlace(ChangePlace? at, Signal<string> message)
     {
-        if (_place.Peek() is not { File: { } file } place)
+        if (at is not { File: { } file } place)
         {
             return;
         }
 
         if (EditorLauncher.Open(editors, file, place.Line) is not { } reason)
         {
-            _message.Set(string.Empty);
+            message.Set(string.Empty);
             return;
         }
 
         string where = string.Create(CultureInfo.InvariantCulture, $"{file}:{place.Line}");
         bool copied = _clipboard?.SetText(where) ?? false;
-        _message.Set(reason + (copied ? " Copied " : " The clipboard did not take ") + where + ".");
+        message.Set(reason + (copied ? " Copied " : " The clipboard did not take ") + where + ".");
     }
 
     /// <summary>
@@ -298,6 +303,7 @@ internal sealed partial class ToolScreen(
 
     private void Stop()
     {
+        StopRecording();
         Picker.Close();
         LeaveOverlay();
         KeepPopups(false);
@@ -565,7 +571,7 @@ internal sealed partial class ToolScreen(
                 Elements.Text(() => _label.Get()).FontWeight(new FontWeight(600)).TextTrimming(TextTrimming.End).TestId("part"),
                 Show(hasFile, () =>
                     Fluent
-                        .HyperlinkButton(Elements.Text(() => PlaceText(_place.Get())), () => Post(OpenPlace))
+                        .HyperlinkButton(Elements.Text(() => PlaceText(_place.Get())), () => Post(() => OpenPlace()))
                         .AlignSelf(AlignItems.FlexStart)
                         .Margin(-Inset, 0, 0, 0)
                         .TestId("place")
