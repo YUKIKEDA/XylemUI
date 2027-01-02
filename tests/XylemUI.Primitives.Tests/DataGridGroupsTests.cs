@@ -214,7 +214,7 @@ public sealed class DataGridGroupsTests
 
         public string[] SelectedKeys() => [.. Selection.SelectedKeys(Rows, s => s)];
 
-        public string FocusedName() => App.AccessibilityTree().Find(App.Tree.Focus.Focused)?.Name ?? string.Empty;
+        public string FocusedName() => App.AccessibilityTree().Find(App.Tree.MainWindow.Focus.Focused)?.Name ?? string.Empty;
 
         // The names of the lines, top to bottom: each header's (a city), and each row's first cell's text.
         public string[] LineNames()
