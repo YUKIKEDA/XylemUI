@@ -14,6 +14,7 @@ namespace XylemUI;
 /// <param name="State">The display list's state (<see cref="StateRecord"/>) with its transform and its clips, or -1 outside every state.</param>
 /// <param name="Group">The innermost clip's layer around it (a <see cref="GroupRecord"/>), whose clips are applied too, or -1.</param>
 /// <param name="Opacity">The product of the opacities of the groups around it that have ended: of all of them in a finished list.</param>
+/// <param name="Node">The node that takes the pointer over the part, or none when nothing does.</param>
 internal readonly record struct NativeViewEntry(
     INativeView View,
     float Left,
@@ -22,7 +23,8 @@ internal readonly record struct NativeViewEntry(
     float Height,
     int State = -1,
     int Group = -1,
-    float Opacity = 1
+    float Opacity = 1,
+    NodeHandle Node = default
 )
 {
     /// <inheritdoc/>

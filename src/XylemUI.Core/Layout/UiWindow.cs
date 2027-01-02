@@ -229,6 +229,12 @@ internal sealed class UiWindow
     internal int LayoutRequestsMade { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether requests were laid out outside a frame since the last one (<see
+    /// cref="LayoutEngine.RunLayoutPass(UiTree)"/>): the next frame does not find them, and goes on as if it had laid them out.
+    /// </summary>
+    internal bool LaidOutOutside { get; set; }
+
+    /// <summary>
     /// Gets the nodes whose change needs paint, hit testing, or semantics but no layout. A frame of <see cref="WindowFrames"/>
     /// takes them (<see cref="TakePaintUpdates"/>), clears their marks, and draws the tree again.
     /// </summary>
@@ -255,6 +261,12 @@ internal sealed class UiWindow
     /// input, which a virtualized list asks before it takes a row out (design §3.4, "The rows that leave the range").
     /// </summary>
     internal Func<NodeHandle, bool>? HoldsPointer { get; set; }
+
+    /// <summary>
+    /// Gets or sets what a native view calls when its own cursor (<see cref="INativeView.Cursor"/>) changes: the window's input, which shows it
+    /// at once while the pointer is over the view.
+    /// </summary>
+    internal Action? NativeCursorChanged { get; set; }
 
     /// <summary>
     /// Gets or sets what takes back the press on a node or one of its descendants, so that its release makes no click: the window's

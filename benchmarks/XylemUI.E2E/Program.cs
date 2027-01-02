@@ -133,6 +133,12 @@
 //   image-tree [frames]        a frame of 100 image elements against 100 boxes, its CPU time and bytes (row IM1, 1b-2)
 //   image-scroll [frames]      the 100 images of design §11.3 scrolled under the default limits of the image cache: the frame's
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
+//   image-windows [frames]     no window: two windows of an app that show the same 100 images, painted in turn: the frame's CPU
+//                              time and bytes, and the textures (row RP1, ImageWindowsCost.cs)
+//   image-renderers [frames] [--warp]  no window: the CPU time of the renderer's Draw of 100 images, on one renderer and on two of
+//                              one device, against 100 boxes (row RP1)
+//   image-across-windows [report]  opens windows for about 6 s: one picture in two windows, one that moves between them, and a lost
+//                              device, with the decodes, the uploads, the textures, and the pixels (row RP1, ImageAcrossWindows.cs)
 //   listbox                    no window: a list box of 10,000 items, and one in 100 groups: the arrows', typing's, the band's,
 //                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs); with
 //                              --a11y, the lists in groups with the accessibility tree, its update a stage of its own
@@ -188,6 +194,9 @@
 //   schedule-timeline [--a11y-tree]  the timeline of a week of 300 rows with 60 appointments each: the rows' layout, the frames that
 //                              open it, show another week, scroll it both ways, change its width, and fold a group, and those of a
 //                              scroll without the lines of the times and without the titles that stay (row SC8, ScheduleCost.Timeline.cs)
+//   schedule-timeline-drag     the same timeline without a look: the frames of drags of an appointment from a row to the next and
+//                              back, of its start and its end, at the edges where it scrolls, and of a trace over free time (row SC9,
+//                              ScheduleCost.TimelineDrag.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
@@ -207,6 +216,9 @@
 //                              (row P02d2); with fluent, Fluent's tooltip on its board under the theme (row B6, TooltipCost.cs)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
+//   popup-over-view <width> <height> [rounds] [scene]  opens a window: popups over a native view opened and closed, their pictures' time
+//   popup-fade [frames]  opens a window: a fading dialog over a native view, its picture's edges read from the screen
+//                              and memory (row NV1, PopupOverViewCost.cs)
 //   popup-place                100 open popups of Transient whose anchors move in each frame: the frame that places them again,
 //                              and its bytes (row B6, PopupPlaceCost.cs)
 //   fluent-teaching-tip        100 open Fluent teaching tips whose anchors move in each frame: the frame that places them and
@@ -598,6 +610,9 @@ return SceneErrors.Finish(
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),
         "image-scroll" => ImageCost.Scroll(Number(1, 600)),
+        "image-windows" => ImageWindowsCost.Windows(Number(1, 600)),
+        "image-renderers" => ImageWindowsCost.Renderers(Number(1, 600), args.Contains("--warp")),
+        "image-across-windows" => ImageAcrossWindows.Run(args.Length > 1 ? args[1] : null),
         "external-surface-window" => ExternalSurfaceWindow.Run(args.Length > 1 ? args[1] : "."),
         "external-surface" => ExternalSurfaceCost.Run(args[1], Number(2, 1280), Number(3, 720), Number(4, 6), Number(5, 10)),
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
@@ -655,6 +670,7 @@ return SceneErrors.Finish(
         : DatePickerCost.Run(),
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "schedule-timeline" => ScheduleCost.RunTimeline(args.Contains("--a11y-tree")),
+        "schedule-timeline-drag" => ScheduleCost.RunTimelineDrag(),
         "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree"), month: args.Contains("--month")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
@@ -682,6 +698,8 @@ return SceneErrors.Finish(
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
         "popup-place" => PopupPlaceCost.Run(),
+        "popup-over-view" => PopupOverViewCost.Run(Number(1, 640), Number(2, 400), Number(3, 40), args.Length > 4 ? args[4] : "menu"),
+        "popup-fade" => PopupOverViewCost.Fade(Number(1, 600)),
         "fluent-teaching-tip" => FluentTeachingTipCost.Run(),
         "toast" => ToastCost.Run(),
         "teaching-tip" => TeachingTipCost.Run(),

@@ -43,9 +43,11 @@ internal sealed partial class StepWatch
 
     /// <summary>
     /// The longest a step waits; a step that reaches it is marked in the transcript. NVDA's watchdog logged its core standing
-    /// still for 3.7 s after a key (run 50609726486), and its keyboard hook took no key for 5 s (run 51062747341).
+    /// still for 3.7 s after a key (run 50609726486), its keyboard hook took no key for 5 s (run 51062747341), and its core stood still
+    /// for 7.7 s after Escape, whose speech came after the 6 s that a step waited then (job 165019018368). The limit is about twice the
+    /// longest of these.
     /// </summary>
-    public static readonly TimeSpan Limit = TimeSpan.FromSeconds(6);
+    public static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
 
     // The entries that end NVDA's focus handler without queuing an event.
     private static readonly string[] Dropped =
