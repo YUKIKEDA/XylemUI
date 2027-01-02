@@ -2964,12 +2964,14 @@ public static TextSpanScope CombineUpright(this ref NodeTextWriter writer);     
 - `Upright` は、すべての字を立てる。その範囲の BiDi の向きは左から右として扱う（CSS §5.1）
 - `Sideways` は、すべての字を右へ 90 度寝かせる（CSS §5.1）
 - 導いた: UAX #50 の表は、UAX #9 と UAX #14 の表と同じく、`vendor/versions.lock` の UCD の `VerticalOrientation.txt` から生成器で作る（上の「表の作り方」）
+- 作り手の選択: 表は、UAX #9 の表と同じく、ほかの性質の表とは別の 2 段の表にする（`VerticalOrientations.g.cs`）。ほかの性質の表に足すと、縦書きを使わない文も、引くたびに大きくなった値の表を読む
+- 作り手の選択: Tr の字に縦の形があるかは、立てる部分を一度縦に整形し、その字の字形が文字の表（cmap）の字形と同じかで見分ける（`VerticalRuns`）。Tr の字を持たない部分は、この整形をしない
 
 **整形（導いた）**
 
 - 立てる字の run は、HarfBuzz のバッファの向きを `HB_DIRECTION_TTB` にして整形する。HarfBuzz は TTB のバッファに `vert` と `vkrn` を自分で掛け、`kern`・`liga`・`calt` などの横だけの機能を掛けない（harfbuzz の `src/hb-ot-shape.cc`）
 - `vrt2` は使わない。OpenType の機能の登録簿は `vrt2` を `vert` と一緒に使うことを禁じ、CSS も `vrt2` を使わない（CSS Writing Modes 4 §5.1.2）。§8.3 の `vrt2` の記述は、この節で直した
-- 送りと原点は、書体の `vmtx` と `VORG` から HarfBuzz が読む（`hb_font_get_glyph_v_advances`、`hb_font_get_glyph_v_origins`）。`vmtx` の無い書体では、HarfBuzz の代わりの値（送りは 1 em）を使う。CSS も、縦の寸法の無い書体では作ることを求める（CSS §5.1.1）
+- 送りと原点は、書体の `vmtx` と `VORG` から HarfBuzz が読む（`hb_font_get_glyph_v_advances`、`hb_font_get_glyph_v_origins`）。`vmtx` の無い書体では、HarfBuzz の代わりの値を使う。導いた（この節の整形は HarfBuzz が決める）: その値は、送りが書体の横書きの行の高さ（ascender − descender）で、字の箱を送りの上下の中央に置く（[HarfBuzz 14.5.1 の `src/hb-ot-font.cc` 766〜791 行目](https://github.com/harfbuzz/harfbuzz/blob/14.5.1/src/hb-ot-font.cc#L766-L791)）。設計の初めの版は、HarfBuzz の代わりの値を「送りは 1 em」と書き違えていた。1 em は、HarfBuzz の縦の寸法の表の既定の値（`hb-ot-hmtx-table.hh` の `default_advance`）で、`vmtx` の無い書体では使われない（行 P03c1 のテストで、`vmtx` の無い書体の送りが行の高さになることを確かめた）。代わりの値を使う決まりは変わらない。CSS も、縦の寸法の無い書体では作ることを求める（CSS §5.1.1）
 - 寝かせる run は、横書きと同じく横の寸法と機能で整形し、右へ 90 度回して置く。機能は横書きと同じで、書体に `vrtr` があれば掛ける（CSS §5.1.1）。回した run のベースラインは、行の中央のベースラインに合わせる（CSS Writing Modes 4 §4.2 の縦書きの既定のベースライン `central`）
 - `vert` の無い書体の約物（決定、2 巡目: 右上へ移す）: HarfBuzz は、書体が `vert` を持たない時、Unicode の縦の形（U+FE10〜U+FE19 など）の字形が書体にあれば、それに替える（`hb_ot_rotate_chars`）。それも無い時、「、」と「。」（Tu）は横書きの字形のまま立ち、マスの左下に来る。この 2 つは、字形をマスの右上へ、横と縦に半角ずつ移して置く（JLREQ の縦書きの句読点の位置）。「」（）ー〜などの Tr の字は、縦の形が無ければ寝かせるので、移さない。作り手の選択: `vert` が効いたかは、横書きの字形の番号と比べて見分ける
 - 約物の空き（§4.14）は、縦書きでは `halt` の代わりに `vhal` を使う。`vchw` は使わない。登録簿は、JLREQ の空きを自分で組む処理系に `vchw` を使わないよう書く
@@ -3018,7 +3020,7 @@ public static TextSpanScope CombineUpright(this ref NodeTextWriter writer);     
 **費用（導いた）**
 
 - 縦書きを使わない文は、整形と折り返しの道が横書きのままである。作り手の選択: 文字の葉が向きを持つビットは、今の詰め物に収まるかを P03c2 で `Unsafe.SizeOf` を読んで確かめ、収まらなければ増える分を PR に書く。P03c2 で、横書きの `resize-text` と `text-spacing` の時間と割り当てが main のばらつきの中にあることを N100 で測る
-- 縦書きの文は、寝かせる run ごとに横の整形を 1 回、縦中横の範囲ごとに 1 回多く整形する
+- 縦書きの文は、寝かせる run ごとに横の整形を 1 回、縦中横の範囲ごとに 1 回、Tr の字を持つ立てる部分ごとに、向きを見分ける縦の整形を 1 回多く整形する
 
 **確かめ方**
 
