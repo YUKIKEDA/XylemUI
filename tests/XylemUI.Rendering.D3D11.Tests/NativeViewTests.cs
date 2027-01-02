@@ -718,6 +718,7 @@ public sealed unsafe class NativeViewTests(UiThreadFixture ui)
             }
 
             int taken = 0;
+            PerformanceAssert.EndBackgroundGc();
             long start = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 20 && taken == i; i++)
             {

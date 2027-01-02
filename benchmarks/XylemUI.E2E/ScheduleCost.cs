@@ -22,7 +22,7 @@ namespace XylemUI.E2E;
 // of January 2000 with N appointments over its 42 days (row SC3): the frame that makes it, the frame that shows February or January
 // again, and the frame of a height that leaves room for a line less or more. A step that asked for no appointments, or did not move
 // the hours, throws.
-internal static class ScheduleCost
+internal static partial class ScheduleCost
 {
     private static readonly DateOnly Sunday = new(2000, 1, 2);
 
@@ -71,7 +71,7 @@ internal static class ScheduleCost
             ? cycles
             : throw new InvalidOperationException("QueryThreadCycleTime did not return the thread's cycles.");
 
-    private sealed class ScheduleScene : IDisposable
+    private sealed partial class ScheduleScene : IDisposable
     {
         private readonly DirectWriteFontProvider _fonts = new();
         private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
@@ -83,32 +83,25 @@ internal static class ScheduleCost
         private readonly bool _a11y;
         private readonly int _appointments;
         private readonly bool _month;
+        private readonly bool _timeline;
         private readonly Signal<bool> _shown = Signal.Create(true);
         private readonly Signal<DateOnly> _date = Signal.Create(Sunday);
         private readonly Signal<float> _height = Signal.Create(640f);
+        private readonly Signal<float> _width = Signal.Create(960f);
         private int _made;
         private int _asked;
         private AppointmentDraft? _draft;
 
         public ScheduleScene(bool fluent, bool a11y, int appointments, bool month)
+            : this(fluent, a11y, appointments, month, timeline: false, scene => scene.Hours(fluent, month)) { }
+
+        private ScheduleScene(bool fluent, bool a11y, int appointments, bool month, bool timeline, Func<ScheduleScene, Element> schedule)
         {
-            (_a11y, _appointments, _month) = (a11y, appointments, month);
+            (_a11y, _appointments, _month, _timeline) = (a11y, appointments, month, timeline);
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
-            var options = new ScheduleOptions<int>
-            {
-                Date = _date,
-                View = Signal.Create(month ? ScheduleView.Month : ScheduleView.Week),
-                Change = static _ => null,
-                CanChange = _ =>
-                {
-                    _asked++;
-                    return true;
-                },
-                OpenEditor = request => _draft = request.Draft,
-            };
             UiWindow.Current = _tree.MainWindow;
             try
             {
@@ -116,9 +109,9 @@ internal static class ScheduleCost
                 {
                     Element Window() => Show(_shown, () =>
                         {
-                            Element schedule = fluent ? Fluent.Schedule(Week, options) : Primitive.Schedule(Week, options);
-                            _ = Effect.Create(() => schedule.Height(_height.Get()));
-                            return schedule.Width(960);
+                            Element shown = schedule(this);
+                            _ = Effect.Create(() => shown.Height(_height.Get()).Width(_width.Get()));
+                            return shown;
                         });
 
                     Signal<FluentTheme> theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
@@ -159,6 +152,11 @@ internal static class ScheduleCost
 
                 return stage;
             });
+            if (_timeline)
+            {
+                return;
+            }
+
             if (_month)
             {
                 // The month makes its boxes in the one frame, and shows only those with a line.
@@ -179,7 +177,9 @@ internal static class ScheduleCost
         private (int Frames, double LongestUs, double QuietUs) Fill()
         {
             (int frames, double longest, double quiet) = (0, 0, 0);
-            while (frames == 0 || _tree.MainWindow.Animations.Count > 0)
+
+            // A timeline makes the boxes in view alone; its scroll bars fade by the clock, which would keep this going.
+            while (frames == 0 || (!_timeline && _tree.MainWindow.Animations.Count > 0))
             {
                 int collections = GC.CollectionCount(0);
                 long start = Stopwatch.GetTimestamp();
@@ -317,6 +317,24 @@ internal static class ScheduleCost
             _fonts.Dispose();
         }
 
+        // The schedule of a week or a month.
+        private Element Hours(bool fluent, bool month)
+        {
+            var options = new ScheduleOptions<int>
+            {
+                Date = _date,
+                View = Signal.Create(month ? ScheduleView.Month : ScheduleView.Week),
+                Change = static _ => null,
+                CanChange = _ =>
+                {
+                    _asked++;
+                    return true;
+                },
+                OpenEditor = request => _draft = request.Draft,
+            };
+            return fluent ? Fluent.Schedule(Week, options) : Primitive.Schedule(Week, options);
+        }
+
         private static PointerInput Wheel(float step) =>
             new(PointerInputKind.Wheel, 500, 400, PointerButton.None, 0, 0, 0, TimeSpan.Zero, PointerType.Mouse, new Vector2(0, step));
 
@@ -413,11 +431,11 @@ internal static class ScheduleCost
                 }
             }
 
-            double Median(Func<Stage, double> read)
+            double Median(Func<Stage, double> read, bool quiet = false)
             {
-                double[] sorted = [.. stages.Select(read)];
+                double[] sorted = [.. stages.Where(s => !quiet || s.Collections == 0).Select(read)];
                 Array.Sort(sorted);
-                return sorted[sorted.Length / 2];
+                return sorted.Length == 0 ? 0 : sorted[sorted.Length / 2];
             }
 
             static double Whole(Stage s) => s.InputUs + s.LayoutUs + s.A11yUs + s.DrawUs;
@@ -427,6 +445,12 @@ internal static class ScheduleCost
             report.Number(prefix + "draw_stage_us_p50", Median(static s => s.DrawUs));
             report.Number(prefix + "frame_us_p50", Median(Whole));
             report.Number(prefix + "frame_us_max", stages.Max(Whole));
+
+            // Where about half the frames have a collection, the median of all of them tells little.
+            report.Number(prefix + "quiet_frame_us_p50", Median(Whole, quiet: true));
+            report.Number(prefix + "frames", stages.Length);
+            report.Number(prefix + "collecting_frames", stages.Count(static s => s.Collections > 0));
+            report.Number(prefix + "bytes_p50", Median(static s => s.InputBytes + s.LayoutBytes + s.A11yBytes + s.DrawBytes));
             report.Number(prefix + "frame_cycles_p50", Median(static s => s.Cycles));
             int slowest = Array.IndexOf(stages, stages.MaxBy(Whole));
             report.Number(prefix + "slowest_number", slowest);
