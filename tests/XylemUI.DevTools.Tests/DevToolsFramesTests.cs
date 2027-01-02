@@ -425,6 +425,50 @@ public sealed class DevToolsFramesTests
     }
 
     /// <summary>
+    /// What the tools draw over the window is in a stage of its own: it makes no frame of the app longer or slow (design §12.6, "数えない物").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box that takes 2 ms to draw, a screen of 60 Hz, and an overlay that takes 30 ms.
+    ///
+    /// Steps:
+    /// - Draw the box again with the overlay set as the part's frame, and as the graph.
+    ///
+    /// Expected:
+    /// - The frame has 30 ms of the tools, a total of 2 ms, and is not slow.
+    /// </remarks>
+    /// <param name="graph">Whether it is the graph.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ToolsStage_IsNotInTheTotal(bool graph)
+    {
+        var clock = new ManualClock();
+        await using HeadlessApp app = await StartAsync(clock, static color => color.Set(Blue));
+        using var tools = new Tools(app, frames: clock);
+        WindowFrames frames = app.Core.Frames;
+        var slow = new SlowOverlay(clock);
+        if (graph)
+        {
+            frames.SetGraph(slow);
+        }
+        else
+        {
+            frames.SetOverlay(slow);
+        }
+
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(app.Find("box"));
+        _ = app.PumpAndSettle();
+
+        FrameRecord frame = frames.Log![frames.Log.Count - 1];
+        Assert.Equal(FrameMarks.Drawn, frame.Marks);
+        Assert.Equal((30f, 2f, false), (frame.Stages[(int)FrameStage.Tools], frame.Total, frame.IsSlow));
+        Assert.True(frame.Interval > 0);
+    }
+
+    /// <summary>
     /// The default lists the five slowest frames, the longest first; "last" lists the newest, in their order.
     /// </summary>
     /// <remarks>
@@ -556,6 +600,15 @@ public sealed class DevToolsFramesTests
 
     private static double[] TotalsOf(JsonElement result) =>
         [.. result.GetProperty("frames").EnumerateArray().Select(frame => frame.GetProperty("total").GetDouble())];
+
+    private sealed class SlowOverlay(ManualClock clock) : IWindowOverlay
+    {
+        public Handle<UiNode> Draw(WindowFrames frames, DisplayList list)
+        {
+            clock.Advance(30);
+            return default;
+        }
+    }
 
     // A box "box" whose draw takes 2 ms.
     private static Task<HeadlessApp> StartAsync(ManualClock clock, Action<Signal<Paint>> click)
