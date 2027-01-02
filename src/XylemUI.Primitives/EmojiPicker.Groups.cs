@@ -152,9 +152,9 @@ public static partial class Primitive
             for (int step = 1; step <= count; step++)
             {
                 NodeHandle next = _buttons[(((place + (by * step)) % count) + count) % count];
-                if (_tree.Focus.CanFocus(next))
+                if (_tree.WindowOfPart(next).Focus.CanFocus(next))
                 {
-                    _ = _tree.Focus.Focus(next);
+                    _ = _tree.WindowOfPart(next).Focus.Focus(next);
                     return;
                 }
             }

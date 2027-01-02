@@ -151,7 +151,7 @@ internal static class FluentNavigationCost
             {
                 Time(Select, input, layout, draw);
                 _runs = 0;
-                while (_tree.Animations.Count > 0)
+                while (_tree.MainWindow.Animations.Count > 0)
                 {
                     Time(Tick, tick, moveLayout, moveDraw);
                 }
@@ -233,14 +233,14 @@ internal static class FluentNavigationCost
         private void Tick()
         {
             _time.Now += Step;
-            _tree.Animations.Tick(_time.Now);
+            _tree.MainWindow.Animations.Tick(_time.Now);
         }
 
         // The frames of the motion, each the clock moved by 16 ms, until none runs.
         private int Rest()
         {
             int frames = 0;
-            while (_tree.Animations.Count > 0)
+            while (_tree.MainWindow.Animations.Count > 0)
             {
                 _time.Now += Step;
                 _frames.RunFrame();

@@ -12,7 +12,7 @@ namespace XylemUI;
 /// nothing.
 /// </summary>
 /// <remarks>
-/// It belongs to the UI thread, as the tree does. The tree asks for a frame (<see cref="UiTree.FrameNeeded"/>) when work is first
+/// It belongs to the UI thread, as the tree does. The tree asks for a frame (<see cref="UiWindow.FrameNeeded"/>) when work is first
 /// queued after a frame started, so work queued while a frame is drawn asks for the next one. Effects need no step of their own:
 /// they have run when the batch that set their signals closed (design §2.2).
 /// </remarks>
@@ -1385,7 +1385,7 @@ internal sealed partial class WindowFrames
 
         _settleDue = TimeSpan.MaxValue;
         _motion.ClearDeadline();
-        _tree.MarkRootsToBuild();
+        _window.MarkRootsToBuild();
     }
 
     /// <summary>
@@ -1424,7 +1424,7 @@ internal sealed partial class WindowFrames
         try
         {
             _window.CachedImages.TargetRecreated();
-            foreach (ISubtreePictures pictures in _tree.Pictures)
+            foreach (ISubtreePictures pictures in _window.Pictures)
             {
                 pictures.PicturesLost();
             }

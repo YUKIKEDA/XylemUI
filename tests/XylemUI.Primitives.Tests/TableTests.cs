@@ -116,7 +116,7 @@ public sealed partial class TableTests
 
         scene.Press(Key.Down);
         scene.Press(Key.Down);
-        NodeHandle focused = scene.App.Tree.Focus.Focused;
+        NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
         scene.Press(Key.Right);
         float across = scene.Scroll.Offset.Get().X;
         scene.Press(Key.Left);
@@ -243,7 +243,7 @@ public sealed partial class TableTests
 
         scene.Press(Key.Tab);
 
-        Assert.Equal(parts["r0"].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(parts["r0"].Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal(200, scene.Scroll.OffsetValue.X);
     }
 
@@ -373,7 +373,7 @@ public sealed partial class TableTests
         await using Scene scene = await Scene.StartAsync(
             options: new()
             {
-                FrozenCount = 2,
+                FrozenCount = Signal.Create(2),
                 Virtual = new VirtualOptions { CacheExtent = 0 },
             }
         );
@@ -1154,7 +1154,7 @@ public sealed partial class TableTests
         // What has the focus: "header" and a column, "row" and a row, or "other".
         public string Focused()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             foreach ((int column, Element header) in _headers)
             {
                 if (IsMade(header) && App.Tree.Nodes.GetRef(header.Node).Parent == focused)

@@ -63,7 +63,7 @@ internal sealed class PartTree
             PartRow root = RowOf(window, window.Core.RootNode, null);
             roots.Add(root);
             ReadChildren(window, window.Core.RootNode, root, all);
-            foreach (PopupHandle popup in tree.Popups.Opened)
+            foreach (PopupHandle popup in window.Core.UiWindow.Popups.Opened)
             {
                 ReadChildren(window, popup.Root, RowOf(window, popup.Root, root), all);
             }

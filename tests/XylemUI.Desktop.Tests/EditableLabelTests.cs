@@ -424,7 +424,7 @@ public sealed class EditableLabelTests
             _ = App.PumpAndSettle();
         }
 
-        public bool Focused(Element element) => App.Tree.Focus.Focused == element.Node;
+        public bool Focused(Element element) => App.Tree.MainWindow.Focus.Focused == element.Node;
 
         public ValueTask DisposeAsync()
         {

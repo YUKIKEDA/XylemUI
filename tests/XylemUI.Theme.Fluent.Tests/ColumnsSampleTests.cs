@@ -40,13 +40,13 @@ public sealed class ColumnsSampleTests
         {
             _ = app.Keyboard.Press(Key.Tab);
             _ = app.PumpAndSettle();
-            AccessibilityNodeInfo focused = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused));
+            AccessibilityNodeInfo focused = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
             stops.Add((focused.Role, focused.Name));
         }
 
         _ = app.Keyboard.Press(Key.Down);
         _ = app.PumpAndSettle();
-        AccessibilityNodeInfo opened = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused));
+        AccessibilityNodeInfo opened = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
 
         string seen = string.Join(", ", stops);
         Assert.True(stops[0].Role == SemanticsRole.TreeItem, seen);

@@ -30,6 +30,12 @@ internal enum DataGridStep
     /// <summary>To the cell of the column before.</summary>
     Previous,
 
+    /// <summary>Sorts by the focused header's column.</summary>
+    Sort,
+
+    /// <summary>Stops sorting by the header's column.</summary>
+    ClearSort,
+
     /// <summary>To the cell of the column after.</summary>
     Next,
 
@@ -53,6 +59,15 @@ internal enum DataGridStep
 
     /// <summary>Cancels the editing.</summary>
     Cancel,
+
+    /// <summary>Moves the focused header's column one place before.</summary>
+    MoveColumnPrevious,
+
+    /// <summary>Moves the focused header's column one place after.</summary>
+    MoveColumnNext,
+
+    /// <summary>Ends a drag of a header with no move.</summary>
+    CancelColumnMove,
 }
 
 /// <summary>
@@ -153,5 +168,72 @@ public static class DataGridActions
     {
         /// <inheritdoc/>
         internal override DataGridStep Step => DataGridStep.Cancel;
+    }
+
+    /// <summary>
+    /// Sorts the rows by the column whose header has the focus, rising, or turns its direction when it is the only one; with
+    /// <see cref="Extend"/>, adds the column after the others, or turns its direction when it is among them. The default of Enter
+    /// and Space on a header, with Shift for <see cref="Extend"/> (design §13.1, "並べ替えの順" and "複数の列での並べ替え").
+    /// </summary>
+    [Action("datagrid::SortColumn")]
+    public sealed class SortColumn : DataGridAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the column is added to the sorting, not put in its place. An instance is bound
+        /// to its keys and shared by every grid. It can be set because an action made by its name takes its arguments through the
+        /// properties' setters (XYLEM006).
+        /// </summary>
+        public bool Extend { get; set; }
+
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.Sort;
+    }
+
+    /// <summary>
+    /// Stops sorting the rows by the column whose header the action reaches, and leaves the other columns of the sorting as they
+    /// are: the item of a column's menu (design §13.1, "並べ替えの順"), whose words are <see cref="PrimitiveStrings"/>'
+    /// <c>ClearSortLabel</c>. It has no key.
+    /// </summary>
+    [Action("datagrid::ClearSort")]
+    public sealed class ClearSort : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.ClearSort;
+    }
+
+    /// <summary>
+    /// Asks to move the column whose header has the focus one place before, in the reading order, with the grid's
+    /// <c>MoveColumnRequested</c>; the default of Control, Shift, and the left arrow on a header (design §13.1, "列の順"; the owner's
+    /// answer on Issue #1822's comment 8116220848; WinUI's <c>TableView_Keyboard.cpp</c> lines 299 to 321). The first column, a
+    /// column that cannot move, and the first column past the frozen ones stay, and the key does nothing else.
+    /// </summary>
+    [Action("datagrid::MoveColumnPrevious")]
+    public sealed class MoveColumnPrevious : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.MoveColumnPrevious;
+    }
+
+    /// <summary>
+    /// Asks to move the column whose header has the focus one place after, in the reading order; the default of Control, Shift, and
+    /// the right arrow on a header. The last column, a column that cannot move, and the last frozen column stay.
+    /// </summary>
+    [Action("datagrid::MoveColumnNext")]
+    public sealed class MoveColumnNext : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.MoveColumnNext;
+    }
+
+    /// <summary>
+    /// Ends the drag of a header that moves its column, which then stays where it was (design §13.1, "列の順"; WinUI's
+    /// <c>TableView_ColumnReorder.cpp</c> line 501); with no drag, the action goes on to the ancestors. The default of Escape on a
+    /// header.
+    /// </summary>
+    [Action("datagrid::CancelColumnMove")]
+    public sealed class CancelColumnMove : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.CancelColumnMove;
     }
 }

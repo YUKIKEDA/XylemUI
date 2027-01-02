@@ -285,12 +285,12 @@ internal static class RollingPickerCost
             _frames.RunFrame();
             if (a11y)
             {
-                _tree.Accessibility.Start();
-                _tree.Accessibility.Update();
+                _tree.MainWindow.Accessibility.Start();
+                _tree.MainWindow.Accessibility.Update();
             }
 
-            _ = _tree.Focus.MoveInTabOrder(backward: false);
-            _field = _tree.Focus.Focused;
+            _ = _tree.MainWindow.Focus.MoveInTabOrder(backward: false);
+            _field = _tree.MainWindow.Focus.Focused;
             _frames.RunFrame();
         }
 
@@ -323,7 +323,7 @@ internal static class RollingPickerCost
         // its frame, timed.
         public Stage Time(Key key, Kind kind, float value = 0)
         {
-            NodeHandle column = _tree.Focus.Focused;
+            NodeHandle column = _tree.MainWindow.Focus.Focused;
             ScrollState? scroll = _tree.ScrollStateOf(column);
             float before = scroll?.OffsetValue.Y ?? 0;
             (int x, int y) = kind == Kind.Wheels ? CenterOf(column) : default;
@@ -363,7 +363,7 @@ internal static class RollingPickerCost
             // move are laid out here, and the scroll ranges the new boxes give are written, which the frame does after a layout pass
             // and skips when, as here, the pass has run before it.
             _ = _tree.Materialize(0);
-            bool layout = _tree.LayoutRoots.Count > 0;
+            bool layout = _tree.MainWindow.LayoutRoots.Count > 0;
             LayoutEngine.RunLayoutPass(_tree);
             for (int round = 1; round <= 32 && _tree.Materialize(round); round++)
             {
@@ -380,7 +380,7 @@ internal static class RollingPickerCost
             long bytes2 = GC.GetAllocatedBytesForCurrentThread();
             if (_a11y)
             {
-                _tree.Accessibility.Update();
+                _tree.MainWindow.Accessibility.Update();
             }
 
             long updated = Stopwatch.GetTimestamp();
@@ -390,12 +390,12 @@ internal static class RollingPickerCost
             long bytes4 = GC.GetAllocatedBytesForCurrentThread();
 
             // A key that did not do what it is timed for would time nothing.
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             switch (kind)
             {
-                case Kind.Opens when _tree.Popups.Count != 1 || _tree.ScrollStateOf(focused) is null:
+                case Kind.Opens when _tree.MainWindow.Popups.Count != 1 || _tree.ScrollStateOf(focused) is null:
                     throw new InvalidOperationException("F4 did not open the popup with the focus on a column.");
-                case Kind.Closes when _tree.Popups.Count != 0 || focused != _field:
+                case Kind.Closes when _tree.MainWindow.Popups.Count != 0 || focused != _field:
                     throw new InvalidOperationException("Esc did not close the popup and focus the field.");
                 case Kind.Steps when scroll!.OffsetValue.Y == before:
                     throw new InvalidOperationException($"The key {key} did not move the column from {before}.");

@@ -444,7 +444,7 @@ public sealed class TabsTests
         // The focused node: a tab as "tab k", a box of a content as "k.x" or "k.y", else "other".
         public string Focused()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             foreach (string k in Abcd)
             {
                 if (TabBoxes.TryGetValue(k, out Element tab) && tab.Node == focused)
