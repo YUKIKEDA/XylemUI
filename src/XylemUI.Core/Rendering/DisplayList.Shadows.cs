@@ -181,7 +181,7 @@ public sealed partial class DisplayList
 
     /// <summary>
     /// Appends the blurred shadow of a rectangle that is drawn without rounding, a piece of a decoration's line (design §4.8, "装飾の線"),
-    /// by the shader of <see cref="DrawShadow"/>.
+    /// by the shader of <see cref="DrawShadow(float, float, float, float, in CornerRadii, in BoxShadow)"/>.
     /// </summary>
     /// <param name="x">The left edge of the rectangle, in logical pixels, before the shadow's offset.</param>
     /// <param name="y">The top edge.</param>
@@ -211,7 +211,7 @@ public sealed partial class DisplayList
         rect[1] = edges.Y + spread;
         rect[2] = edges.Z - edges.X - (2 * spread);
         rect[3] = edges.W - edges.Y - (2 * spread);
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             float reach = 3 * record.Sigma;
             Vector2 move = record.Offset;
@@ -328,7 +328,7 @@ public sealed partial class DisplayList
             }
         }
 
-        if (_groupRecords > 0)
+        if (_groupRecords > 0 || _gathersInk)
         {
             WidenByShadows(shadows);
         }
@@ -358,7 +358,7 @@ public sealed partial class DisplayList
             for (; pending < _pendingShadows && shadows.Pending[pending].Instance < glyph; pending++)
             {
                 StretchedGlyph placed = shadows.Glyphs[shadows.Pending[pending].Instance];
-                if (open > 0 && placed.Width > 0)
+                if ((open > 0 || _gathersInk) && placed.Width > 0)
                 {
                     Widen(open, new Vector4(placed.X, placed.Y, placed.X + placed.Width, placed.Y + placed.Height));
                 }
@@ -383,7 +383,7 @@ public sealed partial class DisplayList
     private void EndStretchedRun(int count, Color color)
     {
         ShadowStreams shadows = _shadows!;
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             MarkText();
             float unit = 1 / _textScale;

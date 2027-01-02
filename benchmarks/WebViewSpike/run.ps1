@@ -8,21 +8,22 @@ XylemUI's text through the seam of row NV1, writes its report, and closes. Nothi
 times to the environment, the controller, and the page, the page's message and its title through a script, and two pixels of the
 screen: page_shown is yes when the page's pixel is its gray (#404040) and the line's is not. The window must not be covered.
 
-With -Mode, the page variant puts something else in the layer, to tell apart why a page does not show (WebPage.cs): page-frame
-commits the tree again after the page's root visual is set, control-frame and control-late put a green swap chain of the spike's own
-in the layer inside the frame or a second after it. control_shown is yes when the page's pixel is that green.
+With -Mode, the page variant puts a green swap chain of the spike's own in the layer instead of the page (WebPage.cs): control-frame
+inside the frame, control-late a second after it, which the window's site commits when the spike tells it (Issue #2436).
+control_shown is yes when the page's pixel is that green.
 
 .PARAMETER Exe
 The published WebViewSpike.exe of the page variant (measure.ps1 publishes it under OutRoot/page).
 
 .PARAMETER Mode
-page (the default), page-frame, control-frame, or control-late.
+page (the default), control-frame, or control-late; with the part variant's exe (measure.ps1 publishes it under OutRoot/part), the
+mode is not read, and the report has the controller's states and page_shown.
 #>
 param(
     [Parameter(Mandatory = $true)]
     [string]$Exe,
 
-    [ValidateSet('page', 'page-frame', 'control-frame', 'control-late')]
+    [ValidateSet('page', 'control-frame', 'control-late')]
     [string]$Mode = 'page'
 )
 

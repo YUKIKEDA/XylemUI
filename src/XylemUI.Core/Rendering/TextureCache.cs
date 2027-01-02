@@ -3,13 +3,14 @@ using System.Runtime.CompilerServices;
 namespace XylemUI;
 
 /// <summary>
-/// The images of a window: the table of design §5.0.4 ("Owner and lifetime") that an <see cref="ImageHandle"/> points into. Each
+/// The images of an app: the table of design §5.0.4 ("Owner and lifetime") that an <see cref="ImageHandle"/> points into. Each
 /// image keeps its decoded pixels until the renderer has made its texture from them, and the renderer keeps the texture of each slot
 /// (<see cref="IRenderTarget.Draw"/>).
 /// </summary>
 /// <remarks>
 /// <para>
-/// It belongs to the UI thread, as the tree that owns it. <see cref="Add"/> queues the image for its upload, and
+/// It belongs to the UI thread, as the cache that owns it (<see cref="AppImageCache.Images"/>). The app's windows share it, and the
+/// renderer of whichever draws next takes its queues. <see cref="Add"/> queues the image for its upload, and
 /// <see cref="Release"/> queues its slot for the renderer to let its texture go; the renderer reads both queues before it draws and
 /// empties them (<see cref="TakeUploads"/>, <see cref="TakeReleased"/>). Each queue holds a slot once, so with no renderer to empty
 /// them they hold at most as many slots as the table.

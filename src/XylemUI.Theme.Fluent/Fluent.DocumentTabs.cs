@@ -13,7 +13,7 @@ public static partial class Fluent
     /// 8, a line of 1 between them, and a line along the strip's bottom that the selected tab breaks, joining what lies below with
     /// two outward curves. The tabs' text is 12, SemiBold on the selected tab. When the options give no close button or scroll
     /// buttons, the theme gives them: <see cref="FluentIcons.Dismiss12Regular"/> at 12 in a button of 32 by 24, and
-    /// <see cref="FluentIcons.CaretLeft12Filled"/> and <see cref="FluentIcons.CaretRight12Filled"/> at 8 in buttons of 32 by 24. A
+    /// <see cref="FluentIcons.CaretLeft16Filled"/> and <see cref="FluentIcons.CaretRight16Filled"/> at 16 in buttons of 32 by 24. A
     /// tab has a close button only with <see cref="TabStripOptions{T}.IsClosable"/> and <see cref="TabStripOptions{T}.CloseRequested"/>.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
@@ -351,12 +351,12 @@ public static partial class Fluent
                 .AlignItems(AlignItems.Center)
                 .JustifyContent(JustifyContent.Center);
 
-        // The theme's scroll button content (TX 150 to 165, 580 to 640): CaretLeft12Filled and CaretRight12Filled at 8, for WinUI's
+        // The theme's scroll button content (TX 150 to 165, 580 to 640): CaretLeft16Filled and CaretRight16Filled at 16, as large as WinUI's
         // EDD9 and EDDA at 8, in a face of 32 by 24, at the bottom of a box padded 8, 0, 3, 3 before the tabs and 3, 0, 8, 3 after.
         private Element ScrollContent(ScrollButtonLook look)
         {
             bool back = look.Direction == ScrollDirection.Backward;
-            Element face = Row(Primitive.Icon(back ? FluentIcons.CaretLeft12Filled : FluentIcons.CaretRight12Filled, DocumentTabSizes.ScrollGlyph))
+            Element face = Row(Primitive.Icon(back ? FluentIcons.CaretLeft16Filled : FluentIcons.CaretRight16Filled, DocumentTabSizes.ScrollGlyph))
                 .Width(DocumentTabSizes.ButtonWidth)
                 .Height(DocumentTabSizes.ButtonHeight)
                 .AlignItems(AlignItems.Center)
@@ -437,8 +437,9 @@ public static partial class Fluent
         public const float CloseGlyph = 12;
         public const float ButtonRadius = 4;
 
-        // TR 258 to 260 and TX 157 to 165: the scroll buttons' glyph, and the padding around them, near the strip's end and far.
-        public const float ScrollGlyph = 8;
+        // TR 258 to 260 and TX 157 to 165: the scroll buttons' glyph, as large as WinUI's 8 of Segoe, and the padding around them,
+        // near the strip's end and far. Segoe's caret at 8 is 8 across and 6 deep; Fluent's Caret Filled 16 at 16 is the same caret, while its Filled 12 at 8 was half as large.
+        public const float ScrollGlyph = 16;
         public const float ScrollNear = 8;
         public const float ScrollFar = 3;
 

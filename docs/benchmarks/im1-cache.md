@@ -1,6 +1,6 @@
 # IM1 3a: 窓の画像のキャッシュ
 
-行 IM1 の 3a（Issue #769、設計書 §5.0.4「キャッシュ」「3a の実装」）。木が持つ窓ごとの画像のキャッシュ（`WindowImageCache`: 鍵、3 つの組、枚数とバイト数の上限）と、Core の `ImageCache`（`MaximumCount`・`MaximumBytes`・`Evict`・`Clear`）を入れ、`Elements.Image` がキャッシュを通して画像を出すようにした。Windows 11 26300、Intel Core i5-13400F、NVIDIA GeForce RTX 3060 Ti、NativeAOT の Release（win-x64）。main は `b827070`。
+行 IM1 の 3a（Issue #769、設計書 §5.0.4「キャッシュ」「3a の実装」）。木が持つ窓ごとの画像のキャッシュ（`WindowImageCache`: 鍵、3 つの組、枚数とバイト数の上限）と、Core の `ImageCache`（`MaximumCount`・`MaximumBytes`・`Evict`・`Clear`）を入れ、`Elements.Image` がキャッシュを通して画像を出すようにした。Windows 11 26300、Intel Core i5-13400F、NVIDIA GeForce RTX 3060 Ti、NativeAOT の Release（win-x64）。main は `b827070`。キャッシュは、行 RP1（Issue #1897）でアプリに 1 つになり、型の名前は `AppImageCache` に変わった。下の数値と名前は、窓ごとだった時の物である。
 
 ## 再現
 

@@ -154,10 +154,8 @@ public sealed partial class DisplayList
     /// transform that flattens the plane (a scale of 0) draws nothing inside it, and a clip inside it shows nothing.
     /// </summary>
     /// <remarks>
-    /// Edges are smoothed over the distance a unit of the transform spans, the square root of its area's scale: exact for a turn and
-    /// a scale alike along both axes. A scale that differs along the axes smooths an edge across the less scaled axis over less than a
-    /// pixel and one across the more scaled axis over more: with 1 along x and 4 along y (a span of 2), the left and right edges over
-    /// half a pixel and the top and bottom ones over two pixels.
+    /// Edges are smoothed over one pixel in their own direction, also when the scale differs along the axes: each has the width the
+    /// transform gives it there. Letters are drawn from the glyphs of the larger scale.
     /// </remarks>
     /// <param name="transform">The transform, an affine one of System.Numerics.</param>
     /// <exception cref="ArgumentOutOfRangeException">An element of the matrix is not a number.</exception>
@@ -258,6 +256,26 @@ public sealed partial class DisplayList
         _transformed
             ? new Matrix3x2(_transform.M11, _transform.M12, _transform.M21, _transform.M22, _transform.M31 * Scale, _transform.M32 * Scale)
             : Matrix3x2.Identity;
+
+    /// <summary>
+    /// Returns the box around a transformed rectangle.
+    /// </summary>
+    /// <param name="transform">The transform.</param>
+    /// <param name="rect">The rectangle: left, top, right, and bottom.</param>
+    /// <returns>The box: left, top, right, and bottom.</returns>
+    internal static Vector4 Bounds(in Matrix3x2 transform, Vector4 rect)
+    {
+        Vector2 a = Vector2.Transform(new Vector2(rect.X, rect.Y), transform);
+        Vector2 b = Vector2.Transform(new Vector2(rect.Z, rect.Y), transform);
+        Vector2 c = Vector2.Transform(new Vector2(rect.Z, rect.W), transform);
+        Vector2 d = Vector2.Transform(new Vector2(rect.X, rect.W), transform);
+        return new Vector4(
+            MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X)),
+            MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y)),
+            MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X)),
+            MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y))
+        );
+    }
 
     // Whether a transform turns by 90, 180, or 270 degrees or mirrors, with no scale: each pixel then falls on a pixel when the move is
     // by whole ones. CreateRotation gives exactly 0 and 1 for these angles.
@@ -503,21 +521,6 @@ public sealed partial class DisplayList
     private static Vector4 Intersection(Vector4 a, Vector4 b) =>
         new(MathF.Max(a.X, b.X), MathF.Max(a.Y, b.Y), MathF.Min(a.Z, b.Z), MathF.Min(a.W, b.W));
 
-    // The bounds (left, top, right, bottom) of a rectangle given the same way, transformed.
-    private static Vector4 Bounds(in Matrix3x2 transform, Vector4 rect)
-    {
-        Vector2 a = Vector2.Transform(new Vector2(rect.X, rect.Y), transform);
-        Vector2 b = Vector2.Transform(new Vector2(rect.Z, rect.Y), transform);
-        Vector2 c = Vector2.Transform(new Vector2(rect.Z, rect.W), transform);
-        Vector2 d = Vector2.Transform(new Vector2(rect.X, rect.W), transform);
-        return new Vector4(
-            MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X)),
-            MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y)),
-            MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X)),
-            MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y))
-        );
-    }
-
     // The physical pixels a unit of a transform's coordinates spans: the square root of its area's scale.
     private static float Spans(in Matrix3x2 transform) => MathF.Sqrt(MathF.Abs(transform.GetDeterminant()));
 
@@ -536,9 +539,11 @@ public sealed partial class DisplayList
             : new Vector4((x * scale) + _shift.X, (y * scale) + _shift.Y, ((x + width) * scale) + _shift.X, ((y + height) * scale) + _shift.Y);
     }
 
+    // Whether a command's bounds are needed: inside an opacity group, or in a list that gathers its ink.
+    private bool Accumulates => _opacityDepth > 0 || _gathersInk;
+
     private void UpdateMode() =>
-        _mode =
-            (_opacityDepth > 0 ? InGroup : 0) | (_shift != default ? Shifted : 0) | (_transformed ? Transformed : 0) | (_state >= 0 ? Clipped : 0);
+        _mode = (Accumulates ? InGroup : 0) | (_shift != default ? Shifted : 0) | (_transformed ? Transformed : 0) | (_state >= 0 ? Clipped : 0);
 
     // The rectangle FillRect just wrote, inside a group, a clip, or a transform: moved by the scopes' move, on pixels while they keep
     // edges there, and added to its group's bounds. In groups alone it stays as written, as R4c wrote it.
@@ -550,6 +555,13 @@ public sealed partial class DisplayList
             // One call a rectangle, as R4c's AccumulateLastRect: through the general path, a rectangle in a group took 21 ns to
             // write against 15 ns (fill-rect --grouped, row R4d).
             ReadOnlySpan<float> written = _rects.AsSpan(_usedRects - FloatsPerRect, FloatsPerRect);
+            if (_gathersInk && IsFirstRect())
+            {
+                _firstRect = new Vector4(written[0], written[1], written[0] + written[2], written[1] + written[3]);
+                AccumulateInGroup(_firstRect.X, _firstRect.Y, _firstRect.Z, _firstRect.W);
+                return;
+            }
+
             Accumulate(written[0], written[1], written[0] + written[2], written[1] + written[3]);
             return;
         }
@@ -564,7 +576,7 @@ public sealed partial class DisplayList
             rect[3] = edges.W - edges.Y;
         }
 
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             AccumulateLastRect();
         }
@@ -650,7 +662,7 @@ public sealed partial class DisplayList
     // EndGlyphRun inside a scope: the glyphs' boxes, in the text's pixels, go to the group's bounds through the state.
     private void EndGlyphRunInScope(int count, Color color, GlyphCoverage coverage, int paint)
     {
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             MarkText();
             float unit = 1 / _textScale;

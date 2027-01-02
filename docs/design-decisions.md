@@ -545,7 +545,7 @@ Rejected:
   - 待機オブジェクトをやめ、GPUI のように `Present(0, 0)` で出す（MPO で Present から表示まで 1 リフレッシュという今の結果を捨て、フレームの時計を作り直すことになる。R3 の Grill）
   - 遅く描き始める時刻を、DWM の `DwmGetCompositionTimingInfo` の vblank から決める（主ディスプレイの時刻を返し、測る機械では 59 Hz の仮想モニタの時刻だった。取りこぼしが 590 フレームで 87〜276 回。スパイク #687、Issue #690）
   - 遅く描き始める時刻を、待機オブジェクトが鳴った時刻から 1 周期を数えて決める（鳴る時刻のずれが描き始めに乗り、余裕 4 ms でも取りこぼしが 590 フレームで 0〜16 回。スパイク #687、Issue #690）
-  - 遅く描き始める余裕を、直前のフレームの描く時間から決める（取りこぼしの原因は待ちのタイマーの遅れと表示の側の遅れで、前のフレームのコールバックは 0.09〜0.78 ms だった。スパイク #698、R3 の Grill）
+  - 遅く描き始める余裕を、直前のフレームの描く時間から決める（取りこぼしの原因は待ちのタイマーの遅れと表示の側の遅れで、前のフレームのコールバックは 0.09〜0.78 ms だった。スパイク #698、R3 の Grill）。2027-01-02 に改めた（下の「遅く描き始める余裕（Issue #2348）」）
   - 遅く描き始める待ちの遅れに、UI スレッドの優先度を上げるかスピンで待つ尾で手当てする（優先度では取りこぼしが変わらず、スピンは CPU を使い続ける。PR #695、R3 の Grill）
   - 静止の画面のキーの後にアニメーションが続くと分かっているときは、キーのフレームも遅く描き始める（行 R9 の案 (b)）。#694 で測った、静止のキーのフレームは待たないほうが速い形を崩す。静止のキーのフレームを遅く描き始めた版は、入力から表示までの中央値が 17.8・14.0・16.6 ms で、待たない形の 14.9・13.2・14.8 ms より長かった（`docs/benchmarks/r3-late-start.md`）。また、スケジューラがキーのフレームを描き始める時には、そのコールバックが次のフレームを頼むか（アニメーションが続くか）はまだ分からない。オーナーが (a) に決めた（PR #1100 の問 8、[Issue #996 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7457042698)、Issue #1109）
   - 合成の間、待たずに描いたフレームの次のフレームを、古いフレーム統計から外挿したリフレッシュに合わせて遅く描き始める（行 R9 の問 1 の案 (B)。Flutter の Windows の組み込みに近い）。1 秒の判定を外すだけで済むが、DWM が窓を合成している間は統計がほとんど進まず、静止の間は止まる。設計の PR の測定では、統計が 526 ms 前のまま外挿して 13.1 ms 後に Present した回が、33.3 ms の表示の間隔になった。オーナーが (D)（(A) と (C) を測ってから決める）に決め、(B) は測らない（PR #1115 の問 1、[Issue #1109 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1109#issuecomment-7458435064)、Issue #1109）
@@ -614,6 +614,9 @@ Rejected:
   - 利用者の描く関数を、無効にされたときだけ呼んで命令を取っておく（Avalonia、Flutter。ノードごとに命令の置き場が要り、§5.0.1 の全体線形再構築と食い違う。R4e の Grill）
   - ヒットテストの項目ごとに、クリップと変換の逆を写して持つ（§7 の最初の案。写す量が多く、上限を超えたクリップの層を組み立て直す。表示リストの状態の番号を持つ。R4e の Grill）
   - ヒットテストの一覧を、`DisplayList` と別のオブジェクトにする（描画と同じ状態の記録で判定するから、角丸や回転した切り抜きでも画素と一致する。分けると状態の記録を写すことになる。GPUI は分けるが矩形で判定する。描画のスレッド、描画のキャッシュ、測って分かる同じフレームのホバーのどれかが来たら考え直す。R4e の Grill。理由は D3 の Grill、Issue #441 で書き直した）
+  - 縦と横の倍率が違う変換の中の形を、ほかの形と同じ画素シェーダで描く（回しただけの形も、GPU を使わない描画で 20〜27 % 遅くなった。倍率が違う状態だけが使う組に分けた。Issue #1886）
+  - 2 組のシェーダの形が交互に並ぶ所で、重ならない形を並べ替えて 1 つの描く命令にまとめる（GPUI は全部の形を木に入れて重なりを調べ、順番を付けて並べ替える。zed v1.25.3 の `crates/gpui/src/bounds_tree.rs` と `scene.rs`。今は命令を書いた順のまま GPU のバッファへ 1 度で書くので、どの画面でも形ごとの仕事が増える。交互に並ぶ部品は無い。1 回の切り替えは Intel N100 で約 7 µs。Issue #1886）
+  - 1 秒待った後に、倍率が違う組のシェーダへ、1 フレームに 1 種類ずつ替える（GPU を使わない描画の一番長いフレームが短くならない。Intel N100 で、2 種類を一度に替えると 31.1 ms、1 種類ずつでも 32.0 ms だった。起動の時に作ったシェーダ 2 つを初めて使うフレームも 29.3 ms かかる。Issue #1886）
 
 ---
 
@@ -3719,7 +3722,7 @@ Rejected:
   - `auto` の余白を持つ（同じ置き方に 2 つの書き方ができる。問い 2）
   - `.Absolute()` と `.Inset()` を分ける（`Inset` だけで relative のずらしを黙って許す。問い 3）
   - `RowReverse(...)`・`ColumnReverse(...)` を足す（並びの関数が 4 つになる。問い 4）
-  - 論理の辺（start・end）で受ける（`Padding` と辺の名前が食い違う。右から左は行 P03b。問い 5）
+  - 論理の辺（start・end）で受ける（`Padding` と辺の名前が食い違う。別の名前の口を行 P03b4 で足す。問い 5）
   - 印に後ろの面の色の輪を描く（zed。Mica と画像の上で色が合わない。問い 6）
   - WinUI の頭文字の規則（最初と最後の語。テーマは Fluent v9 を写す。問い 7）
   - Avatar を役 Text にする（WinUI）か、節を作らない（Flutter）（在席の状態が絵からしか読めない。問い 8）
@@ -4059,6 +4062,59 @@ Reason:
 
 Rejected:
   - 描く時に部分木を −1 の変形で映し、文字と画像を外す（案 b。Avalonia 12.1.4 は向きの違う部分木に `new Matrix(-1.0, 0.0, 0.0, 1.0, visual.Bounds.Width, 0)` を積み（`src/Avalonia.Base/Rendering/ImmediateRenderer.cs` 56 行目、`src/Avalonia.Base/Visual.cs` 797〜818 行目）、`TextBlock` と `Image` は `BypassFlowDirectionPolicies` で外れる（`src/Avalonia.Controls/TextBlock.cs` 383 行目、`Image.cs` 90 行目））（layout が左から右のままなので、Chrome の右から左の期待値を合否の基準に使えない。文字・画像・描く関数ごとに外す印が要り、ヒットテストも反転させる必要がある。Grill の 13 巡目、Issue #931）
+
+Decision（行 P03b の Grill の 1 巡目、2027-01-02 にオーナーが決定。[記録 1](https://github.com/YUKIKEDA/XylemUI/issues/163#issuecomment-8302271692)、[記録 2](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302279879)）:
+  向きは要素に付け、中の要素が受け継ぐ。既定の向きは、言語と文字の種類から決める。`left`・`right` は右から左でも入れ替えず、始まりと終わりで書く口を足す。表と予定表は左右を反対にする。Slider・進み具合の棒・Switch の最小とオフは右の端にする。横のスクロールの位置は、右の端を 0 にする。自前のタイトルバーのボタンは左上へ移す（設計書 §3.5）。
+
+Reason:
+  `left` がいつも画面の左なのは、CSS と Flutter の形である。Flutter は、表の列（`rendering/table.dart` 1337〜1344 行目）、Slider（`material/slider.dart` 1561 行目）、横のスクロールの軸（`widgets/basic.dart` 4573〜4583 行目）を、どれも向きで反転する（Flutter 3.50.4）。同じ言語でも、`uz-Arab` のように文字の種類で向きが変わる物がある。タイトルバーは、Windows が右から左の言語で左上をボタンに使う。
+
+Rejected:
+  - 画面の一部の向きを、囲む関数で渡す（要素に付ける形を選んだ）
+  - 言語の 6 つの一覧だけで既定の向きを決める（`sd-Deva` が右から左に、`uz-Arab` が左から右になる）
+  - `Padding` などの `left` と `right` を、右から左で入れ替える（名前と画面の側が食い違う）
+  - 表だけを反対にする、または表も予定表も左から右のままにする（画面のほかの部分と、読む向きが食い違う）
+  - Slider などの最小を左の端のままにする（読み始めの側と、最小の側が食い違う）
+  - 横のスクロールの位置を、いつも左の端から数える（右から左の画面を開いた時の位置が、中身の幅で変わる）
+  - 自前のタイトルバーのボタンを右上のままにする（Windows の右から左の窓と食い違う）
+
+Decision（行 P03b の Grill の 2 巡目、2027-01-02 にオーナーが決定。[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302371906)）:
+  口の名前は `.Direction(Direction.Rtl)` と、`PaddingDirectional`・`MarginDirectional`・`AbsoluteDirectional`・`PinnedDirectional` にする。`PopupPlacement.Right` は画面の右のままで、始まりと終わりの値を足す。言語と `.Direction` は、近い方に従う。ドックの左右は変えない。列の幅のキーは、つまみを画面の向きへ動かす。戻るキーは Alt+← のままにする。向きのあるアイコンは、配布元の印で自動で裏返す（設計書 §3.5）。
+
+Reason:
+  `Direction` は、もう公開の型である。別の型を足すと、同じ意味の型が 2 つになる。Chromium は、表の列の幅のキーを右から左で入れ替え（`ui/views/controls/table/table_view.cc` 847〜861 行目）、戻るキーは入れ替えない（`chrome/browser/ui/accelerator_table.cc` 143 行目）。アイコンは、配布元の `metadata.json` が、裏返す物に `directionType` の `mirror` を書いている。
+
+Rejected:
+  - `.Direction(LayoutDirection.RightToLeft)`、`.FlowDirection(FlowDirection.RightToLeft)`（今ある公開の型と、意味の重なる型が増える）
+  - `PaddingInline` などの CSS の名前
+  - `.Padding(start: …)` のように、同じ名前で始まりと終わりを受ける（C# では、型の並びが同じ 2 つの形を並べて置けない）
+  - `PopupPlacement.Right` を右から左で左に入れ替える（WinUI の `FlyoutBase_partial.cpp` 230〜241 行目と、Avalonia の形。`left`・`right` をいつも画面の側にする決定と食い違う）
+  - `.Direction` がいつも言語より強い（右から左の画面に置いた日本語の部分まで、右から左になる）
+  - ドックの左に置いたパネルを、右から左で右へ移す
+  - 列の幅のキーを、いつも Alt+→ で広げる（つまみが列の左の端にあるので、キーと逆の向きへ動く）
+  - 戻るキーを、右から左で Alt+→ にする
+  - 裏返すアイコンの印を、全部、部品とアプリが付ける
+
+Decision（行 P03b の Grill の 3 巡目、2027-01-02 にオーナーが決定。[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302635358)）:
+  点に置くメニューは、右から左では左下へ開く。`NavigationViewMode.Left` のように名前に左右の入った部品の形と、色を選ぶ面は、反対の側になる。`Localization.Locale.Provide` で言語だけを渡した所も、並びの向きが変わる。アイコンの欄は `MatchDirection`、要素の向きを読む `DirectionOf` はシグナルを返す（設計書 §3.5）。
+
+Reason:
+  サブメニューと、色の面のすぐ下のスライダーは、右から左で向きが変わると決まっており、それとそろえる。言語だけを渡した所でも、文字の寄せ方と縦の棒は今も変わる。
+
+Rejected:
+  - 点に置くメニューを、いつも右下へ開く（Flutter の `MenuAnchor` の形。サブメニューと逆の向きになる）
+  - 名前のとおり、画面の左右のままにする（右から左の画面でも、ナビゲーションが左端に残る）
+  - 色の面はそのままにする（すぐ下のスライダーと向きが逆になる）
+  - 言語だけを渡した所は、文字と書式だけを変える（文字は右に寄り、並びは左から右のままになる）
+  - 欄の名前を `MirroredWhenRightToLeft` にする（WinUI の `FontIcon` の名前）
+  - 向きを、その時の値だけで返す（言語を替えても、自分で描く絵が古いまま残る）
+
+Decision（作る順。導いた。PR #2478 のレビューの B1）:
+  行 P03b9 の最後の PR まで、ロケールは並びの向きを変えず、今ロケールに従う文字の寄せ方と棒の側は、今の経路のまま残す。切り替えと、今の経路を消すことを、同じ PR で行う（設計書 §3.5「途中の段」）。
+
+Rejected:
+  - 行 P03b1 で、文字の葉と溝を新しい向きのビットだけから読む（ロケールがビットを立てるまで、アラビア語の画面の右寄せと左の棒が失われる）
+  - 行 P03b1 から、ロケールがビットを立てる（Flex と Block だけが先に反転し、Grid、キー、スクロールが左から右のまま残る）
 
 ---
 
@@ -4684,7 +4740,7 @@ Rejected（理由は作者の整理。2 つの記録にあるのは退けた案�
   - はみ出す最後のラベルを溝の中へずらして残す（ずらしたラベルは、そのラベルの位置を指さなくなる。WinUI ははみ出すラベルを最後でも隠す。PR #1379 の O1 のオーナーの判断）
 
 Decision（実装の 4 つ目の PR の問い 1〜5、Theme.Fluent の棒の見た目。2026-12-13 にオーナーが 5 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7669714737](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7669714737)）:
-  `Fluent.ScrollBarOptions(visibility, style)` が溝・つまみ・矢印を埋めた `ScrollBarOptions` を返す。つまみは WinUI の `ControlStrongFillColorDefault`、溝は in-app Acrylic の FallbackColor、つまみの太さは縁を引いた見える太さ（細い時 2 画素、広がった時 6 画素）、矢印は同梱の Fluent System Icons の Caret の Filled 12 を 8 画素で描く（設計書 §13.1「スクロールの組」の「Theme.Fluent の見た目」）。
+  `Fluent.ScrollBarOptions(visibility, style)` が溝・つまみ・矢印を埋めた `ScrollBarOptions` を返す。つまみは WinUI の `ControlStrongFillColorDefault`、溝は in-app Acrylic の FallbackColor、つまみの太さは縁を引いた見える太さ（細い時 2 画素、広がった時 6 画素）、矢印は同梱の Fluent System Icons の Caret の Filled 16 を 16 画素で描き、WinUI の Segoe の矢印を 8 で描いた大きさにする（設計書 §13.1「スクロールの組」の「Theme.Fluent の見た目」。決定、[Issue #1795 のコメント 8302975721](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8302975721)）。
 Reason:
   fluentui `1f59fc2` の Fluent v9 には ScrollBar の部品も棒の token も無い。Windows のアプリの棒に合わせるため、WinUI `3f2cbed9` の `ScrollBar_themeresources.xaml` の値を写した。入口を Primitives の 2 つのままにすると、Fluent の部品が自分の箱に棒を付ける時も同じ口を使える。
 Rejected:
@@ -5485,6 +5541,18 @@ Rejected:
   - 頁の中身を窓の UIA の木に入れるために、子の窓（HWND）に置く形へ戻す（2026-12-25 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557 。visual の形を選んだ時の「provider をノードの下に置けば頁が木に入る」という前提は、行 NV0 の測りで成り立たなかった。WinUI 3 の `WebView2` も、頁を窓の木に入れず、ブラウザーのプロセスの別の最上位の要素に出す。子の窓にすると、頁は窓の木の子として入るが、上の理由のとおり、メニューとポップアップを頁の上に開けず、角の丸みと不透明度も効かない。NVDA は visual の形でも頁を読んだ。ナレーターが読めない時は改めて伺う。設計書 §5.0.6 の 8 の「前提の訂正」と 12）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
 
+## ネイティブの部品の上に出すポップアップの層（行 NV1、Issue #1809）
+
+Decision:
+  部品の上のポップアップは、1 つずつ、描く範囲だけの大きさの `IDCompositionSurface` で見せる（§5.0.6「ポップアップの層の持ち方」）。層の絵、置く場所、大きさ、下の暗幕を、1 回の `Commit` で出す。
+Reason:
+  1 回の `Commit` の変更は、必ず同じ 1 フレームに出る（Microsoft Learn の「Basic concepts (DirectComposition)」）。ダイアログの暗幕は、層の絵と、その外側の 4 枚の visual に分かれるので、別のフレームに出ると境目に段差が見える。大きさを範囲だけにするのは、下の測った値による。Iris Plus のノート PC（60 Hz）の 3840×2160 の窓で、2027-01-02 に、3 つの形を同じ試作（NativeAOT）で測った。
+Rejected:
+  - 層を窓と同じ大きさにする（メニューを 1 つ開いている間の `Present` が、中央値 16.4 ms、最大 33.6 ms かかり、2,400 枚のうち 8 枚のフレームが落ちた。範囲だけの層では 0.5 ms と 0.9 ms で、落ちたフレームは無い。GPU のメモリは 66 MB から 195 MB になる。範囲だけの層では 74 MB）
+  - 層を、ポップアップごとの透明のスワップチェーンにする（`Present` には、`Commit` と同時に出る保証が無い。段差は、薄くなる暗幕を約 2,400 枚読んでも、どちらの形でも 1 枚も無かった。落ちたフレームも、どちらも 0 枚だった。だから、退ける理由は測った値ではなく仕様である。開くフレームの描く時間は、中央値で 1.6〜3.0 ms と、面の 0.7〜1.7 ms より長い。GPU のメモリは 69〜74 MB と、面の 74〜85 MB より少ない）
+
+---
+
 ## XylemUI Gallery の作り（行 G1、Issue #1795）
 
 Decision（2026-12-23 にオーナーが決定、[Issue #1795 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1795#issuecomment-8001030936) ほか。設計書 §13.3「G1 の実装の Grill」）:
@@ -5628,6 +5696,8 @@ Rejected:
   - 切り抜いた要素自身のフォーカスの輪も、形で切る（Avalonia の既定。形によっては、キーボードで移った所が一部しか見えない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934154 ）
   - 要素の切り抜きを、決まった形だけにする（Avalonia の `Clip`。大きさが変わる要素では、アプリが大きさを調べて形を作り直すことになる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014933674 ）
   - 毎フレーム変わる形を、`PathBuilder` のまま描く命令に渡す（描く・切り抜く・当たり・長さの関数に、組み立て役を受け取る版がそれぞれ要る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8014934657 ）
+  - 影をぼかす層を作れない時に、CPU でぼかし直す（Skia の `GrBlurUtils.cpp` 1449〜1477 行目。CPU で作った絵にもテクスチャが要り、メモリが足りなければ同じく失敗しうる。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8086979787 ）
+  - 同じ時に、影をぼかさずに描く（薄い影のはずの所に、濃い縁の形が出る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8086979787 ）
   - 円弧を、SVG と同じ「終わりの点と半径」だけで書く（設計の最初の案。扇形を書くアプリが、終わりの点を自分で計算することになる。Flutter は `arcTo` と `arcToPoint` の両方を持つ。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016354773 ）
   - 始まりの点を決めずに引いた線を、(0, 0) から始める（Skia の `SkPathBuilder.h` 1030〜1037 行目の `ensureMove`。書き忘れると、左上から余分な線が出る。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016352923 ）
   - 間違いのある SVG の文字列を、間違いの手前まで描く（SVG の表示の決まり。書き間違いに気付けない。オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016351791 ）
@@ -6179,11 +6249,30 @@ Rejected:
 
 ---
 
-## 2 ms の判定の GPU の時間の読み方（行 R2）
+## 遅く描き始める余裕（Issue #2348）
 
-Decision（作り手の選択。設計書 §2.11 の「待たない場合」が、2 ms の判定を行 R2 で GPU の時間で決め直すと決めていた。判定の境い目は余裕の半分の 2 ms のまま、測る長さをコールバックの始まりから GPU の仕事の終わりまでにする）:
+Decision（2027-01-02 にオーナーが推奨の案を選んで決定、[Issue #2348 のコメント 8297127302](https://github.com/YUKIKEDA/XylemUI/issues/2348#issuecomment-8297127302)。設計書 §2.11「余裕」）:
+  - 直近 60 フレームの描く時間の 90 パーセンタイルに 3 ms を足し、4 ms より短くしない。窓ごとに持つ。
+Reason:
+  - 描く時間が約 3 ms の内蔵 GPU の PC では、4 ms の固定で、600 フレームのうち 13〜20 回（不透明）と 2〜7 回（Mica）リフレッシュを抜かした。この形の試しでは 0〜2 回になった（`docs/benchmarks/r3-late-start-margin.md`）。
+  - 速い PC（RTX 3060 Ti）では、描き始めから表示までの中央値が 0.6〜0.8 ms 延びる。オーナーは、中央値で 1 ms より長くならなければよいとした（2027-01-02、[Issue #2348 のコメント 8300642780](https://github.com/YUKIKEDA/XylemUI/issues/2348#issuecomment-8300642780)）。遅い方の 1 % のフレームは短くなる。
+改めた決定（R3 の Grill、Issue #698）:
+  - 「直前のフレームの描く時間から余裕を決める形は、試さない」。その時の取りこぼしの原因は、待ちのタイマーの遅れと表示の側の遅れで、前のフレームのコールバックは 0.09〜0.78 ms だった。描く時間が 1 ms より短い PC だけを見た決定だった。描く時間が余裕に近い場面は、「前のフレームが余裕の半分（2 ms）より長ければ待たない」で守っていた。描く時間が 3 ms 前後で、2 ms の上下に揺れる PC では、待つフレームと待たないフレームが混ざる。
+Rejected:
+  - 4 ms の固定のまま（上の数だけ抜ける）
+  - 描く時間が短い PC だけ 4 ms の固定にする（中央値は延びないが、遅い方の 1 % のフレームが縮む得がどれだけ残るか分からない。同じコメント）
+  - どの PC でも 8 ms の固定（ノート PC では抜けが 0〜1 回になるが、描き始めから表示までが、合わせる形の 5.5 ms に対して 7.4 ms になる。速い PC でも 4 ms 遅れる）
+  - 最近の時間 + 2 ms（1〜6 回抜ける）、+ 4 ms（1 ms 遅く、抜けは減らない）
+  - 遅く描き始めるのをやめる（RTX 3060 Ti の PC の Mica の窓で、描き始めから表示までが 20.4 ms から 33.2 ms に延びる）
+  - 短いフレームが 10 回続いた時だけ遅く描き始める（ノート PC では、遅く描き始めたフレームが 600 のうち 1 つで、得が無い）
+
+---
+
+## 描く時間の GPU の終わりの読み方（行 R2）
+
+Decision（作り手の選択。設計書 §2.11 の「待たない場合」が、2 ms の判定を行 R2 で GPU の時間で決め直すと決めていた。決めた時の判定の境い目は余裕の半分の 2 ms のままで、Issue #2348 から、読んだ時間は余裕を決めるのに使う。測る長さをコールバックの始まりから GPU の仕事の終わりまでにする）:
   - コールバックの終わりに、その場で Present したフレームの完了のイベントを、待たずに読む。もう鳴っていれば、そのフレームの時間はコールバックの時間である。
-  - 鳴っていない時だけ、スレッドプールの待ち（`SetThreadpoolWait`）をイベントにかけ、鳴った時の `QueryPerformanceCounter` をフレームの番号と一緒に残す。遅く描き始めることが後に続かない時（切ってある、統計を読む口が無い、次のフレームが頼まれていない、静止の画面のキー、コールバックだけで 2 ms を超えた）は、かけない。
+  - 鳴っていない時だけ、スレッドプールの待ち（`SetThreadpoolWait`）をイベントにかけ、鳴った時の `QueryPerformanceCounter` をフレームの番号と一緒に残す。遅く描き始めることが後に続かない時（切ってある、統計を読む口が無い、次のフレームが頼まれていない、静止の画面のキー、コールバックだけで 12 ms を超えた）は、かけない。
 Reason:
   - 60 Hz で GPU の仕事が 10 ms のフレームは、次の合図の時にはもう終わっている。終わったかどうかだけを見ても、10 ms かかったことは分からない。D3D11 のフェンスには、終わった時刻を返す口が無い（D3D12 の `GetClockCalibration` に当たるものが無く、GPU のタイムスタンプを QPC に直せない）。
   - 費用（手元の console、20,000 回）: イベントの状態を読むのは 1 回約 0.26 µs。スレッドプールの待ちは、鳴ってから呼ばれるまでが中央値 5.2 µs、p99 12.7 µs で、CPU は 1 回 9.4 µs（待たない形は 0.8 µs。差には、確かめるために待ったスレッドが起きる分も入る）。待ちをかけるのは、コールバックの終わりに GPU が終わっていないフレームだけである。#1901 で測ったフレームの CPU は 38 µs。
@@ -6476,6 +6565,67 @@ Reason:
 Rejected:
   - `Anchor` と `Active`。WinUI は、動く端を「active end」と呼ぶ（Microsoft Learn の `SelectionOptions` の頁、`StartActive`）。ただし同じ列挙の `Active` は「欄がフォーカスを持つ」の意味でもあり、読んだ編集器（Lexical、ProseMirror、super_editor）に、端の名前に `Active` を使う物は無い
 
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8285031252)。設計書 §13.1「区切りの線の位置」）:
+  区切りの線の前（`Offset` 0）で Backspace、後（`Offset` 1）で Delete を押し、その側の隣が文字のブロックの時は、キャレットをそのブロックの終わり（前の時）か始まり（後の時）へ動かし、何も消さない。隣も線の時の動きは決めていない（提案（オーナーの確認待ち）: その線を消す）。
+
+Reason:
+  線の上のキャレットが行き止まりにならず、隣の段落の文字を、線を越えて 1 字消すこともない。上流で線の前と後にキャレットを持つのは super_editor だけで、同じくキャレットを前か後のブロックへ動かす（`068a20d3` の `super_editor/lib/src/default_editor/common_editor_operations.dart` 1174 行目と 1258〜1298 行目の前へ、947〜953 行目の後へ）。ProseMirror・Tiptap・Lexical は、線を 1 つのノードの選択で持つので、この位置が無い。
+
+Rejected:
+  - 隣の段落の、線に近い 1 字を消す。キャレットの側と逆の線を越えて文字が消え、どこが消えたかが見えない
+  - 何もしない（キャレットも動かさない）。Backspace を押し続けても、キャレットが線の前から先へ進まない
+
+## 書式のある文字を編集する欄の、一覧・引用・コード・表の動き（行 RT1a〜RT1e、Issue #2026）
+
+上流の版は、設計書 §13.1「一覧・引用・コード・表の動き」の初めにある。
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)）:
+  いちばん上の項目の Tab は何もしない。いちばん外の項目の Shift+Tab は段落に戻す。引用の最初の段落の先頭の Backspace は、その段落を引用の外へ出す。コードブロックの先頭の Backspace は、中身があっても段落に変える。
+
+Reason:
+  いちばん上の項目を深くすると、中身の無い親の印だけの行ができる。ほかの 3 つは、見出しと項目の先頭の Backspace、空の項目の Enter で先に普通の段落へ戻すという決定と、同じ形になる。
+
+Rejected:
+  - いちばん上の項目も深くする。Lexical（`packages/lexical-list/src/formatList.ts` 626〜642 行目）、Quill（`packages/quill/src/modules/keyboard.ts` 362〜371 行目）、super_editor（`super_editor/lib/src/default_editor/list_items.dart` 956〜979 行目）はこの形である。3 つとも、深さを項目の数か、項目だけの入れ子で持つ
+  - いちばん外の項目の Shift+Tab で何もしない。Lexical の形である（`formatList.ts` 663〜669 行目）。同じ所の Backspace と結果が分かれる
+  - 引用の先頭の Backspace で、前のブロックとすぐつなぐ。引用だけを外すキーが無くなる
+  - コードブロックは、空の時だけ段落に変える。tiptap は、空の時と文書の先頭の時だけ変える（`packages/extension-code-block/src/code-block.ts` 215〜228 行目）。見出しと動きが分かれる
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)）:
+  表のセルをまたぐドラッグは四角い範囲を選ぶ。全部のセルを選んだ Backspace と Delete は、中身だけを消す。新しい表は `RichTextState.InsertTable(rows, columns)` で入れる。Tab と Shift+Tab で深さが変わったら、新しい段を読み上げる（「2 段目」、"Level 2"）。
+
+Reason:
+  四角い範囲なら、1 つの列だけを選べる。ProseMirror と Lexical も同じである。中身を消すつもりで表を失うことが無く、表はメニューから消せる。表を入れる命令が無いと、表はアプリが渡した物と貼った物だけになる。深さは、キーだけで使う人に、ほかに伝わる道が無い。
+
+Rejected:
+  - 文の順で、間のセルの全部を選ぶ。列だけを選べない
+  - 全部のセルを選んだら表ごと消す。tiptap の形である（`packages/extension-table/src/table/utilities/deleteTableWhenAllCellsSelected.ts`）。消すつもりの無かった表を失う
+  - 表を入れる命令を足さない
+  - 深さの変化を知らせない。行を読み直すまで、変わったことが分からない
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)）:
+  チェックの四角は、押すか Alt+Enter で切り替える。表の右クリックのメニューには、行と列と表の 7 つの項目をそのまま並べる。表のすぐ後の、文字のある段落の先頭の Backspace は、何も消さずに最後のセルへ移る。表の外から途中のセルまでの選択は、表の全体を選ぶ。
+
+Reason:
+  マウスを使わない人も印を付けられる。メニューは 1 回で押せる。表の後の Backspace は、区切りの線の横のキーと同じ考えである。外からの選択は、四角い範囲とも文の順とも読めるので、表の全体にそろえると、消える物が見えている物と合う。
+
+Rejected:
+  - 四角のキーは作らない。Lexical は、四角にフォーカスを移して Space で切り替える（`packages/lexical-list/src/checkList.ts` 225・246 行目）
+  - 7 つの項目を「表」の中に入れる。メニューは短くなるが、1 段開く
+  - 表の後の Backspace で、表の全部のセルを選ぶ。ProseMirror は、前のブロックを選ぶ命令を持つ（prosemirror-commands の `src/commands.ts` 138〜151 行目）。もう 1 回の Backspace で、表の中身が全部消える
+  - 途中のセルまでだけを選ぶ
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)）:
+  最後のセルの Tab で行が増えたら読み上げる。一覧の深さに上限を付けない。公開の名前と、細かい動きの 12 個は、設計書のとおりにする。
+
+Reason:
+  次のセルへ移っただけか、表が増えたかは、読み上げが無いと分からない。Tab は 1 回に 1 段で、いちばん上の項目は深くできないので、急に深くはならない。読み込んだ深い一覧も、そのまま直せる。行と列の命令が `RichTextState` にあれば、アプリは自分のボタンからも使える。
+
+Rejected:
+  - 行が増えたことを知らせない
+  - 6 段までにする。super_editor は 6 を超えない（`super_editor/lib/src/default_editor/list_items.dart` 971 行目）
+  - `RichTextState` の命令は `InsertTable` だけにする。アプリが自分で作るボタンから、行や列を足せない
+
 ## 伸ばした辺から絵の高さを決める（Issue #2270）
 
 Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8120361434)。設計書 §5「大きさ」）:
@@ -6542,7 +6692,7 @@ Rejected:
 
 ## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
 
-Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:
   見出しの行が今の行の間、`CurrentCell` は `null` である。覚えていた列は表の内に持ち、↓ でデータの行へ戻るとその列に戻る。今のグループをアプリが読む口は足さない。
 
 Reason:
@@ -6550,6 +6700,18 @@ Reason:
 
 Rejected:
   - 見出しも表せる値にする（`CurrentCell` の型に見出しの鍵を足す）。公開の型が変わり、今のセルを読むアプリが全部、見出しの場合を扱う必要が出る。上流の 2 つにも、今のグループを渡す口は無い
+
+## グループのある表の下の一覧の項目（行 DG1e、Issue #2361）
+
+Decision（作り手の選択。設計書 §13.1「行のグループの形」の「作り手の選択（案 b）」）:
+  表の下の一覧の項目は、開いたグループの行を、線の順に並べた物にする。見出しは、項目を持たない行として挟む。
+
+Reason:
+  閉じた行が選択から外れること（1 巡目の 3）と、Ctrl+A が見える行だけを選ぶことが、一覧の「消えた行」の決まりのまま成り立つ。ListBox のグループ版も同じ形である。
+
+Rejected:
+  - 案 a: 一覧の項目を全部の行のままにし、閉じた行を隠す。閉じた行を選択から外すこと、Ctrl+A を見える行に限ること、↑↓ で隠れた行を飛ばすことを、どれも一覧の外で別に作ることになる
+  - 開閉のたびに線と一覧を作り直す。開閉したグループの行だけでなく、全部の行の線と一覧の索引を作り直すので、1 回の費用が全部の行の数に比例する。差し込む形の費用は、開閉したグループの行の数に比例する。参考（JIT、作り手の PC。N100 の値ではない）: 10 万行の 10 グループで、作り直す形（ff55c4430）の開閉 1 回は 26.9 ms と 5.87 MB、差し込む形（8e453f1b7）は 12.0 ms と 736 KB だった
 
 ## WebView の頁の中の道具、答えを待つ口、Windows 以外、頁の言葉（行 WV1、Issue #1810）
 
@@ -6575,3 +6737,186 @@ Reason:
 
 Rejected:
   - 知らせごとに、答えを返す async の関数を 1 つ渡す形（例: `Func<WebPermissionRequest, Task>`。WebView2 と WinUI 3 の形と違い、イベントに関数を何人も付けられない）
+
+## 文書の表示の行の単位、引用の飾り、一覧の字下げ（行 DV6、Issue #2344）
+
+Decision（[2027-01-02 にオーナーが 3 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/2344#issuecomment-8302355910)。設計書 §13.1「文書の表示」の「行」と「見た目の口」）:
+  文書の表示は、一覧の項目の中のブロックと引用の中のブロックを、1 つずつ行にして仮想化する。表は全体を 1 つの行のままにする。`DocumentLook.Quote` は、引用の全体を包む関数をやめ、1 つの枠を行ごとに切った切れを描く関数にする（CSS の `box-decoration-break: slice` と同じ見え方）。一覧の項目の中身は決まった字下げから始め、印はその中に右寄せで置く。字下げの幅は `DocumentLook` の新しい値で変える。
+  `Quote` は `Func<QuoteSlice, Element>` で、`QuoteSlice` は `Content`・`IsFirst`・`IsLast` を持つ値である。字下げの値は `float? ListIndent` で、null は字の大きさの 2.5 倍である（型と名前は [決定（Issue #2344 のコメント 8302444524）](https://github.com/YUKIKEDA/XylemUI/issues/2344#issuecomment-8302444524)）。
+
+Reason:
+  1 万項目の一覧 1 つの文書では、1 字打つたびに一覧の全部を作り直していた（N100、NativeAOT、job 71 で、変更 117 ms、その後のフレーム 469 ms と 61.8 MB）。項目ごとの行にすれば、打った項目の行だけを作り直す。
+  表は列の幅が全部のセルで決まるので、行に分けても全部のセルを測ることになる。Chromium も表を仮想化しない。
+  引用を行に分けると、全体を包む関数は包む相手を失う。切れを描く形なら、帯、背景、角の丸みが 1 つの枠につながって見える。
+  項目を行に分けると、全部の項目の印を見て幅をそろえられない。Chromium（`list-style-position: outside`）と super_editor（`defaultListItemIndentCalculator`）も、決まった字下げに右寄せの印である。
+
+Rejected:
+  - `Quote` を、引数が 3 つの `Func<Element, bool, bool, Element>` にする（呼ぶ側で、どの bool がどれかが読めない）
+  - `ListIndent` の既定を決まった数にする（Plain の見た目が、大きさを自分で持たないことに合わない）
+  - 表も、表の行ごとに分ける（列の幅を決めるのに、初めに全部のセルを測る。初めに出すまでの時間がセルの数に比例する）
+  - 一覧の項目だけを分ける（長い引用は、1 字ごとに全部を作り直すまま）
+  - `Quote` を今の関数のまま行ごとに呼ぶ（四辺の枠や角の丸みが、行ごとに繰り返される）
+  - 一覧ごとに、いちばん長い印の幅にそろえる（上流のどれとも違う。番号が 1 桁増えるたびに、全部の項目の中身が動く）
+
+---
+
+## 表の絞り込み（行 DG1c、Issue #2347）
+
+Decision（2027-01-02 にオーナーが決定。Issue #1822 の [1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285916387)、[4〜7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285949445)、[8・9・10・12](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285999704)、[11・13・14・15](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8286020171)、[見た目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296634910)、[口の名前](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296982812)、[残りの 3 点](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8297275043)、[後から答える形](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[文言の名前](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8304861041)、[Tab と英語の文言 4 つ](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305042637)。設計書 §13.1「絞り込みの形」）:
+  見出しのボタンか Alt+↓ で、見出しの下に値の一覧を開く。一覧は、ほかの列の絞り込みで残る行のセルの文字を、1 行ずつにまとめて出す。表は列ごとに隠した文字を覚え、OK で当てる。アプリは `FilterRows` と `FilterValues` で行と一覧を差し替えられ、どちらも `CancellationToken` を受けて `Task` で答える。
+
+Reason:
+  隠した文字を覚えると、後から足した行や新しい値の行が見える。残る行の値だけを出すと、選んでも何も見えない値が並ばない。OK で当てると、100 万行の表でも、印を変えるたびに絞り直さない。行がデータベースにあるアプリは、行と一覧の両方を自分で作る必要があり、答えを待つ間も画面を止めない。
+
+Rejected:
+  - 一覧に全部の行の値を出す（ほかの列で隠れた行の値も並び、選んでも何も見えない値が出る）
+  - 印の付いた値を覚える（後から足した行や、確定で新しい値になった行が隠れる。WinUI.TableView の形）
+  - セルで同じ文字に見える値を、値ごとに分ける（一覧に同じ文字の行が 2 つ並ぶ）
+  - 印を変えるたびに表へ出す（100 万行では、印のたびに絞り直す）
+  - ボタンを、乗せた時と絞った時だけ出す（キーやタッチで見つけにくい）
+  - 見出しから Ctrl+Enter で開く（Alt+↓ は、一覧を開く Windows のふつうのキーである）
+  - 見えなくなった行を、選んだままにしておく（見えない行が、コピーや削除の対象に残る）
+  - 合う行が無い時に何も出さない（空の表が、壊れたように見える）
+  - 値の横に行の数を出す（WinUI.TableView の既定も出さない）
+  - 一覧を最初の 10,000 の値までにする（Excel の形。それより後の値を選べない）
+  - 列ごとの解除だけを置く（全部の列を解くのに、列の数だけ操作が要る）
+  - 絞った後に、残った行の数を知らせない（目で見ないと、何行残ったか分からない）
+  - アプリが差し替えられるのを `FilterRows` だけにする（一覧の値も、データベースにしか無いことがある）
+  - 絞り込み中の印を、ハイコントラストの時だけ塗りつぶしに替える（ほかの配色では、印が色だけで分かれる）
+  - `FilterRows` と `FilterValues` を、答えをその場で返す形にする（データベースに任せると、答えが来るまで画面が止まる）
+
+## 画面を止めない並べ替えと絞り込み（行 DG1j、Issue #2466）
+
+Decision（2027-01-02 にオーナーが決定。Issue #1822 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302158063)、[2 巡目の 1 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302212360)、[2 巡目の 2 つ目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302596842)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302660535)、[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302806711)。設計書 §13.1「画面を止めない並べ替えと絞り込み」）:
+  表は裏のスレッドで比べ、並べている間は前の順の行を見せて、終わったら一度に入れ替える。値を直した時は、直した行だけを移す。`SortRows` は `CancellationToken` を受け取り、`Task` で答えを返す。絞り込みも同じ形にする。
+
+Reason:
+  100 万行の並べ替えは Intel N100 で 1,146〜1,486 ms かかり、UI スレッドで並べると、その間は画面が止まる（PR #2266）。前の順を見せておけば、待つ間も読む、動く、選ぶことができる。
+
+Rejected:
+  - 並べている間は行を隠して「並べ替え中」を出す（古い順を見誤らないが、押すたびに表が消える）
+  - 矢印をすぐ変えるだけで、輪を出さない（zed の形。行がまだ前の順なのに、並んだように見える）
+  - 輪が出ている間にほかの見出しを押した時、その列でも 0.4 秒待ってから輪を出す（押すたびに輪が消え、止まったように見える）
+  - 並び終わってから矢印を変える（押しても反応が無いように見える）
+  - 並び終わるまで、見出しの次の押下を受けない（押し間違えた時も、終わるまで待つことになる）
+  - 編集の途中で並び終わったら、その場で確定して入れ替える（打ちかけの値が確定される）
+  - 並べている間は編集を始めさせない（待つ間に直せない）
+  - 値を直すたびに、裏で全部を並べ直す（100 万行では、直した行が 1 秒ほど後に動く）
+  - 最初に開く時に、アプリの順で先に見せる（開いた直後に行が動く）
+  - 長い並べ替えを読み上げで知らせない（行がいつ入れ替わったか、目で見ないと分からない）
+  - 行が変わって表が自分から呼び直した時も、読み上げで知らせる（行が届き続ける表では、読み上げが何度も続く）
+  - `SortRows` を、答えをその場で返す形のままにする（データベースに任せると、答えが来るまで画面が止まる）
+  - 足した行を、並び終わる前に一番下へ出す（早く見えるが、並び終わると動く）
+  - アプリが行を変えるたびに、最初から並べ直す（1 回の並べ替えより短い間隔で行が届く表は、いつまでも並ばない）
+  - `SortRows` の答えを待つ間に足した行を、すぐ一番下に出す（足したことはすぐ分かるが、並んでいない行が下にたまり、答えのたびに動く。AG Grid のサーバー側に近い形）
+  - 行が変わるたびに `SortRows` の呼び出しを取り消して呼び直す（行が届き続ける間、答えがいつまでも出ない）
+  - `FilterRows` が失敗した時、待っていた行を次に成功するまで出さない（合わない行は見えないが、足した行が見えないままになることがある）
+  - 失敗しても、矢印を新しい向きのまま残す（並んでいないのに、並んだように見える）
+  - `Value` と `Comparer` の両方を裏で呼ぶ（`Value` がシグナルを読む表は、並べ替えられなくなる）
+  - 両方を UI スレッドで分けて呼ぶ（1 フレームに 4 ms 使うと、100 万行を比べるだけで約 290 フレーム、60 Hz で約 5 秒かかる計算になる）
+  - 絞り込みは UI スレッドのままにする（100 万行では、絞るたびに約 0.09 秒止まる）
+
+## 辞書で単語を切る言葉（行 T26、Issue #2488）
+
+Decision（[2027-01-02 にオーナーが 3 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/2488#issuecomment-8303238223)。設計書 §4.15）:
+  タイ語・ラオス語・クメール語・ビルマ語の単語の切れ目は、ICU4C の単語の一覧から作った辞書を XylemUI に組み込んで探す。辞書はどのアプリにも入れる。折り返しだけでなく、Ctrl+←・Ctrl+→、単語ごとの削除、ダブルクリックの選択、読み上げの単語も、同じ切れ目を使う。手順は ICU4C の `dictbe.cpp` を C# に写す（作り手の選択）。
+
+Reason:
+  Flutter と Chromium は ICU の辞書で切る。組み込んだ辞書なら、Windows・Linux・macOS で同じ文が同じ所で切れ、テストも同じ結果になる。辞書の表は試しに作って 949,838 バイトだった。手順を ICU4C にそろえると、ブラウザーと Windows の `icu.dll` と同じ切れ目になる。
+
+Rejected:
+  - Windows に入っている ICU（`icu.dll`）の辞書を使う（exe は増えないが、ICU の版が Windows の更新で変わり、切れ目が変わりうる。Linux では `libicu` を求めないと決めているので、OS ごとに結果が分かれる）
+  - 小さい学習モデル（ICU4X の LSTM、4 つで 299,232 バイト）を使う（辞書より遅く、ブラウザーと切れ目が違いうる。ICU4X の `components/segmenter/src/line.rs` 364〜367 行目）
+  - アプリが選んだ時だけ辞書を入れる（これらの言葉の文は、利用者の入力やファイルから、どのアプリにも入りうる。選ばなかったアプリでは単語の途中で折り返される）
+  - 折り返しだけに辞書を使い、単語の移動は今のまま 1 字ずつにする（キャレット、選択、読み上げの単語が、折り返しの切れ目と合わない）
+  - DirectWrite の行の区切りを使う（この機械で確かめると、タイ語しか切らず、ラオス語・クメール語・ビルマ語は切らなかった）
+  - ICU4X の辞書の手順を写す（最も長い語を取るだけで先の語を見ないので、ブラウザーと違う切れ目になりうる。`components/segmenter/src/complex/dictionary.rs` 29〜118 行目）
+  - ICU4X を静的にリンクする（1 つの exe には収まるが、改行の候補の列挙が 2 つの実装に分かれる）
+
+## 縦書き（行 P03c、Issue #2487）
+
+Decision（2027-01-02 にオーナーが決定。Issue #2487 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303187176)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303293198)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303404447)）:
+  縦書きにできるのは、並べる箱、文字の葉、入力欄である。名前は CSS に合わせる（`WritingMode`、`TextOrientation`、`CombineDigits`、`CombineUpright`）。字の向きはアプリが選べ、縦中横は範囲の指定と自動の両方を持つ。横書きでも縦書きでも同じ意味の `InlineSize`・`BlockSize`・`PaddingLogical`・`MarginLogical` を足す。縦のホイールは文の先へ進め、`vert` の無い書体の「、」「。」は右上へ移す。縦書きの下線は、日本語と中国語では右、ほかの言語では左に引く。設計は §3.6 と §4.16。
+
+Reason:
+  WinUI、Flutter、Avalonia、GPUI には縦書きが無く、同じ範囲を持つのは CSS Writing Modes 4 だけである。名前と動きを CSS に合わせれば、仕様の文で決まりを引ける。
+
+Rejected:
+  - すべての部品を縦書きにできる形（上流の UI の枠組みに例が無く、右から左の配置と同じ規模の作業がもう 1 つ増える）
+  - 字の向きを `Mixed` だけにする形（1 語を立てる、寝かせることができない）
+  - 縦中横を範囲の指定だけにする形（日付の数字のたびに、アプリが範囲を書く）
+  - 大きさと余白を画面の向きだけで書く形（横書きと縦書きを切り替える画面で、アプリが向きごとに値を書き分ける）
+  - 縦のホイールを、横にだけスクロールする箱で使わない形（縦書きの長いページを、Shift を押さないと読み進められない）
+  - `vert` の無い書体の「、」「。」を、書体の描くまま左下に置く形（縦書きとして読みにくい）
+  - `vrt2` で寝かせる形（登録簿が `vert` との併用を禁じ、CSS も使わない）
+  - ← と → を次の字と前の字にする形（画面の向きと合わず、正しいとする上流が無い）
+  - 縦書きの下線を、言語によらずいつも右に引く形（CSS の既定のスタイルシートは、右を日本語だけに書く）
+
+## 本格的なコードエディタの形（行 CE1、Issue #2494）
+
+Decision（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304542566)と[5 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304548116)で、オーナーがどれも推奨の案を決定。設計書 §13.1「本格的なコードエディタ」）:
+  カーソルを足す操作は VS Code と同じにする。カーソルと同じ行の数の文字を貼ると、1 行ずつ配る。読み上げには主のカーソルを渡し、数を知らせる。
+  変換は全部のカーソルに書き、写しと切り取りは全部のカーソルから取る。打つ・消す・貼るは全部のカーソルで 1 回の「元に戻す」にまとまる。重なったカーソルはまとめ、Esc で主のカーソル 1 つに戻る。
+  macOS と Linux のキーは VS Code 1.151.1 の既定にする。Enter では、アプリの規則をかっこより先に見る。自動で足した閉じる方は上書きでき、すぐの Backspace で対を消す。全部の置き換えは 1 回の「元に戻す」で戻る。
+  折りたたみの範囲は字下げから作り、アプリは `FoldRanges` で替えられる。畳んだ行の後ろに「⋯」を出す。検索が畳んだ所の中で見つけたら開く。
+  検索の正規表現は、コードの欄を使うアプリにだけ入れる。置き換えの書き方は、.NET の `$1`・`${名前}`・`$&` に VS Code の `\n`・`\t`・`\u`・`\U`・`\l`・`\L` と形を保つ切り替えを足す。
+  時間の上限に着いた時は「検索に時間がかかりすぎました」と出し、途中までの件数は出さない。
+  言語ごとの設定は、値の表 `CodeLanguage` で書く。tree-sitter の文法は、XylemUI が言語ごとのパッケージで出す。
+  作りの選択: 正規表現は、`\n` も `\r` も無ければ 1 行ずつ掛ける。普通の .NET の正規表現を時間の上限付きで使う。文法の全体を読む口は、編集と写しを受けて変わった範囲を返す形にする。tree-sitter は自分でビルドして静的に結ぶ。
+
+Reason:
+  VS Code は、いちばん使われているコードエディタで、利用者の指の動きと期待はその形にそろっている。AvaloniaEdit、Flutter の 2 つの部品、TextControlBox は、複数のカーソルを持たない。
+  AccessKit は選択を 1 つしか渡せない（`adapters/windows/src/node.rs` 1475〜1483 行目）。VS Code も、主の選択だけを渡す（`screenReaderSupport.ts` 118〜124 行目）。
+  字下げから作れば、言語の設定の無い欄でも畳める。VS Code も、言語が範囲を出さない時は字下げで作る。
+  実行時の正規表現は、実行ファイルを 393 KB 大きくする（行 B9 で測った値）。コードの欄を使わないアプリに、その分を負わせない。
+  値の表なら、VS Code の `language-configuration.json` をそのまま写せる。言語ごとにコードを書かなくてよい。
+  .NET の正規表現は、塊に分かれた文字を受けない。行ごとに掛ければ、写しの全体を 1 つの連なりに写さずに済む（20 MB の文字で約 40 MB）。
+  今ある .NET の tree-sitter の結び付けは、どれも NativeAOT と 1 つの実行ファイルに合わない。AccessKit と wuffs と同じく、自分でビルドすれば静的に結べる。
+
+Rejected:
+  - カーソルを Ctrl+クリックで足し、Alt+ドラッグで四角に選ぶ（Scintilla と AvaloniaEdit の形。一番使われている編集器と指の動きが違う）
+  - 行の数が合っても、どのカーソルにも全部を貼る（Scintilla の `SC_MULTIPASTE_EACH`。各行の 1 語を貼り分ける使い方ができない）
+  - 全部の選択を UIA に渡す（AccessKit の変更が要り、NVDA と Narrator がどう読むかも分かっていない）
+  - 範囲は、アプリが渡した時だけにする（AvaloniaEdit の形。言語の設定の無い欄では畳めない）
+  - 畳んだ行の後ろに、行の数を出す（調べた上流のどれにも無い）
+  - 畳んだ所の中は探さない（見えない所の文字が、件数にも置き換えにも入らない）
+  - 正規表現を、アプリが選んだ時だけ入れる（どの編集器にもある機能が、既定では使えない）
+  - 置き換えを .NET の書き方だけにする（大文字にする記号と形を保つ切り替えが無い。VS Code で書ける置き換えが書けない）
+  - 言語ごとの設定を、打った文字を受けるコードで書く（AvaloniaEdit の `IIndentationStrategy` と flutter_code_editor の `CodeModifier` の形。言語ごとに作り手がコードを書く）
+  - 正規表現を `NonBacktracking` で動かす（後方参照と先読みが使えない。VS Code で書ける正規表現が書けない）
+  - 正規表現を、いつも写しの全体に掛ける（20 MB の文字で、一時的に約 40 MB のメモリが要る）
+  - 文法の全体を読む口を、頼まれた範囲の色を返す形にする（VS Code の範囲の semantic tokens。増分で読む tree-sitter の形と合わない）
+  - tree-sitter を C# に移した版（TreeSitter.Managed）を使う（若く、正しさと速さが確かめられていない）
+  - tree-sitter の文法をアプリが自分でビルドして結ぶ（アプリの作り手に C のビルドが要る）
+
+## 検索の正規表現と置き換えの細かい動き（行 CE1b、Issue #2494）
+
+Decision（[8 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305095380)、[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305102535)、[12 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305545309)、[13 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305632566)、[14 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305742584)。設計書 §13.1「本格的なコードエディタ」の行 CE1b）:
+  行をまたぐ形の式は、改行を LF にした写しに掛ける（VS Code と同じ）。長さ 0 の一致も数えて置き換える。形を保つ規則、選択の中だけを探す範囲、1 つずつの置き換え、範囲の境は VS Code と同じにする。全部の置き換えの後は、置き換えた数を読む。検索の欄に Alt+Enter と Ctrl+Enter を足す。検索の欄の文言の名前は `find` で始める。
+
+Reason:
+  同じ正規表現と置き換えの欄が、VS Code と同じ結果になる。置き換えた数は、VS Code の新しい件数より、何をしたかが分かる（オーナーの選択）。
+
+Rejected:
+  - 式の `$` を `(?=\r\n|(?<!\r)\n|\r|\z)` に書き換えて、CRLF の文に掛ける（`$` は直るが、`\W` が CRLF の改行に 1 字として合わない）
+  - 長さ 0 の一致を数えない（`^` で行の頭に字を足す置き換えができない）
+  - 形を保つ時に、語の全体で 1 つの形だけを見る（`Foo-BAR` を `baz-qux` にした時、区切りごとの形が残らない）
+  - 選択の中だけを探す範囲を、検索のたびにその時の選択にする（Sublime Text の形。一致へ移ると選択が動き、範囲も変わる）
+  - 1 つずつの置き換えで、1 回目からキャレットの後の一致を置き換える（何を置き換えるかを見る前に変わる）
+  - 範囲の中で始まる一致を、境をまたいでも数える（範囲の外の字まで置き換える）
+  - 全部の置き換えの後に、VS Code と同じく新しい件数だけを読む（置き換えた数が分からない）
+  - 検索の欄に Alt+Enter と Ctrl+Enter を足さない（VS Code で使えるキーが使えない）
+  - 検索の欄の文言の名前の頭を `findBar` にする（`findBarReplacedCount` など。隣の DV3 の `findCount` と形が揃わない）
+
+## 表の行の箱の役（行 AX9、Issue #2455）
+
+Decision（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2455#issuecomment-8302525351)。設計書 §13.1「表」の「行の箱の役」）:
+  表・列のあるツリー・編集できる表の行を入れる箱は、公開の役 `SemanticsRole.RowGroup` の節にする。AccessKit の `RowGroup` で、UIA の名前の無い Group になる。
+
+Reason:
+  CI の NVDA に 3 つの形を読ませた（[Issue #2455 のコメント 8302497911](https://github.com/YUKIKEDA/XylemUI/issues/2455#issuecomment-8302497911)）。`RowGroup` だけが、行に入る時に「リスト」と読まず、根の行の位置（1の4・1の2）も残した。表・列のあるツリー・編集できる表で同じだった。
+
+Rejected:
+  - 箱を今の List のままにする（見出しから行に入ると「リスト」と読み、表なのにリストと聞こえる）
+  - 箱を GenericContainer にする（AccessKit が箱を木から外し、根の行の位置の「1の4」が読まれなくなる）
+  - `RowGroup` を内部の値にとどめ、公開しない（NVDA に渡る内容は同じだが、アプリが自分の表の行の箱に使えない。オーナーが公開を選んだ）
