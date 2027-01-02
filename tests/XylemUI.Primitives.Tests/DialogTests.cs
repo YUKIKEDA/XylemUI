@@ -42,16 +42,16 @@ public sealed class DialogTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        var focused = new List<NodeHandle> { app.Tree.Focus.Focused };
+        var focused = new List<NodeHandle> { app.Tree.MainWindow.Focus.Focused };
         for (int tab = 0; tab < 2; tab++)
         {
             _ = app.Keyboard.Press(Key.Tab);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.Focus.Focused);
+            focused.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         bool openerTook = app.Focus(opener);
-        focused.Add(app.Tree.Focus.Focused);
+        focused.Add(app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
 
@@ -59,7 +59,7 @@ public sealed class DialogTests
         Assert.False(openerTook);
         Assert.Empty(app.Popups);
         Assert.False(open.Get());
-        Assert.Equal(opener.Node, app.Tree.Focus.Focused);
+        Assert.Equal(opener.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -149,7 +149,7 @@ public sealed class DialogTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        bool none = app.Tree.Focus.Focused.IsNone;
+        bool none = app.Tree.MainWindow.Focus.Focused.IsNone;
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
@@ -157,6 +157,6 @@ public sealed class DialogTests
         Assert.True(none);
         Assert.Equal(0, enters);
         Assert.Empty(app.Popups);
-        Assert.Equal(opener.Node, app.Tree.Focus.Focused);
+        Assert.Equal(opener.Node, app.Tree.MainWindow.Focus.Focused);
     }
 }

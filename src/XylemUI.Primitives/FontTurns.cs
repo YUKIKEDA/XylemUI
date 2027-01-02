@@ -58,7 +58,7 @@ internal sealed class FontTurns(UiTree tree, FontSamples samples) : Ticking
         }
 
         // The next frame gives the turns anew, and to those that wait first.
-        tree.Animations.Add(this);
+        tree.MainWindow.Animations.Add(this);
         ref int taken = ref tree.IsInFrame ? ref _taken : ref _ahead;
         if (_waiting.Count == 0 && taken < PerFrame)
         {

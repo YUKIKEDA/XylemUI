@@ -512,8 +512,8 @@ public sealed unsafe class ClipRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// Text turned by a right angle about a whole pixel is sampled between texels where every pixel's center falls on a texel's:
-    /// its pixels are those of the same text drawn without the turn, turned.
+    /// Text turned by a right angle is sampled where every pixel's center falls on a texel's, also when it is turned about a part of a
+    /// pixel: its pixels are those of the same text drawn without the turn, turned.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -521,16 +521,19 @@ public sealed unsafe class ClipRenderTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Two frames of 120 x 120: "H日" in grayscale, 32 px, ink, at (10.25, 50), over paper (0, 0, 120, 120); and the same with the
-    ///   text in the rotation by 90 degrees about (60, 60). Read both frames' pixels.
+    ///   text in the rotation by 90 degrees about (60, 60), or (60.25, 60). Read both frames' pixels.
     ///
     /// Expected:
     /// - Each pixel (x, y) of the turned frame is the pixel (y, 119 - x) of the plain one, each channel within 1.
     /// </remarks>
-    [Fact]
-    public void Transform_RightAngle_TurnsTheText()
+    /// <param name="centerX">The x the text is turned about.</param>
+    [Theory]
+    [InlineData(60)]
+    [InlineData(60.25f)]
+    public void Transform_RightAngle_TurnsTheText(float centerX)
     {
-        Color[] plain = TurnedTextFrame(turned: false);
-        Color[] turned = TurnedTextFrame(turned: true);
+        Color[] plain = TurnedTextFrame(centerX: null);
+        Color[] turned = TurnedTextFrame(centerX);
         for (int y = 0; y < 120; y++)
         {
             for (int x = 0; x < 120; x++)
@@ -796,7 +799,7 @@ public sealed unsafe class ClipRenderTests(UiThreadFixture ui)
     }
 
     // The frame of Transform_RightAngle_TurnsTheText.
-    private Color[] TurnedTextFrame(bool turned)
+    private Color[] TurnedTextFrame(float? centerX)
     {
         Color[] pixels = [];
         ui.Invoke(() =>
@@ -809,13 +812,13 @@ public sealed unsafe class ClipRenderTests(UiThreadFixture ui)
             var atlas = new GlyphAtlas(rasterizer);
             var list = new DisplayList();
             list.FillRect(0, 0, 120, 120, Paper);
-            if (turned)
+            if (centerX is { } x)
             {
-                list.PushTransform(Matrix3x2.CreateRotation(MathF.PI / 2, new Vector2(60, 60)));
+                list.PushTransform(Matrix3x2.CreateRotation(MathF.PI / 2, new Vector2(x, 60)));
             }
 
             _ = list.DrawText(shaper.Shape(font, "H日", Japanese), font, 32, atlas, 10.25f, 50, Ink);
-            if (turned)
+            if (centerX is not null)
             {
                 list.Pop();
             }

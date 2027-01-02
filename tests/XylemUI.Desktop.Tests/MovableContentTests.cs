@@ -59,7 +59,7 @@ public sealed class MovableContentTests
         _ = app.PumpAndSettle();
 
         Assert.True(app.Tree.Nodes.IsAlive(node));
-        Assert.Equal(node, app.Tree.Focus.Focused);
+        Assert.Equal(node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal((1, 0), (renders, lost));
         Assert.Equal(60, scroll.Offset.Get().Y);
         _ = app.Keyboard.Type("c");
@@ -170,17 +170,17 @@ public sealed class MovableContentTests
         Hide(true);
         beside.Set(true);
         _ = app.PumpAndSettle();
-        NodeHandle beyond = app.Tree.Focus.Focused;
+        NodeHandle beyond = app.Tree.MainWindow.Focus.Focused;
         Hide(false);
         beside.Set(false);
         _ = app.PumpAndSettle();
-        NodeHandle back = app.Tree.Focus.Focused;
+        NodeHandle back = app.Tree.MainWindow.Focus.Focused;
         int lostWhileMoved = lost;
         Hide(true);
         _ = app.PumpAndSettle();
 
         Assert.Equal((box.Node, box.Node, 0), (beyond, back, lostWhileMoved));
-        Assert.True(app.Tree.Focus.Focused.IsNone);
+        Assert.True(app.Tree.MainWindow.Focus.Focused.IsNone);
         Assert.Equal(1, lost);
     }
 
@@ -221,7 +221,7 @@ public sealed class MovableContentTests
         shown.Set(false);
         _ = app.PumpAndSettle();
         Assert.True(app.Tree.Nodes.IsAlive(box.Node));
-        Assert.True(app.Tree.Focus.Focused.IsNone);
+        Assert.True(app.Tree.MainWindow.Focus.Focused.IsNone);
         value.Set(1);
         _ = app.PumpAndSettle();
         value.Set(2);
@@ -574,8 +574,8 @@ public sealed class MovableContentTests
         });
         for (int i = 0; i < 2; i++)
         {
-            Assert.False(app.Tree.Focus.CanFocus(place.Node));
-            Assert.True(app.Tree.Focus.CanFocus(button.Node));
+            Assert.False(app.Tree.MainWindow.Focus.CanFocus(place.Node));
+            Assert.True(app.Tree.MainWindow.Focus.CanFocus(button.Node));
             Assert.NotEqual(place.Node, app.Frames.List.HitTest(90, 90));
             Assert.Null(app.Tree.Nodes.GetRef(place.Node).Input);
             Element read = Assert.Single(app.FindByRole(SemanticsRole.Button, "Run"));
@@ -613,17 +613,17 @@ public sealed class MovableContentTests
             return Column(Show(first, () => Column(movable.Place()).FontSize(10).Disabled(), () => Column(movable.Place()).FontSize(30)));
         });
         float small = app.Tree.WindowBoxOf(text.Node).Height;
-        Assert.False(app.Tree.Focus.CanFocus(box.Node));
+        Assert.False(app.Tree.MainWindow.Focus.CanFocus(box.Node));
 
         first.Set(false);
         _ = app.PumpAndSettle();
         Assert.InRange(app.Tree.WindowBoxOf(text.Node).Height, small * 2.5f, small * 3.5f);
-        Assert.True(app.Tree.Focus.CanFocus(box.Node));
+        Assert.True(app.Tree.MainWindow.Focus.CanFocus(box.Node));
 
         first.Set(true);
         _ = app.PumpAndSettle();
         Assert.Equal(small, app.Tree.WindowBoxOf(text.Node).Height);
-        Assert.False(app.Tree.Focus.CanFocus(box.Node));
+        Assert.False(app.Tree.MainWindow.Focus.CanFocus(box.Node));
     }
 
     /// <summary>
@@ -746,9 +746,9 @@ public sealed class MovableContentTests
             }
 
             _ = app.PumpAndSettle();
-            Assert.True(app.Tree.Focus.Focused.IsNone);
+            Assert.True(app.Tree.MainWindow.Focus.Focused.IsNone);
             Assert.False(app.Ime.IsAttached);
-            Assert.False(app.Tree.Focus.CanFocus(field.Node));
+            Assert.False(app.Tree.MainWindow.Focus.CanFocus(field.Node));
             app.Pointer.Move(390, 290);
             (int Lost, int Moves, int Cancels) result = (lost, moved, cancels);
             app.Pointer.Up();
@@ -756,8 +756,8 @@ public sealed class MovableContentTests
             Leave(on: false);
             first.Set(true);
             _ = app.PumpAndSettle();
-            Assert.True(app.Tree.Focus.Focused.IsNone);
-            Assert.True(app.Tree.Focus.CanFocus(field.Node));
+            Assert.True(app.Tree.MainWindow.Focus.Focused.IsNone);
+            Assert.True(app.Tree.MainWindow.Focus.CanFocus(field.Node));
             return result;
 
             void Leave(bool on)

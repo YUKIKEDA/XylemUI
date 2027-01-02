@@ -303,7 +303,7 @@ public sealed class ScheduleMonthTests
             string name = scene.Focused();
             return name == More ? "more"
                 : name.StartsWith("h9, ", StringComparison.Ordinal) ? "h9"
-                : scene.App.Tree.Focus.Focused == scene.Day().Node ? "day"
+                : scene.App.Tree.MainWindow.Focus.Focused == scene.Day().Node ? "day"
                 : name;
         }
 
@@ -347,9 +347,9 @@ public sealed class ScheduleMonthTests
 
         Assert.StartsWith("a, ", First(), StringComparison.Ordinal);
         _ = scene.Press(Key.Tab);
-        Assert.Equal(scene.Day().Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Day().Node, scene.App.Tree.MainWindow.Focus.Focused);
         _ = scene.Press(Key.Tab);
-        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
         options.Selected!.Set(b);
         Assert.StartsWith("b, ", First(), StringComparison.Ordinal);
         options.Date!.Set(new DateOnly(2000, 2, 9));
@@ -757,7 +757,7 @@ public sealed class ScheduleMonthTests
         data.Set([At("a", 5, 14, 15), At("b", 5, 9, 10)]);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((a.Node, a.Node), (scene.Item("a").Node, scene.App.Tree.Focus.Focused));
+        Assert.Equal((a.Node, a.Node), (scene.Item("a").Node, scene.App.Tree.MainWindow.Focus.Focused));
         Assert.Equal([(true, false), (true, true), (true, false)], looks);
     }
 
@@ -886,7 +886,7 @@ public sealed class ScheduleMonthTests
 
         Assert.Equal(["b", "c", "a"], deleted);
         Assert.Equal(["c,", "a,"], names[..2]);
-        Assert.Equal(scene.Day().Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Day().Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -1080,7 +1080,7 @@ public sealed class ScheduleMonthTests
 
         public IEnumerable<Rect> Boxes(string title) => Items(title).Select(e => App.AccessibilityOf(e).Bounds);
 
-        public string Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
+        public string Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused)).Name ?? string.Empty;
 
         public string Press(Key key)
         {

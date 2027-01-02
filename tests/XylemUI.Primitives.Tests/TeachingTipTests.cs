@@ -41,7 +41,7 @@ public sealed class TeachingTipTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        bool focusStayed = app.Tree.Focus.Focused == scene.Target.Node;
+        bool focusStayed = app.Tree.MainWindow.Focus.Focused == scene.Target.Node;
         app.Pointer.Click(scene.Behind);
         _ = app.Keyboard.Press(Key.Escape);
         app.SetActive(false);
@@ -52,7 +52,7 @@ public sealed class TeachingTipTests
         Assert.True(app.Focus(Assert.Single(app.FindByRole(SemanticsRole.Button, "Close"))));
         _ = app.Keyboard.Press(Key.Space);
         _ = app.PumpAndSettle();
-        (int Popups, bool Open, bool Back) closed = (app.Popups.Count, open.Peek(), app.Tree.Focus.Focused == scene.Target.Node);
+        (int Popups, bool Open, bool Back) closed = (app.Popups.Count, open.Peek(), app.Tree.MainWindow.Focus.Focused == scene.Target.Node);
         open.Set(true);
         _ = app.PumpAndSettle();
         int reopened = app.Popups.Count;
@@ -144,7 +144,7 @@ public sealed class TeachingTipTests
         open.Set(true);
         _ = app.PumpAndSettle();
         int closeButtons = app.FindByRole(SemanticsRole.Button, "Close").Count;
-        bool focusStayed = app.Tree.Focus.Focused == scene.Target.Node;
+        bool focusStayed = app.Tree.MainWindow.Focus.Focused == scene.Target.Node;
         app.Pointer.Click(scene.Behind);
         _ = app.PumpAndSettle();
         (int Popups, bool Open, int Count) afterPress = (app.Popups.Count, open.Peek(), scene.Behind.Count);
@@ -228,15 +228,15 @@ public sealed class TeachingTipTests
         var focused = new List<NodeHandle>();
 
         _ = app.Keyboard.Press(Key.Tab);
-        focused.Add(app.Tree.Focus.Focused);
+        focused.Add(app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.Tab);
-        focused.Add(app.Tree.Focus.Focused);
+        focused.Add(app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
-        focused.Add(app.Tree.Focus.Focused);
+        focused.Add(app.Tree.MainWindow.Focus.Focused);
         int afterEsc = app.Popups.Count;
         _ = app.Keyboard.Press(Key.F6);
-        focused.Add(app.Tree.Focus.Focused);
+        focused.Add(app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
@@ -245,7 +245,7 @@ public sealed class TeachingTipTests
         Assert.Equal(1, afterEsc);
         Assert.Empty(app.Popups);
         Assert.False(open.Peek());
-        Assert.Equal(scene.Target.Node, app.Tree.Focus.Focused);
+        Assert.Equal(scene.Target.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

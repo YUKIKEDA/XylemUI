@@ -13,7 +13,7 @@ namespace XylemUI;
 /// </remarks>
 public sealed class FrameCallback : IDisposable
 {
-    private readonly UiTree _tree;
+    private readonly UiWindow _window;
     private readonly Action<TimeSpan> _onFrame;
     private readonly string? _owner;
     private readonly Driver _driver;
@@ -35,7 +35,7 @@ public sealed class FrameCallback : IDisposable
     public FrameCallback(Action<TimeSpan> onFrame)
     {
         ArgumentNullException.ThrowIfNull(onFrame);
-        _tree = Elements.CurrentTree();
+        _window = Elements.CurrentTree().MainWindow;
         if (Scope.CurrentRef.IsNone)
         {
             throw new InvalidOperationException("A frame callback is made inside a scope, which owns it; there is no current scope.");
@@ -64,7 +64,7 @@ public sealed class FrameCallback : IDisposable
         if (!_disposed)
         {
             _repeats = true;
-            _tree.Animations.Add(_driver);
+            _window.Animations.Add(_driver);
         }
     }
 
@@ -77,7 +77,7 @@ public sealed class FrameCallback : IDisposable
     {
         UiThread.VerifyAccess();
         (_repeats, _next) = (false, false);
-        _tree.Animations.Remove(_driver);
+        _driver.LeaveClock();
     }
 
     /// <summary>
@@ -92,7 +92,7 @@ public sealed class FrameCallback : IDisposable
         if (!_disposed)
         {
             _next = true;
-            _tree.Animations.Add(_driver);
+            _window.Animations.Add(_driver);
         }
     }
 

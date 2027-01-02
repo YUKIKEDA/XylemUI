@@ -244,7 +244,7 @@ internal static class FontPickerCost
             _value.Set(Sorted().First().Name);
             _shown.Set(true);
             _frames.RunFrame();
-            if (!_tree.Focus.Focus(_box))
+            if (!_tree.MainWindow.Focus.Focus(_box))
             {
                 throw new InvalidOperationException("The picker does not take the focus.");
             }
@@ -265,7 +265,7 @@ internal static class FontPickerCost
 
         public void CheckOpen()
         {
-            if (_tree.Popups.Count != 1)
+            if (_tree.MainWindow.Popups.Count != 1)
             {
                 throw new InvalidOperationException("Enter did not open the list.");
             }
@@ -273,10 +273,10 @@ internal static class FontPickerCost
 
         public void Press(Key key)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
             _frames.RunFrame();
-            Moved = _tree.Focus.Focused != focused;
+            Moved = _tree.MainWindow.Focus.Focused != focused;
         }
 
         // The times of the frames after a key's in which a font was opened, until four in a row open none.

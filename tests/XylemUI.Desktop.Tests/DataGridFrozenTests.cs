@@ -284,14 +284,14 @@ public sealed class DataGridFrozenTests
         scene.ScrollAcross(400);
         scene.Press(Key.F2);
         scene.Type("!");
-        NodeHandle editor = scene.App.Tree.Focus.Focused;
+        NodeHandle editor = scene.App.Tree.MainWindow.Focus.Focused;
 
         foreach ((int count, int atStart) in ((int, int)[])[(1, 0), (0, 4), (3, 0), (2, 0)])
         {
             scene.Frozen.Set(count);
             _ = scene.App.PumpAndSettle();
             Assert.Equal((400f, new DataGridCellKey<string, int>("r0", 6)), (scene.Scroll.OffsetValue.X, scene.Current.Peek()!.Value));
-            Assert.Equal(editor, scene.App.Tree.Focus.Focused);
+            Assert.Equal(editor, scene.App.Tree.MainWindow.Focus.Focused);
             Assert.Equal(atStart, scene.ColumnAt(50));
         }
 
@@ -462,7 +462,7 @@ public sealed class DataGridFrozenTests
         }
 
         // Where the focused node is drawn: the editor, while a cell is edited.
-        public Rect FocusedBox() => App.Frames.WindowBox(App.Tree.Focus.Focused);
+        public Rect FocusedBox() => App.Frames.WindowBox(App.Tree.MainWindow.Focus.Focused);
 
         // The index of r1's column drawn at an x; the frozen ones, the first, are over the others.
         public int ColumnAt(float x) =>

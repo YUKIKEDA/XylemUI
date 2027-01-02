@@ -153,7 +153,7 @@ public sealed class FluentTreeSelectTests
         Assert.All(grounds, ground => Assert.Equal((Paint?)c.ColorNeutralBackground3, ground));
         Assert.Equal([true, false, true], buttons);
         Assert.Equal(["a2", "b1"], checks.Peek().Order());
-        Assert.Equal((0, true), (app.FindByRole(SemanticsRole.Tree).Count, app.Tree.Focus.Focused == before.Node));
+        Assert.Equal((0, true), (app.FindByRole(SemanticsRole.Tree).Count, app.Tree.MainWindow.Focus.Focused == before.Node));
         Assert.Equal(["a2", "b1"], Tags(app));
     }
 
