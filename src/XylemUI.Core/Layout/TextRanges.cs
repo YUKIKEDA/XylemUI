@@ -570,6 +570,29 @@ internal sealed class TextRangeWriter
     }
 
     /// <summary>
+    /// Gives the text written since the last range a style, as a range opened and closed around it: for a writer whose ranges lie side
+    /// by side, one of which is as cheap as the range itself.
+    /// </summary>
+    /// <param name="to">Where the range ends: what the writer has written.</param>
+    /// <param name="style">Its style.</param>
+    /// <exception cref="InvalidOperationException">A range is open.</exception>
+    public void Append(int to, in SpanStyle style)
+    {
+        if (_depth > 0)
+        {
+            throw new InvalidOperationException("A range that is beside the others is written with no range open.");
+        }
+
+        if (to > _boundary)
+        {
+            Ranges.Add(_boundary, to - _boundary, style, -1);
+            _boundary = to;
+        }
+
+        Used = true;
+    }
+
+    /// <summary>
     /// Closes the innermost range at a position.
     /// </summary>
     /// <param name="at">Where the range ends: what the writer has written.</param>

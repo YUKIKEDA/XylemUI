@@ -166,6 +166,119 @@ public sealed class CodeLineTests
         Assert.True(joined && doubled && tabbed, $"joined {joined}, doubled {doubled}, tabbed {tabbed}");
     }
 
+    /// <summary>
+    /// The text drawn and the ranges of the looks are those made one character, and one nested range, at a time.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 2,000 random lines of plain pieces, tabs, controls, wide characters, combining marks, and surrogate pairs; one in 50 is cut
+    ///   at 10,000 characters. Random tokens of two looks, some next to each other, some empty, some past what is drawn, on a line
+    ///   kept from the one before.
+    ///
+    /// Steps:
+    /// - Write each line and its looks.
+    /// - Make the text again one character at a time, and the ranges with a range opened in another for each token.
+    ///
+    /// Expected:
+    /// - The same text, the same positions of its tabs, and the same ranges.
+    /// </remarks>
+    [Fact]
+    public void TextAndLooks_AreThoseMadeOneByOne()
+    {
+        string[] pieces = ["foo(bar);", " ", "\t", "x", "~", "\u0001", "\u007F", "\u6F22", "e\u0301", "\U0001F600", "\u00E9", "\u2028"];
+        SpanStyle[] styles = [default, new(Color: Color.FromRgb(0x112233)), new(Color: Color.FromRgb(0x445566), Background: Color.FromRgb(0x778899))];
+        var random = new Random(2297);
+        var writer = new TextRangeWriter();
+        CodeLine line = Make();
+        for (int i = 0; i < 2_000; i++)
+        {
+            var built = new System.Text.StringBuilder();
+            int least = i % 50 == 0 ? 10_100 : random.Next(0, 120);
+            while (built.Length < least)
+            {
+                built.Append(pieces[random.Next(pieces.Length)]);
+            }
+
+            string text = built.ToString();
+            line.Write(text, tabSize: 4);
+            (string shown, int[] places) = WrittenOneByOne(text, tabSize: 4);
+            Assert.Equal(shown, line.Text.Leaf.Text.ToString());
+            Assert.Equal(places, Enumerable.Range(0, text.Length + 1).Select(line.ToShown));
+
+            var tokens = new List<Token>();
+            for (int at = random.Next(0, 6); at < text.Length && random.Next(60) > 0; at += random.Next(0, 3))
+            {
+                int end = Math.Min(text.Length, at + random.Next(0, 9));
+                tokens.Add(new Token(at, end - at, (TokenKind)random.Next(styles.Length)));
+                at = end;
+            }
+
+            Token[] all = [.. tokens];
+            line.Look(writer, all, styles, default, default);
+
+            var nested = new TextRangeWriter();
+            nested.Reset();
+            if (all.Length > 0)
+            {
+                nested.Open(0, default, -1);
+                int drawn = line.FromShown(int.MaxValue);
+                foreach (Token token in all.Where(token => token.Start < drawn))
+                {
+                    nested.Open(line.ToShown(token.Start), styles[(int)token.Kind], -1);
+                    nested.Close(line.ToShown(Math.Min(token.End, drawn)));
+                }
+
+                nested.Close(shown.Length);
+            }
+
+            nested.Finish(shown.Length);
+            Assert.Equal(nested.Used, line.Text.Leaf.Ranges is not null);
+            if (nested.Used)
+            {
+                Assert.Equal(nested.Ranges.Paint.ToArray(), line.Text.Leaf.Ranges!.Paint.ToArray());
+                Assert.Equal(nested.Ranges.Layout.ToArray(), line.Text.Leaf.Ranges!.Layout.ToArray());
+            }
+        }
+    }
+
+    // The text drawn for a line, and the place in it of each position of the line, from the columns of each character.
+    private static (string Shown, int[] Places) WrittenOneByOne(string text, int tabSize)
+    {
+        int drawn = Math.Min(text.Length, CodeLine.Longest);
+        if (drawn < text.Length && char.IsHighSurrogate(text[drawn - 1]))
+        {
+            drawn--;
+        }
+
+        var shown = new System.Text.StringBuilder();
+        int[] places = new int[text.Length + 1];
+        int column = 0;
+        for (int i = 0; i < drawn; )
+        {
+            int width = CodeColumns.WidthAt(text, i, column, tabSize, out int length);
+            for (int k = 0; k < length; k++)
+            {
+                places[i + k] = shown.Length;
+                char c = text[i + k];
+                _ =
+                    c == '\t'
+                        ? shown.Append(' ', width)
+                        : shown.Append(
+                            c < ' ' ? (char)(0x2400 + c)
+                            : c == 0x7F ? '\u2421'
+                            : c is '\u0085' or '\u2028' or '\u2029' ? '\uFFFD'
+                            : c
+                        );
+            }
+
+            column += width;
+            i += length;
+        }
+
+        places.AsSpan(drawn).Fill(shown.Length);
+        return (drawn < text.Length ? shown.Append('…').ToString() : shown.ToString(), places);
+    }
+
     private static ReadOnlySpan<LaidGlyph> Glyphs(CodeLine line) => TextCaret.CommittedLayout(line.Text.Leaf) is { } layout ? layout.Glyphs : default;
 
     // Each character from the glyphs whose cluster is before it: the rule that CodeLine.PlaceCharacters takes a short way to for the

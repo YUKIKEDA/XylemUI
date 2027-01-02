@@ -782,6 +782,10 @@ internal static class MessagesCost
 // kernel32's QueryThreadCycleTime, which TerraFX.Interop.Windows does not declare.
 internal static partial class ThreadCycleTime
 {
+    // The cycles the calling thread has run since it started: time on the processor, which a wait adds nothing to.
+    public static ulong Now() =>
+        Query(-2, out ulong cycles) ? cycles : throw new InvalidOperationException("QueryThreadCycleTime did not return the thread's cycles.");
+
     [LibraryImport("kernel32.dll", EntryPoint = "QueryThreadCycleTime")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool Query(nint thread, out ulong cycles);

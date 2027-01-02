@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using XylemUI.Text.LineBreak;
 
@@ -15,8 +16,14 @@ internal sealed class CodeLine
     /// </summary>
     public const int Longest = 10_000;
 
+    // The characters that are drawn as they are, a column each.
+    private static readonly SearchValues<char> Plain = SearchValues.Create(
+        " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    );
+
     // Where each tab is in the text and the columns it takes, in their order.
     private readonly List<(int At, int Width)> _tabs = [];
+
     private char[] _written = new char[64];
 
     // Where each character starts in the text drawn, while those of a line with something right to left are placed.
@@ -34,6 +41,7 @@ internal sealed class CodeLine
         Text = new TextLayout(string.Empty, style);
         Number = new TextLayout(string.Empty, style);
         Text.Leaf.RunAsCode();
+        Text.Leaf.NeverWraps = true;
     }
 
     /// <summary>Gets the line's text.</summary>
@@ -75,6 +83,19 @@ internal sealed class CodeLine
         int column = 0;
         for (int i = 0; i < _drawn; )
         {
+            // Most code is plain: its pieces are copied whole.
+            int plain = text[i.._drawn].IndexOfAnyExcept(Plain);
+            plain = plain < 0 ? _drawn - i : plain;
+            if (plain > 0)
+            {
+                Fit(at + plain + 1);
+                text.Slice(i, plain).CopyTo(_written.AsSpan(at));
+                at += plain;
+                column += plain;
+                i += plain;
+                continue;
+            }
+
             int width = CodeColumns.WidthAt(text, i, column, tabSize, out int length);
             Fit(at + Math.Max(width, length) + 1);
             if (text[i] == '\t')
@@ -292,7 +313,23 @@ internal sealed class CodeLine
     )
     {
         writer.Reset();
-        if (!tokens.IsEmpty || !clauses.IsEmpty)
+        if (clauses.IsEmpty && !tokens.IsEmpty)
+        {
+            // The tokens alone, side by side.
+            foreach (Token token in tokens)
+            {
+                if (token.Start >= _drawn)
+                {
+                    break;
+                }
+
+                writer.Append(ToShown(token.Start), default);
+                writer.Append(ToShown(Math.Min(token.End, _drawn)), styles[(int)token.Kind]);
+            }
+
+            writer.Append(Text.Leaf.Length, default);
+        }
+        else if (!clauses.IsEmpty)
         {
             // One range around them all keeps the ranges of a line whose tokens come and go, so that they are used again.
             writer.Open(0, default, -1);
