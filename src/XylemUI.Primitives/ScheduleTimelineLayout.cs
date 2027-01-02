@@ -35,7 +35,8 @@ internal sealed class ScheduleTimelineLayout<TKey>
         int? maxStack
     )
     {
-        ReadOnlySpan<ScheduleTimelineItem<TKey>> placed = CollectionsMarshal.AsSpan(Place(appointments, axis));
+        List<ScheduleTimelineItem<TKey>> items = Place(appointments, axis);
+        ReadOnlySpan<ScheduleTimelineItem<TKey>> placed = CollectionsMarshal.AsSpan(items);
         var ends = new List<float>();
         if (resources is null)
         {
@@ -48,38 +49,22 @@ internal sealed class ScheduleTimelineLayout<TKey>
             return new ScheduleTimelineLayout<TKey>([RowOf(ScheduleTimelineRowKind.All, null, -1, placed, every, maxStack, ends)]);
         }
 
-        List<int>[] given = Give(placed, resources, out List<int> unassigned);
+        List<int>[] given = ScheduleResourceOrder.Give(items, static item => item.Appointment.Resources, resources, out List<int> unassigned);
         var rows = new List<ScheduleTimelineRow<TKey>>(resources.Count + 1);
         if (unassigned.Count > 0)
         {
             rows.Add(RowOf(ScheduleTimelineRowKind.Unassigned, null, -1, placed, unassigned, maxStack, ends));
         }
 
-        // The groups in the order they first come in, after the rows in none.
-        var names = new List<string>();
-        var groups = new Dictionary<string, List<int>>();
-        for (int i = 0; i < resources.Count; i++)
+        (List<int> alone, List<(string Name, List<int> Members)> groups) = ScheduleResourceOrder.Of(resources);
+        foreach (int i in alone)
         {
-            if (resources[i].Group is not { } name)
-            {
-                rows.Add(RowOf(ScheduleTimelineRowKind.Resource, resources[i], -1, placed, given[i], maxStack, ends));
-                continue;
-            }
-
-            if (!groups.TryGetValue(name, out List<int>? members))
-            {
-                members = [];
-                groups.Add(name, members);
-                names.Add(name);
-            }
-
-            members.Add(i);
+            rows.Add(RowOf(ScheduleTimelineRowKind.Resource, resources[i], -1, placed, given[i], maxStack, ends));
         }
 
         int[] counted = new int[placed.Length];
-        foreach (string name in names)
+        foreach ((string name, List<int> members) in groups)
         {
-            List<int> members = groups[name];
             int heading = rows.Count;
             rows.Add(HeadingOf(name, members, given, counted, heading + 1));
             foreach (int member in members)
@@ -287,53 +272,6 @@ internal sealed class ScheduleTimelineLayout<TKey>
             }
         );
         return placed;
-    }
-
-    // The appointments of each resource, and those that name none there is.
-    private static List<int>[] Give(
-        ReadOnlySpan<ScheduleTimelineItem<TKey>> placed,
-        IReadOnlyList<ScheduleResource> resources,
-        out List<int> unassigned
-    )
-    {
-        var rows = new Dictionary<string, int>(resources.Count);
-        var given = new List<int>[resources.Count];
-        for (int i = 0; i < given.Length; i++)
-        {
-            given[i] = [];
-            if (!rows.TryAdd(resources[i].Key, i))
-            {
-                throw new ArgumentException($"Two resources of a schedule have the key {resources[i].Key}.");
-            }
-        }
-
-        unassigned = [];
-        for (int i = 0; i < placed.Length; i++)
-        {
-            bool found = false;
-
-            // By the index: an enumerator of the list would be an object for each appointment.
-            IReadOnlyList<string> keys = placed[i].Appointment.Resources;
-            for (int at = 0; at < keys.Count; at++)
-            {
-                // A key named twice puts the appointment in the row once: it is the last one there then.
-                if (rows.TryGetValue(keys[at], out int row))
-                {
-                    found = true;
-                    if (given[row].Count == 0 || given[row][^1] != i)
-                    {
-                        given[row].Add(i);
-                    }
-                }
-            }
-
-            if (!found)
-            {
-                unassigned.Add(i);
-            }
-        }
-
-        return given;
     }
 
     // Puts each appointment on the first line that is free at its start. The all-day ones have the top lines to themselves, whatever part

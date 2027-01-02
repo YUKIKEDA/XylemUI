@@ -381,9 +381,9 @@ public static partial class Primitive
         {
             if (_rows is { } rows)
             {
-                if (target == _slot && OpensNew)
+                if (target == _slot && OpensNew && Timeline is { } timeline)
                 {
-                    return rows.RequestAtSlot();
+                    return timeline.RequestAtSlot();
                 }
 
                 if (rows.AppointmentAt(target) is not { } given || !CanOpen(given))
@@ -467,7 +467,11 @@ public static partial class Primitive
 
             foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
-                if (Keys.Equals(at.Appointment.Key, appointment.Key) && (box.IsNone || node == _tree.WindowOfPart(_root).Focus.Focused))
+                if (
+                    _rows is null
+                    && Keys.Equals(at.Appointment.Key, appointment.Key)
+                    && (box.IsNone || node == _tree.WindowOfPart(_root).Focus.Focused)
+                )
                 {
                     (box, next) = (node, NextOf(at));
                 }

@@ -143,6 +143,7 @@ public static partial class Fluent
         return SegmentedButton(chosen, views, one =>
             Elements.Text(() =>
                 one.IsTimeline ? TimelineName(strings.Get(), one)
+                : one.HasResourceColumns ? ResourceName(strings.Get(), one)
                 : one.IsMonth ? strings.Get().ScheduleMonthLabel
                 : !one.IsWeek ? strings.Get().ScheduleDaysLabel(one.Step)
                 : one.SkipsWeekend ? strings.Get().ScheduleWorkWeekLabel
@@ -156,6 +157,11 @@ public static partial class Fluent
         : !view.IsWeek ? strings.ScheduleTimelineDayLabel
         : view.SkipsWeekend ? strings.ScheduleTimelineWorkWeekLabel
         : strings.ScheduleTimelineWeekLabel;
+
+    private static string ResourceName(PrimitiveStrings strings, ScheduleView view) =>
+        !view.IsWeek ? strings.ScheduleResourceDaysLabel(view.Step)
+        : view.SkipsWeekend ? strings.ScheduleResourceWorkWeekLabel
+        : strings.ScheduleResourceWeekLabel;
 
     // A schedule's look: the parts' nodes take their colors in one effect of the theme each, and an appointment's content in one of
     // its own, which also follows its category.
@@ -230,7 +236,11 @@ public static partial class Fluent
                 laneHeight: TimelineLane,
                 dayHeadHeight: 48,
                 timelineLines: TimelineLines,
-                group: GroupHeading
+                group: GroupHeading,
+                resourceHeadHeight: 32,
+                resourceDetailHeight: 16,
+                resourceEdge: ResourceEdge,
+                resourceDay: ResourceDay
             );
         }
 
@@ -272,6 +282,25 @@ public static partial class Fluent
             });
             return head;
         }
+
+        // The line at the start of a column of a resource, which is stronger where another day, or another resource, starts.
+        private void ResourceEdge(Element node, IReadOnlySignal<bool> isStrong) =>
+            _ = Effect.Create(() =>
+            {
+                FluentTheme t = _theme.Get();
+                _ = node.Border(
+                    new BorderWidths(t.Sizes.StrokeWidths.StrokeWidthThin, 0, 0, 0),
+                    isStrong.Get() ? t.Colors.ColorNeutralStrokeAccessible : t.Colors.ColorNeutralStroke2
+                );
+            });
+
+        // Today's line over all of the day's columns: the day's own is as wide as its text, which stays in view.
+        private void ResourceDay(Element head, IReadOnlySignal<bool> isToday) =>
+            _ = Effect.Create(() =>
+            {
+                Color line = isToday.Get() ? _theme.Get().Colors.ColorCompoundBrandStroke : default;
+                _ = head.Draw((context, bounds) => context.FillRect(bounds.X, bounds.Y, bounds.Width, 3, line));
+            });
 
         public Element TimeLabel(TimeOnly time)
         {
@@ -752,8 +781,20 @@ public static partial class Fluent
                 case SchedulePart.TimelineGroupName:
                     _ = node.Background(c.ColorNeutralBackground2).Padding(theme.Spacing.SpacingHorizontalS, 0);
                     break;
-                case SchedulePart.TimelineBusy:
+                case SchedulePart.TimelineBusy or SchedulePart.ResourceBusy:
                     _ = node.Background(c.ColorNeutralStrokeAccessible).CornerRadius(theme.Radii.BorderRadiusSmall);
+                    break;
+                case SchedulePart.ResourceHeader:
+                    _ = Set(node, theme.Typography.Body1Strong).AlignItems(AlignItems.Center).Padding(theme.Spacing.SpacingHorizontalS, 0);
+                    break;
+                case SchedulePart.ResourceDetail:
+                    _ = Set(node, theme.Typography.Caption1).Foreground(c.ColorNeutralForeground3);
+                    break;
+                case SchedulePart.ResourceGroup:
+                    _ = node.Background(c.ColorNeutralBackground2)
+                        .AlignItems(AlignItems.Center)
+                        .Padding(theme.Spacing.SpacingHorizontalS, 0)
+                        .FocusVisible(ring);
                     break;
                 case SchedulePart.Appointment:
                     _ = node.CornerRadius(theme.Radii.BorderRadiusMedium).FocusVisible(ring);

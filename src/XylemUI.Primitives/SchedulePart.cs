@@ -88,4 +88,16 @@ internal enum SchedulePart : byte
 
     /// <summary>The times that a drag or the keys chose, in a day or over the days of the all-day row.</summary>
     Range,
+
+    /// <summary>The head of a resource's column in a view side by side.</summary>
+    ResourceHeader,
+
+    /// <summary>The second line of the head: the texts of the resource's columns.</summary>
+    ResourceDetail,
+
+    /// <summary>The head of a group of resources in a view side by side, which folds it.</summary>
+    ResourceGroup,
+
+    /// <summary>The bar of the times, or of the whole days, that a folded group has an appointment in, in its columns.</summary>
+    ResourceBusy,
 }

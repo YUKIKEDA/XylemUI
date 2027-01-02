@@ -669,6 +669,104 @@ public sealed class FluentScheduleEditorTests
     }
 
     /// <summary>
+    /// An appointment that the editor gives to another resource keeps the focus, in that resource's row or column.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A of Ann, in a timeline of the week or in columns of the day, with Ann, Bob, and Cid.
+    ///
+    /// Steps:
+    /// - Open A's editor; leave Ann out, choose Cid, and press Save.
+    ///
+    /// Expected:
+    /// - The focus is on A, in Cid's list.
+    /// </remarks>
+    /// <param name="timeline">Whether the resources have rows, and not columns.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnotherResource_TakesTheFocusAlong(bool timeline)
+    {
+        await using Scene scene = await Scene.StartAsync([At("A", 9, 10) with { Resources = ["a"] }], o =>
+            People(timeline ? Timeline(o) : Columns(o))
+        );
+        scene.OpenBox("A");
+        foreach (string name in new[] { "Ann", "Cid" })
+        {
+            scene.App.Pointer.Click(Assert.Single(scene.App.FindByRole(SemanticsRole.ListBoxItem, name)));
+            scene.Settle();
+        }
+
+        scene.PressButton("Save");
+
+        Assert.Equal(["c"], Assert.Single(scene.Changes).After.Resources);
+        Assert.Equal(SemanticsRole.ListItem, scene.Focused.Role);
+        Assert.StartsWith("Cid, ", ListOfFocus(scene), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An occurrence of two resources keeps the focus in the one it was opened in, once its series has changed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The occurrence A of Ann and Bob, in a timeline of the week or in columns of the day, with Ann, Bob, and Cid.
+    ///
+    /// Steps:
+    /// - Press A twice in the list of the case; choose all the occurrences; type another title, and press Enter.
+    ///
+    /// Expected:
+    /// - The focus is on the appointment of that title, in that list.
+    /// </remarks>
+    /// <param name="timeline">Whether the resources have rows, and not columns.</param>
+    /// <param name="list">The index of the resource it is opened in.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    public async Task SeriesOfTwoResources_KeepsTheFocusInItsList(bool timeline, int list)
+    {
+        Appointment<string> a = At("A", 9, 10) with { Resources = ["a", "b"], Repeats = true };
+        var first = new AppointmentDraft(a.Title, a.Start.AddDays(-7), a.End.AddDays(-7), AllDay: false, null)
+        {
+            Resources = a.Resources,
+            Recurrence = RecurrenceRule.Parse("FREQ=WEEKLY;BYDAY=MO"),
+        };
+        Scene? made = null;
+        await using Scene scene = await Scene.StartAsync([a], o =>
+            People(timeline ? Timeline(o) : Columns(o)) with
+            {
+                Series = _ => new AppointmentSeries(first, DateOnly.FromDateTime(Monday)),
+                ChangeSeries = change =>
+                {
+                    made!.Data.Set([a with { Title = change.After!.Title }]);
+                    return null;
+                },
+            }
+        );
+        made = scene;
+        Rect box = scene
+            .App.FindByRole(SemanticsRole.ListItem)
+            .Select(e => scene.App.Tree.WindowBoxOf(e.Node))
+            .OrderBy(static at => at.X + at.Y)
+            .ElementAt(list);
+        scene.PressTwice((int)(box.X + (box.Width / 2)), (int)(box.Y + (box.Height / 2)));
+        scene.Press(Key.Down);
+        scene.Press(Key.Down);
+        scene.Press(Key.Enter);
+        scene.Press(Key.A, KeyModifiers.Control);
+        scene.Type("Plan");
+        scene.Press(Key.Enter);
+
+        Assert.Null(scene.Dialog);
+        Assert.Empty(scene.Changes);
+        Assert.StartsWith("Plan, ", scene.Focused.Name, StringComparison.Ordinal);
+        Assert.StartsWith(list == 0 ? "Ann, " : "Bob, ", ListOfFocus(scene), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The editor opens only for what the app takes, and not where the app has its own: each function lets its own part open.
     /// </summary>
     /// <remarks>
@@ -1066,6 +1164,22 @@ public sealed class FluentScheduleEditorTests
     }
 
     private static ScheduleOptions<string> Month(ScheduleOptions<string> options) => options with { View = Signal.Create(ScheduleView.Month) };
+
+    private static ScheduleOptions<string> Columns(ScheduleOptions<string> options) =>
+        options with
+        {
+            View = Signal.Create(ScheduleView.ResourceDays(1)),
+        };
+
+    private static ScheduleOptions<string> People(ScheduleOptions<string> options) =>
+        options with
+        {
+            Resources = static () => [new("a", "Ann"), new("b", "Bob"), new("c", "Cid")],
+        };
+
+    // The name of the row or the column the focus is in.
+    private static string ListOfFocus(Scene scene) =>
+        scene.App.AccessibilityTree().Find(scene.App.Tree.MainWindow.Focus.Focused)?.Parent?.Name ?? string.Empty;
 
     private static ScheduleOptions<string> Timeline(ScheduleOptions<string> options) =>
         options with

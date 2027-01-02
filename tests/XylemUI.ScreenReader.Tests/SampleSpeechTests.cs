@@ -1986,7 +1986,7 @@ public sealed class SampleSpeechTests
     /// <remarks>
     /// Preconditions:
     /// - samples/Schedule: Design, on Tuesday, and Club, on Thursday, of no room; Review and Dentist, on Monday, of Room 1, which has 8
-    ///   seats; Lunch of Room 2, which has 20. The timeline of the week is chosen in the bar, and shows Monday from 6:00 on.
+    ///   seats; Lunch of Room 2, which has 20; Offsite, on Friday, of both. The timeline of the week is chosen in the bar, and shows Monday from 6:00 on.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
@@ -1994,7 +1994,7 @@ public sealed class SampleSpeechTests
     ///   the appointments; Right; Down; Tab to the slot.
     ///
     /// Expected:
-    /// - The head as "Name", and its width of 170; Room 1 with its two appointments and its seats, and Review, the first that shows;
+    /// - The head as "Name", and its width of 170; Room 1 with its three appointments and its seats, and Review, the first that shows;
     ///   Dentist without the room; Room 2 and Lunch; the row of nobody's with its two appointments, and the slot at 6:00 of Sunday in
     ///   it.
     /// </remarks>
@@ -2019,21 +2019,84 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys);
 
         log.AssertSaid(head, "名前 データ項目", "Name data item");
-        log.AssertSaid(review, "Room 1、予定 2 件、Seats 8 リスト 2の3", "Room 1, 2 appointments, Seats 8 list 2 of 3");
+        log.AssertSaid(review, "Room 1、予定 3 件、Seats 8 リスト 2の3", "Room 1, 3 appointments, Seats 8 list 2 of 3");
         log.AssertSaid(
             review,
-            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
-            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の3",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 3"
         );
         log.AssertSaid(
             dentist,
-            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
-            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
+            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の3",
+            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 3"
         );
         log.AssertNotSaid(dentist, "Room 1");
-        log.AssertSaid(lunch, "Room 2、予定 1 件、Seats 20 リスト 3の3", "Room 2, 1 appointment, Seats 20 list 3 of 3");
+        log.AssertSaid(lunch, "Room 2、予定 2 件、Seats 20 リスト 3の3", "Room 2, 2 appointments, Seats 20 list 3 of 3");
         log.AssertSaid(slot, "割り当てなし、予定 2 件 リスト 1の3", "Unassigned, 2 appointments list 1 of 3");
         log.AssertSaid(slot, "6:00、2000年1月2日日曜日 データ項目", "6:00\u202fAM, Sunday, January 2, 2000 data item");
+    }
+
+    /// <summary>
+    /// Row SC11's columns read a room's name, the day, how many appointments the column has, and the room's columns as the focus comes
+    /// to another room, and the day and the count alone on another day of the same room (design §13.1, "予定表の列の表示", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule: Design, on Tuesday, and Club, on Thursday, of no room; Review and Dentist, on Monday, of Room 1, which has 8
+    ///   seats; Lunch, on Tuesday, of Room 2, which has 20; Offsite, on Friday, of both. The week side by side is chosen in the bar,
+    ///   with the rooms first.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the choice of the view and Right to the columns; Tab to the appointments; Right four times.
+    ///
+    /// Expected:
+    /// - The column of nobody's Tuesday, the 3rd of 21, and Design; Thursday without "Unassigned", and Club; Room 1's Monday with its seats, and
+    ///   Dentist; Friday without Room 1, and Offsite; Room 2's Tuesday, and Lunch.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void ScheduleColumns_WalkedWithTheKeys_ReadsTheRoomOnce(string locale)
+    {
+        var keys = new KeySteps(locale);
+        _ = keys.Add("tab", 4);
+        _ = keys.Add("right", 3);
+        _ = keys.Add("wait:400");
+        int design = keys.Add("tab");
+        int club = keys.Add("right");
+        int dentist = keys.Add("right");
+        int offsite = keys.Add("right");
+        int lunch = keys.Add("right");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys);
+
+        log.AssertSaid(
+            design,
+            "割り当てなし、2000年1月4日火曜日、予定 1 件 リスト 3の21",
+            "Unassigned, Tuesday, January 4, 2000, 1 appointment list 3 of 21"
+        );
+        log.AssertSaid(club, "2000年1月6日木曜日、予定 1 件 リスト 5の21", "Thursday, January 6, 2000, 1 appointment list 5 of 21");
+        log.AssertNotSaid(club, "割り当てなし");
+        log.AssertNotSaid(club, "Unassigned");
+        log.AssertSaid(
+            dentist,
+            "Room 1、2000年1月3日月曜日、予定 2 件、Seats 8 リスト 9の21",
+            "Room 1, Monday, January 3, 2000, 2 appointments, Seats 8 list 9 of 21"
+        );
+        log.AssertSaid(offsite, "2000年1月7日金曜日、予定 1 件 リスト 13の21", "Friday, January 7, 2000, 1 appointment list 13 of 21");
+        log.AssertSaid(
+            offsite,
+            "Offsite、10時00分～11時00分、2000年1月7日金曜日 1の1",
+            "Offsite, 10:00\u2009–\u200911:00\u202fAM, Friday, January 7, 2000 1 of 1"
+        );
+        log.AssertNotSaid(offsite, "Room 1");
+        log.AssertSaid(
+            lunch,
+            "Room 2、2000年1月4日火曜日、予定 1 件、Seats 20 リスト 17の21",
+            "Room 2, Tuesday, January 4, 2000, 1 appointment, Seats 20 list 17 of 21"
+        );
     }
 
     /// <summary>

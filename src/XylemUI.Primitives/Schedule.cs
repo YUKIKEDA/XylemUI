@@ -222,11 +222,14 @@ public static partial class Primitive
             _slotIndex = Signal.Create(MinuteOf(options.InitialTime) / options.SlotMinutes);
             _isMonth = Computed.Create(() => _view.Get().IsMonth);
             _isTimeline = Computed.Create(() => _view.Get().IsTimeline);
+            _isColumns = Computed.Create(() => _view.Get().HasResourceColumns && options.Resources is not null);
             _dates = Computed.Create(DatesShown, SameDates);
             _layout = Computed.Create(Place);
             _month = Computed.Create(PlaceMonth);
             _dayWidth = Computed.Create(() =>
-                _isMonth.Get() ? _monthSize.Size.Get().Width / WeekDays : _daysSize.Size.Get().Width / _dates.Get().Count
+                _isMonth.Get() ? _monthSize.Size.Get().Width / WeekDays
+                : _columnWidth.Get() is { } shown ? shown.Get()
+                : _daysSize.Size.Get().Width / _dates.Get().Count
             );
             _lines = Computed.Create(LinesOfADay);
             _fit = Computed.Create(() => _month.Get().Fit(_lines.Get()));
@@ -235,6 +238,8 @@ public static partial class Primitive
             _timelineGiven = Computed.Create(() => _appointments(new DateRange(_dates.Get()[0], _dates.Get()[^1])));
             _timelinePlaced = Computed.Create(PlaceTimeline);
             _timeline = Computed.Create(() => _timelinePlaced.Get().Folded(_collapsed.Get()));
+            _columnsPlaced = Computed.Create(PlaceColumns);
+            _columnsShown = Computed.Create(() => _columnsPlaced.Get().Collapse(_collapsed.Get()));
             _timeFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "jm", Use24));
             _dayTimeFormat = Computed.Create(() => DateFormatter.FromSkeletons(_locale.Get(), "yMMMMd", "jm", Use24));
             _dayFormat = Computed.Create(() => DateFormatter.FromSkeleton(_locale.Get(), "yMMMMd", use24HourFormat: false));
@@ -257,7 +262,7 @@ public static partial class Primitive
 
             // A column would else keep it as tall as its hours, past the height the column has.
             // The reason the app refused a change for is over the grid of the days, that of the month, and the timeline.
-            Element grid = Show(_isMonth, MonthGrid, () => Show(_isTimeline, TimelineGrid, DaysGrid));
+            Element grid = Show(_isMonth, MonthGrid, () => Show(_isTimeline, TimelineGrid, () => Show(_isColumns, ColumnsGrid, DaysGrid)));
             bool explains = Changes || _options.Delete is not null;
             Element root = (explains ? Column(grid, ReasonAnchor()) : Column(grid)).MinHeight(0);
             _root = root.Node;
@@ -285,11 +290,12 @@ public static partial class Primitive
 
         private static int MinuteOf(TimeOnly time) => (time.Hour * 60) + time.Minute;
 
-        // It reads _isMonth and _isTimeline and not the view alone, so that what reads the days is deeper than the switches of the
+        // It reads _isMonth, _isTimeline, and _isColumns and not the view alone, so that what reads the days is deeper than the switches of the
         // grids, which then run first: the grid that goes never makes the days of the one that comes.
         private IReadOnlyList<DateOnly> DatesShown()
         {
             _ = _isTimeline.Get();
+            _ = _isColumns.Get();
             ScheduleView view = _isMonth.Get() ? ScheduleView.Month : _view.Get();
             return ScheduleDates(view, _date.Get(), _options.FirstDayOfWeek, _locale.Get());
         }
@@ -1028,15 +1034,12 @@ public static partial class Primitive
                 _selected.Set(at.Appointment);
                 SetStop(e.TargetNode);
             }
-            else
+            else if (_rows?.AppointmentAt(e.TargetNode) is not null)
             {
-                if (_rows?.AppointmentAt(e.TargetNode) is not null)
-                {
-                    _ = ClearStretch();
-                }
-
-                _rows?.FocusIn(e.TargetNode);
+                _ = ClearStretch();
             }
+
+            _rows?.FocusIn(e.TargetNode);
         }
 
         // The one appointment that Tab stops at: the one that has the focus, else the selected one, else the first.
@@ -1089,11 +1092,11 @@ public static partial class Primitive
 
         private void Act(in ActionEvent<ScheduleAction> e)
         {
-            bool inTimeline = _view.Peek().IsTimeline;
+            bool inRows = _rows is not null;
             ScheduleStep step = e.Action.Step switch
             {
-                ScheduleStep.PageUp when !inTimeline => ScheduleStep.PreviousPage,
-                ScheduleStep.PageDown when !inTimeline => ScheduleStep.NextPage,
+                ScheduleStep.PageUp when !inRows => ScheduleStep.PreviousPage,
+                ScheduleStep.PageDown when !inRows => ScheduleStep.NextPage,
                 ScheduleStep same => same,
             };
             if (step == ScheduleStep.CancelDrag)
@@ -1119,7 +1122,7 @@ public static partial class Primitive
                     && (_rows is null || step is ScheduleStep.StretchPrevious or ScheduleStep.StretchNext)
                 )
                 {
-                    if (_rows is { } rows)
+                    if (Timeline is { } rows)
                     {
                         rows.Stretch(step == ScheduleStep.StretchNext ? 1 : -1);
                     }
@@ -1137,7 +1140,7 @@ public static partial class Primitive
             {
                 ActInMonth(e, step);
             }
-            else if (inTimeline)
+            else if (inRows)
             {
                 if (_rows?.Act(e.TargetNode, step) != true)
                 {
