@@ -265,9 +265,6 @@ public static partial class Primitive
         private readonly VirtualListState _list = new();
         private readonly ListBoxOptions<T, TKey> _settings = settings;
         private readonly Dictionary<TKey, int> _indexOf = [];
-
-        // The items when they know their keys, and the list keeps no index of its own.
-        private IKeyedItems<TKey>? _keyed;
         private readonly Dictionary<TKey, Row> _rowOf = [];
         private readonly Dictionary<NodeHandle, Row> _rowAt = [];
         private readonly List<TKey> _gone = [];
@@ -280,6 +277,9 @@ public static partial class Primitive
         // How many times the list took new items, which the table reads to find the row at the box's end again after a reorder that
         // keeps the number of rows and their heights (TableGrid.TrackBottom).
         private readonly Signal<int> _taken = Signal.Create(0);
+
+        // The items when they know their keys, and the list keeps no index of its own.
+        private IKeyedItems<TKey>? _keyed;
         private Func<TKey, bool>? _exists;
         private UiTree _tree = null!;
         private NodeHandle _box;
