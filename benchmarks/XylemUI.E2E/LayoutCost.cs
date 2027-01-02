@@ -261,8 +261,8 @@ internal static class LayoutCost
     // of an auto and a 1fr column holding 250 subgrids of both columns, each a key and a value of 10 x 10, as a list of keys and
     // values lays them out; the change is the key of the middle row. subgrid_flat puts the same 500 leaves in the grid itself.
     // The suffix _2500 makes 2,500 rows; subgrid_depthN (layout-loop only) nests N subgrids of both columns in each row.
-    // The suffix _rtl lays the scene out from right to left, and _opposite only the grid's children, so that each subgrid is of
-    // the other direction than its grid (row P03b2).
+    // The suffix _rtl lays the scene out from right to left (row P03b2). In subgrid_opposite only the subgrids are right to left, so
+    // the grid's auto column holds their second leaf, and the change is that leaf of the middle row.
     private static void MeasureGrid(Report report, string scene, int samples)
     {
         var first = new List<double>(samples);
@@ -359,9 +359,9 @@ internal static class LayoutCost
             return turned;
         }
 
-        if (scene.EndsWith("_opposite", StringComparison.Ordinal))
+        if (scene == "subgrid_opposite")
         {
-            (UiTree Tree, NodeHandle Root, NodeHandle Target) turned = BuildGridScene(scene[..^"_opposite".Length], targetWidth);
+            (UiTree Tree, NodeHandle Root, NodeHandle Target) turned = BuildKeysAndValues(targetWidth, depth: 1, GridRows, targetColumn: 1);
             UiTree tree = turned.Tree;
             for (NodeHandle child = tree.Nodes.GetRef(turned.Root).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
             {
@@ -391,7 +391,12 @@ internal static class LayoutCost
         return BuildKeysAndValues(targetWidth, depth, rows);
     }
 
-    private static (UiTree Tree, NodeHandle Root, NodeHandle Target) BuildKeysAndValues(Func<float> targetWidth, int depth, int rows)
+    private static (UiTree Tree, NodeHandle Root, NodeHandle Target) BuildKeysAndValues(
+        Func<float> targetWidth,
+        int depth,
+        int rows,
+        int targetColumn = 0
+    )
     {
         var tree = new UiTree();
         NodeHandle root = tree.CreateNode(
@@ -415,7 +420,7 @@ internal static class LayoutCost
 
             for (int c = 0; c < 2; c++)
             {
-                bool isTarget = r == rows / 2 && c == 0;
+                bool isTarget = r == rows / 2 && c == targetColumn;
                 NodeHandle leaf = isTarget
                     ? tree.CreateNode(
                         new LayoutStyle(),
