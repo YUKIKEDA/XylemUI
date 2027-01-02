@@ -304,7 +304,7 @@ public static partial class Fluent
 
             if (SettingsField.IsMarked(control))
             {
-                _ = control.MinWidth(SettingsSizes.ContentMinWidth);
+                _ = ThemeLayout.AtLeastWide(control, SettingsSizes.ContentMinWidth);
             }
 
             _ = text.Flex(1).MinWidth(0).Margin(0, 0, SettingsSizes.HeaderAfter, 0);
