@@ -6835,14 +6835,14 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - **元に戻す（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** Tab か Shift+Tab の 1 回を、元に戻すの 1 回分にする
 - **後ろの兄弟（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** Shift+Tab で浅くした項目の後ろにいた兄弟は、その項目の子になる。見た目の段は変わらない。ProseMirror も同じである（`src/schema-list.ts` 199〜215 行目）
 - **チェック済みの項目の Enter（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 次の項目は、チェックの無い四角にする。Lexical（`packages/lexical-list/src/LexicalListItemNode.ts` 534〜543 行目）と Quill（`keyboard.ts` 453〜474 行目）も同じである
-- **四角のクリック（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 四角を押すと、チェックが切り替わる。キャレットと選択は動かない（提案）。読むだけの欄では変わらない（提案）
-- **四角のキー（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** Alt+Enter で、キャレットのある項目のチェックを切り替える。四角の無い項目では何もしない（提案）
+- **四角のクリック（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 四角を押すと、チェックが切り替わる。キャレットと選択は動かず、読むだけの欄では変わらない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **四角のキー（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** Alt+Enter で、キャレットのある項目のチェックを切り替える。四角の無い項目では何もしない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
 - **深さの上限（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 付けない。Lexical も、設定した時だけ限る（`packages/lexical-extension/src/TabIndentationExtension.ts` 109〜129 行目）。super_editor は 6 を超えない（`list_items.dart` 971 行目）
 
 *引用とコード*
 
-- **引用の最初の段落の先頭の Backspace（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** その段落を引用の外へ出す。もう 1 回で、前のブロックとつながる。引用の 2 つ目からの段落では、引用の中の前の段落とつなぐ（提案）
-- **コードブロックの先頭の Backspace（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** 中身があっても段落に変える。行の終わりは、段落の中の改行になる（提案）。色分けと言語は消え、Ctrl+Z で戻る。Lexical（`packages/lexical-code-core/src/CodeNode.ts` 430〜436 行目）と super_editor（`default_editor/paragraph.dart` 1211〜1246 行目）も段落に変える
+- **引用の最初の段落の先頭の Backspace（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** その段落を引用の外へ出す。もう 1 回で、前のブロックとつながる。引用の 2 つ目からの段落では、引用の中の前の段落とつなぐ（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **コードブロックの先頭の Backspace（決定（[コメント 8304355306](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)））:** 中身があっても段落に変える。行の終わりは、段落の中の改行になる（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。色分けと言語は消え、Ctrl+Z で戻る。Lexical（`packages/lexical-code-core/src/CodeNode.ts` 430〜436 行目）と super_editor（`default_editor/paragraph.dart` 1211〜1246 行目）も段落に変える
 - **文書の端のコード（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** コードブロックが文書の最初にあれば最初の行の ↑ で、最後にあれば最後の行の ↓ で、空の段落を足して移る。表の端と同じ形である。tiptap は、コードの最初の字の前の ↑ と、最後の字の後の ↓ でだけ外へ出る（`packages/extension-code-block/src/code-block.ts` 372〜434 行目）
 
 *打った記号の変換*
@@ -6854,13 +6854,13 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 
 *表*
 
-- **新しい表（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** `RichTextState.InsertTable(rows, columns)` で入れる。キャレットのあるブロックの後に入り、そのブロックが空の段落なら置き換わる（提案）。1 行目は見出しで、キャレットは最初のセルへ移る（提案）。1 より小さい数は `ArgumentOutOfRangeException` を投げる（提案）
-- **セルをまたぐ選択（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** ドラッグが別のセルに入ると、2 つのセルを角とする四角い範囲を選ぶ。公開の型は足さず、`DocumentSelection` の 2 つの端が同じ表の別のセルにある時を、四角い範囲と読む（提案）。Shift+矢印がセルの端を越えた時も同じである（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。ProseMirror（`src/input.ts` 95〜116・173〜249 行目）と Lexical（`packages/lexical-table/src/LexicalTableSelectionHelpers.ts` 1471〜1487 行目）も四角い範囲を選ぶ
+- **新しい表（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** `RichTextState.InsertTable(rows, columns)` で入れる。キャレットのあるブロックの後に入り、そのブロックが空の段落なら置き換わり、キャレットは最初のセルへ移る（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。1 行目は見出しである（導いた: 見出しの行を消すと次の行が見出しになるので、表はいつも見出しの行を持つ。決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。1 より小さい数は `ArgumentOutOfRangeException` を投げる（導いた: 行か列の無い表は、最後の 1 行か 1 列を消すと表が消えるという決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)）と合わない。例外の型は、`Document.Replace` の `index` と `count` の誤りと同じである）
+- **セルをまたぐ選択（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** ドラッグが別のセルに入ると、2 つのセルを角とする四角い範囲を選ぶ。公開の型は足さず、`DocumentSelection` の 2 つの端が同じ表の別のセルにある時を、四角い範囲と読む（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。Shift+矢印がセルの端を越えた時も同じである（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。ProseMirror（`src/input.ts` 95〜116・173〜249 行目）と Lexical（`packages/lexical-table/src/LexicalTableSelectionHelpers.ts` 1471〜1487 行目）も四角い範囲を選ぶ
 - **選んだセルの Backspace と Delete（決定（[コメント 8304368162](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)））:** 中身だけを消す。全部のセルを選んでいても、表は残る。表は右クリックのメニューの「表を削除」で消す。ProseMirror（`src/commands.ts` 867〜888 行目）と Lexical（同じファイルの 938〜946 行目）も中身だけを消す
 - **選んだ上で打った時（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 選んだ中身を消し、打った文字は左上のセルに入る
-- **コピー（提案）:** 四角い範囲は、列の間をタブ、行の間を改行で写す。文書の表示のコピーと同じ形である
+- **コピー（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））:** 四角い範囲は、列の間をタブ、行の間を改行で写す。文書の表示のコピーと同じ形である
 - **矢印（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** セルの文字の端の ← と → は、前と次のセルへ移る。いちばん上の行の ↑ といちばん下の行の ↓ は、上と下のセルへ移る
-- **表のすぐ後の段落の先頭の Backspace（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 段落が空なら消し、キャレットを最後のセルの終わりへ移す（空の時のキャレットの場所は提案）。文字があれば、何も消さずにキャレットだけを移す。区切りの線の横のキーと同じ考えである。super_editor も、前のブロックへ移る（`default_editor/common_editor_operations.dart` 1198〜1213 行目）
+- **表のすぐ後の段落の先頭の Backspace（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 段落が空なら消し、キャレットを最後のセルの終わりへ移す（空の時のキャレットの場所は決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））。文字があれば、何も消さずにキャレットだけを移す。区切りの線の横のキーと同じ考えである。super_editor も、前のブロックへ移る（`default_editor/common_editor_operations.dart` 1198〜1213 行目）
 - **外から表の中までの選択（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 一方の端が表の外、もう一方が中にある時は、表の全体を選ぶ。選択の色も表の全体に付き、消すと表ごと消える。Lexical も表の全体に広げる（`LexicalTableSelectionHelpers.ts` 1428〜1470 行目）
 - **右クリックのメニュー（決定（[コメント 8304450761](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)））:** 表の中では、いつもの項目の後に区切りを置き、次の 7 つを並べる
 
@@ -6877,9 +6877,9 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
   - 右から左の画面でも、「左」「右」は画面の見たままの側である（導いた）。表の列の並びが反対になるので、「左に列を挿入」は文の順で後ろに入り、`InsertColumnAfter` を呼ぶ。命令の名前を `Before` と `After` にしたのは、このためである
   - 見出しの行では「上に行を挿入」を使えなくする（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。四角い範囲を選んでいれば、「行を削除」と「列を削除」は、範囲にかかる行か列の全部を消す（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））
   - 見出しの行を消すと、次の行が見出しになる。最後の 1 行か 1 列を消すと、表が消える（どちらも決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））
-  - 表が消えたら、同じ所に空の段落を置き、キャレットを移す（提案）
-  - `Formats` に `Tables` が無い欄では、命令は働かず、初めからある表の中身は直せる（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。メニューの 7 つは出さない（提案）
-- **行を足した時の読み上げ（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 最後のセルの Tab で行が増えたら、「行を追加しました」（"Row added"）と読ませる。メニューから足した時は読ませない（提案）
+  - 表が消えたら、同じ所に空の段落を置き、キャレットを移す（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+  - `Formats` に `Tables` が無い欄では、命令は働かず、初めからある表の中身は直せる（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））。メニューの 7 つは出さない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
+- **行を足した時の読み上げ（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））:** 最後のセルの Tab で行が増えたら、「行を追加しました」（"Row added"）と読ませる。メニューから足した時は読ませない（決定（[コメント 8304558503](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304558503)））
 
 *公開の名前（決定（[コメント 8304477995](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)））*
 
