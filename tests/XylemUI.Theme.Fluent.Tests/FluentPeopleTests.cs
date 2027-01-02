@@ -944,11 +944,17 @@ public sealed class FluentPeopleTests
         using var gate = new ManualResetEventSlim();
         ImageSource good = ImageSource.FromBytes(new byte[] { 1 });
         ImageSource bad = ImageSource.FromBytes(new byte[] { 2 });
-        ImageDecodeQueue.DecodeForTests = (source, _, _) =>
+        ImageDecodeQueue.DecodeForTests = (source, width, height) =>
         {
             if (source.Equals(bad))
             {
                 return default;
+            }
+
+            // The decode of the process is replaced: the images of the tests that run beside this one are decoded as they are.
+            if (!source.Equals(good))
+            {
+                return ImageDecodeQueue.DecodeSource(source, width, height);
             }
 
             _ = gate.Wait(TimeSpan.FromSeconds(10));

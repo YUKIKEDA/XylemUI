@@ -617,6 +617,9 @@ internal static partial class LayoutEngine
         if (n.Text is { } leaf)
         {
             leaf.PaddingBorder = PaddingBorder(tree, in style, basis);
+
+            // The box, the lines, or their place in it may be new.
+            leaf.Overhang = TextLeaf.UnknownOverhang;
         }
 
         n.Layout.LastInput = input;

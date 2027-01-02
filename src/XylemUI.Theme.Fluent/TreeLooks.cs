@@ -18,6 +18,7 @@ internal sealed class TreeLooks
     {
         FluentColors c = theme.Colors;
         Focus = new PaintStyle { InnerRing = ButtonLooks.FocusRing(theme, theme.Sizes.StrokeWidths.StrokeWidthThick) };
+        RowFocus = new PaintStyle { InnerRing = ButtonLooks.FocusRing(theme, theme.Sizes.StrokeWidths.StrokeWidthThick) with { Inset = 1 } };
         if (theme.Variant == ThemeVariant.HighContrast)
         {
             Color highlight = c.ColorBrandBackgroundHover;
@@ -95,6 +96,11 @@ internal sealed class TreeLooks
     /// Gets the focus ring of a row's ground.
     /// </summary>
     public PaintStyle Focus { get; }
+
+    /// <summary>
+    /// Gets the focus ring a row draws itself, 1 in from its edges (Issue #1800: WinUI's FocusVisualMargin of 1, LR line 248).
+    /// </summary>
+    public PaintStyle RowFocus { get; }
 
     /// <summary>
     /// Gets the width of the line around a row's ground: 1 in high contrast, 0 in the other themes.
