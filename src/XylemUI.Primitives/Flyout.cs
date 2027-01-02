@@ -314,6 +314,8 @@ public static partial class Primitive
             isOpen,
             () =>
             {
+                // Content that throws leaves the surface of the opening before, which has gone.
+                made = null;
                 var root = new DialogRoot(tree) { EscDismisses = true, NamedBy = anchor.IsNone ? PopupBlock.Building!.Anchor : namedBy };
                 Element surface = Box(DialogRoot.Key.Provide(root, content)).OnActionsOf<DialogAction>(root.Handle, root.Can);
                 root.Attach(surface.Node);

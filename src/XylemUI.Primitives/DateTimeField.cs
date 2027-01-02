@@ -19,7 +19,9 @@ public static partial class Primitive
     /// date and time in the range and not on a disabled day becomes the value. Segments that make no value stay as they are, the
     /// value does not change, and the problem is written to <see cref="DateTimeFieldOptions.Problem"/> and marks the field invalid.
     /// Control+V reads the text of a date and a time into the segments; Control+C writes the segments' value as text. A press beside
-    /// the segments gives the first one the focus. The field has no look of its own.
+    /// the segments gives the first one the focus. A button after the segments, and Alt+Down, Alt+Up, and F4, open a calendar of one
+    /// day (<see cref="DateTimeFieldOptions.ShowCalendarButton"/>): the day chosen writes the date's segments and keeps the time's, an
+    /// empty time then takes the focus, and a field whose segments are all filled is read. The field has no look of its own.
     /// </summary>
     /// <param name="value">The date and time, with the Kind Unspecified, <see langword="null"/> for none, written both ways.</param>
     /// <param name="options">The dates it takes, the seconds and the hours, and the looks; the defaults when <see langword="null"/>.</param>
@@ -27,7 +29,8 @@ public static partial class Primitive
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException"><see cref="DateTimeFieldOptions.Min"/> is after
-    /// <see cref="DateTimeFieldOptions.Max"/>.</exception>
+    /// <see cref="DateTimeFieldOptions.Max"/>, or <see cref="DateTimeFieldOptions.Calendar"/> gives a Min, a Max, or a DayDisabled of
+    /// its own.</exception>
     public static Element DateTimeField(Signal<DateTime?> value, DateTimeFieldOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -50,7 +53,8 @@ public static partial class Primitive
     /// <exception cref="ArgumentNullException"><paramref name="start"/> or <paramref name="end"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException"><see cref="DateTimeFieldOptions.Min"/> is after
-    /// <see cref="DateTimeFieldOptions.Max"/>.</exception>
+    /// <see cref="DateTimeFieldOptions.Max"/>, or <see cref="DateTimeFieldOptions.Calendar"/> gives a Min, a Max, or a DayDisabled of
+    /// its own.</exception>
     public static Element DateTimeRangeField(Signal<DateTime?> start, Signal<DateTime?> end, DateTimeFieldOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(start);
@@ -68,7 +72,7 @@ public static partial class Primitive
     }
 
     // One segmented field, or the two of a range: their segments, their nodes, and what they read last.
-    private sealed class SegmentedFieldState
+    private sealed partial class SegmentedFieldState
     {
         // The hint of an empty segment of the time (design §13.1, "区切られた欄"; Issue #1002, PR 3's question 7).
         private const string TimeHint = "--";
@@ -126,6 +130,7 @@ public static partial class Primitive
                 throw new ArgumentException("The Min of a date and time field is not after its Max.", nameof(options));
             }
 
+            VerifyCalendar(_options);
             _problem = _options.Problem ?? Signal.Create<DateInputProblem?>(null);
         }
 
@@ -150,6 +155,10 @@ public static partial class Primitive
             _ = Clipboard.Current.TryUseInside(out _clipboard);
             _root = row.Node;
             row = row.For(key, static k => k, k => Fields(k.Get()));
+            if (HasCalendar)
+            {
+                MakeCalendar();
+            }
 
             // A time picker's popup opens and closes from the node that holds the segments: the group that reads expanded.
             if (Expand is { } expand && Collapse is { } collapse)
@@ -201,6 +210,7 @@ public static partial class Primitive
                 .PartKeyContext(PrimitiveKeyBindings.DateTimeFieldContext)
                 .OnActionsOf<TextAction>(TextAct)
                 .OnActionsOf<SliderAction>(SliderAct)
+                .OnActionsOf<SelectAction>(FieldSelectAct)
                 .OnTextInput(EventPhase.Bubble, TextInput)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn);
         }
@@ -279,7 +289,9 @@ public static partial class Primitive
 
             Element field = Row(pieces);
             side.Root = field.Node;
-            Element? button = Button?.Invoke();
+
+            // A side that keeps its day shows the time alone, so it has no calendar to open (Issue #2289, with #2300's editor).
+            Element? button = HasCalendar ? (side.KeepsDay ? null : CalendarButton(side)) : Button?.Invoke();
             side.Button = button?.Node ?? default;
             Element boxed =
                 _options.SideDress is { } box ? box(index, field, button)
@@ -290,6 +302,7 @@ public static partial class Primitive
                 TakeBlankPresses(boxed);
             }
 
+            side.Box = boxed.Node;
             side.Active = 0;
 
             side.Index = index;
@@ -838,7 +851,7 @@ public static partial class Primitive
 
             for (NodeHandle node = e.TargetNode; !node.IsNone && node != box; node = _tree.Nodes.GetRef(node).Parent)
             {
-                if (node == _sides[0].Button || _tree.Focus.CanFocus(node))
+                if (IsButton(node) || _tree.Focus.CanFocus(node))
                 {
                     return;
                 }
@@ -863,7 +876,14 @@ public static partial class Primitive
         // The focus leaving the fields for a node outside them reads them.
         private void FocusOut(in FocusEvent e)
         {
+            // The focus going into the open calendar reads nothing, so that an empty time is not found wrong before a day is chosen;
+            // the focus leaving the calendar for a node outside the fields reads them (PopupFocusOut).
             NodeHandle focused = _tree.Focus.Focused;
+            if (InPopup(focused))
+            {
+                return;
+            }
+
             if (_options.MovesEnd && !Within(focused, _sides[0].Root))
             {
                 MoveEnd();
@@ -871,14 +891,20 @@ public static partial class Primitive
 
             if (!Within(focused, _root))
             {
-                Read();
-                foreach (Side side in _sides)
-                {
-                    side.Active = 0;
-                }
-
-                SyncTabStops();
+                Left();
             }
+        }
+
+        // The focus left the fields: they are read, and Tab comes back at their first or last segment.
+        private void Left()
+        {
+            Read();
+            foreach (Side side in _sides)
+            {
+                side.Active = 0;
+            }
+
+            SyncTabStops();
         }
 
         // The stops of Tab (Issue #1002, PR 3's question 3, as Qt's QDateTimeEdit::focusInEvent, qdatetimeedit.cpp lines 1312 to
@@ -996,8 +1022,11 @@ public static partial class Primitive
 
             public NodeHandle Root { get; set; }
 
-            // A time picker's button, or none.
+            // A time picker's button or the calendar's, or none.
             public NodeHandle Button { get; set; }
+
+            // The field's box, which the calendar opens against.
+            public NodeHandle Box { get; set; }
 
             public int Index { get; set; }
 
