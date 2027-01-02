@@ -103,7 +103,6 @@ public static partial class Primitive
         where TKey : notnull
         where TColumnKey : notnull
     {
-        private static readonly AccessibilityInfo NoInfo = new();
         private static readonly EqualityComparer<TColumnKey> ColumnKeys = EqualityComparer<TColumnKey>.Default;
 
         private readonly TableGrid<T, TKey, TColumnKey> _grid = new(columns, options);
@@ -133,8 +132,9 @@ public static partial class Primitive
         // The rows' box scrolls down and across; the rows run down.
         protected override Element MakeBox() => TableGrid<T, TKey, TColumnKey>.MakeBox();
 
-        // The box of the rows has no role: the root is the tree grid, which holds the header and the rows.
-        protected override AccessibilityInfo ListInfo() => NoInfo;
+        // The box of the rows is a row group under the tree grid's root, which holds the header and the box; the box holds the
+        // roots' count and the roots' rows (row AX9).
+        protected override AccessibilityInfo ListInfo() => Roles.RowGroup;
 
         // A node's row is a row of the tree grid, with the level, the selection, and the open state of a tree's item.
         protected override SemanticsRole ItemRole => SemanticsRole.Row;

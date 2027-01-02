@@ -8,7 +8,7 @@ namespace XylemUI.Tests;
 // them, the two limits, and the tree thrown away. The tests show image elements in a window with no GPU and read the cache's
 // counts; a test decode stands in for the decoders, and an image of 10 x 10 counts for 400 bytes.
 [Collection(UiThreadGroup.Name)]
-public sealed class WindowImageCacheTests(UiThreadFixture ui)
+public sealed class AppImageCacheTests(UiThreadFixture ui)
 {
     // A byte limit no test reaches.
     private const long Plenty = 1L << 30;

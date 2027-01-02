@@ -188,10 +188,20 @@ internal sealed partial class UiTree
     internal List<ExternalSurfaceBlock> Surfaces => MainWindow.Rows.Surfaces;
 
     /// <summary>
-    /// Gets or sets a value indicating whether animated images play; <see langword="true"/> unless a test's host turns it off, where
-    /// an animated image shows its first frame and keeps no timer (design §5.0.4, "Headless").
+    /// Gets the one cache of decoded images of the app, which its windows show (design §5.0.4, "Cache"). An image stays past the window
+    /// that showed it, until a limit takes it out or the app ends.
     /// </summary>
-    internal bool AnimatesImages { get; set; } = true;
+    internal AppImageCache CachedImages { get; } = new();
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the cache's animated images play; <see langword="true"/> unless a test's host turns it
+    /// off, where an animated image shows its first frame and keeps no timer (design §5.0.4, "Headless").
+    /// </summary>
+    internal bool AnimatesImages
+    {
+        get => CachedImages.Animates;
+        set => CachedImages.Animates = value;
+    }
 
     /// <summary>
     /// Gets or sets what measures the layout and the drawing of each node, while a frame of a window that the developer tools measure

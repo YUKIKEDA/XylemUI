@@ -111,6 +111,12 @@ internal sealed class AppCore : IDisposable
     public int? ExitCode { get; private set; }
 
     /// <summary>
+    /// Gets the app's ID (<see cref="AppOptions.AppId"/>), which the web view names the folder of its data after (design §5.0.6, 15
+    /// and 29); <see langword="null"/> when the app has none.
+    /// </summary>
+    internal string? AppId { get; init; }
+
+    /// <summary>
     /// Gets the handlers of actions that hold for every window, in the order they were added (design §6.0.1, "アプリの動作"). A change
     /// makes another array, so a dispatch goes on over the one it began with.
     /// </summary>
@@ -689,6 +695,7 @@ internal sealed class AppCore : IDisposable
         }
 
         Try(DestroyClosed, ref errors);
+        Try(Tree.CachedImages.ReleaseAll, ref errors);
         if (errors is [var only])
         {
             ExceptionDispatchInfo.Throw(only);

@@ -77,6 +77,14 @@ public sealed class GalleryPageTests
     [InlineData("ColumnView", SemanticsRole.TreeItem, "Budget.xlsx", "Folders opened in columns", "列で開くフォルダー")]
     [InlineData("PropertyGrid", SemanticsRole.Switch, null, "The properties of a shape", "図形の性質")]
     [InlineData("SettingsCard", SemanticsRole.Switch, null, "A settings card with a switch", "スイッチのある設定の行")]
+    [InlineData("NavigationView", SemanticsRole.ListItem, "Mail", "A pane at the left", "左のペイン")]
+    [InlineData("BreadcrumbBar", SemanticsRole.Button, "Home", "A path of folders", "フォルダーの道筋")]
+    [InlineData("TabStrip", SemanticsRole.TabItem, "Unread", "Headers that switch the content", "中身を切り替える見出し")]
+    [InlineData("PipsPager", SemanticsRole.ListItem, null, "A pips pager with a flip view", "めくる一覧と組み合わせた点の並び")]
+    [InlineData("PagerControl", SemanticsRole.Button, null, "A pager of twenty pages", "20 ページのページ送り")]
+    [InlineData("StatusBar", SemanticsRole.Status, null, "A status bar under a text area", "文字の欄の下の状態の帯")]
+    [InlineData("TitleBar", SemanticsRole.Button, "Show window", "A title bar with an icon and a title", "アイコンと題のあるタイトルバー")]
+    [InlineData("TabOverview", SemanticsRole.Button, "Show all tabs", "An overview of document tabs", "文書のタブの一覧")]
     public async Task PartPage_OpenedThemedAndTranslated_ShowsItsSamplesWithNoError(
         string name,
         SemanticsRole role,
@@ -103,6 +111,102 @@ public sealed class GalleryPageTests
         Assert.NotEmpty(app.FindAll(ja));
         Assert.Empty(app.TakeExceptions());
         app.AssertNoLeakedScopes();
+    }
+
+    /// <summary>
+    /// Each sample of the title bar opens a window of the Gallery's own whose title bar is the sample's; a second press opens no
+    /// second window, and the windows stay open when the page is left, as WinUI Gallery's sample window does (Issue #1795,
+    /// issuecomment-8299466529 and issuecomment-8302397122).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English, on the page of TitleBar.
+    ///
+    /// Steps:
+    /// - For each "Show window" button: press it; read the windows and the title bars of the newest. Press the first button again;
+    ///   read the windows. Open the home page; read the windows.
+    ///
+    /// Expected:
+    /// - Three buttons; after the presses two, three, and four windows, each newest with one title bar; four windows after the
+    ///   second press and after the home page opens.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TitleBarSamples_EachOpenAWindowOfTheirOwn()
+    {
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+        var seen = new List<string>();
+        nav.Open("part:TitleBar");
+        _ = app.PumpAndSettle();
+        IReadOnlyList<Element> buttons = app.FindByRole(SemanticsRole.Button, "Show window");
+        foreach (Element button in buttons)
+        {
+            app.Pointer.Click(button);
+            _ = app.PumpAndSettle();
+            seen.Add(app.Windows.Count + " " + app.Windows[^1].FindByRole(SemanticsRole.TitleBar).Count);
+        }
+
+        app.Pointer.Click(buttons[0]);
+        _ = app.PumpAndSettle();
+        int again = app.Windows.Count;
+        nav.Open(GalleryApp.HomeKey);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(3, buttons.Count);
+        Assert.Equal(["2 1", "3 1", "4 1"], seen);
+        Assert.Equal(4, again);
+        Assert.Equal(4, app.Windows.Count);
+        Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
+    /// The title bar of the window the heights sample opened follows the select while the window is open (Issue #1795).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The Gallery headless in English, on the page of TitleBar.
+    ///
+    /// Steps:
+    /// - Press the third "Show window" button; read the windows and the height of the new window's title bar. Choose "Expanded" in
+    ///   the page's select; read them again. Choose "Compact"; read them again.
+    ///
+    /// Expected:
+    /// - Two windows each time; the bar 32 high, then 48, then 32.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TitleBarHeightsSample_SelectChanged_OpenWindowsBarFollows()
+    {
+        (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
+        await using HeadlessApp owned = app;
+        var seen = new List<string>();
+        nav.Open("part:TitleBar");
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(app.FindByRole(SemanticsRole.Button, "Show window")[2]);
+        _ = app.PumpAndSettle();
+        Read();
+        Choose("Expanded");
+        Choose("Compact");
+
+        Assert.Equal(["2 32", "2 48", "2 32"], seen);
+        Assert.Empty(app.TakeExceptions());
+
+        void Choose(string height)
+        {
+            app.Pointer.Click(app.FindByRole(SemanticsRole.ComboBox)[^1]);
+            _ = app.PumpAndSettle();
+            app.Pointer.Click(app.FindAll(height)[^1]);
+            _ = app.PumpAndSettle();
+            Read();
+        }
+
+        void Read()
+        {
+            HeadlessWindow window = app.Windows[^1];
+            Element bar = window.FindByRole(SemanticsRole.TitleBar)[0];
+            seen.Add(app.Windows.Count + " " + window.AccessibilityOf(bar).Bounds.Height);
+        }
     }
 
     /// <summary>

@@ -4,7 +4,7 @@ using static XylemUI.Elements;
 namespace XylemUI.Desktop.Tests;
 
 // The image cache of a real window (row IM1, 3a; design §5.0.4, "Cache"): what closing the window leaves of it. The cache's rules
-// are tested with no window (WindowImageCacheTests), and the pixels headless (ImagePixelTests).
+// are tested with no window (AppImageCacheTests), and the pixels headless (ImagePixelTests).
 [Collection(UiThreadGroup.Name)]
 public sealed class ImageWindowTests(UiThreadFixture ui)
 {

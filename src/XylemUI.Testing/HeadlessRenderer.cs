@@ -41,6 +41,14 @@ public abstract class HeadlessRenderer : IDisposable
     internal virtual void Connect(TimeProvider time, Action lost, Action recreated) { }
 
     /// <summary>
+    /// Has the renderer draw on the GPU device of another one, as the windows of a desktop app share one (design §6.0.1,
+    /// "デバイス、アトラス、資源"): the images of the app have one texture for all its windows. The app calls it before the first
+    /// <see cref="Resize"/>. A renderer with no device, or of another kind than <paramref name="other"/>, ignores it.
+    /// </summary>
+    /// <param name="other">The renderer of the app's first window, which has its size.</param>
+    internal virtual void ShareDeviceOf(HeadlessRenderer other) { }
+
+    /// <summary>
     /// Sets the size of the frames, in physical pixels; the app calls it first, right after making the renderer.
     /// </summary>
     /// <param name="width">The width.</param>

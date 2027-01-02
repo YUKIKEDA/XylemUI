@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace XylemUI;
 
@@ -13,7 +14,7 @@ namespace XylemUI;
 /// a scope of its own under the block's, as <see cref="ShowBlock"/> makes its parts.
 /// </para>
 /// <para>
-/// The image belongs to the window's cache (<see cref="WindowImageCache"/>; row IM1, 3a), not to the block: the block asks the
+/// The image belongs to the app's cache (<see cref="AppImageCache"/>; row IM1, 3a), not to the block: the block asks the
 /// cache for its source at its decode size, shows the entry's image, and leaves the entry when its source changes or its scope is
 /// disposed. The cache decides when the image is released and what becomes of a decode nobody waits for.
 /// </para>
@@ -28,7 +29,7 @@ internal sealed class ImageBlock
     private ImageEntry? _entry;
 
     // The cache the entry is from, which outlives the node: the node may be freed before the block's scope ends.
-    private WindowImageCache? _cache;
+    private AppImageCache? _cache;
     private ImageHandle _image;
     private int _width;
     private int _height;
@@ -61,7 +62,7 @@ internal sealed class ImageBlock
 
     /// <summary>
     /// Gets or sets the block that waits after this one for the same decode (<see cref="ImageEntry.FirstWaiting"/>); only
-    /// <see cref="WindowImageCache"/> writes it.
+    /// <see cref="AppImageCache"/> writes it.
     /// </summary>
     internal ImageBlock? NextWaiting { get; set; }
 
@@ -73,12 +74,12 @@ internal sealed class ImageBlock
 
     /// <summary>
     /// Gets or sets the block that shows the same entry's image before this one (<see cref="ImageEntry.FirstShowing"/>); only
-    /// <see cref="WindowImageCache"/> writes it.
+    /// <see cref="AppImageCache"/> writes it.
     /// </summary>
     internal ImageBlock? PreviousShowing { get; set; }
 
     /// <summary>
-    /// Gets or sets the block that shows the same entry's image after this one; only <see cref="WindowImageCache"/> writes it.
+    /// Gets or sets the block that shows the same entry's image after this one; only <see cref="AppImageCache"/> writes it.
     /// </summary>
     internal ImageBlock? NextShowing { get; set; }
 
@@ -86,6 +87,11 @@ internal sealed class ImageBlock
     /// Gets or sets the entry in whose list of the blocks that show it the block is; <see langword="null"/> for none.
     /// </summary>
     internal ImageEntry? ShowingEntry { get; set; }
+
+    /// <summary>
+    /// Gets the window the element is in; <see langword="null"/> once its node is gone.
+    /// </summary>
+    internal UiWindow? Window => _tree.Nodes.IsAlive(Node) ? _tree.WindowOf(Node) : null;
 
     /// <summary>
     /// Gets the context the block's decodes post to.
@@ -160,7 +166,7 @@ internal sealed class ImageBlock
         return width ? MeasureResult.Of(known.Width, known.Width / ratio) : MeasureResult.Of(known.Height * ratio, known.Height);
     }
 
-    // A source to show. An equal one changes nothing; another lets the image or the decode waited for go and asks the window's
+    // A source to show. An equal one changes nothing; another lets the image or the decode waited for go and asks the app's
     // cache for the new one (IM1's Grill, Q20): an image the cache holds is shown at once, with no loading part in between, and a
     // decode in flight is shared.
     private void Load(ImageSource source)
@@ -196,7 +202,7 @@ internal sealed class ImageBlock
     /// <summary>
     /// Tells the block that the decode it waits for ended, on the UI thread: it shows the image, or the error part.
     /// </summary>
-    /// <param name="entry">The entry <see cref="WindowImageCache.Acquire"/> gave the block.</param>
+    /// <param name="entry">The entry <see cref="AppImageCache.Acquire"/> gave the block.</param>
     internal void Completed(ImageEntry entry)
     {
         if (!ReferenceEquals(entry, _entry) || !_tree.Nodes.IsAlive(Node))
@@ -254,7 +260,7 @@ internal sealed class ImageBlock
             return;
         }
 
-        WindowImageCache.StopShowing(entry, this);
+        AppImageCache.StopShowing(entry, this);
         _entry = null;
         ShowingIndex = -1;
         LetGo();
@@ -281,7 +287,7 @@ internal sealed class ImageBlock
         _width = entry.Width;
         _height = entry.Height;
         entry.Playback?.Add(this);
-        WindowImageCache.Showing(entry, this);
+        AppImageCache.Showing(entry, this);
 
         // The image's ratio, so that a box given one side takes the other from it (IM1's Grill, Q12), unless the app set a ratio.
         // An image decoded again after a loss of the device gives its ratio again, as its file may have changed.
@@ -356,7 +362,7 @@ internal sealed class ImageBlock
         if (_entry is { } entry)
         {
             _entry = null;
-            WindowImageCache.StopShowing(entry, this);
+            AppImageCache.StopShowing(entry, this);
             if (ShowingIndex >= 0)
             {
                 // An animation that played its plays has no playing any more, and counts no elements.
@@ -462,8 +468,14 @@ internal sealed class ImageBlock
         {
             context.DrawImage(destination.X, destination.Y, destination.Z, destination.W, _image, part);
 
-            // An animation goes on to its next frame after a frame drew it (design §5.0.4, "When it stops").
-            _entry?.Playback?.NoteDrawn();
+            if (_entry?.Playback is { } playback)
+            {
+                NoteDrawn(playback);
+            }
         }
     }
+
+    // An animation goes on to its next frame after a frame drew it (design §5.0.4, "When it stops"). Out of the draw of a still image.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void NoteDrawn(ImagePlayback playback) => playback.NoteDrawn(_tree.WindowOf(Node));
 }
