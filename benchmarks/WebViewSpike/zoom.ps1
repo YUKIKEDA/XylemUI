@@ -70,7 +70,11 @@ foreach ($method in 'raster', 'mode', 'zoomfactor', 'raf') {
         if (Test-Path $report) { Get-Content $report } else { "no report, exit $($process.ExitCode)" }
         foreach ($phase in $largest.Keys) { "gpu_memory $phase $([math]::Round($largest[$phase] / 1MB, 1)) MB" }
         "exit $($process.ExitCode)"
-        Get-ChildItem "$([System.IO.Path]::ChangeExtension($report, $null))-*.png" -ErrorAction SilentlyContinue | Move-Item -Destination $OutDir -Force
+        # The PNGs also as Base64 text: the laptop's runner sends back only the text files of the job.
+        Get-ChildItem "$([System.IO.Path]::ChangeExtension($report, $null))-*.png" -ErrorAction SilentlyContinue | ForEach-Object {
+            [System.IO.File]::WriteAllText((Join-Path $OutDir ($_.BaseName + '.png.txt')), [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($_.FullName)))
+            Move-Item $_.FullName -Destination $OutDir -Force
+        }
         Remove-Item "$report*" -ErrorAction SilentlyContinue
     }
 }

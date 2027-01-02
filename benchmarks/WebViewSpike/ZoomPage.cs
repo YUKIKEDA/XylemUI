@@ -87,6 +87,7 @@ internal sealed unsafe class ZoomPage : INativeView
 
     public bool IsOpaque => true;
 
+    // The spans' hues are from 90 to 270 only: a red or an orange one counted as the square in the first run on a PC with a screen.
     private string Html =>
         "<!DOCTYPE html><html><head><title>zoom page</title><style>html,body{margin:0;background:#404040;color:#fff;font:14px sans-serif;"
         + "overflow:hidden}#sq{position:absolute;left:16px;top:16px;width:16px;height:16px;background:#f00}"
@@ -100,7 +101,7 @@ internal sealed unsafe class ZoomPage : INativeView
         + (
             _heavy
                 ? "var h=document.getElementById('heavy');for(var i=0;i<6000;i++){var s=document.createElement('span');"
-                    + "s.textContent='w'+i;s.style.background='hsl('+(i*37%360)+',60%,40%)';h.appendChild(s)}"
+                    + "s.textContent='w'+i;s.style.background='hsl('+(90+i*37%180)+',60%,40%)';h.appendChild(s)}"
                 : string.Empty
         )
         + "function layout(){var r=document.getElementById('t').getBoundingClientRect(),q=document.getElementById('sq').getBoundingClientRect();"
