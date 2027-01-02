@@ -60,9 +60,9 @@ internal static unsafe partial class PathCost
             return Machine();
         }
 
-        if (scene is "uneven-first" or "uneven-create")
+        if (scene is "uneven-first" or "uneven-create" or "even-first")
         {
-            return Uneven(warp, adapter, wait, scene == "uneven-create");
+            return Uneven(warp, adapter, wait, scene);
         }
 
         if (scene == "first")
