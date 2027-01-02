@@ -7,12 +7,12 @@ using static XylemUI.Primitives.Primitive;
 
 namespace XylemUI.Desktop.Tests;
 
-// Where a data grid stays when a sort orders its rows again (the owner's decision on Issue #1822's comment 8287837275, design §13.1,
-// "並べ替えの公開の形"), row DG1b, over a headless window of 800 × 600. The grid is 800 × 300 under a focusable 50 × 20 box; its rows
-// are "r0" to "r99", 20 high, under headers 20 high, so that 14 rows show; each column is 90 wide. The columns, by key: 0 Name (text,
-// editable), 1 a column that only shows a box the scene makes, to find the rows by, 2 Index (the row's number), and 3 Reverse (99 less
-// the number), whose rising sort turns the rows around. The cells and editors hold text, so the tests are here and not in
-// XylemUI.Primitives.Tests (testing rule).
+// Where a data grid stays when a sort or a filter orders its rows again (the owner's decision on Issue #1822's comment 8287837275,
+// design §13.1, "並べ替えの公開の形"), rows DG1b and DG1c, over a headless window of 800 × 600. The grid is 800 × 300 under a
+// focusable 50 × 20 box; its rows are "r0" to "r99", 20 high, under headers 20 high, so that 14 rows show; each column is 90 wide.
+// The columns, by key: 0 Name (text, editable), 1 a column that only shows a box the scene makes, to find the rows by, 2 Index (the
+// row's number), and 3 Reverse (99 less the number), whose rising sort turns the rows around. The cells and editors hold text, so
+// the tests are here and not in XylemUI.Primitives.Tests (testing rule).
 public sealed class DataGridSortPlaceTests
 {
     /// <summary>
@@ -139,6 +139,37 @@ public sealed class DataGridSortPlaceTests
         Assert.Equal(400, scene.Offset);
     }
 
+    /// <summary>
+    /// A filter the app writes keeps the grid's scroll position as a sort does, and the current cell at the same row number and column,
+    /// on the row that came there, with the focus; the selected row that still shows stays selected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The grid, unsorted and not filtered.
+    ///
+    /// Steps:
+    /// - Scroll to 400 (rows 20 to 33); select r25 and make (r25, 2) current with the focus; the app writes a filter that hides the
+    ///   Index texts "0" to "9"; read the current cell, the focus, the offset, and the selection.
+    ///
+    /// Expected:
+    /// - (r35, 2), r35's row focused, 400, r25 selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Filter_KeepsTheScrollPosition_AndTheCurrentCellAtItsRowNumber()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.ScrollTo(400);
+        scene.Selection.ReplaceWith("r25");
+        scene.MakeCurrent("r25", 2);
+
+        scene.Filter.Set([new DataGridFilter<int>(2, new HashSet<string>(Enumerable.Range(0, 10).Select(i => $"{i}"), StringComparer.Ordinal))]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(new DataGridSortPlace(new DataGridCellKey<string, int>("r35", 2), true, 400), scene.Read("r35"));
+        Assert.True(scene.Selection.IsSelected("r25"));
+    }
+
     // The current cell after a sort, whether the row the test expects holds the focus, and the offset.
     private readonly record struct DataGridSortPlace(DataGridCellKey<string, int>? Current, bool Focused, float Offset);
 
@@ -155,6 +186,8 @@ public sealed class DataGridSortPlaceTests
         public Signal<DataGridCellKey<string, int>?> Current { get; } = Signal.Create<DataGridCellKey<string, int>?>(null);
 
         public Signal<IReadOnlyList<DataGridSort<int>>> Sort { get; } = Signal.Create<IReadOnlyList<DataGridSort<int>>>([]);
+
+        public Signal<IReadOnlyList<DataGridFilter<int>>> Filter { get; } = Signal.Create<IReadOnlyList<DataGridFilter<int>>>([]);
 
         public SelectionModel<string> Selection { get; } = new(SelectionMode.Single);
 
@@ -185,7 +218,12 @@ public sealed class DataGridSortPlaceTests
                 new DataGridColumn<string, int, int>(2, () => scene.MakeHeader(2), Number, Width()),
                 new DataGridColumn<string, int, int>(3, () => scene.MakeHeader(3), row => 99 - Number(row), Width()),
             ];
-            var options = new DataGridOptions<string, string, int> { CurrentCell = scene.Current, Sort = scene.Sort };
+            var options = new DataGridOptions<string, string, int>
+            {
+                CurrentCell = scene.Current,
+                Sort = scene.Sort,
+                Filter = scene.Filter,
+            };
             scene.App = await HeadlessApp.StartAsync(() =>
             {
                 scene.Before = Box().Width(50).Height(20).Focusable();

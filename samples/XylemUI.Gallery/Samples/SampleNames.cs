@@ -20,28 +20,6 @@ internal static class SampleNames
     }
 
     /// <summary>
-    /// Gives a skeleton the name that assistive technology reads, as <see cref="Named"/> does. The skeleton's role and state are
-    /// what the app sets, so they are given again with the name (Issue #2527).
-    /// </summary>
-    /// <param name="skeleton">The skeleton.</param>
-    /// <param name="name">Which of the Gallery's words is the name.</param>
-    /// <returns>The same skeleton, for the next call of the chain.</returns>
-    public static Element NamedSkeleton(this Element skeleton, Func<GalleryStrings, string> name)
-    {
-        IReadOnlySignal<GalleryStrings> strings = GalleryStrings.Use();
-        return skeleton.Accessible(
-            Computed.Create(() =>
-                new AccessibilityInfo
-                {
-                    Role = SemanticsRole.ProgressBar,
-                    States = SemanticsStates.Busy,
-                    Name = name(strings.Get()),
-                }
-            )
-        );
-    }
-
-    /// <summary>
     /// Makes a line of the Gallery's words, as a label beside a part.
     /// </summary>
     /// <param name="words">Which of the Gallery's words.</param>

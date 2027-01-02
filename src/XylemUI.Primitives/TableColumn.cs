@@ -28,6 +28,11 @@ public sealed record TableColumn<T, TColumnKey>(
 
     bool IDataGridColumn<T, TColumnKey>.CanSort => false;
 
+    bool IDataGridColumn<T, TColumnKey>.CanFilter => false;
+
+    string IDataGridColumn<T, TColumnKey>.Text(T item, LocaleData locale, bool use24HourFormat) =>
+        throw new InvalidOperationException("A table's column has no value to filter by.");
+
     // A table's column in a data grid moves as any other (design §13.1, "列の順"; the owner's answer on Issue #1822's comment
     // 8116220848): a table, which only reads, moves no column, so the column has no CanMove of its own.
     bool IDataGridColumn<T, TColumnKey>.CanMove => true;

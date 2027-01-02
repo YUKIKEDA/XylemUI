@@ -256,6 +256,8 @@
 //   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
 //                              links, icons, icons-moving, none, curves and boxes, both -turned, -uneven, or -mixed; each with -gradient, cards-10 and the others): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
 //                              GPUs, screens, and processor
+//   combine [scene] [samples]  no window: one shape made of two (circles, outline-100, outline-1000, curves-100, or curves-1000), and a shape
+//                              moved: the time and the bytes (row R15, CombineCost.cs)
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
 //   texts-marker [nolanguage] [--a11y none|tree|accesskit] [--texts none|all|one]
@@ -304,6 +306,10 @@
 //   datagrid-sort              no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, sorted by one
 //                              column and by three, rising and falling in turn: the milliseconds and the bytes of a sort with its
 //                              frame, and the frame that changes nothing (row DG1b, DataGridSortCost.cs)
+//   datagrid-filter            no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, filtered by
+//                              the bool column and by 100 names in turn, and the name column's value list of 50,000 texts opened:
+//                              the milliseconds and the bytes of each with its frame, and the frame that changes nothing (row DG1c,
+//                              DataGridFilterCost.cs)
 //   document-edit              no window: an edit of one item of a list of 10,000 items, and of one of 10,000 paragraphs, in the
 //                              document view: the change, the layout, the rest of the frame, and their bytes (row RT1)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
@@ -726,6 +732,7 @@ return SceneErrors.Finish(
             args.Contains("--small-first"),
             PathCost.Other(args)
         ),
+        "combine" => CombineCost.Run(args.Length > 1 ? args[1] : "circles", Number(2, 200)),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
@@ -744,6 +751,7 @@ return SceneErrors.Finish(
         "timeline" => TimelineCost.Run(),
         "table" => TableCost.Run(),
         "datagrid-sort" => DataGridSortCost.Run(),
+        "datagrid-filter" => DataGridFilterCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
         "datagrid-copy" => GridCopyCost.Run(),
