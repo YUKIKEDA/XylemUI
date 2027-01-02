@@ -77,7 +77,11 @@ internal static class AppointmentSeriesMath
     )
         where TKey : notnull
     {
-        AppointmentDraft moved = Move(first, before, after);
+        // A drag to another row of a timeline changes the resources of the occurrences it stands for, as it changes their times.
+        AppointmentDraft moved = Move(first, before, after) with
+        {
+            Resources = before.Resources.SequenceEqual(after.Resources) ? first.Resources : after.Resources,
+        };
         int days = DaysBetween(first.Start, moved.Start);
         if (days == 0)
         {

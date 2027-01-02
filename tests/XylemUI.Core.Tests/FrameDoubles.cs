@@ -10,6 +10,11 @@ internal static class FrameDoubles
     {
         public int Presents { get; private set; }
 
+        // What the window's core gave for its native views' cursor.
+        public Action? NativeCursorChanged { get; private set; }
+
+        public void UseNativeCursor(Action changed) => NativeCursorChanged = changed;
+
         // The images the last frame was drawn with.
         public TextureCache? Images { get; private set; }
 
@@ -34,6 +39,9 @@ internal static class FrameDoubles
         public bool CanReplaceStandIns { get; set; }
 
         public Action? OnDraw { get; set; }
+
+        // What the textures are on, for a test that loses it.
+        public object? TextureDevice { get; set; }
 
         // Whether the GPU has not finished the frame presented last, and what each present returns (row R2).
         public bool Busy { get; set; }

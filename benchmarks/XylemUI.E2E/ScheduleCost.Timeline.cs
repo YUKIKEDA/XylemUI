@@ -91,8 +91,9 @@ internal static partial class ScheduleCost
         report.Number(prefix + "bytes", bytes);
     }
 
-    // A row's appointments: eight or nine a day from 6:00, an hour and a half apart, of an hour or two, so that some overlap.
-    private static Appointment<int>[] TimelineWeek(DateRange range)
+    // A row's appointments: eight or nine a day from 6:00, an hour and a half apart, of an hour or two, so that some overlap. With
+    // two, the first row's first one is the second row's too.
+    private static Appointment<int>[] TimelineWeek(DateRange range, bool two = false)
     {
         DateTime first = range.Start.ToDateTime(TimeOnly.MinValue);
         var week = new Appointment<int>[Rows * PerRow];
@@ -107,7 +108,7 @@ internal static partial class ScheduleCost
                 start.AddHours(1 + (i % 2))
             )
             {
-                Resources = [Resources[row].Key],
+                Resources = two && i == 0 ? [Resources[0].Key, Resources[1].Key] : [Resources[row].Key],
             };
         }
 
@@ -193,10 +194,24 @@ internal static partial class ScheduleCost
                 CollapsedGroups = _folded,
                 Appointment = look == "filled" ? static one => Elements.Text(() => one.Appointment.Get().Title) : null,
             };
+            if (look is "drag" or "drag-two")
+            {
+                options = options with
+                {
+                    Change = static _ => null,
+                    CanChange = _ =>
+                    {
+                        _asked++;
+                        return true;
+                    },
+                    OpenEditor = request => _draft = request.Draft,
+                };
+            }
+
             Appointment<int>[] Appointments(DateRange range)
             {
                 _made += _appointments;
-                return TimelineWeek(range);
+                return TimelineWeek(range, two: look == "drag-two");
             }
 
             return look switch

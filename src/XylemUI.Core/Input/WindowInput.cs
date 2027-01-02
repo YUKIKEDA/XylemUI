@@ -62,6 +62,9 @@ internal sealed partial class WindowInput
     private bool _hoverPending;
     private CursorKind _cursor;
 
+    // The cursor of the native view under the pointer, shown in the place of _cursor; 0 for none.
+    private nint _nativeCursor;
+
     // The pointer whose position chooses the cursor: the mouse, or the pen that moved last.
     private int _cursorPointer;
 
@@ -85,6 +88,7 @@ internal sealed partial class WindowInput
         frames.Input = this;
         _window.Popups.ModalOpened = ReleaseCapturesBehind;
         _window.HoldsPointer = HoldsPointerIn;
+        _window.NativeCursorChanged = UpdateCursor;
         _window.ForgetPress = ForgetPressIn;
         _window.LosePointer = LoseCapturesIn;
         _window.Actions.Fallback = RunCoreAction;
@@ -301,6 +305,7 @@ internal sealed partial class WindowInput
                 if (pointer.Live && pointer.Inside && pointer.Hovers)
                 {
                     UpdateHover(pointer, pointer.Last);
+                    CheckNativeView(pointer);
                 }
             }
         }
@@ -623,6 +628,8 @@ internal sealed partial class WindowInput
             default:
                 break;
         }
+
+        CheckNativeView(pointer);
     }
 
     // The state of the input's pointer, made the first time its number comes; a number taken again starts with its slot cleared.
@@ -664,6 +671,9 @@ internal sealed partial class WindowInput
             pointer.LinkLeave = null;
             pointer.PressedLinkLeaf = default;
             pointer.PressedLink = -1;
+            pointer.View = null;
+            pointer.ViewNode = default;
+            pointer.ViewButtons = PointerButtons.None;
         }
 
         return pointer;
@@ -713,6 +723,17 @@ internal sealed partial class WindowInput
         {
             pointer.Capture = target;
             TakeOsCapture(pointer);
+        }
+
+        if (IsNativeView(target))
+        {
+            if (input.Button == PointerButton.Left)
+            {
+                _window.Focus.FocusFromPress(target);
+            }
+
+            Route(PointerEventKind.Down, target, input, bubbleOnly: false);
+            return;
         }
 
         if (input.Button == PointerButton.Left && !target.IsNone)
@@ -887,6 +908,8 @@ internal sealed partial class WindowInput
         {
             UpdateHover(pointer, pointer.Last);
         }
+
+        CheckNativeView(pointer);
     }
 
     // Whether a pointer's capture or the drag's source is the node or in its subtree: a virtualized list keeps such a row outside its
@@ -1222,9 +1245,22 @@ internal sealed partial class WindowInput
             cursor = CursorKind.Arrow;
         }
 
-        if (cursor != _cursor)
+        nint native = refused || (IsPicking && DevToolsSupport.IsSupported) ? 0 : NativeCursorOf(Target(pointer));
+        if (native != 0)
+        {
+            if (native != _nativeCursor)
+            {
+                _nativeCursor = native;
+                _platform.SetNativeCursor(native);
+            }
+
+            return;
+        }
+
+        if (cursor != _cursor || _nativeCursor != 0)
         {
             _cursor = cursor;
+            _nativeCursor = 0;
             _platform.SetCursor(cursor);
         }
     }
@@ -1358,6 +1394,17 @@ internal sealed partial class WindowInput
                 for (int i = end - 1; i >= start && !_stopped; i--)
                 {
                     Invoke(kind, EventPhase.Capture, target, _route[i], input, fromKey);
+                }
+
+                if (_stopped)
+                {
+                    EndStoppedPress(kind, target, input);
+                    return;
+                }
+
+                if (TellNativeView(kind, target, input))
+                {
+                    return;
                 }
             }
 
@@ -2139,6 +2186,13 @@ internal sealed partial class WindowInput
         public PointerHandler? LinkLeave;
         public NodeHandle PressedLinkLeaf;
         public int PressedLink = -1;
+
+        // The native view the pointer is over or pressed, with its node, what takes a point of the window into its box, and the buttons
+        // whose downs it was told of (row NV1).
+        public INativeView? View;
+        public NodeHandle ViewNode;
+        public Matrix3x2 ViewToBox;
+        public PointerButtons ViewButtons;
 
         // Whether the pointer has a hover: the mouse and pens do; a touch and a touchpad's pan do not (design §7, "Touch and pen").
         public bool Hovers => Type is PointerType.Mouse or PointerType.Pen;

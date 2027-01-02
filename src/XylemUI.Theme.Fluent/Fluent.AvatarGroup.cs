@@ -56,7 +56,7 @@ public static partial class Fluent
         Element root = settings.Layout == AvatarGroupLayout.Pie ? group.Pie(shown) : group.Row(start, shown, settings.Layout);
 
         // useAvatarGroup.tsx line 45: role group.
-        return root.Accessible(new AccessibilityInfo { Role = SemanticsRole.Group });
+        return root.PartAccessible(new AccessibilityInfo { Role = SemanticsRole.Group });
     }
 
     /// <summary>

@@ -16,8 +16,8 @@ namespace XylemUI;
 /// <param name="State">The display list's state (<see cref="StateCommand"/>) the region was written in, or -1 outside every state.</param>
 /// <param name="Group">The innermost clip's layer around the region (a group record), whose clips are applied when the layer is
 /// composited, or -1.</param>
-/// <param name="Path">The path that the region is of, inside the rectangle, as an index into the list's hit paths, or -1 for the
-/// rectangle itself.</param>
+/// <param name="Path">The path that the region is of, inside the rectangle, as an index into the list's hit paths, -1 for the
+/// rectangle itself, or <see cref="NativeView"/>.</param>
 internal readonly record struct HitTestEntry(
     NodeHandle Node,
     float Left,
@@ -30,6 +30,11 @@ internal readonly record struct HitTestEntry(
     int Path = -1
 )
 {
+    /// <summary>
+    /// The <see cref="Path"/> of a native view's place, which the clips that cut out do not cut.
+    /// </summary>
+    public const int NativeView = -2;
+
     /// <inheritdoc/>
     public override string ToString()
     {

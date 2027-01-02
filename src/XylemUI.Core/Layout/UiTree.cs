@@ -39,10 +39,13 @@ internal sealed partial class UiTree
     /// The text tools of the UI thread, which its text leaves are measured with (design §3.2, "Text leaves"); <see langword="null"/>
     /// for a tree without text leaves.
     /// </param>
-    public UiTree(TextContext? text = null)
+    /// <param name="images">The app's cache of decoded images (<see cref="AppCore.Images"/>); <see langword="null"/> for a tree of no
+    /// app, which has one of its own.</param>
+    public UiTree(TextContext? text = null, AppImageCache? images = null)
     {
         _shallowestFirst = CompareDepth;
         Text = text;
+        CachedImages = images ?? new AppImageCache();
         if (text is not null)
         {
             AppFonts.Track(this);
@@ -120,10 +123,19 @@ internal sealed partial class UiTree
     internal List<ExternalSurfaceBlock> Surfaces => MainWindow.Rows.Surfaces;
 
     /// <summary>
-    /// Gets or sets a value indicating whether animated images play; <see langword="true"/> unless a test's host turns it off, where
-    /// an animated image shows its first frame and keeps no timer (design §5.0.4, "Headless").
+    /// Gets the cache of the images the tree's image elements decoded, which is the app's (design §5.0.4, "Cache").
     /// </summary>
-    internal bool AnimatesImages { get; set; } = true;
+    internal AppImageCache CachedImages { get; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the cache's animated images play; <see langword="true"/> unless a test's host turns it
+    /// off, where an animated image shows its first frame and keeps no timer (design §5.0.4, "Headless").
+    /// </summary>
+    internal bool AnimatesImages
+    {
+        get => CachedImages.Animates;
+        set => CachedImages.Animates = value;
+    }
 
     /// <summary>
     /// Gets or sets what measures the layout and the drawing of each node, while a frame of a window that the developer tools measure
@@ -373,6 +385,36 @@ internal sealed partial class UiTree
     /// <param name="info">The information.</param>
     internal void SetPartAccessibility(NodeHandle node, AccessibilityInfo info)
     {
+        if (_a11y.Theme.Count > 0 && _a11y.Theme.TryGetValue(node, out AccessibilityInfo? theme))
+        {
+            _a11y.PartOwn[node] = info;
+            info = theme.Over(info);
+        }
+
+        WritePart(node, info);
+    }
+
+    /// <summary>
+    /// Sets the accessibility information a theme gives a node on top of its primitive's, as the part's (design §4.4.1, "テーマの部品の情報"): each
+    /// value the theme leaves unset is the primitive's, also after the primitive sets its own again, as a toggle button does when it turns;
+    /// the app's information stays above both.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="info">The information.</param>
+    internal void SetThemeAccessibility(NodeHandle node, AccessibilityInfo info)
+    {
+        AccessibilityInfo? own = _a11y.Theme.ContainsKey(node) ? _a11y.PartOwn.GetValueOrDefault(node) : PartAccessibilityOf(node);
+        _a11y.Theme[node] = info;
+        if (own is not null)
+        {
+            _a11y.PartOwn[node] = own;
+        }
+
+        WritePart(node, info.Over(own));
+    }
+
+    private void WritePart(NodeHandle node, AccessibilityInfo info)
+    {
         _a11y.Part[node] = info;
         bool changed = Note(_a11y.ExcludedByPart, node, info.Excluded);
         MarkAccessibility(node);
@@ -400,6 +442,13 @@ internal sealed partial class UiTree
     /// <param name="node">The node.</param>
     internal void ClearPartAccessibility(NodeHandle node)
     {
+        if (_a11y.Theme.Count > 0 && _a11y.Theme.TryGetValue(node, out AccessibilityInfo? theme))
+        {
+            _ = _a11y.PartOwn.Remove(node);
+            WritePart(node, theme);
+            return;
+        }
+
         if (_a11y.Part.Remove(node))
         {
             bool changed = _a11y.ExcludedByPart.Remove(node);
@@ -1311,6 +1360,11 @@ internal sealed partial class UiTree
             return;
         }
 
+        if (rows.HoldsPlaces)
+        {
+            rows.HeldPlaces.Clear();
+        }
+
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -1375,11 +1429,25 @@ internal sealed partial class UiTree
                 pair.Value.AfterLayout();
             }
 
+            // The containers around the lists as long as their rows move before the ranges keep their positions.
+            if (rows.HoldsPlaces)
+            {
+                MoveToHeldPlaces(rows);
+            }
+
             foreach (KeyValuePair<NodeHandle, ScrollState> pair in rows.ScrollStates)
             {
                 if (Nodes.IsAlive(pair.Key) && Nodes.GetRef(pair.Key).Layout.WasLaidOut)
                 {
                     PublishScrollRange(pair.Key, pair.Value);
+                }
+            }
+
+            if (rows.HoldsPlaces)
+            {
+                foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in rows.VirtualHosts)
+                {
+                    pair.Value.EndHold();
                 }
             }
 
@@ -1799,6 +1867,13 @@ internal sealed partial class UiTree
         foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in rows.VirtualHosts)
         {
             rows.HostsToRun.Add(pair.Key);
+        }
+
+        // Only a window with a list as long as its rows looks at the boxes around one.
+        rows.HoldsPlaces = HasUnlimitedLists && AnyUnlimited(rows);
+        if (rows.HoldsPlaces)
+        {
+            HoldPlaces(rows, round);
         }
 
         bool changed = false;
@@ -4410,6 +4485,11 @@ internal sealed partial class UiTree
             _ = _a11y.ExcludedByPart.Remove(node);
         }
 
+        if (_a11y.Theme.Count > 0 && _a11y.Theme.Remove(node))
+        {
+            _ = _a11y.PartOwn.Remove(node);
+        }
+
         if (_a11y.Values.Count > 0)
         {
             _ = _a11y.Values.Remove(node);
@@ -4657,6 +4737,12 @@ internal sealed partial class UiTree
 
         // The parts' information of the nodes that have one.
         public Dictionary<NodeHandle, AccessibilityInfo> Part { get; } = [];
+
+        // The themes' information of the nodes that have one (SetThemeAccessibility), which Part holds over the primitive's.
+        public Dictionary<NodeHandle, AccessibilityInfo> Theme { get; } = [];
+
+        // The primitives' own information of the nodes a theme gave information, before the theme's went over it.
+        public Dictionary<NodeHandle, AccessibilityInfo> PartOwn { get; } = [];
 
         // The nodes the app's or the part's information leaves out of the tree (AccessibilityInfo.Excluded).
         public HashSet<NodeHandle> ExcludedByApp { get; } = [];

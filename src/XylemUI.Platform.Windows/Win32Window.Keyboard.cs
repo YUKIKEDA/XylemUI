@@ -48,6 +48,10 @@ public sealed unsafe partial class Win32Window
     // same message passes it to DefWindowProc and does not deliver it again.
     private bool _keyDeliveredBeforeTranslate;
 
+    // Set when a handler stopped a key down while Alt was held, until Alt is pressed again or released: the release then takes the
+    // character of an Alt code Windows makes of the keys under Alt (ForgetAltCode), which the stopped key is one of (Issue #2549).
+    private bool _stoppedUnderAlt;
+
     // The high surrogate of a WM_CHAR whose low half has not come yet.
     private TypedText _characters;
 
@@ -99,9 +103,16 @@ public sealed unsafe partial class Win32Window
             }
 
             UiWork.LeaveOut(window.IsTool);
+            bool alt = (ushort)message->wParam == VK.VK_MENU;
+            if (alt && ((nuint)message->lParam & (1u << 30)) == 0)
+            {
+                window._stoppedUnderAlt = false;
+            }
+
             LRESULT result = 0;
             if (window.HandleKeyMessage(message->message, message->wParam, message->lParam, ref result))
             {
+                window._stoppedUnderAlt |= !alt && message->message == WmSysKeyDown;
                 return true;
             }
 
@@ -120,6 +131,32 @@ public sealed unsafe partial class Win32Window
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Takes away the character of the Alt code that a release of Alt makes after a key a handler stopped while Alt was held, right
+    /// after the message loop translated the release (design §4.9, "Windows の文字の入力"; Issue #2549). Windows makes an Alt code of
+    /// the keys under Alt whose scan codes are the numeric keypad's, the arrow keys too: Alt+Down, which opens a list, types U+263B
+    /// at the release with the OEM code page 437. Only that one <c>WM_CHAR</c> goes: an Alt code typed with no stopped key between
+    /// still arrives, and so does every character after it.
+    /// </summary>
+    /// <param name="message">The message the loop translated.</param>
+    internal static void ForgetAltCode(MSG* message)
+    {
+        if (message->message is not (WmKeyUp or WmSysKeyUp) || (ushort)message->wParam != VK.VK_MENU)
+        {
+            return;
+        }
+
+        nint id = GetWindowLongPtrW(message->hwnd, GWLP.GWLP_USERDATA);
+        if (id == 0 || !NativeHandleTable.TryResolve(id, out Win32Window? window) || !window._stoppedUnderAlt)
+        {
+            return;
+        }
+
+        window._stoppedUnderAlt = false;
+        MSG character;
+        _ = PeekMessageW(&character, message->hwnd, WmChar, WmChar, PM.PM_REMOVE);
     }
 
     /// <summary>

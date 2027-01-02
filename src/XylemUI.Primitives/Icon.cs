@@ -94,9 +94,16 @@ public static partial class Primitive
 
         IconsOf.GetValue(tree, static made => new IconMarks(made)).Add(icon.Node, ownColor: color is not null);
 
-        return icon.Accessible(
-            label is null ? new AccessibilityInfo { Excluded = true } : new AccessibilityInfo { Role = SemanticsRole.Image, Name = label }
-        );
+        // A labeled icon is an image by its part's information, under the app's, so that an app that names or describes it keeps the
+        // role (design §4.4.1, "テーマの部品の情報", Issue #2527). An unlabeled one is left out by the app's layer, so that the app's
+        // own information, a name, puts it in the tree: the part's layer would keep it out whatever the app gives.
+        if (label is null)
+        {
+            return icon.Accessible(new AccessibilityInfo { Excluded = true });
+        }
+
+        tree.SetPartAccessibility(icon.Node, new AccessibilityInfo { Role = SemanticsRole.Image, Name = label });
+        return icon;
     }
 
     /// <summary>
