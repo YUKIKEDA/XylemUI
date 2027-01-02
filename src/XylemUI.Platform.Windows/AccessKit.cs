@@ -312,6 +312,9 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT</c>.</summary>
     public const byte TextDirectionLeftToRight = 0;
 
+    /// <summary><c>ACCESSKIT_TEXT_DIRECTION_RIGHT_TO_LEFT</c>.</summary>
+    public const byte TextDirectionRightToLeft = 1;
+
     /// <summary><c>ACCESSKIT_ORIENTATION_HORIZONTAL</c> (accesskit.h line 256); <c>VERTICAL</c> follows.</summary>
     public const byte OrientationHorizontal = 0;
 
