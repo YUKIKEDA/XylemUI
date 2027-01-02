@@ -10,14 +10,22 @@ namespace XylemUI.E2E;
 // The index of a data grid's row groups (row DG1e, design §13.1, "行のグループの形"): the lines of 100,000 rows in 10, 100, and 10,000
 // groups, made again as a toggle of a group makes them, with a key's index over them as the grid's current line needs. The rows come
 // with their groups mixed, so that every group gathers rows from all over the list. For each, the median milliseconds of the lines
-// and of the index, and the bytes each allocates on the thread, with every group open and with half of them closed.
+// and of the index, and the bytes each allocates on the thread, with every group open and with half of them closed. Then the whole
+// toggle: the grid with groups over the same rows in a window of 800 x 600 with text and no GPU, en, where a sample closes the first
+// group or opens it again, in turn, and runs the frame; the median and the largest milliseconds of a sample and the bytes a sample
+// allocates on the thread, the frame included; and the median microseconds of a frame that changes nothing and of a frame that
+// scrolls the rows by 40 px, with the bytes of each.
 internal static class DataGridGroupCost
 {
     private const int Rows = 100_000;
     private const int Samples = 11;
+    private const int Width = 800;
+    private const int Height = 600;
 
     public static int Run()
     {
+        UiThread.Initialize();
+        _ = Stopwatch.GetTimestamp();
         using var report = new Report("datagrid-groups");
         foreach (int groups in new[] { 10, 100, 10_000 })
         {
