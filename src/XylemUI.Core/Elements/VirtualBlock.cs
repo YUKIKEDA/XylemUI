@@ -1762,6 +1762,13 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     // that returns a node the box cannot take, is reported, and the row is the error node.
     private void Make(int index)
     {
+        long measureStart = MeasureBytes.Start();
+        MakeMeasured(index);
+        MeasureBytes.Stop(1, measureStart);
+    }
+
+    private void MakeMeasured(int index)
+    {
         T item = ItemAt(index);
 
         // The row's item and place are the block's, not state of the row: made with no key, they are never kept by a hot reload.

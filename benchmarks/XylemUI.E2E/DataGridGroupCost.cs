@@ -28,7 +28,17 @@ internal static class DataGridGroupCost
         UiThread.Initialize();
         using var scene = new ToggleScene(10);
         scene.Pages(200);
+        MeasureBytes.On = true;
+        long all = GC.GetAllocatedBytesForCurrentThread();
         scene.Pages(count);
+        all = GC.GetAllocatedBytesForCurrentThread() - all;
+        MeasureBytes.On = false;
+        Console.WriteLine($"page {all / (double)count:F1}");
+        string[] names = ["materialize", "virtual make", "list MakeRow", "MakeLook", "cells", "name row", "MakeLine row", "headers"];
+        for (int i = 0; i < names.Length; i++)
+        {
+            Console.WriteLine($"{names[i]} {MeasureBytes.Slots[i] / (double)count:F1} B/page, {MeasureBytes.Counts[i] / (double)count:F2} calls/page");
+        }
         return 0;
     }
 

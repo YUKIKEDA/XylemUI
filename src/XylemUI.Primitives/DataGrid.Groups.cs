@@ -132,8 +132,13 @@ public static partial class Primitive
             GroupLine<T, TKey, TGroupKey> first = line.Get();
             if (!first.Key.IsHeader)
             {
-                return MakeRow(new LineItem<T, TKey, TGroupKey>(line));
+                long measureStart = MeasureBytes.Start();
+                Element measured = MakeRow(new LineItem<T, TKey, TGroupKey>(line));
+                MeasureBytes.Stop(6, measureStart);
+                return measured;
             }
+
+            MeasureBytes.Counts[7]++;
 
             // The header's look and its place for assistive technology come with the public form (Issue #2361).
             TGroupKey group = first.Key.Group;

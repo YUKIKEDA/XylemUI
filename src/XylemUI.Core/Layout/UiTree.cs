@@ -1792,6 +1792,14 @@ internal sealed partial class UiTree
     /// <returns>Whether a list made or took out a row, or must be laid out again since its length changed.</returns>
     internal bool Materialize(UiWindow window, int round)
     {
+        long measureStart = MeasureBytes.Start();
+        bool measured = MaterializeMeasured(window, round);
+        MeasureBytes.Stop(0, measureStart);
+        return measured;
+    }
+
+    private bool MaterializeMeasured(UiWindow window, int round)
+    {
         WindowRows rows = window.Rows;
 
         // A table's rows let go of the cells kept outside the columns' range that nothing holds any longer, before the lists' rows

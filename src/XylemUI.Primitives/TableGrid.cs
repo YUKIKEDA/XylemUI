@@ -163,10 +163,15 @@ public static partial class Primitive
             Func<TableRowLook<T>, Element>? details = null
         )
         {
+            long measureStart = MeasureBytes.Start();
             Element cells = Box().VirtualCells(_cells, _columns, ColumnKey, cell);
+            MeasureBytes.Stop(4, measureStart);
             if (details is null)
             {
-                return NameRow(LookRow(cells, k, item, isSelected), k, item);
+                long nameStart = MeasureBytes.Start();
+                Element named = NameRow(LookRow(cells, k, item, isSelected), k, item);
+                MeasureBytes.Stop(5, nameStart);
+                return named;
             }
 
             var look = new TableRowLook<T>(item, isSelected, cells, MeetsBottom(k));

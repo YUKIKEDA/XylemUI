@@ -497,6 +497,14 @@ public static partial class Primitive
 
         protected Element MakeRow(IReadOnlySignal<T> item)
         {
+            long measureStart = MeasureBytes.Start();
+            Element measured = MakeRowMeasured(item);
+            MeasureBytes.Stop(2, measureStart);
+            return measured;
+        }
+
+        private Element MakeRowMeasured(IReadOnlySignal<T> item)
+        {
             var row = new Row(key(item.Get()));
             Computed<bool> isSelected = Computed.Create(() => _mode != SelectionMode.None && selection.IsSelected(row.Key));
 
@@ -513,7 +521,9 @@ public static partial class Primitive
 
             // The row keeps the focus where it is on a press, and the press's handler focuses it after selecting: the range of Shift with
             // no anchor starts at the row focused before the press (Down).
+            long lookStart = MeasureBytes.Start();
             Element element = MakeLook(item, row.Key, isSelected);
+            MeasureBytes.Stop(3, lookStart);
             if (RowsTakeFocus)
             {
                 _ = element.Focusable().KeepsFocusOnPress();
