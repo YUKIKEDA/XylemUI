@@ -629,6 +629,36 @@ public sealed class CodeFieldTests
     }
 
     /// <summary>
+    /// With a language, the keys typed into the field close pairs, and Enter between brackets indents the line and puts the closing
+    /// bracket on the next (row CE1a).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty code field with <see cref="CodeLanguage.CLike"/> and the focus.
+    ///
+    /// Steps:
+    /// - Type "f(" and "{"; Enter; type "n"; settle.
+    ///
+    /// Expected:
+    /// - "f({", "    n", "})".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Language_ClosesPairsAndIndentsBetweenBrackets()
+    {
+        await using Field field = await Field.StartAsync(string.Empty, new CodeFieldOptions { LineNumbers = false, Language = CodeLanguage.CLike });
+        HeadlessKeyboard keys = field.App.Keyboard;
+
+        _ = keys.Type("f(");
+        _ = keys.Type("{");
+        _ = keys.Press(Key.Enter);
+        _ = keys.Type("n");
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal("f({\n    n\n})", field.Text);
+    }
+
+    /// <summary>
     /// A tokenizer that throws is reported once, and the text stays, with no color; the field takes keys as before.
     /// </summary>
     /// <remarks>

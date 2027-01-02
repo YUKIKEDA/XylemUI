@@ -121,6 +121,14 @@ internal interface IRenderTarget
     nint LastFrameDoneEvent => 0;
 
     /// <summary>
+    /// Gives the target what its native views call when their own cursor changes (<see cref="INativeViewSite.CursorChanged"/>): the
+    /// window's input, which shows the cursor at once while the pointer is over the view (design §5.0.6, "カーソル"). A target that
+    /// places no native views keeps nothing.
+    /// </summary>
+    /// <param name="changed">What to call, on the UI thread.</param>
+    void UseNativeCursor(Action changed) { }
+
+    /// <summary>
     /// Shows the back buffer.
     /// </summary>
     /// <returns>

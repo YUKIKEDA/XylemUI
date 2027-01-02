@@ -25,6 +25,12 @@ public sealed record CodeFieldOptions
     public Func<CodeFieldColors>? Colors { get; init; }
 
     /// <summary>
+    /// Gets what the field does as the language is typed: the pairs it closes and puts around a selection, and how Enter indents;
+    /// <see langword="null"/> for none of it, as by default.
+    /// </summary>
+    public CodeLanguage? Language { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the text can be read, selected, and copied, and not changed. Tab then moves the focus.
     /// </summary>
     public bool ReadOnly { get; init; }

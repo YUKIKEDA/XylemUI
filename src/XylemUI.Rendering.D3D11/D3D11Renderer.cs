@@ -160,6 +160,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     // The window's DirectComposition tree: a Mica window's, and that of a window a native view was put in, which moved to it (design
     // §5.0.6). It outlives a lost device. The swap chain the move replaced stays until the new one's first frame shows.
     private WindowComposition? _composition;
+    private Action? _nativeCursorChanged;
     private bool _moved;
     private IDXGISwapChain2* _replacedSwapChain;
     private HANDLE _replacedWaitable;
@@ -1114,6 +1115,16 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     /// <inheritdoc/>
     nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
+
+    /// <inheritdoc/>
+    void IRenderTarget.UseNativeCursor(Action changed)
+    {
+        _nativeCursorChanged = changed;
+        if (_composition is not null)
+        {
+            _composition.NativeCursorChanged = changed;
+        }
+    }
 
     /// <inheritdoc/>
     bool IRenderTarget.DroppedLastCapture => _droppedCapture;
@@ -2200,6 +2211,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         if (!RefuseComposition)
         {
             _composition ??= WindowComposition.TryCreate(_window);
+            if (_composition is not null)
+            {
+                _composition.NativeCursorChanged = _nativeCursorChanged;
+            }
+
             IDXGISwapChain2* swapChain = _composition is null
                 ? null
                 : WindowComposition.TryCreateSwapChain(device, Width, Height, alpha, SwapChainFlags);

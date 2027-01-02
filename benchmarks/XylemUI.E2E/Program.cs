@@ -156,7 +156,8 @@
 //                              (row B4, FlipViewCost.cs)
 //   virtual-auto-length        no window: a list of 10,000 rows in a box whose length its rows give, up to a MaxHeight of 300,
 //                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
-//                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
+//                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs); then the list with no
+//                              limit in a column that scrolls (Issue #2400)
 //   chatlist                   no window: lists of 10,000 and 100,000 rows that keep to their end, against ones that do not: the first
 //                              frame, an item added at the end, the last row growing, and a scroll, with their bytes (row CT1a,
 //                              ChatListCost.cs)
