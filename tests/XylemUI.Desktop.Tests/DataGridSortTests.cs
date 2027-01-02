@@ -306,6 +306,64 @@ public sealed class DataGridSortTests
         Assert.Equal(["r6", "r1", "r2", "r3", "r4", "r5"], scene.Order());
     }
 
+    /// <summary>
+    /// A sort and a filter of a data grid read no key of each item: the index of the keys is the one made for the items.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A grid of the numbers 0 to 999, keyed by themselves, drawn; ten rows show. The grid counts the calls of its key function.
+    ///
+    /// Steps:
+    /// - Sort falling, and draw; then leave the even numbers, and draw; then give other items, and draw.
+    ///
+    /// Expected:
+    /// - Fewer than 200 calls for the sort and for the filter, those of the rows made; for the other items at least their number, and fewer than twice it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SortAndFilter_ReadNoKeyOfEachItem()
+    {
+        var items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+        var sort = Signal.Create<IReadOnlyList<DataGridSort<int>>>([]);
+        var condition = Signal.Create<Func<int, bool>?>(null);
+        int calls = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            DataGrid(
+                    items,
+                    i =>
+                    {
+                        calls++;
+                        return i;
+                    },
+                    Signal.Create<IReadOnlyList<IDataGridColumn<int, int>>>([
+                        new DataGridColumn<int, int, int>(0, static () => Box().Height(20), static i => i, Signal.Create(ColumnWidth.Fixed(100))),
+                    ]),
+                    new SelectionModel<int>(SelectionMode.Single),
+                    new DataGridOptions<int, int, int>
+                    {
+                        Sort = sort,
+                        RowFilter = condition,
+                        Cell = static cell => Row(cell.Content).Height(20),
+                    }
+                )
+                .Width(200)
+                .Height(200)
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.InRange(Calls(() => sort.Set([new DataGridSort<int>(0, SortDirection.Descending)])), 0, 199);
+        Assert.InRange(Calls(() => condition.Set(static i => i % 2 == 0)), 0, 199);
+        Assert.InRange(Calls(() => items.Set([.. Enumerable.Range(0, 1_000)])), 1_000, 1_999);
+
+        int Calls(Action act)
+        {
+            calls = 0;
+            act();
+            _ = app.PumpAndSettle();
+            return calls;
+        }
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Dictionary<string, Element> _markers = [];
