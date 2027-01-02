@@ -40,6 +40,9 @@ internal static class LayoutCost
         MeasureGrid(report, "subgrid_flat", samples);
         MeasureGrid(report, "subgrid_2500", samples);
         MeasureGrid(report, "subgrid_flat_2500", samples);
+        MeasureGrid(report, "grid_rtl", samples);
+        MeasureGrid(report, "subgrid_rtl", samples);
+        MeasureGrid(report, "subgrid_opposite", samples);
         return 0;
     }
 
@@ -53,7 +56,7 @@ internal static class LayoutCost
             return LoopAbsolute(count);
         }
 
-        if (scene == "grid" || scene.StartsWith("subgrid", StringComparison.Ordinal))
+        if (scene.StartsWith("grid", StringComparison.Ordinal) || scene.StartsWith("subgrid", StringComparison.Ordinal))
         {
             return LoopGrid(scene, kind, count);
         }
@@ -258,6 +261,8 @@ internal static class LayoutCost
     // of an auto and a 1fr column holding 250 subgrids of both columns, each a key and a value of 10 x 10, as a list of keys and
     // values lays them out; the change is the key of the middle row. subgrid_flat puts the same 500 leaves in the grid itself.
     // The suffix _2500 makes 2,500 rows; subgrid_depthN (layout-loop only) nests N subgrids of both columns in each row.
+    // The suffix _rtl lays the scene out from right to left, and _opposite only the grid's children, so that each subgrid is of
+    // the other direction than its grid (row P03b2).
     private static void MeasureGrid(Report report, string scene, int samples)
     {
         var first = new List<double>(samples);
@@ -347,6 +352,25 @@ internal static class LayoutCost
 
     private static (UiTree Tree, NodeHandle Root, NodeHandle Target) BuildGridScene(string scene, Func<float> targetWidth)
     {
+        if (scene.EndsWith("_rtl", StringComparison.Ordinal))
+        {
+            (UiTree Tree, NodeHandle Root, NodeHandle Target) turned = BuildGridScene(scene[..^"_rtl".Length], targetWidth);
+            turned.Tree.SetDirection(turned.Root, Direction.Rtl);
+            return turned;
+        }
+
+        if (scene.EndsWith("_opposite", StringComparison.Ordinal))
+        {
+            (UiTree Tree, NodeHandle Root, NodeHandle Target) turned = BuildGridScene(scene[..^"_opposite".Length], targetWidth);
+            UiTree tree = turned.Tree;
+            for (NodeHandle child = tree.Nodes.GetRef(turned.Root).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+            {
+                tree.SetDirection(child, Direction.Rtl);
+            }
+
+            return turned;
+        }
+
         if (scene == "grid")
         {
             return BuildGrid(targetWidth);
