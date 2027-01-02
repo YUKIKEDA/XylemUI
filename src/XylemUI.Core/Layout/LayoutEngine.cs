@@ -348,8 +348,16 @@ internal static partial class LayoutEngine
         // repeated queries of one key ran again at every level of a new subtree's first layout.
         if (!commit)
         {
-            LayoutCacheKey key = LayoutCacheKey.Of(tree, handle, in node, in input);
+            LayoutCacheKey key = LayoutCacheKey.Exact(tree, handle, in node, in input);
             if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured, out _))
+            {
+                return measured;
+            }
+
+            if (
+                LayoutCacheKey.TryWithoutHeight(tree, handle, in node, in input, ref key)
+                && tree.MeasuresOf(handle).TryGet(in key, input.Axis, out measured, out _)
+            )
             {
                 return measured;
             }
@@ -406,8 +414,17 @@ internal static partial class LayoutEngine
             return laid;
         }
 
-        LayoutCacheKey key = LayoutCacheKey.Of(tree, handle, in node, in input);
+        LayoutCacheKey key = LayoutCacheKey.Exact(tree, handle, in node, in input);
         if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured, out baseline) && baseline != BaselineNotMeasured)
+        {
+            return measured;
+        }
+
+        if (
+            LayoutCacheKey.TryWithoutHeight(tree, handle, in node, in input, ref key)
+            && tree.MeasuresOf(handle).TryGet(in key, input.Axis, out measured, out baseline)
+            && baseline != BaselineNotMeasured
+        )
         {
             return measured;
         }

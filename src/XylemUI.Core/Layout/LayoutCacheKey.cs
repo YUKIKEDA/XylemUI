@@ -62,7 +62,8 @@ internal readonly record struct LayoutCacheKey(
     /// <summary>
     /// Returns the key of a measuring run's <paramref name="input"/> for <paramref name="node"/>. A run that asks for one axis of a
     /// node whose width reads no height input (<see cref="HeightReads"/>) is keyed as the same run without its height input, and
-    /// a min-content available height as a max-content one, so that the runs of one width at many heights share one entry.
+    /// a min-content available height as a max-content one, so that the runs of one width at many heights share one entry. A result is stored under this key; a lookup tries
+    /// the exact key first (<see cref="Exact"/>) and this one after a miss (<see cref="TryWithoutHeight"/>).
     /// </summary>
     /// <param name="tree">The tree that holds <paramref name="node"/>.</param>
     /// <param name="handle">The node's handle.</param>
@@ -74,14 +75,7 @@ internal readonly record struct LayoutCacheKey(
         if (input.Axis != RequestedAxis.Both)
         {
             // The node's flag is read only where its key would lose something: most width-only runs ask with no height already.
-            OptionalSize known = input.KnownDimensions;
-            bool drops =
-                input.Axis == RequestedAxis.Horizontal && float.IsNaN(known.Width) && ReadsKnownSpace(in node)
-                    ? !float.IsNaN(known.Height)
-                        || input.Available.Height.Kind != AvailableSpaceKind.MaxContent
-                        || (node.Layout.UsesPercentOfParentHeight && !float.IsNaN(input.ParentSize.Height))
-                    : float.IsNaN(known.Height) && input.Available.Height.Kind == AvailableSpaceKind.MinContent;
-            if (drops)
+            if (Drops(in node, in input))
             {
                 if (ReadsNoHeight(tree, handle, in node))
                 {
@@ -98,6 +92,59 @@ internal readonly record struct LayoutCacheKey(
         }
 
         return Of(in node, in input);
+    }
+
+    /// <summary>
+    /// Returns the exact key of <paramref name="input"/> for a lookup that tries the key without the height only after a miss
+    /// (<see cref="TryWithoutHeight"/>). A node that read no height before its last change finds its flag first, which drops the
+    /// entries kept under keys without the height if it reads the height now: an exact key could match one of them.
+    /// </summary>
+    /// <param name="tree">The tree that holds <paramref name="node"/>.</param>
+    /// <param name="handle">The node's handle.</param>
+    /// <param name="node">The node the input is for.</param>
+    /// <param name="input">The layout input.</param>
+    /// <returns>The exact key.</returns>
+    public static LayoutCacheKey Exact(UiTree tree, NodeHandle handle, in UiNode node, in LayoutInput input)
+    {
+        if (node.Layout.HeightReads == HeightReads.UnknownWasNo)
+        {
+            _ = Find(tree, handle);
+        }
+
+        return Of(in node, in input);
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="key"/> with the key of <paramref name="input"/> without its height, when it differs from the exact
+    /// key and the node reads no height (<see cref="Of(UiTree, NodeHandle, in UiNode, in LayoutInput)"/>).
+    /// </summary>
+    /// <param name="tree">The tree that holds <paramref name="node"/>.</param>
+    /// <param name="handle">The node's handle.</param>
+    /// <param name="node">The node the input is for.</param>
+    /// <param name="input">The layout input.</param>
+    /// <param name="key">The exact key; the key without the height when the method returns <see langword="true"/>.</param>
+    /// <returns>Whether there is a key without the height to try.</returns>
+    public static bool TryWithoutHeight(UiTree tree, NodeHandle handle, in UiNode node, in LayoutInput input, ref LayoutCacheKey key)
+    {
+        if (input.Axis == RequestedAxis.Both || !Drops(in node, in input) || !ReadsNoHeight(tree, handle, in node))
+        {
+            return false;
+        }
+
+        LayoutInput same = Equivalent(in node, in input);
+        key = Of(in node, in same);
+        return true;
+    }
+
+    // Whether the key of a one-axis input without its height differs from its exact key (Equivalent).
+    private static bool Drops(in UiNode node, in LayoutInput input)
+    {
+        OptionalSize known = input.KnownDimensions;
+        return input.Axis == RequestedAxis.Horizontal && float.IsNaN(known.Width) && ReadsKnownSpace(in node)
+            ? !float.IsNaN(known.Height)
+                || input.Available.Height.Kind != AvailableSpaceKind.MaxContent
+                || (node.Layout.UsesPercentOfParentHeight && !float.IsNaN(input.ParentSize.Height))
+            : float.IsNaN(known.Height) && input.Available.Height.Kind == AvailableSpaceKind.MinContent;
     }
 
     // The input that answers the same as input for a node whose width reads no height input: a width-only run of a container
