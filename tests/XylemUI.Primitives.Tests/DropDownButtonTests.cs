@@ -37,7 +37,7 @@ public sealed class DropDownButtonTests
         app.Pointer.Click(scene.Button);
         _ = app.PumpAndSettle();
         Read();
-        bool focusStayed = app.Tree.Focus.Focused == scene.Button.Node;
+        bool focusStayed = app.Tree.MainWindow.Focus.Focused == scene.Button.Node;
         app.Pointer.Click(scene.Button);
         _ = app.PumpAndSettle();
         Read();
@@ -174,10 +174,10 @@ public sealed class DropDownButtonTests
         _ = app.PumpAndSettle();
         seen.Add(scene.State());
         _ = app.AccessibilityOf(scene.Button);
-        app.Tree.Accessibility.SetExpanded(app.Tree.Accessibility.Find(scene.Button.Node)!, open: true);
+        app.Tree.MainWindow.Accessibility.SetExpanded(app.Tree.MainWindow.Accessibility.Find(scene.Button.Node)!, open: true);
         _ = app.PumpAndSettle();
         seen.Add(scene.State());
-        app.Tree.Accessibility.SetExpanded(app.Tree.Accessibility.Find(scene.Button.Node)!, open: false);
+        app.Tree.MainWindow.Accessibility.SetExpanded(app.Tree.MainWindow.Accessibility.Find(scene.Button.Node)!, open: false);
         _ = app.PumpAndSettle();
         seen.Add(scene.State());
 
@@ -265,7 +265,7 @@ public sealed class DropDownButtonTests
         // Whether the popup is open, and which of the button and the popup's two nodes has the focus.
         public string State()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             string at =
                 focused == Button.Node ? "button"
                 : focused == First() ? "first"

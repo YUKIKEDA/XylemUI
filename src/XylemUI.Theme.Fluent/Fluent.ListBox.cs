@@ -411,21 +411,28 @@ public static partial class Fluent
                 .Transition(NodeProperties.Opacity, PillFade, Curve.Linear)
                 .Transition(NodeProperties.Transform, PillScale, PillCurve)
                 .GroupPressed(RowGroup, PillPressed);
-            _ = pill.FlexGrow(1).MinWidth(0);
 
-            // The pill's place: the ground's height less 18 above and below, which a pill of 16 overflows on both sides alike.
-            Element place = Elements
-                .Column(pill)
-                .Absolute(0, 0, null, 0)
-                .Padding(0, 18, 0, 18)
-                .JustifyContent(JustifyContent.Center)
-                .HitTestVisible(false);
+            // The pill takes the ground's height less 18 above and below, and is centered where that is under its 16: the margins
+            // are the pill's own, so that a ground under 52 centers the pill and its margins together, and the pill of 16 lies in
+            // the ground's middle, 10 from the edges of a list's ground of 36 and 6 from those of a column view's of 28. Padding on
+            // the place instead keeps the pill 18 under the ground's top less half its overflow, right for 36 alone.
+            _ = pill.FlexGrow(1).MinWidth(0).Margin(0, 18, 0, 18);
+            Element place = Elements.Column(pill).Absolute(0, 0, null, 0).JustifyContent(JustifyContent.Center).HitTestVisible(false);
             Element ground = (after.IsNone ? Elements.Row(body, place) : Elements.Row(body, after, place))
                 .AlignItems(AlignItems.Center)
                 .CornerRadius(4)
                 .Padding(12, 0, 8, 0);
             _ = ground.FlexGrow(1).MinWidth(0);
-            Element root = Elements.Row(ground).MinHeight(minHeight).Padding(4 + inset, 2, 4 + insetEnd, 2).StateGroup(RowGroup);
+
+            // The focus ring lies 1 in from the row's edges, outside the ground, so that it leaves the pill seen (Issue #1800: LR line
+            // 248's FocusVisualMargin of 1; the ground is 4 in, LC line 79, and the pill at 4 to 7, LC line 58); its corners are the
+            // item's 4 less half the margin's two sides (FocusRectManager.cpp lines 68 to 89 and 192 to 211), so 3.
+            // The row draws it itself, as an inner ring at an inset of 1 in its corners of 4, which WinUI's FocusRectManager gives too;
+            // the corners take 3.4 square pixels each from the row's hit area, where nothing is drawn. A column view's row moves the
+            // ring in by its column's padding with the ground, so that the ring keeps 3 outside the ground: its ring has its own left
+            // and right insets (ListLooks.ColumnRowFocus), and no row keeps a box for its ring.
+            bool column = inset != 0 || insetEnd != 0;
+            Element root = Elements.Row(ground).CornerRadius(4).MinHeight(minHeight).Padding(4 + inset, 2, 4 + insetEnd, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasPill = HasPill;
             _ = Effect.Create(() =>
@@ -453,8 +460,8 @@ public static partial class Fluent
                     .Background(plate)
                     .Foreground(selected || moving ? looks.SelectedText : looks.Text)
                     .GroupHovered(RowGroup, hovered)
-                    .GroupPressed(RowGroup, pressed)
-                    .GroupFocusVisible(RowGroup, looks.Focus);
+                    .GroupPressed(RowGroup, pressed);
+                _ = root.FocusVisible(column ? looks.ColumnRowFocus : looks.RowFocus);
 
                 // A row that cannot be chosen dims its content to 0.3 (LR line 6) and its pill takes the disabled color; its ground
                 // keeps its own, so that nothing is dimmed twice (ListViewBaseItemChrome.cpp lines 3308 to 3326 and 4841).

@@ -110,7 +110,7 @@ internal static class TransitionCost
                 }
             }
 
-            if (_tree.Animations.Count == 0)
+            if (_tree.MainWindow.Animations.Count == 0)
             {
                 throw new InvalidOperationException("The transitions ended before the measurement did.");
             }

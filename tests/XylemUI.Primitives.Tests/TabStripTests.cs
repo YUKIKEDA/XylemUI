@@ -458,8 +458,8 @@ public sealed class TabStripTests
             "b"
         );
         string Focused() =>
-            scene.App.Tree.Focus.Focused == leading.Node ? "leading"
-            : scene.App.Tree.Focus.Focused == trailing.Node ? "trailing"
+            scene.App.Tree.MainWindow.Focus.Focused == leading.Node ? "leading"
+            : scene.App.Tree.MainWindow.Focus.Focused == trailing.Node ? "trailing"
             : scene.Focused();
         var seen = new List<string>();
 
@@ -786,7 +786,7 @@ public sealed class TabStripTests
         // The key of the focused tab; "before" or "after" for the boxes; "other" for another node.
         public string Focused()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return focused == Before.Node ? "before"
                 : focused == After.Node ? "after"
                 : Tabs.FirstOrDefault(p => p.Value.Node == focused).Key ?? "other";

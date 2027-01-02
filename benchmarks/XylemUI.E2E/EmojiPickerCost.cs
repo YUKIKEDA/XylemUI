@@ -420,7 +420,7 @@ internal static class EmojiPickerCost
         {
             Grid().ScrollTo(Vector2.Zero);
             _core.Frames.RunFrame();
-            if (!_tree.Focus.MoveToTabEnd(last: false))
+            if (!_tree.MainWindow.Focus.MoveToTabEnd(last: false))
             {
                 throw new InvalidOperationException("The search field takes no focus.");
             }

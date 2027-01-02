@@ -283,7 +283,7 @@ public sealed class PasswordFieldTests
 
         public SemanticsStates ButtonStates() => App.AccessibilityOf(Button()).States & (SemanticsStates.Checkable | SemanticsStates.Checked);
 
-        public bool Focused(Element element) => App.Tree.Focus.Focused == element.Node;
+        public bool Focused(Element element) => App.Tree.MainWindow.Focus.Focused == element.Node;
 
         // The text the field's leaf shows: the text or its bullets.
         public string Shown()

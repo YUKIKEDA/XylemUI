@@ -309,7 +309,7 @@ public sealed partial class AnimationTests
             }
 
             _ = PerformanceAssert.DoesNotAllocate(1_000, _ => scene.Frame(16));
-            Assert.Equal(2, scene.Tree.Animations.Count);
+            Assert.Equal(2, scene.Tree.MainWindow.Animations.Count);
         });
 
     // The gradients drawn some milliseconds into a linear move of 100 ms between two backgrounds.

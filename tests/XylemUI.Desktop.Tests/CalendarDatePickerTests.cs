@@ -173,8 +173,9 @@ public sealed class CalendarDatePickerTests
     /// - Press Right and Enter; read the popup, the value, the text, the focus, and the button's expanded state.
     ///
     /// Expected:
-    /// - An open dialog "Select date", the button expanded, 2000-01-10 focused (the typed day, read before opening).
-    /// - No dialog, 2000-01-11, "1/11/2000", the field focused, the button collapsed.
+    /// - One open group "Select date" and no dialog, in which Narrator would read on past the chosen day (Issue #2408); the button
+    ///   expanded, 2000-01-10 focused (the typed day, read before opening).
+    /// - No group "Select date", 2000-01-11, "1/11/2000", the field focused, the button collapsed.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -187,17 +188,19 @@ public sealed class CalendarDatePickerTests
         _ = scene.App.Keyboard.Type("1/10/2000");
         _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
         _ = scene.App.PumpAndSettle();
-        IReadOnlyList<Element> dialogs = scene.App.FindByRole(SemanticsRole.Dialog, "Select date");
+        IReadOnlyList<Element> popups = scene.App.FindByRole(SemanticsRole.Group, "Select date");
+        int dialogs = scene.App.FindByRole(SemanticsRole.Dialog).Count;
         bool? expanded = scene.App.AccessibilityOf(scene.Button()).IsExpanded;
         string? focused = scene.FocusedName();
         _ = scene.App.Keyboard.Press(Key.Right);
         _ = scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Single(dialogs);
+        Assert.Single(popups);
+        Assert.Equal(0, dialogs);
         Assert.True(expanded);
         Assert.StartsWith("10, Monday, January 10, 2000", focused, StringComparison.Ordinal);
-        Assert.Empty(scene.App.FindByRole(SemanticsRole.Dialog));
+        Assert.Empty(scene.App.FindByRole(SemanticsRole.Group, "Select date"));
         Assert.Equal((new DateOnly(2000, 1, 11), "1/11/2000"), (value.Peek(), scene.Text()));
         Assert.True(scene.Focused(scene.Field()));
         Assert.False(scene.App.AccessibilityOf(scene.Button()).IsExpanded);
@@ -377,7 +380,7 @@ public sealed class CalendarDatePickerTests
             bool opened = scene.IsOpen();
             close();
             _ = scene.App.PumpAndSettle();
-            bool open = scene.App.FindByRole(SemanticsRole.Dialog, "Select date").Count > 0;
+            bool open = scene.App.FindByRole(SemanticsRole.Group, "Select date").Count > 0;
             seen.Add((way, opened, open, value.Peek()));
             undo?.Invoke();
             _ = scene.App.PumpAndSettle();
@@ -435,21 +438,21 @@ public sealed class CalendarDatePickerTests
 
     /// <summary>
     /// Assistive technology reads the field as an edit, the button as an expandable button named to open the calendar, and the popup
-    /// as a dialog that is not modal, named to choose a date.
+    /// as a group that is not modal, named to choose a date.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A picker of one day, none chosen, its field focused.
     ///
     /// Steps:
-    /// - Read the field's role and the button's role, name, and states; press F4 and read the dialog's states.
+    /// - Read the field's role and the button's role, name, and states; press F4 and read the popup's states.
     ///
     /// Expected:
-    /// - Edit; Button "Open calendar", expandable and collapsed; the dialog not modal.
+    /// - Edit; Button "Open calendar", expandable and collapsed; the popup, the group "Select date", not modal.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Accessibility_FieldButtonAndDialog()
+    public async Task Accessibility_FieldButtonAndPopup()
     {
         Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
         await using Scene scene = await Scene.StartAsync(() => CalendarDatePicker(value));
@@ -458,11 +461,11 @@ public sealed class CalendarDatePickerTests
         _ = scene.App.Focus(scene.Field());
         _ = scene.App.Keyboard.Press(Key.F4);
         _ = scene.App.PumpAndSettle();
-        AccessibilityNodeInfo dialog = scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.Dialog)[0]);
+        AccessibilityNodeInfo popup = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Group, "Select date")));
 
         Assert.Equal(SemanticsRole.Edit, field.Role);
         Assert.Equal((SemanticsRole.Button, "Open calendar", false), (button.Role, button.Name, button.IsExpanded));
-        Assert.Equal(("Select date", SemanticsStates.None), (dialog.Name, dialog.States & SemanticsStates.Modal));
+        Assert.Equal(SemanticsStates.None, popup.States & SemanticsStates.Modal);
     }
 
     /// <summary>
@@ -1365,13 +1368,13 @@ public sealed class CalendarDatePickerTests
 
         public string? Hint() => App.Tree.PartAccessibilityOf(Field().Node)?.Placeholder;
 
-        public bool IsOpen() => App.FindByRole(SemanticsRole.Dialog).Count > 0;
+        public bool IsOpen() => App.FindByRole(SemanticsRole.Group, "Select date").Count > 0;
 
         public bool IsInvalid(Element field) => (App.AccessibilityOf(field).States & SemanticsStates.Invalid) != 0;
 
-        public Element FocusedElement() => new(App.Tree, App.Tree.Focus.Focused);
+        public Element FocusedElement() => new(App.Tree, App.Tree.MainWindow.Focus.Focused);
 
-        public bool Focused(Element element) => App.Tree.Focus.Focused == element.Node;
+        public bool Focused(Element element) => App.Tree.MainWindow.Focus.Focused == element.Node;
 
         public string? FocusedName() => App.AccessibilityOf(FocusedElement()).Name;
 

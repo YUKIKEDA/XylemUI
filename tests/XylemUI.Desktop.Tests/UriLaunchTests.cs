@@ -51,7 +51,7 @@ public sealed class UriLaunchTests
         _ = app.Keyboard.Press(Key.Space);
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        AccessibilityNode node = app.Tree.Accessibility.Find(button.Node)!;
+        AccessibilityNode node = app.Tree.MainWindow.Accessibility.Find(button.Node)!;
 
         Assert.Equal([0, 1, 2], seen);
         Assert.Equal([Docs, Docs, Docs], app.Launcher.Launched);
@@ -185,8 +185,8 @@ public sealed class UriLaunchTests
         app.Pointer.Click(second);
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        AccessibilityNode firstLink = Assert.Single(app.Tree.Accessibility.Find(first.Node)!.Links);
-        AccessibilityNode secondLink = Assert.Single(app.Tree.Accessibility.Find(second.Node)!.Links);
+        AccessibilityNode firstLink = Assert.Single(app.Tree.MainWindow.Accessibility.Find(first.Node)!.Links);
+        AccessibilityNode secondLink = Assert.Single(app.Tree.MainWindow.Accessibility.Find(second.Node)!.Links);
 
         Assert.Equal([0], seen);
         Assert.Equal([Docs, other], app.Launcher.Launched);
@@ -283,7 +283,7 @@ public sealed class UriLaunchTests
         app.Pointer.Click(text);
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        AccessibilityNode link = Assert.Single(app.Tree.Accessibility.Find(text.Node)!.Links);
+        AccessibilityNode link = Assert.Single(app.Tree.MainWindow.Accessibility.Find(text.Node)!.Links);
 
         Assert.Same(next, Assert.Single(app.Launcher.Launched));
         Assert.Equal("https://example.com/docs#next", link.Url);

@@ -222,7 +222,7 @@ internal static class MaskedOtpCost
                 return;
             }
 
-            if (!_tree.Focus.Focus(_field))
+            if (!_tree.MainWindow.Focus.Focus(_field))
             {
                 throw new InvalidOperationException("The field did not take the focus.");
             }

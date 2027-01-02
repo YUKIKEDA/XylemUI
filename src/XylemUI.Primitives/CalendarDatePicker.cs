@@ -270,7 +270,7 @@ public static partial class Primitive
         // The first and the last day the picker takes: the calendar's, or 100 years around today.
         private (DateOnly Min, DateOnly Max) Range()
         {
-            DateOnly today = DateOnly.FromDateTime(_tree.Time.GetLocalNow().DateTime);
+            DateOnly today = DateOnly.FromDateTime(_tree.WindowOfPart(_start).Time.GetLocalNow().DateTime);
             CalendarOptions? calendar = _options.Calendar;
             return (calendar?.Min ?? YearsAway(today, -100), calendar?.Max ?? YearsAway(today, 100));
         }
@@ -336,8 +336,9 @@ public static partial class Primitive
             return text.ToString();
         }
 
-        // The popup: the calendar of the picker's mode in the app's panel, a dialog named by the picker (design §13.1, PR #1003's
-        // question 26). It is not modal: the window behind it can still be used.
+        // The popup: the calendar of the picker's mode in the app's panel, a group named by the picker (design §13.1, PR #1003's
+        // question 26). It is not modal: the window behind it can still be used. And it is no dialog: in one,
+        // Narrator goes on from the chosen day and reads the buttons and the other days (Issue #2408).
         private Element Popup()
         {
             (CalendarOptions? options, Action<Element, CalendarPart>? part) = (_options.Calendar, null);
@@ -355,12 +356,12 @@ public static partial class Primitive
             Element calendar = _single is not null ? state.Build(single: _single) : state.Build(range: _range);
             _calendar = state;
 
-            // A box of the picker's own holds the panel, so that the dialog's context and information do not take the calendar's.
+            // A box of the picker's own holds the panel, so that the popup's context and information do not take the calendar's.
             Element panel = Box(_options.Panel?.Invoke(calendar) ?? calendar);
             _popupRoot = panel.Node;
             _tree.SetPartAccessibility(
                 _popupRoot,
-                new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = Untracked(_strings).DatePickerHelpText }
+                new AccessibilityInfo { Role = SemanticsRole.Group, Name = Untracked(_strings).DatePickerHelpText }
             );
             return panel
                 .PartKeyContext(PrimitiveKeyBindings.DatePickerPopupContext)
@@ -632,9 +633,9 @@ public static partial class Primitive
                 return;
             }
 
-            if (!InFields(_tree.Focus.Focused) && _tree.Focus.CanFocus(_start))
+            if (!InFields(_tree.WindowOfPart(_start).Focus.Focused) && _tree.WindowOfPart(_start).Focus.CanFocus(_start))
             {
-                _ = _tree.Focus.Focus(_start);
+                _ = _tree.WindowOfPart(_start).Focus.Focus(_start);
             }
 
             if (!ReadStartAlone())
@@ -699,30 +700,30 @@ public static partial class Primitive
                     Close();
                     break;
                 case SelectStep.CloseAndFocusNext:
-                    if (_calendar?.InGrid(_tree.Focus.Focused) == true)
+                    if (_calendar?.InGrid(_tree.WindowOfPart(_start).Focus.Focused) == true)
                     {
                         Close();
-                        if (!_end.IsNone && _tree.Focus.CanFocus(_end))
+                        if (!_end.IsNone && _tree.WindowOfPart(_start).Focus.CanFocus(_end))
                         {
-                            _ = _tree.Focus.Focus(_end);
+                            _ = _tree.WindowOfPart(_start).Focus.Focus(_end);
                         }
 
-                        _ = _tree.Actions.Dispatch(_tree.Focus.KeyTarget, new FocusActions.Next());
+                        _ = _tree.WindowOfPart(_start).Actions.Dispatch(_tree.WindowOfPart(_start).Focus.KeyTarget, new FocusActions.Next());
                     }
                     else
                     {
-                        _ = _tree.Focus.MoveInTabOrder(backward: false);
+                        _ = _tree.WindowOfPart(_start).Focus.MoveInTabOrder(backward: false);
                     }
 
                     break;
                 case SelectStep.CloseAndFocusPrevious:
-                    if (_calendar?.IsFirstStop(_tree.Focus.Focused) == true)
+                    if (_calendar?.IsFirstStop(_tree.WindowOfPart(_start).Focus.Focused) == true)
                     {
                         Close();
                     }
                     else
                     {
-                        _ = _tree.Focus.MoveInTabOrder(backward: true);
+                        _ = _tree.WindowOfPart(_start).Focus.MoveInTabOrder(backward: true);
                     }
 
                     break;
@@ -737,7 +738,7 @@ public static partial class Primitive
         {
             // The focus going into the open popup reads nothing: the fields were read when it opened (Open). This is the author's
             // choice in PR #1359, not the owner's: reading again would mark the empty end field of a start read alone (ReadStartAlone).
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_start).Focus.Focused;
             if (e.TargetNode == _start && focused == _end)
             {
                 MoveEnd();
@@ -752,7 +753,7 @@ public static partial class Primitive
         // The focus moved out of the popup and the fields closes the popup (design §13.1, PR #1003's question 25).
         private void PopupFocusOut(in FocusEvent e)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_start).Focus.Focused;
             if (IsOpen && !focused.IsNone && !Within(focused, _popupRoot) && !InFields(focused))
             {
                 _block.Dismiss();

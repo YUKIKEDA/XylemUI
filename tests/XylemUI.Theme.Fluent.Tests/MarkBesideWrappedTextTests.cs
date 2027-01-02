@@ -49,7 +49,7 @@ public sealed class MarkBesideWrappedTextTests
         await using (HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Part(part, "A")).Width(200), Options(Light)))
         {
             _ = app.PumpAndSettle();
-            Collect(app.Tree, app.Tree.Root, [], width, marks);
+            Collect(app.Tree, app.Tree.MainWindow.Root, [], width, marks);
         }
 
         Assert.NotEmpty(marks);
@@ -137,7 +137,7 @@ public sealed class MarkBesideWrappedTextTests
 
     private static float WidthAt(UiTree tree, int[] place)
     {
-        NodeHandle node = tree.Root;
+        NodeHandle node = tree.MainWindow.Root;
         foreach (int index in place)
         {
             node = tree.Nodes.GetRef(node).FirstChild;

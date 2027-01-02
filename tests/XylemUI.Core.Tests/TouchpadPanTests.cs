@@ -435,7 +435,7 @@ public sealed class TouchpadPanTests(UiThreadFixture ui)
             scene.Tree.SetFocusable(leaf, true);
             scene.Draw();
 
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Pan(PointerInputKind.PanStart, default, 0);
             scene.Pan(PointerInputKind.PanUpdate, new Vector2(0, -10), 16);
             scene.Pan(PointerInputKind.PanUpdate, new Vector2(0, -10), 32);

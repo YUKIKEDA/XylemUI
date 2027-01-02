@@ -8,7 +8,8 @@ namespace XylemUI.Desktop.Tests;
 
 // What F2 tells a screen reader on a data grid's cell that cannot be edited (row DG1h, design §13.1, "読むだけのセル", the owner's answer on
 // PR #1937's comment 8088014123) over a headless window. The grid has the rows "r0" to "r2" and the columns, 100 wide: 0 edits r0 alone
-// (CanEdit), 1 holds a value and has no commit, 2 is a TableColumn that only shows its cells, and 3 is a check box that edits.
+// (CanEdit), 1 holds a value and has no commit, 2 is a TableColumn that only shows its cells, 3 is a
+// check box that edits, and 4 a check box whose column refuses every row.
 public sealed class DataGridReadOnlyNoticeTests
 {
     /// <summary>
@@ -23,8 +24,8 @@ public sealed class DataGridReadOnlyNoticeTests
     /// - F2; read the announcements and whether the row keeps the focus, which an editor would take.
     ///
     /// Expected:
-    /// - "Read-only", with the normal priority, and the row's focus for a cell of the columns 1 and 2 and for (r1, 0); nothing and an
-    ///   editor for (r0, 0); nothing and the row's focus for the check box.
+    /// - "Read-only", with the normal priority, and the row's focus for a cell of the columns 1, 2 and 4 and for (r1, 0); nothing and an
+    ///   editor for (r0, 0); nothing and the row's focus for the check box that edits.
     /// </remarks>
     /// <param name="row">The current cell's row.</param>
     /// <param name="column">The current cell's column.</param>
@@ -37,19 +38,20 @@ public sealed class DataGridReadOnlyNoticeTests
     [InlineData("r0", 1, true, false)]
     [InlineData("r0", 2, true, false)]
     [InlineData("r0", 3, false, false)]
+    [InlineData("r0", 4, true, false)]
     public async Task F2_IsAnnounced_OnACellThatCannotBeEdited(string row, int column, bool announced, bool edits)
     {
         var current = Signal.Create<DataGridCellKey<string, int>?>(null);
         await using HeadlessApp app = await StartAsync(current);
         current.Set(new DataGridCellKey<string, int>(row, column));
         _ = app.PumpAndSettle();
-        NodeHandle before = app.Tree.Focus.Focused;
+        NodeHandle before = app.Tree.MainWindow.Focus.Focused;
 
         _ = app.Keyboard.Press(Key.F2);
         _ = app.PumpAndSettle();
 
         Assert.Equal(announced ? [new HeadlessAnnouncement("Read-only", AnnouncePriority.Normal)] : [], app.Announcements);
-        Assert.Equal(edits, app.Tree.Focus.Focused != before);
+        Assert.Equal(edits, app.Tree.MainWindow.Focus.Focused != before);
     }
 
     /// <summary>
@@ -103,6 +105,11 @@ public sealed class DataGridReadOnlyNoticeTests
             {
                 Commit = static (_, _) => null,
             },
+            new DataGridColumn<string, int, bool>(4, () => Box().Height(20), static _ => true, Signal.Create(ColumnWidth.Fixed(100)))
+            {
+                Commit = static (_, _) => null,
+                CanEdit = static _ => false,
+            },
         ];
         HeadlessApp app = await HeadlessApp.StartAsync(() =>
             DataGrid(
@@ -112,7 +119,7 @@ public sealed class DataGridReadOnlyNoticeTests
                     new SelectionModel<string>(SelectionMode.Single),
                     new DataGridOptions<string, string, int> { CurrentCell = current }
                 )
-                .Width(450)
+                .Width(550)
                 .Height(200)
         );
         _ = app.PumpAndSettle();

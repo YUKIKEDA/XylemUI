@@ -1006,6 +1006,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-shift-home", new ListActions.SelectFirst { Extend = true }, Grid);
         _ = keymap.Bind("ctrl-shift-end", new ListActions.SelectLast { Extend = true }, Grid);
         _ = keymap.Bind("f2", new DataGridActions.Edit(), Grid);
+        _ = keymap.Bind("ctrl-c", new TextActions.Copy(), Grid);
+        _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), Grid);
 
         // On a header (design §13.1, "並べ替えの順"): Enter and Space sort by its column, and with Shift add it.
         const string Header = TableHeaderContext + " && !resizing && " + DataGridContext;
@@ -1014,6 +1016,11 @@ public static class PrimitiveKeyBindings
             _ = keymap.Bind(key, new DataGridActions.SortColumn(), Header);
             _ = keymap.Bind("shift-" + key, new DataGridActions.SortColumn { Extend = true }, Header);
         }
+
+        // On a header (design §13.1, "列の順"): Control and Shift with the arrows across move its column; Escape ends a drag of it.
+        _ = keymap.Bind("ctrl-shift-left", new DataGridActions.MoveColumnPrevious(), Header);
+        _ = keymap.Bind("ctrl-shift-right", new DataGridActions.MoveColumnNext(), Header);
+        _ = keymap.Bind("escape", new DataGridActions.CancelColumnMove(), Header);
 
         // In an editor (design §13.1, "編集の終わり方"): Enter, Tab, and Shift with Tab commit and move; Esc cancels. An editor's own
         // keys win over these, as a text field's Enter does, which commits through the editor's look.
@@ -1035,8 +1042,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("right", new ScheduleActions.Next(), Schedule);
         _ = keymap.Bind("up", new ScheduleActions.Up(), Schedule);
         _ = keymap.Bind("down", new ScheduleActions.Down(), Schedule);
-        _ = keymap.Bind("pageup", new ScheduleActions.PreviousPage(), Schedule);
-        _ = keymap.Bind("pagedown", new ScheduleActions.NextPage(), Schedule);
+        _ = keymap.Bind("pageup", new ScheduleActions.PageUp(), Schedule);
+        _ = keymap.Bind("pagedown", new ScheduleActions.PageDown(), Schedule);
         _ = keymap.Bind("escape", new ScheduleActions.CancelDrag(), Schedule);
         _ = keymap.Bind("enter", new ScheduleActions.Open(), Schedule);
         _ = keymap.Bind("delete", new ScheduleActions.Delete(), Schedule);

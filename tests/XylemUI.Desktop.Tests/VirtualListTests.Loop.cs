@@ -85,7 +85,7 @@ public sealed partial class VirtualListTests
         state.ScrollToIndex(605, ScrollAlign.Top);
         _ = app.PumpAndSettle();
 
-        app.Tree.Focus.BringIntoView(state.Host!.RowOf(604));
+        app.Tree.MainWindow.Focus.BringIntoView(state.Host!.RowOf(604));
         _ = app.PumpAndSettle();
 
         Assert.Equal((12_100f, 240f), (state.Scroll.Offset.Get().Y, outer.Offset.Get().Y));
@@ -632,7 +632,7 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
 
         bool focused = state.FocusIndex(605, ScrollAlign.Top);
-        string? child = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        string? child = app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused);
         _ = app.PumpAndSettle();
 
         Assert.True(focused);

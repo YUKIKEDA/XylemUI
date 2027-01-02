@@ -118,10 +118,10 @@ public static partial class Primitive
                 block.Dismiss();
             }
 
-            if (!Within(_tree.Focus.Focused, side.Root))
+            if (!Within(_tree.WindowOfPart(_root).Focus.Focused, side.Root))
             {
                 Activate(side, 0);
-                _ = _tree.Focus.Focus(side.Nodes[0]);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(side.Nodes[0]);
             }
 
             _calendarSide.Set(side.Index);
@@ -130,7 +130,7 @@ public static partial class Primitive
 
         private void CloseCalendar() => _block?.Dismiss();
 
-        // The popup: a calendar of one day in the app's panel, a dialog named as a calendar date picker's, not modal.
+        // The popup: a calendar of one day in the app's panel, a group named as a calendar date picker's, not modal.
         private Element Popup()
         {
             Side side = _sides[Math.Min(_calendarSide.Peek(), _sides.Length - 1)];
@@ -159,12 +159,12 @@ public static partial class Primitive
             Element calendar = state.Build(single: _chosen);
             _calendar = state;
 
-            // A box of the field's own holds the panel, so that the dialog's context and information do not take the calendar's.
+            // A box of the field's own holds the panel, so that the popup's context and information do not take the calendar's.
             Element panel = Box(_options.Panel?.Invoke(calendar) ?? calendar);
             _popupRoot = panel.Node;
             _tree.SetPartAccessibility(
                 _popupRoot,
-                new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = Untracked(_strings).DatePickerHelpText }
+                new AccessibilityInfo { Role = SemanticsRole.Group, Name = Untracked(_strings).DatePickerHelpText }
             );
             return panel
                 .PartKeyContext(PrimitiveKeyBindings.DatePickerPopupContext)
@@ -197,7 +197,7 @@ public static partial class Primitive
             if (empty >= 0)
             {
                 Activate(side, empty);
-                _ = _tree.Focus.Focus(side.Nodes[empty]);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(side.Nodes[empty]);
                 return;
             }
 
@@ -235,25 +235,25 @@ public static partial class Primitive
                     CloseCalendar();
                     break;
                 case SelectStep.CloseAndFocusNext:
-                    if (_calendar?.InGrid(_tree.Focus.Focused) == true)
+                    if (_calendar?.InGrid(_tree.WindowOfPart(_root).Focus.Focused) == true)
                     {
                         CloseCalendar();
-                        _ = _tree.Actions.Dispatch(_tree.Focus.KeyTarget, new FocusActions.Next());
+                        _ = _tree.WindowOfPart(_root).Actions.Dispatch(_tree.WindowOfPart(_root).Focus.KeyTarget, new FocusActions.Next());
                     }
                     else
                     {
-                        _ = _tree.Focus.MoveInTabOrder(backward: false);
+                        _ = _tree.WindowOfPart(_root).Focus.MoveInTabOrder(backward: false);
                     }
 
                     break;
                 case SelectStep.CloseAndFocusPrevious:
-                    if (_calendar?.IsFirstStop(_tree.Focus.Focused) == true)
+                    if (_calendar?.IsFirstStop(_tree.WindowOfPart(_root).Focus.Focused) == true)
                     {
                         CloseCalendar();
                     }
                     else
                     {
-                        _ = _tree.Focus.MoveInTabOrder(backward: true);
+                        _ = _tree.WindowOfPart(_root).Focus.MoveInTabOrder(backward: true);
                     }
 
                     break;
@@ -267,7 +267,7 @@ public static partial class Primitive
         // them: the focus going into the popup read nothing (FocusOut).
         private void PopupFocusOut(in FocusEvent e)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             if (CalendarIsOpen && !focused.IsNone && !InPopup(focused) && !Within(focused, _root))
             {
                 _block!.Dismiss();

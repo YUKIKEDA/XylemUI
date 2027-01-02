@@ -48,7 +48,7 @@ public sealed class DatePickerTests
     }
 
     /// <summary>
-    /// A press on the field, Enter, Space, Alt+Down, F4, and Alt+Up open the popup: a dialog named "Select date" whose columns, list
+    /// A press on the field, Enter, Space, Alt+Down, F4, and Alt+Up open the popup, whose columns, list
     /// boxes named by their parts in the field's order, have the value's rows (today's without one) in the middle, the first column
     /// focused. Alt+Up, Alt+Down, and F4 in the popup close it.
     /// </summary>
@@ -57,12 +57,12 @@ public sealed class DatePickerTests
     /// - A picker of no value; another of 2000-03-04.
     ///
     /// Steps:
-    /// - Press the first's field; read the dialog, the columns' names and chosen rows, and the focus. Press Esc. Then with the field
+    /// - Press the first's field; read the columns' names and chosen rows, and the focus. Press Esc. Then with the field
     ///   focused, open with each of Enter, Space, Alt+Down, F4, and Alt+Up, and close with each of Esc, Alt+Up, Alt+Down, F4, and
     ///   Esc. Open the second and read its chosen rows.
     ///
     /// Expected:
-    /// - The dialog "Select date"; Month, Day, Year; January, 1, 2000; the Month column focused. Each key opens and each closes. The
+    /// - Select date Month, Day, Year; January, 1, 2000; the Month column focused. Each key opens and each closes. The
     ///   second: March, 4, 2000.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -77,8 +77,8 @@ public sealed class DatePickerTests
 
         scene.App.Pointer.Click(field);
         _ = scene.App.PumpAndSettle();
-        (string? dialog, string?[] names, string?[] chosen) = (scene.DialogName(), scene.ColumnNames(), scene.Chosen());
-        bool focused = scene.App.Tree.Focus.Focused == scene.Columns()[0].Node;
+        (string?[] names, string?[] chosen) = (scene.ColumnNames(), scene.Chosen());
+        bool focused = scene.App.Tree.MainWindow.Focus.Focused == scene.Columns()[0].Node;
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
         var toggles = new List<(bool Opened, bool Closed)>();
@@ -112,11 +112,59 @@ public sealed class DatePickerTests
         scene.App.Pointer.Click(second);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(("Select date", true), (dialog, focused));
-        Assert.Equal(["Month", "Day", "Year"], names);
+        Assert.True(focused);
+        Assert.Equal(["Select date Month", "Day", "Year"], names);
         Assert.Equal(["January", "1", "2000"], chosen);
         Assert.Equal([(true, true), (true, true), (true, true), (true, true), (true, true)], toggles);
         Assert.Equal(["March", "4", "2000"], scene.Chosen());
+    }
+
+    /// <summary>
+    /// The popup's name, "Select date", is before the first column's name when the popup opens, and gone once the focus has left the
+    /// column; the surface is a group without a name, and not a dialog, whose rows Narrator reads on through (Issue #1934).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-01-05.
+    ///
+    /// Steps:
+    /// - Count the groups; open the popup, and read the columns' names, the dialogs, and the names of the groups. Press Down and read
+    ///   the first column's name; press Right and Left and read the columns' names; press Esc, open it again, and read them.
+    ///
+    /// Expected:
+    /// - "Select date Month", Day, Year, also after Down and at the second opening; Month, Day, Year after Right and Left. No dialog
+    ///   and no announcement; one group more, none with a name.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Open_NamesTheFirstColumnWithThePopup_UntilTheFocusLeavesIt()
+    {
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 5))));
+        int others = scene.App.FindByRole(SemanticsRole.Group).Count;
+        string?[] After(Key key)
+        {
+            _ = scene.App.Keyboard.Press(key);
+            _ = scene.App.PumpAndSettle();
+            return scene.ColumnNames();
+        }
+
+        scene.Open();
+        string?[] opened = scene.ColumnNames();
+        int dialogs = scene.App.FindByRole(SemanticsRole.Dialog).Count;
+        string?[] groups = [.. scene.App.FindByRole(SemanticsRole.Group).Select(g => scene.App.AccessibilityOf(g).Name)];
+        string?[] turned = After(Key.Down);
+        _ = After(Key.Right);
+        string?[] back = After(Key.Left);
+        _ = After(Key.Escape);
+        scene.Open();
+
+        Assert.Equal(["Select date Month", "Day", "Year"], opened);
+        Assert.Equal(opened, turned);
+        Assert.Equal(["Month", "Day", "Year"], back);
+        Assert.Equal(opened, scene.ColumnNames());
+        Assert.Equal((0, others + 1), (dialogs, groups.Length));
+        Assert.All(groups, static name => Assert.True(string.IsNullOrEmpty(name)));
+        Assert.Empty(scene.App.Announcements);
     }
 
     /// <summary>
@@ -135,7 +183,8 @@ public sealed class DatePickerTests
     ///   times, then End and Home; read the year after each.
     ///
     /// Expected:
-    /// - February, June, May, January, December (round the end), January, December, November, January; Month, Day, Year, Year
+    /// - February, June, May, January, December (round the end), January, December, November, January; Select date Month (the focus
+    ///   has not left it), Day, Year, Year
     ///   (stopped at both ends); 2001 and 2001 (the end), then 1997, 1993, 1989, 2001, and 1900.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -169,7 +218,7 @@ public sealed class DatePickerTests
         }
 
         Assert.Equal(["February", "June", "May", "January", "December", "January", "December", "November", "January"], months);
-        Assert.Equal(["Month", "Day", "Year", "Year"], columns);
+        Assert.Equal(["Select date Month", "Day", "Year", "Year"], columns);
         Assert.Equal(["2001", "2001", "1997", "1993", "1989", "2001", "1900"], years);
     }
 
@@ -200,7 +249,7 @@ public sealed class DatePickerTests
         Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 1));
         await using Scene scene = await Scene.StartAsync(() => DatePicker(value));
         var seen = new List<(DateOnly?, bool, bool)>();
-        void Read(Element focus) => seen.Add((value.Peek(), scene.IsOpen(), scene.App.Tree.Focus.Focused == focus.Node));
+        void Read(Element focus) => seen.Add((value.Peek(), scene.IsOpen(), scene.App.Tree.MainWindow.Focus.Focused == focus.Node));
         void OpenAndDown()
         {
             scene.Open();
@@ -431,7 +480,7 @@ public sealed class DatePickerTests
             return (info?.Name, ((info?.States ?? default) & SemanticsStates.Selected) != 0);
         }
 
-        Element Focused() => new(scene.App.Tree, scene.App.Tree.Focus.Focused);
+        Element Focused() => new(scene.App.Tree, scene.App.Tree.MainWindow.Focus.Focused);
         var read = new List<(string?, bool)> { Active(Focused()) };
         void Press(Key key)
         {
@@ -489,9 +538,9 @@ public sealed class DatePickerTests
 
         for (int i = 0; i < 10; i++)
         {
-            scene.App.Tree.Focus.BringIntoView(Row());
+            scene.App.Tree.MainWindow.Focus.BringIntoView(Row());
             _ = scene.App.PumpAndSettle();
-            _ = scene.App.Tree.Focus.Focus(Row());
+            _ = scene.App.Tree.MainWindow.Focus.Focus(Row());
             _ = scene.App.PumpAndSettle();
         }
 
@@ -591,8 +640,8 @@ public sealed class DatePickerTests
                     Assert.Equal((key, row), (key, before.GetValueOrDefault(id, row)));
                 }
 
-                AccessibilityNode list = scene.App.Tree.Accessibility.Find(column.Node)!;
-                chosen.Add(scene.App.Tree.Accessibility.Find(list.ActiveDescendant)?.Name);
+                AccessibilityNode list = scene.App.Tree.MainWindow.Accessibility.Find(column.Node)!;
+                chosen.Add(scene.App.Tree.MainWindow.Accessibility.Find(list.ActiveDescendant)?.Name);
             }
         }
 
@@ -600,7 +649,7 @@ public sealed class DatePickerTests
 
         Dictionary<ulong, (string? Name, int Place)> Rows(Element column) =>
             scene
-                .App.Tree.Accessibility.Find(column.Node)!
+                .App.Tree.MainWindow.Accessibility.Find(column.Node)!
                 .Children.ToDictionary(static row => row.Id.Value, static row => (row.Name, row.PositionInSet));
     }
 
@@ -727,7 +776,7 @@ public sealed class DatePickerTests
     ///   with no column, and options with the month skeleton "MM".
     ///
     /// Expected:
-    /// - "1", "2000"; Month, Year; 2000-02-29. ArgumentException for each.
+    /// - "1", "2000"; Select date Month, Year; 2000-02-29. ArgumentException for each.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -744,7 +793,7 @@ public sealed class DatePickerTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(["1", "2000"], texts);
-        Assert.Equal(["Month", "Year"], names);
+        Assert.Equal(["Select date Month", "Year"], names);
         Assert.Equal(new DateOnly(2000, 2, 29), value.Peek());
         Assert.Throws<ArgumentException>(() =>
             Scope.Run(Scope.Create(() => { }, "throw"), () =>
@@ -874,7 +923,7 @@ public sealed class DatePickerTests
 
         DateOnly first = new(2000, 1, 1);
         Assert.Equal([(false, first), (false, first), (false, first)], seen);
-        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -962,7 +1011,7 @@ public sealed class DatePickerTests
         }
 
         Assert.Equal("April", april);
-        Assert.False(scene.App.Tree.Accessibility.IsActive);
+        Assert.False(scene.App.Tree.MainWindow.Accessibility.IsActive);
         PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
@@ -1139,9 +1188,7 @@ public sealed class DatePickerTests
             _ = App.PumpAndSettle();
         }
 
-        public bool IsOpen() => App.FindByRole(SemanticsRole.Dialog).Count > 0;
-
-        public string? DialogName() => App.AccessibilityOf(App.FindByRole(SemanticsRole.Dialog)[0]).Name;
+        public bool IsOpen() => App.FindByRole(SemanticsRole.ListBox).Count > 0;
 
         public IReadOnlyList<Element> Columns() => App.FindByRole(SemanticsRole.ListBox);
 
@@ -1168,7 +1215,11 @@ public sealed class DatePickerTests
         // The chosen row's name in the focused column, read from the rows' parts: the accessibility tree is not made.
         public string? ChosenInFocused()
         {
-            for (NodeHandle row = App.Tree.Nodes.GetRef(App.Tree.Focus.Focused).FirstChild; !row.IsNone; row = App.Tree.Nodes.GetRef(row).NextSibling)
+            for (
+                NodeHandle row = App.Tree.Nodes.GetRef(App.Tree.MainWindow.Focus.Focused).FirstChild;
+                !row.IsNone;
+                row = App.Tree.Nodes.GetRef(row).NextSibling
+            )
             {
                 if (App.Tree.PartAccessibilityOf(row) is { } info && (info.States & SemanticsStates.Selected) != 0)
                 {
@@ -1226,7 +1277,7 @@ public sealed class DatePickerTests
             throw new InvalidOperationException($"No row {name}.");
         }
 
-        public string? FocusedName() => App.Tree.PartAccessibilityOf(App.Tree.Focus.Focused)?.Name;
+        public string? FocusedName() => App.Tree.PartAccessibilityOf(App.Tree.MainWindow.Focus.Focused)?.Name;
 
         public bool OkDisabled() => App.AccessibilityOf(App.FindByRole(SemanticsRole.Button, "OK")[0]).IsDisabled;
 

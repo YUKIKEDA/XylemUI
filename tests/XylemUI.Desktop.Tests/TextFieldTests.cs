@@ -1022,7 +1022,7 @@ public sealed class TextFieldTests
         ReactiveRuntime.Batch(() =>
         {
             text.Set("1,234");
-            _ = field.App.Tree.Focus.Focus(field.Element.Node);
+            _ = field.App.Tree.MainWindow.Focus.Focus(field.Element.Node);
         });
         _ = field.App.PumpAndSettle();
 
@@ -1284,7 +1284,7 @@ public sealed class TextFieldTests
         public async ValueTask DisposeAsync()
         {
             // A blinking caret keeps a timer: the field gives up the focus first, which stops it.
-            App.Tree.Focus.Lose(Element.Node);
+            App.Tree.MainWindow.Focus.Lose(Element.Node);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

@@ -86,9 +86,9 @@ public sealed class AppMenuBarTests
         _ = app.PumpAndSettle();
 
         Press(app, Key.F10, Key.Down, Key.Enter);
-        NodeHandle afterFirst = app.Tree.Focus.Focused;
+        NodeHandle afterFirst = app.Tree.MainWindow.Focus.Focused;
         Press(app, Key.F10, Key.Down, Key.Down, Key.Enter);
-        NodeHandle afterSecond = app.Tree.Focus.Focused;
+        NodeHandle afterSecond = app.Tree.MainWindow.Focus.Focused;
         Press(app, Key.F10, Key.Right, Key.Down);
 
         Assert.Equal(["ping", "log"], log);
