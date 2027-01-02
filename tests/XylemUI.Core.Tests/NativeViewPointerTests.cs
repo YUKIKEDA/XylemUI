@@ -456,11 +456,12 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
     /// Steps:
     /// - Give the drag, with data 5 and Copy and Move allowed: over (20, 20) and (21, 20); over (100, 20); over (30, 30); a drop at (30, 30);
     ///   the leave.
+    /// - Give a second drag: over (30, 30); a drop at (100, 20), outside the view.
     ///
     /// Expected:
-    /// - Copy twice, none, Copy twice, none.
+    /// - Copy twice, none, Copy twice, none; Copy, none.
     /// - The view is told: an enter with the data at (10.5, 10.5); a move with no data at (11.5, 10.5); a leave; an enter at (20.5, 20.5); a
-    ///   drop with the data there.
+    ///   drop with the data there; of the second drag, an enter and a leave, and no drop: a drop outside the view is not the view's.
     /// </remarks>
     [Fact]
     public void OsDrag_GoesToTheViewUnderIt() =>
@@ -480,9 +481,11 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
                 scene.Input.DropOnNativeView(NativeViewDropKind.Over, 5, 1, 30, 30, Allowed),
                 scene.Input.DropOnNativeView(NativeViewDropKind.Drop, 5, 0, 30, 30, Allowed),
                 scene.Input.DropOnNativeView(NativeViewDropKind.Leave, 5, 0, 0, 0, DragEffects.None),
+                scene.Input.DropOnNativeView(NativeViewDropKind.Over, 6, 0, 30, 30, Allowed),
+                scene.Input.DropOnNativeView(NativeViewDropKind.Drop, 6, 0, 100, 20, Allowed),
             ];
 
-            Assert.Equal([DragEffects.Copy, DragEffects.Copy, null, DragEffects.Copy, DragEffects.Copy, null], effects);
+            Assert.Equal([DragEffects.Copy, DragEffects.Copy, null, DragEffects.Copy, DragEffects.Copy, null, DragEffects.Copy, null], effects);
             Assert.Equal(
                 [
                     (NativeViewDropKind.Enter, (nint)5, new Vector2(10.5f, 10.5f)),
@@ -490,6 +493,8 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
                     (NativeViewDropKind.Leave, 0, Vector2.Zero),
                     (NativeViewDropKind.Enter, 5, new Vector2(20.5f, 20.5f)),
                     (NativeViewDropKind.Drop, 5, new Vector2(20.5f, 20.5f)),
+                    (NativeViewDropKind.Enter, 6, new Vector2(20.5f, 20.5f)),
+                    (NativeViewDropKind.Leave, 0, Vector2.Zero),
                 ],
                 view.Drops
             );

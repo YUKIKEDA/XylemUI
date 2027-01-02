@@ -9,7 +9,7 @@ namespace XylemUI.Primitives;
 /// (design §13.1, "文書とコードの表示", "コードの欄"). It reads the lines around the caret alone, so that an edit costs the same in a
 /// text of any length. It knows nothing of the lines on the screen: a move by line up or down is the field's, which sets the caret here.
 /// </summary>
-internal sealed class CodeEditor
+internal sealed partial class CodeEditor
 {
     // How far from a position the clusters and words of a very long line are read.
     private const int Reach = 2048;
@@ -23,6 +23,8 @@ internal sealed class CodeEditor
     private readonly UndoHistory<CodeEdit> _history = new();
     private readonly int _tabSize;
     private readonly bool _spaces;
+    private readonly CodeLanguage? _language;
+    private readonly Func<int, char, TokenPlaces?>? _places;
     private char[] _text = new char[256];
 
     // The text and the selection a composition started from, and the part of the text it has written since; no text when the app
@@ -39,9 +41,19 @@ internal sealed class CodeEditor
     /// <param name="tabSize">The columns from one tab stop to the next.</param>
     /// <param name="spaces">Whether to indent with spaces.</param>
     /// <param name="changed">What runs after each change of the text, this editor's and the app's, with the selection moved.</param>
-    public CodeEditor(TextBuffer buffer, int tabSize, bool spaces, Action<TextBufferChange> changed)
+    /// <param name="language">What the editor does as the language is typed; <see langword="null"/> for none of it.</param>
+    /// <param name="places">The kinds of text a character typed at a position would be in, given the position and the character;
+    /// <see langword="null"/> where that is not known yet. <see langword="null"/> for a text without a tokenizer.</param>
+    public CodeEditor(
+        TextBuffer buffer,
+        int tabSize,
+        bool spaces,
+        Action<TextBufferChange> changed,
+        CodeLanguage? language = null,
+        Func<int, char, TokenPlaces?>? places = null
+    )
     {
-        (_buffer, _tabSize, _spaces, _changed) = (buffer, tabSize, spaces, changed);
+        (_buffer, _tabSize, _spaces, _changed, _language, _places) = (buffer, tabSize, spaces, changed, language, places);
         buffer.Changed += Changed;
     }
 
@@ -121,6 +133,7 @@ internal sealed class CodeEditor
         {
             Selection = next;
             _history.EndGroup();
+            KeepAdded();
         }
     }
 
@@ -230,20 +243,28 @@ internal sealed class CodeEditor
     }
 
     /// <summary>
-    /// Types text at the selection, which it replaces.
+    /// Types text at the selection, which it replaces; with a language, a character also closes its pair, goes over a closing text that
+    /// was added, or goes around the selection.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="now">The time of the input.</param>
     /// <returns>Whether the text or the selection changed.</returns>
-    public bool Type(string text, TimeSpan now) => Replace(Selection.Start, Selection.End, text, now, joins: true);
+    public bool Type(string text, TimeSpan now) =>
+        (_language is { } language && TypeByLanguage(language, text, now)) || Replace(Selection.Start, Selection.End, text, now, joins: true);
 
     /// <summary>
-    /// Breaks the line at the selection, and starts the next with the spaces and tabs the line starts with, up to the caret.
+    /// Breaks the line at the selection, and starts the next with the spaces and tabs the line starts with, up to the caret; with a
+    /// language, indented by its rules and brackets.
     /// </summary>
     /// <param name="now">The time of the input.</param>
     /// <returns>Whether the text or the selection changed.</returns>
     public bool Newline(TimeSpan now)
     {
+        if (_language is { } language)
+        {
+            return NewlineByLanguage(language, now);
+        }
+
         int line = _buffer.LineAt(Selection.Start);
         int start = _buffer.LineStart(line);
         int blank = BlankLength(start, Selection.Start);
@@ -314,7 +335,7 @@ internal sealed class CodeEditor
 
     /// <summary>
     /// Deletes the selection, or with none the cluster or the word before or after the caret. Backspace in the spaces a line starts with
-    /// deletes back to the tab stop.
+    /// deletes back to the tab stop; with a language, Backspace between a pair whose closing text was added deletes both.
     /// </summary>
     /// <param name="forward">Whether to delete after the caret (Delete) rather than before it (Backspace).</param>
     /// <param name="word">Whether to delete to the word's boundary (with Control).</param>
@@ -326,6 +347,11 @@ internal sealed class CodeEditor
         if (!selection.IsCollapsed)
         {
             return Replace(selection.Start, selection.End, string.Empty, now, joins: true);
+        }
+
+        if (!forward && !word && _language is { } language && DeletePair(language, now))
+        {
+            return true;
         }
 
         int caret = selection.Caret;
@@ -713,12 +739,15 @@ internal sealed class CodeEditor
         {
             Writing = false;
         }
+
+        KeepAdded();
     }
 
     // A change of the text. One the app made moves the selection and the composition, and forgets the undo, as a write of a text
     // field's signal does (design §4.9).
     private void Changed(TextBufferChange change)
     {
+        MoveAdded(change);
         if (!Writing)
         {
             _history.Clear();
