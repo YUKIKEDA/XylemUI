@@ -31,8 +31,13 @@ internal sealed partial class ToolScreen
             .Button(Elements.Text(text), onClick, ButtonAppearance.Subtle, size: ButtonSize.Small)
             .Accessible(new AccessibilityInfo { Name = name });
 
-    // What a line is stays with its key, so building it does not depend on the signal.
-    private static T Untracked<T>(IReadOnlySignal<T> signal)
+    /// <summary>
+    /// Reads a signal without depending on it.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="signal">The signal.</param>
+    /// <returns>Its value.</returns>
+    internal static T Untracked<T>(IReadOnlySignal<T> signal)
     {
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
