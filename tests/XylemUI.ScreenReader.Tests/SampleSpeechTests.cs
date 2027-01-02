@@ -71,7 +71,10 @@ public sealed class SampleSpeechTests
         int month = keys.Add("right");
         _ = keys.Add("shift+tab");
         _ = keys.AddUntilSaid("alt+down", ("Strong ボタン", "Strong button"));
-        int boldClosed = keys.Add("escape");
+        _ = keys.AddUntilSaid(
+            "escape",
+            ("Bold トグルボタン 押されていません 折りたたみ メニューを表示", "Bold toggle button not pressed collapsed Show menu")
+        );
         _ = keys.Add("wait:400");
         int boldOff = keys.Add("nvda+shift+down");
         _ = keys.Add("nvda+shift+up");
@@ -81,7 +84,7 @@ public sealed class SampleSpeechTests
         _ = keys.Add("nvda+shift+up");
         _ = keys.Add("shift+tab");
         _ = keys.AddUntilSaid("alt+down", ("Save as ボタン", "Save as button"));
-        int saveClosed = keys.Add("escape");
+        _ = keys.AddUntilSaid("escape", ("Save ボタン 折りたたみ メニューを表示", "Save button collapsed Show menu"));
 
         SpeechLog log = NvdaRun.Run("Buttons", locale, keys);
 
@@ -101,14 +104,8 @@ public sealed class SampleSpeechTests
         log.AssertSaid(center, "Center トグルボタン 押されていません", "Center toggle button not pressed");
         log.AssertSaid(right, "Right トグルボタン 押されています", "Right toggle button pressed");
         log.AssertSaid(month, "Month ラジオボタン チェック 3の3", "Month radio button checked 3 of 3");
-        log.AssertSaid(
-            boldClosed,
-            "Bold トグルボタン 押されていません 折りたたみ メニューを表示",
-            "Bold toggle button not pressed collapsed Show menu"
-        );
         log.AssertSaid(boldOff, "Bold トグルボタン 押されていません", "Bold toggle button not pressed");
         log.AssertSaid(boldOn, "Bold トグルボタン 押されています", "Bold toggle button pressed");
-        log.AssertSaid(saveClosed, "Save ボタン 折りたたみ メニューを表示", "Save button collapsed Show menu");
     }
 
     /// <summary>
@@ -142,7 +139,7 @@ public sealed class SampleSpeechTests
     [InlineData("en")]
     public void Selection_WalkedWithTheKeys_ReadsTheRolesStatesAndValues(string locale)
     {
-        var keys = new KeySteps();
+        var keys = new KeySteps(locale);
         int wrap = keys.Add("tab");
         int wrapOn = keys.Add("space");
         int all = keys.Add("tab");
@@ -171,11 +168,11 @@ public sealed class SampleSpeechTests
         int drink = keys.Add("tab");
         int drinkDown = keys.Add("down");
         int font = keys.Add("tab");
-        _ = keys.Add("alt+down");
+        _ = keys.AddUntilSaid("alt+down", ("Consolas 2の3", "Consolas 2 of 3"));
         int symbol = keys.Add("down");
-        int fontClosed = keys.Add("escape");
+        _ = keys.AddUntilSaid("escape", ("Font コンボボックス Consolas 折りたたみ", "Font combo box Consolas collapsed"));
 
-        SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
+        SpeechLog log = NvdaRun.Run("Selection", locale, keys);
 
         log.AssertSaid(wrap, "Wrap lines チェックボックス チェックなし", "Wrap lines check box not checked");
         log.AssertSaid(wrapOn, "チェック", "checked");
@@ -208,7 +205,6 @@ public sealed class SampleSpeechTests
         log.AssertSaid(font, "Font コンボボックス Consolas 折りたたみ", "Font combo box Consolas collapsed");
         log.AssertSaid(symbol, "Symbol 選択なし 3の3", "Symbol not selected 3 of 3");
         log.AssertNotSaid(symbol, "AaBbzZ");
-        log.AssertSaid(fontClosed, "Font コンボボックス Consolas 折りたたみ", "Font combo box Consolas collapsed");
     }
 
     /// <summary>
@@ -291,7 +287,7 @@ public sealed class SampleSpeechTests
         _ = keys.Add("wait:400");
         int off = keys.Add("nvda+shift+down");
         _ = keys.Add("nvda+shift+up");
-        int closed = keys.Add("escape");
+        _ = keys.AddUntilSaid("escape", ("Folders コンボボックス 折りたたみ", "Folders combo box collapsed"));
 
         SpeechLog log = NvdaRun.Run("Selection", locale, keys);
 
@@ -299,7 +295,6 @@ public sealed class SampleSpeechTests
         log.AssertSaid(mixed, "Documents チェックボックス 一部チェック", "Documents check box half checked");
         log.AssertSaid(on, "Documents チェックボックス チェック", "Documents check box checked");
         log.AssertSaid(off, "Documents チェックボックス チェックなし", "Documents check box not checked");
-        log.AssertSaid(closed, "Folders コンボボックス 折りたたみ", "Folders combo box collapsed");
     }
 
     /// <summary>
@@ -461,23 +456,23 @@ public sealed class SampleSpeechTests
     [InlineData("en")]
     public void Status_ProgressDialog_ReadsTheTitleMessageAndPercent_AndClosesOnCancel(string locale)
     {
-        var keys = new KeySteps();
+        var keys = new KeySteps(locale);
         int opener = keys.Add("tab", 13);
-        int open = keys.Add("enter");
+        _ = keys.AddUntilSaid(
+            "enter",
+            ("Copying files ダイアログ 10 files to the backup folder.", "Copying files dialog 10 files to the backup folder."),
+            ("キャンセル ボタン", "Cancel button")
+        );
         int bar = keys.Add("nvda+shift+left");
         _ = keys.Add("nvda+shift+right");
-        int cancel = keys.Add("enter");
-        int cancelEnd = keys.Add("wait:1000");
+        _ = keys.AddUntilSaid("enter", ("Progress dialog ボタン", "Progress dialog button"));
 
-        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text, ["--hold-copy"]);
+        SpeechLog log = NvdaRun.Run("Status", locale, keys, ["--hold-copy"]);
 
         log.AssertSaid(opener, "Progress dialog ボタン", "Progress dialog button");
-        log.AssertSaid(open, "Copying files ダイアログ 10 files to the backup folder.", "Copying files dialog 10 files to the backup folder.");
-        log.AssertSaid(open, "キャンセル ボタン", "Cancel button");
 
         // The bar has no name.
         log.AssertSaid(bar, "プログレスバー 10%", "progress bar 10%");
-        log.AssertSaid(cancel, cancelEnd, "Progress dialog ボタン", "Progress dialog button");
     }
 
     /// <summary>
@@ -864,7 +859,7 @@ public sealed class SampleSpeechTests
         int delete = keys.Add("down");
         int wordWrap = keys.Add("down");
         int settings = keys.Add("down");
-        int closed = keys.Add("escape");
+        _ = keys.AddUntilSaid("escape", ("その他 ボタン 折りたたみ", "More button collapsed"));
 
         SpeechLog log = NvdaRun.Run("Commands", locale, keys);
 
@@ -879,7 +874,6 @@ public sealed class SampleSpeechTests
         log.AssertSaid(delete, "Delete 2の4", "Delete 2 of 4");
         log.AssertSaid(wordWrap, "Word wrap チェックボックス チェックなし 3の4", "Word wrap check box not checked 3 of 4");
         log.AssertSaid(settings, "Settings 4の4", "Settings 4 of 4");
-        log.AssertSaid(closed, "その他 ボタン 折りたたみ", "More button collapsed");
     }
 
     /// <summary>
@@ -918,7 +912,7 @@ public sealed class SampleSpeechTests
         int bar = keys.Add("nvda+shift+up");
         _ = keys.AddUntilSaid("down", ("New 1の4", "New 1 of 4"));
         int open = keys.Add("down");
-        int back = keys.Add("escape");
+        _ = keys.AddUntilSaid("escape", ("File 折りたたみ", "File collapsed"));
         int view = keys.Add("right");
         _ = keys.AddUntilSaid("down", ("折り返し(W) チェックボックス チェックなし 1の2", "折り返し(W) check box not checked 1 of 2"));
         int bold = keys.Add("down");
@@ -930,7 +924,6 @@ public sealed class SampleSpeechTests
         log.AssertSaid(chosen, "File 折りたたみ", "File collapsed");
         log.AssertSaid(bar, "メニューバー", "menu bar");
         log.AssertSaid(open, "Open 2の4", "Open 2 of 4");
-        log.AssertSaid(back, "File 折りたたみ", "File collapsed");
         log.AssertSaid(view, "表示(V) 折りたたみ", "表示(V) collapsed");
         log.AssertSaid(bold, "太字(B) チェックボックス チェック 2の2", "太字(B) check box checked 2 of 2");
     }
@@ -967,13 +960,12 @@ public sealed class SampleSpeechTests
         );
         int second = keys.Add("down");
         int last = keys.Add("ctrl+end");
-        int closed = keys.Add("escape");
+        _ = keys.AddUntilSaid("escape", ("Cut ボタン", "Cut button"));
 
         SpeechLog log = NvdaRun.Run("Commands", locale, keys);
 
         log.AssertSaid(second, "commands: cut 2の9", "commands: cut 2 of 9");
         log.AssertSaid(last, "commands: toggle word wrap Alt+Z 9の9", "commands: toggle word wrap Alt+Z 9 of 9");
-        log.AssertSaid(closed, "Cut ボタン", "Cut button");
     }
 
     /// <summary>
@@ -1057,18 +1049,17 @@ public sealed class SampleSpeechTests
     [InlineData("en")]
     public void Cascader_OpenedWithTheKeys_ReadsTheBoxAndTheItems(string locale)
     {
-        var keys = new KeySteps();
+        var keys = new KeySteps(locale);
         _ = keys.Add("tab");
         int box = keys.Add("tab");
         int open = keys.Add("down");
-        int closed = keys.Add("escape");
+        _ = keys.AddUntilSaid("escape", ("Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed"));
 
-        SpeechLog log = NvdaRun.Run("Columns", locale, keys.Text);
+        SpeechLog log = NvdaRun.Run("Columns", locale, keys);
 
         log.AssertSaid(box, "Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed");
         log.AssertSaid(open, "ツリービュー", "tree view");
         log.AssertSaid(open, "レベル2 Albums 1の2", "level 2 Albums 1 of 2");
-        log.AssertSaid(closed, "Music / Albums コンボボックス 折りたたみ", "Music / Albums combo box collapsed");
     }
 
     /// <summary>
@@ -1174,8 +1165,7 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps(locale);
         _ = keys.Add("tab");
-        _ = keys.Add("f12");
-        _ = keys.Add("wait:2000");
+        _ = keys.AddUntilSaid("f12", ("XylemUI DevTools ウィンドウ", "XylemUI DevTools window"));
         int search = keys.Add("tab");
         int select = keys.Add("tab");
         int keepOpen = keys.Add("tab");
@@ -1248,10 +1238,9 @@ public sealed class SampleSpeechTests
     [InlineData("en")]
     public void Inspected_FrameGraph_ReadsTheSelectedFrame(string locale)
     {
-        var keys = new KeySteps();
+        var keys = new KeySteps(locale);
         _ = keys.Add("tab");
-        _ = keys.Add("f12");
-        _ = keys.Add("wait:2000");
+        _ = keys.AddUntilSaid("f12", ("XylemUI DevTools ウィンドウ", "XylemUI DevTools window"));
         _ = keys.Add("tab");
         _ = keys.Add("shift+tab");
         int graph = keys.Add("shift+tab");
@@ -1259,7 +1248,7 @@ public sealed class SampleSpeechTests
         int pause = keys.Add("shift+tab");
         _ = keys.Add("f12");
 
-        SpeechLog log = NvdaRun.Run("Inspected", locale, keys.Text);
+        SpeechLog log = NvdaRun.Run("Inspected", locale, keys);
 
         AssertSaidWith(log, graph, "Frames", log.InLocale("スライダー", "slider"));
         AssertSaidWith(log, graph, "Frames", "No frame selected");
@@ -2151,22 +2140,25 @@ public sealed class SampleSpeechTests
     [InlineData("en")]
     public void Schedule_OccurrenceDeleted_ReadsTheQuestion(string locale)
     {
-        var keys = new KeySteps();
+        var keys = new KeySteps(locale);
         _ = keys.Add("tab", 5);
-        int asked = keys.Add("delete");
-        int next = keys.Add("down");
-        int closed = keys.Add("escape");
-
-        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
-
-        log.AssertSaid(asked, "どの回を削除しますか？ ダイアログ", "Which appointments do you want to delete? dialog");
-        log.AssertSaid(asked, "この回だけ ラジオボタン チェック 1の3", "This appointment radio button checked 1 of 3");
-        log.AssertSaid(next, "これ以降 ラジオボタン チェック 2の3", "This and following appointments radio button checked 2 of 3");
-        log.AssertSaid(
-            closed,
-            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
-            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        _ = keys.AddUntilSaid(
+            "delete",
+            ("どの回を削除しますか？ ダイアログ", "Which appointments do you want to delete? dialog"),
+            ("この回だけ ラジオボタン チェック 1の3", "This appointment radio button checked 1 of 3")
         );
+        int next = keys.Add("down");
+        _ = keys.AddUntilSaid(
+            "escape",
+            (
+                "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+                "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+            )
+        );
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys);
+
+        log.AssertSaid(next, "これ以降 ラジオボタン チェック 2の3", "This and following appointments radio button checked 2 of 3");
     }
 
     /// <summary>
@@ -2255,8 +2247,7 @@ public sealed class SampleSpeechTests
         _ = keys.Add("shift+tab");
         _ = keys.Add("space");
         _ = keys.Add("shift+tab");
-        _ = keys.Add("enter");
-        _ = keys.Add("wait:600");
+        _ = keys.AddUntilSaid("enter", ("Club、終日、2000年1月6日、Home、繰り返し 1の1", "Club, All day, January 6, 2000, Home, Repeats 1 of 1"));
         _ = keys.AddUntilSaid("enter", ("どの回を変更しますか？ ダイアログ", "Which appointments do you want to change? dialog"));
         _ = keys.Add("down");
         _ = keys.AddUntilSaid("enter", ("予定の編集 ダイアログ", "Edit appointment dialog"));
@@ -2517,7 +2508,7 @@ public sealed class SampleSpeechTests
         int back = keys.Add("left");
         _ = keys.Add("right");
         int last = keys.Add("end");
-        int closed = keys.Add("escape");
+        int closed = keys.AddUntilSaid("escape", ("Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed"));
 
         SpeechLog log = NvdaRun.Run("Calendar", locale, keys);
 
@@ -2530,7 +2521,6 @@ public sealed class SampleSpeechTests
         log.AssertSaid(next, "月 リスト", "Day list");
         log.AssertSaid(next, "1月 1の12", "5 5 of 31");
         log.AssertSaid(last, "12月 12の12", "31 31 of 31");
-        log.AssertSaid(closed, "Date ボタン 2000年 1月 5日 折りたたみ", "Date button January 5 2000 collapsed");
     }
 
     /// <summary>
@@ -3054,21 +3044,20 @@ public sealed class SampleSpeechTests
     [InlineData("en")]
     public void TextInput_ASearchThatMatchesNothing_IsReadOnce(string locale)
     {
-        var keys = new KeySteps();
+        var keys = new KeySteps(locale);
         int home = keys.Add("tab", 7);
         int homeNone = keys.Add("z");
         _ = keys.Add("wait:2500");
         int homeStill = keys.Add("q");
         int homeEnd = keys.Add("wait:2500");
         int trip = keys.Add("tab");
-        _ = keys.Add("enter");
-        _ = keys.Add("wait:400");
+        _ = keys.AddUntilSaid("enter", ("エディット", "edit"));
         int tripNone = keys.Add("z");
         _ = keys.Add("wait:2500");
         int tripStill = keys.Add("q");
         int tripEnd = keys.Add("wait:2500");
 
-        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys);
         TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
 
         AssertSaidWith(log, home, "Home", log.InLocale("コンボボックス", "combo box"));
