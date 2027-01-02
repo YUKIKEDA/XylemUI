@@ -1,3 +1,7 @@
+using System.Runtime.CompilerServices;
+using XylemUI.Testing;
+using XylemUI.Text;
+using static XylemUI.Tests.FrameDoubles;
 using static XylemUI.Tests.ImageDoubles;
 
 namespace XylemUI.Tests;
@@ -247,6 +251,57 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
             })
         );
 
+    /// <summary>
+    /// A window that closed is let go of, though the app's cache keeps an animation the window showed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of the cache that shows an animation drew it, ran the frame of its next step on its clock, and drew it last.
+    ///
+    /// Steps:
+    /// - <paramref name="shownIn"/>: the window alone shows the animation; the same, and it is hidden before it closes; or another
+    ///   window that stays open shows it too. Close the window and collect the garbage.
+    ///
+    /// Expected:
+    /// - The cache keeps the animation, whose decoder is open. The window's core, its tree, its window, and its frames are collected.
+    /// </remarks>
+    /// <param name="shownIn">The windows that show the animation.</param>
+    [Theory]
+    [InlineData("the closed one")]
+    [InlineData("the closed one, hidden")]
+    [InlineData("both")]
+    public void ClosedWindow_IsCollected_WhileTheCacheKeepsItsAnimation(string shownIn) =>
+        ui.Invoke(() =>
+        {
+            var posts = new KeepingContext();
+            var frames = new FakeFrames(0, 100, 100, 100);
+            WithDecode(
+                () =>
+                {
+                    var cache = new AppImageCache();
+                    var time = new TestTime();
+                    using var atlas = new GlyphAtlas(new NoGlyphs());
+                    ImageSource source = Sized(2, 2);
+                    WindowCore? other = shownIn == "both" ? Open(cache, source, atlas, time) : null;
+
+                    WeakReference[] closed = DrawAndClose(cache, source, atlas, time, posts, shownIn.EndsWith("hidden", StringComparison.Ordinal));
+                    for (int i = 0; i < 3; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.Equal((1, 1), (cache.Count, cache.Images.Count));
+                    Assert.False(frames.Disposed);
+                    Assert.All(closed, part => Assert.False(part.IsAlive));
+                    other?.Dispose();
+                    cache.ReleaseAll();
+                },
+                posts,
+                (_, _, _) => frames.First()
+            );
+        });
+
     // Both windows on one device from now on, as their frames say when they are made.
     private static void Lose(ImageScene first, ImageScene second)
     {
@@ -286,5 +341,42 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
             posts,
             (_, _, _) => frames.First()
         );
+    }
+
+    private static WindowCore Open(AppImageCache cache, ImageSource source, GlyphAtlas atlas, TestTime time)
+    {
+        var core = new WindowCore(null, new WindowCoreTests.FakeSettings(), null, null, null, null, cache);
+        core.Connect(new WindowCoreTests.FakeWindow(), atlas, Color.FromRgb(0x808080), time);
+        core.Mount(() => Elements.Image(source), null, default, "images", new Size(200, 100), 1);
+        return core;
+    }
+
+    // In a method of its own, so that no local of the test holds the window. The names are those of the parts an assertion prints.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference[] DrawAndClose(
+        AppImageCache cache,
+        ImageSource source,
+        GlyphAtlas atlas,
+        TestTime time,
+        KeepingContext posts,
+        bool hide
+    )
+    {
+        WindowCore core = Open(cache, source, atlas, time);
+        posts.Settle();
+        core.Frames.RunFrame();
+        posts.Settle();
+        time.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(1, core.UiWindow.Animations.Count);
+        core.Frames.RunFrame();
+        posts.Settle();
+        Assert.Equal(1, cache.Advances);
+        if (hide)
+        {
+            core.Frames.SetVisible(false);
+        }
+
+        core.Dispose();
+        return [new(core), new(core.Tree), new(core.UiWindow), new(core.Frames)];
     }
 }

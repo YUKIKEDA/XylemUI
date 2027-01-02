@@ -657,6 +657,7 @@ internal sealed class WindowCore : IDisposable
         // No frame runs in it from here on: an animated image that another window shows too goes on there. The images the cache keeps
         // for a later element are the app's and stay; with no app they go with the window (design §5.0.4, "Cache").
         UiWindow.SetVisible(false);
+        UiWindow.CachedImages.WindowClosed(UiWindow);
         if (_ownsImages)
         {
             UiWindow.CachedImages.ReleaseAll();

@@ -36,7 +36,7 @@ internal sealed class ImagePlayback : Ticking
     private readonly List<ImageBlock> _showing = [];
     private ITimer? _timer;
 
-    // The window that drew the image last.
+    // The window that drew the image last; none once it closed (WindowClosed), since the playing can outlive it in the cache.
     private UiWindow? _drawnIn;
 
     // How long the frame that shows stays, and what the worker gave for the next.
@@ -141,8 +141,9 @@ internal sealed class ImagePlayback : Ticking
     public void AfterDrawn(TextureCache images)
     {
         Drawn = false;
-        UiWindow window = _drawnIn!;
-        if (_waiting || _closed || window.Animations.ReduceMotion)
+
+        // No window: the one that drew it closed in that frame. The next step is asked for when a window draws the image again.
+        if (_waiting || _closed || _drawnIn is not { Animations.ReduceMotion: false } window)
         {
             return;
         }
@@ -190,6 +191,18 @@ internal sealed class ImagePlayback : Ticking
         if (clock is { ReduceMotion: false })
         {
             clock.Add(this);
+        }
+    }
+
+    /// <summary>
+    /// Lets go of a window that closed: the cache keeps the playing for a later element, and would keep the window and its tree with it.
+    /// </summary>
+    /// <param name="window">The window, which runs no frame any more and whose elements are gone.</param>
+    public void WindowClosed(UiWindow window)
+    {
+        if (ReferenceEquals(_drawnIn, window))
+        {
+            _drawnIn = null;
         }
     }
 

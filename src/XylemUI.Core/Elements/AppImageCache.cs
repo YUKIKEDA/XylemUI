@@ -214,7 +214,7 @@ internal sealed class AppImageCache
     }
 
     /// <summary>
-    /// Tells the animations that a window was hidden, shown, or closed: one whose next frame is due goes to the frame clock of a
+    /// Tells the animations that a window was hidden or shown, or closes: one whose next frame is due goes to the frame clock of a
     /// window that runs frames and shows it, or waits for one (design §2.7, "別の窓へ移す時").
     /// </summary>
     public void WindowsChanged()
@@ -227,6 +227,23 @@ internal sealed class AppImageCache
         foreach (ImageEntry entry in CollectionsMarshal.AsSpan(_outside))
         {
             entry.Playback?.FindClock();
+        }
+    }
+
+    /// <summary>
+    /// Tells the animations that a window closed, after its elements went: those the cache keeps hold nothing of it.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    public void WindowClosed(UiWindow window)
+    {
+        foreach (ImageEntry entry in _index.Values)
+        {
+            entry.Playback?.WindowClosed(window);
+        }
+
+        foreach (ImageEntry entry in CollectionsMarshal.AsSpan(_outside))
+        {
+            entry.Playback?.WindowClosed(window);
         }
     }
 
