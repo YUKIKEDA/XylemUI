@@ -137,7 +137,7 @@ public sealed class FluentScheduleTimelineTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - WARP; a week's timeline in a window of 960 by 480 at Monday 2000-01-03, of two rooms with no appointment.
+    /// - WARP; a week's timeline in a window of 960 by 480 at Monday 2000-01-03, of two rooms with no appointment, that makes new ones.
     ///
     /// Steps:
     /// - Focus the slot; press Shift with Right twice; settle.
@@ -159,6 +159,7 @@ public sealed class FluentScheduleTimelineTests
             View = Signal.Create(ScheduleView.TimelineWeek),
             Date = Signal.Create(new DateOnly(2000, 1, 3)),
             Resources = static () => [new ScheduleResource("blue", "Blue room"), new ScheduleResource("green", "Green room")],
+            Create = static _ => null,
         };
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () => Fluent.Schedule(_ => [], options).Width(960).Height(480),
