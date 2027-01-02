@@ -17,13 +17,13 @@ public sealed class ScheduleDragMemoTests
     /// - A new table.
     ///
     /// Steps:
-    /// - Start it twice, measuring the bytes of each start.
+    /// - Start it, and 10 times more, measuring the bytes.
     /// - 3,080 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: add the place of the iteration's number, its
     ///   cell of a week of half hours and its row of 300.
     /// - Start again, and add places 0 to 3 times the bound and 4 more.
     ///
     /// Expected:
-    /// - The first start allocates; the second does not; the room is at least the bound, and stays the same through the adds.
+    /// - The first start allocates; the later ones do not; the room is at least the bound, and stays the same through the adds.
     /// - No add allocates, and the count is never above the bound.
     /// - At the end, the count is the 5 places after the last drop, and the last place is found but the first is not.
     /// </remarks>
@@ -35,13 +35,12 @@ public sealed class ScheduleDragMemoTests
         string[] rows = [.. Enumerable.Range(0, 300).Select(i => $"r{i}")];
         int bound = ScheduleDragMemo<int, int>.Bound;
 
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         memo.Start();
         long first = GC.GetAllocatedBytesForCurrentThread() - before;
         int room = memo.Capacity;
-        before = GC.GetAllocatedBytesForCurrentThread();
-        memo.Start();
-        long second = GC.GetAllocatedBytesForCurrentThread() - before;
+        _ = PerformanceAssert.DoesNotAllocate(10, _ => memo.Start());
         int most = 0;
 
         void Add(int i)

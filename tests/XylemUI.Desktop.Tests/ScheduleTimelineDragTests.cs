@@ -785,7 +785,8 @@ public sealed class ScheduleTimelineDragTests
     ///   it once for the window.
     ///
     /// Steps:
-    /// - Press m, move it 10 and pump a frame; move near the right and the bottom edges, measured; pump 2 frames, which scroll a little;
+    /// - Press m, move it 10 and pump a frame; end a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>); move
+    ///   near the right and the bottom edges, measured; pump 2 frames, which scroll a little;
     ///   Escape and release.
     /// - The same again.
     ///
@@ -814,6 +815,7 @@ public sealed class ScheduleTimelineDragTests
             scene.App.Pointer.Down();
             scene.App.Pointer.Move(x + 10, y + 10);
             scene.App.Pump(TimeSpan.FromMilliseconds(16));
+            PerformanceAssert.EndBackgroundGc();
             long start = GC.GetAllocatedBytesForCurrentThread();
             scene.App.Pointer.Move(764 - 5, 500 - 5);
             long bytes = GC.GetAllocatedBytesForCurrentThread() - start;

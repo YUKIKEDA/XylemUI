@@ -191,15 +191,18 @@ public sealed unsafe partial class NativeViewTests
             }
 
             int taken = 0;
-            long start = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 20 && taken == i; i++)
+            int rendered = 0;
+            int runs = PerformanceAssert.DoesNotAllocate(20, _ =>
             {
-                Show(shown, lists);
-                taken += shown.WaitUntilTaken() ? 1 : 0;
-            }
-
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
-            Assert.Equal((20, 0L), (taken, allocated));
+                // After a frame that was not taken, no more are rendered: each would wait 5 s.
+                if (taken == rendered)
+                {
+                    Show(shown, lists);
+                    rendered++;
+                    taken += shown.WaitUntilTaken() ? 1 : 0;
+                }
+            });
+            Assert.Equal(runs, taken);
         });
 
     /// <summary>
