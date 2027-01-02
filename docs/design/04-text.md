@@ -145,6 +145,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 - **`Layout`:** 中身を見ず、配置の向きを段落の向きにする。ファイルのパスや製品番号のように、中身で向きが変わると困る文に使う。WinUI の `TextReadingOrder` の `UseFlowDirection` に当たる
 - **コードの行（決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8116412483)）:** コードの欄の行と、文書の表示の中のコードの箱は、中身も画面の言語も見ず、いつも左から右にする。`//` と字下げは必ず左にあり、右から左の語の中だけが右から左に並ぶ。アプリが変える口は無い。VS Code も、右から左の文字を含む行を、右から左と指定された行を除き左から右にする（`viewLine.ts` 184〜187 行目、dc8a5bd8）
 - **受け継ぎ（導いた）:** 揃え方（§4.12）と同じである。葉が自分で付けた値、近い容器の値、遠い容器の値、既定の順に決まる
+- **入力欄（決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/423#issuecomment-8296765771)）:** `TextFieldOptions.ReadingOrder` を付けない欄（null）は、周りの部品の値に従う。周りに何も付いていなければ、打った中身で決まる。欄ごとに付けた値が勝つ。Flutter の欄も周りの `Directionality` を（3.47.8 の `packages/flutter/lib/src/widgets/editable_text.dart` 5132 行目）、Avalonia の欄も受け継いだ `FlowDirection` を使う（12.1.4 の `src/Avalonia.Base/Visual.cs` 106〜109 行目、`src/Avalonia.Controls/Presenters/TextPresenter.cs` 371 行目）
 - **変えた時（導いた）:** 並びが変わると、字の形と行の折り返しも変わりうる。そのため、文字の変化と同じ印を付け、整形からやり直す。配置の向きが変わった時は、整形の結果を捨てて作り直す（向きを `LineBreakCache` の鍵には入れない）
 
 #### 組む流れ
