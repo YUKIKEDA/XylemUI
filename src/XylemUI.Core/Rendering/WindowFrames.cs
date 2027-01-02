@@ -356,6 +356,12 @@ internal sealed partial class WindowFrames
     }
 
     /// <summary>
+    /// Gets a value indicating whether <see cref="FindNativeView"/> has lists to look in: the window's has a native view, or a popup is
+    /// open. Every input asks this first, so that a window without one looks for none.
+    /// </summary>
+    internal bool MayShowNativeViews => _list.HasNativeViews || _window.Popups.Count > 0;
+
+    /// <summary>
     /// Finds the native view a node shows in the last display lists, the window's or an open popup's
     /// (<see cref="DisplayList.FindNativeView"/>).
     /// </summary>
