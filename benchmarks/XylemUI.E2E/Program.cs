@@ -281,6 +281,9 @@
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
 //   scrollbar                  no window: a drag of the Fluent scroll bar's thumb over 10,000 rows of VirtualFor: the input, layout,
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
+//   document-rows              no window: a document's rows over one list of 10,000 items: made, one character typed in an item, an
+//                              item put in front, a window of 60 rows scrolled by one row with the places its rows ask, and a far
+//                              jump's place; each timed with its bytes (row DV6, DocumentRowsCost.cs)
 //   document-scroll            no window: the document view over one list of 10,000 items, then 10,000 paragraphs, set 7 px a
 //                              frame down and back: the input, layout, and frame stages, the bytes per frame, and the frames that
 //                              made or dropped no row (row DV6, DocumentScrollCost.cs)
@@ -744,6 +747,7 @@ return SceneErrors.Finish(
         "scrollbar" => ScrollBarCost.Run(),
         "table-scroll" => TableScrollCost.Run(),
         "document-scroll" => DocumentScrollCost.Run(),
+        "document-rows" => DocumentRowsCost.Run(),
         "timeline" => TimelineCost.Run(),
         "table" => TableCost.Run(),
         "datagrid-sort" => DataGridSortCost.Run(),
