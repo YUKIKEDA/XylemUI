@@ -30,6 +30,9 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     private readonly ID3D11DeviceContext4* _context4;
     private readonly IDXGIDevice2* _dxgiDevice;
     private ulong _fenceValue;
+
+    // The textures of each cache of images that the renderers on the device draw: one for an app.
+    private readonly List<ImageTextures> _imageTextures = [];
     private bool _disposed;
 
     private D3D11DeviceResources(ID3D11Device* device, ID3D11DeviceContext* context, bool isWarp)
@@ -266,6 +269,40 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     }
 
     /// <summary>
+    /// Gives a renderer the textures of a cache's images, which it shares with the device's other renderers.
+    /// </summary>
+    /// <param name="images">The images.</param>
+    /// <returns>The textures; the renderer gives them back (<see cref="LeaveImageTextures"/>).</returns>
+    public ImageTextures TakeImageTextures(TextureCache images)
+    {
+        foreach (ImageTextures textures in _imageTextures)
+        {
+            if (ReferenceEquals(textures.Images, images))
+            {
+                textures.Renderers++;
+                return textures;
+            }
+        }
+
+        var made = new ImageTextures(images) { Renderers = 1 };
+        _imageTextures.Add(made);
+        return made;
+    }
+
+    /// <summary>
+    /// Takes back the textures a renderer drew with. They stay, for the next window of the app, while one of them is an image's that
+    /// lives.
+    /// </summary>
+    /// <param name="textures">The textures.</param>
+    public void LeaveImageTextures(ImageTextures textures)
+    {
+        if (--textures.Renderers == 0 && textures.Count == 0)
+        {
+            _ = _imageTextures.Remove(textures);
+        }
+    }
+
+    /// <summary>
     /// Releases the objects, the context, and the device.
     /// </summary>
     public void Dispose()
@@ -288,6 +325,12 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
             _ = CloseHandle(LossEvent);
         }
 
+        foreach (ImageTextures textures in _imageTextures)
+        {
+            textures.Dispose();
+        }
+
+        _imageTextures.Clear();
         GrayAtlas.Dispose();
         RgbAtlas.Dispose();
         ColorAtlas.Dispose();

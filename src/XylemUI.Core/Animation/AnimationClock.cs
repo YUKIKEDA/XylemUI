@@ -215,7 +215,7 @@ internal sealed class AnimationClock(UiWindow window)
             _reduceMotion = value;
 
             // The animated images stop on the frame they show, or go on from it (design §5.0.4, "When it stops").
-            window.CachedImages.MotionChanged();
+            window.CachedImages.MotionChanged(window);
 
             // From the end, so that one that stops watching here skips none.
             for (int i = _motionWatchers.Count - 1; i >= 0; i--)

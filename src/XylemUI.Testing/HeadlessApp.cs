@@ -568,6 +568,17 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     internal UiTree Tree => _main.Tree;
 
     /// <summary>
+    /// Gets the app's one cache of decoded images.
+    /// </summary>
+    internal AppImageCache Images => _app.Images;
+
+    /// <summary>
+    /// Gets the renderer of the first window, whose device the later ones draw on; <see langword="null"/> while the first one opens, and
+    /// for an app that draws nothing.
+    /// </summary>
+    internal HeadlessRenderer? FirstRenderer => _made.Count > 0 ? _made[0].Renderer : null;
+
+    /// <summary>
     /// Gets the main window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
     /// </summary>
     internal GlyphAtlas Atlas => _main.Atlas;

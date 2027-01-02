@@ -270,7 +270,7 @@ internal abstract class DecodeWork
 }
 
 /// <summary>
-/// One decode of a window's image cache: what to read, at what size, and where its result goes. It is run on a worker, then
+/// One decode of the app's image cache: what to read, at what size, and where its result goes. It is run on a worker, then
 /// completed on the UI thread. A request nobody waits for is skipped while it has not started (<see cref="TryCancel"/>); one that
 /// started always completes, and the cache decides what its result is for.
 /// </summary>
