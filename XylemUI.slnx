@@ -7,6 +7,7 @@
     <Project Path="benchmarks/DataGridSize/DataGridSize.csproj" />
     <Project Path="benchmarks/EmojiPickerSize/EmojiPickerSize.csproj" />
     <Project Path="benchmarks/DevToolsWindow/DevToolsWindow.csproj" />
+    <Project Path="benchmarks/WebViewSpike/WebViewSpike.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Counter/Counter.csproj" />
@@ -64,6 +65,7 @@
     <Project Path="src/XylemUI.Testing/XylemUI.Testing.csproj" />
     <Project Path="src/XylemUI.Text/XylemUI.Text.csproj" />
     <Project Path="src/XylemUI.Theme.Fluent/XylemUI.Theme.Fluent.csproj" />
+    <Project Path="src/XylemUI.WebView/XylemUI.WebView.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/CldrTableGen/CldrTableGen.csproj" />

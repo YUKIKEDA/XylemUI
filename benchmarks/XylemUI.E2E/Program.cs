@@ -194,7 +194,7 @@
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
-//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits]
+//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits] [--character-only] [--native-padding N]
 //                              a focused field of 10,000 lines: the accessibility stage after a scroll, a caret move, a character,
 //                              and Enter, in a hidden window's tree; with --a11y-tree, in the tree alone; with --no-edits, only the
 //                              first two (row P02g2, TextRunCost.cs)
@@ -239,7 +239,7 @@
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
 //   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
-//                              links, icons, icons-moving, none, curves and boxes, both -turned; each with -gradient): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
+//                              links, icons, icons-moving, none, curves and boxes, both -turned; each with -gradient, cards-10 and the others): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
 //                              GPUs, screens, and processor
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
@@ -333,6 +333,9 @@
 //                              frame stages of the frame that switches the tab and of the frames where the selected indicator
 //                              slides, and the bytes of each over 1,000 switches; plain: the same tabs with Primitive.Tabs and no
 //                              look; bold: plain with the selected tab's text at weight 600 (row B3's theme, FluentTabsCost.cs)
+//   fluent-rows                no GPU: making and taking out a Fluent.ListBox, a Fluent.Tree, and a Fluent.ColumnView of 10,000 rows
+//                              in 1,200 x 800, the rows their ranges show made: the medians, the bytes, and the nodes (Issue #1800,
+//                              FluentRowCost.cs)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
@@ -626,7 +629,9 @@ return SceneErrors.Finish(
             lines: Option("--lines", 10_000),
             samples: Option("--samples", 101),
             treeOnly: args.Contains("--a11y-tree"),
-            edits: !args.Contains("--no-edits")
+            edits: !args.Contains("--no-edits"),
+            characterOnly: args.Contains("--character-only"),
+            nativePadding: Option("--native-padding", 0)
         ),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
@@ -733,6 +738,7 @@ return SceneErrors.Finish(
         "viewbox" => ViewboxCost.Run(),
         "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
         "expander" => ExpanderCost.Run(),
+        "fluent-rows" => FluentRowCost.Run(),
         "fluent-tabs" => FluentTabsCost.Run(args.Length > 1 && args[1] is "plain" or "bold" ? args[1] : string.Empty),
         "splitview" => SplitViewCost.Run(),
         "dock" => DockCost.Run(),
@@ -747,6 +753,7 @@ return SceneErrors.Finish(
         "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
         "scroll-frames" => ScrollFrameCost.Run(args.Contains("--zoom") ? ScrollFrameZoom.Set : null),
+        "text-scroll" => TextScrollCost.Run(),
         "frame-times" => FrameTimesCost.Run(),
         "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),

@@ -29,6 +29,6 @@ internal enum ChangeKind : byte
     /// </summary>
     Layout,
 
-    /// <summary>A clip of the node and its subtree that the hit test reads too, with no layout: <c>ClipOut</c> (row R11).</summary>
+    /// <summary>A clip of the node and its subtree that the hit test reads too, with no layout: <c>ClipOut</c> (row R11), <c>Clip</c>, and <c>ClipToSize</c> (row R5).</summary>
     Clip,
 }

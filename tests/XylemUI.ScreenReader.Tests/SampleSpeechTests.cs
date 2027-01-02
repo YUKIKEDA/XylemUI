@@ -1175,11 +1175,11 @@ public sealed class SampleSpeechTests
     ///
     /// Steps:
     /// - Tab to the button and press F12; Tab through the window's parts up to the first field of "Style"; Shift+Tab back to the search
-    ///   field, and over the bar between the halves to the values; read the first value with NVDA's keys for objects, and the text beside
+    ///   field, and over the frame graph and the bar between the halves to the values; read the first value with NVDA's keys for objects, and the text beside
     ///   it; Tab to the search field, type save, and press Enter; press F12.
     ///
     /// Expected:
-    /// - The search field, "Select in app", "Keep popups open", "Show library parts", the button's row in the tree "Parts", the tab
+    /// - The search field, "Select in app", "Keep popups open", "Show library parts", "Graph over app", the button's row in the tree "Parts", the tab
     ///   "Values", the link to InspectedApp.cs, the state "Normal", the box "All parts of this line", the field "Padding", and the group
     ///   "Values" are read; then the name of the first value, "id", and its text, a number.
     /// - Enter reads the search's result with the row of the part it found.
@@ -1199,17 +1199,18 @@ public sealed class SampleSpeechTests
         int select = keys.Add("tab");
         int keepOpen = keys.Add("tab");
         int library = keys.Add("tab");
+        int overlay = keys.Add("tab");
         int row = keys.Add("tab");
         int details = keys.Add("tab");
         int place = keys.Add("tab");
         int state = keys.Add("tab");
         int line = keys.Add("tab");
         int padding = keys.Add("tab");
-        _ = keys.Add("shift+tab", 10);
+        _ = keys.Add("shift+tab", 14);
         int values = keys.Add("shift+tab");
         int name = keys.Add("nvda+shift+down");
         int text = keys.Add("nvda+shift+right");
-        _ = keys.Add("tab", 2);
+        _ = keys.Add("tab", 5);
         foreach (char letter in "save")
         {
             _ = keys.Add(letter.ToString());
@@ -1226,6 +1227,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(select, "Select in app トグルボタン 押されていません", "Select in app toggle button not pressed");
         log.AssertSaid(keepOpen, "Keep popups open トグルボタン 押されていません", "Keep popups open toggle button not pressed");
         log.AssertSaid(library, "Show library parts トグルボタン 押されていません", "Show library parts toggle button not pressed");
+        log.AssertSaid(overlay, "Graph over app トグルボタン 押されていません", "Graph over app toggle button not pressed");
         AssertSaidWith(log, row, "Parts", log.InLocale("ツリービュー", "tree view"));
         AssertSaidWith(log, row, "Save", "save");
         log.AssertSaid(details, "Values タブ 選択 1の2", "Values tab selected 1 of 2");
@@ -1242,6 +1244,48 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(found, foundEnd, "1 of 1, Button \"Save\" #save");
         log.AssertSaid(closed, closedEnd, "Save ボタン", "Save button");
+    }
+
+    /// <summary>
+    /// The frame graph of the developer tools' window (row DT4c) is read as a slider whose value is the selected frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Inspected, in an app that enabled the tools. The app drew its first frames, whose times differ from run to run.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA. The tools' window is in English in both.
+    ///
+    /// Steps:
+    /// - Tab to the button and press F12; press Shift+Tab three times from the search field's place: over the bar above the graph to the
+    ///   graph; press End, then Shift+Tab to "Pause".
+    ///
+    /// Expected:
+    /// - "Frames" is read as a slider with "No frame selected".
+    /// - End reads the frame's number and its time in ms.
+    /// - "Pause" is read as a toggle button that is pressed, as the selection stopped the graph.
+    /// </remarks>
+    /// <param name="locale">The run's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Inspected_FrameGraph_ReadsTheSelectedFrame(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("f12");
+        _ = keys.Add("wait:2000");
+        _ = keys.Add("tab");
+        _ = keys.Add("shift+tab");
+        int graph = keys.Add("shift+tab");
+        int selected = keys.Add("end");
+        int pause = keys.Add("shift+tab");
+        _ = keys.Add("f12");
+
+        SpeechLog log = NvdaRun.Run("Inspected", locale, keys.Text);
+
+        AssertSaidWith(log, graph, "Frames", log.InLocale("スライダー", "slider"));
+        AssertSaidWith(log, graph, "Frames", "No frame selected");
+        AssertSaidWith(log, selected, "Frame ", " ms");
+        log.AssertSaid(pause, "Pause トグルボタン 押されています", "Pause toggle button pressed");
     }
 
     /// <summary>
@@ -2416,7 +2460,7 @@ public sealed class SampleSpeechTests
 
     /// <summary>
     /// Row B12a's calendar of a segmented field (design §13.1, "カレンダーのボタン（行 B12a）") opens from a segment on Alt+Down as a
-    /// dialog named as a calendar date picker's, at the field's day in the grid; the day chosen closes it, and the focus goes back to
+    /// group named as a calendar date picker's, at the field's day in the grid; the day chosen closes it, and the focus goes back to
     /// the segment it came from, read with the time kept.
     /// </summary>
     /// <remarks>
@@ -2429,9 +2473,8 @@ public sealed class SampleSpeechTests
     ///   object back (NVDA+Shift+Left).
     ///
     /// Expected:
-    /// - Alt+Down reads the dialog "日付の選択" ("Select date") and the 5th, a data item, selected (the field's day); Right reads the
-    ///   6th; Enter reads the
-    ///   minutes, a spin button at 05; the object before them is the hour at 13, the time kept.
+    /// - Alt+Down reads the group "日付の選択" ("Select date") once and the 5th, a data item, selected (the field's day); Right
+    ///   reads the 6th; Enter reads the minutes, a spin button at 05; the object before them is the hour at 13, the time kept.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -2451,7 +2494,8 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
 
-        log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
+        log.AssertSaid(open, "日付の選択 グループ", "Select date grouping");
+        AssertSaidOnce(log, open, chosen, log.InLocale("日付の選択", "Select date"));
         log.AssertSaid(open, $"5日、{JapaneseDate(day)} データ項目 選択", $"5, {EnglishDate(day)} data item selected");
         log.AssertSaid(next, $"6日、{JapaneseDate(day.AddDays(1))} データ項目", $"6, {EnglishDate(day.AddDays(1))} data item");
         log.AssertSaid(chosen, "分 スピンボタン 05", "Minute spin button 05");
@@ -3123,6 +3167,44 @@ public sealed class SampleSpeechTests
         {
             log.Fail($"After step {start}, NVDA said nothing with \"Trip dates\".");
         }
+    }
+
+    /// <summary>
+    /// The calendar of a calendar date picker is read with its name once, a group, and with the day the focus comes to (design §13.1,
+    /// "CalendarDatePicker", "a11y"; Issue #2408).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput, on today's date: its last part, an empty range of dates, the last two stops of Tab. Tab has stopped
+    ///   nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab, which enters the range at its end field; press Alt+Down; press Right.
+    ///
+    /// Expected:
+    /// - Alt+Down reads the group "日付の選択" ("Select date") once and today, a data item; Right reads the day after today.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_TheCalendarOfARange_IsReadWithItsNameOnceAndTheDay(string locale)
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+        DateOnly tomorrow = today.AddDays(1);
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab");
+        int open = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int next = keys.Add("right");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+
+        log.AssertSaid(open, "日付の選択 グループ", "Select date grouping");
+        AssertSaidOnce(log, open, next, log.InLocale("日付の選択", "Select date"));
+        log.AssertSaid(open, $"{today.Day}日、{JapaneseDate(today)}、今日 データ項目", $"{today.Day}, {EnglishDate(today)}, Today data item");
+        log.AssertSaid(next, $"{tomorrow.Day}日、{JapaneseDate(tomorrow)} データ項目", $"{tomorrow.Day}, {EnglishDate(tomorrow)} data item");
     }
 
     /// <summary>

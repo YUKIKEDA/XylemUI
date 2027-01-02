@@ -104,8 +104,12 @@ internal sealed partial class WindowFrames
             return visual.Foreground ?? text;
         }
 
+        // In the node's own size, which a function that writes the path it is cut to is called for.
         bool hitsOnly = true;
-        int pushed = DrawResolved(node, visual, state, default, default, ref text, ref hitsOnly);
+        Rect rect = _tree.Nodes.GetRef(node).Layout.Rect;
+        var box = new Rect(0, 0, rect.Width, rect.Height);
+        box = visual.DrawnSize?.Apply(box) ?? box;
+        int pushed = DrawResolved(node, visual, state, default, box, ref text, ref hitsOnly);
         for (int scopes = pushed % ShadowsPushed; scopes > 0; scopes--)
         {
             _building.Pop();
