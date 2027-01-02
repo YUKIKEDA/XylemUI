@@ -41,7 +41,7 @@ public sealed unsafe partial class UiaTests
         ui.Invoke(() =>
         {
             using var window = new Win32Window("AccessKit current", 200, 200);
-            using var provider = new Win32Accessibility(window, new UiTree());
+            using var provider = new Win32Accessibility(window, new UiTree().MainWindow);
             var written = new List<byte?>();
             foreach (SemanticsCurrent current in Enum.GetValues<SemanticsCurrent>())
             {

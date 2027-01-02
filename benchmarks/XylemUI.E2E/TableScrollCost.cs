@@ -16,7 +16,8 @@ namespace XylemUI.E2E;
 // over 1,000 such frames: the bytes each stage allocates, the cells made, the frames whose batch after the layout asked for
 // another layout, and the frames that made no cell with the bytes they allocated (0 is the threshold: making cells allocates). Then
 // the same over 100,000 rows and 50 columns with the first two frozen (design §3.4, "先頭の列の固定", "測ること"), as "frozen_across"
-// and "frozen_down".
+// and "frozen_down". Then the first table again with a box in each header cell that stays at the visible start of its column
+// (design §3.4, "項目の中の子を、見えている始まりの端に留める"), as "pinned_across".
 internal static class TableScrollCost
 {
     private const int Samples = 31;
@@ -51,6 +52,11 @@ internal static class TableScrollCost
             scene.Write(report, "frozen_down", across: false);
         }
 
+        using (var scene = new TableScene(Rows, Columns, frozen: 0, pinned: true))
+        {
+            scene.Write(report, "pinned_across", across: true);
+        }
+
         return 0;
     }
 
@@ -73,7 +79,7 @@ internal static class TableScrollCost
         private int _step;
         private int _made;
 
-        public TableScene(int rowCount, int columnCount, int frozen)
+        public TableScene(int rowCount, int columnCount, int frozen, bool pinned = false)
         {
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
@@ -107,7 +113,15 @@ internal static class TableScrollCost
                     }
 #pragma warning restore XYLEM110
 
-                    Element header = Box().Height(24).VirtualCells(table, columns, static c => c, column => Cell(-1, column));
+                    Element Heading() => Box().Width(50).Height(10).Background(new Paint(Color.FromRgb(0x3333CC))).PinToSpanStart();
+                    Element PinnedCell()
+                    {
+                        _made++;
+                        return Box(Heading());
+                    }
+
+                    Element HeaderCell(IReadOnlySignal<int> column) => pinned ? PinnedCell() : Cell(-1, column);
+                    Element header = Box().Height(24).VirtualCells(table, columns, static c => c, HeaderCell);
                     Element list = Box()
                         .Width(Width)
                         .Height(Height - 24)
@@ -206,9 +220,9 @@ internal static class TableScrollCost
             }
 
             _tree.TellWatchersAfterLayout();
-            int requests = _tree.LayoutRequestsMade;
+            int requests = _tree.MainWindow.LayoutRequestsMade;
             _tree.PublishLayoutValues();
-            bool again = _tree.LayoutRequestsMade != requests;
+            bool again = _tree.MainWindow.LayoutRequestsMade != requests;
             long t2 = Stopwatch.GetTimestamp();
             long b2 = GC.GetAllocatedBytesForCurrentThread();
             _frames.RunFrame();

@@ -34,10 +34,10 @@ public static partial class Primitive
         // Whether an editor opens for a new appointment, and for one there is: the app's own, or the theme's for what the app takes.
         private bool OpensNew => _options.OpenEditor is not null || (_dress.Editor is not null && _options.Create is not null);
 
-        private bool OpensExisting => _options.OpenEditor is not null || (_dress.Editor is not null && _options.Change is not null);
+        private bool OpensExisting => _options.OpenEditor is not null || (_dress.Editor is not null && (_options.Change is not null || AsksScope));
 
         // The app's own editor opens for an appointment that is read only too, to show it; the standard one saves, and does not.
-        private bool CanOpen(Appointment<TKey> appointment) => OpensExisting && (_options.OpenEditor is not null || !appointment.ReadOnly);
+        private bool CanOpen(Appointment<TKey> appointment) => _options.OpenEditor is not null || (_dress.Editor is not null && CanMove(appointment));
 
         // The look of the times traced or stretched: a box in each of their days, or one over whole days.
         private Element RangeLayer(bool allDay)
@@ -134,7 +134,7 @@ public static partial class Primitive
                     return true;
                 }
 
-                if (_tree.Focus.CanFocus(node))
+                if (_tree.WindowOfPart(_root).Focus.CanFocus(node))
                 {
                     return false;
                 }
@@ -190,24 +190,66 @@ public static partial class Primitive
             }
             else if (_options.Create is { } create)
             {
-                Edit(new AppointmentEditing(draft, isNew: true, _options.Categories, create, delete: null, Edited));
+                Edit(new AppointmentEditing(draft, isNew: true, _options.Categories, create, delete: null, RepeatField(), Edited));
             }
         }
 
+        // Opens the editor of an appointment that CanOpen, for one of a series once the user has chosen the occurrences.
         private void Request(Appointment<TKey> appointment)
         {
-            var draft = new AppointmentDraft(appointment.Title, appointment.Start, appointment.End, appointment.AllDay, appointment.Category);
-            if (_options.OpenEditor is { } open)
+            if (!CanOpen(appointment))
             {
-                open(new AppointmentRequest<TKey>(appointment, draft));
+                return;
             }
-            else if (CanOpen(appointment))
+
+            _rows?.StayIn(_tree.WindowOfPart(_root).Focus.Focused);
+            if (!appointment.ReadOnly && SeriesOf(appointment) is { } series)
             {
-                Func<string?>? delete = _options.Delete is null ? null : () => AskToDelete(appointment, _options.Delete);
-                _edited = appointment;
-                Edit(new AppointmentEditing(draft, isNew: false, _options.Categories, saved => Save(appointment, saved), delete, Edited));
+                ChooseScope(series, appointment, null, opens: true);
+            }
+            else
+            {
+                OpenEditor(appointment, null, null);
             }
         }
+
+        private void OpenEditor(Appointment<TKey> appointment, AppointmentSeries? series, RecurrenceScope? scope)
+        {
+            // What a change of the occurrences that changes nothing would give the app: the first of them with their rule.
+            AppointmentSeriesChange<TKey>? change =
+                series is not null && scope is { } chosen and not RecurrenceScope.This
+                    ? _options.Scoping!.Change(series, chosen, appointment, appointment)
+                    : null;
+            AppointmentDraft draft = change?.After
+                ?? new AppointmentDraft(appointment.Title, appointment.Start, appointment.End, appointment.AllDay, appointment.Category);
+            if (_options.OpenEditor is { } open)
+            {
+                open(new AppointmentRequest<TKey>(appointment, draft) { Scope = scope });
+                return;
+            }
+
+            // The rule of an occurrence that the app told no series of is not known.
+            bool repeats = change is not null || (series is null && !appointment.Repeats);
+            Func<Appointment<TKey>, string?>? delete = change is { } many ? _ => _options.ChangeSeries!(many with { After = null }) : _options.Delete;
+            _edited = appointment;
+            Edit(
+                new AppointmentEditing(
+                    draft,
+                    isNew: false,
+                    _options.Categories,
+                    saved => Save(appointment, draft, saved, change, series?.Occurrence),
+                    delete is null ? null : () => AskToDelete(appointment, delete),
+                    repeats ? RepeatField() : null,
+                    Edited
+                )
+            );
+        }
+
+        // The recurrence field of the standard editor, where the app takes a rule.
+        private Func<ScheduleRepeatLook, Signal<RecurrenceRule?>, Signal<DateOnly>, Element>? RepeatField() =>
+            _options.Repeats is { } repeats
+                ? (look, value, start) => repeats.Field(look, value, start, new RecurrenceFieldOptions { FirstDayOfWeek = _options.FirstDayOfWeek })
+                : null;
 
         private void Edit(AppointmentEditing editing)
         {
@@ -218,9 +260,21 @@ public static partial class Primitive
             }
         }
 
-        // Asks the app for what the standard editor saved, and returns why it refused; what is as it was asks nothing.
-        private string? Save(Appointment<TKey> before, AppointmentDraft saved)
+        // Asks the app for what the standard editor saved, and returns why it refused; what is as it was asks nothing. A change of a
+        // series is what the editor was opened with, and an appointment that is given a rule becomes one.
+        private string? Save(
+            Appointment<TKey> before,
+            AppointmentDraft draft,
+            AppointmentDraft saved,
+            AppointmentSeriesChange<TKey>? series,
+            DateOnly? occurrence
+        )
         {
+            if (saved == draft)
+            {
+                return null;
+            }
+
             Appointment<TKey> after = before with
             {
                 Title = saved.Title,
@@ -229,18 +283,36 @@ public static partial class Primitive
                 AllDay = saved.AllDay,
                 Category = saved.Category,
             };
-            if (after == before)
+            if (series is null && saved.Recurrence is not null)
             {
-                return null;
+                series = new(before, RecurrenceScope.All, draft, null, null);
             }
 
-            var change = new AppointmentChange<TKey>(before, after);
-            if (_options.Change!(change) is { } reason)
+            object? placed = null;
+            if (series is { } change)
+            {
+                placed = Placed();
+                if (_options.ChangeSeries!(change with { After = saved }) is { } refused)
+                {
+                    return refused;
+                }
+
+                // Where the occurrence is once all have moved as the first one did.
+                if (occurrence is { } date && change.Scope == RecurrenceScope.All)
+                {
+                    int days = date.DayNumber - DateOnly.FromDateTime(draft.Start).DayNumber;
+                    DateOnly day = ScheduleDate(DateOnly.FromDateTime(saved.Start), days);
+                    var start = day.ToDateTime(TimeOnly.FromDateTime(saved.Start));
+                    long length = Math.Min((saved.End - saved.Start).Ticks, DateTime.MaxValue.Ticks - start.Ticks);
+                    after = after with { Start = start, End = start.AddTicks(length) };
+                }
+            }
+            else if (_options.Change!(new AppointmentChange<TKey>(before, after)) is { } reason)
             {
                 return reason;
             }
 
-            (_landed, _landedIn) = (change, null);
+            (_landed, _landedIn) = (new AppointmentChange<TKey>(before, after), placed);
             _slotForDrag = false;
             return null;
         }
@@ -291,6 +363,18 @@ public static partial class Primitive
         // Opens the slot, with the times stretched from it, or the appointment that has the focus. Returns whether the action was its.
         private bool Open(NodeHandle target)
         {
+            if (_rows is { } rows)
+            {
+                // A new appointment of a row is row SC9's.
+                if (rows.AppointmentAt(target) is not { } given || !CanOpen(given))
+                {
+                    return false;
+                }
+
+                Request(given);
+                return true;
+            }
+
             if (target == _slot && OpensNew && _view.Peek().IsMonth)
             {
                 RequestDay(_dates.Get()[MonthSlotDay(_dates.Get())]);
@@ -316,18 +400,23 @@ public static partial class Primitive
         // Asks the app to delete the appointment that has the focus. Returns whether the action was its.
         private bool Delete(NodeHandle target)
         {
-            if (!_boxes.TryGetValue(target, out ScheduleSegment<TKey> at) || !CanDelete(at.Appointment))
+            Appointment<TKey>? found =
+                _rows is { } rows ? rows.AppointmentAt(target)
+                : _boxes.TryGetValue(target, out ScheduleSegment<TKey> at) ? at.Appointment
+                : null;
+            if (found is not { } appointment || !CanDelete(appointment))
             {
                 return false;
             }
 
-            if (SeriesOf(at.Appointment) is { } series)
+            _rows?.StayIn(target);
+            if (SeriesOf(appointment) is { } series)
             {
-                ChooseScope(series, at.Appointment, null);
+                ChooseScope(series, appointment, null);
             }
             else
             {
-                Delete(at.Appointment, _options.Delete!);
+                Delete(appointment, _options.Delete!);
             }
 
             return true;
@@ -350,9 +439,15 @@ public static partial class Primitive
         private string? AskToDelete(Appointment<TKey> appointment, Func<Appointment<TKey>, string?> delete)
         {
             (NodeHandle box, Appointment<TKey>? next) = (default, null);
+            if (_rows is { } rows)
+            {
+                box = rows.BoxInRow(appointment.Key);
+                next = box.IsNone ? null : rows.After(box);
+            }
+
             foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
-                if (Keys.Equals(at.Appointment.Key, appointment.Key) && (box.IsNone || node == _tree.Focus.Focused))
+                if (Keys.Equals(at.Appointment.Key, appointment.Key) && (box.IsNone || node == _tree.WindowOfPart(_root).Focus.Focused))
                 {
                     (box, next) = (node, NextOf(at));
                 }
@@ -387,7 +482,7 @@ public static partial class Primitive
             }
 
             _deleted = null;
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             if (focused != deleted.Box && _tree.Nodes.IsAlive(focused))
             {
                 return;
@@ -400,10 +495,16 @@ public static partial class Primitive
 
             if (deleted.Next is { } next)
             {
+                if (_rows is { } rows)
+                {
+                    rows.FocusNear(next.Key);
+                    return;
+                }
+
                 NodeHandle box = BoxOf(next.Key, out ScheduleSegment<TKey>? unmade);
                 if (!box.IsNone)
                 {
-                    _ = _tree.Focus.Focus(box);
+                    _ = _tree.WindowOfPart(_root).Focus.Focus(box);
                     return;
                 }
 

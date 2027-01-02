@@ -36,8 +36,9 @@ internal sealed class CodeLine
     public CodeLine(TextStyle style)
     {
         Text = new TextLayout(string.Empty, style);
-        Text.Leaf.NeverWraps = true;
         Number = new TextLayout(string.Empty, style);
+        Text.Leaf.RunAsCode();
+        Text.Leaf.NeverWraps = true;
     }
 
     /// <summary>Gets the line's text.</summary>

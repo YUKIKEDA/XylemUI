@@ -43,6 +43,12 @@ internal enum ScheduleStep
     /// <summary>Shows the days after.</summary>
     NextPage,
 
+    /// <summary>In a timeline, a page of rows up; in another view, the days before.</summary>
+    PageUp,
+
+    /// <summary>In a timeline, a page of rows down; in another view, the days after.</summary>
+    PageDown,
+
     /// <summary>Ends a drag with no change.</summary>
     CancelDrag,
 
@@ -112,7 +118,7 @@ public static class ScheduleActions
     }
 
     /// <summary>
-    /// Shows the days before; the default of Page Up and of Alt and Page Up.
+    /// Shows the days before; the default of Alt and Page Up.
     /// </summary>
     [Action("schedule::PreviousPage")]
     public sealed class PreviousPage : ScheduleAction
@@ -122,13 +128,35 @@ public static class ScheduleActions
     }
 
     /// <summary>
-    /// Shows the days after; the default of Page Down and of Alt and Page Down.
+    /// Shows the days after; the default of Alt and Page Down.
     /// </summary>
     [Action("schedule::NextPage")]
     public sealed class NextPage : ScheduleAction
     {
         /// <inheritdoc/>
         internal override ScheduleStep Step => ScheduleStep.NextPage;
+    }
+
+    /// <summary>
+    /// In a timeline, moves up by as many rows as show, at the same time; in another view, shows the days before as
+    /// <see cref="PreviousPage"/> does. The default of Page Up.
+    /// </summary>
+    [Action("schedule::PageUp")]
+    public sealed class PageUp : ScheduleAction
+    {
+        /// <inheritdoc/>
+        internal override ScheduleStep Step => ScheduleStep.PageUp;
+    }
+
+    /// <summary>
+    /// In a timeline, moves down by as many rows as show, at the same time; in another view, shows the days after as
+    /// <see cref="NextPage"/> does. The default of Page Down.
+    /// </summary>
+    [Action("schedule::PageDown")]
+    public sealed class PageDown : ScheduleAction
+    {
+        /// <inheritdoc/>
+        internal override ScheduleStep Step => ScheduleStep.PageDown;
     }
 
     /// <summary>

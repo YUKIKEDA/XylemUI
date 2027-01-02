@@ -12,7 +12,7 @@ namespace XylemUI.Gallery.Tests;
 public sealed class GalleryPageTests
 {
     /// <summary>
-    /// The page of each control of rows B1 and B2 opens with its samples, takes the other theme for its samples from its header's button,
+    /// The page of each control of rows B1, B2, and B3 opens with its samples, takes the other theme for its samples from its header's button,
     /// and keeps them in the other language, with no error.
     /// </summary>
     /// <remarks>
@@ -60,6 +60,14 @@ public sealed class GalleryPageTests
     [InlineData("Cascader", SemanticsRole.ComboBox, null, "Choosing a place level by level", "段ごとに場所を選ぶ")]
     [InlineData("Transfer", SemanticsRole.CheckBox, null, "Moving items between two lists", "2 つの一覧の間で移す")]
     [InlineData("FontPicker", SemanticsRole.ComboBox, null, "A font picker", "フォントの選択")]
+    [InlineData("Tabs", SemanticsRole.TabItem, "Document 1", "Tabs that the user adds and closes", "足せて閉じられるタブ")]
+    [InlineData("Stack", SemanticsRole.TabItem, "Photos", "A stack that a tab strip switches", "タブの帯で切り替える Stack")]
+    [InlineData("Stepper", SemanticsRole.TabItem, null, "A stepper of three steps", "3 段の Stepper")]
+    [InlineData("Expander", SemanticsRole.Disclosure, "This text is in the header", "An expander with text", "文字の Expander")]
+    [InlineData("Accordion", SemanticsRole.Disclosure, "General", "An accordion of three sections", "3 つの節の Accordion")]
+    [InlineData("GroupBox", SemanticsRole.Group, "Notifications", "A group box of checkboxes", "チェックボックスの GroupBox")]
+    [InlineData("SplitView", SemanticsRole.Separator, "List", "Two panes, one that collapses", "片方を畳める 2 区画")]
+    [InlineData("Viewbox", SemanticsRole.Slider, null, "Content scaled to a size", "大きさに合わせた中身")]
     public async Task PartPage_OpenedThemedAndTranslated_ShowsItsSamplesWithNoError(
         string name,
         SemanticsRole role,

@@ -445,9 +445,9 @@ public sealed class ScheduleTests
 
         Assert.StartsWith("a, ", scene.Press(Key.Tab), StringComparison.Ordinal);
         _ = scene.Press(Key.Tab);
-        Assert.Equal(scene.Slot().Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Slot().Node, scene.App.Tree.MainWindow.Focus.Focused);
         _ = scene.Press(Key.Tab);
-        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
         selected.Set(b);
         _ = scene.App.Focus(scene.Before);
         Assert.StartsWith("b, ", scene.Press(Key.Tab), StringComparison.Ordinal);
@@ -623,7 +623,10 @@ public sealed class ScheduleTests
         );
         var options = new ScheduleOptions<string> { View = Signal.Create(ScheduleView.Days(2)) };
         await using Scene scene = await Scene.StartAsync(() => Show(shown, () => Sized(Schedule(static _ => [], options, dress))), todayTimer: true);
-        scene.App.Tree.Time = new ZonedTime(scene.App.Time, TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.FromHours(5), "Test", "Test"));
+        scene.App.Tree.MainWindow.Time = new ZonedTime(
+            scene.App.Time,
+            TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.FromHours(5), "Test", "Test")
+        );
         float Hours() => scene.App.Tree.DrawnRectOf(lines[0].Node).Y / 48;
 
         scene.App.Pump(TimeSpan.Zero);
@@ -681,7 +684,7 @@ public sealed class ScheduleTests
             TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 3, 5)
         );
         TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.Zero, "Test", "Test", "Test Daylight", [rule]);
-        scene.App.Tree.Time = new ZonedTime(scene.App.Time, zone);
+        scene.App.Tree.MainWindow.Time = new ZonedTime(scene.App.Time, zone);
         shown.Set(true);
         scene.App.Pump(TimeSpan.Zero);
         float Hours(int day) => scene.App.Tree.DrawnRectOf(lines[day].Node).Y / 48;
@@ -764,7 +767,7 @@ public sealed class ScheduleTests
 
         Assert.Equal(2, scene.App.FindByRole(SemanticsRole.ListItem).Count);
         Assert.Equal(before.Node, scene.Box("a").Node);
-        Assert.Equal(before.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(before.Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal(96, scene.BoxOf("a").Y - top, 0.01f);
     }
 
@@ -807,7 +810,7 @@ public sealed class ScheduleTests
         string[] names = ["a", "b", "trip"];
         Element[] was = [.. names.Select(scene.Box)];
         Rect[] places = [.. names.Select(scene.BoxOf)];
-        AccessibilityNodeId[] ids = [.. was.Select(e => scene.App.Tree.Accessibility.Find(e.Node)!.Id)];
+        AccessibilityNodeId[] ids = [.. was.Select(e => scene.App.Tree.MainWindow.Accessibility.Find(e.Node)!.Id)];
 
         date.Set(Monday.AddDays(7));
         _ = scene.App.PumpAndSettle();
@@ -815,7 +818,7 @@ public sealed class ScheduleTests
         Element[] now = [scene.Box("c"), scene.Box("e"), scene.Box("leave")];
         Assert.Equal(was.Select(static e => e.Node), now.Select(static e => e.Node));
         Assert.DoesNotContain(scene.Box("d").Node, was.Select(static e => e.Node));
-        Assert.Empty(ids.Intersect(now.Select(e => scene.App.Tree.Accessibility.Find(e.Node)!.Id)));
+        Assert.Empty(ids.Intersect(now.Select(e => scene.App.Tree.MainWindow.Accessibility.Find(e.Node)!.Id)));
         Assert.Equal(4, scene.App.FindByRole(SemanticsRole.ListItem).Count);
         Assert.Equal(5 * 48, scene.BoxOf("c").Y - places[0].Y, 0.01f);
         Assert.Equal(places[0].X, scene.BoxOf("c").X, 0.01f);
@@ -890,7 +893,7 @@ public sealed class ScheduleTests
 
         Element c = scene.Box("c");
         Assert.NotEqual(a.Node, c.Node);
-        Assert.NotEqual(c.Node, scene.App.Tree.Focus.Focused);
+        Assert.NotEqual(c.Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal((PseudoState)0, scene.App.Tree.Nodes.GetRef(c.Node).Pseudo & PseudoState.Pressed);
         Assert.Equal(held == "look" ? 2 : 0, looks);
     }
@@ -1017,7 +1020,7 @@ public sealed class ScheduleTests
             return node.IsNone ? null : App.Tree.Nodes.GetRef(node).Text!.Text.ToString();
         }
 
-        public string Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
+        public string Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused)).Name ?? string.Empty;
 
         public string Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
         {

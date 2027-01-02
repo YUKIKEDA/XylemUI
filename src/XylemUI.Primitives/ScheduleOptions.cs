@@ -92,7 +92,7 @@ public sealed record ScheduleOptions<TKey>
     /// <summary>
     /// Gets what the standard editor of a theme's schedule asks as it saves a new appointment: the app gives the draft a key, writes
     /// it to its data, and returns <see langword="null"/>, or returns why it does not, which shows in the editor, which stays open.
-    /// The title may be empty. It runs on the UI thread and is not awaited. Without an <see cref="OpenEditor"/>, it lets Enter on a
+    /// The title may be empty. The draft has a rule (<see cref="AppointmentDraft.Recurrence"/>) only where <see cref="ChangeSeries"/> is given. It runs on the UI thread and is not awaited. Without an <see cref="OpenEditor"/>, it lets Enter on a
     /// free time, a second press on it, and a drag over the times of the new appointment open the editor. <see langword="null"/>,
     /// the default, lets no appointment be made there.
     /// </summary>
@@ -121,7 +121,7 @@ public sealed record ScheduleOptions<TKey>
     /// <summary>
     /// Gets what tells the series of an occurrence of a repeating appointment, or <see langword="null"/> for an appointment that does
     /// not repeat. With it and <see cref="ChangeSeries"/>, the schedule asks the user which occurrences a drag, a change of the length,
-    /// or the Delete key applies to, in a dialog: the occurrence alone, which goes to <see cref="Change"/> or <see cref="Delete"/>, the
+    /// the Delete key, or an editor applies to, in a dialog, which for an editor comes before it opens: the occurrence alone, which goes to <see cref="Change"/> or <see cref="Delete"/>, the
     /// occurrence and those after it, or all, which go to <see cref="ChangeSeries"/>. It runs on the UI thread, also while the user is
     /// asked, and returns an equal value while the series is the same. <see langword="null"/>, the default, asks nothing.
     /// </summary>
@@ -147,12 +147,31 @@ public sealed record ScheduleOptions<TKey>
     /// is not awaited. <see langword="null"/>, the default, lets each occurrence be changed alone.
     /// </summary>
     /// <remarks>
+    /// With it, the standard editor of a theme's schedule has a field for the recurrence. An appointment that did not repeat and is given
+    /// a rule there comes here, as a change of all from a <see cref="AppointmentSeriesChange{TKey}.Before"/> without a rule; a series whose
+    /// rule the user takes away has an <see cref="AppointmentSeriesChange{TKey}.After"/> without one; and a new appointment goes to
+    /// <see cref="Create"/> with its <see cref="AppointmentDraft.Recurrence"/>.
+    ///
     /// The app keeps the occurrences that were changed or deleted alone, and decides what a change of all makes of them. It is best to
     /// keep them: a meeting that one week was held in the afternoon stays there when the others move to another hour. Where a change
     /// moves the days of a daily or weekly rule, move the dates that the app gives
     /// <see cref="RecurrenceRule.GetDates(DateOnly, DateRange, IReadOnlyCollection{DateOnly}?)"/> to leave out by as many days.
     /// </remarks>
-    public Func<AppointmentSeriesChange<TKey>, string?>? ChangeSeries { get; init; }
+    public Func<AppointmentSeriesChange<TKey>, string?>? ChangeSeries
+    {
+        get;
+        init
+        {
+            field = value;
+            Repeats = value is null ? null : ScheduleSeriesRepeats.Instance;
+        }
+    }
+
+    /// <summary>
+    /// Gets what makes the recurrence field of the standard editor. Nothing else may make it: an app that never sets
+    /// <see cref="ChangeSeries"/> then has none of its code.
+    /// </summary>
+    internal ScheduleRepeats? Repeats { get; private init; }
 
     /// <summary>
     /// Gets the occurrences the user may choose from, all three by default. With one, the schedule asks nothing and applies the change
@@ -173,8 +192,9 @@ public sealed record ScheduleOptions<TKey>
     /// Gets what opens the app's editor: for a new appointment, from Enter on a free time, a second press on it, or a drag over the
     /// times it is to have; and for an appointment, from Enter or a second press on it, one that is read only included. The app
     /// writes what the editor saves to its data. <see langword="null"/>, the default, opens the standard editor of a theme's schedule,
-    /// for a new appointment with <see cref="Create"/> and for one there is with <see cref="Change"/>; a schedule of no theme has
-    /// none, and opens nothing.
+    /// for a new appointment with <see cref="Create"/> and for one there is with <see cref="Change"/>, or with
+    /// <see cref="ChangeSeries"/> for one of a series; a schedule of no theme has none, and opens nothing. For an occurrence of a series
+    /// the user is asked first which ones to change (<see cref="AppointmentRequest{TKey}.Scope"/>).
     /// </summary>
     /// <remarks>
     /// The code of the Fluent theme's standard editor stays in the NativeAOT binary of an app that sets this, about 1 MB in a small
@@ -199,6 +219,68 @@ public sealed record ScheduleOptions<TKey>
     /// </summary>
     public Func<TimeOnly, Element>? TimeLabel { get; init; }
 
+    /// <summary>
+    /// Gets what returns the people, the rooms, or the other things a timeline has a row for, in the order of their rows; it is called
+    /// again when a signal it read changes. An appointment is in the row of each of its <see cref="Appointment{TKey}.Resources"/>, and
+    /// one that names none of these is in a row over the others. <see langword="null"/>, the default, puts every appointment in one
+    /// row with no names beside it. The other views do not read it.
+    /// </summary>
+    public Func<IReadOnlyList<ScheduleResource>>? Resources { get; init; }
+
+    /// <summary>
+    /// Gets the columns after the resources' names in a timeline, such as how many a room holds; none by default. They stay in place
+    /// as the time scrolls, unless they leave it no room.
+    /// </summary>
+    public IReadOnlyList<ScheduleResourceColumn> ResourceColumns { get; init; } = [];
+
+    /// <summary>
+    /// Gets the signal of the width of the column of the resources' names in a timeline, in logical pixels; one of 160 by default. The
+    /// timeline follows it; a width that is negative or not a finite number is a mistake it reports, and the column stays as it was.
+    /// </summary>
+    public Signal<float> ResourceNameWidth { get; init; } = Signal.Create(160f);
+
+    /// <summary>
+    /// Gets the signal of the names of the folded groups of a timeline, written both ways; a name that no resource has is no mistake.
+    /// <see langword="null"/>, the default, lets the schedule keep it, with every group open at first.
+    /// </summary>
+    public Signal<IReadOnlySet<string>>? CollapsedGroups { get; init; }
+
+    /// <summary>
+    /// Gets the least width of an hour in the timeline of a day or a week, in logical pixels; 60 by default. A view with more room
+    /// makes the hours wider, to its end.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number above 0.</exception>
+    public float TimelineHourWidth
+    {
+        get;
+        init => field = Above0(value, nameof(TimelineHourWidth), "The width of an hour");
+    } = 60;
+
+    /// <summary>
+    /// Gets the least width of a day in the timeline of a month, in logical pixels; 40 by default. A view with more room makes the
+    /// days wider, to its end.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number above 0.</exception>
+    public float TimelineDayWidth
+    {
+        get;
+        init => field = Above0(value, nameof(TimelineDayWidth), "The width of a day");
+    } = 40;
+
+    /// <summary>
+    /// Gets the most lines of appointments in a row of a timeline; those that overlap more are behind a button that shows them.
+    /// <see langword="null"/>, the default, makes a row as tall as its appointments need.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    public int? TimelineMaxStack
+    {
+        get;
+        init =>
+            field = value is null or >= 1
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(TimelineMaxStack), value, "A row of a timeline has 1 line or more.");
+    }
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -210,6 +292,9 @@ public sealed record ScheduleOptions<TKey>
         var text = RecordText.Begin("ScheduleOptions");
         return RecordText.End(text, PrintMembers(text));
     }
+
+    private static float Above0(float value, string name, string what) =>
+        float.IsFinite(value) && value > 0 ? value : throw new ArgumentOutOfRangeException(name, value, $"{what} is a finite number above 0.");
 
     private static IReadOnlyList<RecurrenceScope> CheckScopes(IReadOnlyList<RecurrenceScope> value)
     {

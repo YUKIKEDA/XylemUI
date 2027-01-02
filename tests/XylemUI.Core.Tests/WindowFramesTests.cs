@@ -108,6 +108,54 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A window whose target drew something light in place of what it could not draw yet asks for frames, which draw nothing, and draws again
+    /// once the target can draw it (design §5.0, "The first path").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tree of the test above; a target that says it drew stand-ins and cannot replace them, and a counting scheduler.
+    ///
+    /// Steps:
+    /// - Resize to 200 x 100, which runs a frame; run 3 frames. Say that the target can replace them; run a frame, whose draw has none
+    ///   left; run another.
+    ///
+    /// Expected:
+    /// - The first 4 frames draw once, and each asks for the next. The frame after the change draws and presents again, and asks for none;
+    ///   the last draws nothing.
+    /// </remarks>
+    [Fact]
+    public void Frame_WithStandIns_DrawsAgainOnceTheyCanBeReplaced() =>
+        ui.Invoke(() =>
+        {
+            (UiTree tree, NodeHandle root, _) = Boxes();
+            var target = new CountingTarget { DrewStandIns = true };
+            var scheduler = new CountingScheduler();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, scheduler, Gray);
+            frames.Resize(new Size(200, 100), 1);
+
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.True(scheduler.Pending);
+                scheduler.Run();
+            }
+
+            Assert.True(scheduler.Pending);
+            Assert.Equal(1, target.Draws);
+
+            target.CanReplaceStandIns = true;
+            target.OnDraw = () => target.DrewStandIns = false;
+            scheduler.Run();
+
+            Assert.Equal(2, target.Draws);
+            Assert.Equal(2, target.Presents);
+            Assert.False(scheduler.Pending);
+
+            scheduler.Run();
+            Assert.Equal(2, target.Draws);
+        });
+
+    /// <summary>
     /// A frame hands the target the tree's images with its lists (design §5.0.4, "Passing them to the renderer").
     /// </summary>
     /// <remarks>
@@ -131,7 +179,7 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
 
             frames.Resize(new Size(200, 100), 1);
 
-            Assert.Same(tree.Images, target.Images);
+            Assert.Same(tree.MainWindow.Images, target.Images);
         });
 
     /// <summary>

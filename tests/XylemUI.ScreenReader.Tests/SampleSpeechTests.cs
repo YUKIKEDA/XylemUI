@@ -442,26 +442,25 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
-    /// Row B6's progress dialog (the check of PR #1492) is read with its title, its message, and Cancel when it opens, and with a
-    /// percentage after the work's first report; Cancel stops the work, and the dialog closes at once.
+    /// Row B6's progress dialog (the check of PR #1492) is read with its title, its message, and Cancel when it opens, and with the
+    /// percentage the work reported; Cancel stops the work, and the dialog closes at once. The work does not end by itself, so a slow
+    /// run cannot find the dialog closed before it presses Cancel (Issue #2340).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - samples/Status, whose "Progress dialog" runs a work that waits 1 s, then reports ten steps of 400 ms, and stops when it is
-    ///   cancelled.
+    /// - samples/Status with --hold-copy, whose "Progress dialog" runs a work that reports 10% and then stays until it is cancelled.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to "Progress dialog" and press Enter; wait past the first report, read the object before the focus (NVDA+Shift+Left),
-    ///   and come back (NVDA+Shift+Right).
+    /// - Tab to "Progress dialog" and press Enter; read the object before the focus (NVDA+Shift+Left), and come back
+    ///   (NVDA+Shift+Right).
     /// - Press Enter on Cancel, and wait.
     ///
     /// Expected:
     /// - The opener is a button; the dialog is read as "Copying files", the word dialog (ダイアログ in ja), and "10 files to the
     ///   backup folder.", with the focus on Cancel (キャンセル in ja).
-    /// - The object before Cancel is a progress bar with a percentage.
-    /// - After Cancel, the focus is back on "Progress dialog" within 1 s, well before the 5 s the work takes when it is not
-    ///   cancelled: the work stopped, and the dialog closed when it did.
+    /// - The object before Cancel is a progress bar at 10%.
+    /// - After Cancel, the focus is back on "Progress dialog" within 1 s: the work stopped, and the dialog closed when it did.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -471,30 +470,19 @@ public sealed class SampleSpeechTests
         var keys = new KeySteps();
         int opener = keys.Add("tab", 13);
         int open = keys.Add("enter");
-        _ = keys.Add("wait:1600");
         int bar = keys.Add("nvda+shift+left");
         _ = keys.Add("nvda+shift+right");
         int cancel = keys.Add("enter");
         int cancelEnd = keys.Add("wait:1000");
 
-        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text);
+        SpeechLog log = NvdaRun.Run("Status", locale, keys.Text, ["--hold-copy"]);
 
         log.AssertSaid(opener, "Progress dialog ボタン", "Progress dialog button");
         log.AssertSaid(open, "Copying files ダイアログ 10 files to the backup folder.", "Copying files dialog 10 files to the backup folder.");
         log.AssertSaid(open, "キャンセル ボタン", "Cancel button");
 
-        // The bar has no name; the percentage is the one the work last reported, which the runner's timing decides.
-        string barStart = log.InLocale("プログレスバー ", "progress bar ");
-        Assert.True(
-            log[bar]
-                .Any(said =>
-                    said.StartsWith(barStart, StringComparison.Ordinal)
-                    && said.EndsWith('%')
-                    && said[barStart.Length..^1] is { Length: > 0 } percent
-                    && percent.All(char.IsAsciiDigit)
-                ),
-            $"The progress bar is not read with a percentage.\n{log}"
-        );
+        // The bar has no name.
+        log.AssertSaid(bar, "プログレスバー 10%", "progress bar 10%");
         log.AssertSaid(cancel, cancelEnd, "Progress dialog ボタン", "Progress dialog button");
     }
 
@@ -1734,11 +1722,11 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to the header and Tab to the rows; Right; End; Down.
+    /// - Tab to the header and Tab to the rows; Right; End; Down; F2.
     ///
     /// Expected:
     /// - Tab into the rows reads the first row's first cell, notes.txt, as a data item of the data grid; Right reads Text, End
-    ///   4 KB, and Down 2 MB, each as a data item.
+    ///   4 KB, and Down 2 MB, each as a data item. F2, in a column that does not edit, reads that the cell is read-only.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -1751,6 +1739,7 @@ public sealed class SampleSpeechTests
         int right = keys.Add("right");
         int end = keys.Add("end");
         int down = keys.Add("down");
+        int edit = keys.Add("f2");
 
         SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text);
 
@@ -1759,6 +1748,49 @@ public sealed class SampleSpeechTests
         log.AssertSaid(right, "Text データ項目", "Text data item");
         log.AssertSaid(end, "4 KB データ項目", "4 KB data item");
         log.AssertSaid(down, "2 MB データ項目", "2 MB data item");
+        log.AssertSaid(edit, "読み取り専用", "Read-only");
+    }
+
+    /// <summary>
+    /// Row V2D's data grid keeps its current cell after a scroll across takes the cell's column out of the range of columns it
+    /// makes, and the cell stays what the screen reader reads as the focus (design §3.4, "2 軸の仮想化の残り", and Issue #2021).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/DataGrid with "--wide": the Fluent data grid of four files, 420 wide at 24 from the window's corner, with the columns
+    ///   Name, Kind, Size, and Note 1 to Note 12, each 140 wide (2,100 in all). It announces "Name column: only the current cell" when
+    ///   the grid lets go of every Name cell but the current one, which happens only when the column leaves the range of columns made.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the header and Tab to the rows; turn the sideways wheel 20 notches to the right over the rows (2,000 pixels, past the
+    ///   grid's end), and wait; NVDA+Tab; Right.
+    ///
+    /// Expected:
+    /// - Tab into the rows reads notes.txt as a data item; the scroll is followed by the announcement, so Name has left the range (with
+    ///   no turn of the wheel, this fails); NVDA+Tab then reads notes.txt as a data item again, the current cell whose column is out of
+    ///   view; Right reads Text as a data item.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void DataGrid_CurrentCellScrolledOut_IsStillReadAsTheFocus(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        int rows = keys.Add("tab");
+        int wheel = keys.Add("hwheel:200:120:20");
+        int wait = keys.Add("wait:400");
+        int focus = keys.Add("nvda+tab");
+        int right = keys.Add("right");
+
+        SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text, ["--wide"]);
+
+        log.AssertSaid(rows, "notes.txt データ項目", "notes.txt data item");
+        log.AssertSaid(wheel, wait, "Name column: only the current cell", "Name column: only the current cell");
+        log.AssertSaid(focus, "notes.txt データ項目 フォーカス", "notes.txt data item focused");
+        log.AssertSaid(right, "Text データ項目", "Text data item");
     }
 
     /// <summary>
@@ -1866,6 +1898,57 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC8's timeline reads a row's name, how many appointments it has, and its columns as the focus comes to it, and not again
+    /// as the focus moves in it (design §13.1, "予定表のタイムライン", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule: Design, on Tuesday, and Club, on Thursday, of no room; Review and Dentist, on Monday, of Room 1, which has 8
+    ///   seats; Lunch of Room 2, which has 20. The timeline of the week is chosen in the bar, and shows Monday from 6:00 on.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the choice of the view and Right to the timeline; Tab to the appointments; Right; Down; Tab to the slot.
+    ///
+    /// Expected:
+    /// - Room 1 with its two appointments and its seats, and Review, the first that shows; Dentist without the room; Room 2 and Lunch;
+    ///   the row of nobody's with its two appointments, and the slot at 6:00 of Sunday in it.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void ScheduleTimeline_WalkedWithTheKeys_ReadsTheRowOnce(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 4);
+        _ = keys.Add("right", 2);
+        _ = keys.Add("wait:400");
+        int review = keys.Add("tab");
+        int dentist = keys.Add("right");
+        int lunch = keys.Add("down");
+        int slot = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(review, "Room 1、予定 2 件、Seats 8 リスト 2の3", "Room 1, 2 appointments, Seats 8 list 2 of 3");
+        log.AssertSaid(
+            review,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+        log.AssertSaid(
+            dentist,
+            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
+        );
+        log.AssertNotSaid(dentist, "Room 1");
+        log.AssertSaid(lunch, "Room 2、予定 1 件、Seats 20 リスト 3の3", "Room 2, 1 appointment, Seats 20 list 3 of 3");
+        log.AssertSaid(slot, "割り当てなし、予定 2 件 リスト 1の3", "Unassigned, 2 appointments list 1 of 3");
+        log.AssertSaid(slot, "6:00、2000年1月2日日曜日 データ項目", "6:00\u202fAM, Sunday, January 2, 2000 data item");
+    }
+
+    /// <summary>
     /// Row SC7's recurrence field reads its name and its rule when the focus comes into it, its weekdays by their full names, the
     /// error, and the start its rule moved (design §13.1, "予定表の繰り返し", "キーと a11y").
     /// </summary>
@@ -1877,8 +1960,8 @@ public sealed class SampleSpeechTests
     /// - Tab to the list, to the box of the interval, and to the weekdays; Right to Monday; Space. Right twice to Wednesday; Space.
     ///
     /// Expected:
-    /// - The field's group with the sentence and the list at "Weekly"; the box "Every" at 1; the button "Sunday" that is off, in the
-    ///   group of the weekdays; "Monday" that is on; the error, once no weekday is chosen; "Wednesday" that is off, and the new
+    /// - The field's group with the sentence and the list at "Weekly"; the box "Every" at 1 with its unit, week; the button "Sunday"
+    ///   that is off, in the group of the weekdays; "Monday" that is on; the error, once no weekday is chosen; "Wednesday" that is off, and the new
     ///   start, 2027-01-06, once it is chosen.
     /// </remarks>
     /// <param name="locale">The locale.</param>
@@ -1901,7 +1984,7 @@ public sealed class SampleSpeechTests
 
         log.AssertSaid(kind, "繰り返し グループ 毎週月曜", "Repeat grouping Every week on Monday");
         log.AssertSaid(kind, "繰り返し コンボボックス 毎週 折りたたみ", "Repeat combo box Weekly collapsed");
-        log.AssertSaid(interval, "間隔 スピンボタン 1", "Every spin button 1");
+        log.AssertSaid(interval, "間隔 スピンボタン 1 週ごと", "Every spin button 1 week");
         log.AssertSaid(sunday, "曜日 グループ", "On grouping");
         log.AssertSaid(sunday, "日曜日 トグルボタン 押されていません", "Sunday toggle button not pressed");
         log.AssertSaid(monday, "月曜日 トグルボタン 押されています", "Monday toggle button pressed");
@@ -1988,6 +2071,119 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC7's recurrence in the standard editor: the group reads its name and the rule once as the focus comes into it, and then the
+    /// part (design §13.1, "予定表の繰り返し", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, as in <see cref="Schedule_WalkedWithTheKeys_ReadsTheAppointmentsAndTheSlot"/>.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Review; Enter; Down twice and Enter, for all; Tab four times, to the list of the recurrence, and once more, to the box of
+    ///   the interval; Escape.
+    ///
+    /// Expected:
+    /// - The question; the dialog Edit appointment, with its name once and no unit of the recurrence; the group Repeat with "Every week on
+    ///   Monday", and the list with Weekly; the box Every at 1 with its unit, week; then Review with its times.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_SeriesOpened_ReadsTheRecurrence(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        int asked = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("down", 2);
+        int open = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("tab", 3);
+        int repeats = keys.Add("tab");
+        int interval = keys.Add("tab");
+        int closed = keys.Add("escape");
+        _ = keys.Add("wait:600");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(asked, "どの回を変更しますか？ ダイアログ", "Which appointments do you want to change? dialog");
+
+        // NVDA reads a dialog's plain texts as its message: with the unit of the interval among them, it said the title twice and then
+        // the unit (PR #2300). The editor opens after the question closes, and its first opening came after the step of Enter had ended
+        // (run 53161781362), so the wait after it counts too.
+        log.AssertSaid(open, open + 1, "予定の編集 ダイアログ", "Edit appointment dialog");
+        AssertSaidWith(log, repeats, log.InLocale("繰り返し グループ", "Repeat grouping"), log.InLocale("毎週月曜", "Every week on Monday"));
+        AssertSaidWith(log, repeats, log.InLocale("繰り返し コンボボックス", "Repeat combo box"), log.InLocale("毎週", "Weekly"));
+        log.AssertSaid(interval, "間隔 スピンボタン 1 週ごと", "Every spin button 1 week");
+        log.AssertSaid(
+            closed,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+    }
+
+    /// <summary>
+    /// Row SC7's editor of a series whose rule its fields cannot show reads the day of the start, which is text, with the start's group
+    /// (design §13.1, "予定表の繰り返し").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule, whose Club is at 16:00 on the 6th and the 20th of each month, from Thursday 2000-01-06.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to Review; Right twice, to Club, the first of its series; Enter; Down and Enter, for all, the second of two choices; Tab to the
+    ///   switch and to the start. Shift+Tab, to the switch; Space, for whole days; Shift+Tab and Enter, to save from the title.
+    /// - Enter; Down and Enter, for all; Tab twice, to the end; Escape.
+    ///
+    /// Expected:
+    /// - The dialog Edit appointment, with its name once and neither the 6th nor the sentence of the rule; one utterance with the group
+    ///   Start Date and the 6th; then the hour, the first segment.
+    /// - Of whole days, the dialog the same way, without the 6th, which is the start's text; then the field of the end, with Start Date and the
+    ///   6th in its utterance.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Schedule_SeriesWithFixedDaysOpened_ReadsTheDayOfTheStart(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 5);
+        _ = keys.Add("right", 2);
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("down");
+        int open = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("tab");
+        int start = keys.Add("tab");
+        _ = keys.Add("shift+tab");
+        _ = keys.Add("space");
+        _ = keys.Add("shift+tab");
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        _ = keys.Add("down");
+        int wholeDays = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        int end = keys.Add("tab", 2);
+        _ = keys.Add("escape");
+        _ = keys.Add("wait:600");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(open, open + 1, "予定の編集 ダイアログ", "Edit appointment dialog");
+        log.AssertSaid(wholeDays, wholeDays + 1, "予定の編集 ダイアログ", "Edit appointment dialog");
+        AssertSaidWith(log, end, log.InLocale("終了 エディット", "End edit"), log.InLocale("開始日 2000/1/6", "Start Date 1/6/2000"));
+        AssertSaidWith(log, start, log.InLocale("開始日 グループ 必須", "Start Date grouping required"), log.InLocale("2000/1/6", "1/6/2000"));
+        log.AssertSaid(start, "時 スピンボタン 16", "Hour spin button 4");
+    }
+
+    /// <summary>
     /// Row SC5's standard editor of a schedule reads its name, its fields, and its buttons, and the appointment that it was opened
     /// from once it closes (design §13.1, "予定表", "入力の画面").
     /// </summary>
@@ -1997,7 +2193,8 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to Review; Enter; Tab through the switch, the start, the end, the category, and the three buttons; Escape.
+    /// - Tab to Review; Enter, and Enter on the choice of this one; Tab through the switch, the start, the end, the category, and the
+    ///   three buttons; Escape.
     ///
     /// Expected:
     /// - The dialog Edit appointment, its name once and no other text, and its field Title with the text Review; the switch All day;
@@ -2011,6 +2208,8 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps();
         _ = keys.Add("tab", 5);
+        _ = keys.Add("enter");
+        _ = keys.Add("wait:600");
         int open = keys.Add("enter");
         _ = keys.Add("wait:600");
         int allDay = keys.Add("tab");
@@ -2145,6 +2344,50 @@ public sealed class SampleSpeechTests
         AssertSaidWith(log, before, log.InLocale("時 スピンボタン", "Hour spin button"), "13");
         log.AssertSaid(hour, "時 スピンボタン 13", "Hour spin button 13");
         log.AssertSaid(date, "日 スピンボタン 5", "Year spin button 2000");
+    }
+
+    /// <summary>
+    /// Row B12a's calendar of a segmented field (design §13.1, "カレンダーのボタン（行 B12a）") opens from a segment on Alt+Down as a
+    /// dialog named as a calendar date picker's, at the field's day in the grid; the day chosen closes it, and the focus goes back to
+    /// the segment it came from, read with the time kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Calendar: its last part, a segmented field of 2000-01-05 13:05 in 24 hours. Tab has stopped nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab, which enters the field at the minutes; press Alt+Down; press Right, then Enter; move the navigator one
+    ///   object back (NVDA+Shift+Left).
+    ///
+    /// Expected:
+    /// - Alt+Down reads the dialog "日付の選択" ("Select date") and the 5th, a data item, selected (the field's day); Right reads the
+    ///   6th; Enter reads the
+    ///   minutes, a spin button at 05; the object before them is the hour at 13, the time kept.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void Calendar_DateTimeFieldsCalendar_OpensAtTheDay_AndGivesTheFocusBack(string locale)
+    {
+        var day = new DateOnly(2000, 1, 5);
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab");
+        int open = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int next = keys.Add("right");
+        int chosen = keys.Add("enter");
+        _ = keys.Add("wait:400");
+        int read = keys.Add("nvda+shift+left");
+
+        SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
+
+        log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
+        log.AssertSaid(open, $"5日、{JapaneseDate(day)} データ項目 選択", $"5, {EnglishDate(day)} data item selected");
+        log.AssertSaid(next, $"6日、{JapaneseDate(day.AddDays(1))} データ項目", $"6, {EnglishDate(day.AddDays(1))} data item");
+        log.AssertSaid(chosen, "分 スピンボタン 05", "Minute spin button 05");
+        AssertSaidWith(log, read, log.InLocale("時 スピンボタン", "Hour spin button"), "13");
     }
 
     /// <summary>

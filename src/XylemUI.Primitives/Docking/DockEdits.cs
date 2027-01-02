@@ -43,6 +43,17 @@ internal static class DockEdits
     }
 
     /// <summary>
+    /// Puts a panel into the group of another one, at a place of its tabs.
+    /// </summary>
+    /// <param name="layout">The layout.</param>
+    /// <param name="id">The panel, which is not in that group.</param>
+    /// <param name="beside">A panel of the group.</param>
+    /// <param name="index">The place.</param>
+    /// <returns>The new layout.</returns>
+    public static DockLayout MoveTo(DockLayout layout, string id, string beside, int index) =>
+        Reorder(layout.Move(id, DockTarget.Tabs(beside)), id, index);
+
+    /// <summary>
     /// Makes a group of the documents' area the one used last. The user is in it already, so its panel is not chosen, and one the app
     /// chose in the same update stays so.
     /// </summary>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using XylemUI.Text;
+using XylemUI.Text.LineBreak;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -236,7 +237,7 @@ public static partial class Primitive
             {
                 if (_goTo.Get() && _tree.Nodes.IsAlive(shown))
                 {
-                    _ = _tree.Focus.FocusFirstIn(shown);
+                    _ = _tree.WindowOfPart(_field).Focus.FocusFirstIn(shown);
                 }
             });
             _ = Effect.Create(() => ShowLineTyped(_goToText.Get()));
@@ -326,7 +327,7 @@ public static partial class Primitive
 
             if (!_fromInputMethod && Focused)
             {
-                _tree.TextInput?.TextChanged(change.Start, change.OldEnd, change.NewEnd);
+                _tree.WindowOfPart(_field).TextInput?.TextChanged(change.Start, change.OldEnd, change.NewEnd);
             }
 
             if (!_editor.Writing)
@@ -362,7 +363,7 @@ public static partial class Primitive
             TextSelection selection = _editor.Selection;
             if (!_fromInputMethod && Focused && selection != _knownSelection)
             {
-                _tree.TextInput?.SelectionChanged();
+                _tree.WindowOfPart(_field).TextInput?.SelectionChanged();
             }
 
             _knownSelection = selection;
@@ -675,9 +676,29 @@ public static partial class Primitive
 
             if (any)
             {
-                float left = XOf(line, Math.Max(0, from));
-                float right = XOf(line, Math.Min(length, to)) + (to > length ? _digit : 0);
-                context.FillRect(x + left, y, right - left, height, _tree.TextEditing.SelectionBackground);
+                Color background = _tree.TextEditing.SelectionBackground;
+                if (TextCaret.CommittedLayout(line.Text.Leaf) is { Lines: [{ Span.Turned: true } or { Span.RightToLeft: true }, ..] } layout)
+                {
+                    // The parts of the line that hold the selection, and the line break's room right of them all.
+                    LaidLine laid = layout.Lines[0];
+                    int glyph = 0;
+                    float right = line.Text.Leaf.FirstPen(laid);
+                    while (TextCaret.NextPart(line.Text.Leaf, laid, shownFrom, shownTo, ref glyph, ref right, out float left))
+                    {
+                        context.FillRect(x + left, y, right - left, height, background);
+                    }
+
+                    if (to > length)
+                    {
+                        context.FillRect(x + right, y, _digit, height, background);
+                    }
+                }
+                else
+                {
+                    float left = XOf(line, Math.Max(0, from));
+                    float right = XOf(line, Math.Min(length, to)) + (to > length ? _digit : 0);
+                    context.FillRect(x + left, y, right - left, height, background);
+                }
             }
         }
 
@@ -766,7 +787,7 @@ public static partial class Primitive
                 _goTo.Set(false);
 
                 // The window becoming active again is no entry: the field stays where the user left it.
-                Moved(reveal: !e.IsWindowReturn && _tree.Focus.LastInputWasKeyboard);
+                Moved(reveal: !e.IsWindowReturn && _tree.WindowOfPart(_field).Focus.LastInputWasKeyboard);
             }
         }
 
@@ -777,7 +798,7 @@ public static partial class Primitive
                 return;
             }
 
-            if (_editor.Composition is not null && _tree.Focus.Focused != _field)
+            if (_editor.Composition is not null && _tree.WindowOfPart(_field).Focus.Focused != _field)
             {
                 ((ITextInputClient)this).EndComposition();
             }
@@ -990,7 +1011,7 @@ public static partial class Primitive
         private void LeaveBar()
         {
             _goToLine = -1;
-            _ = _tree.Focus.Focus(_field);
+            _ = _tree.WindowOfPart(_field).Focus.Focus(_field);
             _goTo.Set(false);
         }
 
@@ -1133,7 +1154,7 @@ public static partial class Primitive
                 return;
             }
 
-            _tree.TextInput?.CommitComposition();
+            _tree.WindowOfPart(_field).TextInput?.CommitComposition();
             if (_editor.Composition is not null)
             {
                 ((ITextInputClient)this).EndComposition();
@@ -1143,7 +1164,7 @@ public static partial class Primitive
         // Tells the input method that the text moved on the screen, or that the layout it asked for is there (design §4.7).
         private void TellLayout()
         {
-            if (!Focused || _tree.TextInput is not { } platform)
+            if (!Focused || _tree.WindowOfPart(_field).TextInput is not { } platform)
             {
                 _knownOrigin = new Vector2(float.NaN);
                 return;
@@ -1196,6 +1217,13 @@ public static partial class Primitive
             int last = _buffer.LineAt(end);
             float left = XOf(LineOf(first), start - _buffer.LineStart(first));
             float right = XOf(LineOf(last), end - _buffer.LineStart(last));
+            if (first == last && end > start)
+            {
+                CodeLine line = LineOf(first);
+                int at = _buffer.LineStart(first);
+                (left, right) = TextCaret.TurnedExtent(line.Text.Leaf, line.ToShown(start - at), line.ToShown(end - at)) ?? (left, right);
+            }
+
             float height = LineHeight;
             Vector2 origin = TextOrigin();
             bounds = new Rect(
@@ -1278,7 +1306,7 @@ public static partial class Primitive
         // (TextEditor.KeepPairs).
         private void TellGrown((int Start, int End) given, (int Start, int End) grown, int length)
         {
-            if (given != grown && Focused && _tree.TextInput is { } platform)
+            if (given != grown && Focused && _tree.WindowOfPart(_field).TextInput is { } platform)
             {
                 int start = Math.Min(given.Start, grown.Start);
                 int end = Math.Max(given.End, grown.End);
@@ -1304,6 +1332,6 @@ public static partial class Primitive
             }
         }
 
-        private TimeSpan Now() => _tree.Time.GetElapsedTime(0);
+        private TimeSpan Now() => _tree.WindowOfPart(_field).Time.GetElapsedTime(0);
     }
 }

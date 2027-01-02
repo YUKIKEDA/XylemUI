@@ -179,7 +179,7 @@ internal static class MessagesCost
 
     // The cycles the calling thread has run since it started (QueryThreadCycleTime): time on the processor, which a wait or
     // another thread on the same processor does not add to.
-    private static ulong ThreadCycles()
+    internal static ulong ThreadCycles()
     {
         // GetCurrentThread's pseudo handle is -2; TerraFX does not declare QueryThreadCycleTime.
         if (!ThreadCycleTime.Query(-2, out ulong cycles))
@@ -188,6 +188,16 @@ internal static class MessagesCost
         }
 
         return cycles;
+    }
+
+    // The thousands of cycles a millisecond on the processor counts, from a thread that waits for nothing for 50 ms.
+    internal static double KilocyclesPerMillisecond()
+    {
+        long start = Stopwatch.GetTimestamp();
+        ulong cycles = ThreadCycles();
+        while (Stopwatch.GetElapsedTime(start).TotalMilliseconds < 50) { }
+
+        return (ThreadCycles() - cycles) / 1000.0 / Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
     // One measured switch: its time, its bytes, the thread's cycles, and the collections of each generation that began across it.

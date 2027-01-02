@@ -6,14 +6,21 @@ using static XylemUI.Elements;
 namespace Schedule;
 
 /// <summary>
-/// The app of row SC2's schedule: the week of Monday 2000-01-03, a fixed one so that what a screen reader reads of it can be compared
-/// with the texts.
+/// The app of row SC2's schedule, whose bar also has row SC8's timeline of the week of two rooms: the week of Monday 2000-01-03, a
+/// fixed one so that what a screen reader reads of it can be compared with the texts.
 /// </summary>
 public static class ScheduleApp
 {
     private static readonly DateTime Monday = new(2000, 1, 3);
     private static readonly AppointmentCategory Work = new("Work", Color.FromRgb(0x0F6CBD));
     private static readonly AppointmentCategory Home = new("Home", Color.FromRgb(0x107C10));
+
+    private static readonly ScheduleStyle Style = new()
+    {
+        Views = [ScheduleView.Days(1), ScheduleView.WorkWeek, ScheduleView.Week, ScheduleView.Month, ScheduleView.TimelineWeek],
+    };
+
+    private static readonly ScheduleResource[] Rooms = [new("1", "Room 1"), new("2", "Room 2")];
 
     /// <summary>
     /// Makes the root: the schedule in the whole window.
@@ -36,8 +43,11 @@ public static class ScheduleApp
                             Delete = appointment => data.Change(appointment, null),
                             Series = data.SeriesOf,
                             ChangeSeries = data.ChangeSeries,
+                            Resources = static () => Rooms,
+                            ResourceColumns = [new ScheduleResourceColumn("Seats", static room => room.Key == "1" ? "8" : "20")],
                             Categories = [Work, Home],
-                        }
+                        },
+                        Style
                     )
                     .FlexGrow(1)
                     .FlexBasis(0)
@@ -45,15 +55,16 @@ public static class ScheduleApp
             .HeightFraction(1);
     }
 
-    // Review is every Monday from the one before the week shown, but for the Monday after it, when it is at 14:00.
+    // Review is every Monday from the one before the week shown, but for the Monday after it, when it is at 14:00. Club is on two days of
+    // each month, which the fields of the editor cannot show.
     private static ScheduleData Few()
     {
         DateTime first = Monday.AddDays(-7);
         DateTime moved = Monday.AddDays(7);
         return new ScheduleData(
             [
-                new("dentist", "Dentist", Monday.AddHours(14), Monday.AddHours(15)) { Category = Home },
-                new("lunch", "Lunch", Monday.AddHours(36), Monday.AddHours(37)),
+                new("dentist", "Dentist", Monday.AddHours(14), Monday.AddHours(15)) { Category = Home, Resources = ["1"] },
+                new("lunch", "Lunch", Monday.AddHours(36), Monday.AddHours(37)) { Resources = ["2"] },
                 new("design", "Design", Monday.AddHours(36.5), Monday.AddHours(38)) { Category = Work },
             ],
             [
@@ -69,8 +80,19 @@ public static class ScheduleApp
                         {
                             Category = Work,
                             Repeats = true,
+                            Resources = ["1"],
                         },
-                    }
+                    },
+                    Resources: ["1"]
+                ),
+                new(
+                    "club",
+                    new AppointmentDraft("Club", Monday.AddHours(88), Monday.AddHours(89), AllDay: false, Home)
+                    {
+                        Recurrence = RecurrenceRule.Parse("FREQ=MONTHLY;BYMONTHDAY=6,20"),
+                    },
+                    new Dictionary<DateOnly, Appointment<string>?>(),
+                    Resources: []
                 ),
             ]
         );

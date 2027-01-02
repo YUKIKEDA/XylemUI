@@ -584,6 +584,25 @@ public sealed partial class GlyphAtlas : IDisposable
     internal GlyphWorkers? RunningWorkers => _batch.Running;
 
     /// <summary>
+    /// Makes the rasterizers forget their faces of fonts whose contents were closed (design §4.5, "アトラスのグリフと下線の輪郭"):
+    /// the glyphs stay, since the font and its file are the same when it opens again.
+    /// </summary>
+    /// <param name="fonts">The fonts whose contents were closed.</param>
+    internal void ForgetFaces(IReadOnlyCollection<Font> fonts)
+    {
+        ArgumentNullException.ThrowIfNull(fonts);
+        if (fonts.Count == 0)
+        {
+            return;
+        }
+
+        foreach (IGlyphRasterizer rasterizer in _batch.Rasterizers)
+        {
+            (rasterizer as IFontForgettingRasterizer)?.Forget(fonts);
+        }
+    }
+
+    /// <summary>
     /// Forgets the glyphs of fonts that are about to be closed, and has the rasterizers, the workers' too, let go of what they keep
     /// for them (design §4.5, "退いたフォント"). The room of a forgotten glyph is taken until its plot is evicted. Called between frames,
     /// when no worker runs.
@@ -1113,6 +1132,8 @@ public sealed partial class GlyphAtlas : IDisposable
         private readonly int _plotsPerPage = side / atlas.PlotSize * (side / atlas.PlotSize);
         private readonly List<Plot> _plots = [];
 
+        public int PlotCount => _plots.Count;
+
         public ref Plot PlotAt(int index) => ref CollectionsMarshal.AsSpan(_plots)[index];
 
         public void DropUnusedExtraPages(long frame)
@@ -1253,6 +1274,9 @@ public sealed partial class GlyphAtlas : IDisposable
         // The shadows of glyphs in the plot (row T14), or null when it never held one.
         public List<ShadowKey>? Shadows;
         public long LastUsedFrame;
+
+        // The number of the plot's contents, given with its first image that is no glyph's, or 0 while it holds none (TryAddImage).
+        public long Stamp;
         private readonly int _size = size;
         private int _shelfX = Padding;
         private int _shelfY = Padding;
@@ -1263,6 +1287,7 @@ public sealed partial class GlyphAtlas : IDisposable
             Keys.Clear();
             Shadows?.Clear();
             LastUsedFrame = 0;
+            Stamp = 0;
             _shelfX = Padding;
             _shelfY = Padding;
             _shelfHeight = 0;

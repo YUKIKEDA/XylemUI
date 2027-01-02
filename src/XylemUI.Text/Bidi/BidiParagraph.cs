@@ -40,6 +40,7 @@ internal sealed class BidiParagraph
     private const byte NoOverride = 0xFF;
     private const int Unmatched = int.MaxValue;
     private const int MatchedPdi = -1;
+    private const byte JoinedSeparator = (byte)BidiClass.WS | 0x80;
 
     private const uint Explicit =
         (1u << (int)BidiClass.LRE)
@@ -158,13 +159,19 @@ internal sealed class BidiParagraph
     /// </summary>
     /// <param name="text">The paragraph, a paragraph separator at its end at most.</param>
     /// <param name="level">The paragraph's embedding level, 0 or 1.</param>
-    public void Resolve(ReadOnlySpan<char> text, int level)
+    /// <param name="joined">Whether the text is paragraphs shown on one line, as one paragraph (design §4.13): a separator is a space
+    /// that ends the embeddings, overrides, and isolates open before it.</param>
+    public void Resolve(ReadOnlySpan<char> text, int level, bool joined = false)
     {
         Debug.Assert(level is 0 or 1, "A paragraph's level is 0 or 1.");
         Level = (byte)level;
         _length = text.Length;
         Ensure(text.Length);
         _seen = Classify(text);
+        if (joined && (_seen & (1u << (int)BidiClass.B)) != 0)
+        {
+            JoinParagraphs();
+        }
 
         // Every character is on the paragraph's level: nothing is right to left, and nothing opens a level.
         if (level == 0 && (_seen & (Rtl | Explicit)) == 0)
@@ -251,28 +258,48 @@ internal sealed class BidiParagraph
             i = next;
         }
 
+        Span<BidiRun> line = _runs.AsSpan(0, count);
+        Reorder(line, highest, lowestOdd);
+        return line;
+    }
+
+    /// <summary>
+    /// Puts the runs of a line in the order they are drawn, from left to right (rule L2).
+    /// </summary>
+    /// <param name="runs">The runs in the order of the text.</param>
+    /// <param name="highest">The highest level of them.</param>
+    /// <param name="lowestOdd">The lowest odd level of them; above <paramref name="highest"/> when they have none.</param>
+    public static void Reorder(Span<BidiRun> runs, byte highest, byte lowestOdd)
+    {
         for (int level = highest; level >= lowestOdd; level--)
         {
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < runs.Length; i++)
             {
-                if (_runs[i].Level < level)
+                if (runs[i].Level < level)
                 {
                     continue;
                 }
 
                 int next = i + 1;
-                while (next < count && _runs[next].Level >= level)
+                while (next < runs.Length && runs[next].Level >= level)
                 {
                     next++;
                 }
 
-                _runs.AsSpan(i, next - i).Reverse();
+                runs[i..next].Reverse();
                 i = next;
             }
         }
-
-        return _runs.AsSpan(0, count);
     }
+
+    /// <summary>
+    /// Returns whether a character goes to the paragraph's level at the end of a line (rule L1): white space, a separator, or a
+    /// formatting character.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <returns><see langword="true"/> when it does.</returns>
+    public static bool HangsAtLineEnd(char character) =>
+        (BidiClass)(BidiData.Of(character) & BidiData.ClassMask) is BidiClass.WS or BidiClass.S or BidiClass.B or >= BidiClass.LRI;
 
     /// <summary>
     /// Returns whether a character is one of the marks, embeddings, and isolates of UAX #9, which give directions and show nothing.
@@ -340,6 +367,20 @@ internal sealed class BidiParagraph
         return seen;
     }
 
+    // A separator of joined paragraphs is a space, marked for rule X8.
+    private void JoinParagraphs()
+    {
+        foreach (ref byte value in _classes.AsSpan(0, _length))
+        {
+            if ((BidiClass)(value & BidiData.ClassMask) == BidiClass.B)
+            {
+                value = JoinedSeparator;
+            }
+        }
+
+        _seen = (_seen & ~(1u << (int)BidiClass.B)) | (1u << (int)BidiClass.WS);
+    }
+
     // Rule X5c for every FSI in one walk: an FSI becomes the RLI or the LRI that the first strong character of its isolate makes it.
     // The nested isolates are walked once, whatever their depth.
     private void DecideFirstStrongIsolates()
@@ -347,6 +388,11 @@ internal sealed class BidiParagraph
         int open = 0;
         for (int i = 0; i < _length; i++)
         {
+            if (_classes[i] == JoinedSeparator)
+            {
+                open = 0;
+            }
+
             switch ((BidiClass)(_classes[i] & BidiData.ClassMask))
             {
                 case BidiClass.FSI:
@@ -402,6 +448,14 @@ internal sealed class BidiParagraph
         for (int i = 0; i < _length; i++)
         {
             var type = (BidiClass)(_classes[i] & BidiData.ClassMask);
+            if (_classes[i] == JoinedSeparator)
+            {
+                top = 0;
+                overflowIsolates = 0;
+                overflowEmbeddings = 0;
+                validIsolates = 0;
+            }
+
             switch (type)
             {
                 case BidiClass.LRE or BidiClass.RLE or BidiClass.LRO or BidiClass.RLO:

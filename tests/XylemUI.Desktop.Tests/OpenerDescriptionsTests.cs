@@ -54,7 +54,7 @@ public sealed class OpenerDescriptionsTests
         string?[] japanese = [.. buttons.Select(button => app.AccessibilityOf(button).Description)];
         string?[] primaries =
         [
-            .. buttons[..2].Select(button => app.Tree.Accessibility.Find(app.Tree.Nodes.GetRef(button.Node).FirstChild)!.Description),
+            .. buttons[..2].Select(button => app.Tree.MainWindow.Accessibility.Find(app.Tree.Nodes.GetRef(button.Node).FirstChild)!.Description),
         ];
         app.SetSystemLocales(["en"]);
         _ = app.PumpAndSettle();

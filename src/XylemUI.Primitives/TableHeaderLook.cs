@@ -15,7 +15,15 @@ namespace XylemUI.Primitives;
 /// widths, the box's width, and the scroll position across leave it; false while the box keeps room for its scroll bar across. A
 /// look that frames the table leaves out the last column's line while it is true and the header's column is the last (design §13.1,
 /// "表と列のあるツリーの値"). One signal for the table.</param>
-public readonly record struct TableHeaderLook(Element Content, Element Grip, IReadOnlySignal<bool> IsLast, IReadOnlySignal<bool> MeetsEnd)
+/// <param name="Sort">The direction the rows are sorted by the header's column, for the look's mark (design §13.1, "並べ替えの公開の形");
+/// <see langword="null"/> while they are not, and always for a table's header, which sorts nothing.</param>
+public readonly record struct TableHeaderLook(
+    Element Content,
+    Element Grip,
+    IReadOnlySignal<bool> IsLast,
+    IReadOnlySignal<bool> MeetsEnd,
+    IReadOnlySignal<SortDirection?> Sort
+)
 {
     /// <inheritdoc/>
     public override string ToString()

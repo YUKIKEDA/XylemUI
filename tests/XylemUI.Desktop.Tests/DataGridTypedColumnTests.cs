@@ -602,7 +602,7 @@ public sealed class DataGridTypedColumnTests
         public string TextOf(string row, int column) => App.AccessibilityOf(Cell(row, column)).Name ?? string.Empty;
 
         // The text of the focused field of the editor.
-        public string? EditorText() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Value;
+        public string? EditorText() => App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused)).Value;
 
         public bool ErrorShown() => ErrorFrames.Count > 0 && ErrorFrames[^1].Get();
 
@@ -610,7 +610,7 @@ public sealed class DataGridTypedColumnTests
         public bool EditorHasFocus(string row)
         {
             NodeHandle rowNode = RowOf(row);
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return focused != rowNode && Within(focused, rowNode);
         }
 
