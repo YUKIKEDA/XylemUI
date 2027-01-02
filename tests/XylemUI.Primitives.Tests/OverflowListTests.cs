@@ -175,7 +175,7 @@ public sealed class OverflowListTests
 
         Assert.Equal(3, items.Count);
         Assert.Equal([0, 0, 1, 2, 2, 0, 2, 1, 1, 1], seen);
-        Assert.Equal(button.Node, app.Tree.Focus.Focused);
+        Assert.Equal(button.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal(["FocusPrevious", "FocusNext"], reached);
     }
 
@@ -284,7 +284,7 @@ public sealed class OverflowListTests
         {
             _ = app.Keyboard.Press(key, modifiers);
             _ = app.PumpAndSettle();
-            seen.Add(app.Tree.Focus.Focused);
+            seen.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         Step(Key.Enter);
@@ -325,16 +325,16 @@ public sealed class OverflowListTests
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
         NodeHandle box = Assert.Single(app.FindByRole(SemanticsRole.Dialog)).Node;
-        NodeHandle opened = app.Tree.Focus.Focused;
+        NodeHandle opened = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
-        NodeHandle afterTab = app.Tree.Focus.Focused;
+        NodeHandle afterTab = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
 
         Assert.Equal(box, opened);
         Assert.Equal(box, afterTab);
-        Assert.Equal(button.Node, app.Tree.Focus.Focused);
+        Assert.Equal(button.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -384,7 +384,7 @@ public sealed class OverflowListTests
     {
         for (int i = 0; i < items.Count; i++)
         {
-            if (items[i].Node == app.Tree.Focus.Focused)
+            if (items[i].Node == app.Tree.MainWindow.Focus.Focused)
             {
                 return i;
             }

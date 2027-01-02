@@ -165,7 +165,7 @@ internal static class FluentDialogCost
         {
             int frames = 0;
             long before = GC.GetAllocatedBytesForCurrentThread();
-            while (_tree.Animations.Count > 0)
+            while (_tree.MainWindow.Animations.Count > 0)
             {
                 Step();
                 _core.Frames.RunFrame();
@@ -184,7 +184,7 @@ internal static class FluentDialogCost
                 Frame(width(i));
             }
 
-            if (_tree.Popups.PopupContaining(_tree.Focus.Focused) is null)
+            if (_tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is null)
             {
                 throw new InvalidOperationException("The dialog is not open.");
             }

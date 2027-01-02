@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace XylemUI.Primitives.Tests;
 
 // Where a month of a schedule places its appointments and how many it shows (row SC3, design §13.1, "予定表", "月の格子"):
@@ -234,6 +236,49 @@ public sealed class ScheduleMonthLayoutTests
                     Assert.Equal(band.Min(static s => s.Day), Assert.Single(band, static s => !s.FollowsPart).Day);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// The appointments of a day are in one order: the bands first, then the earlier, then the longer, then the app's order.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 200 sets of 120 appointments of whole days and of hours, in 42 days, so that many are equal but for the app's order, which is
+    ///   their key.
+    ///
+    /// Steps:
+    /// - Read what covers each day where no line fits, which is the order alone.
+    ///
+    /// Expected:
+    /// - Each day is in that order.
+    /// </remarks>
+    [Fact]
+    public void AnyAppointments_AreInTheirOrder()
+    {
+        var random = new Random(1950);
+        for (int set = 0; set < 200; set++)
+        {
+            var appointments = new Appointment<string>[120];
+            for (int i = 0; i < appointments.Length; i++)
+            {
+                int day = random.Next(0, 42);
+                int hour = random.Next(8, 12);
+                appointments[i] =
+                    random.Next(3) == 0 ? AllDay($"{i}", day, day + random.Next(1, 4)) : At($"{i}", day, hour, hour + random.Next(1, 3));
+            }
+
+            Assert.All(Create(appointments).Fit(0).Days, static day =>
+                Assert.Equal(
+                    day.OrderBy(static s => s.End > 0)
+                        .ThenBy(static s => s.Day)
+                        .ThenBy(static s => s.Start)
+                        .ThenByDescending(static s => s.Days)
+                        .ThenByDescending(static s => s.End)
+                        .ThenBy(static s => int.Parse(s.Appointment.Key, CultureInfo.InvariantCulture)),
+                    day
+                )
+            );
         }
     }
 

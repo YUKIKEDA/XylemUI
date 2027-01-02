@@ -44,7 +44,7 @@ public sealed class TreeSelectTests
         Assert.Equal((string.Empty, 1, SemanticsRole.ComboBox, SemanticsPopup.Tree), (before, trees, box.Role, box.Popup));
         Assert.Equal(
             ("b", 0, true, "b"),
-            (value.Peek(), scene.App.FindByRole(SemanticsRole.Tree).Count, scene.App.Tree.Focus.Focused == scene.Box.Node, scene.BoxText())
+            (value.Peek(), scene.App.FindByRole(SemanticsRole.Tree).Count, scene.App.Tree.MainWindow.Focus.Focused == scene.Box.Node, scene.BoxText())
         );
     }
 
@@ -298,7 +298,7 @@ public sealed class TreeSelectTests
         _ = scene.App.PumpAndSettle();
         Element field = scene.App.FindByRole(SemanticsRole.ComboBox)[0];
         AccessibilityNodeInfo info = scene.App.AccessibilityOf(field);
-        bool focused = scene.App.Tree.Focus.Focused == field.Node;
+        bool focused = scene.App.Tree.MainWindow.Focus.Focused == field.Node;
         string[] selected = scene.SelectedRows();
         scene.Press(Key.Right);
         string[] opened = scene.Rows();
@@ -408,7 +408,7 @@ public sealed class TreeSelectTests
         _ = scene.App.PumpAndSettle();
         (string typed, string[] found) = (Text(), scene.Rows());
         scene.Press(Key.Escape);
-        (string closed, int trees, bool focused) = (Text(), scene.Trees, scene.App.Tree.Focus.Focused == field.Node);
+        (string closed, int trees, bool focused) = (Text(), scene.Trees, scene.App.Tree.MainWindow.Focus.Focused == field.Node);
         scene.Press(Key.Down);
         string[] again = scene.Rows();
 
@@ -623,7 +623,7 @@ public sealed class TreeSelectTests
         scene.Press(Key.PageUp);
         string? first = scene.FocusedName();
         scene.Press(Key.Tab);
-        (int afterTab, bool onAfter) = (scene.Trees, scene.App.Tree.Focus.Focused == scene.After.Node);
+        (int afterTab, bool onAfter) = (scene.Trees, scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node);
         _ = scene.App.Focus(scene.Box);
         scene.Press(Key.Down);
         scene.Press(Key.Tab, KeyModifiers.Shift);
@@ -633,7 +633,7 @@ public sealed class TreeSelectTests
         Assert.Equal(["a", "a1", "a2", "b"], rows);
         Assert.Equal(("b", "a"), (last, first));
         Assert.Equal((0, true), (afterTab, onAfter));
-        Assert.Equal((0, true), (scene.Trees, scene.App.Tree.Focus.Focused == scene.Before.Node));
+        Assert.Equal((0, true), (scene.Trees, scene.App.Tree.MainWindow.Focus.Focused == scene.Before.Node));
         Assert.Equal("a1y", value.Peek());
     }
 
@@ -692,7 +692,7 @@ public sealed class TreeSelectTests
         scene.Press(Key.PageUp);
         string? first = Active();
         scene.Press(Key.Tab);
-        (int afterTab, bool onAfter) = (scene.Trees, scene.App.Tree.Focus.Focused == scene.After.Node);
+        (int afterTab, bool onAfter) = (scene.Trees, scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node);
         scene.Press(Key.Tab, KeyModifiers.Shift);
         scene.Press(Key.Down);
         scene.Press(Key.Tab, KeyModifiers.Shift);
@@ -703,7 +703,7 @@ public sealed class TreeSelectTests
         Assert.Equal("a", parent);
         Assert.Equal(("b", "a"), (last, first));
         Assert.Equal((0, true), (afterTab, onAfter));
-        Assert.Equal((0, true), (scene.Trees, scene.App.Tree.Focus.Focused == scene.Before.Node));
+        Assert.Equal((0, true), (scene.Trees, scene.App.Tree.MainWindow.Focus.Focused == scene.Before.Node));
         Assert.Equal("a1", value.Peek());
     }
 
@@ -836,7 +836,7 @@ public sealed class TreeSelectTests
 
         Assert.True(scene.App.Tree.GetRect(field.Node).X > box.X);
         Assert.Equal((box.X, box.Y + box.Height), (popup.X, popup.Y));
-        Assert.Equal(field.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(field.Node, scene.App.Tree.MainWindow.Focus.Focused);
 
         // A panel narrower than the window, so that the window does not move the popup back to its start.
         static Element Narrow(Element list) => Box(list).Width(150);
@@ -983,7 +983,7 @@ public sealed class TreeSelectTests
 
         public string BoxText() => App.AccessibilityOf(Box).Name ?? string.Empty;
 
-        public string? FocusedName() => _names.GetValueOrDefault(App.Tree.Focus.Focused);
+        public string? FocusedName() => _names.GetValueOrDefault(App.Tree.MainWindow.Focus.Focused);
 
         public void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
         {

@@ -40,7 +40,7 @@ public sealed class CommandPaletteTests
 
             Assert.Equal([Save.Title, Copy.Title, Paste.Title], palette.Shown());
             Assert.Equal(Save.Title, palette.Selected());
-            Assert.Equal(palette.Field().Node, palette.App.Tree.Focus.Focused);
+            Assert.Equal(palette.Field().Node, palette.App.Tree.MainWindow.Focus.Focused);
         }
 
         await using (
@@ -223,7 +223,7 @@ public sealed class CommandPaletteTests
 
             Assert.False(palette.IsOpen.Get());
             Assert.Empty(palette.App.Popups);
-            Assert.Equal(palette.Target.Node, palette.App.Tree.Focus.Focused);
+            Assert.Equal(palette.Target.Node, palette.App.Tree.MainWindow.Focus.Focused);
         }
 
         Assert.Empty(palette.Log);
@@ -403,7 +403,7 @@ public sealed class CommandPaletteTests
         Assert.True(string.IsNullOrEmpty(before));
         Assert.Equal("Ctrl+L", palette.App.AccessibilityOf(palette.RowOf(Paste.Title)).Description);
         Assert.Equal(palette.RowOf(Copy.Title).Node, palette.App.AccessibilityOf(field).ActiveDescendant.Node);
-        AccessibilityTree tree = palette.App.Tree.Accessibility;
+        AccessibilityTree tree = palette.App.Tree.MainWindow.Accessibility;
         tree.SetExpanded(tree.Find(field.Node)!, open: false);
         _ = palette.App.PumpAndSettle();
         Assert.False(palette.IsOpen.Get());
@@ -566,7 +566,7 @@ public sealed class CommandPaletteTests
         Rect rect = palette.RectOf(surface.Node);
         palette.App.Pointer.Click((int)rect.X + 5, (int)rect.Y + 5);
         _ = palette.App.PumpAndSettle();
-        bool focused = palette.App.Tree.Focus.Focused == palette.Field().Node;
+        bool focused = palette.App.Tree.MainWindow.Focus.Focused == palette.Field().Node;
         palette.Type("copy");
 
         Assert.True(focused);
@@ -798,7 +798,7 @@ public sealed class CommandPaletteTests
         )
         {
             _ = app.PumpAndSettle();
-            Assert.True(app.Tree.Focus.MoveToTabEnd(last: false));
+            Assert.True(app.Tree.MainWindow.Focus.MoveToTabEnd(last: false));
             _ = app.PumpAndSettle();
             field = TypingBytes(app);
         }
@@ -980,7 +980,7 @@ public sealed class CommandPaletteTests
             Element target = default;
             void Took(string name)
             {
-                bool focused = target.Tree!.Focus.Focused == target.Node;
+                bool focused = target.Tree!.MainWindow.Focus.Focused == target.Node;
                 log.Add($"{name} {(isOpen.Peek() ? "open" : "closed")} {(focused ? "focused" : "elsewhere")}");
             }
 

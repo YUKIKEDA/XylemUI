@@ -533,13 +533,13 @@ public sealed class FluentSelectTests
             Rect surface = app.Tree.GetRect(Surface(app));
             _ = app.Keyboard.Press(Key.PageDown);
             _ = app.PumpAndSettle();
-            int focused = app.FindByRole(SemanticsRole.ListBoxItem).ToList().FindIndex(r => r.Node == app.Tree.Focus.Focused);
+            int focused = app.FindByRole(SemanticsRole.ListBoxItem).ToList().FindIndex(r => r.Node == app.Tree.MainWindow.Focus.Focused);
 
             _ = app.Keyboard.Press(Key.PageDown);
             _ = app.PumpAndSettle();
             _ = app.Keyboard.Press(Key.PageUp);
             _ = app.PumpAndSettle();
-            int back = app.FindByRole(SemanticsRole.ListBoxItem).ToList().FindIndex(r => r.Node == app.Tree.Focus.Focused);
+            int back = app.FindByRole(SemanticsRole.ListBoxItem).ToList().FindIndex(r => r.Node == app.Tree.MainWindow.Focus.Focused);
 
             Assert.Equal(240f, surface.Height, 0.01f);
             Assert.Equal((6, 6), (focused, back));
@@ -707,7 +707,7 @@ public sealed class FluentSelectTests
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            return app.FindByRole(SemanticsRole.ListBoxItem).ToList().FindIndex(r => r.Node == app.Tree.Focus.Focused);
+            return app.FindByRole(SemanticsRole.ListBoxItem).ToList().FindIndex(r => r.Node == app.Tree.MainWindow.Focus.Focused);
         }
     }
 

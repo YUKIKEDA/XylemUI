@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace XylemUI.Primitives;
 
 /// <summary>
@@ -12,9 +14,9 @@ internal sealed class ScheduleMonthLayout<TKey>
     private const int WeekDays = 7;
 
     // The bands, then the lines of one day, each kind in its order.
-    private readonly ScheduleSegment<TKey>[] _ordered;
+    private readonly List<ScheduleSegment<TKey>> _ordered;
 
-    private ScheduleMonthLayout(IReadOnlyList<DateOnly> dates, ScheduleSegment<TKey>[] ordered)
+    private ScheduleMonthLayout(IReadOnlyList<DateOnly> dates, List<ScheduleSegment<TKey>> ordered)
     {
         (Dates, _ordered, Counts) = (dates, ordered, new int[dates.Count]);
         foreach (ScheduleSegment<TKey> segment in ordered)
@@ -53,7 +55,12 @@ internal sealed class ScheduleMonthLayout<TKey>
             AddWeeks(segments, appointment, dates);
         }
 
-        return new ScheduleMonthLayout<TKey>(dates, [.. ScheduleLayout<TKey>.InOrder(segments).OrderBy(static one => one.End > 0)]);
+        ScheduleLayout<TKey>.Order(CollectionsMarshal.AsSpan(segments), static (x, y) =>
+        {
+            int order = (x.End > 0).CompareTo(y.End > 0);
+            return order != 0 ? order : ScheduleLayout<TKey>.InOrder(x, y);
+        });
+        return new ScheduleMonthLayout<TKey>(dates, segments);
     }
 
     /// <summary>
@@ -82,13 +89,16 @@ internal sealed class ScheduleMonthLayout<TKey>
     /// <returns>What shows.</returns>
     public ScheduleMonthFit<TKey> Fit(int lines)
     {
-        var starts = new List<ScheduleSegment<TKey>>[Dates.Count];
-        var days = new List<ScheduleSegment<TKey>>[Dates.Count];
+        // Everything that covers a day is in it once, and no more of them start in it than it has lines.
+        var starts = new ScheduleSegment<TKey>[Dates.Count][];
+        var days = new ScheduleSegment<TKey>[Dates.Count][];
         for (int day = 0; day < days.Length; day++)
         {
-            (starts[day], days[day]) = ([], []);
+            (starts[day], days[day]) = (Room(Math.Min(Counts[day], lines)), Room(Counts[day]));
         }
 
+        int[] started = new int[days.Length];
+        int[] covered = new int[days.Length];
         int[] hidden = new int[days.Length];
         var taken = new bool[days.Length, lines];
         foreach (ScheduleSegment<TKey> segment in _ordered)
@@ -102,37 +112,52 @@ internal sealed class ScheduleMonthLayout<TKey>
                 if (length == 0)
                 {
                     // After every line, so in the order of the bands and the lines.
-                    days[day].Add(segment with { Lane = lines });
+                    AddByLane(days[day], ref covered[day], segment with { Lane = lines });
                     hidden[day] += lines > 0 ? 1 : 0;
                     day++;
                     continue;
                 }
 
-                starts[day]
-                    .Add(
-                        segment with
-                        {
-                            Day = day,
-                            Days = length,
-                            Lane = lane,
-                            ContinuesBefore = segment.ContinuesBefore || day > segment.Day,
-                            ContinuesAfter = segment.ContinuesAfter || day + length < end,
-                            FollowsPart = follows,
-                        }
-                    );
+                ScheduleSegment<TKey> part = segment with
+                {
+                    Day = day,
+                    Days = length,
+                    Lane = lane,
+                    ContinuesBefore = segment.ContinuesBefore || day > segment.Day,
+                    ContinuesAfter = segment.ContinuesAfter || day + length < end,
+                    FollowsPart = follows,
+                };
+                AddByLane(starts[day], ref started[day], part);
                 (follows, last) = (true, lane);
                 for (int stop = day + length; day < stop; day++)
                 {
                     taken[day, lane] = true;
-                    days[day].Add(segment with { Lane = lane });
+                    AddByLane(days[day], ref covered[day], segment with { Lane = lane });
                 }
             }
         }
 
-        return new ScheduleMonthFit<TKey>([.. starts.Select(ByLane)], [.. days.Select(ByLane)], hidden);
+        for (int day = 0; day < starts.Length; day++)
+        {
+            Array.Resize(ref starts[day], started[day]);
+        }
+
+        return new ScheduleMonthFit<TKey>(starts, days, hidden);
     }
 
-    private static ScheduleSegment<TKey>[] ByLane(List<ScheduleSegment<TKey>> segments) => [.. segments.OrderBy(static segment => segment.Lane)];
+    private static ScheduleSegment<TKey>[] Room(int count) => count == 0 ? [] : new ScheduleSegment<TKey>[count];
+
+    // Puts a box after those of its line and of the lines over it.
+    private static void AddByLane(ScheduleSegment<TKey>[] segments, ref int count, in ScheduleSegment<TKey> segment)
+    {
+        int at = count++;
+        for (; at > 0 && segments[at - 1].Lane > segment.Lane; at--)
+        {
+            segments[at] = segments[at - 1];
+        }
+
+        segments[at] = segment;
+    }
 
     // The line that is free for the most days from a day on: the one of the band's last part where it is as long as any, so that the
     // parts lie in one row, else the first. Its length is 0 where the day has none. A day with more appointments than lines keeps its

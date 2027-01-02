@@ -252,14 +252,11 @@ public sealed class BidiParagraphTests
         paragraph.Resolve(text, 0);
         paragraph.LineRuns(0, text.Length);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++)
+        _ = PerformanceAssert.DoesNotAllocate(1000, _ =>
         {
             paragraph.Resolve(text, 0);
             paragraph.LineRuns(0, text.Length);
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        });
     }
 
     private static string[] Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

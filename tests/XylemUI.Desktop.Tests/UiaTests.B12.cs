@@ -43,7 +43,7 @@ public sealed partial class UiaTests
                 useWarp: true
             );
             HWND hwnd = window.Window.Hwnd;
-            Assert.True(window.Tree.Focus.Focus(picker.Node));
+            Assert.True(window.Tree.MainWindow.Focus.Focus(picker.Node));
             RunAccessibilityStage(window);
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
@@ -129,7 +129,7 @@ public sealed partial class UiaTests
                 },
                 () =>
                 {
-                    window.Tree.Accessibility.SetExpanded(window.Tree.Accessibility.Find(picker.Node)!, open: true);
+                    window.Tree.MainWindow.Accessibility.SetExpanded(window.Tree.MainWindow.Accessibility.Find(picker.Node)!, open: true);
                     int ran = 0;
                     void Frame()
                     {

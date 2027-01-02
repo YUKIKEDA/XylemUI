@@ -258,7 +258,7 @@ public sealed class LayoutIncrementalTests(UiThreadFixture ui)
             LayoutEngine.RunLayoutPass(tree);
             Invalidation.Invalidate(tree, first, ChangeKind.TextContent);
 
-            Assert.Equal(first, Assert.Single(tree.LayoutRoots).Node);
+            Assert.Equal(first, Assert.Single(tree.MainWindow.LayoutRoots).Node);
             Assert.False(tree.Nodes.GetRef(root).Dirty.SubtreeDirty.HasFlag(DirtyFlags.Layout));
         });
 

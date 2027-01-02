@@ -228,7 +228,7 @@ public sealed class AppFontsTests(UiThreadFixture ui)
             using var context = new TextContext(new TestFontProvider());
             var tree = new UiTree(context);
             int frames = 0;
-            tree.FrameNeeded = () => frames++;
+            tree.MainWindow.FrameNeeded = () => frames++;
             NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Row });
             var font = new FontRequest("Gabriola", FontWeight.Normal, FontSlant.Normal, FontStretch.Normal);
             NodeHandle leaf = tree.CreateTextNode(new LayoutStyle(), new TextStyle(font, Size, TestFont.Japanese, float.NaN));
@@ -236,7 +236,7 @@ public sealed class AppFontsTests(UiThreadFixture ui)
             tree.AppendChild(root, leaf);
             Invalidation.NotifyWindowResized(tree, root, new Size(400, 100));
             LayoutEngine.RunLayoutPass(tree);
-            tree.ClearFrameRequest();
+            tree.MainWindow.ClearFrameRequest();
             Assert.Equal(24.4f, tree.GetRect(leaf).Width, 3);
 
             AppFonts.Add(Gabriola);

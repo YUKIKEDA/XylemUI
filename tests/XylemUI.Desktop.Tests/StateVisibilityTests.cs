@@ -46,7 +46,7 @@ public sealed class StateVisibilityTests
         bool hiddenAtFirst = Hidden(app, button);
 
         app.Pointer.Move(150, 20);
-        (bool Hidden, int LayoutRoots) entered = (Hidden(app, button), app.Tree.LayoutRoots.Count);
+        (bool Hidden, int LayoutRoots) entered = (Hidden(app, button), app.Tree.MainWindow.LayoutRoots.Count);
         _ = app.PumpAndSettle();
         seen.Add(Read());
         app.Pointer.Move(500, 500);
@@ -95,7 +95,7 @@ public sealed class StateVisibilityTests
         _ = app.PumpAndSettle();
 
         Assert.Equal((1, 0), (rowClicks, buttonClicks));
-        Assert.NotEqual(button.Node, app.Tree.Focus.Focused);
+        Assert.NotEqual(button.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.True(Hidden(app, button));
     }
 
@@ -136,13 +136,13 @@ public sealed class StateVisibilityTests
 
         _ = app.Focus(before);
         _ = app.Keyboard.Press(Key.Tab);
-        (NodeHandle, bool) toFirst = (app.Tree.Focus.Focused, Hidden(app, first));
+        (NodeHandle, bool) toFirst = (app.Tree.MainWindow.Focus.Focused, Hidden(app, first));
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Tab);
-        (NodeHandle, bool, bool) toSecond = (app.Tree.Focus.Focused, Hidden(app, first), Hidden(app, second));
+        (NodeHandle, bool, bool) toSecond = (app.Tree.MainWindow.Focus.Focused, Hidden(app, first), Hidden(app, second));
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
-        (NodeHandle, bool, bool) back = (app.Tree.Focus.Focused, Hidden(app, first), Hidden(app, second));
+        (NodeHandle, bool, bool) back = (app.Tree.MainWindow.Focus.Focused, Hidden(app, first), Hidden(app, second));
         _ = app.PumpAndSettle();
 
         Assert.Equal((first.Node, false), toFirst);
@@ -184,12 +184,12 @@ public sealed class StateVisibilityTests
 
         app.SetActive(false);
         _ = app.PumpAndSettle();
-        (NodeHandle, bool) inactive = (app.Tree.Focus.Focused, Hidden(app, button));
+        (NodeHandle, bool) inactive = (app.Tree.MainWindow.Focus.Focused, Hidden(app, button));
         app.SetActive(true);
         _ = app.PumpAndSettle();
 
         Assert.Equal((button.Node, true), inactive);
-        Assert.Equal((button.Node, false), (app.Tree.Focus.Focused, Hidden(app, button)));
+        Assert.Equal((button.Node, false), (app.Tree.MainWindow.Focus.Focused, Hidden(app, button)));
     }
 
     /// <summary>
@@ -230,10 +230,10 @@ public sealed class StateVisibilityTests
 
         _ = app.Focus(before);
         _ = app.Keyboard.Press(Key.Tab);
-        (NodeHandle, bool) toOwn = (app.Tree.Focus.Focused, Hidden(app, own));
+        (NodeHandle, bool) toOwn = (app.Tree.MainWindow.Focus.Focused, Hidden(app, own));
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Tab);
-        (NodeHandle, bool) toAfter = (app.Tree.Focus.Focused, Hidden(app, own));
+        (NodeHandle, bool) toAfter = (app.Tree.MainWindow.Focus.Focused, Hidden(app, own));
         bool buttonFocused = app.Focus(button);
         _ = app.PumpAndSettle();
 

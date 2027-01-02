@@ -84,6 +84,12 @@ public static partial class Primitive
         // What the column menu's "並べ替えを解除" does on a data grid's header: false when the rows were not sorted by the column.
         public Func<TColumnKey, bool>? ClearsSort { get; init; }
 
+        // Whether the user can move a column, and what asks the app to move it to an index, false when the editing refused to end
+        // (design §13.1, "列の順"): a data grid's with MoveColumnRequested; null for a table and a grid whose columns do not move.
+        public Func<TColumnKey, bool>? CanMove { get; init; }
+
+        public Func<TColumnKey, int, bool>? Moves { get; init; }
+
         // A key context the header row adds to its own: a data grid's, whose header keys sort.
         public string? HeaderKeyContext { get; init; }
 
@@ -94,6 +100,9 @@ public static partial class Primitive
 
         private VirtualListState List => _rows.List;
 
+        // The words of the window's language.
+        public IReadOnlySignal<PrimitiveStrings> Strings => _strings;
+
         // The columns' range and widths, which each row's cells read.
         public VirtualColumns Cells => _cells;
 
@@ -102,7 +111,12 @@ public static partial class Primitive
         public Element Build(ListBoxState<T, TKey> rows, Func<Element> makeBody, Func<int, int, AccessibilityInfo> info, Func<int> rowCount)
         {
             _rows = rows;
-            _cells = new VirtualColumns(rows.List) { FrozenCount = _options.FrozenCount };
+            _cells = new VirtualColumns(rows.List);
+            if (_options.FrozenCount is { } frozen)
+            {
+                _ = Effect.Create(() => _cells.FrozenCount = frozen.Get());
+            }
+
             _strings = PrimitiveStrings.Use();
             _ = Effect.Create(() => _columnList = _columns.Get());
             if (_options.Cell is not null || _options.HeaderCell is not null || MarksLast)
@@ -138,13 +152,39 @@ public static partial class Primitive
         public Element MakeRow(TKey k, IReadOnlySignal<T> item, IReadOnlySignal<bool> isSelected) =>
             MakeRow(k, item, isSelected, column => MakeCell(column, item));
 
-        // A row whose cells a function makes: a data grid's, whose cells it marks as its own (DataGridState).
+        // A row whose cells a function makes: a data grid's, whose cells it marks as its own, and which can hold the row's details
+        // below its cells (DataGridState; design §13.1, "行の詳細"). The details are made from the row's look, whose Details is
+        // none; the look of the row takes them in its Details, and with no look of a row, they go below the cells in a column.
         public Element MakeRow(
             TKey k,
             IReadOnlySignal<T> item,
             IReadOnlySignal<bool> isSelected,
-            Func<IReadOnlySignal<TableColumn<T, TColumnKey>>, Element> cell
-        ) => NameRow(LookRow(Box().VirtualCells(_cells, _columns, ColumnKey, cell), k, item, isSelected), k, item);
+            Func<IReadOnlySignal<TableColumn<T, TColumnKey>>, Element> cell,
+            Func<TableRowLook<T>, Element>? details = null
+        )
+        {
+            Element cells = Box().VirtualCells(_cells, _columns, ColumnKey, cell);
+            if (details is null)
+            {
+                return NameRow(LookRow(cells, k, item, isSelected), k, item);
+            }
+
+            var look = new TableRowLook<T>(item, isSelected, cells, MeetsBottom(k));
+            Element below = details(look);
+            ErrorNode.Verify(Tree, below, "The details of a data grid's row must be a node of the same tree with no parent.");
+            Element row;
+            if (_options.Row is { } rowLook)
+            {
+                row = rowLook(look with { Details = below });
+                ErrorNode.Verify(Tree, row, "The row a table's look makes must be a node of the same tree with no parent.");
+            }
+            else
+            {
+                row = Column(cells, below);
+            }
+
+            return NameRow(row, k, item);
+        }
 
         // The columns read last, for the handlers, which read no signal.
         public IReadOnlyList<TableColumn<T, TColumnKey>> ColumnList => _columnList;

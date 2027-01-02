@@ -428,7 +428,7 @@ public sealed class ListSignalTwinTests
 
         public void FocusFirst(string item)
         {
-            Assert.True(App.Tree.Focus.Focus(_rows[item]));
+            Assert.True(App.Tree.MainWindow.Focus.Focus(_rows[item]));
             _ = App.PumpAndSettle();
         }
 
@@ -449,7 +449,7 @@ public sealed class ListSignalTwinTests
                 .Append(Selection.Count)
                 .Append(')');
             _ = text.Append(" anchor ").Append(Selection.TryGetAnchor(out string? anchor) ? anchor : "-");
-            _ = text.Append(" focus ").Append(NameOf(App.Tree.Focus.Focused));
+            _ = text.Append(" focus ").Append(NameOf(App.Tree.MainWindow.Focus.Focused));
             _ = text.Append(" scroll ").Append(App.Tree.ScrollStateOf(Box.Node)!.Offset.Get().Y);
             _ = text.AppendLine();
             IVirtualHost host = App.Tree.VirtualHostOf(Box.Node)!;
