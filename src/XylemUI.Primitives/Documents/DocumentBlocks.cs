@@ -14,11 +14,16 @@ internal static class DocumentBlocks
     /// </summary>
     public static AccessibilityInfo DocumentInfo { get; } = new() { Role = SemanticsRole.Document };
 
-    // A row of the view is no node of the accessibility tree, which would read it as a list's item: its block is the document's
-    // child.
-    private static readonly AccessibilityInfo NoNode = new() { Role = SemanticsRole.None };
+    /// <summary>
+    /// Gets the information of a row of the view, which is no node of the accessibility tree: a list's item would be read there, and
+    /// the row's block is the document's child.
+    /// </summary>
+    public static AccessibilityInfo NoNode { get; } = new() { Role = SemanticsRole.None };
 
-    private static readonly AccessibilityInfo ParagraphInfo = new() { Role = SemanticsRole.Paragraph };
+    /// <summary>
+    /// Gets the information of a paragraph.
+    /// </summary>
+    public static AccessibilityInfo ParagraphInfo { get; } = new() { Role = SemanticsRole.Paragraph };
 
     private static readonly AccessibilityInfo CodeInfo = new() { Role = SemanticsRole.Code };
 
@@ -38,7 +43,8 @@ internal static class DocumentBlocks
         States = SemanticsStates.Checkable | SemanticsStates.ReadOnly,
     };
 
-    private static readonly AccessibilityInfo[] HeadingInfo =
+    // The information of a heading of each level, from 1.
+    private static readonly AccessibilityInfo[] Headings =
     [
         .. Enumerable.Range(1, 6).Select(static level => new AccessibilityInfo { Role = SemanticsRole.Heading, Level = level }),
     ];
@@ -54,13 +60,25 @@ internal static class DocumentBlocks
             .For(Computed.Create<IReadOnlyList<Block>>(() => [item.Get()]), static block => block, block => Make(block.Get(), parts))
             .Accessible(NoNode);
 
-    // A block as the node of its kind. A paragraph is a box around its text: the role takes no name from its content, so the text
-    // is a node of its own under it, as AccessKit's paragraph holds its runs.
-    private static Element Make(Block block, DocumentParts parts) =>
+    /// <summary>
+    /// Returns the information of a heading.
+    /// </summary>
+    /// <param name="level">The heading's level, from 1 to 6.</param>
+    /// <returns>The information.</returns>
+    public static AccessibilityInfo HeadingInfo(int level) => Headings[level - 1];
+
+    /// <summary>
+    /// Makes a block as the node of its kind. A paragraph is a box around its text: the role takes no name from its content, so the
+    /// text is a node of its own under it, as AccessKit's paragraph holds its runs.
+    /// </summary>
+    /// <param name="block">The block.</param>
+    /// <param name="parts">What the blocks share.</param>
+    /// <returns>The block's node.</returns>
+    public static Element Make(Block block, DocumentParts parts) =>
         block switch
         {
             ParagraphBlock paragraph => Box(TextOf(paragraph.Text, parts, default)).Accessible(ParagraphInfo),
-            HeadingBlock heading => TextOf(heading.Text, parts, parts.Look.Heading(heading.Level)).Accessible(HeadingInfo[heading.Level - 1]),
+            HeadingBlock heading => TextOf(heading.Text, parts, parts.Look.Heading(heading.Level)).Accessible(HeadingInfo(heading.Level)),
             ListBlock list => List(list, parts),
             ListItemBlock item => Blocks(item.Blocks, parts),
             QuoteBlock quote => parts.Look.Quote(Blocks(quote.Blocks, parts)).Accessible(parts.QuoteInfo),
@@ -190,38 +208,75 @@ internal static class DocumentBlocks
     {
         using (writer.Style(outer))
         {
-            ReadOnlySpan<char> chars = text.Text;
-            int at = 0;
-            for (int i = 0; i < text.Runs.Count; i++)
+            WriteRuns(ref writer, text, look, targets, outer, 0, text.Text.Length);
+        }
+    }
+
+    /// <summary>
+    /// Writes the part of a text from one offset to another inside the style around it, each run in the style of its marks: an
+    /// image as its alternative text, and a link in the look's link style, as a range of a link where it has a target.
+    /// </summary>
+    /// <param name="writer">The writer, in the style around the text.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="look">The look.</param>
+    /// <param name="targets">The links' targets, one for each run; <see langword="null"/> for links that take no pointer.</param>
+    /// <param name="outer">The style around the text.</param>
+    /// <param name="from">The first offset written.</param>
+    /// <param name="to">The offset after the last one written.</param>
+    public static void WriteRuns(
+        ref NodeTextWriter writer,
+        InlineText text,
+        DocumentLook look,
+        object?[]? targets,
+        in SpanStyle outer,
+        int from,
+        int to
+    )
+    {
+        ReadOnlySpan<char> chars = text.Text;
+        int at = from;
+        for (int i = 0; i < text.Runs.Count; i++)
+        {
+            InlineRun run = text.Runs[i];
+            int start = Math.Max(run.Start, from);
+            int end = Math.Min(run.Start + run.Length, to);
+            if (end <= start)
             {
-                InlineRun run = text.Runs[i];
-                writer.Write(chars[at..run.Start]);
-                switch (targets?[i])
+                if (run.Start >= to)
                 {
-                    case Uri uri:
-                        using (writer.Link(uri))
-                        {
-                            WriteRun(ref writer, run, chars, look, outer, link: true);
-                        }
-
-                        break;
-                    case PointerHandler click:
-                        using (writer.Link(click))
-                        {
-                            WriteRun(ref writer, run, chars, look, outer, link: true);
-                        }
-
-                        break;
-                    default:
-                        WriteRun(ref writer, run, chars, look, outer, link: false);
-                        break;
+                    break;
                 }
 
-                at = run.Start + run.Length;
+                continue;
             }
 
-            writer.Write(chars[at..]);
+            writer.Write(chars[at..start]);
+            InlineRun part = run with { Start = start, Length = end - start };
+            switch (targets?[i])
+            {
+                case Uri uri:
+                    using (writer.Link(uri))
+                    {
+                        WriteRun(ref writer, part, chars, look, outer, link: true);
+                    }
+
+                    break;
+                case PointerHandler click:
+                    using (writer.Link(click))
+                    {
+                        WriteRun(ref writer, part, chars, look, outer, link: true);
+                    }
+
+                    break;
+                default:
+                    WriteRun(ref writer, part, chars, look, outer, link: run.Link is not null);
+                    break;
+            }
+
+            at = end;
         }
+
+        writer.Write(chars[at..to]);
     }
 
     private static void WriteRun(
@@ -247,9 +302,15 @@ internal static class DocumentBlocks
         }
     }
 
-    // The style of a run, over the style around it: code first, then bold, italic, and the lines, then the run's own style, whose
-    // values win over the look's.
-    private static SpanStyle RunStyle(in InlineRun run, DocumentLook look, in SpanStyle outer)
+    /// <summary>
+    /// Returns the style of a run, over the style around it: code first, then bold, italic, and the lines, then the run's own style,
+    /// whose values win over the look's.
+    /// </summary>
+    /// <param name="run">The run.</param>
+    /// <param name="look">The look.</param>
+    /// <param name="outer">The style around the run.</param>
+    /// <returns>The style.</returns>
+    public static SpanStyle RunStyle(in InlineRun run, DocumentLook look, in SpanStyle outer)
     {
         InlineMarks marks = run.Marks;
         InlineStyle? own = run.Style;

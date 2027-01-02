@@ -278,6 +278,9 @@
 //                              none: the same figures (row DG1, Issue #1822, TableCost.cs)
 //   document-edit              no window: an edit of one item of a list of 10,000 items, and of one of 10,000 paragraphs, in the
 //                              document view: the change, the layout, the rest of the frame, and their bytes (row RT1)
+//   rich-text-field            no window: Primitive.RichTextField over 10,000 paragraphs, as high as the window and with no
+//                              height: the mount, and a character typed through its input method's client with the frame after it
+//                              (row RT1's second part, RichTextFieldCost.cs)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -590,6 +593,7 @@ return SceneErrors.Finish(
         "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
         "todo" => TodoCost.Run(),
         "document-edit" => DocumentEditCost.Run(),
+        "rich-text-field" => RichTextFieldCost.Run(),
         "context" => ContextCost.Run(),
         "theme-follow" => ThemeFollowCost.Run(),
         "locale-wrap" => LocaleWrapCost.Run(),

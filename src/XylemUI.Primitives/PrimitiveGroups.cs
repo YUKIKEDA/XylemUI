@@ -61,6 +61,7 @@ internal static class PrimitiveGroups
     private const int ScheduleRows = 41;
     private const int CodeFieldRows = 42;
     private const int DockRows = 43;
+    private const int RichTextFieldRows = 44;
 
     private static readonly Lock Gate = new();
 
@@ -247,6 +248,7 @@ internal static class PrimitiveGroups
             (ScheduleRows, PrimitiveKeyBindings.AddSchedule),
             (CodeFieldRows, PrimitiveKeyBindings.AddCodeField),
             (DockRows, PrimitiveKeyBindings.AddDock),
+            (RichTextFieldRows, PrimitiveKeyBindings.AddRichTextField),
         ];
         if (reverse)
         {
@@ -276,6 +278,7 @@ internal static class PrimitiveGroups
                 Rows(TextFieldRows, PrimitiveKeyBindings.AddTextField);
                 Rows(SelectionAreaRows, PrimitiveKeyBindings.AddSelectionArea);
                 Rows(DateTimeFieldRows, PrimitiveKeyBindings.AddDateTimeField);
+                Rows(RichTextFieldRows, PrimitiveKeyBindings.AddRichTextField);
             });
         }
     }

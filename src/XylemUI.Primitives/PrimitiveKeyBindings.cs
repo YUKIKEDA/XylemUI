@@ -198,6 +198,12 @@ public static class PrimitiveKeyBindings
     public const string CodeFieldContext = "CodeField";
 
     /// <summary>
+    /// The name the text of a field that edits a document adds to <see cref="TextFieldContext"/> and <see cref="MultilineContext"/>
+    /// (design §13.1, "書式のある文字を編集する欄", "キーと動作").
+    /// </summary>
+    public const string RichTextFieldContext = "RichTextField";
+
+    /// <summary>
     /// The context of a code field's bar that goes to a line.
     /// </summary>
     public const string GoToLineBarContext = "GoToLineBar";
@@ -606,6 +612,16 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("enter", new CodeFieldActions.ConfirmLine(), GoToLineBarContext);
         _ = keymap.Bind("escape", new CodeFieldActions.CloseGoToLine(), GoToLineBarContext);
     }
+
+    /// <summary>
+    /// The rows of a field that edits a document beyond the text field's (design §13.1, "書式のある文字を編集する欄"): Enter sends with
+    /// the field's <see cref="RichTextFieldOptions.OnSubmit"/> and makes a new paragraph without it, while Shift+Enter keeps the
+    /// multiline field's row, a line break in the block (design §13.1, "Shift+Enter"). The name of the action Enter runs is the text
+    /// field's until the field's own names are chosen (提案（オーナーの確認待ち）).
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddRichTextField(Keymap keymap) =>
+        _ = keymap.Bind("enter", new TextActions.Submit(), TextFieldContext + " && " + RichTextFieldContext);
 
     /// <summary>
     /// The pages of a flip view (design §13.1, "FlipView", "キー"): the left and the up arrows and Page Up show the page before, the
