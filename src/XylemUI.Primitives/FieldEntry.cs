@@ -186,9 +186,23 @@ internal sealed class FieldEntry
         }
     }
 
+    /// <summary>
+    /// Takes the field's message out of the layout while the field shows none, so that an empty message keeps no line (Issue
+    /// #2410), as a Fluent field hides its message's row.
+    /// </summary>
+    /// <param name="parts">The field's parts.</param>
+    internal static void HideEmptyMessage(FieldParts parts)
+    {
+        if (parts is { Message: { } message, Showing: { } showing })
+        {
+            _ = Effect.Create(() => ThemeLayout.Show(message, showing.Get()));
+        }
+    }
+
     // The nodes stacked in a column: the label, the control, the message, and the help (design §13.1, "並べ方").
     private static Element Stacked(FieldParts parts)
     {
+        HideEmptyMessage(parts);
         Span<Element> children = [default, default, default, default];
         int count = 0;
         if (parts.Label is { } label)

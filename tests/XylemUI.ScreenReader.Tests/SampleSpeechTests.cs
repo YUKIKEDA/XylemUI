@@ -1952,7 +1952,8 @@ public sealed class SampleSpeechTests
 
     /// <summary>
     /// Row SC8's timeline reads a row's name, how many appointments it has, and its columns as the focus comes to it, and not again
-    /// as the focus moves in it (design §13.1, "予定表のタイムライン", "キーと a11y").
+    /// as the focus moves in it; and the head of the names, which shows no text, and the width a key gives it (row SC13; design
+    /// §13.1, "予定表のタイムライン", "キーと a11y").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -1961,11 +1962,13 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to the choice of the view and Right to the timeline; Tab to the appointments; Right; Down; Tab to the slot.
+    /// - Tab to the choice of the view and Right to the timeline; Tab to the head of the names; Alt+Right, and wait 1.5 seconds; Tab to
+    ///   the appointments; Right; Down; Tab to the slot.
     ///
     /// Expected:
-    /// - Room 1 with its two appointments and its seats, and Review, the first that shows; Dentist without the room; Room 2 and Lunch;
-    ///   the row of nobody's with its two appointments, and the slot at 6:00 of Sunday in it.
+    /// - The head as "Name", and its width of 170; Room 1 with its two appointments and its seats, and Review, the first that shows;
+    ///   Dentist without the room; Room 2 and Lunch; the row of nobody's with its two appointments, and the slot at 6:00 of Sunday in
+    ///   it.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -1977,6 +1980,9 @@ public sealed class SampleSpeechTests
         _ = keys.Add("tab", 4);
         _ = keys.Add("right", 2);
         _ = keys.Add("wait:400");
+        int head = keys.Add("tab");
+        int wider = keys.Add("alt+right");
+        _ = keys.Add("wait:1500");
         int review = keys.Add("tab");
         int dentist = keys.Add("right");
         int lunch = keys.Add("down");
@@ -1984,6 +1990,8 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
 
+        log.AssertSaid(head, "名前 データ項目", "Name data item");
+        log.AssertSaid(wider, "列 名前 の幅: 170 ピクセル", "Column Name width: 170 pixels.");
         log.AssertSaid(review, "Room 1、予定 2 件、Seats 8 リスト 2の3", "Room 1, 2 appointments, Seats 8 list 2 of 3");
         log.AssertSaid(
             review,
