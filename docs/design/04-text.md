@@ -3057,3 +3057,123 @@ public static TextSpanScope CombineUpright(this ref NodeTextWriter writer);     
 - NVDA: 縦書きの段落を、字、語、行ごとに読ませる（P03c7）
 
 ---
+
+### 4.17 OS の文字の大きさ（行 AX11、Issue #2592）
+
+Windows の設定の「アクセシビリティ」にある「テキストのサイズ」（文字だけを 100〜225 % に大きくする）に合わせて、アプリの文字を大きくする。設定を変えると、動いているアプリもその場で変わる。v1.0 に入れる（2027-01-02 に[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2581#issuecomment-8309141693)）。オーナーの答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310270769)、[Web ページ](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310298727)、[2 巡目の前半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310400272)、[2 巡目の後半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310412380)にある。上流は microsoft-ui-xaml `3f2cbed9`（WebView2 と TitleBar は `5864dd487c`）、Flutter `737ba8f8`、GTK 4.18.6、zed `8dd255c`、Avalonia 12.1.4 で読んだ。
+
+```csharp
+// XylemUI.Core。名前は決定（2 巡目の前半）。型の形と、SetAppFactor の名前と範囲は提案
+public readonly record struct TextScale
+{
+    public static TextScale None { get; }                                // 1 倍
+    public float Factor { get; }                                         // 倍率。1 以上 2.25 以下（Windows の設定と同じ範囲）
+    public float Scale(float size);                                      // 大きさ size（論理画素）の文字が、この倍率で何になるか（下の「伸ばし方」）
+    public static Context<IReadOnlySignal<TextScale>> Current { get; }   // 既定値なし。窓が根で置く（§2.13「値が無い時」）
+    [UiThreadOnly] public static void SetAppFactor(float? factor);       // アプリ全体の倍率を、OS の値から置き換える。null で OS に戻す
+    public override string ToString();                                   // §0.1「record の文字」
+}
+
+// 文字のスタイル（§2.13「容器が渡す文字のスタイル」）と同じく、どの要素にも付けられ、下の文字の葉に受け継ぐ。決定（2 巡目の前半）
+public static Element TextScaling(this Element e, bool enabled);         // false で、この下の文字を伸ばさない。既定は true
+public static Element MaxTextScale(this Element e, float max);           // この下の文字を、元の大きさの max 倍までにする。有限で 1 以上（範囲は提案）
+
+// XylemUI.Primitives。引数は決定（2 巡目の前半）
+public static Element Icon(IconGlyph glyph, float? size = null, Color? color = null, string? label = null, bool scalesWithText = false);
+```
+
+**伸ばし方（決定、1 巡目: WinUI と同じ）:** 大きさ s の文字を、倍率 f で s + max(−e·ln s + 18, 0)·(f − 1) にする。WinUI の `TextFormatting::GetScaledFontSize` の式である（`dxaml/xcp/core/text/common/TextFormatting.cpp` 181〜205 行目。その上の注釈は −2.5·ln s + 15 と書くが、コードは e と 18 を使う。この設計はコードに合わせる）。
+
+- s が 1 より小さい時は、WinUI と同じく 1 として式に入れる（同じ行）。s が 0 以下なら伸ばさない
+- 小さい字ほど大きく伸び、大きい見出しはあまり伸びない。約 751 から上は伸びない（e^(18/e)）
+- 225 % では、10 → 24.7、12 → 26.1、14 → 27.5、16 → 29.1、20 → 32.3、28 → 39.2、40 → 50.0、68 → 76.2 になる。150 % では、14 → 19.4、28 → 32.5 になる
+- Flutter の Windows は同じ割合で伸ばす（`engine/src/flutter/lib/ui/platform_dispatcher.dart` 1550〜1573 行目。Windows の embedder は設定に `configurationId` を入れないので（`engine/src/flutter/shell/platform/windows/settings_plugin.cc` 69〜82 行目）、1580〜1584 行目で線形に落ちる）。GTK も同じ割合である（Xft の DPI に掛ける。`gdk/wayland/gdkdisplay-wayland.c` 1556〜1564・1637〜1639 行目）。採らなかった理由は `docs/design-decisions.md`「OS の文字の大きさ（行 AX11）」
+- 窓の拡大率（DPI）とは掛け合わせる（導いた）。この式は論理画素の大きさに掛け、窓の拡大率は、今のまま後から物理画素に掛ける。WinUI も、要素の大きさ（論理画素）に掛ける（`TextBlock.cpp` 1222 行目で同じ関数を呼ぶ）。グリフのアトラスの鍵（`GlyphKey.PixelSize`、§5.0）は物理画素の大きさなので、伸ばした大きさがそのまま入る
+
+**行の高さ（決定、1 巡目: 同じ割合で伸ばす）:** 行の高さは、文字の大きさと同じ割合で伸ばす。225 % の本文（14/20）は、文字 27.5 に行の高さ 39.3 になる。導いた: 葉の `TextStyle.LineHeight` は行の高さ ÷ 大きさの倍率なので（§3.2「容器が渡す文字のスタイル」の「行の高さの倍率」）、伸ばす前の大きさで求めた倍率をそのまま使えばよい。倍率は変わらず、変わるのは大きさだけである。WinUI の `LineHeight` は伸ばさない（`BlockLayoutHelpers.cpp` 607〜660 行目で値をそのまま読む）。
+
+**掛ける所（導いた）:** 文字の葉の効く大きさを解く所（§3.2「容器が渡す文字のスタイル」の「解く時」）で掛ける。layout と描画は今のまま `TextLeaf.Style` だけを読むので、フレームの経路には何も足さない。
+
+- 効く大きさ = 伸ばさない時は s。伸ばす時は min(上の式, m·s)。m はいちばん近い `MaxTextScale`（無ければ上限なし）
+- 伸ばさないのは、倍率が 1 の時、いちばん近い `TextScaling` が false の時、アイコンで `scalesWithText` が false の時である
+- 木にあるすべての文字の葉に掛ける: `Text`、部品の名前と文言、文字の欄（§4.9）、リッチテキストの範囲の大きさ（§4.8。範囲の `SpanStyle.Size` も、run の大きさを決める所で同じ式と同じ葉の指定を通す）、コードの欄（§13.1「文書とコードの表示」。文字が伸びるので導いた。行番号の幅は桁で決まるので、一緒に広がる）
+- アプリが自分で作る `TextLayout`（`DrawingContext.DrawText`、`src/XylemUI.Core/Rendering/DrawingContext.cs` 78・93 行目）には掛けない。アプリは下の「読む口」の `Scale` で大きさを決める
+- コードの欄を伸ばしたくないアプリは、欄に `.TextScaling(false)` を付ける
+
+**合わせない所と上限（決定、2 巡目の前半: 要素に付ける）:** `TextScaling` と `MaxTextScale` は、文字のスタイルの 2 つの欄として、§3.2「容器が渡す文字のスタイル」の仕組みで受け継ぐ。
+
+- 近い方が勝つ（導いた: 今の文字のスタイルと同じ優先の順）。`.TextScaling(false)` の下で `.TextScaling(true)` を付けた所は、また伸ばす。上限も、いちばん近い `MaxTextScale` の値を使い、遠い方との小さい方は取らない
+- 上限の意味（決定、2 巡目の前半: 元の文字の 1.5 倍まで）: 伸ばした大きさが、元の大きさの m 倍を超えない。`.MaxTextScale(1.5f)` の下の本文の 14 は、225 % でも 21 で止まる。Flutter の `MediaQuery.withClampedTextScaling` と同じ意味である（`packages/flutter/lib/src/widgets/media_query.dart` 1503〜1522 行目）。WinUI は切る口だけを持ち（`IsTextScaleFactorEnabled`、受け継ぐ。`StaticMetadata.g.cpp` 25559〜25566 行目）、上限の口を持たない
+- 文字の葉が自分に付けてもよい。外す口は無い（§3.2 の「外す口は無い」と同じ）
+- `MaxTextScale` の値が有限でないか 1 より小さければ `ArgumentOutOfRangeException` を投げる（提案）。どちらも UI スレッドから呼ぶ（§2.12）
+
+**アイコン（決定、1 巡目: 大きくしない、アプリが選べる。2 巡目の前半: Icon の引数）:** アイコンは文字の経路で描くが（§5.0.4「アイコン」）、既定では伸ばさない。WinUI の `SymbolIcon` と `FontIcon` も、中の TextBlock の `IsTextScaleFactorEnabled` を false にする（`dxaml/xcp/core/core/elements/icon.cpp` 371〜372・804〜805 行目）。Flutter の `Icon` も既定では伸ばさない（`packages/flutter/lib/src/widgets/icon.dart` 267〜272 行目の `applyTextScaling ?? … ?? false`）。`scalesWithText: true` のアイコンは、文字と同じ式で伸び、祖先の `TextScaling` と `MaxTextScale` にも従う（2 巡目の前半の補足）。
+
+**読む口（決定、2 巡目の前半: 読めるようにする）:** `TextScale.Current.Use()` で、窓の今の倍率のシグナルを引く。OS の見た目（§13.2「OS の見た目」の `SystemAppearance.Current`）と同じく、窓の核が根で置く（§6.0「窓の核」）。自分で文字を並べて描くアプリと HyperPlot（行 XS1）が使う。
+
+```csharp
+IReadOnlySignal<TextScale> scale = TextScale.Current.Use();
+float size = scale.Get().Scale(14);   // 225 % なら 27.5
+```
+
+- `Scale` が返すのは、上の式の値である。倍率でなく大きさを返すのは、式が比例しないからである（Flutter の `SystemTextScaler.scale` と同じ形。`media_query.dart` 2473〜2479 行目）。size が有限でないか負なら `ArgumentOutOfRangeException` を投げる（提案）。`Scale` は値の計算だけなので、どのスレッドからも呼べる。`Use` は今の Scope の中で呼ぶ（§2.13）
+- シグナルは、アプリの値があればそれ、無ければ OS の値である。要素に付けた `TextScaling` と `MaxTextScale` は入らない（導いた: 要素の受け継ぎは layout の木のもので、Scope の値からは見えない）
+
+**アプリの値（決定、2 巡目の後半: 使えるようにする。形は提案）:** アプリが自分の設定画面に「文字の大きさ」を持ち、アプリ全体の倍率を自分の値に置き換えられる。何もしないアプリは、OS の設定に合わせる。
+
+- 形（提案）: `TextScale.SetAppFactor(float? factor)`。プロセスの全部の窓に効く。null で OS の値に戻す。範囲は Windows の設定と同じ 1 以上 2.25 以下で、外なら `ArgumentOutOfRangeException` を投げる。UI スレッドから呼び、最初の窓を開く前にも呼べる
+- 窓の根を包む口（`WindowRoot.SetWrapper`）は使えない。包みはプロセスに 1 つで、Fluent を使うアプリでは、テーマの属性（`[assembly: WindowTheme(typeof(FluentRoot))]`）から生成したコードが先に置く（`src/XylemUI.Core/Appearance/WindowRoot.cs` 33〜62 行目は、2 つ目の包みを拒む）。採らなかった形は `docs/design-decisions.md`「OS の文字の大きさ（行 AX11）」
+
+**OS から読む:**
+
+- **Windows（作り手の選択）:** `UISettings` の `IUISettings2::get_TextScaleFactor` で読み、`TextScaleFactorChanged` で変わったことを知る。WinUI と同じである（`dxaml/xcp/dxaml/lib/JupiterWindow.cpp` 1578〜1590・1921〜1931 行目）。イベントはスレッドプールのスレッドに来るので、今の `Win32AutoHideScrollBarsWatch` と同じく、ハンドラは UI スレッドの列に設定の読み直しを置くだけにする。値は `IPlatformSettings.TextScaleFactor`（§6.0「OS の設定」）で渡し、読めなければ 1 である。値はユーザーごとの 1 つで、モニタごとではない。アプリの段の設定のオブジェクトを作る時に読み、イベントが来るたびに読み直す（§6.0「OS の設定」の、ほかの設定と同じ段）。Flutter はレジストリの `HKCU\Software\Microsoft\Accessibility` の `TextScaleFactor` を読み、`RegNotifyChangeKeyValue` で待つ（`engine/src/flutter/shell/platform/windows/settings_plugin.cc` 26〜28・116〜129・156〜167 行目）。`WM_SETTINGCHANGE` がこの設定で届くかは確かめていない
+- **Linux（決定、2 巡目の後半: v1.0 で合わせる。作業は行 P04）:** GNOME の `org.gnome.desktop.interface` の `text-scaling-factor` を読む。GTK（`gdkdisplay-wayland.c` 1556〜1564・1794 行目）と Flutter（設定のポータル、`engine/src/flutter/shell/platform/linux/fl_settings_portal.cc` 51〜55 行目）も読む。伸ばし方は Windows と同じ式にする（提案）。1 より小さい値の扱いと、KDE の設定は、行 P04 の Grill で決める
+- **macOS（決定、2 巡目の後半: 今の大きさのまま。行 P06 で調べ直す）:** 1 倍のままにする。ほかのアプリが読める口は見つかっていない。検索の抜粋では、Apple のヘルプ（support.apple.com の mac-help `mchld786f2cd`）は、macOS の「テキストのサイズ」をアプリごとに選べると書き、Apple の開発者の掲示板の 2 つのスレッド（developer.apple.com/forums/thread/746501 と 765934）は、ほかのアプリが読む API は無いと答えている。どの頁も本文は開けていない（未確認）。Flutter の macOS も 1.0 を送る（`engine/src/flutter/shell/platform/darwin/macos/framework/Source/FlutterEngine.mm` 1170 行目、TODO flutter#32006）
+- **比べた物のうち合わせない物:** Avalonia 12.1.4 のリポジトリを GitHub のコード検索で `TextScaleFactor` と `TextScaling` で探したが、見つからなかった。GPUI の Windows のホストは `UISettings` を、棒を隠す設定と色にしか使わない（`crates/gpui_windows/src/platform.rs` 1651 行目、`util.rs` 161 行目）。GPUI は、文字と余白をまとめて `rem_size` で大きくする（`crates/gpui/src/window.rs` 2136・3113 行目）
+- **ヘッドレス（提案）:** `HeadlessOptions.TextScaleFactor`（既定 1）を OS の値にする。`HeadlessApp.SetTextScaleFactor(float)` が値を変え、変わった時だけすぐ知らせる（今の `SetSystemLocales` と同じ。§6.0「OS の設定」）
+
+**部品の高さ（決定、1 巡目: 文字に合わせて伸ばす）:** 高さの決まった部品の中で文字が大きくなった時は、部品が伸びる。テーマは、文字の入る部品の決まった高さ（`.Height(32)`）を、最低の高さ（`.MinHeight(32)`）に変える。100 % の時の見た目は変わらない。WinUI の部品も最低の高さを使う（`dxaml/xcp/dxaml/themes/generic.xaml` 96 行目の `TextControlThemeMinHeight` 32、1768 行目の `ListViewItemMinHeight` 40）。Fluent の部品ごとのことは §13.2「OS の文字の大きさ」に書く。
+
+**自前のタイトルバー（決定、2 巡目の後半: 高さを伸ばす）:** `Fluent.TitleBar` の棒は、題の行が 32 か 48 に入らなくなると伸び、最小化・最大化・閉じるのボタンも同じ高さになる。100 % の時は今の高さのままである。225 % の題（Caption1 の 12/16）は、文字 26.1、行の高さ 34.8 で、32 の棒に入らない。導いた: 窓を動かす所とボタンの当たりは、領域の印を付けたノードの配置から読むので（§6.0.2「当たり判定」）、伸びた高さにそのまま従う。WinUI の `TitleBar` は高さを 32 と 48 に決めたまま文字だけを伸ばす（`controls/dev/TitleBar/TitleBar.xaml` 16・142 行目、`TitleBar_themeresources.xaml` 77〜78 行目）。
+
+**長い一覧（決定、2 巡目の後半: 書いた数のまま）:** 仮想化した一覧（§3.4）で、アプリが行の長さを数で決めた時（`VirtualOptions.FixedExtent`）は、その数のままにする。アプリは、上の「読む口」で倍率を読み、自分で長さを変える。行の長さを決めていない一覧は、文字に合わせて伸びる。どちらも、画面のいちばん上の行（スクロールのアンカー）はその場に残る（§3.4「可変長アイテムのスクロールアンカリング」）。
+
+- 測った長さ（作り手の選択）: 倍率が変わった時、一覧が持つ測った行の長さを全部捨て、見える行から測り直す。見積もりの長さ（`EstimatedExtent` が null の時は測った行の平均）も、測り直した行から求め直す
+- 回る一覧（`VirtualOptions.Loop`。日付と時刻の列、§13.1「DatePicker と TimePicker」）は、`FixedExtent` が無ければ、最初に並べた行の長さを行の長さにする（`src/XylemUI.Core/Elements/LoopBlock.cs` の型の説明）。導いた: 測り直した行の長さに変わるので、Fluent の日付と時刻の列の行も文字と一緒に伸びる
+
+**Web ページ（決定、Web ページの問い: 大きくする）:** 窓の中の Web ページ（行 WV1、§5.0.6）は、頁の描く倍率にこの倍率を掛け、頁の全体が大きくなる。WinUI 3 の WebView2 の部品と同じである（`controls/dev/WebView2/WebView2.cpp` 2011〜2017 行目。`TextScaleFactorChanged` で 1700〜1710 行目から呼び直す）。アプリの `ZoomFactor` は、その上に掛かる。
+
+- 導いた: `ZoomFactor` は頁自身の拡大（アプリの値と Ctrl+ホイール）だけを読み書きし、この倍率を含まない。設定が変わっても、`ZoomFactor` の値は変わらない。WinUI も `ZoomFactor` に触らない（同じファイル）
+- 導いた: 頁の大きさを論理画素で渡す形（`COREWEBVIEW2_BOUNDS_MODE_USE_RASTERIZATION_SCALE`）では、物理画素の大きさは論理画素 × `RasterizationScale` になる。箱の画面の大きさを変えずに中身だけを大きくするため、渡す論理画素の大きさを倍率で割る。頁へ渡す入力の座標も、同じ倍率で直す
+- §5.0.6 の文は、行 WV1 の 3 つ目の PR（#2588、頁の拡大を描き直す）が入った後に、行 AX11c が書き直す。#2588 の版の §5.0.6 は、この設定を「まだ掛けない」と書いている
+
+**変わった時の費用:** 設定かアプリの値が変わった時、1 回だけ次をする。毎フレームの費用は無い。
+
+1. 窓の核が新しい倍率を木に渡す（`OnSettingsChanged` の印 `PlatformSettingsChanges.TextScaleFactor`）。前と同じ値なら何もしない
+2. 木の文字の葉を全部たどり、効く大きさを解き直す。大きさが変わった葉だけを `ChangeKind.Font` で印す（§3.2「変えた時」と同じ印）。伸ばさない葉（`TextScaling(false)` の下、伸ばさないアイコン）は印されない
+3. 印された葉は、整形と折り返しのキャッシュを捨て（§3.2「キャッシュ」。大きさは layout の鍵に入る）、次のフレームで整形し直して測り直す。フォントを足した時（§4.5「アプリのフォント」）と同じ道である。配列は内容の長さで決まるので、広げない
+4. 一覧は測った長さを捨てる（上の「長い一覧」）。`TextScale.Current` のシグナルが変わり、読んでいる Effect と Computed が走る
+5. 新しい大きさのグリフは、描く時にアトラスに入る（§5.0.2。初めての大きさなので、1 回ラスタライズする）
+
+- フレームの時間: 文字の葉の数に比例する。テーマを切り替えた時（M1b の場面）と同じ形の重さで、行 TS1 で測った「変わった後のレイアウト」（ボタン 1,000 個で約 6 ms、`docs/benchmarks/ts1-text-style.md`）と同じ段になる見込みである。行 AX11a が、1 万個の日本語の文字の葉の木で、100 % → 225 % の 1 フレームを NativeAOT で Intel N100 で測り、ここに書く
+- 割り当て: 2 は割り当てない。自分で大きさを付けた葉の、伸ばす前の値の表（下の「メモリ」）を、倍率が 1 から離れた時に 1 回作る
+
+**100 % の時の費用（作り手の選択）:** 倍率が 1 の間は、何も払わない。葉の大きさを解く時は、倍率が 1 かを比べるだけで、式を計算しない。葉をたどることも、表を作ることもない。フレームの経路（layout と描画）は、どの倍率でも今のままである。
+
+**メモリ（作り手の選択）:**
+
+- 文字の葉（`TextLeaf`）は大きくならない。自分で大きさを付けた葉は、効く大きさ（`TextLeaf.Style.Size`）が伸ばした値になるので、伸ばす前の値を別の表に持つ。表は、倍率が 1 から離れた時に、その時の葉の値（伸ばす前）から作り、倍率が 1 に戻ると捨てる。自分で付けた行の高さ（今の `TextStyleTables.OwnLineHeights`）と同じく、木の表に持つ。1 項目は、葉の手札と float で、`Dictionary<NodeHandle, float>` の 1 項目の大きさである
+- 文字のスタイルの印（`TextStyleFields`、`ushort`）に 2 ビットを足す（今は 10 ビットを使う）。容器の値（`InheritedTextStyle`）に、切るかどうかと上限の float を足す。付けた容器にだけ作るので（§3.2「容器の持ち方」）、付けない箱は何も払わない
+- 木は今の倍率を 1 つ持ち、窓の核はシグナルを 1 つ持つ
+
+**確かめ方:**
+
+- `XylemUI.Core.Tests`: 式の値（上の表の 8 つ。1 より小さい大きさと 751 より上）、切る口と上限の優先の順（近い方が勝つ、入れ子の `true`）、上限が元の大きさの m 倍であること、行の高さの倍率が変わらないこと、自分で大きさを付けた葉が 100 % → 225 % → 100 % で元に戻ること、倍率が変わった時に印される葉の数が大きさの変わった葉の数と同じであること、100 % で葉をたどらないこと、変わる時の割り当てが表を作る 1 回だけであること、一覧のアンカーの行が同じ所に残ること、`FixedExtent` が変わらないこと
+- `XylemUI.Primitives.Tests`: アイコンが既定で伸びず、`scalesWithText: true` で伸び、`TextScaling(false)` の下では伸びないこと
+- `XylemUI.Platform.Windows.Tests`: `IUISettings2` のイベントのハンドラが、UI スレッドの列に読み直しを置くだけであること（今の `Win32AutoHideScrollBarsWatch` のテストと同じ形）
+- 画像（Windows、WARP）: Fluent の部品の golden を、150 % と 225 % で撮り、1 枚ずつ見る（作り手の選択）。100 % の今の golden が 1 枚も変わらないこと
+- 手の確かめ: Windows の設定で 100 % → 225 % → 100 % と変え、動いているアプリが変わることを、Gallery で見る
+
+**実装の分け方（ロードマップ）:** 実装の 1 つ目が Core と Primitives と Windows のホスト（行 AX11a）、実装の 2 つ目が Fluent の部品の高さとタイトルバーと golden（行 AX11b）、実装の 3 つ目が Web ページ（行 AX11c。行 AX11a と #2588 の後）である。Linux は行 P04、macOS は行 P06 が入れる。
+
+---

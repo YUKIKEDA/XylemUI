@@ -6864,7 +6864,7 @@ public FoldRanges? Folding { get; init; } = FoldRanges.Indent;           // null
 
 **Fluent の見た目（`Fluent.CodeField`、`Fluent.DocumentView`）:** Fluent v9 にも WinUI にも、色分けのあるコードの部品は無い。v9 にあるのは、文字の部品の等幅の書体（`react-text` の `Text.types.ts` 33 行目の `monospace`）と、その書体の組 `fontFamilyMonospace`（Consolas、`tokens/src/global/fonts.ts` 41 行目）である。
 
-- 欄の枠・角・フォーカスの線は `Fluent.TextArea` と同じ、書体は `fontFamilyMonospace`、大きさは 14/20 である
+- 欄の枠・角・フォーカスの線は `Fluent.TextArea` と同じ、書体は `fontFamilyMonospace`、大きさは 14/20 である。OS の文字の大きさでは、ほかの文字と同じく伸びる（行 AX11、§4.17「掛ける所」。アプリは `.TextScaling(false)` で止める）
 - コードブロックの地は `colorNeutralBackground3`、角は `borderRadiusMedium`、余白は 12 である。行番号は `colorNeutralForeground3` で、キャレットのある行だけ `colorNeutralForeground1` にし、その行を細い枠で囲む（枠は決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067660759)））
 - 種類ごとの色は、パレットのトークンから選び、地との比を 4.5 以上にする（ライト、ダーク）。ハイコントラストでは色分けをせず、文字の色 1 つで出す。色の組は、種類ごとに分ける案に決定（[https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8067659915)）した
 
@@ -8635,6 +8635,14 @@ public enum TitleBarHeight : byte { Compact, Expanded }  // 32 と 48。名前�
 - **確かめ方:** §6.0.2「確かめ方」の golden と層 5
 - **sample（決定（実装の PR 3 の問い 2）、同じコメント）:** `samples/TitleBar` に、Fluent の棒の上に題と検索の欄を置いた窓を足した。棒は部品を持つので 48 の高さ（`TitleBarHeight.Expanded`）にする。Gallery のページは行 G1 が足す。`XylemUI.E2E` の `titlebar` の場面は素の箱の棒のまま変えない
 - **題を切ること（決定、2026-12-22、[Issue #1105 のコメント 7954765059](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7954765059)）:** 棒は、中身の箱に `TextTrimming(TextTrimming.End)` を書き、中の文字の葉が受け継ぐ（§4.13）。棒が狭くて題が入らなければ、題の末尾を「…」で切る。WinUI の TitleBar も、題と副題を `CharacterEllipsis` で切り、全文のツールチップは出さない（`controls/dev/TitleBar/TitleBar.xaml` 241・256 行目、microsoft-ui-xaml 3f2cbed）。ツールチップは出さず、全文は a11y の名前で読む。中身が自分で `TextTrimming` を書けば、それが勝つ。検索の欄の文字は、TextField が None を書くので切らない。アイコン（`Primitive.Icon`）は自分で None を書くので、切らず、縮まない。切る葉の自動の最小の幅は 0 だが、題を包む箱は今のままなので、アプリが題を行で包むなら、その行に `MinWidth(0)` を書く（§4.13「自動の最小の幅」。`samples/TitleBar` がそうしている）
+
+**OS の文字の大きさ（行 AX11、§4.17）:** Windows の「テキストのサイズ」で文字が伸びた時の、Fluent の部品の見た目である。100 % の時の見た目は変わらない。
+
+- **部品の高さ（決定、[Issue #2592 の 1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310270769)）:** 文字の入る箱の決まった高さ（`.Height`）を、最低の高さ（`.MinHeight`）に変え、文字に合わせて伸ばす。WinUI の部品も最低の高さを使う（§4.17「部品の高さ」）。今の `src/XylemUI.Theme.Fluent` には、`.Height(` が 46 のファイルに 105 か所、`MinHeight(` が 41 か所ある（コミット `cc06f41e9` で数えた）。文字の入らない箱（アイコンだけの箱、区切りの線、色の見本など）は変えない。どの 1 か所を変えるかは、行 AX11b が 1 つずつ見て PR に並べる。文字の欄の高さ（Small 24・Medium 32・Large 40）も、最低の高さになる
+- **タイトルバー（決定、[2 巡目の後半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310412380)）:** 上の「タイトルバーの見た目」の棒の高さ 32 と 48 を、最低の高さにする。題が入らなくなると棒が伸び、最小化・最大化・閉じるのボタンも棒と同じ高さになる。ボタンの字形（10 論理画素）は伸ばさない（下の「アイコン」）
+- **アイコン（導いた）:** 部品の中のアイコンは、既定のとおり伸ばさない（§4.17「アイコン」）。アイコンは箱の真ん中に描くので（§5.0.4）、伸びた行の中でも真ん中に残る
+- **日付と時刻の列:** 行は最初に並べた行の長さを取るので、文字と一緒に伸びる（§4.17「長い一覧」）
+- **確かめ方（作り手の選択）:** 部品の組ごとの golden を、150 % と 225 % で撮り、1 枚ずつ見る。100 % の今の golden は 1 枚も変わらない
 
 **Mica と Acrylic:**
 - **v1 で入れるもの**: ウィンドウ背景の **Mica**（Mica のウィンドウは背景が不透明でないので、文字は ClearType でなくグレースケールで描く。§5.0.3「ClearType」）。DWM のシステムバックドロップ（Windows 11 22H2 以降）を使い、フレームワーク側ではぼかしの描画をしない。対応しない環境（Windows 11 21H2・macOS・Linux）ではテーマの単色にフォールバックする（§11.2）。入れるのは行 TB1 で、Mica の窓だけを DirectComposition の premultiplied のスワップチェーンで描く（Issue #995 の Grill の 2 巡目でオーナーが決定。§5.2、§6.0.2「Mica の描き方」）。窓が Mica かは `WindowSurface.UsesMica` で読み、`FluentRoot.Wrap` はその窓で根の箱の背景を塗らない（決定（PR #1012 の問い 11）、§6.0.2）
