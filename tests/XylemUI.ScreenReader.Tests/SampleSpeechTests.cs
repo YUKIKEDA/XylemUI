@@ -1722,8 +1722,9 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to the header; Control+Shift+Right and Control+Shift+Left, which move Name and take it back; Tab to the rows; Right; End;
-    ///   Down; F2.
+    /// - Tab to the header; Control+Shift+Right, which moves Name, and wait 1.5 seconds; Control+Shift+Left, which takes it back, and wait
+    ///   as long; Tab to the rows; Right; End; Down; F2. Without the waits the two moves are one burst, whose last text is read only
+    ///   once no change has come for half a second.
     ///
     /// Expected:
     /// - Tab into the rows reads the first row's first cell, notes.txt, as a data item of the data grid; Right reads Text, End
@@ -1738,7 +1739,9 @@ public sealed class SampleSpeechTests
         var keys = new KeySteps();
         int header = keys.Add("tab");
         int after = keys.Add("ctrl+shift+right");
+        int afterEnd = keys.Add("wait:1500");
         int back = keys.Add("ctrl+shift+left");
+        int backEnd = keys.Add("wait:1500");
         int rows = keys.Add("tab");
         int right = keys.Add("right");
         int end = keys.Add("end");
@@ -1748,8 +1751,8 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text);
 
         log.AssertSaid(header, "データグリッド", "data grid");
-        log.AssertSaid(after, "Nameを 2 列目に移しました（全 3 列）", "Moved Name to column 2 of 3");
-        log.AssertSaid(back, "Nameを 1 列目に移しました（全 3 列）", "Moved Name to column 1 of 3");
+        log.AssertSaid(after, afterEnd, "Nameを 2 列目に移しました（全 3 列）", "Moved Name to column 2 of 3");
+        log.AssertSaid(back, backEnd, "Nameを 1 列目に移しました（全 3 列）", "Moved Name to column 1 of 3");
         log.AssertSaid(rows, "notes.txt データ項目", "notes.txt data item");
         log.AssertSaid(right, "Text データ項目", "Text data item");
         log.AssertSaid(end, "4 KB データ項目", "4 KB data item");
