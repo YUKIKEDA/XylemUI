@@ -195,7 +195,7 @@
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
-//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits]
+//   textruns [--lines N] [--samples N] [--a11y-tree] [--no-edits] [--character-only] [--native-padding N]
 //                              a focused field of 10,000 lines: the accessibility stage after a scroll, a caret move, a character,
 //                              and Enter, in a hidden window's tree; with --a11y-tree, in the tree alone; with --no-edits, only the
 //                              first two (row P02g2, TextRunCost.cs)
@@ -334,6 +334,9 @@
 //                              frame stages of the frame that switches the tab and of the frames where the selected indicator
 //                              slides, and the bytes of each over 1,000 switches; plain: the same tabs with Primitive.Tabs and no
 //                              look; bold: plain with the selected tab's text at weight 600 (row B3's theme, FluentTabsCost.cs)
+//   fluent-rows                no GPU: making and taking out a Fluent.ListBox, a Fluent.Tree, and a Fluent.ColumnView of 10,000 rows
+//                              in 1,200 x 800, the rows their ranges show made: the medians, the bytes, and the nodes (Issue #1800,
+//                              FluentRowCost.cs)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
@@ -624,7 +627,9 @@ return SceneErrors.Finish(
             lines: Option("--lines", 10_000),
             samples: Option("--samples", 101),
             treeOnly: args.Contains("--a11y-tree"),
-            edits: !args.Contains("--no-edits")
+            edits: !args.Contains("--no-edits"),
+            characterOnly: args.Contains("--character-only"),
+            nativePadding: Option("--native-padding", 0)
         ),
         "menu" => MenuCost.Run(),
         "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
@@ -731,6 +736,7 @@ return SceneErrors.Finish(
         "viewbox" => ViewboxCost.Run(),
         "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
         "expander" => ExpanderCost.Run(),
+        "fluent-rows" => FluentRowCost.Run(),
         "fluent-tabs" => FluentTabsCost.Run(args.Length > 1 && args[1] is "plain" or "bold" ? args[1] : string.Empty),
         "splitview" => SplitViewCost.Run(),
         "fluent-step" => FluentStepCost.Run(args.Length > 1 && args[1] == "primitive"),
@@ -744,6 +750,7 @@ return SceneErrors.Finish(
         "pager" => PagerCost.Run(),
         "animations" => AnimationCost.Run(),
         "scroll-frames" => ScrollFrameCost.Run(args.Contains("--zoom") ? ScrollFrameZoom.Set : null),
+        "text-scroll" => TextScrollCost.Run(),
         "frame-times" => FrameTimesCost.Run(),
         "transitions" => TransitionCost.Run(),
         "show-motion" => ShowMotionCost.Run(),
