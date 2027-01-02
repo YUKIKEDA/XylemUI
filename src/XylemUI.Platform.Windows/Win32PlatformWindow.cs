@@ -320,6 +320,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public void SetEnabled(bool enabled) => Window.SetEnabled(enabled);
 
     /// <inheritdoc/>
+    public void SetOwner(IPlatformWindow owner) => Window.SetOwner(((Win32PlatformWindow)owner).Window);
+
+    /// <inheritdoc/>
     public Vector2 ClientToScreen(Vector2 clientPoint) => Window.ToScreen(clientPoint);
 
     /// <inheritdoc/>

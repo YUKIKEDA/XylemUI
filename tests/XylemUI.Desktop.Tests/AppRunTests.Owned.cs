@@ -58,6 +58,177 @@ public sealed partial class AppRunTests
         });
 
     /// <summary>
+    /// Windows keeps an open window above the owner it is given and hides it with that one, and no more with the old owner, whose end
+    /// leaves it open (design §2.7, "別の窓へ移す時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two top-level windows, the first of which owns an open one, whose scope is the app's, as that of a part that outlives the window
+    ///   it was made in.
+    ///
+    /// Steps:
+    /// - Activate the second; give it the owned window. Activate it. Minimize the first, set it normal. Minimize the second, set it
+    ///   normal. Close the first.
+    ///
+    /// Expected:
+    /// - The owned window is below the second before, and above it at once after; the second stays the active one, and its HWND is the
+    ///   owned window's owner.
+    /// - It is above the second when that one is activated, and at no time a topmost window. It shows and runs frames except while the second is minimized.
+    /// - It is open after the first closed, and its HWND exists.
+    /// </remarks>
+    [Fact]
+    public void OwnedWindow_GivenAnotherOwner_FollowsThatOne() =>
+        ui.Invoke(() =>
+        {
+            WindowHandle first = null!;
+            WindowHandle second = null!;
+            WindowHandle owned = null!;
+            var log = new List<string>();
+            _ = RunApp(
+                () =>
+                {
+                    first = XylemApp.OpenWindow(Box, Small);
+                    second = XylemApp.OpenWindow(Box, Small);
+                    _ = Scope.Run(AppCore.Current!.RootScope, () =>
+                        OwnedWindow.Create(first.Core, Signal.Create(true), Box, new OwnedWindowOptions("owned", 200, 100))
+                    );
+                },
+                () =>
+                {
+                    owned = Assert.Single(first.Owns);
+                    second.Activate();
+                },
+                () =>
+                {
+                    Order("before");
+                    owned.Core.Owned!.MoveTo(second.Core);
+                    Order("moved");
+                },
+                () => second.Activate(),
+                () =>
+                {
+                    Order("activated");
+                    first.SetState(WindowState.Minimized);
+                },
+                () =>
+                {
+                    Visible("old minimized");
+                    first.SetState(WindowState.Normal);
+                },
+                () => second.SetState(WindowState.Minimized),
+                () =>
+                {
+                    Visible("new minimized");
+                    second.SetState(WindowState.Normal);
+                },
+                () =>
+                {
+                    Visible("new back");
+                    first.Close();
+                },
+                () => log.Add($"old closed: {owned.IsOpen} {IsWindow(Native(owned).Hwnd) != BOOL.FALSE}")
+            );
+
+            Assert.Equal(
+                [
+                    "before: above False, owner False, active True, topmost False",
+                    "moved: above True, owner True, active True, topmost False",
+                    "activated: above True, owner True, active True, topmost False",
+                    "old minimized: True True",
+                    "new minimized: False False",
+                    "new back: True True",
+                    "old closed: True True",
+                ],
+                log
+            );
+
+            void Order(string step) =>
+                log.Add(
+                    $"{step}: above {IsAbove(Native(owned).Hwnd, Native(second).Hwnd)}, owner {GetWindow(Native(owned).Hwnd, GW_OWNER) == Native(second).Hwnd}, active {second.Core.Window.IsActive}, topmost {(GetWindowLongPtrW(Native(owned).Hwnd, GWL.GWL_EXSTYLE) & WS.WS_EX_TOPMOST) != 0}"
+                );
+
+            void Visible(string step) => log.Add($"{step}: {IsWindowVisible(Native(owned).Hwnd) != BOOL.FALSE} {owned.Core.Window.IsShowing}");
+        });
+
+    /// <summary>
+    /// A window given to another owner while one of the two owners is minimized is hidden as the new one is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two top-level windows, each of which owns an open one; the second's owns another.
+    ///
+    /// Steps:
+    /// - Minimize one of the two; give the second, or the window it owns, the first's owned window; set the minimized one normal.
+    ///
+    /// Expected:
+    /// - The first minimized: the owned window is hidden, then visible from the move on. The second minimized: it is visible, hidden by
+    ///   the move, and visible again when the second is back. Its frames run while it is visible.
+    /// - Given to the window the second owns, it is as the one that window opened: Windows hides only the windows a minimized one owns
+    ///   itself.
+    /// </remarks>
+    /// <param name="fromMinimized">Whether the old owner is the minimized one.</param>
+    /// <param name="nested">Whether the new owner is the window the second one owns.</param>
+    /// <param name="expected">Whether the owned window is visible and runs its frames before the move, after it, and at the end.</param>
+    [Theory]
+    [InlineData(true, false, "False False, True True, True True")]
+    [InlineData(false, false, "True True, False False, True True")]
+    [InlineData(false, true, "True True, True True, True True")]
+    public void OwnedWindow_GivenAnotherOwner_IsHiddenAsThatOne(bool fromMinimized, bool nested, string expected) =>
+        ui.Invoke(() =>
+        {
+            WindowHandle first = null!;
+            WindowHandle second = null!;
+            WindowHandle owned = null!;
+            var log = new List<string>();
+            var natural = new List<string>();
+            _ = RunApp(
+                () =>
+                {
+                    first = XylemApp.OpenWindow(() => Window(Signal.Create(true), Box, new OwnedWindowOptions("owned", 200, 100)), Small);
+                    second = XylemApp.OpenWindow(
+                        () =>
+                            Window(
+                                Signal.Create(true),
+                                () => Window(Signal.Create(true), Box, new OwnedWindowOptions("natural", 200, 100)),
+                                new OwnedWindowOptions("nested", 200, 100)
+                            ),
+                        Small
+                    );
+                },
+                () =>
+                {
+                    owned = Assert.Single(first.Owns);
+                    (fromMinimized ? first : second).SetState(WindowState.Minimized);
+                },
+                () =>
+                {
+                    Visible();
+                    owned.Core.Owned!.MoveTo((nested ? Assert.Single(second.Owns) : second).Core);
+                },
+                () =>
+                {
+                    Visible();
+                    (fromMinimized ? first : second).SetState(WindowState.Normal);
+                },
+                Visible
+            );
+
+            Assert.Equal(expected, string.Join(", ", log));
+            if (nested)
+            {
+                Assert.Equal(natural, log);
+            }
+
+            void Visible()
+            {
+                log.Add(State(owned));
+                natural.Add(State(second.Owns[0].Owns[0]));
+            }
+
+            static string State(WindowHandle window) => $"{IsWindowVisible(Native(window).Hwnd) != BOOL.FALSE} {window.Core.Window.IsShowing}";
+        });
+
+    /// <summary>
     /// The hidden window that receives a tray icon's messages owns none of the app's windows, and keeps no app open: the app ends with
     /// its last window (design §6.0.3, "トレイ"; §6.0.1, "Win32 の持ち主のある窓").
     /// </summary>

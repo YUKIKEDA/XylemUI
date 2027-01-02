@@ -856,4 +856,209 @@ public sealed class OwnedWindowTests
             _ = app.PumpAndSettle();
         }
     }
+
+    /// <summary>
+    /// A window given another owner is that one's from then on: it is hidden with it, closes with it, and stays open when the old owner
+    /// closes (design §2.7, "別の窓へ移す時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two top-level windows, the first of which owns an open one, whose text reads a signal and whose Closing logs the reason. Its
+    ///   scope is the app's, as that of a part that outlives the window it was made in.
+    ///
+    /// Steps:
+    /// - Move the window to the second inside a batch, and read its owner there and after it. Minimize the first and write the text; set
+    ///   it normal. The same with the second. Close the first, and then the second, with their handles.
+    ///
+    /// Expected:
+    /// - The app's list has it under the second inside the batch already, and the OS's window after it.
+    /// - It draws the text while the first is minimized, and not while the second is.
+    /// - It is open after the first closed, which asks nothing, and the second's close asks it with OwnerClosing and closes it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnerChanges_TheWindowFollowsTheNewOne()
+    {
+        var log = new List<WindowCloseReason>();
+        Signal<string> text = Signal.Create("a");
+        OwnedWindow block = null!;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
+        HeadlessWindow first = app.Windows[0];
+        HeadlessWindow second = app.OpenWindow(Box);
+        _ = Scope.Run(AppCore.Current!.RootScope, () =>
+            block = OwnedWindow.Create(
+                first.Core,
+                Signal.Create(true),
+                () => Elements.Text(text.Get),
+                new OwnedWindowOptions { Closing = question => log.Add(question.Reason) }
+            )
+        );
+        _ = app.PumpAndSettle();
+        HeadlessWindow owned = app.Windows[2];
+        HeadlessWindow? before = owned.Owner;
+        HeadlessWindow? inside = null;
+        WindowHandle[] inList = [];
+
+        ReactiveRuntime.Batch(() =>
+        {
+            block.MoveTo(second.Core);
+            inList = [.. second.Handle!.Owns];
+            inside = owned.Owner;
+        });
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((first, first, second), (before, inside, owned.Owner));
+        Assert.Equal([owned.Core.Handle!], inList);
+        Assert.Empty(first.Handle!.Owns);
+        Assert.Equal((1, 0), (PresentsWhileMinimized(first, "b"), PresentsWhileMinimized(second, "c")));
+
+        first.Handle.Close();
+        _ = app.PumpAndSettle();
+        Assert.Equal([second, owned], app.Windows);
+        Assert.Empty(log);
+
+        second.Handle!.Close();
+        Assert.Empty(app.Windows);
+        Assert.Equal([WindowCloseReason.OwnerClosing], log);
+
+        int PresentsWhileMinimized(HeadlessWindow window, string written)
+        {
+            window.Handle!.SetState(WindowState.Minimized);
+            _ = app.PumpAndSettle();
+            int presents = owned.PresentCount;
+            text.Set(written);
+            _ = app.PumpAndSettle();
+            int drawn = owned.PresentCount - presents;
+            window.Handle.SetState(WindowState.Normal);
+            _ = app.PumpAndSettle();
+            return drawn;
+        }
+    }
+
+    /// <summary>
+    /// An open modal window stays with the window that waits for its answer when its part moves; opened again, it is the new owner's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two top-level windows, the first of which owns an open modal one.
+    ///
+    /// Steps:
+    /// - Move the part to the second; close the modal window by its signal and open it again.
+    ///
+    /// Expected:
+    /// - After the move: the modal window's owner is the first, which takes no input; the second does.
+    /// - Closed: both do. Open again: its owner is the second, which takes no input; the first does.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnerChanges_OpenModalWindowStaysUntilItCloses()
+    {
+        Signal<bool> open = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Window(open, Box, new OwnedWindowOptions { IsModal = true }));
+        HeadlessWindow first = app.Windows[0];
+        HeadlessWindow second = app.OpenWindow(Box);
+        _ = app.PumpAndSettle();
+        HeadlessWindow modal = app.Windows.Single(window => window.Owner is not null);
+
+        modal.Core.Owned!.MoveTo(second.Core);
+        _ = app.PumpAndSettle();
+        Assert.Equal((first, false, true), (modal.Owner, first.TakesInput, second.TakesInput));
+
+        open.Set(false);
+        _ = app.PumpAndSettle();
+        Assert.Equal((2, true, true), (app.Windows.Count, first.TakesInput, second.TakesInput));
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        Assert.Equal((second, true, false), (app.Windows[2].Owner, first.TakesInput, second.TakesInput));
+    }
+
+    /// <summary>
+    /// A part that moves while its window waits for the old owner to show opens it over the new one, once.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open top-level window, and the root function of another, which declares an open window and moves it to the first.
+    ///
+    /// Steps:
+    /// - Open the other one.
+    ///
+    /// Expected:
+    /// - One owned window, whose owner is the first window; it opened inside the root function, before the other window had its handle.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnerChanges_WindowThatWaits_OpensOverTheNewOne()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(Box);
+        HeadlessWindow first = app.Windows[0];
+        int inside = 0;
+
+        HeadlessWindow second = app.OpenWindow(() =>
+        {
+            OwnedWindow.Create(UiWindow.Current!.Core!, Signal.Create(true), Box, new OwnedWindowOptions()).MoveTo(first.Core);
+            inside = first.Handle!.Owns.Count;
+            return Box();
+        });
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(1, inside);
+        Assert.Equal(first, Assert.Single(app.Windows, window => window.Owner is not null).Owner);
+        Assert.Empty(second.Handle!.Owns);
+    }
+
+    /// <summary>
+    /// A part that the root function of a new window takes brings its open window along, once the new window is open; a new window that
+    /// fails to open leaves it with the old owner.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A top-level window that owns an open one.
+    ///
+    /// Steps:
+    /// - Open a window whose root function moves the part to itself, and whose wrapper throws after it or not.
+    ///
+    /// Expected:
+    /// - Inside the root function the first window owns it. Afterwards the new window does, or, when the wrapper threw, still the first.
+    /// </remarks>
+    /// <param name="fails">Whether the wrapper throws.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OwnerChanges_ToAWindowThatOpens(bool fails)
+    {
+        bool failsNow = false;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Window(Signal.Create(true), Box),
+            new HeadlessOptions
+            {
+                RootWrapper = root =>
+                {
+                    Element made = root();
+                    return failsNow ? throw new InvalidOperationException("The wrapper failed.") : made;
+                },
+            }
+        );
+        _ = app.PumpAndSettle();
+        HeadlessWindow first = app.Windows[0];
+        HeadlessWindow owned = app.Windows[1];
+        int inside = 0;
+        failsNow = fails;
+        HeadlessWindow? made = null;
+
+        Exception? thrown = Record.Exception(() =>
+            made = app.OpenWindow(() =>
+            {
+                owned.Core.Owned!.MoveTo(UiWindow.Current!.Core!);
+                inside = first.Handle!.Owns.Count;
+                return Box();
+            })
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((fails, 1), (thrown is not null, inside));
+        Assert.Equal(fails ? first : made, owned.Owner);
+        Assert.Equal(fails ? 1 : 0, first.Handle!.Owns.Count);
+    }
 }

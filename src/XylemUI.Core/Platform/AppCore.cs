@@ -22,6 +22,9 @@ internal sealed class AppCore : IDisposable
     // The cores of the windows that closed inside a batch, an effect, or a frame: their OS windows go after it, or with the app.
     private readonly Queue<WindowCore> _toDestroy = new();
 
+    // The open windows that have another owner, which the OS is not told yet.
+    private readonly Queue<WindowHandle> _toReown = new();
+
     // The developer tools' windows, which no rule of the app counts (design §12.6, "画面").
     private readonly List<WindowCore> _tools = [];
 
@@ -363,6 +366,30 @@ internal sealed class AppCore : IDisposable
     {
         UiThread.VerifyAccess();
         CloseNow(handle, inFlow: true);
+    }
+
+    /// <summary>
+    /// Gives a window that another one owns another owner. The app's own lists change now; the OS's window does after the reactive flow
+    /// and a frame, as the OS calls the app's windows back (design §2.7, "別の窓へ移す時").
+    /// </summary>
+    /// <param name="handle">The window, which is open.</param>
+    /// <param name="change">What makes the new owner the window's (<see cref="OwnedWindow.Owner"/>), which has its handle.</param>
+    [UiThreadOnly]
+    public void MoveOwnedWindow(WindowHandle handle, Action change)
+    {
+        UiThread.VerifyAccess();
+        _ = Remove(handle);
+        change();
+        handle.Owner!.Own(handle);
+        _toReown.Enqueue(handle);
+        if (IsInFlow)
+        {
+            _host!.Post(ReownMoved);
+        }
+        else
+        {
+            ReownMoved();
+        }
     }
 
     /// <summary>
@@ -740,6 +767,7 @@ internal sealed class AppCore : IDisposable
             Post(handle.CloseByUser);
         }
 
+        core.Handled();
         core.OpenWaiting();
         return handle;
     }
@@ -804,10 +832,20 @@ internal sealed class AppCore : IDisposable
         _host?.Post(DestroyClosed);
     }
 
+    private void ReownMoved()
+    {
+        while (_toReown.TryDequeue(out WindowHandle? handle))
+        {
+            handle.Core.Window.SetOwner(handle.Owner!.Core.Window);
+        }
+    }
+
     private void DestroyClosed()
     {
         try
         {
+            // First, as the OS destroys a window with the one it knows as its owner.
+            ReownMoved();
             while (_toDestroy.TryDequeue(out WindowCore? core))
             {
                 core.Dispose();

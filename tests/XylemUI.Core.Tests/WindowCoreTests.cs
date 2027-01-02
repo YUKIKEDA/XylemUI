@@ -2129,6 +2129,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public void SetEnabled(bool enabled) { }
 
+        public void SetOwner(IPlatformWindow owner) { }
+
         public bool HearsAnnouncements => true;
 
         public void Announce(string message, AnnouncePriority priority) => Requests.Add($"announce {message} {priority}");

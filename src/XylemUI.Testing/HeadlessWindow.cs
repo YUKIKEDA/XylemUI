@@ -116,7 +116,7 @@ public sealed class HeadlessWindow
     /// <summary>
     /// Gets the window that owns this one (<see cref="Elements.Window"/>); <see langword="null"/> for a top-level window.
     /// </summary>
-    public HeadlessWindow? Owner { get; }
+    public HeadlessWindow? Owner { get; private set; }
 
     /// <summary>
     /// Gets a value indicating whether the window is the active one, which has the keyboard. The first window is active from the start,
@@ -647,6 +647,16 @@ public sealed class HeadlessWindow
     /// Puts the window in front of the others, as the OS does with a window that is pressed.
     /// </summary>
     internal void Raise() => _app.Raise(this);
+
+    /// <summary>
+    /// Takes that the OS gave the window another owner: it is hidden with that one.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    internal void TakeOwner(HeadlessWindow owner)
+    {
+        Owner = owner;
+        UpdateVisible();
+    }
 
     /// <summary>
     /// Runs or stops the frames of the window and of the windows it owns, after one was minimized or came back.

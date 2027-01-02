@@ -881,6 +881,8 @@ internal static class ThemeFollowCost
 
         public void SetEnabled(bool enabled) { }
 
+        public void SetOwner(IPlatformWindow owner) { }
+
         public bool HearsAnnouncements => false;
 
         public void Announce(string message, AnnouncePriority priority) { }

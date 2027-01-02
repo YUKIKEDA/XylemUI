@@ -41,7 +41,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     private static bool _classRegistered;
 
     private readonly nint _id;
-    private readonly Win32Window? _owner;
+    private Win32Window? _owner;
     private HWND _hwnd;
 
     // The windows this one owns that wait for their file dialog before they are destroyed, whether this one waits for them to be
@@ -428,6 +428,43 @@ public sealed unsafe partial class Win32Window : IDisposable
     }
 
     /// <summary>
+    /// Gives the window another owner. Windows acts on the new owner only when that one is activated, minimized, or restored later
+    /// (<c>AppRunTests.OwnedWindow_GivenAnotherOwner_FollowsThatOne</c>): the order of the two windows, and whether the window is hidden
+    /// with a minimized owner, are put right here.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void SetOwner(Win32Window owner)
+    {
+        UiThread.VerifyAccess();
+        _owner = owner;
+        if (!IsAlive || !owner.IsAlive)
+        {
+            return;
+        }
+
+        _ = SetWindowLongPtrW(_hwnd, GWLP.GWLP_HWNDPARENT, (nint)owner._hwnd);
+        if (!IsAbove(owner))
+        {
+            // Right above the owner; GetWindow gives HWND_TOP, which is null, when the owner is the top one.
+            _ = SetWindowPos(
+                _hwnd,
+                GetWindow(owner._hwnd, GW_HWNDPREV),
+                0,
+                0,
+                0,
+                0,
+                SWP.SWP_NOMOVE | SWP.SWP_NOSIZE | SWP.SWP_NOACTIVATE | SWP.SWP_NOOWNERZORDER
+            );
+        }
+
+        // As Windows does when the owner is minimized and restored: what it hides so, it shows again so. An owner that has not shown
+        // yet hides nothing.
+        _ = ShowOwnedPopups(owner._hwnd, IsIconic(owner._hwnd) == BOOL.FALSE);
+    }
+
+    /// <summary>
     /// Asks the window to close, as the close button does. The window is destroyed when the message loop handles the request.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
@@ -513,6 +550,19 @@ public sealed unsafe partial class Win32Window : IDisposable
 
         _ = ShowWindow(_hwnd, SW.SW_HIDE);
         return true;
+    }
+
+    private bool IsAbove(Win32Window other)
+    {
+        for (HWND at = GetWindow(_hwnd, GW_HWNDNEXT); at != HWND.NULL; at = GetWindow(at, GW_HWNDNEXT))
+        {
+            if (at == other._hwnd)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A command of the system menu, posted: a click's handler runs inside the input's dispatch, where ShowWindow would run the

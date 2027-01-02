@@ -51,6 +51,9 @@ internal sealed class WindowCore : IDisposable
     // The windows this one owns that wait to open (WhenOwns), and what keeps it from taking input: its open modal windows and file
     // dialog.
     private List<Action>? _waiting;
+
+    // What waits for the window's handle (WhenHandled).
+    private List<Action>? _unhandled;
     private int _modals;
 
     /// <summary>
@@ -431,6 +434,38 @@ internal sealed class WindowCore : IDisposable
         else if (!IsClosed)
         {
             (_waiting ??= []).Add(open);
+        }
+    }
+
+    /// <summary>
+    /// Runs a callback once the window has its handle, before or after it shows: now, or when it has opened (<see cref="Handled"/>).
+    /// It does not run when the window fails to open.
+    /// </summary>
+    /// <param name="callback">The callback.</param>
+    public void WhenHandled(Action callback)
+    {
+        if (Handle is null)
+        {
+            (_unhandled ??= []).Add(callback);
+        }
+        else
+        {
+            callback();
+        }
+    }
+
+    /// <summary>
+    /// Runs what waited for the window's handle, in order.
+    /// </summary>
+    public void Handled()
+    {
+        if (_unhandled is { } callbacks)
+        {
+            _unhandled = null;
+            foreach (Action callback in callbacks)
+            {
+                callback();
+            }
         }
     }
 
