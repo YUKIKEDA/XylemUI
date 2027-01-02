@@ -5592,6 +5592,20 @@ Rejected:
 
 ---
 
+## 形どうしの計算と変換（行 R15、Issue #1743）
+
+Decision（オーナーが決定: https://github.com/YUKIKEDA/XylemUI/issues/1743#issuecomment-8296908822 、名前: https://github.com/YUKIKEDA/XylemUI/issues/1743#issuecomment-8296982488 ）:
+  2 つの形から `Combine` で 1 つの形を作る。計算は、合わせる・重なりだけ・引く・重なりを除く、の 4 つで、`PathOperation` の値で渡す。結果は曲線のまま残す。形の変換 `Transform` も持つ。どちらにも、前に作った形へ書き直す `Into` の付くメソッドを持つ（設計書 §5.0「形どうしの計算と変換」）。
+Reason:
+  図形を編集するアプリは、合わせた形の輪郭に線を引き、後から拡大する。曲線のままなら、拡大しても滑らかである。ドラッグの間は形が毎フレーム変わるので、行 R5 の「毎フレーム変わる形を確保 0 で描く」に、計算の結果も入れる。計算の種類を値で渡すと、使う人が選んだ計算をそのまま渡せる。Flutter 3.47.8 の `Path.combine`（`painting.dart` 3157 行目）と Avalonia 12.1.4 の `CombinedGeometry` も、種類を列挙型で受け取る。
+Rejected:
+  - 計算ごとにメソッドを分ける（`Union`・`Intersect`・`Except`・`Xor` と、それぞれの `Into`）。種類を選ばせるアプリに分岐が要り、メソッドが 8 つになる
+  - 計算を、合わせる・重なりだけ・引く、の 3 つにする。重なりを除く計算は、Flutter・Avalonia・WPF・Win2D のどれにもある
+  - 結果を短い直線に替える。後から拡大すると角が見える
+  - 結果をいつも新しい形にする。毎フレーム変わる形で、フレームごとに確保する
+  - 変換を別の行にする。ずらした形どうしを合わせるアプリが、全部の点を計算し直すことになる
+  - Flutter の `reverseDifference`（2 つ目から 1 つ目を引く）を持つ。2 つの形を入れ替えれば同じ結果になる（導いた）
+
 ## ジェスチャーとスクロールする箱の拡大（行 I2）
 
 Decision（Issue #1803 の Grill。2026-12-23 と 2026-12-24 にオーナーが 15 個とも推奨の案を選んで決定）:
@@ -6384,3 +6398,14 @@ Rejected:
   - Chromium の `img` の形（置き換え要素の auto の幅は、絵の幅のまま。40×20 で Block からはみ出す）。伸ばした Flex の列の中の絵（30×15）と値が変わる
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
+
+## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:
+  見出しの行が今の行の間、`CurrentCell` は `null` である。覚えていた列は表の内に持ち、↓ でデータの行へ戻るとその列に戻る。今のグループをアプリが読む口は足さない。
+
+Reason:
+  公開の型 `Signal<DataGridCellKey<TKey, TColumnKey>?>` を変えずに済む。Avalonia DataGrid 12.1.2 も、見出しの上では今の行の項目を `null` にする（`DataGrid.cs` 1885〜1888 行目）。WinUI の TableView（microsoft-ui-xaml `63a885f3d6`）は、今のセルをアプリに見せない。口は後から足しても、今のアプリは壊れない。
+
+Rejected:
+  - 見出しも表せる値にする（`CurrentCell` の型に見出しの鍵を足す）。公開の型が変わり、今のセルを読むアプリが全部、見出しの場合を扱う必要が出る。上流の 2 つにも、今のグループを渡す口は無い
