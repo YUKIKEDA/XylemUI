@@ -385,6 +385,7 @@ public static partial class Primitive
             Scope.OnCleanup(_blink.Stop);
             Scope.OnCleanup(() => text.TellsEqualWrites = false);
             options.FieldMade?.Invoke(field);
+            FieldContext.AttachPart(field);
             if (options.Leading is null && options.Trailing is null && options.Dress is null)
             {
                 return field;
@@ -411,11 +412,6 @@ public static partial class Primitive
                 : before is { } only ? Row(only, field)
                 : after is { } end ? Row(field, end)
                 : Row(field);
-            if (_wrapping is { CanAttach: true } wrapping)
-            {
-                wrapping.Attach(field);
-            }
-
             NodeHandle row = box.Node;
             _tree.SetFocusTarget(row, _field);
             return box.KeepsFocusOnPress().On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => FramePressed(e, row));

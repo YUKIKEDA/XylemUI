@@ -125,6 +125,31 @@ public static partial class Primitive
             }
 
             _tree.SetNodeWatcher(_root, this);
+            if (_thumbs.Length == 1)
+            {
+                // The app holds the slider, whose thumb takes the focus: the thumb has the information the app gives the slider
+                // (design §4.4.1, "枠に付けた情報") and the label of the field around it.
+                _tree.SetFocusTarget(_root, _thumbs[0].Node);
+                FieldContext.AttachPart(_thumbs[0].Element);
+            }
+            else if (FieldContext.Current.Use() is not null)
+            {
+                // The field names the group of the two thumbs, which keep their own names, as it names a date range's two fields. A
+                // thumb with no name of its own has the group's, the name the app gives the slider or else the field's label, as
+                // Fluent v9's (useRangeSlider.ts, getLabelFallback).
+                _tree.SetPartAccessibility(_root, new AccessibilityInfo { Role = SemanticsRole.Group });
+                FieldContext.AttachPart(root);
+                if (options.StartName is null)
+                {
+                    _ = _thumbs[0].Element.LabelledBy(root);
+                }
+
+                if (options.EndName is null)
+                {
+                    _ = _thumbs[1].Element.LabelledBy(root);
+                }
+            }
+
             Element = root.PartKeyContext(options.KeyContext)
                 .OnActionsOf<SliderAction>(Act)
                 .On(PointerEventKind.Down, EventPhase.Bubble, Down)

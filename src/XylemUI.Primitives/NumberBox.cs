@@ -228,7 +228,7 @@ public static partial class Primitive
                 .OnIncrement(() => Move(Step))
                 .OnDecrement(() => Move(-Step));
             _tree.SetAccessibilityRange(_node, this);
-            _field?.Attach(field);
+            _field?.TakePart(field);
         }
 
         // The buttons that increase and decrease the value (design §13.1, "増減のボタン"): repeat buttons that take no focus and keep it

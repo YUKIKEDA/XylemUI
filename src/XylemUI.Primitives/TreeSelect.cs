@@ -215,6 +215,7 @@ public static partial class Primitive
             {
                 _tree.SetPartAccessibility(_box, Roles.ComboBox with { Popup = SemanticsPopup.Tree });
                 GiveChosen(_box);
+                FieldContext.AttachPart(box);
                 return box.Focusable().PartKeyContext(PrimitiveKeyBindings.SelectContext).OnClick(Toggle).OnActionsOf<SelectAction>(BoxAction);
             }
 
@@ -351,11 +352,7 @@ public static partial class Primitive
 
             // A form field around the select names and describes the field, which holds the focus, not the box. A theme's framed field
             // passes itself.
-            if (FieldContext.Current.Use() is { CanAttach: true } wrapping)
-            {
-                wrapping.Attach(field);
-            }
-
+            FieldContext.AttachPart(field);
             return field.FlexGrow(1);
         }
 

@@ -82,6 +82,7 @@ public static partial class Primitive
             // An access text in the content turns the value, as a press does (design §13.1, "Access keys").
             RegisterHost(_tree, _node, ButtonHost.Instance);
             Element = WithButtonKeys(box, acceptsEnter: false).On(KeyEventKind.Down, EventPhase.Bubble, Sign);
+            FieldContext.AttachPart(Element);
             _ = Effect.Create(Show);
         }
 

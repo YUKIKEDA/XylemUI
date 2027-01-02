@@ -102,6 +102,7 @@ public static partial class Primitive
             }
 
             Element = root;
+            FieldContext.AttachPart(root);
             _ = Effect.Create(Show);
             _ = Effect.Create(Describe);
         }

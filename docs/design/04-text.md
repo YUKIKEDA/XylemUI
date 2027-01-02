@@ -633,7 +633,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 - **行 AX2 の後:** AccessKit が LabeledBy・DescribedBy・IsDataValidForForm を出すようになったら、説明への折り込みを続けるかを行 AX2 で決める。名前への折り込みは、Avalonia と同じく残す
 
 
-**枠に付けた情報（Issue #1952）:** 部品が欄を囲む枠の箱を返す時、アプリが枠に `Accessible` で付けた情報は、枠がフォーカスを渡す先のノードが受ける。部品は §7.1「`Element.Focus()` と `IsFocused()`」と同じで、飾りの付いた文字の欄、AutoComplete、TokenField、OtpField、日付の欄、検索できる TreeSelect、EditableLabel である。枠は役を持たず a11y の木に入らないので、この形が無いと、見える名札（`Field`）を付けない限り欄に名前を付けられなかった。
+**枠に付けた情報（Issue #1952）:** 部品が欄を囲む枠の箱を返す時、アプリが枠に `Accessible` で付けた情報は、枠がフォーカスを渡す先のノードが受ける。部品は §7.1「`Element.Focus()` と `IsFocused()`」と同じで、飾りの付いた文字の欄、AutoComplete、TokenField、OtpField、日付の欄、検索できる TreeSelect、EditableLabel と、つまみが 1 つのスライダー（つまみが受ける。Issue #2540）である。枠は役を持たず a11y の木に入らないので、この形が無いと、見える名札（`Field`）を付けない限り欄に名前を付けられなかった。
 
 - **受けるノード:** フォーカスが移る先である。文字の欄では欄、EditableLabel では見えている方（ボタンか、編集中の欄）が受け、先が替わると情報も移る。日付の範囲では、2 つの欄を包む節が受け、始まりの欄は自分の名前（en では「Start Date」）を保つ（決定、[PR #2045 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089630269)）。包む節は、§13.1 の問い 4 のとおり `Field` に包まれている時に役 Group になるほか、アプリの情報を受けている間も役 Group になる。情報の無い範囲は、今どおり組を作らない
 - **受ける値:** 枠の情報の全部である（名前、説明、状態、キーなど）。先のノードにアプリが自分で付けた情報が上に来て、それが空けた値を枠の情報が埋める（部品の情報の上にアプリの情報を重ねる時と同じ重ね方。決定、[PR #2045 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089629810)）。枠の中に枠がある時は、先に近い枠が上に来る（決定、[PR #2045 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2045#issuecomment-8089630684)）

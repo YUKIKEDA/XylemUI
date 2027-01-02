@@ -196,7 +196,7 @@ public static partial class Primitive
                     _tree.SetPartAccessibility(_root, new AccessibilityInfo { Role = SemanticsRole.Group });
                 }
 
-                wrapping.Attach(row);
+                wrapping.TakePart(row);
                 wrapping.ReportProblem(Computed.Create(ProblemText));
             }
 

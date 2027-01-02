@@ -109,6 +109,44 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// A field around a range slider names the group of its two thumbs, which keep their own names (design §13.1, "Slider", Issue
+    /// #2540): NVDA reads the group once, as the focus goes into it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Selection, whose last part but one, before the tree select Folders, is the required field Budget around a range slider
+    ///   from 30 to 70 with the thumbs Lowest and Highest.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Shift+Tab from the window to Folders, on to the last thumb, and once more to the first.
+    ///
+    /// Expected:
+    /// - The group Budget, required, said once as the focus goes into it, apart from the thumb, since NVDA says each group the focus
+    ///   enters by itself (<c>event_focusEntered</c> of its NVDAObjects/__init__.py); Highest, a slider at 70; then Lowest, a slider
+    ///   at 30.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void SelectionRangeInAField_WalkedWithTab_ReadsTheGroupAndEachThumb(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab");
+        int highest = keys.Add("shift+tab");
+        int lowest = keys.Add("shift+tab");
+
+        SpeechLog log = NvdaRun.Run("Selection", locale, keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(highest, "Budget グループ 必須", "Budget grouping required");
+        AssertSaidOnce(log, highest, lowest, "Budget");
+        log.AssertSaid(highest, "Highest スライダー 70", "Highest slider 70");
+        log.AssertSaid(lowest, "Lowest スライダー 30", "Lowest slider 30");
+    }
+
+    /// <summary>
     /// Row B2a's selection parts (PR #1152's checklist, with PR #1232's corrections) are read with their roles, states, and values.
     /// </summary>
     /// <remarks>
@@ -201,8 +239,8 @@ public sealed class SampleSpeechTests
     /// <remarks>
     /// Preconditions:
     /// - samples/Selection: after the parts of row B2a, the selects Fruit and Drink, and the font picker, a transfer of Apple, Banana, Cherry
-    ///   (disabled), Date, and Elderberry with the search, the titles Available and Chosen, and Date chosen; then the tree select
-    ///   Folders.
+    ///   (disabled), Date, and Elderberry with the search, the titles Available and Chosen, and Date chosen; then the
+    ///   field Budget and the tree select Folders.
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:

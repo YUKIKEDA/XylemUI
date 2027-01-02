@@ -59,6 +59,9 @@ public static class SelectionApp
         var fruit = Signal.Create("Apple");
         var drink = Signal.Create<string?>(null);
 
+        // A range in a field, in a box of the app's own: the field names the group of its two thumbs (Issue #2540).
+        var budget = Signal.Create(new SliderRange(30, 70));
+
         return Column(
                 Text(
                     (ref text) =>
@@ -119,6 +122,13 @@ public static class SelectionApp
                     )
                     .Width(512)
                     .Height(240),
+                Fluent.Field(
+                    Text("Budget"),
+                    () =>
+                        Box(Fluent.Slider(budget, new SliderOptions { StartName = static () => "Lowest", EndName = static () => "Highest" }))
+                            .Width(240),
+                    new FieldOptions { Required = true }
+                ),
                 Fluent
                     .TreeMultiSelect(
                         Signal.Create<IReadOnlyList<Folder>>(Folders),

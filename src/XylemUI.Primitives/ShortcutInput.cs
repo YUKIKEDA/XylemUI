@@ -112,10 +112,7 @@ public static partial class Primitive
                     }
                 )
             );
-            if (FieldContext.Current.Use() is { CanAttach: true } around)
-            {
-                around.Attach(field);
-            }
+            FieldContext.AttachPart(field);
 
             // The buttons are beside the edit, whose children assistive technology does not see. A press on one is the button's: it does
             // not start a recording too.

@@ -66,7 +66,6 @@ public static partial class Primitive
         private readonly Signal<bool> _focused = Signal.Create(false);
         private string[]? _placeholders;
         private IReadOnlySignal<PrimitiveStrings> _strings = null!;
-        private FieldContext? _field;
         private UiTree _tree = null!;
         private NodeHandle _node;
 
@@ -87,7 +86,6 @@ public static partial class Primitive
         public Element Build()
         {
             _strings = PrimitiveStrings.Use();
-            _field = FieldContext.Current.Use();
             if (options.Placeholder is { Length: > 0 } placeholder)
             {
                 _placeholders = new string[length];
@@ -133,10 +131,7 @@ public static partial class Primitive
             _tree = field.Tree!;
             _node = field.Node;
             _ = field.On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn).On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
-            if (_field is { CanAttach: true } wrapping)
-            {
-                wrapping.Attach(field);
-            }
+            FieldContext.AttachPart(field);
         }
 
         // The slots in their groups, the separators between them.

@@ -403,6 +403,7 @@ public static partial class Primitive
                 .On(PointerEventKind.Move, EventPhase.Bubble, Move)
                 .On(PointerEventKind.Up, EventPhase.Bubble, Up)
                 .On(PointerEventKind.Cancel, EventPhase.Bubble, Cancel);
+            FieldContext.AttachPart(Element);
             _ = Effect.Create(Show);
         }
 
