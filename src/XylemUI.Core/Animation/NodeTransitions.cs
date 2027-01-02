@@ -157,10 +157,10 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     /// <returns>The shadows to draw with, or <see langword="null"/> for those around the node.</returns>
     internal TextShadows? ApplyTextShadows(TimeSpan now, TextShadows? shadows, TextShadows? around)
     {
-        TextShadows? shown = _textShadows!.Apply(shadows, around, now, tree.Animations.ReduceMotion);
+        TextShadows? shown = _textShadows!.Apply(shadows, around, now, tree.WindowOf(node).Animations.ReduceMotion);
         if (_textShadows.Running)
         {
-            tree.Animations.Add(this);
+            tree.WindowOf(node).Animations.Add(this);
         }
 
         return shown;
@@ -189,7 +189,7 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
         ref BoxShadow? shadow
     )
     {
-        bool reduce = tree.Animations.ReduceMotion;
+        bool reduce = tree.WindowOf(node).Animations.ReduceMotion;
         background = Apply(ref _background, ref _backgroundMix, background, now, reduce);
         borderPaint = Apply(ref _borderPaint, ref _borderMix, borderPaint, now, reduce);
         foreground = _foreground.Apply(foreground, now, reduce, LerpForeground);
@@ -200,7 +200,7 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
         _drawn = true;
         if (Running)
         {
-            tree.Animations.Add(this);
+            tree.WindowOf(node).Animations.Add(this);
         }
     }
 

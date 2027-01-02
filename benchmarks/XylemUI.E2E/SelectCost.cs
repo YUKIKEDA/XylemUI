@@ -124,7 +124,7 @@ internal static class SelectCost
             _input.SetActive(true);
             _frames.Resize(new Size(420, 360), 1);
             _frames.RunFrame();
-            _ = _tree.Focus.Focus(_box);
+            _ = _tree.MainWindow.Focus.Focus(_box);
             _frames.RunFrame();
         }
 
@@ -146,7 +146,7 @@ internal static class SelectCost
             long start = Stopwatch.GetTimestamp();
             Open();
             double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-            if (_tree.Popups.Count != 1)
+            if (_tree.MainWindow.Popups.Count != 1)
             {
                 throw new InvalidOperationException("Enter did not open the list.");
             }
@@ -164,9 +164,9 @@ internal static class SelectCost
             }
 
             // Each input moves the focus to another row; one that did not would time nothing.
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             Frame(input);
-            if (_tree.Focus.Focused == focused || _tree.Popups.PopupContaining(_tree.Focus.Focused) is null)
+            if (_tree.MainWindow.Focus.Focused == focused || _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is null)
             {
                 throw new InvalidOperationException("The input did not move the focus between the list's rows.");
             }

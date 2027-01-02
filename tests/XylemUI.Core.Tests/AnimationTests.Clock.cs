@@ -27,7 +27,7 @@ public sealed partial class AnimationTests
         ui.Invoke(() =>
         {
             var tree = new UiTree();
-            AnimationClock clock = tree.Animations;
+            AnimationClock clock = tree.MainWindow.Animations;
             var e = new Counted();
             var a = new Counted();
             var c = new Counted();
@@ -194,7 +194,7 @@ public sealed partial class AnimationTests
             scene.Frame(0);
             scene.Frame(50);
             List<Color> half = scene.Fills();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             scene.Frame(50);
             List<Color> end = scene.Fills();
             scene.Frame(16);
@@ -202,7 +202,7 @@ public sealed partial class AnimationTests
             Assert.Equal([new Color(0x80, 0, 0x80)], half);
             Assert.Equal([Blue], end);
             Assert.False(scene.Scheduler.Pending);
-            Assert.Equal(0, scene.Tree.Animations.Count);
+            Assert.Equal(0, scene.Tree.MainWindow.Animations.Count);
         });
 
     // A thing on the clock that counts its ticks and runs until it is taken out.

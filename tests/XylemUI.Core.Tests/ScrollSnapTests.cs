@@ -563,7 +563,7 @@ public sealed class ScrollSnapTests(UiThreadFixture ui)
             scene.Frames(1);
             float assistive = scene.Offset.Y;
             scene.ScrollTo(Vector2.Zero);
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Frames(1);
 
             Assert.Equal(130f, app);
@@ -630,7 +630,7 @@ public sealed class ScrollSnapTests(UiThreadFixture ui)
         {
             var scene = new Scene(interval: 0);
             scene.Draw();
-            AccessibilityTree accessibility = scene.Tree.Accessibility;
+            AccessibilityTree accessibility = scene.Tree.MainWindow.Accessibility;
             accessibility.Start();
             accessibility.Update();
             AccessibilityNode node = accessibility.Find(scene.Container)!;

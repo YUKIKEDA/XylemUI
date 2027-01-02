@@ -284,7 +284,7 @@ public sealed partial class AnimationTests
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             var shown = Signal.Create(true);
             ShowMotion motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100)).Scale(0.5f).Exit(TimeSpan.FromMilliseconds(100), Curve.EaseIn);
             scene.Mount(() =>
@@ -338,7 +338,7 @@ public sealed partial class AnimationTests
             open.Set(true);
             scene.Frame(0);
             scene.Frame(16);
-            PopupHandle popup = Assert.Single(scene.Tree.Popups.Opened);
+            PopupHandle popup = Assert.Single(scene.Tree.MainWindow.Popups.Opened);
             Rect frame = scene.Tree.GetRect(popup.Frame);
             NodeVisual visual = scene.Tree.Nodes.GetRef(popup.Frame).Visual!;
             Assert.Equal(low ? 40f : 10f, frame.Y);
@@ -371,12 +371,12 @@ public sealed partial class AnimationTests
             open.Set(true);
             scene.Frame(0);
             scene.Frame(200);
-            _ = Assert.Single(scene.Tree.Popups.Opened);
+            _ = Assert.Single(scene.Tree.MainWindow.Popups.Opened);
 
             open.Set(false);
             scene.Frame(16);
 
-            Assert.Empty(scene.Tree.Popups.Opened);
+            Assert.Empty(scene.Tree.MainWindow.Popups.Opened);
             Assert.False(scene.Scheduler.Pending);
         });
 
@@ -416,7 +416,7 @@ public sealed partial class AnimationTests
             open.Set(true);
             scene.Frame(0);
             scene.Frame(16);
-            PopupHandle popup = Assert.Single(scene.Tree.Popups.Opened);
+            PopupHandle popup = Assert.Single(scene.Tree.MainWindow.Popups.Opened);
             Rect frame = scene.Tree.GetRect(popup.Frame);
             NodeVisual visual = scene.Tree.Nodes.GetRef(popup.Frame).Visual!;
             Assert.Equal(120f, frame.X);

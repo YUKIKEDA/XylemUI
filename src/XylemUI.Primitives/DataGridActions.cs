@@ -59,6 +59,15 @@ internal enum DataGridStep
 
     /// <summary>Cancels the editing.</summary>
     Cancel,
+
+    /// <summary>Moves the focused header's column one place before.</summary>
+    MoveColumnPrevious,
+
+    /// <summary>Moves the focused header's column one place after.</summary>
+    MoveColumnNext,
+
+    /// <summary>Ends a drag of a header with no move.</summary>
+    CancelColumnMove,
 }
 
 /// <summary>
@@ -190,5 +199,41 @@ public static class DataGridActions
     {
         /// <inheritdoc/>
         internal override DataGridStep Step => DataGridStep.ClearSort;
+    }
+
+    /// <summary>
+    /// Asks to move the column whose header has the focus one place before, in the reading order, with the grid's
+    /// <c>MoveColumnRequested</c>; the default of Control, Shift, and the left arrow on a header (design §13.1, "列の順"; the owner's
+    /// answer on Issue #1822's comment 8116220848; WinUI's <c>TableView_Keyboard.cpp</c> lines 299 to 321). The first column, a
+    /// column that cannot move, and the first column past the frozen ones stay, and the key does nothing else.
+    /// </summary>
+    [Action("datagrid::MoveColumnPrevious")]
+    public sealed class MoveColumnPrevious : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.MoveColumnPrevious;
+    }
+
+    /// <summary>
+    /// Asks to move the column whose header has the focus one place after, in the reading order; the default of Control, Shift, and
+    /// the right arrow on a header. The last column, a column that cannot move, and the last frozen column stay.
+    /// </summary>
+    [Action("datagrid::MoveColumnNext")]
+    public sealed class MoveColumnNext : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.MoveColumnNext;
+    }
+
+    /// <summary>
+    /// Ends the drag of a header that moves its column, which then stays where it was (design §13.1, "列の順"; WinUI's
+    /// <c>TableView_ColumnReorder.cpp</c> line 501); with no drag, the action goes on to the ancestors. The default of Escape on a
+    /// header.
+    /// </summary>
+    [Action("datagrid::CancelColumnMove")]
+    public sealed class CancelColumnMove : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.CancelColumnMove;
     }
 }

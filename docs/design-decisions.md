@@ -1161,7 +1161,7 @@ Rejected:
   - 長押しで働くボタンの判定を、Core の長押しの判定（`src/XylemUI.Core/Input/WindowInput.DragDrop.cs` 17 行目の 500 ms）にそろえる（7 巡目の形）（その判定はドラッグの元の上のタッチとペンだけに働く、手振りを見分ける閾値で、マウスと Space でも押し続ける部品とは意味が違う。Qt の `DelayButton` の `delay` の既定は 3000 ms である（doc.qt.io）。Issue #996）
   - 長押しで働くボタンと Tooltip が、1 つの長押しの判定を分け合う（Tooltip の判定はタッチとペンの 500 ms、ボタンの判定はどのポインタと Space でも 3000 ms で、数える長さも働く入力も違う。ボタンは押されている間、自分の Tooltip を出さない。Issue #996）
   - DropDownButton に AccessKit の `has_popup` を付ける（調べ物の形）（Core の `SemanticsStates` には has_popup に当たる状態が無い。AccessKit の Windows の adapter は、`has_popup` を AriaProperties の `haspopup` の文字に書き（`accesskit_windows` 0.35.1 の `adapters/windows/src/node.rs` 485〜498 行目）、ExpandCollapse を付ける理由の 1 つにするだけである（`accesskit_consumer` 0.39.1 の `accesskit_consumer/src/node.rs` 661〜668 行目の `supports_expand_collapse`）。DropDownButton はアンカーの開閉ですでに ExpandCollapse を持つので、足して Windows で増えるのは `haspopup` の文字だけである。設計の PR #997 の問い 17）
-  - Fluent の Web の focus-visible の外側 2 px の透明な `outline`（microsoft/fluentui `1f59fc2` の `packages/react-components/react-button/library/src/components/Button/useButtonStyles.styles.ts` 109 行目）を、Core の `outline` として足す（Fluent の Web がこれを置くのは、forced-colors のブラウザが透明の線を見える色で描くためである。XylemUI のハイコントラストは、`colorStrokeFocus2` を OS の `Highlight` に当てたトークンで描き、透明の線を色に変える仕組みを持たないので、どのテーマでも何も描かない線になる。設計の PR #997 の問い 19）
+  - Fluent の Web の focus-visible の外側 2 px の透明な `outline`（microsoft/fluentui `1f59fc2` の `packages/react-components/react-button/library/src/components/Button/useButtonStyles.styles.ts` 109 行目）を、Core の `outline` として足す（Fluent の Web がこれを置くのは、forced-colors のブラウザが透明の線を見える色で描くためである。XylemUI のハイコントラストは、`colorStrokeFocus2` を OS の色（Issue #1814 から `WindowText`。前は `Highlight`）に当てたトークンで描き、透明の線を色に変える仕組みを持たないので、どのテーマでも何も描かない線になる。設計の PR #997 の問い 19）
   - 開くボタンのポップアップに、外の押下を下へ渡させる（`PopupOptions.ConsumeOutsidePress` をアプリに任せる）（渡すと、外の押下で閉じた後に同じ押下がボタンに届いて開き直し、開いている時にボタンを押しても閉じられない。Avalonia の Flyout の既定（`OverlayDismissEventPassThrough = false`）、WinUI の Flyout の light dismiss、XylemUI の Select とメニューバーも渡さない。PR #1061 の問い 1）
   - SplitButton の開く部分を中身の無い箱に固定する（テーマが矢印を置けない。WinUI と Avalonia のテンプレートは開く部分（`SecondaryButton`）に中身を置く。PR #1061 の問い 2）
   - 開く部分の説明を行 B1 で先に足す（組み込みの文言の辞書 `PrimitiveStrings` は行 LC4 が作り、開く部分は a11y の木から外しているので、今は読まれる所が無い。PR #1061 の問い 3）
@@ -1185,6 +1185,7 @@ Rejected:
   - Primary の長押しで働くボタンの進み具合の棒を、見た目によらず `colorNeutralForeground1` で塗る（ブランドの色の進み具合という Fluent の見た目から離れる。採ったのは、面がブランドの色の Primary でだけ `colorNeutralForegroundOnBrand` で塗る形。行 B1 の 5 本目の問い 7、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
   - ハイコントラストのフォーカスの表示を、見た目ごとに 1 色を変えて描く（Checked と Open は状態で面が変わるので、どの 1 色もどれかの面の上で消える。採ったのは、`InnerRing` の 2 色の輪。行 B1 の 5 本目の問い 8 の案 (a)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
   - 同じく、外側に輪郭（`outline`）を描く（外の輪郭を描かないことは PR #997 の問い 19 で決まっている。行 B1 の 5 本目の問い 8 の案 (b)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
+  - ハイコントラストの 2 色の輪を、外 `HighlightText`・内 `Highlight` のままにする（Issue #1814 で外 `WindowText`・内 `Window` に改めた。内の色は [Issue #1814 のコメント 8013713079](https://github.com/YUKIKEDA/XylemUI/issues/1814#issuecomment-8013713079) で決定。`HighlightText` の輪は、選んだ行の地の外の窓の上で見えない。[PR #1813 のコメント 8000971747](https://github.com/YUKIKEDA/XylemUI/pull/1813#issuecomment-8000971747)）
   - フレームの時計で動く RepeatButton を、時機を過ぎた最初のフレームで呼ぶ（早めの許しを置かない。WinUI と Avalonia の「早く呼ばない」形）（フレームの時刻は vblank の揺れで時機のわずか手前に来ることがあり、60 Hz で 33 ms の間隔が 3 フレーム後の 50 ms に揺れる。オーナーが引っかかりとして見た揺れが戻る。WinUI と Avalonia はタイマーで数えるので、この揺れを持たない。PR #1122 の問 15、2026-12-07 にオーナーが (a) に決めた。[PR #1122 のコメント 7468163567](https://github.com/YUKIKEDA/XylemUI/pull/1122#issuecomment-7468163567)）
   - 同じく、次の時機を前の時機に間隔を足して決める（`_due += interval`）（平均の速さは間隔どおりになるが、フレームが落ちた後に遅れを取り戻そうとして続けて呼ぶ。WinUI は刻みの後に SetTimer を掛け直し（microsoft-ui-xaml `63a885f` の `dxaml/xcp/dxaml/lib/TimelineTimer.cpp` 86〜107 行目）、Avalonia は `DueTimeInMs = Now + interval` とする（`src/Avalonia.Base/Threading/DispatcherTimer.cs` 288〜312 行目）。どちらも遅れを取り戻さない。同じ問 15）
   - ToggleSplitButton を、WinUI と同じく中の主の部分を読み上げの対象から外し、1 つの節にする（WinUI の `SplitButton.xaml` 227 行目の `AccessibilityView="Raw"`）。外すと、名前を主の部分から `LabelledBy` で取る今の仕組みと、SplitButton との組み立ての対称が変わる。Fluent v8 は外側と中の両方に `aria-pressed` を付けるので、今の 2 つの節のまま親にも状態を持たせれば足りる。Issue #1450、PR #1454 のオーナーの決定、https://github.com/YUKIKEDA/XylemUI/pull/1454#issuecomment-7868348619 ）
@@ -4774,6 +4775,20 @@ Rejected:
   - `TableOptions.TextOf` を黙って無視する（渡した関数が使われないことに気づけない。問い 4）
   - 行の箱の役を None にする（箱が a11y の木から外れ、根の行の入れ子と根の数が切れる。試して確かめた。問い 5）
 
+## 一覧とツリーの行のフォーカスの輪の場所（Issue #1800）
+
+Decision（2026-12-23 にオーナーが決定、[Issue #1800 のコメント 7999611479](https://github.com/YUKIKEDA/XylemUI/issues/1800#issuecomment-7999611479)。設計書 §13.1「ListBox と GridView の値」と「ツリーの値」の「フォーカスの輪」）:
+  一覧（ListBox）・ツリー・TreeSelect・TreeMultiSelect の行のフォーカスの輪は、行の端から 1 内側に、地の外を囲んで描く。ツリーの輪も、縦を含めて行の端から 1 内側にする（[PR #1813 のコメント 8000977016](https://github.com/YUKIKEDA/XylemUI/pull/1813#issuecomment-8000977016)）。列で階層を見せる一覧も、13a の行を使うので同じになる。表は変えない。
+
+Reason:
+  輪を地の内側に描くと、選んでフォーカスのある行で、輪（太さ 2）が地の始まりの棒（幅 3）のうち 2 を覆い、キーボードで動く人に、その行が選んだ行かが見えにくい。WinUI は輪を項目の端から 1 内側に描き（`ListViewItem_themeresources.xaml` 248 行目の `FocusVisualMargin`）、地は 4 の内側（`ListViewBaseItemChrome.cpp` 79 行目）、棒は 4〜7（58 行目）なので、輪は棒を覆わない。
+
+Rejected:
+  - 今のまま地の内側に描く（Issue #1095 のコメント 7973535635 の前の形）。棒が 1 しか見えない
+  - ツリーの輪を、WinUI の TreeViewItem と同じく行の上下へ 1 はみ出して描く（`TreeViewItem.xaml` 11 行目の `FocusVisualMargin` の `0,-1,0,-1`）。一覧の箱が行の外を切り抜くので、最初と最後の行の輪が欠ける
+  - 表も同じ時に変える。表には棒が無く、選択の枠に輪が重なる別の形なので、表のフォーカスの輪の提案と一緒に決める
+  - 輪を置く距離を、WinUI の `FocusVisualMargin`（`Thickness`、`microsoft.ui.xaml.coretypes.idl` 2498 行目）と同じく、4 辺をまとめた 1 つの値で持つ。今の使い道は、一覧の行（4 辺とも 1）と列で階層を見せる一覧の行（左 9・右 3・上下 1）で、どちらも上と下が同じなので、`InnerRing` の `Inset` と左右の上書き（`InsetLeft`・`InsetRight`）にした（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1813#issuecomment-8298982469)）
+
 ## 列で階層を見せる一覧の見た目（行 B4 の実装の 13d）
 
 Decision（2026-12-23 にオーナーが決定、[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7982251128)。設計書 §13.1「列で階層を見せる一覧の値」）:
@@ -5533,6 +5548,25 @@ Rejected:
 
 ---
 
+## 編集できる表のコピー（行 DG1f、Issue #2331）
+
+Decision（2026-12-26 にオーナーが決定、[Issue #2331 のコメント 8285285821](https://github.com/YUKIKEDA/XylemUI/issues/2331#issuecomment-8285285821) と [8285307519](https://github.com/YUKIKEDA/XylemUI/issues/2331#issuecomment-8285307519) の 6 つ。設計書 §13.1「編集できる表」「表のコピー」）:
+  1 行も選んでいない時は今のセルを写す。数は全部の桁を写す。値を持たない列は空のセルにし、列の `CopyText` で文字を渡せる。タブか改行のあるセルと `"` で始まるセルだけを `"` で囲む。クリップボードには文字だけを置く。動作は `text::Copy` を使う。
+Reason:
+  表計算に貼った時に、行と列と値が崩れない。何も起きないコピーは、前にコピーした物を気づかずに貼らせる。`text::Copy` なら、アプリの「コピー」1 つで表も文字の欄も写せる。
+Rejected:
+  - 1 行も選んでいない時は何もしない（WCT、`DataGrid.cs` 6797 行目。Avalonia、6098 行目）。選べない表では、いつも何も写せない
+  - 数を見た目の桁で写す（AG Grid）。写した先で桁が落ちる
+  - 値を持たない列を飛ばす。列の位置が画面とずれる
+  - 値を持たない列を空にするだけで、`CopyText` を足さない。ボタンや絵の列の意味を、アプリが写せない
+  - いつも全部のセルを囲む（Avalonia、6065〜6088 行目）。文字の編集に貼ると `"` だらけになる
+  - タブと改行をそのまま写す（WCT、6352〜6362 行目）。貼った先でセルが割れる
+  - タブを空白に変える（WPF の `DataGridClipboardHelper.cs`）。セルの文字が変わる
+  - HTML の表も置く（WPF）。主な行き先の表計算には、文字だけで貼れる
+  - 表だけの動作 `datagrid::Copy` を足す。アプリの「コピー」のメニューが、表と文字の欄で 2 つに分かれる
+
+---
+
 ## 編集できる表の追加の機能（行 DG1g、Issue #1822）
 
 Decision（2026-12-26 にオーナーが決定、[Issue #1822 のコメント 8088014485](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088014485)〜[8088229631](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8088229631) の 9 つ。設計書 §13.1「編集できる表」「追加の機能」）:
@@ -6203,6 +6237,26 @@ Rejected:
 
 ---
 
+## 日付と時刻の選択を開いた時の読み上げ（Issue #1934）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8121175962)。設計書 §13.1「DatePicker と TimePicker」の a11y）:
+  開いた時に「日付の選択」か「時間の選択」を 1 度だけ読ませ、それ以上は読まない。そのために、開く面から役 Dialog を外す。
+  名前は、最初の列の名前の前に付け、フォーカスがその列を離れたら外す（オーナーの決定と、2027-01-02 にナレーターで聞いた結果（[Issue #1934 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8297687690)）から導いた）。
+  面を、名前の無い Group にする（オーナーの決定と、2027-01-02 にナレーターで聞いた結果（[Issue #1934 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8297687690)）から導いた）。名前を付けると、NVDA が名前を 2 度読む。
+
+Reason:
+  役 Dialog の面を開くと、ナレーターは中身を自分で読み進み、選んでいない「1995年、1996年…」を読む。役 Dialog を外した形は、どれも 25 秒待って黙っていた（[4 つの形の聞き比べ](https://github.com/YUKIKEDA/XylemUI/issues/1934#issuecomment-8121149428)）。日付や時刻の全体は、開く前に欄が読む。
+
+Rejected:
+  - 役 Dialog のままにする。選んでいない行を読み進む
+  - 役 Dialog のまま、日付や時刻の全体の文を最初の中身に置く（同じ日の昼に決めた形）。開いた直後の「1995年」は消えるが、待つと読み進みが残った。この形は「WinUI の日付の選択にもダイアログの印が付く」という誤った前提で選んだ。WinUI（3f2cbed9）が印を付けるのは `Flyout` の時だけで（`FlyoutBase_partial.cpp` 1415〜1419 行目）、日付の選択の面は名前の付いた Pane である
+  - 役 Dialog を外し、面を名前の付いた Group にするだけにする。ナレーターは名前を読まない
+  - 名前を最初の列の名前に足す（「日付の選択 年」）ままにする。最初の列へ戻るたびに、名前をまた読む
+  - 名前を `IAnnouncer` の知らせで出す。ほかの窓を使っていた時に欄をいきなり押して開くと、ナレーターは知らせを読まなかった（2 回中 2 回）。窓の切り替わりの読みに消されたと見ている
+  - 名前と日付の全体の両方を知らせる。日付は、開く前に欄が読んでいる
+
+---
+
 ## 文書の表示のリンクのフォーカスの輪（行 DV4、Issue #1999）
 
 Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)。設計書 §13.1「文書の表示」の「リンク」）:
@@ -6398,6 +6452,17 @@ Rejected:
   - Chromium の `img` の形（置き換え要素の auto の幅は、絵の幅のまま。40×20 で Block からはみ出す）。伸ばした Flex の列の中の絵（30×15）と値が変わる
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
+
+## 固定する列の数を後から変える（行 DG1d、Issue #2329）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285150033)。設計書 §13.1「編集できる表」の「列の固定」）:
+  `TableOptions` と `DataGridOptions` の `FrozenCount` を `IReadOnlySignal<int>?` にする。既定の null は何も固定しない。
+
+Reason:
+  アプリは「先頭の列を固定」のようなメニューを、表を作り直さずに作れる。Avalonia 12.1.2 の `FrozenColumnCount` も、表を出した後に変えられる（`DataGrid.cs` 305〜316 行目）。
+
+Rejected:
+  - 行 V2D の `int` のまま、表を作る時に 1 度だけ渡す。数を変えるには表を作り直すことになり、スクロールの位置と編集中の値を失う
 
 ## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
 

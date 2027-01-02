@@ -149,7 +149,7 @@ public sealed class FrameCallbackTests(UiThreadFixture ui)
             using var scene = new Scene();
             int calls = 0;
             FrameCallback callback = scene.Mount(_ => calls++);
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             callback.Start();
             scene.Frame(16);
             int shown = calls;
@@ -191,7 +191,7 @@ public sealed class FrameCallbackTests(UiThreadFixture ui)
             scene.Frame(16);
 
             Assert.Equal(1, calls);
-            Assert.Equal(0, scene.Tree.Animations.Count);
+            Assert.Equal(0, scene.Tree.MainWindow.Animations.Count);
         });
 
     /// <summary>

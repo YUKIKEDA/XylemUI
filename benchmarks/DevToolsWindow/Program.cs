@@ -19,6 +19,10 @@ using static XylemUI.Elements;
 // It draws nothing and opens no window of the OS. Options: --readings N.
 // --frames N measures the app's own frames instead, with the tools' window not there (design §12.6, the table of figures): without the
 // tools, with the tools and their window never opened, and with their window opened and closed again before the first frame.
+// --graph N gives the median time of each stage of N frames (600 at most) without the graph of the frames over the window, with it, and
+// without it again, and then of the graph in the tools' window: reading the frames, and the frame of that window after it (--readings
+// times). For the longest of these frames: which it was, how long a collection stopped it, and the cycles of CycleTimes in it, beside the
+// median of the thread's.
 // --stages N measures the stages of N frames of the app that draw a change, with the tools' window open and the frame of the selected part
 // shown or not (design §12.6, "アプリの窓に重ねる物"), each half of the frames in turns of 50: first with nothing that
 // draws them, then with WARP.
@@ -30,6 +34,8 @@ int framesAt = Array.IndexOf(args, "--frames");
 int frames = framesAt < 0 ? 0 : int.Parse(args[framesAt + 1], CultureInfo.InvariantCulture);
 int stagesAt = Array.IndexOf(args, "--stages");
 int stages = stagesAt < 0 ? 0 : int.Parse(args[stagesAt + 1], CultureInfo.InvariantCulture);
+int graphAt = Array.IndexOf(args, "--graph");
+int graph = graphAt < 0 ? 0 : int.Parse(args[graphAt + 1], CultureInfo.InvariantCulture);
 int readings = at < 0 ? 101 : int.Parse(args[at + 1], CultureInfo.InvariantCulture);
 await HeadlessSession.Run(async () =>
 {
@@ -43,6 +49,12 @@ await HeadlessSession.Run(async () =>
             }
         }
 
+        return;
+    }
+
+    if (graph > 0)
+    {
+        await MeasureGraph(Math.Min(graph, FrameLog.Kept), readings);
         return;
     }
 
@@ -212,6 +224,95 @@ static async Task MeasureFrames(string tools, string change, int frames)
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+}
+
+static async Task MeasureGraph(int frames, int readings)
+{
+    string folder = Path.Combine(Path.GetTempPath(), "xylemui-bench-" + Guid.NewGuid().ToString("N")[..12]);
+    var host = new DevToolsHost(new DevToolsOptions { AllowConnections = false }) { Folder = folder };
+    DevToolsSupport.Host = host;
+    host.RunStarted(HeadlessSession.Dispatcher);
+    Signal<int> step = Signal.Create(0);
+    HeadlessApp app = await HeadlessApp.StartAsync(() => Root("color", step));
+    WindowCore core = app.Windows[0].Core;
+    host.WindowOpened(core);
+    FrameLog log = core.Frames.Log!;
+    _ = Frames(app, step, FrameLog.Kept);
+    foreach (string graph in (string[])["off", "on", "off"])
+    {
+        core.Frames.SetGraph(graph == "on" ? new FrameOverlay(host.Windows[0]) : null);
+        _ = Frames(app, step, FrameLog.Kept);
+        _ = Frames(app, step, frames);
+        FrameRecord[] records = [.. Enumerable.Range(log.Count - frames, frames).Select(index => log[index])];
+        IEnumerable<string> stages = Enumerable
+            .Range(0, StageTimes.Count)
+            .Select(stage => string.Create(CultureInfo.InvariantCulture, $",\"{(FrameStage)stage}_us\":{Median(frame => frame.Stages[stage]):F2}"));
+        Console.WriteLine(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{{\"graph\":\"{graph}\",\"frames\":{frames},\"total_us\":{Median(static frame => frame.Total):F2}{string.Concat(stages)},\"bytes\":{records.Sum(static frame => frame.Allocated)}}}"
+            )
+        );
+
+        double Median(Func<FrameRecord, float> time)
+        {
+            float[] times = [.. records.Select(time)];
+            Array.Sort(times);
+            return times[frames / 2] * 1000d;
+        }
+    }
+
+    core.Frames.SetGraph(null);
+    _ = app.Keyboard.Press(Key.F12);
+    _ = app.PumpAndSettle();
+    var read = new double[readings];
+    var drawn = new double[read.Length];
+    var cycles = new ulong[read.Length];
+    (int At, double Collecting, CycleTimes Cycles) longest = default;
+    double most = 0;
+    for (int i = -200; i < read.Length; i++)
+    {
+        step.Set(step.Peek() + 1);
+        app.Pump(TimeSpan.Zero);
+        long start = Stopwatch.GetTimestamp();
+        host.Screen!.Graph.Read(host.Windows[0]);
+        TimeSpan reading = Stopwatch.GetElapsedTime(start);
+        TimeSpan collected = GC.GetTotalPauseDuration();
+        int processor = Thread.GetCurrentProcessorId();
+        CycleTimes before = CycleTimes.Read(processor);
+        start = Stopwatch.GetTimestamp();
+        app.Pump(TimeSpan.Zero);
+        TimeSpan drawing = Stopwatch.GetElapsedTime(start);
+        CycleTimes took = CycleTimes.Read(processor) - before;
+        collected = GC.GetTotalPauseDuration() - collected;
+        if (i >= 0)
+        {
+            (read[i], drawn[i], cycles[i]) = (reading.TotalMicroseconds, drawing.TotalMicroseconds, took.Thread);
+            if (drawn[i] > most)
+            {
+                most = drawn[i];
+                longest = (i, collected.TotalMicroseconds, took);
+            }
+        }
+    }
+
+    Array.Sort(read);
+    Array.Sort(drawn);
+    Array.Sort(cycles);
+    Console.WriteLine(
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{{\"graph\":\"window\",\"readings\":{read.Length},\"read_us_p50\":{read[read.Length / 2]:F2},\"frame_us_p50\":{drawn[read.Length / 2]:F2},\"frame_us_max\":{drawn[^1]:F2},\"max_at\":{longest.At},\"max_gc_us\":{longest.Collecting:F2},\"max_kcycles\":{longest.Cycles.Thread / 1000},\"max_process_kcycles\":{longest.Cycles.Process / 1000},\"max_idle_kcycles\":{longest.Cycles.Idle / 1000},\"frame_kcycles_p50\":{cycles[read.Length / 2] / 1000}}}"
+        )
+    );
+    _ = app.PumpAndSettle();
+    await app.DisposeAsync();
+    host.RunEnded();
+    DevToolsSupport.Host = null;
+    if (Directory.Exists(folder))
+    {
+        Directory.Delete(folder, recursive: true);
     }
 }
 

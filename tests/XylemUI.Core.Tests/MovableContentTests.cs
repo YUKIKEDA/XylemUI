@@ -167,11 +167,11 @@ public sealed class MovableContentTests(UiThreadFixture ui)
             scene.Frame(50);
             first.Set(false);
             scene.Frame(30);
-            int running = scene.Tree.Animations.Count;
+            int running = scene.Tree.MainWindow.Animations.Count;
             scene.Frame(30);
             scene.Frame(16);
 
-            Assert.Equal((1, 0), (running, scene.Tree.Animations.Count));
+            Assert.Equal((1, 0), (running, scene.Tree.MainWindow.Animations.Count));
         });
 
     // A window's frames with no GPU, on a clock the test moves.

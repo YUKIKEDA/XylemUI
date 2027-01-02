@@ -27,7 +27,7 @@ internal sealed class AccessibilityReader
             _windows.Add(window);
         }
 
-        window.Core.Tree.Accessibility.Update();
+        window.Core.UiWindow.Accessibility.Update();
     }
 
     /// <summary>

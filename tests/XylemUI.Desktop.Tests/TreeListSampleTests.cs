@@ -91,7 +91,7 @@ public sealed class TreeListSampleTests
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            string? focused = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name;
+            string? focused = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused)).Name;
             IReadOnlyList<Element> one = app.FindByRole(SemanticsRole.TreeItem, "Item 1");
             read.Add(one.Count == 0 ? $"{focused}" : $"{focused} {app.AccessibilityOf(one[0]).IsExpanded}");
         }

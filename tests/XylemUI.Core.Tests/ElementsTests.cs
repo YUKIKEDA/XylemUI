@@ -539,7 +539,8 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
     /// - Give it a checked look of opacity 2, then one of opacity NaN, and read its checked look.
     ///
     /// Expected:
-    /// - Each call throws <see cref="ArgumentOutOfRangeException"/> naming <c>style</c>; the look of opacity 0.5 is kept.
+    /// - Each throws <see cref="ArgumentOutOfRangeException"/>: the first from the call, naming <c>style</c>; the second from the
+    ///   style itself, naming <c>Opacity</c>, since a style keeps an opacity of none as a NaN; the look of opacity 0.5 is kept.
     /// </remarks>
     [Fact]
     public void Checked_OpacityOutOfRange_ThrowsAndKeepsTheLook() =>
@@ -557,7 +558,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
             ];
             float? kept = scene.Tree.Nodes.GetRef(box.Node).Visual?.States?.Rare?.Checked?.Opacity;
 
-            Assert.Equal(["style", "style"], names);
+            Assert.Equal(["style", "Opacity"], names);
             Assert.Equal(0.5f, kept);
             scene.Dispose();
         });
@@ -651,8 +652,8 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 node.Dirty.SelfDirty,
                 node.Dirty.SubtreeDirty
             );
-            bool queuedLayout = scene.Tree.LayoutRoots.Count > 0;
-            bool inPaintUpdates = scene.Tree.PaintUpdates.Contains(box.Node);
+            bool queuedLayout = scene.Tree.MainWindow.LayoutRoots.Count > 0;
+            bool inPaintUpdates = scene.Tree.MainWindow.PaintUpdates.Contains(box.Node);
             bool askedFor = scene.Scheduler.Pending;
             scene.Scheduler.Run();
 
@@ -1674,7 +1675,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 scene.Tree.Nodes.GetRef(grid.Node).Versions.LayoutStyle,
                 scene.Tree.Nodes.GetRef(row.Node).Dirty.SelfDirty,
                 scene.Tree.Nodes.GetRef(grid.Node).Dirty.SelfDirty,
-                scene.Tree.LayoutRoots.Count,
+                scene.Tree.MainWindow.LayoutRoots.Count,
                 scene.Scheduler.Pending
             );
 
@@ -1685,7 +1686,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
                 scene.Tree.Nodes.GetRef(grid.Node).Versions.LayoutStyle,
                 scene.Tree.Nodes.GetRef(row.Node).Dirty.SelfDirty & DirtyFlags.Layout,
                 scene.Tree.Nodes.GetRef(grid.Node).Dirty.SelfDirty & DirtyFlags.Layout,
-                scene.Tree.LayoutRoots.Count > 0,
+                scene.Tree.MainWindow.LayoutRoots.Count > 0,
                 scene.Scheduler.Pending
             );
 

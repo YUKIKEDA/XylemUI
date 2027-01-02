@@ -33,7 +33,7 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
 
         bool focused = state.FocusIndex(5_000);
-        string? before = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        string? before = app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused);
         _ = app.PumpAndSettle();
         float shown = ShownAt(app, state, "row5000");
         bool again = state.FocusIndex(10, ScrollAlign.Top);
@@ -43,7 +43,7 @@ public sealed partial class VirtualListTests
         Assert.Equal("row5000", before);
         Assert.Equal(280, shown);
         Assert.True(again);
-        Assert.Equal("row10", app.Tree.TestIdOf(app.Tree.Focus.Focused));
+        Assert.Equal("row10", app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused));
         Assert.Equal(0, ShownAt(app, state, "row10"));
     }
 
@@ -77,7 +77,7 @@ public sealed partial class VirtualListTests
 
         Assert.Equal(0, before);
         Assert.False(focused);
-        Assert.True(app.Tree.Focus.Focused.IsNone);
+        Assert.True(app.Tree.MainWindow.Focus.Focused.IsNone);
         Assert.Equal(280, ShownAt(app, state, "row5000"));
     }
 
@@ -107,9 +107,9 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
 
         bool focused = state.FocusIndex(5);
-        string? root = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        string? root = app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused);
         bool otherFocused = other.FocusIndex(5);
-        string? child = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        string? child = app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused);
         _ = app.PumpAndSettle();
 
         Assert.True(focused);
@@ -142,7 +142,7 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
 
         bool focused = state.FocusIndex(5);
-        string? child = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        string? child = app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused);
         _ = app.PumpAndSettle();
 
         Assert.True(focused);
@@ -435,7 +435,7 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
 
         Assert.Equal((20f, 20f, "row1000", 20f), (top, nearest, hit, under));
-        Assert.Equal("row1000", app.Tree.TestIdOf(app.Tree.Focus.Focused));
+        Assert.Equal("row1000", app.Tree.TestIdOf(app.Tree.MainWindow.Focus.Focused));
         Assert.Equal(0, ShownAt(app, state, "row1000"));
     }
 
@@ -880,7 +880,7 @@ public sealed partial class VirtualListTests
             }
 
             long start = GC.GetAllocatedBytesForCurrentThread();
-            tree.UpdateAccessibility();
+            tree.MainWindow.UpdateAccessibility();
             long end = GC.GetAllocatedBytesForCurrentThread();
             taken = Math.Max(taken, accessibility.ChildrenScratchTaken);
             if (i >= 0)

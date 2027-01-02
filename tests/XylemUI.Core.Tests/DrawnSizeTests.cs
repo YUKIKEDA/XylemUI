@@ -100,7 +100,7 @@ public sealed class DrawnSizeTests(UiThreadFixture ui)
                     .Transform(Matrix3x2.CreateScale(2))
                     .Accessible(new AccessibilityInfo { Role = SemanticsRole.Figure })
             );
-            AccessibilityTree accessibility = scene.Tree.Accessibility;
+            AccessibilityTree accessibility = scene.Tree.MainWindow.Accessibility;
             accessibility.Start();
             accessibility.Update();
 
@@ -144,7 +144,7 @@ public sealed class DrawnSizeTests(UiThreadFixture ui)
                 box = Box().Width(40).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Figure });
                 return Row(Box().Width(10).Height(10), box);
             });
-            AccessibilityTree accessibility = scene.Tree.Accessibility;
+            AccessibilityTree accessibility = scene.Tree.MainWindow.Accessibility;
             accessibility.Start();
             accessibility.Update();
 
@@ -242,8 +242,8 @@ public sealed class DrawnSizeTests(UiThreadFixture ui)
             ref UiNode node = ref scene.Tree.Nodes.GetRef(box.Node);
             (DirtyFlags Self, DirtyFlags Subtree) marks = (node.Dirty.SelfDirty, node.Dirty.SubtreeDirty);
             DirtyFlags root = scene.Tree.Nodes.GetRef(scene.Root).Dirty.SubtreeDirty;
-            bool queuedLayout = scene.Tree.LayoutRoots.Count > 0;
-            bool inPaintUpdates = scene.Tree.PaintUpdates.Contains(box.Node);
+            bool queuedLayout = scene.Tree.MainWindow.LayoutRoots.Count > 0;
+            bool inPaintUpdates = scene.Tree.MainWindow.PaintUpdates.Contains(box.Node);
             bool askedFor = scene.Scheduler.Pending;
             scene.Scheduler.Run();
             scene.Tree.SetDrawnSize(box.Node, 20, float.NaN);
