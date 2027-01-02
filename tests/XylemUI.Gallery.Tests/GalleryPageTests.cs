@@ -114,44 +114,49 @@ public sealed class GalleryPageTests
     }
 
     /// <summary>
-    /// Each sample of the title bar opens a window of the Gallery's own whose title bar is the sample's, and the window closes when
-    /// the page is left (Issue #1795, issuecomment-8299466529).
+    /// Each sample of the title bar opens a window of the Gallery's own whose title bar is the sample's; a second press opens no
+    /// second window, and the windows stay open when the page is left, as WinUI Gallery's sample window does (Issue #1795,
+    /// issuecomment-8299466529).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The Gallery headless in English, on the page of TitleBar.
     ///
     /// Steps:
-    /// - For each "Show window" button: press it; read the windows and the second window's title bar. Open the home page; read the
-    ///   windows.
+    /// - For each "Show window" button: press it; read the windows and the title bars of the newest. Press the first button again;
+    ///   read the windows. Open the home page; read the windows.
     ///
     /// Expected:
-    /// - Three buttons; after each press two windows, the second with a title bar; after the home page opens, one window.
+    /// - Three buttons; after the presses two, three, and four windows, each newest with one title bar; four windows after the
+    ///   second press and after the home page opens.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task TitleBarSamples_OpenAWindowOfTheirOwn_ThatClosesWithThePage()
+    public async Task TitleBarSamples_EachOpenAWindowOfTheirOwn()
     {
         (HeadlessApp app, GalleryNavigation nav, _, _) = await StartAsync(GallerySettings.Load(null), Options());
         await using HeadlessApp owned = app;
-        var seen = new List<(int Windows, int Bars)>();
+        var seen = new List<string>();
         nav.Open("part:TitleBar");
         _ = app.PumpAndSettle();
-        int buttons = app.FindByRole(SemanticsRole.Button, "Show window").Count;
-        for (int i = 0; i < buttons; i++)
+        IReadOnlyList<Element> buttons = app.FindByRole(SemanticsRole.Button, "Show window");
+        foreach (Element button in buttons)
         {
-            nav.Open("part:TitleBar");
+            app.Pointer.Click(button);
             _ = app.PumpAndSettle();
-            app.Pointer.Click(app.FindByRole(SemanticsRole.Button, "Show window")[i]);
-            _ = app.PumpAndSettle();
-            seen.Add((app.Windows.Count, app.Windows.Count > 1 ? app.Windows[1].FindByRole(SemanticsRole.TitleBar).Count : 0));
-            nav.Open(GalleryApp.HomeKey);
-            _ = app.PumpAndSettle();
-            seen.Add((app.Windows.Count, 0));
+            seen.Add(app.Windows.Count + " " + app.Windows[^1].FindByRole(SemanticsRole.TitleBar).Count);
         }
 
-        Assert.Equal(3, buttons);
-        Assert.Equal([(2, 1), (1, 0), (2, 1), (1, 0), (2, 1), (1, 0)], seen);
+        app.Pointer.Click(buttons[0]);
+        _ = app.PumpAndSettle();
+        int again = app.Windows.Count;
+        nav.Open(GalleryApp.HomeKey);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(3, buttons.Count);
+        Assert.Equal(["2 1", "3 1", "4 1"], seen);
+        Assert.Equal(4, again);
+        Assert.Equal(4, app.Windows.Count);
         Assert.Empty(app.TakeExceptions());
     }
 

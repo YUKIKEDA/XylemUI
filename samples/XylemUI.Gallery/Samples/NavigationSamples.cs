@@ -32,6 +32,8 @@ internal static class NavigationSamples
         PagerDisplayMode.NumberBox,
     ];
 
+    private static readonly bool[] Both = [false, true];
+
     private static readonly PagerButtonVisibility[] ButtonModes =
     [
         PagerButtonVisibility.Visible,
@@ -232,10 +234,7 @@ internal static class NavigationSamples
         var buttons = Signal.Create(PagerButtonVisibility.Visible);
         var wrap = Signal.Create(false);
         var pip = Signal.Create(0);
-        (bool, PagerButtonVisibility, bool)[] forms =
-        [
-            .. new[] { false, true }.SelectMany(v => ButtonModes.SelectMany(b => new[] { false, true }.Select(w => (v, b, w)))),
-        ];
+        (bool, PagerButtonVisibility, bool)[] forms = [.. Both.SelectMany(v => ButtonModes.SelectMany(b => Both.Select(w => (v, b, w))))];
         return Column(
                 Row(
                         Fluent.Checkbox(Text("Vertical"), vertical),
