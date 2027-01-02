@@ -12,7 +12,7 @@ public sealed partial class KeyFocusTests
     /// - A started scene with a box and no input of its own, marked inert and back once to warm the path.
     ///
     /// Steps:
-    /// - 100 times: place a new box, which is not measured; mark it inert, counting the bytes the thread allocates.
+    /// - 100 times: place a new box and draw, which is not measured; mark it inert, counting the bytes the thread allocates.
     ///
     /// Expected:
     /// - 0 bytes; the last box has no input part, and it is inert.
@@ -28,7 +28,16 @@ public sealed partial class KeyFocusTests
             scene.Tree.SetInert(warm, inert: false);
 
             NodeHandle box = default;
-            _ = PerformanceAssert.DoesNotAllocate(100, _ => box = scene.Place(scene.Root, 60, 0, 50, 50), _ => scene.Tree.SetInert(box, inert: true));
+            _ = PerformanceAssert.DoesNotAllocate(
+                100,
+                _ =>
+                {
+                    // The frame takes the marks of the run before: with none, their list would grow with the boxes.
+                    box = scene.Place(scene.Root, 60, 0, 50, 50);
+                    scene.Draw();
+                },
+                _ => scene.Tree.SetInert(box, inert: true)
+            );
 
             Assert.Null(scene.Tree.Nodes.GetRef(box).Input);
             Assert.True(scene.Tree.Nodes.GetRef(box).IsInert);
