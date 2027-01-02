@@ -269,6 +269,14 @@ internal sealed class UiWindow
     internal Func<KeyInput, bool>? NativeViewKey { get; set; }
 
     /// <summary>
+    /// Gets or sets what reads a key that a native view reports with a key message's values (the message, its <c>wParam</c>, and its
+    /// <c>lParam</c>), as WebView2's <c>AcceleratorKeyPressed</c> does, into the input <see cref="NativeViewKey"/> takes: the platform's
+    /// window, which reads the modifiers held and the character the key types; <see langword="null"/> without one. It returns
+    /// <see langword="null"/> for a key that goes to the OS alone.
+    /// </summary>
+    internal Func<uint, nint, nint, KeyInput?>? ReadNativeKey { get; set; }
+
+    /// <summary>
     /// Gets or sets what gives the OS's keyboard focus to the window itself, when the focus leaves a native view: the platform's window;
     /// <see langword="null"/> without one.
     /// </summary>

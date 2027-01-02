@@ -28,7 +28,7 @@
     <Compile Remove="WebPage.cs;ComHandler.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'part'">
-    <Compile Remove="PartPage.cs;PointerCheck.cs;DropCheck.cs" />
+    <Compile Remove="PartPage.cs;PointerCheck.cs;DropCheck.cs;KeysCheck.cs" />
   </ItemGroup>
   <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
   <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />

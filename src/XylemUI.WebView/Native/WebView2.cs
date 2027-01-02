@@ -130,6 +130,18 @@ internal static class WebView2
         /// <summary>The slot of <c>add_ZoomFactorChanged</c>.</summary>
         public const int AddZoomFactorChanged = 9;
 
+        /// <summary>The slot of <c>MoveFocus</c>.</summary>
+        public const int MoveFocus = 12;
+
+        /// <summary>The slot of <c>add_MoveFocusRequested</c>.</summary>
+        public const int AddMoveFocusRequested = 13;
+
+        /// <summary>The slot of <c>add_GotFocus</c>.</summary>
+        public const int AddGotFocus = 15;
+
+        /// <summary>The slot of <c>add_AcceleratorKeyPressed</c>.</summary>
+        public const int AddAcceleratorKeyPressed = 19;
+
         /// <summary>The slot of <c>Close</c>.</summary>
         public const int Close = 24;
 
@@ -282,6 +294,24 @@ internal static class WebView2
         /// <summary>The slot of <c>NavigationCompletedHttpStatusCode</c>.</summary>
         public const int NavigationCompletedHttpStatusCode = 6;
 
+        /// <summary>The slot of <c>ICoreWebView2MoveFocusRequestedEventArgs</c>'s <c>get_Reason</c>.</summary>
+        public const int MoveFocusReason = 3;
+
+        /// <summary>The slot of <c>ICoreWebView2MoveFocusRequestedEventArgs</c>'s <c>put_Handled</c>.</summary>
+        public const int MoveFocusPutHandled = 5;
+
+        /// <summary>The slot of <c>ICoreWebView2AcceleratorKeyPressedEventArgs</c>'s <c>get_KeyEventKind</c>.</summary>
+        public const int KeyKind = 3;
+
+        /// <summary>The slot of <c>ICoreWebView2AcceleratorKeyPressedEventArgs</c>'s <c>get_VirtualKey</c>.</summary>
+        public const int KeyVirtualKey = 4;
+
+        /// <summary>The slot of <c>ICoreWebView2AcceleratorKeyPressedEventArgs</c>'s <c>get_KeyEventLParam</c>.</summary>
+        public const int KeyLParam = 5;
+
+        /// <summary>The slot of <c>ICoreWebView2AcceleratorKeyPressedEventArgs</c>'s <c>put_Handled</c>.</summary>
+        public const int KeyPutHandled = 8;
+
         /// <summary>The slot of <c>MessageSource</c>.</summary>
         public const int MessageSource = 3;
 
@@ -357,6 +387,15 @@ internal static class WebView2
 
         /// <summary>The IID of <c>CursorChanged</c>.</summary>
         public static readonly Guid CursorChanged = new("9da43ccc-26e1-4dad-b56c-d8961c94c571");
+
+        /// <summary>The IID of <c>MoveFocusRequested</c>.</summary>
+        public static readonly Guid MoveFocusRequested = new("69035451-6dc7-4cb8-9bce-b2bd70ad289f");
+
+        /// <summary>The IID of <c>FocusChanged</c>, the handler of <c>GotFocus</c> and <c>LostFocus</c>.</summary>
+        public static readonly Guid FocusChanged = new("05ea24bd-6452-4926-9014-4b82b498135d");
+
+        /// <summary>The IID of <c>AcceleratorKeyPressed</c>.</summary>
+        public static readonly Guid AcceleratorKeyPressed = new("b29c7e28-fa79-41a8-8e44-65811c76dcb2");
 
         /// <summary>The IID of <c>NavigationCompleted</c>.</summary>
         public static readonly Guid NavigationCompleted = new("d33a35bf-1c49-4f98-93ab-006e0533fe1c");

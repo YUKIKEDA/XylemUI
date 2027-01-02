@@ -2,6 +2,7 @@ using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 // The test assembly is the app: it declares Japanese, so that the Japanese texts of XylemUI.WebView are in the app's dictionaries.
 [assembly: XylemUI.MessageLocales("ja")]
@@ -766,6 +767,157 @@ public sealed class WebViewTests
             PenFlags: PenFlags.Eraser
         );
 
+    /// <summary>
+    /// Tab goes into the page at its first element and Shift+Tab at its last, and the page hands the focus out to the node after the
+    /// element's or before it; a press in the page gives the element the focus (design §5.0.6, "フォーカスとキー", row WV1's second PR).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An active window with a box that takes the focus, the page of a controller placed through a fake, and another such box, in a
+    ///   column; the first box has the focus.
+    ///
+    /// Steps:
+    /// - Tab; the page asks to go to the next; Shift+Tab; the page asks to go to the previous; the page asks with a reason of 0; the
+    ///   page took the keyboard.
+    ///
+    /// Expected:
+    /// - The page gets the focus at its first element (1) and the element has the focus; the last box has it, with no call to the page;
+    ///   the page gets it at its last element (2); the first box has it; the reason 0 is not taken and moves nothing; the element has
+    ///   the focus, and the page is given the keyboard where it is (0).
+    /// </remarks>
+    [UiFact]
+    public async Task Tab_GoesIntoAndOutOfThePage()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement();
+        web.UsePlacement(placement, window: 1);
+        Element first = default;
+        Element last = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(first = Box().Height(10).Focusable(), Web.WebView(web).Height(50), last = Box().Height(10).Focusable()),
+            English
+        );
+        app.SetActive(true);
+        _ = app.PumpAndSettle();
+        Element page = Assert.Single(app.FindByRole(SemanticsRole.Pane));
+        FocusManager focus = page.Tree!.WindowOf(page.Node).Focus;
+        Assert.True(app.Focus(first));
+        _ = app.PumpAndSettle();
+        placement.Calls.Clear();
+        var focused = new List<NodeHandle>();
+        void Step(Action act)
+        {
+            act();
+            _ = app.PumpAndSettle();
+            focused.Add(focus.Focused);
+        }
+
+        Step(() => app.Keyboard.Press(Key.Tab));
+        Step(() => Assert.True(web.PageAsksToLeave(1)));
+        Step(() => app.Keyboard.Press(Key.Tab, KeyModifiers.Shift));
+        Step(() => Assert.True(web.PageAsksToLeave(2)));
+        Step(() => Assert.False(web.PageAsksToLeave(0)));
+        Step(web.PageTookKeyboard);
+
+        Assert.Equal([page.Node, last.Node, page.Node, first.Node, first.Node, page.Node], focused);
+        Assert.Equal(["focus 1", "focus 2", "focus 0"], placement.Calls);
+    }
+
+    /// <summary>
+    /// The page asks the window about a key it got, as a Win32 window's message, and keeps the key when the window does not take it;
+    /// a page no element shows asks nothing (design §7, "WebView にフォーカスがある時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The page of a controller in a window whose reading of a native view's key records the message and gives a key, and whose
+    ///   window's answer takes every other key; another controller that no element shows.
+    ///
+    /// Steps:
+    /// - The page reports a key's down, its up, a system key's down, and its up, of the virtual key 0x4B and the lParam 0x250001; the
+    ///   other controller reports a down.
+    ///
+    /// Expected:
+    /// - The messages WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, and WM_SYSKEYUP with the key and the lParam; taken, kept, taken, kept; the
+    ///   other is kept, and nothing more is read.
+    /// </remarks>
+    [UiFact]
+    public async Task APagesKey_GoesToTheWindowFirst()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        using var other = new WebViewController(null, supported: true, () => Runtime);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Web.WebView(web), English);
+        _ = app.PumpAndSettle();
+        Element page = Assert.Single(app.FindByRole(SemanticsRole.Pane));
+        UiWindow window = page.Tree!.WindowOf(page.Node);
+        var read = new List<string>();
+        int asked = 0;
+        window.ReadNativeKey = (message, virtualKey, lParam) =>
+        {
+            read.Add($"0x{message:X} 0x{virtualKey:X} 0x{lParam:X}");
+            return new KeyInput(KeyEventKind.Down, Key.K, PhysicalKey.KeyK, default, KeyModifiers.Control, false, TimeSpan.Zero);
+        };
+        window.NativeViewKey = _ => asked++ % 2 == 0;
+
+        bool[] taken =
+        [
+            web.PageKey(0, 0x4B, 0x250001),
+            web.PageKey(1, 0x4B, 0x250001),
+            web.PageKey(2, 0x4B, 0x250001),
+            web.PageKey(3, 0x4B, 0x250001),
+            other.PageKey(0, 0x4B, 0x250001),
+        ];
+
+        Assert.Equal(["0x100 0x4B 0x250001", "0x101 0x4B 0x250001", "0x104 0x4B 0x250001", "0x105 0x4B 0x250001"], read);
+        Assert.Equal([true, false, true, false, false], taken);
+    }
+
+    /// <summary>
+    /// The focus that came to the element before the browser was made goes into the page when it is, if the element still has it;
+    /// after the window closes, the page is given nothing (design §5.0.6, "フォーカスとキー", decision 12).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An active window with the page of a controller with no browser yet, and a box that takes the focus.
+    ///
+    /// Steps:
+    /// - Case 1: Tab into the page; place the browser through a fake.
+    /// - Case 2: Tab into the page and on to the box; place the browser.
+    /// - Then, in case 1: the window is closing; Shift+Tab and Tab.
+    ///
+    /// Expected:
+    /// - Case 1: the browser is given the focus at the page's first element (1); after the close, nothing.
+    /// - Case 2: the browser is given no focus.
+    /// </remarks>
+    /// <param name="away">Whether the focus moves on before the browser is made.</param>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheFocusBeforeTheBrowser_GoesInWhenItIsMade(bool away)
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Web.WebView(web).Height(50), Box().Height(10).Focusable()), English);
+        app.SetActive(true);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Tab);
+        if (away)
+        {
+            _ = app.Keyboard.Press(Key.Tab);
+        }
+
+        _ = app.PumpAndSettle();
+        web.UsePlacement(placement, window: 1);
+        string[] placed = [.. placement.Calls.Where(call => call.StartsWith("focus", StringComparison.Ordinal))];
+        web.View.WindowClosing();
+        placement.Calls.Clear();
+        _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(away ? [] : ["focus 1"], placed);
+        Assert.Empty(placement.Calls);
+    }
+
     private sealed class FakePlacement : WebViewController.IBrowserPlacement, WebViewController.IBrowserInput
     {
         public List<string> Calls { get; } = [];
@@ -779,6 +931,8 @@ public sealed class WebViewTests
         public void SetVisible(bool visible) => Calls.Add($"visible {visible}");
 
         public void SetBounds(int width, int height) => Calls.Add($"bounds {width}x{height}");
+
+        public void MoveFocus(int reason) => Calls.Add($"focus {reason}");
 
         public void SendMouse(int kind, int keys, int data, int x, int y) => Calls.Add($"mouse 0x{kind:X} keys 0x{keys:X} data {data} at {x},{y}");
 

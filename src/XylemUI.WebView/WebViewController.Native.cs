@@ -267,6 +267,7 @@ public sealed unsafe partial class WebViewController
         }
 
         Resize(_width, _height);
+        GiveWaitingKeyboard();
         _state.Set(WebViewState.Ready);
         Action? pending = _pending;
         _pending = null;
@@ -326,6 +327,21 @@ public sealed unsafe partial class WebViewController
             WebView2.Handlers.CursorChanged,
             _ => CursorChangedByPage(),
             "add_CursorChanged"
+        );
+        Add(
+            _controller,
+            WebView2.Controller.AddMoveFocusRequested,
+            WebView2.Handlers.MoveFocusRequested,
+            OnMoveFocusRequested,
+            "add_MoveFocusRequested"
+        );
+        Add(_controller, WebView2.Controller.AddGotFocus, WebView2.Handlers.FocusChanged, _ => PageTookKeyboard(), "add_GotFocus");
+        Add(
+            _controller,
+            WebView2.Controller.AddAcceleratorKeyPressed,
+            WebView2.Handlers.AcceleratorKeyPressed,
+            OnAcceleratorKeyPressed,
+            "add_AcceleratorKeyPressed"
         );
         void* webView4 = Com.Query(webView, WebView2.WebView4.Iid);
         if (webView4 != null)
@@ -607,6 +623,9 @@ public sealed unsafe partial class WebViewController
             return hr >= 0 && kind != NativeViewDropKind.Leave ? effect : 0;
         }
 
+        public void MoveFocus(int reason) =>
+            _ = ((delegate* unmanaged<void*, int, int>)Com.Slot(controller, WebView2.Controller.MoveFocus))(controller, reason);
+
         public void SetParent(nint window) =>
             Com.Check(
                 ((delegate* unmanaged<void*, nint, int>)Com.Slot(controller, WebView2.Controller.PutParentWindow))(controller, window),
@@ -653,5 +672,9 @@ public sealed unsafe partial class WebViewController
         public void Pointer(in NativeViewPointer pointer) => owner.Pointer(pointer);
 
         public DragEffects Drop(in NativeViewDrop drop) => owner.Drop(drop);
+
+        public void TakeKeyboard(NativeViewEntryPoint entry) => owner.TakeKeyboard(entry);
+
+        public void WindowClosing() => owner.WindowClosing();
     }
 }

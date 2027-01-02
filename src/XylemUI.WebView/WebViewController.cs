@@ -32,7 +32,7 @@ public sealed unsafe partial class WebViewController : IDisposable
     private readonly Signal<bool> _canGoBack = Signal.Create(false);
     private readonly Signal<bool> _canGoForward = Signal.Create(false);
     private readonly Part _part;
-    private readonly List<object> _places = [];
+    private readonly List<Element> _places = [];
     private Action? _pending;
     private bool _checking;
     private void* _environment;
@@ -133,8 +133,8 @@ public sealed unsafe partial class WebViewController : IDisposable
     /// <see cref="InvalidOperationException"/> goes to <see cref="ErrorReporting"/> and the second stays empty. A move in one update,
     /// the new element made before the old one is removed, ends with one and reports nothing.
     /// </summary>
-    /// <param name="place">The element's own object, which it gives back to <see cref="Unplace"/>.</param>
-    internal void Place(object place)
+    /// <param name="place">The element, which takes the focus for the page and gives itself back to <see cref="Unplace"/>.</param>
+    internal void Place(Element place)
     {
         _places.Add(place);
         if (_places.Count > 1 && !_checking)
@@ -145,13 +145,13 @@ public sealed unsafe partial class WebViewController : IDisposable
     }
 
     /// <summary>Tells the controller that an element that showed it left the tree.</summary>
-    /// <param name="place">The object the element gave to <see cref="Place"/>.</param>
-    internal void Unplace(object place) => _places.Remove(place);
+    /// <param name="place">The element given to <see cref="Place"/>.</param>
+    internal void Unplace(Element place) => _places.Remove(place);
 
     /// <summary>Gets a value indicating whether the given element draws the browser.</summary>
-    /// <param name="place">The element's object.</param>
+    /// <param name="place">The element.</param>
     /// <returns><see langword="true"/> for the first element in the tree that shows the controller.</returns>
-    internal bool IsShownBy(object place) => _places.Count > 0 && ReferenceEquals(_places[0], place);
+    internal bool IsShownBy(Element place) => _places.Count > 0 && _places[0] == place;
 
     private void CheckPlaces()
     {
