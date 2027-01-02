@@ -208,7 +208,8 @@ internal static unsafe class KeysCheck
         _ = ImmSetOpenStatus(context, open ? BOOL.TRUE : BOOL.FALSE);
         if (open)
         {
-            _ = ImmSetConversionStatus(context, IME_CMODE_NATIVE | IME_CMODE_FULLSHAPE, IME_SMODE_PHRASEPREDICT);
+            // IME_CMODE_NATIVE | IME_CMODE_FULLSHAPE, and IME_SMODE_PHRASEPREDICT (imm.h).
+            _ = ImmSetConversionStatus(context, 0x1 | 0x8, 0x8);
         }
 
         _ = ImmReleaseContext(focus, context);
