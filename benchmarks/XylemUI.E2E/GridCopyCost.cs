@@ -33,7 +33,7 @@ internal static class GridCopyCost
         var selection = new SelectionModel<int>(SelectionMode.Extended);
         int[] items = [.. Enumerable.Range(0, Rows)];
         Element grid = default;
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         ScopeHandle scope;
         try
         {
@@ -45,7 +45,7 @@ internal static class GridCopyCost
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
 
         frames.RunFrame();

@@ -34,6 +34,9 @@ public sealed class OneTreeTests
     public async Task OpeningAndClosing_LeavesNothingInTheTree()
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(10).Height(10));
+
+        // The headless app keeps every window it made until it ends, which a real app does not: the test takes them out of its list.
+        var made = (List<HeadlessWindow>)typeof(HeadlessApp).GetField("_made", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(app)!;
         OpenAndClose();
         OpenAndClose();
         string before = Describe(app.Tree);
@@ -59,6 +62,8 @@ public sealed class OneTreeTests
             _ = app.PumpAndSettle();
             window.Close();
             _ = app.PumpAndSettle();
+            _ = made.Remove(window);
+            window.FreeRenderer();
         }
 
         static Element Content() =>
