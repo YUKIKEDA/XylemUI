@@ -56,6 +56,12 @@ public sealed record CodeFieldOptions
     public Func<GoToLineLook, Element>? GoToLineBar { get; init; }
 
     /// <summary>
+    /// Gets what makes the bar that finds a text, which Control+F opens at the field's top right, and F3 when it was closed;
+    /// <see langword="null"/> for none, and the keys of <see cref="FindActions"/> are then not taken.
+    /// </summary>
+    public Func<FindBarLook, Element>? FindBar { get; init; }
+
+    /// <summary>
     /// Gets when the field shows its scroll bars; <see langword="null"/> for the defaults.
     /// </summary>
     public ScrollBarOptions? ScrollBars { get; init; }

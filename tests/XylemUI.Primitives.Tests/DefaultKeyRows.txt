@@ -542,3 +542,11 @@ ctrl-alt-left | Dock | dock::MoveLeft
 ctrl-alt-right | Dock | dock::MoveRight
 ctrl-alt-up | Dock | dock::MoveUp
 ctrl-alt-down | Dock | dock::MoveDown
+ctrl-f | CodeField | find::Open
+f3 | CodeField | find::Next
+shift-f3 | CodeField | find::Previous
+enter | FindBar | find::Next
+shift-enter | FindBar | find::Previous
+escape | FindBar | find::Close
+alt-c | FindBar | find::ToggleMatchCase
+alt-w | FindBar | find::ToggleWholeWord

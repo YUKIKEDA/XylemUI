@@ -198,6 +198,11 @@ public static class PrimitiveKeyBindings
     public const string CodeFieldContext = "CodeField";
 
     /// <summary>
+    /// The context of a bar that finds a text, of every part that has one (design §13.1, "文書とコードの表示", "キーと動作").
+    /// </summary>
+    public const string FindBarContext = "FindBar";
+
+    /// <summary>
     /// The context of a code field's bar that goes to a line.
     /// </summary>
     public const string GoToLineBarContext = "GoToLineBar";
@@ -605,6 +610,31 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-g", new CodeFieldActions.GoToLine(), CodeFieldContext);
         _ = keymap.Bind("enter", new CodeFieldActions.ConfirmLine(), GoToLineBarContext);
         _ = keymap.Bind("escape", new CodeFieldActions.CloseGoToLine(), GoToLineBarContext);
+    }
+
+    /// <summary>
+    /// The bar that finds a text (design §13.1, "文書とコードの表示", "キーと動作"): zed's keys (default-windows.json lines 137, 412 to 415,
+    /// 522, and 523; default-macos.json lines 163, 448 to 451, 557, and 558), and VS Code's for the two options (findModel.ts lines 39 to
+    /// 46) and for F3 on macOS (findController.ts lines 784 and 805).
+    /// </summary>
+    /// <param name="keymap">The keymap.</param>
+    internal static void AddFind(Keymap keymap)
+    {
+        bool mac = OperatingSystem.IsMacOS();
+        _ = keymap.Bind(mac ? "cmd-f" : "ctrl-f", new FindActions.Open(), CodeFieldContext);
+        _ = keymap.Bind("f3", new FindActions.Next(), CodeFieldContext);
+        _ = keymap.Bind("shift-f3", new FindActions.Previous(), CodeFieldContext);
+        if (mac)
+        {
+            _ = keymap.Bind("cmd-g", new FindActions.Next(), CodeFieldContext);
+            _ = keymap.Bind("cmd-shift-g", new FindActions.Previous(), CodeFieldContext);
+        }
+
+        _ = keymap.Bind("enter", new FindActions.Next(), FindBarContext);
+        _ = keymap.Bind("shift-enter", new FindActions.Previous(), FindBarContext);
+        _ = keymap.Bind("escape", new FindActions.Close(), FindBarContext);
+        _ = keymap.Bind(mac ? "cmd-alt-c" : "alt-c", new FindActions.ToggleMatchCase(), FindBarContext);
+        _ = keymap.Bind(mac ? "cmd-alt-w" : "alt-w", new FindActions.ToggleWholeWord(), FindBarContext);
     }
 
     /// <summary>

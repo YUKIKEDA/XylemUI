@@ -18,14 +18,15 @@ public static partial class Primitive
     /// pointer, the clipboard, and the input method as a text field of many lines does, and beside them: line numbers, the colors a
     /// <see cref="LineTokenizer"/> tells, a border around the caret's line, Tab and Shift+Tab to indent (Control+M makes them move the
     /// focus instead), Enter that keeps the indent, Home that goes to the first character of the line first, copy and cut that take the
-    /// whole line when nothing is selected, and Control+G to go to a line. Its lines are not wrapped. It scrolls until the last line is
-    /// at the top. It has no background or border of its own.
+    /// whole line when nothing is selected, Control+G to go to a line, and Control+F to find a text. Its lines are not wrapped. It
+    /// scrolls until the last line is at the top. It has no background or border of its own.
     /// </summary>
     /// <param name="buffer">The text. A change the app makes moves the selection with the text and forgets the undo.</param>
     /// <param name="options">What the field does beyond holding the text; <see langword="null"/> for the defaults.</param>
     /// <returns>
-    /// The field, or, with <see cref="CodeFieldOptions.GoToLineBar"/>, a box around the field and its bar: the label of a
-    /// <see cref="Field"/> names the field in both, and a name given to the box is not the field's.
+    /// The field, or, with <see cref="CodeFieldOptions.GoToLineBar"/> or <see cref="CodeFieldOptions.FindBar"/>, a box
+    /// around the field and its bars: the label of a <see cref="Field"/> names the field in both, and a name given to the box is not the
+    /// field's.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="CodeFieldOptions.TabSize"/> is less than 1 or more than 16.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
@@ -212,37 +213,54 @@ public static partial class Primitive
                 around.Attach(field);
             }
 
-            return (_options.GoToLineBar is { } bar ? WithBar(field, bar) : field).OnActionsOf<CodeFieldAction>(ActOnCode);
+            return (_options.GoToLineBar is null && _options.FindBar is null ? field : WithBars(field)).OnActionsOf<CodeFieldAction>(ActOnCode);
         }
 
-        // The field in a box with its bar over its top right, which is there while it is open.
-        private Element WithBar(Element field, Func<GoToLineLook, Element> bar)
+        // The field in a box with its bars over its top right, one of which is there while it is open.
+        private Element WithBars(Element field)
         {
             LayoutStyle style = _tree.WrittenStyleOf(_field);
             _tree.SetStyle(_field, style with { FlexGrow = 1, FlexShrink = 1, MinHeight = Length.Px(0) });
-            NodeHandle shown = default;
-            Element part = Show(_goTo, () =>
+            NodeHandle goToBar = default;
+            Element[] parts =
+            [
+                field,
+                .. _options.GoToLineBar is { } goTo ? [GoToLinePart(goTo, made => goToBar = made)] : (Element[])[],
+                .. _options.FindBar is { } find ? [FindPart(find)] : (Element[])[],
+            ];
+            Element box = Column(parts).PartKeyContext(PrimitiveKeyBindings.CodeFieldContext);
+            _tree.SetFocusTarget(box.Node, _field);
+
+            if (_options.GoToLineBar is not null)
+            {
+                // After the bar is in its place: it takes the focus.
+                _ = Effect.Create(() =>
+                {
+                    if (_goTo.Get() && _tree.Nodes.IsAlive(goToBar))
+                    {
+                        _ = _tree.WindowOfPart(_field).Focus.FocusFirstIn(goToBar);
+                    }
+                });
+                _ = Effect.Create(() => ShowLineTyped(_goToText.Get()));
+            }
+
+            if (_finder is null)
+            {
+                return box;
+            }
+
+            FollowFind();
+            return box.OnActionsOf<FindAction>(ActOnFind);
+        }
+
+        private Element GoToLinePart(Func<GoToLineLook, Element> bar, Action<NodeHandle> shown) => Show(_goTo, () =>
             {
                 Element made = Column(bar(new GoToLineLook(_goToText, _lineCount, ConfirmLine, CloseGoToLine)))
                     .Absolute(top: 0, right: 0)
                     .PartKeyContext(PrimitiveKeyBindings.GoToLineBarContext);
-                shown = made.Node;
+                shown(made.Node);
                 return made;
             });
-            Element box = Column(field, part).PartKeyContext(PrimitiveKeyBindings.CodeFieldContext);
-            _tree.SetFocusTarget(box.Node, _field);
-
-            // After the bar is in its place: it takes the focus.
-            _ = Effect.Create(() =>
-            {
-                if (_goTo.Get() && _tree.Nodes.IsAlive(shown))
-                {
-                    _ = _tree.WindowOfPart(_field).Focus.FocusFirstIn(shown);
-                }
-            });
-            _ = Effect.Create(() => ShowLineTyped(_goToText.Get()));
-            return box;
-        }
 
         // The theme's looks, taken again when a signal they read changes: the colors, the backgrounds, and the decorations alone, so
         // that no look moves the text.
@@ -299,6 +317,11 @@ public static partial class Primitive
             var lines = LineChange.Of(_buffer, change, before);
             _tokens?.Changed(lines);
             _read?.Changed(lines);
+            if (Finding)
+            {
+                _finder!.Changed(change);
+            }
+
             foreach (CodeLine? line in _shown.AsSpan(0, _shownCount))
             {
                 Follow(line!, lines);
@@ -368,6 +391,12 @@ public static partial class Primitive
 
             _knownSelection = selection;
             _tree.MarkAccessibilitySelf(_field);
+            if (Finding)
+            {
+                _findFrom = selection.Start;
+                CountMatches();
+            }
+
             if (reveal)
             {
                 _revealOwed = true;
@@ -615,6 +644,11 @@ public static partial class Primitive
                     CodeLine line = _shown[i]!;
                     float y = bounds.Y + (float)(top + ((double)line.Line * height));
                     float x = textLeft - offset.X;
+                    if (Finding)
+                    {
+                        MarkMatches(context, line, x, y, height, bounds.X + bounds.Width - textLeft);
+                    }
+
                     Select(context, line, x, y, height, focused ? selection : default);
                     context.DrawText(line.Text, x, y + baseline - BaselineOf(line.Text.Leaf, baseline));
                 }
@@ -676,29 +710,37 @@ public static partial class Primitive
 
             if (any)
             {
-                Color background = _tree.TextEditing.SelectionBackground;
-                if (TextCaret.CommittedLayout(line.Text.Leaf) is { Lines: [{ Span.Turned: true } or { Span.RightToLeft: true }, ..] } layout)
-                {
-                    // The parts of the line that hold the selection, and the line break's room right of them all.
-                    LaidLine laid = layout.Lines[0];
-                    int glyph = 0;
-                    float right = line.Text.Leaf.FirstPen(laid);
-                    while (TextCaret.NextPart(line.Text.Leaf, laid, shownFrom, shownTo, ref glyph, ref right, out float left))
-                    {
-                        context.FillRect(x + left, y, right - left, height, background);
-                    }
+                FillPart(context, line, x, y, height, from, to, _tree.TextEditing.SelectionBackground);
+            }
+        }
 
-                    if (to > length)
-                    {
-                        context.FillRect(x + right, y, _digit, height, background);
-                    }
-                }
-                else
+        // Fills behind a part of a line that is not empty, from the line's start or after it, and the room of its line break when the
+        // part goes past its end.
+        private void FillPart(DrawingContext context, CodeLine line, float x, float y, float height, int from, int to, Color background)
+        {
+            int length = _editor.LineEnd(line.Line) - _buffer.LineStart(line.Line);
+            if (TextCaret.CommittedLayout(line.Text.Leaf) is { Lines: [{ Span.Turned: true } or { Span.RightToLeft: true }, ..] } layout)
+            {
+                // The parts of the line that hold the selection, and the line break's room right of them all.
+                LaidLine laid = layout.Lines[0];
+                int glyph = 0;
+                float right = line.Text.Leaf.FirstPen(laid);
+                (int shownFrom, int shownTo) = (line.ToShown(Math.Max(0, from)), line.ToShown(Math.Min(length, to)));
+                while (TextCaret.NextPart(line.Text.Leaf, laid, shownFrom, shownTo, ref glyph, ref right, out float left))
                 {
-                    float left = XOf(line, Math.Max(0, from));
-                    float right = XOf(line, Math.Min(length, to)) + (to > length ? _digit : 0);
                     context.FillRect(x + left, y, right - left, height, background);
                 }
+
+                if (to > length)
+                {
+                    context.FillRect(x + right, y, _digit, height, background);
+                }
+            }
+            else
+            {
+                float left = XOf(line, Math.Max(0, from));
+                float right = XOf(line, Math.Min(length, to)) + (to > length ? _digit : 0);
+                context.FillRect(x + left, y, right - left, height, background);
             }
         }
 
@@ -934,6 +976,11 @@ public static partial class Primitive
         {
             if (!_goTo.Peek())
             {
+                if (Finding)
+                {
+                    LeaveFind();
+                }
+
                 _goToFrom = _scroll.OffsetValue;
                 _goToText.Set(string.Empty);
                 _goTo.Set(true);

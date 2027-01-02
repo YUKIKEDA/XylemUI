@@ -118,6 +118,7 @@
   "emojiPickerRecentLabel": "最近使ったもの",
   "emojiPickerSearchHint": "絵文字を検索",
   "fieldRequiredError": "この項目は必須です。",
+  "findCount": "{current}/{count}",
   "firstPageTooltip": "最初のページ",
   "@firstPageTooltip": {"x-xylem-flutter": "material"},
   "fitColumnLabel": "列の幅を内容に合わせる",

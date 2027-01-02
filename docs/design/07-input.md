@@ -776,6 +776,8 @@ internal sealed class FocusManager
 | `TextField && CodeField` | `ctrl-m`（macOS は `ctrl-shift-m`） | `code::ToggleTabMovesFocus`（行 DV3。`ctrl-m` は[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8069097996)、macOS は VS Code から導いた） |
 | `CodeField` | `ctrl-g` | `code::GoToLine`（行へ移動の欄を持たない時は受けない。行 DV3。キーは[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)、動作と文脈の名前は[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8112290765)） |
 | `GoToLineBar` | `enter` / `escape` | `code::ConfirmLine` / `code::CloseGoToLine`（行 DV3。キーは[決定](https://github.com/YUKIKEDA/XylemUI/pull/1919#issuecomment-8111387223)、動作と文脈の名前は[決定](https://github.com/YUKIKEDA/XylemUI/pull/2081#issuecomment-8112290765)） |
+| `CodeField` | `ctrl-f`（macOS は `cmd-f`） / `f3` / `shift-f3`（macOS は `cmd-g` / `cmd-shift-g` も） | `find::Open` / `find::Next` / `find::Previous`（検索の欄を持たない時は受けない。行 DV3。名前と Windows のキーは[決定](https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8303341000)、macOS のキーは zed と VS Code から導いた） |
+| `FindBar` | `enter` / `shift-enter` / `escape` / `alt-c` / `alt-w`（macOS は後の 2 つが `cmd-alt-c` / `cmd-alt-w`） | `find::Next` / `find::Previous` / `find::Close` / `find::ToggleMatchCase` / `find::ToggleWholeWord`（行 DV3。名前と Windows のキーは[決定](https://github.com/YUKIKEDA/XylemUI/issues/1893#issuecomment-8303341000)、macOS のキーは VS Code から導いた） |
 
 - 表のキーと動きは、今のコードのもの（§4.9 の欄のキーの表、§13.1 の Menu・Select・MenuBar のキー、上のスクロールのキー）と同じで、変えない。zed と同じ意味のメニューの動作は、同じ綴りにした（`menu::SelectNext`・`SelectPrevious`・`SelectFirst`・`SelectLast`・`Confirm`、`assets/keymaps/default-windows.json` 5〜21 行目）。
 - Alt 単独と F10（メニューバーを選ぶ）、Alt+文字（アクセスキー）は、キーマップの後の既定のまま残す（上の「Alt とメニューのキー」）。Alt 単独は、押下と解放の組で決まるので、動作にしない。

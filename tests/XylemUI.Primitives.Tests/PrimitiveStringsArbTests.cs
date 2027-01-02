@@ -225,6 +225,7 @@ public sealed class PrimitiveStringsArbTests
         "codeFieldLeaveHint",
         "codeFieldTabLeaves",
         "codeFieldTabIndents",
+        "findCount",
         "scheduleAllDayLabel",
         "scheduleNoTitleLabel",
         "scheduleRepeatsLabel",
