@@ -197,6 +197,60 @@ internal sealed unsafe partial class ZoomPage
         }
     }
 
+    // How far the moving bar's picture is behind the clock in each frame, from the median of the frames before the switch: a frame that
+    // shows an older picture of the page than the page would is late by as much. The bar starts again every 1,000 ms.
+    private void Movement(List<Capture.Frame> frames)
+    {
+        var before = new List<double>();
+        var after = new List<(double At, double Clock)>();
+        foreach (Capture.Frame frame in frames)
+        {
+            if (frame.Size > 0 && frame.Moving >= 0)
+            {
+                double at = Stopwatch.GetElapsedTime(_changedAt, frame.Time).TotalMilliseconds;
+                double picture = frame.Moving * (double)Square / frame.Size / 60 * 1000;
+                double clock = Around(at - picture);
+                if (at < 0)
+                {
+                    before.Add(clock);
+                }
+                else if (at < 500)
+                {
+                    after.Add((at, clock));
+                }
+            }
+        }
+
+        if (before.Count == 0)
+        {
+            Line("movement", "no frame before the switch");
+            return;
+        }
+
+        // The median about the first, as the values go round.
+        double first = before[0];
+        double[] sorted = [.. before.Select(value => Around(value - first)).Order()];
+        double middle = first + sorted[sorted.Length / 2];
+        var text = new System.Text.StringBuilder();
+        double most = 0;
+        foreach ((double at, double clock) in after)
+        {
+            double late = Around(clock - middle);
+            most = Math.Max(most, late);
+            _ = text.Append(CultureInfo.InvariantCulture, $" {at:0}:{late:0}");
+        }
+
+        Line(
+            "movement",
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{SwitchScale}x most_late_ms {most:0} before {before.Count} spread {sorted[^1] - sorted[0]:0} late{text}"
+            )
+        );
+    }
+
+    private static double Around(double ms) => ms - (1000 * Math.Round(ms / 1000));
+
     private void Count()
     {
         List<Capture.Frame> frames = _capture.Stop();
@@ -235,6 +289,11 @@ internal sealed unsafe partial class ZoomPage
             {
                 _ = text.Append(CultureInfo.InvariantCulture, $" {ms:0}:{frame.Size}/{frame.Edge}");
             }
+        }
+
+        if (Moving)
+        {
+            Movement(frames);
         }
 
         _switches.Add(

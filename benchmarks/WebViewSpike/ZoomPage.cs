@@ -87,17 +87,29 @@ internal sealed unsafe partial class ZoomPage : INativeView
 
     public static float Height { get; set; } = 150;
 
+    // `--moving`: a green bar that a CSS animation moves, 60 logical pixels in 1,000 ms and again, so that a frame's picture tells its time.
+    public bool Moving { get; init; }
+
+    // `--cap N`: the page is drawn again with no more than N million pixels, and the layer stretches the rest; 0 for no limit.
+    public float MostPixels { get; init; }
+
+    private float Largest => MostPixels > 0 ? MathF.Min(4, MathF.Sqrt(MostPixels / ((float)_width * _height))) : 4;
+
     public bool IsOpaque => true;
 
     // The spans' hues are from 90 to 270 only: a red or an orange one counted as the square in the first run on a PC with a screen.
     private string Html =>
-        "<!DOCTYPE html><html><head><title>zoom page</title><style>html,body{margin:0;background:#404040;color:#fff;font:14px sans-serif;"
-        + "overflow:hidden}#sq{position:absolute;left:16px;top:16px;width:16px;height:16px;background:#f00}"
+        "<!DOCTYPE html><html><head><title>zoom page</title><style>html,body{margin:0;background:#404040;color:#fff;font:14px sans-serif;overflow:hidden}"
+        + "@keyframes m{from{transform:translateX(0)}to{transform:translateX(60px)}}"
+        + "#m{position:absolute;left:16px;top:38px;width:4px;height:8px;background:#0f0;animation:m 1s linear infinite}"
+        + "#sq{position:absolute;left:16px;top:16px;width:16px;height:16px;background:#f00}"
         + "#t{position:absolute;left:48px;top:10px;width:180px}.l{position:absolute;left:16px;height:1px;background:#fff}"
         + "#heavy span{display:inline-block;margin:1px;padding:1px;border-radius:3px;box-shadow:0 1px 3px #000}</style></head><body>"
         + "<div id=sq></div><p id=t>The quick brown fox jumps over the lazy dog. 永い字の線も見る。</p>"
         + "<div class=l style='top:48px;width:200px'></div><div class=l style='top:52px;width:200px;opacity:.5'></div>"
         + "<div class=l style='top:56px;left:16px;width:1px;height:60px'></div>"
+        + (Moving ? "<div id=m></div>" : string.Empty)
+        + MenuTargetHtml
         + (_heavy ? "<div id=heavy style='position:absolute;top:64px;left:24px;width:200px'></div>" : string.Empty)
         + "<script>"
         + (
@@ -274,6 +286,7 @@ internal sealed unsafe partial class ZoomPage : INativeView
             if (MenuScale > 0)
             {
                 Line("loaded", Elapsed());
+                ListenToMenu();
                 Next(1);
                 return;
             }
@@ -287,6 +300,10 @@ internal sealed unsafe partial class ZoomPage : INativeView
 
             Line("loaded", Elapsed());
             Next(1500);
+        }
+        else if (MenuScale > 0)
+        {
+            Line("page", message);
         }
         else if (_repeat > 0)
         {
@@ -348,7 +365,7 @@ internal sealed unsafe partial class ZoomPage : INativeView
                 Next(300);
                 break;
             case 8:
-                Change(4);
+                Change(Largest, 4);
                 Phase("4x-redrawn");
                 Next(2500);
                 break;
@@ -369,7 +386,7 @@ internal sealed unsafe partial class ZoomPage : INativeView
                 break;
             case 12:
                 _stretched = _capture.Snapshot();
-                Change(4);
+                Change(Largest, 4);
                 Next(2500);
                 break;
             case 13:
@@ -384,7 +401,10 @@ internal sealed unsafe partial class ZoomPage : INativeView
     }
 
     // Draws the page again at the scale, and puts the layer's scale back to 1 (at once, or after the page's frame for raf).
-    private void Change(float scale)
+    private void Change(float scale) => Change(scale, scale);
+
+    // `shown` is the scale the page has on the screen; what is over the drawn one is the layer's.
+    private void Change(float scale, float shown)
     {
         _target = scale;
         _changedAt = Stopwatch.GetTimestamp();
@@ -412,7 +432,7 @@ internal sealed unsafe partial class ZoomPage : INativeView
         }
         else
         {
-            SetScale(1);
+            SetScale(shown / scale);
         }
 
         Line("change", string.Create(CultureInfo.InvariantCulture, $"to {scale} at {Elapsed()}"));
@@ -581,6 +601,10 @@ internal sealed unsafe partial class ZoomPage : INativeView
             if (id == HoldTimer)
             {
                 page.EndCover();
+            }
+            else if (id == DeferTimer)
+            {
+                page.ShowDeferred();
             }
             else if (id == StepTimer && page.MenuScale > 0)
             {
@@ -798,14 +822,14 @@ internal sealed unsafe partial class ZoomPage : INativeView
                     }
 
                     context->Unmap((ID3D11Resource*)staging, 0);
-                    (int size, int edge) = Measure(crop);
+                    (int size, int edge, int moving) = Measure(crop);
                     lock (_gate)
                     {
                         _last ??= new byte[crop.Length];
                         crop.CopyTo(_last, 0);
                         if (_recording)
                         {
-                            _frames.Add(new Frame(info.LastPresentTime.QuadPart, size, edge));
+                            _frames.Add(new Frame(info.LastPresentTime.QuadPart, size, edge, moving));
                         }
                     }
                 }
@@ -824,13 +848,15 @@ internal sealed unsafe partial class ZoomPage : INativeView
             _ = factory->Release();
         }
 
-        // The red square's width in pixels (0 when there is none), and the pixels around it that are neither red nor the ground.
-        private static (int Size, int Edge) Measure(byte[] crop)
+        // The red square's width in pixels (0 when there is none), the pixels around it that are neither red nor the ground, and the
+        // moving bar's left edge from the square's (-1 when there is none).
+        private static (int Size, int Edge, int Moving) Measure(byte[] crop)
         {
             int minX = int.MaxValue;
             int maxX = -1;
             int minY = int.MaxValue;
             int maxY = -1;
+            int bar = int.MaxValue;
             for (int y = 0; y < CropHeight; y++)
             {
                 for (int x = 0; x < CropWidth; x++)
@@ -840,12 +866,16 @@ internal sealed unsafe partial class ZoomPage : INativeView
                     {
                         (minX, maxX, minY, maxY) = (Math.Min(minX, x), Math.Max(maxX, x), Math.Min(minY, y), Math.Max(maxY, y));
                     }
+                    else if (crop[i + 1] > 200 && crop[i + 2] < 90 && crop[i] < 90)
+                    {
+                        bar = Math.Min(bar, x);
+                    }
                 }
             }
 
             if (maxX < 0)
             {
-                return (0, 0);
+                return (0, 0, -1);
             }
 
             int edge = 0;
@@ -865,12 +895,12 @@ internal sealed unsafe partial class ZoomPage : INativeView
                 }
             }
 
-            return (maxX - minX + 1, edge);
+            return (maxX - minX + 1, edge, bar == int.MaxValue ? -1 : bar - minX);
         }
 
         private static bool IsRed(byte r, byte g, byte b) => r > 200 && g < 60 && b < 60;
 
-        public readonly record struct Frame(long Time, int Size, int Edge);
+        public readonly record struct Frame(long Time, int Size, int Edge, int Moving);
     }
 }
 

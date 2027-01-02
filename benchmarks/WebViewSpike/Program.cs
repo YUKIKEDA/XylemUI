@@ -27,6 +27,10 @@ internal static class Program
         {
             MenuScale = Number(args, "--menu", 0),
             MenuRedrawn = args.Contains("--redrawn"),
+            MenuForm = Word(args, "--form", "web"),
+            MenuTarget = Word(args, "--target", "page"),
+            Moving = args.Contains("--moving"),
+            MostPixels = Number(args, "--cap", 0) * 1_000_000,
         };
         if (args.Contains("--large"))
         {
@@ -51,6 +55,12 @@ internal static class Program
     }
 
 #if ZOOM
+    private static string Word(string[] args, string name, string otherwise)
+    {
+        int at = Array.IndexOf(args, name);
+        return at >= 0 && at + 1 < args.Length ? args[at + 1] : otherwise;
+    }
+
     private static int Number(string[] args, string name, int otherwise)
     {
         int at = Array.IndexOf(args, name);
