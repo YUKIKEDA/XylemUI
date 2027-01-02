@@ -670,6 +670,72 @@ public sealed class PathGeometryTests
     }
 
     /// <summary>
+    /// An arc that reaches past the largest finite coordinate throws and adds nothing; path data with one is refused.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Finite arguments: the longer way around a radius of 3e38, and arcs around a center and with a radius near the largest float.
+    ///
+    /// Steps:
+    /// - Add each after a line, build the shape, and read the first as path data; add the first after a close, then a small arc.
+    ///
+    /// Expected:
+    /// - Each throws, and the shape is the line alone; the small arc starts a contour of its own.
+    /// - <c>TryParse</c> returns false.
+    /// </remarks>
+    [Fact]
+    public void Arcs_PastTheLargestCoordinate_ThrowAndAddNothing()
+    {
+        PathBuilder builder = new PathBuilder().MoveTo(0, 0).LineTo(10, 0);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => builder.ArcTo(3e38f, 3e38f, 0, true, true, 20, 0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => builder.ArcAround(3e38f, 0, 1e38f, 1, 0, 180));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => builder.ArcAround(3e38f, 3e38f, 3e38f, 3e38f, 0, 0.001f + 90));
+        Assert.Equal([new Vector2(0, 0), new Vector2(10, 0)], builder.Build().Points.ToArray());
+
+        // After a close, the refused arc has not started the next contour, so ArcAround has nothing to join to.
+        _ = builder.Close();
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => builder.ArcTo(3e38f, 3e38f, 0, true, true, 20, 0));
+        Assert.DoesNotContain(PathVerb.Line, builder.ArcAround(50, 50, 5, 5, 0, 90).Build().Verbs[3..].ToArray());
+        Assert.False(PathGeometry.TryParse("M10 0A3e38 3e38 0 1 1 20 0", FillRule.NonZero, out _));
+    }
+
+    /// <summary>
+    /// The shorter way of an arc with a very large radius stays between its ends, down to a straight line.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Radii from 1e4 to the largest float, in both directions, with a rotation, over a chord of 10.
+    ///
+    /// Steps:
+    /// - Add the arc, and read its points and its length.
+    ///
+    /// Expected:
+    /// - Every point lies between the ends, and by the chord to 100 over the radius, which is more than the height of the arc.
+    /// - The length is that of the chord.
+    /// </remarks>
+    [Theory]
+    [InlineData(1e4f)]
+    [InlineData(1e7f)]
+    [InlineData(4e8f)]
+    [InlineData(6e8f)]
+    [InlineData(1e15f)]
+    [InlineData(1e30f)]
+    [InlineData(float.MaxValue)]
+    public void ArcTo_VeryLargeRadius_StaysByItsChord(float radius)
+    {
+        foreach (bool clockwise in new[] { true, false })
+        {
+            PathGeometry path = new PathBuilder().MoveTo(3, 4).ArcTo(radius, radius / 2, 30, false, clockwise, 13, 4).Build();
+            Assert.All(path.Points.ToArray(), point =>
+            {
+                Assert.InRange(point.X, 3 - 1e-4f, 13 + 1e-4f);
+                Assert.InRange(MathF.Abs(point.Y - 4), 0, (100 / radius) + 1e-4f);
+            });
+            Assert.InRange(path.Length, 10 - 1e-4f, 10 + 1e-3f);
+        }
+    }
+
+    /// <summary>
     /// A point on an edge or a corner hits, as on the edges of a rectangle's hit region.
     /// </summary>
     /// <remarks>
