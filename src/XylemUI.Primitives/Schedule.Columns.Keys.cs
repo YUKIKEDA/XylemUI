@@ -31,6 +31,10 @@ public static partial class Primitive
             private readonly Computed<int> _slotAt;
 
             private readonly Action _syncStop;
+
+            // Made once, as a column that leaves reads the slot's place too: a scroll that only takes columns away allocates nothing.
+            private readonly Action _readSlotKey;
+            private ((ScheduleTimelineRowKind Kind, string Name) Line, int Day)? _slotKey;
             private bool _asked;
             private bool _gone;
 
@@ -522,18 +526,20 @@ public static partial class Primitive
                     return;
                 }
 
-                bool isSlots = false;
-                Untracked(() =>
-                {
-                    if (_slotAt.Get() is int column and >= 0)
-                    {
-                        (int line, int day) = Layout.At(column);
-                        isSlots = (IdOf(Layout.Lines[line]), day) == key;
-                    }
-                });
-                if (isSlots)
+                Untracked(_readSlotKey);
+                if (_slotKey is { } slot && slot == key)
                 {
                     _owner.Set(list);
+                }
+            }
+
+            private void ReadSlotKey()
+            {
+                _slotKey = null;
+                if (_slotAt.Get() is int column and >= 0)
+                {
+                    (int line, int day) = Layout.At(column);
+                    _slotKey = (IdOf(Layout.Lines[line]), day);
                 }
             }
 

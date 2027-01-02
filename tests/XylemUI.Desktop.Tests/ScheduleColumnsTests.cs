@@ -838,6 +838,50 @@ public sealed class ScheduleColumnsTests
     }
 
     /// <summary>
+    /// A scroll across that only takes a column away allocates nothing (design §13.1, "予定表の列の表示").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 100 people side by side for a day, each with 8 appointments.
+    ///
+    /// Steps:
+    /// - Scroll 48 to the right and back, 20 frames each way, twice to warm up; then again, and count the lists around each frame.
+    ///
+    /// Expected:
+    /// - Some frames leave fewer lists than they found; none of these allocates a byte.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Scroll_ThatOnlyTakesAColumnAway_AllocatesNothing()
+    {
+        ScheduleResource[] hundred = [.. Enumerable.Range(0, 100).Select(static i => new ScheduleResource($"{i}", $"P{i}"))];
+        await using Scene scene = await StartAsync(
+            _ => [.. Enumerable.Range(0, 800).Select(static i => At($"Appointment {i}", 6 + (i % 8), 7 + (i % 8), $"{i / 8}"))],
+            Options(ScheduleView.ResourceDays(1)) with
+            {
+                Resources = () => hundred,
+            }
+        );
+        ScrollState scroll = scene.Scroll;
+        var taken = new List<long>();
+        for (int i = 0; i < 120; i++)
+        {
+            int lists = scene.Names(SemanticsRole.List).Length;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            scroll.ScrollTo(scroll.OffsetValue + new Vector2(i % 40 < 20 ? 48 : -48, 0));
+            scene.App.Pump(TimeSpan.Zero);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (i >= 80 && scene.Names(SemanticsRole.List).Length < lists)
+            {
+                taken.Add(bytes);
+            }
+        }
+
+        Assert.NotEmpty(taken);
+        Assert.All(taken, static bytes => Assert.Equal(0, bytes));
+    }
+
+    /// <summary>
     /// The least width of a column refuses what is not above 0.
     /// </summary>
     /// <remarks>

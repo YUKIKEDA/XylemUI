@@ -77,6 +77,7 @@ public static partial class Primitive
                 _slotLine = Signal.Create<(ScheduleTimelineRowKind Kind, string Name)>(default);
                 _slotAt = Computed.Create(SlotColumn);
                 _syncStop = SyncStop;
+                _readSlotKey = ReadSlotKey;
 
                 // The hours' columns are the list's own: the last ones made on it, after the heads'.
                 _heading = Headings();
