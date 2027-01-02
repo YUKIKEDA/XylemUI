@@ -114,7 +114,7 @@ public sealed record SelectOptions<T>
     public Func<T, bool>? Enabled { get; init; }       // null はすべて使える
     public Func<T, string>? TextOf { get; init; }      // 文字で探すときの文字。null は探さない
     public float MaxDropDownHeight { get; init; } = 200;
-    public string? Placeholder { get; init; }          // 値が null で、選択肢にも null が無い間に箱に出す文字（下の「Fluent の Select」）
+    public Func<string>? Placeholder { get; init; }    // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）。値が null で、選択肢にも null が無い間に箱に出す文字（下の「Fluent の Select」）
     public Func<Element, Element>? Panel { get; init; }   // 一覧の見た目。一覧を受け取り、それを含む要素を返す。null は見た目なし
     public ShowMotion? Motion { get; init; }
 }
@@ -1408,7 +1408,7 @@ namespace XylemUI.Primitives;
 public sealed record FontPickerOptions
 {
     public Func<FontFamilyName, bool>? Filter { get; init; }
-    public string? Placeholder { get; init; }   // 提案（オーナーの確認待ち）
+    public Func<string>? Placeholder { get; init; }   // 提案（オーナーの確認待ち）。型は行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）
     public Func<Element, Element>? Panel { get; init; }
     public float MaxDropDownHeight { get; init; } = 360;
 }
@@ -3695,9 +3695,9 @@ public sealed record MeterOptions   // 決定（[問い 13](https://github.com/Y
 public enum MeterRegion : byte { Optimum, Suboptimal, Poor }   // Low・High・Optimum から決める値の区分。テーマが色を選ぶ
 public readonly record struct MeterView(IReadOnlySignal<double> Fraction, IReadOnlySignal<MeterRegion> Region);
 
-public sealed record InfoBarContent(string Title)
+public sealed record InfoBarContent(Func<string> Title)   // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）
 {
-    public string? Message { get; init; }
+    public Func<string>? Message { get; init; }
     public InfoSeverity Severity { get; init; }      // 既定 Informational
     public Func<Element>? Action { get; init; }      // 操作のボタン（行 B1 の Button）。null は無し
     public bool IsClosable { get; init; } = true;    // 閉じるボタンを出す。WinUI の IsClosable と同じ既定
@@ -5091,7 +5091,7 @@ public sealed record OtpFieldOptions
     public Func<Rune, bool>? Allow { get; init; }                  // 問い 53。null は数字だけ（DigitsOnly）
     public Action<string>? OnComplete { get; init; }               // 問い 54
     public Action<string>? OnSubmit { get; init; }                 // 問い 54 の「Enter は OnSubmit へ」。決定（PR #1507 の問い 8、https://github.com/YUKIKEDA/XylemUI/pull/1507#issuecomment-7901841678）
-    public string? Placeholder { get; init; }                      // OtpSlot.Placeholder の元。決定（PR #1507 の問い 9、https://github.com/YUKIKEDA/XylemUI/pull/1507#issuecomment-7901841678）
+    public Func<string>? Placeholder { get; init; }                // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）。OtpSlot.Placeholder の元。決定（PR #1507 の問い 9、https://github.com/YUKIKEDA/XylemUI/pull/1507#issuecomment-7901841678）
 }
 
 public readonly record struct OtpSlot(int Index, Rune? Char, bool IsActive, bool HasFakeCaret, string? Placeholder);   // 問い 51
@@ -5104,7 +5104,7 @@ public sealed record MentionFieldOptions<T>
     public TextEditing? Editing { get; init; }                                  // 範囲を読む口（問い 45）
     // ここから下は実装の 5 つ目（PR #1499）で足した。PR #1499 の問い 2 で決定（下の「`@` の欄とトークンの欄の実装で決めた形」）
     public Func<string, T, bool>? Filter { get; init; }          // 引き金の字を含む語で絞る。null は絞らない
-    public string? Placeholder { get; init; }
+    public Func<string>? Placeholder { get; init; }              // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）
     public bool Multiline { get; init; }
     public TextDecorator? Decorate { get; init; }                // 問い 46 の飾りの口。Theme.Fluent の既定はメンションの色（問い 74）
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
@@ -5120,7 +5120,7 @@ public sealed record TokenFieldOptions<T>
     public TokenFromText<T>? FromText { get; init; }            // 問い 69、PR #1212 の問い 17。null は候補だけ
     // ここから下は実装の 5 つ目（PR #1499）で足した。PR #1499 の問い 2 で決定（下の「`@` の欄とトークンの欄の実装で決めた形」）
     public Func<string, T, bool>? Filter { get; init; }          // 欄の文字で絞る。null は絞らない
-    public string? Placeholder { get; init; }
+    public Func<string>? Placeholder { get; init; }              // 行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）
     public Func<IReadOnlySignal<T>, Element, Element>? Chip { get; init; }   // 値と消すボタンからチップの根。null は item と消すボタンの横の並び
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
     public float MaxDropDownHeight { get; init; } = 200;
@@ -5262,7 +5262,7 @@ public readonly record struct NumberBoxRange   // NaN の端と、Min が Max �
     - 打てる ComboBox の開くボタンと `alt-down`・`alt-up`・`f4`（`select::Toggle`）: 行が出ている一覧は開いて見えているので、候補の行がある時と同じく閉じる（「打てる ComboBox」の「開いていれば閉じる」から導いた）。全部の候補を開くのは、行を出さずに隠した一覧（`NoResultsText` が空の文字の時と、読み込みの 400 ms の待ちの間）だけである
     - 確かめ方: 「見つかりません」と「読み込み中」の行のそれぞれで、上の 8 つのキーと Tab を 1 つずつ押し、一覧が開いたままか、文字とキャレットと値が変わらないか、ダイアログの中の欄では Esc がダイアログを閉じないことを、テストの行ごとに確かめる
   - 文は、Polite の live の領域（§4.4.1。`LiveText.Polite`、[Issue #1742](https://github.com/YUKIKEDA/XylemUI/issues/1742) の TreeSelect と同じ形）で、出た時と文が変わった時に 1 回読む。Polite なので、打っている文字の読み上げを切らない。打ち続けて 0 件のままなら、文は同じなので読み直さない
-  - アプリは文を変えることも、出さないこともできる（決定、Issue #1776 の本文）。口は `AutoCompleteOptions<T>.NoResultsText`（`string?`）で、`null` は辞書の `noResultsFound`、空の文字は行を出さず、行 PP1 の「0 件の時」に戻る（決定、[PR #1861 のコメント 8017420904](https://github.com/YUKIKEDA/XylemUI/pull/1861#issuecomment-8017420904)）。MUI の Autocomplete の `noOptionsText`、Fluent v9 の `useComboboxFilter` の `noOptionsMessage` と同じく、文字を 1 つ渡す形である
+  - アプリは文を変えることも、出さないこともできる（決定、Issue #1776 の本文）。口は `AutoCompleteOptions<T>.NoResultsText`（`string?`。行 LC6 で `Func<string>?` に。§4.11「アプリが部品に渡す文字」）で、`null` は辞書の `noResultsFound`、空の文字は行を出さず、行 PP1 の「0 件の時」に戻る（決定、[PR #1861 のコメント 8017420904](https://github.com/YUKIKEDA/XylemUI/pull/1861#issuecomment-8017420904)）。MUI の Autocomplete の `noOptionsText`、Fluent v9 の `useComboboxFilter` の `noOptionsMessage` と同じく、文字を 1 つ渡す形である
   - 打てる ComboBox（`DropDownButton`）で、Alt+Down で全部を開いた時に候補が 0 件なのも、同じ行を出す
 - **読み込み中（決定、[Issue #1776 のコメント 8014855673](https://github.com/YUKIKEDA/XylemUI/issues/1776#issuecomment-8014855673)。待つ時間は [8015168936](https://github.com/YUKIKEDA/XylemUI/issues/1776#issuecomment-8015168936)）:** アプリが候補を読み込んでいる間で、まだ合う候補が無い時は、「見つかりません」の代わりに「読み込み中」の行を出す。「見つかりません」は、読み込みが終わるまで出さない
   - 読み込み中かは、アプリが `AutoCompleteOptions<T>.Loading`（`IReadOnlySignal<bool>?`）で知らせる（決定、[PR #1861 のコメント 8017420904](https://github.com/YUKIKEDA/XylemUI/pull/1861#issuecomment-8017420904)）。MUI の Autocomplete（v7.0.0）の `loading` と同じ形である（`Autocomplete.js` 468〜471 行目）。`null` は読み込まない欄で、今と同じに振る舞う
@@ -5788,7 +5788,7 @@ public static Element OverflowList(this Element button, Signal<bool> isOpen, Fun
 
 public sealed record OverflowListOptions
 {
-    public string? Name { get; init; }                  // ボタンの名前。null はボタンの中身で名付ける
+    public Func<string>? Name { get; init; }            // ボタンの名前。null はボタンの中身で名付ける。行 LC6 で関数に（§4.11「アプリが部品に渡す文字」、行 LC6）
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
     public ShowMotion? Motion { get; init; }
 }
@@ -6920,7 +6920,7 @@ public sealed record RichTextFieldOptions
     public Func<RichTextState, Element>? SelectionBar { get; init; }  // 選んだ時のボタンの列。null は出さない。テーマが渡す
     public Func<ClipboardImage, Task<string?>>? ImagePasted { get; init; }  // 番地を返す。null は貼り付けない
     public Action? OnSubmit { get; init; }                         // Enter で送る
-    public string? Placeholder { get; init; }
+    public Func<string>? Placeholder { get; init; }                // 導いた（行 LC6§4.11「アプリが部品に渡す文字」、行 LC6）
     public bool ReadOnly { get; init; }
     // Look・LinkClicked・ImageFor・TokenizerFor・TokenStyle は DocumentViewOptions と同じ名前
 }
@@ -7544,7 +7544,7 @@ public sealed record ScheduleResource(string Key, string Name)     // 1 つの�
     public string? Group { get; init; }                            // まとまりの名前。null はまとまりに入らない
 }
 
-public sealed record ScheduleResourceColumn(string Header, Func<ScheduleResource, string> Text)   // Text は、出す文字と読み上げの両方に使う
+public sealed record ScheduleResourceColumn(Func<string> Header, Func<ScheduleResource, string> Text)   // Text は、出す文字と読み上げの両方に使う。Header は行 LC6 で関数に（§4.11「アプリが部品に渡す文字」）
 {
     public Signal<float> Width { get; init; } = Signal.Create(80f);       // 列の幅。アプリと部品の両方が書く
     public bool IsResizable { get; init; } = true;                        // 使う人が幅を変えられるか（行 SC13）
