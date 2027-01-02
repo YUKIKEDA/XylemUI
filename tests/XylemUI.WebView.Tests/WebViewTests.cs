@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -890,6 +891,88 @@ public sealed class WebViewTests
         web.View.Zoomed(zoom += 0.01f);
 
         _ = PerformanceAssert.DoesNotAllocate(1_000, _ => web.View.Zoomed(zoom += 0.01f));
+    }
+
+    /// <summary>
+    /// A page shown by the element waits for a zoom to rest on the clock of its window (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake that records its calls, shown by <see cref="Web.WebView"/> in an app with a virtual clock.
+    ///
+    /// Steps:
+    /// - The window tells a zoom of 1 and then of 2. The app's clock goes on by 299 ms, and then by 1 ms.
+    ///
+    /// Expected:
+    /// - The browser is given the scale 2 after the second wait, and nothing after the first.
+    /// </remarks>
+    [UiFact]
+    public async Task AZoomInAnApp_RestsOnTheWindowsClock()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Web.WebView(web), English);
+        web.UsePlacement(placement, window: 1);
+        web.View.Attached(10, new FakeSite(1));
+        web.View.Zoomed(1);
+        web.View.Zoomed(2);
+        placement.Calls.Clear();
+
+        app.Time.Advance(TimeSpan.FromMilliseconds(299));
+        Assert.Empty(placement.Calls);
+        app.Time.Advance(TimeSpan.FromMilliseconds(1));
+
+        Assert.Equal(["scale 2"], placement.Calls);
+    }
+
+    /// <summary>
+    /// WebView2's own controller is told to follow no monitor and to take the page's size in logical pixels, and is given the scale the
+    /// page is drawn at (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A COM object whose table has, at the slots of <c>ICoreWebView2Controller3</c> in WebView2.h 1.0.4402.50 (29
+    ///   <c>put_RasterizationScale</c>, 31 <c>put_ShouldDetectMonitorScaleChanges</c>, 35 <c>put_BoundsMode</c>), functions that record
+    ///   what they are given.
+    ///
+    /// Steps:
+    /// - Make the placement of the real browser with it, and set the scale 2.5.
+    ///
+    /// Expected:
+    /// - The detection is turned off, the bounds mode is 1 (<c>USE_RASTERIZATION_SCALE</c>), and then the scale is 2.5.
+    /// </remarks>
+    [UiFact]
+    public unsafe void TheRealBrowser_TakesItsScaleFromTheWindow()
+    {
+        ControllerCalls.Clear();
+        void** table = stackalloc void*[36];
+        new Span<nint>(table, 36).Clear();
+        table[29] = (delegate* unmanaged<void*, double, int>)&PutScale;
+        table[31] = (delegate* unmanaged<void*, int, int>)&PutDetect;
+        table[35] = (delegate* unmanaged<void*, int, int>)&PutMode;
+        void** controller = stackalloc void*[1];
+        controller[0] = table;
+
+        WebViewController.ComPlacement.Create(null, controller, null).SetScale(2.5);
+
+        Assert.Equal(["detect 0", "mode 1", "scale 2.5"], ControllerCalls);
+    }
+
+    private static readonly List<string> ControllerCalls = [];
+
+    [UnmanagedCallersOnly]
+    private static unsafe int PutScale(void* self, double scale) => Record($"scale {scale}");
+
+    [UnmanagedCallersOnly]
+    private static unsafe int PutDetect(void* self, int value) => Record($"detect {value}");
+
+    [UnmanagedCallersOnly]
+    private static unsafe int PutMode(void* self, int mode) => Record($"mode {mode}");
+
+    private static int Record(string call)
+    {
+        ControllerCalls.Add(call);
+        return 0;
     }
 
     private static void Give(WebViewController web, PointerInput input, int wheel = 0) =>

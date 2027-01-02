@@ -214,6 +214,36 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A native view is told the window's scale with its size, and again when only the scale changes (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 200 by 100 pixels, and a native view.
+    ///
+    /// Steps:
+    /// - Draw the view at 40 by 40 logical pixels in a frame at 100 %, two times; at the same size at 125 %; and at 32 by 32 at 125 % and
+    ///   at 40 by 40 at 100 %, which are 40 by 40 pixels both.
+    ///
+    /// Expected:
+    /// - The view is told 40 by 40 at 1, 50 by 50 at 1.25, 40 by 40 at 1.25, and 40 by 40 at 1.
+    /// </remarks>
+    [Fact]
+    public void NativeView_IsToldTheWindowsScale() =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(200, 100);
+            using var view = new ColorView(red: true);
+            foreach ((float scale, float side) in (ReadOnlySpan<(float, float)>)[(1, 40), (1, 40), (1.25f, 40), (1.25f, 32), (1, 40)])
+            {
+                shown.Scale = scale;
+                shown.Render(list => list.NativeView(view, 0, 0, side, side));
+            }
+
+            Assert.Equal(["attached", "40x40", "50x50", "40x40", "40x40"], view.Calls);
+            Assert.Equal([1f, 1.25f, 1.25f, 1], view.Scales);
+        });
+
+    /// <summary>
     /// An opacity group with a native view and a rectangle behind it is blended as one: the rectangle does not show through the view.
     /// </summary>
     /// <remarks>
@@ -1039,6 +1069,9 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
 
         public GlyphAtlas? Atlas { get; set; }
 
+        // The scale of the frames, as a window on a display of that scale has.
+        public float Scale { get; set; } = 1;
+
         public void Render(Action<DisplayList> draw)
         {
             Draw(draw);
@@ -1048,7 +1081,7 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
         // A frame drawn and not presented.
         public void Draw(Action<DisplayList> draw)
         {
-            _list.Reset();
+            _list.Reset(Scale);
             _list.FillRect(0, 0, _width, _height, Picture);
             draw(_list);
             if (Atlas is not null)
@@ -1177,11 +1210,14 @@ public sealed unsafe partial class NativeViewTests(UiThreadFixture ui)
 
         public List<float> Zooms { get; } = new(64);
 
+        public List<float> Scales { get; } = [];
+
         public void Zoomed(float zoom) => Zooms.Add(zoom);
 
         public void Resized(int width, int height, float scale)
         {
             Calls.Add($"{width}x{height}");
+            Scales.Add(scale);
             (_width, _height) = (width, height);
             Paint(_red);
         }
