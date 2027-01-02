@@ -6804,7 +6804,7 @@ Decision（[2027-01-02 にオーナーが 3 つとも決定](https://github.com/
   タイ語・ラオス語・クメール語・ビルマ語の単語の切れ目は、ICU4C の単語の一覧から作った辞書を XylemUI に組み込んで探す。辞書はどのアプリにも入れる。折り返しだけでなく、Ctrl+←・Ctrl+→、単語ごとの削除、ダブルクリックの選択、読み上げの単語も、同じ切れ目を使う。手順は ICU4C の `dictbe.cpp` を C# に写す（作り手の選択）。
 
 Reason:
-  Flutter と Chromium は ICU の辞書で切る。組み込んだ辞書なら、Windows・Linux・macOS で同じ文が同じ所で切れ、テストも同じ結果になる。辞書の表は試しに作って 949,838 バイトだった。手順を ICU4C にそろえると、ブラウザーと Windows の `icu.dll` と同じ切れ目になる。
+  Flutter と Chromium は ICU の辞書で切る。組み込んだ辞書なら、Windows・Linux・macOS で同じ文が同じ所で切れ、テストも同じ結果になる。辞書の表は 4 つで 945,261 バイトである（生成器の出力）。手順を ICU4C にそろえると、ブラウザーと Windows の `icu.dll` と同じ切れ目になる。
 
 Rejected:
   - Windows に入っている ICU（`icu.dll`）の辞書を使う（exe は増えないが、ICU の版が Windows の更新で変わり、切れ目が変わりうる。Linux では `libicu` を求めないと決めているので、OS ごとに結果が分かれる）

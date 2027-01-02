@@ -23,9 +23,10 @@ internal static class TextUnits
 
         int at = Math.Clamp(offset, 0, text.Length - 1);
         int start = 0;
+        var run = default(WordRun);
         for (int position = 0; position < text.Length; )
         {
-            int end = Words.NextBoundary(text, position);
+            int end = Words.NextBoundary(text, position, ref run);
             if (at < end)
             {
                 return new TextSelection(start, end);
@@ -48,9 +49,10 @@ internal static class TextUnits
     {
         // From the boundary at or before the offset: NextBoundary starts at a boundary, and the words before it end before the offset,
         // so a held Control+Right reads each word about once (Issue #2061).
+        var run = default(WordRun);
         for (int start = Words.AtOrBefore(text, offset); start < text.Length; )
         {
-            int end = Words.NextBoundary(text, start);
+            int end = Words.NextBoundary(text, start, ref run);
             if (end > offset && !Words.IsSpaceOrPunctuation(text[start..end]))
             {
                 return end;

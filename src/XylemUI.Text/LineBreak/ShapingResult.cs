@@ -44,6 +44,11 @@ internal sealed partial class ShapingResult
     private int[] _glyphAt = [];
     private float[] _x = [];
     private LineBreakOpportunity[] _breaks = [];
+
+    // The dictionaries' word breaks of the text (LineBreaker.WordBreaks), so that the next Shape, of an edit of the text,
+    // cuts again only the runs of Thai, Lao, Khmer, and Burmese that the edit changed (design §4.15).
+    private int[] _dictionaryBreaks = [];
+    private int _dictionaryBreakCount;
     private int _runCount;
 
     // The tabs of the text, in order, and the distance between two tab stops (design §4.12, "Tab stops"): the table stays empty
@@ -174,6 +179,13 @@ internal sealed partial class ShapingResult
             throw new ArgumentException("A room of an inline object has no width, or a width no room.", nameof(widths));
         }
 
+        // The opportunities are found first, against the text before it is replaced: their walk tells whether the text has a pair
+        // of punctuation marks that may be trimmed, and the runs the edit left keep their dictionary breaks.
+        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text, _text.AsSpan(0, Length), _dictionaryBreaks.AsSpan(0, _dictionaryBreakCount));
+        ReadOnlySpan<int> dictionaryBreaks = breaker.WordBreaks;
+        Ensure(ref _dictionaryBreaks, dictionaryBreaks.Length);
+        dictionaryBreaks.CopyTo(_dictionaryBreaks);
+        _dictionaryBreakCount = dictionaryBreaks.Length;
         Length = text.Length;
         Ensure(ref _text, text.Length);
         text.CopyTo(_text);
@@ -188,8 +200,6 @@ internal sealed partial class ShapingResult
         _lineTabs = false;
         _tabInterval = tabInterval;
 
-        // The opportunities are found first: their walk tells whether the text has a pair of punctuation marks that may be trimmed.
-        ReadOnlySpan<LineBreakOpportunity> breaks = breaker.Find(text);
         Ensure(ref _breaks, breaks.Length);
         breaks.CopyTo(_breaks);
         _breakCount = breaks.Length;
