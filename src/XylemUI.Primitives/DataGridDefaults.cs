@@ -158,6 +158,67 @@ internal static class DataGridDefaults
     }
 
     /// <summary>
+    /// Writes a value as a copy of the grid's rows gives it (design §13.1, "表のコピー"; the owner's decisions on Issue #1822's comment
+    /// 8087930978 and Issue #2331's comment 8285285821): the text of its cell, but every digit of a fraction, and <c>True</c> or
+    /// <c>False</c> for a <see cref="bool"/>. <see langword="null"/>, and a type the grid has no text for, write nothing.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the column's value.</typeparam>
+    /// <param name="value">The value.</param>
+    /// <param name="formats">The column's formats.</param>
+    /// <param name="text">What the text is written to, with the locale and the form of the hours.</param>
+    public static void WriteCopy<TValue>(TValue value, ref CellFormats formats, ref CopyWriter text)
+    {
+        if (typeof(TValue) == typeof(string))
+        {
+            text.Write(Unsafe.As<TValue, string?>(ref value));
+        }
+        else if (Checks<TValue>())
+        {
+            text.Write(CheckOf(value) is { } check ? (check ? bool.TrueString : bool.FalseString) : null);
+        }
+        else if (typeof(TValue) == typeof(int) || typeof(TValue) == typeof(int?))
+        {
+            int? number = typeof(TValue) == typeof(int) ? Unsafe.As<TValue, int>(ref value) : Unsafe.As<TValue, int?>(ref value);
+            if (number is { } n)
+            {
+                text.Write(formats.Whole(text.Locale).Of(n));
+            }
+        }
+        else if (typeof(TValue) == typeof(double) || typeof(TValue) == typeof(double?))
+        {
+            double? number = typeof(TValue) == typeof(double) ? Unsafe.As<TValue, double>(ref value) : Unsafe.As<TValue, double?>(ref value);
+            if (number is { } n)
+            {
+                text.Write(formats.AllDigits(text.Locale).Of(n));
+            }
+        }
+        else if (typeof(TValue) == typeof(decimal) || typeof(TValue) == typeof(decimal?))
+        {
+            decimal? number = typeof(TValue) == typeof(decimal) ? Unsafe.As<TValue, decimal>(ref value) : Unsafe.As<TValue, decimal?>(ref value);
+            if (number is { } n)
+            {
+                text.Write(formats.AllDigits(text.Locale).Of(n));
+            }
+        }
+        else if (typeof(TValue) == typeof(DateOnly) || typeof(TValue) == typeof(DateOnly?))
+        {
+            DateOnly? day = typeof(TValue) == typeof(DateOnly) ? Unsafe.As<TValue, DateOnly>(ref value) : Unsafe.As<TValue, DateOnly?>(ref value);
+            if (day is { } d)
+            {
+                text.Write(formats.Day(text.Locale).Of(d));
+            }
+        }
+        else if (typeof(TValue) == typeof(DateTime) || typeof(TValue) == typeof(DateTime?))
+        {
+            DateTime? time = typeof(TValue) == typeof(DateTime) ? Unsafe.As<TValue, DateTime>(ref value) : Unsafe.As<TValue, DateTime?>(ref value);
+            if (time is { } t)
+            {
+                text.Write(formats.Time(text.Locale, text.Use24HourFormat).Of(t));
+            }
+        }
+    }
+
+    /// <summary>
     /// Makes the default editor of a column of a type the grid knows, which edits the look's value and commits on Enter.
     /// </summary>
     /// <typeparam name="TValue">The type of the column's value, one that <see cref="Knows{TValue}"/>.</typeparam>
@@ -297,6 +358,7 @@ internal struct CellFormats
     private LocaleData? _locale;
     private NumberFormatter? _whole;
     private NumberFormatter? _fraction;
+    private NumberFormatter? _allDigits;
     private DateFormatter? _day;
     private DateFormatter? _time;
     private bool _use24HourFormat;
@@ -324,6 +386,20 @@ internal struct CellFormats
         return _fraction ??= NumberFormatter.Decimal(
             locale,
             new NumberOptions { MinimumFractionDigits = 0, MaximumFractionDigits = DataGridDefaults.CellFractionDigits }
+        );
+    }
+
+    /// <summary>
+    /// Gets the format of a fraction with every digit, as its editor shows it and a copy gives it: the locale's digits and grouping.
+    /// </summary>
+    /// <param name="locale">The locale.</param>
+    /// <returns>The format.</returns>
+    public NumberFormatter AllDigits(LocaleData locale)
+    {
+        Follow(locale);
+        return _allDigits ??= NumberFormatter.Decimal(
+            locale,
+            new NumberOptions { MinimumFractionDigits = 0, MaximumFractionDigits = DoubleNumber.AllDigits }
         );
     }
 
