@@ -2869,9 +2869,12 @@ public sealed class SampleSpeechTests
         log.AssertSaid(olam, Olam);
         AssertSaidWith(log, lines, $"Lines {edit}", $"last {Shalom}");
         log.AssertSaid(hebrewLine, $"{Olam} {Shalom} 12");
+        AssertSaidOnce(log, hebrewLine, hebrewLine, $"{Olam} {Shalom} 12");
         log.AssertSaid(lastLine, $"last {Shalom}");
+        AssertSaidOnce(log, lastLine, lastLine, $"last {Shalom}");
         AssertSaidWith(log, source, $"Source {edit}", "first line");
         log.AssertSaid(comment, $"int x; // {Shalom} 12");
+        AssertSaidOnce(log, comment, comment, $"int x; // {Shalom} 12");
         log.AssertSaid(two, "2");
         log.AssertSaid(mem, "\u05DD");
     }
