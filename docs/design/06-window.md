@@ -128,18 +128,22 @@ internal interface IPlatformSettings
     KeyboardRepeat KeyboardRepeat { get; }        // キーの繰り返しの遅れと間隔（RepeatButton の既定）。2 つの値を足すことは行 B1 で決定（Issue #996）。名前と形は PR #997 の問い 8 で決定（§13.1「ボタンの組」）
     TimeSpan MessageDuration { get; }             // 通知を出しておく時間（行 B6 の通知の既定）。決定（[行 B6 の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)、§13.1「状態と知らせの組」）。Windows は SPI_GETMESSAGEDURATION（秒）、読めない OS は 5 秒
     bool AutoHideScrollBars { get; }              // 棒を隠すか（Windows の UISettings.AutoHideScrollBars）。読めない OS は true。読むことは行 B10 の 12 巡目で決定（Issue #927）。名前は行 B10 の設計の PR の問い 16 で決定（§13.1「スクロールの組」）
+    bool PasswordRevealDisabled { get; }          // 今のコード。OS が、パスワードの欄の文字を見せる口を禁じるか（§13.1「文字の入力の組」）
+    float TextScaleFactor { get; }                // OS の文字の大きさ（Windows の UISettings.TextScaleFactor、1〜2.25）。読めない OS は 1。行 AX11 で足す（§4.17「OS から読む」）
     event Action<PlatformSettingsChanges>? Changed;   // SynchronousRenderGuard.RunOrDefer を通して上げる（§2.11.1）
 }
 
 internal readonly record struct KeyboardRepeat(TimeSpan Delay, TimeSpan Interval);   // 読めない OS は 300 ms と 100 ms。行 B1 の形（PR #997 の問い 8）。ToString は §0.1「record の文字」の形
 
 [Flags]
-internal enum PlatformSettingsChanges : byte
+internal enum PlatformSettingsChanges : ushort
 {
     None = 0, ReducesMotion = 1, TextEditing = 2, UiLanguages = 4, Use24HourFormat = 8, Appearance = 16,   // 今のコード
     KeyboardRepeat = 32,   // 行 B1 で足す。名前と値 32 は PR #997 の問い 8 で決定。16 は Appearance が使う
     MessageDuration = 64,  // 行 B6 で足した（実装の PR #1418）。決定（[行 B6 の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）。64 は MessageDuration が使う
     AutoHideScrollBars = 128,   // 行 B10 で足した。名前と値は行 B10 の設計の PR の問い 16 で決定。64 は行 B6 の MessageDuration が使う。128 で byte の最後のビットになり、次の設定は型を ushort に広げる
+    PasswordRevealDisabled = 256,   // 今のコード（§13.1「文字の入力の組」）。128 の次で、型を ushort に広げた
+    TextScaleFactor = 512,      // 行 AX11 で足す（§4.17）
 }
 
 // ウィンドウの段: 窓ごとに 1 つ。大きさは物理画素（§6.1.1）
@@ -250,7 +254,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow { }  // Win32Window�
 - **ドラッグ＆ドロップ（ウィンドウの段）:** 契約を足さない。OS への持ち出しは `IPointerPlatform.StartExternalDrag`、OS からのドロップは窓の核の `Input`（`IExternalDropTarget`）が受ける（§7「ドラッグ＆ドロップ」）。`DoDragDrop` の間のフレーム（`Win32MessageLoop.RunPendingFrame`、§2.11.1）は Windows のホストの中に残る
 - **カーソルとキャプチャ（ウィンドウの段）:** `IPlatformWindow.Pointer`（`IPointerPlatform`、今のまま）。キャプチャは窓ごとである。ポインタの履歴、タッチパッド（DirectManipulation）、タッチキーボードの Windows の型（`IPointerReader`・`ITouchpadViewport`・`ITouchKeyboard`）は Platform.Windows の中にとどまる
 - **DPI、倍率、モニタ（ウィンドウの段）:** `IPlatformWindow.ScaleFactor` と、`Resize` が受ける倍率。PerMonitorV2 の宣言は今どおり最初の窓のクラスを登録する所で行う（§6.1.1）。モニタの一覧は、使う機能が来るまで契約に入れない。行 MW1 で、開く時の窓の位置と状態を `WindowOptions` に足した（PR #921 でオーナーが決定、§6.0.1「窓の位置と状態」）。モニタの一覧は足さない
-- **OS の設定（アプリの段。文字の描き方はウィンドウの段）:** `IPlatformSettings` と `IPlatformWindow.TextRendering`。Windows の設定のオブジェクト（`Win32PlatformSettings`、sealed）は `Win32PlatformApp` が作る時に読み、ホストのトップレベルの窓が受けた `WM_SETTINGCHANGE` と `WM_SYSCOLORCHANGE`（選択の色）で読み直し（窓は `Win32Window.SettingsMessageReceived` で渡す。`Win32PlatformWindow` が作る時に結び、捨てる時に外す）、値が変わったときだけ、変わった値の印を付けて 1 回知らせる。窓が N 個なら N 回読み直すが、2 つ目からは値が変わらないので知らせない。1 回の同期の描画の間に知らせが 2 つ溜まったら、印を合わせて 1 回にする。ループのメッセージ専用の窓は受け手にできない。メッセージ専用の窓はブロードキャストのメッセージを受けないためである（Microsoft の Window Features の頁の「Message-Only Windows」）。窓の核は、`Connect` で動きを減らす設定と文字の欄の設定を木に渡して知らせを受け始め、`Mount` で言語と 24 時間表示を `WindowLocale` に渡し、知らせの印に従って `Tree.Animations.ReduceMotion`、`Tree.SetTextEditing`、`WindowLocale.Update`（行 LC1）、`WindowLocale.SetUse24HourFormat`（行 LC2）に渡す。根を捨てる（`DisposeRoot`。閉じた時と捨てた時）と知らせを受けなくなる。設定はアプリのもので、窓より長く残るためである。ヘッドレスの設定（`HeadlessSettings`）は `HeadlessOptions` から作り、`HeadlessApp.SetSystemLocales`・`SetUse24HourFormat` が値を変え、変わった時だけすぐ知らせる（同期の描画が無いので `RunOrDefer` を通さない）。前と等しい言語の一覧（タグとその順が同じ）は変わったことにならないので、アプリの `ResolveLocale` も走らない。PR 5 より前は、`SetSystemLocales` を呼ぶたびに走っていた。行 TH1 の OS の見た目（明暗、ハイコントラスト、アクセントの色）も、この 1 つのオブジェクトに足す。文字の描き方は窓ごとで、変わるとホストがレンダラに渡し、窓の核の `TextRenderingChanged` を呼ぶ
+- **OS の設定（アプリの段。文字の描き方はウィンドウの段）:** `IPlatformSettings` と `IPlatformWindow.TextRendering`。Windows の設定のオブジェクト（`Win32PlatformSettings`、sealed）は `Win32PlatformApp` が作る時に読み、ホストのトップレベルの窓が受けた `WM_SETTINGCHANGE` と `WM_SYSCOLORCHANGE`（選択の色）で読み直し（窓は `Win32Window.SettingsMessageReceived` で渡す。`Win32PlatformWindow` が作る時に結び、捨てる時に外す）、値が変わったときだけ、変わった値の印を付けて 1 回知らせる。窓が N 個なら N 回読み直すが、2 つ目からは値が変わらないので知らせない。1 回の同期の描画の間に知らせが 2 つ溜まったら、印を合わせて 1 回にする。ループのメッセージ専用の窓は受け手にできない。メッセージ専用の窓はブロードキャストのメッセージを受けないためである（Microsoft の Window Features の頁の「Message-Only Windows」）。窓の核は、`Connect` で動きを減らす設定と文字の欄の設定を木に渡して知らせを受け始め、`Mount` で言語と 24 時間表示を `WindowLocale` に渡し、知らせの印に従って `Tree.Animations.ReduceMotion`、`Tree.SetTextEditing`、`WindowLocale.Update`（行 LC1）、`WindowLocale.SetUse24HourFormat`（行 LC2）に渡す。根を捨てる（`DisposeRoot`。閉じた時と捨てた時）と知らせを受けなくなる。設定はアプリのもので、窓より長く残るためである。ヘッドレスの設定（`HeadlessSettings`）は `HeadlessOptions` から作り、`HeadlessApp.SetSystemLocales`・`SetUse24HourFormat` が値を変え、変わった時だけすぐ知らせる（同期の描画が無いので `RunOrDefer` を通さない）。前と等しい言語の一覧（タグとその順が同じ）は変わったことにならないので、アプリの `ResolveLocale` も走らない。PR 5 より前は、`SetSystemLocales` を呼ぶたびに走っていた。行 TH1 の OS の見た目（明暗、ハイコントラスト、アクセントの色）も、この 1 つのオブジェクトに足す。文字の描き方は窓ごとで、変わるとホストがレンダラに渡し、窓の核の `TextRenderingChanged` を呼ぶ。OS の文字の大きさ（行 AX11）は、`WM_SETTINGCHANGE` でなく `UISettings` の `TextScaleFactorChanged` で読み直す（§4.17「OS から読む」。棒を隠す設定と同じ形）。窓の核は、知らせの印に従って木に倍率を渡し、`TextScale.Current` のシグナルを書く
   - 読み直す窓（Issue #945 でオーナーが決定）: 行 MW1 までは、設定を読み直すのはホストのトップレベルの窓だけである。窓が 1 つも開いていない間は、何も読み直さない。窓が開いたり閉じたりするのは行 MW1 からなので、それまでは困らない。Avalonia は、プラットフォームが自分で持つ隠れたトップレベルの窓で受ける（`src/Windows/Avalonia.Win32/Win32Platform.cs` 243 行目）
   - 窓を開く時に 1 回読み直す: 設定を読むのは `Win32PlatformApp` を作る時で、`Win32PlatformWindow` が窓のメッセージを `ReadAgain` に結ぶのはその後である。その間に来た `WM_SETTINGCHANGE` は、どの窓にも届かない。そこで `Win32PlatformWindow` は、結んだすぐ後に 1 回 `ReadAgain` を呼ぶ。値が変わっていれば、ほかの読み直しと同じく 1 回知らせる（PR #948 のレビュー）
   - 読んでから入れる: `ReadAgain` は UI スレッドだけが呼べる（`[UiThreadOnly]`。最初にスレッドを確かめる）。4 つの値をすべて読んでから、変わった値を入れる。読む途中で投げたら、どの値も変わらず、何も知らせない（PR #948 のレビュー）
@@ -533,6 +537,7 @@ E2E の場面とホスト（4b、Issue #933 でオーナーが決定）:
 | URI を既定のアプリで開く（行 PL2） | Supported（`ShellExecuteExW`）                       | Supported（`NSWorkspace`、P06） | v0.4 は `xdg-open`（P04）、v0.5 でポータルの `OpenURI` も（P05） | v0.4 は `xdg-open`（P04）、v0.5 でポータルの `OpenURI` も（P05） |
 | ファイルとフォルダを既定のアプリで開く（行 PL3） | Supported（`ShellExecuteExW`）                       | Supported（`NSWorkspace`、P06） | v0.4 は `xdg-open`（P04）、v0.5 でポータルの `OpenFile` も（P05） | v0.4 は `xdg-open`（P04）、v0.5 でポータルの `OpenFile` も（P05） |
 | ファイルを選んで示す（行 PL3） | Supported（`SHOpenFolderAndSelectItems`）            | Supported（`selectFile:inFileViewerRootedAtPath:`、P06） | v0.4 は親のフォルダを `xdg-open` で開くだけで、項目は選ばない（P04）。v0.5 でポータルの `OpenDirectory` で選ぶ（P05） | v0.4 は親のフォルダを `xdg-open` で開くだけで、項目は選ばない（P04）。v0.5 でポータルの `OpenDirectory` で選ぶ（P05） |
+| OS の文字の大きさ（行 AX11、§4.17） | Supported（`IUISettings2::TextScaleFactor`、行 AX11a） | 1 倍のまま（ほかのアプリが読める口は未確認。行 P06 で調べ直す） | GNOME の `text-scaling-factor`（行 P04） | 同じ（行 P04） |
 
 ### 6.0.1 複数ウィンドウ（行 MW1）
 
