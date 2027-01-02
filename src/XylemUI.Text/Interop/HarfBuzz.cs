@@ -21,6 +21,11 @@ internal static unsafe partial class HarfBuzz
     /// </summary>
     public const int DirectionRtl = 5;
 
+    /// <summary>
+    /// <c>HB_DIRECTION_TTB</c>: top to bottom, for the upright characters of vertical text (design §4.16, "整形").
+    /// </summary>
+    public const int DirectionTtb = 6;
+
     /// <summary><c>HB_SCRIPT_COMMON</c> (<c>'Zyyy'</c>): the script of a character that many scripts use, such as a digit.</summary>
     public const uint ScriptCommon = 0x5A797979;
 

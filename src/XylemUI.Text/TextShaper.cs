@@ -13,14 +13,25 @@ namespace XylemUI.Text;
 public sealed unsafe class TextShaper : IDisposable
 {
     private const uint Halt = ((uint)'h' << 24) | ((uint)'a' << 16) | ((uint)'l' << 8) | 't';
+    private const uint Vrtr = ((uint)'v' << 24) | ((uint)'r' << 16) | ((uint)'t' << 8) | 'r';
 
     // Made by the first Shape, so that a tree with no text runs where HarfBuzz is not built (a headless app on Linux and macOS
     // until rows P04 and P06, design §12.3).
     private nint _buffer;
     private bool _disposed;
     private ShapedGlyph[] _glyphs = new ShapedGlyph[64];
+    private VerticalGlyph[] _vertical = [];
     private char[] _scratch = [];
     private HarfBuzz.Feature[] _features = [];
+
+    // How a part is shaped: the direction of its buffer, and for a sideways part of vertical text, vrtr.
+    private enum Part : byte
+    {
+        LeftToRight,
+        RightToLeft,
+        TopToBottom,
+        Sideways,
+    }
 
     /// <summary>
     /// Shapes <paramref name="text"/> with <paramref name="font"/>.
@@ -96,7 +107,7 @@ public sealed unsafe class TextShaper : IDisposable
     )
     {
         // The count is taken first: shaping can replace the kept array with a longer one.
-        int count = ShapeGlyphs(font, text, start, length, language, features, script, halt, rightToLeft, out _);
+        int count = ShapeGlyphs(font, text, start, length, language, features, script, halt, Direction(rightToLeft), out _);
         return _glyphs.AsSpan(0, count);
     }
 
@@ -141,7 +152,7 @@ public sealed unsafe class TextShaper : IDisposable
         bool rightToLeft = false
     )
     {
-        int count = ShapeGlyphs(font, text, start, length, language, features, script, halt, rightToLeft, out HarfBuzz.GlyphInfo* infos);
+        int count = ShapeGlyphs(font, text, start, length, language, features, script, halt, Direction(rightToLeft), out HarfBuzz.GlyphInfo* infos);
         if (at + count > unsafeToBreak.Length)
         {
             Array.Resize(ref unsafeToBreak, Math.Max(at + count, unsafeToBreak.Length * 2));
@@ -152,6 +163,68 @@ public sealed unsafe class TextShaper : IDisposable
             unsafeToBreak[at + i] = (infos[rightToLeft ? count - 1 - i : i].Mask & HarfBuzz.GlyphFlagUnsafeToBreak) != 0;
         }
 
+        return _glyphs.AsSpan(0, count);
+    }
+
+    /// <summary>
+    /// Shapes the upright part of a vertical text from <paramref name="start"/> top to bottom (design §4.16, "整形"): HarfBuzz's
+    /// direction <c>HB_DIRECTION_TTB</c>, which takes the font's <c>vert</c> and <c>vkrn</c> and none of the features of horizontal
+    /// text only, and the advances and origins of its <c>vmtx</c> and <c>VORG</c>, or HarfBuzz's values for a font without them
+    /// (an advance of the font's ascender less its descender, the glyph in its middle). The text before and after the part is its context, as in
+    /// <see cref="ShapeRange(Font, ReadOnlySpan{char}, int, int, TextLanguage, FontFeatures, uint, ReadOnlySpan{int}, bool)"/>.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="text">The whole text, UTF-16.</param>
+    /// <param name="start">The first code unit to shape.</param>
+    /// <param name="length">The number of code units to shape.</param>
+    /// <param name="language">The language of the text.</param>
+    /// <param name="features">The OpenType features over the whole part; <see langword="null"/> for the font's defaults.</param>
+    /// <param name="script">The script to shape the part in; 0 for the script of its first character that has one.</param>
+    /// <returns>The glyphs from top to bottom, in font units. The span is valid until the next call.</returns>
+    /// <exception cref="ArgumentException"><paramref name="language"/> is the default value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The part is not inside the text.</exception>
+    /// <exception cref="ObjectDisposedException">The shaper or the font was disposed.</exception>
+    internal ReadOnlySpan<VerticalGlyph> ShapeVertical(
+        Font font,
+        ReadOnlySpan<char> text,
+        int start,
+        int length,
+        TextLanguage language,
+        FontFeatures? features = null,
+        uint script = 0
+    )
+    {
+        int count = ShapeGlyphs(font, text, start, length, language, features, script, default, Part.TopToBottom, out _);
+        return _vertical.AsSpan(0, count);
+    }
+
+    /// <summary>
+    /// Shapes the sideways part of a vertical text from <paramref name="start"/> as horizontal text, with the font's <c>vrtr</c>
+    /// feature when it has one (design §4.16, "整形"; CSS Writing Modes 4 §5.1.1): the caller turns the glyphs 90 degrees to the
+    /// right. The text before and after the part is its context.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="text">The whole text, UTF-16.</param>
+    /// <param name="start">The first code unit to shape.</param>
+    /// <param name="length">The number of code units to shape.</param>
+    /// <param name="language">The language of the text.</param>
+    /// <param name="features">The OpenType features over the whole part; <see langword="null"/> for the font's defaults.</param>
+    /// <param name="script">The script to shape the part in; 0 for the script of its first character that has one.</param>
+    /// <returns>The glyphs in the order of the text, as horizontal text has them. The span is valid until the next call.</returns>
+    /// <exception cref="ArgumentException"><paramref name="language"/> is the default value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The part is not inside the text.</exception>
+    /// <exception cref="ObjectDisposedException">The shaper or the font was disposed.</exception>
+    internal ReadOnlySpan<ShapedGlyph> ShapeSideways(
+        Font font,
+        ReadOnlySpan<char> text,
+        int start,
+        int length,
+        TextLanguage language,
+        FontFeatures? features = null,
+        uint script = 0
+    )
+    {
+        int count = ShapeGlyphs(font, text, start, length, language, features, script, default, Part.Sideways, out _);
         return _glyphs.AsSpan(0, count);
     }
 
@@ -168,8 +241,11 @@ public sealed unsafe class TextShaper : IDisposable
         }
     }
 
-    // Shapes the part into the HarfBuzz buffer and copies its glyphs to the kept array. Returns their count; `infos` is the buffer's
-    // glyph infos, valid until the next call, and null when the part is empty.
+    private static Part Direction(bool rightToLeft) => rightToLeft ? Part.RightToLeft : Part.LeftToRight;
+
+    // Shapes the part into the HarfBuzz buffer and copies its glyphs to the kept array of the layout: _vertical for one from top
+    // to bottom, _glyphs for the others. Returns their count; `infos` is the buffer's glyph infos, valid until the next call, and
+    // null when the part is empty.
     private int ShapeGlyphs(
         Font font,
         ReadOnlySpan<char> text,
@@ -179,10 +255,11 @@ public sealed unsafe class TextShaper : IDisposable
         FontFeatures? features,
         uint script,
         ReadOnlySpan<int> halt,
-        bool rightToLeft,
+        Part layout,
         out HarfBuzz.GlyphInfo* infos
     )
     {
+        bool rightToLeft = layout == Part.RightToLeft;
         infos = null;
         ArgumentNullException.ThrowIfNull(font);
         if (language.Handle == 0)
@@ -223,8 +300,16 @@ public sealed unsafe class TextShaper : IDisposable
         }
 
         HarfBuzz.BufferGuessSegmentProperties(_buffer);
-        HarfBuzz.BufferSetDirection(_buffer, rightToLeft ? HarfBuzz.DirectionRtl : HarfBuzz.DirectionLtr);
-        int featureCount = Features(features is null ? default : features.Features, halt);
+        HarfBuzz.BufferSetDirection(
+            _buffer,
+            layout switch
+            {
+                Part.RightToLeft => HarfBuzz.DirectionRtl,
+                Part.TopToBottom => HarfBuzz.DirectionTtb,
+                _ => HarfBuzz.DirectionLtr,
+            }
+        );
+        int featureCount = Features(features is null ? default : features.Features, halt, layout == Part.Sideways);
         fixed (HarfBuzz.Feature* pinned = _features)
         {
             HarfBuzz.Shape(harfBuzzFont, _buffer, pinned, (uint)featureCount);
@@ -234,6 +319,12 @@ public sealed unsafe class TextShaper : IDisposable
         infos = HarfBuzz.BufferGetGlyphInfos(_buffer, &glyphCount);
         HarfBuzz.GlyphPosition* positions = HarfBuzz.BufferGetGlyphPositions(_buffer, null);
         int count = (int)glyphCount;
+        if (layout == Part.TopToBottom)
+        {
+            CopyVertical(font, infos, positions, count);
+            return count;
+        }
+
         if (count > _glyphs.Length)
         {
             Grow(count);
@@ -267,19 +358,32 @@ public sealed unsafe class TextShaper : IDisposable
         return count;
     }
 
-    // The features as HarfBuzz takes them, in the kept array: each of `features` over every cluster (HB_FEATURE_GLOBAL_START to
-    // HB_FEATURE_GLOBAL_END), then halt over each code unit of `halt` (design §4.14, "詰める組"). Returns their count.
-    private int Features(ReadOnlySpan<FontFeature> features, ReadOnlySpan<int> halt)
+    // The features as HarfBuzz takes them, in the kept array: vrtr over every cluster for a sideways part (design §4.16), then each
+    // of `features` over every cluster (HB_FEATURE_GLOBAL_START to HB_FEATURE_GLOBAL_END), which a later one overrides, then halt
+    // over each code unit of `halt` (design §4.14, "詰める組"). Returns their count.
+    private int Features(ReadOnlySpan<FontFeature> features, ReadOnlySpan<int> halt, bool sideways)
     {
-        int count = features.Length + halt.Length;
+        int first = sideways ? 1 : 0;
+        int count = first + features.Length + halt.Length;
         if (_features.Length < count)
         {
             _features = new HarfBuzz.Feature[Math.Max(count, _features.Length * 2)];
         }
 
+        if (sideways)
+        {
+            _features[0] = new HarfBuzz.Feature
+            {
+                Tag = Vrtr,
+                Value = 1,
+                Start = 0,
+                End = uint.MaxValue,
+            };
+        }
+
         for (int i = 0; i < halt.Length; i++)
         {
-            _features[features.Length + i] = new HarfBuzz.Feature
+            _features[first + features.Length + i] = new HarfBuzz.Feature
             {
                 Tag = Halt,
                 Value = 1,
@@ -290,7 +394,7 @@ public sealed unsafe class TextShaper : IDisposable
 
         for (int i = 0; i < features.Length; i++)
         {
-            _features[i] = new HarfBuzz.Feature
+            _features[first + i] = new HarfBuzz.Feature
             {
                 Tag = features[i].Tag,
                 Value = features[i].Value,
@@ -300,6 +404,24 @@ public sealed unsafe class TextShaper : IDisposable
         }
 
         return count;
+    }
+
+    // The glyphs of a part shaped top to bottom, in _vertical. HarfBuzz's y grows upwards and its advance is negative downwards;
+    // the offsets take the glyph from the pen to its horizontal origin (HarfBuzz subtracts the vertical origin). A font without
+    // glyphs gives no advance, as horizontal text does.
+    private void CopyVertical(Font font, HarfBuzz.GlyphInfo* infos, HarfBuzz.GlyphPosition* positions, int count)
+    {
+        if (count > _vertical.Length)
+        {
+            _vertical = new VerticalGlyph[Math.Max(count, Math.Max(64, _vertical.Length * 2))];
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            _vertical[i] = font.IsEmpty
+                ? new VerticalGlyph(0, (int)infos[i].Cluster, 0, 0, 0)
+                : new VerticalGlyph(infos[i].Codepoint, (int)infos[i].Cluster, -positions[i].YAdvance, positions[i].XOffset, positions[i].YOffset);
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
