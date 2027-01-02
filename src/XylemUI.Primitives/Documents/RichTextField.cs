@@ -809,7 +809,7 @@ public static partial class Primitive
 
             string now = InputText();
             TextSelection selection = InputSelection();
-            if (!_fromInputMethod && Focused && _tree.TextInput is { } platform)
+            if (!_fromInputMethod && Focused && _tree.WindowOfPart(_field).TextInput is { } platform)
             {
                 if (!string.Equals(now, _known, StringComparison.Ordinal))
                 {
@@ -833,7 +833,7 @@ public static partial class Primitive
         // Tells the input method that its block's text moved on the screen, or that the layout it asked for is there (design §4.7).
         private void TellLayout(BlockRow row)
         {
-            if (!Focused || _tree.TextInput is not { } platform || row.Leaf.IsNone)
+            if (!Focused || _tree.WindowOfPart(_field).TextInput is not { } platform || row.Leaf.IsNone)
             {
                 _knownOrigin = new Vector2(float.NaN);
                 return;
@@ -871,7 +871,7 @@ public static partial class Primitive
                 }
             }
 
-            Update(reveal: !e.IsWindowReturn && _tree.Focus.LastInputWasKeyboard);
+            Update(reveal: !e.IsWindowReturn && _tree.WindowOfPart(_field).Focus.LastInputWasKeyboard);
         }
 
         private void FocusOut(in FocusEvent e)
@@ -883,7 +883,7 @@ public static partial class Primitive
 
             // A composition the input method left when the focus moved away is committed (design §4.7); a window that stops being
             // active keeps it. The selection stays, not drawn.
-            if (_editor.Composition is not null && _tree.Focus.Focused != _field)
+            if (_editor.Composition is not null && _tree.WindowOfPart(_field).Focus.Focused != _field)
             {
                 EndComposition();
             }
@@ -1424,7 +1424,7 @@ public static partial class Primitive
                 return;
             }
 
-            _tree.TextInput?.CommitComposition();
+            _tree.WindowOfPart(_field).TextInput?.CommitComposition();
             if (_editor.Composition is not null)
             {
                 EndComposition();
@@ -1445,7 +1445,7 @@ public static partial class Primitive
             _editor.Dispose();
         }
 
-        private TimeSpan Now() => _tree.Time.GetElapsedTime(0);
+        private TimeSpan Now() => _tree.WindowOfPart(_field).Time.GetElapsedTime(0);
 
         // A block the field made as a row: its nodes, its text as the leaf wrote it last, and the caret's blink.
         private sealed class BlockRow(BlockId id)

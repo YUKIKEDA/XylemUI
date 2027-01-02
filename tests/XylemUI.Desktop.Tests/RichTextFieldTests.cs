@@ -1182,7 +1182,7 @@ public sealed class RichTextFieldTests
 
         public async ValueTask DisposeAsync()
         {
-            App.Tree.Focus.Lose(Element.Node);
+            App.Tree.MainWindow.Focus.Lose(Element.Node);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

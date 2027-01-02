@@ -121,7 +121,7 @@ public static partial class Primitive
             }
 
             string now = InputText();
-            if (!string.Equals(now, expected, StringComparison.Ordinal) && Focused && _tree.TextInput is { } platform)
+            if (!string.Equals(now, expected, StringComparison.Ordinal) && Focused && _tree.WindowOfPart(_field).TextInput is { } platform)
             {
                 EditSpan span = EditSpan.Of(expected, now, int.MaxValue, int.MaxValue);
                 platform.TextChanged(span.Start, span.BeforeEnd, span.AfterEnd);
