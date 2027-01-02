@@ -69,7 +69,8 @@ internal interface IRenderTarget
     void MeasureGpu(bool measure) { }
 
     /// <summary>
-    /// Returns the GPU's time of the oldest draw measured that the GPU has finished; the next call returns the next one's.
+    /// Returns the time on the GPU, from the first command to the last, of the oldest draw measured that the GPU has finished; the next call
+    /// returns the next one's. A wait of the GPU in between is in it, so that it can be longer than the GPU's work.
     /// </summary>
     /// <param name="draw">Which draw since <see cref="MeasureGpu"/> it was, from 0.</param>
     /// <param name="milliseconds">The time.</param>
@@ -119,6 +120,14 @@ internal interface IRenderTarget
     /// as they are drawn. The target owns it.
     /// </summary>
     nint LastFrameDoneEvent => 0;
+
+    /// <summary>
+    /// Gives the target what its native views call when their own cursor changes (<see cref="INativeViewSite.CursorChanged"/>): the
+    /// window's input, which shows the cursor at once while the pointer is over the view (design §5.0.6, "カーソル"). A target that
+    /// places no native views keeps nothing.
+    /// </summary>
+    /// <param name="changed">What to call, on the UI thread.</param>
+    void UseNativeCursor(Action changed) { }
 
     /// <summary>
     /// Shows the back buffer.
