@@ -1723,7 +1723,7 @@ public static partial class Primitive
             {
                 NavigationViewState<T, TKey> owner = Owner;
                 UiTree tree = owner._tree;
-                tree.Actions.TrackOrder();
+                tree.WindowOfPart(Box).Actions.TrackOrder();
                 _ = pane.Views.Get();
                 NodeHandle stop = default;
                 if (owner._selected.Read(out TKey k))
@@ -1770,7 +1770,7 @@ public static partial class Primitive
             private void Act(in ActionEvent<NavigationViewAction> e)
             {
                 UiTree tree = Owner._tree;
-                NodeHandle focused = tree.Focus.Focused;
+                NodeHandle focused = tree.WindowOfPart(Box).Focus.Focused;
                 if (!pane.ViewAt.TryGetValue(focused, out ItemView? view) || !tree.IsInSubtree(focused, Box))
                 {
                     e.Propagate();
@@ -1791,7 +1791,7 @@ public static partial class Primitive
                     return;
                 }
 
-                _ = tree.Focus.Focus(target);
+                _ = tree.WindowOfPart(Box).Focus.Focus(target);
             }
 
             // The item a step goes to from a node, among the items shown in the list that can take the focus, in the order of the

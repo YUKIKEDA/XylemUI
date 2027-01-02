@@ -174,7 +174,7 @@ public sealed class TextFieldActivationTests
             TextField(Signal.Create("abcdef"), new TextFieldOptions { ContextMenu = static () => Box().Width(40).Height(20).Focusable() }).Width(300)
         );
         scene.Press(Key.Tab);
-        NodeHandle field = scene.App.Tree.Focus.Focused;
+        NodeHandle field = scene.App.Tree.MainWindow.Focus.Focused;
         scene.Press(Key.Home);
         scene.Press(Key.Right);
         scene.Press(Key.Right);
@@ -184,7 +184,7 @@ public sealed class TextFieldActivationTests
         scene.LeaveAndReturn();
 
         Assert.Equal((1, 0), (opened, scene.App.Popups.Count));
-        Assert.Equal(field, scene.App.Tree.Focus.Focused);
+        Assert.Equal(field, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal(TextSelection.Collapsed(2), scene.Selection);
     }
 
@@ -302,7 +302,7 @@ public sealed class TextFieldActivationTests
             }
         }
 
-        private ITextInputClient Client => app.Tree.TextInputClientOf(app.Tree.Focus.Focused)!;
+        private ITextInputClient Client => app.Tree.TextInputClientOf(app.Tree.MainWindow.Focus.Focused)!;
 
         public static async Task<Scene> StartAsync(Func<Element> content)
         {

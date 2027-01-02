@@ -143,7 +143,9 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 ```
 
 - **`Layout`:** 中身を見ず、配置の向きを段落の向きにする。ファイルのパスや製品番号のように、中身で向きが変わると困る文に使う。WinUI の `TextReadingOrder` の `UseFlowDirection` に当たる
+- **コードの行（決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8116412483)）:** コードの欄の行と、文書の表示の中のコードの箱は、中身も画面の言語も見ず、いつも左から右にする。`//` と字下げは必ず左にあり、右から左の語の中だけが右から左に並ぶ。アプリが変える口は無い。VS Code も、右から左の文字を含む行を、右から左と指定された行を除き左から右にする（`viewLine.ts` 184〜187 行目、dc8a5bd8）
 - **受け継ぎ（導いた）:** 揃え方（§4.12）と同じである。葉が自分で付けた値、近い容器の値、遠い容器の値、既定の順に決まる
+- **入力欄（決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/423#issuecomment-8296765771)）:** `TextFieldOptions.ReadingOrder` を付けない欄（null）は、周りの部品の値に従う。周りに何も付いていなければ、打った中身で決まる。欄ごとに付けた値が勝つ。Flutter の欄も周りの `Directionality` を（3.47.8 の `packages/flutter/lib/src/widgets/editable_text.dart` 5132 行目）、Avalonia の欄も受け継いだ `FlowDirection` を使う（12.1.4 の `src/Avalonia.Base/Visual.cs` 106〜109 行目、`src/Avalonia.Controls/Presenters/TextPresenter.cs` 371 行目）
 - **変えた時（導いた）:** 並びが変わると、字の形と行の折り返しも変わりうる。そのため、文字の変化と同じ印を付け、整形からやり直す。配置の向きが変わった時は、整形の結果を捨てて作り直す（向きを `LineBreakCache` の鍵には入れない）
 
 #### 組む流れ
@@ -174,7 +176,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 - **リンク（導いた）:** 1 つのリンクが画面で 2 つ以上に分かれる時、当たり判定はそれぞれの部分で行い、a11y の矩形は全部を囲む
 - **IME（導いた）:** 候補の窓の位置は、変換中の範囲を囲む矩形から決める
 - **読み上げ（§4.4.1）:** 文字は文字の順で渡し、run ごとに向きを書く。UIA の側の値は、行 P03a の実装の 5 つ目で決める
-- **フォントの代替（Windows、導いた）:** DirectWrite に渡す `IDWriteTextAnalysisSource` の段落の向きに、上で決めた向きを返す
+- **フォントの代替（Windows、計測）:** DirectWrite に段落の向きは渡さない。`IDWriteFontFallback::MapCharacters` は、`IDWriteTextAnalysisSource` の `GetParagraphReadingDirection` を呼ばなかった（Windows 11 26300 で、4 つの言語の 1〜5 文字の文 118,584 通り。返す向きを左右に変えても、フォント、長さ、倍率は 1 件も変わらない）
 - **数字（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 打った数字は、そのままの字で出す。アラビアの数字へは変えない
 - **伏せた欄（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** パスワードの欄は、中身から向きを決めない。向きを見せると、中身の言語が分かるためである。配置の向きに合わせる
 - **文言に差し込む名前や数（決定、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8110968612)）:** 文に差し込んだ値を、U+2068 と U+2069 で自動で囲う。向きの違う名前が、周りの数や記号の位置を動かさないためである。差し込みだけでできた文は、周りが無いので囲わない（導いた）。どちらも見えない文字で、文言の文字列とコピーした文字に入る。Mozilla の Fluent も既定で囲う（fluent.js 9a925d2a、`resolver.ts` 339〜346 行目）。Unicode の MessageFormat 2 は、囲うのを既定にするよう求める（message-format-wg f7de92a0、`spec/formatting.md` 832〜875 行目）。Flutter と .NET は自動では囲わない
@@ -679,7 +681,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
   - 文（決定。2026-12-26 にオーナーが推奨の案を選んで決定、[PR #2057 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/2057#issuecomment-8090641210)。英語は WinUI の `Strings/en-us/Resources.resw` と `Microsoft.UI.Xaml.Common.rc` の文と同じで、日本語は XylemUI の訳）: 「InfoBar dismissed」「通知を閉じました」。「Navigation pane opened」「ナビゲーションのペインを開きました」と「Navigation pane closed」「ナビゲーションのペインを閉じました」。「not added because the maximum character count was reached.」「文字数の上限に達したため、追加されませんでした。」。「Column Name width: 150 pixels.」「列 Name の幅: 150 ピクセル」。
   - ペインの開閉で出す時（導いた）: 利用者が開閉した時だけである（開閉のボタン、Esc と背景、仕切りの Enter）。アプリの書き込み、窓の幅で形が変わった時、項目を選んで引き出しが閉じた時は出さない。WinUI も同じ分け方である（`NavigationView.cpp` 1885〜1888・4959〜4968 行目。仕切りは WinUI に無い）。
   - 列の幅で出す時（導いた。決めた場面が「キーで変えた時」なので）: Alt+左右、「列の幅を変更」の間の左右、Esc で戻した時、「内容に合わせる」をキーで選んだ時である。ドラッグでは出さない。WinUI は、ドラッグを離した時にも出す（`TableView_Keyboard.cpp` 207〜222 行目）。
-  - 表の外の場面（決定、行 DG1h）: 編集できる表の、直せないセルで F2 を押した時に「読み取り専用」と読ませる（§13.1「読むだけのセル」）。重さは普通で、同じ `BurstAnnouncer` を使う。
+  - 表の外の場面（決定、行 DG1h）: 編集できる表の、直せないセルで F2 を押した時に「読み取り専用」と読ませる（§13.1「読むだけのセル」）。利用者が列を動かした時は、列の名前と新しい位置と列の数を読ませる（§13.1「列の順」）。どちらも重さは普通で、同じ `BurstAnnouncer` を使う。
 
   ライブリージョンのまま: PropertyGrid・TabOverview（と、PR #1765 の TreeSelect・Cascader）の「見つからない」、StatusPage（§13.1）、Status・Alert・Log の役の節。通知の口へ移す部品は、前のライブリージョン（TeachingTip の Polite、Calendar の見出しの文字の Polite）をやめる。
 - **呼び方（2026-12-23 にオーナーが推奨の案「先に引いておく」を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997010199)）:** 決定: ファイルのダイアログと同じく、窓の根が鍵 `Announcer.Current`（`Context<IAnnouncer>`、既定値なし）に、その窓へ出す `IAnnouncer` を置く。`IAnnouncer` のメソッドは `Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` の 1 つで、`AnnouncePriority` は `Normal`・`Important` の列挙である。アプリは、`FileDialogs.Current`・`Launcher.Current` と同じく、部品を作る時か、ハンドラの中の `await` の前に引き（§6.0「ファイルのダイアログ」の「持ち主」、§2.13「引ける所」）、引いた物は `await` の後も呼べる。窓の外のコード（`XylemApp.Run` の `start` など）からは `WindowHandle.Announce(string message, AnnouncePriority priority = AnnouncePriority.Normal)` で呼ぶ。呼ぶのは UI スレッドだけで、フレームの道には入らない。決定: 型と鍵の名前は `Announcer.Current`・`IAnnouncer.Announce`・`AnnouncePriority`（`Normal`・`Important`）である（2026-12-26 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-8088126048)）。空の文字は知らせにしない（導いた。読む物が無い）。決定: 閉じた窓の `IAnnouncer` と `WindowHandle` の `Announce` は、何もしない（2026-12-23 にオーナーが推奨の案を選んで決定、[Issue #1768 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1768#issuecomment-7997130071)）。閉じた後の `WindowHandle.SetState` が何もしないのと揃う（§6.0.1 の `WindowHandle`）。
@@ -1491,6 +1493,12 @@ public static Element KeepsFocusOnPress(this Element element, bool keeps = true)
 
 **スクロール:** 1 行の欄は横に、複数行の欄は縦にスクロールし、キャレットが見えるいちばん近い位置へ動かす。Flutter と同じ形である（`editable_text.dart` 4053〜4069 行目）。動かすのは、キャレットが現れたとき、動いたとき（文字の入力、選択の変化、フォーカスが来たとき）、キャレットを動かすキー（矢印・Home・End・PageUp・PageDown など）を押したときである。キーでは、キャレットが動かなくても（始まりでの左の矢印）キャレットの所へ戻す。それ以外では、ホイールや棒（§13.1）で中身を動かしても、キャレットの所へ戻さない。Flutter も、利用者が値を変えたときとフォーカスが来たときにキャレットを見せ（`editable_text.dart` 3722〜3726・4947〜4949 行目）、選択を動かすキーでは動かない時もキャレットを見せる（同 5628 行目の `_updateSelection`）。WinUI の TextBox は、PageUp・PageDown だけを自分で扱い（`dxaml/xcp/core/native/text/Controls/TextBoxBase.cpp` 2436〜2450 行目）、ほかのキーは `SendKeyMessage` で RichEdit に渡す（同 4132〜4153 行目）。RichEdit のソースは無いので、キーでの振る舞いは確かめられない。行 B10 の 5 つ目の PR で、複数行の欄がホイールで動くようになって見つけた。前は描くたびにキャレットの所へ戻していた。スクロールの仕組みは §3.4 のものを使う。
 
+**欄より長い行の始まり（決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8119862402)）:** 1 行の欄は、開いた時に文の始まりを見せる。右から左に読む行では、右の端である。どちらから読むかは段落の向き（§4.2）で決め、寄せ方（§4.12）には左右されない。フォーカスの無い間に、アプリが文を替えても、文が短くなっても、欄の幅が変わっても、始まりは見えたままにする。
+
+- **持ち方（導いた）:** 右から左に読む行では、レイアウトの後に、スクロールの位置の「右の端からの距離」を保つ。左から右の行で、位置が左の端からの距離を保つのと対になる。途中までスクロールした位置も同じように保つ
+- **フォーカスのある間:** 同じ保ち方の上で、キャレットが見える位置へ動かす。キャレットが動いたかは、文の始まりからの距離で比べる。右から左の行の終わりは、文が伸びても左の端のままだからである
+- **上流:** CSS の最初のスクロールの位置は、ふつう書字の向きによる（css-overflow-3）。Flutter は横の向きを `AxisDirection.right` に固定する（`editable_text.dart` 5976 行目。コードを読んだだけで、動かしては確かめていない）。WinUI と Avalonia は調べていない
+
 **選択の描き方とフォーカス:**
 
 - 選択は行ごとの矩形で、文字の後ろに塗る。欄は、フォーカスがある間、選択した範囲を自分の文字の葉に置き、描く段が矩形と文字の色を描く（§4.10「描き方」、P02b2 の Grill）。P02b の実装は、選択を範囲のスタイル（§4.8 の `SpanStyle`）で書き直していたが、選択が変わるたびに葉を書き直し、ドラッグの描く段が点滅だけのフレームより長かった（`docs/benchmarks/p02b-text-field.md`）。既定の色は背景が `COLOR_HIGHLIGHT`、選択した文字が `COLOR_HIGHLIGHTTEXT`（`GetSysColor`、`WM_SYSCOLORCHANGE` で読み直す）。Avalonia も矩形を先に塗ってから文字を描き（`TextPresenter.cs` 423〜449 行目）、選択した文字の色を `SelectionForegroundBrush` で変えられる（同じファイルの 593〜601 行目）。Windows の選択色は濃いので、文字の色を変えないと読みにくい
@@ -2081,7 +2089,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
 
 3. **アセンブリをまたぐ辞書の大きさ:** 116 ロケールすべてを登録した時と、宣言したロケールだけを登録した時で、NativeAOT の実行ファイルの大きさを比べる。訳のデータには、Flutter の material の 150 メッセージを代わりに使う。測るのは、実装の 4 つ目（アセンブリをまたぐ辞書）の前で、登録の形はその後に決める（Issue #982 の Grill の 6 巡目でオーナーが決定）。116 個 × 150 メッセージの、生成したのと同じ形のコードは、実装の 1〜3 つ目の生成器で Flutter 3.47.8 の `packages/flutter_localizations/lib/src/l10n/material_*.arb` を変換して作る（同じ決定）。手書きの代わりでなく、測る対象そのもの（生成したコード）の大きさになる。3 が確かめるのは登録の形（上の「アセンブリをまたぐ辞書」）だけで、生成する API の形は 1 と 2 で確かめる。そのため、「決める前に」の順は、登録の形について守る。
 
-**3 の結果（2026-12-05、NativeAOT の Release、win-x64。記録は `docs/benchmarks/lc3-locale-size.md`）:** Flutter の 150 個の鍵は、複数形の 3 組（各 3 個の鍵）が `plural` の 1 つのメッセージになり、144 個のメッセージになった（`benchmarks/MessagesSize/convert_material.py`）。計測のプログラム（`benchmarks/MessagesSize/`）は、ロケールごとの作り方をモジュールの初期化子で表に登録し、登録したロケールのメッセージをすべて読む。
+**3 の結果（2026-12-05、NativeAOT の Release、win-x64。記録は `docs/benchmarks/lc3-locale-size.md`）:** Flutter の 150 個の鍵は、複数形の 3 組（各 3 個の鍵）が `plural` の 1 つのメッセージになり、144 個のメッセージになった（`benchmarks/MessagesSize/convert_material.py`）。計測のプログラム（`benchmarks/MessagesSize/`。どちらも `ea1118a9` にある）は、ロケールごとの作り方をモジュールの初期化子で表に登録し、登録したロケールのメッセージをすべて読む。
 
 - **大きさ:** 登録しないプログラムが 975,360 バイト、`en` だけが 1,121,792 バイト、`en` と `ja` が 1,142,784 バイト、行 LC2 と同じ 10 ロケールが 1,324,544 バイト、116 ロケールすべてが 3,258,880 バイトだった。すべてを登録すると、`en` と `ja` だけの時より 2,116,096 バイト（2.02 MiB）大きい。10 ロケールから 116 ロケールへの増分は、1 ロケール平均 18,248 バイトで、差し込みのあるメッセージ（144 個のうち 10 個）の文字列の版と書き手の版のコードが約 6,850 バイト、文字列が約 3,520 バイトを占める。
 - **登録しないロケール:** 登録しないロケールの子クラスは、実行ファイルに 1 つも残らなかった。ARB を 2 ファイルにして生成した時と、116 ファイルから 2 ロケールだけを登録した時は、同じ大きさで、ILC のマップの節も名前と長さがすべて同じだった。

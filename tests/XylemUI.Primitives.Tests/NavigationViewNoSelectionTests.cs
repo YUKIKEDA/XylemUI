@@ -314,7 +314,10 @@ public sealed class NavigationViewNoSelectionTests
         _ = scene.App.Keyboard.Press(Key.Enter, KeyModifiers.None);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(((string?)null, "none", true), (scene.Selected.Peek(), scene.ShownContent(), scene.App.Tree.Focus.Focused == field.Node));
+        Assert.Equal(
+            ((string?)null, "none", true),
+            (scene.Selected.Peek(), scene.ShownContent(), scene.App.Tree.MainWindow.Focus.Focused == field.Node)
+        );
     }
 
     /// <summary>
@@ -513,7 +516,7 @@ public sealed class NavigationViewNoSelectionTests
             {
                 _ = App.Keyboard.Press(keys[i], KeyModifiers.None);
                 _ = App.PumpAndSettle();
-                NodeHandle focused = App.Tree.Focus.Focused;
+                NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
                 seen[i] = App.FindByRole(SemanticsRole.Button, "Navigation menu").Any(b => b.Node == focused)
                     ? "button"
                     : _items.LastOrDefault(it => it.Node.Node == focused).Key ?? "other";

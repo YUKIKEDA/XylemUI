@@ -352,7 +352,7 @@ public sealed class TextRangeDrawTests(UiThreadFixture ui) : IDisposable
                 Elements.Column(Through(DecorationStyle.Wavy), Elements.Box().Width(10).Height(10).Popup(Signal.Create(true), () => Decorated(thick)))
             );
             scene.Window.Resize(new Size(401, 300), 1);
-            DisplayList popup = Assert.Single(scene.Tree.Popups.Opened).List;
+            DisplayList popup = Assert.Single(scene.Tree.MainWindow.Popups.Opened).List;
             PathGeometry window = Assert.Single(Shapes(scene.Window.List));
             PathGeometry inPopup = Assert.Single(Shapes(popup));
             (int Window, int Popup) versions = (window.Version, inPopup.Version);
@@ -413,7 +413,7 @@ public sealed class TextRangeDrawTests(UiThreadFixture ui) : IDisposable
                 scene.Draw();
             }
 
-            DisplayList popup = Assert.Single(scene.Tree.Popups.Opened).List;
+            DisplayList popup = Assert.Single(scene.Tree.MainWindow.Popups.Opened).List;
             int builds = scene.Window.MainBuilds;
             for (int i = 0; i < 5; i++)
             {

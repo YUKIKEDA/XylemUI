@@ -472,9 +472,9 @@ internal static partial class TableCost
                 }
 
                 _tree.TellWatchersAfterLayout();
-                int requests = _tree.LayoutRequestsMade;
+                int requests = _tree.MainWindow.LayoutRequestsMade;
                 _tree.PublishLayoutValues();
-                again = _tree.LayoutRequestsMade != requests;
+                again = _tree.MainWindow.LayoutRequestsMade != requests;
             }
 
             long t2 = Stopwatch.GetTimestamp();

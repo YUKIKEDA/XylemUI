@@ -377,7 +377,7 @@ public sealed partial class ElementsTests
                 (
                     scene.Tree.Nodes.GetRef(row.Node).Versions.LayoutStyle,
                     scene.Tree.Nodes.GetRef(row.Node).Dirty.SelfDirty,
-                    scene.Tree.LayoutRoots.Count,
+                    scene.Tree.MainWindow.LayoutRoots.Count,
                     scene.Scheduler.Pending,
                     FlexOf(scene, row).Direction
                 )
@@ -468,7 +468,7 @@ public sealed partial class ElementsTests
                 (
                     scene.Tree.Nodes.GetRef(column.Node).Versions.LayoutStyle,
                     scene.Tree.Nodes.GetRef(column.Node).Dirty.SelfDirty,
-                    scene.Tree.LayoutRoots.Count,
+                    scene.Tree.MainWindow.LayoutRoots.Count,
                     scene.Scheduler.Pending,
                     FlexOf(scene, column).Direction
                 )
