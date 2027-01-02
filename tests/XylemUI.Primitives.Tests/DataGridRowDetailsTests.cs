@@ -227,7 +227,7 @@ public sealed class DataGridRowDetailsTests
 
         scene.App.Pointer.Click(scene.Parts["r3"]);
         _ = scene.App.PumpAndSettle();
-        NodeHandle pressed = scene.App.Tree.Focus.Focused;
+        NodeHandle pressed = scene.App.Tree.MainWindow.Focus.Focused;
         NodeHandle[] around = [scene.Tab(), scene.Tab(back: true), scene.Tab(back: true)];
         scene.App.Pointer.Click(scene.CellParts["r5"]);
         _ = scene.App.PumpAndSettle();
@@ -306,7 +306,7 @@ public sealed class DataGridRowDetailsTests
         scene.Press(Key.Right);
         scene.Press(Key.Down);
         DataGridCellKey<string, int>? keyed = scene.Current.Get();
-        NodeHandle focused = scene.App.Tree.Focus.Focused;
+        NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
         string[] selected = [.. scene.Selection.SelectedKeys(scene.Rows, s => s)];
         Rect details = scene.BoxOf(scene.Details["r1"].Node);
         scene.App.Pointer.Click((int)(details.X + 250), (int)(details.Y + 25));
@@ -517,7 +517,7 @@ public sealed class DataGridRowDetailsTests
         public NodeHandle Tab(bool back = false)
         {
             Press(Key.Tab, back ? KeyModifiers.Shift : KeyModifiers.None);
-            return App.Tree.Focus.Focused;
+            return App.Tree.MainWindow.Focus.Focused;
         }
 
         public bool IsMade(string row) => App.Tree.Nodes.IsAlive(_cells[(row, 0)].Node);

@@ -408,15 +408,15 @@ public sealed class FluentTests
         _ = app.PumpAndSettle();
 
         window.Set(dark);
-        bool colorLayout = app.Tree.LayoutRoots.Count > 0;
+        bool colorLayout = app.Tree.MainWindow.LayoutRoots.Count > 0;
         Paint? background = Visual(app, button).Background;
         _ = app.PumpAndSettle();
         window.Set(wider);
-        bool paddingLayout = app.Tree.LayoutRoots.Count > 0;
+        bool paddingLayout = app.Tree.MainWindow.LayoutRoots.Count > 0;
         _ = app.PumpAndSettle();
         Rect padded = app.Tree.GetRect(button.Node);
         window.Set(thicker);
-        bool borderLayout = app.Tree.LayoutRoots.Count > 0;
+        bool borderLayout = app.Tree.MainWindow.LayoutRoots.Count > 0;
         _ = app.PumpAndSettle();
         Rect bordered = app.Tree.GetRect(button.Node);
 
@@ -505,7 +505,7 @@ public sealed class FluentTests
         app.SetSystemAppearance(Dark);
         _ = app.PumpAndSettle();
 
-        Assert.Equal(button.Node, app.Tree.Focus.Focused);
+        Assert.Equal(button.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal(Fill(0x292929), Visual(app, button).Background);
         Assert.Equal("draft", text.Get());
         Assert.Equal(field.Node, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(column.Node).FirstChild).NextSibling);
@@ -702,14 +702,14 @@ public sealed class FluentTests
         Assert.True(app.Focus(firstTwo[0]));
         _ = app.PumpAndSettle();
         TabAndBack(app);
-        Assert.Equal(firstTwo[0].Node, app.Tree.Focus.Focused);
+        Assert.Equal(firstTwo[0].Node, app.Tree.MainWindow.Focus.Focused);
         int presents = app.PresentCount;
 
         int runs = PerformanceAssert.DoesNotAllocate(1_000, _ => TabAndBack(app));
         int presented = app.PresentCount - presents;
 
         Assert.Equal(runs * 2, presented);
-        Assert.Equal(firstTwo[0].Node, app.Tree.Focus.Focused);
+        Assert.Equal(firstTwo[0].Node, app.Tree.MainWindow.Focus.Focused);
         Assert.True((app.Tree.Nodes.GetRef(firstTwo[0].Node).Pseudo & PseudoState.FocusVisible) != 0);
         Assert.True((app.Tree.Nodes.GetRef(firstTwo[1].Node).Pseudo & PseudoState.FocusVisible) == 0);
     }

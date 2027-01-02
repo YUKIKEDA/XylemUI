@@ -129,7 +129,7 @@ public sealed partial class ShowForTests
                     })
             );
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(nodes[4]));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(nodes[4]));
 
             ReactiveRuntime.Batch(() =>
             {
@@ -138,7 +138,7 @@ public sealed partial class ShowForTests
             });
 
             Assert.Equal(nodes[4], scene.ChildrenOf(column.Node)[0]);
-            Assert.Equal(nodes[4], scene.Tree.Focus.Focused);
+            Assert.Equal(nodes[4], scene.Tree.MainWindow.Focus.Focused);
             Assert.False(scene.Tree.Nodes.IsAlive(nodes[2]));
             Assert.False(scene.Tree.Nodes.IsAlive(nodes[3]));
             Assert.False(scene.Tree.Nodes.IsAlive(nodes[5]));
@@ -146,6 +146,6 @@ public sealed partial class ShowForTests
             items.Splice(0, 1, []);
 
             Assert.False(scene.Tree.Nodes.IsAlive(nodes[4]));
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
         });
 }

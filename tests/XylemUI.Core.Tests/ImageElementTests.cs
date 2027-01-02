@@ -47,7 +47,7 @@ public sealed class ImageElementTests(UiThreadFixture ui)
                     [(40f, 20f), (80f, 40f), (30f, 30f), (12f, 7f), (0f, 0f)],
                     made.Select(e => (scene.Tree.GetRect(e.Node).Width, scene.Tree.GetRect(e.Node).Height))
                 );
-                Assert.Equal(3, scene.Tree.Images.Count);
+                Assert.Equal(3, scene.Tree.MainWindow.Images.Count);
             })
         );
 
@@ -250,20 +250,20 @@ public sealed class ImageElementTests(UiThreadFixture ui)
                 Element image = default;
                 scene.Mount(() => Row(image = Image(() => source.Get())));
                 ImageHandle first = Shown(image);
-                Assert.Equal((1, 1), (Decodes, scene.Tree.Images.Count));
+                Assert.Equal((1, 1), (Decodes, scene.Tree.MainWindow.Images.Count));
 
                 source.Set(ImageSource.FromBytes(small));
                 scene.Frames.RunFrame();
 
-                Assert.Equal((2, 2), (Decodes, scene.Tree.Images.Count));
-                Assert.True(scene.Tree.Images.IsAlive(first));
+                Assert.Equal((2, 2), (Decodes, scene.Tree.MainWindow.Images.Count));
+                Assert.True(scene.Tree.MainWindow.Images.IsAlive(first));
                 Assert.Equal((10f, 10f), (scene.Tree.GetRect(image.Node).Width, scene.Tree.GetRect(image.Node).Height));
 
                 source.Set(ImageSource.FromBytes(small));
                 Assert.Equal(2, Decodes);
 
                 Scope.Dispose(scene.RootScope);
-                Assert.Equal((2, 2), (scene.Tree.Images.Count, scene.Cache.CountedCount));
+                Assert.Equal((2, 2), (scene.Tree.MainWindow.Images.Count, scene.Cache.CountedCount));
             })
         );
 
@@ -307,7 +307,7 @@ public sealed class ImageElementTests(UiThreadFixture ui)
 
                     Assert.Equal(first.Node, scene.Tree.Nodes.GetRef(loading.Node).Parent);
                     Rect part = scene.Tree.GetRect(loading.Node);
-                    Assert.Equal((15f, 5f, 0), (part.Width, part.Height, scene.Tree.Images.Count));
+                    Assert.Equal((15f, 5f, 0), (part.Width, part.Height, scene.Tree.MainWindow.Images.Count));
 
                     Scope.Dispose(second);
                     posts.RunAll();
@@ -315,7 +315,7 @@ public sealed class ImageElementTests(UiThreadFixture ui)
 
                     Rect image = scene.Tree.GetRect(first.Node);
                     Assert.True(scene.Tree.Nodes.GetRef(first.Node).FirstChild.IsNone);
-                    Assert.Equal((40f, 20f, 2), (image.Width, image.Height, scene.Tree.Images.Count));
+                    Assert.Equal((40f, 20f, 2), (image.Width, image.Height, scene.Tree.MainWindow.Images.Count));
                 },
                 posts
             );
@@ -423,11 +423,11 @@ public sealed class ImageElementTests(UiThreadFixture ui)
     private static ImageHandle Shown(Element image)
     {
         UiTree tree = image.Tree!;
-        for (int i = 0; i < tree.Images.SlotCount; i++)
+        for (int i = 0; i < tree.MainWindow.Images.SlotCount; i++)
         {
-            if (tree.Images.GetSlot(i, out _, out _, out _) != 0)
+            if (tree.MainWindow.Images.GetSlot(i, out _, out _, out _) != 0)
             {
-                return new ImageHandle(i, tree.Images.GetSlot(i, out _, out _, out _));
+                return new ImageHandle(i, tree.MainWindow.Images.GetSlot(i, out _, out _, out _));
             }
         }
 

@@ -351,7 +351,7 @@ public sealed class MentionFieldTests
 
         Assert.Equal((0, "@y"), escaped);
         Assert.Equal((0, "@ya"), (scene.App.Popups.Count, scene.Text.Peek()));
-        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -467,7 +467,7 @@ public sealed class MentionFieldTests
 
         public async ValueTask DisposeAsync()
         {
-            App.Tree.Focus.Lose(Field.Node);
+            App.Tree.MainWindow.Focus.Lose(Field.Node);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

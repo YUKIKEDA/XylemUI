@@ -304,7 +304,7 @@ public sealed class ScheduleColumnsTests
         string[] timeline = Lists();
         view.Set(ScheduleView.ResourceDays(2));
         _ = scene.App.PumpAndSettle();
-        _ = scene.App.Tree.Focus.Focus(scene.Group("Sales").Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Group("Sales").Node);
         _ = scene.Press(Key.Enter);
 
         Assert.Equal("Sales, 2 columns, 2 appointments", name);
@@ -406,7 +406,7 @@ public sealed class ScheduleColumnsTests
         {
             string name = scene.Press(key, with);
             seen.Add((name, scene.RowOfFocus()));
-            Rect slot = scene.App.Tree.WindowBoxOf(scene.App.Tree.Focus.Focused);
+            Rect slot = scene.App.Tree.WindowBoxOf(scene.App.Tree.MainWindow.Focus.Focused);
             Assert.True(slot.X >= Axis && slot.X + slot.Width <= 764.01f && slot.Y >= 96 && slot.Y + slot.Height <= 400.01f, $"{key}: {slot}");
         }
 
@@ -466,7 +466,7 @@ public sealed class ScheduleColumnsTests
         {
             string name = scene.Press(key);
             seen.Add($"{name[..name.IndexOf(',')]} {selected.Peek()!.Key}");
-            Rect box = scene.App.Tree.WindowBoxOf(scene.App.Tree.Focus.Focused);
+            Rect box = scene.App.Tree.WindowBoxOf(scene.App.Tree.MainWindow.Focus.Focused);
             Assert.True(box.X >= Axis && box.X + box.Width <= 764.01f && box.Y >= 96 && box.Y + box.Height <= 400.01f, $"{key}: {box}");
         }
 
@@ -499,12 +499,12 @@ public sealed class ScheduleColumnsTests
                 Selected = Signal.Create<Appointment<string>?>(data[1]),
             }
         );
-        _ = scene.App.Tree.Focus.Focus(scene.Before.Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Before.Node);
         List<string> stops = [];
         while (stops.Count < 9)
         {
             string name = scene.Press(Key.Tab);
-            if (scene.App.Tree.Focus.Focused == scene.After.Node)
+            if (scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node)
             {
                 break;
             }
@@ -513,7 +513,7 @@ public sealed class ScheduleColumnsTests
         }
 
         Assert.Equal(["Sales", "two", "6:00 AM"], stops);
-        _ = scene.App.Tree.Focus.Focus(scene.Group("Sales").Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Group("Sales").Node);
         Assert.StartsWith("Ops", scene.Press(Key.Right), StringComparison.Ordinal);
         Assert.StartsWith("Ops", scene.Press(Key.Right), StringComparison.Ordinal);
         Assert.StartsWith("Sales", scene.Press(Key.Left), StringComparison.Ordinal);
@@ -543,7 +543,7 @@ public sealed class ScheduleColumnsTests
                 ResourceLayout = ScheduleResourceLayout.ResourcesFirst,
             }
         );
-        _ = scene.App.Tree.Focus.Focus(Assert.Single(scene.App.FindByRole(SemanticsRole.GridCell)).Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(Assert.Single(scene.App.FindByRole(SemanticsRole.GridCell)).Node);
         _ = scene.App.PumpAndSettle();
         string ann = scene.RowOfFocus();
         _ = scene.Press(Key.Right);
@@ -589,7 +589,7 @@ public sealed class ScheduleColumnsTests
         Element bob = scene.Items("one")[1];
         scene.App.Pointer.Click(bob);
         _ = scene.App.PumpAndSettle();
-        bool focused = scene.App.Tree.Focus.Focused == bob.Node;
+        bool focused = scene.App.Tree.MainWindow.Focus.Focused == bob.Node;
         bool[] selected = [.. scene.Items("one").Select(e => (scene.App.AccessibilityOf(e).States & SemanticsStates.Selected) != 0)];
         _ = scene.Press(Key.Enter);
         string next = scene.Press(Key.Delete);

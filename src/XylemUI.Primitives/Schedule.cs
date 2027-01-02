@@ -110,8 +110,8 @@ public static partial class Primitive
     /// <returns>The function, which may be called after the build.</returns>
     internal static Func<DateOnly> ScheduleClock()
     {
-        UiTree tree = UiTree.Current!;
-        return () => DateOnly.FromDateTime(tree.Time.GetLocalNow().DateTime);
+        UiWindow window = UiTree.Current!.MainWindow;
+        return () => DateOnly.FromDateTime(window.Time.GetLocalNow().DateTime);
     }
 
     // Whether a day is of the locale's weekend.
@@ -211,7 +211,7 @@ public static partial class Primitive
             (_placeBar, _placeTimed, _placeInMonth) = (PlaceBar, PlaceTimed, PlaceInMonth);
             _tree = UiTree.Current!;
             _use24 = Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? use24) ? use24 : null;
-            DateTime now = _tree.Time.GetLocalNow().DateTime;
+            DateTime now = _tree.MainWindow.Time.GetLocalNow().DateTime;
             _today = Signal.Create(DateOnly.FromDateTime(now));
             _minute = Signal.Create(MinuteOf(now));
             _view = options.View ?? Signal.Create(ScheduleView.Week);
@@ -271,7 +271,7 @@ public static partial class Primitive
             {
                 if (_filler is not null)
                 {
-                    _tree.Animations.Remove(_filler);
+                    _filler.LeaveClock();
                 }
             });
 
@@ -590,7 +590,7 @@ public static partial class Primitive
         // Whether the user holds a box: it has the focus, a press, the mouse, a drag, the standard editor, or a question about its
         // appointment. Such a box goes with its appointment.
         private bool IsHeld(NodeHandle node) =>
-            node == _tree.Focus.Focused
+            node == _tree.WindowOfPart(_root).Focus.Focused
             || node == _edged
             || (_tree.Nodes.GetRef(node).Pseudo & PseudoState.Pressed) != 0
             || (_before is { } dragged && Keys.Equals(_boxes[node].Appointment.Key, dragged.Key))
@@ -737,7 +737,7 @@ public static partial class Primitive
             return box.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
             {
                 e.StopPropagation();
-                _ = _tree.Focus.Focus(node);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(node);
                 _selected.Set(segment.Get().Appointment);
                 if (e.ClickCount == 2)
                 {
@@ -1017,14 +1017,14 @@ public static partial class Primitive
             _slotDate.Set(date);
             _slotIndex.Set(slot);
             Choose(date);
-            _ = _tree.Focus.Focus(_slot);
+            _ = _tree.WindowOfPart(_root).Focus.Focus(_slot);
             if (_rows is { } rows)
             {
                 rows.RevealSlot();
             }
             else
             {
-                _tree.Focus.BringIntoView(_slot);
+                _tree.WindowOfPart(_root).Focus.BringIntoView(_slot);
             }
         }
 
@@ -1049,7 +1049,7 @@ public static partial class Primitive
             _ = _taken.Get();
             ScheduleLayout<TKey> layout = _layout.Get();
             Appointment<TKey>? selected = _selected.Get();
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             if (_boxes.ContainsKey(focused))
             {
                 SetStop(focused);
@@ -1263,7 +1263,7 @@ public static partial class Primitive
             _activeDate = date;
             if (BoxOf(segment) is { IsNone: false } box)
             {
-                _ = _tree.Focus.Focus(box);
+                _ = _tree.WindowOfPart(_root).Focus.Focus(box);
             }
             else
             {
@@ -1283,12 +1283,9 @@ public static partial class Primitive
             // Without a SynchronizationContext the timer's thread would write the signals (as the calendar's).
             if (_tree.WatchesMidnight && _ui is not null)
             {
-                _clock = _tree.Time.CreateTimer(
-                    static state => ((ScheduleState<TKey>)state!).Tick(),
-                    this,
-                    Timeout.InfiniteTimeSpan,
-                    Timeout.InfiniteTimeSpan
-                );
+                _clock = _tree
+                    .WindowOfPart(_root)
+                    .Time.CreateTimer(static state => ((ScheduleState<TKey>)state!).Tick(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 _ = Effect.Create(() =>
                 {
                     _ = _dates.Get();
@@ -1330,7 +1327,7 @@ public static partial class Primitive
                 return;
             }
 
-            TimeProvider time = _tree.Time;
+            TimeProvider time = _tree.WindowOfPart(_root).Time;
             DateTime now = time.GetLocalNow().DateTime;
             var today = DateOnly.FromDateTime(now);
             _today.Set(today);

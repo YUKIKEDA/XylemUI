@@ -727,7 +727,7 @@ public sealed class TransferTests
         // boxes before and after it.
         public string FocusedList()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             if (focused.IsNone || focused == MoveRight.Node || focused == MoveLeft.Node)
             {
                 return "none";
@@ -750,7 +750,7 @@ public sealed class TransferTests
 
         public string FocusedName()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return focused == Before.Node ? "before"
                 : focused == MoveRight.Node ? "move right"
                 : focused == MoveLeft.Node ? "move left"

@@ -138,7 +138,7 @@ public sealed class TabCloseTests
         _ = app.PumpAndSettle();
 
         Assert.Equal(["b", "c", "d"], items.Get());
-        Assert.Equal(("b", tabs["b"].Node), (selected.Peek(), app.Tree.Focus.Focused));
+        Assert.Equal(("b", tabs["b"].Node), (selected.Peek(), app.Tree.MainWindow.Focus.Focused));
     }
 
     /// <summary>
@@ -565,7 +565,7 @@ public sealed class TabCloseTests
         }
 
         _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
-        Assert.Equal(tabs["a"].Node, app.Tree.Focus.Focused);
+        Assert.Equal(tabs["a"].Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     // What the scene's set of tabs is given: the tab that cannot be closed, the one that cannot be chosen, whether the app keeps the
@@ -663,7 +663,7 @@ public sealed class TabCloseTests
         // The focused node: a tab as "tab k", a box of a content as "k.x" or "k.y", the box before as "before", else "other".
         public string Focused()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             if (focused == Before.Node)
             {
                 return "before";

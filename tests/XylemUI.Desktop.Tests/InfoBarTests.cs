@@ -187,7 +187,7 @@ public sealed class InfoBarTests
         Assert.Equal("Close", name);
         Assert.Equal((false, true), clicked);
         Assert.True(focused);
-        Assert.Equal((false, true, false), (isOpen.Peek(), scene.Hidden(), scene.App.Tree.Focus.Focused == close.Node));
+        Assert.Equal((false, true, false), (isOpen.Peek(), scene.Hidden(), scene.App.Tree.MainWindow.Focus.Focused == close.Node));
     }
 
     /// <summary>
@@ -384,7 +384,7 @@ public sealed class InfoBarTests
 
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
-        bool openStop = app.Tree.Focus.Focused == undo.Node;
+        bool openStop = app.Tree.MainWindow.Focus.Focused == undo.Node;
 
         isOpen.Set(false);
         _ = app.PumpAndSettle();
@@ -394,7 +394,7 @@ public sealed class InfoBarTests
 
         Assert.True(openStop);
         Assert.Equal(0, buttons);
-        Assert.Equal(next.Node, app.Tree.Focus.Focused);
+        Assert.Equal(next.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

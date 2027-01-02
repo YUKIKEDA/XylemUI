@@ -88,10 +88,10 @@ internal sealed class ResourceScene : IAsyncDisposable
             Descendants(App.Tree.Nodes.GetRef(Before.Node).Parent).First(node => App.Tree.Nodes.GetRef(node).Text?.Text.ToString() == text)
         );
 
-    public string Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
+    public string Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused)).Name ?? string.Empty;
 
     // The first text of the name of the list the focus is in for assistive technology.
-    public string RowOfFocus() => App.AccessibilityTree().Find(App.Tree.Focus.Focused)?.Parent?.Name?.Split(',')[0] ?? string.Empty;
+    public string RowOfFocus() => App.AccessibilityTree().Find(App.Tree.MainWindow.Focus.Focused)?.Parent?.Name?.Split(',')[0] ?? string.Empty;
 
     public string Press(Key key, KeyModifiers with = KeyModifiers.None)
     {

@@ -466,7 +466,7 @@ public sealed class ScheduleTimelineTests
         {
             string name = scene.Press(key, with);
             seen.Add((name, scene.RowOfFocus()));
-            Rect slot = scene.App.Tree.WindowBoxOf(scene.App.Tree.Focus.Focused);
+            Rect slot = scene.App.Tree.WindowBoxOf(scene.App.Tree.MainWindow.Focus.Focused);
             Assert.True(slot.X >= Beside && slot.X + slot.Width <= 760.01f && slot.Y >= 48 && slot.Y + slot.Height <= 400.01f, $"{key}: {slot}");
         }
 
@@ -524,7 +524,7 @@ public sealed class ScheduleTimelineTests
         {
             string name = scene.Press(key);
             seen.Add($"{name[..name.IndexOf(',')]} {selected.Peek()!.Key}");
-            Rect box = scene.App.Tree.WindowBoxOf(scene.App.Tree.Focus.Focused);
+            Rect box = scene.App.Tree.WindowBoxOf(scene.App.Tree.MainWindow.Focus.Focused);
             Assert.True(box.X >= Beside && box.X + box.Width <= 760.01f && box.Y >= 48 && box.Y + box.Height <= 400.01f, $"{key}: {box}");
         }
 
@@ -556,12 +556,12 @@ public sealed class ScheduleTimelineTests
         await using Scene flat = await Scene.StartAsync(_ => data, options);
         static List<string> Stops(Scene of)
         {
-            _ = of.App.Tree.Focus.Focus(of.Before.Node);
+            _ = of.App.Tree.MainWindow.Focus.Focus(of.Before.Node);
             List<string> stops = [];
             while (stops.Count < 9)
             {
                 string name = of.Press(Key.Tab);
-                if (of.App.Tree.Focus.Focused == of.After.Node)
+                if (of.App.Tree.MainWindow.Focus.Focused == of.After.Node)
                 {
                     break;
                 }
@@ -575,7 +575,7 @@ public sealed class ScheduleTimelineTests
         Assert.Equal(["two", "Sales", "6:00 AM"], Stops(scene));
         Assert.Equal(["two", "6:00 AM"], Stops(flat));
         Element sales = scene.Group("Sales");
-        _ = scene.App.Tree.Focus.Focus(sales.Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(sales.Node);
         Assert.StartsWith("Ops", scene.Press(Key.Down), StringComparison.Ordinal);
         Assert.StartsWith("Ops", scene.Press(Key.Down), StringComparison.Ordinal);
         Assert.StartsWith("Sales", scene.Press(Key.Up), StringComparison.Ordinal);
@@ -622,7 +622,7 @@ public sealed class ScheduleTimelineTests
         Signal<DateOnly> date = Signal.Create(Monday);
         await using Scene scene = await Scene.StartAsync(_ => [], Options(views[view]) with { Date = date });
         Element slot = Assert.Single(scene.App.FindByRole(SemanticsRole.GridCell));
-        _ = scene.App.Tree.Focus.Focus(slot.Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(slot.Node);
         bool timeline = view > 3;
         float across = 0;
         if (timeline)
@@ -666,7 +666,7 @@ public sealed class ScheduleTimelineTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(Beside, title.X);
-        Assert.Equal(boxes[1].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(boxes[1].Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.All(boxes, box => Assert.NotEqual(0, (int)(scene.App.Tree.Nodes.GetRef(box.Node).Pseudo & PseudoState.Selected)));
     }
 
@@ -778,7 +778,7 @@ public sealed class ScheduleTimelineTests
         scene.App.Pointer.Click(scene.Item("one"));
         _ = scene.Press(Key.Enter);
         string next = scene.Press(Key.Delete);
-        _ = scene.App.Tree.Focus.Focus(Assert.Single(scene.App.FindByRole(SemanticsRole.GridCell)).Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(Assert.Single(scene.App.FindByRole(SemanticsRole.GridCell)).Node);
         _ = scene.Press(Key.Enter);
 
         Assert.Equal(["one"], opened);

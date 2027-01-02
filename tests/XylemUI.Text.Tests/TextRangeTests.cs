@@ -239,20 +239,20 @@ public sealed class TextRangeTests(UiThreadFixture ui) : IDisposable
             );
 
             style.Set(new SpanStyle(Color: Blue));
-            Assert.Empty(scene.Tree.LayoutRoots);
-            Assert.NotEmpty(scene.Tree.PaintUpdates);
+            Assert.Empty(scene.Tree.MainWindow.LayoutRoots);
+            Assert.NotEmpty(scene.Tree.MainWindow.PaintUpdates);
             scene.Scheduler.Run();
 
             style.Set(new SpanStyle(Color: Blue));
-            Assert.Empty(scene.Tree.LayoutRoots);
-            Assert.Empty(scene.Tree.PaintUpdates);
+            Assert.Empty(scene.Tree.MainWindow.LayoutRoots);
+            Assert.Empty(scene.Tree.MainWindow.PaintUpdates);
 
             style.Set(new SpanStyle(Size: 20));
-            Assert.NotEmpty(scene.Tree.LayoutRoots);
+            Assert.NotEmpty(scene.Tree.MainWindow.LayoutRoots);
             scene.Scheduler.Run();
 
             style.Set(null);
-            Assert.NotEmpty(scene.Tree.LayoutRoots);
+            Assert.NotEmpty(scene.Tree.MainWindow.LayoutRoots);
             Assert.Null(scene.Leaf(text).Ranges);
         });
 

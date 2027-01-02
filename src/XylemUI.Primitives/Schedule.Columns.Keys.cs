@@ -77,7 +77,7 @@ public static partial class Primitive
                 {
                     if (line == _slotLine.Peek() && AppointmentAt(node) is { } one && Keys.Equals(one.Key, key))
                     {
-                        found = found.IsNone || node == _tree.Focus.Focused ? node : found;
+                        found = found.IsNone || node == _tree.WindowOfPart(_s._root).Focus.Focused ? node : found;
                     }
                 }
 
@@ -114,7 +114,7 @@ public static partial class Primitive
                 NodeHandle found = default;
                 foreach (NodeHandle node in _lineAt.Keys)
                 {
-                    if (AppointmentAt(node) is { } one && Keys.Equals(one.Key, key) && (found.IsNone || node == _tree.Focus.Focused))
+                    if (AppointmentAt(node) is { } one && Keys.Equals(one.Key, key) && (found.IsNone || node == _tree.WindowOfPart(_s._root).Focus.Focused))
                     {
                         found = node;
                     }
@@ -270,7 +270,7 @@ public static partial class Primitive
                     RevealColumns(heads[next].At.Column, heads[next].At.Columns);
                     if (_heads.TryGetValue(heads[next].Head, out NodeHandle made))
                     {
-                        _ = _tree.Focus.Focus(made);
+                        _ = _tree.WindowOfPart(_s._root).Focus.Focus(made);
                     }
                     else
                     {
@@ -408,7 +408,7 @@ public static partial class Primitive
                 {
                     if (of == id && _s._boxes[node] == to)
                     {
-                        _ = _tree.Focus.Focus(node);
+                        _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                         return;
                     }
                 }
@@ -429,7 +429,7 @@ public static partial class Primitive
                 {
                     if (!_gone && _awaited is not null && _tree.Nodes.IsAlive(node))
                     {
-                        _ = _tree.Focus.Focus(node);
+                        _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                     }
                 });
             }
@@ -486,7 +486,7 @@ public static partial class Primitive
                     _owner.Set(_made.GetValueOrDefault((IdOf(Layout.Lines[line]), day)));
                 }
 
-                if (column >= 0 && _tree.Focus.Focused == _s._slot)
+                if (column >= 0 && _tree.WindowOfPart(_s._root).Focus.Focused == _s._slot)
                 {
                     (int line, int day) = Layout.At(column);
                     Read((IdOf(Layout.Lines[line]), day));
@@ -550,7 +550,7 @@ public static partial class Primitive
                     {
                         if (!_gone && _awaitedHead == head && _tree.Nodes.IsAlive(node))
                         {
-                            _ = _tree.Focus.Focus(node);
+                            _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                         }
                     });
                 }
@@ -594,7 +594,7 @@ public static partial class Primitive
                     return;
                 }
 
-                NodeHandle focused = _tree.Focus.Focused;
+                NodeHandle focused = _tree.WindowOfPart(_s._root).Focus.Focused;
                 if (_lineAt.ContainsKey(focused))
                 {
                     _s.SetStop(focused);

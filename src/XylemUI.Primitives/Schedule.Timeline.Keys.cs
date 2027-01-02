@@ -94,7 +94,11 @@ public static partial class Primitive
                 NodeHandle found = default;
                 foreach (NodeHandle node in _marks.Keys)
                 {
-                    if (AppointmentAt(node) is { } one && Keys.Equals(one.Key, key) && (found.IsNone || node == _tree.Focus.Focused))
+                    if (
+                        AppointmentAt(node) is { } one
+                        && Keys.Equals(one.Key, key)
+                        && (found.IsNone || node == _tree.WindowOfPart(_s._root).Focus.Focused)
+                    )
                     {
                         found = node;
                     }
@@ -351,7 +355,7 @@ public static partial class Primitive
                 {
                     if (at.Row == row && at.Mark.Key.Equals(mark))
                     {
-                        _ = _tree.Focus.Focus(node);
+                        _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                         return;
                     }
                 }
@@ -388,7 +392,7 @@ public static partial class Primitive
                     {
                         if (!_gone && _tree.Nodes.IsAlive(node) && _awaited is { } now && now.Row == row && now.Mark.Equals(mark))
                         {
-                            _ = _tree.Focus.Focus(node);
+                            _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                         }
                     });
                 });
@@ -533,7 +537,7 @@ public static partial class Primitive
                     return;
                 }
 
-                NodeHandle focused = _tree.Focus.Focused;
+                NodeHandle focused = _tree.WindowOfPart(_s._root).Focus.Focused;
                 if (_marks.ContainsKey(focused))
                 {
                     _s.SetStop(focused);
