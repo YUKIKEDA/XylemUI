@@ -2,9 +2,11 @@
 # Usage: ./build.ps1            every test project (what CI runs)
 #        ./build.ps1 -Affected  only the test projects the branch's changes reach (before a push, .cursor/rules/engineering.mdc)
 #        ./build.ps1 -Parallel  the test projects of a configuration at the same time (with or without -Affected)
-#        ./build.ps1 -WindowTests Exclude|Only  leave out, or keep only, the test projects that open windows or send keys
+#        ./build.ps1 -WindowTests Exclude|Only|ScreenReader  leave out, or keep only, the test projects that open windows or send
+#                   keys; ScreenReader keeps the NVDA tests alone
 #                   (the shared part and the locked part of a local gate, .cursor/rules/workflow.mdc)
 #        ./build.ps1 -ScreenReader  also run the NVDA tests (CI passes it; a local run needs an idle desktop)
+#        ./build.ps1 -ScreenReader -ScreenReaderLocale ja|en  the NVDA tests of one language only (CI's two halves)
 #        ./build.ps1 -Configuration Release|Debug  build and test one configuration only (CI's Windows jobs split the gate so)
 # Exits non-zero on the first failure.
 
@@ -17,14 +19,20 @@ param(
     [switch] $Parallel,
 
     # Exclude: leave out the test projects that open windows or send keys; Only: run those alone. A local gate runs the
-    # rest beside other worktrees and these under .dev/gate.lock (.cursor/rules/workflow.mdc). CI runs All.
-    [ValidateSet("All", "Exclude", "Only")]
+    # rest beside other worktrees and these under .dev/gate.lock (.cursor/rules/workflow.mdc). ScreenReader: run the NVDA tests
+    # alone, with -ScreenReader.
+    [ValidateSet("All", "Exclude", "Only", "ScreenReader")]
     [string] $WindowTests = "All",
 
     # Run the NVDA tests too (tests/XylemUI.ScreenReader.Tests). CI passes it. A local run takes the keyboard and the foreground
     # for minutes, and NVDA logs what a person at the desktop does, so it is asked for only while nobody uses the desktop (the
     # owner's decision: https://github.com/YUKIKEDA/XylemUI/issues/1444#issuecomment-7869208945).
     [switch] $ScreenReader,
+
+    # The language whose NVDA tests run. Each of those tests is a case in ja and a case in en, and takes about the same time in both,
+    # so CI runs the two languages in two jobs side by side (Issue #2446). NvdaRun takes no other locale: the two halves hold every case.
+    [ValidateSet("All", "ja", "en")]
+    [string] $ScreenReaderLocale = "All",
 
     # Release or Debug: build and test that configuration alone; All: both, Release first. CI's Windows jobs each run a part of
     # the gate on a runner of their own, and together they run every step (Issue #1463).
@@ -196,9 +204,15 @@ if ($Affected) {
     Write-Host ("    " + ($testProjects.Count -gt 0 ? (($testProjects | ForEach-Object BaseName) -join ', ') : 'none'))
 }
 
+if ($WindowTests -eq "ScreenReader" -and -not $ScreenReader) {
+    Write-Error "-WindowTests ScreenReader runs the NVDA tests alone, and needs -ScreenReader."
+    exit 1
+}
+
 if ($WindowTests -ne "All") {
-    $keep = $WindowTests -eq "Only"
-    $testProjects = @($testProjects | Where-Object { ($windowTestProjects -contains $_.BaseName) -eq $keep })
+    $testProjects = @($testProjects | Where-Object {
+            $WindowTests -eq "ScreenReader" ? ($_.BaseName -eq $screenReaderProject) : (($windowTestProjects -contains $_.BaseName) -eq ($WindowTests -eq "Only"))
+        })
     Write-Host ("==> Test projects with -WindowTests ${WindowTests}: " + ($testProjects.Count -gt 0 ? (($testProjects | ForEach-Object BaseName) -join ', ') : 'none'))
 }
 
@@ -208,7 +222,8 @@ if (-not $ScreenReader -and ($testProjects | Where-Object BaseName -eq $screenRe
 }
 
 # The tests skip without this variable, so a dotnet test of the project alone does not take the desktop either.
-$env:XYLEM_NVDA_TESTS = $ScreenReader ? "1" : $null
+# With -ScreenReaderLocale it names the language, and the cases of the other one skip.
+$env:XYLEM_NVDA_TESTS = -not $ScreenReader ? $null : $ScreenReaderLocale -eq "All" ? "1" : $ScreenReaderLocale
 
 # The portable NVDA the screen-reader tests run, downloaded and checked once (tests/XylemUI.ScreenReader.Tests/get-nvda.ps1). A
 # download or a check that fails throws and stops the gate: a gate that cannot run the speech checks does not pass.

@@ -130,6 +130,77 @@ public sealed class FluentSettingsTests
     }
 
     /// <summary>
+    /// A row gives the fields of a text, a number box, and a slider its least content width of 120, as SettingsCard gives its TextBox
+    /// and Slider (Issue #2414), and keeps a larger least width the app gave; a select keeps its own 250, and a switch and a button
+    /// keep their widths. A text field out of a row keeps its width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of rows 600 wide titled "Setting", whose parts are an empty text field, an empty password field, a
+    ///   masked text box of "000", an empty search field, a number box of 120, a slider, a select of "Blue", a switch, a button
+    ///   "Open", and an empty text field the app gave a least width of 200; under them, an empty text field, a switch, and a button
+    ///   "Open" out of a row.
+    ///
+    /// Steps:
+    /// - Pump; read the parts' widths.
+    ///
+    /// Expected:
+    /// - The four fields of a text and the number box 120 wide, the slider at least 120, the select 250; the switch and the button
+    ///   as wide in a row as out of one; the field of the app's least width 200 wide; the text field out of a row narrower than 120.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_TextAndNumberFieldsAndSliders_TakeTheLeastContentWidth()
+    {
+        Func<Element>[] made =
+        [
+            () => Fluent.TextField(Signal.Create(string.Empty)),
+            () => Fluent.PasswordField(Signal.Create(string.Empty)),
+            () => Fluent.MaskedTextBox("000", Signal.Create(string.Empty)),
+            () => Fluent.SearchField(Signal.Create(string.Empty)),
+            () => Fluent.NumberBox(Signal.Create<double?>(120)),
+            () => Fluent.Slider(Signal.Create(50d)),
+            () => Fluent.Select(Signal.Create("Blue"), ["Blue", "Green"], static c => Elements.Text(c)),
+            () => Fluent.Switch(Elements.Text("On"), Signal.Create(true)),
+            () => Fluent.Button(Elements.Text("Open"), static () => { }),
+            () => Fluent.TextField(Signal.Create(string.Empty)).MinWidth(200),
+        ];
+        int n = made.Length;
+        var parts = new Element[n + 3];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                var rows = new Element[n + 3];
+                for (int i = 0; i < n; i++)
+                {
+                    int at = i;
+                    rows[i] = Fluent.SettingsCard(Elements.Text("Setting"), () => parts[at] = made[at]()).Width(600);
+                }
+
+                rows[n] = Box(parts[n] = Fluent.TextField(Signal.Create(string.Empty)));
+                rows[n + 1] = Box(parts[n + 1] = Fluent.Switch(Elements.Text("On"), Signal.Create(true)));
+                rows[n + 2] = Box(parts[n + 2] = Fluent.Button(Elements.Text("Open"), static () => { }));
+                return Column(rows).AlignItems(AlignItems.FlexStart);
+            },
+            Options(Light) with
+            {
+                Width = 700,
+                Height = 1300,
+            }
+        );
+        _ = app.PumpAndSettle();
+        float[] widths = [.. parts.Select(p => Absolute(app, p.Node).Width)];
+
+        Assert.Equal([120f, 120f, 120f, 120f, 120f], widths[..5]);
+        Assert.True(widths[5] >= 120, $"{widths[5]}");
+        Assert.Equal(250f, widths[6], 0.5f);
+        Assert.Equal(widths[n + 1], widths[7], 0.5f);
+        Assert.Equal(widths[n + 2], widths[8], 0.5f);
+        Assert.Equal(200f, widths[9], 0.5f);
+        Assert.True(widths[n] < 120, $"{widths[n]}");
+    }
+
+    /// <summary>
     /// A description longer than the row wraps in the room the part leaves, and the part keeps the width it has beside a short
     /// description, as in SettingsCard's Auto column (Issue #1584).
     /// </summary>

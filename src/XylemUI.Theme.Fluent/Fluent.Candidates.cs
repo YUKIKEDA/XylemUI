@@ -73,7 +73,7 @@ public static partial class Fluent
                 },
             }
         );
-        return field.MaxWidth(468);
+        return SettingsField.Mark(field.MaxWidth(468));
     }
 
     /// <summary>

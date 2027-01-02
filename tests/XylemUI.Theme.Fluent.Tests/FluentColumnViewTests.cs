@@ -346,6 +346,34 @@ public sealed class FluentColumnViewTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// The bar of the row the path ends at is 16 high and centered in the row's ground of 28, 6 from its top and its bottom, as a
+    /// list's bar is centered in its ground of 36, 10 from each (the list's rule, max(16, H − 40) high and centered; LC lines 52 to 58).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - As in the test of the sizes.
+    ///
+    /// Steps:
+    /// - Settle; read the box of "Work"'s ground and of its bar.
+    ///
+    /// Expected:
+    /// - The bar 3 by 16 at the ground's start, 6 below the ground's top, and 6 above its bottom.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PathEnd_ItsBarIsCenteredInTheGround()
+    {
+        var made = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => View(made), Options(Light) with { Width = 700, Height = 320 });
+        _ = app.PumpAndSettle();
+        RowParts work = RowOf(app, made["Work"]);
+        Rect ground = BoxOf(app, work.Ground);
+
+        Assert.Equal(28f, ground.Height);
+        Assert.Equal(new Rect(ground.X, ground.Y + 6, 3, 16), BoxOf(app, work.Bar));
+    }
+
     private static Element View(Dictionary<string, Element> made, ColumnViewOptions<string>? options = null, string[]? path = null) =>
         Fluent
             .ColumnView(

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../../scripts/gentest/test_helper.js"></script>
+  <link rel="stylesheet" type="text/css" href="../../scripts/gentest/test_base_style.css">
+  <title>
+    An absolute box between insets has its percent child resolve against the inset height, not the min-content maximum
+  </title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 200px;">
+  <div style="position: relative; display: block; height: 100px;">
+    <div style="position: absolute; display: block; top: 0; bottom: 0; width: 20px; max-height: min-content;">
+      <div style="width: 5px; height: 50%;"></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

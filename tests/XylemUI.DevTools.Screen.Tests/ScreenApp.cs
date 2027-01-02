@@ -148,15 +148,90 @@ internal sealed class ScreenApp : IAsyncDisposable
         }
     }
 
+    // A clock whose timers fall due only as a test moves it, and on the test's thread.
     internal sealed class ManualClock : TimeProvider
     {
+        private readonly List<ManualTimer> _timers = [];
         private long _now;
 
         public override long TimestampFrequency => 1_000_000;
 
         public override long GetTimestamp() => _now;
 
-        public void Advance(double milliseconds) => _now += (long)(milliseconds * 1000);
+        public void Advance(double milliseconds)
+        {
+            long end = _now + (long)(milliseconds * 1000);
+
+            // With no allocation: a frame of a test moves the clock, and the frames count what they allocate.
+            while (Next(end) is { } next)
+            {
+                _now = Math.Max(_now, next.Due);
+                next.Fire();
+            }
+
+            _now = end;
+        }
+
+        private ManualTimer? Next(long end)
+        {
+            ManualTimer? next = null;
+            foreach (ManualTimer timer in _timers)
+            {
+                if (timer.Due <= end && (next is null || timer.Due < next.Due))
+                {
+                    next = timer;
+                }
+            }
+
+            return next;
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(this, callback, state);
+            _ = timer.Change(dueTime, period);
+            return timer;
+        }
+
+        private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state) : ITimer
+        {
+            private long _period;
+
+            public long Due { get; private set; }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                _ = clock._timers.Remove(this);
+                if (dueTime != Timeout.InfiniteTimeSpan)
+                {
+                    Due = clock._now + (long)(dueTime.TotalMilliseconds * 1000);
+                    _period = period == Timeout.InfiniteTimeSpan ? 0 : (long)(period.TotalMilliseconds * 1000);
+                    clock._timers.Add(this);
+                }
+
+                return true;
+            }
+
+            public void Fire()
+            {
+                _ = clock._timers.Remove(this);
+                if (_period > 0)
+                {
+                    Due += _period;
+                    clock._timers.Add(this);
+                }
+
+                callback(state);
+            }
+
+            public void Dispose() => clock._timers.Remove(this);
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
     }
 
     internal sealed class FakeEditors : IEditorPrograms

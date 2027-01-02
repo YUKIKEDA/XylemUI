@@ -45,19 +45,20 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A view is hit where the compositor shows it: a clip that cuts out does not open a hole in it, and one with no opacity, in a subtree that
-    /// takes no pointer, or with no node is passed.
+    /// A view is hit where the compositor shows it: a clip that cuts out does not open a hole in it, a clip to a path cuts it to
+    /// the box around the path, and one with no opacity, in a subtree that takes no pointer, or with no node is passed.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Four display lists, each with a region R at (0, 0, 100 x 100) and then a view at (10, 10, 40 x 40): inside a clip that cuts out the
-    ///   view's box; inside an opacity of 0; written while the hits are suppressed; written with no node.
+    /// - Six display lists, each with a region R at (0, 0, 100 x 100) and then a view at (10, 10, 40 x 40): inside a clip that cuts out the
+    ///   view's box; inside a clip to a triangle whose box holds the point and which does not; inside one whose box does not hold it either;
+    ///   inside an opacity of 0; written while the hits are suppressed; written with no node.
     ///
     /// Steps:
     /// - Test (20, 20) in each.
     ///
     /// Expected:
-    /// - The view's node in the first; R in the others.
+    /// - The view's node in the first two; R in the others.
     /// </remarks>
     [Fact]
     public void HitTest_ViewThatIsSeen() =>
@@ -73,6 +74,8 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
                     list.NativeView(new Recorder(), 10, 10, 40, 40, view);
                     list.Pop();
                 }),
+                Hit(list => InTriangle(list, 30)),
+                Hit(list => InTriangle(list, 15)),
                 Hit(list =>
                 {
                     list.PushOpacity(0);
@@ -87,7 +90,14 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
                 Hit(list => list.NativeView(new Recorder(), 10, 10, 40, 40)),
             ];
 
-            Assert.Equal([view, region, region, region], hits);
+            Assert.Equal([view, view, region, region, region, region], hits);
+
+            void InTriangle(DisplayList list, float side)
+            {
+                list.PushClip(new PathBuilder().MoveTo(0, 0).LineTo(side, 0).LineTo(0, side).Close().Build());
+                list.NativeView(new Recorder(), 10, 10, 40, 40, view);
+                list.Pop();
+            }
 
             NodeHandle Hit(Action<DisplayList> draw)
             {
@@ -639,7 +649,7 @@ public sealed class NativeViewPointerTests(UiThreadFixture ui)
 
         public int WheelDelta { get; private set; }
 
-        public void Attached(nint layer) { }
+        public void Attached(nint layer, INativeViewSite site) { }
 
         public void Resized(int width, int height) { }
 
