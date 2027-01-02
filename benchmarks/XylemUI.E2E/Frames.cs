@@ -471,6 +471,7 @@ internal static class Frames
         report.Number("frame_clock_timeouts", scene.Frames.ClockTimeouts);
         report.Number("signals_owed", scene.Frames.SignalsOwed);
         report.Number("late_starts", scene.Frames.LateStarts);
+        report.Number("late_margin_ms", scene.Frames.LateStartMargin);
         report.Number("waits_after_at_once", scene.Frames.WaitsAfterAtOnce);
         report.Number("derived_period_ms", derivedPeriod);
         report.Number("late_wakes", lateWakes);
