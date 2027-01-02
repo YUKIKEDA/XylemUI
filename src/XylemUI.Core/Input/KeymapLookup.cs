@@ -52,21 +52,21 @@ internal static class KeymapLookup
     /// node handles a row's action is not asked (PR #811's review): a key goes on to the next row when nothing handles the
     /// winning one's, and that next row is not returned here.
     /// </summary>
-    /// <param name="tree">The tree.</param>
+    /// <param name="window">The window.</param>
     /// <param name="from">The node the keys are routed from.</param>
     /// <param name="actionType">The type of the action.</param>
     /// <param name="value">The action a row's action is to be equal to, when the type compares values; <see langword="null"/> for the type alone.</param>
     /// <returns>The row; <see langword="null"/> when no keys ask for the action there.</returns>
-    public static KeyBinding? BindingFor(UiTree tree, NodeHandle from, Type actionType, IAction? value = null)
+    public static KeyBinding? BindingFor(UiWindow window, NodeHandle from, Type actionType, IAction? value = null)
     {
-        KeyBinding[] rows = tree.Keymap.Rows;
+        KeyBinding[] rows = window.Keymap.Rows;
         if (rows.Length == 0)
         {
             return null;
         }
 
-        ref KeyContext[] contexts = ref tree.Actions.ReadContexts;
-        int count = CollectContexts(tree, from, ref contexts);
+        ref KeyContext[] contexts = ref window.Actions.ReadContexts;
+        int count = CollectContexts(window.Tree, from, ref contexts);
         ReadOnlySpan<KeyContext> stack = contexts.AsSpan(0, count);
         KeyBinding? best = null;
         int bestDepth = 0;

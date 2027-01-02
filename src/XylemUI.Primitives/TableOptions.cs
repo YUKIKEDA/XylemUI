@@ -32,10 +32,11 @@ public sealed record TableOptions<T, TKey, TColumnKey>
 
     /// <summary>
     /// Gets the number of columns from the first that stay at the start of the view while the rows scroll across (design §3.4, "先頭の列の
-    /// 固定"; <see cref="VirtualColumns.FrozenCount"/>); 0, the default, freezes none. While they are as wide as the view or wider, the
-    /// whole row scrolls.
+    /// 固定"; <see cref="VirtualColumns.FrozenCount"/>); <see langword="null"/>, the default, freezes none. While they are as wide as the
+    /// view or wider, the whole row scrolls. The app may write another number while the table shows: the position across stays. A negative
+    /// number throws an <see cref="ArgumentOutOfRangeException"/>, and one past the columns freezes them all.
     /// </summary>
-    public int FrozenCount { get; init; }
+    public IReadOnlySignal<int>? FrozenCount { get; init; }
 
     /// <summary>
     /// Gets the column of a tree table whose cells hold the disclosure and the indent of their row (design §13.1, "The tree with

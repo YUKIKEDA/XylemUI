@@ -280,7 +280,7 @@ public sealed class SegmentedButtonTests
             _ = scene.App.PumpAndSettle();
 
             Assert.Equal(expected, entered);
-            Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+            Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
             if (options.MultiSelect)
             {
                 scene.App.Pointer.Click(scene.Segment("d"));
@@ -325,7 +325,7 @@ public sealed class SegmentedButtonTests
         _ = scene.App.PumpAndSettle();
         string whileHidden = Enter();
         _ = scene.App.Keyboard.Press(Key.Tab);
-        NodeHandle next = scene.App.Tree.Focus.Focused;
+        NodeHandle next = scene.App.Tree.MainWindow.Focus.Focused;
         scene.App.Tree.SetStyle(a.Node, scene.App.Tree.Nodes.GetRef(a.Node).Layout.Style with { Hidden = false });
         _ = scene.App.PumpAndSettle();
         string shownAgain = Enter();
@@ -365,7 +365,7 @@ public sealed class SegmentedButtonTests
             _ = scene.App.PumpAndSettle();
 
             Assert.Equal("c", entered);
-            Assert.Equal(scene.Before.Node, scene.App.Tree.Focus.Focused);
+            Assert.Equal(scene.Before.Node, scene.App.Tree.MainWindow.Focus.Focused);
         }
 
         await using (Scene scene = await Scene.StartAsync(new SegmentedButtonOptions<string> { MultiSelect = true }, "b"))
@@ -432,7 +432,7 @@ public sealed class SegmentedButtonTests
         _ = app.PumpAndSettle();
 
         Assert.False(handled);
-        Assert.Equal(inner.Node, app.Tree.Focus.Focused);
+        Assert.Equal(inner.Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal(["a"], selected.Peek());
     }
 
@@ -722,7 +722,7 @@ public sealed class SegmentedButtonTests
         public string Checked() => string.Concat(Abcd.Where(v => (App.Tree.Nodes.GetRef(Segment(v).Node).Pseudo & PseudoState.Checked) != 0));
 
         // The value of the focused segment; "other" for another node.
-        public string Focused() => Abcd.FirstOrDefault(v => Segment(v).Node == App.Tree.Focus.Focused) ?? "other";
+        public string Focused() => Abcd.FirstOrDefault(v => Segment(v).Node == App.Tree.MainWindow.Focus.Focused) ?? "other";
 
         // The chosen values, the checked segments, and the focused segment.
         public string State() => $"{Chosen()} checked {Checked()} focused {Focused()}";

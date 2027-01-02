@@ -246,10 +246,10 @@ public static partial class Primitive
                 !last.IsNone
                 && _editing.Selection == new TextSelection(beside, beside)
                 && _editing.Current.Composition is null
-                && _tree.Focus.CanFocus(last)
+                && _tree.WindowOfPart(_field).Focus.CanFocus(last)
             )
             {
-                _ = _tree.Focus.Focus(last);
+                _ = _tree.WindowOfPart(_field).Focus.Focus(last);
                 return;
             }
 
@@ -313,7 +313,7 @@ public static partial class Primitive
                 return;
             }
 
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_field).Focus.Focused;
             if (!focused.IsNone && _tree.IsInSubtree(focused, chip))
             {
                 NodeHandle after = _tree.Nodes.GetRef(chip).NextSibling;
@@ -322,7 +322,7 @@ public static partial class Primitive
                     !after.IsNone ? after
                     : !before.IsNone ? before
                     : _field;
-                _ = _tree.Focus.Focus(to);
+                _ = _tree.WindowOfPart(_field).Focus.Focus(to);
             }
 
             var next = new List<T>(now.Count - 1);
@@ -362,7 +362,7 @@ public static partial class Primitive
             NodeHandle before = Before(chip);
             if (!before.IsNone)
             {
-                _ = _tree.Focus.Focus(before);
+                _ = _tree.WindowOfPart(_field).Focus.Focus(before);
             }
         }
 
@@ -377,7 +377,7 @@ public static partial class Primitive
             }
 
             NodeHandle after = _tree.Nodes.GetRef(chip).NextSibling;
-            _ = _tree.Focus.Focus(after.IsNone ? _field : after);
+            _ = _tree.WindowOfPart(_field).Focus.Focus(after.IsNone ? _field : after);
         }
 
         // The chip a node is in: the child of the row on its way up; none outside the row.

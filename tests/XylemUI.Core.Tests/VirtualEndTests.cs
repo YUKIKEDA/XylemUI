@@ -311,22 +311,22 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             scene.List.Scroll.ScrollTo(Vector2.Zero);
             scene.Frames(1);
             bool made = scene.IsMade(49);
-            _ = scene.Tree.Focus.Focus(scene.Before);
+            _ = scene.Tree.MainWindow.Focus.Focus(scene.Before);
 
             scene.Tab();
             scene.Frames(1);
-            NodeHandle entered = scene.Tree.Focus.Focused;
+            NodeHandle entered = scene.Tree.MainWindow.Focus.Focused;
             Rect last = scene.RowRect(49);
             scene.Tab(backward: true);
             scene.Frames(1);
-            NodeHandle back = scene.Tree.Focus.Focused;
+            NodeHandle back = scene.Tree.MainWindow.Focus.Focused;
             scene.Tab();
 
             Assert.False(made);
             Assert.Equal(scene.RowNode(49), entered);
             Assert.Equal(100, last.Y + last.Height);
             Assert.Equal(scene.RowNode(48), back);
-            Assert.Equal(scene.RowNode(49), scene.Tree.Focus.Focused);
+            Assert.Equal(scene.RowNode(49), scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -351,21 +351,21 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene(Bottom with { CacheExtent = 0 }, splices, 50);
-            _ = scene.Tree.Focus.Focus(scene.RowNode(48));
-            _ = scene.Tree.Focus.Focus(scene.Before);
+            _ = scene.Tree.MainWindow.Focus.Focus(scene.RowNode(48));
+            _ = scene.Tree.MainWindow.Focus.Focus(scene.Before);
             scene.Settle();
             scene.List.Scroll.ScrollTo(Vector2.Zero);
             scene.Frames(1);
             bool made = scene.IsMade(48);
             scene.Tab();
-            NodeHandle again = scene.Tree.Focus.Focused;
+            NodeHandle again = scene.Tree.MainWindow.Focus.Focused;
             bool same = again == scene.RowNode(48);
-            _ = scene.Tree.Focus.Focus(scene.Before);
+            _ = scene.Tree.MainWindow.Focus.Focus(scene.Before);
             scene.Set([.. scene.Items.Where(i => i != 48)]);
             scene.Tab();
 
             Assert.Equal((false, true), (made, same));
-            Assert.Equal(scene.RowNode(49), scene.Tree.Focus.Focused);
+            Assert.Equal(scene.RowNode(49), scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -386,9 +386,9 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene(Bottom, splices: true, 6, focusable: i => i < 4);
-            _ = scene.Tree.Focus.Focus(scene.Before);
+            _ = scene.Tree.MainWindow.Focus.Focus(scene.Before);
             scene.Tab();
-            Assert.Equal(scene.RowNode(3), scene.Tree.Focus.Focused);
+            Assert.Equal(scene.RowNode(3), scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -916,14 +916,14 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             using var scene = new Scene(new VirtualOptions { CacheExtent = 0 }, splices, 100, height: _ => 10);
             scene.List.Scroll.ScrollTo(new Vector2(0, 800));
             scene.Frames(1);
-            _ = scene.Tree.Focus.Focus(scene.RowNode(85));
+            _ = scene.Tree.MainWindow.Focus.Focus(scene.RowNode(85));
 
             scene.List.KeepPlace();
             scene.Set([.. Enumerable.Range(0, 20)]);
             scene.Frames(1);
 
             Assert.Equal(100, scene.Offset);
-            Assert.Equal(scene.RowNode(19), scene.Tree.Focus.Focused);
+            Assert.Equal(scene.RowNode(19), scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -949,7 +949,7 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
         {
             using var scene = new Scene(new VirtualOptions { CacheExtent = 0 }, splices, 100, height: _ => 10);
             scene.Frames(1);
-            _ = scene.Tree.Focus.Focus(scene.RowNode(5));
+            _ = scene.Tree.MainWindow.Focus.Focus(scene.RowNode(5));
             scene.List.Scroll.ScrollTo(new Vector2(0, 500));
             scene.Frames(1);
 
@@ -958,7 +958,7 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             scene.Frames(1);
 
             Assert.Equal(500, scene.Offset);
-            Assert.Equal(scene.RowNode(94), scene.Tree.Focus.Focused);
+            Assert.Equal(scene.RowNode(94), scene.Tree.MainWindow.Focus.Focused);
         });
 
     private sealed class Scene : IDisposable
@@ -1165,7 +1165,7 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
                     ((IScrollable)List.Scroll).ScrollTo(new Vector2(0, 400), ScrollSource.ScrollBar);
                     break;
                 case "key":
-                    _ = Tree.Focus.Focus(_rows[Items[^1]]);
+                    _ = Tree.MainWindow.Focus.Focus(_rows[Items[^1]]);
                     Press(Key.PageUp, KeyModifiers.None);
                     break;
                 case "touch":

@@ -134,7 +134,7 @@ public static partial class Primitive
                     return true;
                 }
 
-                if (_tree.Focus.CanFocus(node))
+                if (_tree.WindowOfPart(_root).Focus.CanFocus(node))
                 {
                     return false;
                 }
@@ -423,7 +423,7 @@ public static partial class Primitive
             (NodeHandle box, Appointment<TKey>? next) = (default, null);
             foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
-                if (Keys.Equals(at.Appointment.Key, appointment.Key) && (box.IsNone || node == _tree.Focus.Focused))
+                if (Keys.Equals(at.Appointment.Key, appointment.Key) && (box.IsNone || node == _tree.WindowOfPart(_root).Focus.Focused))
                 {
                     (box, next) = (node, NextOf(at));
                 }
@@ -458,7 +458,7 @@ public static partial class Primitive
             }
 
             _deleted = null;
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(_root).Focus.Focused;
             if (focused != deleted.Box && _tree.Nodes.IsAlive(focused))
             {
                 return;
@@ -474,7 +474,7 @@ public static partial class Primitive
                 NodeHandle box = BoxOf(next.Key, out ScheduleSegment<TKey>? unmade);
                 if (!box.IsNone)
                 {
-                    _ = _tree.Focus.Focus(box);
+                    _ = _tree.WindowOfPart(_root).Focus.Focus(box);
                     return;
                 }
 

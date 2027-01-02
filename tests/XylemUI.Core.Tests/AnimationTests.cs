@@ -233,7 +233,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             Animation animation = null!;
             scene.Mount(() =>
             {
@@ -593,7 +593,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             var paint = Signal.Create<Paint>(Red);
             scene.Mount(() => Box().Width(10).Height(10).Background(paint).Transition(NodeProperties.Background, TimeSpan.FromMilliseconds(100)));
 
@@ -808,7 +808,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
 
             _ = PerformanceAssert.DoesNotAllocate(1_000, _ => scene.Frame(16));
             Assert.True(animation.IsAnimating);
-            Assert.Equal(1, scene.Tree.Animations.Count - 1);
+            Assert.Equal(1, scene.Tree.MainWindow.Animations.Count - 1);
         });
 
     /// <summary>
@@ -948,7 +948,7 @@ public sealed partial class AnimationTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             var shown = Signal.Create(true);
             scene.Mount(() =>
                 Column(

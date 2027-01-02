@@ -196,7 +196,7 @@ public static partial class Primitive
         // The focus leaving the field checks its text; a window that stops being active keeps it.
         private void FocusOut(in FocusEvent e)
         {
-            if (e.TargetNode == _node && _tree.Focus.Focused != _node)
+            if (e.TargetNode == _node && _tree.WindowOfPart(_node).Focus.Focused != _node)
             {
                 _focused.Set(false);
                 Check();

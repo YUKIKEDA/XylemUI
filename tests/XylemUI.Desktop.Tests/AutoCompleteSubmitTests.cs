@@ -222,7 +222,12 @@ public sealed class AutoCompleteSubmitTests
         _ = scene.App.PumpAndSettle();
         _ = scene.App.Keyboard.Press(Key.Tab);
         _ = scene.App.PumpAndSettle();
-        (int, string, int, bool) tab = (scene.App.Popups.Count, scene.Text.Peek(), submitted.Count, scene.App.Tree.Focus.Focused == scene.After.Node);
+        (int, string, int, bool) tab = (
+            scene.App.Popups.Count,
+            scene.Text.Peek(),
+            submitted.Count,
+            scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node
+        );
         Assert.True(scene.App.Focus(scene.Field));
         _ = scene.App.PumpAndSettle();
         _ = scene.App.Keyboard.Press(Key.End);
@@ -378,7 +383,7 @@ public sealed class AutoCompleteSubmitTests
 
         public async ValueTask DisposeAsync()
         {
-            App.Tree.Focus.Lose(Field.Node);
+            App.Tree.MainWindow.Focus.Lose(Field.Node);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

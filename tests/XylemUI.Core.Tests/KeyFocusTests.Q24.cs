@@ -67,10 +67,10 @@ public sealed partial class KeyFocusTests
             scene.Tree.SetInert(box, inert: true);
             scene.Draw();
 
-            bool focused = scene.Tree.Focus.Focus(child);
+            bool focused = scene.Tree.MainWindow.Focus.Focus(child);
             scene.Press(30, 30);
             scene.Release(30, 30);
-            NodeHandle afterInertPress = scene.Tree.Focus.Focused;
+            NodeHandle afterInertPress = scene.Tree.MainWindow.Focus.Focused;
             int inertDowns = downs;
             scene.Tree.SetInert(box, inert: false);
             scene.Draw();
@@ -81,7 +81,7 @@ public sealed partial class KeyFocusTests
             Assert.Equal((0, 1), (inertDowns, downs));
             Assert.NotEqual(child, afterInertPress);
             Assert.Null(scene.Tree.Nodes.GetRef(box).Input);
-            Assert.Equal(child, scene.Tree.Focus.Focused);
+            Assert.Equal(child, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -181,10 +181,10 @@ public sealed partial class KeyFocusTests
             // The popup arrives at once and leaves with the motion: the scene's clock is the real one, and a fade still coming in when
             // the close starts would leave in the part of 10 s it came in.
             scene.Start();
-            scene.Tree.Animations.ReduceMotion = true;
+            scene.Tree.MainWindow.Animations.ReduceMotion = true;
             open.Set(true);
             scene.Draw();
-            scene.Tree.Animations.ReduceMotion = false;
+            scene.Tree.MainWindow.Animations.ReduceMotion = false;
             NodeHandle root = content.Node;
             while (!scene.Tree.Nodes.GetRef(root).Parent.IsNone)
             {
@@ -195,7 +195,7 @@ public sealed partial class KeyFocusTests
             Rect place = scene.Frames.WindowBox(content.Node);
             open.Set(false);
             scene.Draw();
-            bool focused = scene.Tree.Focus.Focus(content.Node);
+            bool focused = scene.Tree.MainWindow.Focus.Focus(content.Node);
             scene.Press((int)place.X + 5, (int)place.Y + 5);
             scene.Release((int)place.X + 5, (int)place.Y + 5);
 

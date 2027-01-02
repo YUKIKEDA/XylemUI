@@ -151,13 +151,13 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         }
 
         // The accessibility tree was made for the writer.
-        return TreeSearch.FindByRole(window.Core.Tree, role, request.Name);
+        return TreeSearch.FindByRole(window.Core.UiWindow, role, request.Name);
     }
 
     private NodeWriter Writer(InspectedWindow window, Utf8JsonWriter json)
     {
         Accessibility.Read(window);
-        return new NodeWriter(window.Core.Tree, json);
+        return new NodeWriter(window.Core.UiWindow, json);
     }
 
     private void WriteNodes(InspectedWindow window, Func<InspectedWindow, List<Element>> search, Utf8JsonWriter json)
@@ -254,7 +254,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
         nodes.WriteSubtree(start, depth, details: request.Node is not null);
         if (request.Node is null)
         {
-            foreach (PopupHandle popup in tree.Popups.Opened)
+            foreach (PopupHandle popup in window.Core.UiWindow.Popups.Opened)
             {
                 nodes.WriteSubtree(popup.Root, depth, details: false);
             }

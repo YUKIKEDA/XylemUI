@@ -310,9 +310,9 @@ public sealed class SplitButtonTests
         HeadlessApp app = scene.App;
 
         _ = app.Keyboard.Press(Key.Tab);
-        NodeHandle first = app.Tree.Focus.Focused;
+        NodeHandle first = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.Tab);
-        NodeHandle second = app.Tree.Focus.Focused;
+        NodeHandle second = app.Tree.MainWindow.Focus.Focused;
         _ = app.PumpAndSettle();
 
         Assert.Equal(scene.Button.Node, first);
@@ -342,7 +342,7 @@ public sealed class SplitButtonTests
         HeadlessApp app = scene.App;
 
         AccessibilityNodeInfo button = app.AccessibilityOf(scene.Button);
-        AccessibilityTree tree = app.Tree.Accessibility;
+        AccessibilityTree tree = app.Tree.MainWindow.Accessibility;
         AccessibilityNode node = tree.Find(scene.Button.Node)!;
         AccessibilityNode primary = tree.Find(scene.Primary)!;
         AccessibilityNode? opener = tree.Find(scene.Opener);
@@ -386,7 +386,7 @@ public sealed class SplitButtonTests
         {
             bool all = Checked(app, scene.Button.Node) && Checked(app, scene.Primary) && Checked(app, scene.Opener);
             bool none = !Checked(app, scene.Button.Node) && !Checked(app, scene.Primary) && !Checked(app, scene.Opener);
-            string states = app.Tree.Accessibility.Find(scene.Primary)!.States switch
+            string states = app.Tree.MainWindow.Accessibility.Find(scene.Primary)!.States switch
             {
                 var s when (s & AccessibilityStates.Checked) != 0 => "checked",
                 var s when (s & AccessibilityStates.Checkable) != 0 => "checkable",
@@ -626,7 +626,7 @@ public sealed class SplitButtonTests
     // it is; then "expanded", "expandable", or nothing.
     private static string StatesOf(HeadlessApp app, NodeHandle node)
     {
-        AccessibilityStates s = app.Tree.Accessibility.Find(node)!.States;
+        AccessibilityStates s = app.Tree.MainWindow.Accessibility.Find(node)!.States;
         string toggle =
             (s & AccessibilityStates.Checked) != 0 ? "checked"
             : (s & AccessibilityStates.Checkable) != 0 ? "checkable"
@@ -682,7 +682,7 @@ public sealed class SplitButtonTests
         // Whether the popup is open, and which of the button and the popup's two nodes has the focus.
         public string State()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             string at =
                 focused == Button.Node ? "button"
                 : focused == _first ? "first"

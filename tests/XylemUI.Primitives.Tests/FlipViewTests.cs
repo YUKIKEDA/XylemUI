@@ -675,7 +675,7 @@ public sealed class FlipViewTests
 
         public string FocusedText()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return focused == After.Node ? "after"
                 : focused == Before.Node ? "before"
                 : _names.TryGetValue(focused, out string? name) ? name

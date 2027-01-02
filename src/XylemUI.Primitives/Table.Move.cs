@@ -373,7 +373,7 @@ public static partial class Primitive
             if (_moved is not null && PastMoveEdge() != 0)
             {
                 _moveScroller ??= new MoveScroller(this);
-                Tree.Animations.Add(_moveScroller);
+                Tree.WindowOfPart(_header).Animations.Add(_moveScroller);
             }
         }
 
@@ -408,7 +408,7 @@ public static partial class Primitive
             if (_moveScroller is not null)
             {
                 _moveScroller.Since = null;
-                Tree.Animations.Remove(_moveScroller);
+                _moveScroller.LeaveClock();
             }
         }
 

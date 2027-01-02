@@ -192,8 +192,8 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
             var told = new List<ScrollSource>();
             state.Scrolled += told.Add;
 
-            scene.Tree.Focus.BringIntoView(pinned.Node);
-            scene.Tree.Focus.RevealPending(scene.Input);
+            scene.Tree.MainWindow.Focus.BringIntoView(pinned.Node);
+            scene.Tree.MainWindow.Focus.RevealPending(scene.Input);
 
             Assert.Equal(Vector2.Zero, state.Offset.Get());
             Assert.Empty(told);
@@ -249,8 +249,8 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
             state.ScrollTo(new Vector2(0, 200));
             state.MoveTo(new Vector2(0, 220), ScrollSource.ScrollBar);
             state.ScrollTo(Vector2.Zero);
-            scene.Tree.Focus.BringIntoView(boxes[7].Node);
-            scene.Tree.Focus.RevealPending(scene.Input);
+            scene.Tree.MainWindow.Focus.BringIntoView(boxes[7].Node);
+            scene.Tree.MainWindow.Focus.RevealPending(scene.Input);
             Vector2 revealed = state.Offset.Get();
             state.ScrollTo(revealed);
             state.ScrollTo(new Vector2(0, 400));

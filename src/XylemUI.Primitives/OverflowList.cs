@@ -110,7 +110,7 @@ public static partial class Primitive
     {
         public void Act(in ActionEvent<OverflowListAction> e)
         {
-            int at = Array.IndexOf(items, tree.Focus.Focused);
+            int at = Array.IndexOf(items, tree.WindowOfPart(e.CurrentNode).Focus.Focused);
             int to =
                 at < 0
                     ? -1
@@ -127,7 +127,7 @@ public static partial class Primitive
                 return;
             }
 
-            _ = tree.Focus.Focus(items[to]);
+            _ = tree.WindowOfPart(e.CurrentNode).Focus.Focus(items[to]);
         }
 
         public void FocusIn(in FocusEvent e)
