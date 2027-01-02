@@ -137,6 +137,16 @@ internal sealed partial class VirtualBlock<T, TKey>
             return;
         }
 
+        if (Unlimited)
+        {
+            SetFollowing(_options.FollowEnd);
+            (_hasPending, _pendingKey, _pendingAlign) = (true, KeyAt(_count - 1), ScrollAlign.Bottom);
+            MoveAround(_count - 1, ScrollAlign.Bottom);
+            _changed = true;
+            Invalidation.MarkMaterialized(_tree, _box);
+            return;
+        }
+
         _state.Scroll.NoteIndexMove();
         _ = _state.Scroll.TakePlaced();
         _hasPending = false;

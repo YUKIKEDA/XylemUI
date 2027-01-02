@@ -20,7 +20,7 @@ public static partial class Fluent
     /// <exception cref="ArgumentException">An item is no node, is of another tree, or has a parent.</exception>
     [UiThreadOnly]
     public static Element Skeleton(params ReadOnlySpan<Element> items) =>
-        Elements.Column(items).Accessible(new AccessibilityInfo { Role = SemanticsRole.ProgressBar, States = SemanticsStates.Busy });
+        Elements.Column(items).PartAccessible(new AccessibilityInfo { Role = SemanticsRole.ProgressBar, States = SemanticsStates.Busy });
 
     /// <summary>
     /// Makes a skeleton item drawn as Fluent v9's SkeletonItem (design §13.1, "Theme"; useSkeletonItemStyles.styles.ts lines 12 to

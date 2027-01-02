@@ -211,7 +211,7 @@ public sealed partial class DisplayList
         rect[1] = edges.Y + spread;
         rect[2] = edges.Z - edges.X - (2 * spread);
         rect[3] = edges.W - edges.Y - (2 * spread);
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             float reach = 3 * record.Sigma;
             Vector2 move = record.Offset;
@@ -328,7 +328,7 @@ public sealed partial class DisplayList
             }
         }
 
-        if (_groupRecords > 0)
+        if (_groupRecords > 0 || _gathersInk)
         {
             WidenByShadows(shadows);
         }
@@ -358,7 +358,7 @@ public sealed partial class DisplayList
             for (; pending < _pendingShadows && shadows.Pending[pending].Instance < glyph; pending++)
             {
                 StretchedGlyph placed = shadows.Glyphs[shadows.Pending[pending].Instance];
-                if (open > 0 && placed.Width > 0)
+                if ((open > 0 || _gathersInk) && placed.Width > 0)
                 {
                     Widen(open, new Vector4(placed.X, placed.Y, placed.X + placed.Width, placed.Y + placed.Height));
                 }
@@ -383,7 +383,7 @@ public sealed partial class DisplayList
     private void EndStretchedRun(int count, Color color)
     {
         ShadowStreams shadows = _shadows!;
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             MarkText();
             float unit = 1 / _textScale;

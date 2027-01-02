@@ -155,7 +155,8 @@
 //                              (row B4, FlipViewCost.cs)
 //   virtual-auto-length        no window: a list of 10,000 rows in a box whose length its rows give, up to a MaxHeight of 300,
 //                              with an estimate right, too small, and too large: the first frame, a frame after a resize, its
-//                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs)
+//                              bytes, and the rows made (Issue #1188's item 5a, VirtualAutoLengthCost.cs); then the list with no
+//                              limit in a column that scrolls (Issue #2400)
 //   chatlist                   no window: lists of 10,000 and 100,000 rows that keep to their end, against ones that do not: the first
 //                              frame, an item added at the end, the last row growing, and a scroll, with their bytes (row CT1a,
 //                              ChatListCost.cs)
@@ -193,6 +194,9 @@
 //   schedule-timeline [--a11y-tree]  the timeline of a week of 300 rows with 60 appointments each: the rows' layout, the frames that
 //                              open it, show another week, scroll it both ways, change its width, and fold a group, and those of a
 //                              scroll without the lines of the times and without the titles that stay (row SC8, ScheduleCost.Timeline.cs)
+//   schedule-timeline-drag     the same timeline without a look: the frames of drags of an appointment from a row to the next and
+//                              back, of its start and its end, at the edges where it scrolls, and of a trace over free time (row SC9,
+//                              ScheduleCost.TimelineDrag.cs)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample, without a look and in the Fluent one: the frames that open and close their
@@ -212,6 +216,9 @@
 //                              (row P02d2); with fluent, Fluent's tooltip on its board under the theme (row B6, TooltipCost.cs)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
+//   popup-over-view <width> <height> [rounds] [scene]  opens a window: popups over a native view opened and closed, their pictures' time
+//   popup-fade [frames]  opens a window: a fading dialog over a native view, its picture's edges read from the screen
+//                              and memory (row NV1, PopupOverViewCost.cs)
 //   popup-place                100 open popups of Transient whose anchors move in each frame: the frame that places them again,
 //                              and its bytes (row B6, PopupPlaceCost.cs)
 //   fluent-teaching-tip        100 open Fluent teaching tips whose anchors move in each frame: the frame that places them and
@@ -249,6 +256,8 @@
 //   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
 //                              links, icons, icons-moving, none, curves and boxes, both -turned, -uneven, or -mixed; each with -gradient, cards-10 and the others): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
 //                              GPUs, screens, and processor
+//   combine [scene] [samples]  no window: one shape made of two (circles, outline-100, outline-1000, curves-100, or curves-1000), and a shape
+//                              moved: the time and the bytes (row R15, CombineCost.cs)
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
 //   texts-marker [nolanguage] [--a11y none|tree|accesskit] [--texts none|all|one]
@@ -667,6 +676,7 @@ return SceneErrors.Finish(
         : DatePickerCost.Run(),
         "calendar" => CalendarCost.Run(a11yTree: args.Contains("--a11y-tree")),
         "schedule-timeline" => ScheduleCost.RunTimeline(args.Contains("--a11y-tree")),
+        "schedule-timeline-drag" => ScheduleCost.RunTimelineDrag(),
         "schedule" => ScheduleCost.Run(Option("--appointments", 500), a11yTree: args.Contains("--a11y-tree"), month: args.Contains("--month")),
         "datetimefield" => DateTimeFieldCost.Run(),
         "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
@@ -693,6 +703,8 @@ return SceneErrors.Finish(
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
         "popup-place" => PopupPlaceCost.Run(),
+        "popup-over-view" => PopupOverViewCost.Run(Number(1, 640), Number(2, 400), Number(3, 40), args.Length > 4 ? args[4] : "menu"),
+        "popup-fade" => PopupOverViewCost.Fade(Number(1, 600)),
         "fluent-teaching-tip" => FluentTeachingTipCost.Run(),
         "toast" => ToastCost.Run(),
         "teaching-tip" => TeachingTipCost.Run(),
@@ -720,6 +732,7 @@ return SceneErrors.Finish(
             args.Contains("--small-first"),
             PathCost.Other(args)
         ),
+        "combine" => CombineCost.Run(args.Length > 1 ? args[1] : "circles", Number(2, 200)),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),

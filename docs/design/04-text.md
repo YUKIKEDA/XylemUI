@@ -191,7 +191,7 @@ textLayout.SetReadingOrder(TextReadingOrder.Layout);     // 描く関数の Text
 
 #### 費用と確かめ方
 
-- 英語と日本語だけの画面で、文字を変えた時、折り返し、描く段の時間を main と比べ、見分けられないことを確かめる。アラビア語だけの画面と、混ざった画面の時間も報告する
+- 英語と日本語だけの画面で、文字を変えた時、折り返し、描く段の時間を main と比べ、見分けられないことを確かめる。アラビア語だけの画面と、混ざった画面の時間も報告する。測った値は [PR #2192](https://github.com/YUKIKEDA/XylemUI/pull/2192)（並べ替えと描画）、[PR #2375](https://github.com/YUKIKEDA/XylemUI/pull/2375)（入力欄）、[PR #2402](https://github.com/YUKIKEDA/XylemUI/pull/2402)（読み上げ）の本文にある
 - 割り当ては、変化の無いフレーム、文字の変化、キャレットの移動のどれも 0 である
 - 適合テストの 2 つのファイルは、gzip にして `tests/XylemUI.Text.Tests/Unicode` に置く（1,304,461 バイトと 400,178 バイト）。もとは合わせて約 14.8 MB である。CI がダウンロードに頼らないためで、Unicode のライセンスの文を隣に置く
 - アラビア語とヘブライ語の文を、段落の向き、折り返し、括弧、数字、「…」、選択、下線のそれぞれで絵にして比べる（§11.1）。フォントは、使う字だけを切り出した Noto Sans をテストに置く
@@ -384,6 +384,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
 - **読み上げソフトが無くても、イベントの費用はかかる（Issue #1769 で測った）:** 窓の木は、Windows 自身の部品が送る `WM_GETOBJECT` でも作られる。木ができた後、AccessKit の adapter は、変わった節ごとに UIA のイベントを出す（accesskit_windows 0.35.1 の `adapters/windows/src/adapter.rs` 643〜668 行目、`QueuedEvents::raise`）。出す前に、購読しているクライアントがいるかを調べない。調べたとしても、調べる関数の `UiaClientsAreListening` は、計測の道具しか入っていない Windows 11 の PC でも、窓を開いた 18 回すべてで true を返した。Windows 自身の部品が、何かのイベントを購読しているためである。そのため、文字の葉 10,000 個の名前が 1 フレームで全部変わる窓（行 M1b の `app --texts` の C キー）では、a11y の段が i7-1065G7 で 287〜305 ms、i5-13400F で 249 ms（20de4585e の版、窓の C キー 50 回の中央値。[#2053 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2053#issuecomment-8090326107)）かかり、フレームの約 7 割になる（i7-1065G7 の値は 30 フレームの中央値で、e2c946c92 の版と、それに #2000 と #2053 を足した版。[#1769 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1769#issuecomment-8099381994)）。変えずに送った節は 0 個で、10,000 個とも名前が本当に変わっていた。費用の大部分は、節を作ることではなく、イベントを出す呼び出しである（名前が 1 つ変わる更新で、イベントを出すと約 25 µs 増える）。AccessKit は adapter に `IRawElementProviderAdviseEvents` を持たないので、XylemUI の側からは、購読されているイベントを知ることができない。直す道は、購読されているイベントだけを出すよう上流に頼むことである（行 Q10、Issue #2063）。WinUI は購読の数を数え（microsoft-ui-xaml の `dxaml/xcp/win/shared/UIAWindow.cpp` 1271 行目からの `CUIAWindow::AdviseEventAdded` と `AdviseEventRemoved`）、イベントを出す前に `UiaClientsAreListening()` と、そのイベントの購読の数を見る（同じファイルの 1576 行目から）
 - **スレッド:** 活性化の関数は窓のスレッド（UI スレッド）で呼ばれる。操作の関数（Click など）は、UI スレッドで呼ばれるとは限らない（accesskit_windows 0.35.1 の `adapters/windows/src/adapter.rs` 413〜414 行目。UIA の呼び出しのスレッドで同期に呼ぶ）。`NativeHandleTable` は UI スレッドだけのもので鍵を持たないので、操作の関数は表を引かない。要求のポインタを、窓の HWND への `PostMessage`（`WM_APP` の番号）で UI スレッドへ送り、窓の手続きが配ってから `accesskit_action_request_free` で解放する。adapter に渡す利用者のデータは HWND である。窓を壊す前に、窓のキューに残った自分のメッセージを読み出して解放する（`PeekMessage` の `PM_REMOVE`）（P02g の実装の 3 つ目の PR の Grill でオーナーが決定、Issue #637）。鍵つきの共有のキューに積む案は、窓ごとの順を Windows のメッセージの順に任せられず、鍵が要るので採らない
 - **a11y の木:** 役を持つノード（部品の既定の役か `.Accessible` の役）ごとに 1 つの節を作る。親は、役を持つ最も近い祖先の節である。役の無いノードは落とし、その子は親の節につく（GPUI の `a11y.rs` 429〜440 行目と同じ）。ただし、役が無くてもフォーカスを取れるノード（`.Focusable()`）は Group の節にする。フォーカスが a11y の木に無いノードにあると、AccessKit には根のフォーカスとして渡り、窓はもうフォーカスを持つのでイベントが出ず、読み上げソフトは何も言わない（Todo の `SelectionArea` で Narrator が最初の Tab を読まなかった）。Avalonia の `SelectableTextBlock` はフォーカスを取り（`SelectableTextBlock.cs` 52 行目）、自分の peer を持つ。Flutter の `SelectableRegion` は Tab で止まるが、`includeSemantics: false` で semantics を持たない（`widgets/selectable_region.dart` 446・1995〜1996 行目）。`.Accessible` で役を None にしたノードは、フォーカスを取っても落とす（P02g の実装の 3 つ目の PR でオーナーが決定、Issue #641）。`Hidden` の部分木は載せない。根は窓（Window、名前は窓の題）で、開いているポップアップの根は、主の木の後に奥から順に根の子にする（§12.5 の `Find` と同じ順）。行 P10 で別ウィンドウに出すポップアップも、持ち主の窓のこの木に入れ、ポップアップの HWND には adapter を作らない（Grill の 8 巡目でオーナーが決定、Issue #914。§6.0.1「ポップアップの窓の a11y」）。持ち主のある窓（行 MW1）は、自分の木と adapter を持つ。順は木の前順（§4.4）
+- **テーマの部品の情報（Issue #2527）:** テーマ（`XylemUI.Theme.Fluent`）が部品に足す役・状態・名前・説明などは、部品の情報として、プリミティブの情報の上、アプリの `.Accessible` の下に置く。アプリの情報が空けた値はテーマの情報が埋め、テーマの情報が空けた値はプリミティブの情報が埋める（下の「受ける値」と同じ重ね方）。プリミティブが自分の情報を書き直しても（トグルボタンが回った時）、テーマの情報は残る。前はテーマが `.Accessible` で書いていたので、アプリの情報に置き換わった。アプリが Skeleton に名前を付けると、役 ProgressBar と状態 Busy が消えた
 - **モーダルの後ろ（Issue #1747 でオーナーが決定）:** 去り始めていない一番上のモーダルのポップアップが開いている間、その後ろを支援技術に見せない。去り始めたら、元の番号の節で見せる（後ろのフォーカスが戻るのもこの時である）。操作は、見せている物も含めて後ろには届かない（§7.2 の `IsModal`）。モーダルが重なった時に見えるのは、一番上のモーダルと、そこから開いたポップアップである
   - **例外 1、窓のボタン:** 自前のタイトルバーの最小化・最大化・閉じるのボタン（`WindowControlArea` の印）は、見せて、押せる。OS のタイトルバーの窓では、モーダルの間も OS のボタンが読めて、ポインタも背景を越えて押せる（§6.0.2 の「モーダルのポップアップ」）のにそろえる。題名の棒のほかの物は見せない
   - **例外 2、後ろの知らせ:** モーダルの後ろにあるポップアップの根の節が `Live` を持てば（Toast、TeachingTip）、文を見せ、出た時に読み上げる。中の操作する物（クリックを受ける節と、フォーカスを取る節）は、モーダルが去り始めるまで見せない。背景を透かして見える知らせを、読み上げの利用者にも同じ時に届けるためである。主の木の中のライブリージョン（欄の誤りの文、InfoBar）には当てない
@@ -460,7 +461,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
 - **外からの選択（問い 12）:** 読み上げソフトの Select（AccessKit の `Action::SetTextSelection`、`text.rs` 594〜603 行目）は、欄にフォーカスがある時だけ受け、欄の選択をその範囲にする。読み取り専用の欄でも受ける。フォーカスが無い欄への要求は、何もしない。これは Flutter の `onSetSelection` と同じ形である。選択は編集ではないので、欄の文字は変わらない。範囲を見えるところまで動かす要求は、AccessKit では別の `ScrollIntoView`（`text.rs` 616〜630 行目）で届くので、Select の時には動かさない（提案（オーナーの確認待ち））。届いた時は、その run を欄の中で見える所まで動かし（最小の動き。§7「Bring into view」と同じ）、欄そのものも見える所まで動かす（Issue #2085）。選択は変えない。run（1 行、または 255 文字ごと）が欄より長い時は始まり（右から左に読む run では右の端）を見せ、run が欄を埋めている間は動かさない（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2085#issuecomment-8116960501)）。AccessKit は範囲の端の run だけを知らせるので、run の中のどの文字かは分からない。パスワードの欄は、黒丸の位置を渡していないので動かさない。複数の選択は AccessKit が受けない（同 606〜609 行目）。
 - **空の欄（問い 13。オーナーが決定、[Issue #1594 の 3 つ目の記録](https://github.com/YUKIKEDA/XylemUI/issues/1594#issuecomment-7959372246)）:** 空の run を 1 つ出し、キャレットを先頭（0）に置く。run が 1 つも無いと TextPattern が出ず（`text.rs` 1402〜1406 行目）、文書の始まりも求められない（同 1416〜1431 行目）。
 - **欄の読み上げ:** 欄が文字の範囲を出すと、NVDA は、フォーカスの来た欄を値ではなく最初の行（選択があれば選択した文字）で読む。空の欄は、役と状態の後に「ブランク」（英語は "blank"）と読まれる。NVDA の決まりで、範囲を出すほかのアプリの欄でも同じになる（NVDA 2026.3.2 の `source/speech/speech.py` の `getObjectSpeech` と `getTextInfoSpeech`）。プレースホルダーは UIA の HelpText で届き、NVDA は説明として「ブランク」の前に読む。AccessKit は、欄の run が空の 1 つだけの時に限ってプレースホルダーを出す（accesskit_consumer 0.39.2 の `node.rs` 833〜850 行目）。run の無い欄はいつも空とみなされ、文字を打った後もプレースホルダーが出ていた。
-- **右から左の文字（問い 14）:** 行 P03a までは、run を左から右のまま書く（§4.13 の「…」の位置と同じ扱い）。行 P03a で、1 行の run を向きの変わる所で分け、run ごとに向きを書く（§4.2「選択と、ほかの層」）。分けた run は、文字の順に `next_on_line` でつなぐ。右から左の run の字の位置は、箱の右の端から測る（accesskit_consumer 0.39.2 の `accesskit_consumer/src/text.rs` 827 行目の `RightToLeft`）。
+- **右から左の文字（問い 14）:** 1 行の run を向きの変わる所で分け、run ごとに向きを書く（§4.2「選択と、ほかの層」）。分けた run は、文字の順に `next_on_line` でつなぐ。右から左の run の字の位置は、箱の右の端から測る（accesskit_consumer 0.39.2 の `accesskit_consumer/src/text.rs` 827 行目の `RightToLeft`）。
 - **作る時:** a11y の木は、支援技術が初めて求めた時に作る。それまでは何も作らず、費用は `IsActive` を 1 回調べるだけである（`AccessibilityTree.cs` 24〜27 行目、`Win32Accessibility.cs` 12〜13 行目）。run の費用も、読み上げソフトがつないでいる窓でだけかかる。run は、リンクの範囲の子の節と同じく、ノードの無い子の節として作る（`AccessibilityNode` の `LinkIndex`・`SyntheticIndex`。作り手の選択で、読み上げソフトに渡る木の形は同じ）。
 - **割り当て:** キャレットだけが動くフレームと、何も変わらないフレームは、割り当て 0 B にする。run の配列（長さ、単語の始まり、位置と幅）は、使い回す作業用の配列に書いてから AccessKit に写す（C の API は配列を写す）。キャレットの位置から（run, 文字の番号）を引くために、run ごとの UTF-16 の始まりを持つ。
 - **とても長い行（行 AX10。作り手の選択。アプリからも支援技術からも見えない）:** 1 行 10,000 字の行が約 40 行新しく見えると、1 フレームに約 40 万字の run を作る。次の形で速くする。結果は、規則どおりに 1 字ずつ作った物と最後のビットまで同じにする。
@@ -1398,7 +1399,7 @@ public sealed record TextFieldOptions
     public bool Multiline { get; init; }                     // false: 1 行。true: 折り返し、縦にスクロール
     public Signal<TextSelection>? Selection { get; init; }   // null なら欄が自分で持つ
     public Action<string>? OnSubmit { get; init; }           // 1 行の欄の Enter
-    public string? Placeholder { get; init; }                // 文字が空のとき
+    public Func<string>? Placeholder { get; init; }          // 文字が空のとき。読む signal が変わると読み直す（§4.11「アプリが部品に渡す文字」、行 LC6）
     public bool ReadOnly { get; init; }                      // 選んでコピーはできる
     public bool Password { get; init; }                      // 伏せ字
     public int? MaxLength { get; init; }                     // 書記素の数
@@ -2532,6 +2533,31 @@ public sealed class DateNames
     - **大きさ（設計の「公開」の測り直し）:** NativeAOT の実行ファイルで、公開と `sealed` をやめたことによる増分は 0 バイトだった。上書きの鍵の仕組みは、どの形のアプリにも 4,896 バイトのノード（ファイルでは 4,608〜5,120 バイト）を足す。内訳は [`docs/benchmarks/lc4-override-size.md`](../benchmarks/lc4-override-size.md) に書いた。
     - **XYLEM140 の見分け方:** アナライザー `HalfOverrideAnalyzer` は、クラスの上書きのメソッドから、上書きの元をたどって最初に宣言した型を探し、その型に `GeneratedCode("XylemUI.Generators", …)` があれば辞書のメッセージとする。生成した基底の `virtual` のメソッドは、差し込みのあるメッセージの 2 つの版だけである（差し込みの無いメッセージはプロパティ）。そこで、`void` を返す方を書き手の版、ほかを文字列の版とし、同じ名前で引数が 1 つ多いか少ない上書きが同じクラスに無ければ知らせる。クラスごとに調べ、基底のクラスが上書きした版は数えない（決定（[Issue #1058 の実装の 3 つ目の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7449465490)）。C# の CS0659 も、`Equals` と `GetHashCode` をクラスごとに調べる）。修正の提案は持たない。正しい本体を書けず、文字列の版を呼ぶ本体はフレームの経路で文字列を作るからである（決定（[Issue #1058 の実装の 3 つ目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7449465490)））。
 
+**アプリが部品に渡す文字（行 LC6、Issue #2547。決定、https://github.com/YUKIKEDA/XylemUI/issues/2547#issuecomment-8307242740 ）:**
+
+- **出ている間ずっと残る文字は関数で渡す:** 部品が出ている間ずっと見せる、または読ませる文字は、`Func<string>`（無しを許す欄は `Func<string>?`）で受け取る。部品はその関数を effect の中で呼ぶ。関数が読む signal（アプリの言語の文言など）が変わると、画面の文字と支援技術に渡す文字を書き直す。前は `string` で受け取り、部品を作る時に 1 回だけ読んだので、アプリが言語を切り替えても前の言語のまま残った。メニューやコマンドバーの名前（Core の `AppMenuItem.Title`）と、範囲のスライダーのつまみの名前（`SliderOptions.StartName`・`EndName`、Issue #2534）と同じ形である。当てはまる欄は次の 15 行（16 欄）で、型だけが変わる。`null` と空の文字の意味は今のまま残す。
+  | 型.欄 | 新しい型 | 切り替えで書き直す物 |
+  | --- | --- | --- |
+  | `TextFieldOptions.Placeholder` | `Func<string>?` | 空の欄の薄い字と、読み上げの placeholder |
+  | `PasswordFieldOptions.Placeholder` | `Func<string>?` | 同上 |
+  | `SearchFieldOptions.Placeholder` | `Func<string>?` | 同上 |
+  | `AutoCompleteOptions<T>.Placeholder` | `Func<string>?` | 同上 |
+  | `MentionFieldOptions<T>.Placeholder` | `Func<string>?` | 同上 |
+  | `TokenFieldOptions<T>.Placeholder` | `Func<string>?` | 同上 |
+  | `OtpFieldOptions.Placeholder` | `Func<string>?` | 各マスの薄い字と、読み上げの placeholder |
+  | `FontPickerOptions.Placeholder` | `Func<string>?` | 選んでいない時の箱の字 |
+  | `SelectOptions<T>.Placeholder` | `Func<string>?` | 選んでいない時の箱の字と、読み上げの値 |
+  | `AutoCompleteOptions<T>.NoResultsText` | `Func<string>?` | 候補が無い時の行の字と、その知らせの読み上げ。`null` は辞書の文言、空の文字を返すと行を出さない |
+  | `AutoCompleteOptions<T>.LoadingText` | `Func<string>?` | 読み込み中の行の字。`null` と空の文字は `NoResultsText` と同じ |
+  | `OverflowListOptions.Name` | `Func<string>?` | あふれた項目の一覧のボタンの、読み上げの名前 |
+  | `SplitPane.Name` | `Func<string>?` | その枠の区切りの線の、読み上げの名前（Issue #2547 の表では `SplitViewOptions.Name` と書いた） |
+  | `InfoBarContent.Title`・`Message` | `Func<string>`・`Func<string>?` | 出ている InfoBar の題と本文、その読み上げ |
+  | `ScheduleResourceColumn.Header` | `Func<string>` | 予定表の、人や部屋の列の見出し |
+- **開いている間だけ出る物の文字は、文字のまま渡す:** `ConfirmOptions`・`PromptOptions`・`MessageOptions`・`DialogRequest`・`ProgressDialogOptions`・`ToastRequest` の文字の欄と、`AboutInfo.Legalese` は `string` のまま残す。アプリは出す時に、その時の言語の文字を渡す。開いている間に言語が切り替わった時だけ、前の言語で残る。その欄の XML の説明に、このことを書く。
+- 導いた（上の決まり）: まだ実装していない `RichTextFieldOptions.Placeholder`（§13.1）も、出ている間ずっと残る文字なので `Func<string>?` にする。
+- **確かめ方:** 上の 16 欄のそれぞれに、アプリの言語を切り替えて、画面の新しい文字と、支援技術に渡す文字（ある欄だけ）を読むテストを置く。
+- **却下した形:** `design-decisions.md` の「アプリが部品に渡す文字の形」に書く。
+
 ### 4.12 行の揃え方（Issue #1527）
 
 オーナーの決定（Issue #1527、2026-12-21）: Core の文字の葉に、行の揃え方（始まり・中央・終わり）を足す。右から左の時は、始まりと終わりが入れ替わる。退けた案は `docs/design-decisions.md` の「行の揃え方（Issue #1527）」に書いた。下の問い 1〜11 は、設計の PR #1530 でオーナーに問い、2026-12-21 にオーナーがセッションで 11 問すべて推奨の案を選んで決めた（[記録](https://github.com/YUKIKEDA/XylemUI/pull/1530#issuecomment-7910127187)）。
@@ -2615,7 +2641,7 @@ $$
   - 広げた行の行末の空白は箱の外に出るので、その後のキャレットは Center と同じく箱の中に収める。広げない行では、左から右の Start と同じく収めない
 - **入力欄（決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1787#issuecomment-7997607190)））:** 欄の葉も従う。1 行の欄は、いつも最後の行なので始まりに寄る。複数行の欄では、折り返した行が広がり、段落の最後の行を打つ間は字が動かない
 - **`TextLayout`:** `SetAlignment` が `Justify` も受ける。基準の幅は、行 T18 の問い 9 の決定のとおり、最も広い行の幅である
-- **右から左:** 行の左端は上の「行の左端」のとおりに決まる。複数の向きが混ざる行の並べ替えは、行 P03a で確かめる（§4.2「組む流れ」）
+- **右から左:** 行の左端は上の「行の左端」のとおりに決まる。複数の向きが混ざる行も、並べ替えてから同じ幅に広げる（§4.2「組む流れ」。`BidiTextTests.Justified_FillsTheLine`）
 - **a11y:** 名前と読み上げの順は変わらない。文字の位置を返す口は、同じ送りから求める
 - **費用:** 両端揃えを付けた葉だけが、確定の時に行の字形を 1 回歩く。割り当ては 0 である。日本語の字は、広げると横の位置が端数になり、¼ 画素の 4 段（§5.0.3）に散るので、同じ字のアトラスの絵が最大 4 枚になる。実装の PR では、付けない葉の `resize-text` が main と見分けられないこと、付けた葉の layout の時間、日本語の本文でのアトラスの使用量と初めて描くフレームの時間を報告する
 - **確かめ方（第 2 層、Core）:** 日本語だけ、英語だけ、混在の行で、広げた行の終わりが $W$ に合うこと、広げる所の一覧（句読点、括弧、小さい仮名、「々」、中黒と「〜」、「――」、空白の種類）、広げない行の一覧、右から左の広げた行が 0 から始まり、最後の行が右に寄ること、キャレットと当たり判定が隙間に従うこと、選択と下線が途切れないこと、$W$ を往復させた後の送りが初めと 1 ビットも違わないこと、折り返しの位置が Start と同じこと、割り当て 0 を確かめる
@@ -2691,7 +2717,7 @@ public static Element TextTrimmed(this Element e, TextTrimmedState state);   // 
   - **測り方（作り手の選択）:** 残す部分の幅は、Pass1 の整形の結果（§4.1）の書記素ごとの送りの和で求め、整形し直さずに探す（Avalonia の `ShapedBuffer.cs` 855〜902 行目と同じ、二分探索）。決めた境界は、Pass2 と同じく、切ると危ない印（`HB_GLYPH_FLAG_UNSAFE_TO_BREAK`）の範囲だけ整形し直す。整形し直して $W$ を超えたら、書記素を 1 つずつ足して外す。実装は、グリフの送りの累積和を二分探索し、見つけた位置から書記素の境界まで戻る（戻る長さは 1 つの書記素の中の文字の数で、ふつうは数文字）。記号の書式は隣る書記素の run で決まるので、切る位置が run の境を越えたら、その run の記号の幅で探し直す（3 回まで）
   - **何も入らない時（記号も入らない時は決定、[PR #1576 のコメント 7995315433](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7995315433)。記号だけを描く形は提案（オーナーの確認待ち））:** 記号は入るが書記素が 1 つも入らない時は、「…」だけを描く（Avalonia、GPUI）。記号も入らない時（$W < e$）は、その行に何も描かない（Avalonia の `TextEllipsisHelper.cs` 18〜22 行目、SkParagraph の `TextLine.cpp` 661〜669 行目）
   - **空白（決定、[切り方の細部の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949547282)）:** 残す部分の終わりの空白は、外さずに残す。「…」の前では行末ではないので、幅にも入る。SkParagraph も空白を残す（`TextWrapper.cpp` 323〜327 行目）。GPUI は、末尾で切る時だけ、残す部分の終わりの空白と ASCII の句読点を除く（`line_wrapper.rs` の `truncate_line` の End の枝、337〜340 行目）
-- **右から左（決定、[実装の問いの決定](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7952058990) の問い 1）:** 書記素は論理の順で外す（Start は論理の先頭、Middle は論理の中ほど）。記号は、外した位置に論理の順で入れる。行 P03a まで、文字の整形は左から右に固定で、bidi が無いので、記号も論理の順（見た目の順と同じ）に並ぶ。右から左の葉の End でも、「…」は残した文字の後ろ（右）に来る。行 P03a で、記号に段落の向きの埋め込みの段（UAX #9）を持たせて並べ替える（ロードマップの行 P03a に書いた）。そのため、左から右の段落の End では右の端、右から左の段落の End では左の端に「…」が来る。Avalonia（`TextFormatter.cs` 83〜84 行目の、段落の向きの段で記号を整形する）、SkParagraph（`TextLine.cpp` 1202〜1210・1249〜1253 行目）、WinUI（`TextCollapsingCharacters.cpp` 114〜133 行目）と同じである。段落の向きは、中身から決める（§4.2「段落の向き」）
+- **右から左（決定、[実装の問いの決定](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7952058990) の問い 1）:** 書記素は論理の順で外す（Start は論理の先頭、Middle は論理の中ほど）。記号は、外した位置に論理の順で入れる。記号は、段落の向きの埋め込みの段（UAX #9）を持ち、ほかの文字と一緒に並べ替える。そのため、左から右の段落の End では右の端、右から左の段落の End では左の端に「…」が来る。Avalonia（`TextFormatter.cs` 83〜84 行目の、段落の向きの段で記号を整形する）、SkParagraph（`TextLine.cpp` 1202〜1210・1249〜1253 行目）、WinUI（`TextCollapsingCharacters.cpp` 114〜133 行目）と同じである。段落の向きは、中身から決める（§4.2「段落の向き」）
 - **記号:** U+2026 の 1 字で、替える口は持たない（決定、[切り方の細部の決定](https://github.com/YUKIKEDA/XylemUI/pull/1566#issuecomment-7949547282)。WinUI と Flutter の `Text` と同じ）。書式は決定（[PR #1576 のコメント 7995362339](https://github.com/YUKIKEDA/XylemUI/pull/1576#issuecomment-7995362339)）、フォールバックは提案（オーナーの確認待ち）である。書式は、記号に隣る残した書記素の run（§4.8 の範囲のスタイル）のものである。End は残した最後の書記素、Start は残した最初の書記素、Middle は前の部分の最後の書記素の run を使う。フォントにその字が無ければ、ほかの文字と同じくフォールバックする（§4.5）。SkParagraph と同じである（`TextLine.cpp` 751〜762・824〜861 行目）。Avalonia は段落の既定の書式でフォールバックせず（`TextLayout.cs` 760〜761 行目）、範囲で書式を変えた文字の末尾で記号だけが別の書式になる
 - **インラインオブジェクト（§4.8。決定、[実装の問いの決定](https://github.com/YUKIKEDA/XylemUI/issues/1105#issuecomment-7952058990) の問い 2）:** 1 つの書記素（U+FFFC）として、丸ごと残すか、丸ごと外す（Avalonia の `TextEllipsisHelper.cs` 89〜99 行目と同じ）。外したオブジェクトは描かず、当たり判定もしない。子のノードは木に残り、a11y の木とフォーカスの順にも残る（CSS の `text-overflow` で隠れた子と同じ）。矩形は「…」の矩形に置く（外した部分のリンクの矩形と同じ）。文字がまた収まれば、もとの位置に戻る
 - **大きさと内容の幅（決定、問い 5。§3.2）:**

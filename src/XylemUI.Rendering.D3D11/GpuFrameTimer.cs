@@ -4,13 +4,17 @@ using static TerraFX.Interop.DirectX.D3D11_QUERY;
 namespace XylemUI.Rendering.D3D11;
 
 /// <summary>
-/// Measures how long the GPU takes for the work of a frame (the uploads and the draws), with timestamp queries read some frames later without waiting
-/// (design §11.3, GPU execution time; roadmap row M1a). For the benchmarks and the developer tools; off unless the renderer is asked to measure.
+/// Measures the time on the GPU from the first command of a frame (the uploads and the draws) to its last, with timestamp queries read some frames
+/// later without waiting (design §11.3, GPU execution time; roadmap row M1a). For the benchmarks and the developer tools; off unless the renderer is asked to measure.
 /// </summary>
 /// <remarks>
 /// A frame brackets its draws with <see cref="Begin"/> and <see cref="End"/>. The results come back in order through
 /// <see cref="TryRead(out double)"/> once the GPU has them; a frame begun while every slot still waits is not measured, so the CPU never
 /// waits for the GPU here. A result whose disjoint query reports a changed clock (a power state change) is dropped.
+/// <para>
+/// The time is not the GPU's work alone: a wait of the GPU between the two commands, or work it did for others, is in it. A window with a
+/// native view read 14 ms for frames drawn without a pause, and 4.3 ms for the same frames 40 ms apart (Issue #2374, an Iris Plus).
+/// </para>
 /// </remarks>
 internal sealed unsafe class GpuFrameTimer : IDisposable
 {
@@ -56,6 +60,11 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
     /// Gets the number of frames not measured because every slot was still waiting for the GPU.
     /// </summary>
     public int Skipped { get; private set; }
+
+    /// <summary>
+    /// Gets the number of finished frames with no time because the GPU's clock changed in them.
+    /// </summary>
+    public int ClockChanges { get; private set; }
 
     /// <summary>
     /// Opens the measurement of a frame, before its first command.
@@ -114,31 +123,36 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
         {
             int slot = _oldest;
             D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint;
-            if (
-                _context->GetData(
-                    (ID3D11Asynchronous*)_disjoint[slot],
-                    &disjoint,
-                    (uint)sizeof(D3D11_QUERY_DATA_TIMESTAMP_DISJOINT),
-                    (uint)D3D11_ASYNC_GETDATA_FLAG.D3D11_ASYNC_GETDATA_DONOTFLUSH
-                ) != 0
-            )
+            if (GetData(_disjoint[slot], &disjoint, (uint)sizeof(D3D11_QUERY_DATA_TIMESTAMP_DISJOINT)) != 0)
             {
                 return false;
             }
 
+            // The disjoint query's result can come before the timestamps inside it, as on an Iris Plus (Issue #2374): the frame then keeps
+            // its slot until they are there. A failure, of a lost device, gives no time ever, and the slot goes on.
             ulong start = 0;
             ulong end = 0;
-            bool ready =
-                _context->GetData((ID3D11Asynchronous*)_start[slot], &start, sizeof(ulong), 0) == 0
-                && _context->GetData((ID3D11Asynchronous*)_end[slot], &end, sizeof(ulong), 0) == 0;
+            int read = GetData(_start[slot], &start, sizeof(ulong));
+            if (read == 0)
+            {
+                read = GetData(_end[slot], &end, sizeof(ulong));
+            }
+
+            if (read > 0)
+            {
+                return false;
+            }
+
             number = _numbers[slot];
             _oldest = (_oldest + 1) % Slots;
             _pending--;
-            if (ready && !disjoint.Disjoint && disjoint.Frequency != 0)
+            if (read == 0 && !disjoint.Disjoint && disjoint.Frequency != 0)
             {
                 milliseconds = (end - start) * 1000.0 / disjoint.Frequency;
                 return true;
             }
+
+            ClockChanges += disjoint.Disjoint ? 1 : 0;
         }
 
         return false;
@@ -157,6 +171,10 @@ internal sealed unsafe class GpuFrameTimer : IDisposable
             (_disjoint[i], _start[i], _end[i]) = (0, 0, 0);
         }
     }
+
+    // S_OK with the result, S_FALSE when the GPU does not have it yet, or a failure. Nothing is flushed for it: the frame's present was.
+    private int GetData(nint query, void* data, uint size) =>
+        _context->GetData((ID3D11Asynchronous*)query, data, size, (uint)D3D11_ASYNC_GETDATA_FLAG.D3D11_ASYNC_GETDATA_DONOTFLUSH);
 
     private static nint CreateQuery(ID3D11Device* device, D3D11_QUERY kind)
     {
