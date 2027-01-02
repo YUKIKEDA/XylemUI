@@ -132,6 +132,12 @@
 //   image-tree [frames]        a frame of 100 image elements against 100 boxes, its CPU time and bytes (row IM1, 1b-2)
 //   image-scroll [frames]      the 100 images of design §11.3 scrolled under the default limits of the image cache: the frame's
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
+//   image-windows [frames]     no window: two windows of an app that show the same 100 images, painted in turn: the frame's CPU
+//                              time and bytes, and the textures (row RP1, ImageWindowsCost.cs)
+//   image-renderers [frames] [--warp]  no window: the CPU time of the renderer's Draw of 100 images, on one renderer and on two of
+//                              one device, against 100 boxes (row RP1)
+//   image-across-windows [report]  opens windows for about 6 s: one picture in two windows, one that moves between them, and a lost
+//                              device, with the decodes, the uploads, the textures, and the pixels (row RP1, ImageAcrossWindows.cs)
 //   listbox                    no window: a list box of 10,000 items, and one in 100 groups: the arrows', typing's, the band's,
 //                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs); with
 //                              --a11y, the lists in groups with the accessibility tree, its update a stage of its own
@@ -600,6 +606,9 @@ return SceneErrors.Finish(
         "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
         "image-tree" => ImageCost.Tree(Number(1, 600)),
         "image-scroll" => ImageCost.Scroll(Number(1, 600)),
+        "image-windows" => ImageWindowsCost.Windows(Number(1, 600)),
+        "image-renderers" => ImageWindowsCost.Renderers(Number(1, 600), args.Contains("--warp")),
+        "image-across-windows" => ImageAcrossWindows.Run(args.Length > 1 ? args[1] : null),
         "external-surface-window" => ExternalSurfaceWindow.Run(args.Length > 1 ? args[1] : "."),
         "external-surface" => ExternalSurfaceCost.Run(args[1], Number(2, 1280), Number(3, 720), Number(4, 6), Number(5, 10)),
         "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
