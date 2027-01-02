@@ -66,7 +66,7 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
                 Assert.Equal(new Rect(120, 0, 30, 60), tree.GetRect(b));
                 Assert.Equal(new Rect(0, 0, 120, 10), tree.GetRect(leaf));
                 Assert.True(IsLayoutClean(tree, root));
-                Assert.Empty(tree.LayoutRoots);
+                Assert.Empty(tree.MainWindow.LayoutRoots);
             }
         });
 
@@ -210,7 +210,7 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
                     LayoutEngine.RunLayoutPass(tree);
                     Assert.Equal(want, tree.GetRect(box.Node));
                     Assert.Equal(new Rect(0, 0, 100, 10), tree.GetRect(inner.Node));
-                    Assert.Empty(tree.LayoutRoots);
+                    Assert.Empty(tree.MainWindow.LayoutRoots);
                 }
 
                 Scope.Dispose(scope);
