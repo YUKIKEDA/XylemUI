@@ -860,7 +860,7 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
     /// - The scene with 100 rows of 20 and a cache that makes them all, scrolled down and up three times.
     ///
     /// Steps:
-    /// - Scroll down by 40 and up by 40, a frame after each.
+    /// - 50 times: scroll down by 40 and up by 40, a frame after each.
     ///
     /// Expected:
     /// - No byte is allocated.
@@ -876,10 +876,7 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
                 scene.ScrollBy(-40);
             }
 
-            long start = GC.GetAllocatedBytesForCurrentThread();
-            scene.ScrollBy(40);
-            scene.ScrollBy(-40);
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - start);
+            _ = PerformanceAssert.DoesNotAllocate(100, i => scene.ScrollBy((i & 1) == 0 ? 40 : -40));
         });
 
     // 40 rows of 20, and then rows of 80: the mean of the first ones is a fourth of the others' height.
