@@ -6710,6 +6710,23 @@ Rejected:
   - 両方を UI スレッドで分けて呼ぶ（1 フレームに 4 ms 使うと、100 万行を比べるだけで約 290 フレーム、60 Hz で約 5 秒かかる計算になる）
   - 絞り込みは UI スレッドのままにする（100 万行では、絞るたびに約 0.09 秒止まる）
 
+## 辞書で単語を切る言葉（行 T26、Issue #2488）
+
+Decision（[2027-01-02 にオーナーが 3 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/2488#issuecomment-8303238223)。設計書 §4.15）:
+  タイ語・ラオス語・クメール語・ビルマ語の単語の切れ目は、ICU4C の単語の一覧から作った辞書を XylemUI に組み込んで探す。辞書はどのアプリにも入れる。折り返しだけでなく、Ctrl+←・Ctrl+→、単語ごとの削除、ダブルクリックの選択、読み上げの単語も、同じ切れ目を使う。手順は ICU4C の `dictbe.cpp` を C# に写す（作り手の選択）。
+
+Reason:
+  Flutter と Chromium は ICU の辞書で切る。組み込んだ辞書なら、Windows・Linux・macOS で同じ文が同じ所で切れ、テストも同じ結果になる。辞書の表は試しに作って 949,838 バイトだった。手順を ICU4C にそろえると、ブラウザーと Windows の `icu.dll` と同じ切れ目になる。
+
+Rejected:
+  - Windows に入っている ICU（`icu.dll`）の辞書を使う（exe は増えないが、ICU の版が Windows の更新で変わり、切れ目が変わりうる。Linux では `libicu` を求めないと決めているので、OS ごとに結果が分かれる）
+  - 小さい学習モデル（ICU4X の LSTM、4 つで 299,232 バイト）を使う（辞書より遅く、ブラウザーと切れ目が違いうる。ICU4X の `components/segmenter/src/line.rs` 364〜367 行目）
+  - アプリが選んだ時だけ辞書を入れる（これらの言葉の文は、利用者の入力やファイルから、どのアプリにも入りうる。選ばなかったアプリでは単語の途中で折り返される）
+  - 折り返しだけに辞書を使い、単語の移動は今のまま 1 字ずつにする（キャレット、選択、読み上げの単語が、折り返しの切れ目と合わない）
+  - DirectWrite の行の区切りを使う（この機械で確かめると、タイ語しか切らず、ラオス語・クメール語・ビルマ語は切らなかった）
+  - ICU4X の辞書の手順を写す（最も長い語を取るだけで先の語を見ないので、ブラウザーと違う切れ目になりうる。`components/segmenter/src/complex/dictionary.rs` 29〜118 行目）
+  - ICU4X を静的にリンクする（1 つの exe には収まるが、改行の候補の列挙が 2 つの実装に分かれる）
+
 ## 縦書き（行 P03c、Issue #2487）
 
 Decision（2027-01-02 にオーナーが決定。Issue #2487 の [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303187176)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303293198)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303404447)）:

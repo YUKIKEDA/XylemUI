@@ -73,6 +73,8 @@ xperf -i $etl -symbols -o "$scratch\profile.txt" -a profile -detail
 xperf -i $etl -symbols -o "$scratch\stacks.txt" -a stack -butterfly 50 -process $procName -pid $pid
 ```
 
+`-o` comes before `-a`. The symbol path names the publish directory and nothing else: with a symbol server on it (`srv*`), xperf loaded `symsrv.dll` and decoded for many minutes without writing anything (PR #2176); with the local path alone, the same trace decoded in seconds. Where the trace lost events, add `-tle`; without it xperf exits with 112 and leaves an empty file. Decode outside the shared gate, with a time limit of a few minutes.
+
 `-o` comes before `-a`. `profile -detail` is the leaf hit; `stack -butterfly` is the inclusive tree. Read a function's own block, the one that contains `***itself***`.
 
 In a NativeAOT binary, GC and allocation helpers appear as runtime functions (`RhpNewFast`, `RhpGcAlloc`, `WKS::gc_heap::*`). Their inclusive share is the cost of allocation and collection; report it separately from the frame stages. Frames shown as `ntdll.dll!***unknown***` still have an RVA; resolve it with `dumpbin /exports C:\Windows\System32\ntdll.dll`.
