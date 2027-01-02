@@ -7063,7 +7063,7 @@ public readonly struct AppointmentRequest<TKey> where TKey : notnull { public Ap
 - **なぞる時と開く時の細かい決まり（行 SC4）:**
   - 終日の段で始めたなぞりは段の日だけを、格子で始めたなぞりは格子の時間だけを選ぶ（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296156)）。FullCalendar は、段と格子をまたいでも 1 つの範囲につなぎ、終日かどうかは始めた側で決める（同じファイル 131〜180 行目）
   - 色を付けた範囲に、始まりと終わりの時刻を書く（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296511)）。FullCalendar が時刻まで出すのは、`selectMirror` を選んだ時だけである（`timegrid/components/TimeGridCol.tsx` 67〜72 行目）
-  - 範囲の地は、ブランドの色を薄くした透ける色で、時間の線と予定が透けて見える。ハイコントラストには透ける色が無いので、範囲の地を面の地（`Window`）にし、線は範囲の枠で止める（導いた。予定の箱と同じ形で、線が範囲の時刻を横切らない。行 SC9 の PR #2358）
+  - 範囲の地は、ブランドの色を薄くした透ける色で、時間の線と予定が透けて見える。ハイコントラストには透ける色が無いので、範囲の地を面の地（`Window`）にし、線は範囲の枠で止める（[決定](https://github.com/YUKIKEDA/XylemUI/pull/2358#issuecomment-8303517877)。タイムラインの明・暗・ハイコントラストと、週の表示のハイコントラストの見た目。予定の箱と同じ形で、線が範囲の時刻を横切らない）
   - なぞり始めると、フォーカスは時刻のマスへ移る。フォーカスが予定表の外にあっても、Esc で取り消せる（導いた）: Esc での取り消しは §7「ドラッグ＆ドロップ」と同じにすると決めている
   - 離すと、時刻のマスとフォーカスが範囲の始まりへ移り、`OpenEditor` を呼ぶ。色はその時に消える（[決定](https://github.com/YUKIKEDA/XylemUI/pull/1966#issuecomment-8086296837)）。FullCalendar は、次にほかの所を押すまで色を残す（`interactions/UnselectAuto.ts` 46〜62 行目、`options.ts` 2219 行目）
   - 指とペンでは、空いた時間を長押ししてからなぞる（導いた。§7 の長押しと同じで、長押しの前の動きは格子をスクロールする）
