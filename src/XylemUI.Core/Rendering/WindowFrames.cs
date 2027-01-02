@@ -1505,6 +1505,8 @@ internal sealed partial class WindowFrames
         }
         else if (!_resizing)
         {
+            // The frame wanted while the window was hidden is this one: an image that goes on when the window shows asks before SetVisible.
+            _frameWanted = false;
             IsFrameRequested = true;
             _scheduler.RequestFrame(_runFrame);
         }
