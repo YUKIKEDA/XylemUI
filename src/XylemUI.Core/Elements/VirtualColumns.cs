@@ -13,12 +13,19 @@ public sealed class VirtualColumns
 {
     private readonly VirtualListState _list;
     private readonly Signal<IndexRange> _range = Signal.Create(default(IndexRange));
+
+    // The number of columns frozen now: FrozenCount while the frozen columns are narrower than the viewport, else 0 (design §3.4,
+    // "先頭の列の固定"). The rows' windows read it, as they read the range.
+    private readonly Signal<int> _frozenNow = Signal.Create(0);
     private readonly Signal<float> _rowsStart = Signal.Create(0f);
 
     // Written when a width changes, so that the readers of the positions run again; and when the widest content of a column changes.
     private readonly Signal<int> _widthVersion = Signal.Create(0);
     private readonly Signal<int> _measureVersion = Signal.Create(0);
     private readonly List<CellsHost> _hosts = [];
+
+    // The rows that keep a cell outside the range, which look in each frame for one that nothing holds any longer.
+    private readonly List<CellsHost> _keeping = [];
     private float[] _widths = [];
 
     // The widths' cumulative sums, a Fenwick tree from index 1, in doubles so that the changes of one width add up with no drift that
@@ -27,6 +34,10 @@ public sealed class VirtualColumns
     private float[] _measured = [];
     private float[] _measuring = [];
     private int _count;
+    private int _frozenCount;
+
+    // The number of cells of each row the last scroll moved for the accessibility tree.
+    private int _frozenMarked;
     private bool _measureStale;
     private UiTree? _tree;
 
@@ -52,8 +63,9 @@ public sealed class VirtualColumns
         }
 
         _list = list;
-        list.HasColumns = true;
+        list.Columns = this;
         _ = Effect.Create(FindRange);
+        _ = Effect.Create(MarkMoved);
         Scope.OnCleanup(Detach);
     }
 
@@ -72,9 +84,32 @@ public sealed class VirtualColumns
     /// <summary>
     /// Gets the columns whose cells the rows make: those that show in the list's viewport across, and those within the list's
     /// <see cref="VirtualOptions.CacheExtent"/> before and after it. The position counts from the list's content box, where its rows
-    /// start (its left padding is taken off). A position across that keeps the same columns writes nothing.
+    /// start (its left padding is taken off). A position across that keeps the same columns writes nothing. While columns are frozen
+    /// (<see cref="Frozen"/>), the range holds none of them: it starts past them and at the first column that shows after their width
+    /// at the viewport's start, and the rows make the frozen columns' cells besides.
     /// </summary>
     public IReadOnlySignal<IndexRange> Range => _range;
+
+    /// <summary>
+    /// Gets or sets the number of columns from the first that stay at the start of the viewport while the rows scroll across (design
+    /// §3.4, "先頭の列の固定", the owner's answer of Issue #2021, comment 8087951431): their cells are made whatever the range, and the
+    /// draw and the hit test move them by the scroll across, with no layout. While their widths add up to the viewport's width or more,
+    /// nothing is frozen and the whole row scrolls; the position across stays the same when that changes. 0, the default, freezes
+    /// nothing; a number past the columns freezes them all.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int FrozenCount
+    {
+        get => _frozenCount;
+        [UiThreadOnly]
+        set => SetFrozenCount(value);
+    }
+
+    /// <summary>
+    /// Gets the number of columns frozen now, from the first: <see cref="FrozenCount"/>, at most the number of columns, while their
+    /// widths add up to less than the viewport's width, else 0. A reader runs again when it changes.
+    /// </summary>
+    public IReadOnlySignal<int> Frozen => _frozenNow;
 
     /// <summary>
     /// Gets the sum of the widths: the width a row of cells asks for.
@@ -221,6 +256,39 @@ public sealed class VirtualColumns
     internal float PositionValue(int index) => (float)Prefix(index);
 
     /// <summary>
+    /// Gets the number of columns frozen now, read by the layout and the draw, which track no signal.
+    /// </summary>
+    internal int FrozenValue => _frozenNow.Peek();
+
+    /// <summary>
+    /// Gets the width of the columns frozen now, 0 for none, read by the draw, which tracks no signal.
+    /// </summary>
+    internal float FrozenWidthValue => _frozenNow.Peek() is int frozen and > 0 ? (float)Prefix(frozen) : 0;
+
+    /// <summary>
+    /// Returns the width of the columns frozen now, 0 for none, and tracks it: a strip of spans in the rows (<see cref="SpansHost"/>)
+    /// leaves it out of its range.
+    /// </summary>
+    /// <returns>The width.</returns>
+    internal float FrozenWidth()
+    {
+        _ = _widthVersion.Get();
+        _ = _frozenNow.Get();
+        return FrozenWidthValue;
+    }
+
+    /// <summary>
+    /// Gets how far the draw and the hit test move the frozen columns' cells across: the list's position across while a column is
+    /// frozen, which keeps them where they are at the position 0; else 0.
+    /// </summary>
+    internal float FrozenShift => _frozenNow.Peek() > 0 ? _list.Scroll.OffsetValue.X : 0;
+
+    /// <summary>
+    /// Gets where the viewport starts across, from where the list's rows start, read by the draw, which tracks no signal.
+    /// </summary>
+    internal float VisibleStart => _list.Scroll.OffsetValue.X - _list.Scroll.RowsStartX;
+
+    /// <summary>
     /// Takes in the cells of a row, whose layout reads the widths and whose cells' content the columns measure.
     /// </summary>
     /// <param name="host">The row's cells.</param>
@@ -230,14 +298,41 @@ public sealed class VirtualColumns
         if (_tree is null)
         {
             _tree = host.Tree;
-            _tree.AddColumns(this);
+            Rows = _tree.MarkRows(host.Node);
+            Rows.Columns.Add(this);
         }
         else if (_tree != host.Tree)
         {
             throw new InvalidOperationException("The cells of the columns are in the tree of their first row.");
         }
 
+        // Marked, for a table that moves to another window to take the columns with it.
+        _ = _tree.MarkRows(host.Node);
         _hosts.Add(host);
+    }
+
+    /// <summary>
+    /// Gets or sets the rows of the window the cells are in, whose frames write the columns' widths; <see langword="null"/> before the first
+    /// row and after the columns end.
+    /// </summary>
+    internal WindowRows? Rows { get; set; }
+
+    /// <summary>
+    /// Returns whether a node is a row whose cells are the columns'.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool HasCellsIn(NodeHandle node)
+    {
+        foreach (CellsHost host in _hosts)
+        {
+            if (host.Node == node)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -247,7 +342,42 @@ public sealed class VirtualColumns
     internal void Remove(CellsHost host)
     {
         _ = _hosts.Remove(host);
+        _ = _keeping.Remove(host);
         _measureStale = true;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a row keeps a cell outside the range.
+    /// </summary>
+    internal bool KeepsCells => _keeping.Count > 0;
+
+    /// <summary>
+    /// Notes whether a row keeps a cell outside the range.
+    /// </summary>
+    /// <param name="host">The row's cells.</param>
+    /// <param name="keeps">Whether it keeps one.</param>
+    internal void Keeps(CellsHost host, bool keeps)
+    {
+        if (keeps)
+        {
+            _keeping.Add(host);
+        }
+        else
+        {
+            _ = _keeping.Remove(host);
+        }
+    }
+
+    /// <summary>
+    /// Lets the rows go of the cells kept outside the range that nothing holds any longer, in the materialization stage of the frame (design
+    /// §3.4, "2 軸の仮想化の残り").
+    /// </summary>
+    internal void LetGoOfCells()
+    {
+        for (int i = _keeping.Count - 1; i >= 0; i--)
+        {
+            _keeping[i].LetGoOfCells();
+        }
     }
 
     /// <summary>
@@ -301,10 +431,92 @@ public sealed class VirtualColumns
         float offset = _list.Scroll.Offset.Get().X - _rowsStart.Get();
         float viewport = _list.Scroll.Viewport.Get().Width;
         float cache = _list.CacheExtent.Get();
-        IndexRange range = _count == 0 ? default : new IndexRange(IndexAt(offset - cache), IndexAt(offset + viewport + cache) + 1);
-        if (range != _range.Peek())
+
+        // The frozen columns cover the viewport's start: the range is the other columns', from the end of the frozen ones in the
+        // viewport. Frozen columns as wide as the viewport or wider freeze nothing (question 5 of Issue #2021, comment 8087840075).
+        int frozen = Math.Min(_frozenCount, _count);
+        float frozenWidth = frozen == 0 ? 0 : (float)Prefix(frozen);
+        if (frozen > 0 && !(frozenWidth < viewport))
         {
-            _range.Set(range);
+            frozen = 0;
+            frozenWidth = 0;
+        }
+
+        IndexRange range = default;
+        if (_count > frozen)
+        {
+            int start = Math.Max(frozen, IndexAt(offset + frozenWidth - cache));
+            range = new IndexRange(start, Math.Max(start, IndexAt(offset + viewport + cache) + 1));
+        }
+
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            if (frozen != _frozenNow.Peek())
+            {
+                _frozenNow.Set(frozen);
+            }
+
+            if (range != _range.Peek())
+            {
+                _range.Set(range);
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    private void SetFrozenCount(int value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        if (value != _frozenCount)
+        {
+            _frozenCount = value;
+            WidthsChanged();
+        }
+    }
+
+    // The frozen cells move with each scroll across, and their nodes of the accessibility tree take their boxes again where they are
+    // drawn (design §3.4, "先頭の列の固定"); so do the cells that were frozen, when the columns stop freezing. The children of cells
+    // that stay at the visible start of their column move with the scroll too, and with the frozen columns' end ("項目の中の子を、見え
+    // ている始まりの端に留める").
+    private void MarkMoved()
+    {
+        _ = _list.Scroll.Offset.Get();
+        _ = _rowsStart.Get();
+        _ = FrozenWidth();
+        if (_tree is { SpanPins: > 0 } tree)
+        {
+            foreach (CellsHost host in _hosts)
+            {
+                if (!tree.Nodes.IsAlive(host.Node))
+                {
+                    continue;
+                }
+
+                // The rows are all in one window: while nobody reads it, none is looked at.
+                if (!tree.IsAccessibilityRead(host.Node))
+                {
+                    break;
+                }
+
+                SpanPin.MarkIn(tree, host.Node);
+            }
+        }
+
+        int frozen = _frozenNow.Get();
+        int marked = Math.Max(frozen, _frozenMarked);
+        _frozenMarked = frozen;
+        if (marked == 0 || _tree is null)
+        {
+            return;
+        }
+
+        foreach (CellsHost host in _hosts)
+        {
+            host.MarkFirstCells(marked);
         }
     }
 
@@ -357,7 +569,8 @@ public sealed class VirtualColumns
 
     private void Detach()
     {
-        _tree?.RemoveColumns(this);
+        _ = Rows?.Columns.Remove(this);
+        Rows = null;
         _tree = null;
     }
 

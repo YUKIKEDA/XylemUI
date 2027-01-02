@@ -38,7 +38,7 @@ public static partial class Primitive
             _ = Effect.Create(() =>
             {
                 bool now = shows();
-                LayoutStyle style = tree.Nodes.GetRef(hidden).Layout.Style;
+                LayoutStyle style = tree.WrittenStyleOf(hidden);
                 if (style.Hidden == now)
                 {
                     tree.SetStyle(hidden, style with { Hidden = !now });

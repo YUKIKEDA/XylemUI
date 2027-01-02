@@ -1,23 +1,35 @@
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
+using XylemUI.Text;
 using static TerraFX.Interop.DirectX.D3D_DRIVER_TYPE;
 using static TerraFX.Interop.DirectX.D3D_FEATURE_LEVEL;
 using static TerraFX.Interop.DirectX.DirectX;
+using static TerraFX.Interop.Windows.Windows;
 
 namespace XylemUI.Rendering.D3D11;
 
 /// <summary>
-/// A Direct3D 11 device, its immediate context, and the objects of the device that do not change once made: the shaders, the sampler,
-/// and the blend states (design §6.0.1, "デバイスの共有の物"). The renderers of the windows of a process borrow one, so the second
-/// window compiles no shader.
+/// A Direct3D 11 device, its immediate context, the objects of the device that do not change once made (the shaders, the sampler, and
+/// the blend states, design §6.0.1, "デバイスの共有の物"), and the textures of the glyph atlas ("グリフアトラス"). The renderers of the
+/// windows of a process borrow one, so the second window makes no shader and sends no glyph the first one sent.
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread, which alone uses the immediate context. The owner disposes it after the last renderer that borrows
-/// it.
+/// it. It binds an event to the device that the driver sets when it removes the device (<c>RegisterDeviceRemovedEvent</c>, design
+/// §5.0.2, "見つけ方"): the loop waits for it, so that a window that draws nothing finds the loss too.
 /// </remarks>
 internal sealed unsafe class D3D11DeviceResources : IDisposable
 {
     private readonly ID3D11InputLayout* _inputLayout;
+    private readonly ID3D11InputLayout* _statedInputLayout;
+    private readonly uint _lossCookie;
+
+    // The GPU's completion marks (design §2.11, "GPU の完了を待つ形"): one fence of the device, whose value each mark advances, or
+    // IDXGIDevice2::EnqueueSetEvent on a device with no fence. Both null on neither.
+    private readonly ID3D11Fence* _fence;
+    private readonly ID3D11DeviceContext4* _context4;
+    private readonly IDXGIDevice2* _dxgiDevice;
+    private ulong _fenceValue;
     private bool _disposed;
 
     private D3D11DeviceResources(ID3D11Device* device, ID3D11DeviceContext* context, bool isWarp)
@@ -27,25 +39,33 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         IsWarp = isWarp;
         FeatureLevel = device->GetFeatureLevel();
 
-        // A failure part way (a shader that does not compile) releases what was made, so that the device is not leaked.
+        // A failure part way (a shader that cannot be made) releases what was made, so that the device is not leaked.
         try
         {
-            VertexShader = ShaderCompiler.CreateVertexShader(device, out _inputLayout);
+            VertexShader = QuadShaders.CreateVertexShader(device, QuadShaderBytecode.Vertex, out _inputLayout);
+            StatedVertexShader = QuadShaders.CreateStatedVertexShader(device, QuadShaderBytecode.StatedVertex, out _statedInputLayout);
+            StretchedVertexShader = QuadShaders.CreateStretchedVertexShader(device);
+            for (int i = 0; i < PixelShaders.Length; i++)
+            {
+                // The paths' are made with the first path (PathShaders).
+                var kind = (PixelKind)(i % QuadShaderBytecode.PixelKinds);
+                if (kind != PixelKind.Path)
+                {
+                    PixelShaders[i] = QuadShaders.CreatePixelShader(device, kind, stated: i >= QuadShaderBytecode.PixelKinds);
+                }
+            }
 
-            // The device creates shaders on any thread (ID3D11Device is free-threaded).
-            Stated = StatedShaders.Start(device);
-            PixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.PixelEntry);
-            ClearTypePixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.ClearTypePixelEntry);
-            CurvePixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.CurvePixelEntry);
-            TextPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.TextPixelEntry);
-            ClearTypeTextPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.ClearTypeTextPixelEntry);
-            LayerPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.LayerPixelEntry);
-            FadedPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.PixelEntry, faded: true);
-            FadedCurvePixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.CurvePixelEntry, faded: true);
-            FadedTextPixelShader = ShaderCompiler.CreatePixelShader(device, QuadShaders.TextPixelEntry, faded: true);
             Trilinear = CreateTrilinearSampler(device);
-            Blend = CreateBlendState(device);
+            Blend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ONE);
             ClearTypeBlend = CreateClearTypeBlendState(device);
+            CutBlend = CreateBlendState(device, D3D11_BLEND.D3D11_BLEND_ZERO);
+            LossEvent = RegisterLossEvent(device, out _lossCookie);
+            _fence = FenceRefused ? null : CreateFence(device, context, out _context4);
+            if (_fence is null)
+            {
+                IDXGIDevice2* dxgiDevice;
+                _dxgiDevice = device->QueryInterface(__uuidof<IDXGIDevice2>(), (void**)&dxgiDevice) >= 0 ? dxgiDevice : null;
+            }
         }
         catch
         {
@@ -72,39 +92,25 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// <summary>Gets the input layout of <see cref="VertexShader"/>.</summary>
     public ID3D11InputLayout* InputLayout => _inputLayout;
 
+    /// <summary>Gets the vertex shader of the commands inside a clip or a transform (row R4d).</summary>
+    public ID3D11VertexShader* StatedVertexShader { get; }
+
+    /// <summary>Gets the input layout of <see cref="StatedVertexShader"/>, with the state stream.</summary>
+    public ID3D11InputLayout* StatedInputLayout => _statedInputLayout;
+
+    /// <summary>Gets the paths' shaders, which the first path makes (row R5).</summary>
+    public PathShaders Paths { get; } = new();
+
     /// <summary>
-    /// Gets the shaders of the commands inside a clip or a transform (row R4d), and the image's shader outside them (row IM1). They
-    /// are compiled on threads from here on, and waited for by the first draw of a state or an image: compiled with the others, the
-    /// ten of R4d made the time from the launch to the first frame on the display 1,420 ms against 730 ms (row R4d).
+    /// Gets the vertex shader of stretched glyphs outside every state (row T14); it reads the instances through <see cref="InputLayout"/>.
     /// </summary>
-    public StatedShaders? Stated { get; }
+    public ID3D11VertexShader* StretchedVertexShader { get; }
 
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.Main"/>.</summary>
-    public ID3D11PixelShader* PixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.ClearType"/>.</summary>
-    public ID3D11PixelShader* ClearTypePixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.Curve"/>.</summary>
-    public ID3D11PixelShader* CurvePixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.Text"/>.</summary>
-    public ID3D11PixelShader* TextPixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.ClearTypeText"/>.</summary>
-    public ID3D11PixelShader* ClearTypeTextPixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.Layer"/>.</summary>
-    public ID3D11PixelShader* LayerPixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.Faded"/>.</summary>
-    public ID3D11PixelShader* FadedPixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.CurveFaded"/>.</summary>
-    public ID3D11PixelShader* FadedCurvePixelShader { get; }
-
-    /// <summary>Gets the pixel shader of <see cref="PixelKind.TextFaded"/>.</summary>
-    public ID3D11PixelShader* FadedTextPixelShader { get; }
+    /// <summary>
+    /// Gets the pixel shader of each <see cref="PixelKind"/> outside every state, and after them, in the same order, those of the
+    /// commands in a state. The two of <see cref="PixelKind.Path"/> are null until <see cref="Paths"/> made them.
+    /// </summary>
+    public ID3D11PixelShader*[] PixelShaders { get; } = new ID3D11PixelShader*[2 * QuadShaderBytecode.PixelKinds];
 
     /// <summary>Gets the sampler of the images.</summary>
     public ID3D11SamplerState* Trilinear { get; }
@@ -114,6 +120,97 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
 
     /// <summary>Gets the blend state of the ClearType glyphs' draws.</summary>
     public ID3D11BlendState* ClearTypeBlend { get; }
+
+    /// <summary>Gets the blend state that only fades the target, by the source's alpha: the hole of a native view (design §5.0.6).</summary>
+    public ID3D11BlendState* CutBlend { get; }
+
+    /// <summary>Gets the textures of the atlas's grayscale pages.</summary>
+    public AtlasTextures GrayAtlas { get; } = new(GlyphCoverage.Gray, DXGI_FORMAT.DXGI_FORMAT_R8_UNORM);
+
+    /// <summary>Gets the textures of the atlas's ClearType pages.</summary>
+    public AtlasTextures RgbAtlas { get; } = new(GlyphCoverage.Rgb, DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM);
+
+    /// <summary>Gets the textures of the atlas's pages of color glyphs.</summary>
+    public AtlasTextures ColorAtlas { get; } = new(GlyphCoverage.Color, DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM);
+
+    /// <summary>
+    /// Gets the auto-reset event the driver sets when it removes the device; <see cref="HANDLE.NULL"/> when the device takes none.
+    /// The resources close it.
+    /// </summary>
+    public HANDLE LossEvent { get; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the devices made from here on make no fence, as a driver that cannot: a test seam,
+    /// which the product never sets, for the tests of <c>EnqueueSetEvent</c> in its place.
+    /// </summary>
+    internal static bool FenceRefused { get; set; }
+
+    /// <summary>Gets a value indicating whether the device marks with its fence, not with <c>EnqueueSetEvent</c>.</summary>
+    public bool HasFence => _fence is not null;
+
+    /// <summary>
+    /// Gets a value indicating whether the device can tell when the GPU finished a frame's commands (<see cref="SetDoneEvent"/>). A
+    /// device with neither a fence nor <c>EnqueueSetEvent</c> cannot, and its frames are presented as they are drawn.
+    /// </summary>
+    public bool CanMarkDone => _fence is not null || _dxgiDevice is not null;
+
+    /// <summary>
+    /// Places the completion mark after the commands sent so far, a frame's, and flushes them to the GPU, so that it starts them
+    /// while the UI thread waits for the frame before (design §2.11, "完了の印"): the fence's next value, one sequence for the device.
+    /// </summary>
+    /// <returns>The mark's value, which <see cref="SetDoneEvent"/> takes; 0 with no fence.</returns>
+    /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
+    public ulong Signal()
+    {
+        ulong value = 0;
+        if (_fence is not null)
+        {
+            value = ++_fenceValue;
+            HRESULT signaled = _context4->Signal(_fence, value);
+            HResults.ThrowIfFailed(signaled, "ID3D11DeviceContext4::Signal", RemovedReason(signaled));
+        }
+
+        Context->Flush();
+        return value;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="done"/> be set when the GPU has finished the frame of a mark, once the frame is presented: the fence's
+    /// <c>SetEventOnCompletion</c> with the mark's value, or <c>EnqueueSetEvent</c> on a device with no fence, which is set when
+    /// every command sent so far has finished (design §2.11, "フェンスの無いデバイス"). The event is reset first; it must be a
+    /// manual-reset event of the caller's.
+    /// </summary>
+    /// <param name="value">The value <see cref="Signal"/> returned for the frame.</param>
+    /// <param name="done">The event.</param>
+    /// <exception cref="InvalidOperationException">The device cannot mark (<see cref="CanMarkDone"/>).</exception>
+    /// <exception cref="GpuDeviceLostException">The device was lost.</exception>
+    public void SetDoneEvent(ulong value, HANDLE done)
+    {
+        _ = ResetEvent(done);
+        if (_fence is not null)
+        {
+            HRESULT set = _fence->SetEventOnCompletion(value, done);
+            HResults.ThrowIfFailed(set, "ID3D11Fence::SetEventOnCompletion", RemovedReason(set));
+            return;
+        }
+
+        if (_dxgiDevice is null)
+        {
+            throw new InvalidOperationException("The device has neither a fence nor EnqueueSetEvent.");
+        }
+
+        HRESULT enqueued = _dxgiDevice->EnqueueSetEvent(done);
+        HResults.ThrowIfFailed(enqueued, "IDXGIDevice2::EnqueueSetEvent", RemovedReason(enqueued));
+    }
+
+    /// <summary>
+    /// Returns why the device was removed (<c>GetDeviceRemovedReason</c>): <c>S_OK</c> while it is not.
+    /// </summary>
+    /// <returns>The reason.</returns>
+    public int RemovedReason() => Device->GetDeviceRemovedReason();
+
+    // The reason of a call's result that says the device was lost; 0 for another result.
+    private int RemovedReason(HRESULT result) => HResults.IsDeviceLost(result) ? RemovedReason() : 0;
 
     /// <summary>
     /// Creates a hardware device and its objects.
@@ -135,23 +232,41 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     /// </summary>
     /// <param name="driver">The hardware's driver type or WARP's.</param>
     /// <param name="featureLevel10"><see langword="true"/> to ask for feature level 10.0 only, for the tests.</param>
+    /// <param name="adapter">The GPU, for a benchmark on one of several; null for the system's choice.</param>
     /// <returns>The device's resources.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device
     /// or the shaders.</exception>
-    public static D3D11DeviceResources CreateOn(D3D_DRIVER_TYPE driver, bool featureLevel10)
+    public static D3D11DeviceResources CreateOn(D3D_DRIVER_TYPE driver, bool featureLevel10, IDXGIAdapter* adapter = null)
     {
         UiThread.VerifyAccess();
         bool warp = driver == D3D_DRIVER_TYPE_WARP;
         HResults.ThrowIfFailed(
-            TryCreateDevice(driver, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context),
+            TryCreateDevice(driver, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context, adapter),
             warp ? "D3D11CreateDevice (WARP)" : "D3D11CreateDevice (hardware)"
         );
         return new D3D11DeviceResources(device, context, warp);
     }
 
     /// <summary>
-    /// Releases the objects, the context, and the device. The threads that still compile the stated shaders are not waited for: they
-    /// release what they make.
+    /// Creates a WARP device that tells itself apart as the hardware's (<see cref="IsWarp"/> is <see langword="false"/>): a test seam,
+    /// for the tests of the recovery on a hardware device on a machine whose hardware device may be WARP or absent.
+    /// </summary>
+    /// <param name="featureLevel10"><see langword="true"/> to ask for feature level 10.0 only.</param>
+    /// <returns>The device's resources.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or Direct3D could not create the device
+    /// or the shaders.</exception>
+    internal static D3D11DeviceResources CreateWarpAsHardware(bool featureLevel10)
+    {
+        UiThread.VerifyAccess();
+        HResults.ThrowIfFailed(
+            TryCreateDevice(D3D_DRIVER_TYPE_WARP, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context),
+            "D3D11CreateDevice (WARP as the hardware)"
+        );
+        return new D3D11DeviceResources(device, context, isWarp: false);
+    }
+
+    /// <summary>
+    /// Releases the objects, the context, and the device.
     /// </summary>
     public void Dispose()
     {
@@ -161,26 +276,120 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         }
 
         _disposed = true;
+        if (LossEvent != HANDLE.NULL)
+        {
+            ID3D11Device4* device4;
+            if (Device->QueryInterface(__uuidof<ID3D11Device4>(), (void**)&device4) >= 0)
+            {
+                device4->UnregisterDeviceRemoved(_lossCookie);
+                _ = device4->Release();
+            }
+
+            _ = CloseHandle(LossEvent);
+        }
+
+        GrayAtlas.Dispose();
+        RgbAtlas.Dispose();
+        ColorAtlas.Dispose();
+        ComReference.Release((IUnknown*)_dxgiDevice);
+        ComReference.Release((IUnknown*)_fence);
+        ComReference.Release((IUnknown*)_context4);
+        ComReference.Release((IUnknown*)CutBlend);
         ComReference.Release((IUnknown*)ClearTypeBlend);
         ComReference.Release((IUnknown*)Blend);
         ComReference.Release((IUnknown*)Trilinear);
-        Stated?.Abandon();
-        ComReference.Release((IUnknown*)FadedTextPixelShader);
-        ComReference.Release((IUnknown*)FadedCurvePixelShader);
-        ComReference.Release((IUnknown*)FadedPixelShader);
-        ComReference.Release((IUnknown*)LayerPixelShader);
-        ComReference.Release((IUnknown*)ClearTypeTextPixelShader);
-        ComReference.Release((IUnknown*)TextPixelShader);
-        ComReference.Release((IUnknown*)CurvePixelShader);
-        ComReference.Release((IUnknown*)ClearTypePixelShader);
-        ComReference.Release((IUnknown*)PixelShader);
+        foreach (ID3D11PixelShader* shader in PixelShaders)
+        {
+            ComReference.Release((IUnknown*)shader);
+        }
+
+        Paths.Dispose();
+        ComReference.Release((IUnknown*)StretchedVertexShader);
+        ComReference.Release((IUnknown*)_statedInputLayout);
+        ComReference.Release((IUnknown*)StatedVertexShader);
         ComReference.Release((IUnknown*)_inputLayout);
         ComReference.Release((IUnknown*)VertexShader);
         ComReference.Release((IUnknown*)Context);
         ComReference.Release((IUnknown*)Device);
     }
 
-    private static HRESULT TryCreateDevice(D3D_DRIVER_TYPE driver, bool featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context)
+    // The event of the device's removal (ID3D11Device4, which every Windows 11 has, design §1). A device that takes none is found
+    // lost by the results of its calls alone.
+    private static HANDLE RegisterLossEvent(ID3D11Device* device, out uint cookie)
+    {
+        cookie = 0;
+        ID3D11Device4* device4;
+        if (device->QueryInterface(__uuidof<ID3D11Device4>(), (void**)&device4) < 0)
+        {
+            return HANDLE.NULL;
+        }
+
+        try
+        {
+            HANDLE lost = CreateEventW(null, BOOL.FALSE, BOOL.FALSE, null);
+            if (lost == HANDLE.NULL)
+            {
+                return HANDLE.NULL;
+            }
+
+            uint registered;
+            if (device4->RegisterDeviceRemovedEvent(lost, &registered) < 0)
+            {
+                _ = CloseHandle(lost);
+                return HANDLE.NULL;
+            }
+
+            cookie = registered;
+            return lost;
+        }
+        finally
+        {
+            _ = device4->Release();
+        }
+    }
+
+    // The device's fence (ID3D11Device5::CreateFence and ID3D11DeviceContext4::Signal), or null with its context when the device has
+    // none: WARP and the hardware on this machine made one (row R2's spike, benchmarks/XylemUI.E2E/GpuFenceCost.cs).
+    private static ID3D11Fence* CreateFence(ID3D11Device* device, ID3D11DeviceContext* context, out ID3D11DeviceContext4* context4)
+    {
+        context4 = null;
+        ID3D11Device5* device5;
+        if (device->QueryInterface(__uuidof<ID3D11Device5>(), (void**)&device5) < 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            ID3D11DeviceContext4* signaling;
+            if (context->QueryInterface(__uuidof<ID3D11DeviceContext4>(), (void**)&signaling) < 0)
+            {
+                return null;
+            }
+
+            ID3D11Fence* fence;
+            if (device5->CreateFence(0, D3D11_FENCE_FLAG.D3D11_FENCE_FLAG_NONE, __uuidof<ID3D11Fence>(), (void**)&fence) < 0)
+            {
+                _ = signaling->Release();
+                return null;
+            }
+
+            context4 = signaling;
+            return fence;
+        }
+        finally
+        {
+            _ = device5->Release();
+        }
+    }
+
+    private static HRESULT TryCreateDevice(
+        D3D_DRIVER_TYPE driver,
+        bool featureLevel10,
+        out ID3D11Device* device,
+        out ID3D11DeviceContext* context,
+        IDXGIAdapter* adapter = null
+    )
     {
         D3D_FEATURE_LEVEL* levels = stackalloc D3D_FEATURE_LEVEL[] { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
         uint levelCount = 3;
@@ -194,8 +403,8 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         ID3D11Device* createdDevice;
         ID3D11DeviceContext* createdContext;
         HRESULT result = D3D11CreateDevice(
-            null,
-            driver,
+            adapter,
+            adapter is null ? driver : D3D_DRIVER_TYPE_UNKNOWN,
             HMODULE.NULL,
             flags,
             levels,
@@ -210,17 +419,18 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
         return result;
     }
 
-    // Premultiplied "over": the pixel shader multiplies the color by its alpha (the color's alpha times a glyph's coverage).
-    private static ID3D11BlendState* CreateBlendState(ID3D11Device* device)
+    // Premultiplied "over", with a source of ONE: the pixel shader multiplies the color by its alpha (the color's alpha times a glyph's
+    // coverage). With a source of ZERO, the target loses the part the source would have covered.
+    private static ID3D11BlendState* CreateBlendState(ID3D11Device* device, D3D11_BLEND source)
     {
         var description = default(D3D11_BLEND_DESC);
         description.RenderTarget[0] = new D3D11_RENDER_TARGET_BLEND_DESC
         {
             BlendEnable = true,
-            SrcBlend = D3D11_BLEND.D3D11_BLEND_ONE,
+            SrcBlend = source,
             DestBlend = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
             BlendOp = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
-            SrcBlendAlpha = D3D11_BLEND.D3D11_BLEND_ONE,
+            SrcBlendAlpha = source,
             DestBlendAlpha = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
             BlendOpAlpha = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
             RenderTargetWriteMask = (byte)D3D11_COLOR_WRITE_ENABLE.D3D11_COLOR_WRITE_ENABLE_ALL,

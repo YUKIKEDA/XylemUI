@@ -19,6 +19,9 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     private static readonly float[] PaddedSizes = [11f, 12.5f, 13.3f, 14f, 15.7f, 17.3f];
     private static readonly float[] Paddings = [1f, 2.5f, 3f, 4.3f, 7f];
 
+    // The hard line breaks of UAX #14 (LB4, LB5), CR LF as one.
+    private static readonly string[] HardBreaks = ["\n", "\r\n", "\r", "\u000B", "\u000C", "\u0085", "\u2028", "\u2029"];
+
     private readonly Font _font = TestFont.Open();
 
     public void Dispose() => _font.Dispose();
@@ -120,6 +123,51 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
 
             AssertRect(24.4f, 40, tree.GetRect(leaf));
             Assert.Equal(28.72f, tree.Nodes.GetRef(leaf).Layout.FirstBaseline, 3);
+        });
+
+    /// <summary>
+    /// A hard line break that no font renders takes no height of its own (Issue #2079): every line of a text broken by hard line
+    /// breaks is as high as the line without a break, and its baseline is in the same place, with the style's line height and
+    /// without it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - As above; the provider gives the hard line breaks no font, as DirectWrite gives a line feed none, so the bundled font
+    ///   (ascent 21.38, descent 5.86 at 20 px, taller below than the test font's 5.76) would take them.
+    ///
+    /// Steps:
+    /// - For each hard line break (LF, CR LF, CR, VT, FF, NEL, U+2028, U+2029), lay out "nn" + break + "nn" + break + "nn",
+    ///   without a line height and with a line height of 2.
+    ///
+    /// Expected:
+    /// - Three lines; without a line height each is 28.96 high with its baseline at 23.2, and the leaf 86.88 high; with a line
+    ///   height of 2 each is 40 high with its baseline at 28.72, and the leaf 120 high.
+    /// </remarks>
+    [Fact]
+    public void HardBreaksWithNoFont_KeepTheLinesHeightAndBaseline() =>
+        ui.Invoke(() =>
+        {
+            using var context = new TextContext(new TestFontProvider(_font, noFont: "\n\r\u000B\u000C\u0085\u2028\u2029"));
+            foreach (string hard in HardBreaks)
+            {
+                foreach ((float lineHeight, float height, float baseline) in new[] { (float.NaN, Line, Ascent), (2f, 40f, 28.72f) })
+                {
+                    (UiTree tree, NodeHandle leaf) = Build(context, "nn" + hard + "nn" + hard + "nn", 400, lineHeight);
+                    TextLeaf text = tree.Nodes.GetRef(leaf).Text!;
+                    LineBreakCache cache = text.LineBreaks!;
+                    ReadOnlySpan<LaidLine> lines = cache[cache.Committed].Layout.Lines;
+
+                    Assert.Equal(3, lines.Length);
+                    foreach (LaidLine line in lines)
+                    {
+                        (float lineTall, float lineBaseline) = LayoutEngine.TextLine(text, text.Shaped!.Result!, line.Span);
+                        Assert.Equal(height, lineTall, 3);
+                        Assert.Equal(baseline, lineBaseline, 3);
+                    }
+
+                    Assert.Equal(3 * height, tree.GetRect(leaf).Height, 3);
+                }
+            }
         });
 
     /// <summary>
@@ -397,7 +445,11 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
     ///   references to its selection (design §4.10) and to the locale it takes its default language from (design §4.11), 8 bytes
     ///   each, and its two line limits (design §13.1, "内容で伸びる複数行の欄"), 4 bytes each; and for the trimming (design
     ///   §4.13), the line cache's most lines with the trimmed bit and its trimmed width (8 bytes), the width's entry's hidden
-    ///   range (8), and the shaped result's count of ellipsis runs (8, its size rounded up).
+    ///   range (8), and the shaped result's count of ellipsis runs (8, its size rounded up); for the punctuation (design §4.14),
+    ///   the shaped result's two arrays of trimmed characters and unsafe positions, their counts, and its bit (32, its size rounded
+    ///   up); for the tab stops (design §4.12, "タブの位置"), the shaped result's fields of its tabs, of the line it lays, and of the
+    ///   width it measured last (40, its size rounded up), though the text has no tab; and for the long lines (design §5.0), the line
+    ///   result's reference to their blocks (8). The leaf's byte of spacing fits in its padding.
     /// </remarks>
     [Fact]
     public void FirstMeasurement_AllocatesNoMoreThanTheFormula() =>
@@ -438,7 +490,7 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
             int e = cache.Count;
             Assert.Equal((8, 8, 1, 1, 1), (n, g, r, lines, e));
             long formula = (10 * n) + 8 + (25 * g) + (8 * b) + (56 * r) + (e * ((64 * lines) + (24 * g))) + (2 * n);
-            Assert.InRange(allocated, formula, formula + (15 * 32) + (7 * 64) + 8 + 8 + 4 + 4 + 8 + 8 + 8);
+            Assert.InRange(allocated, formula, formula + (15 * 32) + (7 * 64) + 8 + 8 + 4 + 4 + 8 + 8 + 8 + 32 + 40 + 8);
         });
 
     /// <summary>
@@ -773,7 +825,11 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
 
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() => Presents++;
+        public PresentResult Present()
+        {
+            Presents++;
+            return PresentResult.Shown;
+        }
     }
 
     private sealed class OneFrameScheduler : IFrameScheduler
@@ -813,5 +869,12 @@ public sealed class TextLeafTests(UiThreadFixture ui) : IDisposable
         }
 
         public IReadOnlyList<FontFamilyName> FontFamilies(TextLanguage language) => [];
+
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
     }
 }

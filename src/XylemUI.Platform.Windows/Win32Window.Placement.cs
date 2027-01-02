@@ -180,6 +180,43 @@ public sealed unsafe partial class Win32Window
         return (info.rcWork.left - info.rcMonitor.left, info.rcWork.top - info.rcMonitor.top);
     }
 
+    private XylemUI.ScreenPoint WorkAreaCorner()
+    {
+        RECT work = MonitorInfo(MonitorFromWindow(_hwnd, MONITOR.MONITOR_DEFAULTTONEAREST)).rcWork;
+        return new XylemUI.ScreenPoint(work.left, work.top);
+    }
+
+    // The corner that centers the window on its owner; on the work area of the owner's monitor while the owner is minimized, as
+    // Avalonia and WPF do.
+    private XylemUI.ScreenPoint? CenterOn(Win32Window? owner)
+    {
+        if (owner is null)
+        {
+            return null;
+        }
+
+        // The monitor of a minimized window is the one it was on before (Microsoft's page of MonitorFromWindow).
+        RECT work = MonitorInfo(MonitorFromWindow(owner._hwnd, MONITOR.MONITOR_DEFAULTTONEAREST)).rcWork;
+        RECT around = work;
+        if (IsIconic(owner._hwnd) == BOOL.FALSE && GetWindowRect(owner._hwnd, &around) == BOOL.FALSE)
+        {
+            throw new Win32Exception(Marshal.GetLastSystemError());
+        }
+
+        RECT window;
+        if (GetWindowRect(_hwnd, &window) == BOOL.FALSE)
+        {
+            throw new Win32Exception(Marshal.GetLastSystemError());
+        }
+
+        return WindowCentering.Corner(
+            new Rect(around.left, around.top, around.right - around.left, around.bottom - around.top),
+            window.right - window.left,
+            window.bottom - window.top,
+            new Rect(work.left, work.top, work.right - work.left, work.bottom - work.top)
+        );
+    }
+
     private WINDOWPLACEMENT ReadPlacement()
     {
         WINDOWPLACEMENT placement = default;
@@ -197,11 +234,13 @@ public sealed unsafe partial class Win32Window
         }
     }
 
-    // The frame around a client area of size 0 at the window's DPI; a window whose tree draws its title bar has no top edge.
-    private RECT Frame()
+    private RECT Frame() => Frame(GetDpiForWindow(_hwnd));
+
+    // The frame around a client area of size 0 at a DPI; a window whose tree draws its title bar has no top edge.
+    private RECT Frame(uint dpi)
     {
         RECT frame = default;
-        if (AdjustWindowRectExForDpi(&frame, Style, BOOL.FALSE, 0, GetDpiForWindow(_hwnd)) == BOOL.FALSE)
+        if (AdjustWindowRectExForDpi(&frame, Style, BOOL.FALSE, 0, dpi) == BOOL.FALSE)
         {
             throw new Win32Exception(Marshal.GetLastSystemError());
         }
@@ -272,7 +311,7 @@ public sealed unsafe partial class Win32Window
         // The mark of a maximized window goes with the frame: with it, Windows would maximize the window again when it returns from
         // the taskbar.
         nint style = GetWindowLongPtrW(_hwnd, GWL.GWL_STYLE);
-        _ = SetWindowLongPtrW(_hwnd, GWL.GWL_STYLE, style & ~(nint)(Style | WS.WS_MAXIMIZE));
+        _ = SetWindowLongPtrW(_hwnd, GWL.GWL_STYLE, style & ~(nint)(uint)(WS.WS_OVERLAPPEDWINDOW | WS.WS_MAXIMIZE));
         CoverMonitor(MonitorFromWindow(_hwnd, MONITOR.MONITOR_DEFAULTTONEAREST));
     }
 
@@ -329,6 +368,10 @@ public sealed unsafe partial class Win32Window
         else if (kind is SizeMaximized or SizeRestored)
         {
             _wasMaximized = kind == SizeMaximized;
+            if (SizeLimits.IsFixed)
+            {
+                WriteStyle(_wasMaximized);
+            }
         }
 
         TellState();
@@ -370,10 +413,12 @@ public sealed unsafe partial class Win32Window
     }
 
     // Returns whether the message was handled.
-    private bool HandlePlacementMessage(HWND hwnd, uint message, nuint wParam)
+    private bool HandlePlacementMessage(HWND hwnd, uint message, nuint wParam, LPARAM lParam)
     {
         switch (message)
         {
+            case WmGetMinMaxInfo when !_fullScreen:
+                return LimitSize(hwnd, (MINMAXINFO*)lParam);
             case WmEnterMenuLoop:
                 EnterOSLoop();
                 return false;

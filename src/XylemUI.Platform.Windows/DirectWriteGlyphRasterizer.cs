@@ -45,7 +45,7 @@ namespace XylemUI.Platform.Windows;
 /// Direct2D drew a COLRv1 emoji in 4 ms and added 8.5 MB to the process (roadmap row T11).
 /// </para>
 /// </remarks>
-public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IDisposable
+public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IFontForgettingRasterizer, IDisposable
 {
     // The formats asked of TranslateColorGlyphRun: COLRv0 layers, and the outlines of the parts without color. DirectWrite gives a
     // layer as TRUETYPE | COLR (Windows 11 26300, Segoe UI Emoji), so the formats are read as flags, as GPUI reads them (line 954).
@@ -117,6 +117,12 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IDispo
     /// <inheritdoc />
     public GlyphBox Measure(in GlyphKey glyph)
     {
+        // A font without glyphs (design §4.5, "アプリが直に持つ Font") draws nothing, and its file is not opened.
+        if (glyph.Font.IsEmpty)
+        {
+            return default;
+        }
+
         if (glyph.Coverage == GlyphCoverage.Color)
         {
             DrawColor(glyph);
@@ -135,6 +141,11 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IDispo
     /// <inheritdoc />
     public void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride)
     {
+        if (glyph.Font.IsEmpty)
+        {
+            return;
+        }
+
         if (glyph.Coverage == GlyphCoverage.Color)
         {
             DrawColor(glyph);
@@ -780,12 +791,44 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IDispo
         }
     }
 
-    // A disposed font's face reads bytes that are gone; it is never asked for again, so its reference goes.
+    /// <inheritdoc/>
+    void IFontForgettingRasterizer.Forget(IReadOnlyCollection<Font> fonts)
+    {
+        // The closing of fonts not read for 30 s passes a list, after a frame: its enumerator is a struct, where the interface's
+        // would be allocated once a rasterizer, each frame that closes a font.
+        if (fonts is List<Font> list)
+        {
+            foreach (Font font in list)
+            {
+                Forget(font);
+            }
+
+            return;
+        }
+
+        foreach (Font font in fonts)
+        {
+            Forget(font);
+        }
+    }
+
+    private void Forget(Font font)
+    {
+        if (_faces.Remove(font, out nint face))
+        {
+            _ = ((IDWriteFontFace3*)face)->Release();
+        }
+
+        _ = _colorFonts.Remove(font);
+    }
+
+    // A disposed font's face reads bytes that are gone, and a font without glyphs draws nothing; neither is asked for again, so
+    // its reference goes.
     private void ReleaseFacesOfDisposedFonts()
     {
         foreach ((Font font, nint face) in _faces)
         {
-            if (font.IsDisposed)
+            if (font.IsDisposed || font.IsEmpty)
             {
                 _ = ((IDWriteFontFace3*)face)->Release();
                 _ = _faces.Remove(font);

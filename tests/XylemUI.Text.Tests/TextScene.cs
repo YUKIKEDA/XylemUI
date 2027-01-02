@@ -1,3 +1,4 @@
+using System.Numerics;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Text.Tests;
@@ -12,22 +13,24 @@ internal sealed class TextScene : IDisposable
     private ScopeHandle _scope;
     private WindowInput? _input;
 
-    // The atlas, when given, is the scene's to dispose; the clock, when given, is the tree's.
-    public TextScene(Font font, GlyphAtlas? atlas = null, TimeProvider? time = null)
-        : this(new TestFontProvider(font), atlas, time) { }
+    // The atlas, when given, is the scene's to dispose; the clock, when given, is the tree's; the target draws nothing when none is given.
+    public TextScene(Font font, GlyphAtlas? atlas = null, TimeProvider? time = null, IRenderTarget? target = null)
+        : this(new TestFontProvider(font), atlas, time, target) { }
 
-    public TextScene(IFontProvider fonts, GlyphAtlas? atlas = null, TimeProvider? time = null)
+    public TextScene(IFontProvider fonts, GlyphAtlas? atlas = null, TimeProvider? time = null, IRenderTarget? target = null)
     {
         _atlas = atlas ?? new GlyphAtlas(new TestRasterizer());
         _text = new TextContext(fonts);
         Tree = new UiTree(_text);
         _root = Tree.CreateNode(new LayoutStyle());
-        _frames = new WindowFrames(Tree, _root, new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF), time: time);
+        _frames = new WindowFrames(Tree, _root, target ?? new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF), time: time);
     }
 
     public UiTree Tree { get; }
 
     public WindowFrames Window => _frames;
+
+    public TextContext Text => _text;
 
     public Frames Scheduler { get; } = new();
 
@@ -94,6 +97,16 @@ internal sealed class TextScene : IDisposable
                     CurveCommand line = reader.ReadCurve();
                     commands.Add(new Drawn(tag, line.A, line.B, line.C, line.D, line.Color, 0, line.Dash, line.Width));
                     break;
+                case CommandTag.Path:
+                    PathCommand path = reader.ReadPath();
+                    ref readonly PathRecord record = ref path.Record;
+                    Assert.True(
+                        record.Path.TryGetPoint(0, out Vector2 from, out _) & record.Path.TryGetPoint(record.Path.Length, out Vector2 to, out _)
+                    );
+                    from += record.Offset;
+                    to += record.Offset;
+                    commands.Add(new Drawn(tag, from.X, from.Y, to.X, to.Y, path.Color, 0, null, record.Stroke.Width));
+                    break;
                 default:
                     Assert.Fail($"A text leaf drew a {tag}.");
                     break;
@@ -156,7 +169,7 @@ internal sealed class TextScene : IDisposable
         public void SetCursor(CursorKind cursor) => Cursor = cursor;
     }
 
-    // A command of the display list: a rectangle (x, y, width, height), a glyph run (its glyph count), or a line (its two
+    // A command of the display list: a rectangle (x, y, width, height), a glyph run (its glyph count), or a line or a path (its two
     // ends, width, and dash).
     internal readonly record struct Drawn(CommandTag Tag, float A, float B, float C, float D, Color Color, int Glyphs, Dash? Dash, float Width = 0);
 
@@ -201,5 +214,5 @@ internal sealed class NoTarget : IRenderTarget
 {
     public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-    public void Present() { }
+    public PresentResult Present() => PresentResult.Shown;
 }

@@ -4,6 +4,7 @@ namespace XylemUI.Primitives;
 /// An action of a data grid's rows (design §13.1, "編集できる表", "今のセルのキー"; §7, "The default keys and actions"): the base type
 /// of the part's actions, so that the grid has one handler for them all. They move the current cell along its row and leave the
 /// selection as it is; the moves among the rows are the list's (<see cref="ListActions"/>), which take the current column along.
+/// They also start, commit, and cancel the editing of the current cell (design §13.1, "編集の始め方" and "編集の終わり方").
 /// </summary>
 public abstract class DataGridAction : IAction
 {
@@ -29,6 +30,12 @@ internal enum DataGridStep
     /// <summary>To the cell of the column before.</summary>
     Previous,
 
+    /// <summary>Sorts by the focused header's column.</summary>
+    Sort,
+
+    /// <summary>Stops sorting by the header's column.</summary>
+    ClearSort,
+
     /// <summary>To the cell of the column after.</summary>
     Next,
 
@@ -37,6 +44,21 @@ internal enum DataGridStep
 
     /// <summary>To the cell of the last column.</summary>
     Last,
+
+    /// <summary>To editing the current cell.</summary>
+    Edit,
+
+    /// <summary>Commits the editing, then to the cell below.</summary>
+    CommitDown,
+
+    /// <summary>Commits the editing, then to editing the next editable cell.</summary>
+    CommitNext,
+
+    /// <summary>Commits the editing, then to editing the editable cell before.</summary>
+    CommitPrevious,
+
+    /// <summary>Cancels the editing.</summary>
+    Cancel,
 }
 
 /// <summary>
@@ -83,5 +105,90 @@ public static class DataGridActions
     {
         /// <inheritdoc/>
         internal override DataGridStep Step => DataGridStep.Last;
+    }
+
+    /// <summary>
+    /// Starts editing the current cell when its column edits, with a text's caret at its end; the default of F2 (design §13.1,
+    /// "編集の始め方"; WCT's DataGrid.cs lines 7141 to 7158).
+    /// </summary>
+    [Action("datagrid::Edit")]
+    public sealed class Edit : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.Edit;
+    }
+
+    /// <summary>
+    /// Commits the editing and moves the current cell down; a value the column refuses keeps the editing. The default of Enter in an
+    /// editor (design §13.1, "編集の終わり方").
+    /// </summary>
+    [Action("datagrid::CommitDown")]
+    public sealed class CommitDown : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.CommitDown;
+    }
+
+    /// <summary>
+    /// Commits the editing and edits the next editable cell, along the row and then on the next row; past the last, the focus leaves
+    /// the grid. The default of Tab in an editor (design §13.1, "編集の終わり方").
+    /// </summary>
+    [Action("datagrid::CommitNext")]
+    public sealed class CommitNext : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.CommitNext;
+    }
+
+    /// <summary>
+    /// Commits the editing and edits the editable cell before, as <see cref="CommitNext"/> does going back; the default of Shift and
+    /// Tab in an editor.
+    /// </summary>
+    [Action("datagrid::CommitPrevious")]
+    public sealed class CommitPrevious : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.CommitPrevious;
+    }
+
+    /// <summary>
+    /// Cancels the editing, leaving the cell's value as it was; the default of Esc in an editor (design §13.1, "編集の終わり方").
+    /// </summary>
+    [Action("datagrid::Cancel")]
+    public sealed class Cancel : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.Cancel;
+    }
+
+    /// <summary>
+    /// Sorts the rows by the column whose header has the focus, rising, or turns its direction when it is the only one; with
+    /// <see cref="Extend"/>, adds the column after the others, or turns its direction when it is among them. The default of Enter
+    /// and Space on a header, with Shift for <see cref="Extend"/> (design §13.1, "並べ替えの順" and "複数の列での並べ替え").
+    /// </summary>
+    [Action("datagrid::SortColumn")]
+    public sealed class SortColumn : DataGridAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the column is added to the sorting, not put in its place. An instance is bound
+        /// to its keys and shared by every grid. It can be set because an action made by its name takes its arguments through the
+        /// properties' setters (XYLEM006).
+        /// </summary>
+        public bool Extend { get; set; }
+
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.Sort;
+    }
+
+    /// <summary>
+    /// Stops sorting the rows by the column whose header the action reaches, and leaves the other columns of the sorting as they
+    /// are: the item of a column's menu (design §13.1, "並べ替えの順"), whose words are <see cref="PrimitiveStrings"/>'
+    /// <c>ClearSortLabel</c>. It has no key.
+    /// </summary>
+    [Action("datagrid::ClearSort")]
+    public sealed class ClearSort : DataGridAction
+    {
+        /// <inheritdoc/>
+        internal override DataGridStep Step => DataGridStep.ClearSort;
     }
 }

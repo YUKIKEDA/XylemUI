@@ -3,6 +3,7 @@ using System.Numerics;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
+using XylemUI.Theme.Fluent;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -27,7 +28,13 @@ namespace XylemUI.E2E;
 // 0, and its frame stage holds the layout and the draw. Then over 1,000 such frames: the bytes each stage
 // allocates, the cells made, the frames whose batch after the layout asked for another layout, and the frames that made no cell with
 // the bytes they allocated (0 is the threshold: making cells allocates).
-internal static class TableCost
+// With "datagrid-edit" (RunGrid), the scene is Primitive.DataGrid over the same rows and columns, scrolled across and down, in four
+// forms: read-only columns (TableColumn) and editable ones (DataGridColumn with a commit function, TableCost.Editable.cs), each with a
+// cell look around the content and with none; a cell of an editable column with no look is held in one box more, which an editor
+// replaces (Issue #1822).
+// With "table-fluent" (RunFluent), the scene is Fluent.Table in the light theme with the same rows, columns, and scrolls: the rows'
+// and the cells' looks, with the lines a table leaves out where they meet its frame (Issue #1751), whose cost the scene times.
+internal static partial class TableCost
 {
     private const int Samples = 31;
     private const int Frames = 1_000;
@@ -43,6 +50,11 @@ internal static class TableCost
         All,
         Grow,
         Redistribute,
+        Grid,
+        GridBare,
+        GridEdit,
+        GridEditBare,
+        Fluent,
     }
 
     public static int Run()
@@ -77,6 +89,52 @@ internal static class TableCost
         return 0;
     }
 
+    // The data grid's four forms, the editable ones when the build has them (TableCost.Editable.cs).
+    public static int RunGrid()
+    {
+        UiThread.Initialize();
+        _ = Stopwatch.GetTimestamp();
+        using var report = new Report("datagrid-edit");
+        report.Number("rows", Rows);
+        report.Number("columns", Columns);
+        foreach ((Form form, string name) in new[] { (Form.Grid, "readonly"), (Form.GridBare, "readonly_bare") })
+        {
+            using var scene = new TableScene(form);
+            scene.Write(report, name + "_across", Motion.Across, GridWarm, GridSamples, GridFrames);
+            scene.Write(report, name + "_down", Motion.Down, GridWarm, GridSamples, GridFrames);
+        }
+
+        WriteEditable(report);
+        return 0;
+    }
+
+    static partial void WriteEditable(Report report);
+
+    // The data grid's frames per motion, fewer than the table's so that one process takes 10 to 20 s: the warm-up, the timed samples
+    // whose median is the p50, and the frames counted for the bytes and the cells made.
+    private const int GridWarm = 60;
+    private const int GridSamples = 61;
+    private const int GridFrames = 200;
+
+    // The text of a grid's cell: one of 100 texts made once, so that a cell's text allocates nothing.
+    private static readonly string[] Texts = [.. Enumerable.Range(0, 100).Select(static i => "c" + i)];
+
+    private static string TextOf(int row, int column) => Texts[(row + column) % Texts.Length];
+
+    // Fluent.Table over the same rows and columns, scrolled across and down.
+    public static int RunFluent()
+    {
+        UiThread.Initialize();
+        _ = Stopwatch.GetTimestamp();
+        using var report = new Report("table-fluent");
+        report.Number("rows", Rows);
+        report.Number("columns", Columns);
+        using var scene = new TableScene(Form.Fluent);
+        scene.Write(report, "fluent_across", Motion.Across);
+        scene.Write(report, "fluent_down", Motion.Down);
+        return 0;
+    }
+
     private static double Median(double[] values)
     {
         double[] sorted = [.. values];
@@ -91,7 +149,7 @@ internal static class TableCost
         Drag,
     }
 
-    private sealed class TableScene : IDisposable
+    private sealed partial class TableScene : IDisposable
     {
         private readonly DirectWriteFontProvider _fonts = new();
         private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
@@ -131,6 +189,22 @@ internal static class TableCost
                             return all;
                         }
 
+                        if (form is Form.Grid or Form.GridBare or Form.GridEdit or Form.GridEditBare)
+                        {
+                            Element grid = form is Form.Grid or Form.GridBare ? Grid(form, rows) : default;
+                            MakeEditable(form, rows, ref grid);
+                            body = _tree.Nodes.GetRef(_tree.Nodes.GetRef(grid.Node).FirstChild).NextSibling;
+                            return grid;
+                        }
+
+                        if (form == Form.Fluent)
+                        {
+                            Element frame = FluentTable(rows);
+                            NodeHandle inner = _tree.Nodes.GetRef(frame.Node).FirstChild;
+                            body = _tree.Nodes.GetRef(_tree.Nodes.GetRef(inner).FirstChild).NextSibling;
+                            return frame;
+                        }
+
                         Element table = Table(form, rows);
                         body = _tree.Nodes.GetRef(_tree.Nodes.GetRef(table.Node).FirstChild).NextSibling;
                         return table;
@@ -151,8 +225,9 @@ internal static class TableCost
             Frame();
         }
 
-        // Times the stages over the samples, then counts the bytes, the cells made, and the layouts asked again of 1,000 frames.
-        public void Write(Report report, string name, Motion motion)
+        // Times the stages over the samples, then counts the bytes, the cells made, and the layouts asked again of the frames (1,000 by
+        // default).
+        public void Write(Report report, string name, Motion motion, int warm = 400, int samples = Samples, int frames = Frames)
         {
             _step = 0;
             if (motion == Motion.Drag)
@@ -162,15 +237,15 @@ internal static class TableCost
                 Frame();
             }
 
-            for (int i = 0; i < 400; i++)
+            for (int i = 0; i < warm; i++)
             {
                 _ = Step(motion, out _, out _, out _);
             }
 
-            var input = new double[Samples];
-            var layout = new double[Samples];
-            var draw = new double[Samples];
-            for (int i = 0; i < Samples; i++)
+            var input = new double[samples];
+            var layout = new double[samples];
+            var draw = new double[samples];
+            for (int i = 0; i < samples; i++)
             {
                 _ = Step(motion, out input[i], out layout[i], out draw[i]);
             }
@@ -187,7 +262,7 @@ internal static class TableCost
             int quiet = 0;
             long quietBytes = 0;
             var bytes = default(StageBytes);
-            for (int i = 0; i < Frames; i++)
+            for (int i = 0; i < frames; i++)
             {
                 int before = _made;
                 StageBytes step = Step(motion, out _, out _, out _);
@@ -200,9 +275,9 @@ internal static class TableCost
                 }
             }
 
-            report.Number(name + "_input_bytes_per_frame", (double)bytes.Input / Frames);
-            report.Number(name + "_layout_bytes_per_frame", (double)bytes.Layout / Frames);
-            report.Number(name + "_frame_bytes_per_frame", (double)bytes.Frame / Frames);
+            report.Number(name + "_input_bytes_per_frame", (double)bytes.Input / frames);
+            report.Number(name + "_layout_bytes_per_frame", (double)bytes.Layout / frames);
+            report.Number(name + "_frame_bytes_per_frame", (double)bytes.Frame / frames);
             report.Number(name + "_cells_made", _made - made);
             report.Number(name + "_frames_laid_out_again", extraPasses);
             report.Number(name + "_frames_making_nothing", quiet);
@@ -231,6 +306,46 @@ internal static class TableCost
             _made++;
             return Box().Background(new Paint(((row + column) & 1) == 0 ? Color.FromRgb(0xCC3333) : Color.FromRgb(0x33AA66)));
         }
+
+        partial void MakeEditable(Form form, IReadOnlySignal<IReadOnlyList<int>> rows, ref Element grid);
+
+        // A grid's cell text, counted as a cell made.
+        private string Made(int row, int column)
+        {
+            _made++;
+            return TextOf(row, column);
+        }
+
+        // The data grid of read-only columns: 100 columns 100 wide whose cells are texts, with a look around each cell or none.
+        private Element Grid(Form form, IReadOnlySignal<IReadOnlyList<int>> rows)
+        {
+            var columns = new TableColumn<int, int>[Columns];
+            for (int i = 0; i < Columns; i++)
+            {
+                int column = i;
+                columns[i] = new TableColumn<int, int>(
+                    column,
+                    () => Box().Height(HeaderHeight),
+                    item => Elements.Text(() => Made(item.Get(), column)),
+                    Signal.Create(ColumnWidth.Fixed(100))
+                );
+            }
+
+            return Primitive
+                .DataGrid(
+                    rows,
+                    static i => i,
+                    Signal.Create<IReadOnlyList<TableColumn<int, int>>>(columns),
+                    new SelectionModel<int>(SelectionMode.Single),
+                    GridOptions(form == Form.Grid)
+                )
+                .Width(Width)
+                .Height(Height);
+        }
+
+        // A grid's options: with a look, each cell's content in a row 20 high.
+        private static DataGridOptions<int, int, int> GridOptions(bool look) =>
+            new() { Cell = look ? static cell => Row(cell.Content).Height(20) : null };
 
         // The table of the form: 100 columns 100 wide, or the shares of a drag.
         private Element Table(Form form, IReadOnlySignal<IReadOnlyList<int>> rows)
@@ -267,6 +382,35 @@ internal static class TableCost
                 )
                 .Width(Width)
                 .Height(Height);
+        }
+
+        // The Fluent table in the light theme: 100 columns 100 wide, its frame holding the table.
+        private Element FluentTable(IReadOnlySignal<IReadOnlyList<int>> rows)
+        {
+            var columns = new TableColumn<int, int>[Columns];
+            for (int i = 0; i < Columns; i++)
+            {
+                int column = i;
+                columns[i] = new TableColumn<int, int>(
+                    column,
+                    () => Box().Height(HeaderHeight),
+                    item => Cell(item.Get(), column).Height(20),
+                    Signal.Create(ColumnWidth.Fixed(100))
+                );
+            }
+
+            var theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
+            return FluentTheme.Current.Provide(theme, () =>
+                Fluent
+                    .Table(
+                        rows,
+                        static i => i,
+                        Signal.Create<IReadOnlyList<TableColumn<int, int>>>(columns),
+                        new SelectionModel<int>(SelectionMode.Single)
+                    )
+                    .Width(Width)
+                    .Height(Height)
+            );
         }
 
         // Every column's cell made: rows of VirtualFor, each a row of 100 boxes made with For, under a header row of the same that
@@ -388,7 +532,7 @@ internal static class TableCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoScheduler : IFrameScheduler

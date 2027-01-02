@@ -453,6 +453,61 @@ public sealed class DatePickerTests
     }
 
     /// <summary>
+    /// Assistive technology that walks a column's rows asks to bring each into view and to focus it (UIA's ScrollIntoView and
+    /// SetFocus), which chooses no value: the column stays, and so do its rows, so that the walk ends at the rows made. A click on a
+    /// row, UIA's Select, chooses it (design §3.4, "行を使い回す列"; Issue #1934).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-03-04, open: the columns of the month, the day, and the year.
+    ///
+    /// Steps:
+    /// - Ten times, bring the column's first row (or its last), which does not show, into view and ask to focus it; settle each time.
+    ///   Read the columns' chosen rows and the column's rows. Click the row and read the column's chosen row.
+    ///
+    /// Expected:
+    /// - March, 4, 2000, as when it opened, and the same rows; after the click, the row's name.
+    /// </remarks>
+    /// <param name="index">The column.</param>
+    /// <param name="last">Whether the walk goes past the last row, and not the first.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public async Task RowsBroughtIntoViewFromOutside_KeepTheValue(int index, bool last)
+    {
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 3, 4))));
+        scene.Open();
+        Element column = scene.Columns()[index];
+        string?[] opened = scene.Chosen();
+        string?[] rows = scene.RowNames(column);
+        NodeHandle Row() => last ? scene.App.Tree.Nodes.GetRef(column.Node).LastChild : scene.App.Tree.Nodes.GetRef(column.Node).FirstChild;
+
+        for (int i = 0; i < 10; i++)
+        {
+            scene.App.Tree.Focus.BringIntoView(Row());
+            _ = scene.App.PumpAndSettle();
+            _ = scene.App.Tree.Focus.Focus(Row());
+            _ = scene.App.PumpAndSettle();
+        }
+
+        string?[] walked = scene.Chosen();
+        string?[] after = scene.RowNames(column);
+        string? name = scene.App.Tree.PartAccessibilityOf(Row())?.Name;
+        scene.App.Input.ClickFromKey(Row(), default);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["March", "4", "2000"], opened);
+        Assert.Equal(opened, walked);
+        Assert.Equal(rows, after);
+        Assert.Equal(name, scene.Chosen()[index]);
+    }
+
+    /// <summary>
     /// A column makes the rows that show and one on either side, whatever the number of its items, and a row takes the item of the
     /// position it comes to: its text, its name, and its place (design §3.4, "行を使い回す列").
     /// </summary>
@@ -496,45 +551,57 @@ public sealed class DatePickerTests
     }
 
     /// <summary>
-    /// A jump to a row that did not show brings another row to the middle than the one that was there, so that assistive technology is
-    /// told of another row and not of a changed name (design §3.4, "行を使い回す列").
+    /// A row that takes another item gets a new node of the accessibility tree: no node that assistive technology knows changes its
+    /// name or its place, whether the column steps or jumps, so that Narrator does not read the row it was on under its new name
+    /// (Issue #1934; design §3.4, "行を使い回す列").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A picker of 1992-03-04 whose years are 1992 to 2010, so that Home and End are 18 rows apart, twice the 9 rows made; open, the
-    ///   year column focused.
+    /// - A picker of 2000-01-05, open, the accessibility tree made. The month column loops; the year column does not.
     ///
     /// Steps:
-    /// - Press End, then Home; read the active descendant and its name before and after each.
+    /// - On the month column, then on the year column: press End, Home, Down, and Up. Before and after each key read every row's node:
+    ///   its id, its name, and its place; read the column's active descendant's name.
     ///
     /// Expected:
-    /// - 1992, 2010, 1992; each another node than the one before.
+    /// - An id in the tree before and after a key has the same name and place. The active descendant is the chosen item: December,
+    ///   January, February, January; and the last year, the first, the second, the first.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Jump_BringsAnotherRowToTheMiddle()
+    public async Task RowOfAnotherItem_IsAnotherNodeForAssistiveTechnology()
     {
-        var options = new DatePickerOptions { Min = new DateOnly(1992, 1, 1), Max = new DateOnly(2010, 12, 31) };
-        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(1992, 3, 4)), options));
+        var options = new DatePickerOptions { Min = new DateOnly(1950, 1, 1), Max = new DateOnly(2050, 12, 31) };
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 1, 5)), options));
+        _ = scene.App.AccessibilityTree();
         scene.Open();
-        Element column = scene.Columns()[2];
-        _ = scene.App.Focus(column);
-        var read = new List<(string? Name, NodeHandle Node)> { Read() };
-        foreach (Key key in new[] { Key.End, Key.Home })
+        var chosen = new List<string?>();
+        foreach (int index in new[] { 0, 2 })
         {
-            _ = scene.App.Keyboard.Press(key);
+            Element column = scene.Columns()[index];
+            _ = scene.App.Focus(column);
             _ = scene.App.PumpAndSettle();
-            read.Add(Read());
+            foreach (Key key in new[] { Key.End, Key.Home, Key.Down, Key.Up })
+            {
+                Dictionary<ulong, (string? Name, int Place)> before = Rows(column);
+                _ = scene.App.Keyboard.Press(key);
+                _ = scene.App.PumpAndSettle();
+                foreach ((ulong id, (string?, int) row) in Rows(column))
+                {
+                    Assert.Equal((key, row), (key, before.GetValueOrDefault(id, row)));
+                }
+
+                AccessibilityNode list = scene.App.Tree.Accessibility.Find(column.Node)!;
+                chosen.Add(scene.App.Tree.Accessibility.Find(list.ActiveDescendant)?.Name);
+            }
         }
 
-        Assert.Equal(["1992", "2010", "1992"], read.Select(static r => r.Name));
-        Assert.Equal((true, true), (read[0].Node != read[1].Node, read[1].Node != read[2].Node));
+        Assert.Equal(["December", "January", "February", "January", "2050", "1950", "1951", "1950"], chosen);
 
-        (string? Name, NodeHandle Node) Read()
-        {
-            Element row = scene.App.AccessibilityOf(column).ActiveDescendant;
-            return (scene.App.AccessibilityOf(row).Name, row.Node);
-        }
+        Dictionary<ulong, (string? Name, int Place)> Rows(Element column) =>
+            scene
+                .App.Tree.Accessibility.Find(column.Node)!
+                .Children.ToDictionary(static row => row.Id.Value, static row => (row.Name, row.PositionInSet));
     }
 
     /// <summary>

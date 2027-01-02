@@ -131,7 +131,7 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
     [InlineData("a\r\n", "a\r", 2)]
     [InlineData("z\na\u2028b", "z\na\u2028", 2)]
     [InlineData("z\na\u2028", "z\na\u2028b", 2)]
-    [InlineData("1\n2\n3\n4", "1\na\n3\n4", 4)]
+    [InlineData("1\n2\n3\n4", "1\na\n3\n4", 3)]
     [InlineData("1\nb\n3\n4", "1\na\n3\n4", 1)]
     public void AnEdit_GivesTheRunsOfAWholeBuild(string was, string text, int built) =>
         ui.Invoke(() =>
@@ -191,7 +191,8 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
-    /// An edit that gives a font run another script builds the runs of the whole font run: its digits can take other forms.
+    /// An edit that gives a paragraph another script builds the runs of the paragraphs that take theirs from it too: their digits can
+    /// take other forms.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -201,10 +202,11 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
     /// - Insert "a" after "2"; then "b" after the "a".
     ///
     /// Expected:
-    /// - The first edit builds the four runs, as the font run is Latin now; the second builds the run it is in alone.
+    /// - The first edit builds three runs: the paragraph of the "a" is Latin now, and the two after it, which have no script of
+    ///   their own, take that of the text before them. The second builds the run it is in alone.
     /// </remarks>
     [Fact]
-    public void AnotherScript_BuildsTheWholeFontRun() =>
+    public void AnotherScript_BuildsTheParagraphsThatTakeIt() =>
         ui.Invoke(() =>
         {
             using var scene = new TextScene(_font);
@@ -223,37 +225,72 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
             scene.Draw();
             runs.Build(leaf, null, default);
 
-            Assert.Equal((4, 1, 1), (first, runs.Builder.First, runs.Builder.Added));
+            Assert.Equal((3, 1, 1), (first, runs.Builder.First, runs.Builder.Added));
         });
 
     /// <summary>
-    /// The script of a font run is that of its first character that has one of its own.
+    /// Edits that replace as many characters as the text has pack the runs' buffers in place: the runs stay those of a whole build, and
+    /// nothing is allocated.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - None.
+    /// - A text of 60 paragraphs of 100 letters, 120 px wide; the runs built, and 200 edits made before the bytes are counted.
     ///
     /// Steps:
-    /// - Read the script of texts of digits, of a digit and a Latin letter, of a quote (U+201C) and a Cyrillic letter, of a letter
-    ///   outside the BMP (U+10400, Deseret), and of a lone surrogate and a kana.
+    /// - 200 edits, each of the last letter of another paragraph, going back and forth through the text; build the runs after each.
     ///
     /// Expected:
-    /// - 0, Latn, Cyrl, Dsrt, and Hira.
+    /// - An edit packed the buffers: it touched as many runs as the text has. After each such edit the runs are those of a build of the
+    ///   whole text. The builds allocate 0 bytes.
     /// </remarks>
     [Fact]
-    public void ScriptOf_IsTheFirstCharactersWithAScript()
-    {
-        Assert.Equal(0u, TextShaper.ScriptOf("12 3\n"));
-        Assert.Equal(Tag("Latn"), TextShaper.ScriptOf("1a\u0434"));
-        Assert.Equal(Tag("Cyrl"), TextShaper.ScriptOf("\u201C\u0434a"));
-        Assert.Equal(Tag("Dsrt"), TextShaper.ScriptOf("1\U00010400"));
-        Assert.Equal(Tag("Hira"), TextShaper.ScriptOf("\uD83D\u306E"));
-    }
+    public void Edits_PackTheBuffersInPlace() =>
+        ui.Invoke(() =>
+        {
+            const int Paragraphs = 60;
+            const int Length = 101;
+            char[] letters = string.Concat(Enumerable.Repeat(new string('m', Length - 1) + "\n", Paragraphs)).ToCharArray();
+            using var scene = new TextScene(_font);
+            Signal<string> shown = Signal.Create(new string(letters));
+            Element node = default;
+            scene.Mount(() => node = Elements.Text(() => shown.Get()).Width(120));
+            TextLeaf leaf = scene.Leaf(node);
+            AccessibilityTextRuns runs = New();
+            runs.Build(leaf, null, default);
+
+            long allocated = 0;
+            int packed = 0;
+            for (int step = 0; step < 400; step++)
+            {
+                int paragraph = (step * 37) % Paragraphs;
+                int at = (paragraph * Length) + Length - 2;
+                letters[at] = letters[at] == 'm' ? 'n' : 'm';
+                string text = new(letters);
+                shown.Set(text);
+                scene.Draw();
+                int touched = runs.Builder.Touched;
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                runs.Build(leaf, null, default);
+                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                if (step >= 200)
+                {
+                    allocated += bytes;
+                    if (runs.Builder.Touched - touched >= runs.Builder.Count)
+                    {
+                        packed++;
+                        var expected = new TextRuns();
+                        expected.Build(leaf, words: true);
+                        AssertSame(expected, runs.Builder, text, $"step {step}");
+                    }
+                }
+            }
+
+            Assert.InRange(packed, 1, 199);
+            Assert.Equal(0, allocated);
+        });
 
     private static string Escaped(string text) =>
         text.Length > 400 ? $"{text.Length} characters" : string.Concat(text.Select(c => c is > ' ' and < '\x7F' ? c.ToString() : $"\\u{(int)c:X4}"));
-
-    private static uint Tag(string tag) => ((uint)tag[0] << 24) | ((uint)tag[1] << 16) | ((uint)tag[2] << 8) | tag[3];
 
     private static AccessibilityTextRuns New() => new(new AccessibilityNode(new AccessibilityNodeId(1), default));
 
@@ -312,6 +349,13 @@ public sealed class TextRunsRebuildTests(UiThreadFixture ui) : IDisposable
     // font before them; the other characters are in the first. Only the text after the start is read.
     private sealed class TwoFonts(Font font, Font capitals) : IFontProvider
     {
+        // Its fonts never change.
+        public event Action? FontsChanged
+        {
+            add { }
+            remove { }
+        }
+
         public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
         {
             bool capital = char.IsAsciiLetterUpper(text[start]);

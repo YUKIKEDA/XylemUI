@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI.Text;
+using XylemUI.Text.Unicode;
 using static TerraFX.Interop.DirectX.DirectX;
 using static TerraFX.Interop.Windows.Windows;
 using static XylemUI.Platform.Windows.Com;
@@ -13,8 +15,15 @@ namespace XylemUI.Platform.Windows;
 /// </summary>
 /// <remarks>
 /// A font DirectWrite returns is opened once from its file and face index, mapped without a copy (<see cref="Font.FromFile"/>),
-/// and kept until the provider is disposed. A font whose file is not on the disk (a cloud font Windows has not downloaded)
-/// counts as no font, so its characters get the bundled font. Used on one thread, as <see cref="Font"/> is.
+/// and kept until the provider is disposed, or until the OS removes it. A font whose file is not on the disk (a cloud font Windows
+/// has not downloaded) counts as no font, so its characters get the bundled font. Used on one thread, as <see cref="Font"/> is.
+/// <para>
+/// A provider made with the UI thread's synchronization context follows the OS's fonts while the app runs (design §4.5, "OS のフォント
+/// の変化"): it waits for the expiration event of DirectWrite's system collection (<c>IDWriteFontCollection3::GetExpirationEvent</c>)
+/// on the thread pool's wait thread, and on the UI thread takes the collection and the fallback again and raises
+/// <see cref="FontsChanged"/>. The fonts it had opened are retired then: one a later resolve chooses again comes back, and Core closes
+/// the others once every window drew (<see cref="IRetiringFontProvider"/>).
+/// </para>
 /// <para>
 /// The fonts an app registered (<see cref="AppFontSet"/>, design §4.5, "App fonts") are a collection of their own, made from their
 /// bytes in memory without a copy (<c>IDWriteInMemoryFontFileLoader</c> and a font set, as GPUI's <c>add_fonts</c> makes it). A
@@ -22,14 +31,39 @@ namespace XylemUI.Platform.Windows;
 /// font comes before the OS's family of the same name, and the characters it lacks go to the system's fallback.
 /// </para>
 /// </remarks>
-public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
+public sealed unsafe class DirectWriteFontProvider : IFontProvider, IRetiringFontProvider, IDisposable
 {
+    // The emoji font of Windows, which draws the characters that are emoji (design §4.5, "The font of an emoji"). MapCharacters, asked
+    // for the UI font, gives a text font for some of them, and none for the emoji of the newest Unicode this font has.
+    private const string EmojiFamily = "Segoe UI Emoji";
+    private const int GrinningFace = 0x1F600;
+    private const int ZeroWidthJoiner = 0x200D;
+    private const int EmojiSelector = 0xFE0F;
+
+    // How long the first try after a failure to take the collection waits, and the longest wait: each failure doubles it.
+    private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(1);
+
     // The fonts DirectWrite returned, by the reference key of the font's file (the local loader's key holds the path) and the
     // face index, compared in place so that finding one allocates nothing. DirectWrite returns a new IDWriteFont for every match
     // (a cache by the pointer missed every time and a split of a short text allocated 260 bytes, Windows 11 26300), so the
     // pointer cannot be the key. The list holds one entry per font file and face used, a few dozen at most.
     private readonly List<(byte[] Key, uint Face, Font Font)> _fonts = [];
+
+    // The fonts opened before the last change of the OS's fonts and not chosen again since, and the same fonts alone, which Core
+    // reads (design §4.5, "退いたフォント").
+    private readonly List<(byte[] Key, uint Face, Font Font)> _retired = [];
+    private readonly List<Font> _retiredFonts = [];
+
+    // The UI thread's context the change is posted to, and what the wait waits on; both null for a provider that does not follow
+    // the OS's fonts.
+    private readonly SynchronizationContext? _changes;
+    private readonly Func<WaitHandle?>? _expiration;
+    private readonly SendOrPostCallback _onExpiredOnUiThread;
     private readonly Dictionary<TextLanguage, char[]> _locales = [];
+
+    // What DirectWrite picked for the characters asked about, and the generation of the app's fonts it was picked in.
+    private readonly FontPicks _picks = new();
     private readonly char[] _defaultFamily;
 
     // The app font files given to the in-memory loader (IDWriteFontFile*) and their reference keys, by the index of the file in
@@ -40,9 +74,23 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     private IDWriteInMemoryFontFileLoader* _loader;
     private IDWriteFontCollection1* _appCollection;
     private int _appGeneration;
+    private int _picksGeneration;
     private IDWriteFontFallback* _fallback;
     private IDWriteFontCollection* _collection;
     private IDWriteTextAnalysisSource* _sourcePointer;
+
+    // The wait for the next change and the handle it waits on, while one is registered.
+    private RegisteredWaitHandle? _wait;
+    private WaitHandle? _waitHandle;
+
+    // After the collection could not be taken again: the timer that tries again, and how long the next try waits. The expired
+    // event stays set, so waiting on it again would post at once, again and again.
+    private ITimer? _retry;
+    private TimeSpan _retryDelay = FirstRetry;
+
+    // The emoji font of Windows once DirectWrite gave it, with its scale; null until then, and where Windows has none.
+    private Font? _emoji;
+    private float _emojiScale;
 
     // The families of the system collection, by the language of their shown names, made on the first read of each language. Made
     // on the first read too: a dictionary made in the constructor kept IReadOnlyList<T> for every array type in an app that never
@@ -56,7 +104,24 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     /// DirectWrite could not create the factory, the fallback, or the collection (every Windows 11 has them).
     /// </exception>
     public DirectWriteFontProvider()
+        : this(null, null) { }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DirectWriteFontProvider"/> class that follows the OS's fonts: a change is posted
+    /// to <paramref name="changes"/>, the UI thread's context.
+    /// </summary>
+    /// <param name="changes">The context of the thread the provider is used on; <see langword="null"/> to follow nothing.</param>
+    /// <param name="expiration">What is waited on for a change, taken again after each; the system collection's expiration
+    /// event when not given; the provider disposes each handle after its wait. The tests give an event of their own (design §4.5,
+    /// "OS のフォントの変化").</param>
+    /// <exception cref="InvalidOperationException">
+    /// DirectWrite could not create the factory, the fallback, or the collection (every Windows 11 has them).
+    /// </exception>
+    internal DirectWriteFontProvider(SynchronizationContext? changes, Func<WaitHandle?>? expiration = null)
     {
+        _changes = changes;
+        _expiration = changes is null ? null : expiration ?? new Func<WaitHandle?>(ExpirationEvent);
+        _onExpiredOnUiThread = static state => ((DirectWriteFontProvider)state!).Refresh();
         DefaultFamily = SystemUiFontFamily();
         _defaultFamily = GC.AllocateArray<char>(DefaultFamily.Length + 1, pinned: true);
         DefaultFamily.CopyTo(_defaultFamily);
@@ -73,6 +138,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
             ThrowIfFailed(_factory->GetSystemFontCollection(&collection, BOOL.FALSE), "IDWriteFactory::GetSystemFontCollection");
             _collection = collection;
             _sourcePointer = TextAnalysisSource.Create();
+            Wait();
         }
         catch
         {
@@ -81,6 +147,23 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         }
     }
 
+    /// <inheritdoc/>
+    public event Action? FontsChanged;
+
+    /// <summary>
+    /// Gets the clock of the tries after a failure to take the system collection again; the system's unless a test gives its own.
+    /// </summary>
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// Gets what makes taking the system collection again fail, for a test: it returns <see langword="true"/> for a try that
+    /// fails as <c>GetSystemFontCollection</c> can. <see langword="null"/> outside the tests.
+    /// </summary>
+    internal Func<bool>? CollectionFails { get; init; }
+
+    /// <inheritdoc/>
+    IReadOnlyCollection<Font> IRetiringFontProvider.Retired => _retiredFonts;
+
     /// <summary>
     /// Gets the family of the OS's UI font, which a <see cref="FontRequest"/> without a family asks for: the icon title font of
     /// <c>SystemParametersInfoW(SPI_GETICONTITLELOGFONT)</c>, as GPUI takes it, or Segoe UI when the call fails (design §4.5).
@@ -88,10 +171,44 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     public string DefaultFamily { get; }
 
     /// <summary>
-    /// Gets how many fonts the provider has open: every font a text took stays open while the provider lives, which the measurement of
-    /// a list of every family counts (design §13.1, "フォントの選択（FontPicker）").
+    /// Gets how many fonts the provider has made: every font a text took stays in the provider while it lives, with its contents
+    /// open or closed (design §4.5, "使っていないフォントを閉じる"), which the measurement of a list of every family counts (design §13.1,
+    /// "フォントの選択（FontPicker）").
     /// </summary>
     internal int OpenFonts => _fonts.Count;
+
+    /// <summary>
+    /// Gets how many of the provider's fonts have their contents closed, which the measurement of the closing counts.
+    /// </summary>
+    internal int ClosedFonts
+    {
+        get
+        {
+            int closed = 0;
+            foreach ((_, _, Font font) in _fonts)
+            {
+                closed += font.IsClosed ? 1 : 0;
+            }
+
+            return closed;
+        }
+    }
+
+    /// <summary>
+    /// Gets how many times the provider asked DirectWrite's fallback for a font, which the tests of the memory count.
+    /// </summary>
+    internal long FallbackCalls { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the provider remembers what DirectWrite picked (<see cref="FontPicks"/>); only a test or a
+    /// measurement that compares with DirectWrite's own answers turns it off.
+    /// </summary>
+    internal bool RemembersPicks { get; init; } = true;
+
+    /// <summary>
+    /// Gets what the provider remembers.
+    /// </summary>
+    internal FontPicks Picks => _picks;
 
     /// <inheritdoc />
     public FontMatch ResolveFont(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request)
@@ -100,11 +217,95 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(start, text.Length);
 
+        bool app = AppFontSet.Generation > 0 && AppFontSet.HasFamily(request.Family);
+        if (EmojiPresentation.StartsAt(text, start))
+        {
+            int end = EmojiPresentation.EndOfRun(text, start);
+
+            // The app's font draws the emoji it has when it is made for them: the character's default is the emoji, or the font has
+            // the grinning face too. A text font also has the digits and hearts that U+FE0F makes emoji, without color.
+            if (app)
+            {
+                FontMatch own = Match(text, start, end, language, request, request.Family, app: true);
+                if (own.Font is { FilePath: null } font && (EmojiPresentation.IsDefault(text, start) || font.HasGlyph(GrinningFace)))
+                {
+                    return own;
+                }
+            }
+
+            return MatchEmoji(text, start, end, language, request);
+        }
+
+        FontMatch match = PickOf(text, start, language, request, app);
+        int emoji = EmojiPresentation.Find(text, start, start + match.Length);
+        return emoji < start + match.Length ? match with { Length = emoji - start } : match;
+    }
+
+    // The font of the characters from start that are no emoji: what DirectWrite picked before, or its answer now. Core asks for the
+    // text again after the app registers fonts, so the picks made before are forgotten then.
+    private FontMatch PickOf(ReadOnlySpan<char> text, int start, TextLanguage language, in FontRequest request, bool app)
+    {
+        if (_picksGeneration != AppFontSet.Generation)
+        {
+            _picks.Clear();
+            _picksGeneration = AppFontSet.Generation;
+        }
+
+        if (RemembersPicks && _picks.TryFind(text, start, language, request, out FontMatch match))
+        {
+            return match;
+        }
+
+        match = Match(text, start, text.Length, language, request, request.Family, app);
+        if (RemembersPicks)
+        {
+            // An emoji in the match belongs to another font, which this one does not say.
+            int emoji = EmojiPresentation.Find(text, start, start + match.Length);
+            _picks.Add(text, start, language, request, match with { Length = Math.Min(match.Length, emoji - start) });
+        }
+
+        return match;
+    }
+
+    // The font of a run of emoji: the emoji font of Windows when it has every character of them, as DirectWrite answers with it as the
+    // first family, without asking DirectWrite again for each.
+    private FontMatch MatchEmoji(ReadOnlySpan<char> text, int start, int end, TextLanguage language, in FontRequest request)
+    {
+        if (_emoji is not null && HasAll(_emoji, text[start..end]))
+        {
+            return new FontMatch(_emoji, end - start, _emojiScale);
+        }
+
+        FontMatch match = Match(text, start, end, language, request, EmojiFamily, app: false);
+        if (_emoji is null && match.Font is { FamilyName: EmojiFamily } font)
+        {
+            (_emoji, _emojiScale) = (font, match.Scale);
+        }
+
+        return match;
+    }
+
+    private static bool HasAll(Font font, ReadOnlySpan<char> emoji)
+    {
+        foreach (Rune character in emoji.EnumerateRunes())
+        {
+            if (character.Value is not (ZeroWidthJoiner or EmojiSelector) && !font.HasGlyph(character.Value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Asks the system's fallback for the font of the characters from start, with a family that comes first, null for the default one.
+    private FontMatch Match(ReadOnlySpan<char> text, int start, int end, TextLanguage language, in FontRequest request, string? first, bool app)
+    {
+        FallbackCalls++;
         uint mappedLength;
         IDWriteFont* mapped;
         float scale;
         char[] locale = LocaleOf(language);
-        bool app = AppFontSet.Generation > 0 && AppFontSet.HasFamily(request.Family);
         IDWriteFontCollection* collection = app ? (IDWriteFontCollection*)AppCollection() : _collection;
         DWRITE_FONT_STYLE style = request.Slant switch
         {
@@ -118,11 +319,11 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         {
             fixed (char* localePointer = locale)
             {
-                fixed (char* requested = request.Family)
+                fixed (char* requested = first)
                 {
                     fixed (char* fallbackFamily = _defaultFamily)
                     {
-                        char* family = request.Family is null ? fallbackFamily : requested;
+                        char* family = first is null ? fallbackFamily : requested;
                         TextAnalysisSource.Set(_sourcePointer, textPointer, (uint)text.Length, localePointer);
                         try
                         {
@@ -130,7 +331,7 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
                                 _fallback->MapCharacters(
                                     _sourcePointer,
                                     (uint)start,
-                                    (uint)(text.Length - start),
+                                    (uint)(end - start),
                                     collection,
                                     family,
                                     (DWRITE_FONT_WEIGHT)request.Weight.Value,
@@ -200,12 +401,21 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
     /// </summary>
     public void Dispose()
     {
+        // A change posted before this call finds the provider disposed and does nothing.
+        _ = _wait?.Unregister(null);
+        _wait = null;
+        _retry?.Dispose();
+        _retry = null;
+        ReleaseWaitHandle();
         foreach ((_, _, Font font) in _fonts)
         {
             font.Dispose();
         }
 
         _fonts.Clear();
+        ((IRetiringFontProvider)this).CloseRetired();
+        _emoji = null;
+        _picks.Clear();
         _families = null;
         Release(ref _appCollection);
         foreach (nint file in _appFiles)
@@ -230,6 +440,166 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         Release(ref _collection);
         Release(ref _fallback);
         Release(ref _factory);
+    }
+
+    /// <inheritdoc/>
+    void IRetiringFontProvider.CloseRetired()
+    {
+        // An app may still hold one: it becomes a font without glyphs, not one that throws (design §4.5, "アプリが直に持つ Font").
+        foreach (Font font in _retiredFonts)
+        {
+            font.Retire();
+        }
+
+        _retired.Clear();
+        _retiredFonts.Clear();
+    }
+
+    /// <inheritdoc/>
+    bool IRetiringFontProvider.CloseUnused(List<Font> closed, int most)
+    {
+        long before = Time.GetTimestamp() - (long)(Time.TimestampFrequency * FontCloser.Unused.TotalSeconds);
+        bool open = false;
+        foreach ((_, _, Font font) in _fonts)
+        {
+            if (font.IsClosed)
+            {
+                continue;
+            }
+
+            if (most > 0 && font.LastRead < before)
+            {
+                font.CloseContents();
+                closed.Add(font);
+                most--;
+            }
+            else
+            {
+                open = true;
+            }
+        }
+
+        return open;
+    }
+
+    // Waits once for the next change, on the thread pool's wait thread, which waits on many handles and uses no CPU meanwhile.
+    private void Wait()
+    {
+        if (_expiration is null || _expiration() is not { } handle)
+        {
+            return;
+        }
+
+        _waitHandle = handle;
+        _wait = ThreadPool.RegisterWaitForSingleObject(
+            handle,
+            static (state, _) =>
+            {
+                // On the wait thread: nothing but the post, so that the collection is only touched on the UI thread.
+                var provider = (DirectWriteFontProvider)state!;
+                provider._changes!.Post(provider._onExpiredOnUiThread, provider);
+            },
+            this,
+            Timeout.Infinite,
+            executeOnlyOnce: true
+        );
+    }
+
+    // The system collection's expiration event, which it owns: the wait handle made around it does not close it (dwrite_3.h,
+    // IDWriteFontCollection3::GetExpirationEvent). Null when the collection has no such interface.
+    private EventWaitHandle? ExpirationEvent()
+    {
+        IDWriteFontCollection3* collection3;
+        Guid iid = IID.IID_IDWriteFontCollection3;
+        if (FAILED(_collection->QueryInterface(&iid, (void**)&collection3)))
+        {
+            return null;
+        }
+
+        try
+        {
+            HANDLE handle = collection3->GetExpirationEvent();
+            return handle.Value == null
+                ? null
+                : new EventWaitHandle(false, EventResetMode.ManualReset)
+                {
+                    SafeWaitHandle = new Microsoft.Win32.SafeHandles.SafeWaitHandle((nint)handle.Value, ownsHandle: false),
+                };
+        }
+        finally
+        {
+            _ = collection3->Release();
+        }
+    }
+
+    private void ReleaseWaitHandle()
+    {
+        _waitHandle?.Dispose();
+        _waitHandle = null;
+    }
+
+    // On the UI thread, after the collection expired: the collection and the fallback again, the family lists dropped, the fonts
+    // opened retired, the next wait, then the notice (design §4.5, "UI スレッドの作業").
+    private void Refresh()
+    {
+        if (_factory is null)
+        {
+            return;
+        }
+
+        _ = _wait?.Unregister(null);
+        _wait = null;
+        ReleaseWaitHandle();
+        _retry?.Dispose();
+        _retry = null;
+
+        // checkForUpdates: the collection is known to be stale, so DirectWrite looks at once (Microsoft Learn,
+        // IDWriteFactory::GetSystemFontCollection). A failure keeps the old collection, the fonts, and the fallback, and raises
+        // nothing: the old collection's event stays set, so the provider does not wait on it, and tries again on a timer, after 1 s
+        // and then twice as long each time, up to a minute.
+        IDWriteFontCollection* collection;
+        if (CollectionFails?.Invoke() == true || FAILED(_factory->GetSystemFontCollection(&collection, BOOL.TRUE)))
+        {
+            _retry = Time.CreateTimer(
+                static state =>
+                {
+                    // On a timer's thread: nothing but the post, as the wait's callback.
+                    var provider = (DirectWriteFontProvider)state!;
+                    provider._changes!.Post(provider._onExpiredOnUiThread, provider);
+                },
+                this,
+                _retryDelay,
+                Timeout.InfiniteTimeSpan
+            );
+            _retryDelay = _retryDelay * 2 < LastRetry ? _retryDelay * 2 : LastRetry;
+            return;
+        }
+
+        _retryDelay = FirstRetry;
+        IDWriteFontFallback* fallback;
+        if (SUCCEEDED(_factory->GetSystemFontFallback(&fallback)))
+        {
+            Release(ref _fallback);
+            _fallback = fallback;
+        }
+
+        Release(ref _collection);
+        _collection = collection;
+
+        _families = null;
+        _picks.Clear();
+
+        // The emoji font is one of the fonts retired here: the next emoji asks DirectWrite for it again in the new collection.
+        _emoji = null;
+        foreach ((byte[] key, uint face, Font font) in _fonts)
+        {
+            _retired.Add((key, face, font));
+            _retiredFonts.Add(font);
+        }
+
+        _fonts.Clear();
+        Wait();
+        FontsChanged?.Invoke();
     }
 
     private static string SystemUiFontFamily()
@@ -444,24 +814,27 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
         return locale;
     }
 
-    // Takes the reference MapCharacters returned, and releases it. A font whose file is not on the disk (a cloud font Windows has not downloaded: its loader is not the local one) cannot be
-    // mapped, so it counts as no font, and the range goes to the bundled font: the fallback still ends (design §4.5), where
-    // throwing would stop every split of such a text (PR #152's review). When the request's base collection was the app fonts'
-    // (app), a registered file is mapped back to its registered font.
+    // Takes the reference MapCharacters returned, and releases it. A font whose file is not on the disk (a cloud font Windows has not
+    // downloaded: its loader is not the local one) cannot be mapped, so it counts as no font, and the range goes to the bundled font:
+    // the fallback still ends (design §4.5), where throwing would stop every split of such a text (PR #152's review). When the
+    // request's base collection was the app fonts' (app), a registered file is mapped back to its registered font. The file is read
+    // from the font's reference, not from its face: making a face took about 60 µs of each call (roadmap row T23).
     private Font? FontOf(IDWriteFont* mapped, bool app)
     {
-        IDWriteFontFace* face = null;
+        IDWriteFont3* font3 = null;
+        IDWriteFontFaceReference* reference = null;
         IDWriteFontFile* file = null;
         try
         {
-            ThrowIfFailed(mapped->CreateFontFace(&face), "IDWriteFont::CreateFontFace");
-            uint files = 1;
-            ThrowIfFailed(face->GetFiles(&files, &file), "IDWriteFontFace::GetFiles");
+            Guid iid = IID.IID_IDWriteFont3;
+            ThrowIfFailed(mapped->QueryInterface(&iid, (void**)&font3), "IDWriteFont::QueryInterface(IDWriteFont3)");
+            ThrowIfFailed(font3->GetFontFaceReference(&reference), "IDWriteFont3::GetFontFaceReference");
+            ThrowIfFailed(reference->GetFontFile(&file), "IDWriteFontFaceReference::GetFontFile");
             void* key;
             uint keySize;
             ThrowIfFailed(file->GetReferenceKey(&key, &keySize), "IDWriteFontFile::GetReferenceKey");
             var keyBytes = new ReadOnlySpan<byte>(key, (int)keySize);
-            uint index = face->GetIndex();
+            uint index = reference->GetFontFaceIndex();
 
             // Only a request with the app fonts as its base collection can get one of them back: the system's fallback maps to
             // the OS's fonts, so a request of another family asks the file nothing more (PR #713's review).
@@ -478,19 +851,35 @@ public sealed unsafe class DirectWriteFontProvider : IFontProvider, IDisposable
                 }
             }
 
+            // A font opened before a change of the OS's fonts and chosen again comes back, not opened twice (design §4.5, "退いた
+            // フォント").
+            for (int i = 0; i < _retired.Count; i++)
+            {
+                (byte[] known, uint knownFace, Font font) = _retired[i];
+                if (knownFace == index && keyBytes.SequenceEqual(known))
+                {
+                    _retired.RemoveAt(i);
+                    _ = _retiredFonts.Remove(font);
+                    _fonts.Add((known, knownFace, font));
+                    return font;
+                }
+            }
+
             if (PathOf(file, key, keySize) is not { } path)
             {
                 return null;
             }
 
             var opened = Font.FromFile(path, (int)index);
+            opened.MakeClosable(Time);
             _fonts.Add((keyBytes.ToArray(), index, opened));
             return opened;
         }
         finally
         {
             Release(ref file);
-            Release(ref face);
+            Release(ref reference);
+            Release(ref font3);
             _ = mapped->Release();
         }
     }

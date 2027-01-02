@@ -27,6 +27,24 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     }
 
     /// <summary>
+    /// Gets the signal of the grid's sorting, which the app reads and writes (design §13.1, "並べ替えの公開の形"; the owner's decision
+    /// on Issue #2024's comment 8091861958): the columns the rows are sorted by, the first before the others, each with its
+    /// direction. A press on a header (or Enter or Space on it) sorts by that column alone: turned when the rows were sorted by it,
+    /// rising otherwise; with Shift it adds the column at the end, rising, or turns its direction where it is. The grid sorts a view of the
+    /// items and leaves the app's list as it is; the sort is stable, so that rows with equal values keep the list's order. A column
+    /// the grid does not have, or that cannot sort, is passed over. <see langword="null"/>, the default, for a signal of the grid's
+    /// own.
+    /// </summary>
+    public Signal<IReadOnlyList<DataGridSort<TColumnKey>>>? Sort { get; init; }
+
+    /// <summary>
+    /// Gets what sorts the rows in the grid's place (design §13.1, "並べ替えの公開の形"), such as a database that sorts them itself:
+    /// given the items and the sorting, it returns the indexes of the items in the order the rows show, the first row's first; an
+    /// index it leaves out hides its item. <see langword="null"/>, the default, for the grid's own sort by the columns' values.
+    /// </summary>
+    public Func<IReadOnlyList<T>, IReadOnlyList<DataGridSort<TColumnKey>>, IReadOnlyList<int>>? SortRows { get; init; }
+
+    /// <summary>
     /// Gets the signal of the grid's current cell, which the app reads and writes (design §13.1, "編集できる表", "今のセルを読み書きする",
     /// as WCT's DataGrid's <c>CurrentColumn</c> and <c>CurrentCellChanged</c>): the grid writes it when the keys, a press, or the focus
     /// move the cell, and a cell the app writes becomes the current one, scrolled into view, its row taking the focus when the grid
@@ -40,6 +58,13 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     /// Gets what a change of a column's width does to the other columns; <see cref="ColumnResizeMode.Grow"/> by default.
     /// </summary>
     public ColumnResizeMode ResizeMode { get; init; }
+
+    /// <summary>
+    /// Gets the number of columns from the first that stay at the start of the view while the rows scroll across (design §3.4, "先頭の列の
+    /// 固定"; <see cref="VirtualColumns.FrozenCount"/>); 0, the default, freezes none. While they are as wide as the view or wider, the
+    /// whole row scrolls.
+    /// </summary>
+    public int FrozenCount { get; init; }
 
     /// <summary>
     /// Gets how much a column's width changes at each key, in logical pixels, 10 by default (design §13.1, round 2's question 6): Alt
@@ -117,6 +142,58 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     /// makes.
     /// </summary>
     public Func<DataGridCellLook, Element>? Cell { get; init; }
+
+    /// <summary>
+    /// Gets what makes the frame of a refused value over the editing cell (design §13.1, "受け付けられない値の見せ方"; WCT's
+    /// InvalidVisualElement): it is given whether a refused commit's reason stands, and returns a node that draws the frame while it
+    /// does, which the grid puts last in the cell, over its other children, when the editing begins, and takes out when it ends, so
+    /// that only the editing cell holds one. <see langword="null"/>, the default, for none.
+    /// </summary>
+    public Func<IReadOnlySignal<bool>, Element>? ErrorFrame { get; init; }
+
+    /// <summary>
+    /// Gets what makes the field of the default editor, which a column of strings with no <c>Editor</c> edits in (design §13.1,
+    /// "編集中のセルの見た目"): it is given the copy of the cell's text and the field's options, the selection and the submit that
+    /// commits, and returns the field, which takes the content's place in the cell. <see langword="null"/>, the default, for
+    /// <see cref="Primitive.TextField(Signal{string}, TextFieldOptions?)"/>.
+    /// </summary>
+    public Func<Signal<string>, TextFieldOptions, Element>? TextEditor { get; init; }
+
+    /// <summary>
+    /// Gets what makes the number box of the default editor of a column of <see cref="int"/> or <see cref="double"/>, or their nullable
+    /// types, with no <c>Editor</c> (design §13.1, "列の型ごとの既定の編集の部品"): it is given the box's value and options, and returns the
+    /// box. <see langword="null"/>, the default, for <see cref="Primitive.NumberBox(Signal{double?}, NumberBoxOptions?)"/>.
+    /// </summary>
+    public Func<Signal<double?>, NumberBoxOptions, Element>? NumberEditor { get; init; }
+
+    /// <summary>
+    /// Gets what makes the number box of the default editor of a column of <see cref="decimal"/> or <see cref="Nullable{T}"/> of it,
+    /// with no <c>Editor</c>; <see langword="null"/>, the default, for
+    /// <see cref="Primitive.NumberBox(Signal{decimal?}, NumberBoxOptions?)"/>.
+    /// </summary>
+    public Func<Signal<decimal?>, NumberBoxOptions, Element>? DecimalEditor { get; init; }
+
+    /// <summary>
+    /// Gets what makes the date picker of the default editor of a column of <see cref="DateOnly"/> or <see cref="Nullable{T}"/> of it,
+    /// with no <c>Editor</c>; <see langword="null"/>, the default, for
+    /// <see cref="Primitive.CalendarDatePicker(Signal{DateOnly?}, CalendarDatePickerOptions?)"/>.
+    /// </summary>
+    public Func<Signal<DateOnly?>, CalendarDatePickerOptions, Element>? DateEditor { get; init; }
+
+    /// <summary>
+    /// Gets what makes the date and time field of the default editor of a column of <see cref="DateTime"/> or
+    /// <see cref="Nullable{T}"/> of it, with no <c>Editor</c>; <see langword="null"/>, the default, for
+    /// <see cref="Primitive.DateTimeField(Signal{DateTime?}, DateTimeFieldOptions?)"/>.
+    /// </summary>
+    public Func<Signal<DateTime?>, DateTimeFieldOptions, Element>? DateTimeEditor { get; init; }
+
+    /// <summary>
+    /// Gets what makes the check box of a cell of a column of <see cref="bool"/> or <see cref="Nullable{T}"/> of it with no
+    /// <c>Format</c> (design §13.1, "チェックボックスの列"): it is given the box's state, which follows the row's value, and options, of
+    /// three states for <see cref="Nullable{T}"/>, and returns the box. A press or Space on the cell turns the value and commits it.
+    /// <see langword="null"/>, the default, for <see cref="Primitive.Checkbox(Element, Signal{bool?}, CheckboxOptions?)"/>.
+    /// </summary>
+    public Func<Signal<bool?>, CheckboxOptions, Element>? CheckCell { get; init; }
 
     /// <summary>
     /// Gets what makes a column's header around the content its column made and the grip at its right edge (design §13.1, "Table",

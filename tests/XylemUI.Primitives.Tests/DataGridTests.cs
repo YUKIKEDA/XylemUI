@@ -108,6 +108,121 @@ public sealed class DataGridTests
     }
 
     /// <summary>
+    /// A press and a move from row to row leave the position across of a grid while the current column shows; a key brings the
+    /// current column back into the view when it does not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - r0 focused, the current cell (r0, 5), the grid scrolled to 250 across, where column 5 shows.
+    ///
+    /// Steps:
+    /// - Down; read the current cell and the position across. Click (r2, 5); read them. Scroll to 1,000, past column 5; settle; Down;
+    ///   read them.
+    ///
+    /// Expected:
+    /// - (r1, 5) at 250; (r2, 5) at 250; (r3, 5) at 500, the column's start.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RowToRow_KeepsThePositionAcross_OrShowsTheCurrentColumn()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(scene.RowElement("r0"));
+        _ = scene.App.PumpAndSettle();
+        scene.Current.Set(new DataGridCellKey<string, int>("r0", 5));
+        _ = scene.App.PumpAndSettle();
+        scene.Scroll.ScrollTo(new System.Numerics.Vector2(250, 0));
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(Key.Down);
+        (DataGridCellKey<string, int>? Cell, float X) down = (scene.Current.Peek(), scene.Scroll.OffsetValue.X);
+        scene.Click(scene.Cell("r2", 5));
+        (DataGridCellKey<string, int>? Cell, float X) pressed = (scene.Current.Peek(), scene.Scroll.OffsetValue.X);
+        scene.Scroll.ScrollTo(new System.Numerics.Vector2(1_000, 0));
+        _ = scene.App.PumpAndSettle();
+        scene.Press(Key.Down);
+
+        Assert.Equal((new DataGridCellKey<string, int>("r1", 5), 250f), down);
+        Assert.Equal((new DataGridCellKey<string, int>("r2", 5), 250f), pressed);
+        Assert.Equal((new DataGridCellKey<string, int>("r3", 5), 500f), (scene.Current.Peek(), scene.Scroll.OffsetValue.X));
+    }
+
+    /// <summary>
+    /// Each key that moves from row to row leaves the position across while the current column shows, and brings the column into the
+    /// view when it does not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - r0 focused, then the current cell (r50, 5), the grid scrolled to 250 across, where column 5 shows.
+    ///
+    /// Steps:
+    /// - The key; read the current cell and the position across. Scroll to 1,000, past column 5; settle; the key again; read them.
+    ///
+    /// Expected:
+    /// - Another row each time, in column 5; at 250, then at 500, the column's start.
+    /// </remarks>
+    /// <param name="key">The key.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(Key.Up)]
+    [InlineData(Key.Down)]
+    [InlineData(Key.PageUp)]
+    [InlineData(Key.PageDown)]
+    public async Task EachKeyToAnotherRow_KeepsThePositionAcross_OrShowsTheCurrentColumn(Key key)
+    {
+        await using Scene scene = await Scene.StartAsync();
+        _ = scene.App.Focus(scene.RowElement("r0"));
+        _ = scene.App.PumpAndSettle();
+        scene.Current.Set(new DataGridCellKey<string, int>("r50", 5));
+        _ = scene.App.PumpAndSettle();
+        scene.Scroll.ScrollTo(scene.Scroll.OffsetValue with { X = 250 });
+        _ = scene.App.PumpAndSettle();
+
+        scene.Press(key);
+        (DataGridCellKey<string, int> shown, float keeps) = (scene.Current.Peek()!.Value, scene.Scroll.OffsetValue.X);
+        scene.Scroll.ScrollTo(scene.Scroll.OffsetValue with { X = 1_000 });
+        _ = scene.App.PumpAndSettle();
+        scene.Press(key);
+        (DataGridCellKey<string, int> hidden, float reveals) = (scene.Current.Peek()!.Value, scene.Scroll.OffsetValue.X);
+
+        Assert.Equal((5, 250f), (shown.Column, keeps));
+        Assert.Equal((5, 500f), (hidden.Column, reveals));
+        Assert.Equal(3, new[] { "r50", shown.Row, hidden.Row }.Distinct().Count());
+    }
+
+    /// <summary>
+    /// The grid's FrozenCount freezes its first columns as a table's does (design §3.4, "先頭の列の固定"): a frozen cell made current
+    /// stays where it is drawn, with no scroll.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single grid with two columns frozen, r0 focused; the box for assistive technology of r0's active descendant, its cell of
+    ///   column 0, read.
+    ///
+    /// Steps:
+    /// - End; Home; read the current cell, the position across, and the box of r0's active descendant.
+    ///
+    /// Expected:
+    /// - (r0, 0); 1,600 still, where End took it; the same box.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FrozenCount_FreezesTheFirstColumns_AndAFrozenCurrentCellScrollsNothing()
+    {
+        await using Scene scene = await Scene.StartAsync(options: new() { FrozenCount = 2 });
+        _ = scene.App.Focus(scene.RowElement("r0"));
+        _ = scene.App.PumpAndSettle();
+        Rect start = scene.BoxOfActive("r0");
+
+        scene.Press(Key.End);
+        scene.Press(Key.Home);
+
+        Assert.Equal(new DataGridCellKey<string, int>("r0", 0), scene.Current.Get());
+        Assert.Equal(1600, scene.Scroll.Offset.Get().X);
+        Assert.Equal(start, scene.BoxOfActive("r0"));
+    }
+
+    /// <summary>
     /// End moves the current cell to the row's last column, scrolling it into view, Right there stays, and the row's active
     /// descendant is the cell the scroll made; Home moves to the first column; Control and the arrows across do the same.
     /// </summary>
@@ -279,7 +394,7 @@ public sealed class DataGridTests
 
     /// <summary>
     /// A cell the grid cannot make current, of a row no item has or of a column the grid does not have, is written back to the
-    /// current one; a column that leaves the columns gives way to the first column.
+    /// current one; a column that leaves the columns gives way to the next column that is still shown.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -289,11 +404,11 @@ public sealed class DataGridTests
     /// - Write (x, 1); settle; read the current cell. Write (r0, 40); settle; read it. Take column 2 out of the columns; settle; read it.
     ///
     /// Expected:
-    /// - (r0, 2). (r0, 2). (r0, 0).
+    /// - (r0, 2). (r0, 2). (r0, 3).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task CellNotThere_IsWrittenBack_AndAGoneColumnGivesWayToTheFirst()
+    public async Task CellNotThere_IsWrittenBack_AndAGoneColumnGivesWayToTheNext()
     {
         await using Scene scene = await Scene.StartAsync();
         _ = scene.App.Focus(scene.RowElement("r0"));
@@ -312,21 +427,23 @@ public sealed class DataGridTests
 
         Assert.Equal(new DataGridCellKey<string, int>("r0", 2), noRow);
         Assert.Equal(new DataGridCellKey<string, int>("r0", 2), noColumn);
-        Assert.Equal(new DataGridCellKey<string, int>("r0", 0), scene.Current.Get());
+        Assert.Equal(new DataGridCellKey<string, int>("r0", 3), scene.Current.Get());
     }
 
     /// <summary>
-    /// The look of a cell is told whether the cell is current, and the cell it makes is the grid's cell.
+    /// The look of a cell is told whether the cell is current and whether the last column meets the box's end, one signal for the
+    /// grid, and the cell it makes is the grid's cell.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A single grid whose look wraps each cell's content in a box and keeps the signal of whether it is current; r0 focused.
+    /// - A single grid of 20 columns wider than its box, whose look wraps each cell's content in a box and keeps the signals of
+    ///   whether it is current and whether the end meets the box's; r0 focused.
     ///
     /// Steps:
     /// - Right; read the signals of r0's cells of columns 0 and 1, and the role of the look of r0's cell of column 1.
     ///
     /// Expected:
-    /// - False, true; GridCell.
+    /// - False, true; one signal of the end for both cells, false, as the columns go past the box; GridCell.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -334,6 +451,7 @@ public sealed class DataGridTests
     {
         var current = new Dictionary<NodeHandle, IReadOnlySignal<bool>>();
         var looks = new Dictionary<NodeHandle, Element>();
+        var ends = new Dictionary<NodeHandle, IReadOnlySignal<bool>>();
         await using Scene scene = await Scene.StartAsync(
             options: new()
             {
@@ -341,6 +459,7 @@ public sealed class DataGridTests
                 {
                     Element cell = Box(look.Content);
                     current[look.Content.Node] = look.IsCurrent;
+                    ends[look.Content.Node] = look.MeetsEnd;
                     looks[look.Content.Node] = cell;
                     return cell;
                 },
@@ -353,6 +472,8 @@ public sealed class DataGridTests
 
         Assert.False(current[scene.Cell("r0", 0).Node].Get());
         Assert.True(current[scene.Cell("r0", 1).Node].Get());
+        Assert.Same(ends[scene.Cell("r0", 0).Node], ends[scene.Cell("r0", 1).Node]);
+        Assert.False(ends[scene.Cell("r0", 0).Node].Get());
         Assert.Equal(SemanticsRole.GridCell, scene.App.AccessibilityTree().Find(looks[scene.Cell("r0", 1).Node].Node)!.Role);
     }
 
@@ -444,6 +565,9 @@ public sealed class DataGridTests
 
         // The node a row tells as its active descendant; none when it tells none.
         public NodeHandle ActiveOf(string row) => App.AccessibilityOf(RowElement(row)).ActiveDescendant.Node;
+
+        // The box for assistive technology of the cell a row tells as its active descendant.
+        public Rect BoxOfActive(string row) => App.AccessibilityOf(new Element(App.Tree, ActiveOf(row))).Bounds;
 
         private Element MakeCell(string row, int column)
         {

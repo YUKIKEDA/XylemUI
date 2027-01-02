@@ -47,19 +47,47 @@ public static partial class Primitive
         return Button(Elements.Text(label), onClick);
     }
 
-    // A node's origin in the window's logical pixels: its layout box, moved by the scroll of the boxes it is in, as the frame draws
-    // it (UiTree.StuckShiftOf: a pinned child does not move with its container's scroll).
+    // A node's origin in the window's logical pixels: its layout box, moved by the scroll and the zoom of the boxes it is in, as the
+    // frame draws it (UiTree.IntoParent: a pinned child does not move with its container's scroll; UiTree.StuckShiftOf).
     private static Vector2 WindowOrigin(UiTree tree, NodeHandle node)
     {
         Rect rect = tree.Nodes.GetRef(node).Layout.Rect;
         var point = new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(node);
-        for (NodeHandle parent = tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = tree.Nodes.GetRef(parent).Parent)
+        NodeHandle below = node;
+        for (NodeHandle parent = tree.Nodes.GetRef(node).Parent; !parent.IsNone; below = parent, parent = tree.Nodes.GetRef(parent).Parent)
         {
             Rect box = tree.Nodes.GetRef(parent).Layout.Rect;
-            point += new Vector2(box.X, box.Y) - tree.ScrollOffsetOf(parent) + tree.StuckShiftOf(parent);
+            point = tree.IntoParent(below, point) + new Vector2(box.X, box.Y) + tree.StuckShiftOf(parent);
         }
 
         return point;
+    }
+
+    // How much the frame scales a node's box: the factors of the boxes that zoom above it, but those a pinned child is drawn outside
+    // of (UiTree.IntoParent).
+    private static float WindowScale(UiTree tree, NodeHandle node)
+    {
+        float scale = 1;
+        NodeHandle below = node;
+        for (NodeHandle parent = tree.Nodes.GetRef(node).Parent; !parent.IsNone; below = parent, parent = tree.Nodes.GetRef(parent).Parent)
+        {
+            if (!tree.Nodes.GetRef(below).Layout.Style.Pinned && tree.Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
+            {
+                scale *= tree.ScrollStateOf(parent)?.ZoomValue ?? 1;
+            }
+        }
+
+        return scale;
+    }
+
+    // A point of the window, in logical pixels, in a node's border box: the inverse of WindowOrigin and WindowScale, from the root
+    // down (UiTree.FromParent).
+    private static Vector2 LocalPoint(UiTree tree, NodeHandle node, Vector2 window)
+    {
+        NodeHandle parent = tree.Nodes.GetRef(node).Parent;
+        Vector2 at = tree.FromParent(node, parent.IsNone ? window : LocalPoint(tree, parent, window));
+        Rect rect = tree.Nodes.GetRef(node).Layout.Rect;
+        return at - (new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(node));
     }
 
     // Adds a button's keys to a node: Space, and Enter when the part takes it (a check box and a radio do not, design §13.1, "The
@@ -107,7 +135,7 @@ public static partial class Primitive
                 e.StopPropagation();
 
                 // The first press alone counts: while the pointer holds the button, Space does nothing (Issue #1707).
-                if (!e.IsRepeat && (tree.Nodes.GetRef(pressed).Pseudo & PseudoState.Pressed) == 0)
+                if (!e.IsRepeat && (tree.WrittenStatesOf(pressed) & PseudoState.Pressed) == 0)
                 {
                     _spaceDown = true;
                     tree.PressByKey(pressed, on: true);
@@ -118,7 +146,7 @@ public static partial class Primitive
         public void Up(in KeyEvent e)
         {
             // Pressed is gone when the button was disabled meanwhile, whose handlers missed the focus-out (PR #360's review).
-            if (e.TargetNode != node || e.Key != Key.Space || !_spaceDown || (tree.Nodes.GetRef(pressed).Pseudo & PseudoState.Pressed) == 0)
+            if (e.TargetNode != node || e.Key != Key.Space || !_spaceDown || (tree.WrittenStatesOf(pressed) & PseudoState.Pressed) == 0)
             {
                 _spaceDown &= e.Key != Key.Space;
                 return;

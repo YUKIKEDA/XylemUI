@@ -1248,8 +1248,9 @@ public static class SearchFieldActions
 public static class TokenFieldActions
 {
     /// <summary>
-    /// Moves the focus to the last chip while the caret is at the start of the text with no selection; otherwise does what the key
-    /// does in a text field (Backspace deletes, Left moves). The default of Backspace and Left in the token field's text field.
+    /// Moves the focus to the last chip while the caret is at the start of the text with no selection (for Left in a text read right
+    /// to left, at its end, which is beside the chips); otherwise does what the key does in a text field (Backspace deletes, Left
+    /// moves). The default of Backspace and Left in the token field's text field.
     /// </summary>
     [Action("tokenfield::FocusLastChip")]
     public sealed class FocusLastChip : IAction
@@ -1433,4 +1434,18 @@ public static class ColorAreaActions
         /// <inheritdoc/>
         internal override bool ToEdge => true;
     }
+}
+
+/// <summary>
+/// The actions a part that edits sends to the fields inside it (design §13.1, "編集できる表", "確定の前に読む"); none has a name or a
+/// key.
+/// </summary>
+internal static class EditorActions
+{
+    /// <summary>
+    /// Asks the field the route starts from, and the fields around it, to read the text typed and not read yet, as the focus leaving
+    /// would: a data grid sends it before it commits its editing, so that the text a number box, a date picker, or a date and time
+    /// field holds is not lost on Tab or a press elsewhere. A field that reads lets the action go on, for the field around it.
+    /// </summary>
+    internal sealed class ReadInput : IAction;
 }

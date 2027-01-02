@@ -364,6 +364,7 @@ internal static class ThemeFollowCost
         private readonly NoWindow _window;
         private readonly SceneSettings _settings = new(OsLight);
         private readonly WindowCore _core;
+        private readonly GlyphAtlas _atlas;
         private readonly UiTree _tree;
         private readonly FluentTheme _appLight = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
         private readonly FluentTheme _appDark = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null);
@@ -411,7 +412,8 @@ internal static class ThemeFollowCost
             // In one batch, as an app's parts are made by its root function, a Show, a For, or a handler (Issue #1614).
             Action make = () => _scope = Scope.Create(_body);
             _build = () => ReactiveRuntime.Batch(make);
-            _core.Connect(_window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer()), Color.FromRgb(0xFFFFFF));
+            _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
+            _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF));
             _window.Attach();
             _core.Mount(Root, FluentRoot.Wrap, OsLight, "theme-follow", new Size(Width, Height), 1);
             _window.RootMounted();
@@ -649,6 +651,7 @@ internal static class ThemeFollowCost
         {
             // The core disposes the root scope, which owns the buttons, then the window and the atlas; the text tools go after it.
             _core.Dispose();
+            _atlas.Dispose();
             _text.Dispose();
             _fonts.Dispose();
         }
@@ -844,11 +847,17 @@ internal static class ThemeFollowCost
 
         public void SetState(WindowState state) { }
 
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
+
         public TextRenderingParameters TextRendering => TextRenderingParameters.Default;
 
         public IRenderTarget Target { get; } = new NoTarget();
 
         public IFrameScheduler FrameScheduler => scheduler;
+
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
 
         public IPointerPlatform Pointer { get; } = new NoPlatform();
 
@@ -866,6 +875,16 @@ internal static class ThemeFollowCost
 
         public void Activate() { }
 
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
+
+        public void SetEnabled(bool enabled) { }
+
+        public bool HearsAnnouncements => false;
+
+        public void Announce(string message, AnnouncePriority priority) { }
+
         public void RequestClose() { }
 
         public void Minimize() { }
@@ -875,6 +894,12 @@ internal static class ThemeFollowCost
         public void SetDarkTitleBar(bool dark) => DarkTitleBar = dark;
 
         public void Dispose() { }
+    }
+
+    // The scene's file dialogs: the scene opens none, and one asked for closes at once without a choice.
+    internal sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
     }
 
     // The OS's settings of the scene: a change of the appearance that differs from the one before raises Changed, as the Windows
@@ -915,7 +940,7 @@ internal static class ThemeFollowCost
     {
         public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     private sealed class NoPlatform : IPointerPlatform

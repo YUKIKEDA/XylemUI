@@ -17,18 +17,19 @@ public sealed class InfoBarTests
     /// <summary>
     /// An informational and a successful info bar are statuses, read politely; one with a warning and one with an error are alerts,
     /// read at once; each is named by the text of its title and its message, and the action and the close button stay nodes of their
-    /// own (design §13.1, "InfoBar"; decisions of the 11th round and question 9).
+    /// own (design §13.1, "InfoBar"; decisions of the 11th round and question 9). The action is read out with the bar, and the close
+    /// button is not (Issue #1935).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - For each severity, an open info bar with the title "Saved", the message "All files are on the disk.", and an action "Undo".
     ///
     /// Steps:
-    /// - Read the bar's role, live setting, name, and count of children, and find the buttons under it.
+    /// - Read the bar's role, live setting, name, and count of children, and the live settings of the buttons under it.
     ///
     /// Expected:
     /// - Status and Polite for Informational and Success; Alert and Assertive for Warning and Error; each named
-    ///   "Saved All files are on the disk.", with two children, the buttons "Undo" and "Close".
+    ///   "Saved All files are on the disk.", with two children, the button "Undo" with the bar's live setting and "Close" with Off.
     /// </remarks>
     /// <param name="severity">The severity.</param>
     /// <param name="role">The role expected.</param>
@@ -54,8 +55,9 @@ public sealed class InfoBarTests
         AccessibilityNodeInfo read = scene.Read();
 
         Assert.Equal((role, live, "Saved All files are on the disk.", 2), (read.Role, read.Live, read.Name, read.ChildCount));
-        Assert.Single(scene.App.FindByRole(SemanticsRole.Button, "Undo"));
-        Assert.Single(scene.App.FindByRole(SemanticsRole.Button, "Close"));
+        Element undo = Assert.Single(scene.App.FindByRole(SemanticsRole.Button, "Undo"));
+        Element close = Assert.Single(scene.App.FindByRole(SemanticsRole.Button, "Close"));
+        Assert.Equal((live, SemanticsLive.Off), (scene.App.AccessibilityOf(undo).Live, scene.App.AccessibilityOf(close).Live));
     }
 
     /// <summary>
@@ -97,6 +99,50 @@ public sealed class InfoBarTests
         Assert.Equal(40f, openTop);
         Assert.Single(openFound);
         Assert.Equal(0f, scene.AfterTop());
+    }
+
+    /// <summary>
+    /// A bar that closes is announced, once each time, by the priority of its severity; one that opens, or that is made closed, is not
+    /// (design §4.4.1, "命令で読ませる口", the table of the parts' scenes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A closed info bar "Offline" of the case's severity.
+    ///
+    /// Steps:
+    /// - Settle; open the bar and settle; close it and settle, twice.
+    ///
+    /// Expected:
+    /// - No announcement before the first close; then "InfoBar dismissed" once after each close, important for a warning and an error
+    ///   and normal for the others.
+    /// </remarks>
+    /// <param name="severity">The severity.</param>
+    /// <param name="priority">The priority of its announcement.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(InfoSeverity.Informational, AnnouncePriority.Normal)]
+    [InlineData(InfoSeverity.Success, AnnouncePriority.Normal)]
+    [InlineData(InfoSeverity.Warning, AnnouncePriority.Important)]
+    [InlineData(InfoSeverity.Error, AnnouncePriority.Important)]
+    public async Task Closing_IsAnnounced_ByItsSeverity(InfoSeverity severity, AnnouncePriority priority)
+    {
+        Signal<bool> isOpen = Signal.Create(false);
+        await using Scene scene = await Scene.StartAsync(isOpen, new InfoBarContent("Offline") { Severity = severity });
+        isOpen.Set(true);
+        _ = scene.App.PumpAndSettle();
+        int before = scene.App.Announcements.Count;
+
+        isOpen.Set(false);
+        _ = scene.App.PumpAndSettle();
+        int first = scene.App.Announcements.Count;
+        isOpen.Set(true);
+        _ = scene.App.PumpAndSettle();
+        isOpen.Set(false);
+        _ = scene.App.PumpAndSettle();
+
+        var closed = new HeadlessAnnouncement("InfoBar dismissed", priority);
+        Assert.Equal((0, 1), (before, first));
+        Assert.Equal([closed, closed], scene.App.Announcements);
     }
 
     /// <summary>

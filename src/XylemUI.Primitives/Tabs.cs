@@ -19,7 +19,8 @@ public static partial class Primitive
     /// ask to move the selected tab one place (<see cref="TabStripOptions{T}.MoveRequested"/>), up to the ends, and Control+F4 asks
     /// to close it when it can be closed (<see cref="TabStripOptions{T}.CloseRequested"/>); a content that had the focus when its
     /// tab closed gives it to the content shown next, as Control+Tab does. Assistive technology reads each content as the
-    /// panel of its tab: the tab controls the panel, and the panel is named by the tab.
+    /// panel of its tab: the tab controls the panel, and the panel is named by the tab. Where the set has a height, the content
+    /// takes what the strip leaves of it.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the tabs apart.</typeparam>
@@ -69,6 +70,20 @@ public static partial class Primitive
         private StackState<T, TKey> _stack = null!;
         private UiTree _tree = null!;
 
+        /// <summary>
+        /// Gets the strip, once the set is built.
+        /// </summary>
+        public TabStripState<T, TKey> Strip => _strip;
+
+        // What sets up the strip before it is built.
+        public Action<TabStripState<T, TKey>>? Prepare { get; set; }
+
+        /// <summary>
+        /// Gives the focus to the content of the selected key: to the node of it that had the focus last, else its first node that can
+        /// take it, else the selected tab.
+        /// </summary>
+        public void FocusContent() => _stack.FocusShown();
+
         public Element Build(
             IReadOnlySignal<IReadOnlyList<T>> items,
             Func<T, TKey> key,
@@ -79,6 +94,7 @@ public static partial class Primitive
         )
         {
             _strip = new TabStripState<T, TKey>(items, key, selected, tab, stripOptions);
+            Prepare?.Invoke(_strip);
             Element strip = _strip.Build(_links.TabMade);
             _strip.Closing = Closing;
             _tree = strip.Tree!;
@@ -94,7 +110,7 @@ public static partial class Primitive
                 select: selected.Set,
                 neighborOf: _strip.Neighbor
             );
-            Element root = stripOptions.Orientation == SemanticsOrientation.Horizontal ? Column(strip, _stack.Element) : Row(strip, _stack.Element);
+            Element root = StripAndStack(strip, _stack.Element, stripOptions.Orientation);
             return root.PartKeyContext(PrimitiveKeyBindings.TabsContext).OnActionsOf<TabsAction>(Act);
         }
 
@@ -128,6 +144,16 @@ public static partial class Primitive
                 return;
             }
 
+            Select(next, tab);
+        }
+
+        /// <summary>
+        /// Selects a key's tab, and moves the focus with it: from the content to the new content, and from the strip to the new tab.
+        /// </summary>
+        /// <param name="next">The key.</param>
+        /// <param name="tab">The node of its tab.</param>
+        public void Select(TKey next, NodeHandle tab)
+        {
             NodeHandle focused = _tree.Focus.Focused;
             bool onStrip = _tree.IsInSubtree(focused, _strip.List);
             if (_tree.IsInSubtree(focused, _stack.Element.Node))
@@ -142,6 +168,14 @@ public static partial class Primitive
             }
         }
     }
+
+    // The strip and the content of the selected key. The content takes the height the strip leaves where the set has one, as WinUI's
+    // TabView gives its content the row of `*` (TabView.xaml lines 14 to 17 and 45); beside the strip, a row does so by itself. The
+    // set shrinks to a height under its content's, which then scrolls.
+    private static Element StripAndStack(Element strip, Element stack, SemanticsOrientation orientation) =>
+        (orientation == SemanticsOrientation.Horizontal ? Column(strip.FlexShrink(0), stack.FlexGrow(1).MinHeight(0)) : Row(strip, stack)).MinHeight(
+            0
+        );
 
     // The content of a tab or a step with no node that takes the focus: the selected tab takes it (WinUI's TabView.cpp lines 998 to
     // 1002).

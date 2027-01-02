@@ -78,6 +78,13 @@ internal sealed class ShowBlock
         _target = shown;
         if (_motion is null || !_hasPart)
         {
+            // A condition set to the other truth and back within one batch runs the effect again with the truth the part stands
+            // for: the part stays. Made again, a part with no fallback would free the empty node that it also takes as its new one.
+            if (_hasPart && shown == _partShown)
+            {
+                return;
+            }
+
             Show(shown);
             return;
         }
@@ -120,7 +127,7 @@ internal sealed class ShowBlock
         }
 
         _leaving = true;
-        _tree.Focus.Lose(Node);
+        _tree.WindowOf(Node).Focus.Lose(Node);
         if (!_part.IsNone)
         {
             Scope.Pause(_part);
@@ -162,8 +169,7 @@ internal sealed class ShowBlock
 
     private void StopMotion() => _presence?.Stop();
 
-    // Shows the part of the condition's truth at once. The effect runs again only when the condition's value changed, and a bool's
-    // change is a change of its truth.
+    // Shows the part of the condition's truth at once. Change calls it only for a truth other than the one the part stands for.
     private void Show(bool shown)
     {
         _partShown = shown;
@@ -182,7 +188,7 @@ internal sealed class ShowBlock
         (NodeHandle next, ScopeHandle nextPart) = part is null ? (Placeholder(), default) : Build(part, !shown);
         if (!first)
         {
-            _tree.Focus.Lose(old);
+            _tree.WindowOf(old).Focus.Lose(old);
             _tree.ReplaceChild(old, next);
         }
 

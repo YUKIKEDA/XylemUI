@@ -4,11 +4,12 @@ namespace XylemUI.ScreenReader.Tests;
 
 /// <summary>
 /// Tells from the entries that NVDA's log gains after a key when NVDA has finished the step, so that the next key goes as soon as
-/// it has (Issue #1585).
+/// it has (Issue #1585), and in the same way when NVDA has read the sample's window at its start (Issue #2022).
 /// </summary>
 /// <remarks>
 /// A step is finished when NVDA has logged the key as its input, every focus event it took has come to its end (spoken, or dropped
-/// with the reason NVDA logs), and its log has then stayed still for <see cref="Quiet"/>. A step that is silent on purpose is one
+/// with the reason NVDA logs), a key of NVDA's own (one with the NVDA key) has been spoken, and its log has then stayed still for
+/// <see cref="Quiet"/>. A step that is silent on purpose is one
 /// whose key NVDA logged and after which nothing came: it ends <see cref="Quiet"/> after its last entry, not at <see cref="Limit"/>.
 /// <para>
 /// The quiet time comes from the logs that CI kept of the failed NVDA tests from 2026-12-20 to 2026-12-22 (38 logs, 670 steps whose
@@ -23,6 +24,14 @@ namespace XylemUI.ScreenReader.Tests;
 /// step waits for the speech: of the 619 queued focus events in those logs, every one was spoken before the next key. On 2026-12-22
 /// NVDA's check of the focus waited 1.33 s for its answer, and the key sent 0.6 s after the last went before it: the focus had moved,
 /// and NVDA dropped the event (run 51083101811).
+/// </para>
+/// <para>
+/// A key of NVDA's own, such as the object navigation of <c>nvda+shift+right</c>, <c>nvda+tab</c>, or <c>nvda+period</c>, moves no
+/// focus: NVDA speaks from its command. Its input is <c>kb(laptop):NVDA+shift+rightArrow</c> (NVDA 546abb2e,
+/// <c>inputCore.py</c> 619 logs <c>gesture.identifiers[0]</c>, which <c>keyboardHandler.py</c> 674 and 774 build with
+/// <c>NVDA</c>), and the step waits for the speech after it. On 2027-01-01 NVDA spoke nothing for 0.67 s after such a key, and the
+/// two next keys went before its speech (Issue #2318, job 164595297033). Each key of NVDA's own that the tests send speaks; one that
+/// does not ends at <see cref="Limit"/> and is marked in the transcript.
 /// </para>
 /// </remarks>
 internal sealed partial class StepWatch
@@ -55,7 +64,11 @@ internal sealed partial class StepWatch
     private TimeSpan _start;
     private TimeSpan _last;
     private bool _received;
+
+    // What NVDA speaks of the window, while the watch waits for its reading at the start; null in a step.
+    private string? _window;
     private bool _speechPending;
+    private bool _commandPending;
     private string? _thread;
     private string _partial = string.Empty;
 
@@ -63,12 +76,25 @@ internal sealed partial class StepWatch
     /// Starts a step: its key was sent at the time.
     /// </summary>
     /// <param name="now">The time.</param>
-    public void Start(TimeSpan now)
+    /// <param name="isKey">Whether the step is a key, which NVDA logs as its input; a drag of the pointer is none.</param>
+    public void Start(TimeSpan now, bool isKey = true) => Start(null, now, isKey);
+
+    /// <summary>
+    /// Starts the wait for NVDA's reading of the sample's window, which comes when NVDA starts with no key: it is done as a step is,
+    /// with the window's title spoken in place of the key's input.
+    /// </summary>
+    /// <param name="title">The window's title.</param>
+    /// <param name="now">The time.</param>
+    public void StartWindow(string title, TimeSpan now) => Start($"'{title}'", now, isKey: true);
+
+    private void Start(string? window, TimeSpan now, bool isKey)
     {
+        _window = window;
         _start = now;
         _last = now;
-        _received = false;
+        _received = !isKey;
         _speechPending = false;
+        _commandPending = false;
         _open.Clear();
     }
 
@@ -115,7 +141,7 @@ internal sealed partial class StepWatch
     /// </summary>
     /// <param name="now">The time.</param>
     /// <returns>Whether the next key can go.</returns>
-    public bool IsDone(TimeSpan now) => _received && _open.Count == 0 && !_speechPending && now - _last >= Quiet;
+    public bool IsDone(TimeSpan now) => _received && _open.Count == 0 && !_speechPending && !_commandPending && now - _last >= Quiet;
 
     /// <summary>
     /// Gets whether the step has waited for <see cref="Limit"/>.
@@ -128,9 +154,10 @@ internal sealed partial class StepWatch
     /// Gets what the step still waits for, for the transcript of a step that reached <see cref="Limit"/>.
     /// </summary>
     public string Waiting =>
-        !_received ? "NVDA's input of the key"
+        !_received ? (_window is null ? "NVDA's input of the key" : "NVDA's reading of the window")
         : _open.Count > 0 ? "the end of a focus event NVDA took"
         : _speechPending ? "the speech of a focus event NVDA queued"
+        : _commandPending ? "the speech of NVDA's command"
         : "a still log";
 
     private void Read(string line, TimeSpan now)
@@ -143,11 +170,14 @@ internal sealed partial class StepWatch
         _last = now;
         if (line.StartsWith("Input: ", StringComparison.Ordinal))
         {
-            _received = true;
+            _received |= _window is null;
+            _commandPending |= _window is null && line.Contains(":NVDA+", StringComparison.Ordinal);
         }
         else if (line.StartsWith("Speaking [", StringComparison.Ordinal))
         {
             _speechPending = false;
+            _commandPending = false;
+            _received |= _window is not null && line.Contains(_window, StringComparison.Ordinal);
         }
         else if (line.StartsWith("handleFocusChangedEvent called with element", StringComparison.Ordinal))
         {

@@ -273,10 +273,16 @@ public static partial class Primitive
         private readonly HashSet<TKey> _removedKeys = [];
         private readonly char[] _typed = new char[64];
         private readonly SelectionMode _mode = selection.Mode;
+
+        // How many times the list took new items, which the table reads to find the row at the box's end again after a reorder that
+        // keeps the number of rows and their heights (TableGrid.TrackBottom).
+        private readonly Signal<int> _taken = Signal.Create(0);
         private Func<TKey, bool>? _exists;
         private UiTree _tree = null!;
         private NodeHandle _box;
         private IReadOnlyList<T> _items = [];
+
+        private int _takenCount;
         private ulong _seenVersion;
         private ulong _seenItemsVersion;
         private int _typedLength;
@@ -546,6 +552,7 @@ public static partial class Primitive
             TakeItems(list);
             _items = list;
             _seenItemsVersion = ItemsVersion();
+            _taken.Set(++_takenCount);
             if (!KeepsIndex)
             {
                 // A list signal keeps the index of each key; the keys its splices removed in the batch, and did not put back, leave
@@ -576,7 +583,14 @@ public static partial class Primitive
             KeepRequired();
             ChooseStop();
             NotePlaceAgain();
+            TookItems();
         }
+
+        // The list took new items, and its indices are theirs: a data grid moves its current row after a sort (DataGridState).
+        protected virtual void TookItems() { }
+
+        // The next change of the items keeps the list's place (VirtualListState.KeepPlace): a data grid's sort.
+        protected void KeepPlace() => _list.KeepPlace();
 
         // The selection changed: with no row focused yet, Tab stops at the first selected row.
         private void SelectionChanged()
@@ -994,7 +1008,7 @@ public static partial class Primitive
         // The keys (design §13.1, the table of the keys), from the row that has the focus or holds it.
         private void Act(in ActionEvent<ListAction> e)
         {
-            if (!RowsTakeFocus || RowOf(e.TargetNode) is not { } row || !TryIndexOf(row.Key, out int at))
+            if (!RowsTakeFocus || PassesKeys(e.TargetNode) || RowOf(e.TargetNode) is not { } row || !TryIndexOf(row.Key, out int at))
             {
                 e.Propagate();
                 return;
@@ -1365,6 +1379,9 @@ public static partial class Primitive
         // Whether an action of the list is a tree's, which it took (Space toggles a tree's check).
         protected virtual bool TakeAction(TKey k, ListAction action) => false;
 
+        // Whether the list's keys pass by a node in a row, to the node's own keys and its text input: a data grid's editor.
+        protected virtual bool PassesKeys(NodeHandle target) => false;
+
         // The key and the node of the row a node is in, below the list's box: a part's handler on the whole list finds its row so.
         public bool TryRowAt(NodeHandle node, out TKey k, out NodeHandle rowNode)
         {
@@ -1417,12 +1434,25 @@ public static partial class Primitive
 
         private bool Enabled(int index) => _settings.IsEnabled?.Invoke(_items[index]) ?? true;
 
-        private TKey KeyAt(int index) => key(_items[index]);
+        // The key of the item at an index of the items.
+        protected TKey KeyAt(int index) => key(_items[index]);
+
+        // The key of the row at an index and the number of rows, read last, which the table reads to find the row at the box's end
+        // (TableGrid.TrackEnd); neither reads a signal.
+        public TKey KeyAtIndex(int index) => KeyAt(index);
+
+        public int ItemCountRead => _items.Count;
+
+        // Changes each time the list takes new items, after it has taken them.
+        public IReadOnlySignal<int> ItemsTaken => _taken;
 
         protected int IndexOf(TKey k) => TryIndexOf(k, out int index) ? index : -1;
 
         // The items the list reads.
         protected IReadOnlySignal<IReadOnlyList<T>> Items => items;
+
+        // The box of the rows, which holds the focus when it holds no row.
+        protected NodeHandle BoxNode => _box;
 
         // Whether the list keeps an index of the items' keys of its own: not when the rows come from a list signal, or from a tree's.
         protected virtual bool KeepsIndex => _spliced is null;

@@ -145,6 +145,7 @@ public static partial class Primitive
             _grid.NameRow(
                 _grid.LookRow(
                     Box().VirtualCells(_grid.Cells, _columns, CellKeyOf, column => MakeCell(column, state, look)),
+                    state.Key,
                     look.Item,
                     look.IsSelected
                 ),

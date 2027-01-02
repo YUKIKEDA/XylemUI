@@ -1,14 +1,15 @@
 namespace XylemUI.Primitives.Tests;
 
 /// <summary>
-/// The lines of <c>DefaultKeyRows.txt</c>, the default rows without the groups (main's commit f7dc0c88). The fixture
+/// The lines of <c>DefaultKeyRows.txt</c>, the default rows without the groups (main's commit f7dc0c88, and the rows added since
+/// at their places). The fixture
 /// XylemUI.Fixtures.PartGroups links this file.
 /// </summary>
 internal static class DefaultKeyRows
 {
     /// <summary>
     /// Reads the lines from the output folder, with <c>secondary</c> as the key it is on this system: the command key on macOS,
-    /// which a keystroke writes as <c>win</c>, and Control elsewhere.
+    /// which a keystroke writes as <c>win</c>, and Control elsewhere. The code field's Control+M is Control+Shift+M on macOS.
     /// </summary>
     /// <returns>The lines, in the file's order.</returns>
     public static string[] Read()
@@ -17,7 +18,12 @@ internal static class DefaultKeyRows
         return
         [
             .. File.ReadLines(Path.Combine(AppContext.BaseDirectory, "DefaultKeyRows.txt"))
-                .Select(row => row.Replace("secondary-", secondary, StringComparison.Ordinal)),
+                .Select(row => row.Replace("secondary-", secondary, StringComparison.Ordinal))
+                .Select(static row =>
+                    OperatingSystem.IsMacOS()
+                        ? row.Replace("ctrl-m | TextField && CodeField", "ctrl-shift-m | TextField && CodeField", StringComparison.Ordinal)
+                        : row
+                ),
         ];
     }
 }

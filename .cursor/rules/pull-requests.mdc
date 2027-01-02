@@ -20,6 +20,7 @@ Follow `.github/pull_request_template.md` with the same headings in the same ord
 5. `## Risk / Rollback`
 6. `## Checklist`
 
+- A push that changes what the body describes (a 作り手の選択 the owner has since decided, a figure measured again) changes the body in the same turn. PR #2293 wrote the owner's answers into the design as 決定, and its Summary still called two of them 作り手の選択; the review asked for the body to be corrected before the merge.
 - The headings stay English. The body text may be Japanese (`.cursor/rules/language.mdc`).
 - Empty sections say `N/A`; do not delete them.
 - `## Related` has `Closes #N` alone on a line when the PR finishes the Issue, `Part of #N` when it does not (`.cursor/rules/github-closing.mdc`).

@@ -37,11 +37,11 @@ public sealed class RecordTextTests
     /// - No switch set by the test.
     ///
     /// Steps:
-    /// - Read RecordText.IsEnabled, and the text of a rectangle and of a flex row's layout.
+    /// - Read RecordText.IsEnabled, and the text of a rectangle, of a flex row's layout, and of a zoom's range.
     ///
     /// Expected:
     /// - IsEnabled is true; the rectangle writes its four values in the compiler's order, and the derived layout record writes its
-    ///   own name and its flex properties.
+    ///   own name and its flex properties; the range writes its two factors.
     /// </remarks>
     [Fact]
     public void ToString_SwitchOn_WritesTheCompilersText()
@@ -49,6 +49,7 @@ public sealed class RecordTextTests
         Assert.True(RecordText.IsEnabled);
         Assert.Equal("Rect { X = 1, Y = 2, Width = 3, Height = 4 }", new Rect(1, 2, 3, 4).ToString());
         Assert.StartsWith("Flex { Props = FlexProps { Direction = Row, ", LayoutAlgorithm.Flex.Row.ToString(), StringComparison.Ordinal);
+        Assert.Equal("ZoomRange { Minimum = 0.5, Maximum = 4 }", new ZoomRange(0.5f, 4).ToString());
     }
 
     /// <summary>
@@ -138,6 +139,48 @@ public sealed class RecordTextTests
         {
             AppContext.SetSwitch(RecordText.SwitchName, true);
         }
+    }
+
+    /// <summary>
+    /// The notification and its press write their values with the switch on, as every record does (the app's texts among them, as
+    /// a text field's edit writes its text), and their names with it off, as a NativeAOT app writes them (design §0.1, "record の
+    /// 文字"; §6.0.3, "通知").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A notification with arguments and a tag, and a press that started the app.
+    ///
+    /// Steps:
+    /// - Read both texts with the switch as the process has it, then with the switch off, and put the switch back in a finally.
+    ///
+    /// Expected:
+    /// - The compiler's text of each, then "AppNotification" and "NotificationActivation".
+    /// </remarks>
+    [Fact]
+    public void NotificationToString_EachBranch_WritesTheValuesOrTheName()
+    {
+        var notification = new AppNotification("Mail", "3 new") { Arguments = "open=7", Tag = "mail" };
+        var press = new NotificationActivation("open=7", LaunchedByNotification: true);
+        string[] on = [notification.ToString(), press.ToString()];
+        AppContext.SetSwitch(RecordText.SwitchName, false);
+        string[] off;
+        try
+        {
+            off = [notification.ToString(), press.ToString()];
+        }
+        finally
+        {
+            AppContext.SetSwitch(RecordText.SwitchName, true);
+        }
+
+        Assert.Equal(
+            [
+                "AppNotification { Title = Mail, Body = 3 new, Arguments = open=7, Tag = mail }",
+                "NotificationActivation { Arguments = open=7, LaunchedByNotification = True }",
+            ],
+            on
+        );
+        Assert.Equal(["AppNotification", "NotificationActivation"], off);
     }
 
     private sealed record Probe(int A) : UiMessage

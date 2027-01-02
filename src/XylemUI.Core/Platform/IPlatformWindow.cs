@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -64,6 +65,17 @@ internal interface IPlatformWindow : IDisposable
     bool IsMaximized { get; }
 
     /// <summary>
+    /// Gets the smallest and the largest size of the client area, as opened with or as <see cref="SetSizeLimits"/> last set them.
+    /// </summary>
+    WindowSizeLimits SizeLimits { get; }
+
+    /// <summary>
+    /// Gets what shows the file dialogs this window owns (design §6.0.3, "ファイルのダイアログ"); the window core puts its queue in
+    /// front of it.
+    /// </summary>
+    IFileDialogHost FileDialogs { get; }
+
+    /// <summary>
     /// Gets where the window is and how it is shown (design §6.0.1, "窓の位置と状態"): the corner and the client size it has or
     /// returns to, also in the full screen, and its state. After the window is destroyed, it is the last one. When the user or the
     /// OS changes it, the host calls <see cref="WindowCore.PlacementChanged"/> once.
@@ -123,11 +135,60 @@ internal interface IPlatformWindow : IDisposable
     void Activate();
 
     /// <summary>
+    /// Puts the window over the app's others and leaves the keyboard where it is; a minimized window is restored first. A platform that
+    /// cannot leaves it where it is.
+    /// </summary>
+    void BringToFront() { }
+
+    /// <summary>
     /// Changes how the window is shown, and activates it unless it is minimized. Before the window shows, it is the state it opens
     /// with. The OS tells the app's windows of the change inside the call, so it is not called in the reactive flow or in a frame.
     /// </summary>
     /// <param name="state">The state, another than the window has.</param>
     void SetState(WindowState state);
+
+    /// <summary>
+    /// Changes the smallest and the largest size of the client area, and gives the window the nearest size inside them: the one it has,
+    /// or the one it returns to when it is not normal (design §6.0.1, "窓の大きさの範囲"). As <see cref="SetState"/>, it is not
+    /// called in the reactive flow or in a frame.
+    /// </summary>
+    /// <param name="limits">The limits.</param>
+    void SetSizeLimits(WindowSizeLimits limits);
+
+    /// <summary>
+    /// Sets whether the window takes the pointer and the keyboard, which it does from the start: its owner does not while a modal
+    /// window is open (design §6.0.1, "モーダルの持ち主のある窓"). After the window closed it does nothing.
+    /// </summary>
+    /// <param name="enabled">Whether it does.</param>
+    void SetEnabled(bool enabled);
+
+    /// <summary>
+    /// Returns a point of the client area as a point of the screen, both in physical pixels.
+    /// </summary>
+    /// <param name="clientPoint">The point, from the client area's top left.</param>
+    /// <returns>The point of the screen.</returns>
+    Vector2 ClientToScreen(Vector2 clientPoint);
+
+    /// <summary>
+    /// Returns a point of the screen as a point of the client area, both in physical pixels.
+    /// </summary>
+    /// <param name="screenPoint">The point of the screen.</param>
+    /// <returns>The point, from the client area's top left; outside the area too.</returns>
+    Vector2 ScreenToClient(Vector2 screenPoint);
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="Announce"/> does anything now: a message that has to be put together first is not
+    /// when nothing listens.
+    /// </summary>
+    bool HearsAnnouncements { get; }
+
+    /// <summary>
+    /// Has assistive technology read a message, when any listens (design §4.4.1, "命令で読ませる口"). The core calls it for a window
+    /// that is open, in front or not.
+    /// </summary>
+    /// <param name="message">The message, not empty.</param>
+    /// <param name="priority">How much it matters.</param>
+    void Announce(string message, AnnouncePriority priority);
 
     /// <summary>
     /// Asks the window to close, as its close button does.

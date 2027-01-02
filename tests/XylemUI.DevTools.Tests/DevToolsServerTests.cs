@@ -12,6 +12,114 @@ namespace XylemUI.DevToolsTests;
 // XylemUI.Desktop.Tests.
 public sealed class DevToolsServerTests
 {
+    private const string Tree = """{"id":1,"command":"tree"}""";
+
+    /// <summary>
+    /// The accessibility tree that the commands made for themselves stays for the commands that follow, and goes when none came for a
+    /// time, when no program is connected any more, and before the details of frames are measured.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools on an app with a button, which no assistive technology reads, on a clock that the test moves.
+    ///
+    /// Steps:
+    /// - Send <c>tree</c>, <c>find</c>, <c>find_all</c>, and <c>find_by_role</c>, and let the wait of each pass; send two in a row; ask
+    ///   for the details of frames; send one more and close the connection.
+    ///
+    /// Expected:
+    /// - Each answer has the button's name, and the window has an accessibility tree until the wait passed; the two in a row read the
+    ///   same tree, and only one wait goes on; there is no tree while the frames are measured, nor after the connection closed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AccessibilityTree_MadeForCommands_GoesAfterThem()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(static () => SaveButton());
+        var clock = new HeldClock();
+        using var tools = new Tools(app, time: clock, frames: new ManualClock());
+        PipeClient client = await tools.ConnectAsync();
+        UiTree tree = app.Core.Tree;
+        string[] commands = ["\"tree\"", "\"find\",\"key\":\"save\"", "\"find_all\",\"key\":\"save\"", "\"find_by_role\",\"role\":\"button\""];
+        foreach (string rest in commands)
+        {
+            JsonElement reply = await client.AskAsync("{\"id\":1,\"command\":" + rest + "}");
+            Assert.Contains("\"Save\"", reply.GetRawText(), StringComparison.Ordinal);
+            Assert.True(tree.AccessibilityActive);
+            clock.Pass();
+            _ = app.PumpAndSettle();
+            Assert.False(tree.HasAccessibilityTree);
+        }
+
+        _ = await client.AskAsync(Tree);
+        AccessibilityTree first = tree.Accessibility;
+        _ = await client.AskAsync(Tree);
+        Assert.Same(first, tree.Accessibility);
+        Assert.Equal(1, clock.Waiting);
+
+        int begun = clock.Begun;
+        Task<JsonElement> frames = client.AskAsync("""{"id":1,"command":"frames","details":true,"seconds":1}""");
+        while (clock.Begun == begun)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        Assert.False(tree.HasAccessibilityTree);
+        clock.Pass();
+        _ = await frames;
+
+        _ = await client.AskAsync(Tree);
+        Assert.True(tree.AccessibilityActive);
+        await client.DisposeAsync();
+        while (tree.HasAccessibilityTree)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// An accessibility tree that a Platform took stays after the commands.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools on an app with a button, on a clock that the test moves.
+    ///
+    /// Steps:
+    /// - Let a Platform make and take the tree, before a <c>tree</c> or after it; let the wait pass.
+    ///
+    /// Expected:
+    /// - The tree is the one the Platform took.
+    /// </remarks>
+    /// <param name="before">Whether the Platform asked before the command.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AccessibilityTree_OfAPlatform_StaysAfterCommands(bool before)
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(static () => SaveButton());
+        var clock = new HeldClock();
+        using var tools = new Tools(app, time: clock);
+        await using PipeClient client = await tools.ConnectAsync();
+        UiTree tree = app.Core.Tree;
+        if (!before)
+        {
+            _ = await client.AskAsync(Tree);
+        }
+
+        AccessibilityTree taken = tree.Accessibility;
+        taken.Bridge = new SilentBridge();
+        taken.Start();
+        if (before)
+        {
+            _ = await client.AskAsync(Tree);
+        }
+
+        clock.Pass();
+        _ = app.PumpAndSettle();
+        Assert.True(tree.AccessibilityActive);
+        Assert.Same(taken, tree.Accessibility);
+    }
+
     /// <summary>
     /// The app speaks first: the protocol's version, its process, its windows, and its commands.
     /// </summary>
@@ -41,9 +149,72 @@ public sealed class DevToolsServerTests
         Assert.False(string.IsNullOrEmpty(greeting.GetProperty("version").GetString()));
         Assert.Equal(1, Assert.Single(greeting.GetProperty("windows").EnumerateArray()).GetProperty("id").GetInt32());
         Assert.Equal(
-            ["tree", "find", "find_all", "find_by_role", "click", "press", "type", "screenshot"],
+            [
+                "tree",
+                "find",
+                "find_all",
+                "find_by_role",
+                "click",
+                "press",
+                "type",
+                "screenshot",
+                "frames",
+                "invalidations_start",
+                "invalidations_stop",
+                "styles",
+                "set_style",
+                "unset_style",
+                "style_changes",
+            ],
             greeting.GetProperty("commands").EnumerateArray().Select(name => name.GetString())
         );
+    }
+
+    /// <summary>
+    /// A window that another one owns has a number of its own: a command answers from the window it names, and from the app's window when
+    /// it names none; one that closed is not found.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app's window with a box "main", which owns an open window with a box "owned".
+    ///
+    /// Steps:
+    /// - Read the greeting; ask for the tree of window 2, of none, and for "owned" in window 1; close the owned window, and ask window 2.
+    ///
+    /// Expected:
+    /// - Windows 1 and 2. Window 2 has "owned" only, the tree of none is window 1's with "main" only, and "owned" is not in window 1.
+    ///   After it closed, window 2 is not found.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OwnedWindow_IsAWindowOfItsOwn()
+    {
+        var open = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Box().TestId("main"), Window(open, () => Box().TestId("owned"), new OwnedWindowOptions("Owned")))
+        );
+        _ = app.PumpAndSettle();
+        Assert.Same(app.Windows[0], app.Windows[1].Owner);
+        using var tools = new Tools(app);
+        await using PipeClient client = await PipeClient.ConnectAsync(tools.Name);
+        JsonElement greeting = await client.ReadAsync();
+        Assert.Equal([1, 2], greeting.GetProperty("windows").EnumerateArray().Select(window => window.GetProperty("id").GetInt32()));
+
+        JsonElement owned = await client.AskAsync("""{"id":1,"command":"tree","window":2}""");
+        JsonElement first = await client.AskAsync("""{"id":2,"command":"tree"}""");
+        JsonElement elsewhere = await client.AskAsync("""{"id":3,"command":"find","window":1,"key":"owned"}""");
+        Assert.Equal(2, owned.GetProperty("result").GetProperty("window").GetInt32());
+        Assert.Equal(["owned"], TestIds(owned));
+        Assert.Equal(1, first.GetProperty("result").GetProperty("window").GetInt32());
+        Assert.Equal(["main"], TestIds(first));
+        Assert.True(elsewhere.TryGetProperty("error", out _));
+
+        open.Set(false);
+        _ = app.PumpAndSettle();
+        JsonElement closed = await client.AskAsync("""{"id":4,"command":"tree","window":2}""");
+        Assert.True(closed.TryGetProperty("error", out _));
+
+        static string[] TestIds(JsonElement reply) => [.. NodesOf(reply).Select(TestIdOf).OfType<string>()];
     }
 
     /// <summary>
@@ -397,6 +568,48 @@ public sealed class DevToolsServerTests
     }
 
     /// <summary>
+    /// The pipe is open for the next program before the app serves the one that came, so that a connection which ends at once does not
+    /// take the pipe with it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tools with a check that has a second program connect while it runs, and then refuses the first, whose instance closes.
+    ///
+    /// Steps:
+    /// - Connect the first program; read from both.
+    ///
+    /// Expected:
+    /// - The second connects during the check. The first gets the end of the connection, and the second the app's greeting.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AProgramRefusedAtOnce_LeavesThePipeToTheNext()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        Task<PipeClient>? second = null;
+        bool during = false;
+        string name = string.Empty;
+        using var tools = new Tools(app, _ =>
+        {
+            if (second is not null)
+            {
+                return true;
+            }
+
+            second = Task.Run(() => PipeClient.ConnectAsync(name));
+            during = second.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            return false;
+        });
+        name = tools.Name;
+        await using PipeClient first = await PipeClient.ConnectAsync(name);
+
+        Assert.Null(await first.ReadLineAsync());
+        await using PipeClient next = await second!;
+        Assert.True(during, "The second program had no instance to connect to.");
+        Assert.Equal(1, (await next.ReadAsync()).GetProperty("protocol").GetInt32());
+    }
+
+    /// <summary>
     /// The pipe lets in the user of the app only: on Windows the pipe's owner and the only one in its access list is the user, also in a
     /// program run as administrator, whose own objects belong to the group; elsewhere every instance has .NET's mark for that.
     /// </summary>
@@ -478,4 +691,12 @@ public sealed class DevToolsServerTests
     private static string IdOf(JsonElement node) => node.GetProperty("id").GetString()!;
 
     private static string? TestIdOf(JsonElement node) => node.TryGetProperty("testId", out JsonElement id) ? id.GetString() : null;
+
+    private static Element SaveButton() =>
+        Box().Width(40).Height(20).TestId("save").Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Save" });
+
+    private sealed class SilentBridge : IAccessibilityBridge
+    {
+        public void NodesChanged(ReadOnlySpan<AccessibilityChange> changes) { }
+    }
 }

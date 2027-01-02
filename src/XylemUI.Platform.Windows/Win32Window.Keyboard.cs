@@ -61,6 +61,11 @@ public sealed unsafe partial class Win32Window
     /// </summary>
     internal Action<bool>? ActivationChanged { get; set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the window is the developer tools', whose messages are no work of the app's (design §12.6).
+    /// </summary>
+    internal bool IsTool { get; init; }
+
     private Action? _raiseActivated;
     private Action? _raiseDeactivated;
 
@@ -84,6 +89,7 @@ public sealed unsafe partial class Win32Window
             return false;
         }
 
+        bool timed = UiWork.Begin(WorkKind.Key);
         try
         {
             nint id = GetWindowLongPtrW(message->hwnd, GWLP.GWLP_USERDATA);
@@ -92,6 +98,7 @@ public sealed unsafe partial class Win32Window
                 return false;
             }
 
+            UiWork.LeaveOut(window.IsTool);
             LRESULT result = 0;
             if (window.HandleKeyMessage(message->message, message->wParam, message->lParam, ref result))
             {
@@ -103,6 +110,13 @@ public sealed unsafe partial class Win32Window
         catch (Exception exception)
         {
             ErrorReporting.Report(exception, ExceptionSource.Window);
+        }
+        finally
+        {
+            if (timed)
+            {
+                UiWork.End();
+            }
         }
 
         return false;
@@ -366,6 +380,9 @@ public sealed unsafe partial class Win32Window
                 }
 
                 return false;
+            case WmSysCommand when ((uint)(nuint)wParam & 0xFFF0) == SC.SC_MAXIMIZE && SizeLimits.IsFixed:
+                // A window whose size the user cannot change is not maximized (design §6.0.1, "窓の大きさの範囲").
+                return true;
             case WmSysCommand:
                 // The window has no menu bar: Alt, F10, and Alt and a character open none (design §7, "Alt and the menu key"). Alt+Space,
                 // whose lParam is the space, opens the system menu in DefWindowProc, as an OS title bar's window does (design §6.0.2,

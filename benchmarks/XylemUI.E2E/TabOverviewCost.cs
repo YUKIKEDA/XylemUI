@@ -468,6 +468,9 @@ internal static class TabOverviewCost
             public void DrawDue(WindowFrames frames) => pass();
 
             public void DrawLive(WindowFrames frames) => pass();
+
+            // The scene loses no device.
+            public void PicturesLost() { }
         }
     }
 
@@ -518,7 +521,7 @@ internal static class TabOverviewCost
             _ = Images.Add(image);
         }
 
-        void IRenderTarget.Present() => _inner.Present();
+        PresentResult IRenderTarget.Present() => _inner.Present();
     }
 
     private sealed class HeldFrames : IFrameScheduler

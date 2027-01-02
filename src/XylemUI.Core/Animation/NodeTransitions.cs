@@ -11,8 +11,6 @@ namespace XylemUI;
 /// <param name="node">The node.</param>
 internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
 {
-    private static readonly Func<Paint?, Paint?, float, Paint?> LerpPaint = static (a, b, t) => Lerp(a, b, t);
-
     private static readonly Func<Color?, Color?, float, Color?> LerpForeground = static (a, b, t) =>
         a is { } from && b is { } to ? Lerp(from, to, t) : (t < 0.5f ? a : b);
 
@@ -41,12 +39,25 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     private TransitionSlot<Matrix3x2?> _transform;
     private TransitionSlot<CornerRadii> _radii;
     private TransitionSlot<BoxShadow?> _shadow;
+    private TextShadowTransition? _textShadows;
+    private GradientMix? _backgroundMix;
+    private GradientMix? _borderMix;
     private bool _drawn;
 
     /// <summary>
     /// Gets the transform the last frame drew, on its way to the node's own while it moves; the tests read it.
     /// </summary>
     internal Matrix3x2? ShownTransform => _transform.Shown;
+
+    /// <summary>
+    /// Gets the opacity the last frame drew, on its way to the node's own while it moves.
+    /// </summary>
+    internal float ShownOpacity => _opacity.Shown;
+
+    /// <summary>
+    /// Gets the color of the text the last frame drew, on its way to the node's own while it moves; null for the color around the node.
+    /// </summary>
+    internal Color? ShownForeground => _foreground.Shown;
 
     /// <summary>
     /// Gets the corner radii the last frame drew the box with, on their way to the node's own while they move.
@@ -88,6 +99,9 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
 
         /// <summary>The shadow.</summary>
         Shadow,
+
+        /// <summary>The shadows of the text.</summary>
+        TextShadows,
     }
 
     /// <summary>
@@ -118,10 +132,38 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
             case Kind.CornerRadius:
                 _radii.Configure(duration, curve);
                 break;
-            default:
+            case Kind.Shadow:
                 _shadow.Configure(duration, curve);
                 break;
+            default:
+                (_textShadows ??= new TextShadowTransition()).Configure(duration, curve);
+                break;
         }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the shadows of the text were made to follow their changes.
+    /// </summary>
+    internal bool HasTextShadows => _textShadows is not null;
+
+    /// <summary>
+    /// Replaces the resolved shadows of the text with those to draw with in this frame, for a node of <see cref="HasTextShadows"/>.
+    /// The frame calls it after
+    /// <see cref="Apply(TimeSpan, ref Paint?, ref Paint?, ref Color?, ref float, ref Matrix3x2?, ref CornerRadii, ref BoxShadow?)"/>.
+    /// </summary>
+    /// <param name="now">The time of the frame.</param>
+    /// <param name="shadows">The node's shadows, or <see langword="null"/> for those around it.</param>
+    /// <param name="around">The shadows around the node.</param>
+    /// <returns>The shadows to draw with, or <see langword="null"/> for those around the node.</returns>
+    internal TextShadows? ApplyTextShadows(TimeSpan now, TextShadows? shadows, TextShadows? around)
+    {
+        TextShadows? shown = _textShadows!.Apply(shadows, around, now, tree.Animations.ReduceMotion);
+        if (_textShadows.Running)
+        {
+            tree.Animations.Add(this);
+        }
+
+        return shown;
     }
 
     /// <summary>
@@ -148,8 +190,8 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
     )
     {
         bool reduce = tree.Animations.ReduceMotion;
-        background = _background.Apply(background, now, reduce, LerpPaint);
-        borderPaint = _borderPaint.Apply(borderPaint, now, reduce, LerpPaint);
+        background = Apply(ref _background, ref _backgroundMix, background, now, reduce);
+        borderPaint = Apply(ref _borderPaint, ref _borderMix, borderPaint, now, reduce);
         foreground = _foreground.Apply(foreground, now, reduce, LerpForeground);
         opacity = _opacity.Apply(opacity, now, reduce, LerpOpacity);
         transform = _transform.Apply(transform, now, reduce, LerpTransform);
@@ -184,6 +226,32 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
         return true;
     }
 
+    // A paint's move: solid colors mix as colors, and a gradient on either side through a picture the transition keeps, made with the
+    // first such move.
+    private static Paint? Apply(ref TransitionSlot<Paint?> slot, ref GradientMix? mix, Paint? target, TimeSpan now, bool reduce)
+    {
+        if (!slot.Move(target, now, reduce, out bool started, out float t))
+        {
+            return slot.Shown;
+        }
+
+        if (slot.From?.Gradient is null && slot.To?.Gradient is null)
+        {
+            slot.Shown = Lerp(slot.From, slot.To, t);
+            return slot.Shown;
+        }
+
+        mix ??= new GradientMix();
+        if (started)
+        {
+            mix.Start(slot.From, slot.To);
+        }
+
+        mix.Move(t);
+        slot.Shown = mix.Brush;
+        return slot.Shown;
+    }
+
     private void Finish()
     {
         _background.Finish();
@@ -193,6 +261,7 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
         _transform.Finish();
         _radii.Finish();
         _shadow.Finish();
+        _textShadows?.Finish();
     }
 
     private bool Running =>
@@ -202,23 +271,24 @@ internal sealed class NodeTransitions(UiTree tree, NodeHandle node) : Ticking
         || _opacity.Running
         || _transform.Running
         || _radii.Running
-        || _shadow.Running;
+        || _shadow.Running
+        || _textShadows is { Running: true };
 
-    // Each channel, alpha too, rounded and kept in 0 to 255.
-    private static Color Lerp(Color a, Color b, float t) =>
+    /// <summary>
+    /// Mixes two colors: each channel, alpha too, rounded and kept in 0 to 255.
+    /// </summary>
+    /// <param name="a">The color at 0.</param>
+    /// <param name="b">The color at 1.</param>
+    /// <param name="t">How far; a curve may go past either end.</param>
+    /// <returns>The color.</returns>
+    internal static Color Lerp(Color a, Color b, float t) =>
         new(Channel(a.R, b.R, t), Channel(a.G, b.G, t), Channel(a.B, b.B, t), Channel(a.A, b.A, t));
 
     private static byte Channel(byte a, byte b, float t) => (byte)Math.Clamp(MathF.Round(a + ((b - a) * t)), 0, 255);
 
-    // Two solid colors mix; none is the other's color with no alpha, so a background fades in or out (Flutter's Color.lerp). A
-    // gradient on either side changes halfway: a gradient brush cannot be changed, and mixing two would allocate one each frame.
+    // Two solid colors mix; none is the other's color with no alpha, so a background fades in or out (Flutter's Color.lerp).
     private static Paint? Lerp(Paint? a, Paint? b, float t)
     {
-        if (a?.Gradient is not null || b?.Gradient is not null)
-        {
-            return t < 0.5f ? a : b;
-        }
-
         Color to = b?.Color ?? a!.Value.Color with { A = 0 };
         Color from = a?.Color ?? to with { A = 0 };
         return new Paint(Lerp(from, to, t));
@@ -252,9 +322,6 @@ internal struct TransitionSlot<T>
     private TimeSpan _duration;
     private Curve _curve;
     private bool _seen;
-    private T _shown;
-    private T _from;
-    private T _to;
     private TimeSpan _start;
 
     /// <summary>
@@ -268,9 +335,19 @@ internal struct TransitionSlot<T>
     public readonly TimeSpan Duration => _duration;
 
     /// <summary>
-    /// Gets the value on the screen: the last one a frame drew.
+    /// Gets or sets the value on the screen: the last one a frame drew.
     /// </summary>
-    public readonly T Shown => _shown;
+    public T Shown { get; set; }
+
+    /// <summary>
+    /// Gets the value the last move started from.
+    /// </summary>
+    public T From { get; private set; }
+
+    /// <summary>
+    /// Gets the last target.
+    /// </summary>
+    public T To { get; private set; }
 
     /// <summary>
     /// Makes the value follow its changes.
@@ -286,7 +363,7 @@ internal struct TransitionSlot<T>
         {
             // A move stopped ends at its target, as the next frame draws it.
             Running = false;
-            _shown = _to;
+            Shown = To;
         }
     }
 
@@ -298,7 +375,7 @@ internal struct TransitionSlot<T>
         if (Running)
         {
             Running = false;
-            _shown = _to;
+            Shown = To;
         }
     }
 
@@ -313,51 +390,66 @@ internal struct TransitionSlot<T>
     /// <returns>The value to draw.</returns>
     public T Apply(T target, TimeSpan now, bool reduce, Func<T, T, float, T> lerp)
     {
-        if (!_configured)
+        if (Move(target, now, reduce, out _, out float t))
+        {
+            Shown = lerp(From, To, t);
+        }
+
+        return Shown;
+    }
+
+    /// <summary>
+    /// Takes the target and moves on toward it. While the value is on its way, the caller writes <see cref="Shown"/> from
+    /// <see cref="From"/>, <see cref="To"/>, and how far the move is; otherwise <see cref="Shown"/> is the target.
+    /// </summary>
+    /// <param name="target">The value the node resolves to now.</param>
+    /// <param name="now">The frame's time.</param>
+    /// <param name="reduce">Whether the OS asks for less motion: the value then jumps.</param>
+    /// <param name="started">Whether this call started the move, from the value on the screen.</param>
+    /// <param name="t">How far the move is along its curve.</param>
+    /// <returns><see langword="true"/> while the value is on its way.</returns>
+    public bool Move(T target, TimeSpan now, bool reduce, out bool started, out float t)
+    {
+        started = false;
+        t = 1;
+        if (!_configured || !_seen)
         {
             // The value drawn while it does not follow is the one a later move starts from.
-            (_seen, _shown, _to) = (true, target, target);
-            return target;
+            (_seen, Shown, To) = (true, target, target);
+            return false;
         }
 
-        if (!_seen)
+        if (!EqualityComparer<T>.Default.Equals(target, To))
         {
-            _seen = true;
-            _shown = target;
-            _to = target;
-            return target;
-        }
-
-        if (!EqualityComparer<T>.Default.Equals(target, _to))
-        {
-            _to = target;
+            To = target;
             if (reduce)
             {
                 Running = false;
-                _shown = target;
-                return target;
+                Shown = target;
+                return false;
             }
 
             // From the value on the screen, with the duration started again (Flutter's implicit animations, Avalonia's Transitions).
-            _from = _shown;
+            From = Shown;
             _start = now;
             Running = true;
+            started = true;
         }
 
-        if (Running)
+        if (!Running)
         {
-            double progress = (now - _start) / _duration;
-            if (progress >= 1)
-            {
-                Running = false;
-                _shown = _to;
-            }
-            else
-            {
-                _shown = lerp(_from, _to, _curve.Transform((float)progress));
-            }
+            return false;
         }
 
-        return _shown;
+        double progress = (now - _start) / _duration;
+        if (progress >= 1)
+        {
+            Running = false;
+            Shown = To;
+            return false;
+        }
+
+        t = _curve.Transform((float)progress);
+        return true;
     }
 }

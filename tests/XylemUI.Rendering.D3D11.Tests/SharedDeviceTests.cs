@@ -1,7 +1,9 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
+using XylemUI.Text;
 
 namespace XylemUI.Rendering.D3D11.Tests;
 
@@ -17,34 +19,31 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
     private static readonly Color Blue = Color.FromRgb(0x2040CC);
 
     /// <summary>
-    /// A second renderer on the device of the first calls <c>D3DCompile</c> 0 times, also when it draws a command in a state, whose
-    /// shader is compiled with the device's resources.
+    /// A second renderer on the device of the first draws with the first one's shaders, also a command in a state and paths.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The resources of a WARP device; their shaders and those of the tests before are made, so that no thread compiles.
+    /// - The resources of a WARP device.
     ///
     /// Steps:
-    /// - Create a renderer that borrows them and draw a rectangle inside a clip. Read the number of compiles. Create a second one,
-    ///   draw the same, and read it again.
+    /// - Create a renderer that borrows them and draw a rectangle and a path inside a clip, and a path outside.
+    ///   Create a second one, and draw the same.
     ///
     /// Expected:
-    /// - The number is above 0 and did not change. Both renderers drew on the resources' device and drew the rectangle.
+    /// - Both renderers hold the resources' pixel shaders, and both drew the rectangle.
     /// </remarks>
     [Fact]
-    public void SecondRenderer_OnTheSameDevice_CompilesNothing() =>
+    public void SecondRenderer_OnTheSameDevice_TakesItsShaders() =>
         ui.Invoke(() =>
         {
             using D3D11DeviceResources shared = Resources();
             using var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
             Draw(first, Red, x: 0);
-            int compiles = ShaderCompiler.Compiles;
 
             using var second = D3D11Renderer.Create(shared, 0, 48, 40, composed: false);
             Draw(second, Blue, x: 8);
 
-            Assert.True(compiles > 0);
-            Assert.Equal(compiles, ShaderCompiler.Compiles);
+            Assert.True(ShadersOf(first) == shared.PixelShaders && ShadersOf(second) == shared.PixelShaders);
             Assert.Equal((Red, Clear), (first.ReadPixel(4, 4), first.ReadPixel(40, 4)));
             Assert.Equal((Clear, Blue), (second.ReadPixel(4, 4), second.ReadPixel(12, 4)));
         });
@@ -187,17 +186,18 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// The Windows host makes one device for its windows: the second window it opens draws on the first one's, and compiles nothing.
+    /// The Windows host makes one device for its windows: the second window it opens draws on the first one's, with its
+    /// shaders.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A Windows host whose windows draw on WARP, with one hidden window; the threads that compile shaders ended.
+    /// - A Windows host whose windows draw on WARP, with one hidden window.
     ///
     /// Steps:
-    /// - Open a second hidden window, and draw a rectangle in each.
+    /// - Open a second hidden window, and draw rectangles and paths in it.
     ///
     /// Expected:
-    /// - The two renderers hold the same device, and <c>D3DCompile</c> ran no more times than before the second. Each drew.
+    /// - The two renderers hold the same device and the same pixel shaders. Each drew.
     /// </remarks>
     [Fact]
     public void WindowsOfAHost_DrawOnOneDevice() =>
@@ -207,17 +207,14 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             using var firstCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             using IPlatformWindow first = app.OpenWindow(firstCore, Hidden("first"));
             D3D11Renderer firstRenderer = ((Win32PlatformWindow)first).Renderer;
-            Assert.True(SpinWait.SpinUntil(static () => StatedShaders.Compiling == 0, TimeSpan.FromSeconds(30)), "A thread still compiles a shader.");
-            int compiles = ShaderCompiler.Compiles;
+            Draw(firstRenderer, Red, x: 0);
 
             using var secondCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             using IPlatformWindow second = app.OpenWindow(secondCore, Hidden("second"));
             D3D11Renderer secondRenderer = ((Win32PlatformWindow)second).Renderer;
-            Draw(firstRenderer, Red, x: 0);
             Draw(secondRenderer, Blue, x: 0);
 
-            Assert.True(compiles > 0);
-            Assert.Equal(compiles, ShaderCompiler.Compiles);
+            Assert.True(ShadersOf(firstRenderer) == ShadersOf(secondRenderer));
             Assert.NotSame(firstRenderer, secondRenderer);
             Assert.Equal((nint)DeviceOf(firstRenderer), (nint)DeviceOf(secondRenderer));
 
@@ -232,6 +229,9 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_device")]
     private static extern ref ID3D11Device* DeviceOf(D3D11Renderer renderer);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_pixelShaders")]
+    private static extern ref ID3D11PixelShader*[]? ShadersOf(D3D11Renderer renderer);
 
     /// <summary>
     /// A renderer that cannot be made on a device others use throws, is not made on WARP in place of the device, and leaves no object
@@ -273,15 +273,141 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
             Assert.Equal((Red, Blue), (first.ReadPixel(4, 4), third.ReadPixel(4, 4)));
         });
 
-    private static D3D11DeviceResources Resources()
-    {
-        var resources = D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP, featureLevel10: false);
+    /// <summary>
+    /// Two renderers that borrow the device's resources draw from one set of the glyph atlas's textures (design §6.0.1,
+    /// "グリフアトラス"): the glyphs one sent are there for the other, and each draws what it draws alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two renderers on one WARP device, with one atlas and the test font; and one renderer of each size on a device of its own, with
+    ///   one atlas each.
+    ///
+    /// Steps:
+    /// - Draw "H日" with the first and then with the second. Draw "HW" with the second, whose "W" is new and whose "H" is at the same
+    ///   place (a glyph at another quarter of a pixel is a glyph of its own), and then with the first. Draw the same on the renderers of
+    ///   their own devices. Read every frame back.
+    ///
+    /// Expected:
+    /// - The second's first frame sends nothing, the frame with "W" sends one region, and the first's after it nothing.
+    /// - The frames are equal to those drawn alone, pixel by pixel.
+    /// </remarks>
+    [Fact]
+    public void Renderers_ShareTheGlyphTextures() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            using var first = D3D11Renderer.Create(shared, 0, 120, 60, composed: false);
+            using var second = D3D11Renderer.Create(shared, 0, 100, 50, composed: false);
+            using var firstAlone = D3D11Renderer.CreateOffscreen(120, 60);
+            using var secondAlone = D3D11Renderer.CreateOffscreen(100, 50);
+            using var font = new Font(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", "XylemUITestSans.ttf")));
+            using var shaper = new TextShaper();
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            using var atlas = new GlyphAtlas(rasterizer);
+            using var firstAtlas = new GlyphAtlas(rasterizer);
+            using var secondAtlas = new GlyphAtlas(rasterizer);
 
-        // The threads of the tests before may still compile for a renderer that is gone.
-        resources.Stated!.Wait();
-        Assert.True(SpinWait.SpinUntil(static () => StatedShaders.Compiling == 0, TimeSpan.FromSeconds(30)), "A thread still compiles a shader.");
-        return resources;
-    }
+            Color[] firstFrame = Draw(first, atlas, "H日");
+            (int, int) sent = (first.AtlasPageUploads, first.AtlasRegionUploads);
+            Color[] secondFrame = Draw(second, atlas, "H日");
+            (int, int) sentBySecond = (second.AtlasPageUploads, second.AtlasRegionUploads);
+            Color[] secondNew = Draw(second, atlas, "HW");
+            (int, int) sentNew = (second.AtlasPageUploads, second.AtlasRegionUploads);
+            Color[] firstNew = Draw(first, atlas, "HW");
+
+            Assert.Equal(sent, sentBySecond);
+            Assert.Equal((sent.Item1, sent.Item2 + 1), sentNew);
+            Assert.Equal(sentNew, (first.AtlasPageUploads, first.AtlasRegionUploads));
+            Assert.Equal(Draw(firstAlone, firstAtlas, "H日"), firstFrame);
+            Assert.Equal(Draw(secondAlone, secondAtlas, "H日"), secondFrame);
+            Assert.Equal(Draw(secondAlone, secondAtlas, "HW"), secondNew);
+            Assert.Equal(Draw(firstAlone, firstAtlas, "HW"), firstNew);
+            Assert.NotEqual(secondFrame, secondNew);
+
+            Color[] Draw(D3D11Renderer renderer, GlyphAtlas glyphs, string text)
+            {
+                glyphs.BeginFrame();
+                var list = new DisplayList();
+                _ = list.DrawText(shaper.Shape(font, text, TextLanguage.FromTag("ja")), font, 32, glyphs, 10, 40, Red);
+                list.ResolveGlyphs(glyphs);
+                renderer.Draw(list, Clear, glyphs);
+                return renderer.CaptureFrame();
+            }
+        });
+
+    /// <summary>
+    /// The renderers of two windows on one device show the same external surface, whose copies come from a device of their own
+    /// (design §5.0.5, "2 つの場所", "裏のスレッドとデバイス"), and leave nothing of them on the shared one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two renderers on the resources of a WARP device, and a surface that both draw at 16 x 16.
+    ///
+    /// Steps:
+    /// - Read the device's reference count before the renderers are made. Give a red picture and draw with both; give a blue one and
+    ///   draw with both. Dispose the first renderer, give a red one, and draw with the second. Dispose all and read the count again.
+    ///
+    /// Expected:
+    /// - Each frame has the picture's color where the surface is. The two counts are equal.
+    /// </remarks>
+    [Fact]
+    public void Renderers_OnTheSameDevice_ShowOneExternalSurface() =>
+        ui.Invoke(() =>
+        {
+            using D3D11DeviceResources shared = Resources();
+            OpenAndClose(shared);
+            uint before = References(shared);
+            var first = D3D11Renderer.Create(shared, 0, 64, 32, composed: false);
+            var second = D3D11Renderer.Create(shared, 0, 48, 40, composed: false);
+            ExternalSurface.AddTarget(second);
+            var tree = new UiTree();
+            UiTree.Current = tree;
+            ExternalSurface surface = null!;
+            ScopeHandle scope = Scope.Create(
+                () =>
+                {
+                    surface = new ExternalSurface();
+                    Scope.OnCleanup(surface.Dispose);
+                    _ = Elements.ExternalSurfaceView(surface);
+                },
+                nameof(SharedDeviceTests)
+            );
+            UiTree.Current = null;
+            var list = new DisplayList();
+            list.DrawSurface(8, 8, 16, 16, surface, new Vector4(0, 0, 16, 16));
+
+            // Each window has a cache of its own, whose queues its renderer empties.
+            (TextureCache firstImages, TextureCache secondImages) = (new TextureCache(), new TextureCache());
+
+            foreach (Color color in new[] { Red, Blue })
+            {
+                Give(color);
+                first.Draw([list], Clear, null, firstImages);
+                second.Draw([list], Clear, null, secondImages);
+                Assert.Equal((color, Clear), (first.ReadPixel(12, 12), first.ReadPixel(30, 12)));
+                Assert.Equal((color, Clear), (second.ReadPixel(12, 12), second.ReadPixel(30, 12)));
+            }
+
+            first.Dispose();
+            Give(Red);
+            second.Draw([list], Clear, null, secondImages);
+            Assert.Equal(Red, second.ReadPixel(12, 12));
+
+            Scope.Dispose(scope);
+            ExternalSurface.RemoveTarget(second);
+            second.Dispose();
+            Assert.Equal(before, References(shared));
+
+            void Give(Color color)
+            {
+                byte[] pixels = [.. Enumerable.Repeat((byte[])[color.B, color.G, color.R, 255], 16 * 16).SelectMany(static pixel => pixel)];
+                _ = surface.UpdatePixels(pixels, 16, 16, 64, ExternalImageFormat.Bgra8);
+                ExternalSurface.WaitForCopies();
+                Assert.True(ExternalSurface.ShowNewest(tree.Surfaces));
+            }
+        });
+
+    private static D3D11DeviceResources Resources() => D3D11DeviceResources.CreateOn(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP, featureLevel10: false);
 
     private static uint References(D3D11DeviceResources shared)
     {
@@ -298,13 +424,19 @@ public sealed unsafe class SharedDeviceTests(UiThreadFixture ui)
 
     private static void Draw(D3D11Renderer renderer, Color color, float x) => renderer.Draw(Stated(color, x), Clear);
 
-    // A 16 x 16 rectangle at (x, 0), cut by a clip of its size, and a group at half the opacity of two rectangles.
+    // A 16 x 16 rectangle at (x, 0) and a path in it, cut by a clip of its size, a group at half the opacity of two rectangles, and a path
+    // outside every state: every kind of shader the resources hold for paths.
     private static DisplayList Stated(Color color, float x)
     {
         var list = new DisplayList();
         list.PushClip(x, 0, 16, 16, default);
         list.FillRect(x, 0, 32, 32, color);
+        PathGeometry triangle = PathGeometry.Parse("M0 0L6 0L0 6Z");
+        list.PushTransform(System.Numerics.Matrix3x2.CreateTranslation(x + 8, 8));
+        list.FillPath(triangle, Clear);
         list.Pop();
+        list.Pop();
+        list.FillPath(triangle, color);
         list.PushOpacity(0.5f);
         list.FillRect(x, 20, 16, 8, color);
         list.FillRect(x + 4, 20, 4, 8, color);

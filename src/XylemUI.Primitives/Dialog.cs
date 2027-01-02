@@ -177,7 +177,12 @@ public static partial class Primitive
             tree,
             anchor,
             isOpen,
-            () => Backdrop(tree, isOpen, content, options(), strings, side, keepsOpen, out made),
+            () =>
+            {
+                // Content that throws leaves the surface of the opening before, which has gone.
+                made = null;
+                return Backdrop(tree, isOpen, content, options(), strings, side, keepsOpen, out made);
+            },
             popup,
             _ => made?.FocusFirst()
         );
@@ -249,7 +254,7 @@ public static partial class Primitive
             .AlignItems(side is null ? AlignItems.Center : AlignItems.FlexStart);
         tree.SetStyle(
             backdrop.Node,
-            tree.Nodes.GetRef(backdrop.Node).Layout.Style with
+            tree.WrittenStyleOf(backdrop.Node) with
             {
                 Width = Length.Percent(1),
                 Height = Length.Percent(1),
@@ -262,7 +267,7 @@ public static partial class Primitive
             _ = Effect.Create(() =>
             {
                 var side = LengthPercentage.Px(sides());
-                LayoutStyle style = tree.Nodes.GetRef(backdrop.Node).Layout.Style;
+                LayoutStyle style = tree.WrittenStyleOf(backdrop.Node);
                 tree.SetStyle(backdrop.Node, style with { Padding = style.Padding with { Left = side, Right = side } });
             });
         }

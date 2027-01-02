@@ -266,10 +266,34 @@ public static class Elements
     }
 
     /// <summary>
+    /// Makes an element that shows the pictures an app draws with its own GPU code (design §5.0.5). It has the size it is given, and
+    /// none otherwise: the app reads the size from <see cref="XylemUI.ExternalSurface.Size"/> and draws a picture of it. Several elements, in one
+    /// window or more, can show one surface. It is a node like any other: the pointer handlers it is given get the position in it.
+    /// </summary>
+    /// <param name="surface">The surface, which the app disposes; the element does not.</param>
+    /// <param name="options">How it is shown; the defaults when <see langword="null"/>.</param>
+    /// <returns>The element's node.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    public static Element ExternalSurfaceView(ExternalSurface surface, ExternalSurfaceOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        UiTree tree = CurrentTree();
+        if (Scope.CurrentRef.IsNone)
+        {
+            throw new InvalidOperationException("Elements are made inside a scope, which owns them; there is no current scope.");
+        }
+
+        return ExternalSurfaceBlock.Create(tree, surface, options ?? new ExternalSurfaceOptions());
+    }
+
+    /// <summary>
     /// Makes an image element (design §5.0.4, "API"): the image of <paramref name="source"/>, read and decoded on a worker thread.
     /// While it is read, the element shows <see cref="ImageOptions.Loading"/>, and when it could not be read,
     /// <see cref="ImageOptions.Error"/>; each is a box of size 0 when not given. A box not given a size takes the image's pixels as
-    /// logical pixels; given one side, it takes the other from the image's ratio (design §5.0.4, "Size").
+    /// logical pixels; given one side, it takes the other from the image's ratio (design §5.0.4, "Size"). A side its container
+    /// stretches counts as given: in a block, or in a flex container that stretches it across, the box takes the container's width
+    /// and the ratio's height, smaller than the image in a narrow container and larger in a wide one (Issue #2270). Set
+    /// <c>Width</c> or <c>MaxWidth</c> on the element to keep it from growing past a width.
     /// </summary>
     /// <remarks>
     /// The decoded image belongs to the window's cache (design §5.0.4, "Cache"; <see cref="ImageCache"/>): the elements of a window
@@ -291,7 +315,8 @@ public static class Elements
     /// Makes an image element whose source <paramref name="source"/> reads again whenever a signal it read changes. A source equal to
     /// the one shown changes nothing; another lets the image shown go at once and shows the loading part until the new one is read
     /// (IM1's Grill, Q20). A source whose image the window's cache holds is shown at once, with no loading part in between
-    /// (design §5.0.4, "Cache").
+    /// (design §5.0.4, "Cache"). It is sized as <see cref="Image(ImageSource, ImageOptions?)"/> is: a wide block or a stretching flex
+    /// container grows a box given no size, which <c>Width</c> or <c>MaxWidth</c> stops.
     /// </summary>
     /// <param name="source">The source, read in an effect of the element's scope.</param>
     /// <param name="options">How the image is read, sized, and shown; the defaults when <see langword="null"/>.</param>
@@ -363,6 +388,51 @@ public static class Elements
     }
 
     /// <summary>
+    /// Makes a window of its own, owned by the window this element is in, open while the signal is true (design §6.0.1, "`Window` の
+    /// 要素"): a floating panel, say. It stays above its owner, hides when the owner is minimized, and closes with it.
+    /// <paramref name="render"/> runs each time the window opens, in a scope under the current one, so it sees the values provided
+    /// here, the locale and the OS's appearance among them; the window has its own focus, frames, and accessibility tree. A key goes no
+    /// further than the window's root and the app's own handlers.
+    /// </summary>
+    /// <remarks>
+    /// False in the signal, or the disposal of the current scope, closes the window and the windows it owns, and asks none of them. A
+    /// window the user closes asks <see cref="OwnedWindowOptions.Closing"/> first, then writes false to the signal. When the owner
+    /// closes, or the app quits, the owned windows are asked before their owner, and one that cancels keeps them all open. The window
+    /// opens after its owner has opened, and comes to the screen after the batch or the effect that wrote true.
+    /// </remarks>
+    /// <param name="isOpen">Whether the window is open.</param>
+    /// <param name="render">The root function: makes the window's content with <see cref="Elements"/> and returns it.</param>
+    /// <param name="options">The window; <see langword="null"/> for the defaults of <see cref="OwnedWindowOptions"/>.</param>
+    /// <returns>A node of no size, out of its parent's flow, which stands for the window in its owner's tree.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, the window belongs to no app, or there is no
+    /// current scope.</exception>
+    /// <exception cref="ArgumentException">The options are none a window can have: the size is not a positive number, or the title bar,
+    /// the backdrop, or the state is none of the values of its type.</exception>
+    [UiThreadOnly]
+    public static Element Window(Signal<bool> isOpen, Func<Element> render, OwnedWindowOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(isOpen);
+        ArgumentNullException.ThrowIfNull(render);
+        options ??= new OwnedWindowOptions();
+        options.ToWindowOptions().Verify(nameof(options));
+        if (CurrentTree().Window is not { } owner || AppCore.Current is null)
+        {
+            throw new InvalidOperationException("Window is made in a window of an app that runs (XylemApp.Run): it is opened by the app.");
+        }
+
+        Element anchor = Own(
+            new LayoutStyle
+            {
+                Position = Position.Absolute,
+                Width = Length.Px(0),
+                Height = Length.Px(0),
+            }
+        );
+        OwnedWindow.Create(owner, isOpen, render, options);
+        return anchor;
+    }
+
+    /// <summary>
     /// Returns the tree whose root function runs now.
     /// </summary>
     /// <returns>The current tree.</returns>
@@ -421,14 +491,15 @@ public static class Elements
         }
 
         // A move a focus handler asks for waits until the children kept are back in the tree.
-        tree.Focus.HoldMoves();
+        FocusManager focus = tree.WindowOf(node).Focus;
+        focus.HoldMoves();
         try
         {
             for (child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
             {
                 if (ranges?.HasInline(child) != true)
                 {
-                    tree.Focus.Lose(child);
+                    focus.Lose(child);
                 }
             }
 
@@ -442,7 +513,7 @@ public static class Elements
         }
         finally
         {
-            tree.Focus.ReleaseMoves();
+            focus.ReleaseMoves();
         }
     }
 
@@ -454,13 +525,13 @@ public static class Elements
             throw new InvalidOperationException("Elements are made inside a scope, which owns them; there is no current scope.");
         }
 
-        TextLanguage language = tree.DefaultTextLanguage(out IReadOnlySignal<Locale>? locale, out bool rightToLeft);
+        TextLanguage language = tree.LeafTextLanguage(out UiTree.LocaleLeaves? locale, out bool rightToLeft);
 
         // No field is the leaf's own: it takes the text style of the containers it is put under (design §2.13, "The text style a
         // container gives"), and the defaults where none gives one.
         NodeHandle node = tree.CreateTextNode(new LayoutStyle(), DefaultTextStyle(language), TextStyleFields.None);
         var leaf = tree.Nodes.GetRef(node).Text!;
-        leaf.Locale = locale;
+        tree.RememberLocale(node, locale);
         _ = leaf.SetPlacement(TextAlignment.Start, rightToLeft);
         Own(tree, node);
         return new Element(tree, node);

@@ -1,4 +1,5 @@
 using XylemUI.Text;
+using XylemUI.Text.Bidi;
 using XylemUI.Text.LineBreak;
 
 namespace XylemUI;
@@ -21,6 +22,7 @@ internal sealed class TextContext : IDisposable
     {
         ArgumentNullException.ThrowIfNull(fonts);
         Fonts = fonts;
+        FontChanges = new FontChanges(fonts, Intercepts);
     }
 
     // The ranges a text writer writes (design §4.8), rented with the buffer below: one for the thread, and a leaf that takes
@@ -46,6 +48,11 @@ internal sealed class TextContext : IDisposable
     public TextShaper Shaper { get; } = new();
 
     /// <summary>
+    /// Gets what orders the texts with parts that run right to left (design §4.2).
+    /// </summary>
+    public TextOrder Order { get; } = new();
+
+    /// <summary>
     /// Gets the line breaker.
     /// </summary>
     public LineBreaker Breaker { get; } = new();
@@ -66,6 +73,11 @@ internal sealed class TextContext : IDisposable
     /// the thread.
     /// </summary>
     public GlyphIntercepts Intercepts { get; } = new();
+
+    /// <summary>
+    /// Gets what follows the changes of the OS's fonts for the windows that draw with these tools (design §4.5, "OS のフォントの変化").
+    /// </summary>
+    public FontChanges FontChanges { get; }
 
     /// <summary>
     /// Gets the list a text is split into font runs in, reused for every leaf.
@@ -97,7 +109,11 @@ internal sealed class TextContext : IDisposable
     /// <summary>
     /// Releases the shaper.
     /// </summary>
-    public void Dispose() => Shaper.Dispose();
+    public void Dispose()
+    {
+        FontChanges.Dispose();
+        Shaper.Dispose();
+    }
 
     /// <summary>
     /// Returns the buffer for a text writer, at least 16 characters long. A writer that starts while another writes (a builder that

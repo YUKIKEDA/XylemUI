@@ -12,6 +12,10 @@
     <!-- Declarations only (design §0 Dependency Decision Matrix). -->
     <PackageVersion Include="TerraFX.Interop.Windows" Version="10.0.28000" />
   </ItemGroup>
+  <ItemGroup Label="Documents">
+    <!-- Markdown to the document model, in XylemUI.Markdown alone (BSD-2-Clause; design §13.1, "Markdown", row DV5, §0). -->
+    <PackageVersion Include="Markdig" Version="1.8.0" />
+  </ItemGroup>
   <ItemGroup Label="Build tools">
     <!-- The compiler API the source generators are written against (src/XylemUI.Generators); it runs in the compiler on the build
          machine and never ships in an app (design §7, "Shortcuts and actions"). -->
@@ -22,6 +26,10 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.14.0" />
     <!-- Writes the kept icon fonts into an app's assembly on the build machine; never in an app (design §5.0.4, §0). -->
     <PackageVersion Include="Mono.Cecil" Version="0.11.6" />
+  </ItemGroup>
+  <ItemGroup Label="Developer tools">
+    <!-- The MCP server of the tool xylemui-devtools (src/XylemUI.DevTools.Cli) alone; never in an app (design §12.6, §0). -->
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
   </ItemGroup>
   <ItemGroup Label="Tests">
     <PackageVersion Include="xunit.v3" Version="4.0.4" />

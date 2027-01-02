@@ -24,17 +24,28 @@ internal static partial class LayoutEngine
         measuredBaseline = BaselineNotMeasured;
         bool measuresBaseline = !commit && wantsBaseline && input.Axis != RequestedAxis.Horizontal;
         OptionalSize parent = input.ParentSize;
-        Edges paddingBorder = PaddingBorder(in style, parent.Width);
+        Edges paddingBorder = PaddingBorder(tree, in style, parent.Width);
         Size inset = paddingBorder.Sum();
         Size contentInset = style.HasScrollbarGutter ? WithGutter(paddingBorder, in style).Sum() : inset;
         OptionalSize min = MinSize(in style, parent);
         OptionalSize max = MaxSize(in style, parent);
-        OptionalSize styleSize = StyleSize(in style, parent);
+        OptionalSize styleSize = StyleSize(tree, in style, parent);
         OptionalSize clampedStyleSize = input.SizingMode == SizingMode.InherentSize ? styleSize.Clamp(min, max) : OptionalSize.None;
+        OptionalSize given = input.KnownDimensions;
+
+        // A content-height run's known height is only the basis of the children's percentages, and its height is the content's,
+        // unclamped (SizingMode.ContentHeight).
+        float heightBasis = float.NaN;
+        if (input.SizingMode == SizingMode.ContentHeight)
+        {
+            heightBasis = given.Height;
+            given = given with { Height = float.NaN };
+            min = min with { Height = float.NaN };
+            max = max with { Height = float.NaN };
+        }
 
         // A size the parent decided on one axis gives the other through the aspect ratio (CSS Sizing 4, as Taffy's
         // compute_block_layout): only a newly filled axis is clamped, and a measuring run that decides neither gets none.
-        OptionalSize given = input.KnownDimensions;
         if (style.HasAspectRatio)
         {
             given = given.Or(WithAspectRatio(given, style.AspectRatio).Clamp(min, max));
@@ -56,7 +67,7 @@ internal static partial class LayoutEngine
         }
 
         // Percentages of the children resolve against the content box, the height only when it is definite.
-        var percentBasis = new OptionalSize(known.Width, input.KnownHeightIsDefinite ? known.Height : float.NaN);
+        var percentBasis = new OptionalSize(known.Width, input.KnownHeightIsDefinite ? Maybe.Or(known.Height, heightBasis) : float.NaN);
         OptionalSize contentBox = percentBasis.Minus(contentInset);
 
         float outerWidth = known.Width;
@@ -87,7 +98,7 @@ internal static partial class LayoutEngine
         );
 
         // Percentage paddings and borders resolve against the containing block's width, or the node's own at the root.
-        Edges resolvedInset = WithGutter(PaddingBorder(in style, Maybe.Or(parent.Width, outerWidth)), in style);
+        Edges resolvedInset = WithGutter(PaddingBorder(tree, in style, Maybe.Or(parent.Width, outerWidth)), in style);
         float contentHeight = LayOutBlockChildren(
             tree,
             props,
@@ -150,11 +161,11 @@ internal static partial class LayoutEngine
                 continue;
             }
 
-            OptionalSize childSize = StyleSize(in childStyle, contentBox);
+            OptionalSize childSize = StyleSize(tree, in childStyle, contentBox);
             OptionalSize min = MinSize(in childStyle, contentBox);
             OptionalSize max = MaxSize(in childStyle, contentBox);
             float marginSum = EdgeInsets.ResolveOrZero(childStyle.Margin, availableWidth.ToOption()).Horizontal;
-            float paddingBorderWidth = PaddingBorder(in childStyle, contentBox.Width).Horizontal;
+            float paddingBorderWidth = PaddingBorder(tree, in childStyle, contentBox.Width).Horizontal;
             AvailableSpace? keywordSpace = MeasureSpaceOf(childStyle.Width, float.NaN);
             bool keywordLimits = tree.Nodes.GetRef(child).Layout.HasKeywordLimits;
 
@@ -168,7 +179,8 @@ internal static partial class LayoutEngine
                     childSize,
                     contentBox,
                     new Size(float.NaN, float.NaN),
-                    contentHeights: false,
+                    heightIsFlexMain: false,
+                    heightStretched: false,
                     ref min,
                     ref max
                 );
@@ -241,7 +253,7 @@ internal static partial class LayoutEngine
 
             LayoutStyle childStyle = c.Layout.Style;
 
-            OptionalSize size = StyleSize(in childStyle, contentBox);
+            OptionalSize size = StyleSize(tree, in childStyle, contentBox);
             OptionalSize min = MinSize(in childStyle, contentBox);
             OptionalSize max = MaxSize(in childStyle, contentBox);
             Edges margin = EdgeInsets.ResolveOrZero(childStyle.Margin, innerWidth);
@@ -260,7 +272,8 @@ internal static partial class LayoutEngine
                     size,
                     parentSize,
                     stretch,
-                    contentHeights: false,
+                    heightIsFlexMain: false,
+                    heightStretched: childStyle.Height.Kind == LengthKind.Stretch,
                     ref min,
                     ref max
                 );

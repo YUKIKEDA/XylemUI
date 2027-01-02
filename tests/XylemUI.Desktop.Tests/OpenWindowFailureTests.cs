@@ -18,9 +18,6 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         /// <summary>The host opens no window.</summary>
         Open,
 
-        /// <summary>The host makes no rasterizer for the atlas.</summary>
-        Rasterizer,
-
         /// <summary>The window does not follow the OS's notices.</summary>
         Attach,
 
@@ -58,7 +55,6 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
     /// <param name="step">The step that throws.</param>
     [Theory]
     [InlineData(Step.Open)]
-    [InlineData(Step.Rasterizer)]
     [InlineData(Step.Attach)]
     [InlineData(Step.Wrapper)]
     [InlineData(Step.Draw)]
@@ -74,8 +70,9 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
                 using var app = new AppCore("OpenWindowFailureTests");
                 using var host = new FakeHost();
                 using var text = new TextContext(host.Fonts);
+                using var atlas = new GlyphAtlas(host.CreateRasterizer);
                 (int, int, int, int) none = Registered(host);
-                WindowCore first = Open(host, text);
+                WindowCore first = Open(host, text, atlas);
                 FakeWindow firstWindow = host.Windows[0];
                 (int, int, int, int) before = Registered(host);
 
@@ -84,7 +81,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
                 StepException thrown;
                 try
                 {
-                    thrown = Assert.Throws<StepException>(() => Open(host, text));
+                    thrown = Assert.Throws<StepException>(() => Open(host, text, atlas));
                 }
                 finally
                 {
@@ -102,7 +99,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
                 firstWindow.Scheduler.RunFrame();
                 Assert.Equal(draws + 1, firstWindow.Drawing.Draws);
 
-                WindowCore third = Open(host, text);
+                WindowCore third = Open(host, text, atlas);
                 Assert.Equal(1, host.Windows[^1].Drawing.Draws);
 
                 third.Dispose();
@@ -115,8 +112,92 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             }
         });
 
-    private static WindowCore Open(FakeHost host, TextContext text) =>
-        XylemApp.OpenWindow(host, text, Box, new WindowOptions("fake", 320, 200), show: true);
+    /// <summary>
+    /// A window that another one owns, whose creation throws at any step, is reported and leaves nothing registered; a modal one
+    /// leaves its owner taking input, and the signal, which stays true, opens it again after a false.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app on the fake host with one window, whose root holds a modal Window element whose signal is false. The scope tracker is
+    ///   on, and the reports are collected.
+    ///
+    /// Steps:
+    /// - Make <paramref name="step"/> throw; write true; run what was posted. Read what is registered, before and after.
+    /// - Let every step pass; write false, then true; run what was posted.
+    ///
+    /// Expected:
+    /// - One report, of the step's exception and <see cref="ExceptionSource.Window"/>. What was read did not change, the signal is
+    ///   true, and the owner takes input.
+    /// - Then the window is open, and its owner takes no input.
+    /// </remarks>
+    /// <param name="step">The step that throws.</param>
+    [Theory]
+    [InlineData(Step.Open)]
+    [InlineData(Step.Attach)]
+    [InlineData(Step.Wrapper)]
+    [InlineData(Step.Draw)]
+    [InlineData(Step.RootMounted)]
+    [InlineData(Step.Show)]
+    public void OwnedWindow_WhoseCreationThrows_IsReported_AndLeavesNothingRegistered(Step step) =>
+        ui.Invoke(() =>
+        {
+            bool tracked = ScopeTracker.IsEnabled;
+            Action<ErrorReport> handler = ErrorReporting.Handler;
+            var reports = new List<ErrorReport>();
+            ScopeTracker.IsEnabled = true;
+            ErrorReporting.Handler = reports.Add;
+            try
+            {
+                using var host = new FakeHost();
+                using var text = new TextContext(host.Fonts);
+                using var atlas = new GlyphAtlas(host.CreateRasterizer);
+                var fakeApp = new FakeAppHost(host, text, atlas);
+                using var app = new AppCore("OpenWindowFailureTests", fakeApp);
+                Signal<bool> open = Signal.Create(false);
+                WindowHandle owner = app.OpenWindow(
+                    () => Window(open, Box, new OwnedWindowOptions { IsModal = true }),
+                    new WindowOptions("fake", 320, 200)
+                );
+                (int, int, int, int) before = Registered(host);
+
+                host.Fails = step;
+                TestRootWrapper.Inner = step == Step.Wrapper ? static _ => throw new StepException(Step.Wrapper) : null;
+                try
+                {
+                    open.Set(true);
+                    fakeApp.RunPosted();
+                }
+                finally
+                {
+                    TestRootWrapper.Inner = null;
+                    host.Fails = null;
+                }
+
+                ErrorReport report = Assert.Single(reports);
+                Assert.Equal(step, Assert.IsType<StepException>(report.Exception).Step);
+                Assert.Equal(ExceptionSource.Window, report.Source);
+                Assert.Equal(before, Registered(host));
+                Assert.Empty(owner.Owns);
+                Assert.True(open.Get());
+                Assert.True(host.Windows[0].IsEnabled);
+
+                open.Set(false);
+                open.Set(true);
+                fakeApp.RunPosted();
+
+                _ = Assert.Single(owner.Owns);
+                Assert.False(host.Windows[0].IsEnabled);
+                _ = Assert.Single(reports);
+            }
+            finally
+            {
+                ErrorReporting.Handler = handler;
+                ScopeTracker.IsEnabled = tracked;
+            }
+        });
+
+    private static WindowCore Open(FakeHost host, TextContext text, GlyphAtlas atlas) =>
+        XylemApp.OpenWindow(host, text, atlas, Box, new WindowOptions("fake", 320, 200), show: true);
 
     // What an opened window registers outside itself: its scopes, its handler of the settings, its window, and its rasterizers.
     private static (int Scopes, int Handlers, int Windows, int Rasterizers) Registered(FakeHost host)
@@ -129,6 +210,37 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
     private sealed class StepException(Step step) : Exception("The step " + step + " failed.")
     {
         public Step Step { get; } = step;
+    }
+
+    // Opens the windows of an app on the fake host, and keeps what is posted until the test runs it.
+    private sealed class FakeAppHost(FakeHost host, TextContext text, GlyphAtlas atlas) : IAppHost
+    {
+        private readonly Queue<Action> _posted = new();
+
+        public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned) =>
+            XylemApp.OpenWindow(host, text, atlas, root, options ?? new WindowOptions(), show: true, owned: owned);
+
+        public WindowCore OpenToolWindow(ToolWindow tool) => throw new NotSupportedException();
+
+        public WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => null;
+
+        public void Quit(int exitCode) { }
+
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
+        public bool ShowNotification(AppNotification notification) => throw new NotSupportedException();
+
+        public void RemoveNotificationRegistration() => throw new NotSupportedException();
+
+        public void Post(Action callback) => _posted.Enqueue(callback);
+
+        public void RunPosted()
+        {
+            while (_posted.TryDequeue(out Action? callback))
+            {
+                callback();
+            }
+        }
     }
 
     // A host that opens fake windows, and throws at the step the test names.
@@ -151,7 +263,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public UiDispatcher Dispatcher => throw new NotSupportedException();
 
-        public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
+        public IClipboard Clipboard { get; } = new Win32Clipboard();
 
         public System.Text.Rune KeyCharacter(Key key) => default;
 
@@ -163,12 +275,11 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public IGlyphRasterizer CreateRasterizer()
         {
-            ThrowAt(Step.Rasterizer);
             Rasterizers++;
             return new FakeGlyphs(this);
         }
 
-        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
+        public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null)
         {
             ThrowAt(Step.Open);
             var window = new FakeWindow(this, spec);
@@ -176,11 +287,19 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             return window;
         }
 
+        public WindowCore? WindowAt(System.Numerics.Vector2 screenPoint) => null;
+
         public int Run() => throw new NotSupportedException();
 
         public void Quit(int exitCode) => throw new NotSupportedException();
 
         public void Wake() { }
+
+        public ISessionEnd? SessionEnd { get; set; }
+
+        public IPlatformTrayIcon AddTrayIcon(TrayIcon icon) => throw new NotSupportedException();
+
+        public IPlatformNotifications Notifications => throw new NotSupportedException();
 
         public void Dispose() => _fonts.Dispose();
 
@@ -223,6 +342,10 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
 
         public void SetState(WindowState state) { }
 
+        public WindowSizeLimits SizeLimits => default;
+
+        public void SetSizeLimits(WindowSizeLimits limits) { }
+
         public IRenderTarget Target => Drawing;
 
         public IFrameScheduler FrameScheduler => Scheduler;
@@ -230,6 +353,8 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public IPointerPlatform Pointer { get; } = new FakePointer();
 
         public ITextInputPlatform? TextInput => null;
+
+        public IFileDialogHost FileDialogs { get; } = new NoFileDialogs();
 
         public void Attach() => host.ThrowAt(Step.Attach);
 
@@ -240,6 +365,18 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public void Detach() { }
 
         public void Activate() { }
+
+        public bool IsEnabled { get; private set; } = true;
+
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => clientPoint;
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => screenPoint;
+
+        public void SetEnabled(bool enabled) => IsEnabled = enabled;
+
+        public bool HearsAnnouncements => false;
+
+        public void Announce(string message, AnnouncePriority priority) { }
 
         public void RequestClose() { }
 
@@ -252,6 +389,12 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
         public void Dispose() => IsDisposed = true;
     }
 
+    // A window's dialogs that close at once without a choice.
+    private sealed class NoFileDialogs : IFileDialogHost
+    {
+        public Task<string[]?> ShowAsync(FileDialogRequest request, CancellationToken close) => Task.FromResult<string[]?>(null);
+    }
+
     private sealed class FakeTarget(FakeHost host) : IRenderTarget
     {
         public int Draws { get; private set; }
@@ -262,7 +405,7 @@ public sealed class OpenWindowFailureTests(UiThreadFixture ui)
             Draws++;
         }
 
-        public void Present() { }
+        public PresentResult Present() => PresentResult.Shown;
     }
 
     // Keeps the frame asked for until the test runs it.

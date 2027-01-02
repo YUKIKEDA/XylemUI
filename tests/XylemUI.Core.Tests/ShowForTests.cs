@@ -64,6 +64,61 @@ public sealed partial class ShowForTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A condition set true and back to false within one batch changes nothing: the empty node and the fallback stay, and the next
+    /// true shows the part (Issue #2332; the Gallery's search, whose list of candidates went from two to none, freed the empty node
+    /// of its row that says nothing matches, and the next change of that row stopped the process).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a Show of a box with no fallback, and a Show of a box with a fallback that counts its renders. Both conditions
+    ///   are false.
+    ///
+    /// Steps:
+    /// - In one batch, set both conditions true and then false; read the column's children. Set both true; read them.
+    ///
+    /// Expected:
+    /// - The same two nodes, alive, and the fallback made once; then two nodes other than those, not hidden.
+    /// </remarks>
+    [Fact]
+    public void Show_TrueAndBackInOneBatch_KeepsThePlace() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var plain = Signal.Create(false);
+            var withFallback = Signal.Create(false);
+            int fallbacks = 0;
+            Element column = default;
+            Element Fallback()
+            {
+                fallbacks++;
+                return Box().Height(20);
+            }
+
+            scene.Mount(() => column = Column(Show(plain, () => Box().Height(10)), Show(withFallback, () => Box().Height(10), Fallback)));
+
+            List<NodeHandle> before = scene.ChildrenOf(column.Node);
+            ReactiveRuntime.Batch(() =>
+            {
+                plain.Set(true);
+                withFallback.Set(true);
+                plain.Set(false);
+                withFallback.Set(false);
+            });
+            List<NodeHandle> after = scene.ChildrenOf(column.Node);
+            bool[] alive = [.. after.Select(n => scene.Tree.Nodes.IsAlive(n))];
+            plain.Set(true);
+            withFallback.Set(true);
+            List<NodeHandle> shown = scene.ChildrenOf(column.Node);
+
+            Assert.Equal(before, after);
+            Assert.Equal([true, true], alive);
+            Assert.Equal(1, fallbacks);
+            Assert.Equal(2, shown.Count);
+            Assert.DoesNotContain(shown, before.Contains);
+            Assert.All(shown, n => Assert.False(scene.Tree.Nodes.GetRef(n).Layout.Style.Hidden));
+        });
+
+    /// <summary>
     /// The fallback takes the false state's place, and a part's scope goes with it: its effects stop and its nodes are freed.
     /// </summary>
     /// <remarks>

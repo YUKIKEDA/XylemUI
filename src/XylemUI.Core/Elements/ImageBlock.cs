@@ -33,6 +33,10 @@ internal sealed class ImageBlock
     private NodeHandle _partNode;
     private bool _ratioSet;
 
+    // Whether the image is decoded again after a loss of the GPU device: the box keeps the image's size and ratio, and the loading
+    // part is out of the flow (design §5.0.2, "画像").
+    private bool _reloading;
+
     private ImageBlock(UiTree tree, NodeHandle node, ImageOptions options, ScopeRef owner)
     {
         _tree = tree;
@@ -65,6 +69,27 @@ internal sealed class ImageBlock
     internal int ShowingIndex { get; set; } = -1;
 
     /// <summary>
+    /// Gets or sets the block that shows the same entry's image before this one (<see cref="ImageEntry.FirstShowing"/>); only
+    /// <see cref="WindowImageCache"/> writes it.
+    /// </summary>
+    internal ImageBlock? PreviousShowing { get; set; }
+
+    /// <summary>
+    /// Gets or sets the block that shows the same entry's image after this one; only <see cref="WindowImageCache"/> writes it.
+    /// </summary>
+    internal ImageBlock? NextShowing { get; set; }
+
+    /// <summary>
+    /// Gets or sets the entry in whose list of the blocks that show it the block is; <see langword="null"/> for none.
+    /// </summary>
+    internal ImageEntry? ShowingEntry { get; set; }
+
+    /// <summary>
+    /// Gets the context the block's decodes post to.
+    /// </summary>
+    internal SynchronizationContext? Context => _context;
+
+    /// <summary>
     /// Makes an image element in a scope of its own under the current one, which reads its first source at once.
     /// </summary>
     /// <param name="tree">The current tree.</param>
@@ -78,7 +103,8 @@ internal sealed class ImageBlock
             () =>
             {
                 ImageBlock made = null!;
-                NodeHandle node = tree.CreateNode(new LayoutStyle(), (_, _) => made.Measure());
+                NodeHandle node = tree.CreateNode(new LayoutStyle(), (known, _) => made.Measure(known));
+                tree.Nodes.GetRef(node).Layout.MeasuresKnownSize = true;
                 made = new ImageBlock(tree, node, options, Scope.CurrentRef);
                 block = made;
                 Scope.OnCleanup(() =>
@@ -103,7 +129,33 @@ internal sealed class ImageBlock
 
     // The content size of the leaf: the image's pixels as logical pixels (IM1's Grill, Q12). While a part is the child, the node
     // is not a leaf and this is not asked.
-    private MeasureResult Measure() => _image.IsNone ? MeasureResult.Of(0, 0) : MeasureResult.Of(_width, _height);
+    // While it is decoded again after a loss of the device, the size of the image shown before (design §5.0.2, "画像"): the
+    // loading part is out of the flow, so the node stays a leaf.
+    // A side the layout has already decided, as a container's stretch decides it, gives the other through the box's ratio, as a
+    // box given one side takes the other (IM1's Grill, Q12) and as CSS takes a content size through the preferred aspect ratio
+    // (CSS Sizing 4, §5.1; CSS Flexbox §4.5's content size suggestion). The box's ratio is the image's unless the app set one.
+    private MeasureResult Measure(OptionalSize known)
+    {
+        if (_image.IsNone && !_reloading)
+        {
+            return MeasureResult.Of(0, 0);
+        }
+
+        bool width = !float.IsNaN(known.Width);
+        bool height = !float.IsNaN(known.Height);
+        if (width == height)
+        {
+            return width ? MeasureResult.Of(known.Width, known.Height) : MeasureResult.Of(_width, _height);
+        }
+
+        float ratio = _tree.Nodes.GetRef(Node).Layout.Style.AspectRatio;
+        if (!(ratio > 0))
+        {
+            ratio = (float)_width / _height;
+        }
+
+        return width ? MeasureResult.Of(known.Width, known.Width / ratio) : MeasureResult.Of(known.Height * ratio, known.Height);
+    }
 
     // A source to show. An equal one changes nothing; another lets the image or the decode waited for go and asks the window's
     // cache for the new one (IM1's Grill, Q20): an image the cache holds is shown at once, with no loading part in between, and a
@@ -151,11 +203,39 @@ internal sealed class ImageBlock
         if (entry.State == ImageEntryState.Failed)
         {
             _entry = null;
+
+            // Decoded again after a loss of the device and failed: as a first read that failed, with no size or ratio of an image.
+            EndReloading();
             ShowErrorPart();
             return;
         }
 
         Show(entry);
+    }
+
+    /// <summary>
+    /// Shows the loading part while the entry's image is decoded again after a loss of the GPU device (design §5.0.2, "画像"): the
+    /// image is gone, the box keeps its size and ratio, and the part is placed over the box, out of the flow. The cache moved the
+    /// block from the entry's showing list to its waiting list.
+    /// </summary>
+    internal void Reload()
+    {
+        _image = default;
+        ShowingIndex = -1;
+        _reloading = true;
+        try
+        {
+            ShowPart(_options.Loading, overBox: true);
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            // The app's loading part failed: the block waits for the decode with no part and no error node, and the other blocks and
+            // the window go on. A part of Image reports as an effect, as it does when the source changes (design §2.2.2, question E9;
+            // §5.0.2, "画像").
+            ErrorReporting.Report(exception, ExceptionSource.Effect, Scope.NameOf(_owner));
+        }
+
+        Repaint();
     }
 
     /// <summary>
@@ -170,6 +250,7 @@ internal sealed class ImageBlock
             return;
         }
 
+        WindowImageCache.StopShowing(entry, this);
         _entry = null;
         ShowingIndex = -1;
         LetGo();
@@ -191,17 +272,26 @@ internal sealed class ImageBlock
     private void Show(ImageEntry entry)
     {
         RemovePart();
+        _reloading = false;
         _image = entry.Image;
         _width = entry.Width;
         _height = entry.Height;
         entry.Playback?.Add(this);
+        WindowImageCache.Showing(entry, this);
 
         // The image's ratio, so that a box given one side takes the other from it (IM1's Grill, Q12), unless the app set a ratio.
-        LayoutStyle style = _tree.Nodes.GetRef(Node).Layout.Style;
-        if (!style.HasAspectRatio)
+        // An image decoded again after a loss of the device gives its ratio again, as its file may have changed.
+        LayoutStyle style = _tree.WrittenStyleOf(Node);
+        float ratio = (float)_width / _height;
+        if (_ratioSet && style.AspectRatio == ratio)
+        {
+            // The same image as before the loss: the box does not move, and the image is drawn in it.
+            Repaint();
+        }
+        else if (!style.HasAspectRatio || _ratioSet)
         {
             _ratioSet = true;
-            _tree.SetStyle(Node, style with { AspectRatio = (float)_width / _height });
+            _tree.SetStyle(Node, style with { AspectRatio = ratio });
         }
         else
         {
@@ -213,6 +303,7 @@ internal sealed class ImageBlock
     private void LetGo()
     {
         Leave();
+        EndReloading();
         if (!_image.IsNone)
         {
             _image = default;
@@ -225,7 +316,7 @@ internal sealed class ImageBlock
         if (_ratioSet && _tree.Nodes.IsAlive(Node))
         {
             _ratioSet = false;
-            _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { AspectRatio = float.NaN });
+            _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { AspectRatio = float.NaN });
         }
     }
 
@@ -233,6 +324,27 @@ internal sealed class ImageBlock
     {
         Leave();
         _image = default;
+        _reloading = false;
+    }
+
+    // The size and the ratio kept while the image was decoded again go: an error part or another source takes the box.
+    private void EndReloading()
+    {
+        if (!_reloading)
+        {
+            return;
+        }
+
+        _reloading = false;
+        if (_tree.Nodes.IsAlive(Node))
+        {
+            Invalidation.Invalidate(_tree, Node, ChangeKind.Size);
+            if (_ratioSet)
+            {
+                _ratioSet = false;
+                _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { AspectRatio = float.NaN });
+            }
+        }
     }
 
     private void Leave()
@@ -240,6 +352,7 @@ internal sealed class ImageBlock
         if (_entry is { } entry)
         {
             _entry = null;
+            WindowImageCache.StopShowing(entry, this);
             if (ShowingIndex >= 0)
             {
                 // An animation that played its plays has no playing any more, and counts no elements.
@@ -261,7 +374,7 @@ internal sealed class ImageBlock
             return;
         }
 
-        _tree.Focus.Lose(_partNode);
+        _tree.WindowOf(_partNode).Focus.Lose(_partNode);
         ScopeHandle old = _part;
         _part = default;
         _partNode = default;
@@ -284,8 +397,9 @@ internal sealed class ImageBlock
         }
     }
 
-    // Makes `part` the node's child in place of the one there: nothing for null.
-    private void ShowPart(Func<Element>? part)
+    // Makes `part` the node's child in place of the one there: nothing for null. Over the box, it is in a box placed on the node's
+    // box and out of the flow, so that the node stays a leaf of the image's size (design §5.0.2, "画像").
+    private void ShowPart(Func<Element>? part, bool overBox = false)
     {
         RemovePart();
         if (part is null)
@@ -305,7 +419,7 @@ internal sealed class ImageBlock
         ReactiveRuntime.Current = null;
         try
         {
-            _part = Scope.Create(() => element = part(), "Image part");
+            _part = Scope.Create(() => element = overBox ? Elements.Box(part()).Absolute(0, 0, 0, 0) : part(), "Image part");
         }
         finally
         {
@@ -333,16 +447,7 @@ internal sealed class ImageBlock
             return;
         }
 
-        ref UiNode node = ref _tree.Nodes.GetRef(Node);
-        float basis = node.Layout.LastInput.ParentSize.Width;
-        Edges padding = EdgeInsets.ResolveOrZero(node.Layout.Style.Padding, float.IsNaN(basis) ? 0 : basis);
-        Edges border = node.Layout.Border;
-        var box = new Vector4(
-            bounds.X + border.Left + padding.Left,
-            bounds.Y + border.Top + padding.Top,
-            bounds.Width - border.Left - border.Right - padding.Left - padding.Right,
-            bounds.Height - border.Top - border.Bottom - padding.Top - padding.Bottom
-        );
+        Vector4 box = ImageFitting.ContentBox(_tree, Node, bounds);
         if (box.Z <= 0 || box.W <= 0)
         {
             return;

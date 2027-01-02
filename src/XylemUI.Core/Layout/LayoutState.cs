@@ -42,6 +42,13 @@ internal struct LayoutState
     public bool HasKeywordLimits;
 
     /// <summary>
+    /// The leaf's measure function takes one side from the other, as an image's ratio does, so that a layout gives it the known
+    /// size too: the side a block's or a flex line's stretch decided (decided in Issue #2270). Other measure functions, like text,
+    /// get none in a layout, Taffy's form (leaf.rs, RunMode::PerformLayout), which the fixtures of text-like measures follow.
+    /// </summary>
+    public bool MeasuresKnownSize;
+
+    /// <summary>
     /// The style has no size, limit, aspect ratio, margin, padding, or border (<see cref="LayoutStyle.IsBare"/>, P02f), kept when
     /// the style is set: a grid reads it for each item, and then reads no more of the item's style.
     /// </summary>
@@ -70,6 +77,12 @@ internal struct LayoutState
     public bool ContentOverflows;
 
     /// <summary>
+    /// The side that is the thickness of a line (<see cref="LayoutStyle.Line"/>), kept when the style is set: the draw stage reads it
+    /// for each node it draws.
+    /// </summary>
+    public LineAxis Line;
+
+    /// <summary>
     /// The number of children that are hidden or absolutely positioned (row L2), kept by <see cref="UiTree.AppendChild"/> and
     /// <see cref="UiTree.SetStyle"/>. Where it is 0, the usual case, a container's algorithm reads no child's style to find its
     /// items: reading it cost the relayout after one change of row L1a's scene about 5 % (another part of each child's node).
@@ -77,7 +90,7 @@ internal struct LayoutState
     public int OutOfFlowChildren;
 
     /// <summary>
-    /// The index of the node's <see cref="ContentSnapshot"/> in <see cref="UiTree.ContentSnapshots"/> plus 1; 0 when it has
+    /// The index of the node's <see cref="ContentSnapshot"/> in <see cref="UiWindow.ContentSnapshots"/> plus 1; 0 when it has
     /// none (row L5). Next to the flags, in the struct's padding, so that finding the snapshot takes no search.
     /// </summary>
     public int ContentSnapshotSlot;

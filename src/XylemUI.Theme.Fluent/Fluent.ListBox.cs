@@ -400,17 +400,18 @@ public static partial class Fluent
         {
             RowCheck? check = HasCheck ? new RowCheck(RowGroup) : null;
             Element body = check is { } c ? Elements.Row(c.Box, content) : Elements.Row(content);
-            _ = ThemeLayout.Grow(body.AlignItems(AlignItems.Center).Gap(12));
+            _ = body.AlignItems(AlignItems.Center).Gap(12).FlexGrow(1).MinWidth(0);
             Element pill = Elements
                 .Box()
                 .Width(3)
+                .PixelThickness(LineAxis.Width)
                 .MinHeight(16)
                 .CornerRadius(1.5f)
                 .Opacity(0)
                 .Transition(NodeProperties.Opacity, PillFade, Curve.Linear)
                 .Transition(NodeProperties.Transform, PillScale, PillCurve)
                 .GroupPressed(RowGroup, PillPressed);
-            _ = ThemeLayout.Grow(pill);
+            _ = pill.FlexGrow(1).MinWidth(0);
 
             // The pill's place: the ground's height less 18 above and below, which a pill of 16 overflows on both sides alike.
             Element place = Elements
@@ -423,7 +424,7 @@ public static partial class Fluent
                 .AlignItems(AlignItems.Center)
                 .CornerRadius(4)
                 .Padding(12, 0, 8, 0);
-            _ = ThemeLayout.Grow(ground);
+            _ = ground.FlexGrow(1).MinWidth(0);
             Element root = Elements.Row(ground).MinHeight(minHeight).Padding(4 + inset, 2, 4 + insetEnd, 2).StateGroup(RowGroup);
             Computed<bool>? disabled = _isEnabled is { } isEnabled ? Computed.Create(() => !isEnabled(look.Item.Get())) : null;
             bool hasPill = HasPill;
@@ -525,7 +526,7 @@ public static partial class Fluent
         // subtitle2 (decision 5), over a divider of 1 8 under it, 4 above the next row, on the list's ground.
         private Element Header(Element content)
         {
-            Element divider = Elements.Box().Height(1).Margin(0, 8, 0, 0);
+            Element divider = Elements.Box().Height(1).PixelThickness(LineAxis.Height).Margin(0, 8, 0, 0);
             Element root = Elements.Column(content, divider).MinHeight(44).Padding(12, 8, 12, 0).Margin(0, 0, 0, 4);
             _ = Effect.Create(() =>
             {
@@ -564,7 +565,7 @@ public static partial class Fluent
             _group = group;
             _one = Mark;
             _other = MarkAgain;
-            Box = Elements.Box().Width(16).Height(16).Border(1, default(Color)).Draw(_one).HitTestVisible(false);
+            Box = Elements.Box().Width(16).Height(16).FlexShrink(0).Border(1, default(Color)).Draw(_one).HitTestVisible(false);
         }
 
         public Element Box { get; }

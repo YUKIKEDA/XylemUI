@@ -108,6 +108,54 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A window whose target drew something light in place of what it could not draw yet asks for frames, which draw nothing, and draws again
+    /// once the target can draw it (design §5.0, "The first path").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tree of the test above; a target that says it drew stand-ins and cannot replace them, and a counting scheduler.
+    ///
+    /// Steps:
+    /// - Resize to 200 x 100, which runs a frame; run 3 frames. Say that the target can replace them; run a frame, whose draw has none
+    ///   left; run another.
+    ///
+    /// Expected:
+    /// - The first 4 frames draw once, and each asks for the next. The frame after the change draws and presents again, and asks for none;
+    ///   the last draws nothing.
+    /// </remarks>
+    [Fact]
+    public void Frame_WithStandIns_DrawsAgainOnceTheyCanBeReplaced() =>
+        ui.Invoke(() =>
+        {
+            (UiTree tree, NodeHandle root, _) = Boxes();
+            var target = new CountingTarget { DrewStandIns = true };
+            var scheduler = new CountingScheduler();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, scheduler, Gray);
+            frames.Resize(new Size(200, 100), 1);
+
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.True(scheduler.Pending);
+                scheduler.Run();
+            }
+
+            Assert.True(scheduler.Pending);
+            Assert.Equal(1, target.Draws);
+
+            target.CanReplaceStandIns = true;
+            target.OnDraw = () => target.DrewStandIns = false;
+            scheduler.Run();
+
+            Assert.Equal(2, target.Draws);
+            Assert.Equal(2, target.Presents);
+            Assert.False(scheduler.Pending);
+
+            scheduler.Run();
+            Assert.Equal(2, target.Draws);
+        });
+
+    /// <summary>
     /// A frame hands the target the tree's images with its lists (design §5.0.4, "Passing them to the renderer").
     /// </summary>
     /// <remarks>
@@ -707,6 +755,115 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
 
             tree.SetBackground(box, new Paint(Red));
             Assert.Equal(2, scheduler.Requests);
+        });
+
+    /// <summary>
+    /// A frame whose target's GPU has not finished the frame presented before asks the scheduler for its present on the target's
+    /// event, in place of presenting; the present it gives presents once and counts the frame (design §2.11, "待つ順", row R2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree of a root with one box child; a counting target whose GPU is busy, and a counting scheduler.
+    ///
+    /// Steps:
+    /// - Resize to 200 x 100 (a frame runs at once). Run the present the scheduler was given; run it again.
+    ///
+    /// Expected:
+    /// - The frame drew once and presented nothing; the scheduler was asked for a present on the target's event.
+    /// - The present presents once, and the scheduler is told once; nothing more is asked for.
+    /// </remarks>
+    [Fact]
+    public void Frame_WithTheGpuBusy_AsksTheSchedulerForItsPresent() =>
+        ui.Invoke(() =>
+        {
+            (UiTree tree, NodeHandle root, _) = Boxes();
+            var target = new CountingTarget { Busy = true };
+            var scheduler = new CountingScheduler();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, scheduler, Gray);
+            frames.Resize(new Size(200, 100), 1);
+            Assert.Equal((1, 0, 0), (target.Draws, target.Presents, frames.PresentCount));
+            Assert.Equal((nint)1, scheduler.PresentEvent);
+            Assert.NotNull(scheduler.PendingPresent);
+
+            scheduler.RunPresent();
+            Assert.Equal((1, 1, 1), (target.Presents, scheduler.Presented, frames.PresentCount));
+            scheduler.RunPresent();
+            Assert.Equal(1, target.Presents);
+        });
+
+    /// <summary>
+    /// Only a present that showed the frame counts: one occluded by other windows, or one that lost the device, is not told to the
+    /// scheduler, whose clock then goes to its timer (design §2.11, "Present が返す状態").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree of a root with one box child (gray); a counting target and scheduler.
+    ///
+    /// Steps:
+    /// - Let the target's presents return Occluded, and resize to 200 x 100. Then let them return Lost, and change the box's color
+    ///   and run the frame. Then let them return Shown, and change the color again and run the frame.
+    ///
+    /// Expected:
+    /// - The occluded and the lost presents ran, and neither was told nor counted; the shown one was told and counted once.
+    /// </remarks>
+    [Fact]
+    public void Present_ThatDidNotShow_IsNotCounted() =>
+        ui.Invoke(() =>
+        {
+            (UiTree tree, NodeHandle root, NodeHandle box) = Boxes();
+            var target = new CountingTarget { Result = PresentResult.Occluded };
+            var scheduler = new CountingScheduler();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, scheduler, Gray);
+            frames.Resize(new Size(200, 100), 1);
+            Assert.Equal((1, 0, 0), (target.Presents, scheduler.Presented, frames.PresentCount));
+
+            target.Result = PresentResult.Lost;
+            tree.SetBackground(box, new Paint(Red));
+            scheduler.Run();
+            Assert.Equal((2, 0, 0), (target.Presents, scheduler.Presented, frames.PresentCount));
+
+            target.Result = PresentResult.Shown;
+            tree.SetBackground(box, new Paint(Gray));
+            scheduler.Run();
+            Assert.Equal((3, 1, 1), (target.Presents, scheduler.Presented, frames.PresentCount));
+        });
+
+    /// <summary>
+    /// A frame the synchronous resize path gave up is not presented later, and the frame it asks for draws the window again,
+    /// though nothing changed (design §2.11, "同期のリサイズ").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree of a root with one box child; a counting target whose GPU is busy, and a counting scheduler.
+    ///
+    /// Steps:
+    /// - Resize to 200 x 100, whose present waits. Tell the frames the present was given up; run the present the scheduler holds.
+    /// - Let the GPU be done, and run the frame asked for.
+    ///
+    /// Expected:
+    /// - The given-up frame's present presents nothing, and a frame is pending.
+    /// - That frame draws and presents once.
+    /// </remarks>
+    [Fact]
+    public void PresentDropped_IsNotPresented_AndTheNextFrameDrawsAgain() =>
+        ui.Invoke(() =>
+        {
+            (UiTree tree, NodeHandle root, _) = Boxes();
+            var target = new CountingTarget { Busy = true };
+            var scheduler = new CountingScheduler();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, target, atlas, scheduler, Gray);
+            frames.Resize(new Size(200, 100), 1);
+            frames.PresentDropped();
+            scheduler.RunPresent();
+            Assert.Equal(0, target.Presents);
+            Assert.True(scheduler.Pending);
+
+            target.Busy = false;
+            scheduler.Run();
+            Assert.Equal((2, 1), (target.Draws, target.Presents));
         });
 
     private static (UiTree Tree, NodeHandle Root, NodeHandle Box) Boxes()

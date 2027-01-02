@@ -18,21 +18,32 @@ internal sealed class TextLeaf
     private const int OwnLanguageBit = 1 << 4;
 
     // How the text is trimmed in two bits, and whether the leaf set it itself (design §4.13). The most lines and whether the
-    // committed lines were trimmed are the line cache's, which every measured leaf has: the leaf stays 144 bytes (design §3.2,
-    // "Memory").
+    // committed lines were trimmed are the line cache's, which every measured leaf has, so that they do not make the leaf larger
+    // (design §3.2, "Memory").
     private const int TrimmingShift = 5;
     private const int TrimmingBits = 0b11 << TrimmingShift;
     private const int OwnTrimmingBit = 1 << 7;
+
+    // The spacing of punctuation in the low bits, and whether the leaf set it itself (design §4.14), in the byte after _placement. Above
+    // the spacing, whether the text is code, which runs left to right, whether the paragraphs follow the layout's direction, and
+    // whether the leaf set that itself (design §4.2).
+    private const int CodeBit = 1 << 4;
+    private const int LayoutOrderBit = 1 << 5;
+    private const int OwnReadingOrderBit = 1 << 6;
+    private const int OwnSpacingBit = 1 << 7;
     private byte _placement;
+    private byte _spacing = (byte)TextSpacing.Default;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TextLeaf"/> class, with no text.
     /// </summary>
-    /// <param name="style">The style: its key goes to <see cref="Style"/>, and its color to <see cref="Color"/>.</param>
+    /// <param name="style">The style: its key goes to <see cref="Style"/>, its color to <see cref="Color"/>, and its shadows to
+    /// <see cref="Shadows"/>.</param>
     public TextLeaf(in TextStyle style)
     {
         Style = TextStyleKey.Of(in style);
         Color = style.Color;
+        Shadows = style.Shadows;
     }
 
     /// <summary>
@@ -57,16 +68,16 @@ internal sealed class TextLeaf
     public TextStyleKey Style { get; private set; }
 
     /// <summary>
-    /// Gets or sets the nearest locale provided where the leaf was made; <see langword="null"/> where none is. The leaf's lines
-    /// follow its direction (design §4.12, "The direction of writing"), and, while <see cref="OwnLanguage"/> is
-    /// <see langword="false"/>, its text has its language and is shaped again when it changes (design §4.11, "The default language
-    /// of text").
+    /// Gets or sets the leaves made under the nearest locale provided where the leaf was made, which the leaf is one of;
+    /// <see langword="null"/> where none is, and once the leaf is freed. The leaf's lines follow the locale's direction (design §4.12,
+    /// "The direction of writing"), and, while <see cref="OwnLanguage"/> is <see langword="false"/>, its text has its language and is
+    /// shaped again when it changes (design §4.11, "The default language of text").
     /// </summary>
-    public IReadOnlySignal<Locale>? Locale { get; set; }
+    public UiTree.LocaleLeaves? LocaleLeaves { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the leaf was given a language of its own, which a change of <see cref="Locale"/>
-    /// does not change.
+    /// Gets or sets a value indicating whether the leaf was given a language of its own, which a change of the locale does not
+    /// change.
     /// </summary>
     public bool OwnLanguage
     {
@@ -99,7 +110,7 @@ internal sealed class TextLeaf
     /// <summary>
     /// Gets or sets the width the lines are aligned in, in logical pixels (design §4.12, "The width"): the content box's width the
     /// leaf's last layout committed, or the width of the lines' box a draw function's layout returned. It is kept with the lines, in
-    /// <see cref="LineBreakCache.ContentWidth"/>, so that the leaf stays 144 bytes (design §3.2, "Memory"); 0 before the first layout.
+    /// <see cref="LineBreakCache.ContentWidth"/>, so that it does not make the leaf larger (design §3.2, "Memory"); 0 before the first layout.
     /// </summary>
     public float ContentWidth
     {
@@ -115,9 +126,17 @@ internal sealed class TextLeaf
     /// <returns><see langword="true"/> when either changed.</returns>
     public bool SetPlacement(TextAlignment alignment, bool rightToLeft)
     {
+        rightToLeft &= (_spacing & CodeBit) == 0;
         if (alignment == Alignment && rightToLeft == RightToLeft)
         {
             return false;
+        }
+
+        // The direction is that of the paragraphs with no strong character, and so part of what the text is shaped with (design §4.2).
+        // The lines stay until the text is shaped again: a draw function sets it between the layout and the drawing.
+        if (rightToLeft != RightToLeft)
+        {
+            Shaped?.Drop();
         }
 
         _placement = (byte)(
@@ -131,6 +150,11 @@ internal sealed class TextLeaf
     /// (<see cref="InheritedTextStyle.ResolveTrimming"/>). It is no part of <see cref="Style"/>.
     /// </summary>
     public TextTrimming Trimming => (TextTrimming)((_placement & TrimmingBits) >> TrimmingShift);
+
+    /// <summary>
+    /// Gets a value indicating whether the text is shown joined into one line, its hard line breaks spaces (design §4.13).
+    /// </summary>
+    public bool JoinsLines => Trimming is TextTrimming.Start or TextTrimming.Middle;
 
     /// <summary>
     /// Gets the most lines a trimmed text shows: 1 or more, with <see cref="Trimming"/>.
@@ -171,7 +195,14 @@ internal sealed class TextLeaf
             return false;
         }
 
+        // A text joined into one line is one paragraph to the bidirectional algorithm (design §4.2).
+        bool joined = JoinsLines;
         _placement = (byte)((_placement & ~TrimmingBits) | ((int)trimming << TrimmingShift));
+        if (joined != JoinsLines && Shaped is { Valid: true, Result.IsBidi: true })
+        {
+            Shaped.Drop();
+        }
+
         if (lines != TrimLines)
         {
             (LineBreaks ??= new LineBreakCache()).TrimLines = lines;
@@ -179,6 +210,82 @@ internal sealed class TextLeaf
 
         LineBreaks?.Drop();
         return true;
+    }
+
+    /// <summary>
+    /// Gets the spacing of punctuation the text is shaped with (design §4.14).
+    /// </summary>
+    public TextSpacing Spacing => (TextSpacing)(_spacing & ~(OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit | CodeBit));
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf set its spacing of punctuation itself, which its ancestors do not change.
+    /// </summary>
+    public bool OwnSpacing
+    {
+        get => (_spacing & OwnSpacingBit) != 0;
+        set => _spacing = value ? (byte)(_spacing | OwnSpacingBit) : (byte)(_spacing & ~OwnSpacingBit);
+    }
+
+    /// <summary>
+    /// Replaces the spacing of punctuation. When it changes, the text shaped once and the lines are dropped: the spacing is part of
+    /// the shaping (design §4.14, "公開の口").
+    /// </summary>
+    /// <param name="spacing">The spacing.</param>
+    /// <returns><see langword="true"/> when it changed.</returns>
+    public bool SetSpacing(TextSpacing spacing)
+    {
+        if (spacing == Spacing)
+        {
+            return false;
+        }
+
+        _spacing = (byte)((_spacing & (OwnSpacingBit | OwnReadingOrderBit | LayoutOrderBit | CodeBit)) | (int)spacing);
+        DropCaches();
+        return true;
+    }
+
+    /// <summary>
+    /// Gets what decides the direction of the paragraphs (design §4.2).
+    /// </summary>
+    public TextReadingOrder ReadingOrder => (_spacing & LayoutOrderBit) != 0 ? TextReadingOrder.Layout : TextReadingOrder.Content;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the leaf set its reading order itself, which its ancestors do not change.
+    /// </summary>
+    public bool OwnReadingOrder
+    {
+        get => (_spacing & OwnReadingOrderBit) != 0;
+        set => _spacing = value ? (byte)(_spacing | OwnReadingOrderBit) : (byte)(_spacing & ~OwnReadingOrderBit);
+    }
+
+    /// <summary>
+    /// Replaces the reading order. When it changes, the text shaped once and the lines are dropped: a run's direction is part of the
+    /// shaping (design §4.2).
+    /// </summary>
+    /// <param name="order">The reading order.</param>
+    /// <returns><see langword="true"/> when it changed.</returns>
+    public bool SetReadingOrder(TextReadingOrder order)
+    {
+        if (order == ReadingOrder)
+        {
+            return false;
+        }
+
+        _spacing = (byte)(_spacing ^ LayoutOrderBit);
+        DropCaches();
+        return true;
+    }
+
+    /// <summary>
+    /// Makes every line run left to right for good, whatever its text and the locale: lines of code keep their indentation and their
+    /// comment marks at the left (design §4.2, "コードの行").
+    /// </summary>
+    public void RunAsCode()
+    {
+        _spacing |= CodeBit;
+        OwnReadingOrder = true;
+        _ = SetReadingOrder(TextReadingOrder.Layout);
+        _ = SetPlacement(Alignment, rightToLeft: false);
     }
 
     /// <summary>
@@ -213,6 +320,14 @@ internal sealed class TextLeaf
     }
 
     /// <summary>
+    /// Returns where the first glyph of a line starts, from the content box's left: at the line's left edge, or left of it by the
+    /// spaces that end a line of a paragraph that runs right to left (design §4.2).
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The first glyph's left.</returns>
+    public float FirstPen(in LaidLine line) => LineLeft(line.Width) - line.HangsLeft;
+
+    /// <summary>
     /// Gets or sets the leaf's own color for its text; <see langword="null"/> for the color its ancestors resolve
     /// (<see cref="NodeVisual.Foreground"/>, design §5.0, "Opacity, transforms, and pseudo-states"). It is the color of the
     /// <see cref="TextStyle"/> last written, or the one set after it, whichever came last. It is no part of <see cref="Style"/>: the
@@ -221,8 +336,20 @@ internal sealed class TextLeaf
     public Color? Color { get; set; }
 
     /// <summary>
+    /// Gets or sets the leaf's own shadows for its text (design §4.8, row T14); <see langword="null"/> for those its ancestors resolve
+    /// (<see cref="NodeVisual.TextShadows"/>). Like <see cref="Color"/>, they are the last written, and no part of <see cref="Style"/>.
+    /// They are kept in <see cref="Selection"/>, so that a leaf with neither shadows nor a selection does not grow (design §3.2,
+    /// "Memory").
+    /// </summary>
+    public TextShadows? Shadows
+    {
+        get => Selection?.Shadows;
+        set => KeepShadows(value);
+    }
+
+    /// <summary>
     /// Gets or sets the selection the leaf draws (design §4.10, "Drawing"); <see langword="null"/> until the leaf is first
-    /// selected. It is no part of <see cref="Style"/>: the layout does not read it.
+    /// selected or has <see cref="Shadows"/> of its own, with which it may be empty. It is no part of <see cref="Style"/>: the layout does not read it.
     /// </summary>
     public LeafSelection? Selection { get; set; }
 
@@ -364,21 +491,33 @@ internal sealed class TextLeaf
         return true;
     }
 
+    // A leaf without shadows and without a selection makes no record for no shadows.
+    private void KeepShadows(TextShadows? shadows)
+    {
+        if (shadows is not null || Selection is not null)
+        {
+            Selection ??= new LeafSelection();
+            Selection.Shadows = shadows;
+        }
+    }
+
     /// <summary>
-    /// Replaces the key of the style and the color with those of a whole style (design §3.2, row T15): a <see langword="null"/>
-    /// color takes the ancestors' again. When the key differs, both caches are dropped; when only the color does, they stay.
+    /// Replaces the key of the style, the color, and the shadows with those of a whole style (design §3.2, row T15): a
+    /// <see langword="null"/> color or shadows take the ancestors' again. When the key differs, both caches are dropped; when only the
+    /// color or the shadows do, they stay.
     /// </summary>
     /// <param name="style">The style.</param>
     /// <returns>What changed.</returns>
     public TextStyleChange SetStyle(in TextStyle style)
     {
-        TextStyleChange change = TextStyleKey.Compare(Style, Color, in style);
+        TextStyleChange change = TextStyleKey.Compare(Style, Color, Shadows, in style);
         if (change == TextStyleChange.Same)
         {
             return change;
         }
 
         Color = style.Color;
+        Shadows = style.Shadows;
         if (change == TextStyleChange.Layout)
         {
             Style = TextStyleKey.Of(in style);
@@ -450,9 +589,9 @@ internal sealed class ShapedTextCache
     public bool Valid { get; private set; }
 
     /// <summary>
-    /// Gets or sets the number of app font files (<see cref="XylemUI.Text.AppFontSet.Generation"/>) when the caches were last
-    /// made: a file registered since may give the leaf's family another font (design §4.5, "App fonts"). It is kept here, not on the
-    /// leaf, so that the leaf stays 144 bytes (design §3.2, "Memory").
+    /// Gets or sets the font generation (<see cref="XylemUI.Text.FontGeneration.Current"/>) when the caches were last made: a file
+    /// registered since, or a change of the OS's fonts, may give the leaf's family another font (design §4.5, "App fonts" and "OS の
+    /// フォントの変化"). It is kept here, not on the leaf, so that it does not make the leaf larger (design §3.2, "Memory").
     /// </summary>
     public int FontGeneration { get; set; }
 
@@ -592,7 +731,8 @@ internal sealed class LineBreakCache
     private Sizes _sizes;
     private long _clock;
 
-    // The count and the committed index, at most Capacity, in a byte each (design §3.2, "Memory").
+    // The count and the committed index, at most Capacity, in a byte each: with WasJustified and the content width the cache stays
+    // 136 bytes (design §3.2, "Memory").
     private byte _count;
     private sbyte _committed = -1;
 
@@ -615,6 +755,12 @@ internal sealed class LineBreakCache
         get => _committed;
         private set => _committed = (sbyte)value;
     }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the lines of any entry were ever widened (design §4.12, "Justified text"): only then
+    /// can an entry of a leaf that is not justified have a <see cref="LineBreakEntry.JustifiedWidth"/>.
+    /// </summary>
+    public bool WasJustified { get; set; }
 
     /// <summary>
     /// Gets or sets the width the committed lines are aligned in (<see cref="TextLeaf.ContentWidth"/>, design §4.12).
@@ -778,6 +924,12 @@ internal sealed class LineBreakEntry
     /// Gets or sets the width the lines were broken at: the key.
     /// </summary>
     public float Width { get; set; }
+
+    /// <summary>
+    /// Gets or sets the width the laid out lines were widened to fill (design §4.12, "Justified text"); not a number while they are
+    /// as they were laid out.
+    /// </summary>
+    public float JustifiedWidth { get; set; } = float.NaN;
 
     /// <summary>
     /// Gets the breaks.

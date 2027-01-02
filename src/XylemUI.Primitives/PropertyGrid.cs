@@ -213,7 +213,7 @@ public static partial class Primitive
                 .FromSpliced(_shown)
                 .Build();
             UiTree tree = list.Tree!;
-            tree.SetStyle(list.Node, tree.Nodes.GetRef(list.Node).Layout.Style with { FlexGrow = 1, MinHeight = Length.Px(0) });
+            _ = list.FlexGrow(1).MinHeight(0);
 
             // The text shown while nothing matches, which assistive technology reads politely as it appears (Flutter's announcement
             // noResultsFound, widgets_en.arb line 16).
@@ -222,12 +222,12 @@ public static partial class Primitive
             _ = Effect.Create(() => ThemeLayout.Show(notice, _noMatch.Get()));
             if (!options.Search)
             {
-                return Column(notice, list);
+                return Column(notice, list).MinHeight(0);
             }
 
             var named = new SearchFieldOptions { FieldMade = NameSearch };
             Element search = options.SearchField is { } make ? make(_query, named) : SearchField(_query, named);
-            return Column(search, notice, list);
+            return Column(search, notice, list).MinHeight(0);
         }
 
         // Names the search field by the window's strings (Flutter's searchFieldLabel, material_en.arb line 437).
@@ -481,7 +481,7 @@ public static partial class Primitive
         {
             Element title = Elements.Row(parts.Label!.Value, reset).AlignItems(AlignItems.Center);
             Element text = parts.Message is { } message ? Column(title, parts.Help!.Value, message) : Column(title, parts.Help!.Value);
-            tree.SetStyle(text.Node, tree.Nodes.GetRef(text.Node).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0) });
+            _ = text.FlexGrow(1).MinWidth(0);
             return Elements.Row(text, parts.Control).AlignItems(AlignItems.Center);
         }
 

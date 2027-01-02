@@ -45,8 +45,8 @@ public static partial class Primitive
     /// Makes a time picker (design §13.1, "The date and time group", "DatePicker と TimePicker", "TimePicker"): a segmented field of
     /// the time, typed as a <see cref="DateTimeField"/> is, that also opens a popup of rolling columns below it, in the order of the
     /// locale's <c>jm</c> or <c>jms</c>. The hour, the minute, and the second columns loop; the day period column does not. The
-    /// minute column holds the multiples of <see cref="TimePickerOptions.MinuteIncrement"/>. Alt+Down and F4 read the field and
-    /// open the popup with the value's rows (the window clock's time without one) in the middle. The columns' keys, the buttons, and
+    /// minute column holds the multiples of <see cref="TimePickerOptions.MinuteIncrement"/>. Alt+Down, F4, and the button at the
+    /// field's end, which takes no focus, read the field and open the popup with the value's rows (the window clock's time without one) in the middle. The columns' keys, the buttons, and
     /// the closing are a <see cref="DatePicker"/>'s; the confirm button is always enabled. The picker has no look of its own.
     /// </summary>
     /// <param name="value">The time chosen, <see langword="null"/> for none, written both ways.</param>
@@ -80,7 +80,7 @@ public static partial class Primitive
 
         protected IReadOnlySignal<PrimitiveStrings> Strings { get; private set; } = null!;
 
-        protected IReadOnlySignal<bool> IsOpenSignal => _open;
+        protected Signal<bool> IsOpenSignal => _open;
 
         protected bool IsOpen => _block.Popup is { Closing: false };
 
@@ -470,7 +470,7 @@ public static partial class Primitive
             Element chosen = Look(chosenText, true);
             _tree.SetStyle(
                 chosen.Node,
-                _tree.Nodes.GetRef(chosen.Node).Layout.Style with
+                _tree.WrittenStyleOf(chosen.Node) with
                 {
                     Position = Position.Absolute,
                     Inset = new EdgeInsets<LengthPercentageAuto>(
@@ -499,7 +499,9 @@ public static partial class Primitive
             return row;
         }
 
-        // A row takes another item; a press on it was on the item it showed, and makes no click.
+        // A row takes another item; a press on it was on the item it showed, and makes no click. The row gets a new node of the
+        // accessibility tree, as WinUI's peers stand for one item each (LoopingSelectorAutomationPeer_Partial.cpp lines 135 to 180 at
+        // 3f2cbed9): Narrator read a row it knew, whose name had changed, before the chosen one (Issue #1934; design §3.4).
         private void Take(PickerRow row, int item)
         {
             if (item == row.Item || !_tree.Nodes.IsAlive(row.Node))
@@ -510,6 +512,7 @@ public static partial class Primitive
             row.Item = item;
             _tree.SetText(row.PlainText, _labels[item]);
             Mark(row, row == _shown);
+            _tree.RenewAccessibility(row.Node);
             _tree.ForgetPress?.Invoke(row.Node);
         }
 
@@ -560,7 +563,7 @@ public static partial class Primitive
             }
 
             _tree.SetText(row.PlainText, _labels[row.Item]);
-            _tree.SetStyle(Node, _tree.Nodes.GetRef(Node).Layout.Style with { Width = Length.Px(width) });
+            _tree.SetStyle(Node, _tree.WrittenStyleOf(Node) with { Width = Length.Px(width) });
         }
 
         // The chosen look moves to the row at the middle position. A position the column jumped to has no row until the list placed

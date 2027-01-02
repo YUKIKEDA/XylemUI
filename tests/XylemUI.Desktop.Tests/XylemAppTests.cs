@@ -437,11 +437,13 @@ public sealed class XylemAppTests(UiThreadFixture ui)
         public void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) =>
             inner.CaptureInto(list, image, clearColor, atlas, images);
 
-        public void Present()
+        public nint LastFrameDoneEvent => inner.LastFrameDoneEvent;
+
+        public PresentResult Present()
         {
             HWND hwnd = window().Window.Hwnd;
             log.Add("present " + VisibilityOf(hwnd) + " " + TitleBar(hwnd));
-            inner.Present();
+            return inner.Present();
         }
     }
 
@@ -469,9 +471,15 @@ public sealed class XylemAppTests(UiThreadFixture ui)
 
         public void SetState(WindowState state) => inner.SetState(state);
 
+        public WindowSizeLimits SizeLimits => inner.SizeLimits;
+
+        public void SetSizeLimits(WindowSizeLimits limits) => inner.SetSizeLimits(limits);
+
         public TextRenderingParameters TextRendering => inner.TextRendering;
 
         public IRenderTarget Target => inner.Target;
+
+        public IFileDialogHost FileDialogs => inner.FileDialogs;
 
         public IFrameScheduler FrameScheduler => inner.FrameScheduler;
 
@@ -496,6 +504,16 @@ public sealed class XylemAppTests(UiThreadFixture ui)
         public void Detach() => inner.Detach();
 
         public void Activate() => inner.Activate();
+
+        public System.Numerics.Vector2 ClientToScreen(System.Numerics.Vector2 clientPoint) => inner.ClientToScreen(clientPoint);
+
+        public System.Numerics.Vector2 ScreenToClient(System.Numerics.Vector2 screenPoint) => inner.ScreenToClient(screenPoint);
+
+        public void SetEnabled(bool enabled) => inner.SetEnabled(enabled);
+
+        public bool HearsAnnouncements => inner.HearsAnnouncements;
+
+        public void Announce(string message, AnnouncePriority priority) => inner.Announce(message, priority);
 
         public void RequestClose() => inner.RequestClose();
 

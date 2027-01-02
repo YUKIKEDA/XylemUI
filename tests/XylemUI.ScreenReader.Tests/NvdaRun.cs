@@ -23,11 +23,15 @@ namespace XylemUI.ScreenReader.Tests;
 /// </remarks>
 internal static partial class NvdaRun
 {
-    // The wait after the window is read at the start. After each key, the next goes when NVDA has finished the step (StepWatch).
+    // The longest wait for NVDA to read the window at its start, and the wait before another attempt. The first key goes when NVDA has
+    // read the window, and each next one when NVDA has finished the step (StepWatch).
     private const int StartupSettleMs = 2500;
 
     // How often a step reads what NVDA's log gained.
     private const int PollMs = 10;
+
+    // The time between the key-downs of a held key: Windows' fastest repeat is about 30 a second.
+    private const int RepeatMs = 33;
 
     // The runs a test makes when another window takes the foreground.
     private const int Attempts = 3;
@@ -59,6 +63,7 @@ internal static partial class NvdaRun
         ["ctrl"] = 0x11,
         ["alt"] = 0x12,
         ["period"] = 0xBE,
+        ["f2"] = 0x71,
         ["f10"] = 0x79,
 
         // NVDA's modifier: Insert, in the desktop and the laptop layouts.
@@ -76,11 +81,28 @@ internal static partial class NvdaRun
     /// <param name="steps">
     /// The steps, comma-separated: a key chord (<c>tab</c>, <c>shift+tab</c>, <c>alt+down</c>, <c>f6</c>, a letter, a digit, or
     /// <c>nvda+&lt;key&gt;</c> with NVDA's modifier: <c>nvda+tab</c> reads the focus, and <c>nvda+period</c> the review cursor's
-    /// character in the laptop layout), or <c>wait:&lt;ms&gt;</c>.
+    /// character in the laptop layout), <c>hold:&lt;downs&gt;:&lt;chord&gt;</c>, a chord held while its last key goes down that many times,
+    /// <c>drag:&lt;x&gt;:&lt;y&gt;:&lt;x&gt;:&lt;y&gt;</c>, a drag with the left button from one point of the sample's client area to another in
+    /// logical pixels, <c>wheel:&lt;x&gt;:&lt;y&gt;:&lt;notches&gt;</c>, a turn of the wheel down over a point, at most 273 notches,
+    /// <c>hwheel:&lt;x&gt;:&lt;y&gt;:&lt;notches&gt;</c>, a turn of the sideways wheel to the right over a point, at most 273 notches,
+    /// or <c>wait:&lt;ms&gt;</c>.
     /// </param>
     /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
     /// <returns>The speech, by step.</returns>
-    public static SpeechLog Run(string sample, string locale, string steps, [CallerMemberName] string test = "")
+    public static SpeechLog Run(string sample, string locale, string steps, [CallerMemberName] string test = "") =>
+        Run(sample, locale, steps, [], test);
+
+    /// <summary>
+    /// Runs the sample with more arguments after its locale, sends the steps, and returns what NVDA spoke at the start and after
+    /// each step.
+    /// </summary>
+    /// <param name="sample">The sample's name: its folder under <c>samples/</c> and its executable.</param>
+    /// <param name="locale">The run's locale, <c>ja</c> or <c>en</c> (<see cref="Run(string, string, string, string)"/>).</param>
+    /// <param name="steps">The steps (<see cref="Run(string, string, string, string)"/>).</param>
+    /// <param name="arguments">The sample's arguments after <c>--locale</c>, such as <c>--wide</c>.</param>
+    /// <param name="test">The test's name, which names the log in NvdaLogs with the locale.</param>
+    /// <returns>The speech, by step.</returns>
+    public static SpeechLog Run(string sample, string locale, string steps, IReadOnlyList<string> arguments, [CallerMemberName] string test = "")
     {
         if (locale is not ("ja" or "en"))
         {
@@ -96,16 +118,24 @@ internal static partial class NvdaRun
         string[] parsed = [.. steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
         foreach (string step in parsed)
         {
-            if (!step.StartsWith("wait:", StringComparison.Ordinal))
+            if (step.StartsWith("drag:", StringComparison.Ordinal))
             {
-                _ = ToChord(step);
+                _ = ToDrag(step);
+            }
+            else if (step.StartsWith("wheel:", StringComparison.Ordinal) || step.StartsWith("hwheel:", StringComparison.Ordinal))
+            {
+                _ = ToWheel(step);
+            }
+            else if (!step.StartsWith("wait:", StringComparison.Ordinal))
+            {
+                _ = ToStep(step);
             }
         }
 
         // A window of a person at the machine can take the foreground; such a run reads nothing about the sample, and runs again.
         for (int attempt = 1; ; attempt++)
         {
-            SpeechLog speech = RunOnce(sample, locale, parsed, test, out string? lost);
+            SpeechLog speech = RunOnce(sample, locale, arguments, parsed, test, out string? lost);
             if (lost is null)
             {
                 return speech;
@@ -120,7 +150,7 @@ internal static partial class NvdaRun
         }
     }
 
-    private static SpeechLog RunOnce(string sample, string locale, string[] parsed, string test, out string? lost)
+    private static SpeechLog RunOnce(string sample, string locale, IReadOnlyList<string> arguments, string[] parsed, string test, out string? lost)
     {
         lost = null;
         string root = RepositoryRoot();
@@ -146,6 +176,7 @@ internal static partial class NvdaRun
             Exception? failed = Drive(
                 sample,
                 locale,
+                arguments,
                 parsed,
                 exe,
                 nvda,
@@ -176,6 +207,7 @@ internal static partial class NvdaRun
     private static Exception? Drive(
         string sample,
         string locale,
+        IReadOnlyList<string> arguments,
         string[] parsed,
         string exe,
         string nvda,
@@ -200,7 +232,11 @@ internal static partial class NvdaRun
             // The sample takes its locale from the argument, not from the user's languages, which are English alone on a CI runner
             // (Windows has no Japanese UI language there without a 28-minute install).
             app = Process.Start(
-                new ProcessStartInfo(exe, ["--locale", locale]) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }
+                new ProcessStartInfo(exe, ["--locale", locale, .. arguments])
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = Path.GetDirectoryName(exe),
+                }
             )!;
             process.Sample = app.Id;
             HWND window = MainWindow(app);
@@ -219,10 +255,22 @@ internal static partial class NvdaRun
             reader = Process.Start(start)!;
             process.Reader = reader.Id;
             WaitForLog(reader, log, "NVDA initialized");
-            Thread.Sleep(StartupSettleMs);
             tail = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Encoding.UTF8);
             var step = new StepWatch();
             var clock = Stopwatch.StartNew();
+            app.Refresh();
+            step.StartWindow(app.MainWindowTitle, clock.Elapsed);
+            step.Feed(tail.ReadToEnd(), clock.Elapsed);
+            while (!step.IsDone(clock.Elapsed) && clock.ElapsedMilliseconds < StartupSettleMs)
+            {
+                Thread.Sleep(PollMs);
+                step.Feed(tail.ReadToEnd(), clock.Elapsed);
+            }
+
+            string waited = step.IsDone(clock.Elapsed) ? "it had read the window" : $"it still waited for {step.Waiting}";
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                string.Create(CultureInfo.InvariantCulture, $"The first key went {clock.ElapsedMilliseconds} ms after NVDA started: {waited}.")
+            );
 
             for (int i = 0; i < parsed.Length; i++)
             {
@@ -240,8 +288,30 @@ internal static partial class NvdaRun
                 }
 
                 step.Feed(tail.ReadToEnd(), clock.Elapsed);
-                step.Start(clock.Elapsed);
-                SendChord(ToChord(parsed[i]));
+                TimeSpan sent = clock.Elapsed;
+                if (parsed[i].StartsWith("drag:", StringComparison.Ordinal))
+                {
+                    // NVDA logs no input for a drag: the step runs from the release.
+                    SendDrag(window, ToDrag(parsed[i]));
+                    step.Start(clock.Elapsed, isKey: false);
+                }
+                else if (parsed[i].StartsWith("wheel:", StringComparison.Ordinal))
+                {
+                    SendWheel(window, ToWheel(parsed[i]), across: false);
+                    step.Start(clock.Elapsed, isKey: false);
+                }
+                else if (parsed[i].StartsWith("hwheel:", StringComparison.Ordinal))
+                {
+                    SendWheel(window, ToWheel(parsed[i]), across: true);
+                    step.Start(clock.Elapsed, isKey: false);
+                }
+                else
+                {
+                    step.Start(sent);
+                    (ushort[] chord, int downs) = ToStep(parsed[i]);
+                    SendChord(chord, downs);
+                }
+
                 while (true)
                 {
                     Thread.Sleep(PollMs);
@@ -256,6 +326,14 @@ internal static partial class NvdaRun
                         unsettled[i + 1] = step.Waiting;
                         break;
                     }
+                }
+
+                if (i == 0)
+                {
+                    string end = unsettled.ContainsKey(1) ? $"did not finish: it waited for {step.Waiting}" : "finished";
+                    TestContext.Current.TestOutputHelper?.WriteLine(
+                        string.Create(CultureInfo.InvariantCulture, $"The first key {end} ({(clock.Elapsed - sent).TotalMilliseconds:0} ms).")
+                    );
                 }
             }
 
@@ -417,6 +495,98 @@ internal static partial class NvdaRun
         _ = quit?.WaitForExit(StopLimit);
     }
 
+    // A step's keys, and how many times the last goes down: a chord, or "hold:<downs>:<chord>" for a held one.
+    private static (ushort[] Chord, int Downs) ToStep(string step)
+    {
+        string[] parts = step.Split(':');
+        return parts is ["hold", { } downs, { } held]
+            ? (ToChord(held), int.Parse(downs, NumberStyles.None, CultureInfo.InvariantCulture))
+            : (ToChord(step), 1);
+    }
+
+    // The two points of a drag step, x and y each.
+    private static int[] ToDrag(string step)
+    {
+        int[] points = [.. step.Split(':').Skip(1).Select(static part => int.Parse(part, CultureInfo.InvariantCulture))];
+        return points.Length == 4 ? points : throw new ArgumentException($"The step '{step}' is not drag:<x>:<y>:<x>:<y>.", nameof(step));
+    }
+
+    // Presses the left button at the first point, moves to the second in steps, as a hand does, and releases it. The pointer then goes
+    // back to the screen's corner.
+    private static unsafe void SendDrag(HWND window, int[] points)
+    {
+        const int Moves = 8;
+        const int MoveMs = 16;
+        float scale = GetDpiForWindow(window) / 96f;
+        for (int i = 0; i <= Moves; i++)
+        {
+            float part = i / (float)Moves;
+            POINT at;
+            at.x = (int)((points[0] + ((points[2] - points[0]) * part)) * scale);
+            at.y = (int)((points[1] + ((points[3] - points[1]) * part)) * scale);
+            _ = ClientToScreen(window, &at);
+            _ = SetCursorPos(at.x, at.y);
+            Thread.Sleep(MoveMs);
+            if (i == 0)
+            {
+                Button(MOUSEEVENTF.MOUSEEVENTF_LEFTDOWN);
+                Thread.Sleep(MoveMs);
+            }
+        }
+
+        Button(MOUSEEVENTF.MOUSEEVENTF_LEFTUP);
+        Thread.Sleep(MoveMs);
+        _ = SetCursorPos(0, 0);
+
+        static void Button(int flags)
+        {
+            INPUT input = default;
+            input.type = INPUT.INPUT_MOUSE;
+            input.mi.dwFlags = (uint)flags;
+            if (SendInput(1, &input, sizeof(INPUT)) != 1)
+            {
+                throw new InvalidOperationException("The desktop refused the mouse's button.");
+            }
+        }
+    }
+
+    // The point of a wheel step, x and y, and the notches.
+    private static int[] ToWheel(string step)
+    {
+        // The message holds 16 bits, 120 for a notch.
+        const int Most = short.MaxValue / 120;
+        int[] parts = [.. step.Split(':').Skip(1).Select(static part => int.Parse(part, CultureInfo.InvariantCulture))];
+        return parts is [_, _, > 0 and <= Most]
+            ? parts
+            : throw new ArgumentException($"The step '{step}' is not wheel:<x>:<y>:<1 to {Most}> or hwheel:<x>:<y>:<1 to {Most}>.", nameof(step));
+    }
+
+    // Turns the wheel down, or the sideways wheel to the right, over the point, and puts the pointer back in the screen's corner when
+    // the window has taken the turn.
+    private static unsafe void SendWheel(HWND window, int[] turn, bool across)
+    {
+        const int TakeMs = 100;
+        float scale = GetDpiForWindow(window) / 96f;
+        POINT at;
+        at.x = (int)(turn[0] * scale);
+        at.y = (int)(turn[1] * scale);
+        _ = ClientToScreen(window, &at);
+        _ = SetCursorPos(at.x, at.y);
+        INPUT input = default;
+        input.type = INPUT.INPUT_MOUSE;
+
+        // WM_MOUSEWHEEL counts a turn toward the user as negative, and WM_MOUSEHWHEEL a turn to the right as positive.
+        input.mi.dwFlags = across ? (uint)MOUSEEVENTF.MOUSEEVENTF_HWHEEL : (uint)MOUSEEVENTF.MOUSEEVENTF_WHEEL;
+        input.mi.mouseData = unchecked((uint)((across ? 120 : -120) * turn[2]));
+        if (SendInput(1, &input, sizeof(INPUT)) != 1)
+        {
+            throw new InvalidOperationException("The desktop refused the mouse's wheel.");
+        }
+
+        Thread.Sleep(TakeMs);
+        _ = SetCursorPos(0, 0);
+    }
+
     private static ushort[] ToChord(string chord)
     {
         string[] parts = chord.ToLowerInvariant().Split('+');
@@ -451,15 +621,30 @@ internal static partial class NvdaRun
     // Arrows, Insert, Delete, Home, End, Page Up, and Page Down are extended keys.
     private static bool IsExtended(ushort key) => key is (>= 0x21 and <= 0x28) or 0x2D or 0x2E;
 
-    private static unsafe void SendChord(ushort[] keys)
+    // A held chord sends the last key's downs apart, as the keyboard repeats it; a chord pressed once goes in one call, so that no
+    // other input comes between its keys.
+    private static void SendChord(ushort[] keys, int downs)
     {
-        var inputs = new INPUT[keys.Length * 2];
-        for (int i = 0; i < keys.Length; i++)
+        INPUT[] down = [.. keys.Select(static key => Key(key, up: false))];
+        INPUT[] up = [.. keys.Reverse().Select(static key => Key(key, up: true))];
+        if (downs == 1)
         {
-            inputs[i] = Key(keys[i], up: false);
-            inputs[inputs.Length - 1 - i] = Key(keys[i], up: true);
+            Send([.. down, .. up]);
+            return;
         }
 
+        Send(down);
+        for (int i = 1; i < downs; i++)
+        {
+            Thread.Sleep(RepeatMs);
+            Send([down[^1]]);
+        }
+
+        Send(up);
+    }
+
+    private static unsafe void Send(INPUT[] inputs)
+    {
         fixed (INPUT* first = inputs)
         {
             uint sent = SendInput((uint)inputs.Length, first, sizeof(INPUT));

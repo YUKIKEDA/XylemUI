@@ -177,7 +177,7 @@ public static partial class Primitive
         {
             ref UiNode box = ref _tree.Nodes.GetRef(_box);
             float basis = box.Parent.IsNone ? 0 : _tree.Nodes.GetRef(box.Parent).Layout.Rect.Width;
-            Edges border = EdgeInsets.ResolveOrZero(box.Layout.Style.Border, basis);
+            Edges border = box.Layout.Border;
             Edges padding = EdgeInsets.ResolveOrZero(box.Layout.Style.Padding, basis);
             Rect rect = box.Layout.Rect;
             bool horizontal = host.Horizontal;
@@ -188,7 +188,13 @@ public static partial class Primitive
             float highCross = horizontal ? high.Y : high.X;
             float first = (horizontal ? low.X : low.Y) - startMain;
             float last = (horizontal ? high.X : high.Y) - startMain;
-            if (host.Count == 0 || highCross < crossStart || lowCross > crossEnd || last < 0 || first > host.ContentLength())
+            if (
+                host.Count == 0
+                || highCross < crossStart
+                || lowCross > crossEnd
+                || last < host.PositionOf(0)
+                || first > host.PositionOf(0) + host.ContentLength()
+            )
             {
                 return (-1, -1, 0, int.MaxValue);
             }
@@ -313,12 +319,9 @@ public static partial class Primitive
             return column < 0 || (column >= firstColumn && column <= lastColumn);
         }
 
-        // A point of the window in the box's border box with its content not scrolled: where the rows are laid out.
-        private Vector2 ContentPoint(Vector2 window)
-        {
-            Rect box = _bandInput!.Frames.WindowBox(_box);
-            return window - new Vector2(box.X, box.Y) + _list.Scroll.OffsetValue;
-        }
+        // A point of the window in the box's border box with its content not scrolled: where the rows are laid out. The scroll and
+        // the zoom of the boxes above are taken back (Primitive.LocalPoint).
+        private Vector2 ContentPoint(Vector2 window) => LocalPoint(_tree, _box, window) + _list.Scroll.OffsetValue;
 
         // How far the pointer is past the box's viewport along the axis that scrolls, at most BandScrollMax: negative before it,
         // positive past it, 0 inside.

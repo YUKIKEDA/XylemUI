@@ -13,14 +13,18 @@ namespace XylemUI.Platform.Windows;
 /// The loop is <see cref="Win32MessageLoop"/>, which is static: the process has one UI thread. The exceptions that callbacks throw
 /// go to Core's <see cref="ErrorReporting"/> (design §2.2.2, "未処理の例外の行き先").
 /// </remarks>
-internal sealed class Win32PlatformApp : IPlatformApp
+internal sealed partial class Win32PlatformApp : IPlatformApp
 {
     private readonly IUiDispatcher? _previousDispatcher;
     private readonly SynchronizationContext? _previousContext;
     private readonly Action<string>? _previousStandardError;
     private readonly Win32PlatformSettings _settings;
     private readonly DirectWriteFontProvider _fonts;
+    private readonly Win32Clipboard _clipboard = new();
     private Win32Graphics? _graphics;
+    private Win32SessionWindow? _session;
+    private Win32Notifications? _notifications;
+    private Win32TrayIcons? _trayIcons;
     private bool _disposed;
 
     /// <summary>
@@ -37,9 +41,10 @@ internal sealed class Win32PlatformApp : IPlatformApp
         // Checks the thread first, so that a thread that is not the UI thread throws with OLE untouched and no fonts made.
         Dispatcher = Win32MessageLoop.Dispatcher;
 
-        // The UI thread's one font provider (design §3.2). DirectWrite's shared factory needs no COM apartment, and a provider that
+        // The UI thread's one font provider (design §3.2), which follows the OS's fonts through the loop's queue (design §4.5, "OS
+        // のフォントの変化"). DirectWrite's shared factory needs no COM apartment, and a provider that
         // throws has released what it made, so it comes before OLE: a failure here leaves nothing to put back.
-        _fonts = new DirectWriteFontProvider();
+        _fonts = new DirectWriteFontProvider(Dispatcher.SynchronizationContext);
 
         // Before the first window, which makes its DirectManipulation viewport with COM and registers its drop target with OLE
         // (design §7, "Touch and pen", I1c; "Drag and drop"). It throws before the dispatcher and the context change, so a
@@ -98,7 +103,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
     public IPlatformSettings Settings => _settings;
 
     /// <inheritdoc />
-    public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
+    public IClipboard Clipboard => _clipboard;
 
     /// <inheritdoc />
     public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
@@ -163,12 +168,12 @@ internal sealed class Win32PlatformApp : IPlatformApp
     /// with <see cref="WindowBackdrop.Mica"/> shows the OS's material from build 22621 on (design §6.0.2, "Mica の描き方").
     /// </remarks>
     [UiThreadOnly]
-    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec)
+    public IPlatformWindow OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner = null)
     {
         UiThread.VerifyAccess();
         ArgumentNullException.ThrowIfNull(spec);
         _graphics ??= new Win32Graphics(UseWarp);
-        return new Win32PlatformWindow(
+        var window = new Win32PlatformWindow(
             core,
             _settings,
             spec.Title,
@@ -179,16 +184,47 @@ internal sealed class Win32PlatformApp : IPlatformApp
             backdrop: spec.Backdrop,
             graphics: _graphics,
             position: spec.Position,
-            state: spec.State
+            state: spec.State,
+            owner: (owner as Win32PlatformWindow)?.Window,
+            sizeLimits: spec.SizeLimits
         );
+        Keep(window.Window, core);
+        return window;
     }
 
     /// <inheritdoc />
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
     /// <inheritdoc />
+    public ISessionEnd? SessionEnd { get; set; }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Makes the hidden top-level window that receives the session's end (<see cref="Win32SessionWindow"/>, design §6.0.3, "受ける窓")
+    /// when no tray icon made it before; <see cref="Dispose"/> destroys it.
+    /// </remarks>
     [UiThreadOnly]
-    public int Run() => Win32MessageLoop.Run();
+    public int Run()
+    {
+        _ = Session();
+        return Win32MessageLoop.Run();
+    }
+
+    /// <inheritdoc />
+    [UiThreadOnly]
+    public IPlatformTrayIcon AddTrayIcon(TrayIcon icon)
+    {
+        ArgumentNullException.ThrowIfNull(icon);
+        UiThread.VerifyAccess();
+        return (_trayIcons ??= new Win32TrayIcons(Session(), _settings)).Add(icon);
+    }
+
+    /// <inheritdoc />
+    public IPlatformNotifications Notifications => _notifications ??= new Win32Notifications(NotificationRegistration.User);
+
+    // The hidden window, made when first needed: at the start of the loop, or for a tray icon that the app's start function adds
+    // before it (作り手の選択: the start function runs before the loop).
+    private Win32SessionWindow Session() => _session ??= new Win32SessionWindow(() => SessionEnd, _clipboard);
 
     /// <inheritdoc />
     [UiThreadOnly]
@@ -219,8 +255,13 @@ internal sealed class Win32PlatformApp : IPlatformApp
 
         _disposed = true;
 
-        // The windows and their renderers are gone by now (design §6.0, "The order of creation", step 8).
+        // The windows and their renderers are gone by now (design §6.0, "The order of creation", step 8). The app removed its tray
+        // icons as it ended; what is left goes with the window that receives their messages.
+        // What the app asked to clear goes as it ends (design §6.0, "アプリを終える時").
+        _clipboard.End();
         _graphics?.Dispose();
+        _trayIcons?.Dispose();
+        _session?.Dispose();
 
         // The headless tests run a real window's loop inside work of their own UI thread, whose queue they post to afterwards.
         SynchronizationContext.SetSynchronizationContext(_previousContext);

@@ -52,6 +52,45 @@ internal abstract class DragSourceEntry(DragSourceOptions options, ScopeRef scop
     public PopupBlock? Preview { get; set; }
 
     /// <summary>
+    /// Gets or sets the tree <see cref="Preview"/> is in, of the source's window; <see langword="null"/> with no preview.
+    /// </summary>
+    public UiTree? PreviewTree { get; set; }
+
+    /// <summary>
+    /// Makes the preview for another window of the app, open, in a scope under the source's.
+    /// </summary>
+    /// <param name="tree">The window's tree.</param>
+    /// <param name="preview">The preview's popup block, or <see langword="null"/> when the source's scope is gone.</param>
+    /// <returns>The scope, which closes the preview when it is disposed; none when the source's scope is gone.</returns>
+    public ScopeHandle MakePreview(UiTree tree, out PopupBlock? preview)
+    {
+        preview = null;
+        if (!Scope.IsAlive(scope))
+        {
+            return default;
+        }
+
+        PopupBlock? made = null;
+        ScopeHandle under = Scope.CreateUnder(scope, () => made = CreatePreview(tree, default, Signal.Create(true)), "Drag preview");
+        preview = made;
+        return under;
+    }
+
+    /// <summary>
+    /// Makes the preview's popup block in a tree, under the current scope: it is open while the signal is true.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="anchor">The source's node, or none in another window.</param>
+    /// <param name="isOpen">Whether it is open.</param>
+    /// <returns>The block.</returns>
+    public PopupBlock CreatePreview(UiTree tree, NodeHandle anchor, Signal<bool> isOpen)
+    {
+        // The preview is hit by nothing, so that the drag's hit tests find the targets under it (design §7.3).
+        Func<Element> preview = Options.Preview!;
+        return PopupBlock.Create(tree, anchor, isOpen, () => preview().HitTestVisible(false), new PopupOptions { IsDragImage = true });
+    }
+
+    /// <summary>
     /// Returns the value a drag starts with, read in the source's scope; <see langword="null"/> when the read threw, which was
     /// reported.
     /// </summary>
@@ -182,11 +221,13 @@ internal abstract class DropTargetEntry(ScopeRef scope)
     public abstract DragEffects Accepts { get; }
 
     /// <summary>
-    /// Returns whether the target takes a value now: its type matches and <see cref="DropTargetOptions{T}.CanDrop"/> says so.
+    /// Returns whether the target takes a value now: its type matches, and <see cref="DropTargetOptions{T}.CanDrop"/> and
+    /// <see cref="DropTargetOptions{T}.CanDropAt"/> say so.
     /// </summary>
     /// <param name="value">The value dragged.</param>
+    /// <param name="position">Where the pointer is, in logical pixels from the target's top left.</param>
     /// <returns>Whether it takes the value.</returns>
-    public bool Takes(object value)
+    public bool Takes(object value, Vector2 position)
     {
         ScopeRef previous = default;
         if (!scope.IsNone && !Scope.TryEnter(scope, out previous))
@@ -196,7 +237,7 @@ internal abstract class DropTargetEntry(ScopeRef scope)
 
         try
         {
-            bool takes = Test(value);
+            bool takes = Test(value, position);
             ErrorReporting.Succeeded(ExceptionSource.Input, this, default, nameof(Takes));
             return takes;
         }
@@ -263,8 +304,9 @@ internal abstract class DropTargetEntry(ScopeRef scope)
     /// Returns whether the target takes the value, outside the scope's handling.
     /// </summary>
     /// <param name="value">The value dragged.</param>
+    /// <param name="position">Where the pointer is.</param>
     /// <returns>Whether it takes the value.</returns>
-    protected abstract bool Test(object value);
+    protected abstract bool Test(object value, Vector2 position);
 
     /// <summary>
     /// Calls one of the handlers, outside the scope's handling.
@@ -290,7 +332,8 @@ internal sealed class DropTargetEntry<T>(DropTargetOptions<T> options, ScopeRef 
     public override DragEffects Accepts => options.Accepts;
 
     /// <inheritdoc/>
-    protected override bool Test(object value) => value is T typed && (options.CanDrop?.Invoke(typed) ?? true);
+    protected override bool Test(object value, Vector2 position) =>
+        value is T typed && (options.CanDrop?.Invoke(typed) ?? true) && (options.CanDropAt?.Invoke(typed, position) ?? true);
 
     /// <inheritdoc/>
     protected override void Call(DropCall call, object value, Vector2 position, DragEffects effect, KeyModifiers modifiers)

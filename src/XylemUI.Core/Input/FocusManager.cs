@@ -18,6 +18,8 @@ internal sealed class FocusManager
     // A handler that keeps moving the focus from the focus events is not followed past a few moves (as the window's rehit).
     private const int PendingMoves = 4;
 
+    private readonly UiWindow _window;
+
     // The scopes of the open popups, the first pushed first, over the window's scope.
     private readonly List<FocusScope> _scopes = [];
 
@@ -57,8 +59,12 @@ internal sealed class FocusManager
     /// <summary>
     /// Initializes a new instance of the <see cref="FocusManager"/> class.
     /// </summary>
-    /// <param name="tree">The tree.</param>
-    public FocusManager(UiTree tree) => Tree = tree;
+    /// <param name="window">The window whose focus it is.</param>
+    public FocusManager(UiWindow window)
+    {
+        _window = window;
+        Tree = window.Tree;
+    }
 
     /// <summary>
     /// Gets the tree.
@@ -81,6 +87,9 @@ internal sealed class FocusManager
     /// the keys before.
     /// </summary>
     internal Action? KeyCaptureChanged { get; set; }
+
+    // The node that had the focus when the window last stopped being active; none when no node had it, or before the first time.
+    private NodeHandle _leftWithWindow;
 
     // The client of the text input attached to the tree's platform: the focused node's (design §4.7).
     private ITextInputClient? _attached;
@@ -120,7 +129,7 @@ internal sealed class FocusManager
     /// (<see cref="UiTree.KeyRoot"/>), or the root when there is none. A route asked to start from a node that is gone starts
     /// here too, not from the focused node: an action meant for a node that was removed does not reach another one's handler.
     /// </summary>
-    public NodeHandle NoFocusTarget => Tree.Nodes.IsAlive(Tree.KeyRoot) ? Tree.KeyRoot : Tree.Root;
+    public NodeHandle NoFocusTarget => Tree.Nodes.IsAlive(_window.KeyRoot) ? _window.KeyRoot : _window.Root;
 
     /// <summary>
     /// Returns whether a node can take the focus: it is focusable, in the window's tree, neither it nor an ancestor is hidden, and it
@@ -144,8 +153,9 @@ internal sealed class FocusManager
         NodeHandle top = node;
         for (NodeHandle at = node; !at.IsNone; at = Tree.Nodes.GetRef(at).Parent)
         {
+            // A node hidden by its own visibility that the focus shows takes it all the same (design §2.13, "状態の間だけ見せる").
             ref UiNode a = ref Tree.Nodes.GetRef(at);
-            if (a.HidesSubtree || a.IsInert)
+            if ((a.HidesSubtree && (at != node || !Tree.TabsWhileHidden(node))) || a.IsInert)
             {
                 return false;
             }
@@ -153,14 +163,15 @@ internal sealed class FocusManager
             top = at;
         }
 
-        // A child taken out of its parent keeps its depth: it, and what is in it, is in no window until it is put back.
-        if (Tree.Nodes.GetRef(top).Depth > 0)
+        // A child taken out of its parent keeps its depth: it, and what is in it, is in no window until it is put back. Nor is a
+        // movable content whose new place is in no window yet.
+        if (Tree.Nodes.GetRef(top) is { Depth: > 0 } or { IsAttached: false })
         {
             return false;
         }
 
         // The content of an attached popup takes no focus: the focus stays in its field (design §7.3, "The focus of the second kind").
-        if (Tree.Popups.IsAttachedRoot(top))
+        if (_window.Popups.IsAttachedRoot(top))
         {
             return false;
         }
@@ -311,9 +322,9 @@ internal sealed class FocusManager
     /// <returns>Whether it would.</returns>
     public bool CanToggleTransientFocus()
     {
-        Tree.Actions.TrackPopups();
-        Tree.Actions.TrackFocus();
-        Tree.Actions.TrackOrder();
+        _window.Actions.TrackPopups();
+        _window.Actions.TrackFocus();
+        _window.Actions.TrackOrder();
         return _transientScopes > 0 || !TransientEntry().IsNone;
     }
 
@@ -322,12 +333,12 @@ internal sealed class FocusManager
     // modal scope limits CanFocus to its own nodes and the popups opened from them.
     private NodeHandle TransientEntry()
     {
-        if (Tree.Popups.TransientCount == 0)
+        if (_window.Popups.TransientCount == 0)
         {
             return default;
         }
 
-        IReadOnlyList<PopupHandle> open = Tree.Popups.Opened;
+        IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         for (int i = open.Count - 1; i >= 0; i--)
         {
             PopupHandle popup = open[i];
@@ -364,8 +375,8 @@ internal sealed class FocusManager
         }
 
         if (
-            Tree.Popups.TransientCount > 0
-            && Tree.Popups.PopupContaining(node) is { Closing: false, Options.IsTransientShow: true } popup
+            _window.Popups.TransientCount > 0
+            && _window.Popups.PopupContaining(node) is { Closing: false, Options.IsTransientShow: true } popup
             && !HasScope(popup.Root)
         )
         {
@@ -414,12 +425,17 @@ internal sealed class FocusManager
     /// focus when it is active again. A move asked for while the focus events are sent waits for them to end.
     /// </summary>
     /// <param name="node">The node.</param>
-    /// <returns>Whether the node can take the focus; nothing changes when it cannot.</returns>
+    /// <returns>Whether the node, or the node it passes the focus to, can take the focus; nothing changes when neither can.</returns>
     public bool Focus(NodeHandle node)
     {
-        if (!CanFocus(node))
+        // A part's frame passes the focus to its field (design §7.1, "`Element.Focus()` と `IsFocused()`"), through a frame inside a
+        // frame too; the node a target names is checked as any other, so a disabled field or one outside the modal scope takes none.
+        for (int hops = 0; !CanFocus(node); hops++)
         {
-            return false;
+            if (hops == UiTree.MaxFocusTargets || !Tree.TryGetFocusTarget(node, out node))
+            {
+                return false;
+            }
         }
 
         Request(node);
@@ -494,7 +510,8 @@ internal sealed class FocusManager
 
     /// <summary>
     /// Asks the next frame to scroll a node into view, whether it has the focus or not, as <see cref="RevealPending"/> scrolls the
-    /// focused node: assistive technology's ScrollIntoView (design §4.4.1, "States and actions").
+    /// focused node: assistive technology's ScrollIntoView (design §4.4.1, "States and actions"). A list whose position is a value
+    /// (<see cref="IVirtualHost.PositionIsValue"/>) does not scroll for a row.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="center">Whether a node larger than a viewport shows its center there by the least move, and not its start: the
@@ -504,7 +521,7 @@ internal sealed class FocusManager
         _reveal = node;
         _revealAny = true;
         _revealCenter = center;
-        Tree.NoteWork();
+        _window.NoteWork();
     }
 
     /// <summary>
@@ -551,15 +568,44 @@ internal sealed class FocusManager
             Overflow y = layout.Style.OverflowY;
             Vector2 origin = new(layout.Rect.X, layout.Rect.Y);
 
+            // A row of a rolling column: scrolling the column would choose another value, so the column stays and is itself brought
+            // into view by the containers around it. A screen reader that walks the rows past the ends asked for each of them, and the
+            // year went from 2000 to 1990 (Issue #1934). The developer tools press the row next, which chooses it (center).
+            if (!center && Tree.VirtualHostOf(parent) is { PositionIsValue: true })
+            {
+                start = origin;
+                size = new Vector2(layout.Rect.Width, layout.Rect.Height);
+                continue;
+            }
+
             // A pinned child does not move with its container's content: the container is not scrolled for it (design §13.1).
             if ((x >= Overflow.Hidden || y >= Overflow.Hidden) && !Tree.Nodes.GetRef(below).Layout.Style.Pinned)
             {
                 var edge = new Vector2(layout.Border.Left + layout.Style.ScrollbarGutterLeft, layout.Border.Top);
                 Size viewport = Tree.ViewportOf(parent);
                 Vector2 offset = Tree.ScrollOffsetOf(parent);
+
+                // A box that zooms shows the node scaled about the start of its padding box (UiTree.ScrolledPoint): the node's place
+                // in the zoomed content is where the box shows it at the position 0.
+                if (Tree.ScrollStateOf(parent) is { ZoomValue: not 1 } zoomed)
+                {
+                    start = Tree.ScrolledPoint(parent, start) + offset;
+                    size *= zoomed.ZoomValue;
+                }
+
+                // A row wider than the viewport, a table's, shows a part of itself wherever the list is across: the focus that goes
+                // from row to row leaves that position (design §7, "Bring into view").
+                bool across = x >= Overflow.Hidden;
+                bool down = y >= Overflow.Hidden;
+                if (below == node && !center && Tree.VirtualHostOf(parent) is { } list)
+                {
+                    across &= list.Horizontal || size.X <= viewport.Width;
+                    down &= !list.Horizontal || size.Y <= viewport.Height;
+                }
+
                 var next = new Vector2(
-                    x >= Overflow.Hidden ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width, center) : offset.X,
-                    y >= Overflow.Hidden ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height, center) : offset.Y
+                    across ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width, center) : offset.X,
+                    down ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height, center) : offset.Y
                 );
                 next = Vector2.Clamp(next, Vector2.Zero, Tree.ScrollRangeOf(parent));
                 if (next != offset)
@@ -628,12 +674,25 @@ internal sealed class FocusManager
         }
     }
 
+    /// <summary>
+    /// Forgets the scroll into view that the last move of the focus asked for, for a move that keeps the place: a virtualized list's
+    /// focus that goes to the row at its index after a change that keeps the place (<see cref="VirtualListState.KeepPlace"/>). A node
+    /// asked for by <see cref="BringIntoView"/> stays asked for.
+    /// </summary>
+    internal void ForgetReveal()
+    {
+        if (!_revealAny)
+        {
+            _reveal = default;
+        }
+    }
+
     // Asks the next frame to scroll the node into view, once the move is done (Tab and Focus; not a press, design §7).
     private void AskToReveal(NodeHandle node)
     {
         _reveal = node;
         _revealCenter = false;
-        Tree.NoteWork();
+        _window.NoteWork();
     }
 
     /// <summary>
@@ -706,14 +765,14 @@ internal sealed class FocusManager
         // The move is in the top scope, which is another when a popup opens or starts to leave, or when the focus enters or leaves
         // a popup of Transient. Where the focus is does not change the answer otherwise: a move from the only node that takes the
         // focus comes back to it.
-        Tree.Actions.TrackPopups();
-        Tree.Actions.TrackOrder();
-        if (Tree.Popups.TransientCount > 0)
+        _window.Actions.TrackPopups();
+        _window.Actions.TrackOrder();
+        if (_window.Popups.TransientCount > 0)
         {
-            Tree.Actions.TrackFocus();
+            _window.Actions.TrackFocus();
         }
 
-        NodeHandle root = _scopes.Count > 0 ? _scopes[^1].Owner : Tree.Root;
+        NodeHandle root = _scopes.Count > 0 ? _scopes[^1].Owner : _window.Root;
         NodeHandle current = Tree.Nodes.IsAlive(Focused) && CanFocus(Focused) ? Focused : default;
         return !root.IsNone && !Next(root, backward, current).IsNone;
     }
@@ -731,7 +790,7 @@ internal sealed class FocusManager
     private bool Move(bool backward, NodeHandle current)
     {
         // Round the top scope only (design §7.2).
-        NodeHandle root = _scopes.Count > 0 ? _scopes[^1].Owner : Tree.Root;
+        NodeHandle root = _scopes.Count > 0 ? _scopes[^1].Owner : _window.Root;
         if (root.IsNone)
         {
             return false;
@@ -755,9 +814,83 @@ internal sealed class FocusManager
             return false;
         }
 
+        next = EnteredAtEnd(next, current, backward);
         Request(next);
         AskToReveal(next);
         return true;
+    }
+
+    // Tells the lists that keep to their bottom which of their rows a node that took the focus is in.
+    private void NoteInLists(NodeHandle node)
+    {
+        if (_window.Rows.VirtualHosts.Count == 0 || !Tree.Nodes.IsAlive(node))
+        {
+            return;
+        }
+
+        for (NodeHandle child = node; !child.IsNone; child = Tree.Nodes.GetRef(child).Parent)
+        {
+            NodeHandle parent = Tree.Nodes.GetRef(child).Parent;
+            if (!parent.IsNone && Tree.VirtualHostOf(parent) is { EntersAtEnd: true } host)
+            {
+                host.NoteFocus(child);
+            }
+        }
+    }
+
+    // Where a move that enters a list that keeps to its bottom (VirtualOptions.BottomAligned) goes in place of the node the walk found:
+    // the stop of the row that had the focus before, or of the last item's row, or with none there the last stop of the rows made
+    // (design §3.4, "下にそろえる一覧"). The outermost list entered is asked. Any other move goes where the walk says.
+    private NodeHandle EnteredAtEnd(NodeHandle next, NodeHandle current, bool backward)
+    {
+        NodeHandle box = default;
+        for (NodeHandle n = Tree.Nodes.GetRef(next).Parent; !n.IsNone; n = Tree.Nodes.GetRef(n).Parent)
+        {
+            if (Tree.VirtualHostOf(n) is { EntersAtEnd: true } && (current.IsNone || !Tree.IsInSubtree(current, n)))
+            {
+                box = n;
+            }
+        }
+
+        if (box.IsNone)
+        {
+            return next;
+        }
+
+        IVirtualHost host = Tree.VirtualHostOf(box)!;
+        NodeHandle row = host.MakeEntryRow(out bool made);
+        if (row.IsNone)
+        {
+            return next;
+        }
+
+        NodeHandle stop = Next(row, backward, default);
+        if (!stop.IsNone)
+        {
+            if (made)
+            {
+                // Scrolled to by its index now, so that the next frame lays it out where it shows, as FocusIndex does.
+                _ = host.RevealRow(row);
+            }
+
+            return stop;
+        }
+
+        if (made)
+        {
+            host.DropRow(row);
+        }
+
+        NodeHandle last = next;
+        for (NodeHandle child = Tree.Nodes.GetRef(box).FirstChild; !child.IsNone; child = Tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (host.IndexOf(child, out _) && Next(child, backward, default) is { IsNone: false } found)
+            {
+                last = found;
+            }
+        }
+
+        return last;
     }
 
     // The innermost virtualized list's box a node is in, and the row of it the node is in; with no list in the tree, none.
@@ -812,8 +945,10 @@ internal sealed class FocusManager
             bool enabled = (n.Pseudo & PseudoState.Disabled) == 0;
 
             // A disabled subtree is passed over, but for its top node when it takes the focus while disabled (design §13.1); so is one
-            // that takes no input (UiTree.SetInert), whose nodes CanFocus refuses.
-            if (!n.HidesSubtree && !n.IsInert && (enabled || FocusableWhileDisabled(ref n)))
+            // that takes no input (UiTree.SetInert), whose nodes CanFocus refuses. A hidden subtree is passed over, but for its top
+            // node when the focus shows it (design §2.13, "状態の間だけ見せる"): its descendants stay hidden.
+            bool shown = !n.HidesSubtree;
+            if ((shown || Tree.TabsWhileHidden(node)) && !n.IsInert && (enabled || FocusableWhileDisabled(ref n)))
             {
                 if (n.Input is { Focusable: true } input)
                 {
@@ -855,7 +990,7 @@ internal sealed class FocusManager
                     }
                 }
 
-                if (enabled && !n.FirstChild.IsNone)
+                if (shown && enabled && !n.FirstChild.IsNone)
                 {
                     node = n.FirstChild;
                     continue;
@@ -880,6 +1015,8 @@ internal sealed class FocusManager
     /// Sets whether the window is active (design §7, "The window's activation"): when it stops being active, the focused node gets a
     /// focus-out and loses its focus states but is kept; when it is active again, the node kept takes them back with a focus-in. A
     /// node kept that is removed, hidden, or made not focusable meanwhile empties the focus then (<see cref="Lose"/>), with no event.
+    /// The focus-in says whether the focus comes back to the node it left (<see cref="FocusEvent.IsWindowReturn"/>): one that another
+    /// node took while the window was not active enters that node now.
     /// </summary>
     /// <param name="active">Whether the window is active.</param>
     public void SetActive(bool active)
@@ -893,10 +1030,11 @@ internal sealed class FocusManager
         try
         {
             IsWindowActive = active;
-            Tree.Actions.FocusChanged();
+            _window.Actions.FocusChanged();
             NodeHandle focused = Focused;
             if (!active)
             {
+                _leftWithWindow = focused;
                 EndKeyCapture(KeyCaptureEnd.FocusLost);
                 if (Tree.Nodes.IsAlive(focused))
                 {
@@ -908,7 +1046,7 @@ internal sealed class FocusManager
             {
                 // A node that stops being able to take the focus loses it at once (Lose), active or not, so the node kept can.
                 SetStates(focused, on: true, keepWithin: default);
-                Send(FocusEventKind.FocusIn, focused);
+                Send(FocusEventKind.FocusIn, focused, windowReturn: focused == _leftWithWindow);
             }
 
             // A node focused by a handler as the window stops being active is kept, as one focused while it is not active is.
@@ -948,7 +1086,7 @@ internal sealed class FocusManager
         {
             (KeyCapture ??= new KeyCapture(Tree)).Begin(node, onKey, onEnded);
             KeyCaptureChanged?.Invoke();
-            Tree.HideAccessKeyCues();
+            _window.HideAccessKeyCues();
         }
         finally
         {
@@ -1059,6 +1197,12 @@ internal sealed class FocusManager
             return;
         }
 
+        // A movable content under the node may be placed elsewhere in this frame, and keeps its focus then: the frame's end tells.
+        if (subtree && Tree.WaitsForPlace(focused, node))
+        {
+            return;
+        }
+
         DropPendingIn(node, subtree);
 
         // The scopes of the popups of Transient the lost node is in go with the focus, as when the focus leaves them (design §7.3,
@@ -1079,8 +1223,8 @@ internal sealed class FocusManager
         try
         {
             Focused = default;
-            Tree.Actions.FocusChanged();
-            Tree.Popups.FocusMoved(default);
+            _window.Actions.FocusChanged();
+            _window.Popups.FocusMoved(default);
             SyncTextInput();
             EndKeyCapture(KeyCaptureEnd.FocusLost);
             if (IsWindowActive)
@@ -1148,7 +1292,7 @@ internal sealed class FocusManager
         bool anchorDone = false;
         while (true)
         {
-            if (!anchorDone && Tree.Popups.TransientCount > 0 && TransientAt(node, 0) is int first)
+            if (!anchorDone && _window.Popups.TransientCount > 0 && TransientAt(node, 0) is int first)
             {
                 if (depth == _tabFrames.Length)
                 {
@@ -1156,7 +1300,7 @@ internal sealed class FocusManager
                 }
 
                 _tabFrames[depth++] = new TabFrame(node, first, boundary);
-                boundary = Tree.Popups.Opened[first].Root;
+                boundary = _window.Popups.Opened[first].Root;
                 return boundary;
             }
 
@@ -1172,7 +1316,7 @@ internal sealed class FocusManager
                 if (TransientAt(frame.Anchor, frame.Popup + 1) is int next)
                 {
                     frame.Popup = next;
-                    boundary = Tree.Popups.Opened[next].Root;
+                    boundary = _window.Popups.Opened[next].Root;
                     return boundary;
                 }
 
@@ -1197,7 +1341,7 @@ internal sealed class FocusManager
     // when there is none.
     private int? TransientAt(NodeHandle anchor, int from)
     {
-        IReadOnlyList<PopupHandle> open = Tree.Popups.Opened;
+        IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         for (int i = from; i < open.Count; i++)
         {
             if (open[i].Anchor == anchor && open[i].Options.IsTransientShow && !open[i].Closing)
@@ -1272,7 +1416,7 @@ internal sealed class FocusManager
             return;
         }
 
-        if (client is null || Tree.TextInput is not { } platform)
+        if (client is null || _window.TextInput is not { } platform)
         {
             DetachTextInput();
             return;
@@ -1294,7 +1438,7 @@ internal sealed class FocusManager
         }
 
         _attached = null;
-        Tree.TextInput?.Detach();
+        _window.TextInput?.Detach();
     }
 
     // The move itself: the states and the signals change first, then the old node gets its focus-out and the new one its focus-in,
@@ -1309,9 +1453,10 @@ internal sealed class FocusManager
 
         PreviousFocused = previous;
         Focused = node;
-        Tree.Actions.FocusChanged();
+        NoteInLists(node);
+        _window.Actions.FocusChanged();
         SyncTransientScopes(node, previous);
-        Tree.Popups.FocusMoved(node);
+        _window.Popups.FocusMoved(node);
         Remember(node);
         SyncTextInput();
         if (!IsWindowActive)
@@ -1374,7 +1519,7 @@ internal sealed class FocusManager
 
     // Routes a focus event from a node: the capture phase from the root down, then the bubble phase back up, until a handler stops
     // it. Moves of the focus asked for meanwhile wait (design §7, "Focus events", as the window's rehit, PR #327's review).
-    private void Send(FocusEventKind kind, NodeHandle target)
+    private void Send(FocusEventKind kind, NodeHandle target, bool windowReturn = false)
     {
         int start = _routeCount;
         bool stopped = _stopped;
@@ -1396,12 +1541,12 @@ internal sealed class FocusManager
             int end = _routeCount;
             for (int i = end - 1; i >= start && !_stopped; i--)
             {
-                Invoke(kind, EventPhase.Capture, target, _route[i]);
+                Invoke(kind, EventPhase.Capture, target, _route[i], windowReturn);
             }
 
             for (int i = start; i < end && !_stopped; i++)
             {
-                Invoke(kind, EventPhase.Bubble, target, _route[i]);
+                Invoke(kind, EventPhase.Bubble, target, _route[i], windowReturn);
             }
         }
         finally
@@ -1414,7 +1559,7 @@ internal sealed class FocusManager
 
     // Calls the focus handlers of one node for the kind and phase, in the scope each was added in; an exception goes to
     // ErrorReporting, and the next handler is called (as the pointer's).
-    private void Invoke(FocusEventKind kind, EventPhase phase, NodeHandle target, NodeHandle node)
+    private void Invoke(FocusEventKind kind, EventPhase phase, NodeHandle target, NodeHandle node, bool windowReturn)
     {
         // A disabled node's handlers and its descendants' are not called (design §7, "Disabled").
         if (!Tree.Nodes.IsAlive(node))
@@ -1441,7 +1586,7 @@ internal sealed class FocusManager
                 continue;
             }
 
-            var e = new FocusEvent(this, kind, target, node);
+            var e = new FocusEvent(this, kind, target, node, windowReturn);
             try
             {
                 entry.Handler(in e);

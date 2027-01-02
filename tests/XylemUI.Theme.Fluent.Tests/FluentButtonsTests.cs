@@ -187,6 +187,187 @@ public sealed class FluentButtonsTests
     }
 
     /// <summary>
+    /// A toggle button of an icon alone is the square of an icon button in each size, named by its label, and a press turns it on
+    /// and off: its state, its checked look, and its icon follow (Fluent v9's toggle button of an icon alone, useButton.ts line 48).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of three toggle buttons of an icon alone, small, medium, and large, named "Pin"; the medium one has a
+    ///   filled icon for when it is on.
+    ///
+    /// Steps:
+    /// - Pump; read each button's size, padding, role, name, and states, and the icons drawn. Click the medium one, pump, read
+    ///   its states, its checked pseudo-state, the icons drawn, and what the click ran. Click it again and read the same.
+    ///
+    /// Expected:
+    /// - 24 x 24 with a padding of 1, 32 x 32 with 5, 40 x 40 with 7; each a button named "Pin", checkable and not checked; the
+    ///   small and the medium one draw Pin20Regular, and none Pin20Filled.
+    /// - After the first click: checked, the checked pseudo-state, the medium one draws Pin20Filled in place of Pin20Regular, and the
+    ///   click ran once with the value on. After the second: not checked, Pin20Regular again, and the click ran twice.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ToggleIconButton_EachSize_IsASquareNamedByItsLabel_AndAPressTurnsIt()
+    {
+        var buttons = new Element[3];
+        var on = Signal.Create(false);
+        var seen = new List<bool>();
+        void Seen() => seen.Add(on.Peek());
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                        buttons[0] = Fluent.ToggleIconButton(FluentIcons.Pin20Regular, "Pin", Signal.Create(false), size: ButtonSize.Small),
+                        buttons[1] = Fluent.ToggleIconButton(FluentIcons.Pin20Regular, "Pin", on, Seen, checkedIcon: FluentIcons.Pin20Filled),
+                        buttons[2] = Fluent.ToggleIconButton(FluentIcons.Pin24Regular, "Pin", Signal.Create(false), size: ButtonSize.Large)
+                    )
+                    .AlignItems(AlignItems.FlexStart),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        string regular = char.ConvertFromUtf32(FluentIcons.Pin20Regular.CodePoint);
+        string filled = char.ConvertFromUtf32(FluentIcons.Pin20Filled.CodePoint);
+
+        // The medium button's states and checked pseudo-state, and how many of the three draw Pin20Regular and Pin20Filled.
+        (SemanticsStates, bool, int, int) Read()
+        {
+            bool pseudo = (app.Tree.Nodes.GetRef(buttons[1].Node).Pseudo & PseudoState.Checked) != 0;
+            return (app.AccessibilityOf(buttons[1]).States, pseudo, app.FindAll(regular).Count, app.FindAll(filled).Count);
+        }
+
+        Assert.Equal([(24f, 24f), (32f, 32f), (40f, 40f)], Sizes(app, buttons));
+        Assert.Equal([(1f, 1f, 1f, 1f), (5f, 5f, 5f, 5f), (7f, 7f, 7f, 7f)], Array.ConvertAll(buttons, b => Pad(app, b.Node)));
+        Assert.All(buttons, b =>
+            Assert.Equal(
+                (SemanticsRole.Button, "Pin", SemanticsStates.Checkable),
+                (app.AccessibilityOf(b).Role, app.AccessibilityOf(b).Name, app.AccessibilityOf(b).States)
+            )
+        );
+        Assert.Equal((SemanticsStates.Checkable, false, 2, 0), Read());
+
+        app.Pointer.Click(buttons[1]);
+        _ = app.PumpAndSettle();
+        Assert.Equal((SemanticsStates.Checkable | SemanticsStates.Checked, true, 1, 1), Read());
+        Assert.Equal([true], seen);
+
+        app.Pointer.Click(buttons[1]);
+        _ = app.PumpAndSettle();
+        Assert.Equal((SemanticsStates.Checkable, false, 2, 0), Read());
+        Assert.Equal([true, false], seen);
+    }
+
+    /// <summary>
+    /// A toggle button of an icon alone shows its label as its tooltip, as an icon button does, and takes the checked look of the
+    /// toggle button.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a toggle button of an icon alone named "Pin", on.
+    ///
+    /// Steps:
+    /// - Pump; read the button's checked look; move the pointer over it; pump a second, past the tooltip's delay; read the tooltip.
+    ///
+    /// Expected:
+    /// - The checked look of a toggle button of the same appearance; one tooltip, named "Pin".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ToggleIconButton_ShowsItsLabelAsTooltip_AndTheCheckedLook()
+    {
+        Element button = default;
+        Element toggle = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                    button = Fluent.ToggleIconButton(FluentIcons.Pin20Regular, "Pin", Signal.Create(true)),
+                    toggle = Fluent.ToggleButton(Elements.Text("Pin"), Signal.Create(true))
+                ),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        Assert.Equal(Visual(app, toggle).States!.Rare!.Checked, Visual(app, button).States!.Rare!.Checked);
+
+        Rect box = app.Tree.GetRect(button.Node);
+        app.Pointer.Move((int)box.X + 4, (int)box.Y + 4);
+        app.Pointer.Move((int)box.X + 10, (int)box.Y + 10);
+        app.Pump(TimeSpan.FromSeconds(1));
+
+        Assert.Equal("Pin", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.ToolTip))).Name);
+    }
+
+    /// <summary>
+    /// The toggle buttons of an icon alone match their goldens in light, dark, and high contrast: off and on in the standard,
+    /// subtle, and transparent appearances and in the three sizes, one with a filled icon while it is on (WARP).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the variant, 360 x 160, WARP.
+    ///
+    /// Steps:
+    /// - Pump; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-toggle-icon-buttons-light.png, fluent-toggle-icon-buttons-dark.png, or
+    ///   fluent-toggle-icon-buttons-high-contrast.png.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-toggle-icon-buttons-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-toggle-icon-buttons-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-toggle-icon-buttons-high-contrast.png")]
+    public async Task ToggleIconButtons_EachVariant_MatchTheirGolden(ThemeVariant variant, string golden)
+    {
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        static Element Pair(ButtonAppearance appearance, ButtonSize size, XylemUI.Primitives.IconGlyph icon) =>
+            Row(
+                    Fluent.ToggleIconButton(icon, "Off", Signal.Create(false), appearance: appearance, size: size),
+                    Fluent.ToggleIconButton(icon, "On", Signal.Create(true), appearance: appearance, size: size)
+                )
+                .Gap(8);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        Row(
+                                Pair(ButtonAppearance.Standard, ButtonSize.Medium, FluentIcons.Pin20Regular),
+                                Pair(ButtonAppearance.Subtle, ButtonSize.Medium, FluentIcons.Pin20Regular),
+                                Pair(ButtonAppearance.Transparent, ButtonSize.Medium, FluentIcons.Pin20Regular)
+                            )
+                            .Gap(16),
+                        Row(
+                                Pair(ButtonAppearance.Subtle, ButtonSize.Small, FluentIcons.ThumbLike16Regular),
+                                Pair(ButtonAppearance.Subtle, ButtonSize.Large, FluentIcons.Pin24Regular),
+                                Fluent.ToggleIconButton(
+                                    FluentIcons.ThumbLike20Regular,
+                                    "Good response",
+                                    Signal.Create(true),
+                                    appearance: ButtonAppearance.Subtle,
+                                    checkedIcon: FluentIcons.ThumbLike20Filled
+                                )
+                            )
+                            .Gap(16)
+                            .AlignItems(AlignItems.Center)
+                    )
+                    .Padding(16)
+                    .Gap(16),
+            Options(os) with
+            {
+                Width = 360,
+                Height = 160,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
     /// Each shape takes its radius: rounded the medium radius, circular the circular one, and square none.
     /// </summary>
     /// <remarks>
@@ -1036,10 +1217,11 @@ public sealed class FluentButtonsTests
     ///   medium, and large; a small one of an icon of 20 (Add20Regular); a primary one of the text "Save".
     ///
     /// Steps:
-    /// - Pump; for each, run its draw function on the button's box at the origin into a display list and read what it drew; read
-    ///   the bottom of the content's row in the button, and the button's background over the window's.
+    /// - Pump; for each, run the draw function of its last box, the one of the bar, on that box in the button into a display list
+    ///   and read what it drew; read the bottom of the content's row in the button, and the button's background over the window's.
     ///
     /// Expected:
+    /// - The bar's box fills the button inside its border.
     /// - One rectangle each, 2 high, its bottom 1 above the button's (inside the border), its top at or below the content's
     ///   bottom, its left 1 + the inner radius 3 from the button's, half the width between the two insets.
     /// - Its color: colorBrandBackground (light) or Highlight (high contrast), and on the primary button
@@ -1086,7 +1268,10 @@ public sealed class FluentButtonsTests
             Rect row = app.Tree.GetRect(app.Tree.Nodes.GetRef(button.Node).FirstChild);
             var list = new DisplayList();
             list.Reset(1);
-            Visual(app, button).Draw!(new DrawingContext(list, button.Node), new Rect(0, 0, box.Width, box.Height));
+            Handle<UiNode> ground = app.Tree.Nodes.GetRef(button.Node).LastChild;
+            Rect inner = app.Tree.GetRect(ground);
+            Assert.Equal((1f, 1f, box.Width - 2, box.Height - 2), (inner.X, inner.Y, inner.Width, inner.Height));
+            app.Tree.Nodes.GetRef(ground).Visual!.Draw!(new DrawingContext(list, ground), inner);
             List<(float X, float Y, float Width, float Height, Color Color)> drawn = Drawn(list);
             Color face = Over(Visual(app, button).Background?.Color ?? default, window);
 

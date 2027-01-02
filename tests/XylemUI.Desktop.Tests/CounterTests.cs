@@ -46,17 +46,26 @@ public sealed class CounterTests(UiThreadFixture ui)
     /// - The counter's window on WARP, hidden, opened as <c>XylemApp.Run</c> opens it, by a host of the tests.
     ///
     /// Steps:
-    /// - Read the tree's clipboard and the host's.
+    /// - Look <see cref="Clipboard.Current"/> up in the root function; read the host's clipboard.
     ///
     /// Expected:
     /// - They are the same object.
     /// </remarks>
     [Fact]
-    public void Open_GivesTheTreeTheHostsClipboard() =>
+    public void Open_ProvidesTheHostsClipboard() =>
         ui.Invoke(() =>
         {
-            using var window = new TestWindow(CounterApp.Counter, Options, useWarp: true);
-            Assert.Same(window.Host.Clipboard, window.Tree.Clipboard);
+            IClipboard? provided = null;
+            using var window = new TestWindow(
+                () =>
+                {
+                    provided = Clipboard.Current.Use();
+                    return CounterApp.Counter();
+                },
+                Options,
+                useWarp: true
+            );
+            Assert.Same(window.Host.Clipboard, provided);
         });
 
     /// <summary>

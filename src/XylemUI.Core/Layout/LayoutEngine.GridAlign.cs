@@ -73,10 +73,10 @@ internal static partial class LayoutEngine
         // What the item's style gives, read before its layout: no ref into the arena is held across a measurement (design §2.5),
         // and the style is not copied, as it was 6 % of the grid scene in each item's state (PR #650).
         ref readonly LayoutStyle s = ref StyleOf(tree, in item);
-        Size paddingBorder = PaddingBorder(in s, area.Width).Sum();
+        Size paddingBorder = PaddingBorder(tree, in s, area.Width).Sum();
         float ratio = s.HasAspectRatio ? s.AspectRatio : float.NaN;
-        Length widthStyle = s.Width;
-        Length heightStyle = s.Height;
+        Length widthStyle = s.WidthAt(tree.Scale);
+        Length heightStyle = s.HeightAt(tree.Scale);
         OptionalSize inherent = WithAspectRatio(new OptionalSize(widthStyle.Resolve(area.Width), heightStyle.Resolve(area.Height)), ratio);
         OptionalSize min = WithAspectRatio(
             new OptionalSize(
@@ -121,7 +121,20 @@ internal static partial class LayoutEngine
         {
             var areaSize = new OptionalSize(area.Width, area.Height);
             OptionalSize styleMin = MinSize(in s, areaSize);
-            ResolveKeywordLimits(tree, item.Node, KeywordLimits.Of(in s), inherent, areaSize, stretch, contentHeights: false, ref styleMin, ref max);
+            bool heightStretched =
+                vertical.Keyword == AlignItemsKeyword.Stretch && float.IsNaN(inherent.Height) && !margin.Top.IsAuto && !margin.Bottom.IsAuto;
+            ResolveKeywordLimits(
+                tree,
+                item.Node,
+                KeywordLimits.Of(in s),
+                inherent,
+                areaSize,
+                stretch,
+                heightIsFlexMain: false,
+                heightStretched,
+                ref styleMin,
+                ref max
+            );
             min = styleMin.Or(new OptionalSize(paddingBorder.Width, paddingBorder.Height)).AtLeast(paddingBorder);
         }
 

@@ -149,8 +149,9 @@ public sealed partial class DisplayList
     /// Starts a transform: the positions of the commands written until the matching <see cref="Pop"/>, in logical pixels, are
     /// transformed by <paramref name="transform"/> and then by the transforms pushed before it. A transform that only moves by
     /// whole physical pixels keeps the edges of rectangles on pixels and ClearType text; any other draws its text in grayscale, at
-    /// the larger of its scales (design §5.0.3, "ClearType"). The identity records nothing. A transform that flattens the plane
-    /// (a scale of 0) draws nothing inside it, and a clip inside it shows nothing.
+    /// the larger of its scales (design §5.0.3, "ClearType"). A turn by a right angle, or a mirroring, without a scale is moved to
+    /// the nearest whole physical pixel, so that its text is as sharp as text that is not turned. The identity records nothing. A
+    /// transform that flattens the plane (a scale of 0) draws nothing inside it, and a clip inside it shows nothing.
     /// </summary>
     /// <remarks>
     /// Edges are smoothed over the distance a unit of the transform spans, the square root of its area's scale: exact for a turn and
@@ -183,6 +184,13 @@ public sealed partial class DisplayList
 
         // The transform pushed last is the first to move a point (System.Numerics multiplies a row vector on the left).
         Matrix3x2 total = transform * _transform;
+        if (TurnsByRightAngles(total))
+        {
+            // The glyphs lie on whole pixels before the turn; a move by part of a pixel would blur them all (design §5.0).
+            total.M31 = RoundToPixel(total.M31 * Scale) / Scale;
+            total.M32 = RoundToPixel(total.M32 * Scale) / Scale;
+        }
+
         _transform = total;
         bool wasTransformed = _transformed;
         if (total.M11 == 1 && total.M12 == 0 && total.M21 == 0 && total.M22 == 1)
@@ -203,10 +211,12 @@ public sealed partial class DisplayList
             _snap = false;
             _transformed = true;
 
-            // The text is drawn at the larger of the scales along the two axes (Flutter's text_contents.cc lines 216 to 235).
+            // The text is drawn at the larger of the scales along the two axes (Flutter's text_contents.cc lines 216 to 235), or at
+            // the step above it while it moves (design §5.0.3, "拡大が動く文字").
             float scaleX = MathF.Sqrt((total.M11 * total.M11) + (total.M12 * total.M12));
             float scaleY = MathF.Sqrt((total.M21 * total.M21) + (total.M22 * total.M22));
-            _textScale = MathF.Max(scaleX, scaleY);
+            float textScale = MathF.Max(scaleX, scaleY);
+            _textScale = Motion is { } motion && textScale > 0 ? motion.TextScale(_motionNode, _motionOrdinal++, textScale) : textScale;
         }
 
         // A move inside no transform changes nothing the renderer applies; any other change starts a state.
@@ -218,6 +228,22 @@ public sealed partial class DisplayList
         }
 
         UpdateMode();
+    }
+
+    /// <summary>
+    /// Gets or sets the window's text scales between builds, which draw the text of a transform whose scale moves at a step of it
+    /// (design §5.0.3, "拡大が動く文字"); with none, text is drawn at its transform's scale.
+    /// </summary>
+    internal ScaleMotion? Motion { get; set; }
+
+    /// <summary>
+    /// Starts the commands of a node: the transforms it pushes from here are known in <see cref="Motion"/> by it and their order.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    internal void DrawingNode(NodeHandle node)
+    {
+        _motionNode = node;
+        _motionOrdinal = 0;
     }
 
     /// <summary>Gets the record of each state of clips and a transform, in the order they were written.</summary>
@@ -232,6 +258,18 @@ public sealed partial class DisplayList
         _transformed
             ? new Matrix3x2(_transform.M11, _transform.M12, _transform.M21, _transform.M22, _transform.M31 * Scale, _transform.M32 * Scale)
             : Matrix3x2.Identity;
+
+    // Whether a transform turns by 90, 180, or 270 degrees or mirrors, with no scale: each pixel then falls on a pixel when the move is
+    // by whole ones. CreateRotation gives exactly 0 and 1 for these angles.
+    private static bool TurnsByRightAngles(in Matrix3x2 transform) =>
+        (transform.M11 == 0 && transform.M22 == 0 && MathF.Abs(transform.M12) == 1 && MathF.Abs(transform.M21) == 1)
+        || (
+            transform.M12 == 0
+            && transform.M21 == 0
+            && MathF.Abs(transform.M11) == 1
+            && MathF.Abs(transform.M22) == 1
+            && (transform.M11 < 0 || transform.M22 < 0)
+        );
 
     private void PopState()
     {
@@ -248,9 +286,9 @@ public sealed partial class DisplayList
         UpdateMode();
         if (frame.Recorded)
         {
-            if (CommandCount - 1 == frame.Command && _hitCount == frame.Hits)
+            if (CommandCount - 1 == frame.Command && Placed == frame.Placed)
             {
-                // Nothing was drawn in the scope and no hit region was written in it: it leaves the list.
+                // Nothing was drawn in the scope, and no hit region or native view was written in it: it leaves the list.
                 CommandCount--;
                 _usedColors--;
                 _stateRecords = frame.Record;
@@ -311,7 +349,7 @@ public sealed partial class DisplayList
         frame.Command = CommandCount;
         frame.Record = _stateRecords;
         frame.ClipStart = _clipRecords;
-        frame.Hits = _hitCount;
+        frame.Placed = Placed;
         _state = AppendState(scopes, physical, _textScale, clips);
     }
 
@@ -654,17 +692,15 @@ public sealed partial class DisplayList
 
     // A glyph that ResolveGlyphs placed, in the text's pixels of `state` (or physical pixels, for none), in physical pixels and cut
     // to the state's clips; empty when the clips hide it.
-    private Vector4 GlyphBounds(in GlyphInstance glyph, int state)
+    private Vector4 GlyphBounds(in Vector4 glyph, int state)
     {
-        var bounds = new Vector4(glyph.X, glyph.Y, glyph.X + glyph.Width, glyph.Y + glyph.Height);
         if (state < 0)
         {
-            return bounds;
+            return glyph;
         }
 
         StateRecord record = _scopes!.States[state];
-        bounds = Intersection(Bounds(record.Transform, bounds / record.TextScale), record.Bounds);
-        return bounds;
+        return Intersection(Bounds(record.Transform, glyph / record.TextScale), record.Bounds);
     }
 
     // A clip or a transform pushed and not popped: what its push changed, which Pop restores, and its PushState command and records
@@ -683,7 +719,7 @@ public sealed partial class DisplayList
         public int Command;
         public int Record;
         public int ClipStart;
-        public int Hits;
+        public int Placed;
     }
 
     // The kinds of scopes Pop ends.

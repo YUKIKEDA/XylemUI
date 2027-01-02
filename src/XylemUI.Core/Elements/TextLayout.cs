@@ -37,6 +37,12 @@ public sealed class TextLayout
     internal PlacedLine? Placed { get; set; }
 
     /// <summary>
+    /// Gets or sets the width <c>DrawingContext.LayoutText</c> last broke the lines at: a change of the fonts since lays the text
+    /// out again at it before it is drawn (design §4.5, "フォントを持つ物と、閉じた後も安全な形").
+    /// </summary>
+    internal float LaidWidth { get; set; }
+
+    /// <summary>
     /// Replaces the text; a text equal to the one there changes nothing. Lay it out again before drawing it.
     /// </summary>
     /// <param name="text">The text.</param>
@@ -60,7 +66,7 @@ public sealed class TextLayout
     /// <paramref name="direction"/> is not a value of <see cref="Direction"/>.</exception>
     public void SetAlignment(TextAlignment alignment, Direction direction)
     {
-        if ((uint)alignment > (uint)TextAlignment.End)
+        if ((uint)alignment > (uint)TextAlignment.Justify)
         {
             throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "The alignment is a value of TextAlignment.");
         }
@@ -71,6 +77,27 @@ public sealed class TextLayout
         }
 
         _ = Leaf.SetPlacement(alignment, direction == Direction.Rtl);
+    }
+
+    /// <summary>
+    /// Sets what decides the direction each paragraph is read in (design §4.2), as a text node's <c>ReadingOrder</c> does; the
+    /// layout's direction is <see cref="SetAlignment"/>'s. The default is <see cref="TextReadingOrder.Content"/>. Lay the text out
+    /// again before drawing it when the value is new.
+    /// </summary>
+    /// <param name="value">What decides the direction.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of <see cref="TextReadingOrder"/>.
+    /// </exception>
+    public void SetReadingOrder(TextReadingOrder value)
+    {
+        if ((uint)value > (uint)TextReadingOrder.Layout)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The reading order is a value of TextReadingOrder.");
+        }
+
+        if (Leaf.SetReadingOrder(value))
+        {
+            Laid = false;
+        }
     }
 
     /// <summary>
@@ -110,8 +137,8 @@ public sealed class TextLayout
 
     /// <summary>
     /// Replaces the style; a style equal to the one there changes nothing. A style whose font, size, language, or line height
-    /// differs is laid out again before it is drawn; one whose color alone differs keeps its lines and their caches, and is drawn
-    /// in the new color.
+    /// differs is laid out again before it is drawn; one whose color or shadows alone differ keeps its lines and their caches, and is
+    /// drawn in the new color with the new shadows.
     /// </summary>
     /// <param name="style">The style.</param>
     /// <exception cref="ArgumentOutOfRangeException">The size or the line height is out of its range.</exception>
