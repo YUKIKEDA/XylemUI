@@ -69,7 +69,7 @@ public sealed class VerticalTextTests(UiThreadFixture ui) : IDisposable
     ///   high; read the lines' starts, ends, and widths.
     ///
     /// Expected:
-    /// - The same lines; at 260 px, a pair of marks is halved, so that the longest line is no whole number of ems.
+    /// - The same lines; at 260 px, the text with pairs of marks has a line shorter than its characters, and the other one none.
     /// </remarks>
     [Theory]
     [InlineData("「日本」「語」、（東京）。首都日本語動東。")]
@@ -91,7 +91,7 @@ public sealed class VerticalTextTests(UiThreadFixture ui) : IDisposable
                 Assert.Equal(LinesOf(scene.Leaf(across)), LinesOf(scene.Leaf(down)));
             }
 
-            Assert.Equal(content[0] == '「', LinesOf(scene.Leaf(down)).Any(line => line.Width % Em != 0));
+            Assert.Equal(content[0] == '「', LinesOf(scene.Leaf(down)).Any(line => line.Width < (line.End - line.Start) * Em));
         });
 
     /// <summary>
@@ -752,7 +752,30 @@ public sealed class VerticalTextTests(UiThreadFixture ui) : IDisposable
 
     private static LineLayoutResult Layout(TextLeaf leaf) => leaf.LineBreaks![leaf.LineBreaks!.Committed].Layout;
 
-    private static List<GlyphInstance> Quads(TextScene scene) => [.. scene.GlyphRuns().SelectMany(run => run)];
+    // The quads of the glyphs, whatever clip or transform they are in.
+    private static List<GlyphInstance> Quads(TextScene scene)
+    {
+        var quads = new List<GlyphInstance>();
+        DisplayListReader reader = scene.Window.List.GetReader();
+        while (reader.TryNext(out CommandTag tag))
+        {
+            switch (tag)
+            {
+                case CommandTag.PushState:
+                    _ = reader.ReadState(out _);
+                    break;
+                case CommandTag.Pop:
+                    reader.ReadPop();
+                    break;
+                default:
+                    Assert.Equal(CommandTag.GlyphRun, tag);
+                    quads.AddRange(reader.ReadGlyphRun().Glyphs.ToArray());
+                    break;
+            }
+        }
+
+        return quads;
+    }
 
     private static float Round(float value) => MathF.Round(value, 2);
 }
