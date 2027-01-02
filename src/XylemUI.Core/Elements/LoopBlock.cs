@@ -100,6 +100,9 @@ internal sealed class LoopBlock : IVirtualHost
     public void InvalidateExtents() => throw VirtualExtents.NoneGiven();
 
     /// <inheritdoc/>
+    public void KeepPlace() { }
+
+    /// <inheritdoc/>
     public bool Horizontal => _horizontal;
 
     /// <inheritdoc/>

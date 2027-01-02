@@ -6152,6 +6152,10 @@ Rejected:
   - 文言に差し込む値を、いつも全部囲う（並びが変わらない値にも見えない文字が入り、日本語や英語だけのアプリでも、文字列を比べるテストや検索が合わなくなる。Mozilla の Fluent の形。2026-12-27 にオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8113085855)）
   - タイ語などの折り返しを行 P03a に含める、または対応しない
   - 画面の配置の反転（行 P03b）を先に作る
+  - コードの行の向きも、ふつうの文と同じく中身から決める（[2026-12-27 にオーナーが、いつも左から右にすると決定](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8116412483)。右から左のコメントだけの行で、`//` と字下げが右側へ移り、上下の行とそろわない。CodeMirror は、行ごとに向きを決めるかをアプリが選ぶ設定を持つ）
+  - 欄より長い右から左の文を、開いた時に左の端から見せる（[オーナーが、文の始まりを見せると決定](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8119862402)。文の終わりが見え、読み始める所はフォーカスが来るまで見えない。Flutter のコードはこの形である）
+  - 向きの決め方を付けない欄は、周りの部品の値に従わず、いつも打った中身で決める（[オーナーが、周りに従うと決定](https://github.com/YUKIKEDA/XylemUI/issues/423#issuecomment-8296765771)。容器に `Layout` を付けても、中の欄だけが従わない。WinUI の欄の既定は `DetectFromContent` である。コミット `63a885f` の `dxaml/xcp/core/native/text/Controls/TextBoxBase.h` 483 行目）
+  - チップの付いた欄で、右から左の文字の頭で → を押すとチップへ移る（[オーナーが、← で文字の左の端まで進み、もう 1 回でチップへ移ると決定](https://github.com/YUKIKEDA/XylemUI/issues/423#issuecomment-8296827645)。チップは文字の左に並ぶので、→ がキーと逆の側へ動く）
 
 ---
 
