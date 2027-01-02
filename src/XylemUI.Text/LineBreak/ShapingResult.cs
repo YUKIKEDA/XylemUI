@@ -428,11 +428,13 @@ internal sealed partial class ShapingResult
 
             // A line that Pass1 fitted only by halving its last close mark is laid out with the mark halved at once (design §4.14,
             // "行の終わり"): its full width is over the bound of the check below.
+            // A text without a close mark tests the one field: the width of each of its lines is not asked again.
             bool halve =
-                !line.Hyphenated
+                _hasCloseMark
+                && !line.Hyphenated
                 && !line.Emergency
                 && TrimmedWidth(line.Start, line.End) > lines.Width + (2 * Tolerance)
-                && EndSaving(line.End, shaper) > 0;
+                && EndMarkAt(line.End, shaper).Saving > 0;
             (float width, float withSpaces) = LayLine(line, shaper, result, halve);
 
             // Twice the tolerance: Pass1 took the line up to one tolerance over the width, and Pass2's sum can differ from Pass1's

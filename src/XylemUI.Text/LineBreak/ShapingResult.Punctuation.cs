@@ -133,14 +133,27 @@ internal sealed partial class ShapingResult
             return NoEndMark;
         }
 
+        // The properties of the character before the opportunity are read once, for both tests, unless it is a hard break.
         int mark = position - 1;
-        bool hardBreak = mark >= 0 && IsHardBreak(_text[mark]);
+        if (mark < 0)
+        {
+            return NoEndMark;
+        }
+
+        uint properties = UnicodeData.Properties(_text[mark]);
+        bool hardBreak = UnicodeData.LineBreak(properties) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
         if (hardBreak)
         {
             mark -= _text[mark] == '\n' && mark > 0 && _text[mark - 1] == '\r' ? 2 : 1;
+            if (mark < 0)
+            {
+                return NoEndMark;
+            }
+
+            properties = UnicodeData.Properties(_text[mark]);
         }
 
-        if (mark < 0 || !LineBreaker.MayClose(UnicodeData.Punctuation(UnicodeData.Properties(_text[mark]))) || !IsBreak(position))
+        if (!LineBreaker.MayClose(UnicodeData.Punctuation(properties)) || !IsBreak(position))
         {
             return NoEndMark;
         }

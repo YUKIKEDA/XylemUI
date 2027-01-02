@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using XylemUI.RecordTextSwitches.Text;
 using XylemUI.Text.Unicode;
 using static XylemUI.Text.Unicode.LineBreakClass;
@@ -150,6 +151,7 @@ internal sealed class LineBreaker
     /// </summary>
     /// <param name="type">The class, before the font resolves it.</param>
     /// <returns><see langword="true"/> for a close bracket, a close quote, a dot, a colon, or a semicolon.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool MayClose(PunctuationClass type) =>
         type is PunctuationClass.Close or PunctuationClass.CloseQuote or PunctuationClass.Dot or PunctuationClass.Colon or PunctuationClass.Semicolon;
 
