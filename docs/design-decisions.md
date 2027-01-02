@@ -6834,6 +6834,24 @@ Rejected:
   - tree-sitter を C# に移した版（TreeSitter.Managed）を使う（若く、正しさと速さが確かめられていない）
   - tree-sitter の文法をアプリが自分でビルドして結ぶ（アプリの作り手に C のビルドが要る）
 
+## 検索の正規表現と置き換えの細かい動き（行 CE1b、Issue #2494）
+
+Decision（[8 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305095380)、[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305102535)、[12 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305545309)、[13 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305632566)。設計書 §13.1「本格的なコードエディタ」の行 CE1b）:
+  行をまたぐ形の式は、改行を LF にした写しに掛ける（VS Code と同じ）。長さ 0 の一致も数えて置き換える。形を保つ規則、選択の中だけを探す範囲、1 つずつの置き換え、範囲の境は VS Code と同じにする。全部の置き換えの後は、置き換えた数を読む。検索の欄に Alt+Enter と Ctrl+Enter を足す。
+
+Reason:
+  同じ正規表現と置き換えの欄が、VS Code と同じ結果になる。置き換えた数は、VS Code の新しい件数より、何をしたかが分かる（オーナーの選択）。
+
+Rejected:
+  - 式の `$` を `(?=\r\n|(?<!\r)\n|\r|\z)` に書き換えて、CRLF の文に掛ける（`$` は直るが、`\W` が CRLF の改行に 1 字として合わない）
+  - 長さ 0 の一致を数えない（`^` で行の頭に字を足す置き換えができない）
+  - 形を保つ時に、語の全体で 1 つの形だけを見る（`Foo-BAR` を `baz-qux` にした時、区切りごとの形が残らない）
+  - 選択の中だけを探す範囲を、検索のたびにその時の選択にする（Sublime Text の形。一致へ移ると選択が動き、範囲も変わる）
+  - 1 つずつの置き換えで、1 回目からキャレットの後の一致を置き換える（何を置き換えるかを見る前に変わる）
+  - 範囲の中で始まる一致を、境をまたいでも数える（範囲の外の字まで置き換える）
+  - 全部の置き換えの後に、VS Code と同じく新しい件数だけを読む（置き換えた数が分からない）
+  - 検索の欄に Alt+Enter と Ctrl+Enter を足さない（VS Code で使えるキーが使えない）
+
 ## 表の行の箱の役（行 AX9、Issue #2455）
 
 Decision（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2455#issuecomment-8302525351)。設計書 §13.1「表」の「行の箱の役」）:
