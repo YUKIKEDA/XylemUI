@@ -46,7 +46,8 @@ public static class Web
         string language = Localization.Locale.TryUse(out IReadOnlySignal<Locale>? locale) ? locale.Get().ToString() : string.Empty;
         Color background =
             WindowSurface.Current.TryUse(out WindowSurface? surface) && surface.Backdrop is { } backdrop ? backdrop : Color.FromRgb(0xFFFFFF);
-        web.UseDefaults(language, background);
+        UiTree tree = UiTree.Current!;
+        web.UseDefaults(language, background, () => tree.MainWindow.Time);
         _ = Effect.Create(() => web.SetZoom(web.ZoomFactor.Get()));
 
         // The browser has one visual: the first element in the tree that shows the controller draws it (design §5.0.6, 31).

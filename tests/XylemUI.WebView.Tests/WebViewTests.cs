@@ -460,6 +460,7 @@ public sealed class WebViewTests
 
         Assert.Equal(
             [
+                "scale 1",
                 "bounds 0x0",
                 "target 10",
                 "visible True",
@@ -720,6 +721,177 @@ public sealed class WebViewTests
             );
     }
 
+    /// <summary>
+    /// A page that a transform zooms is drawn again at the zoom when the zoom has stayed the same for 300 ms, up to 4 times, and the
+    /// window shrinks it by as much; while it moves, and above 4 times, nothing is asked of the browser (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake that records its calls, in a window at 125 % whose clock the test moves, in a box of 300 by
+    ///   188 pixels.
+    ///
+    /// Steps:
+    /// - The window tells zooms of 1.5, 2, and 2.5 with 200 ms between them, and then the clock goes on by 299 ms and by 1 ms. The zoom
+    ///   goes to 6, and rests; then to 8, and rests. It goes to 0.5, and rests. It goes to 2 and, 100 ms later, back to 0.5.
+    ///
+    /// Expected:
+    /// - The browser is given 1.25 and a page of 240 by 151 logical pixels at the start. It is then given 1.25 times 2.5, 4, and 1, each
+    ///   300 ms after the zoom stopped, and nothing else; the window is given 2.5, 4, and 1 with them.
+    /// </remarks>
+    [UiFact]
+    public void AZoomAtRest_DrawsThePageAgain_UpTo4Times()
+    {
+        var time = new TestTime();
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        web.UseDefaults("en", Color.FromRgb(0xFFFFFF), () => time);
+        var placement = new FakePlacement();
+        var site = new FakeSite(1);
+        web.UsePlacement(placement, window: 1);
+        web.View.Attached(10, site);
+        web.View.Zoomed(1);
+        web.View.Resized(300, 188, 1.25f);
+        Assert.Equal(["scale 1.25", "bounds 240x151"], placement.Calls[^2..]);
+        Assert.Equal([1f], site.ContentScales);
+        placement.Calls.Clear();
+        site.ContentScales.Clear();
+
+        foreach (float zoom in (ReadOnlySpan<float>)[1.5f, 2, 2.5f])
+        {
+            time.Advance(TimeSpan.FromMilliseconds(200));
+            web.View.Zoomed(zoom);
+        }
+
+        time.Advance(TimeSpan.FromMilliseconds(299));
+        Assert.Empty(placement.Calls);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(["scale 3.125"], placement.Calls);
+
+        Rest(6);
+        Rest(8);
+        Rest(0.5f);
+        web.View.Zoomed(2);
+        time.Advance(TimeSpan.FromMilliseconds(100));
+        Rest(0.5f);
+
+        Assert.Equal(["scale 3.125", "scale 5", "scale 1.25"], placement.Calls);
+        Assert.Equal([2.5f, 4, 1], site.ContentScales);
+        Assert.Equal(0, time.PendingTimers);
+
+        void Rest(float zoom)
+        {
+            web.View.Zoomed(zoom);
+            time.Advance(TimeSpan.FromMilliseconds(300));
+        }
+    }
+
+    /// <summary>
+    /// A page the window shows for the first time at a zoom is drawn at it at once, since no picture of it has to come to rest; a zoom
+    /// that waits when the window lets go of the page is forgotten; and a window that goes to another display scale draws the page at
+    /// the new one at once, at the zoom it was drawn for (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake that records its calls, in a window at 100 % whose clock the test moves, in a box of 300 by
+    ///   200 pixels.
+    ///
+    /// Steps:
+    /// - The window gives a layer at a zoom of 2. The zoom goes to 3, and the window lets go of the layer before it rests. The clock goes
+    ///   on by a second. The window gives a layer at a zoom of 1. The window's scale becomes 1.5, and the box 450 by 300 pixels.
+    ///
+    /// Expected:
+    /// - The browser is given 2 at once; nothing while there is no layer; 1 at the second layer; then 1.5 with a page of 300 by 200
+    ///   logical pixels, as before. The window is given 2 and 1 for its layers.
+    /// </remarks>
+    [UiFact]
+    public void APageThatStartsZoomed_AndANewDisplayScale_AreDrawnAtOnce()
+    {
+        var time = new TestTime();
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        web.UseDefaults("en", Color.FromRgb(0xFFFFFF), () => time);
+        var placement = new FakePlacement();
+        var site = new FakeSite(1);
+        web.UsePlacement(placement, window: 1);
+
+        web.View.Attached(10, site);
+        web.View.Zoomed(2);
+        web.View.Resized(300, 200, 1);
+        Assert.Equal(["scale 2", "bounds 300x200"], placement.Calls[^2..]);
+
+        web.View.Zoomed(3);
+        web.View.Detached();
+        placement.Calls.Clear();
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Empty(placement.Calls);
+
+        web.View.Attached(10, site);
+        web.View.Zoomed(1);
+        web.View.Resized(300, 200, 1);
+        Assert.Equal(["scale 1", "bounds 300x200"], placement.Calls[^2..]);
+
+        placement.Calls.Clear();
+        web.View.Resized(450, 300, 1.5f);
+        Assert.Equal(["scale 1.5", "bounds 300x200"], placement.Calls);
+        Assert.Equal([2f, 1], site.ContentScales);
+    }
+
+    /// <summary>
+    /// The pointer and a drag reach a page drawn again for a zoom at its own pixel under the point, which is the box's times the zoom
+    /// (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake that records the inputs it is given, in a window's layer, whose page was drawn for a zoom of 3.
+    ///
+    /// Steps:
+    /// - The part is given a move of the mouse, a press of a touch, and a drag that enters, all at (10.5, 20.5) of the box.
+    ///
+    /// Expected:
+    /// - The browser gets each at (31, 61).
+    /// </remarks>
+    [UiFact]
+    public void AnInputOverAPageDrawnAgain_IsAtThePagesPixel()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        var placement = new FakePlacement();
+        web.UsePlacement(placement, window: 1);
+        web.View.Attached(10, new FakeSite(1));
+        web.View.Zoomed(3);
+        placement.Calls.Clear();
+
+        Give(web, Mouse(PointerInputKind.Move, PointerButton.None, PointerButtons.None));
+        Give(web, Touch(PointerInputKind.Down, 1, PointerButtons.Left, primary: true));
+        _ = web.View.Drop(new NativeViewDrop(NativeViewDropKind.Enter, 7, 0, new Vector2(10.5f, 20.5f), DragEffects.Copy));
+
+        Assert.Equal(4, placement.Calls.Count);
+        Assert.All(placement.Calls, static call => Assert.Contains(" at 31,61", call, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A zoom that moves allocates nothing in the page's part, in every frame it moves in (design §5.0.6, "拡大").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A controller placed through a fake, in a window's layer, whose zoom has changed once since the page was shown.
+    ///
+    /// Steps:
+    /// - The window tells a new zoom in each of the 1,000 iterations of <c>PerformanceAssert.DoesNotAllocate</c>.
+    ///
+    /// Expected:
+    /// - No byte is allocated in the measured windows.
+    /// </remarks>
+    [UiFact]
+    public void AMovingZoom_AllocatesNothing()
+    {
+        using var web = new WebViewController(null, supported: true, () => Runtime);
+        web.UsePlacement(new FakePlacement(), window: 1);
+        web.View.Attached(10, new FakeSite(1));
+        web.View.Zoomed(1);
+        float zoom = 1;
+        web.View.Zoomed(zoom += 0.01f);
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, _ => web.View.Zoomed(zoom += 0.01f));
+    }
+
     private static void Give(WebViewController web, PointerInput input, int wheel = 0) =>
         web.View.Pointer(new NativeViewPointer(input.Kind, new Vector2(10.5f, 20.5f), Matrix3x2.Identity, input, wheel));
 
@@ -780,6 +952,8 @@ public sealed class WebViewTests
 
         public void SetBounds(int width, int height) => Calls.Add($"bounds {width}x{height}");
 
+        public void SetScale(double scale) => Calls.Add($"scale {scale}");
+
         public void SendMouse(int kind, int keys, int data, int x, int y) => Calls.Add($"mouse 0x{kind:X} keys 0x{keys:X} data {data} at {x},{y}");
 
         public void SendPointer(int kind, in WebViewController.BrowserPointer pointer) =>
@@ -814,5 +988,9 @@ public sealed class WebViewTests
         public int CursorChanges { get; private set; }
 
         public void CursorChanged() => CursorChanges++;
+
+        public List<float> ContentScales { get; } = [];
+
+        public void SetContentScale(INativeView view, float scale) => ContentScales.Add(scale);
     }
 }

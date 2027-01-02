@@ -322,6 +322,8 @@ public sealed unsafe partial class WebViewController : IDisposable
 
         _disposed = true;
         _pending = null;
+        StopSettling();
+        _settle?.Dispose();
         Close();
     }
 

@@ -177,7 +177,7 @@ internal sealed class Scene : IDisposable
 
         public void Attached(nint layer, INativeViewSite site) { }
 
-        public void Resized(int width, int height) { }
+        public void Resized(int width, int height, float scale) { }
 
         public void Detached() { }
 
