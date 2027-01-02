@@ -26,7 +26,8 @@
 //                              presence badge, over them or in a circle cut out of them, row R11; --images draws each rectangle
 //                              as one of 100 images of 64 x 64 at 16 x 16, row IM1; --scopes pinch|pinch-steps draws 40 lines of
 //                              text in a scale that goes from 1 to 4 and back every 120 frames, each frame at a new scale, at
-//                              its size or at the steps of the window's motion, row R13)
+//                              its size or at the steps of the window's motion, row R13; --view none|rest|scroll|turn adds a
+//                              scrolling area with a native view in it, row NV1)
 //                              (--tree draws the plain scene from a UI tree with WindowFrames, row V1b; --no-text leaves
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
@@ -523,7 +524,8 @@ int RunFrames(bool wmSize)
             resizesLate: resizesLate,
             images: args.Contains("--images"),
             wmSize: wmSize,
-            mica: args.Contains("--mica")
+            mica: args.Contains("--mica"),
+            view: External.Option(args, "--view") ?? string.Empty
         );
 
     return tree ? StaThread.Run(Run) : Run();
