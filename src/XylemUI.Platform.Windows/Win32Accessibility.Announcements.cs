@@ -29,7 +29,7 @@ internal sealed unsafe partial class Win32Accessibility
     /// <summary>
     /// Gets a value indicating whether assistive technology has asked the window for its tree, so that <see cref="Announce"/> reads.
     /// </summary>
-    public bool HearsAnnouncements => HasTaker && _tree.HasAccessibilityTree && ReferenceEquals(_tree.Accessibility.Bridge, this);
+    public bool HearsAnnouncements => HasTaker && _uiWindow.HasAccessibilityTree && ReferenceEquals(_uiWindow.Accessibility.Bridge, this);
 
     /// <summary>
     /// Has assistive technology read a message. It does nothing, and allocates nothing, when none has asked the window for its tree.
@@ -54,7 +54,7 @@ internal sealed unsafe partial class Win32Accessibility
         }
     }
 
-    private TimeSpan Now => _tree.Time.GetElapsedTime(0);
+    private TimeSpan Now => _uiWindow.Time.GetElapsedTime(0);
 
     private void PushMessages()
     {
@@ -115,7 +115,12 @@ internal sealed unsafe partial class Win32Accessibility
         if (_messageTimer is null)
         {
             _ui = SynchronizationContext.Current;
-            _messageTimer = _tree.Time.CreateTimer(static state => ((Win32Accessibility)state!).MessageTick(), this, delay, Timeout.InfiniteTimeSpan);
+            _messageTimer = _uiWindow.Time.CreateTimer(
+                static state => ((Win32Accessibility)state!).MessageTick(),
+                this,
+                delay,
+                Timeout.InfiniteTimeSpan
+            );
         }
         else
         {

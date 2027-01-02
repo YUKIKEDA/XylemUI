@@ -123,7 +123,7 @@ public static partial class Primitive
         // window that stops being active keeps the focus, and the editing.
         private void FocusOut(in FocusEvent e)
         {
-            if (e.TargetNode == _field && _tree.Focus.Focused != _field)
+            if (e.TargetNode == _field && _tree.WindowOfPart(_button).Focus.Focused != _field)
             {
                 Commit();
             }
@@ -150,7 +150,7 @@ public static partial class Primitive
                 _draft.Set(text.Peek());
                 _ = ThemeLayout.Show(_view, false);
                 _ = ThemeLayout.Show(_editor, true);
-                if (_tree.Focus.Focus(_field))
+                if (_tree.WindowOfPart(_button).Focus.Focus(_field))
                 {
                     _ = new Element(_tree, _field).Dispatch(SelectAll);
                 }
@@ -158,12 +158,12 @@ public static partial class Primitive
                 return;
             }
 
-            bool had = _tree.Focus.Focused == _field;
+            bool had = _tree.WindowOfPart(_button).Focus.Focused == _field;
             _ = ThemeLayout.Show(_editor, false);
             _ = ThemeLayout.Show(_view, true);
             if (had)
             {
-                _ = _tree.Focus.Focus(_button);
+                _ = _tree.WindowOfPart(_button).Focus.Focus(_button);
             }
         }
     }

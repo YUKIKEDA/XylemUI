@@ -20,6 +20,7 @@
     <InternalsVisibleTo Include="XylemUI.Theme.Fluent" />
     <!-- The locales' strings return the names of the emoji, which only the picker reads (design §13.1, "絵文字の選択"). -->
     <InternalsVisibleTo Include="XylemUI.Primitives.Translations" />
+    <!-- The scene of the schedule's timeline times the rows' layout alone, and the schedule with and without its lines (row SC8). -->
     <!-- The code field is internal until the PR of row DV3 that tells the user how Tab leaves it (Issue #1893): the benchmark and
          the probe of the parts' groups make it. -->
     <InternalsVisibleTo Include="XylemUI.E2E" />

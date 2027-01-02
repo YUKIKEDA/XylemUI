@@ -81,8 +81,8 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             var target = new CapturingTarget();
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
-            ImageHandle image = tree.Images.Reserve(25, 10);
-            tree.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 0.5f)));
+            ImageHandle image = tree.MainWindow.Images.Reserve(25, 10);
+            tree.MainWindow.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 0.5f)));
 
             frames.Resize(new Size(200, 100), 2);
 
@@ -115,11 +115,11 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             var target = new CapturingTarget();
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
-            ImageHandle image = tree.Images.Reserve(50, 20);
+            ImageHandle image = tree.MainWindow.Images.Reserve(50, 20);
             bool due = false;
             int asked = 0;
             int live = 0;
-            tree.Pictures.Add(
+            tree.MainWindow.Pictures.Add(
                 new Pictures(
                     due: f =>
                     {
@@ -175,8 +175,8 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             var target = new CapturingTarget();
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
-            ImageHandle image = tree.Images.Reserve(50, 20);
-            tree.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 1)));
+            ImageHandle image = tree.MainWindow.Images.Reserve(50, 20);
+            tree.MainWindow.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 1)));
 
             frames.Resize(new Size(200, 100), 1);
             frames.RunFrame();
@@ -213,9 +213,9 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             var target = new CapturingTarget();
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
-            ImageHandle firstImage = tree.Images.Reserve(50, 20);
-            ImageHandle secondImage = tree.Images.Reserve(50, 20);
-            tree.Pictures.Add(
+            ImageHandle firstImage = tree.MainWindow.Images.Reserve(50, 20);
+            ImageHandle secondImage = tree.MainWindow.Images.Reserve(50, 20);
+            tree.MainWindow.Pictures.Add(
                 new Pictures(due: f =>
                 {
                     f.Capture(first, firstImage, 1);
@@ -266,8 +266,8 @@ public sealed class SubtreePicturesTests(UiThreadFixture ui)
             var target = new CapturingTarget();
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var frames = new WindowFrames(tree, root, target, atlas, new CountingScheduler(), Gray);
-            ImageHandle image = tree.Images.Reserve(50, 20);
-            tree.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 1)));
+            ImageHandle image = tree.MainWindow.Images.Reserve(50, 20);
+            tree.MainWindow.Pictures.Add(new Pictures(due: f => f.Capture(box, image, 1)));
 
             frames.Resize(new Size(200, 100), 1);
             frames.RunFrame();

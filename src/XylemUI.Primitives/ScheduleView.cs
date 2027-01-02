@@ -1,12 +1,14 @@
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// The days a schedule shows (design §13.1, "予定表", "表示"): a week, a week without its weekend, a month, or a number of days.
+/// The days a schedule shows (design §13.1, "予定表", "表示"): a week, a week without its weekend, a month, or a number of days;
+/// or a timeline of a day, a week, or a month, whose time goes from left to right with a row for each resource.
 /// The default value is <see cref="Week"/>. Its <see cref="object.ToString"/> is the type's name with its namespace, as of any struct.
 /// </summary>
 public readonly struct ScheduleView : IEquatable<ScheduleView>
 {
-    // 0 is the week, -1 the week without its weekend, -2 the month, and a positive number that many days.
+    // 0 is the week, -1 the week without its weekend, -2 the month, a positive number that many days, and
+    // -3 to -6 the timelines of the day, the week, the week without its weekend, and the month.
     private readonly int _days;
 
     private ScheduleView(int days) => _days = days;
@@ -27,24 +29,64 @@ public readonly struct ScheduleView : IEquatable<ScheduleView>
     public static ScheduleView Month => new(-2);
 
     /// <summary>
-    /// Gets a value indicating whether the view is a month.
+    /// Gets the view of a timeline of the date shown, from left to right, with a row for each of
+    /// <see cref="ScheduleOptions{TKey}.Resources"/>.
+    /// </summary>
+    public static ScheduleView TimelineDay => new(-3);
+
+    /// <summary>
+    /// Gets the view of a timeline of the week of the date shown, from the first day of the week.
+    /// </summary>
+    public static ScheduleView TimelineWeek => new(-4);
+
+    /// <summary>
+    /// Gets the view of a timeline of the week without the locale's weekend.
+    /// </summary>
+    public static ScheduleView TimelineWorkWeek => new(-5);
+
+    /// <summary>
+    /// Gets the view of a timeline of the month of the date shown, from its first day to its last, where an appointment covers its
+    /// days whole.
+    /// </summary>
+    public static ScheduleView TimelineMonth => new(-6);
+
+    /// <summary>
+    /// Gets a value indicating whether the view is a timeline.
+    /// </summary>
+    internal bool IsTimeline => _days <= -3;
+
+    /// <summary>
+    /// Gets a value indicating whether the view is the timeline of a month.
+    /// </summary>
+    internal bool IsTimelineMonth => _days == -6;
+
+    /// <summary>
+    /// Gets a value indicating whether a step to the period before or after is one of a month.
+    /// </summary>
+    internal bool StepsByMonth => IsMonth || IsTimelineMonth;
+
+    /// <summary>
+    /// Gets a value indicating whether the view is the six weeks of a month.
     /// </summary>
     internal bool IsMonth => _days == -2;
 
     /// <summary>
     /// Gets a value indicating whether the view is a week, with its weekend or not.
     /// </summary>
-    internal bool IsWeek => _days is 0 or -1;
+    internal bool IsWeek => _days is 0 or -1 or -4 or -5;
 
     /// <summary>
     /// Gets a value indicating whether the view leaves the weekend out.
     /// </summary>
-    internal bool SkipsWeekend => _days == -1;
+    internal bool SkipsWeekend => _days is -1 or -5;
 
     /// <summary>
     /// Gets how many days a step to the period before or after moves; a month, which moves by a month, does not read it.
     /// </summary>
-    internal int Step => _days > 0 ? _days : 7;
+    internal int Step =>
+        _days > 0 ? _days
+        : _days == -3 ? 1
+        : 7;
 
     /// <summary>
     /// Returns whether two views show the same days.

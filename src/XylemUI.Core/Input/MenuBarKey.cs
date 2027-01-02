@@ -2,7 +2,7 @@ namespace XylemUI;
 
 /// <summary>
 /// The keys that select the menu bar or leave it (design §13.1, "The menu bar"), as the window hands them to
-/// <see cref="UiTree.MenuBarKeys"/> after no handler stopped them.
+/// <see cref="UiWindow.MenuBarKeys"/> after no handler stopped them.
 /// </summary>
 internal enum MenuBarKey : byte
 {

@@ -10,7 +10,7 @@ internal sealed class BurstAnnouncer
     /// <summary>How long no change comes before the last text is announced.</summary>
     internal static readonly TimeSpan Quiet = TimeSpan.FromSeconds(0.5);
 
-    private readonly UiTree _tree;
+    private readonly UiWindow _window;
     private readonly IAnnouncer _announcer;
     private readonly AnnouncePriority _priority;
     private readonly IReadOnlySignal<PrimitiveStrings> _strings;
@@ -24,9 +24,9 @@ internal sealed class BurstAnnouncer
     private string _first = string.Empty;
     private TimeSpan _due;
 
-    private BurstAnnouncer(UiTree tree, IAnnouncer announcer, AnnouncePriority priority, Func<PrimitiveStrings, string> text)
+    private BurstAnnouncer(UiWindow window, IAnnouncer announcer, AnnouncePriority priority, Func<PrimitiveStrings, string> text)
     {
-        (_tree, _announcer, _priority, _text) = (tree, announcer, priority, text);
+        (_window, _announcer, _priority, _text) = (window, announcer, priority, text);
         _strings = PrimitiveStrings.Use();
         Scope.OnCleanup(() =>
         {
@@ -35,7 +35,7 @@ internal sealed class BurstAnnouncer
         });
     }
 
-    private TimeSpan Now => _tree.Time.GetElapsedTime(0);
+    private TimeSpan Now => _window.Time.GetElapsedTime(0);
 
     /// <summary>
     /// Makes the announcer of a part being built, which ends with the part.
@@ -45,7 +45,7 @@ internal sealed class BurstAnnouncer
     /// <param name="text">Gives the text to announce from the part's state now, in the strings of the window's language.</param>
     /// <returns>The announcer; <see langword="null"/> in a tree with no window, where nothing reads.</returns>
     public static BurstAnnouncer? Use(UiTree tree, AnnouncePriority priority, Func<PrimitiveStrings, string> text) =>
-        Announcer.Current.TryUse(out IAnnouncer? announcer) ? new BurstAnnouncer(tree, announcer, priority, text) : null;
+        Announcer.Current.TryUse(out IAnnouncer? announcer) ? new BurstAnnouncer(tree.MainWindow, announcer, priority, text) : null;
 
     /// <summary>
     /// Tells of a change the part made; the part's state is already the new one.
@@ -68,7 +68,7 @@ internal sealed class BurstAnnouncer
         (_waiting, _changed, _due) = (true, false, Now + Quiet);
         if (_timer is null)
         {
-            _timer = _tree.Time.CreateTimer(static state => ((BurstAnnouncer)state!).Tick(), this, Quiet, Timeout.InfiniteTimeSpan);
+            _timer = _window.Time.CreateTimer(static state => ((BurstAnnouncer)state!).Tick(), this, Quiet, Timeout.InfiniteTimeSpan);
         }
         else
         {

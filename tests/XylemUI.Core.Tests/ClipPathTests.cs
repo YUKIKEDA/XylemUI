@@ -314,7 +314,7 @@ public sealed class ClipPathTests(UiThreadFixture ui)
 
             _ = box.Clip(path);
             DirtyFlags first = Marks();
-            bool laidOut = scene.Tree.LayoutRoots.Count > 0;
+            bool laidOut = scene.Tree.MainWindow.LayoutRoots.Count > 0;
             scene.Scheduler.Run();
             _ = Assert.Single(Groups(scene.Frames.List));
             _ = box.Clip(path);

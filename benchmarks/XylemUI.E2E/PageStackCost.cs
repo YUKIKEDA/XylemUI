@@ -143,7 +143,7 @@ internal static class PageStackCost
                 _frames.RunFrame();
             }
 
-            _ = _tree.Focus.Focus(_firsts[_below[^1]]);
+            _ = _tree.MainWindow.Focus.Focus(_firsts[_below[^1]]);
             _frames.RunFrame();
             Check(_below.Length, _below[^1]);
         }
@@ -228,7 +228,7 @@ internal static class PageStackCost
         // The pages are as many as expected, and the focus is on the first box of the last.
         private void Check(int count, int last)
         {
-            if (_pages.Peek().Count != count || _tree.Focus.Focused != _firsts[last])
+            if (_pages.Peek().Count != count || _tree.MainWindow.Focus.Focused != _firsts[last])
             {
                 throw new InvalidOperationException($"{_pages.Peek().Count} pages, not {count}, or the focus is not on the page {last}.");
             }
