@@ -16,7 +16,7 @@ internal interface IRenderTarget
     /// <param name="clearColor">The color the buffer is cleared to first, before the first list.</param>
     /// <param name="atlas">The atlas the lists' glyphs are in.</param>
     /// <param name="images">
-    /// The window's images, which the lists' images point into: the target uploads the ones queued and lets the released ones go
+    /// The app's images, which the lists' images point into: the target uploads the ones queued and lets the released ones go
     /// before it draws (design §5.0.4, "Passing them to the renderer").
     /// </param>
     void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images);
@@ -30,8 +30,15 @@ internal interface IRenderTarget
     /// <param name="image">The image drawn into; the list does not draw it.</param>
     /// <param name="clearColor">The color the image is cleared to first.</param>
     /// <param name="atlas">The atlas the list's glyphs are in.</param>
-    /// <param name="images">The window's images, which the list's images and <paramref name="image"/> point into.</param>
+    /// <param name="images">The app's images, which the list's images and <paramref name="image"/> point into.</param>
     void CaptureInto(DisplayList list, ImageHandle image, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
+
+    /// <summary>
+    /// Gets what the target keeps the images' textures on, the same object for the targets that share them: the GPU device, made
+    /// again after a loss as another object. <see langword="null"/> while the device is lost, and for a target that keeps none, as the
+    /// tests' doubles.
+    /// </summary>
+    object? TextureDevice => null;
 
     /// <summary>
     /// Gets what copies the apps' pictures for this renderer's adapter (design §5.0.5), one that is there already or a new one. Only
@@ -86,6 +93,13 @@ internal interface IRenderTarget
     /// <see cref="DroppedLastDraw"/> for a draw: the image keeps the picture it showed, and its owner draws it again later.
     /// </summary>
     bool DroppedLastCapture => false;
+
+    /// <summary>
+    /// Gets a value indicating whether the target shows the native views its lists have, each over what the lists up to its own draw
+    /// (design §5.0.6, "層"): the lists after it are then drawn into a transparent picture over the view, where text is gray. A
+    /// target that has no place for a native view returns <see langword="false"/>, and draws all its lists into one picture.
+    /// </summary>
+    bool LayersNativeViews => false;
 
     /// <summary>
     /// Gets a value indicating whether a <see cref="Draw"/> drew something in another form, in place of one it could not draw yet, and no

@@ -12,17 +12,18 @@ namespace XylemUI.Primitives.Tests;
 public sealed class DataGridTests
 {
     /// <summary>
-    /// The grid is a grid of the rows' count and the columns' count, and each cell a grid's cell with its column's index from 1.
+    /// The grid is a grid of the rows' count and the columns' count, whose rows are in the box of the rows, a row group that holds
+    /// their count (row AX9), and each cell a grid's cell with its column's index from 1.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - An extended grid.
     ///
     /// Steps:
-    /// - Read the information of the grid, r1, and r1's cell of column 3.
+    /// - Read the information of the grid, r1, r1's parent, and r1's cell of column 3.
     ///
     /// Expected:
-    /// - Grid, multiselectable, 100 rows, 20 columns. Row, row 2. GridCell, column 4.
+    /// - Grid, multiselectable, 100 rows, 20 columns. Row, row 2, in a RowGroup of 100 in the grid. GridCell, column 4.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -40,6 +41,9 @@ public sealed class DataGridTests
             (grid.Role, grid.States & AccessibilityStates.Multiselectable, grid.RowCount, grid.ColumnCount)
         );
         Assert.Equal((SemanticsRole.Row, 1), (row.Role, row.RowIndex));
+        AccessibilityNode rows = row.Parent!;
+        Assert.Equal((SemanticsRole.RowGroup, 100), (rows.Role, rows.SizeOfSet));
+        Assert.Same(grid, rows.Parent);
         Assert.Equal((SemanticsRole.GridCell, 3), (cell.Role, cell.ColumnIndex));
     }
 

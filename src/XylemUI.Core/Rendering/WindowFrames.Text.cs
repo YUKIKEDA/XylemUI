@@ -274,18 +274,7 @@ internal sealed partial class WindowFrames
     }
 
     private void DrawGlyphs(ShapingResult result, ReadOnlySpan<LaidGlyph> glyphs, float x, float pen, float baseline, Color color) =>
-        _building.DrawLine(
-            glyphs,
-            result.GlyphRuns,
-            result.GlyphStyles,
-            _atlas,
-            x,
-            baseline,
-            color,
-            _textRendering.Coverage,
-            _textRendering.IsAliased,
-            pen
-        );
+        _building.DrawLine(glyphs, result.GlyphRuns, result.GlyphStyles, _atlas, x, baseline, color, _listText.Coverage, _listText.IsAliased, pen);
 
     // A range's look: its own fields, under those of its link's hovered style while a pointer is over the link.
     private static SpanStyle Look(TextRanges ranges, in PaintRun run)

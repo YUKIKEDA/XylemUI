@@ -255,6 +255,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
         // A touchpad's interaction begins: the frames poll its viewport while it goes on (design §7, "Touch and pen", I1c).
         Window.GestureFrameNeeded = frames.RequestFrame;
+        Window.NativeViewHitTest = input.IsOverNativeView;
         Window.SynchronousRender = Render;
         Window.TextRenderingChanged += OnTextRenderingChanged;
         Window.CloseRequested = _core.CloseRequested;
@@ -285,6 +286,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Window.WindowControlInputReceived = null;
         Window.VisibilityChanged = null;
         Window.GestureFrameNeeded = null;
+        Window.NativeViewHitTest = null;
     }
 
     /// <inheritdoc/>

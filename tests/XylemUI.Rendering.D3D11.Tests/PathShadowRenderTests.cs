@@ -331,11 +331,11 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An offscreen WARP renderer and a display list; the bytes are counted with GC.GetAllocatedBytesForCurrentThread after 10 frames.
+    /// - An offscreen WARP renderer and a display list; 10 frames are drawn first.
     ///
     /// Steps:
-    /// - In each of 10 more frames, write and draw a shadow of the quadrangle with a blur of 4 and one of the star with a blur of 24, moved
-    ///   by a part of a pixel in each frame.
+    /// - In each of 100 more frames, write and draw a shadow of the quadrangle with a blur of 4 and one of the star with a blur of 24, moved
+    ///   by a part of a pixel from frame to frame.
     ///
     /// Expected:
     /// - 0 bytes, and the count of cells made does not change.
@@ -358,13 +358,10 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
             }
 
             int made = PathCellBuilder.Shared.BuildCount;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int frame = 10; frame < 20; frame++)
-            {
-                DrawFrame(frame);
-            }
+            int next = 0;
+            _ = PerformanceAssert.DoesNotAllocate(100, _ => DrawFrame(next++ % 20));
 
-            Assert.Equal((0, made), (GC.GetAllocatedBytesForCurrentThread() - before, PathCellBuilder.Shared.BuildCount));
+            Assert.Equal(made, PathCellBuilder.Shared.BuildCount);
 
             void DrawFrame(int frame)
             {

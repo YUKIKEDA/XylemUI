@@ -173,10 +173,10 @@ public sealed class StepWatchTests
     /// - A step started at 0 ms.
     ///
     /// Steps:
-    /// - Feed the input of nvda+shift+right at 1 ms; ask at 5,999 ms and 6,000 ms.
+    /// - Feed the input of nvda+shift+right at 1 ms; ask at 14,999 ms and 15,000 ms.
     ///
     /// Expected:
-    /// - Not done at either; over its limit at 6,000 ms and not at 5,999 ms; it waits for "the speech of NVDA's command".
+    /// - Not done at either; over its limit at 15,000 ms and not at 14,999 ms; it waits for "the speech of NVDA's command".
     /// </remarks>
     [Fact]
     public void IsOver_AKeyOfNvdaNotSpoken_ReachesTheLimitAndSaysWhatItWaitedFor()
@@ -185,9 +185,9 @@ public sealed class StepWatchTests
         watch.Start(Ms(0));
         watch.Feed(Text(Navigated), Ms(1));
 
-        Assert.False(watch.IsDone(Ms(6000)));
-        Assert.False(watch.IsOver(Ms(5999)));
-        Assert.True(watch.IsOver(Ms(6000)));
+        Assert.False(watch.IsDone(Ms(15_000)));
+        Assert.False(watch.IsOver(Ms(14_999)));
+        Assert.True(watch.IsOver(Ms(15_000)));
         Assert.Equal("the speech of NVDA's command", watch.Waiting);
     }
 
@@ -200,10 +200,10 @@ public sealed class StepWatchTests
     /// - A step started at 0 ms.
     ///
     /// Steps:
-    /// - Feed nothing; ask at 5,999 ms and 6,000 ms.
+    /// - Feed nothing; ask at 14,999 ms and 15,000 ms.
     ///
     /// Expected:
-    /// - Not done at either; over its limit at 6,000 ms and not at 5,999 ms; it waits for "NVDA's input of the key".
+    /// - Not done at either; over its limit at 15,000 ms and not at 14,999 ms; it waits for "NVDA's input of the key".
     /// </remarks>
     [Fact]
     public void IsOver_NoInput_ReachesTheLimitAndSaysWhatItWaitedFor()
@@ -211,10 +211,10 @@ public sealed class StepWatchTests
         var watch = new StepWatch();
         watch.Start(Ms(0));
 
-        Assert.False(watch.IsDone(Ms(5_999)));
-        Assert.False(watch.IsOver(Ms(5_999)));
-        Assert.False(watch.IsDone(Ms(6_000)));
-        Assert.True(watch.IsOver(Ms(6_000)));
+        Assert.False(watch.IsDone(Ms(14_999)));
+        Assert.False(watch.IsOver(Ms(14_999)));
+        Assert.False(watch.IsDone(Ms(15_000)));
+        Assert.True(watch.IsOver(Ms(15_000)));
         Assert.Equal("NVDA's input of the key", watch.Waiting);
     }
 
@@ -278,6 +278,38 @@ public sealed class StepWatchTests
         Assert.False(watch.IsDone(Ms(300)));
         watch.Feed(input[cut..], Ms(301));
         Assert.True(watch.IsDone(Ms(501)));
+    }
+
+    /// <summary>
+    /// A step that waits for an utterance ends with it, however long after the key it comes, and not with another one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A step started at 0 ms that waits for "Paste button".
+    ///
+    /// Steps:
+    /// - Feed the key's input at 5 ms; the speech "document" at 250 ms; the speech "Paste button" at 800 ms. Ask whether the step is done
+    ///   at 230 ms, 600 ms, 999 ms, and 1000 ms, and what it waits for at 600 ms.
+    ///
+    /// Expected:
+    /// - Not done at 230 ms, although the log has been still for more than 200 ms, nor at 600 ms, where it waits for the speech "Paste
+    ///   button"; not done at 999 ms, and done at 1000 ms, the speech's 800 ms and the 200 ms of quiet.
+    /// </remarks>
+    [Fact]
+    public void IsDone_AnUtteranceAwaited_EndsTheQuietTimeAfterIt()
+    {
+        var watch = new StepWatch();
+        watch.Start(Ms(0), awaited: ["Paste button"]);
+        watch.Feed(Text(Input), Ms(5));
+        Assert.False(watch.IsDone(Ms(230)));
+
+        watch.Feed(Text(Document), Ms(250));
+        Assert.False(watch.IsDone(Ms(600)));
+        Assert.Equal("the speech \"Paste button\"", watch.Waiting);
+
+        watch.Feed(Text(Spoken), Ms(800));
+        Assert.False(watch.IsDone(Ms(999)));
+        Assert.True(watch.IsDone(Ms(1000)));
     }
 
     private static TimeSpan Ms(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
