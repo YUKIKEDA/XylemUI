@@ -1,8 +1,8 @@
 namespace XylemUI;
 
 /// <summary>
-/// One image of a window's cache (design §5.0.4, "Cache", "The entry and the three sets"): the image, the number of elements that
-/// show it or wait for it, and the bytes it counts for. Only <see cref="WindowImageCache"/> writes it, on the UI thread.
+/// One image of the app's cache (design §5.0.4, "Cache", "The entry and the three sets"): the image, the number of elements that
+/// show it or wait for it, and the bytes it counts for. Only <see cref="AppImageCache"/> writes it, on the UI thread.
 /// </summary>
 /// <param name="key">The key the entry was made for.</param>
 internal sealed class ImageEntry(ImageKey key)

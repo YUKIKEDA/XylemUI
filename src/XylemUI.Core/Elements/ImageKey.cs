@@ -1,7 +1,7 @@
 namespace XylemUI;
 
 /// <summary>
-/// The key of an image in a window's cache (design §5.0.4, "Cache", "Scope and key"; IM1's Grill, Q32): the source, and the width
+/// The key of an image in the app's cache (design §5.0.4, "Cache", "Scope and key"; IM1's Grill, Q32): the source, and the width
 /// and the height the app asked the decode for.
 /// </summary>
 /// <remarks>
