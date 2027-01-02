@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using XylemUI.Text;
 
 namespace XylemUI.Primitives.Tests;
@@ -165,7 +164,7 @@ public sealed class TextReplacerTests
     {
         var buffer = new TextBuffer("a1 b2");
         var editor = new CodeEditor(buffer, tabSize: 4, spaces: true, static _ => { });
-        Regex regex = RegexSearch.Make(@"(\w)(\d)", matchCase: true, TimeSpan.FromSeconds(10))!;
+        TimedRegex regex = RegexSearch.Make(@"(\w)(\d)", matchCase: true, TimeSpan.FromSeconds(10))!;
         TextReplacer replacer = TextReplacer.Make(buffer.Snapshot(), regex, "$2$1", preserveCase: false);
 
         Assert.True(editor.ReplaceMatch(3, 2, replacer.Build(3, 2)!, Start));
@@ -194,7 +193,7 @@ public sealed class TextReplacerTests
     public void Build_IsNullWhereTheExpressionDoesNotMatch()
     {
         var buffer = new TextBuffer("ab");
-        Regex regex = RegexSearch.Make("ab", matchCase: true, TimeSpan.FromSeconds(10))!;
+        TimedRegex regex = RegexSearch.Make("ab", matchCase: true, TimeSpan.FromSeconds(10))!;
         TextReplacer replacer = TextReplacer.Make(buffer.Snapshot(), regex, "x", preserveCase: false);
 
         Assert.Null(replacer.Build(0, 1));
@@ -205,7 +204,7 @@ public sealed class TextReplacerTests
     {
         var buffer = new TextBuffer(text);
         var editor = new CodeEditor(buffer, tabSize: 4, spaces: true, static _ => { });
-        Regex regex = RegexSearch.Make(pattern, matchCase: true, TimeSpan.FromSeconds(10))!;
+        TimedRegex regex = RegexSearch.Make(pattern, matchCase: true, TimeSpan.FromSeconds(10))!;
         RegexFound found = RegexSearch.Find(buffer.Snapshot(), regex, static () => false, TimeProvider.System);
         var matches = new FindMatches();
         matches.Take(found.Found);

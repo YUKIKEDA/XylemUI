@@ -12,7 +12,7 @@ namespace XylemUI.Primitives;
 internal sealed class TextReplacer
 {
     private readonly TextBufferSnapshot _text;
-    private readonly Regex? _regex;
+    private readonly TimedRegex? _regex;
     private readonly ReplacePattern _pattern;
     private readonly string _plain;
     private readonly bool _preserveCase;
@@ -26,7 +26,7 @@ internal sealed class TextReplacer
     private int _line = -1;
     private string _lineText = string.Empty;
 
-    private TextReplacer(TextBufferSnapshot text, Regex? regex, string replacement, bool preserveCase)
+    private TextReplacer(TextBufferSnapshot text, TimedRegex? regex, string replacement, bool preserveCase)
     {
         (_text, _regex, _plain, _preserveCase) = (text, regex, replacement, preserveCase);
         _pattern = regex is null ? ReplacePattern.Plain(replacement) : ReplacePattern.Parse(replacement);
@@ -41,7 +41,7 @@ internal sealed class TextReplacer
     /// <param name="replacement">What the replace field holds.</param>
     /// <param name="preserveCase">Whether the replacement takes the case of each match.</param>
     /// <returns>The replacer.</returns>
-    public static TextReplacer Make(TextBufferSnapshot text, Regex? regex, string replacement, bool preserveCase) =>
+    public static TextReplacer Make(TextBufferSnapshot text, TimedRegex? regex, string replacement, bool preserveCase) =>
         new(text, regex, replacement, preserveCase);
 
     /// <summary>
@@ -59,7 +59,7 @@ internal sealed class TextReplacer
 
         try
         {
-            return (_regex.Options & RegexOptions.Multiline) != 0 ? BuildWhole(start, length) : BuildInLine(start, length);
+            return _regex.SpansLines ? BuildWhole(start, length) : BuildInLine(start, length);
         }
         catch (RegexMatchTimeoutException)
         {

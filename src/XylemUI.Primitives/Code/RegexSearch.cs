@@ -86,21 +86,11 @@ internal static class RegexSearch
     /// <param name="matchCase">Whether an uppercase letter and its lowercase one differ.</param>
     /// <param name="limit">The longest time of the whole search, which also limits each match (<see cref="Regex.MatchTimeout"/>).</param>
     /// <returns>The expression; <see langword="null"/> when the pattern is not one.</returns>
-    public static Regex? Make(string pattern, bool matchCase, TimeSpan limit)
+    public static TimedRegex? Make(string pattern, bool matchCase, TimeSpan limit)
     {
-        bool lines = SpansLines(pattern);
-
-        // Each call passes its options as a constant: options the compiler cannot see as constant keep the NonBacktracking engine in
-        // the binary, about 260 KB of code that this search never runs (PR #2521's map).
         try
         {
-            return (matchCase, lines) switch
-            {
-                (true, false) => new Regex(pattern, RegexOptions.CultureInvariant, limit),
-                (true, true) => new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Multiline, limit),
-                (false, false) => new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, limit),
-                (false, true) => new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Multiline, limit),
-            };
+            return new TimedRegex(pattern, matchCase, SpansLines(pattern), limit);
         }
         catch (ArgumentException)
         {
@@ -110,7 +100,7 @@ internal static class RegexSearch
 
     /// <summary>
     /// Finds the matches of a regular expression in a text: in each line without its line break, or in the whole text when it spans
-    /// lines (<see cref="Regex.Options"/> has <see cref="RegexOptions.Multiline"/>). An empty match inside a pair of surrogates is
+    /// lines (<see cref="TimedRegex.SpansLines"/>). An empty match inside a pair of surrogates is
     /// skipped, as VS Code steps over the pair.
     /// </summary>
     /// <param name="text">The text.</param>
@@ -118,13 +108,13 @@ internal static class RegexSearch
     /// <param name="stopped">Whether to stop, asked between lines.</param>
     /// <param name="time">The clock the whole search is limited by.</param>
     /// <returns>The matches.</returns>
-    public static RegexFound Find(TextBufferSnapshot text, Regex regex, Func<bool> stopped, TimeProvider time)
+    public static RegexFound Find(TextBufferSnapshot text, TimedRegex regex, Func<bool> stopped, TimeProvider time)
     {
         var found = new Writer(time);
         long end = time.GetTimestamp() + (long)(regex.MatchTimeout.TotalSeconds * time.TimestampFrequency);
         try
         {
-            if ((regex.Options & RegexOptions.Multiline) != 0)
+            if (regex.SpansLines)
             {
                 return found.End(Whole(text, regex, ref found, end) ? RegexOutcome.Found : RegexOutcome.TooLong);
             }
@@ -295,4 +285,45 @@ internal static class RegexSearch
         public readonly RegexFound End(RegexOutcome outcome) =>
             outcome == RegexOutcome.Found ? new(outcome, _starts, _lengths, _count) : new(outcome, [], [], 0);
     }
+}
+
+/// <summary>
+/// A regular expression of the code field's search (row CE1b), interpreted, whose matches are limited in time. It is made with the
+/// constructor of <see cref="Regex"/> that takes no options, and sets the limit itself: every constructor that takes
+/// <see cref="RegexOptions"/> keeps the NonBacktracking engine in the executable, which this search never runs
+/// (<c>.cursor/rules/aot.mdc</c>). The case and the lines are inline options of the pattern, <c>(?i)</c> and <c>(?m)</c>, which mean
+/// the same as <see cref="RegexOptions.IgnoreCase"/> and <see cref="RegexOptions.Multiline"/>; the culture is the invariant one, as
+/// every XylemUI app runs with the invariant globalization.
+/// </summary>
+internal sealed class TimedRegex : Regex
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="TimedRegex"/> class.
+    /// </summary>
+    /// <param name="pattern">The pattern.</param>
+    /// <param name="matchCase">Whether an uppercase letter and its lowercase one differ.</param>
+    /// <param name="spansLines">Whether the pattern is matched over the whole text, with <c>^</c> and <c>$</c> at each line.</param>
+    /// <param name="limit">The longest time of one match.</param>
+    /// <exception cref="ArgumentException">The pattern is not a regular expression.</exception>
+    public TimedRegex(string pattern, bool matchCase, bool spansLines, TimeSpan limit)
+        : base(Prefix(matchCase, spansLines) + pattern)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(limit, TimeSpan.Zero);
+        internalMatchTimeout = limit;
+        SpansLines = spansLines;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the pattern is matched over the whole text, with <c>^</c> and <c>$</c> at each line.
+    /// </summary>
+    public bool SpansLines { get; }
+
+    private static string Prefix(bool matchCase, bool spansLines) =>
+        (matchCase, spansLines) switch
+        {
+            (true, false) => string.Empty,
+            (true, true) => "(?m)",
+            (false, false) => "(?i)",
+            (false, true) => "(?im)",
+        };
 }

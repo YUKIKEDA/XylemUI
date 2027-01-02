@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text;
-using System.Text.RegularExpressions;
 using XylemUI.Primitives;
 using XylemUI.Text;
 
@@ -39,7 +38,7 @@ internal static class RegexFindCost
 
     private static int Regex(TextBufferSnapshot text, string pattern)
     {
-        Regex regex = RegexSearch.Make(pattern, matchCase: true, TimeSpan.FromMinutes(10))!;
+        TimedRegex regex = RegexSearch.Make(pattern, matchCase: true, TimeSpan.FromMinutes(10))!;
         RegexFound found = RegexSearch.Find(text, regex, static () => false, TimeProvider.System);
         return found.Outcome == RegexOutcome.Found ? found.Count : throw new InvalidOperationException($"The search ended as {found.Outcome}.");
     }

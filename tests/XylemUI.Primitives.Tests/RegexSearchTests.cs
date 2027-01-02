@@ -72,7 +72,7 @@ public sealed class RegexSearchTests
     [InlineData("a\r\nb\r\nc", @"^\w$\n?", true, "0:3 3:3 6:1")]
     public void Find_FindsTheMatches(string text, string pattern, bool matchCase, string expected)
     {
-        Regex regex = RegexSearch.Make(pattern, matchCase, Long)!;
+        TimedRegex regex = RegexSearch.Make(pattern, matchCase, Long)!;
 
         RegexFound found = RegexSearch.Find(new TextBuffer(text).Snapshot(), regex, static () => false, TimeProvider.System);
 
@@ -101,7 +101,8 @@ public sealed class RegexSearchTests
     }
 
     /// <summary>
-    /// A search that reaches its time limit ends as too long and keeps none of its matches; one asked to stop ends as stopped.
+    /// A search that reaches its time limit ends as too long and keeps none of its matches, the expression's own limit stopping a match
+    /// that backtracks; one asked to stop ends as stopped.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -112,17 +113,18 @@ public sealed class RegexSearchTests
     /// - Find the matches; find them again, asked to stop at once.
     ///
     /// Expected:
-    /// - Too long, no matches; stopped, no matches.
+    /// - The expression's limit is 50 ms; too long, no matches; stopped, no matches.
     /// </remarks>
     [Fact]
     public void Find_EndsAtTheTimeLimit()
     {
         TextBufferSnapshot text = new TextBuffer("x\n" + new string('a', 40) + "!").Snapshot();
-        Regex regex = RegexSearch.Make("^x|(a+)+$", matchCase: true, TimeSpan.FromMilliseconds(50))!;
+        TimedRegex regex = RegexSearch.Make("^x|(a+)+$", matchCase: true, TimeSpan.FromMilliseconds(50))!;
 
         RegexFound tooLong = RegexSearch.Find(text, regex, static () => false, TimeProvider.System);
         RegexFound stopped = RegexSearch.Find(text, RegexSearch.Make("a", matchCase: true, Long)!, static () => true, TimeProvider.System);
 
+        Assert.Equal(TimeSpan.FromMilliseconds(50), regex.MatchTimeout);
         Assert.Equal((RegexOutcome.TooLong, 0), (tooLong.Outcome, tooLong.Count));
         Assert.Equal((RegexOutcome.Stopped, 0), (stopped.Outcome, stopped.Count));
     }
@@ -145,7 +147,7 @@ public sealed class RegexSearchTests
     public void Find_LimitsTheWholeSearch()
     {
         TextBufferSnapshot text = new TextBuffer(string.Concat(Enumerable.Repeat("a\n", 100))).Snapshot();
-        Regex regex = RegexSearch.Make("a", matchCase: true, TimeSpan.FromMilliseconds(20))!;
+        TimedRegex regex = RegexSearch.Make("a", matchCase: true, TimeSpan.FromMilliseconds(20))!;
 
         RegexFound found = RegexSearch.Find(text, regex, static () => false, new StepClock());
 
