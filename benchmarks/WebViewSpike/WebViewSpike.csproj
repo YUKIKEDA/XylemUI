@@ -2,7 +2,8 @@
   <!--
     The spike of row WV1 (design §5.0.6, Issue #1810): a window whose lower part is a WebView2 page, placed through the internal seam
     of row NV1 (INativeView), with the loader linked into the NativeAOT executable. WebViewSpikeVariant picks what the lower part is:
-    page (the WebView2 page, with the spike's own part), part (the page shown by XylemUI.WebView's element, Web.WebView), and box (a
+    page (the WebView2 page, with the spike's own part), part (the page shown by XylemUI.WebView's element, Web.WebView), zoom (a small page
+    zoomed by its layer and drawn again at the zoomed size, ZoomPage.cs), and box (a
     gray box of the same place, without XylemUI.WebView), so that measure.ps1 reads the size each adds. run.ps1 runs the page or the
     part variant on a PC with a screen and writes what it saw.
   -->
@@ -15,6 +16,7 @@
     <WebViewSpikeVariant Condition="'$(WebViewSpikeVariant)' == ''">page</WebViewSpikeVariant>
     <DefineConstants Condition="'$(WebViewSpikeVariant)' == 'page'">$(DefineConstants);PAGE</DefineConstants>
     <DefineConstants Condition="'$(WebViewSpikeVariant)' == 'part'">$(DefineConstants);PART</DefineConstants>
+    <DefineConstants Condition="'$(WebViewSpikeVariant)' == 'zoom'">$(DefineConstants);ZOOM</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />
@@ -24,11 +26,17 @@
   <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'box'">
     <ProjectReference Include="..\..\src\XylemUI.WebView\XylemUI.WebView.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'page' And '$(WebViewSpikeVariant)' != 'zoom'">
+    <Compile Remove="ComHandler.cs" />
+  </ItemGroup>
   <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'page'">
-    <Compile Remove="WebPage.cs;ComHandler.cs" />
+    <Compile Remove="WebPage.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'part'">
     <Compile Remove="PartPage.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'zoom'">
+    <Compile Remove="ZoomPage.cs" />
   </ItemGroup>
   <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
   <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
