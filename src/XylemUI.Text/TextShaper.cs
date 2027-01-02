@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using XylemUI.Text.Interop;
+using XylemUI.Text.LineBreak;
 
 namespace XylemUI.Text;
 
@@ -20,6 +21,7 @@ public sealed unsafe class TextShaper : IDisposable
     private bool _disposed;
     private ShapedGlyph[] _glyphs = new ShapedGlyph[64];
     private char[] _scratch = [];
+    private LineSpan[] _lines = [];
     private HarfBuzz.Feature[] _features = [];
 
     /// <summary>
@@ -61,6 +63,13 @@ public sealed unsafe class TextShaper : IDisposable
 
         return _scratch;
     }
+
+    /// <summary>
+    /// Gets a work array of this thread for the lines of a wrap, of <see cref="LineBreakResult.ScratchLines"/> lines (a
+    /// <see cref="LineWriter"/>). It is shared by every text this shaper breaks, so a text leaf keeps only the lines it has (design
+    /// §3.2, "Text leaves"); its content is valid until the next wrap.
+    /// </summary>
+    internal LineSpan[] LineScratch => _lines.Length > 0 ? _lines : _lines = new LineSpan[LineBreakResult.ScratchLines];
 
     /// <summary>
     /// Shapes the part of <paramref name="text"/> from <paramref name="start"/>, with the text before and after it as context

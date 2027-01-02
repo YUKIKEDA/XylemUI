@@ -339,6 +339,7 @@ internal sealed partial class ShapingResult
     private void Wrap<T>(float width, TextShaper shaper, LineBreakResult result)
         where T : struct, ITabStops
     {
+        var lines = new LineWriter(result, shaper);
         int lineStart = 0;
         int lastFit = -1;
         bool lastFitHyphen = false;
@@ -352,7 +353,7 @@ internal sealed partial class ShapingResult
             {
                 if (opportunity.Mandatory)
                 {
-                    result.Add(new LineSpan(lineStart, opportunity.Position, false, true, false));
+                    lines.Add(new LineSpan(lineStart, opportunity.Position, false, true, false));
                     lineStart = opportunity.Position;
                     lastFit = -1;
                 }
@@ -370,7 +371,7 @@ internal sealed partial class ShapingResult
             float saving = hyphen ? 0 : EndSaving(opportunity.Position, shaper);
             if (saving > 0 && lineWidth - saving <= width + Tolerance)
             {
-                result.Add(new LineSpan(lineStart, opportunity.Position, false, opportunity.Mandatory, false));
+                lines.Add(new LineSpan(lineStart, opportunity.Position, false, opportunity.Mandatory, false));
                 lineStart = opportunity.Position;
                 lastFit = -1;
                 k++;
@@ -379,7 +380,7 @@ internal sealed partial class ShapingResult
 
             if (lastFit > lineStart)
             {
-                result.Add(new LineSpan(lineStart, lastFit, lastFitHyphen, false, false));
+                lines.Add(new LineSpan(lineStart, lastFit, lastFitHyphen, false, false));
                 lineStart = lastFit;
                 lastFit = -1;
                 continue;
@@ -389,7 +390,7 @@ internal sealed partial class ShapingResult
             // line) ends the line there, as the opportunity would.
             int cut = EmergencyCut(lineStart, opportunity.Position, width);
             bool atOpportunity = cut == opportunity.Position;
-            result.Add(new LineSpan(lineStart, cut, false, atOpportunity && opportunity.Mandatory, true));
+            lines.Add(new LineSpan(lineStart, cut, false, atOpportunity && opportunity.Mandatory, true));
             lineStart = cut;
             lastFit = -1;
             if (atOpportunity)
@@ -402,8 +403,10 @@ internal sealed partial class ShapingResult
         // to 500, Avalonia's TextLayout.cs lines 587 to 598).
         if (Length > 0 && IsHardBreak(_text[Length - 1]))
         {
-            result.Add(new LineSpan(Length, Length, false, true, false));
+            lines.Add(new LineSpan(Length, Length, false, true, false));
         }
+
+        lines.End();
     }
 
     /// <summary>

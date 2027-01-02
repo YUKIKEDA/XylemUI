@@ -249,7 +249,7 @@ internal sealed partial class ShapingResult
     {
         lines.Reset(width);
         var line = new LineSpan(0, Length, false, false, false);
-        lines.Add(line);
+        lines.Set(new ReadOnlySpan<LineSpan>(in line));
         layout.Reset(_glyphCount + 1, 1);
         int end = TrimEnd(0, Length);
         if (Joined(0, end, glyphs) <= width + Tolerance)
