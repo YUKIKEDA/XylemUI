@@ -403,13 +403,15 @@ public sealed class ScheduleColumnsTests
         };
         await using Scene scene = await Scene.StartAsync(() => Schedule(_ => data.Get(), options, dress).Width(784).Height(400).FlexShrink(0));
         List<(string, string)> shown = [];
-        foreach (Appointment<string>[] days in new Appointment<string>[][]
+        foreach (
+            Appointment<string>[] days in new Appointment<string>[][]
             {
                 [],
                 [AllDay("trip", 0, 1, "b")],
                 [AllDay("trip", 0, 1, "b"), AllDay("camp", 0, 1, "d"), AllDay("fair", 2, 3, "b", "d")],
                 [AllDay("trip", 0, 2, "b")],
-            })
+            }
+        )
         {
             data.Set([At("call", 9, 10, "b"), .. days]);
             _ = scene.App.PumpAndSettle();

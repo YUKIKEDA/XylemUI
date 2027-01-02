@@ -447,7 +447,11 @@ public static partial class Primitive
 
             foreach ((NodeHandle node, ScheduleSegment<TKey> at) in _boxes)
             {
-                if (_rows is null && Keys.Equals(at.Appointment.Key, appointment.Key) && (box.IsNone || node == _tree.WindowOfPart(_root).Focus.Focused))
+                if (
+                    _rows is null
+                    && Keys.Equals(at.Appointment.Key, appointment.Key)
+                    && (box.IsNone || node == _tree.WindowOfPart(_root).Focus.Focused)
+                )
                 {
                     (box, next) = (node, NextOf(at));
                 }

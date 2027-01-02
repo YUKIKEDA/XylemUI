@@ -481,7 +481,7 @@ public static partial class Primitive
                     .VirtualFor(
                         one,
                         static row => row,
-                        _ =>
+                        hours =>
                         {
                             Element cells = Box()
                                 .VirtualCells(_cells, _columns, static run => (IdOf(run.Line), run.At.Day), HoursCell)

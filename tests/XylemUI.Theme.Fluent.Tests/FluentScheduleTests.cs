@@ -338,7 +338,24 @@ public sealed class FluentScheduleTests
         );
         _ = app.PumpAndSettle();
         List<(string, string?)> names = [];
-        foreach (Key key in new[] { Key.Tab, Key.Tab, Key.Tab, Key.Tab, Key.Right, Key.Right, Key.Right, Key.Tab, Key.Right, Key.Right, Key.Right, Key.Right, Key.Tab })
+        foreach (
+            Key key in new[]
+            {
+                Key.Tab,
+                Key.Tab,
+                Key.Tab,
+                Key.Tab,
+                Key.Right,
+                Key.Right,
+                Key.Right,
+                Key.Tab,
+                Key.Right,
+                Key.Right,
+                Key.Right,
+                Key.Right,
+                Key.Tab,
+            }
+        )
         {
             app.Keyboard.Press(key);
             _ = app.PumpAndSettle();

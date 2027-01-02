@@ -17,7 +17,15 @@ public static class ScheduleApp
 
     private static readonly ScheduleStyle Style = new()
     {
-        Views = [ScheduleView.Days(1), ScheduleView.WorkWeek, ScheduleView.Week, ScheduleView.Month, ScheduleView.TimelineWeek, ScheduleView.ResourceWeek],
+        Views =
+        [
+            ScheduleView.Days(1),
+            ScheduleView.WorkWeek,
+            ScheduleView.Week,
+            ScheduleView.Month,
+            ScheduleView.TimelineWeek,
+            ScheduleView.ResourceWeek,
+        ],
     };
 
     private static readonly ScheduleResource[] Rooms = [new("1", "Room 1"), new("2", "Room 2")];

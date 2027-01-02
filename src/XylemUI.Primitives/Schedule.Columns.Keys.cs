@@ -114,7 +114,11 @@ public static partial class Primitive
                 NodeHandle found = default;
                 foreach (NodeHandle node in _lineAt.Keys)
                 {
-                    if (AppointmentAt(node) is { } one && Keys.Equals(one.Key, key) && (found.IsNone || node == _tree.WindowOfPart(_s._root).Focus.Focused))
+                    if (
+                        AppointmentAt(node) is { } one
+                        && Keys.Equals(one.Key, key)
+                        && (found.IsNone || node == _tree.WindowOfPart(_s._root).Focus.Focused)
+                    )
                     {
                         found = node;
                     }
