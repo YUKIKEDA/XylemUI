@@ -214,14 +214,7 @@ internal sealed unsafe class WindowComposition : IDisposable
                 }
 
                 PlacedView placed = _views[count++];
-                if (placed.Left != entry.Left || placed.Top != entry.Top)
-                {
-                    HResults.ThrowIfFailed(placed.Layer->SetOffsetX(entry.Left), "IDCompositionVisual::SetOffsetX");
-                    HResults.ThrowIfFailed(placed.Layer->SetOffsetY(entry.Top), "IDCompositionVisual::SetOffsetY");
-                    (placed.Left, placed.Top) = (entry.Left, entry.Top);
-                    IsChanged = true;
-                }
-
+                IsChanged |= placed.Layer.Place(list, entry);
                 (int Width, int Height) size = ((int)MathF.Round(entry.Width), (int)MathF.Round(entry.Height));
                 if (placed.Size != size)
                 {
@@ -385,26 +378,20 @@ internal sealed unsafe class WindowComposition : IDisposable
         {
             placed = _views[from];
             _views.RemoveAt(from);
-            HResults.ThrowIfFailed(_root->RemoveVisual(placed.Layer), "IDCompositionVisual::RemoveVisual");
+            HResults.ThrowIfFailed(_root->RemoveVisual(placed.Layer.Outer), "IDCompositionVisual::RemoveVisual");
         }
         else
         {
-            IDCompositionVisual* layer = NewVisual();
-            if (layer is null)
-            {
-                throw new InvalidOperationException("IDCompositionDevice2::CreateVisual failed (native view).");
-            }
-
-            placed = new PlacedView(view, layer);
+            placed = new PlacedView(view, NativeViewLayer.Create((IDCompositionDevice2*)_device));
         }
 
-        IDCompositionVisual* below = to == 0 ? _frame : _views[to - 1].Layer;
+        IDCompositionVisual* below = to == 0 ? _frame : _views[to - 1].Layer.Outer;
         _views.Insert(to, placed);
         IsChanged = true;
-        HResults.ThrowIfFailed(_root->AddVisual(placed.Layer, BOOL.TRUE, below), "IDCompositionVisual::AddVisual");
+        HResults.ThrowIfFailed(_root->AddVisual(placed.Layer.Outer, BOOL.TRUE, below), "IDCompositionVisual::AddVisual");
         if (from < 0)
         {
-            Tell(view, (nint)placed.Layer, static (part, layer) => part.Attached(layer));
+            Tell(view, (nint)placed.Layer.Content, static (part, layer) => part.Attached(layer));
         }
     }
 
@@ -414,20 +401,16 @@ internal sealed unsafe class WindowComposition : IDisposable
         _views.RemoveAt(at);
         IsChanged = true;
         Tell(placed.View, 0, static (view, _) => view.Detached());
-        _ = _root->RemoveVisual(placed.Layer);
-        _ = ((IUnknown*)placed.Layer)->Release();
+        _ = _root->RemoveVisual(placed.Layer.Outer);
+        placed.Layer.Dispose();
     }
 
-    // A native view with its layer, and the place and the size it has now.
-    private sealed class PlacedView(INativeView view, IDCompositionVisual* layer)
+    // A native view with its layer, and the size it has now.
+    private sealed class PlacedView(INativeView view, NativeViewLayer layer)
     {
         public INativeView View { get; } = view;
 
-        public IDCompositionVisual* Layer { get; } = layer;
-
-        public float Left { get; set; }
-
-        public float Top { get; set; }
+        public NativeViewLayer Layer { get; } = layer;
 
         public (int Width, int Height) Size { get; set; } = (-1, -1);
     }

@@ -262,9 +262,9 @@ public sealed partial class DisplayList
         UpdateMode();
         if (frame.Recorded)
         {
-            if (CommandCount - 1 == frame.Command && _hitCount == frame.Hits)
+            if (CommandCount - 1 == frame.Command && Placed == frame.Placed)
             {
-                // Nothing was drawn in the scope and no hit region was written in it: it leaves the list.
+                // Nothing was drawn in the scope, and no hit region or native view was written in it: it leaves the list.
                 CommandCount--;
                 _usedColors--;
                 _stateRecords = frame.Record;
@@ -325,7 +325,7 @@ public sealed partial class DisplayList
         frame.Command = CommandCount;
         frame.Record = _stateRecords;
         frame.ClipStart = _clipRecords;
-        frame.Hits = _hitCount;
+        frame.Placed = Placed;
         _state = AppendState(scopes, physical, _textScale, clips);
     }
 
@@ -695,7 +695,7 @@ public sealed partial class DisplayList
         public int Command;
         public int Record;
         public int ClipStart;
-        public int Hits;
+        public int Placed;
     }
 
     // The kinds of scopes Pop ends.

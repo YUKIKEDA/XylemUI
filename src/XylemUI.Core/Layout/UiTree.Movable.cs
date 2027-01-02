@@ -5,14 +5,11 @@ namespace XylemUI;
 // the content to its next place.
 internal sealed partial class UiTree
 {
-    // The content shown in each place's box, and the contents whose place changed since the last frame's end.
+    // The content shown in each place's box.
     private readonly Dictionary<NodeHandle, MovableContent> _places = [];
 
     // The boxes whose content went elsewhere while they stay: out of the layout, with no gap around them, as the empty part of a Show.
     private readonly HashSet<NodeHandle> _emptyPlaces = [];
-    private List<MovableContent> _movedContents = [];
-    private List<MovableContent> _settling = [];
-    private int _arrivals;
     private bool _settles;
 
     /// <summary>
@@ -56,7 +53,7 @@ internal sealed partial class UiTree
     internal void ForgetPlace(NodeHandle box) => _ = _emptyPlaces.Remove(box);
 
     // Whether a node is a place whose content has not taken what its new ancestors give yet (ArriveContents).
-    private bool IsNewPlace(NodeHandle node) => _arrivals > 0 && IsPlace(node) && _places[node].Arriving;
+    private bool IsNewPlace(NodeHandle node) => PlacedIn(node) is { Arriving: true };
 
     /// <summary>
     /// Puts a content's root in a place's box, a new node with no parent and no child, out of the place it is in. The subtree is not
@@ -89,7 +86,6 @@ internal sealed partial class UiTree
 
         content.Box = box;
         content.Arriving = true;
-        _arrivals++;
         _places.Add(box, content);
         Invalidation.MarkChildrenChanged(this, box);
         if (WindowOf(box).MadeAccessibility is { IsActive: true } accessibility)
@@ -120,7 +116,6 @@ internal sealed partial class UiTree
         {
             // It never took the text style of this place: that of the one before still stands.
             content.Arriving = false;
-            _arrivals--;
             Detach(box, default, root, Nodes.GetRef(root).Layout.Style.IsInFlow);
             Invalidation.MarkChildrenChanged(this, box);
         }
@@ -146,16 +141,11 @@ internal sealed partial class UiTree
             EmptyPlace(box);
         }
 
-        if (content.Arriving)
+        content.Arriving = false;
+        if (content.NotedIn is { } rows)
         {
-            content.Arriving = false;
-            _arrivals--;
-        }
-
-        if (content.IsNoted)
-        {
-            content.IsNoted = false;
-            _ = _movedContents.Remove(content);
+            content.NotedIn = null;
+            _ = rows.MovedContents.Remove(content);
         }
     }
 
@@ -165,13 +155,17 @@ internal sealed partial class UiTree
     /// <param name="content">The content.</param>
     internal void NoteMoved(MovableContent content)
     {
-        if (!content.IsNoted)
+        NodeHandle at = content.Box.IsNone ? content.Root : content.Box;
+        UiWindow window = WindowOf(at);
+        WindowRows rows = MarkRows(at);
+        if (content.NotedIn != rows)
         {
-            content.IsNoted = true;
-            _movedContents.Add(content);
+            _ = content.NotedIn?.MovedContents.Remove(content);
+            content.NotedIn = rows;
+            rows.MovedContents.Add(content);
         }
 
-        WindowOf(content.Box.IsNone ? content.Root : content.Box).NoteWork();
+        window.NoteWork();
     }
 
     /// <summary>
@@ -242,22 +236,20 @@ internal sealed partial class UiTree
     /// they had, and the disabled state; the readers of the routes and the orders are told. A content whose place is in no window yet
     /// waits.
     /// </summary>
-    internal void ArriveContents()
+    /// <param name="window">The window, whose contents alone take it.</param>
+    internal void ArriveContents(UiWindow window)
     {
-        if (_arrivals == 0)
-        {
-            return;
-        }
+        List<MovableContent> moved = window.Rows.MovedContents;
 
         // From the last: a reader told here may place or dispose a content, and none is left out when the list gets shorter.
-        for (int i = _movedContents.Count - 1; i >= 0; i--)
+        for (int i = moved.Count - 1; i >= 0; i--)
         {
-            if (i >= _movedContents.Count)
+            if (i >= moved.Count)
             {
                 continue;
             }
 
-            MovableContent content = _movedContents[i];
+            MovableContent content = moved[i];
             NodeHandle box = content.Box;
             if (!content.Arriving || !Nodes.GetRef(box).IsAttached)
             {
@@ -265,7 +257,6 @@ internal sealed partial class UiTree
             }
 
             content.Arriving = false;
-            _arrivals--;
             NodeHandle root = content.Root;
             if (_textStyles is { } tables)
             {
@@ -294,32 +285,34 @@ internal sealed partial class UiTree
     /// Ends a frame for the contents whose places changed in it: one placed nowhere is paused and loses the focus and the pointer, or
     /// goes away with the scope that made it; one placed in two is reported (design §2.7, "移せる中身").
     /// </summary>
-    internal void SettleContents()
+    /// <param name="window">The window, whose contents alone are ended.</param>
+    internal void SettleContents(UiWindow window)
     {
-        if (_movedContents.Count == 0)
+        WindowRows rows = window.Rows;
+        if (rows.MovedContents.Count == 0)
         {
             return;
         }
 
         // Swapped, for a frame that moves a content allocates nothing here; a content noted while these end waits for the next frame.
-        (_settling, _movedContents) = (_movedContents, _settling);
-        foreach (MovableContent content in _settling)
+        List<MovableContent> settling = rows.TakeMovedContents();
+        foreach (MovableContent content in settling)
         {
-            content.IsNoted = false;
+            content.NotedIn = null;
         }
 
         _settles = true;
         try
         {
-            for (int i = 0; i < _settling.Count; i++)
+            for (int i = 0; i < settling.Count; i++)
             {
-                _settling[i].Settle();
+                settling[i].Settle();
             }
         }
         finally
         {
             _settles = false;
-            _settling.Clear();
+            settling.Clear();
         }
     }
 
@@ -334,10 +327,7 @@ internal sealed partial class UiTree
             WindowOf(root).Focus.LoseIfDisabled(root);
         }
 
-        if (_watchers.Map.Count > 0)
-        {
-            _watchers.Run(static watcher => watcher.DisabledChanged());
-        }
+        WindowOf(root).Rows.RunWatchers(static watcher => watcher.DisabledChanged());
 
         if (FocusableWhenDisabledNodes > 0)
         {

@@ -4,8 +4,7 @@ using XylemUI.Text.Interop;
 namespace XylemUI.Text;
 
 /// <summary>
-/// Shapes a run of text with HarfBuzz: one font, left to right, one line (design §4.1; the line breaking of the design is roadmap
-/// row T1, bidirectional text P03).
+/// Shapes a run of text with HarfBuzz: one font, one direction, one line (design §4.1, §4.2; the lines are <c>ShapingResult</c>'s).
 /// </summary>
 /// <remarks>
 /// The UTF-16 text goes to HarfBuzz as it is (<c>hb_buffer_add_utf16</c>), without a conversion. The HarfBuzz buffer and the
@@ -79,7 +78,8 @@ public sealed unsafe class TextShaper : IDisposable
     /// that has one.</param>
     /// <param name="halt">The code units of <paramref name="text"/> that take the OpenType <c>halt</c> feature, each alone: the
     /// punctuation whose space is trimmed (design §4.14).</param>
-    /// <returns>The glyphs in visual order. The span is valid until the next call.</returns>
+    /// <param name="rightToLeft">Whether the part is shaped right to left (design §4.2).</param>
+    /// <returns>The glyphs in the order of the text. The span is valid until the next call.</returns>
     /// <exception cref="ArgumentException"><paramref name="language"/> is the default value.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The part is not inside the text.</exception>
     /// <exception cref="ObjectDisposedException">The shaper or the font was disposed.</exception>
@@ -91,17 +91,18 @@ public sealed unsafe class TextShaper : IDisposable
         TextLanguage language,
         FontFeatures? features = null,
         uint script = 0,
-        ReadOnlySpan<int> halt = default
+        ReadOnlySpan<int> halt = default,
+        bool rightToLeft = false
     )
     {
         // The count is taken first: shaping can replace the kept array with a longer one.
-        int count = ShapeGlyphs(font, text, start, length, language, features, script, halt, out _);
+        int count = ShapeGlyphs(font, text, start, length, language, features, script, halt, rightToLeft, out _);
         return _glyphs.AsSpan(0, count);
     }
 
     /// <summary>
     /// Shapes the part of <paramref name="text"/> from <paramref name="start"/> as
-    /// <see cref="ShapeRange(Font, ReadOnlySpan{char}, int, int, TextLanguage, FontFeatures, uint, ReadOnlySpan{int})"/> does, and writes for each glyph
+    /// <see cref="ShapeRange(Font, ReadOnlySpan{char}, int, int, TextLanguage, FontFeatures, uint, ReadOnlySpan{int}, bool)"/> does, and writes for each glyph
     /// whether a line break before its cluster changes how the text around it is shaped (HarfBuzz's
     /// <c>HB_GLYPH_FLAG_UNSAFE_TO_BREAK</c>): a ligature or a kerning pair across it, or the contextual form of a joining script. The
     /// line breaking shapes the text around such a break again (design §4.1, "Shaping and line breaking"); the flag is not part of
@@ -121,7 +122,8 @@ public sealed unsafe class TextShaper : IDisposable
     /// <param name="at">The index in <paramref name="unsafeToBreak"/> of the flag of the first glyph.</param>
     /// <param name="halt">The code units of <paramref name="text"/> that take the OpenType <c>halt</c> feature, each alone: the
     /// punctuation whose space is trimmed (design §4.14).</param>
-    /// <returns>The glyphs in visual order. The span is valid until the next call.</returns>
+    /// <param name="rightToLeft">Whether the part is shaped right to left (design §4.2).</param>
+    /// <returns>The glyphs in the order of the text. The span is valid until the next call.</returns>
     /// <exception cref="ArgumentException"><paramref name="language"/> is the default value.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The part is not inside the text.</exception>
     /// <exception cref="ObjectDisposedException">The shaper or the font was disposed.</exception>
@@ -135,10 +137,11 @@ public sealed unsafe class TextShaper : IDisposable
         uint script,
         ref bool[] unsafeToBreak,
         int at,
-        ReadOnlySpan<int> halt = default
+        ReadOnlySpan<int> halt = default,
+        bool rightToLeft = false
     )
     {
-        int count = ShapeGlyphs(font, text, start, length, language, features, script, halt, out HarfBuzz.GlyphInfo* infos);
+        int count = ShapeGlyphs(font, text, start, length, language, features, script, halt, rightToLeft, out HarfBuzz.GlyphInfo* infos);
         if (at + count > unsafeToBreak.Length)
         {
             Array.Resize(ref unsafeToBreak, Math.Max(at + count, unsafeToBreak.Length * 2));
@@ -146,7 +149,7 @@ public sealed unsafe class TextShaper : IDisposable
 
         for (int i = 0; i < count; i++)
         {
-            unsafeToBreak[at + i] = (infos[i].Mask & HarfBuzz.GlyphFlagUnsafeToBreak) != 0;
+            unsafeToBreak[at + i] = (infos[rightToLeft ? count - 1 - i : i].Mask & HarfBuzz.GlyphFlagUnsafeToBreak) != 0;
         }
 
         return _glyphs.AsSpan(0, count);
@@ -176,6 +179,7 @@ public sealed unsafe class TextShaper : IDisposable
         FontFeatures? features,
         uint script,
         ReadOnlySpan<int> halt,
+        bool rightToLeft,
         out HarfBuzz.GlyphInfo* infos
     )
     {
@@ -211,7 +215,7 @@ public sealed unsafe class TextShaper : IDisposable
         }
 
         // The language is given, never the process locale's, and so is a font run's script: the guess keeps what is set before it.
-        // The direction is fixed to left to right for now.
+        // The direction is that of the run's embedding level (design §4.2).
         HarfBuzz.BufferSetLanguage(_buffer, language.Handle);
         if (script != 0)
         {
@@ -219,7 +223,7 @@ public sealed unsafe class TextShaper : IDisposable
         }
 
         HarfBuzz.BufferGuessSegmentProperties(_buffer);
-        HarfBuzz.BufferSetDirection(_buffer, HarfBuzz.DirectionLtr);
+        HarfBuzz.BufferSetDirection(_buffer, rightToLeft ? HarfBuzz.DirectionRtl : HarfBuzz.DirectionLtr);
         int featureCount = Features(features is null ? default : features.Features, halt);
         fixed (HarfBuzz.Feature* pinned = _features)
         {
@@ -235,9 +239,23 @@ public sealed unsafe class TextShaper : IDisposable
             Grow(count);
         }
 
+        // A font without glyphs (design §4.5, "開き直す") shapes with HarfBuzz's empty font, which leaves each code point in place of
+        // its glyph: every glyph is glyph 0, with no advance.
+        if (font.IsEmpty)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                _glyphs[i] = new ShapedGlyph(0, (int)infos[i].Cluster, 0, 0, 0);
+            }
+
+            return count;
+        }
+
         for (int i = 0; i < count; i++)
         {
-            _glyphs[i] = new ShapedGlyph(
+            // HarfBuzz gives the glyphs from left to right; those of a right-to-left part are kept in the order of the text, which
+            // breaks lines and is turned round again as a line is laid out (design §4.2, "組む流れ").
+            _glyphs[rightToLeft ? count - 1 - i : i] = new ShapedGlyph(
                 infos[i].Codepoint,
                 (int)infos[i].Cluster,
                 positions[i].XAdvance,

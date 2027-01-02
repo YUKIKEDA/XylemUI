@@ -5,8 +5,8 @@ namespace XylemUI;
 /// </content>
 internal sealed partial class UiTree
 {
-    // The boxes and their states, and the boxes whose last layout changed what the next batch writes, in an object of their own: few
-    // boxes have one (as the accessibility tables, docs/benchmarks/p02g.md).
+    // The boxes and their states, in an object of their own: few boxes
+    // have one (as the accessibility tables, docs/benchmarks/p02g.md).
     private readonly OverflowRows _overflowRows = new();
 
     /// <summary>
@@ -212,12 +212,12 @@ internal sealed partial class UiTree
     {
         if (OverflowEntryOf(node)?.State is { } state)
         {
-            _overflowRows.Left.Add(state);
+            WindowOf(node).Rows.OverflowLeft.Add(state);
         }
     }
 
     /// <summary>
-    /// Notes what the layout of a box that hides its children gave it, for <see cref="PublishOverflow"/>: the number of hidden
+    /// Notes what the layout of a box that hides its children gave it, for <see cref="PublishOverflow(UiWindow)"/>: the number of hidden
     /// children, and whether a child was hidden or shown. Called by the layout pass, which writes no signal.
     /// </summary>
     /// <param name="node">The box.</param>
@@ -235,19 +235,25 @@ internal sealed partial class UiTree
         if (!state.Queued && (changed || hidden != state.HiddenCountValue))
         {
             state.Queued = true;
-            _overflowRows.Laid.Add(node);
+            MarkRows(node).OverflowLaid.Add(node);
         }
     }
+
+    /// <summary>
+    /// Writes what the last layout hid in the main window, as the tests and the benchmarks do.
+    /// </summary>
+    internal void PublishOverflow() => PublishOverflow(MainWindow);
 
     /// <summary>
     /// Writes, in one batch after the layout pass, the number of hidden children of each box whose layout changed it (design §3.4.1),
     /// and moves the focus out of a child the layout hid: from an item to the box's button, from the button to the item shown nearest it, or
     /// nowhere when neither can take it (design §13.1, "The overflow"). The actions that read the order of Tab read it again.
     /// </summary>
-    internal void PublishOverflow()
+    /// <param name="window">The window, whose boxes alone are written.</param>
+    internal void PublishOverflow(UiWindow window)
     {
-        List<NodeHandle> laid = _overflowRows.Laid;
-        List<OverflowItemState> left = _overflowRows.Left;
+        List<NodeHandle> laid = window.Rows.OverflowLaid;
+        List<OverflowItemState> left = window.Rows.OverflowLeft;
         if (laid.Count == 0 && left.Count == 0)
         {
             return;
@@ -288,10 +294,7 @@ internal sealed partial class UiTree
             left.Clear();
             if (orderChanged)
             {
-                foreach (UiWindow window in _windows)
-                {
-                    window.Actions.OrderChanged();
-                }
+                window.Actions.OrderChanged();
             }
         }
         finally
@@ -487,13 +490,8 @@ internal sealed partial class UiTree
     {
         public Dictionary<NodeHandle, OverflowState> States { get; } = [];
 
-        public List<NodeHandle> Laid { get; } = [];
-
         // The entries of the nodes that set a priority, a state, or the mark of a separator (UiNode.HasOverflowEntry).
         public Dictionary<NodeHandle, OverflowEntry> Items { get; } = [];
-
-        // The states of the nodes that left a box while it hid them, written in the next batch.
-        public List<OverflowItemState> Left { get; } = [];
     }
 
     // What a node set for the box above it beside the marks of its flags.
