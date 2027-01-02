@@ -98,18 +98,13 @@ internal static class SliderSamples
     {
         var range = Signal.Create(new SliderRange(20, 70));
         IReadOnlySignal<GalleryStrings> strings = GalleryStrings.Use();
-        IReadOnlySignal<LocaleData> locale = Localization.Data.Use();
-
-        // The names of a range's thumbs are read when the slider is made, so it is made again in the other language.
-        return Row(
-                Box(Show(Computed.Create(() => locale.Get() == CldrLocales.Ja), Slider, Slider)).Width(240),
-                Text(() => range.Get().Start.ToString("0") + " to " + range.Get().End.ToString("0"))
-            )
+        Element slider = Fluent.Slider(
+            range,
+            new SliderOptions { StartName = () => strings.Get().NameLowestPrice, EndName = () => strings.Get().NameHighestPrice }
+        );
+        return Row(Box(slider).Width(240), Text(() => range.Get().Start.ToString("0") + " to " + range.Get().End.ToString("0")))
             .Gap(16)
             .AlignItems(AlignItems.Center);
-
-        Element Slider() =>
-            Fluent.Slider(range, new SliderOptions { StartName = strings.Get().NameLowestPrice, EndName = strings.Get().NameHighestPrice });
     }
 
     /// <summary>

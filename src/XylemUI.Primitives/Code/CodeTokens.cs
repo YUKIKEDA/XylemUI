@@ -30,6 +30,7 @@ internal sealed class CodeTokens(TextBuffer buffer, LineTokenizer tokenizer, Tok
     private const int PartCharacters = 256 * 1024;
 
     private readonly TokenList _tokens = new();
+    private readonly TokenList _probe = new();
 
     // The states the lines end in. The first _done are known. When _done < _former, those from _dirty to _former are what they were
     // before the edits, and hold if the line before them ends as _ends has it.
@@ -39,6 +40,7 @@ internal sealed class CodeTokens(TextBuffer buffer, LineTokenizer tokenizer, Tok
     private int _former;
 
     private char[] _text = new char[256];
+    private char[] _typed = new char[256];
     private int _version;
     private bool _reading;
     private bool _failed;
@@ -144,6 +146,63 @@ internal sealed class CodeTokens(TextBuffer buffer, LineTokenizer tokenizer, Tok
     {
         _ = Read(line);
         return _failed ? default : _tokens.Items;
+    }
+
+    /// <summary>
+    /// Returns the kinds of text a character typed at a position would be in (design §13.1, "本格的なコードエディタ", <c>NotIn</c>): that of
+    /// the character before the position, and that of the character typed, as VS Code's <c>shouldAutoClose</c> and
+    /// <c>getTokenTypeIfInsertingCharacter</c> read them. The lines before are read up to the frame's budget first.
+    /// </summary>
+    /// <param name="offset">The position.</param>
+    /// <param name="typed">The character typed.</param>
+    /// <returns>The kinds; none where the text is not read or the line has no tokens; <see langword="null"/> where the state the line
+    /// is read from is not known yet.</returns>
+    public TokenPlaces? PlacesIfTyped(int offset, char typed)
+    {
+        int line = buffer.LineAt(offset);
+        Advance(line);
+        if (!Active)
+        {
+            return TokenPlaces.None;
+        }
+
+        if (!TryStateBefore(line, out object? before))
+        {
+            return null;
+        }
+
+        int column = offset - buffer.LineStart(line);
+        ReadOnlySpan<char> text = LineOf(buffer.Snapshot(), line, ref _text);
+        if (text.Length >= LongestLine)
+        {
+            return TokenPlaces.None;
+        }
+
+        try
+        {
+            _ = ReadLine(tokenizer, text, before, _probe);
+            if (_probe.Items.IsEmpty)
+            {
+                return TokenPlaces.None;
+            }
+
+            TokenPlaces places = column > 0 ? PlacesAt(_probe.Items, column - 1) : TokenPlaces.None;
+            if (_typed.Length < text.Length + 1)
+            {
+                _typed = new char[Math.Max(text.Length + 1, _typed.Length * 2)];
+            }
+
+            text[..column].CopyTo(_typed);
+            _typed[column] = typed;
+            text[column..].CopyTo(_typed.AsSpan(column + 1));
+            _ = ReadLine(tokenizer, _typed.AsSpan(0, text.Length + 1), before, _probe);
+            return places | PlacesAt(_probe.Items, column);
+        }
+        catch (Exception exception)
+        {
+            Fail(exception);
+            return TokenPlaces.None;
+        }
     }
 
     /// <summary>
@@ -286,6 +345,25 @@ internal sealed class CodeTokens(TextBuffer buffer, LineTokenizer tokenizer, Tok
         }
 
         return read.Length > LongestLine ? read[..(LongestLine + 1)] : read;
+    }
+
+    // The kinds of text the token over a character of a line is: none where no token is.
+    private static TokenPlaces PlacesAt(ReadOnlySpan<Token> tokens, int at)
+    {
+        foreach (Token token in tokens)
+        {
+            if (token.Start <= at && at < token.End)
+            {
+                return token.Kind switch
+                {
+                    TokenKind.String or TokenKind.Escape => TokenPlaces.String,
+                    TokenKind.Comment => TokenPlaces.Comment,
+                    _ => TokenPlaces.None,
+                };
+            }
+        }
+
+        return TokenPlaces.None;
     }
 
     private static object? ReadLine(LineTokenizer tokenizer, ReadOnlySpan<char> line, object? before, TokenList tokens)

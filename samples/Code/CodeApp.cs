@@ -7,8 +7,9 @@ using static XylemUI.Primitives.Primitive;
 namespace Code;
 
 /// <summary>
-/// A code field over 20,003 lines, whose comments are green and five near the start are long, with the bar that goes to a line, and a text
-/// field after it, which Tab reaches after Control+M. The parts have no look of their own, so each is in a thin frame.
+/// A code field over 20,003 lines, whose comments are green and five near the start are long, that closes the brackets and quotes of C
+/// and indents between brackets, with the bar that goes to a line, and a text field after it, which Tab reaches after Control+M. The
+/// parts have no look of their own, so each is in a thin frame.
 /// </summary>
 public static class CodeApp
 {
@@ -24,6 +25,7 @@ public static class CodeApp
         var options = new CodeFieldOptions
         {
             Tokenizer = new Comments(),
+            Language = CodeLanguage.CLike,
             TokenStyle = kind => kind == TokenKind.Comment ? new SpanStyle(Color: Color.FromRgb(0x107C10)) : default,
             GoToLineBar = look =>
                 Framed(TextField(look.Line).Width(80).Accessible(new AccessibilityInfo { Name = "Line" })).Background(Color.FromRgb(0xFFFFFF)),

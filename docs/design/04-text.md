@@ -1398,7 +1398,7 @@ public sealed record TextFieldOptions
     public bool Multiline { get; init; }                     // false: 1 行。true: 折り返し、縦にスクロール
     public Signal<TextSelection>? Selection { get; init; }   // null なら欄が自分で持つ
     public Action<string>? OnSubmit { get; init; }           // 1 行の欄の Enter
-    public string? Placeholder { get; init; }                // 文字が空のとき
+    public Func<string>? Placeholder { get; init; }          // 文字が空のとき。読む signal が変わると読み直す（§4.11「アプリが部品に渡す文字」、行 LC6）
     public bool ReadOnly { get; init; }                      // 選んでコピーはできる
     public bool Password { get; init; }                      // 伏せ字
     public int? MaxLength { get; init; }                     // 書記素の数
@@ -2531,6 +2531,31 @@ public sealed class DateNames
     - **表の値の型:** `ConditionalWeakTable` の値は、辞書の中のクラスで、コンストラクターを `internal` にする。`TValue` の注釈（`DynamicallyAccessedMembers(PublicParameterlessConstructor)`）は値の型の公開のコンストラクターをリフレクションのために残し、値が `ConditionalWeakTable` だと、NativeAOT がアプリのすべての配列の総称のインターフェースまで残す。測った場面（`en`）では、直す前の形の増分が 44,544 バイト、直した後の形の増分が 5,120 バイトで、差は 39,424 バイトだった（内訳は [`docs/benchmarks/lc4-override-size.md`](../benchmarks/lc4-override-size.md) の「直す前と後の差」）。`j` の辞書が行 LC3 から持っていた、24 時間表示のシグナルを鍵にした表も、同じクラスに包んだ。`j` の辞書を 1 つ持つ場面（`hours`）では、包まない形より 41,472 バイト小さい。
     - **大きさ（設計の「公開」の測り直し）:** NativeAOT の実行ファイルで、公開と `sealed` をやめたことによる増分は 0 バイトだった。上書きの鍵の仕組みは、どの形のアプリにも 4,896 バイトのノード（ファイルでは 4,608〜5,120 バイト）を足す。内訳は [`docs/benchmarks/lc4-override-size.md`](../benchmarks/lc4-override-size.md) に書いた。
     - **XYLEM140 の見分け方:** アナライザー `HalfOverrideAnalyzer` は、クラスの上書きのメソッドから、上書きの元をたどって最初に宣言した型を探し、その型に `GeneratedCode("XylemUI.Generators", …)` があれば辞書のメッセージとする。生成した基底の `virtual` のメソッドは、差し込みのあるメッセージの 2 つの版だけである（差し込みの無いメッセージはプロパティ）。そこで、`void` を返す方を書き手の版、ほかを文字列の版とし、同じ名前で引数が 1 つ多いか少ない上書きが同じクラスに無ければ知らせる。クラスごとに調べ、基底のクラスが上書きした版は数えない（決定（[Issue #1058 の実装の 3 つ目の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7449465490)）。C# の CS0659 も、`Equals` と `GetHashCode` をクラスごとに調べる）。修正の提案は持たない。正しい本体を書けず、文字列の版を呼ぶ本体はフレームの経路で文字列を作るからである（決定（[Issue #1058 の実装の 3 つ目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7449465490)））。
+
+**アプリが部品に渡す文字（行 LC6、Issue #2547。決定、https://github.com/YUKIKEDA/XylemUI/issues/2547#issuecomment-8307242740 ）:**
+
+- **出ている間ずっと残る文字は関数で渡す:** 部品が出ている間ずっと見せる、または読ませる文字は、`Func<string>`（無しを許す欄は `Func<string>?`）で受け取る。部品はその関数を effect の中で呼ぶ。関数が読む signal（アプリの言語の文言など）が変わると、画面の文字と支援技術に渡す文字を書き直す。前は `string` で受け取り、部品を作る時に 1 回だけ読んだので、アプリが言語を切り替えても前の言語のまま残った。メニューやコマンドバーの名前（Core の `AppMenuItem.Title`）と、範囲のスライダーのつまみの名前（`SliderOptions.StartName`・`EndName`、Issue #2534）と同じ形である。当てはまる欄は次の 15 行（16 欄）で、型だけが変わる。`null` と空の文字の意味は今のまま残す。
+  | 型.欄 | 新しい型 | 切り替えで書き直す物 |
+  | --- | --- | --- |
+  | `TextFieldOptions.Placeholder` | `Func<string>?` | 空の欄の薄い字と、読み上げの placeholder |
+  | `PasswordFieldOptions.Placeholder` | `Func<string>?` | 同上 |
+  | `SearchFieldOptions.Placeholder` | `Func<string>?` | 同上 |
+  | `AutoCompleteOptions<T>.Placeholder` | `Func<string>?` | 同上 |
+  | `MentionFieldOptions<T>.Placeholder` | `Func<string>?` | 同上 |
+  | `TokenFieldOptions<T>.Placeholder` | `Func<string>?` | 同上 |
+  | `OtpFieldOptions.Placeholder` | `Func<string>?` | 各マスの薄い字と、読み上げの placeholder |
+  | `FontPickerOptions.Placeholder` | `Func<string>?` | 選んでいない時の箱の字 |
+  | `SelectOptions<T>.Placeholder` | `Func<string>?` | 選んでいない時の箱の字と、読み上げの値 |
+  | `AutoCompleteOptions<T>.NoResultsText` | `Func<string>?` | 候補が無い時の行の字と、その知らせの読み上げ。`null` は辞書の文言、空の文字を返すと行を出さない |
+  | `AutoCompleteOptions<T>.LoadingText` | `Func<string>?` | 読み込み中の行の字。`null` と空の文字は `NoResultsText` と同じ |
+  | `OverflowListOptions.Name` | `Func<string>?` | あふれた項目の一覧のボタンの、読み上げの名前 |
+  | `SplitPane.Name` | `Func<string>?` | その枠の区切りの線の、読み上げの名前（Issue #2547 の表では `SplitViewOptions.Name` と書いた） |
+  | `InfoBarContent.Title`・`Message` | `Func<string>`・`Func<string>?` | 出ている InfoBar の題と本文、その読み上げ |
+  | `ScheduleResourceColumn.Header` | `Func<string>` | 予定表の、人や部屋の列の見出し |
+- **開いている間だけ出る物の文字は、文字のまま渡す:** `ConfirmOptions`・`PromptOptions`・`MessageOptions`・`DialogRequest`・`ProgressDialogOptions`・`ToastRequest` の文字の欄と、`AboutInfo.Legalese` は `string` のまま残す。アプリは出す時に、その時の言語の文字を渡す。開いている間に言語が切り替わった時だけ、前の言語で残る。その欄の XML の説明に、このことを書く。
+- 導いた（上の決まり）: まだ実装していない `RichTextFieldOptions.Placeholder`（§13.1）も、出ている間ずっと残る文字なので `Func<string>?` にする。
+- **確かめ方:** 上の 16 欄のそれぞれに、アプリの言語を切り替えて、画面の新しい文字と、支援技術に渡す文字（ある欄だけ）を読むテストを置く。
+- **却下した形:** `design-decisions.md` の「アプリが部品に渡す文字の形」に書く。
 
 ### 4.12 行の揃え方（Issue #1527）
 
