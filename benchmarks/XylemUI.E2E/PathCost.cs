@@ -30,6 +30,7 @@ namespace XylemUI.E2E;
 //   shade-10, -100           cards that are one ticket filled, over its shadow of a blur of 16 (three layers each)
 //   shade-wide               one ticket of 1,440 x 880 over its shadow of a blur of 64
 //   bare-10, -100, -wide     the cards of shade-N, without a shadow
+//   zoomed                   500 links that stay as they are, 1 to 4 times as large by turns, as while an app zooms
 //   lines-1, -20             wavy lines under text, 600 long and 1.5 thick, as they are drawn in each frame (Issue #2560)
 //   curves, curves-turned    500 cells with a dashed line, an ellipse, an arc, and a sector, and no path; each cell turned
 //   boxes, boxes-turned      500 rounded boxes with a border and a shadow, and no path; each turned (Issue #1886)
@@ -538,6 +539,7 @@ internal static unsafe partial class PathCost
                 _ when _cards > 0 => [Ticket(), PathGeometry.Parse("M90 0L142 110L6 42L174 42L38 110Z")],
                 "line-1000" or "line-10000" or "still-1000" => [new PathGeometry()],
                 "area-10000" => [new PathGeometry(), new PathGeometry()],
+                "zoomed" => [.. Enumerable.Range(0, Links).Select(static _ => PathGeometry.Parse("M0 0Q40 0 50 30Q60 60 100 60"))],
                 "links" => [.. Enumerable.Range(0, _size > 0 ? _size : Links).Select(static _ => new PathGeometry())],
                 "icons" or "icons-moving" => [.. Enumerable.Range(0, _size > 0 ? FewIcons : Icons).Select(Icon)],
                 "none"
@@ -612,6 +614,16 @@ internal static unsafe partial class PathCost
                     {
                         list.PushTransform(Matrix3x2.CreateTranslation(20.3f + ((i % 3) * 620), 40.6f + ((i / 3) * 30)));
                         list.DrawPath(list.Waves.Get(1.5f, 0, 600), new Stroke(_ink, 1.5f));
+                        list.Pop();
+                    }
+
+                    break;
+                case "zoomed":
+                    float zoom = 1 + (frame % 100 * 0.03f);
+                    for (int i = 0; i < _paths.Length; i++)
+                    {
+                        list.PushTransform(Matrix3x2.CreateScale(zoom) * Matrix3x2.CreateTranslation((i % 25) * 74, (i / 25) * 56));
+                        list.DrawPath(_paths[i], new Stroke(_ink, 1.5f));
                         list.Pop();
                     }
 

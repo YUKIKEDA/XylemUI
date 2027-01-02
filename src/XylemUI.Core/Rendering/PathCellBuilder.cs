@@ -11,7 +11,7 @@ internal sealed class PathCellBuilder
 {
     // The most units a grid is wide or high. A larger path has larger cells on the screen, which hold more edges each: its coverage is
     // computed from the same edges, and the number of cells stays below 512 by 512.
-    private const float MostUnits = 8192;
+    private const float MostUnits = 512 * PathCells.Size;
 
     /// <summary>
     /// How many bytes of cells are kept. Those the running draw uses are kept past it.

@@ -760,7 +760,7 @@ float4 PSPainted(VS_OUT input) : SV_Target
     [branch] if (more.x >= 0) { color = GradientColor(int(more.x), p, Shapes.Load(input.shape + 2)) * input.color.a; }
     return color * Atlas.Load(int4(texel, input.atlas.z, 0)) CLIPPED;
 }
-// A path (row R5): one quad for each of its cells of 16 by 16 units, or for a run of cells it covers whole. Three rows from the
+// A path (row R5): one quad for each of its cells of 8 by 8 units (PathCells.Size), or for a run of cells it covers whole. Three rows from the
 // instance's shape row, as D3D11Renderer.WritePath writes them: the origin of the grid, the size of a unit, and the fill rule
 // plus 2 for a fill without smooth edges; the gradient's row; the gradient's box. The instance has the cell's column; its row, with the
 // share of it left out above; the height of a cell with edges, or the number of columns of a run; the turns around the corner its sums
@@ -784,7 +784,7 @@ PathVertexOut VSPath(VertexIn input)
     float2 size = input.page == 0xFFFFFFFF ? input.rect.zw : (input.page > 0 ? float2(1, input.rect.z) : float2(input.rect.z, 1));
     float2 cell = input.rect.xy + corner * size;
     PathVertexOut output;
-    output.local = place.xy + cell * 16 * place.z;
+    output.local = place.xy + cell * 8 * place.z;
 #ifdef STATED
     float4 axes = States.Load(state * StateRows);
     float4 move = States.Load(state * StateRows + 1);
@@ -963,7 +963,7 @@ float4 PSPath(PathVertexOut input) : SV_Target
         float2 unit = 1 / place.z;
     #endif
         float2 corner = (p - place.xy) / place.z - 0.5 * unit;
-        coverage = PathCoverage(corner, unit, input.cell.x * 16 - 1, uint(input.cell.y), uint(input.cell.z), input.cell.w, (int(place.w) & 1) != 0,
+        coverage = PathCoverage(corner, unit, input.cell.x * 8 - 1, uint(input.cell.y), uint(input.cell.z), input.cell.w, (int(place.w) & 1) != 0,
             place.w >= 2);
     }
     // With `?:` in place of the inner branch, a path of one color works out a gradient at each pixel and drops it (see ShapeColor).

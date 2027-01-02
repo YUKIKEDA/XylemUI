@@ -123,7 +123,7 @@ public class PathCellsTests
     /// - Sort the edges of each.
     ///
     /// Expected:
-    /// - Each cell of the band starts and ends less than two units from it. Those of the rectangle in the row of the band are 16 units high.
+    /// - Each cell of the band starts and ends less than two units from it. Those of the rectangle in the row of the band are as high as a cell.
     /// </remarks>
     [Fact]
     public void Set_FlatShape_TakesTheUnitsItReaches()

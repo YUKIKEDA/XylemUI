@@ -4055,7 +4055,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     private static QuadInstance CellQuad(PathCells cells, in PathCell cell, int top, int bottom, uint color, int row) =>
         new()
         {
-            // A cell with edges is a column wide, and has its height there instead. Sixteenths are exact, so a bottom of 16 is the next row's top.
+            // A cell with edges is a column wide, and has its height there instead. Eighths are exact, so the whole height ends at the next row's top.
             Rect = new Vector4(
                 cell.Column,
                 cell.Row + ((float)top / PathCells.Size),

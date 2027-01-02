@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace XylemUI;
 
 /// <summary>
-/// The edges of an outline sorted into cells of 16 by 16 units, from which the renderer computes how much of each pixel is covered
+/// The edges of an outline sorted into cells of 8 by 8 units, from which the renderer computes how much of each pixel is covered
 /// (design §5.0, "How a path is drawn"). A cell also takes the edges within a margin around it, so the cells hold while the path moves by
 /// parts of a pixel and while its scale stays near the one they were made for.
 /// </summary>
@@ -16,9 +16,10 @@ namespace XylemUI;
 internal sealed class PathCells
 {
     /// <summary>
-    /// The width and height of a cell.
+    /// The width and height of a cell. Each pixel goes through all the edges of its cell, so a larger one costs the GPU more, and a smaller
+    /// one gives more cells and edges to sort (Issue #2560).
     /// </summary>
-    internal const int Size = 16;
+    internal const int Size = 8;
 
     /// <summary>
     /// How far around a cell its edges reach. Half a pixel is 0.67 units at 0.75 of the scale the cells were made for.
@@ -249,7 +250,7 @@ internal sealed class PathCells
         for (int row = 0; row < _rows; row++)
         {
             // Above the first edge and below the last one nothing of a row is inside when no corner there is, and the quads leave it out: a
-            // flat line is a few pixels of the 16. The cells of a row are as high as each other, so that they still share their corners.
+            // flat line is a few pixels high. The cells of a row are as high as each other, so that they still share their corners.
             bool isOutsideBelow = IsOutside(row + 1, fillRule);
             Vector2 heights = _heights[row] - new Vector2(row * Size);
             int top = isOutside ? (int)Math.Clamp(MathF.Floor(heights.X) - Margin, 0, Size) : 0;
