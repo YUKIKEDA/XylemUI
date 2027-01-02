@@ -223,6 +223,9 @@ public sealed class ToolWindowTests
                 app.Toggle();
                 Assert.Equal(first, app.Window.Placement);
                 app.Window.MoveTo(second);
+
+                // The frame graph follows its new end in the frame after the new size.
+                _ = app.App.PumpAndSettle();
             }
 
             await using ScreenApp next = await ScreenApp.StartAsync(() => Box(), folder: folder);
@@ -488,9 +491,10 @@ public sealed class ToolWindowTests
     ///   texts under the values.
     ///
     /// Expected:
-    /// - The search field, the three toggles, the button's row, the tab "Values", the link to the button's line in this file, the state
+    /// - The search field, the four toggles, the button's row, the tab "Values", the link to the button's line in this file, the state
     ///   "Normal", the box "All parts of this line", a field for each value of the group "Style" by the value's name, the values, the bar
-    ///   between the halves, which has the values' name as the part it sizes, and the search field again.
+    ///   between the halves, which has the values' name as the part it sizes, "Pause", the frame graph, the bar over it, and the search
+    ///   field again.
     /// - The values' texts are each value's name and then its text, in their order: the part's number, then its parent's.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -525,12 +529,13 @@ public sealed class ToolWindowTests
                 "Button \"Select in app\"",
                 "Button \"Keep popups open\"",
                 "Button \"Show library parts\"",
+                "Button \"Graph over app\"",
                 "TreeItem \"Button \"Save\"\"",
                 "TabItem \"Values\"",
             ],
-            stops.Take(6)
+            stops.Take(7)
         );
-        Assert.StartsWith("Hyperlink \"ToolWindowTests.cs:", stops[6], StringComparison.Ordinal);
+        Assert.StartsWith("Hyperlink \"ToolWindowTests.cs:", stops[7], StringComparison.Ordinal);
         Assert.Equal(
             [
                 "TabItem \"Normal\"",
@@ -538,9 +543,12 @@ public sealed class ToolWindowTests
                 .. app.Screen.Styles.Entries.Get().Select(static entry => $"Edit \"{entry.Value.Name}\""),
                 "Group \"Values\"",
                 "Separator \"Values\"",
+                "Button \"Pause\"",
+                "Slider \"Frames\"",
+                "Separator \"Frames\"",
                 "SearchBox \"Search\"",
             ],
-            stops.Skip(7)
+            stops.Skip(8)
         );
         Assert.Equal(["id", "1.1", "parent", "2.1"], texts);
     }
