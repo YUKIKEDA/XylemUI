@@ -361,7 +361,7 @@ public sealed class EmojiPickerTests
         Element grid = scene.App.FindByRole(SemanticsRole.List)[0];
         Assert.Equal("Food & Drink", scene.CurrentButton());
         Assert.Equal(scene.App.Tree.ScrollOffsetOf(grid.Node).Y, scene.App.Tree.GetRect(heading.Node).Y);
-        Assert.Equal(scene.App.FindByRole(SemanticsRole.SearchBox)[0].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.App.FindByRole(SemanticsRole.SearchBox)[0].Node, scene.App.Tree.MainWindow.Focus.Focused);
 
         scene.App.Pointer.Click(scene.Button("Flags"));
         _ = scene.App.PumpAndSettle();
@@ -371,7 +371,7 @@ public sealed class EmojiPickerTests
         _ = scene.App.PumpAndSettle();
         _ = scene.App.Keyboard.Press(Key.Tab);
         _ = scene.App.PumpAndSettle();
-        Assert.Equal(scene.Cell("grapes").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Cell("grapes").Node, scene.App.Tree.MainWindow.Focus.Focused);
 
         _ = scene.App.Keyboard.Press(Key.Home, KeyModifiers.Control);
         _ = scene.App.PumpAndSettle();
@@ -717,7 +717,7 @@ public sealed class EmojiPickerTests
         public string? CurrentButton() => Buttons().Select(App.AccessibilityOf).SingleOrDefault(a => a.Current == SemanticsCurrent.True)?.Name;
 
         public string? FocusedButton() =>
-            Buttons().Where(b => b.Node == App.Tree.Focus.Focused).Select(b => App.AccessibilityOf(b).Name).SingleOrDefault();
+            Buttons().Where(b => b.Node == App.Tree.MainWindow.Focus.Focused).Select(b => App.AccessibilityOf(b).Name).SingleOrDefault();
 
         public bool IsDisabled(Element button) => App.AccessibilityOf(button).IsDisabled;
 

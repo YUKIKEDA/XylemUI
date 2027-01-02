@@ -117,7 +117,7 @@ public sealed class TextInlineTests(UiThreadFixture ui) : IDisposable
                     )
                 );
             });
-            FocusManager focus = scene.Tree.Focus;
+            FocusManager focus = scene.Tree.MainWindow.Focus;
             Assert.True(focus.Focus(boxes[focused].Node));
             scene.Tree.AddFocusHandler(boxes[focused].Node, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) =>
                 focus.Focus(boxes[other].Node)
@@ -720,12 +720,12 @@ public sealed class TextInlineTests(UiThreadFixture ui) : IDisposable
                 );
             });
 
-            scene.Tree.Focus.SetActive(true);
+            scene.Tree.MainWindow.Focus.SetActive(true);
             Assert.True(box.Focus());
-            Assert.Equal(box.Node, scene.Tree.Focus.Focused);
+            Assert.Equal(box.Node, scene.Tree.MainWindow.Focus.Focused);
             placed.Set(false);
             scene.Draw();
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.True(scene.Tree.MainWindow.Focus.Focused.IsNone);
         });
 
     /// <summary>

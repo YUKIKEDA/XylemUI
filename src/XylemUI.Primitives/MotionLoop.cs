@@ -16,7 +16,7 @@ internal sealed class MotionLoop : Ticking
     private static readonly ConditionalWeakTable<UiTree, Dictionary<TimeSpan, MotionLoop>> Shared = new();
 
     private readonly TimeSpan _round;
-    private readonly UiTree _tree;
+    private readonly UiWindow _window;
     private readonly Signal<double> _phase = Signal.Create(0.0);
     private readonly Signal<bool> _reduced;
 
@@ -33,17 +33,17 @@ internal sealed class MotionLoop : Ticking
     /// <param name="round">The time of one round; above 0.</param>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public MotionLoop(TimeSpan round)
-        : this(round, UiTree.Current ?? throw new InvalidOperationException("A motion loop is made while a window's root function runs."))
+        : this(round, UiTree.Current?.MainWindow ?? throw new InvalidOperationException("A motion loop is made while a window's root function runs."))
     {
         Scope.OnCleanup(End);
     }
 
-    private MotionLoop(TimeSpan round, UiTree tree)
+    private MotionLoop(TimeSpan round, UiWindow window)
     {
         _round = round;
-        _tree = tree;
-        _reduced = Signal.Create(_tree.Animations.ReduceMotion);
-        _tree.Animations.WatchMotion(this);
+        _window = window;
+        _reduced = Signal.Create(_window.Animations.ReduceMotion);
+        _window.Animations.WatchMotion(this);
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ internal sealed class MotionLoop : Ticking
         Dictionary<TimeSpan, MotionLoop> loops = Shared.GetOrCreateValue(tree);
         if (!loops.TryGetValue(round, out MotionLoop? loop))
         {
-            loop = new MotionLoop(round, tree);
+            loop = new MotionLoop(round, tree.MainWindow);
             loops.Add(round, loop);
         }
 
@@ -94,10 +94,10 @@ internal sealed class MotionLoop : Ticking
     public void Run()
     {
         _running = true;
-        if (Slot < 0 && !_tree.Animations.ReduceMotion)
+        if (Slot < 0 && !_window.Animations.ReduceMotion)
         {
             _last = null;
-            _tree.Animations.Add(this);
+            _window.Animations.Add(this);
         }
     }
 
@@ -107,7 +107,7 @@ internal sealed class MotionLoop : Ticking
     public void Stop()
     {
         _running = false;
-        _tree.Animations.Remove(this);
+        LeaveClock();
         if (_phase.Peek() != 0)
         {
             _phase.Set(0);
@@ -117,7 +117,7 @@ internal sealed class MotionLoop : Ticking
     /// <inheritdoc/>
     internal override bool Tick(TimeSpan now)
     {
-        if (!_running || _tree.Animations.ReduceMotion)
+        if (!_running || _window.Animations.ReduceMotion)
         {
             return false;
         }
@@ -135,11 +135,11 @@ internal sealed class MotionLoop : Ticking
     /// <inheritdoc/>
     internal override void ReduceMotionChanged()
     {
-        bool reduced = _tree.Animations.ReduceMotion;
+        bool reduced = _window.Animations.ReduceMotion;
         _reduced.Set(reduced);
         if (reduced)
         {
-            _tree.Animations.Remove(this);
+            LeaveClock();
         }
         else if (_running)
         {
@@ -151,7 +151,7 @@ internal sealed class MotionLoop : Ticking
     private void End()
     {
         _running = false;
-        _tree.Animations.UnwatchMotion(this);
-        _tree.Animations.Remove(this);
+        _window.Animations.UnwatchMotion(this);
+        LeaveClock();
     }
 }

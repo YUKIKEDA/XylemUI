@@ -165,7 +165,7 @@ internal static class DeviceRecoveryCost
 
         public Recovery Recover()
         {
-            int decodes = _tree.CachedImages.Decodes;
+            int decodes = _tree.MainWindow.CachedImages.Decodes;
 
             // Each loss more than 10 s after the one before: a run of losses within 10 s would end the recovery on WARP and leave
             // the hardware for WARP (design §5.0.2, "喪失が続く時").
@@ -191,7 +191,7 @@ internal static class DeviceRecoveryCost
             long start = Stopwatch.GetTimestamp();
             int frames = Settle();
             double frameMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            return new Recovery(device, renderers, host, frameMs, frames, _tree.CachedImages.Decodes - decodes, _target.Captured);
+            return new Recovery(device, renderers, host, frameMs, frames, _tree.MainWindow.CachedImages.Decodes - decodes, _target.Captured);
         }
 
         public void Dispose()

@@ -40,7 +40,7 @@ public sealed class ImageWindowTests(UiThreadFixture ui)
                 new TestWindow(() => Image(source.Get), new WindowOptions("Image test", 200, 200), useWarp: true)
             );
             source.Set(second);
-            Assert.Equal(2, window.Tree.Images.Count);
+            Assert.Equal(2, window.Tree.MainWindow.Images.Count);
             window.Closed += (_, _) => app.Quit(0);
 
             using (var watchdog = new LoopWatchdog())
@@ -49,7 +49,7 @@ public sealed class ImageWindowTests(UiThreadFixture ui)
                 Assert.False(watchdog.Expired);
             }
 
-            Assert.Equal(0, window.Tree.Images.Count);
+            Assert.Equal(0, window.Tree.MainWindow.Images.Count);
         });
 
     // Makes the window with no SynchronizationContext: an image element made then keeps none, and decodes where it is asked to.

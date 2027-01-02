@@ -478,6 +478,47 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A shadow without blur of a wavy line is the wave, moved; a blurred one is an even band as high as the wave reaches, of the share the
+    /// wave covers.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two texts "nnnn" (34.16 px) with a wavy line through: one with a red shadow of blur radius 2, one with a green one without blur,
+    ///   both offset by (3, 4).
+    ///
+    /// Steps:
+    /// - Mount and draw.
+    ///
+    /// Expected:
+    /// - One blurred shadow of the text's width, moved by (3, 4), twice as high as the line is thick, with 0.58 of the red's alpha. Of the
+    ///   two waves of the second text, the green one is at (3, 4) from the text's own.
+    /// </remarks>
+    [Fact]
+    public void Draw_AWavyLine_HasAWavyShadowOrABand() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            var through = new TextDecoration(DecorationLines.LineThrough, DecorationStyle.Wavy);
+            var offset = new Vector2(3, 4);
+            scene.Mount(() =>
+                Column(Decorated("nnnn", through).TextShadows([new(Red, offset, 2)]), Decorated("nnnn", through).TextShadows([new(Green, offset, 0)]))
+                    .Foreground(Ink)
+            );
+
+            List<Item> items = Read(scene);
+            Item band = Assert.Single(items, i => i.Tag == CommandTag.Shadow);
+            Item[] waves = [.. items.Where(i => i.Tag == CommandTag.Path)];
+
+            float thickness = _font.Decorations.StrikeoutSize!.Value * Size / _font.UnitsPerEm;
+            Assert.Equal(new Color(Red.R, Red.G, Red.B, 148), band.Color);
+            Assert.Equal((3, (4 * N) + 3), (band.X, band.Right), new Near());
+            Assert.Equal(2 * thickness, band.Bottom - band.Y, 2);
+            Assert.Equal([Ink, Green, Ink], waves.Select(w => w.Color));
+            Assert.Equal((waves[0].Y + 4, waves[2].X + 3), ((band.Y + band.Bottom) / 2, waves[1].X), new Near());
+            Assert.Equal(waves[2].Y + 4, waves[1].Y, 2);
+        });
+
+    /// <summary>
     /// The line under text an input method is composing has no shadow.
     /// </summary>
     /// <remarks>
@@ -548,7 +589,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                     .TextShadows(RedShadow)
             );
             List<Item> first = Read(scene);
-            scene.Tree.MarkRootsToBuild();
+            scene.Tree.MainWindow.MarkRootsToBuild();
             scene.Draw();
 
             (CommandTag, Color)[] expected =
@@ -741,10 +782,10 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
             Element text = default;
             scene.Mount(() => Column(inner = Column(text = Elements.Text("n")).Opacity(0.5f)).TextShadows(RedShadow));
             scene.Tree.SetHoveredStyle(inner.Node, new PaintStyle { Foreground = Green });
-            ImageHandle image = scene.Tree.Images.Reserve(10, 20);
+            ImageHandle image = scene.Tree.MainWindow.Images.Reserve(10, 20);
 
             Assert.True(scene.Window.Capture(text.Node, image, 1));
-            scene.Tree.MarkRootsToBuild();
+            scene.Tree.MainWindow.MarkRootsToBuild();
             scene.Draw();
 
             Assert.Equal([(CommandTag.StretchedGlyphs, Red), (CommandTag.GlyphRun, Color.FromRgb(0x000000))], target.Picture);
@@ -859,6 +900,10 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                     float y = box.Y - box.Spread + box.Offset.Y;
                     float grown = 2 * box.Spread;
                     items.Add(new Item(tag, box.Color, 0, x, y, x + box.Width + grown, y + box.Height + grown, box.Sigma));
+                    break;
+                case CommandTag.Path:
+                    PathCommand path = reader.ReadPath();
+                    items.Add(new Item(tag, path.Color, 0, path.Record.Offset.X, path.Record.Offset.Y));
                     break;
                 case CommandTag.PushOpacity:
                     _ = reader.ReadGroup();

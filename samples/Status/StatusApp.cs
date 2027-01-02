@@ -23,8 +23,9 @@ public static class StatusApp
     /// opens the dialog "Files", whose button shows a toast behind it, and two buttons whose work only a screen reader tells of. The five buttons of the
     /// progress in one row would be wider than the column.
     /// </summary>
+    /// <param name="holdCopy">Whether the progress dialog's work stays at 10% until it is cancelled, in place of ending by itself.</param>
     /// <returns>The row of the two columns.</returns>
-    public static Element Root()
+    public static Element Root(bool holdCopy)
     {
         var progress = Signal.Create<double?>(0.3);
         var state = Signal.Create(ProgressState.Normal);
@@ -96,7 +97,7 @@ public static class StatusApp
                         )
                     )
                     .Gap(8),
-                Fluent.Button(Text("Progress dialog"), () => _ = CopyAsync(dialogs)),
+                Fluent.Button(Text("Progress dialog"), () => _ = CopyAsync(dialogs, holdCopy)),
                 Fluent.TeachingTip(Fluent.Button(Text("Show tip"), () => tip.Set(!tip.Get())), tip, () =>
                     Column(Primitive.DialogTitle(Text("Try saving")), Text("Your work stays on the disk."))
                 ),
@@ -162,15 +163,21 @@ public static class StatusApp
     }
 
     // The progress dialog of row B6's fifth PR: indeterminate for a second, then ten steps of 400 ms; its cancel button stops the
-    // steps, and the dialog closes when they have stopped.
-    private static async Task CopyAsync(DialogHost dialogs)
+    // steps, and the dialog closes when they have stopped. Held, the work reports 10% at once and waits for the cancel button.
+    private static async Task CopyAsync(DialogHost dialogs, bool hold)
     {
         try
         {
             await dialogs.ProgressAsync(
                 "Copying files",
-                static async (progress, token) =>
+                async (progress, token) =>
                 {
+                    if (hold)
+                    {
+                        progress.Report(0.1);
+                        await Task.Delay(Timeout.Infinite, token);
+                    }
+
                     await Task.Delay(1000, token);
                     for (int step = 1; step <= 10; step++)
                     {

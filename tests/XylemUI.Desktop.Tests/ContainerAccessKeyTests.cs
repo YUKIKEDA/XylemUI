@@ -150,13 +150,13 @@ public sealed class ContainerAccessKeyTests
         _ = app.Focus(start);
 
         _ = app.Keyboard.Press(Key.O, KeyModifiers.Alt);
-        bool moved = app.Tree.Focus.Focused == second.Node;
+        bool moved = app.Tree.MainWindow.Focus.Focused == second.Node;
         _ = app.Focus(start);
         bool empty = app.Keyboard.Press(Key.E, KeyModifiers.Alt);
         bool gone = app.Keyboard.Press(Key.G, KeyModifiers.Alt);
         _ = app.PumpAndSettle();
 
         Assert.True(moved);
-        Assert.Equal((false, false, true), (empty, gone, app.Tree.Focus.Focused == start.Node));
+        Assert.Equal((false, false, true), (empty, gone, app.Tree.MainWindow.Focus.Focused == start.Node));
     }
 }

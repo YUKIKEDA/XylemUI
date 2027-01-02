@@ -53,6 +53,8 @@ public sealed class WarpRenderer : HeadlessRenderer
         {
             _device = new D3D11SharedDevice(useWarp: true, _time)
             {
+                // A picture in a test does not depend on the time: a stop is of no account there.
+                PathWait = TimeSpan.Zero,
                 RendererLost = _ => _lost?.Invoke(),
                 RendererRecreated = _ => _recreated?.Invoke(),
             };
