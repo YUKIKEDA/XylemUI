@@ -34,30 +34,20 @@ internal static class DocumentRowsCost
         Measure(report, "make", 7, () => _ = new DocumentRows(document.Blocks).Rows.Count);
 
         int typed = 0;
-        Measure(
-            report,
-            "type",
-            101,
-            () =>
-            {
-                Block paragraph = Paragraph($"item {Count / 2} {typed++}");
-                document.Replace(((ListBlock)document.Blocks[0]).Items[Count / 2].Blocks[0].Id, paragraph);
-                rows.Replace(paragraph);
-            }
-        );
+        Measure(report, "type", 101, () =>
+        {
+            Block paragraph = Paragraph($"item {Count / 2} {typed++}");
+            document.Replace(((ListBlock)document.Blocks[0]).Items[Count / 2].Blocks[0].Id, paragraph);
+            rows.Replace(paragraph);
+        });
 
-        Measure(
-            report,
-            "front",
-            7,
-            () =>
-            {
-                var current = (ListBlock)document.Blocks[0];
-                var longer = new ListBlock(null, [new ListItemBlock(null, Paragraph("new")), .. Copies(current)]);
-                document.Replace(current.Id, longer);
-                rows.Replace(longer);
-            }
-        );
+        Measure(report, "front", 7, () =>
+        {
+            var current = (ListBlock)document.Blocks[0];
+            var longer = new ListBlock(null, [new ListItemBlock(null, Paragraph("new")), .. Copies(current)]);
+            document.Replace(current.Id, longer);
+            rows.Replace(longer);
+        });
 
         var places = new DocumentRowPlaces(document);
         Scroll(report, "scroll_all", document, rows, places, all: true);
