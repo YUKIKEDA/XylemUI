@@ -70,10 +70,17 @@ foreach ($method in 'raster', 'mode', 'zoomfactor', 'raf') {
         if (Test-Path $report) { Get-Content $report } else { "no report, exit $($process.ExitCode)" }
         foreach ($phase in $largest.Keys) { "gpu_memory $phase $([math]::Round($largest[$phase] / 1MB, 1)) MB" }
         "exit $($process.ExitCode)"
-        # The PNGs also as Base64 lines of the report: the laptop's runner sends back only out\report.txt.
-        Get-ChildItem "$([System.IO.Path]::ChangeExtension($report, $null))-*.png" -ErrorAction SilentlyContinue | ForEach-Object {
-            "png_base64 $($_.Name) $([Convert]::ToBase64String([System.IO.File]::ReadAllBytes($_.FullName)))"
-            Move-Item $_.FullName -Destination $OutDir -Force
+        # The PNGs also as Base64 lines of the report, 160 characters a line: the laptop's runner sends back only out\report.txt, and a
+        # line of a whole picture did not come back (the third run on a PC with a screen).
+        $pictures = @(Get-ChildItem -Path ([System.IO.Path]::GetTempPath()) -Filter "webviewspike-zoom-$PID-*.png" -ErrorAction SilentlyContinue)
+        "png_count $($pictures.Count)"
+        foreach ($picture in $pictures) {
+            $text = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($picture.FullName))
+            for ($at = 0; $at -lt $text.Length; $at += 160) {
+                "png_b64 $($picture.Name) $($text.Substring($at, [math]::Min(160, $text.Length - $at)))"
+            }
+
+            Move-Item $picture.FullName -Destination $OutDir -Force
         }
         Remove-Item "$report*" -ErrorAction SilentlyContinue
     }
