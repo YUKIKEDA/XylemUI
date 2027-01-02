@@ -97,7 +97,13 @@ internal static class CodeFieldCost
             Measure(report, "down", _ => scene.Press(Key.Down), null);
             if (longLines)
             {
+                // A line gives its first 10,000 characters to assistive technology: the one typed is to be among them.
                 scene.Press(Key.End);
+                for (int i = 0; i < 20; i++)
+                {
+                    scene.Press(Key.Back);
+                }
+
                 scene.Settle();
                 Measure(report, "type_end", _ => scene.Type("a"), () => scene.Press(Key.Back));
             }
