@@ -458,15 +458,15 @@ public static class Elements
     // A node of the current tree, owned by the current scope: disposing the scope takes it out and frees it.
     private static Element Own(LayoutStyle style)
     {
-        UiTree tree = CurrentTree();
+        UiWindow window = CurrentWindow();
         if (Scope.CurrentRef.IsNone)
         {
             throw new InvalidOperationException("Elements are made inside a scope, which owns them; there is no current scope.");
         }
 
-        NodeHandle node = tree.CreateNode(style);
-        Own(tree, node);
-        return new Element(tree, node);
+        NodeHandle node = window.Tree.CreateNode(window, style);
+        Own(window.Tree, node);
+        return new Element(window, node);
     }
 
     private static void Own(UiTree tree, NodeHandle node) =>
@@ -526,7 +526,8 @@ public static class Elements
 
     private static Element TextLeaf()
     {
-        UiTree tree = CurrentTree();
+        UiWindow window = CurrentWindow();
+        UiTree tree = window.Tree;
         if (Scope.CurrentRef.IsNone)
         {
             throw new InvalidOperationException("Elements are made inside a scope, which owns them; there is no current scope.");
@@ -541,7 +542,7 @@ public static class Elements
         tree.RememberLocale(node, locale);
         _ = leaf.SetPlacement(TextAlignment.Start, rightToLeft);
         Own(tree, node);
-        return new Element(tree, node);
+        return new Element(window, node);
     }
 
     private static Element Container(LayoutAlgorithm algorithm, ReadOnlySpan<Element> children)

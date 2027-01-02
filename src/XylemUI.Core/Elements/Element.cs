@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace XylemUI;
 
 /// <summary>
@@ -15,9 +17,24 @@ public readonly struct Element : IEquatable<Element>
     /// </summary>
     /// <param name="tree">The tree the node is in.</param>
     /// <param name="node">The node.</param>
+    /// <remarks>
+    /// It stays a call: inlined wherever an app makes a part, the look at the node made the E2E binary larger (PR 2 of row RP1, Issue #1897).
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     internal Element(UiTree tree, NodeHandle node)
     {
         _window = tree.Nodes.IsAlive(node) ? tree.WindowOf(node) : tree.CurrentWindow;
+        Node = node;
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Element"/> struct for a node just made in a window.
+    /// </summary>
+    /// <param name="window">The window the node is in.</param>
+    /// <param name="node">The node.</param>
+    internal Element(UiWindow window, NodeHandle node)
+    {
+        _window = window;
         Node = node;
     }
 
