@@ -221,8 +221,8 @@ internal static class ImageCost
     }
 
     // 10 rows of 10: images drawn at 32 x 32 (of 64 x 64, or as large as image-scroll decodes them), or boxes of 32 x 32 with a
-    // background.
-    internal static Element Grid(bool images)
+    // background. `sources` are the images of the 100, row by row; with none each has a source of its own.
+    internal static Element Grid(bool images, ImageSource[]? sources = null)
     {
         var rows = new Element[10];
         for (int r = 0; r < rows.Length; r++)
@@ -231,7 +231,7 @@ internal static class ImageCost
             for (int c = 0; c < row.Length; c++)
             {
                 row[c] = images
-                    ? Image(ImageSource.FromBytes(new byte[] { (byte)r, (byte)c })).Width(32).Height(32)
+                    ? Image(sources?[(r * 10) + c] ?? ImageSource.FromBytes(new byte[] { (byte)r, (byte)c })).Width(32).Height(32)
                     : Box().Width(32).Height(32).Background(new Paint(Color.FromRgb(0x3366CC)));
             }
 
