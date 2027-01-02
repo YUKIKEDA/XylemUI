@@ -192,6 +192,7 @@ public static partial class Primitive
             Element group = Box(RadioGroupKey<T>.Group.Provide(this, content));
             (_tree, _group) = (group.Tree!, group.Node);
             _tree.SetPartAccessibility(_group, Roles.RadioGroup(options?.Orientation ?? SemanticsOrientation.None));
+            FieldContext.AttachPart(group);
             _ = Effect.Create(Show);
             TrackPlaces(_tree, _group);
             return group.PartKeyContext(PrimitiveKeyBindings.RadioGroupContext).OnActionsOf<RadioGroupAction>(Act);

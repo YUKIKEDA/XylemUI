@@ -76,8 +76,11 @@ public static partial class Primitive
             FieldContext? field = FieldContext.Current.Use();
             Element root = FieldContext.Current.Provide(null, Fields);
             field?.Attach(root);
-            _ = root.Accessible(
-                Computed.Create(() =>
+
+            // The part's own name, which the label of the field around it comes before (design §4.4.1, "Folding on Windows").
+            _ = Effect.Create(() =>
+                root.Tree!.SetPartAccessibility(
+                    root.Node,
                     new AccessibilityInfo
                     {
                         Role = SemanticsRole.Group,

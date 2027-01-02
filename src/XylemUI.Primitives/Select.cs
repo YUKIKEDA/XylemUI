@@ -261,6 +261,7 @@ public static partial class Primitive
                 _ => FocusOpened()
             );
             _tree.SetPartAccessibility(_box, Roles.ComboBox);
+            FieldContext.AttachPart(box);
             return box.Focusable()
                 .PartKeyContext(PrimitiveKeyBindings.SelectContext)
                 .OnClick(Toggle)

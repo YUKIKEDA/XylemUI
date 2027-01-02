@@ -112,6 +112,7 @@ public static partial class Primitive
                 _tree.WindowOfPart(_box).Focus.FocusFirstIn(_list)
             );
             _tree.SetPartAccessibility(_box, Roles.ComboBox);
+            FieldContext.AttachPart(box);
             return box.Focusable().PartKeyContext(PrimitiveKeyBindings.SelectContext).OnClick(Toggle).OnActionsOf<SelectAction>(BoxAction);
         }
 

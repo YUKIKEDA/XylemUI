@@ -11,6 +11,7 @@ public sealed class FieldContext
     private readonly Signal<bool> _showsError = Signal.Create(false);
     private List<IReadOnlySignal<string?>>? _problems;
     private Element _target;
+    private bool _given;
     private bool _built;
 
     /// <summary>
@@ -59,7 +60,8 @@ public sealed class FieldContext
 
     /// <summary>
     /// Passes the node that takes the part's focus, to which the field gives its relations and states (labelled-by, described-by,
-    /// error-message, Invalid, Required) in place of the control. A part calls it once, while it is made.
+    /// error-message, Invalid, Required) in place of the control. A part calls it once, while it is made. A node
+    /// passed here comes before the ones the framework's own parts inside the part pass by themselves.
     /// </summary>
     /// <param name="focusTarget">The node.</param>
     /// <exception cref="ArgumentException"><paramref name="focusTarget"/> is no node.</exception>
@@ -75,12 +77,12 @@ public sealed class FieldContext
         }
 
         VerifyBuilding();
-        if (!_target.IsNone)
+        if (_given)
         {
             throw new InvalidOperationException("One part attaches one node to a field; a node is attached to this field already.");
         }
 
-        _target = focusTarget;
+        (_target, _given) = (focusTarget, true);
     }
 
     /// <summary>
@@ -111,14 +113,40 @@ public sealed class FieldContext
     internal void Submitted() => OnSubmitted?.Invoke();
 
     /// <summary>
-    /// Gets a value indicating whether a part can attach its node now: the field is being made and no part attached one.
+    /// Passes the node of one of the framework's parts to the field around it, if there is one and it is being made, so that the
+    /// field's label reaches the part also inside a box of the app's own (Issue #2540). Of parts side by side, the first passed keeps
+    /// the field; a part that holds the first, as a radio group holds a text field in a radio, takes it over. A node passed with
+    /// <see cref="Attach"/> stays.
     /// </summary>
-    internal bool CanAttach => !_built && _target.IsNone;
+    /// <param name="part">The node that takes the part's focus, or the group of the nodes that do.</param>
+    internal static void AttachPart(Element part) => Current.Use()?.Take(part);
 
     /// <summary>
     /// Marks the field made: a part made later attaches no node and reports no error to it.
     /// </summary>
     internal void Built() => _built = true;
+
+    private static bool IsInside(Element node, Element part)
+    {
+        UiTree tree = part.Tree!;
+        for (Handle<UiNode> at = node.Node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (at == part.Node)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void Take(Element part)
+    {
+        if (!_built && !_given && (_target.IsNone || IsInside(_target, part)))
+        {
+            _target = part;
+        }
+    }
 
     private void VerifyBuilding()
     {

@@ -193,6 +193,7 @@ public static partial class Primitive
 
         // An access text in the content clicks the button, which turns the value (design §13.1, "Access keys").
         RegisterHost(tree, node, ButtonHost.Instance);
+        FieldContext.AttachPart(button);
         _ = Effect.Create(() =>
         {
             bool isOn = value.Get();

@@ -207,10 +207,7 @@ public static partial class Primitive
                 Scope.OnCleanup(tokens.Stop);
             }
 
-            if (FieldContext.Current.Use() is { CanAttach: true } around)
-            {
-                around.Attach(field);
-            }
+            FieldContext.AttachPart(field);
 
             return (_options.GoToLineBar is { } bar ? WithBar(field, bar) : field).OnActionsOf<CodeFieldAction>(ActOnCode);
         }
