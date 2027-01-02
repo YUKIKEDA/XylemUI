@@ -32,6 +32,12 @@ internal static class DataGridScrollCost
         return Variant(variant);
     }
 
+    public static int PagesVariant(int variant)
+    {
+        XylemUI.Primitives.MeasureVariant.Value = variant;
+        return Pages(3_000);
+    }
+
     public static int Variant(int variant)
     {
         XylemUI.Primitives.MeasureVariant.Value = variant;
