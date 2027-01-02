@@ -12,21 +12,25 @@ namespace XylemUI.Gallery.Tests;
 public sealed class GalleryPageTests
 {
     /// <summary>
-    /// The page of each control of the Gallery's groups opens with its samples, takes the other theme for its samples from its header's button,
-    /// and keeps them in the other language, with no error.
+    /// The page of each control of the Gallery's groups opens with its samples in the light, dark, and high-contrast appearances of
+    /// the OS, takes the other theme for its samples from its header's button, and keeps them in the other language, with no error;
+    /// each progress, meter, and slider of its samples has a name in both languages.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The Gallery headless at 1,200 by 800, in English, with settings kept in memory; with reduced motion for the pages of
-    ///   ProgressBar, ProgressRing, and Skeleton, whose samples would move for ever.
+    /// - The Gallery headless at 1,200 by 800, in English and the OS's light appearance, with settings kept in memory; with reduced
+    ///   motion for the pages of ProgressBar, ProgressRing, and Skeleton, whose samples would move for ever.
     ///
     /// Steps:
     /// - Open the control's page; read the accessibility tree.
+    /// - Set the OS's appearance to dark, then to high contrast, pumping after each; read the tree after each.
     /// - Press the header's button of the samples' theme; pump.
     /// - Set the language to Japanese; pump; read the tree again.
     ///
     /// Expected:
-    /// - The tree has the role and the name of the first sample's control, both before and after the language changes.
+    /// - The tree has the role and the name of the first sample's control in each appearance, and after the language changes.
+    /// - Each node of the roles ProgressBar, Meter, and Slider has a name, in English and after the change; none of the names in
+    ///   Japanese is the one it had in English.
     /// - The first sample's title shows in English, and in Japanese after the change.
     /// - Nothing threw, and no scope leaked.
     /// </remarks>
@@ -127,6 +131,14 @@ public sealed class GalleryPageTests
         _ = app.PumpAndSettle();
         Assert.True(app.FindByRole(role, label).Count > 0, Describe(app));
         Assert.NotEmpty(app.FindAll(en));
+        string[] english = RangeNames(app);
+
+        foreach (SystemAppearance appearance in new[] { Dark, HighContrast })
+        {
+            app.SetSystemAppearance(appearance);
+            _ = app.PumpAndSettle();
+            Assert.True(app.FindByRole(role, label).Count > 0, Describe(app));
+        }
 
         app.Pointer.Click(app.FindAll("part-theme")[^1]);
         _ = app.PumpAndSettle();
@@ -135,6 +147,13 @@ public sealed class GalleryPageTests
 
         Assert.True(app.FindByRole(role, label).Count > 0, Describe(app));
         Assert.NotEmpty(app.FindAll(ja));
+        string[] japanese = RangeNames(app);
+        Assert.Equal(english.Length, japanese.Length);
+        for (int i = 0; i < english.Length; i++)
+        {
+            Assert.NotEqual(english[i], japanese[i]);
+        }
+
         Assert.Empty(app.TakeExceptions());
         app.AssertNoLeakedScopes();
     }
@@ -490,4 +509,21 @@ public sealed class GalleryPageTests
     // The tiles of a group or a control: the compound buttons whose name starts with its name.
     private static List<Element> Tiles(HeadlessApp app, string name) =>
         [.. app.FindByRole(SemanticsRole.Button).Where(b => app.AccessibilityOf(b).Name?.StartsWith(name, StringComparison.Ordinal) == true)];
+
+    // The names of the nodes of the range roles, a progress, a meter, or a slider, in the tree's order; it fails when one has none.
+    private static string[] RangeNames(HeadlessApp app)
+    {
+        var names = new List<string>();
+        foreach (SemanticsRole role in new[] { SemanticsRole.ProgressBar, SemanticsRole.Meter, SemanticsRole.Slider })
+        {
+            foreach (Element element in app.FindByRole(role))
+            {
+                string? name = app.AccessibilityOf(element).Name;
+                Assert.False(string.IsNullOrWhiteSpace(name), $"A {role} has no name: {Describe(app)}");
+                names.Add(name!);
+            }
+        }
+
+        return [.. names];
+    }
 }

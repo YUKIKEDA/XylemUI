@@ -1,6 +1,7 @@
 using XylemUI;
 using XylemUI.Primitives;
 using XylemUI.Theme.Fluent;
+using static Gallery.Samples.SampleNames;
 using static XylemUI.Elements;
 
 namespace Gallery.Samples;
@@ -77,7 +78,7 @@ internal static class StatusSamples
     {
         var state = Signal.Create(ProgressState.Normal);
         return Column(
-                Fluent.ProgressBar(Signal.Create<double?>(null), new ProgressOptions { State = state }).Width(240),
+                Fluent.ProgressBar(Signal.Create<double?>(null), new ProgressOptions { State = state }).Width(240).Named(static s => s.NameLoading),
                 Fluent.Select(state, States, static s => Text(s.ToString()))
             )
             .Gap(12)
@@ -93,9 +94,13 @@ internal static class StatusSamples
         var value = Signal.Create(0.4);
         IReadOnlySignal<double?> shown = Computed.Create<double?>(() => value.Get());
         return Column(
-                Fluent.ProgressBar(shown).Width(240),
-                Fluent.ProgressBar(shown, thickness: ProgressBarThickness.Large).Width(240),
-                Row(Text("Value"), Fluent.Slider(value, new SliderOptions { Minimum = 0, Maximum = 1 }).Width(200)).Gap(12)
+                Fluent.ProgressBar(shown).Width(240).Named(static s => s.NameProgress),
+                Fluent.ProgressBar(shown, thickness: ProgressBarThickness.Large).Width(240).Named(static s => s.NameProgressThick),
+                Row(
+                        Words(static s => s.NameValue),
+                        Fluent.Slider(value, new SliderOptions { Minimum = 0, Maximum = 1 }).Width(200).Named(static s => s.NameValue)
+                    )
+                    .Gap(12)
             )
             .Gap(12)
             .AlignItems(AlignItems.FlexStart);
@@ -109,9 +114,9 @@ internal static class StatusSamples
     {
         IReadOnlySignal<double?> none = Signal.Create<double?>(null);
         return Row(
-                Fluent.ProgressRing(none, size: ProgressRingSize.Small),
-                Fluent.ProgressRing(none),
-                Fluent.ProgressRing(none, size: ProgressRingSize.Large)
+                Fluent.ProgressRing(none, size: ProgressRingSize.Small).Named(static s => s.NameLoadingSmall),
+                Fluent.ProgressRing(none).Named(static s => s.NameLoading),
+                Fluent.ProgressRing(none, size: ProgressRingSize.Large).Named(static s => s.NameLoadingLarge)
             )
             .Gap(24)
             .AlignItems(AlignItems.Center);
@@ -125,8 +130,12 @@ internal static class StatusSamples
     {
         var value = Signal.Create(0.6);
         return Row(
-                Fluent.ProgressRing(Computed.Create<double?>(() => value.Get())),
-                Row(Text("Value"), Fluent.Slider(value, new SliderOptions { Minimum = 0, Maximum = 1 }).Width(200)).Gap(12)
+                Fluent.ProgressRing(Computed.Create<double?>(() => value.Get())).Named(static s => s.NameProgress),
+                Row(
+                        Words(static s => s.NameValue),
+                        Fluent.Slider(value, new SliderOptions { Minimum = 0, Maximum = 1 }).Width(200).Named(static s => s.NameValue)
+                    )
+                    .Gap(12)
             )
             .Gap(24)
             .AlignItems(AlignItems.Center);
@@ -150,8 +159,13 @@ internal static class StatusSamples
                             Optimum = 0.2,
                         }
                     )
-                    .Width(240),
-                Row(Text("Used"), Fluent.Slider(value, new SliderOptions { Minimum = 0, Maximum = 1 }).Width(200)).Gap(12)
+                    .Width(240)
+                    .Named(static s => s.NameDiskUse),
+                Row(
+                        Words(static s => s.NameUsed),
+                        Fluent.Slider(value, new SliderOptions { Minimum = 0, Maximum = 1 }).Width(200).Named(static s => s.NameUsed)
+                    )
+                    .Gap(12)
             )
             .Gap(12)
             .AlignItems(AlignItems.FlexStart);
@@ -390,8 +404,8 @@ internal static class StatusSamples
     public static Element Card()
     {
         return Row(
-                Fluent.Skeleton(Fluent.SkeletonItem(SkeletonShape.Circle, 48)),
-                Fluent.Skeleton(Fluent.SkeletonItem(), Fluent.SkeletonItem(size: 12)).Gap(8).FlexGrow(1)
+                Fluent.Skeleton(Fluent.SkeletonItem(SkeletonShape.Circle, 48)).NamedSkeleton(static s => s.NameLoadingPhoto),
+                Fluent.Skeleton(Fluent.SkeletonItem(), Fluent.SkeletonItem(size: 12)).Gap(8).FlexGrow(1).NamedSkeleton(static s => s.NameLoadingText)
             )
             .Gap(12)
             .AlignItems(AlignItems.Center)
@@ -407,7 +421,12 @@ internal static class StatusSamples
         var rows = new Element[Animations.Length];
         for (int i = 0; i < Animations.Length; i++)
         {
-            rows[i] = Column(Text(Animations[i].ToString()), Fluent.Skeleton(Fluent.SkeletonItem(animation: Animations[i]))).Gap(4).Width(320);
+            rows[i] = Column(
+                    Text(Animations[i].ToString()),
+                    Fluent.Skeleton(Fluent.SkeletonItem(animation: Animations[i])).NamedSkeleton(static s => s.NameLoading)
+                )
+                .Gap(4)
+                .Width(320);
         }
 
         return Column(rows).Gap(12);

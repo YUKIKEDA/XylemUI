@@ -209,5 +209,21 @@
   "sampleTimelineOrder": "注文の時系列",
   "sampleTimelineOpposite": "反対側の時刻",
   "sampleDescriptionList": "値の横のキー",
-  "sampleDescriptionStacked": "値の上のキー"
+  "sampleDescriptionStacked": "値の上のキー",
+  "nameValue": "値",
+  "nameProgress": "進み具合",
+  "nameProgressThick": "進み具合（太い）",
+  "nameLoading": "読み込み中",
+  "nameLoadingSmall": "読み込み中（小）",
+  "nameLoadingLarge": "読み込み中（大）",
+  "nameLoadingPhoto": "写真を読み込み中",
+  "nameLoadingText": "名前を読み込み中",
+  "nameDiskUse": "ディスクの使用量",
+  "nameUsed": "使用量",
+  "nameWidth": "幅",
+  "nameSide": "幅と高さ",
+  "nameRating": "評価",
+  "nameLowestPrice": "最低価格",
+  "nameHighestPrice": "最高価格",
+  "nameAngle": "角度"
 }
