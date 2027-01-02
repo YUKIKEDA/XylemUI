@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using TerraFX.Interop.Windows;
 using XylemUI;
 using XylemUI.WebView;
@@ -14,6 +15,8 @@ namespace WebViewSpike;
 internal static unsafe class PointerCheck
 {
     public const string Title = "WebViewSpike pointer";
+    public const int Width = 800;
+    public const int Height = 600;
 
     private const string Html =
         "<!DOCTYPE html><html><head><title>pointer page</title><style>html,body{margin:0;height:100%;background:#404040;color:#fff;"
@@ -29,6 +32,7 @@ internal static unsafe class PointerCheck
         + "post('selected '+getSelection().toString().trim())};box.onscroll=function(){post('scroll '+box.scrollTop)};"
         + "document.oncontextmenu=function(){post('contextmenu')};"
         + "var t=document.createRange();t.setStart(words.firstChild,0);t.setEnd(words.firstChild,5);var q=t.getBoundingClientRect();"
+        + "matchMedia('(resolution:'+devicePixelRatio+'dppx)').addEventListener('change',function(){post('ratio '+devicePixelRatio)});"
         + "post('rects '+c(link)+' '+c(button)+' '+Math.round(q.left+q.width/2)+' '+Math.round(q.top+q.height/2)+' '+c(box)+' '"
         + "+c(select)+' '+Math.round(innerWidth/2)+' '+(innerHeight-20))</script></body></html>";
 
@@ -42,10 +46,16 @@ internal static unsafe class PointerCheck
     private static int _seen;
     private static int _popups;
     private static float _scale = 1;
+    private static int _zoom = 1;
+    private static bool _zoomed;
+    private static Element _page;
 
-    public static Element Lower(string? report)
+    // `zoom` is how many times a transform enlarges the page after it loaded (`--zoom`, design §5.0.6, "拡大"): the page is drawn again at
+    // it, and every input goes to the point the transform moved.
+    public static Element Lower(string? report, int zoom)
     {
         _report = report;
+        _zoom = zoom;
         WebViewController web = _web = new WebViewController();
         web.MessageReceived += message =>
         {
@@ -61,14 +71,23 @@ internal static unsafe class PointerCheck
         _ = Effect.Create(() => Line("state", web.State.Get() + " " + Elapsed()));
         web.NavigateToString(Html);
         _ = SetTimer(HWND.NULL, 0, 60_000, &OnLimit);
-        return Web.WebView(web);
+        return _page = Web.WebView(web).Width(Width).Height(Height);
     }
 
     // The steps; each looks at what the step before it made the page say, and gives the next input.
     private static void Step()
     {
         HWND window = FindWindow();
-        _scale = GetDpiForWindow(window) / 96f;
+        _scale = GetDpiForWindow(window) / 96f * _zoom;
+        if (_zoom > 1 && !_zoomed)
+        {
+            // A transform is about the box's center: the move keeps the page's top left corner in its place.
+            _zoomed = true;
+            _ = _page.Transform(Matrix3x2.CreateScale(_zoom) * Matrix3x2.CreateTranslation((_zoom - 1) * Width / 2f, (_zoom - 1) * Height / 2f));
+            Next(1500);
+            return;
+        }
+
         _step++;
         switch (_step)
         {
