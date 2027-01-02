@@ -37,20 +37,20 @@ internal static class DocumentLinkCost
         }
 
         // Link focus: begin (the side before has none of this; its build cuts these lines)
-        using (var scene = new LinkScene(static () => DocumentView(Document(second: null)), 800))
+        using (var scene = new LinkScene(static () => DocumentView(Document(second: null)).Height(600), 800))
         {
             scene.Tab();
             scene.Write(report, "in_text", Expect.LinksOfOneText);
         }
 
-        using (var scene = new LinkScene(static () => DocumentView(Document(second: "ee")), 800))
+        using (var scene = new LinkScene(static () => DocumentView(Document(second: "ee")).Height(600), 800))
         {
             scene.Tab();
             scene.Tab();
             scene.Write(report, "next_text", Expect.TwoTexts);
         }
 
-        using (var scene = new LinkScene(static () => DocumentView(Wrapped()), 200))
+        using (var scene = new LinkScene(static () => DocumentView(Wrapped()).Height(600), 200))
         {
             scene.Tab();
             report.Number("wrapped_lines", scene.LinesOfSecond());
@@ -131,7 +131,9 @@ internal static class DocumentLinkCost
             UiTree.Current = _tree;
             try
             {
-                _scope = Scope.Create(() => _tree.AppendChild(root, Box(content()).Width(width).Height(600).Node));
+                _scope = Scope.Create(() =>
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), () => Box(content()).Width(width).Height(600)).Node)
+                );
             }
             finally
             {
