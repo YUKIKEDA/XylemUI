@@ -234,6 +234,9 @@
 //                              keys that move the selection, and the frames that open and close it (row B8, PaletteCost.cs)
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
+//   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
+//                              links, icons, icons-moving, none, curves and boxes, both -turned; each with -gradient): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
+//                              GPUs, screens, and processor
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
 //   texts-marker [nolanguage] [--a11y none|tree|accesskit] [--texts none|all|one]
@@ -671,6 +674,16 @@ return SceneErrors.Finish(
         : TabsCost.Run(),
         "palette" => PaletteCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
+        "paths" => PathCost.Run(
+            args.Length > 1 ? args[1] : "links",
+            Number(2, 600),
+            args.Contains("--warp"),
+            Option("--adapter", -1),
+            args.Contains("--idle"),
+            Option("--wait", -1),
+            args.Contains("--small-first"),
+            PathCost.Other(args)
+        ),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),

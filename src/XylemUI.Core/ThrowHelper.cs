@@ -355,6 +355,15 @@ internal static class ThrowHelper
         throw new InvalidOperationException("A path made by Build or Parse does not change; pass one made with the constructor of PathGeometry.");
 
     /// <summary>
+    /// Throws <see cref="ArgumentOutOfRangeException"/> for an arc with a point that is not a finite number.
+    /// </summary>
+    /// <param name="parameterName">The name of the caller's first radius.</param>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowArcTooLarge(string parameterName) =>
+        throw new ArgumentOutOfRangeException(parameterName, "The arc reaches past the largest finite coordinate.");
+
+    /// <summary>
     /// Throws <see cref="FormatException"/> for a text that is not SVG path data.
     /// </summary>
     /// <param name="position">The index of the first character that is wrong.</param>

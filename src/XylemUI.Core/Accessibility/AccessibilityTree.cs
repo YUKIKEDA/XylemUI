@@ -639,6 +639,23 @@ internal sealed class AccessibilityTree(UiWindow window)
     }
 
     /// <summary>
+    /// Marks a node of the UI tree that is drawn in another place with no layout: its own node, whose descendants' boxes count from
+    /// it, or, for a node with none, the nodes its subtree gives. Its callers mark only once the tree is made.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    public void MarkMoved(NodeHandle node)
+    {
+        if (_nodes.ContainsKey(node))
+        {
+            MarkSelf(node);
+        }
+        else
+        {
+            Mark(node);
+        }
+    }
+
+    /// <summary>
     /// Marks a node of the UI tree whose list of children changed: a child put under it or taken out, or a virtualized list's rows
     /// made, dropped, or laid out. The children's nodes are the children of the nearest node at or above it, which the update makes
     /// again; whether the node itself has a node does not depend on its children, so the node above that one is not made again (row
@@ -3483,7 +3500,7 @@ internal sealed class AccessibilityTree(UiWindow window)
     private Rect OwnedBoundsOf(NodeHandle handle, AccessibilityNode parent)
     {
         Rect rect = _tree.DrawnRectOf(handle);
-        Vector2 at = new Vector2(rect.X, rect.Y) + _tree.StuckShiftOf(handle);
+        Vector2 at = new Vector2(rect.X, rect.Y) + ShiftTaken(handle);
         Vector2 end = at + new Vector2(rect.Width, rect.Height);
         NodeHandle below = handle;
         for (
@@ -3493,7 +3510,7 @@ internal sealed class AccessibilityTree(UiWindow window)
         )
         {
             ref UiNode n = ref _tree.Nodes.GetRef(current);
-            Vector2 place = new Vector2(n.Layout.Rect.X, n.Layout.Rect.Y) + _tree.StuckShiftOf(current);
+            Vector2 place = new Vector2(n.Layout.Rect.X, n.Layout.Rect.Y) + ShiftTaken(current);
             at = _tree.IntoParent(below, at) + place;
             end = _tree.IntoParent(below, end) + place;
         }
@@ -3514,6 +3531,19 @@ internal sealed class AccessibilityTree(UiWindow window)
 
         Vector2 start = new Vector2(node.Bounds.X, node.Bounds.Y) + node.ChildShift + node.ChildOffset;
         return (IntoChildren(node.Parent, point) - start) / node.ChildScale;
+    }
+
+    // How far the draw moves a node from its place in its parent (UiTree.StuckShiftOf); a child that stays at the visible start of its
+    // span keeps the shift taken, which a later scroll compares with (SpanPin.MarkIn).
+    private Vector2 ShiftTaken(NodeHandle node)
+    {
+        Vector2 shift = _tree.StuckShiftOf(node);
+        if (_tree.SpanPinOf(node) is { } pin)
+        {
+            pin.Taken = shift.X;
+        }
+
+        return shift;
     }
 
     // Writes a child's box again, and an owner's children's: an owner may have moved in the window with its box the same in its
@@ -3591,12 +3621,12 @@ internal sealed class AccessibilityTree(UiWindow window)
         Rect rect = _tree.DrawnRectOf(handle);
         if (!HasTransformBelow(handle, stop))
         {
-            Vector2 at = new Vector2(rect.X, rect.Y) + _tree.StuckShiftOf(handle);
+            Vector2 at = new Vector2(rect.X, rect.Y) + ShiftTaken(handle);
             NodeHandle below = handle;
             for (NodeHandle current = n.Parent; !current.IsNone && current != stop; below = current, current = _tree.Nodes.GetRef(current).Parent)
             {
                 Rect r = _tree.Nodes.GetRef(current).Layout.Rect;
-                at = _tree.IntoParent(below, at) + new Vector2(r.X, r.Y) + _tree.StuckShiftOf(current);
+                at = _tree.IntoParent(below, at) + new Vector2(r.X, r.Y) + ShiftTaken(current);
             }
 
             return new Rect(at.X, at.Y, rect.Width, rect.Height);
@@ -3607,7 +3637,7 @@ internal sealed class AccessibilityTree(UiWindow window)
         {
             ref UiNode u = ref _tree.Nodes.GetRef(at);
             Rect box = _tree.DrawnRectOf(at);
-            var origin = new Vector2(box.X, box.Y) + _tree.StuckShiftOf(at);
+            var origin = new Vector2(box.X, box.Y) + ShiftTaken(at);
             Matrix3x2? transform = u.Visual?.Transform;
             var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
             bool scrolled = u.Parent != stop;
