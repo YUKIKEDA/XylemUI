@@ -133,7 +133,13 @@ internal static class EmojiPresentation
         return at;
     }
 
-    private static SearchValues<char> Range(char first, char last)
+    /// <summary>
+    /// Returns the search for a range of characters, which the runtime makes a vectorized compare of the range.
+    /// </summary>
+    /// <param name="first">The first character of the range.</param>
+    /// <param name="last">The last character of the range.</param>
+    /// <returns>The search.</returns>
+    internal static SearchValues<char> Range(char first, char last)
     {
         var characters = new char[last - first + 1];
         for (int i = 0; i < characters.Length; i++)

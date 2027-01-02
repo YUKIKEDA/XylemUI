@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using XylemUI.Text.Bidi;
 using XylemUI.Text.Unicode;
@@ -31,6 +32,11 @@ internal sealed partial class ShapingResult
     /// </summary>
     internal const float Tolerance = 1f / 64;
     private const string Hyphen = "-";
+
+    // The three ranges of the characters that draw nothing (HasInvisible).
+    private static readonly SearchValues<char> Controls = EmojiPresentation.Range('\u0000', '\u001F');
+    private static readonly SearchValues<char> OtherControls = EmojiPresentation.Range('\u007F', '\u009F');
+    private static readonly SearchValues<char> Separators = EmojiPresentation.Range('\u2028', '\u2029');
 
     // Empty until the first text: each array is made at the size its first text needs (design §3.2, "Text leaves", the memory of
     // a leaf), and grows to the larger of the need and twice its size.
@@ -1147,9 +1153,10 @@ internal sealed partial class ShapingResult
     // Whether a text or a run has a character that draws nothing (FontFallback.DrawsNothing): a control character, U+2028, or U+2029. The three
     // ranges are searched one by one, so that each search is a vectorized compare of a range: a SearchValues of all of them, which
     // mixes ASCII and other characters, read each character of a Japanese text one at a time and made the shaping of the segment
-    // scene's Japanese 7 % slower (PR #2096, on an Intel N100).
+    // scene's Japanese 7 % slower (PR #2096, on an Intel N100). A SearchValues of each range, and not ContainsAnyInRange: that one
+    // allocated 96 bytes a call until the JIT optimized it, 288 bytes at each layout of a text that changed (Issue #2489).
     private static bool HasInvisible(ReadOnlySpan<char> run) =>
-        run.ContainsAnyInRange('\u0000', '\u001F') || run.ContainsAnyInRange('\u007F', '\u009F') || run.ContainsAnyInRange('\u2028', '\u2029');
+        run.ContainsAny(Controls) || run.ContainsAny(OtherControls) || run.ContainsAny(Separators);
 
     // The glyphs of the characters that draw nothing among glyphs just shaped (Issue #2079): HarfBuzz gives such a character the
     // glyph its font maps it to, and the cmap tables of Consolas, Segoe UI, Arial, Yu Gothic, and the bundled font map none of LF,
