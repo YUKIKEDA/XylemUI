@@ -414,6 +414,14 @@ internal sealed partial class SpeechLog
             return;
         }
 
+        // PR #2290's probe (not for merging): NVDA's errors, and the tracebacks of any entry, during the sample's steps, to find why
+        // its reading all stops after two lines; on the CI runner, whose windows are the sample's and NVDA's alone.
+        if (header.StartsWith("ERROR", StringComparison.Ordinal) || entry.Contains("Traceback (most recent call last)", StringComparison.Ordinal))
+        {
+            _ = _lines.Append(header).Append('\n').Append(entry);
+            return;
+        }
+
         // NVDA logs each key its keyboard hook takes, whoever's event came last. On 2026-12-22 a Space and the three keys after it
         // reached the sample, whose focus moved, but not NVDA's hook: no "Input:" entry, no speech for 5 s, and the speech of the
         // Space and the last focus came together after it (run 51062747341, #1556).
