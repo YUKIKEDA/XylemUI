@@ -64,8 +64,12 @@ public static partial class Primitive
             Tree.SetStyle(_header, Tree.WrittenStyleOf(_header) with { FlexShrink = 0 });
             Tree.SetPartAccessibility(_header, NoHeaderNode);
             _ = row.Focusable()
-                .PartKeyContext(PrimitiveKeyBindings.TableHeaderContext)
+                .PartKeyContext(
+                    HeaderKeyContext is { } more ? PrimitiveKeyBindings.TableHeaderContext + " " + more : PrimitiveKeyBindings.TableHeaderContext
+                )
                 .OnActionsOf<TableAction>(Act)
+                .OnAction<DataGridActions.SortColumn>(SortFocused)
+                .OnAction<DataGridActions.ClearSort>(ClearSortOf)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, HeaderFocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, HeaderFocusOut)
                 .On(PointerEventKind.Down, EventPhase.Bubble, GripDown)
@@ -101,6 +105,27 @@ public static partial class Primitive
             return header;
         }
 
+        // The direction of a table's header, which sorts nothing.
+        private static readonly IReadOnlySignal<SortDirection?> Unsorted = Signal.Create<SortDirection?>(null);
+
+        // Whether a node is the ancestor or under it.
+        private bool Within(NodeHandle node, NodeHandle ancestor)
+        {
+            for (NodeHandle at = node; !at.IsNone; at = Tree.Nodes.GetRef(at).Parent)
+            {
+                if (at == ancestor)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // The direction assistive technology reads on a sorted column's header.
+        private static SemanticsSortDirection SemanticsOf(SortDirection direction) =>
+            direction == SortDirection.Ascending ? SemanticsSortDirection.Ascending : SemanticsSortDirection.Descending;
+
         // The header TableOptions.HeaderCell makes around a header's content and its grip (design §13.1, "Table", "The table's
         // looks"); a row of the two when the options give no look.
         private Element LookHeader(Element content, Element grip, TColumnKey columnKey)
@@ -110,7 +135,7 @@ public static partial class Primitive
                 return Row(content, grip);
             }
 
-            Element cell = look(new TableHeaderLook(content, grip, IsLast(columnKey), _meetsEnd!));
+            Element cell = look(new TableHeaderLook(content, grip, IsLast(columnKey), _meetsEnd!, SortOf?.Invoke(columnKey) ?? Unsorted));
             ErrorNode.Verify(Tree, cell, "The header a table's look makes must be a node of the same tree with no parent.");
             return cell;
         }
@@ -143,9 +168,29 @@ public static partial class Primitive
             _gripAt[grip.Node] = header;
             TColumnKey columnKey = made.Key;
             NodeHandle node = cell.Node;
+            IReadOnlySignal<SortDirection?>? sorted = SortOf?.Invoke(columnKey);
             _ = Effect.Create(() =>
-                Tree.SetPartAccessibility(node, InfoOf(_headerInfo, SemanticsRole.ColumnHeader, IndexOfColumn(columnKey, _columns.Get())))
-            );
+            {
+                AccessibilityInfo info = InfoOf(_headerInfo, SemanticsRole.ColumnHeader, IndexOfColumn(columnKey, _columns.Get()));
+                if (sorted?.Get() is { } direction && info.Table is { } table)
+                {
+                    info = info with { Table = table with { SortDirection = SemanticsOf(direction) } };
+                }
+
+                Tree.SetPartAccessibility(node, info);
+            });
+            if (Sorts is { } sorts)
+            {
+                NodeHandle gripNode = grip.Node;
+                _ = cell.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
+                {
+                    if (e.ClickCount > 0 && !Within(e.TargetNode, gripNode))
+                    {
+                        sorts(columnKey, (e.Modifiers & KeyModifiers.Shift) != 0);
+                    }
+                });
+            }
+
             if (_options.ColumnMenu is { } menu)
             {
                 _ = cell.ContextMenu(() => menu(columnKey));
@@ -187,6 +232,28 @@ public static partial class Primitive
             }
 
             ShowHeaderStop();
+        }
+
+        // The column menu's "並べ替えを解除" on a header of a data grid.
+        private void ClearSortOf(in ActionEvent<DataGridActions.ClearSort> e)
+        {
+            if (ClearsSort is not { } clears || HeaderOf(e.TargetNode) is not { } header || !clears(header.Key))
+            {
+                e.Propagate();
+            }
+        }
+
+        // Enter or Space on a header of a data grid sorts by its column.
+        private void SortFocused(in ActionEvent<DataGridActions.SortColumn> e)
+        {
+            if (Sorts is { } sorts && HeaderOf(e.TargetNode) is { } header)
+            {
+                sorts(header.Key, e.Action.Extend);
+            }
+            else
+            {
+                e.Propagate();
+            }
         }
 
         private bool TryHeaderStop(out TColumnKey columnKey)

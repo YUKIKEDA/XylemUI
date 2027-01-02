@@ -290,6 +290,39 @@ public sealed class FluentDataGridTests
     }
 
     /// <summary>
+    /// A sorted column's header shows the arrow of 16 at its end in the header's text color, pointing up while the rows rise and
+    /// down while they fall (TableView's SortIndicator.xaml lines 21 to 60), and a header the rows are not sorted by shows none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of the grid sorted by Name falling, then by Size rising; r1 selected and focused, the current cell (r1, 1).
+    ///
+    /// Steps:
+    /// - Compare the window with the golden.
+    ///
+    /// Expected:
+    /// - The golden of the variant: a down arrow on Name, an up arrow on Size, none on Kind.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-datagrid-sorted-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-datagrid-sorted-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-datagrid-sorted-high-contrast.png")]
+    public async Task Sorted_EachVariant_MatchesItsGoldens(ThemeVariant variant, string golden)
+    {
+        await using HeadlessApp app = await StartEditingAsync(
+            variant,
+            100,
+            renders: true,
+            sort: [new DataGridSort<int>(0, SortDirection.Descending), new DataGridSort<int>(1, SortDirection.Ascending)]
+        );
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    /// <summary>
     /// A refused value draws a border over the cell, of 1 in #C50500 in light and in #FFFF00 in dark, and of 2 in WindowText in high
     /// contrast, whose lines are of 1 in the same color (the owner's answer, PR #1937's comment 8086112169), over the current
     /// cell's ring, and its reason in the theme's tooltip below the editor.
@@ -505,7 +538,13 @@ public sealed class FluentDataGridTests
         await app.MatchesGoldenAsync(golden);
     }
 
-    private static async Task<HeadlessApp> StartEditingAsync(ThemeVariant variant, float width, bool renders, TableStyle? style = null)
+    private static async Task<HeadlessApp> StartEditingAsync(
+        ThemeVariant variant,
+        float width,
+        bool renders,
+        TableStyle? style = null,
+        IReadOnlyList<DataGridSort<int>>? sort = null
+    )
     {
         string[] names = ["Name", "Size", "Kind"];
         var columns = new IDataGridColumn<string, int>[3];
@@ -539,7 +578,7 @@ public sealed class FluentDataGridTests
                                 s => s,
                                 Signal.Create<IReadOnlyList<IDataGridColumn<string, int>>>(columns),
                                 selection,
-                                new DataGridOptions<string, string, int> { CurrentCell = current },
+                                new DataGridOptions<string, string, int> { CurrentCell = current, Sort = Signal.Create(sort ?? []) },
                                 style
                             )
                             .Width(304)

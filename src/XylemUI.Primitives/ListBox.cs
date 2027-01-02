@@ -583,7 +583,14 @@ public static partial class Primitive
             KeepRequired();
             ChooseStop();
             NotePlaceAgain();
+            TookItems();
         }
+
+        // The list took new items, and its indices are theirs: a data grid moves its current row after a sort (DataGridState).
+        protected virtual void TookItems() { }
+
+        // The next change of the items keeps the list's place (VirtualListState.KeepPlace): a data grid's sort.
+        protected void KeepPlace() => _list.KeepPlace();
 
         // The selection changed: with no row focused yet, Tab stops at the first selected row.
         private void SelectionChanged()

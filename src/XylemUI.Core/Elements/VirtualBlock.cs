@@ -61,6 +61,10 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     private float _lostShift;
     private int _goneRows;
 
+    // Whether the next change of the items keeps the place (KeepPlace), and the index of the row that held the focus then, or -1.
+    private bool _keepsPlace;
+    private int _focusIndexKept = -1;
+
     // The name of the scope that made the block, which the report of a row that failed carries.
     private string? _maker;
 
@@ -928,6 +932,83 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     }
 
     /// <inheritdoc/>
+    public void KeepPlace()
+    {
+        _keepsPlace = true;
+        _focusIndexKept = -1;
+        for (NodeHandle at = _tree.WindowOf(_box).Focus.Focused; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
+        {
+            if (_rowOf.TryGetValue(at, out Row? row))
+            {
+                _focusIndexKept = row.Index;
+                break;
+            }
+        }
+    }
+
+    // The change of the items that KeepPlace told of ended: the anchor comes from the scroll offset, which did not move, and the
+    // focus goes to the row at its index, without a scroll. Returns false when the change does not keep the place.
+    private bool PlaceKept()
+    {
+        if (!_keepsPlace)
+        {
+            return false;
+        }
+
+        _keepsPlace = false;
+        _lastOffset = float.NaN;
+        SyncAnchor();
+        if (_count > 0)
+        {
+            SetAnchorKey();
+        }
+
+        return true;
+    }
+
+    // After PlaceKept, once the rows are linked: the focus that was in a row goes to the row now at its index.
+    private void FocusKept()
+    {
+        int index = _focusIndexKept;
+        _focusIndexKept = -1;
+        if (index < 0 || _count == 0 || !Scope.IsAlive(_rowsOwner))
+        {
+            return;
+        }
+
+        index = Math.Min(index, _count - 1);
+        bool made = !_rows.TryGetValue(KeyAt(index), out Row? row);
+        if (made)
+        {
+            Make(index);
+            row = _rows[KeyAt(index)];
+            Relink();
+        }
+
+        if (_tree.Nodes.IsAlive(row!.Node) && _tree.WindowOf(row.Node).Focus is var focus && !Within(focus.Focused, row.Node))
+        {
+            if (focus.Focus(row.Node) || focus.FocusFirstIn(row.Node) || focus.FocusAnyIn(row.Node))
+            {
+                focus.ForgetReveal();
+            }
+        }
+    }
+
+    // Whether a node is a node or below it.
+    private bool Within(NodeHandle node, NodeHandle root)
+    {
+        for (NodeHandle at = node; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
+        {
+            if (at == root)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc/>
     public bool FocusIndex(int index, ScrollAlign align)
     {
         // In a batch: an effect that reads the offset, or a handler of the focus, can change the items, which waits until the row is
@@ -1188,11 +1269,13 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             _hasPending = false;
         }
 
-        if (_hasAnchorKey && _indexOf.TryGetValue(_anchorKey!, out int anchor))
+        // A change that keeps the place takes it from the offset (KeepPlace), not from the anchor's key.
+        bool kept = PlaceKept();
+        if (!kept && _hasAnchorKey && _indexOf.TryGetValue(_anchorKey!, out int anchor))
         {
             _anchor = anchor;
         }
-        else
+        else if (!kept)
         {
             _anchor = Math.Clamp(_anchor, 0, Math.Max(0, count - 1));
             _shift = 0;
@@ -1205,6 +1288,8 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         {
             Invalidation.MarkMaterialized(_tree, _box);
         }
+
+        FocusKept();
     }
 
     // The key and the item at an index.
@@ -1385,7 +1470,11 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
                 _removedLengths = new SegmentedHashMap<TKey, float>();
             }
 
-            if (_anchorLost)
+            if (PlaceKept())
+            {
+                _anchorLost = false;
+            }
+            else if (_anchorLost)
             {
                 int at = _hasAnchorKey ? _list!.IndexOf(_anchorKey!) : -1;
                 if (at >= 0)
@@ -1435,6 +1524,8 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
             {
                 ReadInserted(extentOf);
             }
+
+            FocusKept();
         }
         finally
         {
