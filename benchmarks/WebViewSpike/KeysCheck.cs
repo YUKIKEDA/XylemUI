@@ -108,7 +108,16 @@ internal static unsafe class KeysCheck
     {
         Func<bool> changed = page ? TextChanged : static () => false;
         int limit = page ? 1500 : 400;
-        Add(browser + "_ime_on", () => { Remember(); ime(); }, () => false, limit: 800);
+        Add(
+            browser + "_ime_on",
+            () =>
+            {
+                Remember();
+                ime();
+            },
+            () => false,
+            limit: 800
+        );
         foreach (char key in "NIHON")
         {
             Add(browser + "_key_" + key, () => Press(key), changed, limit);
@@ -381,7 +390,7 @@ internal static unsafe class KeysCheck
         var input = new INPUT { type = INPUT.INPUT_KEYBOARD };
         input.ki.wVk = key;
         input.ki.wScan = (ushort)MapVirtualKeyW(key, MAPVK_VK_TO_VSC);
-        input.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+        input.ki.dwFlags = up ? (uint)KEYEVENTF_KEYUP : 0;
         _ = SendInput(1, &input, sizeof(INPUT));
     }
 

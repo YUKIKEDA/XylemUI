@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using XylemUI.Text;
 using XylemUI.Platform.Windows;
+using XylemUI.Text;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
