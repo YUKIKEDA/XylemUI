@@ -79,10 +79,13 @@ public static partial class Primitive
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
             Element content = _options.FilterButtonContent?.Invoke(_order.FiltersBy(columnKey)) ?? Box();
             ErrorNode.Verify(Tree, content, "The content a data grid's FilterButtonContent makes must be a node of the same tree with no parent.");
-            Element button = Button(content.HitTestVisible(false), () => OpenFilter(columnKey));
-            return button
-                .TabStop(false)
-                .Accessible(Computed.Create(() => new AccessibilityInfo { Role = SemanticsRole.Button, Name = strings.Get().FilterButtonLabel }));
+            Element button = Button(content.HitTestVisible(false), () => OpenFilter(columnKey)).TabStop(false);
+
+            // The name is the part's, as the button's role is, and not the app's (Accessible): with the app's as well, every scroll
+            // across allocated 336 B (PR #2509's CI), as UiTree.AccessibilityInfoOf joins the two into a new record.
+            NodeHandle node = button.Node;
+            _ = Effect.Create(() => Tree.SetPartAccessibility(node, Roles.Button with { Name = strings.Get().FilterButtonLabel }));
+            return button;
         }
 
         // A made header of a column that can filter holds its flyout.
@@ -158,7 +161,24 @@ public static partial class Primitive
             IReadOnlySet<string>? hidden = RowOrder<T, TColumnKey>.HiddenOf(PeekOf(_order.Filter), columnKey);
             Signal<string> query = Signal.Create(string.Empty);
 
-            // The texts the list offers; while the app's answer is awaited, none, and the loading row from LoadingDelay on.
+            // Every value is checked but those the column hides.
+            var checks = new SelectionModel<string>(SelectionMode.Multiple);
+            void CheckShown()
+            {
+                checks.SelectAll();
+                if (hidden is not null)
+                {
+                    foreach (string value in hidden)
+                    {
+                        checks.Deselect(value);
+                    }
+                }
+            }
+
+            CheckShown();
+
+            // The texts the list offers; while the app's answer is awaited, none, and the loading row from LoadingDelay on. The list
+            // dropped the unchecked values while it offered none, so the answer checks them again, with the list, in one batch.
             Signal<List<string>> listed = Signal.Create(new List<string>());
             Signal<bool> loading = Signal.Create(false);
             ITimer? wait = null;
@@ -167,8 +187,12 @@ public static partial class Primitive
                 later =>
                 {
                     wait?.Dispose();
-                    loading.Set(false);
-                    listed.Set(later);
+                    ReactiveRuntime.Batch(() =>
+                    {
+                        loading.Set(false);
+                        listed.Set(later);
+                        CheckShown();
+                    });
                 },
                 out List<string> values
             );
@@ -236,16 +260,6 @@ public static partial class Primitive
 
                 return found;
             });
-            var checks = new SelectionModel<string>(SelectionMode.Multiple);
-            checks.SelectAll();
-            if (hidden is not null)
-            {
-                foreach (string value in hidden)
-                {
-                    checks.Deselect(value);
-                }
-            }
-
             // The values unchecked while the search is empty, which come back when its text is emptied: the list drops the checks of
             // the values it does not show, so they are kept here, and a search starts with all it shows checked.
             var off = new List<string>();
