@@ -18,7 +18,8 @@ public sealed record AppOptions
     /// <summary>
     /// Gets the app's ID for the OS's notifications (design §6.0.3, "通知", "ID"), in the form "Contoso.Notes"; on Windows, the
     /// app's AppUserModelID. <see langword="null"/>, the default, shows no notification: <c>XylemApp.ShowNotification</c> throws.
-    /// The ID is used for the notifications only, not for the grouping of the taskbar's buttons.
+    /// The ID is used for the notifications and for the name of the folder of a web view's data (XylemUI.WebView), not for the grouping
+    /// of the taskbar's buttons.
     /// </summary>
     public string? AppId
     {
