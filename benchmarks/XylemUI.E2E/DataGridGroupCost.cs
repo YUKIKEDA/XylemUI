@@ -28,9 +28,7 @@ internal static class DataGridGroupCost
         UiThread.Initialize();
         using var scene = new ToggleScene(10);
         scene.Pages(200);
-        using var ticks = new AllocationTicks();
         scene.Pages(count);
-        ticks.Print();
         return 0;
     }
 

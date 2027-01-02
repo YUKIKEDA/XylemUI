@@ -22,14 +22,14 @@ internal static class DataGridScrollCost
     {
         XylemUI.Primitives.MeasureVariant.Value = variant;
         return Run();
+    }
+
     public static int Pages(int count)
     {
         UiThread.Initialize();
         using var scene = new PlainScene(spliced: true);
         scene.Pages(200);
-        using var ticks = new AllocationTicks();
         scene.Pages(count);
-        ticks.Print();
         return 0;
     }
 
