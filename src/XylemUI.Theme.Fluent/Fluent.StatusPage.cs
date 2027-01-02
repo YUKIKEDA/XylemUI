@@ -155,7 +155,7 @@ public static partial class Fluent
             .HeightFraction(1)
             .AlignItems(AlignItems.Center)
             .JustifyContent(JustifyContent.Center)
-            .Accessible(new AccessibilityInfo { Role = SemanticsRole.Group })
+            .PartAccessible(new AccessibilityInfo { Role = SemanticsRole.Group })
             .LabelledBy(titleText);
         if (descriptionText is { } described)
         {

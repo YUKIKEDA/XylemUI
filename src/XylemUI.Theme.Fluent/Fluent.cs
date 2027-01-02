@@ -92,7 +92,7 @@ public static partial class Fluent
         Check(appearance, size, shape);
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         Element row = Centered(Primitive.Icon(icon, IconSizeOf(size), style?.IconColor));
-        Element button = Primitive.Button(row, onClick).Accessible(new AccessibilityInfo { Name = label });
+        Element button = Primitive.Button(row, onClick).PartAccessible(new AccessibilityInfo { Name = label });
         ButtonDress.Dress(theme, button, default, appearance, style, size, shape, ButtonKind.IconOnly);
         return Tooltip(button, label);
     }
@@ -146,7 +146,7 @@ public static partial class Fluent
         Element column = Elements.Column(content, secondBox).AlignItems(AlignItems.FlexStart);
         Element row = icon is { } glyph ? Elements.Row(Primitive.Icon(glyph, 40, style?.IconColor), column) : Elements.Row(column);
         _ = row.AlignItems(AlignItems.Center).HeightFraction(1);
-        Element button = Primitive.Button(row, onClick).Accessible(new AccessibilityInfo { Description = secondary });
+        Element button = Primitive.Button(row, onClick).PartAccessible(new AccessibilityInfo { Description = secondary });
         ButtonDress.Dress(theme, button, row, appearance, style, size, ButtonShape.Rounded, ButtonKind.Compound, secondary: secondBox);
         return button;
     }
@@ -261,7 +261,7 @@ public static partial class Fluent
         Element glyph = checkedIcon is { } on
             ? Elements.Show(isChecked, () => Primitive.Icon(on, iconSize, color), () => Primitive.Icon(icon, iconSize, color))
             : Primitive.Icon(icon, iconSize, color);
-        Element button = Primitive.ToggleButton(Centered(glyph), isChecked, onClick).Accessible(new AccessibilityInfo { Name = label });
+        Element button = Primitive.ToggleButton(Centered(glyph), isChecked, onClick).PartAccessible(new AccessibilityInfo { Name = label });
         ButtonDress.Dress(theme, button, default, appearance, style, size, shape, ButtonKind.IconOnly, checks: true);
         return Tooltip(button, label);
     }

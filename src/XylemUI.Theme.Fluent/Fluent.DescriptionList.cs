@@ -58,7 +58,7 @@ public static partial class Fluent
         Element list = stacked
             ? Elements.Column(items).AlignItems(AlignItems.FlexStart)
             : Elements.Grid([options.MaxKeyWidth is { } limit ? Track.FitContent(limit) : Track.Auto, Track.Fr(1)], [], items);
-        _ = list.Accessible(new AccessibilityInfo { Role = SemanticsRole.List });
+        _ = list.PartAccessible(new AccessibilityInfo { Role = SemanticsRole.List });
 
         // Compared with the values the part wrote last, not with the node's: the list is the element the app receives, so a gap the
         // app chained on it stays at a light and dark switch (PR #1573's review).
@@ -134,7 +134,7 @@ public static partial class Fluent
             .Grid([Track.Subgrid()], [], keyText, valueBox)
             .GridColumn(1, span: 2)
             .AlignItems(AlignItems.Baseline)
-            .Accessible(new AccessibilityInfo { Role = SemanticsRole.ListItem });
+            .PartAccessible(new AccessibilityInfo { Role = SemanticsRole.ListItem });
 
         // Compared with the values the part wrote last, not with the node's: the item is the element the app receives, so a gap the
         // app chained on it stays at a light and dark switch (PR #1573's review).

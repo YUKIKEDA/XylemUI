@@ -18,6 +18,7 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
 
     // The formats of the grid's text of the column's type, which the column's cells share.
     private CellFormats _formats;
+    private CellFormats _filterFormats;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DataGridColumn{T, TColumnKey, TValue}"/> class.
@@ -95,6 +96,12 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     public bool CanSort { get; init; } = true;
 
     /// <summary>
+    /// Gets a value indicating whether the rows can be filtered by the column (design §13.1, "絞り込みの形"): a column that cannot has
+    /// no filter button, and the column menu's filter items do nothing on its header; <see langword="true"/> by default.
+    /// </summary>
+    public bool CanFilter { get; init; } = true;
+
+    /// <summary>
     /// Gets a value indicating whether the user can move the column (design §13.1, "列の順"; the owner's answers on Issue #1822's
     /// comments 8088157260 and 8088229329): a header of a column that cannot is not grabbed, and Control with Shift and the arrows
     /// across on it ask for no move. It still moves along when another column moves past it; a column that keeps its place is a
@@ -160,6 +167,36 @@ public sealed class DataGridColumn<T, TColumnKey, TValue> : IDataGridColumn<T, T
     bool IDataGridColumn<T, TColumnKey>.IsEditable => Commit is not null;
 
     bool IDataGridColumn<T, TColumnKey>.CanSort => CanSort;
+
+    bool IDataGridColumn<T, TColumnKey>.CanFilter => CanFilter;
+
+    // The text the filter goes by, as the cell writes it; a check box's cell, which writes none, goes by True and False, as its copy
+    // does (the owner's answer on Issue #1822's comment 8087930978), and its empty value by the empty text.
+    string IDataGridColumn<T, TColumnKey>.Text(T item, LocaleData locale, bool use24HourFormat)
+    {
+        TValue value = Value(item);
+        if (Format is { } format)
+        {
+            return format(value) ?? string.Empty;
+        }
+
+        if (typeof(TValue) == typeof(string))
+        {
+            return (string?)(object?)value ?? string.Empty;
+        }
+
+        if (DataGridDefaults.Checks<TValue>())
+        {
+            return DataGridDefaults.CheckOf(value) switch
+            {
+                true => bool.TrueString,
+                false => bool.FalseString,
+                null => string.Empty,
+            };
+        }
+
+        return DataGridDefaults.Text(value, ref _filterFormats, locale, use24HourFormat);
+    }
 
     bool IDataGridColumn<T, TColumnKey>.CanMove => CanMove;
 

@@ -301,8 +301,11 @@ public static partial class Fluent
             Element up = Primitive.Icon(FluentIcons.ArrowSortUpLines16Regular, 16).HitTestVisible(false);
             Element down = Primitive.Icon(FluentIcons.ArrowSortDownLines16Regular, 16).HitTestVisible(false);
             Element arrow = Elements.Row(up, down).Margin(4, 0, 0, 0);
-            Element content = Elements
-                .Row(look.Content, Elements.Box().FlexGrow(1), arrow)
+            Element content = (
+                look.Filter.IsNone
+                    ? Elements.Row(look.Content, Elements.Box().FlexGrow(1), arrow)
+                    : Elements.Row(look.Content, Elements.Box().FlexGrow(1), arrow, FilterButton(look.Filter, look.IsFiltered))
+            )
                 .AlignItems(AlignItems.Center)
                 .Padding(12, padding, 12, padding - 1);
             _ = content.FlexGrow(1).MinWidth(0);
@@ -331,6 +334,28 @@ public static partial class Fluent
                 _ = line.GroupPressed(GripGroup, looks.GripPressed);
             });
             return root;
+        }
+
+        // A data grid's filter button at the header's end (design §13.1, "絞り込みの形", the owner's decision on Issue #1822's comment
+        // 8296634910): Fluent's subtle button of the small size, which holds the Filter icon of 16 (Fluent.DataGrid's
+        // FilterButtonContent, filled while its column filters the rows), 4 after the arrow, as WinUI.TableView's options button
+        // stands at the header's end (TableViewColumnHeader.xaml lines 120 to 126); in the brand's foreground while its column
+        // filters the rows, where TableView turns its glyph into the funnel (lines 83 to 92).
+        private Element FilterButton(Element button, IReadOnlySignal<bool> filtered)
+        {
+            ButtonDress.Dress(
+                theme,
+                button,
+                default,
+                ButtonAppearance.Subtle,
+                null,
+                ButtonSize.Small,
+                ButtonShape.Rounded,
+                ButtonKind.IconOnly,
+                joinable: false,
+                rest: t => filtered.Get() ? new PaintStyle { Foreground = t.Colors.ColorBrandForeground1 } : null
+            );
+            return button.Margin(4, 0, 0, 0);
         }
 
         // The header (BX lines 42 to 62, BR lines 34 and 36): the table's ground and a line of 1 below it.
