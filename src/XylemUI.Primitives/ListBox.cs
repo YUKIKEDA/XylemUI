@@ -277,6 +277,9 @@ public static partial class Primitive
         // How many times the list took new items, which the table reads to find the row at the box's end again after a reorder that
         // keeps the number of rows and their heights (TableGrid.TrackBottom).
         private readonly Signal<int> _taken = Signal.Create(0);
+
+        // The items when they know their keys, and the list keeps no index of its own.
+        private IKeyedItems<TKey>? _keyed;
         private Func<TKey, bool>? _exists;
         private UiTree _tree = null!;
         private NodeHandle _box;
@@ -564,10 +567,19 @@ public static partial class Primitive
             }
             else
             {
+                _keyed = list as IKeyedItems<TKey>;
                 _indexOf.Clear();
-                for (int i = 0; i < list.Count; i++)
+                if (_keyed is null)
                 {
-                    _indexOf[key(list[i])] = i;
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        _indexOf[key(list[i])] = i;
+                    }
+                }
+                else
+                {
+                    // An index of the items before, as large as they were, is let go.
+                    _indexOf.TrimExcess();
                 }
 
                 selection.ItemCount = ItemTotal(list);
@@ -1466,7 +1478,7 @@ public static partial class Primitive
                 return index >= 0;
             }
 
-            return _indexOf.TryGetValue(k, out index);
+            return _keyed is { } keyed ? keyed.TryIndexOf(k, out index) : _indexOf.TryGetValue(k, out index);
         }
 
         private bool HasKey(TKey k) => TryIndexOf(k, out _);
