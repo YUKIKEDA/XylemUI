@@ -1943,7 +1943,7 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 **行 WV1 の作り（Issue #1810）:**
 
-WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に置く。WebView2 の visual を、行 NV1 の内部の口（`INativeView`）で窓に置く。部品の型と名前は、オーナーに伺っている問いの答えで決める（下の「まだ伺っていること」）。
+WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に置く。WebView2 の visual を、行 NV1 の内部の口（`INativeView`）で窓に置く。部品の型と名前は、下の決定 21 のとおりである。
 
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)）:**
 
@@ -1976,12 +1976,82 @@ WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に�
 - 入力、フォーカス、カーソルは、行 NV1 の決定のとおりにする（上の「行 NV1 の作り」）。
 - 起動の引数 `force-color-profile` を使うかと、拡大が止まった時に頁を描き直すかは、試作の窓の結果を見てから決める。
 
-**提案（使う人に見えることで、まだ伺っていない）:**
+**提案（使う人に見えること）:**
 
-- 読み込みに失敗した時は、WebView2 自身の失敗の頁を出したまま、アプリにも読み込みの終わりと失敗を知らせる。WebView2 の初めの値は、失敗の頁を出す（REF `icorewebview2settings.md` 149〜155 行目の `IsBuiltInErrorPageEnabled`）。
 - Windows 以外では、行 WV2・WV3 までは、部品の箱に「この OS では使えない」ことを伝える 1 文を出す。アプリには、使えないことを状態で知らせる。Avalonia も、使えない OS では何もしない部品を置く（`NativeWebView.cs` 526〜527 行目）。
 
-**まだ伺っていること:** アプリが使う型と名前。答えが来るまで、部品の PR は始めない。
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の名前の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297769216)）:**
+
+21. **名前と形:** 頁を持つ物（`WebViewController`）と、それを見せる部品（`WebView`）を分ける。外部サーフェスの `ExternalSurface` と `ExternalSurfaceView`（§5.0.5）と同じ分け方である。名前に `WebView2` は入れない。行 WV2・WV3 で、macOS と Linux も同じ名前で出す。名前は次のコードのとおりである。
+22. **頁を開けなかった時:** WebView2 自身の失敗の頁を出す（REF `icorewebview2settings.md` 149〜155 行目の `IsBuiltInErrorPageEnabled` の初めの値のまま）。アプリには `NavigationCompleted` で失敗を知らせる。WinUI 3、Avalonia、flutter-webview-windows も同じである（担当の調べ）。
+
+```csharp
+public sealed class WebViewController : IDisposable              // すべて UI スレッド（§2.12）
+{
+    public WebViewController(WebViewSettings? settings = null);
+
+    public IReadOnlySignal<WebViewState> State { get; }
+    public IReadOnlySignal<string?> RuntimeVersion { get; }      // ランタイムの版。無ければ null
+    public IReadOnlySignal<Uri?> Source { get; }
+    public IReadOnlySignal<string> Title { get; }
+    public IReadOnlySignal<bool> IsLoading { get; }
+    public IReadOnlySignal<bool> CanGoBack { get; }
+    public IReadOnlySignal<bool> CanGoForward { get; }
+    public Signal<double> ZoomFactor { get; }
+
+    public void Navigate(Uri uri);
+    public void NavigateToString(string html);
+    public void Reload();
+    public void Stop();
+    public void GoBack();
+    public void GoForward();
+    public Task<string> ExecuteScriptAsync(string script);       // 結果は JSON の文字列
+    public Task<WebScript> AddScriptOnEveryPageAsync(string script);
+    public void PostMessage(string text);
+    public void PostMessageJson(string json);
+
+    public event Action<WebNavigationStarting>? NavigationStarting;
+    public event Action<WebNavigationCompleted>? NavigationCompleted;
+    public event Action<WebMessage>? MessageReceived;
+    public event Action<WebNewWindowRequest>? NewWindowRequested;
+    public event Action<WebPermissionRequest>? PermissionRequested;
+    public event Action<WebDownload>? DownloadStarting;
+    public event Action<WebProcessFailure>? ProcessFailed;
+}
+
+public enum WebViewState { Starting, Ready, NoRuntime, Failed, Unsupported }
+
+public sealed class WebViewSettings
+{
+    public string? DataFolder { get; init; }                     // 無ければ決定 15 の場所
+    public bool DevToolsEnabled { get; init; }                   // 初めは false（決定 14）
+    public Color? Background { get; init; }                      // 無ければテーマの窓の地の色（決定 20）。透明も選べる
+    public string? Language { get; init; }                       // 頁に伝える言葉。無ければアプリの言葉
+}
+
+public sealed class WebScript { public void Remove(); }
+
+// イベントの引数（名前は決定 21 のとおり）
+//   WebNavigationStarting:   Uri, IsUserInitiated, Cancel()
+//   WebNavigationCompleted:  IsSuccess, Error, HttpStatus
+//   WebMessage:              Origin, Text, Json
+//   WebNewWindowRequest:     Uri, IsUserInitiated
+//   WebPermissionRequest:    Kind, Origin, Allow(), Deny()
+//   WebDownload:             Uri, SuggestedPath, Cancel(), SaveTo(string path), HideUi()
+//   WebProcessFailure:       Kind
+
+public sealed class WebViewOptions
+{
+    public Func<Element>? NoRuntime { get; init; }               // ランタイムが無い時に箱に出す物。無ければ決定 16 の文とリンク
+    public string? Label { get; init; }                          // 読み上げの名前
+}
+
+// 要素: WebView(WebViewController web, WebViewOptions? options = null)
+```
+
+- **導いた:** 引数の型の名前（`WebNavigationStarting` など）と列挙の `WebViewState` は、決定 21 の名前から導いた。`Kind`（許可と、プロセスの失敗）と `Error` の値は、WebView2 の列挙（`COREWEBVIEW2_PERMISSION_KIND`、`COREWEBVIEW2_PROCESS_FAILED_KIND`、`COREWEBVIEW2_WEB_ERROR_STATUS`）を 1 つずつ写す。macOS と Linux の値との対応は、行 WV2・WV3 で書く。
+- **導いた:** イベントの引数の `Cancel()`、`Allow()`、`Deny()`、`SaveTo()`、`HideUi()` は、イベントの関数の中で呼ぶ。関数が戻った後に呼んでも効かない。後から決めるために待つ口（WebView2 の `GetDeferral`）は、今は出さない。
+- **導いた:** `WebViewController` を `Dispose` すると、WebView2 の controller を閉じ（`Close`）、持っている COM の物をすべて放す。`WebView` の部品が木から外れても、controller は閉じない。同じ controller を別の所に置き直せる。
 
 **上流の比べ（WinUI 3 は MUX `316f5db7`、Avalonia は `Avalonia.Controls.WebView` 12.1.2、Flutter は flutter-webview-windows `ed81bbe`）:**
 

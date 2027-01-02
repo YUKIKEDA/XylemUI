@@ -6412,3 +6412,15 @@ Rejected:
   - ダウンロードの表示を隠し、アプリに任せる（flutter-webview-windows の形、`webview.cc` 377〜384 行目。アプリが書かないと、利用者にはダウンロードが見えない）
   - ホストのオブジェクトを使えるようにする（WinUI 3 の形。上の理由）
   - 読み込む間を白にする（WinUI 3 の初めの値、MUX `WebView2.cpp` 42〜43 行目。上の理由）
+
+## WebView の名前と、頁を開けなかった時（行 WV1、Issue #1810）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297769216)。設計書 §5.0.6「行 WV1 の作り」の決定 21・22）:
+  頁を持つ `WebViewController` と、見せる部品 `WebView` を分け、名前に `WebView2` を入れない。頁を開けなかった時は、WebView2 自身の失敗の頁を出し、アプリにも `NavigationCompleted` で知らせる。
+
+Reason:
+  `ExternalSurface` と `ExternalSurfaceView`（§5.0.5）と同じ分け方で、アプリは持ち主を木の外に持ち、部品を置き直せる。行 WV2・WV3 で macOS（WKWebView）と Linux（WebKitGTK）も同じ名前で出すので、Windows の部品の名前を入れない。失敗の頁は、WinUI 3、Avalonia、flutter-webview-windows も WebView2 の物をそのまま出す（担当の調べ）。
+
+Rejected:
+  - 名前に `WebView2` を入れる（`WebView2Controller` など。macOS と Linux で同じ名前が使えない）
+  - XylemUI の失敗の画面を出す（頁ごとの失敗の理由は WebView2 の頁の方が詳しく、言葉もランタイムが訳す。アプリが自分の画面を出したい時は、`NavigationCompleted` で出せる）
