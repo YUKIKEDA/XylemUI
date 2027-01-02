@@ -158,7 +158,7 @@ public sealed class DateTimeFieldCalendarTests
         Assert.Equal([true, false, true, false], open);
         Assert.Equal((false, Afternoon, "Minute"), (afterEsc, kept, focused));
         Assert.False(scene.IsOpen());
-        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -205,7 +205,7 @@ public sealed class DateTimeFieldCalendarTests
         (DateInputError? Problem, bool Open, bool After) taken = (
             problem.Peek()?.Kind,
             scene.IsOpen(),
-            scene.App.Tree.Focus.Focused == scene.After.Node
+            scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node
         );
 
         problem.Set(null);
@@ -220,7 +220,7 @@ public sealed class DateTimeFieldCalendarTests
         Assert.Equal(("3, Monday, January 3, 2000", true), typed);
         Assert.Equal(((DateInputError?)DateInputError.Unreadable, false, true), taken);
         Assert.Equal((DateInputError.Unreadable, true, false), (problem.Peek()?.Kind, scene.IsInvalid(0), scene.IsOpen()));
-        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -423,7 +423,7 @@ public sealed class DateTimeFieldCalendarTests
         _ = scene.App.Keyboard.Press(Key.Tab);
         string first = scene.FocusedName();
         _ = scene.App.Keyboard.Press(Key.Tab);
-        bool after = scene.App.Tree.Focus.Focused == scene.After.Node;
+        bool after = scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node;
         AccessibilityNodeInfo closed = scene.App.AccessibilityOf(scene.Button());
         _ = scene.App.Focus(scene.Segment(0));
         _ = scene.App.Keyboard.Press(Key.F4);
@@ -672,10 +672,10 @@ public sealed class DateTimeFieldCalendarTests
 
         public bool IsInvalid(int field) => (App.AccessibilityOf(App.FindByRole(SemanticsRole.Group)[field]).States & SemanticsStates.Invalid) != 0;
 
-        public string FocusedName() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
+        public string FocusedName() => App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused)).Name ?? string.Empty;
 
         public bool FocusedIsSelected() =>
-            (App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).States & SemanticsStates.Selected) != 0;
+            (App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused)).States & SemanticsStates.Selected) != 0;
 
         public ValueTask DisposeAsync()
         {

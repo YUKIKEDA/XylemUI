@@ -156,11 +156,11 @@ public sealed class TabOverviewTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(["t0", "t1", "t2"], scene.Drawn.Distinct().Order());
-        Assert.Equal(3, scene.App.Tree.Images.Count);
-        Assert.DoesNotContain(before, scene.App.Tree.Images.IsAlive);
+        Assert.Equal(3, scene.App.Tree.MainWindow.Images.Count);
+        Assert.DoesNotContain(before, scene.App.Tree.MainWindow.Images.IsAlive);
         foreach (ImageHandle image in scene.Renderer.Taken[^3..])
         {
-            scene.App.Tree.Images.GetSize(image, out int width, out int height);
+            scene.App.Tree.MainWindow.Images.GetSize(image, out int width, out int height);
             Assert.Equal((508, 200), (width, height));
         }
     }
@@ -194,8 +194,8 @@ public sealed class TabOverviewTests
         scene.App.Resize(900, 400);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(3, scene.App.Tree.Images.Count);
-        Assert.All(before, image => Assert.True(scene.App.Tree.Images.IsAlive(image)));
+        Assert.Equal(3, scene.App.Tree.MainWindow.Images.Count);
+        Assert.All(before, image => Assert.True(scene.App.Tree.MainWindow.Images.IsAlive(image)));
         int captures = scene.Renderer.Captures;
         Invalidation.Invalidate(scene.App.Tree, scene.Contents["t2"].Node, ChangeKind.Color);
         _ = scene.App.PumpAndSettle();
@@ -208,11 +208,11 @@ public sealed class TabOverviewTests
         scene.App.Resize(900, 400);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(3, scene.App.Tree.Images.Count);
-        Assert.DoesNotContain(before, scene.App.Tree.Images.IsAlive);
+        Assert.Equal(3, scene.App.Tree.MainWindow.Images.Count);
+        Assert.DoesNotContain(before, scene.App.Tree.MainWindow.Images.IsAlive);
         foreach (ImageHandle image in scene.Renderer.Taken[^3..])
         {
-            scene.App.Tree.Images.GetSize(image, out int width, out int height);
+            scene.App.Tree.MainWindow.Images.GetSize(image, out int width, out int height);
             Assert.Equal((508, 200), (width, height));
         }
     }
@@ -240,16 +240,16 @@ public sealed class TabOverviewTests
         scene.Renderer.DropsLeft = 3;
 
         scene.Open();
-        Assert.Equal(1, scene.App.Tree.Images.Count);
+        Assert.Equal(1, scene.App.Tree.MainWindow.Images.Count);
 
         scene.IsOpen.Set(false);
         _ = scene.App.PumpAndSettle();
         int taken = scene.Renderer.Taken.Length;
         scene.Open();
 
-        Assert.Equal(3, scene.App.Tree.Images.Count);
+        Assert.Equal(3, scene.App.Tree.MainWindow.Images.Count);
         Assert.Equal(taken + 3, scene.Renderer.Taken.Length);
-        Assert.All(scene.Renderer.Taken[^3..], image => Assert.True(scene.App.Tree.Images.IsAlive(image)));
+        Assert.All(scene.Renderer.Taken[^3..], image => Assert.True(scene.App.Tree.MainWindow.Images.IsAlive(image)));
     }
 
     /// <summary>
@@ -274,13 +274,13 @@ public sealed class TabOverviewTests
         scene.Renderer.Drops = true;
 
         scene.Open();
-        Assert.Equal(0, scene.App.Tree.Images.Count);
+        Assert.Equal(0, scene.App.Tree.MainWindow.Images.Count);
         scene.IsOpen.Set(false);
         _ = scene.App.PumpAndSettle();
         int captures = scene.Renderer.Captures;
         scene.Open();
 
-        Assert.Equal(0, scene.App.Tree.Images.Count);
+        Assert.Equal(0, scene.App.Tree.MainWindow.Images.Count);
         Assert.True(scene.Renderer.Captures > captures);
         Assert.Equal(taken, scene.Renderer.Taken.Length);
     }
@@ -310,11 +310,11 @@ public sealed class TabOverviewTests
         scene.App.Frames.Resize(new Size(900, 400), 2);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(3, scene.App.Tree.Images.Count);
-        Assert.DoesNotContain(before, scene.App.Tree.Images.IsAlive);
+        Assert.Equal(3, scene.App.Tree.MainWindow.Images.Count);
+        Assert.DoesNotContain(before, scene.App.Tree.MainWindow.Images.IsAlive);
         foreach (ImageHandle image in scene.Renderer.Taken[^3..])
         {
-            scene.App.Tree.Images.GetSize(image, out int width, out int height);
+            scene.App.Tree.MainWindow.Images.GetSize(image, out int width, out int height);
             Assert.Equal((1015, 400), (width, height));
         }
     }
@@ -338,15 +338,15 @@ public sealed class TabOverviewTests
     {
         await using Scene scene = await Scene.StartAsync(3);
         scene.Open();
-        Assert.Equal(3, scene.App.Tree.Images.Count);
+        Assert.Equal(3, scene.App.Tree.MainWindow.Images.Count);
         scene.IsOpen.Set(false);
         _ = scene.App.PumpAndSettle();
-        Assert.Equal((0, 0), (scene.App.Tree.Images.Count, scene.App.Tree.Pictures.Count));
+        Assert.Equal((0, 0), (scene.App.Tree.MainWindow.Images.Count, scene.App.Tree.MainWindow.Pictures.Count));
         scene.Drawn.Clear();
         scene.Open();
 
         Assert.Equal(["t0", "t1", "t2"], scene.Drawn.Distinct().Order());
-        Assert.Equal(3, scene.App.Tree.Images.Count);
+        Assert.Equal(3, scene.App.Tree.MainWindow.Images.Count);
     }
 
     /// <summary>
@@ -613,14 +613,14 @@ public sealed class TabOverviewTests
 
         Assert.True(scene.App.Keyboard.Press(Key.Escape));
         _ = scene.App.PumpAndSettle();
-        Assert.Equal((false, scene.Second["t2"].Node), (scene.IsOpen.Peek(), scene.App.Tree.Focus.Focused));
+        Assert.Equal((false, scene.Second["t2"].Node), (scene.IsOpen.Peek(), scene.App.Tree.MainWindow.Focus.Focused));
 
         scene.Open();
         _ = scene.App.Keyboard.Press(Key.Left);
         Assert.True(scene.App.Keyboard.Press(Key.Enter));
         _ = scene.App.PumpAndSettle();
         Assert.Equal(("t1", false), (scene.Selected.Peek(), scene.IsOpen.Peek()));
-        Assert.Equal(scene.First["t1"].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.First["t1"].Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -791,7 +791,7 @@ public sealed class TabOverviewTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(("t9", false), (scene.Selected.Peek(), scene.IsOpen.Peek()));
-        Assert.Equal(scene.First["t9"].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.First["t9"].Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -1121,7 +1121,7 @@ public sealed class TabOverviewTests
         // What has the focus: a card by its key, "search", "new", or "other".
         public string Focused()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             foreach (KeyValuePair<string, Element> pair in Cards)
             {
                 if (pair.Value.Node == focused)

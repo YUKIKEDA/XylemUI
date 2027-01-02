@@ -798,7 +798,7 @@ public static partial class Primitive
                     {
                         // The row the column keeps made is another one: the next frame's materialization makes it.
                         Selection.Select(k);
-                        Tree.NoteWork();
+                        Tree.WindowOfPart(_view._box).NoteWork();
                     }
                 }
                 else if (Selection.PeekCount > 0)

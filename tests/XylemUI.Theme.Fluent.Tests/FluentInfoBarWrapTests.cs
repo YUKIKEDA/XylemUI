@@ -163,7 +163,7 @@ public sealed class FluentInfoBarWrapTests
         {
             scene.Width.Set(width);
             _ = scene.App.PumpAndSettle();
-            seen.Add((scene.App.Tree.Focus.Focused == scene.ActionNode.Node, scene.ActionIsBeforeClose));
+            seen.Add((scene.App.Tree.MainWindow.Focus.Focused == scene.ActionNode.Node, scene.ActionIsBeforeClose));
         }
 
         Assert.Equal([(true, false), (true, true)], seen);

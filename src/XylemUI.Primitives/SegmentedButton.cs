@@ -163,9 +163,9 @@ public static partial class Primitive
         private void Choose(int index)
         {
             NodeHandle node = _items[index];
-            if (_tree.Focus.Focused != node && _tree.Focus.CanFocus(node))
+            if (_tree.WindowOfPart(node).Focus.Focused != node && _tree.WindowOfPart(node).Focus.CanFocus(node))
             {
-                _ = _tree.Focus.Focus(node);
+                _ = _tree.WindowOfPart(node).Focus.Focus(node);
             }
 
             IReadOnlySet<T> chosen = _selected.Peek();
@@ -203,7 +203,7 @@ public static partial class Primitive
             IReadOnlySet<T> chosen = _selected.Get();
             int last = _options.MultiSelect ? _lastFocused.Get() : -1;
             UiTree tree = _tree;
-            tree.Actions.TrackOrder();
+            tree.WindowOfPart(_items[0]).Actions.TrackOrder();
             int first = -1;
             for (int i = 0; i < _items.Length; i++)
             {
@@ -266,12 +266,12 @@ public static partial class Primitive
             for (int step = 1; step < count; step++)
             {
                 int next = (((at + (by * step)) % count) + count) % count;
-                if (!_tree.Focus.CanFocus(_items[next]))
+                if (!_tree.WindowOfPart(_items[0]).Focus.CanFocus(_items[next]))
                 {
                     continue;
                 }
 
-                _ = _tree.Focus.Focus(_items[next]);
+                _ = _tree.WindowOfPart(_items[0]).Focus.Focus(_items[next]);
                 if (!_options.MultiSelect)
                 {
                     _selected.Set(_singles[next]);

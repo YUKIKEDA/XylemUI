@@ -1044,6 +1044,54 @@ public sealed class ActionAvailabilityTests
     }
 
     /// <summary>
+    /// An element that is no longer in the tree still asks in its window, as a handler does that awaited and whose button has gone
+    /// since: the keys and the actions are those of the focused node, and the element itself takes no focus and no keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused box with a handler of <c>Square</c>, and a node made in a scope that was disposed. A row: <c>ctrl-q</c> for
+    ///   <c>Square</c>.
+    ///
+    /// Steps:
+    /// - On the removed node: read <c>KeyBindingFor</c> and <c>CanDispatch</c> of the <c>Square</c>, by the action and by its type;
+    ///   dispatch it, with no node and from the focused one; call <c>Focus</c>, <c>CaptureKeys</c>, and <c>ReleaseKeys</c>.
+    ///
+    /// Expected:
+    /// - Ctrl+Q and can, both ways; handled twice; no focus and no capture, and the box keeps the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RemovedElement_AsksInItsWindow_AndTakesNoFocus()
+    {
+        int handled = 0;
+        Element focused = default;
+        Element gone = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            focused = Box().Width(10).Height(10).Focusable().OnAction((in ActionEvent<Square> _) => handled++);
+            ScopeHandle scope = Scope.Create(() => gone = Box().Focusable());
+            Scope.Dispose(scope);
+            return Column(focused);
+        });
+        Assert.True(app.Focus(focused));
+        _ = app.Keymap.Bind("ctrl-q", new Square());
+
+        Assert.Equal("ctrl-q", gone.KeyBindingFor(new Square())?.ToString());
+        Assert.Equal("ctrl-q", gone.KeyBindingFor<Square>()?.ToString());
+        Assert.True(gone.CanDispatch(new Square()));
+        Assert.True(gone.CanDispatch<Square>());
+        Assert.True(gone.Dispatch(new Square()));
+        Assert.True(gone.Dispatch(new Square(), focused));
+        Assert.Equal(2, handled);
+        Assert.False(gone.Focus());
+        Assert.False(gone.CaptureKeys((in KeyEvent _) => { }));
+        gone.ReleaseKeys();
+        Assert.True(focused.CanDispatch(new Square(), focused));
+        Assert.True(focused.IsFocused().Get());
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
     /// A part's handler of a base type answers whether it can take an action now: an action it cannot take goes on to the
     /// handlers above, the computation that asked runs again when a signal the answer read changes, and a read by the type alone
     /// does not ask.

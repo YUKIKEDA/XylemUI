@@ -294,7 +294,7 @@ internal static class OverflowCost
             Frame(900);
             _input.SetActive(true);
             NodeHandle first = Array.Find(_commands, node => !_tree.Nodes.GetRef(node).HidesSubtree);
-            if (!_tree.Focus.Focus(first))
+            if (!_tree.MainWindow.Focus.Focus(first))
             {
                 throw new InvalidOperationException($"{_name}: the first command takes no focus.");
             }
@@ -308,11 +308,11 @@ internal static class OverflowCost
             var times = new double[Samples];
             for (int i = 0; i < Samples; i++)
             {
-                NodeHandle before = _tree.Focus.Focused;
+                NodeHandle before = _tree.MainWindow.Focus.Focused;
                 long start = Stopwatch.GetTimestamp();
                 Right();
                 times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-                if (_tree.Focus.Focused == before)
+                if (_tree.MainWindow.Focus.Focused == before)
                 {
                     throw new InvalidOperationException($"{_name}: Right did not move the focus.");
                 }

@@ -304,10 +304,10 @@ public sealed class FluentRollingPickerTests
             _ = app.PumpAndSettle();
         }
 
-        bool Opened() => app.FindByRole(SemanticsRole.Dialog).Count > 0;
+        bool Opened() => app.FindByRole(SemanticsRole.ListBox).Count > 0;
 
         Press(box, 60);
-        (NodeHandle focused, bool blank) = (app.Tree.Focus.Focused, Opened());
+        (NodeHandle focused, bool blank) = (app.Tree.MainWindow.Focus.Focused, Opened());
         Press(box, 20);
         bool pressed = Opened();
         _ = app.Keyboard.Press(Key.Escape);
@@ -318,7 +318,7 @@ public sealed class FluentRollingPickerTests
         Assert.Equal((20f, 11f), (button.Width, box.X + box.Width - button.X - button.Width));
         Assert.Equal((Color?)c.ColorNeutralForeground3, VisualOf(app, buttons[0].Node).Foreground);
         Assert.Equal((hour, false, true), (focused, blank, pressed));
-        Assert.Equal((hour, false), (app.Tree.Focus.Focused, Opened()));
+        Assert.Equal((hour, false), (app.Tree.MainWindow.Focus.Focused, Opened()));
     }
 
     /// <summary>
@@ -792,7 +792,7 @@ public sealed class FluentRollingPickerTests
         {
             NodeHandle row = First(app, column.Node);
             walked.Add(app.Tree.PartAccessibilityOf(row)?.Name);
-            app.Tree.Focus.BringIntoView(row);
+            app.Tree.MainWindow.Focus.BringIntoView(row);
             _ = app.PumpAndSettle();
         }
 
@@ -957,7 +957,8 @@ public sealed class FluentRollingPickerTests
     ///
     /// Expected:
     /// - Each read shows one ring, on the stop the focus is on, in the order of the columns, OK, and Cancel: colorStrokeFocus2, 2
-    ///   wide; in high contrast the theme's ring of the OS's colors.
+    ///   wide; in high contrast the theme's ring of the OS's colors, white (the window's text) outside black (the window)
+    ///   (Issue #1814).
     /// - None after the pointer's press.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
@@ -971,7 +972,7 @@ public sealed class FluentRollingPickerTests
         FluentTheme theme = FluentTheme.Create(variant, Density.Standard, null, appearance.Contrast);
         InnerRing ring =
             variant == ThemeVariant.HighContrast
-                ? new InnerRing(Color.FromRgb(0x263B50), 1, Color.FromRgb(0x8EE3F0))
+                ? new InnerRing(Color.FromRgb(0xFFFFFF), 1, Color.FromRgb(0x000000))
                 : new InnerRing(theme.Colors.ColorStrokeFocus2, 2);
         Element picker = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(

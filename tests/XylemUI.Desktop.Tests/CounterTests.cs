@@ -205,7 +205,7 @@ public sealed class CounterTests(UiThreadFixture ui)
             Assert.Equal([0], window.Host.Quits);
             Assert.True(closed);
             Assert.Equal(1, window.Tree.Nodes.Count);
-            Assert.True(window.Tree.Nodes.GetRef(window.Tree.Root).FirstChild.IsNone);
+            Assert.True(window.Tree.Nodes.GetRef(window.Tree.MainWindow.Root).FirstChild.IsNone);
             Assert.False(Scope.IsAlive(scope));
         });
 
@@ -825,7 +825,7 @@ public sealed class CounterTests(UiThreadFixture ui)
     // The counter's text and button: the column's first and second child.
     private static (NodeHandle Text, NodeHandle Button) Parts(UiTree tree)
     {
-        NodeHandle column = tree.Nodes.GetRef(tree.Root).FirstChild;
+        NodeHandle column = tree.Nodes.GetRef(tree.MainWindow.Root).FirstChild;
         NodeHandle text = tree.Nodes.GetRef(column).FirstChild;
         return (text, tree.Nodes.GetRef(text).NextSibling);
     }

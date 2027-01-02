@@ -100,7 +100,7 @@ public sealed class CascaderTests
         Assert.Equal((string.Empty, 1, "a a1 a2 b"), (before, open, rows));
         Assert.Equal(
             ("a a2", 0, true, "a / a2"),
-            (Scene.Text(value), scene.App.Popups.Count, scene.App.Tree.Focus.Focused == scene.Box.Node, scene.BoxText())
+            (Scene.Text(value), scene.App.Popups.Count, scene.App.Tree.MainWindow.Focus.Focused == scene.Box.Node, scene.BoxText())
         );
     }
 
@@ -235,16 +235,16 @@ public sealed class CascaderTests
 
         scene.Press(Key.Tab);
         scene.Press(Key.Down);
-        SemanticsRole? field = scene.App.AccessibilityTree().Find(scene.App.Tree.Focus.Focused)?.Role;
+        SemanticsRole? field = scene.App.AccessibilityTree().Find(scene.App.Tree.MainWindow.Focus.Focused)?.Role;
         _ = scene.App.Keyboard.Type("a1");
         _ = scene.App.PumpAndSettle();
         scene.Press(Key.Tab);
-        string? result = scene.App.AccessibilityTree().Find(scene.App.Tree.Focus.Focused)?.Name;
+        string? result = scene.App.AccessibilityTree().Find(scene.App.Tree.MainWindow.Focus.Focused)?.Name;
         scene.Press(Key.Down);
         scene.Press(Key.Enter);
 
         Assert.Equal(((SemanticsRole?)SemanticsRole.SearchBox, "a / a1 / a1x"), (field, result));
-        Assert.Equal(("a a1 a1y", 0, true), (Scene.Text(value), scene.App.Popups.Count, scene.App.Tree.Focus.Focused == scene.Box.Node));
+        Assert.Equal(("a a1 a1y", 0, true), (Scene.Text(value), scene.App.Popups.Count, scene.App.Tree.MainWindow.Focus.Focused == scene.Box.Node));
     }
 
     /// <summary>
@@ -643,7 +643,7 @@ public sealed class CascaderTests
         // The focused row's item, "box" for the box, "other" for any other node.
         public string FocusedName()
         {
-            XylemUI.Handle<UiNode> focused = App.Tree.Focus.Focused;
+            XylemUI.Handle<UiNode> focused = App.Tree.MainWindow.Focus.Focused;
             return focused == Box.Node ? "box" : _names.GetValueOrDefault(focused, "other");
         }
 
