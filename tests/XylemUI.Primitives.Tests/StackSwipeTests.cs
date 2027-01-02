@@ -188,7 +188,7 @@ public sealed class StackSwipeTests
 
         Assert.Equal(("a", "a"), (released, moving));
         Assert.Equal(("b", true), (scene.Selected.Peek(), scene.IsHidden("a")));
-        Assert.Equal(scene.Boxes["b"].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Boxes["b"].Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal((float?)null, scene.ShiftOf("b"));
     }
 

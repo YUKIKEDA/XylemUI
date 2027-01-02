@@ -41,7 +41,7 @@ public static partial class Primitive
 
         AccessKeyRegistry registry = RegistryOf(tree);
         registry.Bars.Add(state);
-        tree.MenuBarKeys ??= MenuBarKeyOf;
+        tree.WindowOfPart(bar.Node).MenuBarKeys ??= MenuBarKeyOf;
         Scope.OnCleanup(() =>
         {
             _ = registry.Bars.Remove(state);
@@ -107,15 +107,15 @@ public static partial class Primitive
             return true;
         }
 
-        return key != MenuBarKey.AltDown && !PopupOpen(tree) && bar.Select();
+        return key != MenuBarKey.AltDown && !PopupOpen(input.Window) && bar.Select();
     }
 
     // Whether a standard popup or a drag's preview is open that is not leaving: a tooltip and a popup that takes no focus (a
     // notification, design §7.3, "The three kinds of popup") stay open while the bar is used, and a popup that keeps the focus in its
     // field (a candidate list) closes when the bar takes the focus.
-    private static bool PopupOpen(UiTree tree)
+    private static bool PopupOpen(UiWindow window)
     {
-        IReadOnlyList<PopupHandle> open = tree.Popups.Opened;
+        IReadOnlyList<PopupHandle> open = window.Popups.Opened;
         for (int i = 0; i < open.Count; i++)
         {
             if (!open[i].Closing && !open[i].Options.IsTooltip && !open[i].Options.IsTransientShow && !open[i].Options.IsAttachedShow)
@@ -131,6 +131,9 @@ public static partial class Primitive
     private sealed class MenuBarState(UiTree tree, NodeHandle node)
     {
         private NodeHandle _restore;
+
+        // The window whose access keys a selected bar holds.
+        private UiWindow? _cues;
 
         // Where the focus was before the bar was selected: the context node of the bar's menus.
         public NodeHandle Restore => _restore;
@@ -164,13 +167,13 @@ public static partial class Primitive
         {
             if (Selected)
             {
-                return item is null || tree.Focus.Focus(item.Node);
+                return item is null || tree.WindowOfPart(node).Focus.Focus(item.Node);
             }
 
-            NodeHandle before = tree.Focus.Focused;
+            NodeHandle before = tree.WindowOfPart(node).Focus.Focused;
             SetFocusable(true);
-            MenuBarItemState? target = item ?? Items.Find(i => tree.Focus.CanFocus(i.Node));
-            if (target is null || !tree.Focus.Focus(target.Node))
+            MenuBarItemState? target = item ?? Items.Find(i => tree.WindowOfPart(node).Focus.CanFocus(i.Node));
+            if (target is null || !tree.WindowOfPart(node).Focus.Focus(target.Node))
             {
                 SetFocusable(false);
                 return false;
@@ -178,7 +181,8 @@ public static partial class Primitive
 
             Selected = true;
             _restore = before;
-            tree.HoldMenuCues();
+            _cues = tree.WindowOfPart(node);
+            _cues.HoldMenuCues();
             return true;
         }
 
@@ -195,13 +199,19 @@ public static partial class Primitive
             Selected = false;
             NodeHandle back = _restore;
             _restore = default;
-            if (restore && tree.Focus.CanFocus(back))
+            if (restore && tree.WindowOfPart(node).Focus.CanFocus(back))
             {
-                _ = tree.Focus.Focus(back);
+                _ = tree.WindowOfPart(node).Focus.Focus(back);
             }
 
             SetFocusable(false);
-            tree.ReleaseMenuCues();
+            ReleaseCues();
+        }
+
+        private void ReleaseCues()
+        {
+            _cues?.ReleaseMenuCues();
+            _cues = null;
         }
 
         // The bar is gone: its hold on the access keys ends. Its menus close and the focus moves with the nodes that go.
@@ -210,7 +220,7 @@ public static partial class Primitive
             if (Selected)
             {
                 Selected = false;
-                tree.ReleaseMenuCues();
+                ReleaseCues();
             }
         }
 
@@ -226,7 +236,7 @@ public static partial class Primitive
 
             if (Selected)
             {
-                _ = tree.Focus.Focus(item.Node);
+                _ = tree.WindowOfPart(node).Focus.Focus(item.Node);
             }
 
             item.Open(last);
@@ -250,7 +260,7 @@ public static partial class Primitive
                 }
                 else
                 {
-                    _ = tree.Focus.Focus(next.Node);
+                    _ = tree.WindowOfPart(node).Focus.Focus(next.Node);
                 }
 
                 return;
@@ -260,7 +270,7 @@ public static partial class Primitive
         // The focus moving out of the bar and its menus leaves it, with no focus given back.
         public void FocusOut(in FocusEvent e)
         {
-            if (Selected && !Inside(tree.Focus.Focused))
+            if (Selected && !Inside(tree.WindowOfPart(node).Focus.Focused))
             {
                 Leave(restore: false);
             }
@@ -432,11 +442,11 @@ public static partial class Primitive
         public MenuBarItemState Item => item;
 
         public override AccessKeyTarget? TargetOf(UiTree tree, NodeHandle node) =>
-            Shows(tree, node) && !ModalOpen(tree) ? new AccessKeyTarget(node, node, (_, _, _) => item.OpenFromKey()) : null;
+            Shows(tree, node) && !ModalOpen(tree.WindowOfPart(node)) ? new AccessKeyTarget(node, node, (_, _, _) => item.OpenFromKey()) : null;
 
-        private static bool ModalOpen(UiTree tree)
+        private static bool ModalOpen(UiWindow window)
         {
-            IReadOnlyList<PopupHandle> open = tree.Popups.Opened;
+            IReadOnlyList<PopupHandle> open = window.Popups.Opened;
             for (int i = 0; i < open.Count; i++)
             {
                 if (!open[i].Closing && open[i].Options.IsModal)

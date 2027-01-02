@@ -138,11 +138,14 @@ internal sealed class Scene : IDisposable
     // `input-latency` takes the variable from it.
     private void MoveIfAsked()
     {
-        if (Environment.GetEnvironmentVariable("XYLEMUI_E2E_MOVED") != "1")
+        if (Environment.GetEnvironmentVariable("XYLEMUI_E2E_MOVED") == "1")
         {
-            return;
+            Move();
         }
+    }
 
+    private void Move()
+    {
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         var list = new DisplayList();
         list.NativeView(new EmptyView(), 0, 0, 1, 1);
@@ -156,6 +159,16 @@ internal sealed class Scene : IDisposable
             Frames.FramePresented();
             Frames.FramePresented();
         }
+    }
+
+    // The native view of `frames --view MODE`, drawn over the plain scene's rectangles (ViewScene).
+    public ViewScene? View { get; private set; }
+
+    // Called before the frame clock is set: the move gives the window another swap chain.
+    public void StartView(string mode)
+    {
+        View = new ViewScene(mode);
+        Move();
     }
 
     private sealed class EmptyView : INativeView
@@ -381,6 +394,7 @@ internal sealed class Scene : IDisposable
             List.FillRect(0, 0, width, height, new Color(0x10, 0x20, 0x30, 8));
         }
 
+        View?.Draw(List, frame);
         List.ResolveGlyphs(Atlas);
     }
 
@@ -629,6 +643,7 @@ internal sealed class Scene : IDisposable
         }
 
         Renderer.Dispose();
+        View?.Dispose();
         _shaper.Dispose();
         Atlas.Dispose();
         _font.Dispose();

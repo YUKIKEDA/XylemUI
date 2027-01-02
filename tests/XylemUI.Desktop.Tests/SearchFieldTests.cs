@@ -380,7 +380,7 @@ public sealed class SearchFieldTests
         _ = scene.App.Keyboard.Type("a");
         _ = scene.App.PumpAndSettle();
         AccessibilityNodeInfo field = scene.App.AccessibilityOf(scene.Field);
-        AccessibilityNode node = scene.App.Tree.Accessibility.Find(scene.Field.Node)!;
+        AccessibilityNode node = scene.App.Tree.MainWindow.Accessibility.Find(scene.Field.Node)!;
 
         Assert.Equal((0, 1), roles);
         Assert.Equal(
@@ -490,7 +490,10 @@ public sealed class SearchFieldTests
         _ = scene.App.Keyboard.Press(Key.Tab);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((0, "ch", 0, true), (scene.App.Popups.Count, scene.Text.Peek(), log.Count, scene.App.Tree.Focus.Focused == scene.After.Node));
+        Assert.Equal(
+            (0, "ch", 0, true),
+            (scene.App.Popups.Count, scene.Text.Peek(), log.Count, scene.App.Tree.MainWindow.Focus.Focused == scene.After.Node)
+        );
     }
 
     /// <summary>
@@ -524,7 +527,7 @@ public sealed class SearchFieldTests
 
         Assert.Equal((row.X, row.Y + row.Height), (frame.X, frame.Y));
         Assert.Equal(Length.Px(row.Width), least);
-        Assert.Equal((string.Empty, true), (scene.Text.Peek(), scene.App.Tree.Focus.Focused == scene.Field.Node));
+        Assert.Equal((string.Empty, true), (scene.Text.Peek(), scene.App.Tree.MainWindow.Focus.Focused == scene.Field.Node));
     }
 
     // A search field between two focusable boxes, in a column that counts the Esc and the submits that reach it.
@@ -592,7 +595,7 @@ public sealed class SearchFieldTests
 
         public Element Button() => App.FindByRole(SemanticsRole.Button, "Clear text")[0];
 
-        public bool Focused(Element element) => App.Tree.Focus.Focused == element.Node;
+        public bool Focused(Element element) => App.Tree.MainWindow.Focus.Focused == element.Node;
 
         public ValueTask DisposeAsync()
         {
@@ -703,7 +706,7 @@ public sealed class SearchFieldTests
 
         public async ValueTask DisposeAsync()
         {
-            App.Tree.Focus.Lose(Field.Node);
+            App.Tree.MainWindow.Focus.Lose(Field.Node);
             _ = App.PumpAndSettle();
             await App.DisposeAsync();
         }

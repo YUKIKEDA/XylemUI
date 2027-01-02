@@ -116,7 +116,7 @@ internal static class TooltipCost
             Move(50, 15);
             _frames.RunFrame();
             double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-            if (_tree.Popups.Count != 1)
+            if (_tree.MainWindow.Popups.Count != 1)
             {
                 throw new InvalidOperationException("The move onto the box did not show the tooltip.");
             }
@@ -140,7 +140,7 @@ internal static class TooltipCost
                 Frame(i);
             }
 
-            if (_tree.Popups.Count != 1)
+            if (_tree.MainWindow.Popups.Count != 1)
             {
                 throw new InvalidOperationException("The tooltip did not stay shown while the pointer moved in the box.");
             }
@@ -181,7 +181,7 @@ internal static class TooltipCost
                 times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
             }
 
-            if (_tree.Popups.Count != 0)
+            if (_tree.MainWindow.Popups.Count != 0)
             {
                 throw new InvalidOperationException("A tooltip showed over the box with none.");
             }

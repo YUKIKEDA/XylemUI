@@ -363,24 +363,24 @@ public sealed class ToolWindowTests
             return Column(figure);
         });
         UiTree tree = app.App.Core.Tree;
-        Assert.False(tree.HasAccessibilityTree);
+        Assert.False(tree.MainWindow.HasAccessibilityTree);
 
         app.Toggle();
         string[] rows = app.Rows();
-        Assert.Equal((true, 1), (tree.AccessibilityActive, name.ObserverCount));
+        Assert.Equal((true, 1), (tree.MainWindow.AccessibilityActive, name.ObserverCount));
         app.Toggle();
-        Assert.Equal((false, 0), (tree.HasAccessibilityTree, name.ObserverCount));
+        Assert.Equal((false, 0), (tree.MainWindow.HasAccessibilityTree, name.ObserverCount));
 
         name.Set("b");
         width.Set(30);
         _ = app.App.PumpAndSettle();
-        Assert.False(tree.HasAccessibilityTree);
+        Assert.False(tree.MainWindow.HasAccessibilityTree);
 
         app.Toggle();
-        Assert.Equal((true, 1), (tree.AccessibilityActive, name.ObserverCount));
+        Assert.Equal((true, 1), (tree.MainWindow.AccessibilityActive, name.ObserverCount));
         Assert.Equal(rows, app.Rows());
         app.Toggle();
-        Assert.Equal((false, 0), (tree.HasAccessibilityTree, name.ObserverCount));
+        Assert.Equal((false, 0), (tree.MainWindow.HasAccessibilityTree, name.ObserverCount));
     }
 
     /// <summary>
@@ -406,16 +406,16 @@ public sealed class ToolWindowTests
         var request = new DevToolsRequest();
         request.Read("{\"id\":1,\"command\":\"tree\"}"u8);
         Run();
-        AccessibilityTree made = tree.Accessibility;
+        AccessibilityTree made = tree.MainWindow.Accessibility;
         app.Toggle();
         commands.Accessibility.Stop();
-        Assert.Same(made, tree.Accessibility);
+        Assert.Same(made, tree.MainWindow.Accessibility);
 
         Run();
         app.Toggle();
-        Assert.Same(made, tree.Accessibility);
+        Assert.Same(made, tree.MainWindow.Accessibility);
         commands.Accessibility.Stop();
-        Assert.False(tree.HasAccessibilityTree);
+        Assert.False(tree.MainWindow.HasAccessibilityTree);
 
         void Run()
         {
@@ -460,7 +460,7 @@ public sealed class ToolWindowTests
         }
 
         // As Win32Accessibility does when UIA asks first.
-        AccessibilityTree taken = tree.Accessibility;
+        AccessibilityTree taken = tree.MainWindow.Accessibility;
         taken.Bridge = bridge;
         taken.Start();
         if (before)
@@ -470,8 +470,8 @@ public sealed class ToolWindowTests
 
         app.Toggle();
         Assert.Empty(app.App.ToolWindows);
-        Assert.True(tree.AccessibilityActive);
-        Assert.Same(taken, tree.Accessibility);
+        Assert.True(tree.MainWindow.AccessibilityActive);
+        Assert.Same(taken, tree.MainWindow.Accessibility);
 
         int told = bridge.Told;
         width.Set(30);
@@ -507,15 +507,15 @@ public sealed class ToolWindowTests
         app.App.Focus(app.App.FindByRole(SemanticsRole.Button).Single());
         app.Toggle();
         UiTree tree = app.Window.Core.Tree;
-        tree.Accessibility.Start();
+        tree.MainWindow.Accessibility.Start();
         var stops = new List<string>();
         var texts = new List<string>();
         while (stops.Count < 100 && (stops.Count < 2 || stops[^1] != stops[0]))
         {
             _ = app.Window.Keyboard.Press(Key.Tab);
             _ = app.App.PumpAndSettle();
-            tree.Accessibility.Update();
-            AccessibilityNode at = tree.Accessibility.Find(tree.Focus.Focused)!;
+            tree.MainWindow.Accessibility.Update();
+            AccessibilityNode at = tree.MainWindow.Accessibility.Find(tree.MainWindow.Focus.Focused)!;
             stops.Add($"{at.Role} \"{at.Name}\"");
             if (at is { Role: SemanticsRole.Group, Name: "Values" })
             {

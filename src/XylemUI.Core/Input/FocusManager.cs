@@ -10,7 +10,7 @@ namespace XylemUI;
 /// scope, a modal scope keeps the focus in, and a scope popped gives the focus back to the node focused when it was pushed.
 /// </summary>
 /// <remarks>
-/// It belongs to the UI thread, as the tree does, which makes it (<see cref="UiTree.Focus"/>). Each change runs as one batch. The
+/// It belongs to the UI thread, as the tree does, which makes it (<see cref="UiWindow.Focus"/>). Each change runs as one batch. The
 /// routes are an array it reuses: the steady state allocates nothing.
 /// </remarks>
 internal sealed class FocusManager
@@ -120,13 +120,13 @@ internal sealed class FocusManager
 
     /// <summary>
     /// Gets the node the keys and the actions are routed from: the focused node while the window is active; otherwise the node the
-    /// window's root function returned (<see cref="UiTree.KeyRoot"/>), or the root when there is none.
+    /// window's root function returned (<see cref="UiWindow.KeyRoot"/>), or the root when there is none.
     /// </summary>
     public NodeHandle KeyTarget => IsWindowActive && Tree.Nodes.IsAlive(Focused) ? Focused : NoFocusTarget;
 
     /// <summary>
     /// Gets the node a route starts from with no focus: the node the window's root function returned
-    /// (<see cref="UiTree.KeyRoot"/>), or the root when there is none. A route asked to start from a node that is gone starts
+    /// (<see cref="UiWindow.KeyRoot"/>), or the root when there is none. A route asked to start from a node that is gone starts
     /// here too, not from the focused node: an action meant for a node that was removed does not reach another one's handler.
     /// </summary>
     public NodeHandle NoFocusTarget => Tree.Nodes.IsAlive(_window.KeyRoot) ? _window.KeyRoot : _window.Root;
@@ -593,9 +593,19 @@ internal sealed class FocusManager
                     size *= zoomed.ZoomValue;
                 }
 
+                // A row wider than the viewport, a table's, shows a part of itself wherever the list is across: the focus that goes
+                // from row to row leaves that position (design §7, "Bring into view").
+                bool across = x >= Overflow.Hidden;
+                bool down = y >= Overflow.Hidden;
+                if (below == node && !center && Tree.VirtualHostOf(parent) is { } list)
+                {
+                    across &= list.Horizontal || size.X <= viewport.Width;
+                    down &= !list.Horizontal || size.Y <= viewport.Height;
+                }
+
                 var next = new Vector2(
-                    x >= Overflow.Hidden ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width, center) : offset.X,
-                    y >= Overflow.Hidden ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height, center) : offset.Y
+                    across ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width, center) : offset.X,
+                    down ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height, center) : offset.Y
                 );
                 next = Vector2.Clamp(next, Vector2.Zero, Tree.ScrollRangeOf(parent));
                 if (next != offset)
@@ -661,6 +671,19 @@ internal sealed class FocusManager
                 _revealCenter = false;
                 return;
             }
+        }
+    }
+
+    /// <summary>
+    /// Forgets the scroll into view that the last move of the focus asked for, for a move that keeps the place: a virtualized list's
+    /// focus that goes to the row at its index after a change that keeps the place (<see cref="VirtualListState.KeepPlace"/>). A node
+    /// asked for by <see cref="BringIntoView"/> stays asked for.
+    /// </summary>
+    internal void ForgetReveal()
+    {
+        if (!_revealAny)
+        {
+            _reveal = default;
         }
     }
 
@@ -915,11 +938,20 @@ internal sealed class FocusManager
         int bestIndex = 0;
         NodeHandle end = default;
         int endIndex = 0;
+
+        // The outermost node the walk is below whose subtree Tab passes (UiTree.SetTabSkipsInside), and its depth: a node no deeper is
+        // past its subtree.
+        NodeHandle skipping = default;
+        int skippingDepth = 0;
         NodeHandle node = root;
         while (!node.IsNone)
         {
             ref UiNode n = ref Tree.Nodes.GetRef(node);
             bool enabled = (n.Pseudo & PseudoState.Disabled) == 0;
+            if (!skipping.IsNone && n.Depth <= skippingDepth)
+            {
+                skipping = default;
+            }
 
             // A disabled subtree is passed over, but for its top node when it takes the focus while disabled (design §13.1); so is one
             // that takes no input (UiTree.SetInert), whose nodes CanFocus refuses. A hidden subtree is passed over, but for its top
@@ -932,8 +964,9 @@ internal sealed class FocusManager
                     bool isCurrent = node == current;
                     passed |= isCurrent;
 
-                    // A node that is no stop of Tab is passed, as the current one is, but Tab does not stop at it (design §13.1).
-                    if (input.TabStop)
+                    // A node that is no stop of Tab is passed, as the current one is, but Tab does not stop at it (design §13.1); so is
+                    // a node below one whose subtree Tab passes.
+                    if (input.TabStop && skipping.IsNone)
                     {
                         int index = input.TabIndex;
                         if (!backward)
@@ -969,6 +1002,11 @@ internal sealed class FocusManager
 
                 if (shown && enabled && !n.FirstChild.IsNone)
                 {
+                    if (skipping.IsNone && n.Input is { TabSkipsInside: true })
+                    {
+                        (skipping, skippingDepth) = (node, n.Depth);
+                    }
+
                     node = n.FirstChild;
                     continue;
                 }

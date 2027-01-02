@@ -813,7 +813,7 @@ internal static class TreeCost
             _frames.Resize(new Size(400, 420), 1);
             Frame();
             _scroll = _tree.ScrollStateOf(_box.Node) ?? throw new InvalidOperationException("The tree has no scroll state.");
-            _ = _tree.Focus.Focus(_box.Node);
+            _ = _tree.MainWindow.Focus.Focus(_box.Node);
             Settle();
         }
 
@@ -825,8 +825,8 @@ internal static class TreeCost
         public void Bind()
         {
             const string Context = PrimitiveKeyBindings.ListBoxContext + " && " + PrimitiveKeyBindings.TreeContext;
-            _ = _tree.Keymap.Bind("ctrl-e", new TreeActions.ExpandSubtree(), Context);
-            _ = _tree.Keymap.Bind("ctrl-w", new TreeActions.CollapseAll(), Context);
+            _ = _tree.MainWindow.Keymap.Bind("ctrl-e", new TreeActions.ExpandSubtree(), Context);
+            _ = _tree.MainWindow.Keymap.Bind("ctrl-w", new TreeActions.CollapseAll(), Context);
         }
 
         // One step: the input, the materialization and layout, and the rest of the frame with any frame it asked for after it.
@@ -948,7 +948,7 @@ internal static class TreeCost
 
         private int FocusedKey()
         {
-            for (NodeHandle at = _tree.Focus.Focused; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
+            for (NodeHandle at = _tree.MainWindow.Focus.Focused; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
             {
                 if (_rowKeys.TryGetValue(at.Index, out int k) && _tree.Nodes.GetRef(at).Parent == _box.Node)
                 {

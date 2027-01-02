@@ -46,9 +46,9 @@ public sealed class WindowAccessKeyTests
 
         _ = app.Keyboard.Press(Key.S, KeyModifiers.Alt);
         _ = app.Keyboard.Press(Key.N, KeyModifiers.Alt);
-        NodeHandle afterName = app.Tree.Focus.Focused;
+        NodeHandle afterName = app.Tree.MainWindow.Focus.Focused;
         _ = app.Keyboard.Press(Key.O, KeyModifiers.Alt);
-        NodeHandle afterOther = app.Tree.Focus.Focused;
+        NodeHandle afterOther = app.Tree.MainWindow.Focus.Focused;
         _ = app.Focus(start);
         bool dead = app.Keyboard.Press(Key.D, KeyModifiers.Alt);
         _ = app.PumpAndSettle();
@@ -57,7 +57,7 @@ public sealed class WindowAccessKeyTests
         Assert.Equal(named.Node, afterName);
         Assert.Equal(other.Node, afterOther);
         Assert.False(dead);
-        Assert.Equal(start.Node, app.Tree.Focus.Focused);
+        Assert.Equal(start.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -87,7 +87,7 @@ public sealed class WindowAccessKeyTests
         app.Pointer.Click(label);
         _ = app.PumpAndSettle();
 
-        Assert.Equal(box.Node, app.Tree.Focus.Focused);
+        Assert.Equal(box.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -122,11 +122,11 @@ public sealed class WindowAccessKeyTests
         _ = app.Focus(start);
 
         _ = app.Keyboard.Press(Key.N, KeyModifiers.Alt);
-        NodeHandle hidden = app.Tree.Focus.Focused;
+        NodeHandle hidden = app.Tree.MainWindow.Focus.Focused;
         visibility.Set(Visibility.Visible);
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.N, KeyModifiers.Alt);
-        NodeHandle shown = app.Tree.Focus.Focused;
+        NodeHandle shown = app.Tree.MainWindow.Focus.Focused;
         _ = app.PumpAndSettle();
 
         Assert.Equal(start.Node, hidden);
@@ -265,7 +265,7 @@ public sealed class WindowAccessKeyTests
         {
             _ = app.Keyboard.Press(Key.F, KeyModifiers.Alt);
             _ = app.PumpAndSettle();
-            steps.Add((app.Tree.Focus.Focused == fetch.Node, app.Popups.Count));
+            steps.Add((app.Tree.MainWindow.Focus.Focused == fetch.Node, app.Popups.Count));
         }
 
         Assert.Equal([(true, 0), (true, 0)], steps);
@@ -323,12 +323,12 @@ public sealed class WindowAccessKeyTests
                 app.Time.Elapsed
             )
         );
-        NodeHandle afterPlain = app.Tree.Focus.Focused;
+        NodeHandle afterPlain = app.Tree.MainWindow.Focus.Focused;
         var focused = new List<string>();
         for (int i = 0; i < 3; i++)
         {
             _ = app.Keyboard.Press(Key.A, KeyModifiers.Alt);
-            NodeHandle now = app.Tree.Focus.Focused;
+            NodeHandle now = app.Tree.MainWindow.Focus.Focused;
             focused.Add(
                 now == apply.Node ? "apply"
                 : now == abort.Node ? "abort"

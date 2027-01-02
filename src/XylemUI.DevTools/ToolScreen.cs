@@ -107,11 +107,11 @@ internal sealed partial class ToolScreen(
     public void Open(InspectedWindow from)
     {
         UiTree app = from.Core.Tree;
-        _time = app.Time;
+        _time = from.Core.UiWindow.Time;
         tried.Changed += TriedChanged;
         Read();
         Follow();
-        NodeHandle focused = app.Focus.Focused;
+        NodeHandle focused = from.Core.UiWindow.Focus.Focused;
         Select(from, app.Nodes.IsAlive(focused) ? focused : from.Core.RootNode);
         WindowPlacement? place = ToolPlacement.Read(folder);
         var options = new WindowOptions("XylemUI DevTools", place?.Width ?? 1000, place?.Height ?? 700)
@@ -292,7 +292,7 @@ internal sealed partial class ToolScreen(
     {
         foreach (InspectedWindow window in windows())
         {
-            window.Core.Tree.Popups.KeepsOpen = keeps;
+            window.Core.UiWindow.Popups.KeepsOpen = keeps;
         }
     }
 
@@ -451,7 +451,7 @@ internal sealed partial class ToolScreen(
         }
 
         UiTree tree = row.Window.Core.Tree;
-        List<(string Path, int Level, string Name, string Text)> values = PartValues.Of(tree, row.Node);
+        List<(string Path, int Level, string Name, string Text)> values = PartValues.Of(row.Window.Core.UiWindow, row.Node);
         if (!_values.Peek().SequenceEqual(values))
         {
             _values.Set(values);

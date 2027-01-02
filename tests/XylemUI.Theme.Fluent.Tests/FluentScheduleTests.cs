@@ -308,7 +308,7 @@ public sealed class FluentScheduleTests
             _ = app.PumpAndSettle();
         }
 
-        Assert.Equal(app.FindByRole(SemanticsRole.SpinButton, "Hour")[0].Node, app.Tree.Focus.Focused);
+        Assert.Equal(app.FindByRole(SemanticsRole.SpinButton, "Hour")[0].Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal("1/6/2000", app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Start Date"))).Description);
 
         Press(Key.Tab, KeyModifiers.Shift);

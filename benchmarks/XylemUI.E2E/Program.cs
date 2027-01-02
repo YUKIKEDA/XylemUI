@@ -26,7 +26,8 @@
 //                              presence badge, over them or in a circle cut out of them, row R11; --images draws each rectangle
 //                              as one of 100 images of 64 x 64 at 16 x 16, row IM1; --scopes pinch|pinch-steps draws 40 lines of
 //                              text in a scale that goes from 1 to 4 and back every 120 frames, each frame at a new scale, at
-//                              its size or at the steps of the window's motion, row R13)
+//                              its size or at the steps of the window's motion, row R13; --view none|rest|scroll|turn adds a
+//                              scrolling area with a native view in it, row NV1)
 //                              (--tree draws the plain scene from a UI tree with WindowFrames, row V1b; --no-text leaves
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
@@ -78,6 +79,8 @@
 //   text-spacing [noto|meiryo] [plain|punct|sentence]  no window: resize-text's tree in a font with or without halt, of a text
 //                              without punctuation, with a trimmed pair, or with marks that do not pair: the first layout, the
 //                              resizes, their bytes, and reshapes (row T22, TextSpacingCost.cs)
+//   bidi-text [english|japanese|arabic|hebrew|mixed]  no window: 1,000 wrapped leaves of text of one direction or both: their
+//                              text replaced, new widths, and the draw stage, and their bytes (row P03a, BidiTextCost.cs)
 //   text-shadow [--plain]      no window: 2,960 glyphs drawn into a texture by the hardware, alone and with a shadow at blur radii of 4
 //                              and 16, with a shadow whose blur moves, and 1,000 lines; --plain leaves the shadows out (row T14,
 //                              TextShadowCost.cs)
@@ -231,6 +234,9 @@
 //                              keys that move the selection, and the frames that open and close it (row B8, PaletteCost.cs)
 //   tab-overview               no window: a tab overview of 20 and 50 tabs at 100, 150, and 200 % on the hardware's device: the frames that
 //                              draw the pictures, their stages and GPU time, the frames after them, and the memory (row B5, TabOverviewCost.cs)
+//   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
+//                              links, icons, icons-moving, none, curves and boxes, both -turned; each with -gradient): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
+//                              GPUs, screens, and processor
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
 //   texts-marker [nolanguage] [--a11y none|tree|accesskit] [--texts none|all|one]
@@ -273,6 +279,12 @@
 //   datagrid-edit              no window: Primitive.DataGrid over the same rows and columns set 3 px a frame across, then down,
 //                              with read-only columns and, when built with them, editable ones, each with a cell look and with
 //                              none: the same figures (row DG1, Issue #1822, TableCost.cs)
+//   datagrid-copy              no window: text::Copy on a data grid of 100,000 rows and 10 columns with 1,000, 10,000, and 100,000
+//                              rows selected, with all, and with the last alone: the time, the bytes, and the characters of a copy
+//                              (row DG1f, Issue #2331, GridCopyCost.cs)
+//   datagrid-sort              no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, sorted by one
+//                              column and by three, rising and falling in turn: the milliseconds and the bytes of a sort with its
+//                              frame, and the frame that changes nothing (row DG1b, DataGridSortCost.cs)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -518,7 +530,8 @@ int RunFrames(bool wmSize)
             resizesLate: resizesLate,
             images: args.Contains("--images"),
             wmSize: wmSize,
-            mica: args.Contains("--mica")
+            mica: args.Contains("--mica"),
+            view: External.Option(args, "--view") ?? string.Empty
         );
 
     return tree ? StaThread.Run(Run) : Run();
@@ -667,6 +680,16 @@ return SceneErrors.Finish(
         : TabsCost.Run(),
         "palette" => PaletteCost.Run(),
         "tab-overview" => TabOverviewCost.Run(),
+        "paths" => PathCost.Run(
+            args.Length > 1 ? args[1] : "links",
+            Number(2, 600),
+            args.Contains("--warp"),
+            Option("--adapter", -1),
+            args.Contains("--idle"),
+            Option("--wait", -1),
+            args.Contains("--small-first"),
+            PathCost.Other(args)
+        ),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
@@ -684,8 +707,10 @@ return SceneErrors.Finish(
         "table-scroll" => TableScrollCost.Run(),
         "timeline" => TimelineCost.Run(),
         "table" => TableCost.Run(),
+        "datagrid-sort" => DataGridSortCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
+        "datagrid-copy" => GridCopyCost.Run(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),
@@ -727,6 +752,7 @@ return SceneErrors.Finish(
         "text-align" => TextAlignCost.Run(args.Length > 1 ? args[1] : null),
         "text-align-body" => TextAlignCost.Body(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-trim" => TextTrimCost.Run(args.Length > 1 ? args[1] : null),
+        "bidi-text" => BidiTextCost.Run(args.Length > 1 ? args[1] : null),
         "text-shadow-move" => TextShadowMoveCost.Run(),
         "text-spacing" => TextSpacingCost.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null),
         "text-shadow" => TextShadowCost.Run(args.Contains("--plain")),
