@@ -1,9 +1,10 @@
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // A data grid whose rows are in groups (row DG1e, design §13.1, "行のグループの形"; Issue #2361) over a headless window of 800 × 600.
 // A row is "city/name", and its group is the city: Osaka/Sato, Tokyo/Abe, Osaka/Kato, Tokyo/Baba, Nagoya/Ito, so that Osaka's rows
