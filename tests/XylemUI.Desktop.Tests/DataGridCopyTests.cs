@@ -1,14 +1,17 @@
 using System.Globalization;
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The copy of a data grid's rows (row DG1f, design §13.1, "表のコピー"; the owner's decisions on Issue #2331) over a headless window,
 // in English of the United States. The rows are "r0" to "r9", and the columns: 0 the row's name, 1 an int, 2 a double that may be
 // null, 3 a decimal, 4 a day, 5 a day and time, 6 a bool, 7 a double with a Format, 8 a table's column, which has no value.
+// The app's locales make the tree's text language, and an editor holds text, so the tests are here and not in
+// XylemUI.Primitives.Tests, which CI runs on Linux and macOS without HarfBuzz (testing rule).
 public sealed class DataGridCopyTests
 {
     private const string FirstRow = "r0\t1,234\t1,234.56789\t0.1234567891234567891234567891\t12/26/2026\t12/26/2026, 2:30\u202FPM\tTrue\t2.5 kg\t";
