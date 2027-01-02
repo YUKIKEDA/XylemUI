@@ -141,32 +141,32 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps(locale);
         int wrap = keys.Add("tab");
-        int wrapOn = keys.Add("space");
+        _ = keys.AddUntilSaid("space", ("チェック", "checked"));
         int all = keys.Add("tab");
-        int allOff = keys.Add("space");
-        int allOn = keys.Add("space");
-        int allMixed = keys.Add("space");
+        _ = keys.AddUntilSaid("space", ("チェックなし", "not checked"));
+        _ = keys.AddUntilSaid("space", ("チェック", "checked"));
+        _ = keys.AddUntilSaid("space", ("一部チェック", "half checked"));
         int medium = keys.Add("tab");
         int small = keys.Add("down");
         int mediumAgain = keys.Add("down");
         int volume = keys.Add("tab");
-        int volumeRight = keys.Add("right");
-        int volumeUp = keys.Add("pageup");
-        int volumeHome = keys.Add("home");
-        int volumeEnd = keys.Add("end");
+        _ = keys.AddUntilSaid("right", ("41", "41"));
+        _ = keys.AddUntilSaid("pageup", ("51", "51"));
+        _ = keys.AddUntilSaid("home", ("0", "0"));
+        _ = keys.AddUntilSaid("end", ("100", "100"));
         int priceStart = keys.Add("tab");
-        int priceStartEnd = keys.Add("end");
+        _ = keys.AddUntilSaid("end", ("80", "80"));
         int priceEnd = keys.Add("tab");
         int rating = keys.Add("tab");
-        int ratingRight = keys.Add("right");
+        _ = keys.AddUntilSaid("right", ("評価、4 / 5", "Rating, 4 of 5"));
         int color = keys.Add("tab");
         int colorRight = keys.Add("right");
         int angle = keys.Add("tab");
-        int angleRight = keys.Add("right");
+        _ = keys.AddUntilSaid("right", ("26", "26"));
         int fruit = keys.Add("tab");
-        int fruitDown = keys.Add("down");
+        _ = keys.AddUntilSaid("down", ("Banana", "Banana"));
         int drink = keys.Add("tab");
-        int drinkDown = keys.Add("down");
+        _ = keys.AddUntilSaid("down", ("Tea", "Tea"));
         int font = keys.Add("tab");
         _ = keys.AddUntilSaid("alt+down", ("Consolas 2の3", "Consolas 2 of 3"));
         int symbol = keys.Add("down");
@@ -175,33 +175,20 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("Selection", locale, keys);
 
         log.AssertSaid(wrap, "Wrap lines チェックボックス チェックなし", "Wrap lines check box not checked");
-        log.AssertSaid(wrapOn, "チェック", "checked");
         log.AssertSaid(all, "Select all チェックボックス 一部チェック", "Select all check box half checked");
-        log.AssertSaid(allOff, "チェックなし", "not checked");
-        log.AssertSaid(allOn, "チェック", "checked");
-        log.AssertSaid(allMixed, "一部チェック", "half checked");
         log.AssertSaid(medium, "Medium ラジオボタン チェック 2の3", "Medium radio button checked 2 of 3");
         log.AssertSaid(small, "Small ラジオボタン チェック 1の3", "Small radio button checked 1 of 3");
         log.AssertSaid(mediumAgain, "Medium ラジオボタン チェック 2の3", "Medium radio button checked 2 of 3");
         log.AssertSaid(volume, "Volume スライダー 40", "Volume slider 40");
-        log.AssertSaid(volumeRight, "41");
-        log.AssertSaid(volumeUp, "51");
-        log.AssertSaid(volumeHome, "0");
-        log.AssertSaid(volumeEnd, "100");
         log.AssertSaid(priceStart, "Price スライダー 20", "Price slider 20");
-        log.AssertSaid(priceStartEnd, "80");
         log.AssertSaid(priceEnd, "Price スライダー 80", "Price slider 80");
         log.AssertSaid(rating, "Rating スライダー 評価、3 / 5", "Rating slider Rating, 3 of 5");
-        log.AssertSaid(ratingRight, "評価、4 / 5", "Rating, 4 of 5");
         log.AssertSaid(color, "Color グループ", "Color grouping");
         log.AssertSaid(color, "#0078D4 ラジオボタン チェック 3の5", "#0078D4 radio button checked 3 of 5");
         log.AssertSaid(colorRight, "#FFB900 ラジオボタン チェック 4の5", "#FFB900 radio button checked 4 of 5");
         log.AssertSaid(angle, "Angle スライダー 25", "Angle slider 25");
-        log.AssertSaid(angleRight, "26");
         log.AssertSaid(fruit, "Fruit コンボボックス Apple 折りたたみ", "Fruit combo box Apple collapsed");
-        log.AssertSaid(fruitDown, "Banana");
         log.AssertSaid(drink, "Drink コンボボックス Choose a drink 折りたたみ", "Drink combo box Choose a drink collapsed");
-        log.AssertSaid(drinkDown, "Tea");
         log.AssertSaid(font, "Font コンボボックス Consolas 折りたたみ", "Font combo box Consolas collapsed");
         log.AssertSaid(symbol, "Symbol 選択なし 3の3", "Symbol not selected 3 of 3");
         log.AssertNotSaid(symbol, "AaBbzZ");
@@ -748,8 +735,9 @@ public sealed class SampleSpeechTests
         int review = keys.Add("right");
         int splitter = keys.Add("tab");
         int splitterLeft = keys.Add("left");
+        int splitterEnd = keys.Add("wait:1000");
         int expander = keys.Add("tab");
-        int expanded = keys.Add("space");
+        _ = keys.AddUntilSaid("space", ("展開", "expanded"));
         int general = keys.Add("tab");
         int privacy = keys.Add("tab");
         _ = keys.AddUntilSaid("space", ("展開", "expanded"));
@@ -773,9 +761,8 @@ public sealed class SampleSpeechTests
         // The value is the pane's size in pixels, which the window's size and the scale set (356 on the CI runner): its start alone.
         string splitterStart = log.InLocale("Right 区切り ", "Right separator ");
         Assert.True(log[splitter].Any(said => said.StartsWith(splitterStart, StringComparison.Ordinal)), $"No splitter Right.\n{log}");
-        Assert.NotEmpty(log[splitterLeft]);
+        Assert.NotEmpty(log[splitterLeft].Concat(log[splitterEnd]));
         log.AssertSaid(expander, "Advanced options ボタン 折りたたみ", "Advanced options button collapsed");
-        log.AssertSaid(expanded, "展開", "expanded");
         log.AssertSaid(general, "General ボタン 展開", "General button expanded");
         log.AssertSaid(privacy, "Privacy ボタン 折りたたみ", "Privacy button collapsed");
         log.AssertSaid(group, "Display グループ", "Display grouping");
@@ -1245,6 +1232,9 @@ public sealed class SampleSpeechTests
         _ = keys.Add("shift+tab");
         int graph = keys.Add("shift+tab");
         int selected = keys.Add("end");
+
+        // The frame's number and time differ from run to run: the step cannot wait for the utterance, so a wait gives it time.
+        int selectedEnd = keys.Add("wait:1000");
         int pause = keys.Add("shift+tab");
         _ = keys.Add("f12");
 
@@ -1252,7 +1242,15 @@ public sealed class SampleSpeechTests
 
         AssertSaidWith(log, graph, "Frames", log.InLocale("スライダー", "slider"));
         AssertSaidWith(log, graph, "Frames", "No frame selected");
-        AssertSaidWith(log, selected, "Frame ", " ms");
+        if (
+            !log[selected]
+                .Concat(log[selectedEnd])
+                .Any(said => said.Contains("Frame ", StringComparison.Ordinal) && said.Contains(" ms", StringComparison.Ordinal))
+        )
+        {
+            log.Fail("After End, NVDA did not say the frame and its time.");
+        }
+
         log.AssertSaid(pause, "Pause トグルボタン 押されています", "Pause toggle button pressed");
     }
 
@@ -2058,17 +2056,17 @@ public sealed class SampleSpeechTests
     [InlineData("en")]
     public void Recurrence_WalkedWithTheKeys_ReadsTheRuleTheErrorAndTheStart(string locale)
     {
-        var keys = new KeySteps();
+        var keys = new KeySteps(locale);
         int kind = keys.Add("tab");
         int interval = keys.Add("tab");
         int sunday = keys.Add("tab");
         int monday = keys.Add("right");
-        int none = keys.Add("space");
+        _ = keys.AddUntilSaid("space", ("曜日を 1 つ以上選んでください。", "Choose at least one day."));
         _ = keys.Add("right");
         int wednesday = keys.Add("right");
-        int moved = keys.Add("space");
+        _ = keys.AddUntilSaid("space", ("始まりを 2027年1月6日 に変えました", "The start moved to Jan 6, 2027"));
 
-        SpeechLog log = NvdaRun.Run("Recurrence", locale, keys.Text);
+        SpeechLog log = NvdaRun.Run("Recurrence", locale, keys);
 
         log.AssertSaid(kind, "繰り返し グループ 毎週月曜", "Repeat grouping Every week on Monday");
         log.AssertSaid(kind, "繰り返し コンボボックス 毎週 折りたたみ", "Repeat combo box Weekly collapsed");
@@ -2076,9 +2074,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(sunday, "曜日 グループ", "On grouping");
         log.AssertSaid(sunday, "日曜日 トグルボタン 押されていません", "Sunday toggle button not pressed");
         log.AssertSaid(monday, "月曜日 トグルボタン 押されています", "Monday toggle button pressed");
-        log.AssertSaid(none, "曜日を 1 つ以上選んでください。", "Choose at least one day.");
         log.AssertSaid(wednesday, "水曜日 トグルボタン 押されていません", "Wednesday toggle button not pressed");
-        log.AssertSaid(moved, "始まりを 2027年1月6日 に変えました", "The start moved to Jan 6, 2027");
     }
 
     /// <summary>
@@ -2631,12 +2627,12 @@ public sealed class SampleSpeechTests
     {
         var keys = new KeySteps(locale);
         int quantity = keys.Add("tab");
-        int quantityUp = keys.Add("up");
+        _ = keys.AddUntilSaid("up", ("6", "6"));
         int increase = keys.Add("nvda+shift+right");
         int decrease = keys.Add("nvda+shift+right");
         _ = keys.Add("nvda+shift+left", 2);
         int ratio = keys.Add("tab");
-        int ratioUp = keys.Add("up");
+        _ = keys.AddUntilSaid("up", ("51%", "51%"));
         _ = keys.Add("shift+tab");
         _ = keys.Add("ctrl+a");
         _ = keys.Add("1");
@@ -2646,7 +2642,10 @@ public sealed class SampleSpeechTests
         int problem = keys.Add("shift+tab");
         _ = keys.Add("tab");
         int password = keys.Add("tab");
-        int p = keys.Add("p");
+
+        // NVDA names the asterisk from its symbol table (locale/<language>/symbols.dic). nvda.ini turns off its report of a language
+        // the synthesizer does not support, which the silent synthesizer supports none of, so the first letter is not after it.
+        int p = keys.AddUntilSaid("p", ("アスタリスク", "star"));
         _ = keys.AddUntilSaid("w", ("アスタリスク", "star"));
         int reveal = keys.Add("nvda+shift+right");
         _ = keys.Add("nvda+shift+left");
@@ -2659,11 +2658,9 @@ public sealed class SampleSpeechTests
         SpeechLog log = NvdaRun.Run("TextInput", locale, keys);
 
         log.AssertSaid(quantity, "Quantity スピンボタン 5", "Quantity spin button 5");
-        log.AssertSaid(quantityUp, "6");
         log.AssertSaid(increase, "増加 ボタン", "Increase button");
         log.AssertSaid(decrease, "減少 ボタン", "Decrease button");
         log.AssertSaid(ratio, "Ratio スピンボタン 50%", "Ratio spin button 50%");
-        log.AssertSaid(ratioUp, "51%");
         log.AssertSaid(left, "150 は範囲（0〜100）の外です。", "150 is outside the range 0 to 100.");
         log.AssertSaid(left, "Ratio スピンボタン 51%", "Ratio spin button 51%");
         log.AssertSaid(
@@ -2673,10 +2670,6 @@ public sealed class SampleSpeechTests
         );
         log.AssertSaid(password, "Password エディット 保護付き ブランク", "Password edit protected blank");
 
-        // NVDA names the asterisk from its symbol table (locale/<language>/symbols.dic). nvda.ini turns off its report of a language
-        // the synthesizer does not support, which the silent synthesizer supports none of, so the first letter is not after it.
-        string asterisk = log.InLocale("アスタリスク", "star");
-        Assert.True(log[p].Any(said => said.EndsWith(asterisk, StringComparison.Ordinal)), $"No asterisk.\n{log}");
         log.AssertSaid(reveal, "パスワードを表示 トグルボタン 押されていません", "Show password toggle button not pressed");
         for (int step = p; step <= focus; step++)
         {
@@ -3277,17 +3270,17 @@ public sealed class SampleSpeechTests
     [InlineData("en")]
     public void Colors_WalkedWithTheKeys_ReadsTheNamesAndValues(string locale)
     {
-        var keys = new KeySteps();
+        var keys = new KeySteps(locale);
         int area = keys.Add("tab");
-        int areaLeft = keys.Add("left");
-        int areaHome = keys.Add("home");
-        int areaEnd = keys.Add("end");
+        _ = keys.AddUntilSaid("left", ("青、色相 240、彩度 99、明度 100", "Blue, Hue 240, Saturation 99, Value 100"));
+        _ = keys.AddUntilSaid("home", ("白、色相 240、彩度 0、明度 100", "White, Hue 240, Saturation 0, Value 100"));
+        _ = keys.AddUntilSaid("end", ("青、色相 240、彩度 100、明度 100", "Blue, Hue 240, Saturation 100, Value 100"));
         int hue = keys.Add("tab");
-        int hueRight = keys.Add("right");
-        int hueLeft = keys.Add("left");
+        _ = keys.AddUntilSaid("right", ("241", "241"));
+        _ = keys.AddUntilSaid("left", ("240", "240"));
         int opacity = keys.Add("tab");
-        int opacityLeft = keys.Add("left");
-        int opacityRight = keys.Add("right");
+        _ = keys.AddUntilSaid("left", ("99", "99"));
+        _ = keys.AddUntilSaid("right", ("100", "100"));
         int model = keys.Add("tab");
         int hex = keys.Add("tab");
         int red = keys.Add("tab");
@@ -3295,22 +3288,15 @@ public sealed class SampleSpeechTests
         int blue = keys.Add("tab");
         int alpha = keys.Add("tab");
 
-        SpeechLog log = NvdaRun.Run("Colors", locale, keys.Text);
+        SpeechLog log = NvdaRun.Run("Colors", locale, keys);
 
         log.AssertSaid(
             area,
             "カラー ピッカー スライダー 青、色相 240、彩度 100、明度 100",
             "Color picker slider Blue, Hue 240, Saturation 100, Value 100"
         );
-        log.AssertSaid(areaLeft, "青、色相 240、彩度 99、明度 100", "Blue, Hue 240, Saturation 99, Value 100");
-        log.AssertSaid(areaHome, "白、色相 240、彩度 0、明度 100", "White, Hue 240, Saturation 0, Value 100");
-        log.AssertSaid(areaEnd, "青、色相 240、彩度 100、明度 100", "Blue, Hue 240, Saturation 100, Value 100");
         log.AssertSaid(hue, "色相 スライダー 240", "Hue slider 240");
-        log.AssertSaid(hueRight, "241");
-        log.AssertSaid(hueLeft, "240");
         log.AssertSaid(opacity, "不透明度 スライダー 100", "Opacity slider 100");
-        log.AssertSaid(opacityLeft, "99");
-        log.AssertSaid(opacityRight, "100");
         AssertSaidWith(log, model, log.InLocale("カラー モデル コンボボックス", "Color model combo box"), "RGB");
         AssertSaidWith(log, hex, log.InLocale("16 進数 エディット", "Hex edit"), "#0000FFFF");
         log.AssertSaid(red, "赤 スピンボタン 0", "Red spin button 0");
