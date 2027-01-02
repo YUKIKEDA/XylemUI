@@ -4787,6 +4787,7 @@ Rejected:
   - 今のまま地の内側に描く（Issue #1095 のコメント 7973535635 の前の形）。棒が 1 しか見えない
   - ツリーの輪を、WinUI の TreeViewItem と同じく行の上下へ 1 はみ出して描く（`TreeViewItem.xaml` 11 行目の `FocusVisualMargin` の `0,-1,0,-1`）。一覧の箱が行の外を切り抜くので、最初と最後の行の輪が欠ける
   - 表も同じ時に変える。表には棒が無く、選択の枠に輪が重なる別の形なので、表のフォーカスの輪の提案と一緒に決める
+  - 輪を置く距離を、WinUI の `FocusVisualMargin`（`Thickness`、`microsoft.ui.xaml.coretypes.idl` 2498 行目）と同じく、4 辺をまとめた 1 つの値で持つ。今の使い道は、一覧の行（4 辺とも 1）と列で階層を見せる一覧の行（左 9・右 3・上下 1）で、どちらも上と下が同じなので、`InnerRing` の `Inset` と左右の上書き（`InsetLeft`・`InsetRight`）にした（[オーナーの答え](https://github.com/YUKIKEDA/XylemUI/pull/1813#issuecomment-8298982469)）
 
 ## 列で階層を見せる一覧の見た目（行 B4 の実装の 13d）
 
