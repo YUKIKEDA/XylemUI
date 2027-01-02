@@ -6154,6 +6154,10 @@ Rejected:
   - 文言に差し込む値を、いつも全部囲う（並びが変わらない値にも見えない文字が入り、日本語や英語だけのアプリでも、文字列を比べるテストや検索が合わなくなる。Mozilla の Fluent の形。2026-12-27 にオーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8113085855)）
   - タイ語などの折り返しを行 P03a に含める、または対応しない
   - 画面の配置の反転（行 P03b）を先に作る
+  - コードの行の向きも、ふつうの文と同じく中身から決める（[2026-12-27 にオーナーが、いつも左から右にすると決定](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8116412483)。右から左のコメントだけの行で、`//` と字下げが右側へ移り、上下の行とそろわない。CodeMirror は、行ごとに向きを決めるかをアプリが選ぶ設定を持つ）
+  - 欄より長い右から左の文を、開いた時に左の端から見せる（[オーナーが、文の始まりを見せると決定](https://github.com/YUKIKEDA/XylemUI/issues/2131#issuecomment-8119862402)。文の終わりが見え、読み始める所はフォーカスが来るまで見えない。Flutter のコードはこの形である）
+  - 向きの決め方を付けない欄は、周りの部品の値に従わず、いつも打った中身で決める（[オーナーが、周りに従うと決定](https://github.com/YUKIKEDA/XylemUI/issues/423#issuecomment-8296765771)。容器に `Layout` を付けても、中の欄だけが従わない。WinUI の欄の既定は `DetectFromContent` である。コミット `63a885f` の `dxaml/xcp/core/native/text/Controls/TextBoxBase.h` 483 行目）
+  - チップの付いた欄で、右から左の文字の頭で → を押すとチップへ移る（[オーナーが、← で文字の左の端まで進み、もう 1 回でチップへ移ると決定](https://github.com/YUKIKEDA/XylemUI/issues/423#issuecomment-8296827645)。チップは文字の左に並ぶので、→ がキーと逆の側へ動く）
 
 ---
 
@@ -6382,3 +6386,14 @@ Rejected:
   - Chromium の `img` の形（置き換え要素の auto の幅は、絵の幅のまま。40×20 で Block からはみ出す）。伸ばした Flex の列の中の絵（30×15）と値が変わる
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
+
+## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:
+  見出しの行が今の行の間、`CurrentCell` は `null` である。覚えていた列は表の内に持ち、↓ でデータの行へ戻るとその列に戻る。今のグループをアプリが読む口は足さない。
+
+Reason:
+  公開の型 `Signal<DataGridCellKey<TKey, TColumnKey>?>` を変えずに済む。Avalonia DataGrid 12.1.2 も、見出しの上では今の行の項目を `null` にする（`DataGrid.cs` 1885〜1888 行目）。WinUI の TableView（microsoft-ui-xaml `63a885f3d6`）は、今のセルをアプリに見せない。口は後から足しても、今のアプリは壊れない。
+
+Rejected:
+  - 見出しも表せる値にする（`CurrentCell` の型に見出しの鍵を足す）。公開の型が変わり、今のセルを読むアプリが全部、見出しの場合を扱う必要が出る。上流の 2 つにも、今のグループを渡す口は無い

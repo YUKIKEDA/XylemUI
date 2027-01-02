@@ -279,6 +279,9 @@
 //   datagrid-edit              no window: Primitive.DataGrid over the same rows and columns set 3 px a frame across, then down,
 //                              with read-only columns and, when built with them, editable ones, each with a cell look and with
 //                              none: the same figures (row DG1, Issue #1822, TableCost.cs)
+//   datagrid-sort              no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, sorted by one
+//                              column and by three, rising and falling in turn: the milliseconds and the bytes of a sort with its
+//                              frame, and the frame that changes nothing (row DG1b, DataGridSortCost.cs)
 //   propertygrid               no window: Primitive.PropertyGrid of 1,000 items in 10 categories: a letter typed and Backspace in
 //                              its search field that keep the items and that filter them, the list's scroll, and Tab across its
 //                              editors: the input, layout, and frame stages and the bytes of each step (row B4, PropertyGridCost.cs)
@@ -701,6 +704,7 @@ return SceneErrors.Finish(
         "table-scroll" => TableScrollCost.Run(),
         "timeline" => TimelineCost.Run(),
         "table" => TableCost.Run(),
+        "datagrid-sort" => DataGridSortCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
         "propertygrid" => PropertyGridCost.Run(),
