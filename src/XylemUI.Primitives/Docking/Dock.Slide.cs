@@ -84,7 +84,7 @@ public static partial class Primitive
         private Element SlidPanel(string id)
         {
             Panel panel = _panels[id];
-            Element content = Row(panel.Content.Place().FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0);
+            Element content = Fill(Row(Fill(Placed(panel.Content))));
             panel.SlidContent = content.Node;
             Element group = content;
             if (_dress.Slide is { } dress)
@@ -99,7 +99,7 @@ public static partial class Primitive
                     Close = () => _ = TryClose(id),
                     Menu = () => MenuOf(id),
                 };
-                group = Column(dress.Header(tool).FlexShrink(0), content.MinHeight(0)).FlexGrow(1).MinWidth(0);
+                group = Fill(Column(dress.Header(tool).FlexShrink(0), content.MinHeight(0)));
             }
 
             NodeHandle node = group.Node;

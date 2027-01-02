@@ -105,8 +105,13 @@ internal static class DockCost
         private readonly Size _size;
         private readonly Signal<DockLayout> _layout;
         private readonly Dictionary<string, NodeHandle> _contents = [];
+        private readonly HashSet<NodeHandle> _texts = [];
+        private readonly HashSet<NodeHandle> _rows = [];
         private DockLayout? _pressed;
         private int _step;
+        private int _layouts;
+        private int _textLayouts;
+        private int _rowLayouts;
         private bool _moved;
 
         public DockScene(Func<DockLayout, DockLayout> shape, int rows, Size size)
@@ -142,6 +147,12 @@ internal static class DockCost
             _frames.RunFrame();
             FirstFrame = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
             _frames.RunFrame();
+            _tree.LayoutRunHook = node =>
+            {
+                _layouts++;
+                _textLayouts += _texts.Contains(node) ? 1 : 0;
+                _rowLayouts += _rows.Contains(node) ? 1 : 0;
+            };
         }
 
         // The microseconds of making the dock and of its first frame.
@@ -149,7 +160,7 @@ internal static class DockCost
 
         public int Nodes => Count(_root);
 
-        // Times the stages of an input's frame over the samples, after a warm-up; then the bytes of a number of frames. The warm-up of a
+        // Times the stages of an input's frame over the samples, after a warm-up; then the bytes and the layouts of a number of frames. The warm-up of a
         // sweep is two of them: a text keeps its lines at the last four widths, and each of the four grows when it first meets a width
         // that gives the text more lines. From the third sweep on, the drag allocates nothing.
         public void Write(Report report, string name, Action input, int frames, int warmUp = 40)
@@ -187,6 +198,7 @@ internal static class DockCost
             report.Number(name + "_draw_stage_us_p50", Median(draws));
             report.Number(name + "_frame_us_p50", Median(wholes));
             report.Number(name + "_frame_us_max", wholes.Max());
+            (int layoutsBefore, int textsBefore, int rowsBefore) = (_layouts, _textLayouts, _rowLayouts);
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < frames; i++)
             {
@@ -195,6 +207,9 @@ internal static class DockCost
             }
 
             report.Number(name + "_bytes_per_frame", (double)(GC.GetAllocatedBytesForCurrentThread() - before) / frames);
+            report.Number(name + "_layouts_per_frame", (double)(_layouts - layoutsBefore) / frames);
+            report.Number(name + "_text_layouts_per_frame", (double)(_textLayouts - textsBefore) / frames);
+            report.Number(name + "_row_layouts_per_frame", (double)(_rowLayouts - rowsBefore) / frames);
         }
 
         public void Resize()
@@ -278,6 +293,8 @@ internal static class DockCost
                 }
 
                 made[r] = Row(children);
+                _ = _texts.Add(children[0].Node);
+                _ = _rows.Add(made[r].Node);
             }
 
             Element column = Column(made);

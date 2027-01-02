@@ -516,7 +516,7 @@ public static partial class Primitive
                     .For(
                         Computed.Create<IReadOnlyList<GroupView>>(() => _dock._zoomShown.Get() == this ? [] : [this]),
                         static g => g,
-                        static g => g.Get().View.Place().FlexGrow(1).MinWidth(0)
+                        g => Fill(_dock.Placed(g.Get().View))
                     );
 
             // Selects a tab, with the focus going with it.
@@ -556,11 +556,12 @@ public static partial class Primitive
                     _shown,
                     static id => id,
                     TabStripState<string, string>.LookOf(look => _dock.TabLook(look, dress)),
-                    id => _dock.Used(id.Get(), _dock._panels[id.Get()].Content.Place()),
+                    id => _dock.Used(id.Get(), _dock.Placed(_dock._panels[id.Get()].Content)),
                     dress?.Strip?.Invoke(options) ?? options,
                     null
                 );
                 dress?.Root?.Invoke(element);
+                _ = _tabs.Content.FlexBasis(0);
                 Node = element.Node;
                 _ = new Element(_dock._tree, _tabs.Strip.Frame).On(PointerEventKind.Down, EventPhase.Bubble, PressStrip);
                 _dock._groupAt[Node] = this;

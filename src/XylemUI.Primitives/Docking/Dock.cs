@@ -87,8 +87,8 @@ public static partial class Primitive
             _strings = PrimitiveStrings.Use();
             _owner = Scope.CurrentRef;
             Element root = Row();
-            Element main = Row().FlexGrow(1).MinWidth(0);
-            Element front = Row().FlexGrow(1).MinWidth(0);
+            Element main = Fill(Row());
+            Element front = Fill(Row());
             (_tree, _root, _main, _front) = (root.Tree!, root.Node, main.Node, front.Node);
             Hide(_front, true);
             _announcer = BurstAnnouncer.Use(_tree, AnnouncePriority.Normal, strings => _said(strings));
@@ -101,7 +101,7 @@ public static partial class Primitive
             _tree.AppendChild(_main, Strip(_edges[2]).Node);
             _tree.AppendChild(_root, _main);
             Computed<IReadOnlyList<GroupView>> zoomed = Computed.Create<IReadOnlyList<GroupView>>(() => _zoomShown.Get() is { } group ? [group] : []);
-            _ = front.For(zoomed, static g => g, static g => g.Get().View.Place().FlexGrow(1).MinWidth(0));
+            _ = front.For(zoomed, static g => g, g => Fill(Placed(g.Get().View)));
             _tree.AppendChild(_root, _front);
             TakeDrops(root);
 
@@ -177,10 +177,30 @@ public static partial class Primitive
             return [new AreaPane((int)edge.Side!, pane, () => Region(edge))];
         }
 
+        // Lets a box take the room its parent has left, whatever its content: the basis of 0 keeps the layout from measuring the content
+        // first, at each level of the dock.
+        private static Element Fill(Element box) => box.FlexGrow(1).FlexBasis(0).MinWidth(0);
+
+        // Shows a movable content in a cell that is as large as the place, where its own cell is at least as large as the content: that
+        // one measures the content several times a layout, and a content in a content multiplies it.
+        private Element Placed(MovableContent content)
+        {
+            Element box = content.Place();
+            TrackSize fill = Track.MinMax(Track.Px(0), Track.Fr(1));
+            _tree.SetStyle(
+                box.Node,
+                _tree.WrittenStyleOf(box.Node) with
+                {
+                    Algorithm = new LayoutAlgorithm.Grid(new GridProps { Columns = [fill], Rows = [fill] }),
+                }
+            );
+            return box;
+        }
+
         // The content between two strips, with the tools that slide out over it.
         private Element Body(Element view, Area first, Area last)
         {
-            Element slides = Row(view.FlexGrow(1).MinWidth(0)).FlexGrow(1).MinWidth(0).MinHeight(0);
+            Element slides = Fill(Row(Fill(view))).MinHeight(0);
             _tree.AppendChild(slides.Node, Slide(first).Node);
             _tree.AppendChild(slides.Node, Slide(last).Node);
 
@@ -194,7 +214,7 @@ public static partial class Primitive
             Computed<IReadOnlyList<DockNodeView>> shown = Computed.Create<IReadOnlyList<DockNodeView>>(() =>
                 area.Root.Get() is { } root ? [root] : []
             );
-            Element region = Row().For(shown, static v => v, static v => v.Get().Build().FlexGrow(1).MinWidth(0));
+            Element region = Row().For(shown, static v => v, static v => Fill(v.Get().Build()));
             NodeHandle node = region.Node;
             area.Region = node;
             _ = Effect.Create(() =>
