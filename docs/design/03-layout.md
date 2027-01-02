@@ -1234,3 +1234,113 @@ public readonly record struct IconGlyph { public bool MatchDirection { get; init
 - 部品ごとに、キー、位置、ドラッグを右から左で確かめる。`Fluent.ChatBubble` では、行の始めの 5 分の 1 の空きが右に、吹き出しが左に来ることを確かめる（§13.1「チャットの見本と吹き出し」）
 - 今の動きを確かめているテスト（`TableTests.RightToLeft_KeepsTheHeaderAndItsGrips_LeftToRight`、`VirtualListTests` の `Spans_RightToLeft_CountTheStartsFromTheStripsLeft`）は、ロケールをアラビア語にして作るので、P03b9 の 2 つ目までそのまま通る。そこで、この節の形に書き直す
 - Fluent の見本の絵を、ライト、ダーク、ハイコントラストで撮り、1 枚ずつ見る
+
+### 3.6 縦書きの配置（行 P03c、Issue #2487）
+
+日本語の縦書きの画面で、行を上から下へ組み、行を右から左（または左から右）へ送る。この節は配置を扱い、文字の組み方は §4.15 が扱う。ほかの節の「行 P03c」は、この 2 つの節を指す。
+
+オーナーの答えは 2 つの記録にある: [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303187176)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303293198)。比べる相手は CSS Writing Modes Level 4（CR 2019-07-30）である。WinUI、Flutter、Avalonia、GPUI には縦書きが無い。WinUI の `TextBlock` は読む向きを左から右と右から左にしか設定しない（microsoft-ui-xaml の `dxaml/xcp/core/text/TextBlock.cpp` 1454〜1490 行目）。SkParagraph の向きは `kRtl` と `kLtr` だけである（skia の `modules/skparagraph/include/DartTypes.h` 61〜64 行目）。Avalonia の `FlowDirection` も `LeftToRight` と `RightToLeft` だけである（`src/Avalonia.Base/Media/FlowDirection.cs`）。DirectWrite と Pango は文の中だけを縦に組む。
+
+```csharp
+// 書字の向き。§8.3 の 3 つの値で、名前は CSS の writing-mode から（2 巡目）
+public enum WritingMode : byte { HorizontalTb, VerticalRl, VerticalLr }
+
+// どの要素にも付けられる。中の要素が受け継ぐ。null は、外側の向きに従う形へ戻す（Direction と同じ、§3.5）
+public static Element WritingMode(this Element e, WritingMode? value);
+
+// 要素の今の書字の向き。変わると知らせる（DirectionOf と同じ、§3.5）
+public static IReadOnlySignal<WritingMode> WritingModeOf(this Element e);
+
+// 横書きでも縦書きでも同じ意味になる大きさと余白（2 巡目）。引数の順は、Padding の (left, top, right, bottom) を行の向きに読み替えた順
+public static Element InlineSize(this Element e, float size);
+public static Element BlockSize(this Element e, float size);
+public static Element PaddingLogical(this Element e, float inlineStart, float blockStart, float inlineEnd, float blockEnd);
+public static Element MarginLogical(this Element e, float inlineStart, float blockStart, float inlineEnd, float blockEnd);
+```
+
+アプリは、今ある関数と合わせて次のように書く。
+
+```csharp
+Column(
+        Text("吾輩は猫である。名前はまだ無い。").FontSize(18),
+        Text(static (ref NodeTextWriter t) =>
+        {
+            t.Write("令和");
+            using (t.CombineUpright())
+            {
+                t.Write("7");
+            }
+
+            t.Write("年");
+        }),
+        Row(Button("前へ", Prev), Button("次へ", Next)).WritingMode(WritingMode.HorizontalTb))
+    .WritingMode(WritingMode.VerticalRl)
+    .Language(TextLanguage.FromTag("ja"))
+    .PaddingLogical(16, 24, 16, 24)
+```
+
+**縦書きにできる部品（決定、1 巡目）**
+
+- 並べる箱（Flex、Block、Grid）、文字の葉、入力欄（`TextBox` と、書式付きの文章を編集する部品）である
+- ほかの部品（ボタン、メニュー、一覧、表、予定表など）は、縦書きの親の中でも横書きで組む。縦書きの親の中の横書きの部品は、CSS の直交する流れ（orthogonal flow）になる（下の「直交する流れ」）
+- 導いた: 部品の中の向きは、部品が自分で `.WritingMode(WritingMode.HorizontalTb)` を書いて決める。アプリが縦書きの親を置いても、部品の見た目は変わらない
+
+**並び（導いた: §8.3 の「Flex/Blockのmain/cross軸入れ替え」と CSS）**
+
+- §8.3 は「Flex/Blockのmain/cross軸入れ替えロジックは水平レイアウト確立後に着手」と書く。入れ替える軸は、CSS と同じく行の向き（inline）とその直交の向き（block）である。CSS Flexbox の `row` は行の向きに並ぶ（CSS Flexbox 1 §5.1 の `row`: 「The flex container’s main axis has the same orientation as the inline axis of the current writing mode.」）
+- `Row` は行の向きに並ぶ。縦書きのページでは上から下である。`Column` は送りの向きに並ぶ。`VerticalRl` では右から左、`VerticalLr` では左から右である
+- Block の子は送りの向きに積む。`VerticalRl` では右の端から左へ積む
+- Grid の列は行の向き、行は送りの向きになる。線の番号は、列が上から、行が `VerticalRl` では右から数える。直交する流れの subgrid は、トラックを測る順が入れ子のグリッドと逆になる（CSS Grid 2 §12.1 の注、§3.3「P02f2 で入れる形」）
+- `Start`・`End` などの揃えは、その軸の始まりと終わりの端である。`Direction.Rtl` は行の向きを逆にする。縦書きで `Rtl` の行は下から上へ並ぶ（CSS Writing Modes 4 §2.1 の `direction`）
+
+**大きさと余白（導いた: CSS Writing Modes 4 §7.2）**
+
+- `Width`・`Height`・`MinWidth` などは、縦書きでも画面の横と縦のままである。CSS も「The height properties (height, min-height, and max-height) refer to the physical height」と書く
+- `Padding(left, top, right, bottom)` と `Margin` の 4 辺も画面の辺のままである。`PaddingDirectional`（§3.5）の始まりと終わりも、縦書きの中でも画面の横の 2 辺を `Direction` で読んだ物のままで、行の向きには従わない。行の向きで書くのは `PaddingLogical` と `MarginLogical` だけである。縦書きで `PaddingLogical` の `inlineStart` は上、`blockStart` は `VerticalRl` では右である
+- `InlineSize` と `BlockSize` は、行の向きと送りの向きの大きさである。縦書きでは `InlineSize` が高さ、`BlockSize` が幅になる。`Width` と `InlineSize` の両方を呼ぶと、後に呼んだ方が、その軸の値を書く（§3.5 の `Padding` と `PaddingDirectional` と同じ）
+- `%` の余白は、CSS と同じく、包む箱の行の向きの大きさに対して解く（CSS Writing Modes 4 §7.2）
+
+**直交する流れ（導いた: CSS Writing Modes 4 §7.3）**
+
+- 縦書きの親の中の横書きの子（またはその逆）は、子の行の向きが親の送りの向きになる。子の行の向きの大きさが決まっていない時は、CSS §7.3.1 の代わりの大きさで組む。包む箱の内側の最大の大きさ（最小で下を切る）、一番近いスクロールする箱の内側の大きさ、窓の大きさのうち、一番小さい物である
+- 大きさを何も書かない横書きのボタンは、この大きさの中で自分の内容の幅になる。並べ直しと測るだけの実行（§3.2）は、この大きさを空きとして渡す
+
+**スクロール（決定、2 巡目）**
+
+- 縦書きの長いページは横にスクロールする。`VerticalRl` の横の位置は、右から左の配置と同じく右の端が 0 である（§3.5「横のスクロール」）
+- 横にだけスクロールする箱の上で、Shift の無い縦のホイールを回すと、文の先へ進む。下へ回すと、`VerticalRl` では左へ、`VerticalLr` では右へ動く。FlipView の縦のホイール（§3.4.1「横の FlipView への縦のホイール」）と同じ内部の口で受ける。Shift を押した縦のホイールは今のまま横に動く
+- Gecko も、縦書きの中の縦のホイールを、`vertical-rl` では下へ回すと左へ動かす（Mozilla の bug 1358017「autodir」）。Chromium と WebKit は、横にだけスクロールする箱に縦のホイールを渡さない（二次の情報で、ソースは読めていない）
+- キーのスクロール（§7「キーボードでのスクロール」）は、画面の向きのままである。←は左へ、→は右へ動く。PageUp と PageDown、Home と End は、縦が無く横が `Scroll` の時は横に働く（今の決まり）。導いた: `VerticalRl` では、Home は右の端（文の始まり）、End は左の端へ動く
+
+**木の中の持ち方（導いた: §3.5 と同じ形）**
+
+- 自分の書字の向きを持つのは、`.WritingMode` で値を書いたノードだけである。木の側の表に持つ
+- 解いた向きは、右から左の向きのビット（§3.5）と同じく、ノードごとの `LayoutStyle` に書く。値は 3 つなので 2 ビット要る。作り手の選択: `LayoutStyle` の大きさを変えずに空きのビットに収められるかは、P03c4 で `Unsafe.SizeOf` を読んで確かめる。収まらない時は、大きくなる分を測って PR に書く
+- 向きが変わったノードだけに、並べ直しと描き直しの印を付ける。測った大きさのキャッシュ（§3.2）の鍵に、向きのビットを入れる
+
+**実装の分け方**
+
+ロードマップの行 P03c1〜P03c7 である。設計の PR は数に入れない。
+
+| 行 | 入れる物 | 先に要る物 |
+| --- | --- | --- |
+| P03c1 | UAX #50 の表、縦の整形（TTB、`vert`、縦の寸法と無い時の代わり、寝かせる run） | — |
+| P03c2 | 文字の葉の縦の行: 折り返し、並べ方、寝かせた字形の描画、測る大きさの入れ替え、`vhal` の約物の空き、「、」「。」の右上への移し | P03c1 |
+| P03c3 | `TextOrientation`（`Mixed`・`Upright`・`Sideways`）と縦中横（範囲と自動） | P03c2 |
+| P03c4 | 配置: `WritingMode` の持ち方、Flex と Block の軸、直交する流れ、`InlineSize` などの 4 つの口、スクロールとホイール | P03c2、P03b3 |
+| P03c5 | Grid と subgrid の縦書き | P03c4、行 P02f2 |
+| P03c6 | 編集: キャレット、選択、当たり判定、キー、IME（TSF）、UIA、下線の側 | P03c3、P03c4 |
+| P03c7 | 公開と Gallery の縦書きのページ、NVDA と Narrator の確かめ | ほかの全部 |
+
+**途中の段: P03c7 まで、アプリには縦書きが見えない（導いた: `.cursor/rules/design-docs.mdc` の分けた設計の規則、`.cursor/rules/scope.mdc`）**
+
+- 今は縦書きの部分的な対応が無い。どの段でも、今ある画面は変わらない。残す経路も、消す経路も無い
+- `WritingMode`、`.WritingMode`、`WritingModeOf`、`TextOrientation`、`CombineDigits`、`CombineUpright`、`InlineSize`、`BlockSize`、`PaddingLogical`、`MarginLogical` は、P03c7 まで internal にする。使うのはテストだけである。P03c7 で一度に公開する
+- 導いた: `InlineSize` などの 4 つの口は、横書きだけでも意味を持つが、縦書きと同じ PR で公開する。横書きだけの段で公開すると、縦書きの入った時に `PaddingDirectional` との違いを後から説明することになる
+
+**確かめ方**
+
+- 縦書きを使わない画面で、並べ直しと描画の時間と割り当てが、main のばらつきの中にあることを、P03c2 と P03c4 で N100 で測る
+- 同じ木を横書きと縦書きで組み、縦書きの配置が、横書きの配置を 90 度回して行の送りを入れ替えた物になることを、Flex・Block・Grid と直交する流れで確かめる
+- 実行中に向きを替えると、初めからその向きで作った時と同じ配置になることを確かめる
+- 縦書きのページの絵を、ライト、ダーク、ハイコントラストで撮り、1 枚ずつ見る

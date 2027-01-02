@@ -2858,3 +2858,93 @@ element.TextSpacing(TextSpacing.TrimPunctuation | TextSpacing.AutoSpace);
 - **キャレットと選択:** コピーした文字と読み上げの文字が変わらないこと、キャレットが空きを 1 歩で越えること
 
 ---
+
+### 4.15 縦書きの文字（行 P03c、Issue #2487）
+
+縦書きの文字の葉と入力欄で、字を上から下へ組む。配置（並び、大きさ、スクロール）は §3.6 が扱う。オーナーの答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303187176) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2487#issuecomment-8303293198) にある。比べる相手は CSS Writing Modes Level 4、CSS Text Decoration Level 3、UAX #50、JLREQ（W3C の日本語組版処理の要件）、HarfBuzz である。
+
+```csharp
+// 縦書きの中の字の向き。名前は CSS の text-orientation から（2 巡目）。既定は Mixed
+public enum TextOrientation : byte { Mixed, Upright, Sideways }
+public static Element TextOrientation(this Element e, TextOrientation value);   // FontSize と同じく受け継ぐ
+// SpanStyle に足す欄: 範囲の中の字の向き（1 語だけ立てる、寝かせる）
+//   TextOrientation? Orientation = null
+
+// 縦中横。名前は CSS の text-combine-upright から（2 巡目）
+public static Element CombineDigits(this Element e, int digits);               // digits n。2〜4、0 は切る（既定）
+public static TextSpanScope CombineUpright(this ref NodeTextWriter writer);     // all。範囲の形（§4.8 の書き手）
+```
+
+**字の向き（決定、1 巡目: 選べるようにする）**
+
+- 導いた: 字ごとの向きは UAX #50 の Vertical_Orientation で決まる。値は 4 つで、U は立てる、R は右へ 90 度寝かせる、Tu と Tr は縦用の字形を使い、無ければ Tu は立て、Tr は寝かせる（UAX #50 §3.1 の表 1）
+- `Mixed` は、U・Tu・Tr を立て、R を寝かせる（CSS Writing Modes 4 §5.1.2）。日本語は立ち、英単語は寝る
+- `Upright` は、すべての字を立てる。その範囲の BiDi の向きは左から右として扱う（CSS §5.1）
+- `Sideways` は、すべての字を右へ 90 度寝かせる（CSS §5.1）
+- 導いた: UAX #50 の表は、UAX #9 と UAX #14 の表と同じく、`vendor/versions.lock` の UCD の `VerticalOrientation.txt` から生成器で作る（上の「表の作り方」）
+
+**整形（導いた）**
+
+- 立てる字の run は、HarfBuzz のバッファの向きを `HB_DIRECTION_TTB` にして整形する。HarfBuzz は TTB のバッファに `vert` と `vkrn` を自分で掛け、`kern`・`liga`・`calt` などの横だけの機能を掛けない（harfbuzz の `src/hb-ot-shape.cc`）
+- `vrt2` は使わない。OpenType の機能の登録簿は `vrt2` を `vert` と一緒に使うことを禁じ、CSS も `vrt2` を使わない（CSS Writing Modes 4 §5.1.2）。§8.3 の `vrt2` の記述は、この節で直した
+- 送りと原点は、書体の `vmtx` と `VORG` から HarfBuzz が読む（`hb_font_get_glyph_v_advances`、`hb_font_get_glyph_v_origins`）。`vmtx` の無い書体では、HarfBuzz の代わりの値（送りは 1 em）を使う。CSS も、縦の寸法の無い書体では作ることを求める（CSS §5.1.1）
+- 寝かせる run は、横書きと同じく横の寸法と機能で整形し、右へ 90 度回して置く。機能は横書きと同じで、書体に `vrtr` があれば掛ける（CSS §5.1.1）。回した run のベースラインは、行の中央のベースラインに合わせる（CSS Writing Modes 4 §4.2 の縦書きの既定のベースライン `central`）
+- `vert` の無い書体の約物（決定、2 巡目: 右上へ移す）: HarfBuzz は、書体が `vert` を持たない時、Unicode の縦の形（U+FE10〜U+FE19 など）の字形が書体にあれば、それに替える（`hb_ot_rotate_chars`）。それも無い時、「、」と「。」（Tu）は横書きの字形のまま立ち、マスの左下に来る。この 2 つは、字形をマスの右上へ、横と縦に半角ずつ移して置く（JLREQ の縦書きの句読点の位置）。「」（）ー〜などの Tr の字は、縦の形が無ければ寝かせるので、移さない。作り手の選択: `vert` が効いたかは、横書きの字形の番号と比べて見分ける
+- 約物の空き（§4.14）は、縦書きでは `halt` の代わりに `vhal` を使う。`vchw` は使わない。登録簿は、JLREQ の空きを自分で組む処理系に `vchw` を使わないよう書く
+
+**縦中横（決定、1 巡目: 範囲の指定と自動の両方）**
+
+- `CombineUpright` の範囲の字と、`CombineDigits(n)` が指す、前後が数字でない n 桁以下の ASCII の数字の並びを、1 字分のマスに横に組む（CSS Writing Modes 4 §9.1）。横書きでは何もしない
+- 組み方（導いた: CSS §9.1.2・§9.1.3）: 範囲の字を横書きで整形し、1 em の正方形に収めて中央に置く。全角の字は、先に全角でない字に替える（§9.1.3.1）。幅が 1 em を越える時は、書体に `hwid`・`twid`・`qwid` があれば使い、それでも越える時は横だけを縮める（作り手の選択: CSS は縮め方を決めない）
+- 範囲の中では折り返さない。折り返しは、範囲を中身のままの字として扱う。約物の空きと両端揃えは、範囲を 1 つの字（U+FFFC）として扱う（CSS §9.1.2）
+- 導いた: キャレットは範囲の中の字の間にも止まり、その時は範囲の中で横に並んだ字の間に縦の棒で出す。CSS は選択を決めていない
+
+**行（導いた）**
+
+- 行の高さ（`LineHeight`）は、縦書きでは行の幅になる。行は送りの向き（`VerticalRl` では右から左）に並ぶ
+- `TextAlignment` の `Start` は行の上の端、`End` は下の端である（§4.12 の「書字の向き」と同じく、`Direction.Rtl` の行では逆）
+- 縦書きで測った大きさ（§3.2「文字の葉」）は、幅と高さを入れ替えて返す。折り返す幅は、包む箱の高さである
+
+**装飾の線**
+
+- 取り消し線は、行の中央を通す（CSS Text Decoration 3 §2.1）
+- 下線の側（提案（オーナーの確認待ち））: 言語が日本語か中国語の文は右、ほかの言語は左に引く。CSS Text Decoration 3 の付録 B の既定のスタイルシートが、日本語に `text-underline-position: right` を書く。ほかの言語の `auto` は、アルファベットのベースラインより下、つまり左に引く（同 §2.5）。もう 1 つの案は、言語によらずいつも右である
+
+**キャレットと選択（作り手の選択: CSS の行の箱から）**
+
+- キャレットは、行の幅いっぱいの横の棒である。太さは横書きのキャレットの幅と同じである
+- 選択は、行ごとに 1 本の縦の帯で、選んだ字の範囲の高さと行の幅を持つ
+
+**キー（導いた: 画面の向き。Gecko の bug 1077515 と Word）**
+
+- ↑ は前の字、↓ は次の字へ動く（行に沿って）。← と → は隣の行へ移る。`VerticalRl` では ← が次の行、→ が前の行である。`VerticalLr` では逆である。行を移る時は、今と同じく画面の縦の位置を保つ（§4.2 の「↑ と ↓」を縦に読み替えた物）
+- Home と End は、行の上の端と下の端へ動く。Ctrl+↑ と Ctrl+↓ は、語ごとに動く（§4.2 の Ctrl+← と Ctrl+→ を縦に読み替えた物）
+- Shift を付けると、同じ動きで選択を伸ばす
+- 採らない形: ← と → を次の字と前の字にする形（WebKit の bug 62833 の時の WebKit と、Mongolian の i18n の報告が誤りとする Chrome の形）。正しいとする上流が無い
+
+**IME（導いた）**
+
+- TSF には、文の属性 `TSATTRID_Text_VerticalWriting` を 0 でない値で返す。作り手の選択: `TSATTRID_Text_Orientation` に 2700 を返す。Gecko は、これが無いと候補の窓が縦にならなかった（Mozilla の bug 1130935。文書には無い）。P03c6 で、Microsoft IME で手で確かめる
+- 変換中の字の矩形（`ITfContextView::GetTextExt`）は、縦に組んだ字の画面の矩形を返す
+- macOS の `NSTextInputClient` の `drawsVerticallyForCharacterAtIndex:` は、縦書きの字で真を返す（行 P06 で入れる）
+
+**読み上げ（導いた）**
+
+- AccessKit の文の run に `TextDirection::TopToBottom` を書く（accesskit 0.25.1 の `accesskit/src/lib.rs` 438〜444 行目）。文の範囲と当たり判定は、AccessKit がこの向きで解く（`accesskit_consumer/src/text.rs`）
+- UIA の `TextFlowDirections` の属性（`Vertical` と、`VerticalRl` では `RightToLeft` も）は、手元の accesskit の Windows の adapter に見当たらない。NVDA と Narrator がどう読むかは、P03c7 で確かめる。読み方が崩れる時は、その時に上流の形を調べて聞く
+
+**費用（導いた）**
+
+- 縦書きを使わない文は、整形と折り返しの道が横書きのままである。作り手の選択: 文字の葉が向きを持つビットは、今の詰め物に収まるかを P03c2 で `Unsafe.SizeOf` を読んで確かめ、収まらなければ増える分を PR に書く。P03c2 で、横書きの `resize-text` と `text-spacing` の時間と割り当てが main のばらつきの中にあることを N100 で測る
+- 縦書きの文は、寝かせる run ごとに横の整形を 1 回、縦中横の範囲ごとに 1 回多く整形する
+
+**確かめ方**
+
+- 整形: 縦の寸法を持つ書体（Noto Sans JP、游ゴシック）と持たない書体で、立てる字の送りと原点、`vert` の字形、寝かせた英単語の位置を、HarfBuzz の値と比べる
+- 行: 「吾輩は猫である。」を縦に組み、行の区切り、句読点の位置（右上）、約物の空きを、横書きの同じ文と比べる
+- 縦中横: 「12」「2025」「!?」の範囲と `CombineDigits(2)`・`(4)` で、1 em に収まることと、前後が数字の時に組まないことを確かめる
+- キーとキャレット: 上のキーの表を、`VerticalRl` と `VerticalLr`、`Direction.Rtl` の行で確かめる
+- 画像（Windows、WARP）: 縦書きの段落、縦中横、寝かせた英単語、下線と取り消し線を、ライト、ダーク、ハイコントラストで撮り、1 枚ずつ見る
+- NVDA: 縦書きの段落を、字、語、行ごとに読ませる（P03c7）
+
+---
