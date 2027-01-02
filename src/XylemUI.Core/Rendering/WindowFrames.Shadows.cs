@@ -263,9 +263,8 @@ internal sealed partial class WindowFrames
             if (thickness > 0)
             {
                 _building.PushTransform(Matrix3x2.CreateTranslation(from, center));
-                var ink = new Stroke(new Paint(shadow.Color), thickness);
                 var blurred = new PathShadow(shadow.Color, shadow.Offset, shadow.BlurRadius);
-                _building.DrawShadow(_building.Waves.Get(thickness, from - origin, to - from), ink, blurred);
+                _building.DrawWaveShadow(thickness, from - origin, to - from, blurred);
                 _building.Pop();
             }
 

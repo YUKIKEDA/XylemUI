@@ -1,5 +1,5 @@
 using System.Numerics;
-using TerraFX.Interop.DirectX;
+using XylemUI.Text;
 
 namespace XylemUI.Rendering.D3D11.Tests;
 
@@ -216,21 +216,21 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
     /// - An offscreen WARP renderer of 240 x 160 pixels and a display list at scale 1, over black.
     ///
     /// Steps:
-    /// - Draw a white shadow of a wave of thickness 10, 160 long and moved to (30.2, 60.7), offset by (7.3, 9.6), with each blur; read every
-    ///   pixel.
+    /// - Draw a white shadow of a wave of thickness 10, 160 long and moved to (30.2, 60.7), offset by (7.3, 9.6), with each blur, and once into
+    ///   an image while the paths' shaders are not ready, which nothing draws again; read every pixel.
     ///
     /// Expected:
     /// - Each pixel is, within 4 of 255, the shares of the band 10 wide around the curves convolved with the Gaussian of half the blur radius,
     ///   inside the wave too.
     /// </remarks>
     /// <param name="blur">The blur radius.</param>
-    /// <param name="painted">Whether the paths' shaders are not ready.</param>
+    /// <param name="captured">Whether the shadow is drawn into an image, with the shaders not ready.</param>
     [Theory]
     [InlineData(4, false)]
     [InlineData(4, true)]
     [InlineData(12, false)]
     [InlineData(12, true)]
-    public void Shadow_OfAWave_IsItsConvolutionUnderItToo(float blur, bool painted) =>
+    public void Shadow_OfAWave_IsItsConvolutionUnderItToo(float blur, bool captured) =>
         ui.Invoke(() =>
         {
             var at = new Vector2(30.2f, 60.7f);
@@ -253,14 +253,81 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
                 list =>
                 {
                     list.PushTransform(Matrix3x2.CreateTranslation(at));
-                    list.DrawShadow(new WaveShapes().Get(10, 0, 160), new Stroke(White, 10), new PathShadow(White, Offset, blur));
+                    list.DrawWaveShadow(10, 0, 160, new PathShadow(White, Offset, blur));
                     list.Pop();
                 },
                 Blurred([.. upper, .. lower], blur / 2),
                 tolerance: 4,
-                layers: painted ? 0 : 3,
-                painted: painted
+                layers: captured ? 0 : 3,
+                painted: captured,
+                captured: captured
             );
+        });
+
+    /// <summary>
+    /// Until the paths' shaders are ready, the blurred shadow of a wavy line is an even band of the wave's height, as the shadow of a box is
+    /// drawn, in the share of the color the wave covers of it; then it is the wave.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer whose shaders for paths wait a second on a clock that the test moves, and a list with a white shadow of a
+    ///   wave of thickness 10, 160 long, moved to (30, 60) and by each transform, offset by (7, 9), with a blur of 12. In another list, the
+    ///   shadow of a box of 160 x 20 around the wave's middle, in the color with 0.58 of the opacity.
+    ///
+    /// Steps:
+    /// - Draw the first list; move the clock by 0.999 seconds and draw it again; move it by another 0.001 and draw it a third time. Draw the
+    ///   second list with another renderer.
+    ///
+    /// Expected:
+    /// - The first two draws have the pixels of the second list, each within 1 of 255, no layer, and a stand-in that cannot be replaced before
+    ///   the second is over. The third has the three layers of the shadow, and leaves no stand-in.
+    /// </remarks>
+    /// <param name="turned">Whether the lists are turned.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shadow_OfAWave_IsABandUntilTheShadersAreReady(bool turned) =>
+        ui.Invoke(() =>
+        {
+            Matrix3x2 place = Matrix3x2.CreateTranslation(30, 60);
+            place = turned ? place * Matrix3x2.CreateRotation(0.3f, new Vector2(110, 60)) : place;
+            var offset = new Vector2(7, 9);
+            Color[] band = Draw(
+                list =>
+                {
+                    list.PushTransform(place);
+                    list.DrawRectShadow(0, -10, 160, 20, new TextShadow(new Color(0xFF, 0xFF, 0xFF, 148), offset, 12));
+                    list.Pop();
+                },
+                out _,
+                out _
+            );
+            var time = new TestTime();
+            using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
+            renderer.PathShaders.Time = time;
+            IRenderTarget target = renderer;
+            var wave = new DisplayList();
+            wave.PushTransform(place);
+            wave.DrawWaveShadow(10, 0, 160, new PathShadow(White, offset, 12));
+            wave.Pop();
+
+            renderer.Draw(wave, Black);
+            AssertIsBand();
+            time.Advance(TimeSpan.FromMilliseconds(999));
+            renderer.Draw(wave, Black);
+            AssertIsBand();
+            time.Advance(TimeSpan.FromMilliseconds(1));
+            Assert.True(target.CanReplaceStandIns);
+            renderer.Draw(wave, Black);
+            Assert.Equal((3, false), (renderer.LayerCount, target.DrewStandIns));
+
+            void AssertIsBand()
+            {
+                Assert.Equal((0, true, false), (renderer.LayerCount, target.DrewStandIns, target.CanReplaceStandIns));
+                Color[] pixels = renderer.CaptureFrame();
+                Assert.All(pixels, (pixel, i) => Assert.InRange(pixel.R - band[i].R, -1, 1));
+                Assert.Contains(pixels, pixel => pixel.R > 100);
+            }
         });
 
     /// <summary>
@@ -526,10 +593,11 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
         int refused = 0,
         long? capacity = null,
         float scale = 1,
-        bool painted = false
+        bool painted = false,
+        bool captured = false
     )
     {
-        Color[] pixels = Draw(write, out int made, out int left, capacity, scale, painted);
+        Color[] pixels = Draw(write, out int made, out int left, capacity, scale, painted, captured);
         float worst = 0;
         int where = 0;
         for (int i = 0; i < pixels.Length; i++)
@@ -548,13 +616,14 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
         Assert.Equal((layers ?? made, refused), (made, left));
     }
 
-    private static unsafe Color[] Draw(
+    private static Color[] Draw(
         Action<DisplayList> write,
         out int layers,
         out int refused,
         long? capacity = null,
         float scale = 1,
-        bool painted = false
+        bool painted = false,
+        bool captured = false
     )
     {
         using var renderer = D3D11Renderer.CreateOffscreen(Width, Height);
@@ -563,17 +632,23 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
         var list = new DisplayList();
         list.Reset(scale);
         write(list);
-        renderer.Draw(list, Black);
+        if (captured)
+        {
+            var cache = new TextureCache();
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            ImageHandle image = cache.Reserve(Width, Height);
+            renderer.CaptureInto(list, image, Black, atlas, cache);
+            list.Reset(scale);
+            list.DrawImage(0, 0, Width, Height, image, new Vector4(0, 0, Width, Height));
+            renderer.Draw(list, Black, atlas, cache);
+        }
+        else
+        {
+            renderer.Draw(list, Black);
+        }
+
         (layers, refused) = (renderer.LayerCount, renderer.LayersRefused);
-        ID3D11Texture2D* capture = renderer.CaptureBackBuffer();
-        try
-        {
-            return renderer.ReadCapturedPixels(capture, Width, Height);
-        }
-        finally
-        {
-            _ = capture->Release();
-        }
+        return renderer.CaptureFrame();
     }
 
     private static PathGeometry Path(Vector2[] corners)
@@ -585,5 +660,12 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
         }
 
         return builder.Close().Build();
+    }
+
+    private sealed class NoGlyphs : IGlyphRasterizer
+    {
+        public GlyphBox Measure(in GlyphKey glyph) => default;
+
+        public void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride) { }
     }
 }

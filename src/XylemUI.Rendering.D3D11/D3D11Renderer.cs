@@ -242,6 +242,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // Whether the last frame drew a command of an uneven scale with the shader of even scales, which UnevenShaders was not ready for.
     private bool _drewEven;
+
+    // Whether the last frame drew a band for the blurred shadow of a wavy line, whose layers the paths' shaders were not ready for.
+    private bool _drewBand;
     private int[] _savedRecords = new int[8];
     private float[] _savedTextScales = new float[8];
     private RowBuffer _shapeRows;
@@ -1084,11 +1087,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
     bool IRenderTarget.DroppedLastDraw => _dropped;
 
     /// <inheritdoc/>
-    bool IRenderTarget.DrewStandIns => _painted.View is not null || _drewEven;
+    bool IRenderTarget.DrewStandIns => _painted.View is not null || _drewEven || _drewBand;
 
     /// <inheritdoc/>
     bool IRenderTarget.CanReplaceStandIns =>
-        _resources is not null && (_painted.View is null || _resources.Paths.IsReady) && (!_drewEven || _resources.Uneven.AreReady);
+        _resources is not null && ((_painted.View is null && !_drewBand) || _resources.Paths.IsReady) && (!_drewEven || _resources.Uneven.AreReady);
 
     /// <inheritdoc/>
     nint IRenderTarget.LastFrameDoneEvent => LastFrameDoneEvent;
@@ -1255,6 +1258,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
         _dropped = false;
         _drewEven = false;
+        _drewBand = false;
         if (_painted.View is not null)
         {
             FreePainted();
@@ -2501,6 +2505,13 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 else if (tag == CommandTag.PathShadow)
                 {
                     PathShadowCommand shadow = reader.ReadPathShadow();
+                    if (shadow.Shape.Form == PathForm.Painted && shadow.Shadow.Band.Z > 0 && !_capturing)
+                    {
+                        i = WriteBand<TMode>(shadow, destination, i, shapes, shape, ref draws, alpha, at, stream, state);
+                        shape += 2 * ShapeRows;
+                        continue;
+                    }
+
                     if (shadow.Shape.Form != PathForm.Cells)
                     {
                         // Until the shaders are ready: painted on the CPU, and drawn as a path that is.

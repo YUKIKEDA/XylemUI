@@ -730,7 +730,7 @@ internal static unsafe partial class PathCost
             list.PushTransform(Matrix3x2.CreateTranslation(x, y));
             if (_scene[0] == 'w')
             {
-                list.DrawShadow(wave, new Stroke(_ink, Thickness), new PathShadow(shade, offset, 4));
+                list.DrawWaveShadow(Thickness, 0, Length, new PathShadow(shade, offset, 4));
             }
 
             list.DrawPath(wave, new Stroke(_ink, Thickness));

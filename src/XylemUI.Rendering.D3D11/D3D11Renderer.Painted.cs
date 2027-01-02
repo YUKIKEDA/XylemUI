@@ -108,6 +108,51 @@ public sealed unsafe partial class D3D11Renderer
         return i;
     }
 
+    // The band drawn for the blurred shadow of a wavy line until the paths' shaders are ready: the wave's height, in the share of the color
+    // the wave covers of it. Painting the blurred wave on the CPU for each frame would stop the window (design §4.8, "文字の影"). A captured
+    // list, which nothing draws again, has the wave. The band is whole, so the shape it is cut out under is smaller than nothing
+    // (DisplayList.DrawRectShadow). Returns the next instance.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int WriteBand<TMode>(
+        in PathShadowCommand shadow,
+        Span<QuadInstance> destination,
+        int i,
+        Span<Vector4> rows,
+        int row,
+        ref int draws,
+        float alpha,
+        in Vector4 move,
+        Span<StateRef> stream,
+        int state
+    )
+        where TMode : struct, IListMode
+    {
+        const float Share = 0.58f;
+        ref readonly PathShadowRecord record = ref shadow.Shadow;
+        Vector4 band = record.Band;
+        float spread = (MathF.Max(band.Z, band.W) * 0.5f) + 64;
+        Color color = shadow.Color;
+        var even = new Color(color.R, color.G, color.B, (byte)MathF.Round(color.A * Share));
+        var command = new ShadowCommand(
+            band.X + spread,
+            band.Y + spread,
+            band.Z - (2 * spread),
+            band.W - (2 * spread),
+            default,
+            even,
+            Vector2.Zero,
+            record.Sigma,
+            spread,
+            Inset: false
+        );
+        bool stated = TMode.States && state >= 0;
+        draws = stated ? AddToStated(draws, i, PixelKind.Main, stream, state) : AddToDraw(draws, i, PixelKind.Main);
+        Stated<TMode>(stream, i, state, 1);
+        destination[i] = WriteShadow<TMode>(command, rows, row, alpha, move);
+        _drewBand = true;
+        return i + 1;
+    }
+
     // The edges of the layer of a clip to a path, cut to what composites it or paints over it: nothing for a path that shows nothing, and the
     // picture's box for a painted one, which WriteKept covers the layer with.
     private static void CutToPainted(in PathRecord record, ref float left, ref float top, ref float right, ref float bottom)

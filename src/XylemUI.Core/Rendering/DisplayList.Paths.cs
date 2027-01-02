@@ -124,31 +124,27 @@ public sealed partial class DisplayList
         CheckShadow(shadow);
         if (path.TryGetBounds(out Vector2 low, out Vector2 high) && low.X < high.X && low.Y < high.Y)
         {
-            AppendShadow(path, default, isStroke: false, low, high, shadow);
+            AppendShadow(path, default, isStroke: false, low, high, shadow, default);
         }
     }
 
     /// <summary>
-    /// Appends the shadow of a line along the middle of a path, given in logical pixels: of a wavy line under text. It is drawn under the line
-    /// too, as the shadow of a glyph is, so it shows through a translucent one.
+    /// Appends the blurred shadow of a wavy line under text, given in logical pixels: the wave starts at the origin of the coordinates, and its
+    /// middle is on their x axis. It is drawn under the line too, as the shadow of a glyph is, so it shows through a translucent one. Until the
+    /// paths' shaders are ready, an even band of the wave's height is blurred instead (design §4.8, "文字の影").
     /// </summary>
-    /// <param name="path">The path. One that is written again casts the shadow it has now.</param>
-    /// <param name="stroke">How the line is drawn. Its paint is not used, and a width of 0 has no shadow.</param>
+    /// <param name="thickness">The thickness of the line, above 0.</param>
+    /// <param name="start">How far the start is from where the wave begins.</param>
+    /// <param name="length">The length of the line, above 0.</param>
     /// <param name="shadow">The shadow.</param>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// The blur is negative or not a finite number, the offset is not finite, or the width or the miter limit is not one
-    /// <see cref="DrawPath(PathGeometry, in Stroke)"/> takes.
-    /// </exception>
-    /// <exception cref="ArgumentException">A length of the dashes is negative or not a finite number, or all are 0.</exception>
-    internal void DrawShadow(PathGeometry path, in Stroke stroke, in PathShadow shadow)
+    internal void DrawWaveShadow(float thickness, float start, float length, in PathShadow shadow)
     {
-        ArgumentNullException.ThrowIfNull(path);
-        StrokeValues.Check(stroke, nameof(stroke));
-        CheckShadow(shadow);
-        if (stroke.Width > 0 && path.TryGetBounds(out Vector2 low, out Vector2 high))
+        PathGeometry wave = Waves.Get(thickness, start, length);
+        if (wave.TryGetBounds(out Vector2 low, out Vector2 high))
         {
+            var stroke = new Stroke(new Paint(shadow.Color), thickness);
             var reach = new Vector2(StrokeValues.Reach(stroke));
-            AppendShadow(path, stroke, isStroke: true, low - reach, high + reach, shadow);
+            AppendShadow(wave, stroke, isStroke: true, low - reach, high + reach, shadow, new Vector4(0, -thickness, length, 2 * thickness));
         }
     }
 
@@ -285,7 +281,7 @@ public sealed partial class DisplayList
         }
     }
 
-    private void AppendShadow(PathGeometry path, in Stroke stroke, bool isStroke, Vector2 low, Vector2 high, in PathShadow shadow)
+    private void AppendShadow(PathGeometry path, in Stroke stroke, bool isStroke, Vector2 low, Vector2 high, in PathShadow shadow, Vector4 band)
     {
         if (shadow.Color.A == 0)
         {
@@ -320,7 +316,9 @@ public sealed partial class DisplayList
         var reach = new Vector2((3 * sigma) + 1);
         Vector2 from = (low * Scale) + cast.Offset - reach;
         Vector2 to = (high * Scale) + cast.Offset + reach;
-        _pathShadows[_usedPathShadows++] = new PathShadowRecord(blur, from, to);
+        band *= Scale;
+        band += new Vector4(cast.Offset, 0, 0);
+        _pathShadows[_usedPathShadows++] = new PathShadowRecord(blur, from, to, band, sigma);
         if (_opacityDepth > 0)
         {
             AccumulateLocal(from.X, from.Y, to.X, to.Y);
