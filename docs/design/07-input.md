@@ -1102,7 +1102,7 @@ public readonly record struct PopupPlacement(
     public static PopupPlacement Below { get; }          // (BottomLeft, BottomRight)
     public static PopupPlacement Right { get; }          // (TopRight, BottomRight)。サブメニュー。行 P03b4 で始まりと終わりの値を足し、Below は (BottomStart, BottomEnd)、サブメニューは End にする（§3.5）
     public static PopupPlacement Fill { get; }           // 内容を根いっぱいに置く（モーダルの背景）
-    public static PopupPlacement AtPoint(Vector2 point); // ポインタの位置。(TopLeft, BottomRight)
+    public static PopupPlacement AtPoint(Vector2 point); // ポインタの位置。(TopLeft, BottomRight)。行 P03b4 で (TopStart, BottomEnd) にする（§3.5）
 }
 
 public enum PopupAnchor : byte { Center, Top, Bottom, Left, Right, TopLeft, TopRight, BottomLeft, BottomRight }   // Gravity も同じ値

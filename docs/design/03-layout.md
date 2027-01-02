@@ -1003,7 +1003,7 @@ public sealed class VirtualListState
 - **layout は CSS の `overflow` の意味:** 子は、スクロールする箱でも、箱の内容領域の中で普通の箱と同じく layout する。はみ出した分は、スクロールできる範囲として記録するだけである。スクロールする箱は BFC を作り、マージンを相殺しない（Taffy 0.13.0 の `compute/block.rs` 496〜514 行目）。flex の項目としては、最小の内容の寄与を flex-basis で打ち切る（同 `compute/flexbox.rs` 1063〜1065 行目、main 1525 行目）。GPUI は Taffy のままである。Flutter（`widgets/single_child_scroll_view.dart` 455〜460 行目、`_getInnerConstraints`）と Avalonia（`Avalonia.Controls/Presenters/ScrollContentPresenter.cs` 432〜434 行目）は、スクロールの軸で子に無限の空きを渡す。XylemUI の layout は CSS の部分集合なので（§3.1）、Taffy の Chrome の比べを基準に保てる形を採る。Taffy の XML テストのうち、Block と Flex だけで V2 の機能（`overflow`・`scrollbar-width`・`flex-basis: content`）を使う 54 件（block 23、blockflex 2、flex 21、leaf 8）を基準にする。実装（V2、Issue #347）では、そのうち 49 件が通る。残る 5 件（`block_margin_y_collapse_through_blocked_by_overflow_x_hidden`・`_x_scroll`・`_y_hidden`・`_y_scroll` と `block_height_stretch_margins_siblings`）は、スクロールする箱がマージンの相殺を止める一方で、その周りの兄弟と親のマージンを Chrome が相殺するテストである。XylemUI はマージンを相殺しないので（§3.2）、ほかの相殺のテストと同じ理由で除外の一覧に置く。RTL の 2 件（`block_overflow_scroll_direction_rtl`・`block_scrollbar_rtl`）は行 P03b、Grid の 1 件（`flex_container_baseline_column_scroll_container_clamped`）は行 P02f に残す
 - **`overflow` の値:** `Visible`・`Clip`・`Hidden`・`Scroll` を軸ごとに持つ（`LayoutStyle.OverflowX`・`OverflowY`）。`Hidden` と `Scroll` の箱はスクロールする箱で、その軸では自動の最小サイズが 0 になる。`Clip` は切るだけで、スクロールする箱にしない（Taffy 0.13.0 の `style/mod.rs` 354〜391 行目の `is_scroll_container` と `maybe_into_automatic_min_size`、軸ごとの使い方は `compute/flexbox.rs` 830〜831 行目）。`Auto` と、片方が visible ならもう片方を auto と計算する CSS の規則は、Taffy と同じく持たない（Taffy の Chrome のテストは、指定した値を記録している）。ホイールが動かすのは `Scroll` の軸だけで、`Hidden` の軸はアプリの `ScrollTo` でだけ動く。CSS Overflow 3 の `hidden` は、利用者の操作ではスクロールせず、プログラムからはスクロールできる箱である。GPUI も、ホイールの量を `Overflow::Scroll` の軸にだけ渡す（`gpui/src/elements/div.rs` 3354〜3370 行目）
 - **ベースライン:** 縦がスクロールする箱（`OverflowY` が `Hidden` か `Scroll`）のベースラインは、自分の枠の箱の中に収める。中身がスクロールで動いても、行の並びが揺れない（Taffy 0.13.0 の `compute/flexbox.rs` 1519〜1521・2034〜2038 行目）
-- **スクロールバーの幅:** `LayoutStyle.ScrollbarWidth`（既定 0）は、`Scroll` の軸でだけ、内容領域の内側に場所を取る（縦にスクロールするなら右、横なら下。Taffy 0.13.0 の `compute/flexbox.rs` 458〜471 行目、`compute/block.rs` 443〜448 行目）。内部の印 `LayoutStyle.ScrollbarGutterAtStart` が立つ箱では、縦の棒の溝を左に取る。中身の箱は溝の後から始まり、見える範囲とスクロールの範囲は左の溝を除く。Flex・Block・Grid とも同じで、Grid は列の揃えの始まりと、線の無い絶対位置の子の padding の箱も溝の後にずらす（Taffy 0.15.1 の `compute/block.rs` 505〜507 行目、`compute/flexbox.rs` 530〜531 行目、`compute/grid/mod.rs` 676 行目）。印は `ScrollBars` が書字の向きから書く（§13.1「右から左の棒の側」）。行 P03b1 で、この印をやめ、箱の向き（`LayoutStyle.Direction`）から読む形にする（§3.5「木の中の持ち方」）。印は `Position` と同じバイトの 1 ビットに置き、`LayoutStyle` の大きさは変わらない。既定の 0 では場所を取らない。比べた 3 つの見えるスクロールバーは、中身に重ねて描く別の部品で、場所を取らない（Flutter の `widgets/scrollbar.dart` 2268〜2271 行目、Avalonia の Fluent の `ScrollViewer.xaml` 69〜71 行目の `AllowAutoHide`、zed の `ui/src/components/scrollbar.rs` 1257〜1264 行目）。XylemUI は 3 つと違い、棒を常に見せる時（OS の設定か、アプリが選んだ `Always`）は、この幅で溝を取って中身を覆わない。隠れる棒は 3 つと同じく重ねて場所を取らない（行 B10 の問い 5 で決定、§13.1「スクロールの組」）。見えるスクロールバーは行 B10 の部品で作った（D14 の Grill で §13.1 の表が B10 に置いた。Grill の 12 巡目、Issue #927）。棒が常に見える時に溝を取る形と、中身と一緒に動かない子（`.Pinned()`）は §13.1「スクロールの組」に書く
+- **スクロールバーの幅:** `LayoutStyle.ScrollbarWidth`（既定 0）は、`Scroll` の軸でだけ、内容領域の内側に場所を取る（縦にスクロールするなら右、横なら下。Taffy 0.13.0 の `compute/flexbox.rs` 458〜471 行目、`compute/block.rs` 443〜448 行目）。内部の印 `LayoutStyle.ScrollbarGutterAtStart` が立つ箱では、縦の棒の溝を左に取る。中身の箱は溝の後から始まり、見える範囲とスクロールの範囲は左の溝を除く。Flex・Block・Grid とも同じで、Grid は列の揃えの始まりと、線の無い絶対位置の子の padding の箱も溝の後にずらす（Taffy 0.15.1 の `compute/block.rs` 505〜507 行目、`compute/flexbox.rs` 530〜531 行目、`compute/grid/mod.rs` 676 行目）。印は `ScrollBars` が書字の向きから書く（§13.1「右から左の棒の側」）。行 P03b9 で、この印をやめ、箱の向き（`LayoutStyle.Direction`）から読む形にする（それまで印を残す理由は §3.5「途中の段」）。印は `Position` と同じバイトの 1 ビットに置き、`LayoutStyle` の大きさは変わらない。既定の 0 では場所を取らない。比べた 3 つの見えるスクロールバーは、中身に重ねて描く別の部品で、場所を取らない（Flutter の `widgets/scrollbar.dart` 2268〜2271 行目、Avalonia の Fluent の `ScrollViewer.xaml` 69〜71 行目の `AllowAutoHide`、zed の `ui/src/components/scrollbar.rs` 1257〜1264 行目）。XylemUI は 3 つと違い、棒を常に見せる時（OS の設定か、アプリが選んだ `Always`）は、この幅で溝を取って中身を覆わない。隠れる棒は 3 つと同じく重ねて場所を取らない（行 B10 の問い 5 で決定、§13.1「スクロールの組」）。見えるスクロールバーは行 B10 の部品で作った（D14 の Grill で §13.1 の表が B10 に置いた。Grill の 12 巡目、Issue #927）。棒が常に見える時に溝を取る形と、中身と一緒に動かない子（`.Pinned()`）は §13.1「スクロールの組」に書く
 - **スクロールできる範囲:** Taffy main の `scrollable_overflow_rect` の求め方にする（`tree/layout.rs` 603 行目、最大の位置は 693〜712 行目）。スクロールする箱は両軸とも自分の枠の箱だけを親に寄与し、`Clip` はその軸だけを止める（`compute/common/scrollable_overflow.rs` 25〜62 行目）。末尾の padding はスクロールする箱だけが足す（`compute/block.rs` 871〜882 行目）。Taffy 0.13.0 の `content_size` は、Visible の軸だけが子の内容を伝える古い形（`compute/common/content_size.rs` 8〜34 行目）。Flutter は `max(0, 子 − 自分)`（`single_child_scroll_view.dart` 444〜453 行目）、Avalonia は子の bounds に margin と padding を足した `Extent`（`ScrollContentPresenter.cs` 532〜533・570〜583 行目）、GPUI は子の bounds の和から自分で求める（`gpui/src/elements/div.rs` 1985〜2013 行目）。Taffy のテストが持つ Chrome の `scroll_width`・`scroll_height` とも比べる。範囲は、スクロールする箱についてだけ、layout が確定させた子孫の箱をたどって求める（`LayoutEngine.ScrollableOverflowOf`）。layout の pass の後に状態を持つ箱へ書くときと、ホイールが状態の無い箱を動かすときに求める。Taffy は、どのノードの layout でも矩形を求める。XylemUI の最初の実装もノードごとに求めたが、`layout` の S6b の場面で、1 か所を変えた後の layout が main より約 17 % 長かった（`docs/benchmarks/v2-scroll.md`）。葉は、内容が自分の内容の箱からはみ出したときだけ、内容の右と下の辺をキャッシュに残す（`LayoutState.ContentOverflows`）。この走査は、変わらない部分木もたどる。10,101 ノードの S6b の木を 1 つのスクロールする箱に入れると、1 か所を変えた後の layout の pass（約 22 µs）に、範囲を書く 106〜117 µs が足される（PR #348 のレビュー）。行 V3b で、変わらない部分木の分を使い回す（V3 の Grill、Issue #363）。ノードごとに、そのノードの部分木がはみ出す量を、その値が古いかどうかの印と一緒に覚え、layout の pass が部分木のどの矩形も変えなかったノードは、覚えた値を使う（下の「覚えた値を古いとする印」）。覚える先は `UiNode`（576 バイトで上限）ではなく、ノードの番号で引く測りのキャッシュ（`MeasureCache`）の側の配列にする。Taffy も、キャッシュから返したノードの layout の結果（`content_size` を含む）を求め直さないので、たどる量が layout し直したノードの数で決まる（Taffy 0.13.0 の `tree/layout.rs` 161〜166 行目の `LayoutOutput`、`compute/mod.rs` 174〜186 行目の `compute_cached_layout`）。どのノードの layout でも求める形は、上に書いたとおり約 17 % 長かったので採らない。`Versions.DescendantLayout` は、部分木の矩形が変わったときに最も近い layout 境界まで上がるだけで、境界の上の祖先には届かない。
   - **覚えた値を古いとする印（V3b の Grill でオーナーが決定、Issue #372）:** layout の pass が commit したノード（大きさを確定させたノード）に、覚えた値が古いという印を立てる。commit は layout root から下へ進むので、commit したノードは layout root の下でつながった部分木になり、印を立てるのにたどる必要は無い。それに加えて、layout root ごとに、その親から親の鎖を上がって印を立てる。上がるのを止めるのは、もう印のある祖先と、スクロールする箱（どちらかの軸が Hidden か Scroll）である。スクロールする箱には自分の印を立ててから止まる。スクロールする箱は親に自分の枠の箱しか渡さないので、その外の値は変わらない。Clip だけの箱は、もう一方の軸の中身を親に渡すので止めない。layout root そのものがスクロールする箱でも、その親から上がる。layout root は、自分の枠の箱を変えて layout を終えることがある。V3b の無作為なテストでは、最後の入力で layout し直したスクロールする箱の高さが 12 から 0 になり、親に印を立てない形では、親の範囲が古い箱のまま残った（#376 の実装）
   - 範囲を書くときは、印の無いノードの覚えた値をそのまま使い、印のあるノードだけを直下の子の覚えた値から求め直して、印を下ろす。範囲を書く仕事は、変わったノードの数と、そこからスクロールする箱までの深さで決まる。印を下ろすのは範囲の求め直しだけで、ほかのどこでも下ろさない。新しいノードは、解放したノードの番号を使い回すときも、印を持って始まる（`UiTree.CreateNode` が覚えた値を消す）。layout される前に範囲が読まれることがあるので（子を足した後、layout の pass の前に、ホイールが状態の無い箱の範囲を読むとき）、commit の印だけでは足りない（#373 のレビュー）。求め直しは、スクロールする箱でない子の中へは必ず下りるので、印のあるノードの親は、スクロールする箱でない限り、やはり印を持つ。上がる途中でもう印のある祖先に当たったら、その上も印を持っているので止めてよい。印の無いノードの下に印が残るのは、誰も範囲を読まなかったスクロールする箱とその中だけである。外の箱はその箱の枠の箱しか読まず、中から来る新しい印もその箱で止まるので、食い違わない
@@ -1102,13 +1102,16 @@ internal interface IVirtualizedFocusHost
 
 アラビア語やヘブライ語の画面で、部品の並び、キー、スクロールを右から左にする。文の中の文字の並べ方は行 P03a が済ませた（§4.2）。この節は配置だけを扱う。ほかの節の「行 P03b」は、この節を指す。
 
-オーナーの答えは 3 つの記録にある: [記録 1](https://github.com/YUKIKEDA/XylemUI/issues/163#issuecomment-8302271692)、[記録 2](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302279879)、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302371906)。向きを layout が解くこと（描く時に部分木を左右に映さないこと）は、前に決めてある（Issue #931）。
+オーナーの答えは 4 つの記録にある: [記録 1](https://github.com/YUKIKEDA/XylemUI/issues/163#issuecomment-8302271692)、[記録 2](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302279879)、[記録 3](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302371906)、[記録 4](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302635358)。向きを layout が解くこと（描く時に部分木を左右に映さないこと）は、前に決めてある（Issue #931）。
 
 比べた版は次のとおりである。Flutter 3.50.4（パスは `packages/flutter/lib/src/` から）、Avalonia 12.1.4（`src/` から）、WinUI（microsoft-ui-xaml のコミット `5864dd48`、リポジトリの根から）、Chromium（`4ead7a6b`）、ICU（`37111b82`）、Taffy 0.15.1。
 
 ```csharp
 // どの要素にも付けられる。中の要素が受け継ぐ。null は、外側の向きに従う形へ戻す（記録 3）
 public static Element Direction(this Element e, Direction? value);
+
+// 要素の今の向き。変わると知らせる（記録 4）
+public static IReadOnlySignal<Direction> DirectionOf(this Element e);
 
 // 始まりと終わりで書く口（記録 3）。引数の順は、今ある Padding・Margin・Absolute・Pinned と同じ
 public static Element PaddingDirectional(this Element e, float start, float top, float end, float bottom);
@@ -1119,6 +1122,9 @@ public static Element PinnedDirectional(this Element e, float? start = null, flo
 // ポップアップ（§7.3）に足す値（記録 3）
 public enum PopupAnchor : byte { /* 今の 9 つ */ Start, End, TopStart, TopEnd, BottomStart, BottomEnd }
 public static PopupPlacement End { get; }     // (TopEnd, BottomEnd)。サブメニュー
+
+// アイコン（§5.0.4）。右から左で左右を裏返す印（記録 4）
+public readonly record struct IconGlyph { public bool MatchDirection { get; init; } }
 ```
 
 **どちらの向きになるか**
@@ -1127,14 +1133,15 @@ public static PopupPlacement End { get; }     // (TopEnd, BottomEnd)。サブメ
 - **画面の一部の向き（決定、記録 2・記録 3）:** `.Direction(Direction.Rtl)` を付けた要素と、その中を右から左にする。Avalonia の `FlowDirection` も要素に付けて受け継ぐ（`Avalonia.Base/Visual.cs` 106〜109 行目の `inherits: true`）。Flutter は `Directionality` で囲む（`widgets/basic.dart` 177 行目）
 - **言語と `.Direction` が重なる時（決定、記録 3）:** 近い方に従う。`.Direction(Direction.Rtl)` の中に `Localization.Provide` で日本語の部分を置くと、その中は左から右になる。Flutter の `Localizations` も、中に新しい `Directionality` を置く（`widgets/localizations.dart` 743 行目）
   - 導いた: 同じ要素に両方がある時は、`.Direction` が勝つ。`Localization.Provide` が返した要素に、後から直接書いた値だからである
-  - 提案: 向きを変えるのは `Localization.Provide` だけにする。`Localization.Locale` の Context をアプリが直接渡した所は、文字と書式だけが変わる。Context の値は要素に結び付かず、どの要素から向きが変わるかを木が知れないためである
+- **言語だけを渡した時（決定、記録 4）:** アプリが `Localization.Locale.Provide` で言語だけを渡した所も、並びの向きが変わる。訳の表ごと渡す `Localization.Provide` と同じである。Flutter でも、言語を渡す `Localizations` は、いつも `Directionality` を一緒に置く（`widgets/localizations.dart` 743 行目）
+  - 導いた: どちらの口も、作った要素を返す（`Context<T>.Provide`）。その要素に、言語から決めた向きを書く。言語のシグナルが変われば書き直す。内と外の `Provide` が同じ要素を返した時は、内の言語が勝つ
 - **ポップアップの中（導いた: 中身は開いた部品の一部なので）:** アンカーの要素の向きに従う。アンカーの無い物（通知、対象の無い TeachingTip）は、窓の根の向きに従う
-- **向きを読む口（提案）:** 自分で絵を描く部品やキーを受ける部品は、要素の今の向きを知る必要がある。`IReadOnlySignal<Direction> DirectionOf(this Element e)` を足す。シグナルにするのは、言語を替えると実行中に向きが変わるためである。Flutter の `Directionality.of` と、Avalonia の `Visual.FlowDirection` に当たる
+- **向きを読む口（決定、記録 4）:** 自分で絵を描く部品やキーを受ける部品は、要素の今の向きを知る必要がある。`DirectionOf` はシグナルを返す。言語を替えると、実行中に向きが変わるためである。Flutter の `Directionality.of` は読んだ部品を作り直し（`widgets/basic.dart` 202〜206 行目）、Avalonia の `Visual.FlowDirection` は変化を受け取れるプロパティである（`Avalonia.Base/Visual.cs` 106〜109・320〜324 行目）
 
 **木の中の持ち方（導いた。§3.2「容器が渡す文字のスタイル」と同じ形）**
 
-- 自分の向きを持つのは、`.Direction` か `Localization.Provide` で値を書いたノードだけである。木の側の表に持ち、ほかのノードは何も払わない
-- 解いた向きは、ノードごとの `LayoutStyle` の 1 ビットに書く。`ScrollbarGutterAtStart` のビットを、このビットに置き換える。溝は、右から左の箱の左に付く物なので、別の印は要らなくなる。`LayoutStyle` の大きさは変わらない
+- 自分の向きを持つのは、`.Direction`、`Localization.Provide`、`Localization.Locale.Provide` で値を書いたノードだけである。木の側の表に持ち、ほかのノードは何も払わない
+- 解いた向きは、ノードごとの `LayoutStyle` の 1 ビットに書く。`Position` の値は 2 つで、置き場所の 3 ビットのうち 2 ビットが空いているので、その 1 つを使う。`LayoutStyle` の大きさは変わらない。溝の側の印（`ScrollbarGutterAtStart`）は、行 P03b9 でやめ、このビットから読む（下の「途中の段」）
 - 向きのビットは木だけが書く。`SetStyle` に渡された値は使わず、解いた値を入れ直す。部品が新しい `LayoutStyle` を書いても、向きは失われない
 - 解く時は、木に付いた時と、上の向きが変わった時である。下りる時は、自分の向きを持つノードの手前で止まる。値が変わったノードだけに、並べ直しと描き直しの印を付ける
 - 別の親へ移した部分木（行 RP1）は、新しい親の向きで解き直す
@@ -1146,7 +1153,7 @@ public static PopupPlacement End { get; }     // (TopEnd, BottomEnd)。サブメ
 - Block の子と、位置を書いていない絶対配置の子は、右の端から置く
 - `Start`・`End`・`FlexStart`・`FlexEnd` は、向きの始まりと終わりの端になる
 - 揃えに `SelfStart` と `SelfEnd` を足す（Issue #88）。容器でなく、子自身の向きの端である。名前は CSS の `self-start`・`self-end` から導いた
-- 文字の葉は、ロケールでなくノードの向きを読んで寄せる（§4.12「書字の向き」）。向きを持つ文字の無い段落の並びも、この向きになる（§4.2「段落の向き」）
+- 文字の葉は、行 P03b9 から、ロケールでなくノードの向きを読んで寄せる（§4.12「書字の向き」）。向きを持つ文字の無い段落の並びも、この向きになる（§4.2「段落の向き」）
 
 **余白と位置**
 
@@ -1180,19 +1187,17 @@ public static PopupPlacement End { get; }     // (TopEnd, BottomEnd)。サブメ
 - **表と予定表（決定、記録 1）:** 1 列目を右に置き、固定した列は右の端に残る。予定表の週と月は日が右から左へ並び、時刻の欄は右に来る。タイムラインは時間が右から左へ進み、左の欄は右へ移る。Flutter の `Table` も列を右から並べる（`rendering/table.dart` 1337〜1344 行目）
 - **Slider・進み具合の棒・Switch（決定、記録 1）:** 最小とオフは右の端である。Slider は ← で増え、→ で減る。棒は右から伸びる。Flutter（`material/slider.dart` 748・1561 行目、`material/switch.dart` 1515 行目、`material/progress_indicator.dart` 244 行目）と WinUI（`dxaml/xcp/components/controls/KeyDownUp/inc/SliderKeyProcess.h` 26〜34 行目）も同じである。導いた: 評価（Rating）と色のスライダーも、同じ値の部品なので同じにする
 - **ポップアップ（決定、記録 3）:** `PopupPlacement.Right` と `PopupAnchor` の `Left`・`Right` の付く値は、画面の左右のままである。`Start`・`End` の付く値は、アンカーの向きで左右を決める。`Below` は (BottomStart, BottomEnd) に直し、欄の始まりの辺にそろえる。サブメニューは `End` を使い、右から左では左に開く。収まらない時に反対側へ回す規則は変えない
-  - 提案: 点に置く `AtPoint`（コンテキストメニュー）も (TopStart, BottomEnd) に直し、右から左では点の左下へ開く。Avalonia は、ポインタの位置に置く時も左右を入れ替える（`Avalonia.Controls/Primitives/PopupPositioning/IPopupPositioner.cs` 485〜560 行目）。自前のタイトルバーのシステムメニューも左へ開く（記録 1）ので、そろう
+  - **点に置くメニュー（決定、記録 4）:** `AtPoint`（コンテキストメニュー）も (TopStart, BottomEnd) に直し、右から左では点の左下へ開く。収まらない時は反対側へ回す。ポインタの位置に出すツールチップも同じ口なので、左に出る。上流は分かれる。WinUI（`dxaml/xcp/dxaml/lib/FlyoutBase_partial.cpp` 3691 行目）と Avalonia（`Avalonia.Controls/Primitives/PopupPositioning/IPopupPositioner.cs` 480〜560 行目）は左へ開き、Flutter の `MenuAnchor` は右のままである（`material/menu_anchor.dart` 3464〜3468 行目）
 - **引き出しと通知:** `DrawerSide` の `Start`・`End`（Issue #1065 の問い 14、[コメント 7437500290](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）と、`ToastPlacement` の `Start`・`End` の付く値（[Issue #1302 の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）は、右から左で左右を替える。導いた: 対象の無い TeachingTip も、`BottomEnd` と同じ側へ移る
 - **ドック（決定、記録 3）:** `DockSide` の左右と、横に分けた区画の並びは変えない。利用者が置いた場所を、言語で動かさないためである。パネルの中身と、タブの並びは反対になる
 - **タイトルバー（決定、記録 1）:** 自前のタイトルバーでは、最小化・最大化・閉じるのボタンを左上へ移す。閉じるが左の端である。Microsoft の[タイトルバーの頁](https://learn.microsoft.com/en-us/windows/apps/develop/title-bar)も、右から左の言語では左上に置くと書く（2027-01-02 に読んだ）。システムメニューは `TPM_RIGHTALIGN` と `TPM_LAYOUTRTL` を付けて出す。OS のタイトルバーの窓は、この決定に入っていない。実装の 8 つ目で上流を調べて聞く
 - **アイコン（決定、記録 3）:** Fluent UI System Icons の配布元が「裏返す」と印を付けた物（`metadata.json` の `directionType` が `mirror`、約 100 種）は、右から左で左右を裏返す。印は版 1.1.344（コミット `a347af95`）から 1 度だけ読み、一覧をリポジトリに置く。生成器（`tools/FluentIconsTool`）がこの一覧から欄を書く
   - 印の無い物は、部品かアプリが付ける。ChevronRight と ArrowLeft には印が無いので、サブメニューの印、木の開閉の印、戻るボタンの矢印は、Fluent の部品が裏返す
-  - 欄の名前は `IconGlyph.MatchDirection` を提案する。Flutter の `IconData.matchTextDirection` に当たる。ほかの案は、WinUI の `FontIcon.MirroredWhenRightToLeft`（`dxaml/xcp/core/core/elements/icon.cpp` 890〜920 行目）に合わせた `MirroredWhenRightToLeft`
+  - 欄の名前は `IconGlyph.MatchDirection` にする（決定、記録 4）。Flutter の `IconData.matchTextDirection` に当たる
   - 裏返すのは絵だけで、置く場所と当たりの範囲は変わらない。Flutter の `Icon` も、中心の周りに横を −1 倍して描く（`widgets/icon.dart` 333〜340 行目）
-- **自分で左右を替えている部品（導いた）:** `Cascader` と `AnnotatedScrollBar` は、ロケールを読んで自分で左右を入れ替えている。layout も反転すると 2 度入れ替わるので、自分の入れ替えを消す
-- **名前に左右の入った値（提案）:** `NavigationViewMode.Left` は始まりの側に区画を置き、`CommandBarLabelPosition.Right` はアイコンの後ろに文字を置く形の名前である。どちらも右から左では反対の側になる形を提案する。WinUI は右から左で部品の全体を映す（`dxaml/xcp/core/core/elements/uielement.cpp` 2235〜2262 行目）ので、この名前のまま反対の側に来る。縦の Slider の `TickPlacement.TopLeft`・`BottomRight` も同じ扱いを提案する
-- **色の面（提案）:** 色を 2 つの軸で選ぶ面（`ColorArea`）も、横の軸を反対にし、矢印はつまみを画面の向きへ動かす。WinUI の `ColorSpectrum` は、絵が反転するのでキーも入れ替える（`controls/dev/ColorPicker/ColorSpectrum.cpp` 188〜193 行目）
-
-提案の点は、その実装の PR の前に、絵を添えてオーナーに聞く。
+- **自分で左右を替えている部品（導いた）:** `Cascader` と `AnnotatedScrollBar` は、ロケールを読んで自分で左右を入れ替えている。layout も反転すると 2 度入れ替わるので、ロケールが並びの向きを決めるようになる行 P03b9 で、自分の入れ替えを消す
+- **名前に左右の入った値（決定、記録 4）:** `NavigationViewMode` の `Left`・`LeftCompact`・`LeftMinimal`、`CommandBarLabelPosition.Right`、縦の Slider の `TickPlacement.TopLeft`・`BottomRight` は、右から左では反対の側になる。これらは、アプリが選ぶ部品の形だからである。そうなることを XML の説明に書く。`DockSide` は利用者が置いた場所なので、画面の左右のままである。WinUI は部品の全体を映す（`dxaml/xcp/core/core/elements/uielement.cpp` 2235〜2262 行目）ので、同じ名前のまま反対の側に来る
+- **色の面（決定、記録 4）:** 色を 2 つの軸で選ぶ面（`ColorArea`）も、横の軸を反対にする。導いた: 矢印は、つまみを画面の向きへ動かす。WinUI（`controls/dev/ColorPicker/ColorSpectrum.cpp` 188〜193 行目）と Avalonia（`Avalonia.Controls.ColorPicker/ColorSpectrum/ColorSpectrum.cs` 324〜329 行目）も、面が反転するのでキーを入れ替える
 
 **実装の分け方**
 
@@ -1200,7 +1205,7 @@ public static PopupPlacement End { get; }     // (TopEnd, BottomEnd)。サブメ
 
 | 行 | 入れる物 | 先に要る物 |
 | --- | --- | --- |
-| P03b1 | 木の中の持ち方、Flex・Block・絶対配置、溝の側、文字の葉の寄せ方 | PR #2402（`TextCaret.cs`） |
+| P03b1 | 途中の段の絵、木の中の持ち方、Flex・Block・絶対配置 | PR #2402（`TextCaret.cs`） |
 | P03b2 | Grid と subgrid、`SelfStart`・`SelfEnd` | P03b1 |
 | P03b3 | 横のスクロールの位置、仮想化した並びと格子、`VirtualSpans`、棒のつまみ | P03b1、PR #2379 |
 | P03b4 | `PaddingDirectional` など 4 つの口、ポップアップの `Start`・`End`、向きを読む口 | P03b1、PR #2379、PR #2310 |
@@ -1208,9 +1213,18 @@ public static PopupPlacement End { get; }     // (TopEnd, BottomEnd)。サブメ
 | P03b6 | Primitives の部品のキーと位置（表と予定表を除く） | P03b3、P03b4、PR #2358 |
 | P03b7 | Table・DataGrid・予定表・タイムライン | P03b2、P03b3、P03b6、PR #2358、PR #2445 |
 | P03b8 | 自前のタイトルバーとシステムメニュー | P03b6 |
-| P03b9 | Fluent の側の入れ替えと見本の絵、`ChatBubble` のテスト、Gallery の切り替え、既定の向きをロケールにつなぐこと | ほかの全部 |
+| P03b9 | 2 つの PR。1 つ目: Fluent の側の入れ替えと見本の絵、`ChatBubble` のテスト。2 つ目: 既定の向きをロケールにつなぐこと、今の経路を消すこと、公開、Gallery の切り替え | ほかの全部 |
 
-- **出す時機（導いた: 半分だけの機能を出さない、`.cursor/rules/scope.mdc`）:** P03b8 までは、`.Direction` を internal に置き、テストだけが使う。公開と、ロケールからの既定の向きは P03b9 でつなぐ。それまで、アラビア語の画面の見え方は今と同じで、文字の寄せ方と縦の棒の側だけがロケールに従う
+**途中の段: P03b9 まで、アラビア語の画面は今のまま変えない（導いた: 半分だけの機能を出さない、`.cursor/rules/scope.mdc`）**
+
+今でも、ロケールが右から左だと、文字の葉の寄せ方、向きを持つ文字の無い段落の並び、縦の棒と溝の側、`AnnotatedScrollBar` と `Cascader` の側、アバターの頭文字の順が変わる。Flex や Grid の並びは変わらない。P03b9 の 2 つ目の PR までの決まりは、次のとおりである。
+
+1. **ロケールは、向きのビットを立てない。** ビットを立てるのは、internal の `.Direction` だけで、使うのはテストだけである。アプリが見る画面では、どのノードも左から右のままになる。P03b2〜P03b8 が足す並び、スクロール、キー、ポップアップ、アイコン、タイトルバーの反転は、どれもこのビットを読むので、アラビア語の画面では働かない
+2. **今ロケールに従っている物は、今の経路のまま残す。** `ScrollbarGutterAtStart` の印も、葉がロケールの向きを受け取る経路（`UiTree.WatchLocale`）も、`Cascader` などの自分の入れ替えも消さない。例外は、自分か祖先に `.Direction` が付いている時で、葉と棒はその値に従い、溝は印かビットのどちらかが立てば左に取る。テストで、反転した画面の全体を確かめるためである
+3. **`DirectionOf(this Element)` は internal にしておく。** ビットだけを読むので、アラビア語の画面でも左から右を返す。公開すると、アプリが誤った値を読む。`PaddingDirectional` などの口は P03b4 で公開してよい。ビットの無い画面では始まりが左で、今の並びと合う
+4. **切り替えは、P03b9 の 2 つ目の PR で 1 度に行う。** ロケールがビットを立てるようにし、同じ PR で 2 の経路と印を消す。`.Direction` と `DirectionOf` の公開、文字の種類も見る既定の向きも、この PR に入れる。言語と `.Direction` の近い方が勝つ決まりと、`Localization.Locale.Provide` が向きを変える決まりも、ここで働き始める
+
+**途中の段の確かめ方:** P03b1 の最初のコミットで、反転の実装を入れる前に、アラビア語のロケールの画面を絵にする。載せる物は、文字の葉（始まり・中央・終わり）、数字だけの段落、入力欄、いつも見える棒と隠れる棒、`AnnotatedScrollBar`、`Cascader`、アバター、Flex・Grid・Table の並び、開いたメニューである。P03b1 から P03b9 の 1 つ目までの PR は、この絵が 1 画素も変わらないことを確かめる。P03b9 の 2 つ目で撮り直し、全部が反転したことを見る。
 
 **確かめ方**
 
@@ -1218,5 +1232,5 @@ public static PopupPlacement End { get; }     // (TopEnd, BottomEnd)。サブメ
 - 右から左を使わない画面で、並べ直しと描画の時間と割り当てが、main のばらつきの中にあることを、P03b1〜P03b3 で測る
 - 実行中に向きを替えると、初めからその向きで作った時と同じ配置になることを、Flex・Grid・始まりと終わりの余白・横のスクロール・仮想化した一覧で確かめる
 - 部品ごとに、キー、位置、ドラッグを右から左で確かめる。`Fluent.ChatBubble` では、行の始めの 5 分の 1 の空きが右に、吹き出しが左に来ることを確かめる（§13.1「チャットの見本と吹き出し」）
-- 今の動きを確かめているテスト（`TableTests.RightToLeft_KeepsTheHeaderAndItsGrips_LeftToRight`、`VirtualListTests` の `Spans_RightToLeft_CountTheStartsFromTheStripsLeft`）は、この節の形に書き直す
+- 今の動きを確かめているテスト（`TableTests.RightToLeft_KeepsTheHeaderAndItsGrips_LeftToRight`、`VirtualListTests` の `Spans_RightToLeft_CountTheStartsFromTheStripsLeft`）は、ロケールをアラビア語にして作るので、P03b9 の 2 つ目までそのまま通る。そこで、この節の形に書き直す
 - Fluent の見本の絵を、ライト、ダーク、ハイコントラストで撮り、1 枚ずつ見る
