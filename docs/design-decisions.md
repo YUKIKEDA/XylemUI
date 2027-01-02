@@ -6492,6 +6492,16 @@ Reason:
 Rejected:
   - `Anchor` と `Active`。WinUI は、動く端を「active end」と呼ぶ（Microsoft Learn の `SelectionOptions` の頁、`StartActive`）。ただし同じ列挙の `Active` は「欄がフォーカスを持つ」の意味でもあり、読んだ編集器（Lexical、ProseMirror、super_editor）に、端の名前に `Active` を使う物は無い
 
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8285031252)。設計書 §13.1「区切りの線の位置」）:
+  区切りの線の前（`Offset` 0）で Backspace、後（`Offset` 1）で Delete を押し、その側の隣が文字のブロックの時は、キャレットをそのブロックの終わり（前の時）か始まり（後の時）へ動かし、何も消さない。隣も線の時の動きは決めていない（提案（オーナーの確認待ち）: その線を消す）。
+
+Reason:
+  線の上のキャレットが行き止まりにならず、隣の段落の文字を、線を越えて 1 字消すこともない。上流で線の前と後にキャレットを持つのは super_editor だけで、同じくキャレットを前か後のブロックへ動かす（`068a20d3` の `super_editor/lib/src/default_editor/common_editor_operations.dart` 1174 行目と 1258〜1298 行目の前へ、947〜953 行目の後へ）。ProseMirror・Tiptap・Lexical は、線を 1 つのノードの選択で持つので、この位置が無い。
+
+Rejected:
+  - 隣の段落の、線に近い 1 字を消す。キャレットの側と逆の線を越えて文字が消え、どこが消えたかが見えない
+  - 何もしない（キャレットも動かさない）。Backspace を押し続けても、キャレットが線の前から先へ進まない
+
 ## 伸ばした辺から絵の高さを決める（Issue #2270）
 
 Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8120361434)。設計書 §5「大きさ」）:
@@ -6591,3 +6601,23 @@ Reason:
 
 Rejected:
   - 知らせごとに、答えを返す async の関数を 1 つ渡す形（例: `Func<WebPermissionRequest, Task>`。WebView2 と WinUI 3 の形と違い、イベントに関数を何人も付けられない）
+
+## 文書の表示の行の単位、引用の飾り、一覧の字下げ（行 DV6、Issue #2344）
+
+Decision（[2027-01-02 にオーナーが 3 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/2344#issuecomment-8302355910)。設計書 §13.1「文書の表示」の「行」と「見た目の口」）:
+  文書の表示は、一覧の項目の中のブロックと引用の中のブロックを、1 つずつ行にして仮想化する。表は全体を 1 つの行のままにする。`DocumentLook.Quote` は、引用の全体を包む関数をやめ、1 つの枠を行ごとに切った切れを描く関数にする（CSS の `box-decoration-break: slice` と同じ見え方）。一覧の項目の中身は決まった字下げから始め、印はその中に右寄せで置く。字下げの幅は `DocumentLook` の新しい値で変える。
+  `Quote` は `Func<QuoteSlice, Element>` で、`QuoteSlice` は `Content`・`IsFirst`・`IsLast` を持つ値である。字下げの値は `float? ListIndent` で、null は字の大きさの 2.5 倍である（型と名前は [決定（Issue #2344 のコメント 8302444524）](https://github.com/YUKIKEDA/XylemUI/issues/2344#issuecomment-8302444524)）。
+
+Reason:
+  1 万項目の一覧 1 つの文書では、1 字打つたびに一覧の全部を作り直していた（N100、NativeAOT、job 71 で、変更 117 ms、その後のフレーム 469 ms と 61.8 MB）。項目ごとの行にすれば、打った項目の行だけを作り直す。
+  表は列の幅が全部のセルで決まるので、行に分けても全部のセルを測ることになる。Chromium も表を仮想化しない。
+  引用を行に分けると、全体を包む関数は包む相手を失う。切れを描く形なら、帯、背景、角の丸みが 1 つの枠につながって見える。
+  項目を行に分けると、全部の項目の印を見て幅をそろえられない。Chromium（`list-style-position: outside`）と super_editor（`defaultListItemIndentCalculator`）も、決まった字下げに右寄せの印である。
+
+Rejected:
+  - `Quote` を、引数が 3 つの `Func<Element, bool, bool, Element>` にする（呼ぶ側で、どの bool がどれかが読めない）
+  - `ListIndent` の既定を決まった数にする（Plain の見た目が、大きさを自分で持たないことに合わない）
+  - 表も、表の行ごとに分ける（列の幅を決めるのに、初めに全部のセルを測る。初めに出すまでの時間がセルの数に比例する）
+  - 一覧の項目だけを分ける（長い引用は、1 字ごとに全部を作り直すまま）
+  - `Quote` を今の関数のまま行ごとに呼ぶ（四辺の枠や角の丸みが、行ごとに繰り返される）
+  - 一覧ごとに、いちばん長い印の幅にそろえる（上流のどれとも違う。番号が 1 桁増えるたびに、全部の項目の中身が動く）
