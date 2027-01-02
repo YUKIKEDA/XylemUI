@@ -432,6 +432,69 @@ public sealed class CodeLanguageTests
         Assert.Equal(expected, tokens.PlacesIfTyped(offset, '0'));
     }
 
+    /// <summary>
+    /// The kind of the character typed decides where the character before the caret does not: at the start of a line inside a comment
+    /// opened on a line before, the caret is in a comment.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tokenizer of comments from "/*" over lines; the text "/*" and "x" on two lines.
+    ///
+    /// Steps:
+    /// - Ask the kinds at the start of the second line.
+    ///
+    /// Expected:
+    /// - A comment, which only the character typed there tells: there is no character before the caret in its line.
+    /// </remarks>
+    [Fact]
+    public void PlacesIfTyped_ReadsTheCharacterTyped()
+    {
+        var buffer = new TextBuffer("/*\nx");
+        var tokens = new CodeTokens(buffer, new BlockComments(), new TokenizeLimit(1_000_000, 1_000), static () => { });
+
+        Assert.Equal(TokenPlaces.Comment, tokens.PlacesIfTyped(3, '0'));
+    }
+
+    /// <summary>
+    /// Where the state a line is read from is not known yet, because the lines before it are more than a frame reads, a pair with NotIn
+    /// is not closed; once they are read, it is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field's editor and tokens over 30 lines of 1,000 characters and an empty last line, the caret on that line; the pair "\"" with
+    ///   NotIn String; no lines read yet.
+    ///
+    /// Steps:
+    /// - Type "\""; undo; read every line; type "\"" again.
+    ///
+    /// Expected:
+    /// - The kinds are not known at first and the quote stays alone; after all the lines are read, it is closed.
+    /// </remarks>
+    [Fact]
+    public void Type_DoesNotCloseWhereTheStateIsNotReadYet()
+    {
+        var buffer = new TextBuffer(string.Concat(Enumerable.Repeat(new string('a', 1_000) + "\n", 30)));
+        var tokens = new CodeTokens(buffer, new Strings(), new TokenizeLimit(1_000_000, 1_000), static () => { });
+        var language = new CodeLanguage { AutoClose = [new AutoClosePair("\"", "\"", TokenPlaces.String)] };
+        var editor = new CodeEditor(buffer, tabSize: 4, spaces: true, static _ => { }, language, tokens.PlacesIfTyped);
+        editor.Select(TextSelection.Collapsed(buffer.Length));
+        int last = buffer.LineCount - 1;
+
+        Assert.False(tokens.TryStateBefore(last, out _));
+        Assert.True(editor.Type("\"", Start));
+        string alone = TextOf(buffer);
+        Assert.True(editor.Undo());
+        while (!tokens.TryStateBefore(last, out _))
+        {
+            tokens.Advance(last);
+        }
+
+        Assert.True(editor.Type("\"", Start));
+
+        Assert.EndsWith("\n\"", alone, StringComparison.Ordinal);
+        Assert.EndsWith("\n\"\"", TextOf(buffer), StringComparison.Ordinal);
+    }
+
     private static (TextBuffer Buffer, CodeEditor Editor) Make(
         string text,
         TextSelection selection,
@@ -447,6 +510,26 @@ public sealed class CodeLanguageTests
     }
 
     private static string TextOf(TextBuffer buffer) => buffer.GetText(0, buffer.Length);
+
+    // Comments from "/*" to the line's end and on over the lines after it; the rest is text. Nothing closes a comment.
+    private sealed class BlockComments : LineTokenizer
+    {
+        private static readonly object Open = true;
+
+        public override object? Tokenize(ReadOnlySpan<char> line, object? state, ref TokenWriter tokens)
+        {
+            int open = state is null ? line.IndexOf("/*") : 0;
+            if (open < 0)
+            {
+                tokens.Add(0, line.Length, TokenKind.Text);
+                return null;
+            }
+
+            tokens.Add(0, open, TokenKind.Text);
+            tokens.Add(open, line.Length - open, TokenKind.Comment);
+            return Open;
+        }
+    }
 
     // Strings from a quote to the next, or to the line's end, and comments from "//" to the line's end; nothing runs over lines.
     private sealed class Strings : LineTokenizer
