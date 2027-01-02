@@ -376,8 +376,12 @@ internal static class TextCaret
     /// <returns>The height.</returns>
     public static float LineHeight(TextLeaf leaf, in LaidLine line) => LayoutEngine.TextLine(leaf, leaf.Shaped!.Result!, line.Span).Height;
 
-    // What trimming the committed lines hid (design §4.13); nothing for a leaf that is not trimmed.
-    private static TrimmedText CommittedTrim(TextLeaf leaf) => leaf.LineBreaks is { Committed: >= 0 } cache ? cache[cache.Committed].Trim : default;
+    /// <summary>
+    /// Returns what trimming a leaf's committed lines hid (design §4.13).
+    /// </summary>
+    /// <param name="leaf">The text leaf.</param>
+    /// <returns>The text hidden; nothing for a leaf that is not trimmed.</returns>
+    public static TrimmedText CommittedTrim(TextLeaf leaf) => leaf.LineBreaks is { Committed: >= 0 } cache ? cache[cache.Committed].Trim : default;
 
     private static LineLayoutResult? Committed(TextLeaf leaf) =>
         leaf.Shaped?.Result is not null && leaf.LineBreaks is { Committed: >= 0 } cache ? cache[cache.Committed].Layout : null;

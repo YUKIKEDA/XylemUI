@@ -93,11 +93,11 @@ internal sealed partial class TextRuns
         }
     }
 
-    // A hash of what a run shows assistive technology but its box: its value, lengths, and word starts, and its characters' places and
+    // A hash of what a run shows assistive technology but its box: its value, direction, lengths, and word starts, and its characters' places and
     // widths once it has them. Two runs with the same hash are taken for the same run, which keeps its node and its id.
     private int HashOf(in Run run)
     {
-        ulong hash = Mix(Value(run), run.ContinuesOnNext ? 1UL : 0UL);
+        ulong hash = Mix(Value(run), (run.ContinuesOnNext ? 1UL : 0UL) | (run.RightToLeft ? 2UL : 0UL));
         hash = Mix(CharacterLengths(run), hash);
         int content = Folded(Mix(WordStarts(run), hash));
         return run.Placed ? HashOfPlaces(run, content) : content;

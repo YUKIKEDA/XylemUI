@@ -165,12 +165,12 @@ internal static unsafe class QuadShaders
     /// </summary>
     /// <param name="device">The device.</param>
     /// <param name="kind">The kind.</param>
-    /// <param name="stated">Whether it draws the commands inside a clip or a transform (row R4d).</param>
+    /// <param name="space">The space of the commands it draws.</param>
     /// <returns>The shader; the caller releases it.</returns>
     /// <exception cref="InvalidOperationException">Direct3D could not make the shader.</exception>
-    public static ID3D11PixelShader* CreatePixelShader(ID3D11Device* device, PixelKind kind, bool stated)
+    public static ID3D11PixelShader* CreatePixelShader(ID3D11Device* device, PixelKind kind, PixelSpace space)
     {
-        ReadOnlySpan<byte> bytecode = QuadShaderBytecode.Pixel(kind, stated);
+        ReadOnlySpan<byte> bytecode = QuadShaderBytecode.Pixel(kind, space);
         fixed (byte* code = bytecode)
         {
             ID3D11PixelShader* shader;

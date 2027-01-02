@@ -614,6 +614,9 @@ Rejected:
   - 利用者の描く関数を、無効にされたときだけ呼んで命令を取っておく（Avalonia、Flutter。ノードごとに命令の置き場が要り、§5.0.1 の全体線形再構築と食い違う。R4e の Grill）
   - ヒットテストの項目ごとに、クリップと変換の逆を写して持つ（§7 の最初の案。写す量が多く、上限を超えたクリップの層を組み立て直す。表示リストの状態の番号を持つ。R4e の Grill）
   - ヒットテストの一覧を、`DisplayList` と別のオブジェクトにする（描画と同じ状態の記録で判定するから、角丸や回転した切り抜きでも画素と一致する。分けると状態の記録を写すことになる。GPUI は分けるが矩形で判定する。描画のスレッド、描画のキャッシュ、測って分かる同じフレームのホバーのどれかが来たら考え直す。R4e の Grill。理由は D3 の Grill、Issue #441 で書き直した）
+  - 縦と横の倍率が違う変換の中の形を、ほかの形と同じ画素シェーダで描く（回しただけの形も、GPU を使わない描画で 20〜27 % 遅くなった。倍率が違う状態だけが使う組に分けた。Issue #1886）
+  - 2 組のシェーダの形が交互に並ぶ所で、重ならない形を並べ替えて 1 つの描く命令にまとめる（GPUI は全部の形を木に入れて重なりを調べ、順番を付けて並べ替える。zed v1.25.3 の `crates/gpui/src/bounds_tree.rs` と `scene.rs`。今は命令を書いた順のまま GPU のバッファへ 1 度で書くので、どの画面でも形ごとの仕事が増える。交互に並ぶ部品は無い。1 回の切り替えは Intel N100 で約 7 µs。Issue #1886）
+  - 1 秒待った後に、倍率が違う組のシェーダへ、1 フレームに 1 種類ずつ替える（GPU を使わない描画の一番長いフレームが短くならない。Intel N100 で、2 種類を一度に替えると 31.1 ms、1 種類ずつでも 32.0 ms だった。起動の時に作ったシェーダ 2 つを初めて使うフレームも 29.3 ms かかる。Issue #1886）
 
 ---
 
@@ -6557,6 +6560,57 @@ Rejected:
   - 隣の段落の、線に近い 1 字を消す。キャレットの側と逆の線を越えて文字が消え、どこが消えたかが見えない
   - 何もしない（キャレットも動かさない）。Backspace を押し続けても、キャレットが線の前から先へ進まない
 
+## 書式のある文字を編集する欄の、一覧・引用・コード・表の動き（行 RT1a〜RT1e、Issue #2026）
+
+上流の版は、設計書 §13.1「一覧・引用・コード・表の動き」の初めにある。
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304355306)）:
+  いちばん上の項目の Tab は何もしない。いちばん外の項目の Shift+Tab は段落に戻す。引用の最初の段落の先頭の Backspace は、その段落を引用の外へ出す。コードブロックの先頭の Backspace は、中身があっても段落に変える。
+
+Reason:
+  いちばん上の項目を深くすると、中身の無い親の印だけの行ができる。ほかの 3 つは、見出しと項目の先頭の Backspace、空の項目の Enter で先に普通の段落へ戻すという決定と、同じ形になる。
+
+Rejected:
+  - いちばん上の項目も深くする。Lexical（`packages/lexical-list/src/formatList.ts` 626〜642 行目）、Quill（`packages/quill/src/modules/keyboard.ts` 362〜371 行目）、super_editor（`super_editor/lib/src/default_editor/list_items.dart` 956〜979 行目）はこの形である。3 つとも、深さを項目の数か、項目だけの入れ子で持つ
+  - いちばん外の項目の Shift+Tab で何もしない。Lexical の形である（`formatList.ts` 663〜669 行目）。同じ所の Backspace と結果が分かれる
+  - 引用の先頭の Backspace で、前のブロックとすぐつなぐ。引用だけを外すキーが無くなる
+  - コードブロックは、空の時だけ段落に変える。tiptap は、空の時と文書の先頭の時だけ変える（`packages/extension-code-block/src/code-block.ts` 215〜228 行目）。見出しと動きが分かれる
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304368162)）:
+  表のセルをまたぐドラッグは四角い範囲を選ぶ。全部のセルを選んだ Backspace と Delete は、中身だけを消す。新しい表は `RichTextState.InsertTable(rows, columns)` で入れる。Tab と Shift+Tab で深さが変わったら、新しい段を読み上げる（「2 段目」、"Level 2"）。
+
+Reason:
+  四角い範囲なら、1 つの列だけを選べる。ProseMirror と Lexical も同じである。中身を消すつもりで表を失うことが無く、表はメニューから消せる。表を入れる命令が無いと、表はアプリが渡した物と貼った物だけになる。深さは、キーだけで使う人に、ほかに伝わる道が無い。
+
+Rejected:
+  - 文の順で、間のセルの全部を選ぶ。列だけを選べない
+  - 全部のセルを選んだら表ごと消す。tiptap の形である（`packages/extension-table/src/table/utilities/deleteTableWhenAllCellsSelected.ts`）。消すつもりの無かった表を失う
+  - 表を入れる命令を足さない
+  - 深さの変化を知らせない。行を読み直すまで、変わったことが分からない
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304450761)）:
+  チェックの四角は、押すか Alt+Enter で切り替える。表の右クリックのメニューには、行と列と表の 7 つの項目をそのまま並べる。表のすぐ後の、文字のある段落の先頭の Backspace は、何も消さずに最後のセルへ移る。表の外から途中のセルまでの選択は、表の全体を選ぶ。
+
+Reason:
+  マウスを使わない人も印を付けられる。メニューは 1 回で押せる。表の後の Backspace は、区切りの線の横のキーと同じ考えである。外からの選択は、四角い範囲とも文の順とも読めるので、表の全体にそろえると、消える物が見えている物と合う。
+
+Rejected:
+  - 四角のキーは作らない。Lexical は、四角にフォーカスを移して Space で切り替える（`packages/lexical-list/src/checkList.ts` 225・246 行目）
+  - 7 つの項目を「表」の中に入れる。メニューは短くなるが、1 段開く
+  - 表の後の Backspace で、表の全部のセルを選ぶ。ProseMirror は、前のブロックを選ぶ命令を持つ（prosemirror-commands の `src/commands.ts` 138〜151 行目）。もう 1 回の Backspace で、表の中身が全部消える
+  - 途中のセルまでだけを選ぶ
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8304477995)）:
+  最後のセルの Tab で行が増えたら読み上げる。一覧の深さに上限を付けない。公開の名前と、細かい動きの 12 個は、設計書のとおりにする。
+
+Reason:
+  次のセルへ移っただけか、表が増えたかは、読み上げが無いと分からない。Tab は 1 回に 1 段で、いちばん上の項目は深くできないので、急に深くはならない。読み込んだ深い一覧も、そのまま直せる。行と列の命令が `RichTextState` にあれば、アプリは自分のボタンからも使える。
+
+Rejected:
+  - 行が増えたことを知らせない
+  - 6 段までにする。super_editor は 6 を超えない（`super_editor/lib/src/default_editor/list_items.dart` 971 行目）
+  - `RichTextState` の命令は `InsertTable` だけにする。アプリが自分で作るボタンから、行や列を足せない
+
 ## 伸ばした辺から絵の高さを決める（Issue #2270）
 
 Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8120361434)。設計書 §5「大きさ」）:
@@ -6623,7 +6677,7 @@ Rejected:
 
 ## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
 
-Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:
   見出しの行が今の行の間、`CurrentCell` は `null` である。覚えていた列は表の内に持ち、↓ でデータの行へ戻るとその列に戻る。今のグループをアプリが読む口は足さない。
 
 Reason:
@@ -6631,6 +6685,18 @@ Reason:
 
 Rejected:
   - 見出しも表せる値にする（`CurrentCell` の型に見出しの鍵を足す）。公開の型が変わり、今のセルを読むアプリが全部、見出しの場合を扱う必要が出る。上流の 2 つにも、今のグループを渡す口は無い
+
+## グループのある表の下の一覧の項目（行 DG1e、Issue #2361）
+
+Decision（作り手の選択。設計書 §13.1「行のグループの形」の「作り手の選択（案 b）」）:
+  表の下の一覧の項目は、開いたグループの行を、線の順に並べた物にする。見出しは、項目を持たない行として挟む。
+
+Reason:
+  閉じた行が選択から外れること（1 巡目の 3）と、Ctrl+A が見える行だけを選ぶことが、一覧の「消えた行」の決まりのまま成り立つ。ListBox のグループ版も同じ形である。
+
+Rejected:
+  - 案 a: 一覧の項目を全部の行のままにし、閉じた行を隠す。閉じた行を選択から外すこと、Ctrl+A を見える行に限ること、↑↓ で隠れた行を飛ばすことを、どれも一覧の外で別に作ることになる
+  - 開閉のたびに線と一覧を作り直す。開閉したグループの行だけでなく、全部の行の線と一覧の索引を作り直すので、1 回の費用が全部の行の数に比例する。差し込む形の費用は、開閉したグループの行の数に比例する。参考（JIT、作り手の PC。N100 の値ではない）: 10 万行の 10 グループで、作り直す形（ff55c4430）の開閉 1 回は 26.9 ms と 5.87 MB、差し込む形（8e453f1b7）は 12.0 ms と 736 KB だった
 
 ## WebView の頁の中の道具、答えを待つ口、Windows 以外、頁の言葉（行 WV1、Issue #1810）
 
@@ -6678,6 +6744,31 @@ Rejected:
   - 一覧ごとに、いちばん長い印の幅にそろえる（上流のどれとも違う。番号が 1 桁増えるたびに、全部の項目の中身が動く）
 
 ---
+
+## 表の絞り込み（行 DG1c、Issue #2347）
+
+Decision（2027-01-02 にオーナーが決定。Issue #1822 の [1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285916387)、[4〜7](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285949445)、[8・9・10・12](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285999704)、[11・13・14・15](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8286020171)、[見た目](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296634910)、[口の名前](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296982812)、[残りの 3 点](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8297275043)、[後から答える形](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8302238371)、[文言の名前](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8304861041)、[Tab と英語の文言 4 つ](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8305042637)。設計書 §13.1「絞り込みの形」）:
+  見出しのボタンか Alt+↓ で、見出しの下に値の一覧を開く。一覧は、ほかの列の絞り込みで残る行のセルの文字を、1 行ずつにまとめて出す。表は列ごとに隠した文字を覚え、OK で当てる。アプリは `FilterRows` と `FilterValues` で行と一覧を差し替えられ、どちらも `CancellationToken` を受けて `Task` で答える。
+
+Reason:
+  隠した文字を覚えると、後から足した行や新しい値の行が見える。残る行の値だけを出すと、選んでも何も見えない値が並ばない。OK で当てると、100 万行の表でも、印を変えるたびに絞り直さない。行がデータベースにあるアプリは、行と一覧の両方を自分で作る必要があり、答えを待つ間も画面を止めない。
+
+Rejected:
+  - 一覧に全部の行の値を出す（ほかの列で隠れた行の値も並び、選んでも何も見えない値が出る）
+  - 印の付いた値を覚える（後から足した行や、確定で新しい値になった行が隠れる。WinUI.TableView の形）
+  - セルで同じ文字に見える値を、値ごとに分ける（一覧に同じ文字の行が 2 つ並ぶ）
+  - 印を変えるたびに表へ出す（100 万行では、印のたびに絞り直す）
+  - ボタンを、乗せた時と絞った時だけ出す（キーやタッチで見つけにくい）
+  - 見出しから Ctrl+Enter で開く（Alt+↓ は、一覧を開く Windows のふつうのキーである）
+  - 見えなくなった行を、選んだままにしておく（見えない行が、コピーや削除の対象に残る）
+  - 合う行が無い時に何も出さない（空の表が、壊れたように見える）
+  - 値の横に行の数を出す（WinUI.TableView の既定も出さない）
+  - 一覧を最初の 10,000 の値までにする（Excel の形。それより後の値を選べない）
+  - 列ごとの解除だけを置く（全部の列を解くのに、列の数だけ操作が要る）
+  - 絞った後に、残った行の数を知らせない（目で見ないと、何行残ったか分からない）
+  - アプリが差し替えられるのを `FilterRows` だけにする（一覧の値も、データベースにしか無いことがある）
+  - 絞り込み中の印を、ハイコントラストの時だけ塗りつぶしに替える（ほかの配色では、印が色だけで分かれる）
+  - `FilterRows` と `FilterValues` を、答えをその場で返す形にする（データベースに任せると、答えが来るまで画面が止まる）
 
 ## 画面を止めない並べ替えと絞り込み（行 DG1j、Issue #2466）
 
@@ -6782,6 +6873,25 @@ Rejected:
   - 文法の全体を読む口を、頼まれた範囲の色を返す形にする（VS Code の範囲の semantic tokens。増分で読む tree-sitter の形と合わない）
   - tree-sitter を C# に移した版（TreeSitter.Managed）を使う（若く、正しさと速さが確かめられていない）
   - tree-sitter の文法をアプリが自分でビルドして結ぶ（アプリの作り手に C のビルドが要る）
+
+## 検索の正規表現と置き換えの細かい動き（行 CE1b、Issue #2494）
+
+Decision（[8 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305095380)、[9 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305102535)、[12 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305545309)、[13 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305632566)、[14 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8305742584)。設計書 §13.1「本格的なコードエディタ」の行 CE1b）:
+  行をまたぐ形の式は、改行を LF にした写しに掛ける（VS Code と同じ）。長さ 0 の一致も数えて置き換える。形を保つ規則、選択の中だけを探す範囲、1 つずつの置き換え、範囲の境は VS Code と同じにする。全部の置き換えの後は、置き換えた数を読む。検索の欄に Alt+Enter と Ctrl+Enter を足す。検索の欄の文言の名前は `find` で始める。
+
+Reason:
+  同じ正規表現と置き換えの欄が、VS Code と同じ結果になる。置き換えた数は、VS Code の新しい件数より、何をしたかが分かる（オーナーの選択）。
+
+Rejected:
+  - 式の `$` を `(?=\r\n|(?<!\r)\n|\r|\z)` に書き換えて、CRLF の文に掛ける（`$` は直るが、`\W` が CRLF の改行に 1 字として合わない）
+  - 長さ 0 の一致を数えない（`^` で行の頭に字を足す置き換えができない）
+  - 形を保つ時に、語の全体で 1 つの形だけを見る（`Foo-BAR` を `baz-qux` にした時、区切りごとの形が残らない）
+  - 選択の中だけを探す範囲を、検索のたびにその時の選択にする（Sublime Text の形。一致へ移ると選択が動き、範囲も変わる）
+  - 1 つずつの置き換えで、1 回目からキャレットの後の一致を置き換える（何を置き換えるかを見る前に変わる）
+  - 範囲の中で始まる一致を、境をまたいでも数える（範囲の外の字まで置き換える）
+  - 全部の置き換えの後に、VS Code と同じく新しい件数だけを読む（置き換えた数が分からない）
+  - 検索の欄に Alt+Enter と Ctrl+Enter を足さない（VS Code で使えるキーが使えない）
+  - 検索の欄の文言の名前の頭を `findBar` にする（`findBarReplacedCount` など。隣の DV3 の `findCount` と形が揃わない）
 
 ## 表の行の箱の役（行 AX9、Issue #2455）
 

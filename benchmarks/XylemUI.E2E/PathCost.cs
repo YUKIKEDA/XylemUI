@@ -32,6 +32,8 @@ namespace XylemUI.E2E;
 //   bare-10, -100, -wide     the cards of shade-N, without a shadow
 //   curves, curves-turned    500 cells with a dashed line, an ellipse, an arc, and a sector, and no path; each cell turned
 //   boxes, boxes-turned      500 rounded boxes with a border and a shadow, and no path; each turned (Issue #1886)
+//   curves-uneven, boxes-uneven   the same, each turned after a scale of 1.2 across and 1/1.2 down, which keeps the area
+//   curves-mixed, boxes-mixed     the same, turned and uneven cells by turns: the most changes of the pixel shader
 // With -gradient after the name, the paths and the curves of the scene are painted with a gradient of two colors.
 // A frame is timed in three parts: the points (the app's work), the list (the commands), and the draw (the renderer's CPU work, with the
 // cells of the shapes that changed); the GPU's time is from its own clock. With each the median and the 95th percentile, the bytes a
@@ -46,7 +48,7 @@ namespace XylemUI.E2E;
 // --other-kept it stays open. They tell whether what the driver made for one device serves another one.
 // `paths machine` writes what the figures of another computer need: its GPUs in their order, each with its driver, whether it runs on its
 // battery, its processor, and its screens. --adapter takes one of those GPUs. Neither writes a name of the computer, of its user, or a path.
-internal static unsafe class PathCost
+internal static unsafe partial class PathCost
 {
     // Past the first turns of the scenes whose shapes change: their arrays have grown to the largest shape by then.
     private const int Warm = 400;
@@ -56,6 +58,11 @@ internal static unsafe class PathCost
         if (scene == "machine")
         {
             return Machine();
+        }
+
+        if (scene is "uneven-first" or "uneven-create" or "even-first")
+        {
+            return Uneven(warp, adapter, wait, scene);
         }
 
         if (scene == "first")
@@ -531,7 +538,16 @@ internal static unsafe class PathCost
                 "area-10000" => [new PathGeometry(), new PathGeometry()],
                 "links" => [.. Enumerable.Range(0, _size > 0 ? _size : Links).Select(static _ => new PathGeometry())],
                 "icons" or "icons-moving" => [.. Enumerable.Range(0, _size > 0 ? FewIcons : Icons).Select(Icon)],
-                "none" or "glyphs" or "curves" or "curves-turned" or "boxes" or "boxes-turned" => [],
+                "none"
+                or "glyphs"
+                or "curves"
+                or "curves-turned"
+                or "curves-uneven"
+                or "curves-mixed"
+                or "boxes"
+                or "boxes-turned"
+                or "boxes-uneven"
+                or "boxes-mixed" => [],
                 _ when _shaded > 0 => [Ticket()],
                 _ => throw new ArgumentException($"There is no scene {scene}.", nameof(scene)),
             };
@@ -604,10 +620,10 @@ internal static unsafe class PathCost
                     }
 
                     break;
-                case "curves" or "curves-turned" or "boxes" or "boxes-turned":
+                case "curves" or "curves-turned" or "curves-uneven" or "curves-mixed" or "boxes" or "boxes-turned" or "boxes-uneven" or "boxes-mixed":
                     for (int i = 0; i < Links; i++)
                     {
-                        Shape(list, (i % 25) * 74, (i / 25) * 56);
+                        Shape(list, i, (i % 25) * 74, (i / 25) * 56);
                     }
 
                     break;
@@ -687,13 +703,18 @@ internal static unsafe class PathCost
             list.Pop();
         }
 
-        // A box, or a line and three curves, in a cell of 74 by 56, turned about the cell's middle in the turned scenes.
-        private void Shape(DisplayList list, float x, float y)
+        // A box, or a line and three curves, in a cell of 74 by 56, turned about the cell's middle in the turned scenes, and there scaled
+        // by two factors before the turn in the uneven ones, and every other one in the mixed ones.
+        private void Shape(DisplayList list, int index, float x, float y)
         {
-            bool turned = _scene.EndsWith("-turned", StringComparison.Ordinal);
+            bool mixed = _scene.EndsWith("-mixed", StringComparison.Ordinal);
+            bool uneven = _scene.EndsWith("-uneven", StringComparison.Ordinal) || (mixed && index % 2 == 0);
+            bool turned = uneven || mixed || _scene.EndsWith("-turned", StringComparison.Ordinal);
             if (turned)
             {
-                list.PushTransform(Matrix3x2.CreateRotation(0.2f, new Vector2(x + 37, y + 28)));
+                var middle = new Vector2(x + 37, y + 28);
+                Matrix3x2 turn = Matrix3x2.CreateRotation(0.2f, middle);
+                list.PushTransform(uneven ? Matrix3x2.CreateScale(1.2f, 1 / 1.2f, middle) * turn : turn);
             }
 
             if (_scene.StartsWith("boxes", StringComparison.Ordinal))
