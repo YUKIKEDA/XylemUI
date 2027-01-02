@@ -618,7 +618,7 @@ internal sealed partial class WindowFrames
             }
 
             // The picture had none of the overlay: what is presented has.
-            if (Overlay is not null && !_targetLost)
+            if (HasOverlays && !_targetLost)
             {
                 _ = Build(main: false, redraw: true);
             }
@@ -902,10 +902,10 @@ internal sealed partial class WindowFrames
     {
         IReadOnlyList<PopupHandle> open = _window.Popups.Opened;
         int count = 1 + open.Count;
-        if (_drawn.Length <= count)
+        if (_drawn.Length < count + 2)
         {
-            // One more than the lists, for the developer tools' overlay.
-            Array.Resize(ref _drawn, Math.Max(count + 1, _drawn.Length * 2));
+            // Two more than the lists, for the developer tools' overlay and graph.
+            Array.Resize(ref _drawn, Math.Max(count + 2, _drawn.Length * 2));
         }
 
         // Until another window starts a frame of the atlas, the plots of this window's lists are used in the current one, and none of
@@ -944,11 +944,11 @@ internal sealed partial class WindowFrames
         CollectDrawn(open);
 
         // Not in the picture the tools take.
-        if (Overlay is not null && _capture is null && DevToolsSupport.IsSupported)
+        if (HasOverlays && _capture is null && DevToolsSupport.IsSupported)
         {
             int lists = count;
             long before = _atlas.Generation;
-            count = AddOverlay(Overlay, lists);
+            count = AddOverlays(lists);
             built = true;
             if (!main && shared && _atlas.Generation != before)
             {
@@ -956,7 +956,7 @@ internal sealed partial class WindowFrames
                 main = true;
                 BuildAll(open, shared);
                 CollectDrawn(open);
-                count = AddOverlay(Overlay, lists);
+                count = AddOverlays(lists);
             }
         }
 
@@ -2144,8 +2144,9 @@ internal sealed partial class WindowFrames
 
     // A pseudo-state's ring just inside the border (design §13.1, "The two remaining parts of focus-visible"): the ring of the
     // strongest state that sets one, in the order the looks lie over each other, as a border of the ring's width around the padding
-    // box, rounded by the inner radii (the outer ones less the border, as the clip of the children). It is drawn inside the box the
-    // layout gave, so it changes no layout (§11.6, Invariant 14).
+    // box, rounded by the inner radii (the outer ones less the border, as the clip of the children); a ring with insets lies that far
+    // further in on each side, each corner less the smaller inset of its two sides (Issue #1800, after WinUI's FocusVisualMargin,
+    // FocusRectManager.cpp lines 68 to 89, whose margin is the same on every side). It is drawn inside the box the layout gave, so it changes no layout (§11.6, Invariant 14).
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void DrawInnerRing(NodeHandle handle, Rect box)
     {
@@ -2184,20 +2185,23 @@ internal sealed partial class WindowFrames
 
         Edges border = node.Layout.Border;
         CornerRadii outer = node.Visual.DrawnRadii;
-        float width = Math.Max(0, box.Width - border.Left - border.Right);
-        float height = Math.Max(0, box.Height - border.Top - border.Bottom);
+        float i = inside.Inset;
+        float insetLeft = inside.InsetLeft ?? i;
+        float insetRight = inside.InsetRight ?? i;
+        float width = Math.Max(0, box.Width - border.Left - border.Right - insetLeft - insetRight);
+        float height = Math.Max(0, box.Height - border.Top - border.Bottom - (2 * i));
         var inner = new CornerRadii(
-            Math.Max(0, outer.TopLeft - Math.Max(border.Left, border.Top)),
-            Math.Max(0, outer.TopRight - Math.Max(border.Right, border.Top)),
-            Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom)),
-            Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom))
+            Math.Max(0, outer.TopLeft - Math.Max(border.Left, border.Top) - Math.Min(insetLeft, i)),
+            Math.Max(0, outer.TopRight - Math.Max(border.Right, border.Top) - Math.Min(insetRight, i)),
+            Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom) - Math.Min(insetRight, i)),
+            Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom) - Math.Min(insetLeft, i))
         );
 
         // The two rings' far edges on whole pixels, each ring at least a pixel (row W3, design §6.1.1): two rings of 1.5 are 2 and 1.
         float scale = _building.Scale;
         float w = PixelThickness.Snap(inside.Width, scale);
         var edge = new Border(new BorderWidths(w, w, w, w), new Paint(inside.Color));
-        _building.FillRect(box.X + border.Left, box.Y + border.Top, width, height, new Paint(default(Color)), inner, edge);
+        _building.FillRect(box.X + border.Left + insetLeft, box.Y + border.Top + i, width, height, new Paint(default(Color)), inner, edge);
 
         // The second color, a ring just inside the first (as wide unless its own width is given), rounded by the radii less the first
         // ring's width.
@@ -2211,8 +2215,8 @@ internal sealed partial class WindowFrames
                 Math.Max(0, inner.BottomLeft - w)
             );
             var secondEdge = new Border(new BorderWidths(w2, w2, w2, w2), new Paint(second));
-            float x = box.X + border.Left + w;
-            float y = box.Y + border.Top + w;
+            float x = box.X + border.Left + insetLeft + w;
+            float y = box.Y + border.Top + i + w;
             _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);
         }
     }

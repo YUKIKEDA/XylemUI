@@ -19,12 +19,12 @@ internal struct FrameRecord
     public double Start;
 
     /// <summary>
-    /// How long it took on the UI thread.
+    /// How long it took on the UI thread, without <see cref="FrameStage.Tools"/>.
     /// </summary>
     public float Total;
 
     /// <summary>
-    /// The times of its stages, whose sum is not above <see cref="Total"/>.
+    /// The times of its stages. The sum of all but <see cref="FrameStage.Tools"/> is not above <see cref="Total"/>.
     /// </summary>
     public StageTimes Stages;
 
