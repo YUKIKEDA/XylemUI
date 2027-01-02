@@ -57,7 +57,7 @@ public sealed class TextFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field 60 wide, not made yet.
+    /// - A field 60 wide, not made yet, in the app's window or in one that it owns.
     ///
     /// Steps:
     /// - Make the field and focus it; ask for the caret's place; run the frame. Type "n", ask, run the frame, two times.
@@ -65,29 +65,36 @@ public sealed class TextFieldTests
     /// Expected:
     /// - The field holds "nn", is not scrolled, and its viewport is 60 wide.
     /// </remarks>
+    /// <param name="owned">Whether the field is in the owned window.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task FieldJustMade_AskedForItsPlacesBeforeAFrame_ShowsWhatIsTyped()
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FieldJustMade_AskedForItsPlacesBeforeAFrame_ShowsWhatIsTyped(bool owned)
     {
         var open = Signal.Create(false);
         var text = Signal.Create(string.Empty);
         Element field = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Show(open, () => field = TextField(text).Width(60))));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => owned ? Window(Signal.Create(true), Part) : Part());
         _ = app.PumpAndSettle();
+        HeadlessWindow window = app.Windows[^1];
+        Assert.Equal(owned ? 2 : 1, app.Windows.Count);
 
         open.Set(true);
-        Assert.True(app.Focus(field));
-        _ = app.Ime.BoundsOf(0, 0);
+        Assert.True(window.Focus(field));
+        _ = window.Ime.BoundsOf(0, 0);
         _ = app.PumpAndSettle();
         for (int length = 1; length <= 2; length++)
         {
-            _ = app.Keyboard.Type("n");
-            _ = app.Ime.BoundsOf(length, length);
+            _ = window.Keyboard.Type("n");
+            _ = window.Ime.BoundsOf(length, length);
             _ = app.PumpAndSettle();
         }
 
         Assert.Equal("nn", text.Get());
         Assert.Equal((Vector2.Zero, 60), (app.Tree.ScrollOffsetOf(field.Node), app.Tree.ScrollStateOf(field.Node)!.Viewport.Get().Width));
+
+        Element Part() => Column(Show(open, () => field = TextField(text).Width(60)));
     }
 
     /// <summary>

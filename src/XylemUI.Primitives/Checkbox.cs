@@ -19,7 +19,7 @@ public static partial class Primitive
     /// <param name="isChecked">Whether it is checked, written both ways.</param>
     /// <returns>The check box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element Checkbox(Element content, Signal<bool> isChecked)
     {
         ArgumentNullException.ThrowIfNull(isChecked);
@@ -36,7 +36,7 @@ public static partial class Primitive
     /// <param name="isChecked">Whether it is checked, written both ways.</param>
     /// <returns>The check box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     internal static Element CheckboxOverFocusables(Element content, Signal<bool> isChecked)
     {
         ArgumentNullException.ThrowIfNull(isChecked);
@@ -55,7 +55,7 @@ public static partial class Primitive
     /// <param name="options">How it turns; two states when <see langword="null"/>.</param>
     /// <returns>The check box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element Checkbox(Element content, Signal<bool?> isChecked, CheckboxOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(isChecked);

@@ -59,7 +59,7 @@ internal static class TableA11yCost
         Signal<string> tick = Signal.Create("even");
         var selection = new SelectionModel<int>(SelectionMode.Single);
         NodeHandle body = default;
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         ScopeHandle scope;
         try
         {
@@ -77,7 +77,7 @@ internal static class TableA11yCost
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
 
         Invalidation.NotifyWindowResized(tree, root, size);

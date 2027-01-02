@@ -134,7 +134,7 @@ internal static class DataGridSortCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _time);
             _frames.Resize(new Size(Width, Height), 1);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -155,7 +155,7 @@ internal static class DataGridSortCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.RunFrame();

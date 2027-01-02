@@ -389,7 +389,7 @@ public sealed partial class ElementsTests
                 direct[0] = Box().Width(100).MinWidth(60);
                 direct[1] = Box().Width(500);
                 direct[2] = Box().Width(30);
-                UiTree tree = UiTree.Current!;
+                UiTree tree = UiWindow.Current!.Tree;
                 Write(direct[1], 1, 1, Length.Px(0));
                 Write(direct[2], 2, 0, Length.Px(20));
                 return Column(Row(byMethods).Width(200), Row(direct).Width(200));

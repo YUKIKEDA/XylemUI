@@ -256,6 +256,27 @@ internal sealed class WindowRows(UiWindow window)
     }
 
     /// <summary>
+    /// Forgets every entry, of a window that closed: what is left is of nodes that outlive it, whose states keep their values.
+    /// </summary>
+    public void Clear()
+    {
+        VirtualHosts.Clear();
+        HostsToRun.Clear();
+        Columns.Clear();
+        Spans.Clear();
+        KeepingSpans.Clear();
+        ScrollStates.Clear();
+        Snaps.Clear();
+        LayoutSizeStates.Clear();
+        TrimmedStates.Clear();
+        OverflowLaid.Clear();
+        OverflowLeft.Clear();
+        Watchers.Clear();
+        Surfaces.Clear();
+        MovedContents.Clear();
+    }
+
+    /// <summary>
     /// Forgets the strip of spans of a node; nothing for a node with none.
     /// </summary>
     /// <param name="node">The node.</param>

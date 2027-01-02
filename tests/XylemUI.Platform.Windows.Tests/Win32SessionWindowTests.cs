@@ -136,7 +136,7 @@ public sealed class Win32SessionWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var settings = new Win32PlatformSettings();
-            using var core = new WindowCore(null, settings, null, null, null, null);
+            using var core = new WindowCore(new UiTree(), settings, null, null, null, null);
             using var platform = new Win32PlatformWindow(core, settings, "session", 200, 100);
             var app = new FakeSessionEnd
             {

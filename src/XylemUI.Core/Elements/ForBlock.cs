@@ -421,13 +421,13 @@ internal sealed class ForBlock<T, TKey>
         Signal<T> value = new(item, null);
         Signal<int>? index = _renderIndexed is not null ? new(place, null) : null;
         Element element = default;
-        UiTree? previousTree = UiTree.Current;
+        UiWindow? previousWindow = UiWindow.Current;
         if (!Scope.TryEnter(_rowsOwner, out ScopeRef previousScope))
         {
             throw new InvalidOperationException("The scope of For was disposed.");
         }
 
-        UiTree.Current = _tree;
+        UiWindow.Current = _tree.WindowOf(_container);
         ScopeHandle scope;
         if (KeptSignals.IsActive)
         {
@@ -442,7 +442,7 @@ internal sealed class ForBlock<T, TKey>
                     try
                     {
                         element = _renderIndexed is { } indexed ? indexed(value, index!) : _render!(value);
-                        ErrorNode.Verify(_tree, element, "A row of For must return a node of the same tree with no parent.", _container);
+                        ErrorNode.Verify(_tree, element, "A row of For must return a node of the same window with no parent.", _container);
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
@@ -454,7 +454,7 @@ internal sealed class ForBlock<T, TKey>
         }
         finally
         {
-            UiTree.Current = previousTree;
+            UiWindow.Current = previousWindow;
             Scope.Exit(previousScope);
         }
 

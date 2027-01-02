@@ -86,7 +86,7 @@ internal static class ListCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _root = root;
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -107,7 +107,7 @@ internal static class ListCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(400, 300), 1);

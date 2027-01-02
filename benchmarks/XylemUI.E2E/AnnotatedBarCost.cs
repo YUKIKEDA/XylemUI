@@ -136,7 +136,7 @@ internal static class AnnotatedBarCost
             ScrollBarOptions plainBar = fluent ? Fluent.ScrollBarOptions(ScrollBarVisibility.Always) : bar;
             Element annotated = default;
             Element plain = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -168,7 +168,7 @@ internal static class AnnotatedBarCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             (_annotated, _plain) = (annotated.Node, plain.Node);

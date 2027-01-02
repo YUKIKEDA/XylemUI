@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -6,8 +7,8 @@ using XylemUI.Text;
 namespace XylemUI;
 
 /// <summary>
-/// The UI tree of one window: the nodes in an arena, and what is kept by node (design §2.4.1, §2.5). What the window holds once,
-/// with the work its next frame owes, is in <see cref="UiWindow"/>.
+/// The UI tree of an app, whose windows are roots of it (design §2.7, "アプリで 1 つの木"): the nodes in an arena, and what is kept by
+/// node (design §2.4.1, §2.5). What a window holds once, with the work its next frame owes, is in <see cref="UiWindow"/>.
 /// </summary>
 /// <remarks>
 /// It belongs to the UI thread. Structure changes go through these methods, so that versions and dirty flags stay right.
@@ -20,8 +21,8 @@ internal sealed partial class UiTree
     private MeasureCache[] _measures = new MeasureCache[256];
     private OverflowMemo[] _overflows = new OverflowMemo[256];
 
-    // The windows whose nodes the tree holds, by number (DirtyState.Window).
-    private UiWindow[] _windows = [];
+    // The windows whose nodes the tree holds, by number (DirtyState.Window); null for a number that is free.
+    private UiWindow?[] _windows = [];
 
     // The line of the app that made each node, by its slot; null when no lines are kept, as without the developer tools.
     private ChangePlace?[]? _madeAt;
@@ -39,19 +40,15 @@ internal sealed partial class UiTree
     /// The text tools of the UI thread, which its text leaves are measured with (design §3.2, "Text leaves"); <see langword="null"/>
     /// for a tree without text leaves.
     /// </param>
-    /// <param name="images">The app's cache of decoded images (<see cref="AppCore.Images"/>); <see langword="null"/> for a tree of no
-    /// app, which has one of its own.</param>
-    public UiTree(TextContext? text = null, AppImageCache? images = null)
+    public UiTree(TextContext? text = null)
     {
         _shallowestFirst = CompareDepth;
         Text = text;
-        CachedImages = images ?? new AppImageCache();
         if (text is not null)
         {
             AppFonts.Track(this);
         }
 
-        MainWindow = new UiWindow(this);
         if (CreationPlaces.IsActive)
         {
             _madeAt = [];
@@ -59,29 +56,77 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Gets the window the tree is made with (design §2.7, "窓をまたぐ移動"). Code that has a node asks for the node's window
-    /// (<see cref="WindowOf(NodeHandle)"/>); this one is for what is made before it has a node, and for a tree with one window.
+    /// Gets the first window of the tree, made here when it has none: that of a tree that belongs to no app, as the tests and the
+    /// benchmarks make. Code of the framework asks for a node's window (<see cref="WindowOf(NodeHandle)"/>), or for the one that is
+    /// current where it has no node (<see cref="CurrentWindow"/>).
     /// </summary>
-    internal UiWindow MainWindow { get; }
+    internal UiWindow MainWindow => _windows.Length == 0 ? new UiWindow(this) : WindowAt(0);
 
     /// <summary>
-    /// Returns the window a node is in: the one of the root above it, or, for a node with no root above, the one it was in last, the
-    /// main one at first.
+    /// Gets the window whose parts are made now (<see cref="UiWindow.Current"/>), which new nodes belong to; in a tree that is not the
+    /// current one, <see cref="MainWindow"/>. An app's tree with no current window is a bug: another window than the right one would get
+    /// the node, and debug builds stop there.
+    /// </summary>
+    internal UiWindow CurrentWindow
+    {
+        get
+        {
+            if (UiWindow.Current is { } window && window.Tree == this)
+            {
+                return window;
+            }
+
+            VerifyNoApp();
+            return MainWindow;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets what a window's access key, Alt and a letter or a digit that no handler stopped, does (design §13.1, "The
+    /// window's access keys"): the primitives set it, given the window's input, the letter, and the key's time, and it returns whether
+    /// the key did something.
+    /// </summary>
+    internal Func<WindowInput, char, TimeSpan, bool>? AccessKeys { get; set; }
+
+    /// <summary>
+    /// Gets or sets the scale of the window whose nodes are laid out or given a style now, by which borders and lines get whole
+    /// physical pixels (row W3, design §6.1.1): what lays out, measures, or sets a style writes it first, so that no node of a pass
+    /// asks for its window.
+    /// </summary>
+    internal float LayoutScale { get; set; } = 1;
+
+    /// <summary>
+    /// Gets how many numbers the windows of the tree take, those that are free among them.
+    /// </summary>
+    internal int WindowNumbers => _windows.Length;
+
+    /// <summary>
+    /// Returns the window a node is in: the one of the root above it, or, for a node with no root above, the one it was in last, at
+    /// first the one that was current when it was made.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The window, whose queues, focus, and popups a change of the node goes to.</returns>
-    internal UiWindow WindowOf(in UiNode node) => _windows[node.Dirty.Window];
+    internal UiWindow WindowOf(in UiNode node) => _windows[node.Dirty.Window]!;
 
     /// <inheritdoc cref="WindowOf(in UiNode)"/>
     /// <remarks>
-    /// For a node that lives. It has no branch for one that does not (<see cref="WindowOfPart"/>, <see cref="WindowOfElement"/>): with
+    /// For a node that lives. It has no branch for one that does not (<see cref="WindowOfPart"/>, <see cref="Element.Window"/>): with
     /// one, NativeAOT calls it instead of inlining it, once for each node a layout moves (PR 1 of row RP1, Issue #1897).
     /// </remarks>
-    internal UiWindow WindowOf(NodeHandle node) => _windows[Nodes.GetRef(node).Dirty.Window];
+    internal UiWindow WindowOf(NodeHandle node) => _windows[Nodes.GetRef(node).Dirty.Window]!;
+
+    [Conditional("DEBUG")]
+    private void VerifyNoApp()
+    {
+        if (Array.Exists(_windows, static window => window?.Core is not null))
+        {
+            Invariant.Fail("A node of an app was made, or its window asked for, while no window was current.");
+        }
+    }
 
     /// <summary>
-    /// Returns the window of a control's part, as <see cref="WindowOf(NodeHandle)"/> does; for no node, <see cref="MainWindow"/>: a
-    /// control's effects run while its parts are made, before its own node is.
+    /// Returns the window of a control's part, as <see cref="WindowOf(NodeHandle)"/> does; for no node,
+    /// <see cref="CurrentWindow"/>: a control's effects run while its parts are made, before its own node is.
     /// </summary>
     /// <remarks>
     /// It stays a call: inlined at the hundreds of places that ask, it made the E2E binary 66 KB larger (PR 1 of row RP1, Issue #1897).
@@ -89,15 +134,7 @@ internal sealed partial class UiTree
     /// <param name="node">The node, which lives; or none.</param>
     /// <returns>The window.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal UiWindow WindowOfPart(NodeHandle node) => node.IsNone ? MainWindow : WindowOf(node);
-
-    /// <summary>
-    /// Returns the window of an element that an app holds, which may be gone: a handler that awaited dispatches an action from a
-    /// button that a list has taken away since. The window of a node that is gone is <see cref="MainWindow"/>.
-    /// </summary>
-    /// <param name="node">The element's node.</param>
-    /// <returns>The window.</returns>
-    internal UiWindow WindowOfElement(NodeHandle node) => Nodes.IsAlive(node) ? WindowOf(node) : MainWindow;
+    internal UiWindow WindowOfPart(NodeHandle node) => node.IsNone ? CurrentWindow : WindowOf(node);
 
     /// <summary>
     /// Adds a window whose nodes the tree holds; <see cref="UiWindow"/>'s constructor calls it.
@@ -106,15 +143,43 @@ internal sealed partial class UiTree
     /// <returns>Its number, which its nodes keep.</returns>
     internal ushort AddWindow(UiWindow window)
     {
-        if (_windows.Length > ushort.MaxValue)
+        int number = Array.IndexOf(_windows, null);
+        if (number < 0)
         {
-            Invariant.Fail("A UI tree has more windows than a node's number tells apart.");
+            number = _windows.Length;
+            if (number > ushort.MaxValue)
+            {
+                Invariant.Fail("A UI tree has more windows than a node's number tells apart.");
+            }
+
+            // Exactly as long as the most windows at a time: a tree has few, and one that opens is not on the frame path.
+            Array.Resize(ref _windows, number + 1);
         }
 
-        // Exactly as long as there are windows: a tree has few, and one that opens is not on the frame path.
-        Array.Resize(ref _windows, _windows.Length + 1);
-        _windows[^1] = window;
-        return (ushort)(_windows.Length - 1);
+        _windows[number] = window;
+        return (ushort)number;
+    }
+
+    /// <summary>
+    /// Takes back the number of a window that closed, once no node has it (<see cref="UiWindow.Release"/>).
+    /// </summary>
+    /// <param name="window">The window.</param>
+    internal void RemoveWindow(UiWindow window) => _windows[window.Number] = null;
+
+    /// <summary>
+    /// Returns the window of a number.
+    /// </summary>
+    /// <param name="number">The number, which a window has.</param>
+    /// <returns>The window.</returns>
+    internal UiWindow WindowAt(int number)
+    {
+        UiWindow? window = _windows[number];
+        if (window is null)
+        {
+            Invariant.Fail("A window that closed was asked for by its number.");
+        }
+
+        return window;
     }
 
     /// <summary>
@@ -123,9 +188,10 @@ internal sealed partial class UiTree
     internal List<ExternalSurfaceBlock> Surfaces => MainWindow.Rows.Surfaces;
 
     /// <summary>
-    /// Gets the cache of the images the tree's image elements decoded, which is the app's (design §5.0.4, "Cache").
+    /// Gets the one cache of decoded images of the app, which its windows show (design §5.0.4, "Cache"). An image stays past the window
+    /// that showed it, until a limit takes it out or the app ends.
     /// </summary>
-    internal AppImageCache CachedImages { get; }
+    internal AppImageCache CachedImages { get; } = new();
 
     /// <summary>
     /// Gets or sets a value indicating whether the cache's animated images play; <see langword="true"/> unless a test's host turns it
@@ -139,7 +205,8 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Gets or sets what measures the layout and the drawing of each node, while a frame of a window that the developer tools measure
-    /// runs (<see cref="FrameLog.StartDetails"/>); <see langword="null"/> otherwise. A field of the tree, which each node reads.
+    /// runs (<see cref="FrameLog.StartDetails"/>); <see langword="null"/> otherwise. A field of the tree, which each node reads: one
+    /// window's frame runs at a time, and it is set only during that.
     /// </summary>
     internal NodeTimes? NodeTimes { get; set; }
 
@@ -203,12 +270,6 @@ internal sealed partial class UiTree
     private readonly Dictionary<NodeHandle, Signal<bool>> _focusSignals = [];
     private readonly Dictionary<NodeHandle, bool> _keepAlive = [];
 
-    /// <summary>
-    /// Gets or sets the tree whose root function a window's host runs now, where <see cref="Elements"/> makes nodes (design §2.13);
-    /// <see langword="null"/> outside it. It belongs to the UI thread.
-    /// </summary>
-    internal static UiTree? Current { get; set; }
-
     // The ranges of the zoom of scroll containers: each is read by its node, and no step after layout walks them, so they stay here.
     private readonly Dictionary<NodeHandle, ZoomRange> _zooms = [];
 
@@ -228,10 +289,6 @@ internal sealed partial class UiTree
     // frames of `input`'s selection area of 1,000 leaves, which make no accessibility tree, took 2 to 4 % longer; in one object, as
     // long as before (docs/benchmarks/p02g.md).
     private readonly AccessibilityTables _a11y = new();
-
-    // The leaves of each locale that text was made under, with its language and its direction, and the last one asked for.
-    private Dictionary<IReadOnlySignal<Locale>, LocaleLeaves>? _localeLeaves;
-    private LocaleLeaves? _lastLocale;
 
     /// <summary>
     /// Returns the language of text that sets none (design §4.11, "The default language of text"): the language of the nearest
@@ -267,19 +324,19 @@ internal sealed partial class UiTree
         }
 
         // A window's texts nearly all have the window's locale: the last one asked for is kept beside the table.
-        if (_lastLocale is { } last && ReferenceEquals(source, last.Source))
+        UiWindow window = CurrentWindow;
+        if (window.LastLocale is { } last && ReferenceEquals(source, last.Source))
         {
             leaves = last;
         }
         else
         {
-            _localeLeaves ??= [];
-            if (!_localeLeaves.TryGetValue(source, out leaves))
+            if (!window.LocaleLeaves.TryGetValue(source, out leaves))
             {
-                leaves = WatchLocale(source);
+                leaves = WatchLocale(window, source);
             }
 
-            _lastLocale = leaves;
+            window.LastLocale = leaves;
         }
 
         rightToLeft = leaves.Text.RightToLeft;
@@ -287,9 +344,22 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Gets the number of locales that text of the default language was made under and that a leaf still remembers: one effect each.
+    /// Gets the number of locales that text of the default language was made under and that a leaf still remembers, each counted for
+    /// each window: one effect each.
     /// </summary>
-    internal int LocaleCount => _localeLeaves?.Count ?? 0;
+    internal int LocaleCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (UiWindow? window in _windows)
+            {
+                count += window?.LocaleLeaves.Count ?? 0;
+            }
+
+            return count;
+        }
+    }
 
     /// <summary>
     /// Adds a text leaf to the leaves of the locale it was made under, which a change of the locale walks (design §4.11, "Shaping
@@ -317,7 +387,7 @@ internal sealed partial class UiTree
         }
 
         ref readonly DirtyState dirty = ref Nodes.GetRef(node).Dirty;
-        return dirty.HasWindowRows ? _windows[dirty.Window].Rows : null;
+        return dirty.HasWindowRows ? _windows[dirty.Window]!.Rows : null;
     }
 
     /// <summary>
@@ -329,7 +399,7 @@ internal sealed partial class UiTree
     {
         ref DirtyState dirty = ref Nodes.GetRef(node).Dirty;
         dirty.HasWindowRows = true;
-        return _windows[dirty.Window].Rows;
+        return _windows[dirty.Window]!.Rows;
     }
 
     /// <summary>
@@ -1961,21 +2031,35 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Creates a node that is not in the tree yet. It needs a layout. A leaf with content has <paramref name="measure"/>, and
-    /// may have <paramref name="intrinsicWidths"/>, which must agree with it.
+    /// Creates a node of the current window (<see cref="CurrentWindow"/>) that is not in the tree yet. It needs a layout. A leaf with
+    /// content has <paramref name="measure"/>, and may have <paramref name="intrinsicWidths"/>, which must agree with it.
     /// </summary>
     /// <param name="style">The layout style.</param>
     /// <param name="measure">The measure function of a leaf with content, or <see langword="null"/>.</param>
     /// <param name="intrinsicWidths">The content widths of a leaf with <paramref name="measure"/>, or <see langword="null"/>.</param>
     /// <returns>The node.</returns>
     /// <exception cref="ArgumentException"><paramref name="intrinsicWidths"/> is given without <paramref name="measure"/>.</exception>
-    public NodeHandle CreateNode(LayoutStyle style, MeasureFunc? measure = null, IntrinsicWidthsFunc? intrinsicWidths = null)
+    public NodeHandle CreateNode(LayoutStyle style, MeasureFunc? measure = null, IntrinsicWidthsFunc? intrinsicWidths = null) =>
+        CreateNode(CurrentWindow, style, measure, intrinsicWidths);
+
+    /// <summary>
+    /// Creates a node of a window, as <see cref="CreateNode(LayoutStyle, MeasureFunc?, IntrinsicWidthsFunc?)"/> does of the current one:
+    /// for what makes a node where none is current.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="style">The layout style.</param>
+    /// <param name="measure">The measure function of a leaf with content, or <see langword="null"/>.</param>
+    /// <param name="intrinsicWidths">The content widths of a leaf with <paramref name="measure"/>, or <see langword="null"/>.</param>
+    /// <returns>The node.</returns>
+    /// <exception cref="ArgumentException"><paramref name="intrinsicWidths"/> is given without <paramref name="measure"/>.</exception>
+    internal NodeHandle CreateNode(UiWindow window, LayoutStyle style, MeasureFunc? measure = null, IntrinsicWidthsFunc? intrinsicWidths = null)
     {
         if (intrinsicWidths is not null && measure is null)
         {
             throw new ArgumentException("A node with intrinsic widths needs a measure function.", nameof(intrinsicWidths));
         }
 
+        LayoutScale = window.Scale;
         var node = new UiNode
         {
             Layout = new LayoutState
@@ -1995,9 +2079,15 @@ internal sealed partial class UiTree
                 FirstBaseline = float.NaN,
                 CacheGeneration = 1,
             },
-            Dirty = new DirtyState { SelfDirty = DirtyFlags.Layout, SubtreeDirty = DirtyFlags.Layout },
+            Dirty = new DirtyState
+            {
+                SelfDirty = DirtyFlags.Layout,
+                SubtreeDirty = DirtyFlags.Layout,
+                Window = window.Number,
+            },
         };
         NodeHandle handle = Nodes.Allocate(in node);
+        window.NodeMade();
         if (handle.Index >= _measures.Length)
         {
             Array.Resize(ref _measures, Math.Max(_measures.Length * 2, handle.Index + 1));
@@ -2222,18 +2312,18 @@ internal sealed partial class UiTree
         MeasureTextAgainCore();
     }
 
-    // One effect for each locale that text of the default language was made under, in a scope of its own: it keeps the locale's
+    // One effect for each locale that text of the default language was made under in a window, in a scope of its own: it keeps the locale's
     // language, and gives it to the leaves made under that locale when it changes. It reads the locale itself, so the effect that
     // makes a text (a row of a list) does not run again for a change of the locale. The scope is under the window's root scope, or,
     // in a tree with no window, under the scope of the text; it goes when the locale's last leaf is freed, or with the scope above
     // it, and the entry with it (Flutter's InheritedElement, which drops a dependent that goes: framework.dart line 6398).
-    private LocaleLeaves WatchLocale(IReadOnlySignal<Locale> source)
+    private LocaleLeaves WatchLocale(UiWindow window, IReadOnlySignal<Locale> source)
     {
         var leaves = new LocaleLeaves(source);
-        _localeLeaves![source] = leaves;
+        window.LocaleLeaves[source] = leaves;
         void Watch()
         {
-            Scope.OnCleanup(() => DropLocale(leaves));
+            Scope.OnCleanup(() => DropLocale(window, leaves));
             _ = Effect.Create(() =>
             {
                 Locale locale = source.Get();
@@ -2249,27 +2339,23 @@ internal sealed partial class UiTree
             });
         }
 
-        leaves.Scope = Scope.CreateUnder(
-            Scope.IsAlive(MainWindow.LocaleScope) ? MainWindow.LocaleScope.Value : Scope.CurrentRef,
-            Watch,
-            nameof(WatchLocale)
-        );
+        leaves.Scope = Scope.CreateUnder(Scope.IsAlive(window.LocaleScope) ? window.LocaleScope.Value : Scope.CurrentRef, Watch, nameof(WatchLocale));
         return leaves;
     }
 
     // The locale's scope went: its entry goes, and text made later under the same locale makes the effect again. A leaf left (in a
     // tree with no window, made in another scope) keeps its language and is shaped again no more, as before row LC5.
-    private void DropLocale(LocaleLeaves leaves)
+    private static void DropLocale(UiWindow window, LocaleLeaves leaves)
     {
         leaves.Dropped = true;
-        if (_localeLeaves is { } table && table.TryGetValue(leaves.Source, out LocaleLeaves? kept) && ReferenceEquals(kept, leaves))
+        if (window.LocaleLeaves.TryGetValue(leaves.Source, out LocaleLeaves? kept) && ReferenceEquals(kept, leaves))
         {
-            _ = table.Remove(leaves.Source);
+            _ = window.LocaleLeaves.Remove(leaves.Source);
         }
 
-        if (ReferenceEquals(_lastLocale, leaves))
+        if (ReferenceEquals(window.LastLocale, leaves))
         {
-            _lastLocale = null;
+            window.LastLocale = null;
         }
     }
 
@@ -3255,8 +3341,13 @@ internal sealed partial class UiTree
         if (TextEditing != settings)
         {
             TextEditing = settings;
-            foreach (UiWindow window in _windows)
+            foreach (UiWindow? window in _windows)
             {
+                if (window is null)
+                {
+                    continue;
+                }
+
                 if (!window.Root.IsNone && Nodes.IsAlive(window.Root))
                 {
                     Invalidation.Invalidate(this, window.Root, ChangeKind.Color);
@@ -3654,12 +3745,6 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Gets or sets a value indicating whether a frame's stages run now, so that a part that counts its work of a frame can tell what
-    /// is made in this one from what is made before the next, such as by a key.
-    /// </summary>
-    internal bool IsInFrame { get; set; }
-
-    /// <summary>
     /// Returns the measurement cache of a live node.
     /// </summary>
     /// <param name="node">The live node.</param>
@@ -3704,8 +3789,13 @@ internal sealed partial class UiTree
             Invariant.Fail("AppendChild was given the parent, or a node around it, as the child.");
         }
 
-        c.Parent = parent;
         ref UiNode p = ref Nodes.GetRef(parent);
+        if (c.Dirty.Window != p.Dirty.Window)
+        {
+            ThrowHelper.ThrowChildOfAnotherWindow();
+        }
+
+        c.Parent = parent;
         if (p.LastChild.IsNone)
         {
             p.FirstChild = child;
@@ -3744,7 +3834,7 @@ internal sealed partial class UiTree
         GroupSubtreeJoined(child);
         if (TriedStyles.IsActive && Nodes.GetRef(child).IsAttached)
         {
-            PartWatcher?.Attached(child);
+            WindowOf(child).PartWatcher?.Attached(child);
         }
     }
 
@@ -3772,8 +3862,13 @@ internal sealed partial class UiTree
             Invariant.Fail("InsertAfter was given the parent, or a node around it, as the child.");
         }
 
-        c.Parent = parent;
         ref UiNode p = ref Nodes.GetRef(parent);
+        if (c.Dirty.Window != p.Dirty.Window)
+        {
+            ThrowHelper.ThrowChildOfAnotherWindow();
+        }
+
+        c.Parent = parent;
         if (previous.IsNone)
         {
             c.NextSibling = p.FirstChild;
@@ -3803,7 +3898,7 @@ internal sealed partial class UiTree
             p.Layout.OutOfFlowChildren++;
         }
 
-        if (c.Depth != p.Depth + 1 || c.IsAttached != p.IsAttached || c.Dirty.Window != p.Dirty.Window)
+        if (c.Depth != p.Depth + 1 || c.IsAttached != p.IsAttached)
         {
             SetDepth(child, p.Depth + 1, p.IsAttached, WindowOf(in p));
         }
@@ -3821,7 +3916,7 @@ internal sealed partial class UiTree
         GroupSubtreeJoined(child);
         if (TriedStyles.IsActive && Nodes.GetRef(child).IsAttached)
         {
-            PartWatcher?.Attached(child);
+            WindowOf(child).PartWatcher?.Attached(child);
         }
     }
 
@@ -3883,7 +3978,7 @@ internal sealed partial class UiTree
     {
         if (TriedStyles.IsActive)
         {
-            PartWatcher?.Leaving(parent);
+            WindowOf(parent).PartWatcher?.Leaving(parent);
         }
 
         NodeHandle child = Nodes.GetRef(parent).FirstChild;
@@ -4003,7 +4098,7 @@ internal sealed partial class UiTree
     {
         if (TriedStyles.IsActive)
         {
-            PartWatcher?.Leaving(node);
+            WindowOf(node).PartWatcher?.Leaving(node);
         }
 
         // First: a movable content below stays alive, and keeps the focus in it.
@@ -4026,11 +4121,9 @@ internal sealed partial class UiTree
             window.Root = default;
         }
 
+        // The nodes of a subtree are of one window, whose queues alone hold work of them.
         FreeSubtree(node);
-        foreach (UiWindow each in _windows)
-        {
-            each.DropDeadWork();
-        }
+        window.DropDeadWork();
     }
 
     /// <summary>
@@ -4076,6 +4169,7 @@ internal sealed partial class UiTree
         }
 
         changed.Layout.Style = style;
+        LayoutScale = WindowOf(in changed).Scale;
         changed.Layout.UsesPercentOfParentWidth = style.UsesPercentOfParentWidth;
         changed.Layout.UsesPercentOfParentHeight = style.UsesPercentOfParentHeight;
         changed.Layout.HasBox = LayoutEngine.TryResolveBox(this, in style, out MeasuresOf(node).Box);
@@ -4162,7 +4256,7 @@ internal sealed partial class UiTree
         SetDepth(node, 0, attached: true, window);
         if (TriedStyles.IsActive)
         {
-            PartWatcher?.Attached(node);
+            WindowOf(node).PartWatcher?.Attached(node);
         }
     }
 
@@ -4232,7 +4326,7 @@ internal sealed partial class UiTree
         SetDepth(node, 0, attached: true, window);
         if (TriedStyles.IsActive)
         {
-            PartWatcher?.Attached(node);
+            WindowOf(node).PartWatcher?.Attached(node);
         }
     }
 
@@ -4387,7 +4481,7 @@ internal sealed partial class UiTree
     {
         if (TriedStyles.IsActive)
         {
-            PartWatcher?.Leaving(node);
+            WindowOf(node).PartWatcher?.Leaving(node);
         }
 
         GroupSubtreeLeaving(node);
@@ -4626,7 +4720,9 @@ internal sealed partial class UiTree
 
         _textStyles?.Forget(node, (Nodes.GetRef(node).TextStyleMarks & TextStyleMarks.Holds) != 0);
         ErrorReporting.Forget(this, node);
+        UiWindow window = WindowOf(node);
         Nodes.Free(node);
+        window.NodeGone();
     }
 
     // The disabled state of a node and its subtree: its own mark or its parent's state; parentChanged says whether the parent's
@@ -4684,6 +4780,23 @@ internal sealed partial class UiTree
             SetDisabledStates(child, disabled, changed);
             child = next;
         }
+    }
+
+    /// <summary>
+    /// Gives a subtree that hangs from no node to a window, with the work that waits for it, so that it can be put under a node there:
+    /// <see cref="AppendChild"/> and <see cref="InsertAfter"/> take a child of their own window alone (design §2.7, "今の窓"). Only a
+    /// movable content goes to another window.
+    /// </summary>
+    /// <param name="top">The top of the subtree.</param>
+    /// <param name="window">The window.</param>
+    internal void GiveToWindow(NodeHandle top, UiWindow window)
+    {
+        if (!Nodes.GetRef(top).Parent.IsNone)
+        {
+            Invariant.Fail("A subtree that hangs from a node was given to another window.");
+        }
+
+        SetDepth(top, 0, attached: false, window);
     }
 
     // Whether an attached node has the depth and the window it would be given.

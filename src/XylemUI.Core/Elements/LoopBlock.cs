@@ -678,8 +678,8 @@ internal sealed class LoopBlock : IVirtualHost
     {
         int item = ItemOf(slot);
         Element element = default;
-        UiTree? previousTree = UiTree.Current;
-        UiTree.Current = _tree;
+        UiWindow? previousWindow = UiWindow.Current;
+        UiWindow.Current = _tree.WindowOf(_box);
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
         ScopeHandle scope;
@@ -698,7 +698,7 @@ internal sealed class LoopBlock : IVirtualHost
                     try
                     {
                         element = _items.Render(item);
-                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.", _box);
+                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same window with no parent.", _box);
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
@@ -711,7 +711,7 @@ internal sealed class LoopBlock : IVirtualHost
         finally
         {
             ReactiveRuntime.Current = running;
-            UiTree.Current = previousTree;
+            UiWindow.Current = previousWindow;
         }
 
         // The row's node is found by its item's key when a hot reload puts the focus and the scroll back (design §2.13, "フォーカス、キャレット、スクロール").

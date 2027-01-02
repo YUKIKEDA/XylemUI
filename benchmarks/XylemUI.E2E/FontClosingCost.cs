@@ -180,7 +180,7 @@ internal static class FontClosingCost
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             _tree.Text!.FontChanges.Attach(_frames);
             var theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -200,7 +200,7 @@ internal static class FontClosingCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

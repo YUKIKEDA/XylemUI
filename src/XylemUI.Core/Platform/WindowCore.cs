@@ -58,29 +58,28 @@ internal sealed class WindowCore : IDisposable
     private int _modals;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="WindowCore"/> class: makes the tree and its root node.
+    /// Initializes a new instance of the <see cref="WindowCore"/> class: makes the window of the tree and its root node.
     /// </summary>
-    /// <param name="text">The text tools of the UI thread; <see langword="null"/> for a tree that holds no text.</param>
+    /// <param name="tree">The app's tree (<see cref="AppCore.Tree"/>), which the window's nodes are in beside those of the other
+    /// windows.</param>
     /// <param name="settings">The OS's settings of the app tier.</param>
     /// <param name="clipboard">The clipboard the root provides under <see cref="Clipboard.Current"/> (design §6.0, "アプリから使うクリップボード");
-    /// <see langword="null"/> for a tree that provides none, where the text fields copy and paste nothing.</param>
+    /// <see langword="null"/> for a window that provides none, where the text fields copy and paste nothing.</param>
     /// <param name="launcher">The launcher the root provides under <see cref="Launcher.Current"/> (design §6.0, "URI を開く口");
-    /// <see langword="null"/> for a tree that provides none, as the benchmarks' trees.</param>
+    /// <see langword="null"/> for a window that provides none, as the benchmarks' windows.</param>
     /// <param name="supportedLocales">The tables of the locales the app supports; <see langword="null"/> for none.</param>
     /// <param name="resolveLocale">What resolves the app's locale; <see langword="null"/> for <see cref="Localization.Resolve"/>.</param>
-    /// <param name="images">The app's cache of decoded images (<see cref="AppCore.Images"/>); <see langword="null"/> for a window of
-    /// no app, in a test or a benchmark, which has one of its own.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="settings"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="tree"/> or <paramref name="settings"/> is <see langword="null"/>.</exception>
     public WindowCore(
-        TextContext? text,
+        UiTree tree,
         IPlatformSettings settings,
         IClipboard? clipboard,
         ILauncher? launcher,
         IReadOnlyList<LocaleData>? supportedLocales,
-        Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolveLocale,
-        AppImageCache? images = null
+        Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolveLocale
     )
     {
+        ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
 
@@ -91,11 +90,11 @@ internal sealed class WindowCore : IDisposable
         _launcher = launcher;
         Announcer = new WindowAnnouncer(this);
         _clipboard = clipboard;
-        _ownsImages = images is null;
-        Tree = new UiTree(text, images);
-        UiWindow = Tree.MainWindow;
+        _ownsImages = AppCore.Current?.Tree != tree;
+        Tree = tree;
+        UiWindow = new UiWindow(tree);
         UiWindow.Core = this;
-        RootNode = Tree.CreateNode(new LayoutStyle());
+        RootNode = Tree.CreateNode(UiWindow, new LayoutStyle());
         UiWindow.WindowRoot = RootNode;
     }
 
@@ -159,7 +158,7 @@ internal sealed class WindowCore : IDisposable
     public IPlatformWindow Window => _window!;
 
     /// <summary>
-    /// Gets the window's tree.
+    /// Gets the tree the window's nodes are in, which the app's windows share.
     /// </summary>
     public UiTree Tree { get; }
 
@@ -278,7 +277,7 @@ internal sealed class WindowCore : IDisposable
     }
 
     /// <summary>
-    /// Runs the root function once, in a new scope that becomes the root scope, with the tree as the current tree and, around it,
+    /// Runs the root function once, in a new scope that becomes the root scope, with the window as the current one (<see cref="UiWindow.Current"/>) and, around it,
     /// the resolved locale, its tables, the OS's 24-hour form (design §4.11, "Distribution"), the OS's appearance, the window's
     /// <see cref="Surface"/>, and the window's <see cref="Controls"/> provided, and inside them the root wrapper when there is one (design §13.2, "根で置くもの");
     /// appends the node it returned to the root node; then runs the first frame at the window's size. A window that another one owns
@@ -292,7 +291,7 @@ internal sealed class WindowCore : IDisposable
     /// the root function returned and before the first frame, or, when a batch or a flush is already running, when that one ends.
     /// The frame the root function's nodes asked for is the first one, which the size runs at once: without the cancel, an empty
     /// frame ran after it (found by the headless app's check at its end, row P02a). A frame that one asks for stays. A root function
-    /// that throws, or that returns no node of the window's tree with no parent, goes to <see cref="ErrorReporting"/>, and the error
+    /// that throws, or that returns no node of the window with no parent, goes to <see cref="ErrorReporting"/>, and the error
     /// node is the window's content (design §2.2.2, "未処理の例外の行き先").
     /// </remarks>
     /// <param name="root">The root function.</param>
@@ -307,7 +306,7 @@ internal sealed class WindowCore : IDisposable
     /// <param name="scale">The window's scale, from logical to physical pixels.</param>
     /// <exception cref="ArgumentException">Only one of <see cref="SystemAppearance.HighContrast"/> and
     /// <see cref="SystemAppearance.Contrast"/> of <paramref name="appearance"/> says high contrast is on.</exception>
-    /// <exception cref="InvalidOperationException">The wrapper returned no node of the window's tree, or one that has a parent; or
+    /// <exception cref="InvalidOperationException">The wrapper returned no node of the window, or one that has a parent; or
     /// the wrapper called the root function a second time (the second call throws, and the root function
     /// does not run again), or returned without calling it (design §13.2, "根で置くもの"); or the core was not connected, or was
     /// mounted before, also when that call threw once it had begun, past the check of its appearance.</exception>
@@ -358,8 +357,8 @@ internal sealed class WindowCore : IDisposable
         // One batch around the scope: each signal the root writes would otherwise run every effect made before it, which grows
         // with the square of the parts (Issue #1614). A root that throws has its scope disposed before the batch ends, so none of
         // its effects runs again.
-        UiTree? previous = UiTree.Current;
-        UiTree.Current = Tree;
+        UiWindow? previous = UiWindow.Current;
+        UiWindow.Current = UiWindow;
         try
         {
             ReactiveRuntime.Batch(() =>
@@ -373,7 +372,7 @@ internal sealed class WindowCore : IDisposable
         }
         finally
         {
-            UiTree.Current = previous;
+            UiWindow.Current = previous;
         }
 
         if (IsClosed)
@@ -653,7 +652,7 @@ internal sealed class WindowCore : IDisposable
         _rootScope = default;
 
         // No frame comes to end this one: a movable content that outlived the scope that made it goes with the window that showed it.
-        Tree.SettleContents(Tree.MainWindow);
+        Tree.SettleContents(UiWindow);
 
         // No frame runs in it from here on: an animated image that another window shows too goes on there. The images the cache keeps
         // for a later element are the app's and stay; with no app they go with the window (design §5.0.4, "Cache").
@@ -666,8 +665,8 @@ internal sealed class WindowCore : IDisposable
     }
 
     /// <summary>
-    /// Cancels the frame asked for, disposes the root, then disposes the window; it raises no <see cref="Closed"/>. A
-    /// second call does nothing.
+    /// Cancels the frame asked for, disposes the root, disposes the window, and frees the nodes the app's tree holds for it
+    /// (<see cref="UiWindow.Release"/>, design §2.7, "窓を閉じる時"); it raises no <see cref="Closed"/>. A second call does nothing.
     /// </summary>
     public void Dispose()
     {
@@ -683,7 +682,14 @@ internal sealed class WindowCore : IDisposable
             ExternalSurface.RemoveTarget(target);
         }
 
-        _window?.Dispose();
+        try
+        {
+            _window?.Dispose();
+        }
+        finally
+        {
+            UiWindow.Release();
+        }
     }
 
     private void Show(Action action)
@@ -776,7 +782,7 @@ internal sealed class WindowCore : IDisposable
 
     /// <summary>
     /// Makes the new root of a hot reload (design §2.13, "作り直しの手順"): the root function and its wrapper run in a new root scope
-    /// under the window's serial number, in a batch of its own with the window's tree as the current one. The old root stays in the
+    /// under the window's serial number, in a batch of its own with the window as the current one. The old root stays in the
     /// tree until <see cref="SwapRebuiltRoot"/>. The caller runs it outside every computation, between
     /// <see cref="HotReloadKeys.BeginRebuild"/> and the rebuild's end.
     /// </summary>
@@ -794,15 +800,15 @@ internal sealed class WindowCore : IDisposable
         NodeHandle made = default;
         Func<Element> body = owned is null ? _body! : BodyOf(owned.Render);
         ScopeRef parent = owned?.Scope ?? _rootParent;
-        UiTree? previous = UiTree.Current;
-        UiTree.Current = Tree;
+        UiWindow? previous = UiWindow.Current;
+        UiWindow.Current = UiWindow;
         try
         {
             ReactiveRuntime.Batch(() => scope = MakeRoot(body, parent, out made));
         }
         finally
         {
-            UiTree.Current = previous;
+            UiWindow.Current = previous;
         }
 
         content = made;
@@ -811,7 +817,7 @@ internal sealed class WindowCore : IDisposable
 
     /// <summary>
     /// Puts a new root from <see cref="MakeRebuiltRoot"/> in the old one's place and disposes the old root scope, in one batch with the
-    /// window's tree as the current one.
+    /// window as the current one.
     /// </summary>
     /// <remarks>
     /// The new root was made before the old one is disposed, so that the old one's cleanup runs after the signals the new one took
@@ -824,8 +830,8 @@ internal sealed class WindowCore : IDisposable
     {
         NodeHandle old = Tree.Nodes.GetRef(RootNode).FirstChild;
         ScopeHandle oldScope = _rootScope;
-        UiTree? previous = UiTree.Current;
-        UiTree.Current = Tree;
+        UiWindow? previous = UiWindow.Current;
+        UiWindow.Current = UiWindow;
         try
         {
             ReactiveRuntime.Batch(() =>
@@ -847,7 +853,7 @@ internal sealed class WindowCore : IDisposable
         }
         finally
         {
-            UiTree.Current = previous;
+            UiWindow.Current = previous;
         }
     }
 
@@ -858,8 +864,8 @@ internal sealed class WindowCore : IDisposable
     /// <param name="scope">The new root scope.</param>
     internal void DropRebuiltRoot(ScopeHandle scope)
     {
-        UiTree? previous = UiTree.Current;
-        UiTree.Current = Tree;
+        UiWindow? previous = UiWindow.Current;
+        UiWindow.Current = UiWindow;
         try
         {
             ReactiveRuntime.Batch(() =>
@@ -872,7 +878,7 @@ internal sealed class WindowCore : IDisposable
         }
         finally
         {
-            UiTree.Current = previous;
+            UiWindow.Current = previous;
         }
     }
 
@@ -907,8 +913,8 @@ internal sealed class WindowCore : IDisposable
     /// <param name="saved">What <see cref="SavePlaces"/> read.</param>
     internal void RestorePlaces(HotReloadPlaces.Saved saved)
     {
-        UiTree? previous = UiTree.Current;
-        UiTree.Current = Tree;
+        UiWindow? previous = UiWindow.Current;
+        UiWindow.Current = UiWindow;
         try
         {
             // The scroll first, and a frame that makes the rows of a virtualized list there; then the focus and the caret, which may
@@ -923,7 +929,7 @@ internal sealed class WindowCore : IDisposable
         }
         finally
         {
-            UiTree.Current = previous;
+            UiWindow.Current = previous;
         }
 
         Frames.RunFrame();
@@ -932,7 +938,7 @@ internal sealed class WindowCore : IDisposable
 
     // Makes the root scope: the root function inside the wrapper and the values provided at the root (Mount); returns the node the
     // root returned. A rebuild after a hot reload makes the same, so the rebuilt parts open their dialogs over the same window. The
-    // caller makes the tree the current one, around the batch it runs in, so that the effects the batch runs at its end see it too.
+    // caller makes the window the current one, around the batch it runs in, so that the effects the batch runs at its end see it too.
     private ScopeHandle MakeRoot(Func<Element> body, ScopeRef parent, out NodeHandle content)
     {
         NodeHandle made = default;
@@ -946,9 +952,9 @@ internal sealed class WindowCore : IDisposable
             () =>
             {
                 Element element = body();
-                if (!ReferenceEquals(element.Tree, Tree))
+                if (!element.IsIn(UiWindow))
                 {
-                    throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
+                    throw new InvalidOperationException("The wrapper must return a node of the window.");
                 }
 
                 if (!Tree.Nodes.GetRef(element.Node).Parent.IsNone)
@@ -978,7 +984,7 @@ internal sealed class WindowCore : IDisposable
         return _wrapper is { } wrapper ? () => Wrap(wrapper, guarded) : guarded;
     }
 
-    // Runs the root function. One that throws, or that returns no node of the window's tree with no parent, is reported, and the error
+    // Runs the root function. One that throws, or that returns no node of the window with no parent, is reported, and the error
     // node is the root content (design §2.2.2, question 5). In a hot reload's rebuild the exception goes on, and the rebuild keeps the
     // old roots instead (design §2.13, "作り直しで例外が出た時").
     private Element BuildRoot(Func<Element> root, string scopeName)
@@ -994,7 +1000,7 @@ internal sealed class WindowCore : IDisposable
                 () =>
                 {
                     content = root();
-                    ErrorNode.Verify(Tree, content, "The root function must return a node of the window's tree with no parent.");
+                    ErrorNode.Verify(Tree, content, "The root function must return a node of the window with no parent.");
                 },
                 scopeName
             );

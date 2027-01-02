@@ -1815,13 +1815,13 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         // The row's item and place are the block's, not state of the row: made with no key, they are never kept by a hot reload.
         Signal<T> value = new(item, null);
         Element element = default;
-        UiTree? previousTree = UiTree.Current;
+        UiWindow? previousWindow = UiWindow.Current;
         if (!Scope.TryEnter(_rowsOwner, out ScopeRef previousScope))
         {
             throw new InvalidOperationException("The scope of VirtualFor was disposed.");
         }
 
-        UiTree.Current = _tree;
+        UiWindow.Current = _tree.WindowOf(_box);
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
         ScopeHandle scope;
@@ -1840,7 +1840,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
                     try
                     {
                         element = _render(value);
-                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.", _box);
+                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same window with no parent.", _box);
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
@@ -1854,7 +1854,7 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
         {
             asked = VirtualRowIndex.End(outer);
             ReactiveRuntime.Current = running;
-            UiTree.Current = previousTree;
+            UiWindow.Current = previousWindow;
             Scope.Exit(previousScope);
         }
 

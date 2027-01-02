@@ -30,7 +30,7 @@ public static partial class Fluent
     /// <param name="content">The title and the app's parts: a node of the current tree with no parent.</param>
     /// <param name="style">The values of the look the app sets; <see langword="null"/> for the theme's alone.</param>
     /// <returns>The title bar.</returns>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; the window provides no <see cref="WindowControls"/>
     /// here; or no window's root function is running, or there is no current scope.</exception>
     [UiThreadOnly]

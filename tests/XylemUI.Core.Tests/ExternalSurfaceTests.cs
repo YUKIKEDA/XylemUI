@@ -554,12 +554,13 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
             UiWindow first = tree.MainWindow;
             var second = new UiWindow(tree);
             NodeHandle firstRoot = tree.CreateNode(new LayoutStyle());
-            NodeHandle secondRoot = tree.CreateNode(new LayoutStyle());
+            NodeHandle secondRoot = tree.CreateNode(second, new LayoutStyle());
             tree.AttachRoot(first, firstRoot);
             tree.AttachRoot(second, secondRoot);
             using var surface = new ExternalSurface();
             Element view = default;
             ScopeHandle scope = Scope.Create(() => view = ExternalSurfaceBlock.Create(tree, surface, new ExternalSurfaceOptions()));
+            tree.GiveToWindow(view.Node, second);
             tree.AppendChild(secondRoot, view.Node);
 
             var shown = new List<bool>();
@@ -570,6 +571,7 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
             second.SetVisible(true);
             shown.Add(surface.IsShownNow);
             tree.DetachAfter(secondRoot, default, view.Node);
+            tree.GiveToWindow(view.Node, first);
             tree.AppendChild(firstRoot, view.Node);
             shown.Add(surface.IsShownNow);
 
@@ -701,14 +703,14 @@ public sealed class ExternalSurfaceTests(UiThreadFixture ui)
 
         public void Mount(Func<Element> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() => Tree.AppendChild(_root, root().Node), "ExternalSurfaceTests");
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frames.Resize(new Size(200, 100), _scale);

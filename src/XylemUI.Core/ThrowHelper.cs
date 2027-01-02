@@ -10,6 +10,13 @@ namespace XylemUI;
 internal static class ThrowHelper
 {
     /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> for an element that is no node.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowElementIsNoNode() => throw new InvalidOperationException("The element is no node (default).");
+
+    /// <summary>
     /// Throws <see cref="InvalidOperationException"/> for a call from a thread that is not the UI thread.
     /// </summary>
     [DoesNotReturn]
@@ -329,6 +336,15 @@ internal static class ThrowHelper
     [StackTraceHidden]
     internal static void ThrowListChangedDuringEnumeration() =>
         throw new InvalidOperationException("The list changed after the enumerator was made.");
+
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a node is put under a node of another window, whose scope the child's outlives
+    /// or not (design §2.7, "今の窓").
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowChildOfAnotherWindow() =>
+        throw new InvalidOperationException("A child is a node of the same window as its parent; a MovableContent goes from place to place.");
 
     /// <summary>
     /// Throws <see cref="ArgumentOutOfRangeException"/> for a coordinate, a radius, or an angle that is NaN or infinite.

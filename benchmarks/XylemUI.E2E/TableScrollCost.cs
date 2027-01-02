@@ -90,7 +90,7 @@ internal static class TableScrollCost
             IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, rowCount)]);
             IReadOnlySignal<IReadOnlyList<int>> columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, columnCount)]);
             var state = new VirtualListState();
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -133,7 +133,7 @@ internal static class TableScrollCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _scroll = state.Scroll;

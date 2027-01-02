@@ -19,7 +19,7 @@ internal sealed class ChangeRecording(InspectedWindow window, TimeProvider time)
     /// <summary>
     /// Gets what was recorded.
     /// </summary>
-    public ChangeLog Log { get; } = new(window.Core.Tree, window.Core.Frames.Log);
+    public ChangeLog Log { get; } = new(window.Core.UiWindow, window.Core.Frames.Log);
 
     /// <summary>
     /// Gets how long it recorded.

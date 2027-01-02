@@ -87,7 +87,7 @@ internal static class SelectCost
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var model = new TodoModel();
             var look = new PaintStyle { Background = Color.FromRgb(0x3F4A66) };
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -117,7 +117,7 @@ internal static class SelectCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The window is active, so that the select's focus moves.

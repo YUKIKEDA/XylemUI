@@ -75,14 +75,14 @@ internal static class ImageCost
             NodeHandle root = tree.CreateNode(new LayoutStyle());
             var window = new WindowFrames(tree, root, new NoTarget(), atlas, new NoScheduler(), default);
             NodeHandle grid = default;
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             try
             {
                 _ = Scope.Create(() => tree.AppendChild(root, grid = Grid(images).Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             window.Resize(new Size(420, 420), 1);
@@ -134,14 +134,14 @@ internal static class ImageCost
             var window = new WindowFrames(tree, root, target, atlas, scheduler, default);
             var input = new WindowInput(tree, window, new NoPlatform());
             NodeHandle view = default;
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             try
             {
                 _ = Scope.Create(() => tree.AppendChild(root, view = ScrollView(Grid(images)).Width(420).Height(200).Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             window.Resize(new Size(420, 420), 1);

@@ -20,11 +20,11 @@ public static partial class Primitive
     /// </summary>
     /// <param name="content">The content: a node of the current tree with no parent.</param>
     /// <param name="isOpen">Whether the popup is open, written both ways.</param>
-    /// <param name="popup">What the popup shows: a node of the same tree with no parent, made each time it opens.</param>
+    /// <param name="popup">What the popup shows: a node of the same window with no parent, made each time it opens.</param>
     /// <param name="options">Where the popup goes and how it moves; below the button, at once, when <see langword="null"/>.</param>
     /// <returns>The drop-down button.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element DropDownButton(Element content, Signal<bool> isOpen, Func<Element> popup, PopupOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(isOpen);
@@ -76,13 +76,13 @@ public static partial class Primitive
     /// <param name="content">The primary part's content: a node of the current tree with no parent.</param>
     /// <param name="onClick">What the primary part runs, in the scope current now.</param>
     /// <param name="isOpen">Whether the popup is open, written both ways.</param>
-    /// <param name="popup">What the popup shows: a node of the same tree with no parent, made each time it opens.</param>
+    /// <param name="popup">What the popup shows: a node of the same window with no parent, made each time it opens.</param>
     /// <param name="options">Where the popup goes and how it moves; below the button, at once, when <see langword="null"/>.</param>
     /// <param name="arrow">The content of the part that opens the popup, usually an arrow a theme draws; an empty box when
     /// <see langword="null"/>.</param>
     /// <returns>The split button.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">A content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">A content is no node, is of another window, or has a parent.</exception>
     public static Element SplitButton(
         Element content,
         Action onClick,
@@ -167,13 +167,13 @@ public static partial class Primitive
     /// <param name="content">The primary part's content: a node of the current tree with no parent.</param>
     /// <param name="isChecked">Whether it is checked, written both ways.</param>
     /// <param name="isOpen">Whether the popup is open, written both ways.</param>
-    /// <param name="popup">What the popup shows: a node of the same tree with no parent, made each time it opens.</param>
+    /// <param name="popup">What the popup shows: a node of the same window with no parent, made each time it opens.</param>
     /// <param name="options">Where the popup goes and how it moves; below the button, at once, when <see langword="null"/>.</param>
     /// <param name="arrow">The content of the part that opens the popup, usually an arrow a theme draws; an empty box when
     /// <see langword="null"/>.</param>
     /// <returns>The toggle split button.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">A content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">A content is no node, is of another window, or has a parent.</exception>
     public static Element ToggleSplitButton(
         Element content,
         Signal<bool> isChecked,

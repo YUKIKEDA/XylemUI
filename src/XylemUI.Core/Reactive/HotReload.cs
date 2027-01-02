@@ -118,7 +118,7 @@ internal static class HotReload
         bool aborted = false;
         try
         {
-            // Every new root first, each window in a batch of its own with its tree as the current one; the old roots stay until all are
+            // Every new root first, each window in a batch of its own as the current one; the old roots stay until all are
             // made, so that one that throws keeps every window as it was (design §2.13, "作り直しで例外が出た時"). A window that another
             // one owns is made with its owner's root, for the element there that declares it.
             foreach (WindowCore window in open)
@@ -154,7 +154,7 @@ internal static class HotReload
                 saved[i] = Made[i].Window.SavePlaces();
                 if (!Made[i].Window.IsClosed)
                 {
-                    Made[i].Window.Tree.PartWatcher?.Rebuilding();
+                    Made[i].Window.UiWindow.PartWatcher?.Rebuilding();
                 }
             }
 
@@ -194,7 +194,7 @@ internal static class HotReload
                 if (!Made[i].Window.IsClosed)
                 {
                     Made[i].Window.RestorePlaces(saved[i]);
-                    Made[i].Window.Tree.PartWatcher?.Rebuilt();
+                    Made[i].Window.UiWindow.PartWatcher?.Rebuilt();
                 }
             }
         }

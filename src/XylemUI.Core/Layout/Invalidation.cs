@@ -368,6 +368,7 @@ internal static class Invalidation
     internal static void NotifyViewport(UiTree tree, NodeHandle root, AvailableSize viewport)
     {
         tree.SetRoot(tree.MainWindow, root);
+        tree.LayoutScale = tree.MainWindow.Scale;
         MarkDirty(tree, root, DirtyFlags.Layout);
         OverwriteLayoutRequest(tree, root, LayoutEngine.RootInput(tree, tree.Nodes.GetRef(root).Layout.Style, viewport), LayoutReason.WindowResize);
     }

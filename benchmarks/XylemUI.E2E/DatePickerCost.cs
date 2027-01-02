@@ -179,7 +179,7 @@ internal static class DatePickerCost
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var model = new TodoModel();
             var day = new DateOnly(2026, 6, 15);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -202,7 +202,7 @@ internal static class DatePickerCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The window is active, so that the focus moves; the field is the first stop of Tab.

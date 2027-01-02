@@ -75,7 +75,7 @@ public static partial class Primitive
     /// <param name="options">The button that makes a tab, and how tabs are closed; neither when <see langword="null"/>.</param>
     /// <returns>The box that holds the content and the overview.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException"><paramref name="child"/> is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException"><paramref name="child"/> is no node, is of another window, or has a parent.</exception>
     public static Element TabOverview<T, TKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,

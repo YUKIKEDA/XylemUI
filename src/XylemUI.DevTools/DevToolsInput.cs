@@ -147,7 +147,7 @@ internal static class DevToolsInput
     }
 
     private static NodeHandle TargetOf(InspectedWindow window, DevToolsRequest request) =>
-        request.Node is { } id ? NodeWriter.Parse(window.Core.Tree, id) : DevToolsCommands.FindOne(window, request);
+        request.Node is { } id ? NodeWriter.Parse(window.Core.UiWindow, id) : DevToolsCommands.FindOne(window, request);
 
     private static Vector2 CenterOf(UiTree tree, NodeHandle node)
     {

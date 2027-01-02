@@ -56,7 +56,7 @@ internal static partial class TextFieldCost
             Tree = new UiTree(_context);
             NodeHandle root = Tree.CreateNode(new LayoutStyle());
             var frames = new WindowFrames(Tree, root, new NoTarget(), _atlas, Scheduler, Color.FromRgb(0xFFFFFF), time: _clock);
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -74,7 +74,7 @@ internal static partial class TextFieldCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // Tall enough for every leaf to be drawn, so that each has its hit region.

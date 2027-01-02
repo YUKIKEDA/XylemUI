@@ -716,7 +716,7 @@ public sealed class StateGroupTests(UiThreadFixture ui)
                 Assert.Equal(Look(i), looks.Of(states[i]));
             }
 
-            UiTree.Current = scene.Tree;
+            UiWindow.Current = scene.Tree.MainWindow;
             try
             {
                 _ = Assert.Throws<ArgumentNullException>(() => mark.StateGroup(null!));
@@ -724,7 +724,7 @@ public sealed class StateGroupTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             static PaintStyle Look(int i) => new() { Opacity = 0.1f * (i + 1) };
@@ -821,7 +821,7 @@ public sealed class StateGroupTests(UiThreadFixture ui)
         // Mounts the element the function makes under the root, in a scope of its own.
         public Element Mount(Func<Element> make)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 Element made = default;
@@ -834,7 +834,7 @@ public sealed class StateGroupTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         }
 

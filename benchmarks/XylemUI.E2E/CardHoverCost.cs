@@ -67,7 +67,7 @@ internal static class CardHoverCost
         {
             _text = new TextContext(_fonts);
             _window = new ThemeFollowCost.NoWindow(_scheduler);
-            _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
+            _core = new WindowCore(new UiTree(_text), new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
             _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
             _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF));

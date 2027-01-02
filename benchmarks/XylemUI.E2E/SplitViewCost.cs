@@ -109,7 +109,7 @@ internal static class SplitViewCost
             NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new HeldFrames(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 Element view = default;
@@ -130,7 +130,7 @@ internal static class SplitViewCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

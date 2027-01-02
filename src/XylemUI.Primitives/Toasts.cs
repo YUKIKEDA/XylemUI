@@ -17,13 +17,13 @@ public static class Toasts
     public static ToastHost Use(ToastHostOptions? options = null)
     {
         UiThread.VerifyAccess();
-        if (Scope.CurrentRef.IsNone || UiTree.Current is not { } tree)
+        if (Scope.CurrentRef.IsNone || UiWindow.Current is not { } window)
         {
             throw new InvalidOperationException("Toasts.Use is called while a window's part is made, in its scope.");
         }
 
         IReadOnlySignal<bool>? active = WindowControls.Current.TryUse(out WindowControls? controls) ? controls.IsActive : null;
-        var host = new ToastHost(tree, Scope.Current, options ?? new ToastHostOptions(), PrimitiveStrings.Use(), active);
+        var host = new ToastHost(window, Scope.Current, options ?? new ToastHostOptions(), PrimitiveStrings.Use(), active);
         Scope.OnCleanup(host.OwnerGone);
         return host;
     }

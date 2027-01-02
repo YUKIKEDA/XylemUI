@@ -317,7 +317,7 @@ internal static class GridViewCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, default, time: _time);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 // The English strings, which the grid's scroll bar reads for its name.
@@ -325,7 +325,7 @@ internal static class GridViewCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

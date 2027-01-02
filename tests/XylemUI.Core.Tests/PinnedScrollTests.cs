@@ -143,7 +143,7 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
                 (Element view, _) = View(state);
                 unpinned = Box().Width(10).Height(10).Pinned(top: 0, left: 0);
                 pinned = Box().Width(10).Height(10).Absolute(top: 0, left: 20);
-                UiTree tree = UiTree.Current!;
+                UiTree tree = UiWindow.Current!.Tree;
                 tree.AppendChild(view.Node, unpinned.Node);
                 tree.AppendChild(view.Node, pinned.Node);
                 return view;
@@ -541,7 +541,7 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
             scene.Mount(() =>
             {
                 Element view = ScrollView(Column(Box().Height(300)), new ScrollState()).Width(200).Height(100);
-                UiTree tree = UiTree.Current!;
+                UiTree tree = UiWindow.Current!.Tree;
                 tree.SetStyle(view.Node, tree.Nodes.GetRef(view.Node).Layout.Style with { ScrollbarWidth = 10, Border = EdgeInsets.All(3) });
                 badge = Box().Width(20).Height(10).Pinned(right: -2, bottom: 4);
                 corner = Box().Width(30).Height(10).Pinned();
@@ -652,7 +652,7 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
         }
 
         Element view = ScrollView(Column(boxes), state).Width(200).Height(100);
-        UiTree tree = UiTree.Current!;
+        UiTree tree = UiWindow.Current!.Tree;
         tree.SetStyle(view.Node, tree.Nodes.GetRef(view.Node).Layout.Style with { ScrollbarWidth = 10 });
         Element pinned = Box().Width(10).Height(400).Pinned(top: 0, right: 0);
         if (background)
@@ -713,14 +713,14 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
             NodeHandle rootNode = Tree.CreateNode(new LayoutStyle());
             Frames = new WindowFrames(Tree, rootNode, Target, _atlas, Scheduler, Gray);
             Input = new WindowInput(Tree, Frames, new NoPlatform());
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() => Tree.AppendChild(rootNode, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frames.Resize(new Size(200, 100), 1);

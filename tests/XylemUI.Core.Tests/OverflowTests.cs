@@ -724,14 +724,14 @@ public sealed class OverflowTests(UiThreadFixture ui)
             });
             Assert.Equal(2, state.HiddenCountValue);
 
-            UiTree.Current = scene.Tree;
+            UiWindow.Current = scene.Tree.MainWindow;
             try
             {
                 _ = second.OverflowItems(state);
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             scene.Frame();
@@ -843,10 +843,10 @@ public sealed class OverflowTests(UiThreadFixture ui)
             {
                 _ = Assert.Throws<ArgumentException>(() => Box().OverflowItems(new OverflowState()));
                 Element wrapping = Row();
-                var flex = (LayoutAlgorithm.Flex)UiTree.Current!.Nodes.GetRef(wrapping.Node).Layout.Style.Algorithm;
-                UiTree.Current.SetStyle(
+                var flex = (LayoutAlgorithm.Flex)UiWindow.Current!.Tree.Nodes.GetRef(wrapping.Node).Layout.Style.Algorithm;
+                UiWindow.Current!.Tree.SetStyle(
                     wrapping.Node,
-                    UiTree.Current.Nodes.GetRef(wrapping.Node).Layout.Style with
+                    UiWindow.Current!.Tree.Nodes.GetRef(wrapping.Node).Layout.Style with
                     {
                         Algorithm = flex with { Props = flex.Props with { Wrap = FlexWrap.Wrap } },
                     }
@@ -879,7 +879,7 @@ public sealed class OverflowTests(UiThreadFixture ui)
             using var scene = new Scene();
             scene.Mount(() =>
             {
-                UiTree tree = UiTree.Current!;
+                UiTree tree = UiWindow.Current!.Tree;
                 Element row = Row().OverflowItems(new OverflowState());
                 LayoutStyle style = tree.Nodes.GetRef(row.Node).Layout.Style;
                 var flex = (LayoutAlgorithm.Flex)style.Algorithm;
@@ -1101,14 +1101,14 @@ public sealed class OverflowTests(UiThreadFixture ui)
             bool removedBefore = removed.IsHidden.Get();
 
             UiTree tree = scene.Tree;
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             try
             {
                 _ = items[0].OverflowItem(moved);
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             bool afterMove = moved.IsHidden.Get();
@@ -1280,14 +1280,14 @@ public sealed class OverflowTests(UiThreadFixture ui)
             Assert.True(fourth.IsHidden.Get());
 
             UiTree tree = scene.Tree;
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             try
             {
                 _ = items[0].OverflowItem(first);
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Assert.False(first.IsHidden.Get());
@@ -1440,14 +1440,14 @@ public sealed class OverflowTests(UiThreadFixture ui)
 
         public void Mount(Func<Element> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() => Tree.AppendChild(Root, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frames.Resize(new Size(Width, 100), 1);

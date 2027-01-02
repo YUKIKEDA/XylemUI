@@ -74,7 +74,7 @@ internal sealed class FontSamples(IFontProvider fonts, FontChanges? changes = nu
     /// <exception cref="InvalidOperationException">No window's root function is running, or the window has no fonts.</exception>
     public static FontSamples OfWindow()
     {
-        TextContext text = UiTree.Current?.Text ?? throw new InvalidOperationException("A font picker is in a window with fonts.");
+        TextContext text = UiWindow.Current?.Tree.Text ?? throw new InvalidOperationException("A font picker is in a window with fonts.");
         return new(text.Fonts, text.FontChanges);
     }
 

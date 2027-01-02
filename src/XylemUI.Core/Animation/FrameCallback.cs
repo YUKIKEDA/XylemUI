@@ -30,12 +30,12 @@ public sealed class FrameCallback : IDisposable
     /// meaning. An exception it throws goes to <see cref="ErrorReporting"/>, and the calls go on.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="onFrame"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or no window's tree or no scope is
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or no window or no scope is
     /// current.</exception>
     public FrameCallback(Action<TimeSpan> onFrame)
     {
         ArgumentNullException.ThrowIfNull(onFrame);
-        _window = Elements.CurrentTree().MainWindow;
+        _window = Elements.CurrentWindow();
         if (Scope.CurrentRef.IsNone)
         {
             throw new InvalidOperationException("A frame callback is made inside a scope, which owns it; there is no current scope.");

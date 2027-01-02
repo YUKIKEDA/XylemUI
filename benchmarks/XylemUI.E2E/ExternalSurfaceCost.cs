@@ -64,7 +64,7 @@ internal static unsafe class ExternalSurfaceCost
         double inCallbacks = 0;
         long bytesInCallbacks = 0;
         long frameNumber = 0;
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         ScopeHandle scope;
         try
         {
@@ -117,7 +117,7 @@ internal static unsafe class ExternalSurfaceCost
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
 
         frames.Resize(new Size(renderer.Width, renderer.Height), 1);

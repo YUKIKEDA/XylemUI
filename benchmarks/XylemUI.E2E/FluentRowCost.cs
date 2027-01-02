@@ -158,7 +158,7 @@ internal static class FluentRowCost
         )
         {
             NodeHandle part = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 ScopeHandle scope = Scope.Create(() =>
@@ -170,7 +170,7 @@ internal static class FluentRowCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         }
 

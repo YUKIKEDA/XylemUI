@@ -181,7 +181,7 @@ public sealed partial class ElementsTests
                 box = Box().Width(100).Height(100).JustifyItems(AlignItems.Center);
                 foreach (Element child in inBox)
                 {
-                    UiTree.Current!.AppendChild(box.Node, child.Node);
+                    UiWindow.Current!.Tree.AppendChild(box.Node, child.Node);
                 }
 
                 return Column(Row(inRow).Width(100).Height(100).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center), box);
@@ -235,7 +235,7 @@ public sealed partial class ElementsTests
                 Element box = Box().Width(100).Height(100).Padding(10).JustifyItems(AlignItems.End);
                 foreach (Element child in block)
                 {
-                    UiTree.Current!.AppendChild(box.Node, child.Node);
+                    UiWindow.Current!.Tree.AppendChild(box.Node, child.Node);
                 }
 
                 // A grid of 100-pixel tracks keeps each container at 100 x 100: a row of them would shrink them into the window.
@@ -388,11 +388,11 @@ public sealed partial class ElementsTests
             scene.Mount(() =>
             {
                 Element box = Box().Width(100).Height(100);
-                UiTree.Current!.AppendChild(
+                UiWindow.Current!.Tree.AppendChild(
                     box.Node,
                     (safe = Box().Width(150).Height(10).Absolute(left: 10).JustifySelf(AlignItems.Center, OverflowAlignment.Safe)).Node
                 );
-                UiTree.Current!.AppendChild(
+                UiWindow.Current!.Tree.AppendChild(
                     box.Node,
                     (unsafeOne = Box().Width(150).Height(10).Absolute(left: 10).JustifySelf(AlignItems.Center)).Node
                 );
@@ -743,7 +743,7 @@ public sealed partial class ElementsTests
         Element box = Box();
         foreach (Element child in children)
         {
-            UiTree.Current!.AppendChild(box.Node, child.Node);
+            UiWindow.Current!.Tree.AppendChild(box.Node, child.Node);
         }
 
         return box;

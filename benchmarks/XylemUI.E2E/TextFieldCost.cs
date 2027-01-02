@@ -127,7 +127,7 @@ internal static partial class TextFieldCost
             string text = string.Concat(Enumerable.Repeat(Sentence, (1_000 / Sentence.Length) + 1))[..1_000];
             Text = Signal.Create(text);
             NodeHandle field = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -148,7 +148,7 @@ internal static partial class TextFieldCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             frames.Resize(new Size(420, 320), 1);

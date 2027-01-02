@@ -917,19 +917,19 @@ internal sealed partial class WindowInput : IExternalDropTarget
         return effect;
     }
 
-    // Shows the drag's preview in this window: the source's own in the source's window, and one made for this tree in another, in a scope
+    // Shows the drag's preview in this window: the source's own in the source's window, and one made for this window in another, in a scope
     // under the source's (design §6.0.1, "窓をまたぐドラッグ"). The new one is as large in logical pixels, at this window's scale.
     private void OpenPreview(DragSession drag)
     {
         DragSourceEntry entry = drag.Entry;
-        if (entry.PreviewTree == _tree)
+        if (entry.PreviewWindow == _window)
         {
             entry.PreviewOpen!.Set(true);
             drag.Preview = entry.Preview;
         }
-        else if (entry.PreviewTree is not null)
+        else if (entry.PreviewWindow is not null)
         {
-            drag.PreviewScope = entry.MakePreview(_tree, out PopupBlock? preview);
+            drag.PreviewScope = entry.MakePreview(_window, out PopupBlock? preview);
             drag.Preview = preview;
         }
     }

@@ -190,7 +190,7 @@ public sealed class ContextTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             var key = new Context<int>();
-            UiTree.Current = new UiTree();
+            UiWindow.Current = new UiTree().MainWindow;
             try
             {
                 int live = Scope.LiveCount;
@@ -209,7 +209,7 @@ public sealed class ContextTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         });
 

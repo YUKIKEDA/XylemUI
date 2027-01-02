@@ -19,7 +19,7 @@ public static partial class Fluent
     /// </summary>
     /// <param name="items">The items, each a node of the current tree with no parent; none to fill it with <c>For</c>.</param>
     /// <returns>The list.</returns>
-    /// <exception cref="ArgumentException">An item is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">An item is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -36,7 +36,7 @@ public static partial class Fluent
     /// <returns>The list.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The layout is not a value of <see cref="DescriptionListLayout"/>, or the largest
     /// width of the keys is negative or not a finite number.</exception>
-    /// <exception cref="ArgumentException">An item is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">An item is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -112,7 +112,7 @@ public static partial class Fluent
     /// <param name="key">The key; not empty.</param>
     /// <param name="value">The value, a node of the current tree with no parent.</param>
     /// <returns>The item.</returns>
-    /// <exception cref="ArgumentException"><paramref name="key"/> is empty, or the value is no node, is of another tree, or has a
+    /// <exception cref="ArgumentException"><paramref name="key"/> is empty, or the value is no node, is of another window, or has a
     /// parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>

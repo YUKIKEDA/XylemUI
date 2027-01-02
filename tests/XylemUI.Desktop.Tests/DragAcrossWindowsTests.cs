@@ -221,7 +221,7 @@ public sealed class DragAcrossWindowsTests
         Count();
         scene.A.Pointer.Move(350, 40);
         Count();
-        Rect box = scene.B.Tree.Nodes.GetRef(scene.B.Tree.MainWindow.Popups.Opened[0].Frame).Layout.Rect;
+        Rect box = scene.B.Tree.Nodes.GetRef(scene.B.Core.UiWindow.Popups.Opened[0].Frame).Layout.Rect;
         scene.A.Pointer.Move(20, 45);
         Count();
         scene.A.Pointer.Move(350, 40);

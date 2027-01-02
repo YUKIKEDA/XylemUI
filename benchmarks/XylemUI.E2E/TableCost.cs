@@ -176,7 +176,7 @@ internal static partial class TableCost
             _frames.Resize(new Size(Width, Height), 1);
             IReadOnlySignal<IReadOnlyList<int>> rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Rows)]);
             NodeHandle body = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -215,7 +215,7 @@ internal static partial class TableCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _scroll = _tree.ScrollStateOf(body)!;

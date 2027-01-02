@@ -285,17 +285,17 @@ public static partial class Primitive
             _panes.Set(generation);
         }
 
-        // Runs a body in the view's scope, with the tree as the current one and with no effect reading what the body reads.
+        // Runs a body in the view's scope, with the window as the current one and with no effect reading what the body reads.
         private void InOwner(Action body)
         {
-            UiTree? previousTree = UiTree.Current;
+            UiWindow? previousWindow = UiWindow.Current;
             Computation? running = ReactiveRuntime.Current;
             if (!Scope.TryEnter(_owner, out ScopeRef previousScope))
             {
                 throw new InvalidOperationException("The scope of SplitView was disposed.");
             }
 
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.WindowOfPart(_root);
             ReactiveRuntime.Current = null;
             try
             {
@@ -304,7 +304,7 @@ public static partial class Primitive
             finally
             {
                 ReactiveRuntime.Current = running;
-                UiTree.Current = previousTree;
+                UiWindow.Current = previousWindow;
                 Scope.Exit(previousScope);
             }
         }
@@ -330,7 +330,7 @@ public static partial class Primitive
                                 try
                                 {
                                     element = _content(pane.Item);
-                                    ErrorNode.Verify(_tree, element, "A pane of SplitView must return a node of the same tree with no parent.");
+                                    ErrorNode.Verify(_tree, element, "A pane of SplitView must return a node of the same window with no parent.");
                                 }
                                 catch (Exception exception) when (exception is not InvariantViolationException)
                                 {
@@ -445,7 +445,7 @@ public static partial class Primitive
             (bool front, bool back) = (splitter.Front!.Collapsed.Peek(), splitter.Back!.Collapsed.Peek());
             if (Expand(splitter.Front!) | Expand(splitter.Back!))
             {
-                LayoutEngine.RunLayoutPass(_tree);
+                LayoutEngine.RunLayoutPass(_tree.WindowOfPart(_root));
             }
 
             // Weights that add up to 0, which the layout splits equally, count as 1 each; the first write of the move makes them 1
@@ -923,7 +923,7 @@ public static partial class Primitive
                 UiTree tree = view._tree;
                 SemanticsOrientation line = view._vertical ? SemanticsOrientation.Horizontal : SemanticsOrientation.Vertical;
                 Element look = view._options.Splitter?.Invoke(new SplitterLook(line, Dragging, Focused)) ?? Box();
-                ErrorNode.Verify(tree, look, "The splitter of SplitView must be a node of the same tree with no parent.");
+                ErrorNode.Verify(tree, look, "The splitter of SplitView must be a node of the same window with no parent.");
                 Element slot = Box(look);
                 LineStyle(tree, slot.Node);
                 Line = slot.Node;

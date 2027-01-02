@@ -496,7 +496,7 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
                 log.Add(key.ToString());
                 return key != MenuBarKey.AltDown;
             };
-            scene.Tree.MainWindow.AccessKeys = (_, letter, _) =>
+            scene.Tree.AccessKeys = (_, letter, _) =>
             {
                 log.Add($"access {letter}");
                 return letter == 'f';
@@ -556,6 +556,36 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
 
             Assert.Equal([1, 1, 0, 1], views.Select(view => view.View.Closings));
             _ = Assert.Single(reports);
+        });
+
+    /// <summary>
+    /// The windows of an app share the tree: one that closes tells its own views, not those of the others.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree with two windows, and a view's node in each.
+    ///
+    /// Steps:
+    /// - Tell the second window's views that it closes, then the first's.
+    ///
+    /// Expected:
+    /// - After the first step only the second window's view was told; after the second step each was told once.
+    /// </remarks>
+    [Fact]
+    public void Closing_OneOfTwoWindows_TellsItsOwnViews() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var second = new UiWindow(scene.Tree);
+            NodeHandle secondRoot = scene.Tree.CreateNode(second, new LayoutStyle());
+            (_, Recorder mine) = scene.View();
+            (_, Recorder other) = scene.View(secondRoot);
+
+            second.CloseNativeViews();
+            Assert.Equal((0, 1), (mine.Closings, other.Closings));
+
+            scene.Tree.MainWindow.CloseNativeViews();
+            Assert.Equal((1, 1), (mine.Closings, other.Closings));
         });
 
     /// <summary>
@@ -627,9 +657,9 @@ public sealed class NativeViewFocusTests(UiThreadFixture ui)
             return node;
         }
 
-        public (NodeHandle Node, Recorder View) View()
+        public (NodeHandle Node, Recorder View) View(NodeHandle? parent = null)
         {
-            NodeHandle node = Focusable();
+            NodeHandle node = Focusable(parent);
             var view = new Recorder(this);
             Tree.SetNativeView(node, view);
             return (node, view);

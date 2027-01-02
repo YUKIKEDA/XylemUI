@@ -174,7 +174,7 @@ internal static class MaskedOtpCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoFrames(), default, time: _clock);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -211,7 +211,7 @@ internal static class MaskedOtpCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

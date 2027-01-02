@@ -30,10 +30,11 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
         ui.Invoke(() =>
             WithDecode(() =>
             {
-                var cache = new AppImageCache();
+                var tree = new UiTree();
+                AppImageCache cache = tree.CachedImages;
                 cache.Limit(0, 0);
-                using var first = new ImageScene(images: cache);
-                using var second = new ImageScene(images: cache);
+                using var first = new ImageScene(tree: tree);
+                using var second = new ImageScene(tree: tree);
                 ImageSource source = Sized(10, 10);
 
                 Shown one = first.Show(source);
@@ -154,14 +155,14 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
     public void ReducedMotion_InOneWindow_LeavesTheOtherPlaying() =>
         ui.Invoke(() => WithTwoWindows(new FakeFrames(0, 100, 100, 100), (first, second, posts) =>
             {
-                first.Tree.MainWindow.Animations.ReduceMotion = true;
+                first.Window.Animations.ReduceMotion = true;
                 _ = first.Draw();
                 _ = second.Draw();
                 posts.Settle();
                 second.Time.Advance(TimeSpan.FromMilliseconds(100));
                 first.Time.Advance(TimeSpan.FromMilliseconds(100));
 
-                Assert.Equal(0, first.Tree.MainWindow.Animations.Count);
+                Assert.Equal(0, first.Window.Animations.Count);
                 _ = second.Draw();
                 Assert.Equal([1], second.Target.Uploads);
             }));
@@ -187,9 +188,10 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
         ui.Invoke(() =>
             WithDecode(() =>
             {
-                var cache = new AppImageCache();
-                using var first = new ImageScene(images: cache);
-                using var second = new ImageScene(images: cache);
+                var tree = new UiTree();
+                AppImageCache cache = tree.CachedImages;
+                using var first = new ImageScene(tree: tree);
+                using var second = new ImageScene(tree: tree);
                 (first.Target.TakesUploads, second.Target.TakesUploads) = (true, true);
                 Lose(first, second);
                 ImageSource source = Sized(10, 10);
@@ -230,8 +232,9 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
         ui.Invoke(() =>
             WithDecode(() =>
             {
-                var cache = new AppImageCache();
-                using var scene = new ImageScene(images: cache);
+                var tree = new UiTree();
+                AppImageCache cache = tree.CachedImages;
+                using var scene = new ImageScene(tree: tree);
                 scene.Target.TakesUploads = true;
                 object device = new();
                 cache.TargetConnected(device);
@@ -278,13 +281,14 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
             WithDecode(
                 () =>
                 {
-                    var cache = new AppImageCache();
+                    using var app = new AppCore("images");
+                    AppImageCache cache = app.Tree.CachedImages;
                     var time = new TestTime();
                     using var atlas = new GlyphAtlas(new NoGlyphs());
                     ImageSource source = Sized(2, 2);
-                    WindowCore? other = shownIn == "both" ? Open(cache, source, atlas, time) : null;
+                    WindowCore? other = shownIn == "both" ? Open(app.Tree, source, atlas, time) : null;
 
-                    WeakReference[] closed = DrawAndClose(cache, source, atlas, time, posts, shownIn.EndsWith("hidden", StringComparison.Ordinal));
+                    WeakReference[] closed = DrawAndClose(app.Tree, source, atlas, time, posts, shownIn.EndsWith("hidden", StringComparison.Ordinal));
                     for (int i = 0; i < 3; i++)
                     {
                         GC.Collect();
@@ -312,7 +316,7 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
     }
 
     private static (int First, int Second) Running(ImageScene first, ImageScene second) =>
-        (first.Tree.MainWindow.Animations.Count, second.Tree.MainWindow.Animations.Count);
+        (first.Window.Animations.Count, second.Window.Animations.Count);
 
     // Two windows of one cache that show the animation and drew its frame 0, the first before the second, so that the first one's clock
     // runs the timer. The first window's target took its upload.
@@ -322,9 +326,9 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
         WithDecode(
             () =>
             {
-                var cache = new AppImageCache();
-                using var first = new ImageScene(images: cache);
-                using var second = new ImageScene(images: cache);
+                var tree = new UiTree();
+                using var first = new ImageScene(tree: tree);
+                using var second = new ImageScene(tree: tree);
                 (first.Target.TakesUploads, second.Target.TakesUploads) = (true, true);
                 ImageSource source = Sized(2, 2);
                 _ = first.Show(source);
@@ -336,16 +340,16 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
                 Assert.Empty(second.Target.Uploads);
 
                 test(first, second, posts);
-                cache.ReleaseAll();
+                tree.CachedImages.ReleaseAll();
             },
             posts,
             (_, _, _) => frames.First()
         );
     }
 
-    private static WindowCore Open(AppImageCache cache, ImageSource source, GlyphAtlas atlas, TestTime time)
+    private static WindowCore Open(UiTree tree, ImageSource source, GlyphAtlas atlas, TestTime time)
     {
-        var core = new WindowCore(null, new WindowCoreTests.FakeSettings(), null, null, null, null, cache);
+        var core = new WindowCore(tree, new WindowCoreTests.FakeSettings(), null, null, null, null);
         core.Connect(new WindowCoreTests.FakeWindow(), atlas, Color.FromRgb(0x808080), time);
         core.Mount(() => Elements.Image(source), null, default, "images", new Size(200, 100), 1);
         return core;
@@ -353,16 +357,9 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
 
     // In a method of its own, so that no local of the test holds the window. The names are those of the parts an assertion prints.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference[] DrawAndClose(
-        AppImageCache cache,
-        ImageSource source,
-        GlyphAtlas atlas,
-        TestTime time,
-        KeepingContext posts,
-        bool hide
-    )
+    private static WeakReference[] DrawAndClose(UiTree tree, ImageSource source, GlyphAtlas atlas, TestTime time, KeepingContext posts, bool hide)
     {
-        WindowCore core = Open(cache, source, atlas, time);
+        WindowCore core = Open(tree, source, atlas, time);
         posts.Settle();
         core.Frames.RunFrame();
         posts.Settle();
@@ -370,13 +367,13 @@ public sealed class ImagesAcrossWindowsTests(UiThreadFixture ui)
         Assert.Equal(1, core.UiWindow.Animations.Count);
         core.Frames.RunFrame();
         posts.Settle();
-        Assert.Equal(1, cache.Advances);
+        Assert.Equal(1, tree.CachedImages.Advances);
         if (hide)
         {
             core.Frames.SetVisible(false);
         }
 
         core.Dispose();
-        return [new(core), new(core.Tree), new(core.UiWindow), new(core.Frames)];
+        return [new(core), new(core.UiWindow), new(core.Frames)];
     }
 }

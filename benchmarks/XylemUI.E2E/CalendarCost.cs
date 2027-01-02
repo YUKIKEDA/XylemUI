@@ -86,7 +86,7 @@ internal static class CalendarCost
             var model = new TodoModel();
             var options = new CalendarOptions { ShowWeekNumbers = true };
             Element calendar = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -110,7 +110,7 @@ internal static class CalendarCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The window is active, so that the focus moves; the chosen day is the fourth stop of Tab, after the title and the two

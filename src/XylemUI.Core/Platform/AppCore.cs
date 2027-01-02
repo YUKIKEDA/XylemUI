@@ -46,14 +46,17 @@ internal sealed class AppCore : IDisposable
     /// <param name="host">What opens the windows and ends the loop; <see langword="null"/> in a test or a benchmark that opens its
     /// windows itself.</param>
     /// <param name="mode">When the app ends by itself.</param>
+    /// <param name="text">The text tools of the UI thread, which the app's tree shapes its text with; <see langword="null"/> for an
+    /// app that shows no text.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or a computed value is
     /// computing.</exception>
     [UiThreadOnly]
-    public AppCore(string scopeName, IAppHost? host = null, QuitMode mode = QuitMode.Default)
+    public AppCore(string scopeName, IAppHost? host = null, QuitMode mode = QuitMode.Default, TextContext? text = null)
     {
         ArgumentNullException.ThrowIfNull(scopeName);
         UiThread.VerifyAccess();
         _host = host;
+        Tree = new UiTree(text);
         Drag = new AppDrag(this);
         _quitsWithLastWindow = mode == QuitMode.LastWindowClosed || (mode == QuitMode.Default && !OperatingSystem.IsMacOS());
         RootScope = Scope.CreateUnder(default, static () => { }, scopeName);
@@ -73,6 +76,11 @@ internal sealed class AppCore : IDisposable
     public ScopeHandle RootScope { get; }
 
     /// <summary>
+    /// Gets the app's one tree, which the nodes of every window are in (design §2.7, "アプリで 1 つの木").
+    /// </summary>
+    public UiTree Tree { get; }
+
+    /// <summary>
     /// Gets the top-level windows that are open, in the order they opened.
     /// </summary>
     public IReadOnlyList<WindowHandle> Windows => _windows;
@@ -81,12 +89,6 @@ internal sealed class AppCore : IDisposable
     /// Gets the app's one drag (design §6.0.1, "窓をまたぐドラッグ").
     /// </summary>
     public AppDrag Drag { get; }
-
-    /// <summary>
-    /// Gets the app's one cache of decoded images, which its windows show (design §5.0.4, "Cache"). An image stays past the window
-    /// that showed it, until a limit takes it out or the app ends.
-    /// </summary>
-    public AppImageCache Images { get; } = new();
 
     /// <summary>
     /// Gets a value indicating whether more than one window is open, an owned one counted.
@@ -443,7 +445,7 @@ internal sealed class AppCore : IDisposable
             return window.Core.UiWindow.Actions.Dispatch(Start(window), action);
         }
 
-        return (_appDispatch ??= new ActionDispatch(new UiTree())).DispatchToApp(action);
+        return (_appDispatch ??= new ActionDispatch(Tree)).DispatchToApp(action);
     }
 
     /// <summary>
@@ -693,7 +695,7 @@ internal sealed class AppCore : IDisposable
         }
 
         Try(DestroyClosed, ref errors);
-        Try(Images.ReleaseAll, ref errors);
+        Try(Tree.CachedImages.ReleaseAll, ref errors);
         if (errors is [var only])
         {
             ExceptionDispatchInfo.Throw(only);

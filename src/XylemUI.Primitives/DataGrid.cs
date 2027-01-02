@@ -566,7 +566,7 @@ public static partial class Primitive
         {
             Computed<bool> isCurrent = Computed.Create(() => _current.Get() is { } cell && cell.Equals(at));
             Element cell = look(new DataGridCellLook(content, _grid.IsLast(at.Column), _grid.MeetsEnd, isCurrent));
-            ErrorNode.Verify(Tree, cell, "The cell a data grid's look makes must be a node of the same tree with no parent.");
+            ErrorNode.Verify(Tree, cell, "The cell a data grid's look makes must be a node of the same window with no parent.");
             return cell;
         }
 
@@ -1002,8 +1002,8 @@ public static partial class Primitive
         // its error near it. The tooltip does not take the focus, and stays until the value is taken or the editing ends.
         private void ShowsReason(Element editor, ScopeHandle scope, Func<Element, Element>? frame)
         {
-            UiTree? previousTree = UiTree.Current;
-            UiTree.Current = Tree;
+            UiWindow? previousWindow = UiWindow.Current;
+            UiWindow.Current = Tree.WindowOfPart(BoxNode);
             try
             {
                 _ = Scope.Run(scope, () =>
@@ -1029,7 +1029,7 @@ public static partial class Primitive
             }
             finally
             {
-                UiTree.Current = previousTree;
+                UiWindow.Current = previousWindow;
             }
         }
 
@@ -1043,23 +1043,23 @@ public static partial class Primitive
                 return;
             }
 
-            UiTree? previousTree = UiTree.Current;
+            UiWindow? previousWindow = UiWindow.Current;
             Computation? running = ReactiveRuntime.Current;
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.WindowOfPart(BoxNode);
             ReactiveRuntime.Current = null;
             try
             {
                 _ = Scope.Run(scope, () =>
                 {
                     Element made = frame(_errorShown);
-                    ErrorNode.Verify(Tree, made, "The error frame of a data grid must be a node of the same tree with no parent.");
+                    ErrorNode.Verify(Tree, made, "The error frame of a data grid must be a node of the same window with no parent.");
                     Tree.AppendChild(cell.Node, made.Node);
                 });
             }
             finally
             {
                 ReactiveRuntime.Current = running;
-                UiTree.Current = previousTree;
+                UiWindow.Current = previousWindow;
             }
         }
 
@@ -1116,9 +1116,9 @@ public static partial class Primitive
             DataGridEdit? edit = null;
             ScopeHandle made = default;
             Func<Element, Element>? frame = null;
-            UiTree? previousTree = UiTree.Current;
+            UiWindow? previousWindow = UiWindow.Current;
             Computation? running = ReactiveRuntime.Current;
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.WindowOfPart(BoxNode);
             ReactiveRuntime.Current = null;
             try
             {
@@ -1133,15 +1133,15 @@ public static partial class Primitive
                         "Data grid editor"
                     )
                 );
+                ErrorNode.Verify(Tree, edit!.Editor, "The editor of a data grid's column must be a node of the same window with no parent.");
             }
             finally
             {
                 ReactiveRuntime.Current = running;
-                UiTree.Current = previousTree;
+                UiWindow.Current = previousWindow;
             }
 
-            Element editor = edit!.Editor;
-            ErrorNode.Verify(Tree, editor, "The editor of a data grid's column must be a node of the same tree with no parent.");
+            Element editor = edit.Editor;
             Hold(cell.Content);
             Tree.ReplaceChild(cell.Content, editor.Node);
             (_edit, _editAt, _editScope, _editor) = (edit, at, made, editor.Node);

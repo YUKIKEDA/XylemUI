@@ -28,7 +28,7 @@ public static partial class Fluent
     /// <returns>The button.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="onClick"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here, which names the attribute and the option that provide
     /// one; or no window's root function is running, or there is no current scope.</exception>
     [UiThreadOnly]
@@ -113,7 +113,7 @@ public static partial class Fluent
     /// <exception cref="ArgumentNullException"><paramref name="secondary"/> or <paramref name="onClick"/> is
     /// <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -193,7 +193,7 @@ public static partial class Fluent
     /// <returns>The toggle button.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="isChecked"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -280,7 +280,7 @@ public static partial class Fluent
     /// <returns>The repeat button.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="onRepeat"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -319,7 +319,7 @@ public static partial class Fluent
     /// <returns>The button.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="onActivated"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -372,7 +372,7 @@ public static partial class Fluent
     /// <returns>The hyperlink button.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="onClick"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -398,7 +398,7 @@ public static partial class Fluent
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="navigateUri"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -440,7 +440,7 @@ public static partial class Fluent
     /// <returns>The drop-down button.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="isOpen"/> or <paramref name="popup"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -482,7 +482,7 @@ public static partial class Fluent
     /// <returns>The split button.</returns>
     /// <exception cref="ArgumentNullException">A delegate or the signal is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -527,7 +527,7 @@ public static partial class Fluent
     /// <returns>The toggle split button.</returns>
     /// <exception cref="ArgumentNullException">A signal or the delegate is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]

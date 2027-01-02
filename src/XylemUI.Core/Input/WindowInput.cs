@@ -220,7 +220,7 @@ internal sealed partial class WindowInput
     /// <returns>Whether the key was handled: a handler stopped it, Tab moved the focus, or the developer tools took it. The platform passes the others to the OS.</returns>
     public bool Handle(in KeyInput input)
     {
-        if (DevToolsSupport.IsSupported && DevToolsSupport.Host is { } tools && tools.TakesKey(_tree, input))
+        if (DevToolsSupport.IsSupported && DevToolsSupport.Host is { } tools && tools.TakesKey(_window, input))
         {
             return true;
         }
@@ -574,11 +574,11 @@ internal sealed partial class WindowInput
     private bool IsAccessKey(in KeyInput input) =>
         input.Kind == KeyEventKind.Down
         && (input.Modifiers & (KeyModifiers.Alt | KeyModifiers.Control)) == KeyModifiers.Alt
-        && _window.AccessKeys is not null
+        && _tree.AccessKeys is not null
         && input.KeyChar.IsBmp
         && System.Text.Rune.IsLetterOrDigit(input.KeyChar);
 
-    private bool AccessKeyTakes(in KeyInput input) => _window.AccessKeys!(this, (char)input.KeyChar.Value, input.Timestamp);
+    private bool AccessKeyTakes(in KeyInput input) => _tree.AccessKeys!(this, (char)input.KeyChar.Value, input.Timestamp);
 
     // Alt alone and F10 select the menu bar or leave it, after no handler stopped them (design §13.1, "The menu bar"). A down of Alt that
     // leaves it does not select it again on its up (Avalonia's AccessKeyHandler.cs lines 203 to 214).

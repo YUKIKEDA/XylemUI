@@ -65,7 +65,7 @@ public sealed class HeadlessWindow
             _target = new HeadlessTarget(_renderer);
             _rasterizer = _renderer?.CreateRasterizer() ?? new HeadlessGlyphs();
             _atlas = new GlyphAtlas(_rasterizer);
-            _core = new WindowCore(app.Text, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale, app.Images)
+            _core = new WindowCore(app.Tree, app.Settings, app.Clipboard, app.Launcher, options.SupportedLocales, options.ResolveLocale)
             {
                 Tool = tool,
                 Owned = owned,
@@ -567,7 +567,7 @@ public sealed class HeadlessWindow
     {
         VerifyOpen();
         UiTree tree = element.TreeOrThrow();
-        if (!ReferenceEquals(tree, Tree))
+        if (!element.IsIn(_core.UiWindow))
         {
             throw new ArgumentException("The node is not in this app's tree.", nameof(element));
         }

@@ -110,7 +110,7 @@ internal static class TeachingTipCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 // The close button reads the primitives' strings of the locale, where the teaching tip is declared.
@@ -118,7 +118,7 @@ internal static class TeachingTipCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

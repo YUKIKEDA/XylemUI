@@ -95,7 +95,7 @@ internal static class TreeTableCost
             _firstClosed = new HashSet<int>(Enumerable.Range(1, Roots - 1));
             _expanded = Signal.Create(_allOpen);
             NodeHandle body = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -112,7 +112,7 @@ internal static class TreeTableCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _scroll = _tree.ScrollStateOf(body)!;

@@ -75,8 +75,8 @@ internal static partial class LayoutEngine
         ref readonly LayoutStyle s = ref StyleOf(tree, in item);
         Size paddingBorder = PaddingBorder(tree, in s, area.Width).Sum();
         float ratio = s.HasAspectRatio ? s.AspectRatio : float.NaN;
-        Length widthStyle = s.WidthAt(tree.MainWindow.Scale);
-        Length heightStyle = s.HeightAt(tree.MainWindow.Scale);
+        Length widthStyle = s.WidthAt(tree.LayoutScale);
+        Length heightStyle = s.HeightAt(tree.LayoutScale);
         OptionalSize inherent = WithAspectRatio(new OptionalSize(widthStyle.Resolve(area.Width), heightStyle.Resolve(area.Height)), ratio);
         OptionalSize min = WithAspectRatio(
             new OptionalSize(

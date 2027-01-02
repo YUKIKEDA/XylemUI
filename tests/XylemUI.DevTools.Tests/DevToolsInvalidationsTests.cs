@@ -180,7 +180,7 @@ public sealed class DevToolsInvalidationsTests
         var open = Signal.Create(true);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
-            IReadOnlySignal<int> changes = UiTree.Current!.Text!.FontChanges.Changes;
+            IReadOnlySignal<int> changes = UiWindow.Current!.Tree.Text!.FontChanges.Changes;
             Computed<Paint> color = Computed.Create<Paint>(() => changes.Get() == 0 ? Red : Blue);
             return Box().Width(40).Height(20).Background(color).Popup(open, () => Box().Width(20).Height(10));
         });

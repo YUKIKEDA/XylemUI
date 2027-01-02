@@ -27,14 +27,14 @@ internal static class IconCost
         NodeHandle root = tree.CreateNode(new LayoutStyle());
         var frames = new WindowFrames(tree, root, new NoTarget(), atlas, new NoScheduler(), default);
         long start = Stopwatch.GetTimestamp();
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         try
         {
             _ = Scope.Create(() => tree.AppendChild(root, Icons().Node));
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
 
         frames.Resize(new Size(420, 360), 1);

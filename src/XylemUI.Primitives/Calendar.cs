@@ -943,9 +943,9 @@ public static partial class Primitive
         {
             Element element = default;
             ScopeHandle made = default;
-            UiTree? previousTree = UiTree.Current;
+            UiWindow? previousWindow = UiWindow.Current;
             Computation? running = ReactiveRuntime.Current;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.WindowOf(cell.Node);
             ReactiveRuntime.Current = null;
             try
             {
@@ -956,7 +956,7 @@ public static partial class Primitive
                             try
                             {
                                 element = make();
-                                ErrorNode.Verify(_tree, element, "A calendar's cell content must be a node of the same tree with no parent.");
+                                ErrorNode.Verify(_tree, element, "A calendar's cell content must be a node of the same window with no parent.");
                             }
                             catch (Exception exception) when (exception is not InvariantViolationException)
                             {
@@ -970,7 +970,7 @@ public static partial class Primitive
             finally
             {
                 ReactiveRuntime.Current = running;
-                UiTree.Current = previousTree;
+                UiWindow.Current = previousWindow;
             }
 
             if (cell.Content.IsNone)

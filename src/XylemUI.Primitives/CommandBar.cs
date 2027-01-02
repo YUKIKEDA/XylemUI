@@ -61,7 +61,7 @@ public static partial class Primitive
     /// <returns>The command bar.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException">An item is <see langword="null"/>, a secondary item is a <see cref="CommandBarContent"/>, or
-    /// a content is no node, is of another tree, or has a parent.</exception>
+    /// a content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="CommandBarOptions.From"/> is not a value of
     /// <see cref="OverflowFrom"/>.</exception>
     public static Element CommandBar(
@@ -209,8 +209,8 @@ public static partial class Primitive
         public Element Build()
         {
             // The tree first: the items that name an action read their context while they are made.
-            _tree = UiTree.Current
-                ?? throw new InvalidOperationException("CommandBar is made while a window's root function runs; no tree is current.");
+            _tree = UiWindow.Current?.Tree
+                ?? throw new InvalidOperationException("CommandBar is made while a window's root function runs; no window is current.");
 
             // A flyout's items start their actions from the node focused when it opens, which a standard flyout takes the focus from
             // only once its content is made; the items read it while they are made.

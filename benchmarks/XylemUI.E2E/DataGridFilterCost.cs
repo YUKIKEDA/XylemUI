@@ -120,7 +120,7 @@ internal static class DataGridFilterCost
             // The theme-follow scene's window tier, as CommandBarFlyoutCost's: a window core with no GPU, whose popups the flyout opens.
             _text = new TextContext(_fonts);
             _window = new ThemeFollowCost.NoWindow(_scheduler);
-            _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
+            _core = new WindowCore(new UiTree(_text), new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
             _atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer());
             _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF), _time);
@@ -188,7 +188,7 @@ internal static class DataGridFilterCost
                 throw new InvalidOperationException("The filter's panel is open already.");
             }
 
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 NodeHandle header = _nameHeader.Node;
@@ -202,7 +202,7 @@ internal static class DataGridFilterCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frame();
@@ -214,7 +214,7 @@ internal static class DataGridFilterCost
 
         public void CloseValues()
         {
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _ = _core.Input.Handle(
@@ -223,7 +223,7 @@ internal static class DataGridFilterCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The panel's closing motion takes frames; the clock steps 16 ms a frame.

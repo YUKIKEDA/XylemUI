@@ -24,7 +24,7 @@ public static partial class Primitive
     /// <param name="options">What the group tells assistive technology; the defaults when <see langword="null"/>.</param>
     /// <returns>The group.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element RadioGroup<T>(Signal<T?> selected, Func<Element> content, RadioGroupOptions? options = null)
         where T : class
     {
@@ -44,7 +44,7 @@ public static partial class Primitive
     /// <param name="options">What the group tells assistive technology; the defaults when <see langword="null"/>.</param>
     /// <returns>The group.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element RadioGroup<T>(Signal<T?> selected, Func<Element> content, RadioGroupOptions? options = null)
         where T : struct
     {
@@ -66,7 +66,7 @@ public static partial class Primitive
     /// <returns>The radio.</returns>
     /// <exception cref="InvalidOperationException">No radio group of <typeparamref name="T"/> is made around it, no window's root
     /// function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element Radio<T>(T value, Element content, bool enabled = true)
         where T : notnull
     {

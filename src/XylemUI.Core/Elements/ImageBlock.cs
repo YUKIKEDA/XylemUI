@@ -418,14 +418,14 @@ internal sealed class ImageBlock
         }
 
         Element element = default;
-        UiTree? previousTree = UiTree.Current;
+        UiWindow? previousWindow = UiWindow.Current;
         Computation? running = ReactiveRuntime.Current;
         if (!Scope.TryEnter(_owner, out ScopeRef previousScope))
         {
             return;
         }
 
-        UiTree.Current = _tree;
+        UiWindow.Current = _tree.WindowOf(Node);
         ReactiveRuntime.Current = null;
         try
         {
@@ -434,15 +434,15 @@ internal sealed class ImageBlock
         finally
         {
             ReactiveRuntime.Current = running;
-            UiTree.Current = previousTree;
+            UiWindow.Current = previousWindow;
             Scope.Exit(previousScope);
         }
 
-        if (element.IsNone || !ReferenceEquals(element.Tree, _tree) || !_tree.Nodes.GetRef(element.Node).Parent.IsNone)
+        if (!element.IsIn(_tree.WindowOf(Node)) || !_tree.Nodes.GetRef(element.Node).Parent.IsNone)
         {
             Scope.Dispose(_part);
             _part = default;
-            throw new InvalidOperationException("A part of Image returns a node of the same tree with no parent.");
+            throw new InvalidOperationException("A part of Image returns a node of the same window with no parent.");
         }
 
         _partNode = element.Node;

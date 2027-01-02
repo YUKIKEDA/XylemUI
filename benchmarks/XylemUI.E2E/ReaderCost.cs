@@ -133,7 +133,7 @@ internal static class ReaderCost
             var input = new WindowInput(_tree, _frames, new NoPlatform());
             IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, Rows)]);
             Element field = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -155,7 +155,7 @@ internal static class ReaderCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The window is active and the field has the focus, so that the readers read the field's handlers and rows.

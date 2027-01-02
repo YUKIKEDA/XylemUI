@@ -659,21 +659,21 @@ public static partial class Primitive
             }
         }
 
-        // Makes a child in a scope of its own under the stack's, with the tree as the current one, and with no effect reading what
+        // Makes a child in a scope of its own under the stack's, with the window as the current one, and with no effect reading what
         // the content reads. The panel's last cleanup to run takes the content out of it first, so that the panel's removal frees
         // only what the child's scope owns (design §13.1, round 4's question 8-3). The page no item has takes no item: its function
         // makes it.
         private Child Build(TKey key, T item, bool extra = false)
         {
             var child = new Child(key, Signal.Create(item));
-            UiTree? previousTree = UiTree.Current;
+            UiWindow? previousWindow = UiWindow.Current;
             Computation? running = ReactiveRuntime.Current;
             if (!Scope.TryEnter(_owner, out ScopeRef previousScope))
             {
                 throw new InvalidOperationException("The scope of Stack was disposed.");
             }
 
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.WindowOfPart(Element.Node);
             ReactiveRuntime.Current = null;
             try
             {
@@ -684,7 +684,7 @@ public static partial class Primitive
                         try
                         {
                             element = extra ? ExtraContent!() : _content(child.Item);
-                            ErrorNode.Verify(_tree, element, "A child of Stack must return a node of the same tree with no parent.");
+                            ErrorNode.Verify(_tree, element, "A child of Stack must return a node of the same window with no parent.");
                         }
                         catch (Exception exception) when (exception is not InvariantViolationException)
                         {
@@ -718,7 +718,7 @@ public static partial class Primitive
             finally
             {
                 ReactiveRuntime.Current = running;
-                UiTree.Current = previousTree;
+                UiWindow.Current = previousWindow;
                 Scope.Exit(previousScope);
             }
 

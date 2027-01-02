@@ -233,7 +233,7 @@ public sealed class ErrorReportingTests
         });
         ErrorReport paint = Assert.Single(app.TakeExceptions());
 
-        Handle<UiNode> leaf = app.Tree.CreateNode(new LayoutStyle(), (_, _) =>
+        Handle<UiNode> leaf = app.Tree.CreateNode(app.Core.UiWindow, new LayoutStyle(), (_, _) =>
             failing ? throw new InvalidOperationException("measure") : MeasureResult.Of(10, 10)
         );
         app.Tree.AppendChild(column.Node, leaf);

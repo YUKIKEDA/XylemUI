@@ -108,7 +108,7 @@ internal static class PagerCost
             var tree = new UiTree(new TextContext(fonts));
             NodeHandle root = tree.CreateNode(new LayoutStyle());
             int before = Scope.LiveCount;
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             int gen0 = GC.CollectionCount(0);
             int gen2 = GC.CollectionCount(2);
             TimeSpan paused = GC.GetTotalPauseDuration();
@@ -134,7 +134,7 @@ internal static class PagerCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
@@ -183,7 +183,7 @@ internal static class PagerCost
             _root = root;
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -194,7 +194,7 @@ internal static class PagerCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(800, 600), 1);

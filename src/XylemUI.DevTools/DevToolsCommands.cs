@@ -244,7 +244,7 @@ internal sealed class DevToolsCommands(Func<IReadOnlyList<InspectedWindow>> wind
     {
         InspectedWindow window = WindowOf(request);
         UiTree tree = window.Core.Tree;
-        NodeHandle start = request.Node is { } id ? NodeWriter.Parse(tree, id) : window.Core.RootNode;
+        NodeHandle start = request.Node is { } id ? NodeWriter.Parse(window.Core.UiWindow, id) : window.Core.RootNode;
         NodeWriter nodes = Writer(window, json);
         int depth = request.Depth ?? int.MaxValue;
         json.WriteStartObject();

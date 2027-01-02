@@ -76,7 +76,7 @@ internal static class TooltipCost
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var model = new TodoModel();
             var options = new TooltipOptions { ShowDelay = TimeSpan.Zero, HideDelay = TimeSpan.Zero };
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -100,7 +100,7 @@ internal static class TooltipCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

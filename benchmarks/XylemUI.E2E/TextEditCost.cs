@@ -175,7 +175,7 @@ internal static class TextEditCost
             _text = Signal.Create(string.Concat(Enumerable.Repeat(Sentence, (1_000 / Sentence.Length) + 1))[..1_000]);
             _editing = options.Editing;
             NodeHandle field = default;
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -194,7 +194,7 @@ internal static class TextEditCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _field = field;

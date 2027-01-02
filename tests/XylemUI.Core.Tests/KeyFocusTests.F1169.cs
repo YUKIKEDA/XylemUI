@@ -281,7 +281,7 @@ public sealed partial class KeyFocusTests
         int[] start = [.. Enumerable.Range(0, 12)];
         Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>(start);
         ListSignal<int, int> spliced = Signal.CreateList<int, int>(start, static i => i);
-        UiTree.Current = scene.Tree;
+        UiWindow.Current = scene.Tree.MainWindow;
         ScopeHandle scope;
         try
         {
@@ -302,7 +302,7 @@ public sealed partial class KeyFocusTests
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
 
         scene.Start();

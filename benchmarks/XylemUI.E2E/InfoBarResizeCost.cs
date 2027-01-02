@@ -77,7 +77,7 @@ internal static class InfoBarResizeCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _time);
             var theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -108,7 +108,7 @@ internal static class InfoBarResizeCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(_one, Height), 1);

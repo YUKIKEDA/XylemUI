@@ -56,7 +56,10 @@ public sealed record TooltipOptions
 public static partial class Primitive
 {
     // The tooltip shown in each window, and when the last one closed.
-    private static readonly ConditionalWeakTable<UiTree, TooltipWindow> Tooltips = [];
+    private static readonly ConditionalWeakTable<UiWindow, TooltipWindow> Tooltips = [];
+
+    // The anchors of each tree's tooltips, found by their node alone.
+    private static readonly ConditionalWeakTable<UiTree, TooltipAnchors> TooltipAnchorsOf = [];
 
     /// <summary>
     /// Gets the key of the frame a theme puts each tooltip's content in (design §13.1, "Tooltip", "テーマの見た目"): a function that
@@ -124,9 +127,9 @@ public static partial class Primitive
     internal static bool HasTooltipUnder(Element root) =>
         root.Tree is { } tree
         && tree.Nodes.IsAlive(root.Node)
-        && Tooltips.TryGetValue(tree, out TooltipWindow? window)
-        && window.Anchors.Count > 0
-        && HasTooltipUnder(tree, window.Anchors, root.Node);
+        && TooltipAnchorsOf.TryGetValue(tree, out TooltipAnchors? anchors)
+        && anchors.Counts.Count > 0
+        && HasTooltipUnder(tree, anchors.Counts, root.Node);
 
     private static bool HasTooltipUnder(UiTree tree, Dictionary<NodeHandle, int> anchors, NodeHandle node)
     {
@@ -192,7 +195,7 @@ public static partial class Primitive
     // Hides the tooltip shown for a node, if one is (a hold button pressed by Space, design §13.1, "The tooltip's mechanism").
     private static void HideTooltipOf(UiTree tree, NodeHandle anchor)
     {
-        if (Tooltips.TryGetValue(tree, out TooltipWindow? window) && window.Shown is { } shown && shown.Anchor == anchor)
+        if (Tooltips.TryGetValue(tree.WindowOfPart(anchor), out TooltipWindow? window) && window.Shown is { } shown && shown.Anchor == anchor)
         {
             shown.Hide();
         }
@@ -203,9 +206,12 @@ public static partial class Primitive
         public TooltipState? Shown { get; set; }
 
         public long? LastClose { get; set; }
+    }
 
-        // The anchors of the window's tooltips, each with the number of tooltips it holds.
-        public Dictionary<NodeHandle, int> Anchors { get; } = [];
+    private sealed class TooltipAnchors
+    {
+        // Each anchor with the number of tooltips it holds.
+        public Dictionary<NodeHandle, int> Counts { get; } = [];
     }
 
     // One tooltip: its popup, transient (design §7.3, "Nesting"), and the one timer that waits to show it, to hide it, or for a long
@@ -226,6 +232,7 @@ public static partial class Primitive
         private readonly Signal<bool> _open = Signal.Create(false);
         private readonly PopupBlock _block;
         private readonly TooltipWindow _window;
+        private readonly Dictionary<NodeHandle, int> _anchors;
         private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
         private ITimer? _timer;
         private Waiting _waiting;
@@ -252,8 +259,9 @@ public static partial class Primitive
             _frame = frame;
             _options = options;
             _when = when;
-            _window = Tooltips.GetValue(tree, static _ => new TooltipWindow());
-            _window.Anchors[anchor] = _window.Anchors.GetValueOrDefault(anchor) + 1;
+            _window = Tooltips.GetValue(tree.WindowOfPart(anchor), static _ => new TooltipWindow());
+            _anchors = TooltipAnchorsOf.GetValue(tree, static _ => new TooltipAnchors()).Counts;
+            _anchors[anchor] = _anchors.GetValueOrDefault(anchor) + 1;
             _block = PopupBlock.Create(tree, anchor, _open, Render, new PopupOptions { IsTooltip = true, Motion = options.Motion });
 
             // The popup closes itself too (a press outside, Esc, a scroll, another popup opening): it writes false to the signal.
@@ -283,13 +291,13 @@ public static partial class Primitive
             // A tick the timer posted before it was disposed finds nothing to wait for.
             Scope.OnCleanup(() =>
             {
-                if (_window.Anchors.GetValueOrDefault(_anchor) <= 1)
+                if (_anchors.GetValueOrDefault(_anchor) <= 1)
                 {
-                    _ = _window.Anchors.Remove(_anchor);
+                    _ = _anchors.Remove(_anchor);
                 }
                 else
                 {
-                    _window.Anchors[_anchor]--;
+                    _anchors[_anchor]--;
                 }
 
                 _waiting = Waiting.None;

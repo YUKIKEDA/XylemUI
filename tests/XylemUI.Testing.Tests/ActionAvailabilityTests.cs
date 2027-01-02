@@ -647,9 +647,9 @@ public sealed class ActionAvailabilityTests
         _ = app.PumpAndSettle();
         UiTree tree = app.Tree;
         Element old = default;
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         ScopeHandle first = Scope.Create(() => old = Box());
-        UiTree.Current = null;
+        UiWindow.Current = null;
         Element own = side;
         Element from = old;
         ScopeHandle reader = Scope.Create(() =>
@@ -670,9 +670,9 @@ public sealed class ActionAvailabilityTests
         Scope.Dispose(first);
         _ = app.PumpAndSettle();
         Element fresh = default;
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         ScopeHandle second = Scope.Create(() => fresh = Box());
-        UiTree.Current = null;
+        UiWindow.Current = null;
         _ = app.PumpAndSettle();
         int before = ran;
         tree.SetKeyContext(fresh.Node, "Fresh");

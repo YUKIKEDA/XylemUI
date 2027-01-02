@@ -297,9 +297,9 @@ internal sealed class CandidateRows(
     // makes its closure where the local's scope starts, so in Grow it would allocate at each call.
     private void AddRows(int needed)
     {
-        UiTree? previousTree = UiTree.Current;
+        UiWindow? previousWindow = UiWindow.Current;
         Computation? running = ReactiveRuntime.Current;
-        UiTree.Current = tree;
+        UiWindow.Current = tree.WindowOfPart(_holder);
         ReactiveRuntime.Current = null;
         try
         {
@@ -314,7 +314,7 @@ internal sealed class CandidateRows(
         finally
         {
             ReactiveRuntime.Current = running;
-            UiTree.Current = previousTree;
+            UiWindow.Current = previousWindow;
         }
     }
 

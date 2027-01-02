@@ -263,8 +263,8 @@ internal static partial class LayoutEngine
             s.Inset.Right.Resolve(area.Width),
             s.Inset.Bottom.Resolve(area.Height)
         );
-        Length widthStyle = s.WidthAt(tree.MainWindow.Scale);
-        Length heightStyle = s.HeightAt(tree.MainWindow.Scale);
+        Length widthStyle = s.WidthAt(tree.LayoutScale);
+        Length heightStyle = s.HeightAt(tree.LayoutScale);
         float aspectRatio = s.AspectRatio;
 
         // `auto` is `normal` for an absolutely positioned box: it does not follow the container's `*-items` here.

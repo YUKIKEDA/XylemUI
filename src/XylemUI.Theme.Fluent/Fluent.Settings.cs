@@ -36,7 +36,7 @@ public static partial class Fluent
     /// <returns>The row.</returns>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, there is no
     /// current scope, or the calling thread is not the UI thread.</exception>
-    /// <exception cref="ArgumentException">The title or the description is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The title or the description is no node, is of another window, or has a parent.</exception>
     [UiThreadOnly]
     public static Element SettingsCard(Element header, Func<Element>? content = null, SettingsCardOptions? options = null)
     {
@@ -67,7 +67,7 @@ public static partial class Fluent
     /// <exception cref="ArgumentNullException"><paramref name="isExpanded"/> or <paramref name="items"/> is
     /// <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The options give <see cref="SettingsCardOptions.OnClick"/>; or the title or the
-    /// description is no node, is of another tree, or has a parent.</exception>
+    /// description is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, there is no
     /// current scope, or the calling thread is not the UI thread.</exception>
     [UiThreadOnly]

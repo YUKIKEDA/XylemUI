@@ -211,6 +211,19 @@ internal sealed class AnimationClock(UiWindow window)
     /// <param name="item">The thing.</param>
     public void UnwatchMotion(Ticking item) => _ = _motionWatchers.Remove(item);
 
+    /// <summary>
+    /// Takes out all that runs, of a window that closed.
+    /// </summary>
+    public void Clear()
+    {
+        for (int i = _running.Count - 1; i >= 0; i--)
+        {
+            Remove(_running[i]!);
+        }
+
+        _motionWatchers.Clear();
+    }
+
     private void SetReduceMotion(bool value)
     {
         if (_reduceMotion != value)

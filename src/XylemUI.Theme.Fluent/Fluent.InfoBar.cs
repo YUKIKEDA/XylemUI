@@ -34,7 +34,7 @@ public static partial class Fluent
     /// <param name="content">What it says and offers.</param>
     /// <returns>The info bar.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The content has no title, or the element of its action is no node, is of another tree, or
+    /// <exception cref="ArgumentException">The content has no title, or the element of its action is no node, is of another window, or
     /// has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, there is no
     /// current scope, or no tables of a locale are provided.</exception>

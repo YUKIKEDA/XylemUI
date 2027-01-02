@@ -22,7 +22,7 @@ public static partial class Primitive
     /// </summary>
     /// <param name="target">The node the teaching tip is placed against.</param>
     /// <param name="isOpen">Whether the teaching tip is open, written both ways.</param>
-    /// <param name="content">The teaching tip's content: a node of the same tree with no parent, made each time it opens.</param>
+    /// <param name="content">The teaching tip's content: a node of the same window with no parent, made each time it opens.</param>
     /// <param name="options">How it closes, where it goes, and how it moves; the defaults when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope, or no tables of a locale are provided.</exception>
@@ -54,7 +54,7 @@ public static partial class Primitive
     /// window's locale.
     /// </summary>
     /// <param name="isOpen">Whether the teaching tip is open, written both ways.</param>
-    /// <param name="content">The teaching tip's content: a node of the same tree with no parent, made each time it opens.</param>
+    /// <param name="content">The teaching tip's content: a node of the same window with no parent, made each time it opens.</param>
     /// <param name="options">How it closes and how it moves; the defaults when <see langword="null"/>.</param>
     /// <returns>A node of no size, out of its parent's flow, which the teaching tip belongs to.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or no tables of

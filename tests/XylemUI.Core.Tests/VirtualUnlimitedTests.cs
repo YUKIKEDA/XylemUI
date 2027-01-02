@@ -933,7 +933,7 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
             _items = Signal.Create<IReadOnlyList<int>>(Enumerable.Range(0, count).ToArray());
             var options = new VirtualOptions { EstimatedExtent = estimate, CacheExtent = 100 };
             options = change?.Invoke(options) ?? options;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -991,7 +991,7 @@ public sealed class VirtualUnlimitedTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             if (own > 0)

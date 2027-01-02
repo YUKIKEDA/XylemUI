@@ -280,7 +280,7 @@ public sealed partial class AppRunTests
                             ),
                         Small
                     );
-                    Assert.True(main.Core.Tree.MainWindow.Focus.Focus(box.Node));
+                    Assert.True(main.Core.UiWindow.Focus.Focus(box.Node));
                 },
                 () =>
                 {
@@ -354,13 +354,13 @@ public sealed partial class AppRunTests
                         },
                         Small
                     );
-                    Assert.True(main.Core.Tree.MainWindow.Focus.Focus(box.Node));
+                    Assert.True(main.Core.UiWindow.Focus.Focus(box.Node));
                 },
                 () =>
                 {
                     owned = Assert.Single(main.Owns);
                     Element inner = new(owned.Core.Tree, owned.Core.Tree.Nodes.GetRef(owned.Core.RootNode).FirstChild);
-                    Assert.True(owned.Core.Tree.MainWindow.Focus.Focus(inner.Node));
+                    Assert.True(owned.Core.UiWindow.Focus.Focus(inner.Node));
                     main.Activate();
                 },
                 () =>

@@ -207,7 +207,7 @@ internal static class DocumentEditCost
             _tree = new UiTree(new TextContext(_fonts));
             _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, _root, new NoTarget(), _atlas, new NoScheduler(), default);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 // The view reads the primitives' strings of the locale, for the names of its quotes. Its height is the window's: with
@@ -217,7 +217,7 @@ internal static class DocumentEditCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(640, 720), 1);

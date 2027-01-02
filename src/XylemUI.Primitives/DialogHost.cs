@@ -12,18 +12,18 @@ namespace XylemUI.Primitives;
 /// </summary>
 public sealed partial class DialogHost
 {
-    private readonly UiTree _tree;
+    private readonly UiWindow _window;
     private readonly ScopeHandle _owner;
     private readonly IReadOnlySignal<PrimitiveStrings> _strings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DialogHost"/> class.
     /// </summary>
-    /// <param name="tree">The window's tree.</param>
+    /// <param name="window">The window.</param>
     /// <param name="owner">The scope that owns the dialogs.</param>
     /// <param name="strings">The primitives' strings of the window's locale.</param>
-    internal DialogHost(UiTree tree, ScopeHandle owner, IReadOnlySignal<PrimitiveStrings> strings) =>
-        (_tree, _owner, _strings) = (tree, owner, strings);
+    internal DialogHost(UiWindow window, ScopeHandle owner, IReadOnlySignal<PrimitiveStrings> strings) =>
+        (_window, _owner, _strings) = (window, owner, strings);
 
     /// <summary>
     /// Opens a dialog of a title, a message, a content, and a row of buttons, and ends with the value of the button pressed. Enter
@@ -225,9 +225,9 @@ public sealed partial class DialogHost
 
         public Task<T> Start(CancellationToken cancellationToken)
         {
-            UiTree tree = host._tree;
-            UiTree? previous = UiTree.Current;
-            UiTree.Current = tree;
+            UiWindow window = host._window;
+            UiWindow? previous = UiWindow.Current;
+            UiWindow.Current = window;
             try
             {
                 _ = Scope.Run(host._owner, () =>
@@ -240,8 +240,8 @@ public sealed partial class DialogHost
                             // The request's options, else the presenter's (Flutter's barrier color: the call's, else the theme's).
                             DialogOptions options = request.Dialog ?? DialogPresenter.Current.Use().Dialog ?? new DialogOptions();
                             PopupBlock block = Primitive.OpenDialog(
-                                tree,
-                                tree.MainWindow.Root,
+                                window.Tree,
+                                window.Root,
                                 _open,
                                 Content,
                                 () => options with { Kind = request.Kind },
@@ -256,7 +256,7 @@ public sealed partial class DialogHost
             }
             finally
             {
-                UiTree.Current = previous;
+                UiWindow.Current = previous;
             }
 
             if (cancellationToken.CanBeCanceled && !_done.Task.IsCompleted)

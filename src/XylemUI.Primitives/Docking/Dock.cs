@@ -110,8 +110,8 @@ public static partial class Primitive
 
         public Element Element { get; }
 
-        // The window the dock is in. A dock an app still holds after it left the tree asks the main window, where nothing of it is.
-        private UiWindow Window => _tree.WindowOfElement(_root);
+        // The window the dock is in; its first layout asks before its element is made. A dock an app still holds after it left the tree asks the window it was made in, where nothing of it is.
+        private UiWindow Window => Element.IsNone ? _tree.WindowOf(_root) : Element.Window;
 
         // The left edge, the middle, and the right edge, each edge while it has a group. The documents take the room the edges leave, and
         // the edges keep their pixels when the window changes its size.
@@ -276,17 +276,17 @@ public static partial class Primitive
 
         private void Hide(NodeHandle node, bool hidden) => _tree.SetStyle(node, _tree.WrittenStyleOf(node) with { Hidden = hidden });
 
-        // Runs a body in the dock's scope, with its tree as the current one and with no effect reading what the body reads.
+        // Runs a body in the dock's scope, with its window as the current one and with no effect reading what the body reads.
         private void InOwner(Action body)
         {
-            UiTree? previousTree = UiTree.Current;
+            UiWindow? previousWindow = UiWindow.Current;
             Computation? running = ReactiveRuntime.Current;
             if (!Scope.TryEnter(_owner, out ScopeRef previousScope))
             {
                 return;
             }
 
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.WindowOfPart(_root);
             ReactiveRuntime.Current = null;
             try
             {
@@ -295,7 +295,7 @@ public static partial class Primitive
             finally
             {
                 ReactiveRuntime.Current = running;
-                UiTree.Current = previousTree;
+                UiWindow.Current = previousWindow;
                 Scope.Exit(previousScope);
             }
         }

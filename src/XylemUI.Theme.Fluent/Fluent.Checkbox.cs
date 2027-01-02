@@ -18,7 +18,7 @@ public static partial class Fluent
     /// <returns>The check box.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="isChecked"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -54,7 +54,7 @@ public static partial class Fluent
     /// <returns>The check box.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="isChecked"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -89,7 +89,7 @@ public static partial class Fluent
     /// <param name="style">The values of the ring's look the app sets; <see langword="null"/> for the theme's alone.</param>
     /// <returns>The radio.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No radio group of <typeparamref name="T"/> is made around it, no theme is provided
     /// here, no window's root function is running, or there is no current scope.</exception>
     [UiThreadOnly]

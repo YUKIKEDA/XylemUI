@@ -206,7 +206,7 @@ internal static class MentionTokenCost
             _values = Signal.Create<IReadOnlyList<string>>(items[..chips]);
             IReadOnlySignal<IReadOnlyList<string>> source = Signal.Create<IReadOnlyList<string>>(items);
             static Element Row(IReadOnlySignal<string> c) => Box(Elements.Text(() => c.Get())).Height(20);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -249,7 +249,7 @@ internal static class MentionTokenCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

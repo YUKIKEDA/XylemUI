@@ -8,16 +8,16 @@ namespace XylemUI.Primitives;
 /// roadmap row T23): a page of the list asks for about a dozen fonts at once, which takes longer than a frame of 60 Hz when the OS has
 /// not read them lately. A family shown before is drawn at once.
 /// </summary>
-/// <param name="tree">The window's tree, whose frames give the turns.</param>
+/// <param name="window">The window, whose frames give the turns.</param>
 /// <param name="samples">How the window's families are drawn.</param>
-internal sealed class FontTurns(UiTree tree, FontSamples samples) : Ticking
+internal sealed class FontTurns(UiWindow window, FontSamples samples) : Ticking
 {
     /// <summary>
     /// The families a frame draws for the first time at most.
     /// </summary>
     internal const int PerFrame = 4;
 
-    private static readonly ConditionalWeakTable<UiTree, FontTurns> OfTrees = [];
+    private static readonly ConditionalWeakTable<UiWindow, FontTurns> OfWindows = [];
 
     // The names that wait, in the order they were made; one that leaves the list leaves here.
     private readonly List<Turn> _waiting = [];
@@ -35,7 +35,7 @@ internal sealed class FontTurns(UiTree tree, FontSamples samples) : Ticking
     public static FontTurns OfWindow()
     {
         var samples = FontSamples.OfWindow();
-        return OfTrees.GetValue(UiTree.Current!, tree => new FontTurns(tree, samples));
+        return OfWindows.GetValue(UiWindow.Current!, window => new FontTurns(window, samples));
     }
 
     /// <summary>
@@ -58,8 +58,8 @@ internal sealed class FontTurns(UiTree tree, FontSamples samples) : Ticking
         }
 
         // The next frame gives the turns anew, and to those that wait first.
-        tree.MainWindow.Animations.Add(this);
-        ref int taken = ref tree.IsInFrame ? ref _taken : ref _ahead;
+        window.Animations.Add(this);
+        ref int taken = ref window.IsInFrame ? ref _taken : ref _ahead;
         if (_waiting.Count == 0 && taken < PerFrame)
         {
             taken++;

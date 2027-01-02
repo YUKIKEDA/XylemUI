@@ -35,7 +35,7 @@ public sealed partial class KeyFocusTests
             scene.Tree.AddActionHandler(box, EventPhase.Bubble, (in ActionEvent<ActionTitleTests.Titled> _) => log.Add("action"));
             _ = scene.Tree.MainWindow.Keymap.Bind("ctrl-s", new ActionTitleTests.Titled());
             _ = scene.Tree.MainWindow.Keymap.Bind("ctrl-k ctrl-t", new ActionTitleTests.Titled());
-            scene.Tree.MainWindow.AccessKeys = (_, letter, _) => Log($"access {letter}");
+            scene.Tree.AccessKeys = (_, letter, _) => Log($"access {letter}");
             scene.Tree.MainWindow.MenuBarKeys = (_, key) => key != MenuBarKey.AltDown && Log($"menu {key}");
             bool cues = scene.Tree.MainWindow.AccessKeyCues.Get();
 

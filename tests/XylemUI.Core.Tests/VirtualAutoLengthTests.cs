@@ -153,7 +153,7 @@ public sealed class VirtualAutoLengthTests(UiThreadFixture ui)
             _root = Tree.CreateNode(new LayoutStyle());
             Frames = new WindowFrames(Tree, _root, new CountingTarget(), _atlas, _scheduler, Gray, time: _time);
             IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>(Enumerable.Range(0, count).ToArray());
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -173,7 +173,7 @@ public sealed class VirtualAutoLengthTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             edit?.Invoke(Tree, _box);

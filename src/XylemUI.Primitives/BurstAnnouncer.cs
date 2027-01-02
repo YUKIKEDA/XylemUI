@@ -45,7 +45,7 @@ internal sealed class BurstAnnouncer
     /// <param name="text">Gives the text to announce from the part's state now, in the strings of the window's language.</param>
     /// <returns>The announcer; <see langword="null"/> in a tree with no window, where nothing reads.</returns>
     public static BurstAnnouncer? Use(UiTree tree, AnnouncePriority priority, Func<PrimitiveStrings, string> text) =>
-        Announcer.Current.TryUse(out IAnnouncer? announcer) ? new BurstAnnouncer(tree.MainWindow, announcer, priority, text) : null;
+        Announcer.Current.TryUse(out IAnnouncer? announcer) ? new BurstAnnouncer(tree.CurrentWindow, announcer, priority, text) : null;
 
     /// <summary>
     /// Tells of a change the part made; the part's state is already the new one.

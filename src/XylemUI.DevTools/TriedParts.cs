@@ -113,7 +113,7 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
         }
 
         ShowLook(tried, node);
-        tree.PartWatcher ??= new Watcher(this, tried.Window);
+        tried.Window.Core.UiWindow.PartWatcher ??= new Watcher(this, tried.Window);
         Changed?.Invoke();
     }
 
@@ -147,7 +147,7 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
                 ShowOn(tried, node);
             }
 
-            window.Core.Tree.PartWatcher ??= new Watcher(this, window);
+            window.Core.UiWindow.PartWatcher ??= new Watcher(this, window);
         }
 
         Changed?.Invoke();
@@ -186,7 +186,7 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
 
         if (!_values.Exists(value => value.Window == tried.Window))
         {
-            tree.PartWatcher = null;
+            tried.Window.Core.UiWindow.PartWatcher = null;
         }
 
         Changed?.Invoke();
@@ -269,7 +269,7 @@ internal sealed class TriedParts(Func<IReadOnlyList<InspectedWindow>> windows)
         Changed?.Invoke();
     }
 
-    // What the tree of one window tells.
+    // What the parts of one window tell.
     private sealed class Watcher(TriedParts parts, InspectedWindow window) : IPartWatcher
     {
         private readonly UiTree _tree = window.Core.Tree;

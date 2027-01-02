@@ -457,7 +457,7 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
             IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([0, 1, 2]);
             Exception? listOnZoom = null;
             Exception? zoomOnList = null;
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             try
             {
                 ScopeHandle scope = Scope.Create(() =>
@@ -476,7 +476,7 @@ public sealed class ScrollZoomTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _ = Assert.IsType<NotSupportedException>(listOnZoom);

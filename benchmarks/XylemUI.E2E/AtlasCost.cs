@@ -227,7 +227,7 @@ internal static unsafe class AtlasCost
             _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, _root, _target, atlas, new NoScheduler(), Color.FromRgb(0xFFFFFF), _renderer.TextRendering);
             var model = new TodoModel();
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -249,7 +249,7 @@ internal static unsafe class AtlasCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _line = _tree.CreateTextNode(new LayoutStyle { Position = Position.Absolute }, LineStyle(14));

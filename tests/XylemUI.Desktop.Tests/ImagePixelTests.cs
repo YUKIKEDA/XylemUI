@@ -132,11 +132,12 @@ public sealed class ImagePixelTests
         byte[] bytes = File.ReadAllBytes(Path.Combine(Folder, "baseline.jpg"));
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Image(ImageSource.FromBytes(bytes)), Options());
         Settle(app);
-        Assert.Equal(1, app.Tree.MainWindow.Images.Count);
+        UiWindow window = app.Core.UiWindow;
+        Assert.Equal(1, window.Images.Count);
 
         await app.DisposeAsync();
 
-        Assert.Equal(0, app.Tree.MainWindow.Images.Count);
+        Assert.Equal(0, window.Images.Count);
     }
 
     /// <summary>

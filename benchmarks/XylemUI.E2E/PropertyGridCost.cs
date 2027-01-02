@@ -271,7 +271,7 @@ internal static class PropertyGridCost
                     }),
             ];
             IReadOnlySignal<IReadOnlyList<PropertyItem>> list = Signal.Create<IReadOnlyList<PropertyItem>>(items);
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 Element View()
@@ -285,7 +285,7 @@ internal static class PropertyGridCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

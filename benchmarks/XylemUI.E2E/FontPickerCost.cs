@@ -187,7 +187,7 @@ internal static class FontPickerCost
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             _value = Signal.Create<string?>(null);
             var theme = Signal.Create(FluentTheme.Create(ThemeVariant.Light, Density.Standard, null));
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -207,7 +207,7 @@ internal static class FontPickerCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The window is active, so that the select's focus moves.

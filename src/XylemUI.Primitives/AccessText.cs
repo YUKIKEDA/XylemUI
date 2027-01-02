@@ -10,9 +10,12 @@ namespace XylemUI.Primitives;
 /// </content>
 public static partial class Primitive
 {
-    // The access keys of each tree: the key of each AccessText's node, what each menu item and menu bar item does with its key, which
-    // a letter typed in an open menu or a selected menu bar finds, and the menu bars.
+    // The access keys of each tree: the key of each AccessText's node, and what each menu item and menu bar item does with its key,
+    // which a letter typed in an open menu or a selected menu bar finds.
     private static readonly ConditionalWeakTable<UiTree, AccessKeyRegistry> AccessKeys = [];
+
+    // The menu bars of each window: a selected one stops the access keys of its own window alone.
+    private static readonly ConditionalWeakTable<UiWindow, MenuBars> BarsOf = [];
 
     private static readonly SpanStyle Underlined = new(Decoration: new TextDecoration(DecorationLines.Underline));
 
@@ -29,8 +32,8 @@ public static partial class Primitive
     public static Element AccessText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        UiTree tree = UiTree.Current ?? throw new InvalidOperationException("AccessText is made while a window's root function runs.");
-        var access = new AccessTextState(tree.MainWindow, text);
+        UiTree tree = UiWindow.Current?.Tree ?? throw new InvalidOperationException("AccessText is made while a window's root function runs.");
+        var access = new AccessTextState(tree.CurrentWindow, text);
         Element element = Elements.Text(access.Write);
         if (access.Key is { } key)
         {
@@ -53,13 +56,13 @@ public static partial class Primitive
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     internal static Element AccessTextOf(Func<string> text)
     {
-        UiTree tree = UiTree.Current ?? throw new InvalidOperationException("AccessText is made while a window's root function runs.");
+        UiTree tree = UiWindow.Current?.Tree ?? throw new InvalidOperationException("AccessText is made while a window's root function runs.");
 
         // The text is read in an effect, not in a computed value: a title reads a dictionary (AppStrings.Use(), or the action's
         // title in ActionRegistry), and a context is not read while a computed value computes (Scope.FindContext).
         Signal<string> source = Signal.Create(string.Empty);
         _ = Effect.Create(() => source.Set(text()));
-        var access = new AccessTextState(tree.MainWindow, source);
+        var access = new AccessTextState(tree.CurrentWindow, source);
         Element element = Elements.Text(access.Write);
         AccessKeyRegistry registry = RegistryOf(tree);
         NodeHandle node = element.Node;
@@ -98,11 +101,11 @@ public static partial class Primitive
         return true;
     }
 
-    // The access keys of a tree, made the first time: the tree's window then sends it the window's access keys.
+    // The access keys of a tree, made the first time: the tree's windows then send it their access keys.
     private static AccessKeyRegistry RegistryOf(UiTree tree) => AccessKeys.GetValue(tree, static tree =>
         {
             var registry = new AccessKeyRegistry();
-            tree.MainWindow.AccessKeys = WindowKey;
+            tree.AccessKeys = WindowKey;
             tree.AccessKeyOf = (tree, node) => AccessKeyOf(tree, registry, node);
             return registry;
         });
@@ -205,7 +208,7 @@ public static partial class Primitive
     {
         UiTree tree = input.Tree;
         UiWindow window = input.Window;
-        if (!AccessKeys.TryGetValue(tree, out AccessKeyRegistry? registry) || registry.Texts.Count == 0 || InMenu(window, registry))
+        if (!AccessKeys.TryGetValue(tree, out AccessKeyRegistry? registry) || registry.Texts.Count == 0 || InMenu(window))
         {
             return false;
         }
@@ -247,8 +250,9 @@ public static partial class Primitive
 
     // Whether the focus is in an open menu or a menu bar is selected: a letter their items did not take is not the window's access
     // key (design §13.1, "The window's access keys"; Win32's WM_MENUCHAR, whose default discards the character).
-    private static bool InMenu(UiWindow window, AccessKeyRegistry registry) =>
-        (window.Popups.PopupContaining(window.Focus.Focused) is { } popup && IsMenu(popup)) || registry.Bars.Exists(static bar => bar.Selected);
+    private static bool InMenu(UiWindow window) =>
+        (window.Popups.PopupContaining(window.Focus.Focused) is { } popup && IsMenu(popup))
+        || (BarsOf.TryGetValue(window, out MenuBars? bars) && bars.All.Exists(static bar => bar.Selected));
 
     // The targets of the access texts of a key under a root, once each, in the order of the tree.
     private static void Collect(UiTree tree, AccessKeyRegistry registry, NodeHandle root, char key, List<AccessKeyTarget> targets)
@@ -398,8 +402,12 @@ public static partial class Primitive
         // The nodes a host gives its key to, other than its own (a label's field, a split button), each with its hosts in the order
         // they were made: two labels may name one field.
         public Dictionary<NodeHandle, List<NodeHandle>> Targets { get; } = [];
+    }
 
-        public List<MenuBarState> Bars { get; } = [];
+    // The menu bars of a window, in the order they were made.
+    private sealed class MenuBars
+    {
+        public List<MenuBarState> All { get; } = [];
     }
 
     // What a host does with an access key: its target, if it takes the key now.

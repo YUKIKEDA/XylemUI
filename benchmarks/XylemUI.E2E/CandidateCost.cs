@@ -243,7 +243,7 @@ internal static class CandidateCost
                 _open = Signal.Create(false);
             }
 
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -279,7 +279,7 @@ internal static class CandidateCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _field = field.Node;

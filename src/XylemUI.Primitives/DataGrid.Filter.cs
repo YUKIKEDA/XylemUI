@@ -78,7 +78,7 @@ public static partial class Primitive
 
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
             Element content = _options.FilterButtonContent?.Invoke(_order.FiltersBy(columnKey)) ?? Box();
-            ErrorNode.Verify(Tree, content, "The content a data grid's FilterButtonContent makes must be a node of the same tree with no parent.");
+            ErrorNode.Verify(Tree, content, "The content a data grid's FilterButtonContent makes must be a node of the same window with no parent.");
             Element button = Button(content.HitTestVisible(false), () => OpenFilter(columnKey)).TabStop(false);
 
             // The name is the part's, as the button's role is, and not the app's (Accessible): with the app's as well, every scroll
@@ -341,7 +341,7 @@ public static partial class Primitive
             if (_options.FilterPanel is { } arrange)
             {
                 Element made = arrange(new DataGridFilterLook(query, search, selectAll, list, buttons, Choose));
-                ErrorNode.Verify(Tree, made, "The panel a data grid's FilterPanel makes must be a node of the same tree with no parent.");
+                ErrorNode.Verify(Tree, made, "The panel a data grid's FilterPanel makes must be a node of the same window with no parent.");
                 return Loading(made);
             }
 

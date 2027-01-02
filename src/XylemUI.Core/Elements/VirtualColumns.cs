@@ -292,7 +292,7 @@ public sealed class VirtualColumns
     /// Takes in the cells of a row, whose layout reads the widths and whose cells' content the columns measure.
     /// </summary>
     /// <param name="host">The row's cells.</param>
-    /// <exception cref="InvalidOperationException">The columns' cells are in another tree.</exception>
+    /// <exception cref="InvalidOperationException">The columns' cells are in another window.</exception>
     internal void Add(CellsHost host)
     {
         if (_tree is null)
@@ -301,7 +301,7 @@ public sealed class VirtualColumns
             Rows = _tree.MarkRows(host.Node);
             Rows.Columns.Add(this);
         }
-        else if (_tree != host.Tree)
+        else if (_tree != host.Tree || Rows != _tree.WindowOf(host.Node).Rows)
         {
             throw new InvalidOperationException("The cells of the columns are in the tree of their first row.");
         }

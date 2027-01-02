@@ -20,7 +20,7 @@ public static partial class Primitive
     /// <returns>The title bar.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or the window
     /// provides no <see cref="WindowControls"/> here.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     [UiThreadOnly]
     public static Element TitleBar(Element content)
     {
@@ -49,7 +49,7 @@ public static partial class Primitive
     /// of its enum.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or the window
     /// provides no <see cref="WindowControls"/> here.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     [UiThreadOnly]
     public static Element TitleBarButton(WindowControlArea area, Element content)
     {

@@ -111,11 +111,11 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(content);
-        UiTree tree = UiTree.Current
-            ?? throw new InvalidOperationException("MenuItem is made while a window's root function runs; no tree is current.");
+        UiTree tree = UiWindow.Current?.Tree
+            ?? throw new InvalidOperationException("MenuItem is made while a window's root function runs; no window is current.");
         RequireScope(nameof(MenuItem));
         bool inMenu = MenuContext.TryUseInside(out NodeHandle context);
-        var named = new NamedAction(tree.MainWindow, action, inMenu, context);
+        var named = new NamedAction(tree.CurrentWindow, action, inMenu, context);
         Computed<KeyBinding?> keys = Computed.Create(named.Keys);
         Element item = Box(content(keys)).Focusable().Disabled(Computed.Create(named.Unavailable));
         var state = new MenuItemState(tree, item.Node, named.Dispatch, submenu: null);

@@ -433,7 +433,7 @@ internal sealed partial class WindowFrames
 
         _running++;
         _inStages = true;
-        _tree.IsInFrame = true;
+        _window.IsInFrame = true;
         try
         {
             if (_log is not null && DevToolsSupport.IsSupported)
@@ -448,7 +448,7 @@ internal sealed partial class WindowFrames
         finally
         {
             _inStages = false;
-            _tree.IsInFrame = false;
+            _window.IsInFrame = false;
             _running--;
         }
 
@@ -880,14 +880,14 @@ internal sealed partial class WindowFrames
             mainLayout = true;
         }
 
-        LayoutEngine.RunLayoutPass(_window);
+        LayoutEngine.RunFrameLayoutPass(_window);
 
         // Rows shorter than their estimate may leave a list's range unfilled: the list makes more and lays its box out again, in
         // this frame (design §3.4, "The frame's stages"). Each round makes twice as many more rows as the one before. A box whose
         // length the pass took from its content's, which its measured rows changed, is laid out again from its parent too.
         for (int round = 1; round <= MaxMaterializationRounds && _tree.Materialize(_window, round); round++)
         {
-            LayoutEngine.RunLayoutPass(_window);
+            LayoutEngine.RunFrameLayoutPass(_window);
             MaterializationRounds++;
         }
 

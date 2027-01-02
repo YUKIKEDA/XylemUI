@@ -1479,7 +1479,7 @@ internal static partial class LayoutEngine
         Size paddingBorder = PaddingBorder(tree, in s, area.Width).Sum();
         float ratio = s.HasAspectRatio ? s.AspectRatio : float.NaN;
         OptionalSize inherent = WithAspectRatio(
-            new OptionalSize(s.WidthAt(tree.MainWindow.Scale).Resolve(area.Width), s.HeightAt(tree.MainWindow.Scale).Resolve(area.Height)),
+            new OptionalSize(s.WidthAt(tree.LayoutScale).Resolve(area.Width), s.HeightAt(tree.LayoutScale).Resolve(area.Height)),
             ratio
         );
         OptionalSize min = WithAspectRatio(new OptionalSize(s.MinWidth.Resolve(area.Width), s.MinHeight.Resolve(area.Height)), ratio);
@@ -1491,7 +1491,7 @@ internal static partial class LayoutEngine
         OptionalSize stretch = new(Maybe.Max(area.Width - margins.Width, 0), Maybe.Max(area.Height - margins.Height, 0));
 
         // Read before the width may be measured: no ref into the arena is held across a measurement (design §2.5).
-        Length heightStyle = s.HeightAt(tree.MainWindow.Scale);
+        Length heightStyle = s.HeightAt(tree.LayoutScale);
         bool widthKeyword = s.Width.IsSizingKeyword;
         bool stretchHeight = !s.Margin.Top.IsAuto && !s.Margin.Bottom.IsAuto && IsStretch(item.AlignSelf);
         float width = inherent.Width;
@@ -1658,7 +1658,7 @@ internal static partial class LayoutEngine
         float ratio = s.HasAspectRatio ? s.AspectRatio : float.NaN;
         float preferred = Get(
             WithAspectRatio(
-                new OptionalSize(s.WidthAt(tree.MainWindow.Scale).Resolve(area.Width), s.HeightAt(tree.MainWindow.Scale).Resolve(area.Height)),
+                new OptionalSize(s.WidthAt(tree.LayoutScale).Resolve(area.Width), s.HeightAt(tree.LayoutScale).Resolve(area.Height)),
                 ratio
             ),
             inline
@@ -1674,10 +1674,7 @@ internal static partial class LayoutEngine
 
             if (minStyle.IsSizingKeyword || maxStyle.IsSizingKeyword)
             {
-                var known = new OptionalSize(
-                    s.WidthAt(tree.MainWindow.Scale).Resolve(area.Width),
-                    s.HeightAt(tree.MainWindow.Scale).Resolve(area.Height)
-                );
+                var known = new OptionalSize(s.WidthAt(tree.LayoutScale).Resolve(area.Width), s.HeightAt(tree.LayoutScale).Resolve(area.Height));
                 (OptionalSize low, OptionalSize high) = ItemKeywordLimits(tree, in item, area, WithAspectRatio(known, ratio));
                 return Maybe.Clamp(preferred, Get(low, inline), Get(high, inline));
             }
@@ -1686,7 +1683,7 @@ internal static partial class LayoutEngine
             return Maybe.Clamp(preferred, minStyle.Resolve(basis), maxStyle.Resolve(basis));
         }
 
-        Length sizeStyle = inline ? s.WidthAt(tree.MainWindow.Scale) : s.HeightAt(tree.MainWindow.Scale);
+        Length sizeStyle = inline ? s.WidthAt(tree.LayoutScale) : s.HeightAt(tree.LayoutScale);
         if (sizeStyle.IsSizingKeyword && sizeStyle.Kind != LengthKind.Stretch)
         {
             float cached = Get(item.MinContentCache, inline);

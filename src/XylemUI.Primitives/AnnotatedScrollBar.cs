@@ -32,7 +32,7 @@ public static partial class Primitive
     /// <param name="options">The bar, the marks and labels, and their looks; the defaults when <see langword="null"/>.</param>
     /// <returns>The annotated scroll bar: the bar's thickness across its axis, and the labels' room beside it.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="orientation"/> is neither vertical nor horizontal.</exception>
-    /// <exception cref="ArgumentException">An element the options made is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">An element the options made is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element AnnotatedScrollBar(IScrollable scrollable, SemanticsOrientation orientation, AnnotatedScrollBarOptions? options = null)
     {
@@ -53,7 +53,7 @@ public static partial class Primitive
     /// <param name="options">The bar, the marks and labels, and their looks; the defaults when <see langword="null"/>.</param>
     /// <returns>The annotated scroll bar.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="orientation"/> is neither vertical nor horizontal.</exception>
-    /// <exception cref="ArgumentException">An element the options made is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">An element the options made is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element AnnotatedScrollBar(VirtualListState list, SemanticsOrientation orientation, AnnotatedScrollBarOptions? options = null)
     {

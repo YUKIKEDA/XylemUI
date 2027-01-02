@@ -117,7 +117,7 @@ public sealed class TodoTests
         // The number of the heading's "todos: n", the first text of the sample's column.
         static int Todos(HeadlessWindow window)
         {
-            NodeHandle node = window.Tree.MainWindow.Root;
+            NodeHandle node = window.Core.UiWindow.Root;
             while (window.Tree.Nodes.GetRef(node).Text is null)
             {
                 node = window.Tree.Nodes.GetRef(node).FirstChild;

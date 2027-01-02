@@ -29,7 +29,7 @@ internal static partial class TextFieldCost
             ScopeHandle scope;
             long allocated = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             try
             {
                 scope = Scope.Create(() =>
@@ -42,7 +42,7 @@ internal static partial class TextFieldCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             double elapsed = Stopwatch.GetElapsedTime(start).TotalMicroseconds;

@@ -128,7 +128,7 @@ internal static class OverflowCost
                 Array.Sort(_order, static (x, y) => Priority(x) != Priority(y) ? Priority(y).CompareTo(Priority(x)) : x.CompareTo(y));
             }
 
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -189,7 +189,7 @@ internal static class OverflowCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             // The commands' widths, from a window wide enough for all of them.

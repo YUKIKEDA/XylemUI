@@ -31,7 +31,7 @@ public static partial class Fluent
     /// content; <see cref="TabOverviewOptions{T}.CreateTabIcon"/> takes the place of the new-tab button's icon.</param>
     /// <returns>The box that holds the content and the overview.</returns>
     /// <exception cref="ArgumentNullException">An argument other than <paramref name="options"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="child"/> is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException"><paramref name="child"/> is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]

@@ -23,8 +23,8 @@ public static partial class Primitive
     /// <returns>The field, laid out.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, the calling thread
     /// is not the UI thread, or the validation is given to another field.</exception>
-    /// <exception cref="ArgumentException">The control is no node, or the node a part attached is of another tree; or the label is the
-    /// control's node, of another tree, or removed.</exception>
+    /// <exception cref="ArgumentException">The control is no node, or the node a part attached is of another window; or the label is the
+    /// control's node, of another window, or removed.</exception>
     [UiThreadOnly]
     public static Element Field(Element label, Func<Element> control, FieldOptions? options = null)
     {

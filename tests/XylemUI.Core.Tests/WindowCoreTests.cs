@@ -49,7 +49,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var settings = new FakeSettings { UiLanguages = ["ja-JP"] };
             (WindowCore core, FakeWindow window) = Connected(atlas, settings, [CldrLocales.En, CldrLocales.Ja]);
-            UiTree? before = UiTree.Current;
+            UiWindow? before = UiWindow.Current;
             UiTree? seenTree = null;
             string? seenLocale = null;
             Element box = default;
@@ -57,7 +57,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             core.Mount(
                 () =>
                 {
-                    seenTree = UiTree.Current;
+                    seenTree = UiWindow.Current?.Tree;
                     seenLocale = Localization.Locale.Use().Get().ToLanguageTag();
                     return box = Box();
                 },
@@ -71,8 +71,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Same(core.Tree, seenTree);
             Assert.Equal("ja", seenLocale);
             Assert.Equal(core.RootNode, core.Tree.Nodes.GetRef(box.Node).Parent);
-            Assert.Equal(box.Node, core.Tree.MainWindow.KeyRoot);
-            Assert.Same(before, UiTree.Current);
+            Assert.Equal(box.Node, core.UiWindow.KeyRoot);
+            Assert.Same(before, UiWindow.Current);
             Assert.True(Scope.IsAlive(core.RootScope));
             Assert.Equal(1, window.Target.Presents);
             Assert.False(window.Scheduler.Pending);
@@ -108,7 +108,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         {
             using var atlas = new GlyphAtlas(new NoGlyphs());
             (WindowCore core, _) = Connected(atlas);
-            UiTree? before = UiTree.Current;
+            UiWindow? before = UiWindow.Current;
             var other = new UiTree();
             bool? debug = ErrorReporting.DebugMode;
             ErrorReporting.DebugMode = false;
@@ -138,9 +138,9 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Equal(ExceptionSource.Build, report.Source);
             Assert.IsType<InvalidOperationException>(report.Exception);
             Assert.Equal("WindowCoreTests", report.Owner);
-            Assert.Same(before, UiTree.Current);
+            Assert.Same(before, UiWindow.Current);
             Assert.False(core.RootScope.IsNone);
-            Assert.True(core.Tree.Nodes.GetRef(core.Tree.MainWindow.KeyRoot).Layout.Style.Hidden);
+            Assert.True(core.Tree.Nodes.GetRef(core.UiWindow.KeyRoot).Layout.Style.Hidden);
             core.DisposeRoot();
         });
 
@@ -177,17 +177,17 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
                 TextInput = new NoInputMethod(),
             };
             var settings = new FakeSettings { ReducesMotion = true, TextEditing = TextEditingSettings.Default with { CaretWidth = 3 } };
-            var core = new WindowCore(null, settings, null, null, null, null);
+            var core = new WindowCore(new UiTree(), settings, null, null, null, null);
 
             core.Connect(window, atlas, Gray);
-            NodeHandle node = core.Tree.CreateNode(new LayoutStyle());
+            NodeHandle node = core.Tree.CreateNode(core.UiWindow, new LayoutStyle());
             core.Tree.AppendChild(core.RootNode, node);
             core.Tree.SetBackground(node, new Paint(Red));
 
-            Assert.True(core.Tree.MainWindow.Focus.IsWindowActive);
+            Assert.True(core.UiWindow.Focus.IsWindowActive);
             Assert.Equal(rendering, core.Frames.TextRendering);
-            Assert.Same(window.TextInput, core.Tree.MainWindow.TextInput);
-            Assert.True(core.Tree.MainWindow.Animations.ReduceMotion);
+            Assert.Same(window.TextInput, core.UiWindow.TextInput);
+            Assert.True(core.UiWindow.Animations.ReduceMotion);
             Assert.Equal(3f, core.Tree.TextEditing.CaretWidth);
             Assert.False(window.Scheduler.Pending);
             core.DisposeRoot();
@@ -210,7 +210,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     public void Constructor_NeedsTheSettings() =>
         ui.Invoke(() =>
         {
-            ArgumentNullException thrown = Assert.Throws<ArgumentNullException>(() => new WindowCore(null, null!, null, null, null, null));
+            ArgumentNullException thrown = Assert.Throws<ArgumentNullException>(() => new WindowCore(new UiTree(), null!, null, null, null, null));
 
             Assert.Equal("settings", thrown.ParamName);
         });
@@ -512,7 +512,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             var order = new List<string>();
             using var atlas = new GlyphAtlas(() => new DisposalGlyphs(order), threads: 1);
             var window = new FakeWindow(order);
-            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
+            var core = new WindowCore(new UiTree(), new FakeSettings(), null, null, null, null);
             core.Connect(window, atlas, Gray);
             int closed = 0;
             core.Closed += (_, _) => closed++;
@@ -554,7 +554,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             {
                 TextRendering = TextRenderingParameters.Default with { Coverage = GlyphCoverage.Rgb, IsAliased = true },
             };
-            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
+            var core = new WindowCore(new UiTree(), new FakeSettings(), null, null, null, null);
 
             _ = Assert.Throws<ArgumentException>(() => core.Connect(window, atlas, Gray));
             core.Dispose();
@@ -587,7 +587,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             var first = new List<string>();
             var second = new List<string>();
             var settings = new FakeSettings();
-            var core = new WindowCore(null, settings, null, null, null, null);
+            var core = new WindowCore(new UiTree(), settings, null, null, null, null);
             using var firstAtlas = new GlyphAtlas(() => new DisposalGlyphs(first), threads: 1);
             core.Connect(new FakeWindow(first), firstAtlas, Gray);
             WindowFrames frames = core.Frames;
@@ -633,7 +633,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
                 runs++;
                 return Box();
             };
-            var unconnected = new WindowCore(null, new FakeSettings(), null, null, null, null);
+            var unconnected = new WindowCore(new UiTree(), new FakeSettings(), null, null, null, null);
             (WindowCore core, _) = Connected(atlas);
             core.Mount(Box, null, default, "WindowCoreTests", new Size(200, 100), 1);
             ScopeHandle root = core.RootScope;
@@ -701,7 +701,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Equal(1, cleanups);
             Assert.True(core.RootScope.IsNone);
             Assert.False(core.Tree.Nodes.IsAlive(box.Node));
-            Assert.Null(core.Tree.MainWindow.FrameNeeded);
+            Assert.Null(core.UiWindow.FrameNeeded);
             Assert.True(window.Scheduler.Pending);
         });
 
@@ -722,7 +722,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     public void DisposeRoot_BeforeConnect_DoesNothing() =>
         ui.Invoke(() =>
         {
-            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
+            var core = new WindowCore(new UiTree(), new FakeSettings(), null, null, null, null);
 
             core.DisposeRoot();
             core.Dispose();
@@ -790,7 +790,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             settings.KeyboardRepeat = slow;
 
             settings.Tell(PlatformSettingsChanges.ReducesMotion);
-            bool reducedAfterFirst = core.Tree.MainWindow.Animations.ReduceMotion;
+            bool reducedAfterFirst = core.UiWindow.Animations.ReduceMotion;
             float caretAfterFirst = core.Tree.TextEditing.CaretWidth;
             KeyboardRepeat repeatAfterFirst = core.Tree.KeyboardRepeat;
             bool[] motionsAfterFirst = [.. motions];
@@ -980,7 +980,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
             FormatException thrown = Assert.Throws<FormatException>(() => settings.Tell(AllChanges));
             settings.TextEditingError = null;
-            bool reduced = core.Tree.MainWindow.Animations.ReduceMotion;
+            bool reduced = core.UiWindow.Animations.ReduceMotion;
             core.DisposeRoot();
 
             Assert.Same(error, thrown);
@@ -1027,7 +1027,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             AggregateException thrown = Assert.Throws<AggregateException>(() => settings.Tell(AllChanges));
             settings.TextEditingError = null;
             settings.UiLanguagesError = null;
-            bool reduced = core.Tree.MainWindow.Animations.ReduceMotion;
+            bool reduced = core.UiWindow.Animations.ReduceMotion;
             core.DisposeRoot();
 
             Assert.Equal<Exception>([textEditingError, languagesError], thrown.InnerExceptions);
@@ -1066,7 +1066,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
             Assert.True(followedBefore);
             Assert.False(settings.HasHandlers);
-            Assert.False(core.Tree.MainWindow.Animations.ReduceMotion);
+            Assert.False(core.UiWindow.Animations.ReduceMotion);
         });
 
     /// <summary>
@@ -1204,7 +1204,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             core.Mount(root, wrapper, dark, "WindowCoreTests", new Size(200, 100), 1);
             NodeHandle outerParent = core.Tree.Nodes.GetRef(outer.Node).Parent;
             NodeHandle innerParent = core.Tree.Nodes.GetRef(inner.Node).Parent;
-            NodeHandle keyRoot = core.Tree.MainWindow.KeyRoot;
+            NodeHandle keyRoot = core.UiWindow.KeyRoot;
             core.DisposeRoot();
 
             string[] expected = ["wrap ja dark core's surface", "root ja dark core's surface", "wrapped"];
@@ -1304,7 +1304,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
                 throw error;
             };
             int live = Scope.LiveCount;
-            UiTree? before = UiTree.Current;
+            UiWindow? before = UiWindow.Current;
 
             FormatException thrown = Assert.Throws<FormatException>(() =>
                 core.Mount(Box, wrapper, default, "WindowCoreTests", new Size(200, 100), 1)
@@ -1315,7 +1315,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.All(recorded, scope => Assert.False(Scope.IsAlive(scope)));
             Assert.Equal(live, Scope.LiveCount);
             Assert.True(core.RootScope.IsNone);
-            Assert.Same(before, UiTree.Current);
+            Assert.Same(before, UiWindow.Current);
             Assert.Equal(afterRoot, !box.IsNone);
             Assert.True(box.IsNone || !core.Tree.Nodes.IsAlive(box.Node));
             core.DisposeRoot();
@@ -1367,14 +1367,14 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             };
             int live = Scope.LiveCount;
             int nodes = core.Tree.Nodes.Count;
-            UiTree? before = UiTree.Current;
+            UiWindow? before = UiWindow.Current;
 
             _ = Assert.Throws<InvalidOperationException>(() => core.Mount(root, wrapper, default, "WindowCoreTests", new Size(200, 100), 1));
 
             Assert.Equal(twice ? 1 : 0, runs);
             Assert.Equal(live, Scope.LiveCount);
             Assert.True(core.RootScope.IsNone);
-            Assert.Same(before, UiTree.Current);
+            Assert.Same(before, UiWindow.Current);
             Assert.Equal(nodes, core.Tree.Nodes.Count);
             core.DisposeRoot();
         });
@@ -1820,7 +1820,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
                 1
             );
             RunFrames(window);
-            PopupHandle popup = Assert.Single(core.Tree.MainWindow.Popups.Opened);
+            PopupHandle popup = Assert.Single(core.UiWindow.Popups.Opened);
             (int Build, int Presents) before = (popup.List.Build, window.Target.Presents);
 
             core.Frames.SetPopupText(Color.FromRgb(0x000000));
@@ -1964,7 +1964,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         IClipboard? clipboard = null
     )
     {
-        var core = new WindowCore(null, settings ?? new FakeSettings(), clipboard, launcher, supported, resolve);
+        var core = new WindowCore(new UiTree(), settings ?? new FakeSettings(), clipboard, launcher, supported, resolve);
         var window = new FakeWindow();
         core.Connect(window, atlas, Gray);
         return (core, window);

@@ -475,7 +475,7 @@ public static partial class Primitive
                     try
                     {
                         element = _header(item);
-                        ErrorNode.Verify(_tree, element, "A header of Accordion must return a node of the same tree with no parent.");
+                        ErrorNode.Verify(_tree, element, "A header of Accordion must return a node of the same window with no parent.");
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
@@ -496,17 +496,17 @@ public static partial class Primitive
             );
         }
 
-        // Runs a body in a new scope under another, with the tree as the current one, and with no effect reading what it reads.
+        // Runs a body in a new scope under another, with the window as the current one, and with no effect reading what it reads.
         private ScopeHandle InScope(ScopeRef owner, Action body, string name)
         {
-            UiTree? previousTree = UiTree.Current;
+            UiWindow? previousWindow = UiWindow.Current;
             Computation? running = ReactiveRuntime.Current;
             if (!Scope.TryEnter(owner, out ScopeRef previousScope))
             {
                 throw new InvalidOperationException("The scope of Accordion was disposed.");
             }
 
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.WindowOfPart(_box);
             ReactiveRuntime.Current = null;
             try
             {
@@ -515,7 +515,7 @@ public static partial class Primitive
             finally
             {
                 ReactiveRuntime.Current = running;
-                UiTree.Current = previousTree;
+                UiWindow.Current = previousWindow;
                 Scope.Exit(previousScope);
             }
         }

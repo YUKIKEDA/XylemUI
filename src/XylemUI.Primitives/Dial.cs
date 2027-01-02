@@ -24,7 +24,7 @@ public static partial class Primitive
     /// <param name="options">The range, the steps, the angles, the input, and the look; the defaults when <see langword="null"/>.</param>
     /// <returns>The dial.</returns>
     /// <exception cref="ArgumentException">The options' <see cref="DialOptions.Minimum"/> is above their
-    /// <see cref="DialOptions.Maximum"/>, or the face is no node, is of another tree, or has a parent.</exception>
+    /// <see cref="DialOptions.Maximum"/>, or the face is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element Dial(Signal<double> value, DialOptions? options = null)
     {

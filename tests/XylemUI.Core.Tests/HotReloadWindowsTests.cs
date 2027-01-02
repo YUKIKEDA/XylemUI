@@ -160,7 +160,7 @@ public sealed class HotReloadWindowsTests(UiThreadFixture ui)
             var reports = new List<ErrorReport>();
             ErrorReporting.Handler = reports.Add;
             int version = 0;
-            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
+            var core = new WindowCore(new UiTree(), new FakeSettings(), null, null, null, null);
             core.Connect(new FakeWindow(), new GlyphAtlas(new NoGlyphs()), Gray);
             try
             {
@@ -215,7 +215,7 @@ public sealed class HotReloadWindowsTests(UiThreadFixture ui)
             ErrorReporting.Handler = reports.Add;
             var inner = new List<NodeHandle>();
             int runs = 0;
-            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
+            var core = new WindowCore(new UiTree(), new FakeSettings(), null, null, null, null);
             core.Connect(new FakeWindow(), new GlyphAtlas(new NoGlyphs()), Gray);
             try
             {
@@ -238,13 +238,13 @@ public sealed class HotReloadWindowsTests(UiThreadFixture ui)
                     1
                 );
 
-                NodeHandle mounted = core.Tree.MainWindow.KeyRoot;
+                NodeHandle mounted = core.UiWindow.KeyRoot;
                 HotReload.RebuildAll();
-                NodeHandle rebuilt = core.Tree.MainWindow.KeyRoot;
+                NodeHandle rebuilt = core.UiWindow.KeyRoot;
                 HotReload.RebuildAll();
-                NodeHandle failed = core.Tree.MainWindow.KeyRoot;
+                NodeHandle failed = core.UiWindow.KeyRoot;
                 HotReload.RebuildAll();
-                NodeHandle mended = core.Tree.MainWindow.KeyRoot;
+                NodeHandle mended = core.UiWindow.KeyRoot;
 
                 Assert.Equal(3, inner.Count);
                 Assert.Equal(inner[0], mounted);
@@ -264,7 +264,7 @@ public sealed class HotReloadWindowsTests(UiThreadFixture ui)
     // step given.
     private static WindowCore Open(List<Signal<int>> made, string name = "HotReloadWindowsTests", Action? step = null)
     {
-        var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
+        var core = new WindowCore(new UiTree(), new FakeSettings(), null, null, null, null);
         core.Connect(new FakeWindow(), new GlyphAtlas(new NoGlyphs()), Gray);
         core.Mount(
             () =>

@@ -56,7 +56,7 @@ internal sealed class Scene : IDisposable
             _ownsApp = beside is null;
             _app = beside?._app ?? new Win32PlatformApp { UseWarp = useWarp, WrapTarget = Wrap };
             _opening = this;
-            Core = new WindowCore(_text, _app.Settings, _app.Clipboard, null, null, null);
+            Core = new WindowCore(new UiTree(_text), _app.Settings, _app.Clipboard, null, null, null);
             var spec = new WindowSpec
             {
                 Title = title,

@@ -435,6 +435,7 @@ internal static partial class LayoutEngine
             SizingMode.InherentSize,
             RequestedAxis.Horizontal
         );
+        tree.LayoutScale = tree.WindowOf(node).Scale;
         return LayoutChild(tree, node, in measure, commit: false).Width;
     }
 

@@ -66,9 +66,9 @@ internal sealed class FieldEntry
 
         Tree = made.Tree!;
         Element target = _context.Target.IsNone ? made : _context.Target;
-        if (target.Tree != Tree)
+        if (!target.IsIn(made.Window))
         {
-            throw new ArgumentException("The node a part attaches to a field is a node of the field's tree.", nameof(control));
+            throw new ArgumentException("The node a part attaches to a field is a node of the field's window.", nameof(control));
         }
 
         Target = target.Node;

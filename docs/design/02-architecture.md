@@ -1077,7 +1077,7 @@ Column(
   - `UiTree` に internal の 2 つの操作を足す。前の兄弟を受け取ってノードを外す操作と、前の兄弟の後ろにノードを差し込む操作である。どちらも親の `Versions.Children` と layout の印を、今の `AppendChild` と同じに扱う
   - 行の Scope を破棄すると、その行のノードの `UiTree.Remove` が走る（§2.13「持ち主と外し方」）。`For` が先に外したノードなら、`Remove` は外す手順を飛ばして解放だけをする
   - 今の `Unlink` は前の兄弟を先頭から探すので（O(子の数)）、1 万行から 1 行ずつ外すと O(n²) だった（PR #340 のレビュー）。`UiNode` に `PrevSibling` を持たせる形は採らない。`NodeHandle` は 16 バイトで、空きは 2 バイトしか無く、すべてのノードが 576 → 592 バイトになる。V2 では、`LayoutStyle` が 8 バイト大きくなったことが、木全体の layout が 3〜8 % 長くなった分の約半分だった（`docs/benchmarks/v2-scroll.md`）
-- **Scope:** `Show` と `For` は、呼ばれたときの今の Scope の下に、自分の Scope を 1 つ作る。行ごとの Scope と、`Show` の中身・`fallback` の Scope は、自分の Scope の下に `Scope.Run` で作る。項目と条件を読む Effect の中では作らない。Effect は作り直す前に、自分の中で作った Scope を破棄するからである（§2.3）。行を消すときは行の Scope を、`Show` と `For` の Scope を破棄するときはすべての行と中身を破棄する。描く間は、`UiTree.Current` をその木にする（§2.13「部品の関数が木を見つける方法」）
+- **Scope:** `Show` と `For` は、呼ばれたときの今の Scope の下に、自分の Scope を 1 つ作る。行ごとの Scope と、`Show` の中身・`fallback` の Scope は、自分の Scope の下に `Scope.Run` で作る。項目と条件を読む Effect の中では作らない。Effect は作り直す前に、自分の中で作った Scope を破棄するからである（§2.3）。行を消すときは行の Scope を、`Show` と `For` の Scope を破棄するときはすべての行と中身を破棄する。描く間は、`UiWindow.Current` をその窓にする（§2.13「部品の関数が木を見つける方法」）
   - SolidJS も、行ごとに `createRoot` で所有者を作り（`reactive/array.ts` 102・158・168 行目）、`For` の所有者が片付けられると全行を破棄する（60 行目）
   - 行の `render` が投げたとき、または入れられないノード（無いノード、別の木のノード、親のあるノード、並びを入れる箱自身やその祖先。最後の 2 つは Issue #1167）を返したときは、例外を `ErrorReporting` に出どころ `Build` で渡し、その行は誤りのノードで位置を保つ（§2.2.2「未処理の例外の行き先」の問い 5）。差分の途中で投げると、`For` の配列と木の並びが食い違うからである。`Show` の中身と `fallback` が投げた時も、同じく報告して誤りのノードを置く。V3a の実装（PR #369）は、行を `Hidden` の空のノードにし、`Show` ではそのまま投げていたが、行 ER1 で改めた
 - **費用:** 並べ替えと、項目の値の変更（行を作らない変更）は、割り当て 0 にする。差分に使う配列（キー、新しい順、最長増加部分列）は `For` が持ち、足りないときだけ伸ばす。行を作る・消すときは、ノード・Scope・ハンドラ・Effect の分を割り当てる
@@ -1222,10 +1222,15 @@ public sealed class MovableContent : IDisposable
 | 文字の編集の設定、キーの繰り返し、通知の長さ、スクロールバーを隠すか、パスワードを見せるか | 木。OS の設定はアプリに 1 組なので、`AppCore` が 1 回だけ渡す |
 | 根、列、フォーカス、ポップアップ、アニメーションの時計、読み上げの木、題、倍率、IME の相手 | 窓（`UiWindow`）。PR 1 で分けた |
 | 並べた後に回す物（下の「並べた後の処理」） | 窓。この PR で木から移す |
-| 部分木が捕まえたポインターを手放す口（`UiTree.LosePointer`）、開発者向けの道具が 1 つの窓のフレームで測るノードごとの時間（`NodeTimes`） | 窓。PR 1 は木に残した。1 つの木のままでは、最後に開いた窓の口が前の窓の口を上書きし、測っている間にほかの窓のノードも数える |
+| 部分木が捕まえたポインターを手放す口（`LosePointer`） | 窓。1 つの木のままでは、最後に開いた窓の口が前の窓の口を上書きする |
 | 開発者向けの道具が値を試している部品の見張り（`UiTree.PartWatcher`） | 窓。見張りは窓に 1 つで、木には最初の 1 つしか付かないので、2 枚目の窓で試した値が付け直されない。知らせる所は、動いたノードの窓から引く。試した値そのもの（`UiTree` の `_tried`）はノードから引くだけなので、木に残す |
 
 - `AppCore` が木を作り、窓の核（`WindowCore`）は、その木に `UiWindow` を 1 つ足す。`HeadlessApp` も同じ形にする
+- OS の設定は、窓の核が 1 つずつ、開いた時と変わった時に木へ渡す。同じ値を渡しても何も起きないので、実際に効くのは最初の 1 回である。窓ごとに持つ値（アクセスキーの下線を出すか）は、後から開いた窓が、作られた時に木から読む
+- 倍率は窓ごとだが、並べる計算はノードごとに窓を引かない。並べる、測る、見た目を変える入口が、その窓の倍率を木に書いてから始める（`UiTree.LayoutScale`）
+- `NodeTimes` は木に残した。測る窓のフレームだけが、始めに置き、終わりに外すので、ほかの窓のノードは数えない
+- アクセスキーを押した時の口（`UiTree.AccessKeys`）は木に 1 つで、押された窓の入力を受け取る
+- `UiTree.MainWindow` は、アプリに属さない木（テストとベンチマークが作る）の窓を引くためだけに残る。アプリの木で今の窓が無いまま聞かれた時は、デバッグ版では止める（違う窓にノードが入るため）
 - 言語、OS の見た目、「動きを減らす」は、今までどおり窓の根の値として渡す
 
 **木を鍵にした表の持ち主:** 部品の側は、`ConditionalWeakTable<UiTree, …>` で「窓ごとの物」を持っている。1 つの木では、そのままだと全部の窓で共有になる。たとえば、窓 A の通知が、窓 B の通知が消えるのを待つ。`src` と `tools` の、木を鍵にした静的な表を全部（13 個。main の e2c946c9）調べ、次の決まりで持ち主を決めた。
@@ -1242,6 +1247,7 @@ public sealed class MovableContent : IDisposable
 | `DialogButtons.DialogTablesOf` | 開いているダイアログの背景の重なり | 窓 |
 | 同じ表の `EnterButtons` | Enter を自分で受けるボタンのノード | 木 |
 | `MotionLoop.Shared` | 分け合う、終わらない動き。窓のフレームで進む | 窓 |
+| `FontTurns.OfWindows`（PR 2 の検索で見つけた） | フォントの一覧で、行の字形を順に作る番。窓のフレームで進む | 窓 |
 | `AccessText.AccessKeys` の `Bars` | メニューバー。選ばれている間、窓のアクセスキーを止める | 窓 |
 | 同じ表の `Texts`・`Items`・`Hosts`・`Targets` | ノードごとのアクセスキー。押した時は、その窓の根とポップアップからたどって引く | 木 |
 | `HoldButton.HoldButtons` | 長押しのボタンのノード | 木 |
@@ -1253,19 +1259,19 @@ public sealed class MovableContent : IDisposable
 - `ConditionalWeakTable` のうち、鍵がテーマ（`FluentTheme`）とシグナルの物は、木と関わらない
 - `AppFonts` は、文字を測る木を弱い参照の一覧で持つ。1 つの木では 1 件になる。フォントが変わった時は、全部の窓にフレームを頼む
 - 木が持つテスト ID の表は、ノードから引くだけである。`HeadlessWindow` は、今と同じく自分の窓の根とポップアップの下だけを探す
-- PR 2 を始める時に、同じ検索をもう 1 度行い、増えた表に持ち主を決める
+- PR 2 を始める時に、同じ検索をもう 1 度行った（main の 2f094e28b）。増えた表は `FontTurns` の 1 つである
 
-**今の窓:** 部品の関数、Effect、ハンドラは「今の木」（`UiTree.Current`）を見て、ノードを作る。木が 1 つになると、木からは窓が決まらない。そこで「今の窓」に替える。置く所は今の木と同じで、Effect とハンドラでは、そのノードの窓を置く。
+**今の窓:** 部品の関数、Effect、ハンドラは「今の窓」（`UiWindow.Current`）を見て、ノードを作る。木が 1 つなので、木からは窓が決まらないからである。PR 2 の前は「今の木」（`UiTree.Current`）だった。置く所は同じで、Effect とハンドラでは、そのノードの窓を置く。
 
 - 新しいノードは、今の窓の番号を持って生まれる
-- 別の窓で作った要素を子にすると、今は木が違うので例外になる。これからは窓の番号を比べて、同じ例外にする。要素の Scope は作った窓の物で、その窓と一緒に消えるので、黙って受けると、後で中身が消える。窓をまたげるのは `MovableContent` だけである。`AppendChild` と `InsertAfter` も、番号が違えば例外にし、`MovableContent` の置き場所だけを通す
+- 別の窓で作った要素を子にすると、例外になる。木の違いではなく、窓の番号を比べる。要素の Scope は作った窓の物で、その窓と一緒に消えるので、黙って受けると、後で中身が消える。窓をまたげるのは `MovableContent` だけである。`AppendChild` と `InsertAfter` も、番号が違えば例外にし、`MovableContent` の置き場所だけを通す
 - 2 つの要素の木を比べる所は、どれも窓の番号の比べに替える。替えないと、ほかの窓の要素を黙って受け入れる。main の e2c946c9 で調べた所は次のとおりである。PR 2 を始める時に、同じ検索をもう 1 度行う
   - 例外にする所: 子（`Elements` の `Children`、`Show` などの部分、画像の代わりの要素）、窓の根、文の中の要素（`AddInline`）、ポインターを捕まえるノード、a11y の関係の相手、`Field` の相手、`VirtualColumns` のセル、テストの `HeadlessWindow` に渡すノード
   - 無い物として扱う所: a11y の `ActiveElement` と読み上げの持ち主
   - 替えなくてよい所: `Form` の欄の並び（`FormState`）。持ち主のある窓の中の欄も、同じ `Form` に入ることがある。根が違う 2 つの欄は登録の順にするので、1 つの木でも結果は変わらない
   - 開発者向けの道具の変更の記録（`ChangeLog`）は、見ている窓のノードだけを残す
 
-**窓を閉じる時:** 今は木ごと GC に任せている。1 つの木では、窓が残した物を自分で返す。
+**窓を閉じる時:** 窓の木を GC に任せることはできないので、窓が残した物を自分で返す（`UiWindow.Release`）。
 
 1. 根の Scope を破棄する（今と同じ）
 2. 窓の根とポップアップの根のノードを、木から外して解放する
@@ -1280,7 +1286,7 @@ public sealed class MovableContent : IDisposable
 
 **持ち主のある窓（行 MW1、PR #1943）:** `Window` の要素が開く窓も、1 つの木の、番号の違う窓である。#1943 のコードと比べて、次を確かめた。
 
-- `Window` は、今の木から持ち主の窓の核を引く（`UiTree.MainWindow.Core`）。これは今の窓から引く。言語の Scope（`UiWindow.LocaleScope`）と同じく、窓が持つ
+- `Window` は、持ち主の窓の核を今の窓から引く。言語の Scope（`UiWindow.LocaleScope`）と同じく、窓が持つ
 - 開いた窓の根を作る時と、その窓の Effect とハンドラでは、開いた窓を今の窓にし、終わったら前の窓に戻す。`Window` を呼んだ所は持ち主の窓のままである
 - 窓の根の Scope は、持ち主の側の `Window` の Scope の子である。Scope の親子は窓をまたぐが、ノードはまたがない。持ち主の側で作った要素を、開いた窓の中で子にすると、今と同じく例外になる
 - 持ち主を閉じる時は、持ち主のある窓を先に閉じる（`AppCore.CloseNow`）。上の 1〜4 は、窓ごとにこの順で行う
@@ -1370,7 +1376,7 @@ WinUI は調べていない（手元にソースが無い）。
 
 **アプリに 1 つの画像のキャッシュ（決定 6 を、どう作るか）:** 移しても画像の側は何もしないので、読み込み中の画像も、動く画像も、そのまま続く。同じ画像を 2 つの窓で出しても、デコードもテクスチャも 1 つで済む。窓ごとにした理由は「テクスチャがその窓のレンダラの物」だったが、行 MW1 の後は、GPU のデバイスはアプリに 1 つである。次の 5 つは、アプリが書くコードには出ない。
 
-- **持ち主（作り手の選択）:** `TextureCache` と画像のキャッシュ（`AppImageCache`）は `AppCore` が持つ。アトラスと同じく、窓が受け取る（§6.0.1「デバイス、アトラス、資源」）。画像ごとのテクスチャの表（`ImageTextures`）は、デバイスの共有の物（`D3D11DeviceResources`）が持つ。アップロードと解放の列は、次に描いた窓のレンダラが空にする。窓を閉じた時は、そのレンダラが、解放された分を放す。どの窓のレンダラも同じデバイスの同じ context で描くので、順番は描いた順になる。木の絵（`TextureCache.Reserve`）も同じ表に載る
+- **持ち主（作り手の選択）:** `TextureCache` と画像のキャッシュ（`AppImageCache`）は、アプリで 1 つの木（`UiTree`）が持ち、`AppCore` がアプリの終わりに空にする。窓は木から使う（§6.0.1「デバイス、アトラス、資源」）。画像ごとのテクスチャの表（`ImageTextures`）は、デバイスの共有の物（`D3D11DeviceResources`）が持つ。アップロードと解放の列は、次に描いた窓のレンダラが空にする。窓を閉じた時は、そのレンダラが、解放された分を放す。どの窓のレンダラも同じデバイスの同じ context で描くので、順番は描いた順になる。木の絵（`TextureCache.Reserve`）も同じ表に載る
 - **ヘッドレスの窓（導いた）:** 窓ごとのデバイスでは、ほかの窓が送ったテクスチャを描けないので、1 つの `HeadlessApp` の窓は、デバイスを 1 つ分け合う。グリフのアトラスは窓ごとのまま変えない
 - **覚える量（決定 6 から導いた）:** 数える組は、窓の数に関わらず 100 MiB まで（GPU の上では mipmap を入れて約 133 MiB）である。それに、上限の外で出ている画像の分が加わる。窓ごとのキャッシュでは、窓の数だけ倍になっていた
 - **動く画像の時計（導いた）:** その画像を出している、見えている窓の 1 つの時計に載せる。時計は窓ごとにあり、隠れた窓の時計は止まる（上の「動いている途中の物」）からである。その窓が隠れるか閉じるか、画像がその窓から無くなったら、ほかの見えている窓の時計へ移す。見えている窓が無ければ、次のフレームは、窓が見えるまで待つ。閉じた窓を、キャッシュに残る画像は参照しない。参照が残ると、窓と木のメモリが、画像が上限で消えるまで解放されない。次のフレームの画素を書いたら、出している部品すべてに、それぞれの窓の描き直しの印を付ける。2 つの窓で同じ画像を出せば、同じフレームが出る
@@ -2285,7 +2291,7 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
   - Avalonia: `StackPanel`・`TextBlock`・`Button` はどれも Avalonia.Controls にある（`Avalonia.Controls/StackPanel.cs` 19 行目、`TextBlock.cs` 19 行目、`Button.cs` 36 行目）。`Button` の見た目はすべてテーマから来て、テーマが無ければ何も描かない（`Avalonia.Controls/Primitives/TemplatedControl.cs` 306〜343 行目、テーマは `Avalonia.Themes.Fluent/Controls/Button.xaml` 13〜95 行目）
   - V1 の `Button` は、押せることと押した状態だけを持つ。Click のハンドラ（`OnClick`）、Pressed の擬似状態（V1c）、ヒット領域を持つ `Box` で、背景も文字の色も付けない。見た目はアプリかテーマ（§13.2）が、メソッドチェーンで付ける。K1 で、フォーカスできることと、キーボードでの Click（Enter と Space）を足す（§7「キーの入力とフォーカス」の「ボタンのキー」）
 - **名前空間 `XylemUI.*` の中から `Text` を呼ぶ:** `XylemUI.Primitives` などの名前空間の中では、`using static XylemUI.Elements;` の `Text(...)` より名前空間 `XylemUI.Text` が先に見つかり、CS0118 になる。アプリの名前空間（`Counter` など）では起きない。`XylemUI.*` の中のコード（部品・テーマ・テスト）は `Elements.Text(...)` と書く（V1d の実装で、オーナーが決定。`docs/conventions.md`）。この CS0118 を `Elements.Text(...)` に直す提案は、`XylemUI.Analyzers.CodeFixes` が出す（§2.2「アナライザー」、行 A1）
-- **部品の関数が木を見つける方法:** 部品の関数は引数を取らない（上の `Counter`）。ウィンドウの host（`XylemApp.Run`）が根の関数を呼んでいる間だけ、その木を UI スレッドの「今の木」にする（Scope の「今の Scope」と同じ形、§2.3）。`Elements` の関数は、今の木にノードを作る。今の木が無い所（根の関数の外、ハンドラの中）で作ると `InvalidOperationException` を投げる。後でノードを作る `Show` と `For`（§2.7）は、その時に今の木を立て直す。Flutter は `BuildContext`（`widgets/framework.dart` 2308 行目。中身は `Element` で 3570 行目）を、GPUI は `window` と `cx` を、どの描く関数とハンドラにも引数で渡す（`gpui/src/element.rs` 164〜167 行目）。Avalonia は、木の外で作った部品を、根に付いた親に足したときに付ける（`Avalonia.Base/Visual.cs` 715〜737 行目）。引数で渡す形は §2.13 の書き方を変えるので、採らない
+- **部品の関数が木を見つける方法:** 部品の関数は引数を取らない（上の `Counter`）。ウィンドウの host（`XylemApp.Run`）が根の関数を呼んでいる間だけ、その窓を UI スレッドの「今の窓」（`UiWindow.Current`）にする（Scope の「今の Scope」と同じ形、§2.3）。`Elements` の関数は、アプリの木に、今の窓のノードを作る（§2.7「アプリで 1 つの木」）。今の窓が無い所（根の関数の外、ハンドラの中）で作ると `InvalidOperationException` を投げる。後でノードを作る `Show` と `For`（§2.7）は、その時に今の窓を立て直す。Flutter は `BuildContext`（`widgets/framework.dart` 2308 行目。中身は `Element` で 3570 行目）を、GPUI は `window` と `cx` を、どの描く関数とハンドラにも引数で渡す（`gpui/src/element.rs` 164〜167 行目）。Avalonia は、木の外で作った部品を、根に付いた親に足したときに付ける（`Avalonia.Base/Visual.cs` 715〜737 行目）。引数で渡す形は §2.13 の書き方を変えるので、採らない
 - **`Element`:** 木とノードの組で、ウィンドウが複数あってもどの木のノードかが分かる。`Foreground` は、文字の葉には自分の色（`SetTextColor`、`TextLeaf.Color`）として、ほかのノードには子孫に渡す色（`SetForeground`、`NodeVisual.Foreground`）として書く。1 万行の文字の葉が `NodeVisual` を持たずに済む（§5.0「文字の色」）。`Border(width, paint)` は、幅を `LayoutStyle.Border`（`ChangeKind.Size`）に、塗りを `SetBorderPaint`（`ChangeKind.Color`）に書く（§2.4 の対応表、§5.0「枠線の幅」）。メソッドチェーンは中間の値を作らず、割り当てない。Signal を受ける多重定義だけが Effect を 1 つ作る
 - **割合の幅と高さ（行 TH1。Core の内部を Theme.Fluent に見せず、公開の API として足すことは Issue #907 でオーナーが決定）:** `WidthFraction(fraction)` と `HeightFraction(fraction)` は、ノードの枠の箱の幅と高さを、親の内容の箱の幅と高さの割合で決める（CSS の百分率の `width` と `height`。`LayoutStyle.Width`・`Height` に `Length.Percent(fraction)` を書く、`ChangeKind.Size`）。1 で親いっぱい、0.5 で半分で、親の大きさが変わると付いていく。割合で決まるのはノード自身の余白と枠を含む枠の箱で、余白と枠は割合の外に足さない。割合の元は親の内容の箱（親の枠の箱から親の余白と枠を引いたもの）である。高さの割合は、親の高さが定まっている時だけ効く。親の高さが auto なら、高さの割合は効かず、ノードの高さは中身から決まる（CSS と同じ。`src/XylemUI.Core/Layout/LayoutEngine.Block.cs` 44〜46 行目が、子の割合の元を内容の箱にし、高さは定まっている時だけ元にする。Taffy の Chrome の fixture `block_percentage_height_with_min_height_parent`（`tests/XylemUI.Core.Tests/Fixtures/Taffy/block.xml`）も、高さを持たず `min-height` だけを持つ親の下の 50% の子を、中身の 20 にする。PR #950 のレビューの指摘）。親の幅が中身で決まる時（`Row` の子で幅を持たない箱など）は、親の幅を求める間、幅の割合の子は幅が auto の子として中身の幅で数え、親の幅が決まった後で、その内容の箱の幅の割合になる（CSS と同じ。140 の中身を持つ 0.5 の子は、親を 140 にして、自分は 70 になる。`ElementsTests.WidthFraction_UnderAParentSizedByItsContent_CountsAsAutoAndThenResolves`）。`fraction` は有限で 0 以上で、負、NaN、無限大は、`Width` と同じく `ArgumentOutOfRangeException` を投げる。1 を超える値は通す。CSS の百分率も 100% を超えてよく、zed も値を確かめない（下の `relative`）。Flutter 3.47.8 の `FractionallySizedBox` も、親から来た最大の幅と高さに `widthFactor`・`heightFactor` を掛け、負だけを断って 1 を超える値は通す（`packages/flutter/lib/src/widgets/basic.dart` 3254 行目のクラス、3265〜3266 行目の `assert`、3277 行目の `widthFactor`）。親いっぱいは `SizedBox.expand`（同 2780〜2782 行目）でも書ける。Avalonia 12.1.4 には割合の大きさが無く、親いっぱいは揃えの `Stretch` で書く（`src/Avalonia.Base/Layout/Layoutable.cs` 121〜122 行目の `HorizontalAlignmentProperty`、702〜710 行目で `Stretch` でない時だけ望む大きさに縮める）。テーマの根の箱（§13.2「根の箱」）が窓いっぱいになるために足した。それまで公開の API に割合の大きさが無く、Theme.Fluent が Core の内部（`LayoutStyle` と `Length.Percent`）を使うことになるからである
   - **名前:** zed（GPUI）は、親の大きさの割合を `relative(fraction)` で作り、`DefiniteLength::Fraction` を返す（zed v1.25.3 の `crates/gpui/src/geometry.rs` 3717〜3719 行目）。親いっぱいは `Size::full()` で、幅と高さを `relative(1.)` にする（同じファイルの 677〜682 行目）。要素には `.w(relative(x))` と `.w_full()` で書く（`crates/gpui/examples/animation.rs` 200 行目と 83 行目）。XylemUI は、引数の意味が名前で分かるように `Fraction` を名前に入れる。`Percent` にしないのは、公開の `Track.Percent(percent)` が 50 を半分とする百分率を受けるからで（`src/XylemUI.Core/Layout/GridTracks.cs` 258 行目）、`WidthPercent(0.5f)` は 0.5% と読める。`w_full` に当たる `WidthFull()` は足さない。`WidthFraction(1)` と同じだからである
@@ -2596,7 +2602,7 @@ static Element Preview()
 - **合わない Signal（問い 3）:** 変数の名前か型が変わった Signal だけを、初めの値で作り直す。同じ関数のほかの Signal は残す。React は、シグネチャが変わると部品の状態をすべて捨てる（`ReactFreshRuntime.js` 145〜176 行目）。React のフックは順番でつながっているが、XylemUI の Signal は互いに独立した値である。前の木にあって、作り直した木に無い Signal は捨てる。
 - **作り直しの手順（行 H1b の実装で決めた。実装者の選択）:** 更新は、それを当てたスレッドの `UpdateApplication` に届く。XylemUI は、UI スレッドの列に作り直しを積む。列は、それを batch の外、どの計算の外でも走らせるので、Scope の破棄が許される（計算の中の `Scope.Dispose` は投げる、Issue #1757）。作り直しは、次の順で進む。
   1. 生きている木の Signal を表からよける。
-  2. 開いている窓ごとに、その窓の木を今の木にした 1 つの batch の中で（窓を開く時の `Mount` と同じ。batch の終わりに走る Effect も、その窓の木を今の木として見る）、同じ窓の通し番号で新しい根の Scope を作る。前の根は、まだ木に残す。すべての窓の新しい根ができてから（行 H1e。下の「作り直しで例外が出た時」）、窓ごとに 1 つの batch の中で、新しい根の節を前の根の節と入れ替え、前の根の Scope を破棄する。新しい根を先に作るので、前の木の後始末は、新しい木が受け取った Signal を消さない。前の木の Effect は、入れ替えの batch が終わる前に止まる。新しい根を作る batch の中で根の関数が Signal に書くと、前の木の Effect がその値で走る（行 H1e の実装で決めた。実装者の選択。根の関数は、ふつう作る時に Signal へ書かない）。作りかけの Scope に後始末を足すことは無い（破棄の途中の Scope への `OnCleanup` は投げる、Issue #1757）。
+  2. 開いている窓ごとに、その窓を今の窓にした 1 つの batch の中で（窓を開く時の `Mount` と同じ。batch の終わりに走る Effect も、その窓を今の窓として見る）、同じ窓の通し番号で新しい根の Scope を作る。前の根は、まだ木に残す。すべての窓の新しい根ができてから（行 H1e。下の「作り直しで例外が出た時」）、窓ごとに 1 つの batch の中で、新しい根の節を前の根の節と入れ替え、前の根の Scope を破棄する。新しい根を先に作るので、前の木の後始末は、新しい木が受け取った Signal を消さない。前の木の Effect は、入れ替えの batch が終わる前に止まる。新しい根を作る batch の中で根の関数が Signal に書くと、前の木の Effect がその値で走る（行 H1e の実装で決めた。実装者の選択。根の関数は、ふつう作る時に Signal へ書かない）。作りかけの Scope に後始末を足すことは無い（破棄の途中の Scope への `OnCleanup` は投げる、Issue #1757）。
   3. 作り直した窓ごとに 1 フレームを走らせて並べる。見える行だけを作る一覧は、行を並べる時に作るので、このフレームの中で前の行の Signal を受け取る。隠れている窓はフレームを走らせないので、その一覧の行は、見えた時に新しい Signal で作る。
   4. 誰も受け取らなかった前の木の Signal を捨てる。
 - **持ち主のある窓（行 MW1 で足した。§6.0.1 の `Window` の要素から導いた）:** 持ち主のある窓は、持ち主の新しい根が同じ場所で `Window` を呼んだ時に、開いたまま根を作り直す。場所は、上の Scope のキーで比べる。前の木の `Window` は、OS の窓を新しい木の `Window` に渡す。OS の窓を閉じて開き直さないので、ユーザーが動かした位置と大きさ、持ち主の入力を止めている状態、その窓が持つ窓も残る。窓の題名などの作る時の値は、ふつうの窓と同じで、作り直しでは変わらない。持ち主のある窓の新しい根も、ほかの窓と同じで、すべての窓の新しい根ができてから入れ替える。持ち主のある窓の根の関数が投げた時も、どの窓も前の画面のまま残る（下の「作り直しで例外が出た時」）。入れ替える順は、持ち主のある窓が先、持ち主が後である。持ち主の前の木を先に破棄すると、その中の `Window` が、開いたまま残す窓を閉じるからである。新しい木に初めて出た `Window` は、作り直しが終わってから開く。新しい木に同じ場所の `Window` が無ければ、窓は問わずに閉じる。

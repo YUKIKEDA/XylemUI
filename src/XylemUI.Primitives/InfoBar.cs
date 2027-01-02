@@ -23,7 +23,7 @@ public static partial class Primitive
     /// <param name="options">The look; the defaults when <see langword="null"/>.</param>
     /// <returns>The info bar.</returns>
     /// <exception cref="ArgumentException">The content has no title, or an element of the action or of the panel is no node, is of
-    /// another tree, or has a parent.</exception>
+    /// another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or no tables of
     /// a locale are provided.</exception>
     public static Element InfoBar(Signal<bool> isOpen, InfoBarContent content, InfoBarOptions? options = null)

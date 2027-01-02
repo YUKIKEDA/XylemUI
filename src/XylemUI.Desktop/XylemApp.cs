@@ -116,11 +116,11 @@ public static class XylemApp
                 }
 
                 using var text = new TextContext(platform.Fonts);
-                using var host = new Host(platform, text, app);
+                using var host = new Host(platform, app);
 
                 // The app's root scope comes before the first window, whose root belongs to it; it goes after the loop, with the
                 // windows still open (design §6.0.1, "Scope の持ち主とアプリの根").
-                using var core = new AppCore("XylemApp.Run", host, mode) { AppId = app?.AppId };
+                using var core = new AppCore("XylemApp.Run", host, mode, text) { AppId = app?.AppId };
 
                 // The OS asks the windows when the user's session ends, while the loop runs (design §6.0.3, "OS の終了").
                 platform.SessionEnd = new SessionEnd(core);
@@ -284,7 +284,7 @@ public static class XylemApp
     /// the exception goes to the caller, as it did when the window showed before the root function ran.
     /// </remarks>
     /// <param name="app">The host that opens the window.</param>
-    /// <param name="text">The text tools of the UI thread; the caller disposes them after the core.</param>
+    /// <param name="tree">The app's tree, which the window's nodes go to.</param>
     /// <param name="atlas">The glyph atlas of the UI thread's windows; the caller disposes it after the cores.</param>
     /// <param name="root">The root function.</param>
     /// <param name="options">The window.</param>
@@ -299,7 +299,7 @@ public static class XylemApp
     /// wrapper failed.</exception>
     internal static WindowCore OpenWindow(
         IPlatformApp app,
-        TextContext text,
+        UiTree tree,
         GlyphAtlas atlas,
         Func<Element> root,
         WindowOptions options,
@@ -313,15 +313,7 @@ public static class XylemApp
         ArgumentNullException.ThrowIfNull(options);
         options.Verify(nameof(options));
         UiThread.VerifyAccess();
-        var core = new WindowCore(
-            text,
-            app.Settings,
-            app.Clipboard,
-            new PlatformLauncher(app),
-            options.SupportedLocales,
-            options.ResolveLocale,
-            AppCore.Current?.Images
-        )
+        var core = new WindowCore(tree, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale)
         {
             Tool = tool,
             Owned = owned,
@@ -393,9 +385,8 @@ public static class XylemApp
         public void End() => core.EndSession();
     }
 
-    // The app core's way to the OS: the host, with the UI thread's one set of text tools and one glyph atlas, made with the first window
-    // and disposed after the last (design §6.0.1, "グリフアトラス").
-    private sealed class Host(IPlatformApp platform, TextContext text, AppOptions? app) : IAppHost, IDisposable
+    // The app core's way to the OS: the host, with the UI thread's one glyph atlas, made with the first window and disposed after the last (design §6.0.1, "グリフアトラス").
+    private sealed class Host(IPlatformApp platform, AppOptions? app) : IAppHost, IDisposable
     {
         private GlyphAtlas? _atlas;
         private bool _loopRuns;
@@ -405,7 +396,15 @@ public static class XylemApp
 
         public WindowCore OpenWindow(Func<Element> root, WindowOptions? options, OwnedWindow? owned)
         {
-            WindowCore core = XylemApp.OpenWindow(platform, text, Atlas, root, options ?? new WindowOptions(), show: true, owned: owned);
+            WindowCore core = XylemApp.OpenWindow(
+                platform,
+                AppCore.Current!.Tree,
+                Atlas,
+                root,
+                options ?? new WindowOptions(),
+                show: true,
+                owned: owned
+            );
 
             // The developer tools list every window of the app; they are not told of one that closed while it opened.
             if (DevToolsSupport.IsSupported && !core.IsClosed)
@@ -418,7 +417,7 @@ public static class XylemApp
         }
 
         public WindowCore OpenToolWindow(ToolWindow tool) =>
-            XylemApp.OpenWindow(platform, text, Atlas, tool.Root, tool.Options, show: true, tool: tool);
+            XylemApp.OpenWindow(platform, AppCore.Current!.Tree, Atlas, tool.Root, tool.Options, show: true, tool: tool);
 
         public void Dispose() => _atlas?.Dispose();
 

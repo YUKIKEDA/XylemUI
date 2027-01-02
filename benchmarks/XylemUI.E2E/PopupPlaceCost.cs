@@ -74,7 +74,7 @@ internal static class PopupPlaceCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             var options = new PopupOptions { ShowMode = PopupShowMode.Transient };
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -92,7 +92,7 @@ internal static class PopupPlaceCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(1_920, 1_080), 1);

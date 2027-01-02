@@ -28,7 +28,7 @@ public static partial class Fluent
     /// <param name="actions">The actions, such as buttons, each a node of the current tree with no parent.</param>
     /// <returns>The empty state.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The title is empty, or an action or the picture is no node, is of another tree, or has a
+    /// <exception cref="ArgumentException">The title is empty, or an action or the picture is no node, is of another window, or has a
     /// parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
@@ -81,7 +81,7 @@ public static partial class Fluent
     /// <returns>The result screen.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The severity is not a value of <see cref="InfoSeverity"/>.</exception>
-    /// <exception cref="ArgumentException">The title is empty, or an action or the picture is no node, is of another tree, or has a
+    /// <exception cref="ArgumentException">The title is empty, or an action or the picture is no node, is of another window, or has a
     /// parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>

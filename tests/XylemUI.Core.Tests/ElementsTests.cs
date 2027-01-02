@@ -31,7 +31,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
     public void Elements_OutsideTheRootFunction_Throw() =>
         ui.Invoke(() =>
         {
-            Assert.Null(UiTree.Current);
+            Assert.Null(UiWindow.Current);
             Assert.Throws<InvalidOperationException>(() => Box());
             Assert.Throws<InvalidOperationException>(() => Column());
             Assert.Throws<InvalidOperationException>(() => Row());
@@ -79,7 +79,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             var tree = new UiTree();
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             try
             {
                 Assert.Throws<InvalidOperationException>(() => Box());
@@ -87,7 +87,7 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         });
 
@@ -794,14 +794,14 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
             );
             Assert.Equal(new Rect(50, 0, 150, 10), scene.Tree.GetRect(firstValue.Node));
 
-            UiTree.Current = scene.Tree;
+            UiWindow.Current = scene.Tree.MainWindow;
             try
             {
                 _ = firstKey.Width(80);
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             LayoutEngine.RunLayoutPass(scene.Tree);
@@ -952,14 +952,14 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
             scene.Mount(() => Grid([Track.Px(100), Track.Px(100)], [Track.Px(10), Track.Auto], box = Box().Height(10)));
             Assert.Equal(new Rect(0, 0, 100, 10), scene.Tree.GetRect(box.Node));
 
-            UiTree.Current = scene.Tree;
+            UiWindow.Current = scene.Tree.MainWindow;
             try
             {
                 _ = box.GridRow(2).GridColumn(2);
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             LayoutEngine.RunLayoutPass(scene.Tree);
@@ -1995,14 +1995,14 @@ public sealed partial class ElementsTests(UiThreadFixture ui)
         // Runs the root function as the window's host does, puts its element in the root, and draws the first frame.
         public void Mount(Func<Element> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 RootScope = Scope.Create(() => Tree.AppendChild(Root, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frames.Resize(new Size(200, 100), 1);

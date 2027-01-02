@@ -39,12 +39,13 @@ public static partial class Primitive
             state.Items.Add(barItem);
         }
 
-        AccessKeyRegistry registry = RegistryOf(tree);
-        registry.Bars.Add(state);
-        tree.WindowOfPart(bar.Node).MenuBarKeys ??= MenuBarKeyOf;
+        UiWindow window = tree.WindowOf(bar.Node);
+        MenuBars bars = BarsOf.GetValue(window, static _ => new MenuBars());
+        bars.All.Add(state);
+        window.MenuBarKeys ??= MenuBarKeyOf;
         Scope.OnCleanup(() =>
         {
-            _ = registry.Bars.Remove(state);
+            _ = bars.All.Remove(state);
             state.Removed();
         });
         return bar.On(FocusEventKind.FocusOut, EventPhase.Bubble, state.FocusOut);
@@ -90,12 +91,12 @@ public static partial class Primitive
     private static bool MenuBarKeyOf(WindowInput input, MenuBarKey key)
     {
         UiTree tree = input.Tree;
-        if (!AccessKeys.TryGetValue(tree, out AccessKeyRegistry? registry))
+        if (!BarsOf.TryGetValue(input.Window, out MenuBars? bars))
         {
             return false;
         }
 
-        MenuBarState? bar = registry.Bars.Find(b => Shows(tree, b.Node));
+        MenuBarState? bar = bars.All.Find(b => Shows(tree, b.Node));
         if (bar is null)
         {
             return false;

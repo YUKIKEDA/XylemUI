@@ -767,12 +767,12 @@ public sealed class AppWindowsTests
         );
         Computed<bool> atSecond = Computed.Create(() =>
         {
-            other.Tree.MainWindow.Actions.TrackAvailability(second.Node, atFocus: false);
-            return other.Tree.MainWindow.Actions.IsAvailable(second.Node, new Ping());
+            other.Core.UiWindow.Actions.TrackAvailability(second.Node, atFocus: false);
+            return other.Core.UiWindow.Actions.IsAvailable(second.Node, new Ping());
         });
 
         bool atNode = app.Tree.MainWindow.Actions.Dispatch(first.Node, new Ping());
-        bool atApp = other.Tree.MainWindow.Actions.Dispatch(second.Node, new Ping());
+        bool atApp = other.Core.UiWindow.Actions.Dispatch(second.Node, new Ping());
         bool before = atSecond.Get();
         can.Set(true);
         bool after = atSecond.Get();
@@ -780,7 +780,7 @@ public sealed class AppWindowsTests
         bool own = app.Tree.MainWindow.Actions.IsAvailable(first.Node, new Ping());
         int askedForOwn = asked - askedBefore;
         Scope.Dispose(scope);
-        bool gone = other.Tree.MainWindow.Actions.Dispatch(second.Node, new Ping());
+        bool gone = other.Core.UiWindow.Actions.Dispatch(second.Node, new Ping());
 
         Assert.True(atNode);
         Assert.True(atApp);

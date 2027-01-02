@@ -22,8 +22,8 @@ public static partial class Fluent
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; no window's root function is running, there is no
     /// current scope, the calling thread is not the UI thread, or the validation is given to another field.</exception>
-    /// <exception cref="ArgumentException">The control is no node, or the node a part attached is of another tree; or the label is the
-    /// control's node, of another tree, or removed.</exception>
+    /// <exception cref="ArgumentException">The control is no node, or the node a part attached is of another window; or the label is the
+    /// control's node, of another window, or removed.</exception>
     [UiThreadOnly]
     public static Element Field(
         Element label,

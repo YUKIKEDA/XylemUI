@@ -34,7 +34,7 @@ internal static class TextScrollCost
             NodeHandle root = tree.CreateNode(new LayoutStyle());
             var frames = new WindowFrames(tree, root, new NoTarget(), atlas, new NoScheduler(), default);
             NodeHandle box = default;
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             ScopeHandle scope;
             try
             {
@@ -50,7 +50,7 @@ internal static class TextScrollCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             ScrollState state = tree.ScrollStateFor(box);

@@ -63,7 +63,7 @@ internal static class TextRunCost
         Signal<string> text = Signal.Create(string.Join('\n', Enumerable.Range(0, lines).Select(i => $"line {i:D5}: {words}")));
         NodeHandle field = default;
         var setup = Mark.Now();
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         ScopeHandle scope;
         try
         {
@@ -78,7 +78,7 @@ internal static class TextRunCost
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
 
         input.SetActive(true);

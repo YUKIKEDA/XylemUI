@@ -270,7 +270,7 @@ internal static class EmojiPickerCost
             _emoji = emoji ?? [];
             _text = new TextContext(_fonts);
             _window = new ThemeFollowCost.NoWindow(_scheduler);
-            _core = new WindowCore(_text, new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
+            _core = new WindowCore(new UiTree(_text), new ThemeFollowCost.SceneSettings(Os), null, null, null, null);
             _tree = _core.Tree;
             _atlas = new GlyphAtlas(() => new CountedGlyphs(_glyphs));
             _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF), _time);

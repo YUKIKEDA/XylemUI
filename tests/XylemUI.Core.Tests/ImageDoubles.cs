@@ -219,26 +219,30 @@ internal static class ImageDoubles
     // An element a test added to a scene, in a scope of its own: disposing the scope takes the element away.
     internal readonly record struct Shown(ScopeHandle Scope, Element Element);
 
-    // A window of 200 logical pixels by `height` with no text, whose root lines its children up at the start; with the app's `images`
-    // when several windows share them.
+    // A window of 200 logical pixels by `height` with no text, whose root lines its children up at the start; another window of `tree`
+    // when several of one app are tested.
     internal sealed class ImageScene : IDisposable
     {
         private readonly List<ScopeHandle> _scopes = [];
         private readonly NodeHandle _root;
         private readonly float _height;
 
-        public ImageScene(float height = 100, AppImageCache? images = null)
+        public ImageScene(float height = 100, UiTree? tree = null)
         {
             _height = height;
-            Tree = new UiTree(images: images);
+            Tree = tree ?? new UiTree();
+            Window = tree is null ? Tree.MainWindow : new UiWindow(tree);
             _root = Tree.CreateNode(
+                Window,
                 new LayoutStyle { Algorithm = new LayoutAlgorithm.Flex(new FlexProps { AlignItems = new ItemAlignment(AlignItemsKeyword.Start) }) }
             );
-            Frames = new WindowFrames(Tree, _root, Target, Atlas, Scheduler, Gray, time: Time);
-            Input = new WindowInput(Tree, Frames, new NoPlatform());
+            Frames = new WindowFrames(Window, _root, Target, Atlas, Scheduler, Gray, time: Time);
+            Input = new WindowInput(Window, Frames, new NoPlatform());
         }
 
         public UiTree Tree { get; }
+
+        public UiWindow Window { get; }
 
         public GlyphAtlas Atlas { get; } = new(new NoGlyphs());
 
@@ -253,7 +257,7 @@ internal static class ImageDoubles
 
         public WindowInput Input { get; }
 
-        public AppImageCache Cache => Tree.MainWindow.CachedImages;
+        public AppImageCache Cache => Tree.CachedImages;
 
         public ScopeHandle RootScope { get; private set; }
 
@@ -262,7 +266,7 @@ internal static class ImageDoubles
         // Runs the root function, puts each element it returns in the root, and draws the first frame.
         public void MountEach(Func<Element[]> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Window;
             try
             {
                 RootScope = Scope.Create(() =>
@@ -275,7 +279,7 @@ internal static class ImageDoubles
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _scopes.Add(RootScope);
@@ -290,7 +294,7 @@ internal static class ImageDoubles
         {
             Element element = default;
             ScopeHandle scope;
-            UiTree.Current = Tree;
+            UiWindow.Current = Window;
             try
             {
                 scope = Scope.Create(() =>
@@ -301,7 +305,7 @@ internal static class ImageDoubles
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _scopes.Add(scope);

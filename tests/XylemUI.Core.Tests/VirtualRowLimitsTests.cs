@@ -382,7 +382,7 @@ public sealed class VirtualRowLimitsTests(UiThreadFixture ui)
 
     private static Element WithStyle(Element element, Func<LayoutStyle, LayoutStyle> change)
     {
-        UiTree tree = UiTree.Current!;
+        UiTree tree = UiWindow.Current!.Tree;
         tree.SetStyle(element.Node, change(tree.Nodes.GetRef(element.Node).Layout.Style));
         return element;
     }
@@ -406,7 +406,7 @@ public sealed class VirtualRowLimitsTests(UiThreadFixture ui)
         {
             NodeHandle rootNode = Tree.CreateNode(new LayoutStyle());
             Frames = new WindowFrames(Tree, rootNode, Target, _atlas, Scheduler, Color.FromRgb(0x808080));
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -417,7 +417,7 @@ public sealed class VirtualRowLimitsTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Frames.Resize(new Size(width, height), 1);

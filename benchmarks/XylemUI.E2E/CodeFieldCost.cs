@@ -205,7 +205,7 @@ internal static class CodeFieldCost
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             var frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, Color.FromRgb(0xFFFFFF), time: _clock);
             NodeHandle field = default;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -226,7 +226,7 @@ internal static class CodeFieldCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _field = field;

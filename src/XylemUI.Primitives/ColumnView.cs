@@ -760,12 +760,11 @@ public static partial class Primitive
             protected override void RowSelectionChanged(Handle<UiNode> node, bool selected)
             {
                 Signal<Element> pathRow = _view.PathRowAt(_depth);
-                var row = new Element(Tree, node);
                 if (selected)
                 {
-                    pathRow.Set(row);
+                    pathRow.Set(new Element(Tree, node));
                 }
-                else if (pathRow.Peek().Equals(row))
+                else if (pathRow.Peek().Node == node)
                 {
                     pathRow.Set(default);
                 }

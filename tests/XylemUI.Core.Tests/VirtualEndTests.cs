@@ -1004,7 +1004,7 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
                 _items = Signal.Create<IReadOnlyList<int>>(Items);
             }
 
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -1017,7 +1017,7 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _make = () =>
@@ -1109,14 +1109,14 @@ public sealed class VirtualEndTests(UiThreadFixture ui)
 
         private ScopeHandle In(Action make)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 return Scope.Create(make);
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         }
 

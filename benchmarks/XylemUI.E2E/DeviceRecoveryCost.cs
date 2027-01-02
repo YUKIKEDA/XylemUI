@@ -131,7 +131,7 @@ internal static class DeviceRecoveryCost
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, _target, _atlas, _held, Color.FromRgb(0xFFFFFF));
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -142,7 +142,7 @@ internal static class DeviceRecoveryCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(1280, 800), 1);

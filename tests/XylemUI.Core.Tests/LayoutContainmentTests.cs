@@ -133,7 +133,7 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             var tree = new UiTree();
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             try
             {
                 Element box = default;
@@ -160,7 +160,7 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         });
 
@@ -185,7 +185,7 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             var tree = new UiTree();
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             try
             {
                 Element root = default;
@@ -217,7 +217,7 @@ public sealed class LayoutContainmentTests(UiThreadFixture ui)
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
         });
 }

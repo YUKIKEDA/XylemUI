@@ -51,7 +51,7 @@ internal sealed class PopupBlock
     )
     {
         _tree = tree;
-        _window = tree.MainWindow;
+        _window = tree.WindowOfPart(anchor);
         _maker = maker;
         _anchor = anchor;
         _isOpen = isOpen;
@@ -368,10 +368,11 @@ internal sealed class PopupBlock
         Surface = default;
         KeepsOpen = null;
         (NodeHandle content, ScopeHandle part) = Build();
-        NodeHandle root = _tree.CreateNode(new LayoutStyle());
+        NodeHandle root = _tree.CreateNode(_window, new LayoutStyle());
         bool fills = _options.Placement.Fills;
         LengthPercentageAuto zero = LengthPercentageAuto.Px(0);
         NodeHandle frame = _tree.CreateNode(
+            _window,
             new LayoutStyle
             {
                 Position = Position.Absolute,
@@ -522,7 +523,7 @@ internal sealed class PopupBlock
     {
         Element element = default;
         ScopeHandle made = default;
-        UiTree? previousTree = UiTree.Current;
+        UiWindow? previousWindow = UiWindow.Current;
         Computation? running = ReactiveRuntime.Current;
         if (!Scope.TryEnter(_owner, out ScopeRef previousScope))
         {
@@ -530,7 +531,7 @@ internal sealed class PopupBlock
         }
 
         PopupBlock? building = Building;
-        UiTree.Current = _tree;
+        UiWindow.Current = _window;
         ReactiveRuntime.Current = null;
         Building = this;
         try
@@ -541,7 +542,7 @@ internal sealed class PopupBlock
                     try
                     {
                         element = _render();
-                        ErrorNode.Verify(_tree, element, "The content of Popup must be a node of the same tree with no parent.");
+                        ErrorNode.Verify(_tree, element, "The content of Popup must be a node of the same window with no parent.");
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
@@ -555,7 +556,7 @@ internal sealed class PopupBlock
         {
             Building = building;
             ReactiveRuntime.Current = running;
-            UiTree.Current = previousTree;
+            UiWindow.Current = previousWindow;
             Scope.Exit(previousScope);
         }
 

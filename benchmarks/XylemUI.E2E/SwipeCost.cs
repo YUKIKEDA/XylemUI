@@ -160,7 +160,7 @@ internal static class SwipeCost
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, default, time: _time);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             _frames.Input = _input;
-            UiTree.Current = _tree;
+            UiWindow.Current = _tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() =>
@@ -179,7 +179,7 @@ internal static class SwipeCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _input.SetActive(true);

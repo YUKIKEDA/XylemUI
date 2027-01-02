@@ -13,7 +13,7 @@ namespace XylemUI.Primitives;
 internal sealed class MotionLoop : Ticking
 {
     // The shared loops of each window, by their round.
-    private static readonly ConditionalWeakTable<UiTree, Dictionary<TimeSpan, MotionLoop>> Shared = new();
+    private static readonly ConditionalWeakTable<UiWindow, Dictionary<TimeSpan, MotionLoop>> Shared = new();
 
     private readonly TimeSpan _round;
     private readonly UiWindow _window;
@@ -28,12 +28,12 @@ internal sealed class MotionLoop : Ticking
     private int _users;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="MotionLoop"/> class: stopped at phase 0, in the current window's tree.
+    /// Initializes a new instance of the <see cref="MotionLoop"/> class: stopped at phase 0, in the current window.
     /// </summary>
     /// <param name="round">The time of one round; above 0.</param>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public MotionLoop(TimeSpan round)
-        : this(round, UiTree.Current?.MainWindow ?? throw new InvalidOperationException("A motion loop is made while a window's root function runs."))
+        : this(round, UiWindow.Current ?? throw new InvalidOperationException("A motion loop is made while a window's root function runs."))
     {
         Scope.OnCleanup(End);
     }
@@ -66,11 +66,11 @@ internal sealed class MotionLoop : Ticking
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static MotionLoop Share(TimeSpan round)
     {
-        UiTree tree = UiTree.Current ?? throw new InvalidOperationException("A motion loop is shared while a window's root function runs.");
-        Dictionary<TimeSpan, MotionLoop> loops = Shared.GetOrCreateValue(tree);
+        UiWindow window = UiWindow.Current ?? throw new InvalidOperationException("A motion loop is shared while a window's root function runs.");
+        Dictionary<TimeSpan, MotionLoop> loops = Shared.GetOrCreateValue(window);
         if (!loops.TryGetValue(round, out MotionLoop? loop))
         {
-            loop = new MotionLoop(round, tree.MainWindow);
+            loop = new MotionLoop(round, window);
             loops.Add(round, loop);
         }
 

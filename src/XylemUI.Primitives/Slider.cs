@@ -23,7 +23,7 @@ public static partial class Primitive
     /// <param name="options">The range, the steps, the orientation, and the look; the defaults when <see langword="null"/>.</param>
     /// <returns>The slider.</returns>
     /// <exception cref="ArgumentException">The options' <see cref="SliderOptions.Minimum"/> is above their
-    /// <see cref="SliderOptions.Maximum"/>, or an element made for the slider is no node, is of another tree, or has a
+    /// <see cref="SliderOptions.Maximum"/>, or an element made for the slider is no node, is of another window, or has a
     /// parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element Slider(Signal<double> value, SliderOptions? options = null)
@@ -45,7 +45,7 @@ public static partial class Primitive
     /// <see langword="null"/>.</param>
     /// <returns>The slider.</returns>
     /// <exception cref="ArgumentException">The options' <see cref="SliderOptions.Minimum"/> is above their
-    /// <see cref="SliderOptions.Maximum"/>, or an element made for the slider is no node, is of another tree, or has a
+    /// <see cref="SliderOptions.Maximum"/>, or an element made for the slider is no node, is of another window, or has a
     /// parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element Slider(Signal<SliderRange> value, SliderOptions? options = null)

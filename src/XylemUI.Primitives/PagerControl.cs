@@ -109,8 +109,8 @@ public static partial class Primitive
         }
 
         RequireScope(nameof(PagerControl));
-        UiTree tree = UiTree.Current
-            ?? throw new InvalidOperationException("PagerControl is made while a window's root function runs; no tree is current.");
+        UiTree tree = UiWindow.Current?.Tree
+            ?? throw new InvalidOperationException("PagerControl is made while a window's root function runs; no window is current.");
         return new PagerControlState(tree, pageCount, selected, options, dress).Build();
     }
 

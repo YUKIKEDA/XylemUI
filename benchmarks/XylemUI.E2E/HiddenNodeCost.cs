@@ -26,7 +26,7 @@ internal static class HiddenNodeCost
             var tree = new UiTree(new TextContext(fonts));
             NodeHandle root = tree.CreateNode(new LayoutStyle());
             NodeHandle box = default;
-            UiTree.Current = tree;
+            UiWindow.Current = tree.MainWindow;
             ScopeHandle scope;
             try
             {
@@ -63,7 +63,7 @@ internal static class HiddenNodeCost
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             Invalidation.NotifyWindowResized(tree, root, new Size(800, 600));

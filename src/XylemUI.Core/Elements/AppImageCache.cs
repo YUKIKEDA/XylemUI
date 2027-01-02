@@ -6,8 +6,8 @@ namespace XylemUI;
 /// <summary>
 /// The decoded images of the app (design §5.0.4, "Cache"; row IM1, 3a): the elements that show the same source at the same decode
 /// size, in whichever window, share one decode and one <see cref="ImageHandle"/>, and an image no element shows stays, within two
-/// limits, for the next element that asks for it. The app owns it (<see cref="AppCore.Images"/>), and its windows' trees are given
-/// it; a tree made with no app has one of its own (design §2.7, "別の窓へ移す時").
+/// limits, for the next element that asks for it. The app's one tree owns it
+/// (<see cref="UiTree.CachedImages"/>; design §2.7, "別の窓へ移す時").
 /// </summary>
 /// <remarks>
 /// <para>

@@ -541,9 +541,9 @@ internal sealed class TextRangeWriter
     /// <exception cref="InvalidOperationException">The child was removed, has another parent, or was written already.</exception>
     public void AddInline(int at, Element child, PlaceholderAlignment alignment)
     {
-        if (Tree is not { } tree || child.Tree != tree)
+        if (Tree is not { } tree || !child.IsIn(tree.WindowOf(Owner)))
         {
-            throw new ArgumentException("An inline object is an element of the text node's own tree.", nameof(child));
+            throw new ArgumentException("An inline object is an element of the text node's own window.", nameof(child));
         }
 
         NodeHandle node = child.Node;

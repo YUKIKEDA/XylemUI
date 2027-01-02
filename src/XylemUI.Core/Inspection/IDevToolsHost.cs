@@ -19,7 +19,7 @@ internal interface IDevToolsHost
     void WindowOpened(WindowCore core);
 
     /// <summary>
-    /// A window was closed: its tree is gone.
+    /// A window was closed: its root is gone.
     /// </summary>
     /// <param name="core">The window's core.</param>
     void WindowClosed(WindowCore core);
@@ -28,10 +28,10 @@ internal interface IDevToolsHost
     /// A key comes to a window, the app's or the tools', before anything in it: the tools take the key that opens their window
     /// (design §12.6, "画面").
     /// </summary>
-    /// <param name="tree">The window's tree.</param>
+    /// <param name="window">The window.</param>
     /// <param name="input">The key.</param>
     /// <returns>Whether the tools took it: the window does not get it.</returns>
-    bool TakesKey(UiTree tree, in KeyInput input);
+    bool TakesKey(UiWindow window, in KeyInput input);
 
     /// <summary>
     /// The app's loop ended, or the app failed to start; no command runs any more.

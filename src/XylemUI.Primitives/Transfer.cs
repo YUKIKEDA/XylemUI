@@ -56,8 +56,8 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(button);
         RequireScope(nameof(Transfer));
-        UiTree tree = UiTree.Current
-            ?? throw new InvalidOperationException("Transfer is made while a window's root function runs; no tree is current.");
+        UiTree tree = UiWindow.Current?.Tree
+            ?? throw new InvalidOperationException("Transfer is made while a window's root function runs; no window is current.");
         return new TransferState<T, TKey>(tree, items, key, target, textOf, row, button, options ?? new TransferOptions<T>()).Build();
     }
 

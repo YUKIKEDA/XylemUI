@@ -67,7 +67,7 @@ public sealed record HoverCardOptions
 public static partial class Primitive
 {
     // The open hover card of each window: one at a time (PR #1067's question 7).
-    private static readonly ConditionalWeakTable<UiTree, HoverCardWindow> HoverCards = [];
+    private static readonly ConditionalWeakTable<UiWindow, HoverCardWindow> HoverCards = [];
 
     /// <summary>
     /// Shows a card for the node (design §13.1, "The dialog and flyout group", "Hover card"): <see cref="HoverCardOptions.OpenDelay"/>
@@ -81,7 +81,7 @@ public static partial class Primitive
     /// another node's card closes it. Assistive technology reads a group. The content is made each time it opens, and is its look.
     /// </summary>
     /// <param name="anchor">The node the card is for.</param>
-    /// <param name="content">The card's content: a node of the same tree with no parent.</param>
+    /// <param name="content">The card's content: a node of the same window with no parent.</param>
     /// <param name="options">When it opens and closes, where it goes, and how it moves; the defaults when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
@@ -138,7 +138,7 @@ public static partial class Primitive
             _anchor = anchor;
             _content = content;
             _options = options;
-            _window = HoverCards.GetValue(tree, static _ => new HoverCardWindow());
+            _window = HoverCards.GetValue(tree.WindowOfPart(anchor), static _ => new HoverCardWindow());
             _ = PopupBlock.Create(
                 tree,
                 anchor,

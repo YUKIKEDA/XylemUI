@@ -396,7 +396,7 @@ public static partial class Primitive
         // The lines the layout made room for, after a layout pass when an edit left one to be run.
         private bool LaidOut()
         {
-            LayoutEngine.RunLayoutPass(_tree);
+            LayoutEngine.RunLayoutPass(_tree.WindowOfPart(_field));
             return Measured && LineHeight > 0;
         }
 

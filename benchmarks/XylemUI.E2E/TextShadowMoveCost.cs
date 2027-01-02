@@ -55,7 +55,7 @@ internal static class TextShadowMoveCost
         Signal<TextShadows?> shadows = Signal.Create<TextShadows?>(Low);
         string text = Sentence + Sentence + Sentence;
         ScopeHandle scope;
-        UiTree.Current = tree;
+        UiWindow.Current = tree.MainWindow;
         try
         {
             scope = Scope.Create(() =>
@@ -74,7 +74,7 @@ internal static class TextShadowMoveCost
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
 
         frames.Resize(new Size(1_200, 2_400), 1);

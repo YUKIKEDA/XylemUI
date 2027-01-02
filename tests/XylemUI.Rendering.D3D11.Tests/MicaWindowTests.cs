@@ -50,7 +50,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         {
             using var app = new Win32PlatformApp { UseWarp = true };
             using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
-            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
             var spec = new WindowSpec
             {
                 Title = "Mica",
@@ -116,7 +116,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         {
             using var app = new Win32PlatformApp { UseWarp = true };
             using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
-            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
             var spec = new WindowSpec
             {
                 Title = "Solid",
@@ -159,7 +159,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
                 using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+                using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
                 var spec = new WindowSpec
                 {
                     Title = "Refused",
@@ -207,7 +207,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             try
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+                using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
                 var spec = new WindowSpec
                 {
                     Title = "Shown",
@@ -297,7 +297,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
-            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
             using var settings = new Win32PlatformSettings();
 
             ArgumentOutOfRangeException thrown = Assert.Throws<ArgumentOutOfRangeException>(() =>
@@ -458,7 +458,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         {
             using var app = new Win32PlatformApp { UseWarp = true };
             using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
-            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
             var spec = new WindowSpec
             {
                 Title = "Bars",
@@ -504,7 +504,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
                 using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+                using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
                 var spec = new WindowSpec
                 {
                     Title = "Early",
@@ -551,7 +551,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
                 using var atlas = new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1);
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+                using var core = new WindowCore(new UiTree(), app.Settings, app.Clipboard, null, null, null);
                 var spec = new WindowSpec
                 {
                     Title = "Refused",

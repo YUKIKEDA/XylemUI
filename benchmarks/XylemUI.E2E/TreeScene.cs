@@ -515,14 +515,14 @@ internal sealed class TreeScene : IDisposable
     // Runs the work in a new scope of the tree, as a window's root function would.
     private ScopeHandle InScope(Action work)
     {
-        UiTree.Current = _tree;
+        UiWindow.Current = _tree.MainWindow;
         try
         {
             return Scope.Create(work);
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
     }
 
@@ -556,7 +556,7 @@ internal sealed class TreeScene : IDisposable
         IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 10_000)]);
         var state = new VirtualListState();
         Element box = default;
-        UiTree.Current = _tree;
+        UiWindow.Current = _tree.MainWindow;
         ScopeHandle scope;
         try
         {
@@ -584,7 +584,7 @@ internal sealed class TreeScene : IDisposable
         }
         finally
         {
-            UiTree.Current = null;
+            UiWindow.Current = null;
         }
 
         return (state.Scroll, scope);

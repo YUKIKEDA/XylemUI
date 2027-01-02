@@ -29,7 +29,7 @@ public static partial class Fluent
     /// <param name="children">The children, such as <see cref="CardHeader"/>, <see cref="CardPreview"/>, and
     /// <see cref="CardFooter"/>, each with no parent.</param>
     /// <returns>The card.</returns>
-    /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">A child is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -52,7 +52,7 @@ public static partial class Fluent
     /// <returns>The card.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An enum's value of the options is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">A child is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -201,7 +201,7 @@ public static partial class Fluent
     /// <param name="image">The image or avatar before the text; <see langword="null"/> for none.</param>
     /// <param name="action">The action after the text, such as a button; <see langword="null"/> for none.</param>
     /// <returns>The header.</returns>
-    /// <exception cref="ArgumentException">A node is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">A node is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     [UiThreadOnly]
     public static Element CardHeader(Element header, Element? description = null, Element? image = null, Element? action = null)
@@ -230,7 +230,7 @@ public static partial class Fluent
     /// <param name="content">The content, such as an image: a node of the current tree with no parent.</param>
     /// <param name="logo">The logo; <see langword="null"/> for none.</param>
     /// <returns>The preview.</returns>
-    /// <exception cref="ArgumentException">A node is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">A node is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     [UiThreadOnly]
     public static Element CardPreview(Element content, Element? logo = null)
@@ -250,7 +250,7 @@ public static partial class Fluent
     /// <param name="content">The content, such as a row of buttons: a node of the current tree with no parent.</param>
     /// <param name="action">The action at the far end; <see langword="null"/> for none.</param>
     /// <returns>The footer.</returns>
-    /// <exception cref="ArgumentException">A node is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">A node is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     [UiThreadOnly]
     public static Element CardFooter(Element content, Element? action = null)

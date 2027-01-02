@@ -28,10 +28,10 @@ public static class Elements
     /// <summary>
     /// Makes a box that holds one child.
     /// </summary>
-    /// <param name="child">The child: a node of the same tree with no parent.</param>
+    /// <param name="child">The child: a node of the same window with no parent.</param>
     /// <returns>The box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The child is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The child is no node, is of another window, or has a parent.</exception>
     public static Element Box(Element child)
     {
         Element box = Box();
@@ -44,30 +44,30 @@ public static class Elements
     /// <see cref="Overflow.Scroll"/>, its width stays <see cref="Overflow.Visible"/>. Give it a height, or a parent that bounds
     /// it, for the content to have room to scroll in.
     /// </summary>
-    /// <param name="child">The child: a node of the same tree with no parent.</param>
+    /// <param name="child">The child: a node of the same window with no parent.</param>
     /// <param name="state">The scroll state the app reads and writes; <see langword="null"/> for one of the box's own.</param>
     /// <returns>The box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The child is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The child is no node, is of another window, or has a parent.</exception>
     public static Element ScrollView(Element child, ScrollState? state = null) =>
         Box(child).Overflow(Overflow.Visible, Overflow.Scroll).ScrollState(state ?? new ScrollState());
 
     /// <summary>
     /// Makes a container that lays its children out in a column, in the order given (a flex column).
     /// </summary>
-    /// <param name="children">The children: nodes of the same tree with no parent.</param>
+    /// <param name="children">The children: nodes of the same window with no parent.</param>
     /// <returns>The column.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">A child is no node, is of another window, or has a parent.</exception>
     public static Element Column(params ReadOnlySpan<Element> children) => Container(LayoutAlgorithm.Flex.Column, children);
 
     /// <summary>
     /// Makes a container that lays its children out in a row, in the order given (a flex row).
     /// </summary>
-    /// <param name="children">The children: nodes of the same tree with no parent.</param>
+    /// <param name="children">The children: nodes of the same window with no parent.</param>
     /// <returns>The row.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">A child is no node, is of another window, or has a parent.</exception>
     public static Element Row(params ReadOnlySpan<Element> children) => Container(LayoutAlgorithm.Flex.Row, children);
 
     /// <summary>
@@ -79,10 +79,10 @@ public static class Elements
     /// <c>[Track.Subgrid()]</c> for the parent grid's columns that the grid spans.</param>
     /// <param name="rows">The explicit grid's rows; empty for none, which makes a row for each line of items; <c>[Track.Subgrid()]</c>
     /// for the parent grid's rows.</param>
-    /// <param name="children">The children: nodes of the same tree with no parent.</param>
+    /// <param name="children">The children: nodes of the same window with no parent.</param>
     /// <returns>The grid.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">A child is no node, is of another tree, or has a parent; or a track list holds
+    /// <exception cref="ArgumentException">A child is no node, is of another window, or has a parent; or a track list holds
     /// <see cref="Track.Subgrid"/> with another entry, or a repetition of line names alone.</exception>
     public static Element Grid(ReadOnlySpan<GridTrack> columns, ReadOnlySpan<GridTrack> rows, params ReadOnlySpan<Element> children)
     {
@@ -351,11 +351,11 @@ public static class Elements
     /// itself and the content, so that a transform set on the content stays the content's own. Pointer input and assistive
     /// technology see the content where it is drawn.
     /// </remarks>
-    /// <param name="content">The content: a node of the same tree with no parent.</param>
+    /// <param name="content">The content: a node of the same window with no parent.</param>
     /// <param name="fit">How the content fills the box.</param>
     /// <returns>The box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fit"/> is not a value of <see cref="ImageFit"/>.</exception>
     public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain)
     {
@@ -415,7 +415,7 @@ public static class Elements
         ArgumentNullException.ThrowIfNull(render);
         options ??= new OwnedWindowOptions();
         options.ToWindowOptions().Verify(nameof(options));
-        if (CurrentTree().MainWindow.Core is not { } owner || AppCore.Current is null)
+        if (CurrentWindow().Core is not { } owner || AppCore.Current is null)
         {
             throw new InvalidOperationException("Window is made in a window of an app that runs (XylemApp.Run): it is opened by the app.");
         }
@@ -433,13 +433,20 @@ public static class Elements
     }
 
     /// <summary>
-    /// Returns the tree whose root function runs now.
+    /// Returns the tree of the app whose parts are made now.
     /// </summary>
-    /// <returns>The current tree.</returns>
+    /// <returns>The tree that the current window's nodes are in.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running.</exception>
-    internal static UiTree CurrentTree() =>
-        UiTree.Current
-        ?? throw new InvalidOperationException("Elements are made while a window's root function runs (XylemApp.Run); no tree is current.");
+    internal static UiTree CurrentTree() => CurrentWindow().Tree;
+
+    /// <summary>
+    /// Returns the window whose parts are made now.
+    /// </summary>
+    /// <returns>The current window.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running.</exception>
+    internal static UiWindow CurrentWindow() =>
+        UiWindow.Current
+        ?? throw new InvalidOperationException("Elements are made while a window's root function runs (XylemApp.Run); no window is current.");
 
     /// <summary>
     /// Returns the text style of text that sets none, in a language.
@@ -451,15 +458,15 @@ public static class Elements
     // A node of the current tree, owned by the current scope: disposing the scope takes it out and frees it.
     private static Element Own(LayoutStyle style)
     {
-        UiTree tree = CurrentTree();
+        UiWindow window = CurrentWindow();
         if (Scope.CurrentRef.IsNone)
         {
             throw new InvalidOperationException("Elements are made inside a scope, which owns them; there is no current scope.");
         }
 
-        NodeHandle node = tree.CreateNode(style);
-        Own(tree, node);
-        return new Element(tree, node);
+        NodeHandle node = window.Tree.CreateNode(window, style);
+        Own(window.Tree, node);
+        return new Element(window, node);
     }
 
     private static void Own(UiTree tree, NodeHandle node) =>
@@ -519,7 +526,8 @@ public static class Elements
 
     private static Element TextLeaf()
     {
-        UiTree tree = CurrentTree();
+        UiWindow window = CurrentWindow();
+        UiTree tree = window.Tree;
         if (Scope.CurrentRef.IsNone)
         {
             throw new InvalidOperationException("Elements are made inside a scope, which owns them; there is no current scope.");
@@ -534,7 +542,7 @@ public static class Elements
         tree.RememberLocale(node, locale);
         _ = leaf.SetPlacement(TextAlignment.Start, rightToLeft);
         Own(tree, node);
-        return new Element(tree, node);
+        return new Element(window, node);
     }
 
     private static Element Container(LayoutAlgorithm algorithm, ReadOnlySpan<Element> children)
@@ -550,9 +558,9 @@ public static class Elements
 
     private static void Append(Element parent, Element child, string name)
     {
-        if (child.IsNone || !ReferenceEquals(child.Tree, parent.Tree))
+        if (!child.IsIn(parent.Window))
         {
-            throw new ArgumentException("A child is a node of the same tree as its parent.", name);
+            throw new ArgumentException("A child is a node of the same window as its parent.", name);
         }
 
         if (!child.Tree!.Nodes.GetRef(child.Node).Parent.IsNone)

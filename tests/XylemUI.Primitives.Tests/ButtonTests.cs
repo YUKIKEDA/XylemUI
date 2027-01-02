@@ -452,14 +452,14 @@ public sealed class ButtonTests(UiThreadFixture ui)
 
         public void Mount(Func<Element> root)
         {
-            UiTree.Current = Tree;
+            UiWindow.Current = Tree.MainWindow;
             try
             {
                 _scope = Scope.Create(() => Tree.AppendChild(_root, root().Node));
             }
             finally
             {
-                UiTree.Current = null;
+                UiWindow.Current = null;
             }
 
             _frames.Resize(new Size(200, 100), 1);
@@ -550,7 +550,7 @@ public sealed class ButtonTests(UiThreadFixture ui)
             _ = app.PumpAndSettle();
         }
 
-        HashSet<NodeHandle> table = DialogTables.Of(app.Tree).EnterButtons;
+        HashSet<NodeHandle> table = EnterButtonTable.Of(app.Tree).EnterButtons;
 
         Assert.InRange(table.Count, 300, 600);
         Assert.All(buttons, button => Assert.Contains(button.Node, table));

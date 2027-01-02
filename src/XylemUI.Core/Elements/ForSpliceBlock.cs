@@ -194,13 +194,13 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
         Signal<T> value = new(item, null);
         Signal<int>? index = _renderIndexed is not null ? new(place, null) : null;
         Element element = default;
-        UiTree? previousTree = UiTree.Current;
+        UiWindow? previousWindow = UiWindow.Current;
         if (!Scope.TryEnter(_rowsOwner, out ScopeRef previousScope))
         {
             throw new InvalidOperationException("The scope of For was disposed.");
         }
 
-        UiTree.Current = _tree;
+        UiWindow.Current = _tree.WindowOf(_container);
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
         ScopeHandle scope;
@@ -217,7 +217,7 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
                     try
                     {
                         element = _renderIndexed is { } indexed ? indexed(value, index!) : _render!(value);
-                        ErrorNode.Verify(_tree, element, "A row of For must return a node of the same tree with no parent.", _container);
+                        ErrorNode.Verify(_tree, element, "A row of For must return a node of the same window with no parent.", _container);
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
@@ -230,7 +230,7 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
         finally
         {
             ReactiveRuntime.Current = running;
-            UiTree.Current = previousTree;
+            UiWindow.Current = previousWindow;
             Scope.Exit(previousScope);
         }
 

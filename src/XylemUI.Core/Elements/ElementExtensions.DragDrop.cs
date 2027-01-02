@@ -32,7 +32,7 @@ public static partial class ElementExtensions
         var entry = new DragSourceEntry<T>(value, chosen, Scope.CurrentRef);
         if (chosen.Preview is not null)
         {
-            entry.PreviewTree = tree;
+            entry.PreviewWindow = source.Window;
             entry.PreviewOpen = Signal.Create(false);
             entry.Preview = entry.CreatePreview(tree, node, entry.PreviewOpen);
         }
