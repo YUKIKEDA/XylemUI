@@ -54,18 +54,19 @@ public sealed partial class TableTests
     /// <summary>
     /// The table is a table of the rows' count and the columns' count, with the selection's many; the header row is no node, so that
     /// each header is a column header in the table itself; each cell a cell, both with their column's index from 1; each row a row
-    /// with its item's index from 1, selected or not.
+    /// with its item's index from 1, selected or not, in the box of the rows, a row group after the headers that holds the rows'
+    /// count (row AX9).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - An extended table, r1 selected.
     ///
     /// Steps:
-    /// - Read the information of the table, the header row, the header of column 2, r1, and r1's cell of column 3.
+    /// - Read the information of the table, the header row, the header of column 2, r1, r1's parent, and r1's cell of column 3.
     ///
     /// Expected:
     /// - Table, multiselectable, 100 rows, 20 columns. No node for the header row. ColumnHeader, column 3, in the table. Row, row 2,
-    ///   selected. Cell, column 4.
+    ///   selected, in a RowGroup of 100, the table's last child. Cell, column 4.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -90,6 +91,10 @@ public sealed partial class TableTests
         Assert.Equal((SemanticsRole.ColumnHeader, 2), (header.Role, header.ColumnIndex));
         Assert.Same(table, header.Parent);
         Assert.Equal((SemanticsRole.Row, 1, AccessibilityStates.Selected), (row.Role, row.RowIndex, row.States & AccessibilityStates.Selected));
+        AccessibilityNode rows = row.Parent!;
+        Assert.Equal((SemanticsRole.RowGroup, 100), (rows.Role, rows.SizeOfSet));
+        Assert.Same(table, rows.Parent);
+        Assert.Same(rows, table.Children[^1]);
         Assert.Equal((SemanticsRole.Cell, 3), (cell.Role, cell.ColumnIndex));
     }
 

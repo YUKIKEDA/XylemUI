@@ -1,5 +1,6 @@
 // The window of row B4's table (design §13.1, "Table"), for the check with a screen reader (NVDA) of the rows' names: each row the
-// focus moves to is read by its cells' text (Issue #1460).
+// focus moves to is read by its cells' text (Issue #1460). "--tree" shows a tree table and "--empty" a table with no rows instead,
+// for the check of the box of the rows (row AX9, Issue #2455).
 using XylemUI;
 using XylemUI.Theme.Fluent;
 
@@ -17,13 +18,21 @@ internal static class Program
     // the window's locale whatever the user's languages are: the NVDA tests pass "--locale ja" and "--locale en" (Issues #1444 and
     // #1470), since a CI runner has English alone.
     [STAThread]
-    private static int Main(string[] args) =>
-        XylemApp.Run(
-            TableApp.Root,
+    private static int Main(string[] args)
+    {
+        int at = Array.IndexOf(args, "--locale");
+        string? tag = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        TableView view =
+            Array.IndexOf(args, "--tree") >= 0 ? TableView.Tree
+            : Array.IndexOf(args, "--empty") >= 0 ? TableView.Empty
+            : TableView.Files;
+        return XylemApp.Run(
+            () => TableApp.Root(view),
             new WindowOptions("Table", 480, 320)
             {
                 SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
-                ResolveLocale = args is ["--locale", string tag] ? (_, _) => Locale.Parse(tag) : null,
+                ResolveLocale = tag is null ? null : (_, _) => Locale.Parse(tag),
             }
         );
+    }
 }
