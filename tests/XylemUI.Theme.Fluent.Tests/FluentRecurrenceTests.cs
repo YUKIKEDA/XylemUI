@@ -51,6 +51,43 @@ public sealed class FluentRecurrenceTests
     }
 
     /// <summary>
+    /// A field the app names keeps its role and its sentence: they are the part's information, which the app's goes over value by
+    /// value (Issue #2540).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app in "en" of a field with "every 2 weeks on Monday and Wednesday, 10 times", to which the app gives the name
+    ///   "Repeats".
+    ///
+    /// Steps:
+    /// - Read the group; set the interval to 3 and read it again.
+    ///
+    /// Expected:
+    /// - A group "Repeats" described by the rule's sentence, of 2 weeks and then of 3.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Field_NamedByTheApp_KeepsItsRoleAndSentence()
+    {
+        Signal<RecurrenceRule?> value = Rule("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.RecurrenceField(value, Signal.Create(Monday)).Accessible(new AccessibilityInfo { Name = "Repeats" }),
+            Options(Light) with
+            {
+                SupportedLocales = [CldrLocales.En],
+            }
+        );
+        _ = app.PumpAndSettle();
+        Assert.Equal("Every 2 weeks on Monday and Wednesday, 10 times", Group().Description);
+
+        value.Set(Rule("FREQ=WEEKLY;INTERVAL=3;BYDAY=MO,WE;COUNT=10").Peek());
+        _ = app.PumpAndSettle();
+        Assert.Equal("Every 3 weeks on Monday and Wednesday, 10 times", Group().Description);
+
+        AccessibilityNodeInfo Group() => app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Group, "Repeats")));
+    }
+
+    /// <summary>
     /// The keys alone choose a kind and a weekday: the arrows change the kind and the focus stays on the list, Tab goes through the
     /// parts shown and stops once at the weekdays, the arrows go through them, and Space on the one weekday chosen makes the rule wrong without changing it.
     /// </summary>
