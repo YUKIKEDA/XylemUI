@@ -120,6 +120,12 @@ internal sealed partial class WindowInput
             hit = EnabledAncestor(hit);
         }
 
+        // A native view takes every press over it (design §5.0.6), so a title bar around it does not move the window there.
+        if (IsNativeView(hit))
+        {
+            return null;
+        }
+
         for (NodeHandle node = hit; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
         {
             if (_tree.Nodes.GetRef(node).Input is { } input)

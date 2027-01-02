@@ -32,6 +32,12 @@ public sealed unsafe partial class Win32Window
     internal Action? GestureFrameNeeded { get; set; }
 
     /// <summary>
+    /// Gets or sets what tells whether a native view takes the pointer at a point of the client area, in physical pixels: the window input's
+    /// <c>IsOverNativeView</c>; <see langword="null"/> for none.
+    /// </summary>
+    internal Func<int, int, bool>? NativeViewHitTest { get; set; }
+
+    /// <summary>
     /// Gets the window's DirectManipulation viewport: DirectManipulation's, made with the window, <see langword="null"/> when it
     /// could not be made, or the tests' (<see cref="UseTouchpadViewport"/>).
     /// </summary>
@@ -124,7 +130,7 @@ public sealed unsafe partial class Win32Window
         if (message == DmPointerHitTest)
         {
             uint win32 = (uint)((nuint)wParam & 0xFFFF);
-            if (PointerReader.TryGetType(win32, out POINTER_INPUT_TYPE type) && type == POINTER_INPUT_TYPE.PT_TOUCHPAD)
+            if (PointerReader.TryGetType(win32, out POINTER_INPUT_TYPE type) && type == POINTER_INPUT_TYPE.PT_TOUCHPAD && !IsCursorOverNativeView())
             {
                 touchpad.Viewport.SetContact(win32);
             }
@@ -133,6 +139,19 @@ public sealed unsafe partial class Win32Window
         }
 
         return message is WmMouseWheel or WmMouseHWheel && touchpad.DropsWheel;
+    }
+
+    // A native view scrolls by the wheel's messages, which Windows sends for a contact no viewport takes (design §5.0.6, "ポインタ").
+    private bool IsCursorOverNativeView()
+    {
+        POINT cursor;
+        if (NativeViewHitTest is not { } hitTest || GetCursorPos(&cursor) == BOOL.FALSE)
+        {
+            return false;
+        }
+
+        (int x, int y) = ToClient(cursor);
+        return hitTest(x, y);
     }
 
     private void ResizeTouchpad(WPARAM wParam, LPARAM lParam)

@@ -107,6 +107,11 @@ public sealed unsafe partial class WebViewController
 
         _layer = null;
         _site = null;
+
+        // The window that held the part tells its pointers' leave first (design §5.0.6, "ポインタ"); none is over a hidden page.
+        _entered.Clear();
+        _cursor = 0;
+        _dragged = false;
         if (_placement is { } placement)
         {
             placement.SetVisible(false);
@@ -249,7 +254,7 @@ public sealed unsafe partial class WebViewController
         _webView = webView;
         Configure();
         Listen();
-        Placed(new ComPlacement(composition, controller));
+        Placed(new ComPlacement(composition, controller, _environment));
     }
 
     // The browser is made: it goes in the layer the window gave meanwhile, and the navigation that waited starts.
@@ -315,6 +320,13 @@ public sealed unsafe partial class WebViewController
         Add(webView, WebView2.WebView.AddPermissionRequested, WebView2.Handlers.PermissionRequested, OnPermission, "add_PermissionRequested");
         Add(webView, WebView2.WebView.AddProcessFailed, WebView2.Handlers.ProcessFailed, OnProcessFailed, "add_ProcessFailed");
         Add(_controller, WebView2.Controller.AddZoomFactorChanged, WebView2.Handlers.ZoomFactorChanged, _ => ReadZoom(), "add_ZoomFactorChanged");
+        Add(
+            _composition,
+            WebView2.CompositionController.AddCursorChanged,
+            WebView2.Handlers.CursorChanged,
+            _ => CursorChangedByPage(),
+            "add_CursorChanged"
+        );
         void* webView4 = Com.Query(webView, WebView2.WebView4.Iid);
         if (webView4 != null)
         {
@@ -467,6 +479,14 @@ public sealed unsafe partial class WebViewController
         public readonly int Bottom = bottom;
     }
 
+    // Win32's POINT.
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct Point(int x, int y)
+    {
+        public readonly int X = x;
+        public readonly int Y = y;
+    }
+
     // COREWEBVIEW2_COLOR (WebView2.h line 3000): A, R, G, B, in that order.
     [StructLayout(LayoutKind.Sequential)]
     private readonly struct Argb(byte a, byte r, byte g, byte b)
@@ -477,9 +497,116 @@ public sealed unsafe partial class WebViewController
         public readonly byte B = b;
     }
 
-    // WebView2's composition controller, which the controller holds a reference of until Close.
-    private sealed class ComPlacement(void* composition, void* controller) : IBrowserPlacement
+    // WebView2's composition controller, which the controller holds a reference of until Close, as it does the environment that
+    // makes the pointer's descriptions.
+    private sealed class ComPlacement(void* composition, void* controller, void* environment) : IBrowserPlacement, IBrowserInput
     {
+        public void SendMouse(int kind, int keys, int data, int x, int y) =>
+            _ = ((delegate* unmanaged<void*, int, int, int, Point, int>)Com.Slot(composition, WebView2.CompositionController.SendMouseInput))(
+                composition,
+                kind,
+                keys,
+                data,
+                new Point(x, y)
+            );
+
+        // A description for each input, as WinUI 3 makes one (CreateCoreWebView2PointerInfo): WebView2 reads it during the call.
+        public void SendPointer(int kind, in BrowserPointer pointer)
+        {
+            void* environment3 = Com.Query(environment, WebView2.Environment3.Iid);
+            if (environment3 == null)
+            {
+                return;
+            }
+
+            void* info;
+            int made = ((delegate* unmanaged<void*, void**, int>)Com.Slot(environment3, WebView2.Environment3.CreateCoreWebView2PointerInfo))(
+                environment3,
+                &info
+            );
+            Com.Release(environment3);
+            if (made < 0 || info == null)
+            {
+                return;
+            }
+
+            _ = Com.PutInt(info, WebView2.PointerInfo.PutPointerKind, pointer.Kind);
+            _ = Com.PutInt(info, WebView2.PointerInfo.PutPointerId, pointer.PointerId);
+            _ = Com.PutInt(info, WebView2.PointerInfo.PutFrameId, (int)pointer.FrameId);
+            _ = Com.PutInt(info, WebView2.PointerInfo.PutPointerFlags, pointer.Flags);
+            var at = new Point(pointer.X, pointer.Y);
+            _ = ((delegate* unmanaged<void*, Point, int>)Com.Slot(info, WebView2.PointerInfo.PutPixelLocation))(info, at);
+            _ = ((delegate* unmanaged<void*, Point, int>)Com.Slot(info, WebView2.PointerInfo.PutPixelLocationRaw))(info, at);
+            _ = Com.PutInt(info, WebView2.PointerInfo.PutTime, (int)pointer.Time);
+            _ = Com.PutInt(info, WebView2.PointerInfo.PutHistoryCount, 1);
+            _ = ((delegate* unmanaged<void*, ulong, int>)Com.Slot(info, WebView2.PointerInfo.PutPerformanceCount))(info, pointer.PerformanceCount);
+            _ = Com.PutInt(info, WebView2.PointerInfo.PutButtonChangeKind, pointer.ButtonChange);
+            if (pointer.Kind == 3)
+            {
+                // PEN_MASK_PRESSURE, ROTATION, TILT_X, and TILT_Y.
+                _ = Com.PutInt(info, WebView2.PointerInfo.PutPenFlags, pointer.PenFlags);
+                _ = Com.PutInt(info, WebView2.PointerInfo.PutPenMask, 0xF);
+                _ = Com.PutInt(info, WebView2.PointerInfo.PutPenPressure, (int)pointer.Pressure);
+                _ = Com.PutInt(info, WebView2.PointerInfo.PutPenRotation, (int)pointer.Rotation);
+                _ = Com.PutInt(info, WebView2.PointerInfo.PutPenTiltX, pointer.TiltX);
+                _ = Com.PutInt(info, WebView2.PointerInfo.PutPenTiltY, pointer.TiltY);
+            }
+            else
+            {
+                // TOUCH_MASK_PRESSURE: the window knows no contact area or orientation of a touch.
+                _ = Com.PutInt(info, WebView2.PointerInfo.PutTouchFlags, 0);
+                _ = Com.PutInt(info, WebView2.PointerInfo.PutTouchMask, 0x4);
+                _ = Com.PutInt(info, WebView2.PointerInfo.PutTouchPressure, (int)pointer.Pressure);
+            }
+
+            _ = ((delegate* unmanaged<void*, int, void*, int>)Com.Slot(composition, WebView2.CompositionController.SendPointerInput))(
+                composition,
+                kind,
+                info
+            );
+            Com.Release(info);
+        }
+
+        public nint ReadCursor()
+        {
+            nint cursor;
+            return
+                ((delegate* unmanaged<void*, nint*, int>)Com.Slot(composition, WebView2.CompositionController.GetCursor))(composition, &cursor) >= 0
+                ? cursor
+                : 0;
+        }
+
+        // A WebView2 older than ICoreWebView2CompositionController3 takes no drag.
+        public int Drag(NativeViewDropKind kind, nint data, int keyState, int x, int y, int allowed)
+        {
+            void* composition3 = Com.Query(composition, WebView2.CompositionController.Iid3);
+            if (composition3 == null)
+            {
+                return 0;
+            }
+
+            int effect = allowed;
+            var at = new Point(x, y);
+            void* slot = Com.Slot(
+                composition3,
+                kind switch
+                {
+                    NativeViewDropKind.Enter => WebView2.CompositionController.DragEnter,
+                    NativeViewDropKind.Over => WebView2.CompositionController.DragOver,
+                    NativeViewDropKind.Leave => WebView2.CompositionController.DragLeave,
+                    _ => WebView2.CompositionController.Drop,
+                }
+            );
+            int hr = kind switch
+            {
+                NativeViewDropKind.Over => ((delegate* unmanaged<void*, int, Point, int*, int>)slot)(composition3, keyState, at, &effect),
+                NativeViewDropKind.Leave => ((delegate* unmanaged<void*, int>)slot)(composition3),
+                _ => ((delegate* unmanaged<void*, nint, int, Point, int*, int>)slot)(composition3, data, keyState, at, &effect),
+            };
+            Com.Release(composition3);
+            return hr >= 0 && kind != NativeViewDropKind.Leave ? effect : 0;
+        }
+
         public void SetParent(nint window) =>
             Com.Check(
                 ((delegate* unmanaged<void*, nint, int>)Com.Slot(controller, WebView2.Controller.PutParentWindow))(controller, window),
@@ -520,5 +647,11 @@ public sealed unsafe partial class WebViewController
         public void Detached() => owner.Detach();
 
         public void Refused() => owner.Fail();
+
+        public nint Cursor => owner._cursor;
+
+        public void Pointer(in NativeViewPointer pointer) => owner.Pointer(pointer);
+
+        public DragEffects Drop(in NativeViewDrop drop) => owner.Drop(drop);
     }
 }

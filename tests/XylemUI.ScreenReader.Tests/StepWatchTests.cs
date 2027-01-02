@@ -173,10 +173,10 @@ public sealed class StepWatchTests
     /// - A step started at 0 ms.
     ///
     /// Steps:
-    /// - Feed the input of nvda+shift+right at 1 ms; ask at 5,999 ms and 6,000 ms.
+    /// - Feed the input of nvda+shift+right at 1 ms; ask at 14,999 ms and 15,000 ms.
     ///
     /// Expected:
-    /// - Not done at either; over its limit at 6,000 ms and not at 5,999 ms; it waits for "the speech of NVDA's command".
+    /// - Not done at either; over its limit at 15,000 ms and not at 14,999 ms; it waits for "the speech of NVDA's command".
     /// </remarks>
     [Fact]
     public void IsOver_AKeyOfNvdaNotSpoken_ReachesTheLimitAndSaysWhatItWaitedFor()
@@ -185,9 +185,9 @@ public sealed class StepWatchTests
         watch.Start(Ms(0));
         watch.Feed(Text(Navigated), Ms(1));
 
-        Assert.False(watch.IsDone(Ms(6000)));
-        Assert.False(watch.IsOver(Ms(5999)));
-        Assert.True(watch.IsOver(Ms(6000)));
+        Assert.False(watch.IsDone(Ms(15_000)));
+        Assert.False(watch.IsOver(Ms(14_999)));
+        Assert.True(watch.IsOver(Ms(15_000)));
         Assert.Equal("the speech of NVDA's command", watch.Waiting);
     }
 
@@ -200,10 +200,10 @@ public sealed class StepWatchTests
     /// - A step started at 0 ms.
     ///
     /// Steps:
-    /// - Feed nothing; ask at 5,999 ms and 6,000 ms.
+    /// - Feed nothing; ask at 14,999 ms and 15,000 ms.
     ///
     /// Expected:
-    /// - Not done at either; over its limit at 6,000 ms and not at 5,999 ms; it waits for "NVDA's input of the key".
+    /// - Not done at either; over its limit at 15,000 ms and not at 14,999 ms; it waits for "NVDA's input of the key".
     /// </remarks>
     [Fact]
     public void IsOver_NoInput_ReachesTheLimitAndSaysWhatItWaitedFor()
@@ -211,10 +211,10 @@ public sealed class StepWatchTests
         var watch = new StepWatch();
         watch.Start(Ms(0));
 
-        Assert.False(watch.IsDone(Ms(5_999)));
-        Assert.False(watch.IsOver(Ms(5_999)));
-        Assert.False(watch.IsDone(Ms(6_000)));
-        Assert.True(watch.IsOver(Ms(6_000)));
+        Assert.False(watch.IsDone(Ms(14_999)));
+        Assert.False(watch.IsOver(Ms(14_999)));
+        Assert.False(watch.IsDone(Ms(15_000)));
+        Assert.True(watch.IsOver(Ms(15_000)));
         Assert.Equal("NVDA's input of the key", watch.Waiting);
     }
 
