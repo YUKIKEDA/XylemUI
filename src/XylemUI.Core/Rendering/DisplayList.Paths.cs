@@ -24,6 +24,9 @@ public sealed partial class DisplayList
     private KeptShapes<CurveShape>? _curves;
     private WaveShapes? _waves;
 
+    // The shape of a shadow that is drawn everywhere, also under what casts it.
+    private PathGeometry? _nothing;
+
     /// <summary>
     /// Gets the record of each path command.
     /// </summary>
@@ -118,53 +121,34 @@ public sealed partial class DisplayList
     public void DrawShadow(PathGeometry path, in PathShadow shadow)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (!(shadow.BlurRadius >= 0) || !float.IsFinite(shadow.BlurRadius))
+        CheckShadow(shadow);
+        if (path.TryGetBounds(out Vector2 low, out Vector2 high) && low.X < high.X && low.Y < high.Y)
         {
-            throw new ArgumentOutOfRangeException(nameof(shadow), shadow.BlurRadius, "The blur is negative or not a finite number.");
+            AppendShadow(path, default, isStroke: false, low, high, shadow);
         }
+    }
 
-        if (!float.IsFinite(shadow.Offset.X) || !float.IsFinite(shadow.Offset.Y))
+    /// <summary>
+    /// Appends the shadow of a line along the middle of a path, given in logical pixels: of a wavy line under text. It is drawn under the line
+    /// too, as the shadow of a glyph is, so it shows through a translucent one.
+    /// </summary>
+    /// <param name="path">The path. One that is written again casts the shadow it has now.</param>
+    /// <param name="stroke">How the line is drawn. Its paint is not used, and a width of 0 has no shadow.</param>
+    /// <param name="shadow">The shadow.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The blur is negative or not a finite number, the offset is not finite, or the width or the miter limit is not one
+    /// <see cref="DrawPath(PathGeometry, in Stroke)"/> takes.
+    /// </exception>
+    /// <exception cref="ArgumentException">A length of the dashes is negative or not a finite number, or all are 0.</exception>
+    internal void DrawShadow(PathGeometry path, in Stroke stroke, in PathShadow shadow)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        StrokeValues.Check(stroke, nameof(stroke));
+        CheckShadow(shadow);
+        if (stroke.Width > 0 && path.TryGetBounds(out Vector2 low, out Vector2 high))
         {
-            throw new ArgumentOutOfRangeException(nameof(shadow), shadow.Offset, "The offset is not finite.");
-        }
-
-        if (shadow.Color.A == 0 || !path.TryGetBounds(out Vector2 low, out Vector2 high) || low.X >= high.X || low.Y >= high.Y)
-        {
-            return;
-        }
-
-        if (CommandCount == _commands.Length)
-        {
-            Grow();
-        }
-
-        _commands[CommandCount++] = CommandTag.PathShadow;
-        _colors[_usedColors++] = shadow.Color.Packed;
-        _shapeStreams ??= new ShapeStreams();
-        float sigma = shadow.BlurRadius * 0.5f * Scale;
-        var blur = PathBlur.Of(sigma, _transform);
-
-        // The picture that is blurred has larger pixels the wider the blur is, and its shape's cells are made for them.
-        PathRecord shape = RecordOf(path, default, isStroke: false, low, high);
-        PathRecord cast = shape;
-        cast.Offset += shadow.Offset * Scale;
-        cast.Span /= blur.Step;
-        cast.LongSpan /= blur.Step;
-        shape.IsCutOut = true;
-        shape.Shadow = _usedPathShadows;
-        cast.IsCast = true;
-        GrowthCount += Room(ref _paths, _usedPaths, 2) + Room(ref _pathShadows, _usedPathShadows, 1);
-        _paths[_usedPaths++] = shape;
-        _paths[_usedPaths++] = cast;
-
-        // With the pixel an edge is smoothed over.
-        var reach = new Vector2((3 * sigma) + 1);
-        Vector2 from = (low * Scale) + cast.Offset - reach;
-        Vector2 to = (high * Scale) + cast.Offset + reach;
-        _pathShadows[_usedPathShadows++] = new PathShadowRecord(blur, from, to);
-        if (_opacityDepth > 0)
-        {
-            AccumulateLocal(from.X, from.Y, to.X, to.Y);
+            var reach = new Vector2(StrokeValues.Reach(stroke));
+            AppendShadow(path, stroke, isStroke: true, low - reach, high + reach, shadow);
         }
     }
 
@@ -286,6 +270,61 @@ public sealed partial class DisplayList
         }
 
         return 0;
+    }
+
+    private static void CheckShadow(in PathShadow shadow)
+    {
+        if (!(shadow.BlurRadius >= 0) || !float.IsFinite(shadow.BlurRadius))
+        {
+            throw new ArgumentOutOfRangeException(nameof(shadow), shadow.BlurRadius, "The blur is negative or not a finite number.");
+        }
+
+        if (!float.IsFinite(shadow.Offset.X) || !float.IsFinite(shadow.Offset.Y))
+        {
+            throw new ArgumentOutOfRangeException(nameof(shadow), shadow.Offset, "The offset is not finite.");
+        }
+    }
+
+    private void AppendShadow(PathGeometry path, in Stroke stroke, bool isStroke, Vector2 low, Vector2 high, in PathShadow shadow)
+    {
+        if (shadow.Color.A == 0)
+        {
+            return;
+        }
+
+        if (CommandCount == _commands.Length)
+        {
+            Grow();
+        }
+
+        _commands[CommandCount++] = CommandTag.PathShadow;
+        _colors[_usedColors++] = shadow.Color.Packed;
+        _shapeStreams ??= new ShapeStreams();
+        float sigma = shadow.BlurRadius * 0.5f * Scale;
+        var blur = PathBlur.Of(sigma, _transform);
+
+        // The picture that is blurred has larger pixels the wider the blur is, and its shape's cells are made for them.
+        PathRecord cast = RecordOf(path, stroke, isStroke, low, high);
+        PathRecord shape = isStroke ? RecordOf(_nothing ??= new PathBuilder().Build(), default, isStroke: false, default, default) : cast;
+        cast.Offset += shadow.Offset * Scale;
+        cast.Span /= blur.Step;
+        cast.LongSpan /= blur.Step;
+        shape.IsCutOut = true;
+        shape.Shadow = _usedPathShadows;
+        cast.IsCast = true;
+        GrowthCount += Room(ref _paths, _usedPaths, 2) + Room(ref _pathShadows, _usedPathShadows, 1);
+        _paths[_usedPaths++] = shape;
+        _paths[_usedPaths++] = cast;
+
+        // With the pixel an edge is smoothed over.
+        var reach = new Vector2((3 * sigma) + 1);
+        Vector2 from = (low * Scale) + cast.Offset - reach;
+        Vector2 to = (high * Scale) + cast.Offset + reach;
+        _pathShadows[_usedPathShadows++] = new PathShadowRecord(blur, from, to);
+        if (_opacityDepth > 0)
+        {
+            AccumulateLocal(from.X, from.Y, to.X, to.Y);
+        }
     }
 
     private void AppendPath(PathGeometry path, in Paint paint, in Stroke stroke, bool isStroke, Vector2 low, Vector2 high, float half)

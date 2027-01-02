@@ -209,6 +209,61 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The shadow of a wavy line under text is the wave moved and blurred, and it is drawn under the line too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer of 240 x 160 pixels and a display list at scale 1, over black.
+    ///
+    /// Steps:
+    /// - Draw a white shadow of a wave of thickness 10, 160 long and moved to (30.2, 60.7), offset by (7.3, 9.6), with each blur; read every
+    ///   pixel.
+    ///
+    /// Expected:
+    /// - Each pixel is, within 4 of 255, the shares of the band 10 wide around the curves convolved with the Gaussian of half the blur radius,
+    ///   inside the wave too.
+    /// </remarks>
+    /// <param name="blur">The blur radius.</param>
+    /// <param name="painted">Whether the paths' shaders are not ready.</param>
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(4, true)]
+    [InlineData(12, false)]
+    [InlineData(12, true)]
+    public void Shadow_OfAWave_IsItsConvolutionUnderItToo(float blur, bool painted) =>
+        ui.Invoke(() =>
+        {
+            var at = new Vector2(30.2f, 60.7f);
+            List<Vector2> upper = [];
+            List<Vector2> lower = [];
+            for (int i = 0; i <= 8 * 32; i++)
+            {
+                // Eight half waves, each a curve whose control point is 10 above or below the line.
+                int half = Math.Min(i / 32, 7);
+                float t = (i / 32f) - half;
+                float side = (half & 1) == 0 ? -10 : 10;
+                var normal = Vector2.Normalize(new Vector2(-side * 2 * (1 - (2 * t)), 20));
+                Vector2 middle = at + Offset + new Vector2((half + t) * 20, side * 2 * t * (1 - t));
+                upper.Add(middle - (5 * normal));
+                lower.Add(middle + (5 * normal));
+            }
+
+            lower.Reverse();
+            Compare(
+                list =>
+                {
+                    list.PushTransform(Matrix3x2.CreateTranslation(at));
+                    list.DrawShadow(new WaveShapes().Get(10, 0, 160), new Stroke(White, 10), new PathShadow(White, Offset, blur));
+                    list.Pop();
+                },
+                Blurred([.. upper, .. lower], blur / 2),
+                tolerance: 4,
+                layers: painted ? 0 : 3,
+                painted: painted
+            );
+        });
+
+    /// <summary>
     /// In a clip and an opacity group the shadow is cut and faded as another command is, also where a layer's corner is not the window's.
     /// </summary>
     /// <remarks>

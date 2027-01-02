@@ -3751,7 +3751,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
 
     // The shadow of a path (design §5.0, "How the shadow of a path is drawn"): the shape is drawn into a layer, which is blurred along its
     // rows into a second one and down its columns into a third, whose pixels Blur.Step physical ones wide; and the last is drawn around
-    // the shape and not in it. The layers hold what shows in the target. Returns the next instance.
+    // the shape and not in it; the shape of a shadow that is drawn everywhere is empty. The layers hold what shows in the target. Returns the
+    // next instance.
     // One body serves every list, written as the scoped list's: a list without states or groups gives no state (-1) and an alpha of 1, and
     // a copy for each kind of list was about 10 KB more in every app.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -3771,7 +3772,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ref readonly PathRecord shape = ref command.Shape;
         ref readonly PathRecord cast = ref command.Cast;
         PathBlur blur = command.Shadow.Blur;
-        if (shape.Cells is not { Cells.IsEmpty: false } cells || cast.Cells is not { Cells.IsEmpty: false } castCells)
+        if (shape.Cells is not { } cells || cast.Cells is not { Cells.IsEmpty: false } castCells)
         {
             return i;
         }

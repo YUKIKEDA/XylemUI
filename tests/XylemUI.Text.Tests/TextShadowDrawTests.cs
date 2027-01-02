@@ -478,8 +478,7 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
-    /// A shadow without blur of a wavy line is the wave, moved; a blurred one is an even band as high as the wave reaches, of the share the
-    /// wave covers.
+    /// The shadow of a wavy line is the wave, moved, with a blur too (https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8298832912).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -490,11 +489,11 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
     /// - Mount and draw.
     ///
     /// Expected:
-    /// - One blurred shadow of the text's width, moved by (3, 4), twice as high as the line is thick, with 0.58 of the red's alpha. Of the
-    ///   two waves of the second text, the green one is at (3, 4) from the text's own.
+    /// - One blurred shadow in red: of the shape of the text's own wave, as wide a line, moved by (3, 4), and left out nowhere. Of the two
+    ///   waves of the second text, the green one is at (3, 4) from the text's own.
     /// </remarks>
     [Fact]
-    public void Draw_AWavyLine_HasAWavyShadowOrABand() =>
+    public void Draw_AWavyLine_HasAWavyShadow() =>
         ui.Invoke(() =>
         {
             using var scene = new TextScene(_font);
@@ -506,15 +505,13 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
             );
 
             List<Item> items = Read(scene);
-            Item band = Assert.Single(items, i => i.Tag == CommandTag.Shadow);
+            Item blurred = Assert.Single(items, i => i.Tag == CommandTag.PathShadow);
             Item[] waves = [.. items.Where(i => i.Tag == CommandTag.Path)];
 
-            float thickness = _font.Decorations.StrikeoutSize!.Value * Size / _font.UnitsPerEm;
-            Assert.Equal(new Color(Red.R, Red.G, Red.B, 148), band.Color);
-            Assert.Equal((3, (4 * N) + 3), (band.X, band.Right), new Near());
-            Assert.Equal(2 * thickness, band.Bottom - band.Y, 2);
+            Assert.Equal(Red, blurred.Color);
             Assert.Equal([Ink, Green, Ink], waves.Select(w => w.Color));
-            Assert.Equal((waves[0].Y + 4, waves[2].X + 3), ((band.Y + band.Bottom) / 2, waves[1].X), new Near());
+            Assert.Equal((waves[0].X + 3, waves[0].Y + 4), (blurred.X, blurred.Y), new Near());
+            Assert.Equal(waves[2].X + 3, waves[1].X, 2);
             Assert.Equal(waves[2].Y + 4, waves[1].Y, 2);
         });
 
@@ -904,6 +901,15 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                 case CommandTag.Path:
                     PathCommand path = reader.ReadPath();
                     items.Add(new Item(tag, path.Color, 0, path.Record.Offset.X, path.Record.Offset.Y));
+                    break;
+                case CommandTag.PathShadow:
+                    PathShadowCommand shadow = reader.ReadPathShadow();
+                    ReadOnlySpan<PathRecord> paths = scene.Window.List.Paths;
+                    Assert.True(shadow.Shape.Path.Verbs.IsEmpty);
+                    Assert.Contains(paths.ToArray(), p =>
+                        !p.IsCast && p.Path == paths[shadow.Index + 1].Path && p.Stroke.Width == paths[shadow.Index + 1].Stroke.Width
+                    );
+                    items.Add(new Item(tag, shadow.Color, 0, shadow.Cast.Offset.X, shadow.Cast.Offset.Y));
                     break;
                 case CommandTag.PushOpacity:
                     _ = reader.ReadGroup();

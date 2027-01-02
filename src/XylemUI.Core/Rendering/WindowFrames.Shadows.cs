@@ -259,9 +259,16 @@ internal sealed partial class WindowFrames
 
         if (style == DecorationStyle.Wavy)
         {
-            // Until the shadows of paths can blur the wave itself (row R5, PR #2018), it is an even band as high as the wave reaches, of the
-            // share the wave covers: 0.58 of it, whatever the thickness.
-            DrawEvenShadow(from, to, center, 2 * thickness, 0.58f, shadow);
+            // The wave itself, blurred (the decision https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8298832912).
+            if (thickness > 0)
+            {
+                _building.PushTransform(Matrix3x2.CreateTranslation(from, center));
+                var ink = new Stroke(new Paint(shadow.Color), thickness);
+                var blurred = new PathShadow(shadow.Color, shadow.Offset, shadow.BlurRadius);
+                _building.DrawShadow(_building.Waves.Get(thickness, from - origin, to - from), ink, blurred);
+                _building.Pop();
+            }
+
             return;
         }
 

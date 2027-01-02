@@ -30,6 +30,8 @@ namespace XylemUI.E2E;
 //   shade-10, -100           cards that are one ticket filled, over its shadow of a blur of 16 (three layers each)
 //   shade-wide               one ticket of 1,440 x 880 over its shadow of a blur of 64
 //   bare-10, -100, -wide     the cards of shade-N, without a shadow
+//   waves-1, -20             wavy lines under text, 600 long and 1.5 thick, over their shadows of a blur of 4
+//   bands-1, -20             the same lines over even bands of that blur, as the shadows were before (Issue #1736)
 //   curves, curves-turned    500 cells with a dashed line, an ellipse, an arc, and a sector, and no path; each cell turned
 //   boxes, boxes-turned      500 rounded boxes with a border and a shadow, and no path; each turned (Issue #1886)
 // With -gradient after the name, the paths and the curves of the scene are painted with a gradient of two colors.
@@ -484,6 +486,7 @@ internal static unsafe class PathCost
         private readonly PathGeometry[] _paths;
         private readonly int _cards;
         private readonly int _shaded;
+        private readonly bool _isWavy;
         private readonly int _size;
         private readonly Font? _font;
         private readonly ShapedGlyph[] _glyphs = [];
@@ -509,11 +512,13 @@ internal static unsafe class PathCost
             _cards = scene is "cards-1" or "cards-10" or "cards-100" or "plain-1" or "plain-10" or "plain-100" or "nested-10" or "scrolled-10"
                 ? int.Parse(scene.AsSpan(scene.IndexOf('-') + 1), CultureInfo.InvariantCulture)
                 : 0;
+            _isWavy = scene.StartsWith("waves-", StringComparison.Ordinal) || scene.StartsWith("bands-", StringComparison.Ordinal);
             _shaded = scene switch
             {
                 "shade-10" or "bare-10" => 10,
                 "shade-100" or "bare-100" => 100,
-                "shade-wide" or "bare-wide" => 1,
+                "shade-wide" or "bare-wide" or "waves-1" or "bands-1" => 1,
+                "waves-20" or "bands-20" => 20,
                 _ => 0,
             };
             if (scene == "glyphs")
@@ -532,7 +537,7 @@ internal static unsafe class PathCost
                 "links" => [.. Enumerable.Range(0, _size > 0 ? _size : Links).Select(static _ => new PathGeometry())],
                 "icons" or "icons-moving" => [.. Enumerable.Range(0, _size > 0 ? FewIcons : Icons).Select(Icon)],
                 "none" or "glyphs" or "curves" or "curves-turned" or "boxes" or "boxes-turned" => [],
-                _ when _shaded > 0 => [Ticket()],
+                _ when _shaded > 0 => _isWavy ? [] : [Ticket()],
                 _ => throw new ArgumentException($"There is no scene {scene}.", nameof(scene)),
             };
         }
@@ -672,6 +677,12 @@ internal static unsafe class PathCost
 
         private void Shaded(DisplayList list, int index)
         {
+            if (_isWavy)
+            {
+                Wavy(list, 40.3f, 40.6f + (index * 40));
+                return;
+            }
+
             bool isWide = _shaded == 1;
             list.PushTransform(
                 isWide
@@ -684,6 +695,29 @@ internal static unsafe class PathCost
             }
 
             list.FillPath(_paths[0], Fill);
+            list.Pop();
+        }
+
+        private void Wavy(DisplayList list, float x, float y)
+        {
+            const float Length = 600;
+            const float Thickness = 1.5f;
+            var shade = new Color(0, 0, 0, 0x80);
+            var offset = new Vector2(1, 2);
+            PathGeometry wave = list.Waves.Get(Thickness, 0, Length);
+            if (_scene[0] == 'b')
+            {
+                var even = new Color(0, 0, 0, (byte)(0x80 * 0.58f));
+                list.DrawRectShadow(x, y - Thickness, Length, 2 * Thickness, new TextShadow(even, offset, 4));
+            }
+
+            list.PushTransform(Matrix3x2.CreateTranslation(x, y));
+            if (_scene[0] == 'w')
+            {
+                list.DrawShadow(wave, new Stroke(_ink, Thickness), new PathShadow(shade, offset, 4));
+            }
+
+            list.DrawPath(wave, new Stroke(_ink, Thickness));
             list.Pop();
         }
 
