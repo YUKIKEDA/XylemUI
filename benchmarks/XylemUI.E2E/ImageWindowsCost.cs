@@ -85,8 +85,8 @@ internal static class ImageWindowsCost
         report.Number("textures", textures);
         ImageDecodeQueue.DecodeForTests = null;
 
-        // The scene is not the one it says it is when the windows of one cache do not share the 100.
-        return textures == 100 * caches.Count ? 0 : 1;
+        // The scene is not the one it says it is when the two windows do not share one cache and its 100 images.
+        return caches.Count == 1 && textures == 100 ? 0 : 1;
     }
 
     public static int Renderers(int frames, bool warp)
