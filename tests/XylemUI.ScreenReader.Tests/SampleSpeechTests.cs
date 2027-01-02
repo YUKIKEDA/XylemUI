@@ -2401,7 +2401,7 @@ public sealed class SampleSpeechTests
 
     /// <summary>
     /// Row B12a's calendar of a segmented field (design §13.1, "カレンダーのボタン（行 B12a）") opens from a segment on Alt+Down as a
-    /// dialog named as a calendar date picker's, at the field's day in the grid; the day chosen closes it, and the focus goes back to
+    /// group named as a calendar date picker's, at the field's day in the grid; the day chosen closes it, and the focus goes back to
     /// the segment it came from, read with the time kept.
     /// </summary>
     /// <remarks>
@@ -2414,9 +2414,8 @@ public sealed class SampleSpeechTests
     ///   object back (NVDA+Shift+Left).
     ///
     /// Expected:
-    /// - Alt+Down reads the dialog "日付の選択" ("Select date") and the 5th, a data item, selected (the field's day); Right reads the
-    ///   6th; Enter reads the
-    ///   minutes, a spin button at 05; the object before them is the hour at 13, the time kept.
+    /// - Alt+Down reads the group "日付の選択" ("Select date") once and the 5th, a data item, selected (the field's day); Right
+    ///   reads the 6th; Enter reads the minutes, a spin button at 05; the object before them is the hour at 13, the time kept.
     /// </remarks>
     /// <param name="locale">The locale.</param>
     [Theory]
@@ -2436,7 +2435,8 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Calendar", locale, keys.Text);
 
-        log.AssertSaid(open, "日付の選択 ダイアログ", "Select date dialog");
+        log.AssertSaid(open, "日付の選択 グループ", "Select date grouping");
+        AssertSaidOnce(log, open, chosen, log.InLocale("日付の選択", "Select date"));
         log.AssertSaid(open, $"5日、{JapaneseDate(day)} データ項目 選択", $"5, {EnglishDate(day)} data item selected");
         log.AssertSaid(next, $"6日、{JapaneseDate(day.AddDays(1))} データ項目", $"6, {EnglishDate(day.AddDays(1))} data item");
         log.AssertSaid(chosen, "分 スピンボタン 05", "Minute spin button 05");
@@ -3108,6 +3108,44 @@ public sealed class SampleSpeechTests
         {
             log.Fail($"After step {start}, NVDA said nothing with \"Trip dates\".");
         }
+    }
+
+    /// <summary>
+    /// The calendar of a calendar date picker is read with its name once, a group, and with the day the focus comes to (design §13.1,
+    /// "CalendarDatePicker", "a11y"; Issue #2408).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/TextInput, on today's date: its last part, an empty range of dates, the last two stops of Tab. Tab has stopped
+    ///   nowhere yet.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Press Shift+Tab, which enters the range at its end field; press Alt+Down; press Right.
+    ///
+    /// Expected:
+    /// - Alt+Down reads the group "日付の選択" ("Select date") once and today, a data item; Right reads the day after today.
+    /// </remarks>
+    /// <param name="locale">The case's locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void TextInput_TheCalendarOfARange_IsReadWithItsNameOnceAndTheDay(string locale)
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+        DateOnly tomorrow = today.AddDays(1);
+        var keys = new KeySteps();
+        _ = keys.Add("shift+tab");
+        int open = keys.Add("alt+down");
+        _ = keys.Add("wait:400");
+        int next = keys.Add("right");
+
+        SpeechLog log = NvdaRun.Run("TextInput", locale, keys.Text);
+
+        log.AssertSaid(open, "日付の選択 グループ", "Select date grouping");
+        AssertSaidOnce(log, open, next, log.InLocale("日付の選択", "Select date"));
+        log.AssertSaid(open, $"{today.Day}日、{JapaneseDate(today)}、今日 データ項目", $"{today.Day}, {EnglishDate(today)}, Today data item");
+        log.AssertSaid(next, $"{tomorrow.Day}日、{JapaneseDate(tomorrow)} データ項目", $"{tomorrow.Day}, {EnglishDate(tomorrow)} data item");
     }
 
     /// <summary>
