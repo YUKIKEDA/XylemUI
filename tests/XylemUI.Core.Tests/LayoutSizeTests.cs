@@ -61,6 +61,74 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A layout made outside a frame, by a part that needs its places at once, gives everything a frame's own layout gives with the next
+    /// frame, which also draws.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 400 x 300 with a box 100 x 50 that scrolls, holding a box 20 high, and a layout size state and a watcher on the inner
+    ///   box; and a row 150 wide of 3 boxes of 50 and a button of 30, which hides what does not fit.
+    ///
+    /// Steps:
+    /// - Mount. Make the inner box 80 high, the row 100 wide, and add a second box that scrolls, 60 x 20; lay the tree out, outside a
+    ///   frame. Read the values. Run the frame. Run a frame more.
+    ///
+    /// Expected:
+    /// - The layout alone writes nothing. The frame writes the height 80, the range 30, the new box's viewport 60 x 20, and 2 hidden
+    ///   boxes, tells the watcher, and presents once; the frame after it presents nothing.
+    /// </remarks>
+    [Fact]
+    public void LayoutOutsideAFrame_TheNextFrameWritesItsValuesAndDraws() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var size = new LayoutSizeState();
+            var range = new ScrollState();
+            var added = new ScrollState();
+            var overflow = new OverflowState();
+            var watcher = new CountingWatcher();
+            Element inner = default;
+            Element row = default;
+            scene.Mount(() =>
+            {
+                inner = Box().Height(20).LayoutSize(size);
+                row = Row([.. Enumerable.Range(0, 3).Select(static _ => Box().Width(50).Height(20)), Box().Width(30).Height(20).OverflowButton()])
+                    .Width(150)
+                    .OverflowItems(overflow);
+                return Column(Box(inner).Width(100).Height(50).Overflow(Overflow.Scroll, Overflow.Scroll).ScrollState(range), row)
+                    .AlignItems(AlignItems.FlexStart);
+            });
+            scene.Tree.SetNodeWatcher(inner.Node, watcher);
+            int presents = scene.Target.Presents;
+
+            _ = inner.Height(80);
+            _ = row.Width(100);
+            UiTree.Current = scene.Tree;
+            try
+            {
+                Element box = Box().Width(60).Height(20).Overflow(Overflow.Scroll, Overflow.Scroll).ScrollState(added);
+                scene.Tree.AppendChild(scene.Root.Node, box.Node);
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            LayoutEngine.RunLayoutPass(scene.Tree);
+            Assert.Equal((20, 0, default(Size), 0, 0), Values());
+
+            scene.Scheduler.Run();
+            Assert.Equal((80, 30, new Size(60, 20), 2, 1), Values());
+            Assert.Equal(presents + 1, scene.Target.Presents);
+
+            scene.Frames.RunFrame();
+            Assert.Equal(presents + 1, scene.Target.Presents);
+
+            (float, float, Size, int, int) Values() =>
+                (size.Size.Get().Height, range.MaxOffset.Get().Y, added.Viewport.Get(), overflow.HiddenCount.Get(), watcher.Layouts);
+        });
+
+    /// <summary>
     /// A state made before its node keeps 0 by 0 until the node is laid out; attached to a node already laid out, it takes the node's size
     /// at once; attached to another node, it follows that one and leaves the first.
     /// </summary>
@@ -769,6 +837,15 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
         UiTree tree = element.TreeOrThrow();
         tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { FlexGrow = 1 });
         return element;
+    }
+
+    private sealed class CountingWatcher : INodeWatcher
+    {
+        public int Layouts { get; private set; }
+
+        public void AfterLayout() => Layouts++;
+
+        public void DisabledChanged() { }
     }
 
     private sealed class Scene(float width = 400, float height = 300) : IDisposable

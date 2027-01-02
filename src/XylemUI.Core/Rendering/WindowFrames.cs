@@ -862,7 +862,8 @@ internal sealed partial class WindowFrames
 
     // One layout pass of the frame: the materialization stage, which makes the rows each virtualized list's range needs and takes out
     // the others (design §2.10, §3.4), then the layout of the requests; then the rounds of both while a list's range is not filled.
-    // Returns whether there was a request to lay out after the materialization stage, and notes the display lists its roots are in.
+    // Returns whether there was a request to lay out after the materialization stage, or one was laid out outside a frame since the last
+    // (UiWindow.LaidOutOutside), and notes the display lists the roots are in.
     private bool LayOut(bool popups, ref bool mainLayout)
     {
         SkipToMark();
@@ -870,6 +871,15 @@ internal sealed partial class WindowFrames
         _ = _tree.Materialize(_window, 0);
         bool layout = _window.LayoutRoots.Count > 0;
         mainLayout |= layout && (!popups || NoteLayoutRoots());
+
+        // The requests laid out outside a frame are gone, and with them which lists they were in: all are built.
+        if (_window.LaidOutOutside)
+        {
+            _window.LaidOutOutside = false;
+            layout = true;
+            mainLayout = true;
+        }
+
         LayoutEngine.RunLayoutPass(_window);
 
         // Rows shorter than their estimate may leave a list's range unfilled: the list makes more and lays its box out again, in
