@@ -6531,11 +6531,24 @@ public sealed class MarkdownDocument
   - **右クリックのメニュー（決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)））:** 「コピー」と「すべて選択」の 2 つを出す。選んだ文字が無い時は「コピー」を使えなくする（決定（[PR #2210 のコメント 8115016935](https://github.com/YUKIKEDA/XylemUI/pull/2210#issuecomment-8115016935)））。「Markdown としてコピー」は、元の Markdown を知る行 DV5 の `XylemUI.Markdown` が、この 2 つの後に足す
   - **キー（決定（[PR #2016 のコメント 8111025659](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8111025659)））:** Ctrl+C でコピー、Ctrl+A ですべて選択（macOS は Cmd）。上の「キーと動作」の表の `DocumentView` の行である
 - **見た目の口（決定（[PR #2016 のコメント 8087768467](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8087768467)））:** アプリは `DocumentViewOptions.Look` に `DocumentLook` を渡して、見出しの字、コードの字、引用の飾り、区切り、間隔、表の見出しのセルの字を変える。`DocumentLook` のメンバーの名前（`Heading`・`Code`・`CodeBlock`・`Quote`・`Rule`・`BlockGap`・`CellGap`・`HeaderCell`）は決定（[PR #2016 のコメント 8088095072](https://github.com/YUKIKEDA/XylemUI/pull/2016#issuecomment-8088095072)）である。`Fluent.DocumentView` は、Fluent の値を入れた `DocumentLook` を渡す。flutter_markdown 0.7.7 も、見出し・コード・引用・区切りの見た目を公開の `MarkdownStyleSheet` で受け（`lib/src/style_sheet.dart` 9・554・557・656・665 行目）、WCT の `MarkdownTextBlock` も公開の属性で受ける（rel/7.1.2 の `Microsoft.Toolkit.Uwp.UI.Controls.Markdown/MarkdownTextBlock/MarkdownTextBlock.Properties.cs` 434・599・608・618 行目）
-  - **引用の飾りと一覧の字下げ（行 DV6。形は [決定（Issue #2344 のコメント 8302355910）](https://github.com/YUKIKEDA/XylemUI/issues/2344#issuecomment-8302355910)、型と名前はオーナーの確認待ち）:** 引用を行に分けるので、`Quote` は引用の全体を包む関数でなく、1 つの枠を行ごとに切った切れを描く関数にする。部品は、引用の中の行ごとに、その行の中身（前の行との間の空きを含む）と、引用の最初の行か・最後の行かを渡す。見た目は、上の線を最初の切れだけに、下の線を最後の切れだけに描き、左右の線と背景をどの切れにも描けば、1 つの枠に見える。CSS の `box-decoration-break` の既定 `slice`（CSS Fragmentation Level 3）が、ページや段に分かれた箱を描く形と同じである。入れ子の引用は、内の引用の切れを外の引用の切れで包む。一覧の字下げは `DocumentLook` に足す新しい値で、既定は字の大きさの 2.5 倍（Chromium の 16px の字で 40px）である。提案する形:
+  - **引用の飾りと一覧の字下げ（行 DV6。形は [決定（Issue #2344 のコメント 8302355910）](https://github.com/YUKIKEDA/XylemUI/issues/2344#issuecomment-8302355910)、型と名前は [決定（Issue #2344 のコメント 8302444524）](https://github.com/YUKIKEDA/XylemUI/issues/2344#issuecomment-8302444524)）:** 引用を行に分けるので、`Quote` は引用の全体を包む関数でなく、1 つの枠を行ごとに切った切れを描く関数にする。部品は、引用の中の行ごとに、その行の中身（前の行との間の空きを含む）と、引用の最初の行か・最後の行かを渡す。見た目は、上の線を最初の切れだけに、下の線を最後の切れだけに描き、左右の線と背景をどの切れにも描けば、1 つの枠に見える。CSS の `box-decoration-break` の既定 `slice`（CSS Fragmentation Level 3）が、ページや段に分かれた箱を描く形と同じである。入れ子の引用は、内の引用の切れを外の引用の切れで包む。一覧の字下げは `DocumentLook` に足す新しい値で、既定は字の大きさの 2.5 倍（Chromium の 16px の字で 40px）である。決定した形と、アプリの書き方の例（左の帯と背景、上下の角の丸み）:
     ```csharp
-    public Func<QuoteSlice, Element> Quote { get; init; } = static slice => slice.Content;   // 型と名前は確認待ち
-    public readonly record struct QuoteSlice(Element Content, bool IsFirst, bool IsLast);      // 名前は確認待ち
-    public float? ListIndent { get; init; }   // 一覧の字下げ。null は字の大きさの 2.5 倍。名前は確認待ち
+    // DocumentLook
+    public Func<QuoteSlice, Element> Quote { get; init; } = static slice => slice.Content;
+    public float? ListIndent { get; init; }   // 一覧の左の端から中身の始まりまで。null は字の大きさの 2.5 倍
+
+    public readonly record struct QuoteSlice(Element Content, bool IsFirst, bool IsLast);
+
+    // アプリ
+    var look = new DocumentLook
+    {
+        Quote = slice => Box(slice.Content)
+            .Padding(12, slice.IsFirst ? 8 : 0, 8, slice.IsLast ? 8 : 0)
+            .Background(quoteBackground)
+            .Border(new BorderWidths(3, 0, 0, 0), quoteBar)
+            .CornerRadius(new CornerRadii(slice.IsFirst ? 4 : 0, slice.IsFirst ? 4 : 0, slice.IsLast ? 4 : 0, slice.IsLast ? 4 : 0)),
+        ListIndent = 24,
+    };
     ```
   - **既定の形（`DocumentLook.Plain`）が見せるもの:** ほかの Primitives と同じく、色・大きさ・書体を自分では持たない。見出しと表の見出しのセルと強調（Strong）は太字、Emphasis は斜体、取り消し線と下線は線で見分けられる。コードの印は `Code` の字で描くので、既定では周りの文字と見分けられない。アプリかテーマが等幅の書体を渡す。区切りは中身のない箱で、線は描かず、ブロックの間の空きだけになる。引用は飾りが無く、中のブロックをそのまま並べる。一覧の点と番号、チェックの四角は、既定でも文字で出し、一覧の字下げは字の大きさの 2.5 倍である（行 DV6）
 - **コードブロック:** コードの欄と同じ行の描き方と `LineTokenizer` を使う。言語の名前から tokenizer を引く関数をアプリが `DocumentViewOptions.TokenizerFor` で渡す。折り返さず横にスクロールし、行番号は出さない。高さは中身のとおりで、縦にはスクロールしない
