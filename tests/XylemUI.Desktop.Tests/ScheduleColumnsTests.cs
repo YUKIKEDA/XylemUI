@@ -334,7 +334,7 @@ public sealed class ScheduleColumnsTests
     [UiFact]
     public async Task AllDay_IsInItsColumns()
     {
-        Appointment<string>[] data = [AllDay("trip", 0, 2, "a")];
+        Appointment<string>[] data = [AllDay("trip", 0, 3, "a")];
         ScheduleOptions<string> options = Options(ScheduleView.ResourceDays(3));
         await using Scene days = await StartAsync(_ => data, options);
         await using Scene people = await StartAsync(_ => data, options with { ResourceLayout = ScheduleResourceLayout.ResourcesFirst });
