@@ -1221,6 +1221,9 @@ public static partial class Primitive
         // The filter the rows were last filtered by, to tell a new one from an items change.
         private IReadOnlyList<DataGridFilter<TColumnKey>>? _filtered;
 
+        // The kinds of the cell texts of each column a filter or a value list read (Kinds), for the items they were made of.
+        private readonly Dictionary<TColumnKey, Kinds> _kinds = new(ColumnKeys);
+
         public RowOrder(
             IReadOnlySignal<IReadOnlyList<T>> items,
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
@@ -1478,51 +1481,30 @@ public static partial class Primitive
             }
             else
             {
-                T[] left = Kept(items, others, _rowFilter is { } rowFilter ? PeekOf(rowFilter) : null, out _);
-                LocaleData locale = PeekOf(_locale);
-                bool use24 = _use24 is { } hours && PeekOf(hours);
-
-                // The first item of each text, whose value places the text in the column's order.
-                var first = new Dictionary<string, int>(StringComparer.Ordinal);
-                for (int i = 0; i < left.Length; i++)
+                // The kinds the items the other filters leave hold, in the column's order.
+                int[] left = KeptAt(items, others, _rowFilter is { } rowFilter ? PeekOf(rowFilter) : null, out bool hid);
+                Kinds kinds = KindsOf(column, items);
+                bool[]? seen = null;
+                if (hid)
                 {
-                    string text = column.Text(left[i], locale, use24);
-                    if (text.Length == 0)
+                    seen = new bool[kinds.Texts.Length];
+                    foreach (int item in left)
                     {
-                        blank = true;
-                    }
-                    else
-                    {
-                        _ = first.TryAdd(text, i);
+                        seen[kinds.Of[item]] = true;
                     }
                 }
 
-                var order = new (string Text, int Item)[first.Count];
-                int at = 0;
-                foreach (KeyValuePair<string, int> pair in first)
+                int[] ranked = kinds.Ranked();
+                values.Capacity = ranked.Length + 1;
+                foreach (int kind in ranked)
                 {
-                    order[at++] = (pair.Key, pair.Value);
+                    if (seen is null || seen[kind])
+                    {
+                        values.Add(kinds.Texts[kind]);
+                    }
                 }
 
-                // The texts in the order of their first items' values, as the column's sort compares them; equal values by their texts.
-                var firsts = new T[order.Length];
-                int[] indexes = new int[order.Length];
-                for (int i = 0; i < order.Length; i++)
-                {
-                    (firsts[i], indexes[i]) = (left[order[i].Item], i);
-                }
-
-                DataGridSortKeys keys = column.SortKeys(firsts);
-                Array.Sort(indexes, (x, y) =>
-                {
-                    int compared = keys.Compare(x, y);
-                    return compared != 0 ? compared : string.CompareOrdinal(order[x].Text, order[y].Text);
-                });
-                values.Capacity = order.Length + 1;
-                foreach (int index in indexes)
-                {
-                    values.Add(order[index].Text);
-                }
+                blank = kinds.Blank >= 0 && (seen is null || seen[kinds.Blank]);
             }
 
             if (blank)
@@ -1572,6 +1554,20 @@ public static partial class Primitive
         // The items a filter and a condition leave, in the items' order; hid tells whether they left out an item.
         private T[] Kept(IReadOnlyList<T> items, IReadOnlyList<DataGridFilter<TColumnKey>> filter, Func<T, bool>? condition, out bool hid)
         {
+            int[] at = KeptAt(items, filter, condition, out hid);
+            var kept = new T[at.Length];
+            for (int i = 0; i < kept.Length; i++)
+            {
+                kept[i] = items[at[i]];
+            }
+
+            return kept;
+        }
+
+        // The indexes of the items a filter and a condition leave, in the items' order. The grid's own filter compares the kind
+        // numbers of the cells (Kinds), so that it reads no cell text and looks up no text once the kinds are made.
+        private int[] KeptAt(IReadOnlyList<T> items, IReadOnlyList<DataGridFilter<TColumnKey>> filter, Func<T, bool>? condition, out bool hid)
+        {
             IReadOnlyList<IDataGridColumn<T, TColumnKey>> columns = PeekOf(_columns);
             var by = new List<(IDataGridColumn<T, TColumnKey> Column, IReadOnlySet<string> Hidden)>(filter.Count);
             foreach (DataGridFilter<TColumnKey> one in filter)
@@ -1591,28 +1587,44 @@ public static partial class Primitive
                 }
             }
 
-            T[] kept;
+            int[] kept;
+            int n;
             if (_filterRows is { } filterRows && by.Count > 0)
             {
                 IReadOnlyList<int> indexes = filterRows(items, filter);
-                kept = new T[indexes.Count];
+                kept = new int[indexes.Count];
                 for (int i = 0; i < kept.Length; i++)
                 {
-                    kept[i] = items[indexes[i]];
+                    kept[i] = indexes[i];
                 }
+
+                n = kept.Length;
             }
             else if (by.Count > 0)
             {
-                LocaleData locale = PeekOf(_locale);
-                bool use24 = _use24 is { } hours && PeekOf(hours);
-                var list = new List<T>(items.Count);
-                for (int i = 0; i < items.Count; i++)
+                // For each filtered column, its items' kinds and whether each kind is hidden.
+                var hides = new (int[] Of, bool[] Hidden)[by.Count];
+                for (int c = 0; c < hides.Length; c++)
                 {
-                    T item = items[i];
-                    bool shows = true;
-                    foreach ((IDataGridColumn<T, TColumnKey> column, IReadOnlySet<string> hidden) in by)
+                    (IDataGridColumn<T, TColumnKey> column, IReadOnlySet<string> hidden) = by[c];
+                    Kinds kinds = KindsOf(column, items);
+                    bool[] hiddenKinds = new bool[kinds.Texts.Length];
+                    for (int kind = 0; kind < hiddenKinds.Length; kind++)
                     {
-                        if (hidden.Contains(column.Text(item, locale, use24)))
+                        hiddenKinds[kind] = hidden.Contains(kinds.Texts[kind]);
+                    }
+
+                    hides[c] = (kinds.Of, hiddenKinds);
+                }
+
+                kept = new int[items.Count];
+                n = 0;
+                for (int i = 0; i < kept.Length; i++)
+                {
+                    bool shows = true;
+                    foreach ((int[] of, bool[] hiddenKinds) in hides)
+                    {
+                        if (hiddenKinds[of[i]])
                         {
                             shows = false;
                             break;
@@ -1621,37 +1633,164 @@ public static partial class Primitive
 
                     if (shows)
                     {
-                        list.Add(item);
+                        kept[n++] = i;
                     }
                 }
-
-                kept = [.. list];
             }
             else
             {
-                kept = new T[items.Count];
+                kept = new int[items.Count];
                 for (int i = 0; i < kept.Length; i++)
                 {
-                    kept[i] = items[i];
+                    kept[i] = i;
                 }
+
+                n = kept.Length;
             }
 
             if (condition is not null)
             {
-                int n = 0;
-                for (int i = 0; i < kept.Length; i++)
+                int left = 0;
+                for (int i = 0; i < n; i++)
                 {
-                    if (condition(kept[i]))
+                    if (condition(items[kept[i]]))
                     {
-                        kept[n++] = kept[i];
+                        kept[left++] = kept[i];
                     }
                 }
 
+                n = left;
+            }
+
+            if (n != kept.Length)
+            {
                 Array.Resize(ref kept, n);
             }
 
-            hid = kept.Length != items.Count;
+            hid = n != items.Count;
             return kept;
+        }
+
+        // The kinds of a column's cell texts for the items, made once and kept until the items, the column, the locale, the hours,
+        // or a commit change (design §13.1, "絞り込みの形", 作り手の選択).
+        private Kinds KindsOf(IDataGridColumn<T, TColumnKey> column, IReadOnlyList<T> items)
+        {
+            LocaleData locale = PeekOf(_locale);
+            bool use24 = _use24 is { } hours && PeekOf(hours);
+            int commits = _commits.Peek();
+            if (_kinds.TryGetValue(column.Key, out Kinds? made) && made.Holds(items, column, locale, use24, commits))
+            {
+                return made;
+            }
+
+            Kinds kinds = new(items, column, locale, use24, commits);
+            _kinds[column.Key] = kinds;
+            return kinds;
+        }
+
+        // The kinds of the cell texts of one column (row DG1c, 作り手の選択): a number for each item, the text of each number, and
+        // the first item of each, whose value places the kind in the column's order. A filter hides the kinds whose texts it holds
+        // and then compares numbers; the value list reads the kinds the items left hold. Made the first time a filter or the list
+        // needs the column; an int for each item, and a string for each kind.
+        private sealed class Kinds
+        {
+            private readonly IReadOnlyList<T> _items;
+            private readonly IDataGridColumn<T, TColumnKey> _column;
+            private readonly LocaleData _locale;
+            private readonly bool _use24;
+            private readonly int _commits;
+            private readonly int[] _firsts;
+            private int[]? _ranked;
+
+            public Kinds(IReadOnlyList<T> items, IDataGridColumn<T, TColumnKey> column, LocaleData locale, bool use24, int commits)
+            {
+                (_items, _column, _locale, _use24, _commits) = (items, column, locale, use24, commits);
+                var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
+                var texts = new List<string>();
+                var firsts = new List<int>();
+                Of = new int[items.Count];
+                for (int i = 0; i < Of.Length; i++)
+                {
+                    string text = column.Text(items[i], locale, use24);
+                    if (!numbers.TryGetValue(text, out int kind))
+                    {
+                        kind = texts.Count;
+                        numbers.Add(text, kind);
+                        texts.Add(text);
+                        firsts.Add(i);
+                    }
+
+                    Of[i] = kind;
+                }
+
+                Texts = [.. texts];
+                _firsts = [.. firsts];
+                Blank = numbers.TryGetValue(string.Empty, out int blank) ? blank : -1;
+            }
+
+            // The kind of each item, by its index.
+            public int[] Of { get; }
+
+            // The text of each kind, by its number.
+            public string[] Texts { get; }
+
+            // The kind of the empty text, or -1.
+            public int Blank { get; }
+
+            public bool MadeOf(IReadOnlyList<T> items) => ReferenceEquals(items, _items);
+
+            public bool Holds(IReadOnlyList<T> items, IDataGridColumn<T, TColumnKey> column, LocaleData locale, bool use24, int commits) =>
+                ReferenceEquals(items, _items)
+                && ReferenceEquals(column, _column)
+                && ReferenceEquals(locale, _locale)
+                && use24 == _use24
+                && commits == _commits;
+
+            // The kinds but the empty text's, in the order of their first items' values as the column's sort compares them; equal
+            // values by their texts. Sorted the first time the list asks.
+            public int[] Ranked()
+            {
+                if (_ranked is { } ranked)
+                {
+                    return ranked;
+                }
+
+                int count = Blank >= 0 ? Texts.Length - 1 : Texts.Length;
+                var kinds = new int[count];
+                var firsts = new T[count];
+                int at = 0;
+                for (int kind = 0; kind < Texts.Length; kind++)
+                {
+                    if (kind != Blank)
+                    {
+                        (kinds[at], firsts[at]) = (kind, _items[_firsts[kind]]);
+                        at++;
+                    }
+                }
+
+                // The keys compare by the positions in firsts; the positions sort, and map back to the kinds.
+                int[] positions = new int[count];
+                for (int i = 0; i < count; i++)
+                {
+                    positions[i] = i;
+                }
+
+                DataGridSortKeys keys = _column.SortKeys(firsts);
+                string[] texts = Texts;
+                Array.Sort(positions, (x, y) =>
+                {
+                    int compared = keys.Compare(x, y);
+                    return compared != 0 ? compared : string.CompareOrdinal(texts[kinds[x]], texts[kinds[y]]);
+                });
+                ranked = new int[count];
+                for (int i = 0; i < count; i++)
+                {
+                    ranked[i] = kinds[positions[i]];
+                }
+
+                _ranked = ranked;
+                return ranked;
+            }
         }
 
         private IReadOnlyList<T> Order()
@@ -1670,6 +1809,16 @@ public static partial class Primitive
             }
 
             (_sorted, _filtered) = (sort, filter);
+            // The kinds of other items go, so as not to keep them.
+            foreach (Kinds kinds in _kinds.Values)
+            {
+                if (!kinds.MadeOf(items))
+                {
+                    _kinds.Clear();
+                    break;
+                }
+            }
+
             ItemCount = items.Count;
             Shapes = false;
             Filters = false;

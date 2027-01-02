@@ -29,7 +29,10 @@ internal static class DataGridFilterCost
         {
             using var scene = new FilterScene(rows);
             report.Number(name + "_idle_frame_us_p50", scene.Idle(31));
+            // The heap the filter keeps: the view, and the kinds of the two filtered columns' texts, which the first samples make.
+            long heap = GC.GetTotalMemory(forceFullCollection: true);
             Measure(report, name + "_filter_", scene.Filter, samples);
+            report.Number(name + "_filter_kept_mb", (GC.GetTotalMemory(forceFullCollection: true) - heap) / 1048576.0);
             report.Number(name + "_filter_shown_rows", scene.Shown());
             Measure(report, name + "_values_", scene.OpenValues, samples, scene.CloseValues);
             report.Number(name + "_values_popups", scene.Popups());
@@ -41,11 +44,18 @@ internal static class DataGridFilterCost
 
     private static void Measure(Report report, string prefix, Action sample, int samples, Action? reset = null)
     {
-        // Two samples to warm the code and the arrays; the reset, outside the time, undoes a sample.
-        sample();
-        reset?.Invoke();
-        sample();
-        reset?.Invoke();
+        // Two samples to warm the code and the arrays, timed apart: the first filter of a column makes the kinds of its texts.
+        // The reset, outside the time, undoes a sample.
+        for (int i = 1; i <= 2; i++)
+        {
+            long allocated = GC.GetAllocatedBytesForCurrentThread();
+            long at = Stopwatch.GetTimestamp();
+            sample();
+            report.Number(prefix + "warm" + i + "_ms", Stopwatch.GetElapsedTime(at).TotalMilliseconds);
+            report.Number(prefix + "warm" + i + "_bytes", GC.GetAllocatedBytesForCurrentThread() - allocated);
+            reset?.Invoke();
+        }
+
         var times = new double[samples];
         long bytes = 0;
         for (int i = 0; i < samples; i++)
