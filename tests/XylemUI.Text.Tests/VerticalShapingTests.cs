@@ -15,6 +15,7 @@ public sealed class VerticalShapingTests : IDisposable
     private readonly Font _punct = new(Punct);
     private readonly Font _app = new(App);
     private readonly TextShaper _shaper = new();
+    private readonly VerticalParts _parts = new();
 
     public void Dispose()
     {
@@ -166,7 +167,7 @@ public sealed class VerticalShapingTests : IDisposable
     [InlineData("「日」。", "Mixed", "0-4 up")] // Tr with a vertical form, and Tu.
     [InlineData("日日AB日", "Upright", "0-5 up")]
     [InlineData("日日AB日", "Sideways", "0-5 side")]
-    public void Next_SplitsByOrientation(string text, string orientation, string parts) =>
+    public void Split_SplitsByOrientation(string text, string orientation, string parts) =>
         Assert.Equal(
             parts,
             Parts(
@@ -196,7 +197,7 @@ public sealed class VerticalShapingTests : IDisposable
     /// - "0-1 up, 1-3 side, 3-4 up" and "0-1 side, 1-2 up".
     /// </remarks>
     [Fact]
-    public void Next_TrWithoutAVerticalForm_LiesOnItsSide()
+    public void Split_TrWithoutAVerticalForm_LiesOnItsSide()
     {
         var noVert = new FontFeatures(FontFeature.Create("vert", 0));
 
@@ -204,14 +205,96 @@ public sealed class VerticalShapingTests : IDisposable
         Assert.Equal("0-1 side, 1-2 up", Parts("「日", TextOrientation.Mixed, noVert));
     }
 
+    /// <summary>
+    /// An upright part is shaped top to bottom once for the test of its characters of Tr, however many lie on their side in it
+    /// (design §4.16, "費用": one shaping more for each upright part with a character of Tr); a part without one is not shaped.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The punctuation test font with vert off, so that no character of Tr has a vertical form.
+    ///
+    /// Steps:
+    /// - Split 1,000 times "日「" in Mixed, and 1,000 times "日本", counting the parts the shaper shapes top to bottom.
+    ///
+    /// Expected:
+    /// - "日「" × 1,000: 2,000 parts, each 「 on its side, from 1 shaping.
+    /// - "日本" × 1,000: 1 upright part, from no shaping.
+    /// </remarks>
+    [Fact]
+    public void Split_ShapesEachUprightPartWithTrOnce()
+    {
+        var noVert = new FontFeatures(FontFeature.Create("vert", 0));
+        string turned = string.Concat(Enumerable.Repeat("日「", 1000));
+        string plain = string.Concat(Enumerable.Repeat("日本", 1000));
+
+        int before = _shaper.VerticalShapes;
+        VerticalRuns.Split(turned, 0, turned.Length, TextOrientation.Mixed, _punct, _shaper, TestFont.Japanese, noVert, _parts);
+        (int Parts, bool LastSideways, int Shapes) split = (_parts.Count, _parts.Sideways(_parts.Count - 1), _shaper.VerticalShapes - before);
+        before = _shaper.VerticalShapes;
+        VerticalRuns.Split(plain, 0, plain.Length, TextOrientation.Mixed, _punct, _shaper, TestFont.Japanese, null, _parts);
+
+        Assert.Equal((2000, true, 1), split);
+        Assert.Equal((1, false, 0), (_parts.Count, _parts.Sideways(0), _shaper.VerticalShapes - before));
+    }
+
+    /// <summary>
+    /// A sideways part asks HarfBuzz for vrtr over every cluster before the app's features, so that an app's vrtr overrides it;
+    /// an upright part and horizontal text do not ask for it (design §4.16, "整形"; CSS Writing Modes 4 §5.1.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The punctuation test font. No test font has vrtr, so the test reads the features the shaper gave HarfBuzz.
+    ///
+    /// Steps:
+    /// - Shape "Ah" sideways, sideways with vrtr off, top to bottom, and from left to right.
+    ///
+    /// Expected:
+    /// - Sideways: vrtr = 1 from cluster 0 to the end, alone; with vrtr off, then vrtr = 0 after it.
+    /// - Top to bottom and from left to right: no feature.
+    /// </remarks>
+    [Fact]
+    public void Sideways_AsksForVrtrBeforeTheAppsFeatures()
+    {
+        var own = new FontFeatures(FontFeature.Create("vrtr", 0));
+
+        _ = _shaper.ShapeSideways(_punct, "Ah", 0, 2, TestFont.Japanese);
+        string sideways = Read(_shaper.LastFeatures);
+        _ = _shaper.ShapeSideways(_punct, "Ah", 0, 2, TestFont.Japanese, own);
+        string overridden = Read(_shaper.LastFeatures);
+        _ = _shaper.ShapeVertical(_punct, "Ah", 0, 2, TestFont.Japanese);
+        int upright = _shaper.LastFeatures.Length;
+        _ = _shaper.ShapeRange(_punct, "Ah", 0, 2, TestFont.Japanese);
+        int horizontal = _shaper.LastFeatures.Length;
+
+        Assert.Equal(("vrtr 1 0 end", "vrtr 1 0 end, vrtr 0 0 end"), (sideways, overridden));
+        Assert.Equal((0, 0), (upright, horizontal));
+    }
+
+    // The features as "tag value start end", the tag as its four letters and the end of every cluster as "end".
+    private static string Read(ReadOnlySpan<Interop.HarfBuzz.Feature> features)
+    {
+        var read = new List<string>();
+        foreach (Interop.HarfBuzz.Feature feature in features)
+        {
+            string tag = new([
+                (char)(feature.Tag >> 24),
+                (char)((feature.Tag >> 16) & 0xFF),
+                (char)((feature.Tag >> 8) & 0xFF),
+                (char)(feature.Tag & 0xFF),
+            ]);
+            read.Add($"{tag} {feature.Value} {feature.Start} {(feature.End == uint.MaxValue ? "end" : feature.End)}");
+        }
+
+        return string.Join(", ", read);
+    }
+
     private string Parts(string text, TextOrientation orientation, FontFeatures? features)
     {
+        VerticalRuns.Split(text, 0, text.Length, orientation, _punct, _shaper, TestFont.Japanese, features, _parts);
         var parts = new List<string>();
-        for (int start = 0; start < text.Length; )
+        for (int i = 0, start = 0; i < _parts.Count; start = _parts.End(i++))
         {
-            int end = VerticalRuns.Next(text, start, text.Length, orientation, _punct, _shaper, TestFont.Japanese, features, out bool sideways);
-            parts.Add($"{start}-{end} {(sideways ? "side" : "up")}");
-            start = end;
+            parts.Add($"{start}-{_parts.End(i)} {(_parts.Sideways(i) ? "side" : "up")}");
         }
 
         return string.Join(", ", parts);

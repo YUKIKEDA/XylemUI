@@ -23,6 +23,7 @@ public sealed unsafe class TextShaper : IDisposable
     private VerticalGlyph[] _vertical = [];
     private char[] _scratch = [];
     private HarfBuzz.Feature[] _features = [];
+    private int _featureCount;
 
     // How a part is shaped: the direction of its buffer, and for a sideways part of vertical text, vrtr.
     private enum Part : byte
@@ -194,9 +195,20 @@ public sealed unsafe class TextShaper : IDisposable
         uint script = 0
     )
     {
+        VerticalShapes++;
         int count = ShapeGlyphs(font, text, start, length, language, features, script, default, Part.TopToBottom, out _);
         return _vertical.AsSpan(0, count);
     }
+
+    /// <summary>
+    /// Gets the number of parts shaped top to bottom, for the tests of the cost of vertical text (design §4.16, "費用").
+    /// </summary>
+    internal int VerticalShapes { get; private set; }
+
+    /// <summary>
+    /// Gets the features of the last part shaped, as HarfBuzz took them, for the tests of <c>vrtr</c> (design §4.16, "整形").
+    /// </summary>
+    internal ReadOnlySpan<HarfBuzz.Feature> LastFeatures => _features.AsSpan(0, _featureCount);
 
     /// <summary>
     /// Shapes the sideways part of a vertical text from <paramref name="start"/> as horizontal text, with the font's <c>vrtr</c>
@@ -310,6 +322,7 @@ public sealed unsafe class TextShaper : IDisposable
             }
         );
         int featureCount = Features(features is null ? default : features.Features, halt, layout == Part.Sideways);
+        _featureCount = featureCount;
         fixed (HarfBuzz.Feature* pinned = _features)
         {
             HarfBuzz.Shape(harfBuzzFont, _buffer, pinned, (uint)featureCount);
