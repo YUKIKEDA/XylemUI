@@ -481,7 +481,7 @@ public sealed class CommandBarTests
 
         public string FocusedName()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return focused == Editor.Node ? "editor"
                 : focused == Other.Node ? "other"
                 : focused == More.Node ? "More"

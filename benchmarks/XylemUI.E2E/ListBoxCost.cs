@@ -642,10 +642,10 @@ internal static class ListBoxCost
             _frames.Resize(new Size(400, 420), 1);
             Frame();
             _scroll = _tree.ScrollStateOf(_box.Node) ?? throw new InvalidOperationException("The list box has no scroll state.");
-            _ = _tree.Focus.Focus(_box.Node);
+            _ = _tree.MainWindow.Focus.Focus(_box.Node);
             if (accessibility)
             {
-                _tree.Accessibility.Start();
+                _tree.MainWindow.Accessibility.Start();
             }
 
             Settle();
@@ -737,7 +737,7 @@ internal static class ListBoxCost
         // The accessibility tree has a node for the focused row, the steps having written the rows they made.
         public void CheckAccessibleFocus()
         {
-            if (_tree.Accessibility.Find(_tree.Focus.Focused) is null)
+            if (_tree.MainWindow.Accessibility.Find(_tree.MainWindow.Focus.Focused) is null)
             {
                 throw new InvalidOperationException("The accessibility tree has no node for the focused row.");
             }
@@ -753,7 +753,7 @@ internal static class ListBoxCost
 
             for (NodeHandle at = _tree.Nodes.GetRef(_box.Node).FirstChild; !at.IsNone; at = _tree.Nodes.GetRef(at).NextSibling)
             {
-                if (!_rowItems.ContainsKey(at.Index) && _tree.Accessibility.Find(at) is null && !_tree.Nodes.GetRef(at).HidesSubtree)
+                if (!_rowItems.ContainsKey(at.Index) && _tree.MainWindow.Accessibility.Find(at) is null && !_tree.Nodes.GetRef(at).HidesSubtree)
                 {
                     throw new InvalidOperationException("The accessibility tree has no node for a header the list shows.");
                 }
@@ -801,7 +801,7 @@ internal static class ListBoxCost
 
         public void FocusCheckRow()
         {
-            _ = _tree.Focus.Focus(_checkRow.Node);
+            _ = _tree.MainWindow.Focus.Focus(_checkRow.Node);
             Settle();
         }
 
@@ -844,7 +844,7 @@ internal static class ListBoxCost
 
         // The animations' tick at the frame's time, which scrolls the list while the band is past its edge; the frame's own tick
         // after it, at the same time, scrolls it by nothing.
-        public void Tick() => _tree.Animations.Tick(_time.GetElapsedTime(0));
+        public void Tick() => _tree.MainWindow.Animations.Tick(_time.GetElapsedTime(0));
 
         // The arrows moved the focus to the item after the run's last, and with no modifier or Shift selected it.
         public void CheckArrow(KeyModifiers modifiers, int item)
@@ -934,7 +934,7 @@ internal static class ListBoxCost
 
         private int FocusedItem()
         {
-            for (NodeHandle at = _tree.Focus.Focused; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
+            for (NodeHandle at = _tree.MainWindow.Focus.Focused; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
             {
                 if (_rowItems.TryGetValue(at.Index, out int item) && _tree.Nodes.GetRef(at).Parent == _box.Node)
                 {

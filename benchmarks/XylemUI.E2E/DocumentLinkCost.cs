@@ -119,12 +119,13 @@ internal static class DocumentLinkCost
         private readonly WindowFrames _frames;
         private readonly WindowInput _input;
         private readonly ScopeHandle _scope;
+        private readonly NodeHandle _root;
         private int _presses;
 
         public LinkScene(Func<Element> content, float width)
         {
             _tree = new UiTree(new TextContext(_fonts));
-            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             UiTree.Current = _tree;
@@ -145,7 +146,7 @@ internal static class DocumentLinkCost
         public void FocusFirstButton()
         {
             Tab();
-            if (Text(_tree.Focus.Focused) != "before")
+            if (Text(_tree.MainWindow.Focus.Focused) != "before")
             {
                 throw new InvalidOperationException("Tab did not focus the button before the document.");
             }
@@ -235,15 +236,15 @@ internal static class DocumentLinkCost
         // text; the second text's link and the first text's last link.
         private void Check(Expect expect, bool forward)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.MainWindow.Focus.Focused;
             string at = Text(focused);
             bool right = expect switch
             {
                 Expect.Buttons => at == (forward ? "after" : "before"),
 
                 // Link focus: begin
-                Expect.LinksOfOneText => focused == Leaf(0) && _tree.Focus.FocusedLink == (forward ? 1 : 0),
-                Expect.TwoTexts => focused == Leaf(forward ? 1 : 0) && _tree.Focus.FocusedLink == (forward ? 0 : LastLink()),
+                Expect.LinksOfOneText => focused == Leaf(0) && _tree.MainWindow.Focus.FocusedLink == (forward ? 1 : 0),
+                Expect.TwoTexts => focused == Leaf(forward ? 1 : 0) && _tree.MainWindow.Focus.FocusedLink == (forward ? 0 : LastLink()),
 
                 // Link focus: end
                 _ => false,
@@ -263,7 +264,7 @@ internal static class DocumentLinkCost
         private NodeHandle Leaf(int index)
         {
             int seen = 0;
-            return Find(_tree.Root, index, ref seen);
+            return Find(_root, index, ref seen);
         }
 
         private NodeHandle Find(NodeHandle node, int index, ref int seen)

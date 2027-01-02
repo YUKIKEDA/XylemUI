@@ -114,7 +114,7 @@ internal unsafe struct TextAnalysisSource
         return 0;
     }
 
-    // Right to left comes with row P03.
+    // MapCharacters never asks for it, and so finds the same fonts for a paragraph of either direction (design §4.2, "フォントの代替").
     [UnmanagedCallersOnly]
     private static DWRITE_READING_DIRECTION GetParagraphReadingDirection(TextAnalysisSource* self) =>
         DWRITE_READING_DIRECTION.DWRITE_READING_DIRECTION_LEFT_TO_RIGHT;

@@ -33,11 +33,11 @@ public sealed partial class KeyFocusTests
             scene.Tree.AddKeyHandler(scene.Root, KeyEventKind.Down, EventPhase.Capture, (in KeyEvent e) => log.Add($"root {e.Key}"));
             scene.LogText(scene.Root, "text", log);
             scene.Tree.AddActionHandler(box, EventPhase.Bubble, (in ActionEvent<ActionTitleTests.Titled> _) => log.Add("action"));
-            _ = scene.Tree.Keymap.Bind("ctrl-s", new ActionTitleTests.Titled());
-            _ = scene.Tree.Keymap.Bind("ctrl-k ctrl-t", new ActionTitleTests.Titled());
-            scene.Tree.AccessKeys = (_, letter, _) => Log($"access {letter}");
-            scene.Tree.MenuBarKeys = (_, key) => key != MenuBarKey.AltDown && Log($"menu {key}");
-            bool cues = scene.Tree.AccessKeyCues.Get();
+            _ = scene.Tree.MainWindow.Keymap.Bind("ctrl-s", new ActionTitleTests.Titled());
+            _ = scene.Tree.MainWindow.Keymap.Bind("ctrl-k ctrl-t", new ActionTitleTests.Titled());
+            scene.Tree.MainWindow.AccessKeys = (_, letter, _) => Log($"access {letter}");
+            scene.Tree.MainWindow.MenuBarKeys = (_, key) => key != MenuBarKey.AltDown && Log($"menu {key}");
+            bool cues = scene.Tree.MainWindow.AccessKeyCues.Get();
 
             Assert.True(element.CaptureKeys((in KeyEvent e) => log.Add($"{e.Kind} {e.Key} {e.Modifiers}")));
             Assert.True(scene.Key(Key.S, KeyModifiers.Control));
@@ -45,7 +45,7 @@ public sealed partial class KeyFocusTests
             Assert.True(scene.Tab());
             Assert.True(scene.Key(Key.Escape));
             Assert.True(scene.Key(Key.LeftAlt, KeyModifiers.Alt));
-            Assert.Equal(cues, scene.Tree.AccessKeyCues.Get());
+            Assert.Equal(cues, scene.Tree.MainWindow.AccessKeyCues.Get());
             Assert.True(scene.Key(Key.LeftAlt, kind: KeyEventKind.Up));
             Assert.True(AltF());
             Assert.True(scene.Key(Key.F10));
@@ -65,7 +65,7 @@ public sealed partial class KeyFocusTests
                 ],
                 log
             );
-            Assert.Equal(box, scene.Tree.Focus.Focused);
+            Assert.Equal(box, scene.Tree.MainWindow.Focus.Focused);
 
             element.ReleaseKeys();
             log.Clear();
@@ -76,7 +76,7 @@ public sealed partial class KeyFocusTests
             Assert.True(scene.Key(Key.F10));
             Assert.Equal(["action", "root LeftAlt", "menu AltUp", "root F", "access f", "root F10", "menu F10"], log);
             Assert.True(scene.Tab());
-            Assert.Equal(other, scene.Tree.Focus.Focused);
+            Assert.Equal(other, scene.Tree.MainWindow.Focus.Focused);
 
             bool Log(string entry)
             {
@@ -168,7 +168,7 @@ public sealed partial class KeyFocusTests
             Action disable = () => scene.Tree.SetDisabled(box, true);
             Action[] ways =
             [
-                () => scene.Tree.Focus.Focus(other),
+                () => scene.Tree.MainWindow.Focus.Focus(other),
                 () => scene.Press(115, 15),
                 () =>
                 {
@@ -185,7 +185,7 @@ public sealed partial class KeyFocusTests
                 scene.Tree.SetDisabled(box, false);
                 scene.Tree.SetFocusable(box, true);
                 scene.Show(box);
-                Assert.True(scene.Tree.Focus.Focus(box));
+                Assert.True(scene.Tree.MainWindow.Focus.Focus(box));
                 Assert.True(new Element(scene.Tree, box).CaptureKeys((in KeyEvent e) => log.Add($"key {e.Key}"), end => log.Add($"end {end}")));
                 log.Clear();
 
@@ -281,7 +281,7 @@ public sealed partial class KeyFocusTests
             scene.Tree.SetDisabled(box, true);
             _ = scene.Key(Key.A);
             bool whileDisabled = element.CaptureKeys(onKey);
-            NodeHandle focused = scene.Tree.Focus.Focused;
+            NodeHandle focused = scene.Tree.MainWindow.Focus.Focused;
             scene.Tree.SetDisabled(box, false);
 
             Assert.Equal(["end FocusLost"], log);
@@ -310,11 +310,11 @@ public sealed partial class KeyFocusTests
         {
             (Scene scene, NodeHandle box, NodeHandle other) = CaptureScene();
             scene.Tree.SetFocusableWhenDisabled(box);
-            Assert.True(new Element(scene.Tree, box).CaptureKeys((in KeyEvent _) => { }, _ => scene.Tree.Focus.Focus(other)));
+            Assert.True(new Element(scene.Tree, box).CaptureKeys((in KeyEvent _) => { }, _ => scene.Tree.MainWindow.Focus.Focus(other)));
 
             scene.Tree.SetDisabled(box, true);
 
-            Assert.Equal(other, scene.Tree.Focus.Focused);
+            Assert.Equal(other, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -340,8 +340,8 @@ public sealed partial class KeyFocusTests
             Element element = new(scene.Tree, box);
             var log = new List<string>();
             scene.Tree.AddActionHandler(box, EventPhase.Bubble, (in ActionEvent<ActionTitleTests.Titled> _) => log.Add("action"));
-            _ = scene.Tree.Keymap.Bind("ctrl-k ctrl-t", new ActionTitleTests.Titled());
-            scene.Tree.MenuBarKeys = (_, key) =>
+            _ = scene.Tree.MainWindow.Keymap.Bind("ctrl-k ctrl-t", new ActionTitleTests.Titled());
+            scene.Tree.MainWindow.MenuBarKeys = (_, key) =>
             {
                 if (key != MenuBarKey.AltDown)
                 {
@@ -355,7 +355,7 @@ public sealed partial class KeyFocusTests
                 if (e.Key == Key.Enter)
                 {
                     e.StopPropagation();
-                    Assert.True(element.CaptureKeys(OnCaptured, _ => scene.Tree.Focus.Focus(other)));
+                    Assert.True(element.CaptureKeys(OnCaptured, _ => scene.Tree.MainWindow.Focus.Focus(other)));
                 }
             });
 
@@ -371,7 +371,7 @@ public sealed partial class KeyFocusTests
             _ = scene.Key(Key.LeftAlt, kind: KeyEventKind.Up);
 
             Assert.Equal(["Up Enter", "Down LeftAlt", "Down Q"], log);
-            Assert.Equal(other, scene.Tree.Focus.Focused);
+            Assert.Equal(other, scene.Tree.MainWindow.Focus.Focused);
 
             void OnCaptured(in KeyEvent e)
             {
@@ -402,7 +402,7 @@ public sealed partial class KeyFocusTests
         {
             (Scene scene, NodeHandle box, _) = CaptureScene();
             var log = new List<string>();
-            _ = scene.Tree.Keymap.Bind("ctrl-k ctrl-l ctrl-t", new ActionTitleTests.Titled());
+            _ = scene.Tree.MainWindow.Keymap.Bind("ctrl-k ctrl-l ctrl-t", new ActionTitleTests.Titled());
             scene.Tree.AddKeyHandler(box, KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
             {
                 log.Add($"box {e.Key}");
@@ -445,7 +445,7 @@ public sealed partial class KeyFocusTests
             }
 
             _ = PerformanceAssert.DoesNotAllocate(1_000, Iteration);
-            Assert.Null(scene.Tree.Focus.KeyCapture);
+            Assert.Null(scene.Tree.MainWindow.Focus.KeyCapture);
 
             int calls = 0;
             Assert.True(new Element(scene.Tree, box).CaptureKeys((in KeyEvent _) => calls++));
@@ -460,7 +460,7 @@ public sealed partial class KeyFocusTests
         NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
         NodeHandle other = scene.Focusable(scene.Root, 110, 10, 50, 50);
         scene.Start();
-        Assert.True(scene.Tree.Focus.Focus(box));
+        Assert.True(scene.Tree.MainWindow.Focus.Focus(box));
         return (scene, box, other);
     }
 

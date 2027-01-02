@@ -92,12 +92,12 @@ public sealed partial class KeyFocusTests
 
             scene.Tree.SetPseudoState(styled, PseudoState.Checked, on: true);
             scene.Tree.SetPseudoState(plain, PseudoState.Checked, on: true);
-            (bool, bool) marked = (scene.Tree.PaintUpdates.Contains(styled), scene.Tree.PaintUpdates.Contains(plain));
+            (bool, bool) marked = (scene.Tree.MainWindow.PaintUpdates.Contains(styled), scene.Tree.MainWindow.PaintUpdates.Contains(plain));
             scene.Draw();
             scene.Tree.SetCheckedStyle(plain, new PaintStyle { Background = Blue });
 
             Assert.Equal((true, false), marked);
-            Assert.Contains(plain, scene.Tree.PaintUpdates);
+            Assert.Contains(plain, scene.Tree.MainWindow.PaintUpdates);
         });
 
     /// <summary>
@@ -129,7 +129,7 @@ public sealed partial class KeyFocusTests
             void Tab(bool shift = false)
             {
                 Assert.True(scene.Tab(shift));
-                order.Add(scene.Tree.Focus.Focused);
+                order.Add(scene.Tree.MainWindow.Focus.Focused);
             }
 
             Tab();
@@ -139,9 +139,9 @@ public sealed partial class KeyFocusTests
             Tab(shift: true);
             scene.Press(35, 5);
             scene.Release(35, 5);
-            NodeHandle pressed = scene.Tree.Focus.Focused;
+            NodeHandle pressed = scene.Tree.MainWindow.Focus.Focused;
             Tab();
-            Assert.True(scene.Tree.Focus.Focus(b));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(b));
             Tab(shift: true);
             scene.Tree.SetTabStop(b, true);
             Tab();
@@ -173,14 +173,14 @@ public sealed partial class KeyFocusTests
             scene.Start();
 
             bool empty = scene.Tab();
-            NodeHandle none = scene.Tree.Focus.Focused;
-            Assert.True(scene.Tree.Focus.Focus(box));
+            NodeHandle none = scene.Tree.MainWindow.Focus.Focused;
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(box));
             (bool, bool) fromBox = (scene.Tab(), scene.Tab(shift: true));
 
             Assert.False(empty);
             Assert.True(none.IsNone);
             Assert.Equal((false, false), fromBox);
-            Assert.Equal(box, scene.Tree.Focus.Focused);
+            Assert.Equal(box, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>
@@ -237,19 +237,19 @@ public sealed partial class KeyFocusTests
             scene.Move(60, 20);
             scene.Press(60, 20);
             scene.Release(60, 20);
-            NodeHandle pressed = scene.Tree.Focus.Focused;
+            NodeHandle pressed = scene.Tree.MainWindow.Focus.Focused;
             _ = scene.Key(Key.Down);
             Assert.True(scene.Tab());
-            NodeHandle next = scene.Tree.Focus.Focused;
+            NodeHandle next = scene.Tree.MainWindow.Focus.Focused;
             Assert.True(scene.Tab(shift: true));
-            NodeHandle back = scene.Tree.Focus.Focused;
-            Assert.True(scene.Tree.Focus.Focus(a));
+            NodeHandle back = scene.Tree.MainWindow.Focus.Focused;
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
             scene.Move(56, 16);
             scene.Press(56, 16);
             scene.Release(56, 16);
-            NodeHandle fromMark = scene.Tree.Focus.Focused;
-            Assert.True(scene.Tree.Focus.Focus(a));
-            bool focused = scene.Tree.Focus.Focus(cell);
+            NodeHandle fromMark = scene.Tree.MainWindow.Focus.Focused;
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(a));
+            bool focused = scene.Tree.MainWindow.Focus.Focus(cell);
 
             Assert.Equal((cell, c, cell, cell), (pressed, next, back, fromMark));
             Assert.True(focused);
@@ -287,27 +287,27 @@ public sealed partial class KeyFocusTests
             int focusOuts = 0;
             scene.Tree.AddFocusHandler(scene.Root, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => focusOuts++);
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(cell));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(cell));
 
             scene.Tree.SetDisabled(cell, true);
-            (NodeHandle, int) ownMark = (scene.Tree.Focus.Focused, focusOuts);
+            (NodeHandle, int) ownMark = (scene.Tree.MainWindow.Focus.Focused, focusOuts);
             scene.Tree.SetDisabled(grid, true);
-            (bool, int) ancestors = (scene.Tree.Focus.Focused.IsNone, focusOuts);
+            (bool, int) ancestors = (scene.Tree.MainWindow.Focus.Focused.IsNone, focusOuts);
             var tabs = new List<NodeHandle>();
             for (int i = 0; i < 2; i++)
             {
                 Assert.True(scene.Tab());
-                tabs.Add(scene.Tree.Focus.Focused);
+                tabs.Add(scene.Tree.MainWindow.Focus.Focused);
             }
 
-            bool refused = !scene.Tree.Focus.Focus(cell);
+            bool refused = !scene.Tree.MainWindow.Focus.Focus(cell);
             scene.Tree.SetDisabled(grid, false);
 
             Assert.Equal((cell, 0), ownMark);
             Assert.Equal((true, 1), ancestors);
             Assert.Equal([a, a], tabs);
             Assert.True(refused);
-            Assert.True(scene.Tree.Focus.Focus(cell));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(cell));
         });
 
     /// <summary>
@@ -427,11 +427,11 @@ public sealed partial class KeyFocusTests
             {
                 if (!from.IsNone)
                 {
-                    Assert.True(scene.Tree.Focus.Focus(from));
+                    Assert.True(scene.Tree.MainWindow.Focus.Focus(from));
                 }
 
                 Assert.True(scene.Tab(shift));
-                order.Add(scene.Tree.Focus.Focused);
+                order.Add(scene.Tree.MainWindow.Focus.Focused);
             }
 
             for (int i = 0; i < 4; i++)
@@ -542,13 +542,13 @@ public sealed partial class KeyFocusTests
                 scene.Scheduler.Run();
                 scene.Tree.SetPseudoState(box, PseudoState.Checked, on: false);
                 scene.Scheduler.Run();
-                _ = scene.Tree.Focus.Focus(a);
+                _ = scene.Tree.MainWindow.Focus.Focus(a);
                 _ = scene.Tab();
-                tabbedToC += scene.Tree.Focus.Focused == c ? 1 : 0;
+                tabbedToC += scene.Tree.MainWindow.Focus.Focused == c ? 1 : 0;
                 scene.Press(120, 20);
                 scene.Release(120, 20);
                 scene.Scheduler.Run();
-                onCell += scene.Tree.Focus.Focused == cell ? 1 : 0;
+                onCell += scene.Tree.MainWindow.Focus.Focused == cell ? 1 : 0;
             }
 
             for (int i = 0; i < 20; i++)

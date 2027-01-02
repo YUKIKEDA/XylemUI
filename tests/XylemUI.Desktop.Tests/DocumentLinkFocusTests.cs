@@ -113,7 +113,7 @@ public sealed class DocumentLinkFocusTests
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
 
-        Assert.Equal(after.Node, app.Tree.Focus.Focused);
+        Assert.Equal(after.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -142,16 +142,16 @@ public sealed class DocumentLinkFocusTests
         NodeHandle text = Leaves(app)[0];
         _ = app.AccessibilityTree();
         Rect box = app.Tree.WindowBoxOf(text);
-        Rect cc = app.Tree.Accessibility.Find(text)!.Links[1].Bounds;
-        Rect aa = app.Tree.Accessibility.Find(text)!.Links[0].Bounds;
+        Rect cc = app.Tree.MainWindow.Accessibility.Find(text)!.Links[1].Bounds;
+        Rect aa = app.Tree.MainWindow.Accessibility.Find(text)!.Links[0].Bounds;
 
         // "bb" lies between the two links' boxes.
         Click(app, box.X + ((aa.X + aa.Width + cc.X) / 2), box.Y + cc.Y + (cc.Height / 2));
-        NodeHandle afterText = app.Tree.Focus.Focused;
+        NodeHandle afterText = app.Tree.MainWindow.Focus.Focused;
         Click(app, box.X + cc.X + (cc.Width / 2), box.Y + cc.Y + (cc.Height / 2));
 
         Assert.True(afterText.IsNone);
-        Assert.Equal((text, 1), (app.Tree.Focus.Focused, app.Tree.Focus.FocusedLink));
+        Assert.Equal((text, 1), (app.Tree.MainWindow.Focus.Focused, app.Tree.MainWindow.Focus.FocusedLink));
         Assert.Empty(Rings(app, Blue));
     }
 
@@ -230,8 +230,8 @@ public sealed class DocumentLinkFocusTests
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
-        AccessibilityNode text = app.Tree.Accessibility.Find(Leaves(app)[0])!;
-        AccessibilityNode? focus = app.Tree.Accessibility.FocusNode();
+        AccessibilityNode text = app.Tree.MainWindow.Accessibility.Find(Leaves(app)[0])!;
+        AccessibilityNode? focus = app.Tree.MainWindow.Accessibility.FocusNode();
 
         Assert.Same(text.Links[1], focus);
         Assert.Equal((SemanticsRole.Hyperlink, "cc"), (focus!.Role, focus.Name));
@@ -290,10 +290,10 @@ public sealed class DocumentLinkFocusTests
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
         (string, int) far = FocusedLink(app);
-        Rect farBox = app.Tree.WindowBoxOf(app.Tree.Focus.Focused);
+        Rect farBox = app.Tree.WindowBoxOf(app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.Tab);
         _ = app.PumpAndSettle();
-        NodeHandle left = app.Tree.Focus.Focused;
+        NodeHandle left = app.Tree.MainWindow.Focus.Focused;
         var back = new List<(string, int)>();
         for (int i = 0; i < 2; i++)
         {
@@ -418,17 +418,17 @@ public sealed class DocumentLinkFocusTests
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => DocumentView(ThreeParagraphs()).Width(400).Height(300));
         _ = app.PumpAndSettle();
-        using var provider = new Win32Accessibility(app.Tree, AccessKit.TreeUpdateFree);
+        using var provider = new Win32Accessibility(app.Tree.MainWindow, AccessKit.TreeUpdateFree);
         provider.StartIfAsked();
         _ = app.PumpAndSettle();
-        AccessibilityNode text = app.Tree.Accessibility.Find(Leaves(app)[0])!;
+        AccessibilityNode text = app.Tree.MainWindow.Accessibility.Find(Leaves(app)[0])!;
         var read = new List<((string Text, int Link) Focused, string? Reader)>();
 
         foreach (int link in (int[])[1, 0])
         {
             Ask(app, provider, text.Links[link], AccessKit.ActionFocus);
             _ = app.AccessibilityTree();
-            read.Add((FocusedLink(app), app.Tree.Accessibility.FocusNode()?.Name));
+            read.Add((FocusedLink(app), app.Tree.MainWindow.Accessibility.FocusNode()?.Name));
         }
 
         Assert.Equal([(("aa bb cc", 1), "cc"), (("aa bb cc", 0), "aa")], read);
@@ -460,11 +460,11 @@ public sealed class DocumentLinkFocusTests
         );
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => DocumentView(document).Width(200).Height(100));
         _ = app.PumpAndSettle();
-        using var provider = new Win32Accessibility(app.Tree, AccessKit.TreeUpdateFree);
+        using var provider = new Win32Accessibility(app.Tree.MainWindow, AccessKit.TreeUpdateFree);
         provider.StartIfAsked();
         _ = app.PumpAndSettle();
         NodeHandle leaf = Leaves(app)[0];
-        AccessibilityNode link = app.Tree.Accessibility.Find(leaf)!.Links[0];
+        AccessibilityNode link = app.Tree.MainWindow.Accessibility.Find(leaf)!.Links[0];
         Rect before = LinkBox(app, leaf);
 
         Ask(app, provider, link, AccessKit.ActionScrollIntoView);
@@ -513,12 +513,12 @@ public sealed class DocumentLinkFocusTests
             _ = app.PumpAndSettle();
             _ = app.Keyboard.Press(Key.Tab);
             _ = app.PumpAndSettle();
-            passed += app.Tree.Focus.Focused == second ? 1 : 0;
+            passed += app.Tree.MainWindow.Focus.Focused == second ? 1 : 0;
             _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
             _ = app.PumpAndSettle();
             _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
             _ = app.PumpAndSettle();
-            back += app.Tree.Focus.Focused == first && app.Tree.Focus.FocusedLink == 0 ? 1 : 0;
+            back += app.Tree.MainWindow.Focus.Focused == first && app.Tree.MainWindow.Focus.FocusedLink == 0 ? 1 : 0;
         }
 
         for (int i = 0; i < 40; i++)
@@ -587,9 +587,9 @@ public sealed class DocumentLinkFocusTests
     // The focused text and its focused link.
     private static (string Text, int Link) FocusedLink(HeadlessApp app)
     {
-        NodeHandle focused = app.Tree.Focus.Focused;
+        NodeHandle focused = app.Tree.MainWindow.Focus.Focused;
         string text = app.Tree.Nodes.IsAlive(focused) && app.Tree.Nodes.GetRef(focused).Text is { } leaf ? leaf.Text.ToString() : string.Empty;
-        return (text, app.Tree.Focus.FocusedLink);
+        return (text, app.Tree.MainWindow.Focus.FocusedLink);
     }
 
     // The text leaves of the paragraphs made, in order.

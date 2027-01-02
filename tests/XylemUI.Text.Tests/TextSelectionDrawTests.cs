@@ -158,10 +158,10 @@ public sealed class TextSelectionDrawTests(UiThreadFixture ui) : IDisposable
             scene.Draw();
 
             scene.Tree.SetTextSelection(text.Node, 1, 2, Red, Blue);
-            (bool Laid, bool Painted) first = (scene.Tree.LayoutRoots.Count > 0, scene.Tree.PaintUpdates.Count > 0);
+            (bool Laid, bool Painted) first = (scene.Tree.MainWindow.LayoutRoots.Count > 0, scene.Tree.MainWindow.PaintUpdates.Count > 0);
             scene.Draw();
             scene.Tree.SetTextSelection(text.Node, 1, 2, Red, Blue);
-            (bool Laid, bool Painted) same = (scene.Tree.LayoutRoots.Count > 0, scene.Tree.PaintUpdates.Count > 0);
+            (bool Laid, bool Painted) same = (scene.Tree.MainWindow.LayoutRoots.Count > 0, scene.Tree.MainWindow.PaintUpdates.Count > 0);
             scene.Tree.SetTextSelection(text.Node, 3, 3, Red, Blue);
             scene.Draw();
 

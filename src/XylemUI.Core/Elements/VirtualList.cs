@@ -435,6 +435,19 @@ public sealed class VirtualListState
     }
 
     /// <summary>
+    /// Keeps the place through the next change of the items, in place of the row at the top of the viewport (design §3.4, "スクロールの
+    /// 基準"): the scroll offset stays, and the rows now at it show; a focus in a row goes to the row now at its index, without a
+    /// scroll. A data grid's sort and filter change the items so (design §13.1, the owner's decision on Issue #1822's comment
+    /// 8287837275). Before the list is built, nothing changes.
+    /// </summary>
+    [UiThreadOnly]
+    internal void KeepPlace()
+    {
+        UiThread.VerifyAccess();
+        Host?.KeepPlace();
+    }
+
+    /// <summary>
     /// Gets or sets the list the state belongs to.
     /// </summary>
     internal IVirtualHost? Host { get; set; }

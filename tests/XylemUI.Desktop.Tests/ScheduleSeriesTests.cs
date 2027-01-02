@@ -200,7 +200,7 @@ public sealed class ScheduleSeriesTests
         );
         ScheduleScene scene = series.Scene;
         Appointment<string> before = scene.Data.Peek()[0];
-        _ = scene.App.Tree.Focus.Focus(scene.Box("a").Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Box("a").Node);
 
         scene.App.Keyboard.Press(Key.Delete);
         _ = scene.App.PumpAndSettle();
@@ -263,7 +263,7 @@ public sealed class ScheduleSeriesTests
         IReadOnlyList<Appointment<string>> data = scene.Data.Peek();
         if (deletes)
         {
-            _ = scene.App.Tree.Focus.Focus(scene.Box("a").Node);
+            _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Box("a").Node);
             scene.App.Keyboard.Press(Key.Delete);
             _ = scene.App.PumpAndSettle();
         }
@@ -411,7 +411,7 @@ public sealed class ScheduleSeriesTests
         Assert.Empty(scene.App.FindByRole(SemanticsRole.Dialog));
         Assert.Empty(scene.Targets());
         Assert.Equal(1f, scene.OpacityOf("a"));
-        Assert.Equal(scene.Box("a").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Box("a").Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -441,7 +441,7 @@ public sealed class ScheduleSeriesTests
         await using var series = await SeriesScene.StartAsync(Rule, options => options with { Change = null, OpenEditor = asked.Add });
         ScheduleScene scene = series.Scene;
         Appointment<string> monday = scene.Data.Peek()[0];
-        _ = scene.App.Tree.Focus.Focus(scene.Box("a").Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Box("a").Node);
         scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
         string title = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Dialog))).Name!;
@@ -626,7 +626,7 @@ public sealed class ScheduleSeriesTests
         (int x, int y) = scene.Middle("a");
         if (deletes)
         {
-            _ = scene.App.Tree.Focus.Focus(scene.Box("a").Node);
+            _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Box("a").Node);
             scene.App.Keyboard.Press(Key.Delete);
             _ = scene.App.PumpAndSettle();
         }
@@ -639,7 +639,7 @@ public sealed class ScheduleSeriesTests
 
         _ = Assert.Single(scene.Find("Locked"));
         Assert.Equal((box, 1f), (scene.BoxOf("a"), scene.OpacityOf("a")));
-        Assert.Equal(scene.Box("a").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Box("a").Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -787,10 +787,10 @@ public sealed class ScheduleSeriesTests
 
         public List<string> Choices() => [.. Radios().Select(radio => Scene.App.AccessibilityOf(radio).Name!)];
 
-        public List<bool> Enabled() => [.. Radios().Select(radio => Scene.App.Tree.Focus.CanFocus(radio.Node))];
+        public List<bool> Enabled() => [.. Radios().Select(radio => Scene.App.Tree.MainWindow.Focus.CanFocus(radio.Node))];
 
         public AccessibilityNodeInfo FocusedChoice() =>
-            Scene.App.AccessibilityOf(Radios().Single(radio => radio.Node == Scene.App.Tree.Focus.Focused));
+            Scene.App.AccessibilityOf(Radios().Single(radio => radio.Node == Scene.App.Tree.MainWindow.Focus.Focused));
 
         // Moves down in the choices, and presses Enter.
         public void Answer(int downs)

@@ -89,15 +89,29 @@ internal sealed class CellsHost
     internal int FrozenCells => _frozen;
 
     /// <summary>
+    /// Gets where the visible part starts across in the row's border box, where a child of a cell marked to stay at the visible start
+    /// of its column stays (<see cref="SpanPin.ShiftOf"/>): the viewport's start, or the frozen columns' end when columns are frozen.
+    /// The row's box starts where the list's rows do, also a header row's outside the list's box, whose columns stand over theirs.
+    /// </summary>
+    internal float PinEdge => Columns.FrozenValue > 0 ? ContentLeft + Columns.FrozenWidthValue + Columns.FrozenShift : Columns.VisibleStart;
+
+    /// <summary>
     /// Returns how far the draw moves a child of the row across: the frozen columns' shift for one of its frozen cells, else 0.
     /// </summary>
     /// <param name="child">The child.</param>
     /// <returns>The shift, in logical pixels.</returns>
-    internal float ShiftOf(NodeHandle child)
+    internal float ShiftOf(NodeHandle child) => IsFrozen(child) ? Columns.FrozenShift : 0;
+
+    /// <summary>
+    /// Returns whether a child of the row is one of its frozen cells.
+    /// </summary>
+    /// <param name="child">The child.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool IsFrozen(NodeHandle child)
     {
         if (_frozen == 0 || !Tree.Nodes.IsAlive(Node))
         {
-            return 0;
+            return false;
         }
 
         NodeHandle cell = Tree.Nodes.GetRef(Node).FirstChild;
@@ -105,11 +119,11 @@ internal sealed class CellsHost
         {
             if (cell == child)
             {
-                return Columns.FrozenShift;
+                return true;
             }
         }
 
-        return 0;
+        return false;
     }
 
     /// <summary>
@@ -220,7 +234,7 @@ internal sealed class CellsHost
         NodeHandle cell = Tree.Nodes.GetRef(Node).FirstChild;
         for (int k = 0; k < count && !cell.IsNone; k++, cell = Tree.Nodes.GetRef(cell).NextSibling)
         {
-            Tree.MarkAccessibilitySelf(cell);
+            Tree.MarkAccessibilityMoved(cell);
         }
     }
 

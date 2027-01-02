@@ -299,13 +299,13 @@ public sealed class FontPickerTests
 
         (int Behind, int Popups, string? Value) opened = (behind, app.Popups.Count, value.Peek());
         Press(Key.Escape);
-        (int Popups, NodeHandle Focused) escaped = (app.Popups.Count, app.Tree.Focus.Focused);
+        (int Popups, NodeHandle Focused) escaped = (app.Popups.Count, app.Tree.MainWindow.Focus.Focused);
         Press(Key.Enter);
         Press(Key.Tab);
 
         Assert.Equal((0, 1, "F150"), opened);
         Assert.Equal((0, box.Node), escaped);
-        Assert.Equal((0, after.Node), (app.Popups.Count, app.Tree.Focus.Focused));
+        Assert.Equal((0, after.Node), (app.Popups.Count, app.Tree.MainWindow.Focus.Focused));
 
         void Press(Key key)
         {
@@ -416,7 +416,7 @@ public sealed class FontPickerTests
             _ = App.PumpAndSettle();
         }
 
-        public Element Focused() => new(App.Tree, App.Tree.Focus.Focused);
+        public Element Focused() => new(App.Tree, App.Tree.MainWindow.Focus.Focused);
 
         public string? FocusedName() => App.AccessibilityOf(Focused()).Name;
 

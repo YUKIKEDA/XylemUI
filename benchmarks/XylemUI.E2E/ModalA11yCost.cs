@@ -120,15 +120,15 @@ internal static class ModalA11yCost
             _frames.RunFrame();
             if (!accessKit)
             {
-                _tree.Accessibility.Start();
+                _tree.MainWindow.Accessibility.Start();
                 return;
             }
 
             _window = new Win32Window("modal", 800, 600);
-            _provider = new Win32Accessibility(_window, _tree);
+            _provider = new Win32Accessibility(_window, _tree.MainWindow);
             _window.Accessibility = _provider;
             _ = TerraFX.Interop.Windows.Windows.SendMessageW(_window.Hwnd, TerraFX.Interop.Windows.WM.WM_GETOBJECT, 0, UiaRootObjectId);
-            if (!_tree.AccessibilityActive)
+            if (!_tree.MainWindow.AccessibilityActive)
             {
                 throw new InvalidOperationException("The window's WM_GETOBJECT did not make the accessibility tree.");
             }
@@ -160,7 +160,7 @@ internal static class ModalA11yCost
             LayoutEngine.RunLayoutPass(_tree);
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
-            _tree.UpdateAccessibility();
+            _tree.MainWindow.UpdateAccessibility();
             double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             _frames.RunFrame();

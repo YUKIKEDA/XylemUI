@@ -304,7 +304,7 @@ public sealed partial class AccessibilityTests
         _ = app.AccessibilityTree();
 
         Assert.Equal(new char?[] { 'S', 'N', 'O', 'Q', null }, new[] { save, field, off, go, plain }.Select(e => app.AccessibilityOf(e).AccessKey));
-        Assert.Null(app.Tree.Accessibility.Find(label.Node)?.AccessKey);
+        Assert.Null(app.Tree.MainWindow.Accessibility.Find(label.Node)?.AccessKey);
     }
 
     /// <summary>
@@ -632,7 +632,7 @@ public sealed partial class AccessibilityTests
             }
 
             long before = GC.GetAllocatedBytesForCurrentThread();
-            tree.UpdateAccessibility();
+            tree.MainWindow.UpdateAccessibility();
             long after = GC.GetAllocatedBytesForCurrentThread();
             if (i >= 0)
             {
@@ -698,7 +698,7 @@ public sealed partial class AccessibilityTests
 
         _ = app.Keyboard.Press(Key.F10);
         _ = app.PumpAndSettle();
-        bool selected = app.Tree.Focus.Focused == file.Node;
+        bool selected = app.Tree.MainWindow.Focus.Focused == file.Node;
         char? after = app.AccessibilityOf(file).AccessKey;
 
         Assert.Equal(new char?[] { 'F', 'O', 'R', 'G', 'I' }, before);

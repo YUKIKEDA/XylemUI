@@ -125,6 +125,12 @@ public sealed record PopupOptions
     internal bool MarksAnchor => ClosesSiblings && !OfWindow;
 
     /// <summary>
+    /// Gets a value indicating whether assistive technology reads the anchor's open state from the anchor itself, not from the popup: a
+    /// context menu of a node that opens something else (design §4.4.1, "Expandable anchors").
+    /// </summary>
+    internal bool LeavesAnchorState { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the popup pushes a focus scope when it opens and marks its anchor <see cref="PseudoState.Open"/>
     /// while it is open: a standard popup (design §7.2 and §7.3, "The anchor's Open"). A popup <see cref="OfWindow"/> pushes its scope
     /// but leaves its anchor, the window's root, unmarked.

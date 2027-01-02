@@ -46,9 +46,9 @@ public sealed class SelectionAccessKeyTests
         _ = app.Keyboard.Press(Key.A, KeyModifiers.Alt);
         bool second = agree.Get();
         _ = app.Keyboard.Press(Key.B, KeyModifiers.Alt);
-        (string?, NodeHandle) afterB = (fruit.Get(), app.Tree.Focus.Focused);
+        (string?, NodeHandle) afterB = (fruit.Get(), app.Tree.MainWindow.Focus.Focused);
         _ = app.Keyboard.Press(Key.P, KeyModifiers.Alt);
-        (string?, NodeHandle) afterP = (fruit.Get(), app.Tree.Focus.Focused);
+        (string?, NodeHandle) afterP = (fruit.Get(), app.Tree.MainWindow.Focus.Focused);
         _ = app.PumpAndSettle();
 
         Assert.Equal((true, false), (first, second));

@@ -80,6 +80,27 @@ public sealed class TextLayout
     }
 
     /// <summary>
+    /// Sets what decides the direction each paragraph is read in (design §4.2), as a text node's <c>ReadingOrder</c> does; the
+    /// layout's direction is <see cref="SetAlignment"/>'s. The default is <see cref="TextReadingOrder.Content"/>. Lay the text out
+    /// again before drawing it when the value is new.
+    /// </summary>
+    /// <param name="value">What decides the direction.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of <see cref="TextReadingOrder"/>.
+    /// </exception>
+    public void SetReadingOrder(TextReadingOrder value)
+    {
+        if ((uint)value > (uint)TextReadingOrder.Layout)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The reading order is a value of TextReadingOrder.");
+        }
+
+        if (Leaf.SetReadingOrder(value))
+        {
+            Laid = false;
+        }
+    }
+
+    /// <summary>
     /// Sets how the lines that <see cref="DrawingContext.LayoutText"/> lays out are cut with an ellipsis, "…", at the width given there
     /// (design §4.13, "A draw function"), as a text node's are: at most <paramref name="maxLines"/> lines, one line unwrapped. The
     /// direction is <see cref="SetAlignment"/>'s alone. The default is <see cref="TextTrimming.None"/>; a new value is laid out

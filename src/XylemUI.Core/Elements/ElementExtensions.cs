@@ -869,6 +869,30 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets what decides the direction each paragraph of text is read in (design §4.2): a text node's own, or, on another node, the
+    /// value the text nodes below it take where neither they nor a nearer node set one; <see cref="TextReadingOrder.Content"/> where
+    /// none does. The lines stay at the side the layout's direction starts at. A new value shapes the text nodes again; the same
+    /// value again changes nothing. A password field follows the layout's direction whatever this says.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="value">What decides the direction.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a value of <see cref="TextReadingOrder"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element ReadingOrder(this Element element, TextReadingOrder value)
+    {
+        UiThread.VerifyAccess();
+        if ((uint)value > (uint)TextReadingOrder.Layout)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The reading order is a value of TextReadingOrder.");
+        }
+
+        return WriteTextStyle(element, new InheritedTextStyle { Fields = TextStyleFields.ReadingOrder, ReadingOrder = value });
+    }
+
+    /// <summary>
     /// Sets how a text node that does not fit its content box is cut with an ellipsis, "…" (design §4.13): a text node's own, or, on
     /// another node, the trimming the text nodes below it take where neither they nor a nearer node set one; none, on one line, where
     /// none does. The trimming and the most lines are one value, which is inherited whole. A trimmed text node shows at most
@@ -1793,7 +1817,7 @@ public static partial class ElementExtensions
     /// <returns><see langword="true"/> when the node takes the focus; <see langword="false"/>, with nothing changed, when it is not
     /// focusable, not in the window's tree, or hidden with itself or an ancestor.</returns>
     [UiThreadOnly]
-    public static bool Focus(this Element element) => element.TreeOrThrow().Focus.Focus(element.Node);
+    public static bool Focus(this Element element) => element.TreeOrThrow().WindowOfElement(element.Node).Focus.Focus(element.Node);
 
     /// <summary>
     /// Clicks the link of a text leaf that has the focus, as a click of the pointer on it does (design §4.8, "文書の表示だけの例外"):
@@ -1847,7 +1871,7 @@ public static partial class ElementExtensions
     public static bool CaptureKeys(this Element element, KeyHandler onKey, Action<KeyCaptureEnd>? onEnded = null)
     {
         ArgumentNullException.ThrowIfNull(onKey);
-        return element.TreeOrThrow().Focus.BeginKeyCapture(element.Node, onKey, onEnded);
+        return element.TreeOrThrow().WindowOfElement(element.Node).Focus.BeginKeyCapture(element.Node, onKey, onEnded);
     }
 
     /// <summary>
@@ -1858,7 +1882,7 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static void ReleaseKeys(this Element element)
     {
-        FocusManager focus = element.TreeOrThrow().Focus;
+        FocusManager focus = element.TreeOrThrow().WindowOfElement(element.Node).Focus;
         if (focus.KeyCapture is { Active: true } capture && capture.Node == element.Node)
         {
             focus.EndKeyCapture(KeyCaptureEnd.Released);
@@ -2422,13 +2446,15 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
-    /// Marks a child of an item of a strip of spans (<see cref="VirtualSpans"/>) to stay at the visible start of the item's span
+    /// Marks a child of an item of a strip of spans (<see cref="VirtualSpans"/>), or of a cell of a table's row (<see
+    /// cref="VirtualCells"/>), to stay at the visible start of the item's span, a cell's being its column
     /// (design §3.4, "項目の中の子を、見えている始まりの端に留める", an internal way): while the item starts before the list's visible
     /// part, or before the frozen columns' end, the draw stage and the hit test move the child across by min(that edge − the item's
     /// start, the item's length − the child's length), and at least 0, with no layout; its box for assistive technology is where it
-    /// is drawn. A timeline keeps an event's title at the visible left.
+    /// is drawn. A timeline keeps an event's title at the visible left, and columns keep a heading there. A child of a frozen
+    /// column's cell does not move in its cell.
     /// </summary>
-    /// <param name="child">A child of the node an item's render returns.</param>
+    /// <param name="child">A child of the node an item's, or a cell's, render returns.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     [UiThreadOnly]
@@ -2809,10 +2835,11 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        tree.Keymap.TrackChanges();
-        NodeHandle start = tree.Focus.KeyTarget;
-        tree.Actions.TrackAvailability(start);
-        return KeymapLookup.BindingFor(tree, start, typeof(TAction));
+        UiWindow window = tree.WindowOfElement(element.Node);
+        window.Keymap.TrackChanges();
+        NodeHandle start = window.Focus.KeyTarget;
+        window.Actions.TrackAvailability(start);
+        return KeymapLookup.BindingFor(window, start, typeof(TAction));
     }
 
     /// <summary>
@@ -2835,10 +2862,11 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(action);
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        tree.Keymap.TrackChanges();
-        NodeHandle start = RouteStart(tree, from, out bool atFocus);
-        tree.Actions.TrackAvailability(start, atFocus);
-        return KeymapLookup.BindingFor(tree, start, action.GetType(), action);
+        UiWindow window = tree.WindowOfElement(element.Node);
+        window.Keymap.TrackChanges();
+        NodeHandle start = RouteStart(window, from, out bool atFocus);
+        window.Actions.TrackAvailability(start, atFocus);
+        return KeymapLookup.BindingFor(window, start, action.GetType(), action);
     }
 
     /// <summary>
@@ -2856,7 +2884,8 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(action);
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        return tree.Actions.Dispatch(tree.Focus.KeyTarget, action);
+        UiWindow window = tree.WindowOfElement(element.Node);
+        return window.Actions.Dispatch(window.Focus.KeyTarget, action);
     }
 
     /// <summary>
@@ -2879,7 +2908,8 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(action);
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        return tree.Actions.Dispatch(RouteStart(tree, from, out _), action);
+        UiWindow window = tree.WindowOfElement(element.Node);
+        return window.Actions.Dispatch(RouteStart(window, from, out _), action);
     }
 
     /// <summary>
@@ -2902,9 +2932,10 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        NodeHandle start = tree.Focus.KeyTarget;
-        tree.Actions.TrackAvailability(start);
-        return tree.Actions.IsAvailable<TAction>(start);
+        UiWindow window = tree.WindowOfElement(element.Node);
+        NodeHandle start = window.Focus.KeyTarget;
+        window.Actions.TrackAvailability(start);
+        return window.Actions.IsAvailable<TAction>(start);
     }
 
     /// <summary>
@@ -2928,22 +2959,23 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(action);
         UiThread.VerifyAccess();
         UiTree tree = element.TreeOrThrow();
-        NodeHandle start = RouteStart(tree, from, out bool atFocus);
-        tree.Actions.TrackAvailability(start, atFocus);
-        return tree.Actions.IsAvailable(start, action);
+        UiWindow window = tree.WindowOfElement(element.Node);
+        NodeHandle start = RouteStart(window, from, out bool atFocus);
+        window.Actions.TrackAvailability(start, atFocus);
+        return window.Actions.IsAvailable(start, action);
     }
 
     // The node a route starts from: the focused node when none is given; the given one while it is in the tree, and where a
     // route starts with no focus once it is gone.
-    private static NodeHandle RouteStart(UiTree tree, Element? from, out bool atFocus)
+    private static NodeHandle RouteStart(UiWindow window, Element? from, out bool atFocus)
     {
         atFocus = from is null;
         if (from is not { } given)
         {
-            return tree.Focus.KeyTarget;
+            return window.Focus.KeyTarget;
         }
 
-        return tree.Nodes.IsAlive(given.Node) ? given.Node : tree.Focus.NoFocusTarget;
+        return window.Tree.Nodes.IsAlive(given.Node) ? given.Node : window.Focus.NoFocusTarget;
     }
 
     private static void RequireScope()

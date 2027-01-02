@@ -251,7 +251,7 @@ public sealed class TitleBarTests
         {
             _ = app.Keyboard.Press(Key.Tab);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.Focus.Focused);
+            focused.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         bool[] focusable = [.. buttons.Select(button => app.AccessibilityOf(button).IsFocusable)];
@@ -265,7 +265,7 @@ public sealed class TitleBarTests
 
         Assert.Equal([below.Node, holder.Node, field.Node], focused);
         Assert.Equal([false, false, false], focusable);
-        Assert.Equal(field.Node, app.Tree.Focus.Focused);
+        Assert.Equal(field.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -454,5 +454,5 @@ public sealed class TitleBarTests
     private static void KeepOpen(HeadlessApp app) => app.Windows[0].Handle!.Closing += (_, question) => question.Cancel = true;
 
     private static bool IsClickable(HeadlessApp app, Element element) =>
-        (app.Tree.Accessibility.Find(element.Node)!.States & AccessibilityStates.Clickable) != 0;
+        (app.Tree.MainWindow.Accessibility.Find(element.Node)!.States & AccessibilityStates.Clickable) != 0;
 }
