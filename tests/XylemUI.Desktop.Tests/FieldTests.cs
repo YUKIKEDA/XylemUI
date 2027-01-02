@@ -523,12 +523,12 @@ public sealed class FieldTests
         bool first = form.Validate();
         _ = app.PumpAndSettle();
         (string?, string?, string?) errors = (a.Error.Get(), b.Error.Get(), c.Error.Get());
-        NodeHandle focusFirst = app.Tree.Focus.Focused;
+        NodeHandle focusFirst = app.Tree.MainWindow.Focus.Focused;
         va.Set("abc");
         vb.Set("abc");
         bool second = form.Validate();
         _ = app.PumpAndSettle();
-        NodeHandle focusSecond = app.Tree.Focus.Focused;
+        NodeHandle focusSecond = app.Tree.MainWindow.Focus.Focused;
         problem.Set(null);
         bool third = form.Validate();
         _ = app.PumpAndSettle();
@@ -1093,7 +1093,7 @@ public sealed class FieldTests
 
         Assert.True(opened);
         Assert.False(passed);
-        Assert.Equal(boxB.Node, app.Tree.Focus.Focused);
+        Assert.Equal(boxB.Node, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>

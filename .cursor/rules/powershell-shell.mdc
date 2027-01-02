@@ -49,6 +49,7 @@ body
 - A P/Invoke declared with `Add-Type` receives `$null` for a string parameter as an empty string. Pass `[NullString]::Value` for a null string: `FindWindowW("TsfSpike", $null)` returned 0, and the messages meant for the window went nowhere (PR #511).
 - In PowerShell, a command that holds `C:\Program Files (x86)\...` (the `vswhere` path a NativeAOT publish adds to `PATH`) and calls `Remove-Item` is refused by the same check as a removal of a system path, and none of it runs. Clean up in a command of its own (T5, PR #228). I1c broke this twice: a removal beside the `vswhere` path, and one beside a search whose pattern held `\*\*`, which the check read as a path; both commands ran nothing (PR #410). Give `Remove-Item` a command of its own every time, whatever else the command holds.
 - A PowerShell script that enters a worktree (`Set-Location`) goes back when it ends (`Push-Location` and `Pop-Location`): the agent shell's directory follows it. In IM1 3c a script left the shell in a scratch worktree, and after the worktree was removed its empty folder could not be removed, because the safety check refuses to remove the shell's own directory (`.dev/sz-new`, PR #782's retrospective).
+- A script that waits for another run to end waits for a file that run writes, or for its process id, not for its name in `ps -ef | grep <script>`: the shell that started the waiting script holds the same name in its command line, so the wait never ends. In #2148 such a wait kept a place of the gate for 74 minutes.
 
 ## Writing files
 

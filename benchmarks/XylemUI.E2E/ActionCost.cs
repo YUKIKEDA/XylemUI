@@ -52,7 +52,7 @@ internal static class ActionCost
             // Unmeasured dispatches first, so that the route's array has its size and the handlers are compiled.
             for (int i = 0; i < Dispatches; i++)
             {
-                _ = tree.Actions.Dispatch(leaf, probe);
+                _ = tree.MainWindow.Actions.Dispatch(leaf, probe);
             }
 
             handlers = 0;
@@ -68,7 +68,7 @@ internal static class ActionCost
                 long start = Stopwatch.GetTimestamp();
                 for (int i = 0; i < Dispatches; i++)
                 {
-                    _ = tree.Actions.Dispatch(leaf, probe);
+                    _ = tree.MainWindow.Actions.Dispatch(leaf, probe);
                 }
 
                 microseconds[sample] = Stopwatch.GetElapsedTime(start).TotalMicroseconds / Dispatches;

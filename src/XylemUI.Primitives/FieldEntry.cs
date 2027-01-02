@@ -182,7 +182,7 @@ internal sealed class FieldEntry
     {
         if (Tree.Nodes.IsAlive(Target))
         {
-            _ = Tree.Focus.FocusFirstIn(Target);
+            _ = Tree.WindowOfPart(Target).Focus.FocusFirstIn(Target);
         }
     }
 
@@ -311,7 +311,7 @@ internal sealed class FieldEntry
     // blur (PR #1231's question 2).
     private void Left(in FocusEvent e)
     {
-        if (Timing != ValidationTiming.OnBlur || _options.Validation is not { } validation || Inside(Tree.Focus.Focused))
+        if (Timing != ValidationTiming.OnBlur || _options.Validation is not { } validation || Inside(Tree.WindowOfPart(Target).Focus.Focused))
         {
             return;
         }

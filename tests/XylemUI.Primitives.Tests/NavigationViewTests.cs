@@ -1388,7 +1388,7 @@ public sealed class NavigationViewTests
             {
                 _ = App.Keyboard.Press(keys[i].Key, keys[i].Modifiers);
                 _ = App.PumpAndSettle();
-                NodeHandle focused = App.Tree.Focus.Focused;
+                NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
                 seen[i] =
                     focused == Before.Node ? "before"
                     : App.FindByRole(SemanticsRole.Button, Menu).Any(b => b.Node == focused) ? "button"

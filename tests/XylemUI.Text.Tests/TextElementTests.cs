@@ -146,7 +146,7 @@ public sealed class TextElementTests(UiThreadFixture ui) : IDisposable
             count.Set(12);
             Assert.Equal("> clicks: 12 of n|5", scene.Leaf(text).Text.ToString());
             Assert.Equal(2, writes);
-            Assert.NotEmpty(scene.Tree.LayoutRoots);
+            Assert.NotEmpty(scene.Tree.MainWindow.LayoutRoots);
         });
 
     /// <summary>
@@ -183,8 +183,8 @@ public sealed class TextElementTests(UiThreadFixture ui) : IDisposable
 
             signal.Set(1);
             Assert.Equal(2, writes);
-            Assert.Empty(scene.Tree.LayoutRoots);
-            Assert.Empty(scene.Tree.PaintUpdates);
+            Assert.Empty(scene.Tree.MainWindow.LayoutRoots);
+            Assert.Empty(scene.Tree.MainWindow.PaintUpdates);
             Assert.Equal(requests, scene.Scheduler.Requests);
         });
 

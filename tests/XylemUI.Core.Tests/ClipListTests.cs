@@ -87,6 +87,133 @@ public sealed class ClipListTests
     }
 
     /// <summary>
+    /// A move by whole physical pixels stays one when its logical distance, a float, does not come back to the whole number: a scroll
+    /// at 175 % keeps the edges on pixels at every pixel (Issue #1807).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A display list at each of the scales 1.25, 1.5, 1.75, 2.25, and 2.5.
+    ///
+    /// Steps:
+    /// - For each whole number of pixels from 1 to 3,999, push the move up by that number divided by the scale; fill (10.3, 5.2, 20,
+    ///   10); pop.
+    /// - Push the move by 1/64 of a pixel; fill the same; pop.
+    ///
+    /// Expected:
+    /// - Each rectangle has its edges on pixels, at the place it has without the move less the number of pixels. The last one is moved
+    ///   by 1/64, off pixels.
+    /// </remarks>
+    [Theory]
+    [InlineData(1.25f)]
+    [InlineData(1.5f)]
+    [InlineData(1.75f)]
+    [InlineData(2.25f)]
+    [InlineData(2.5f)]
+    public void Transform_MoveByWholePixels_KeepsTheEdgesOnPixels(float scale)
+    {
+        var list = new DisplayList();
+        list.Reset(scale);
+        list.FillRect(10.3f, 5.2f, 20, 10, Red);
+        FillRectCommand still = Read(list);
+        var off = new List<int>();
+        for (int pixels = 1; pixels < 4_000; pixels++)
+        {
+            list.Reset(scale);
+            list.PushTransform(Matrix3x2.CreateTranslation(0, -(pixels / scale)));
+            list.FillRect(10.3f, 5.2f, 20, 10, Red);
+            list.Pop();
+            if (Read(list) != still with { Y = still.Y - pixels })
+            {
+                off.Add(pixels);
+            }
+        }
+
+        list.Reset(scale);
+        list.PushTransform(Matrix3x2.CreateTranslation(0, 1 / (64 * scale)));
+        list.FillRect(10.3f, 5.2f, 20, 10, Red);
+        list.Pop();
+
+        Assert.Empty(off);
+        Assert.Equal((5.2f * scale) + (1 / 64f), Read(list).Y, 4);
+
+        static FillRectCommand Read(DisplayList list)
+        {
+            DisplayListReader reader = list.GetReader();
+            Assert.True(reader.TryNext(out _));
+            return reader.ReadFillRect();
+        }
+    }
+
+    /// <summary>
+    /// A turn by a right angle and a mirroring are moved to the nearest whole physical pixel, so that the glyphs, which lie on whole
+    /// pixels before the turn, do after it; a turn by another angle and a scale keep their move.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A display list at the scale of the case.
+    ///
+    /// Steps:
+    /// - Push the move by (10.3, 20.6) logical pixels, then the case's turn about (8.1, 7.3) inside it; fill a rectangle and add a
+    ///   hit region, both from (0, 0); read the state's transform, and the point of the region where that transform puts (0, 0).
+    ///
+    /// Expected:
+    /// - For 90, 180, and 270 degrees and a mirroring: the transform's move is whole, and at most half a pixel from the exact one; its
+    ///   other elements are the turn's.
+    /// - For 30 degrees and for a turn by 90 degrees with the scale 2: the exact move.
+    /// - For every turn, the point is the region's top left: the region is hit where the rectangle is drawn.
+    /// </remarks>
+    /// <param name="scale">The scale of the window.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25f)]
+    [InlineData(1.5f)]
+    [InlineData(2)]
+    public void Transform_TurnByARightAngle_LiesOnWholePixels(float scale)
+    {
+        (Matrix3x2 Turn, bool Whole)[] turns =
+        [
+            (Matrix3x2.CreateRotation(MathF.PI / 2), true),
+            (Matrix3x2.CreateRotation(MathF.PI), true),
+            (Matrix3x2.CreateRotation(-MathF.PI / 2), true),
+            (Matrix3x2.CreateScale(-1, 1), true),
+            (Matrix3x2.CreateScale(1, -1), true),
+            (Matrix3x2.CreateRotation(MathF.PI / 6), false),
+            (Matrix3x2.CreateRotation(MathF.PI / 2) * Matrix3x2.CreateScale(2), false),
+        ];
+        var center = new Vector2(8.1f, 7.3f);
+        foreach ((Matrix3x2 turn, bool whole) in turns)
+        {
+            var list = new DisplayList();
+            list.Reset(scale);
+            Matrix3x2 about = Matrix3x2.CreateTranslation(-center) * turn * Matrix3x2.CreateTranslation(center);
+
+            list.PushTransform(Matrix3x2.CreateTranslation(10.3f, 20.6f));
+            list.PushTransform(about);
+            list.FillRect(0, 0, 10, 10, Red);
+            list.HitRegion(new NodeHandle(1, 1), 0, 0, 10, 10, default);
+            list.Pop();
+            list.Pop();
+
+            Matrix3x2 state = list.States[0].Transform;
+            Vector2 exact = (about.Translation + new Vector2(10.3f, 20.6f)) * scale;
+            Assert.Equal((turn.M11, turn.M12, turn.M21, turn.M22), (state.M11, state.M12, state.M21, state.M22));
+            Assert.InRange(list.PointInRegion(0, state.Translation).Length(), 0, 0.001f);
+            if (whole)
+            {
+                Assert.Equal(MathF.Round(state.M31), state.M31, 4);
+                Assert.Equal(MathF.Round(state.M32), state.M32, 4);
+                Assert.Equal(exact.X, state.M31, 0.501f);
+                Assert.Equal(exact.Y, state.M32, 0.501f);
+            }
+            else
+            {
+                Assert.Equal(exact.X, state.M31, 3);
+                Assert.Equal(exact.Y, state.M32, 3);
+            }
+        }
+    }
+
+    /// <summary>
     /// A transform other than a move starts a state: the transform of the commands' positions to physical pixels, its move times
     /// the scale, and the text's scale, the larger of the transform's scales along its axes.
     /// </summary>

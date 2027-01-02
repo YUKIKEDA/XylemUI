@@ -42,7 +42,7 @@ public sealed class InvalidationTests(UiThreadFixture ui)
             Assert.Equal(DirtyFlags.None, tree.Nodes.GetRef(boundary).Dirty.SelfDirty);
             Assert.True(tree.Nodes.GetRef(boundary).Dirty.SubtreeDirty.HasFlag(DirtyFlags.Layout));
             Assert.Equal(default, tree.Nodes.GetRef(root).Dirty with { Epoch = 0 });
-            LayoutRequest request = Assert.Single(tree.LayoutRoots);
+            LayoutRequest request = Assert.Single(tree.MainWindow.LayoutRoots);
             Assert.Equal(boundary, request.Node);
             Assert.Equal(LayoutReason.IntrinsicSizeChanged, request.Reason);
             Assert.Null(request.Input);
@@ -74,7 +74,7 @@ public sealed class InvalidationTests(UiThreadFixture ui)
             Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
 
             Assert.True(tree.Nodes.GetRef(root).Dirty.SubtreeDirty.HasFlag(DirtyFlags.Layout));
-            Assert.Equal(root, Assert.Single(tree.LayoutRoots).Node);
+            Assert.Equal(root, Assert.Single(tree.MainWindow.LayoutRoots).Node);
         });
 
     /// <summary>
@@ -102,7 +102,7 @@ public sealed class InvalidationTests(UiThreadFixture ui)
             NodeHandle leaf = Leaf(tree, host, 10, 10);
             LayOut(tree, root, 400, 300);
             tree.Nodes.GetRef(host).Dirty.SubtreeDirty = DirtyFlags.Layout;
-            tree.LayoutRoots.Add(
+            tree.MainWindow.LayoutRoots.Add(
                 new LayoutRequest
                 {
                     Node = host,
@@ -115,7 +115,7 @@ public sealed class InvalidationTests(UiThreadFixture ui)
 
             Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
 
-            Assert.Equal(host, Assert.Single(tree.LayoutRoots).Node);
+            Assert.Equal(host, Assert.Single(tree.MainWindow.LayoutRoots).Node);
             Assert.False(tree.Nodes.GetRef(root).Dirty.SubtreeDirty.HasFlag(DirtyFlags.Layout));
         });
 
@@ -147,7 +147,7 @@ public sealed class InvalidationTests(UiThreadFixture ui)
 
             tree.SetStyle(leaf, new LayoutStyle { Height = Length.Px(30) });
             tree.SetStyle(box, Fixed(40, 20));
-            Assert.Empty(tree.LayoutRoots);
+            Assert.Empty(tree.MainWindow.LayoutRoots);
             LayoutEngine.RunLayoutPass(tree);
             Assert.False(IsLayoutClean(tree, leaf));
             Assert.False(IsLayoutClean(tree, box));
@@ -160,11 +160,11 @@ public sealed class InvalidationTests(UiThreadFixture ui)
             Assert.Equal((40f, 20f), (tree.GetRect(box).Width, tree.GetRect(box).Height));
             Assert.True(IsLayoutClean(tree, leaf));
             Assert.True(IsLayoutClean(tree, box));
-            Assert.Empty(tree.LayoutRoots);
+            Assert.Empty(tree.MainWindow.LayoutRoots);
 
             // Appended after the root was set, the box is attached: a change of its style reaches its parent.
             tree.SetStyle(box, Fixed(50, 20));
-            Assert.Equal([box, root], tree.LayoutRoots.Select(request => request.Node));
+            Assert.Equal([box, root], tree.MainWindow.LayoutRoots.Select(request => request.Node));
             LayoutEngine.RunLayoutPass(tree);
             Assert.Equal(50, tree.GetRect(box).Width);
         });
@@ -225,8 +225,8 @@ public sealed class InvalidationTests(UiThreadFixture ui)
 
             Assert.Equal(DirtyFlags.Paint, tree.Nodes.GetRef(leaf).Dirty.SelfDirty);
             Assert.Equal(DirtyFlags.None, tree.Nodes.GetRef(leaf).Dirty.SubtreeDirty);
-            Assert.Empty(tree.LayoutRoots);
-            Assert.Equal(leaf, Assert.Single(tree.PaintUpdates));
+            Assert.Empty(tree.MainWindow.LayoutRoots);
+            Assert.Equal(leaf, Assert.Single(tree.MainWindow.PaintUpdates));
         });
 
     /// <summary>
@@ -278,7 +278,7 @@ public sealed class InvalidationTests(UiThreadFixture ui)
             Invalidation.NotifyWindowResized(tree, root, new Size(500, 400));
             Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
 
-            LayoutRequest request = Assert.Single(tree.LayoutRoots);
+            LayoutRequest request = Assert.Single(tree.MainWindow.LayoutRoots);
             Assert.Equal(root, request.Node);
             Assert.Equal(LayoutReason.WindowResize, request.Reason);
             Assert.Equal(LayoutInput.Exact(new Size(500, 400)), request.Input);

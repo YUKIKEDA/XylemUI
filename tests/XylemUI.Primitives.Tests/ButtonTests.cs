@@ -129,10 +129,10 @@ public sealed class ButtonTests(UiThreadFixture ui)
             scene.Input.SetActive(true);
 
             Assert.True(scene.Key(Key.Tab));
-            Assert.Equal(first.Node, scene.Tree.Focus.Focused);
+            Assert.Equal(first.Node, scene.Tree.MainWindow.Focus.Focused);
             scene.Send(PointerInputKind.Down, 50, 10, PointerButtons.Left);
             scene.Send(PointerInputKind.Up, 50, 10, PointerButtons.None);
-            Assert.Equal(second.Node, scene.Tree.Focus.Focused);
+            Assert.Equal(second.Node, scene.Tree.MainWindow.Focus.Focused);
         });
 
     /// <summary>

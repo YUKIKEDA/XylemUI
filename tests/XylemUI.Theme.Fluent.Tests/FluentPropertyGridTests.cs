@@ -555,7 +555,7 @@ public sealed class FluentPropertyGridTests
     private static NodeHandle Text(HeadlessApp app, string text)
     {
         NodeHandle found = default;
-        Walk(app.Tree.Root);
+        Walk(app.Tree.MainWindow.Root);
         return found.IsNone ? throw new InvalidOperationException(text) : found;
 
         void Walk(NodeHandle node)
