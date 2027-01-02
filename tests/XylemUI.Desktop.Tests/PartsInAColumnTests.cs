@@ -101,7 +101,7 @@ public sealed class PartsInAColumnTests
     }
 
     /// <summary>
-    /// In a column with no height, a table is as high as its content, and makes each row once.
+    /// In a column with no height, a table is as high as its content, and makes the rows that show once.
     /// </summary>
     /// <param name="part">The part.</param>
     /// <remarks>
@@ -112,7 +112,8 @@ public sealed class PartsInAColumnTests
     /// - Read the part's height and the cells it made.
     ///
     /// Expected:
-    /// - 2,020: the header's 20 and the rows' 2,000; and 100 cells, one for each row.
+    /// - 2,020: the header's 20 and the rows' 2,000; and 42 cells, one for each of the 29 rows under the header in the window and of the
+    ///   13 that the cache of 250 after them reaches.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
@@ -130,7 +131,7 @@ public sealed class PartsInAColumnTests
         });
         _ = app.PumpAndSettle();
 
-        Assert.Equal((2_020f, 100), (app.Tree.GetRect(made.Node).Height, cells));
+        Assert.Equal((2_020f, 42), (app.Tree.GetRect(made.Node).Height, cells));
     }
 
     private static Element Make(string part, Action cellMade)

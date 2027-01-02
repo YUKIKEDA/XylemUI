@@ -95,6 +95,8 @@ public static partial class Fluent
                 CheckCell = given.CheckCell ?? CheckCell,
                 HeaderCell = given.HeaderCell ?? HeaderCell,
                 HeaderRow = given.HeaderRow ?? HeaderRow,
+                FilterPanel = given.FilterPanel ?? FilterPanel,
+                FilterButtonContent = given.FilterButtonContent ?? FilterIcon,
                 ScrollBars = given.ScrollBars ?? ScrollBarOptions(),
             };
         }
@@ -155,6 +157,31 @@ public static partial class Fluent
         private Element DateEditor(Signal<DateOnly?> value, CalendarDatePickerOptions options) => InCell(Fluent.CalendarDatePicker(value, options));
 
         private Element DateTimeEditor(Signal<DateTime?> value, DateTimeFieldOptions options) => InCell(Fluent.DateTimeField(value, options));
+
+        // The panel of a column's filter (design §13.1, "絞り込みの形"): on the surface of Fluent's popover (Fluent.Flyout), 240 wide,
+        // Fluent's text field of the medium size for the search, "(Select All)", the list 240 high, and the dialog buttons, 8 apart, as
+        // WinUI.TableView's flyout stacks its search box, its select-all box, its list, and Ok and Cancel
+        // (TableViewFilterItemsControl.xaml lines 24 to 84).
+        private Element FilterPanel(DataGridFilterLook look)
+        {
+            Element search = Fluent.TextField(look.Query, look.Search, size: InputSize.Medium);
+
+            // The dialog's buttons side by side: a dialog stacks them in a window of 480 or less, which a popover of 240 does not follow.
+            Element buttons = Primitive.DialogButtons(look.Buttons, look.Choose, new DialogButtonsOptions { Button = DialogButton }).Gap(DialogGap);
+            Element list = look.List.Height(240);
+            return PopoverSurface(theme, Elements.Column(search, look.SelectAll, list, buttons).Width(240).Gap(8));
+        }
+
+        // The filter button's icon: Filter of 16, filled while the column filters the rows, in every theme, so that high contrast,
+        // which does not show the brand's color, shows it by the shape (the owner's decision on Issue #1822's comment 8296634910).
+        private static Element FilterIcon(IReadOnlySignal<bool> filtered) =>
+            Elements.Box(
+                Elements.Show(
+                    filtered,
+                    static () => Primitive.Icon(FluentIcons.Filter16Filled, 16),
+                    static () => Primitive.Icon(FluentIcons.Filter16Regular, 16)
+                )
+            );
 
         // A cell's check box: Fluent's of the medium size, with no label.
         private static Element CheckCell(Signal<bool?> state, CheckboxOptions options) => Fluent.Checkbox(Elements.Box(), state, options);

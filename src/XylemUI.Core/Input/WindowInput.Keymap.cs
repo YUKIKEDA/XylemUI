@@ -23,6 +23,10 @@ internal sealed partial class WindowInput
     // window stopped being active, they are dropped (GPUI drops its pending input when the focus changes).
     private NodeHandle _pendingTarget;
 
+    // Whether the key being delivered is a native view's (HandleNativeViewKey), and whether the keys kept are.
+    private bool _fromNativeView;
+    private bool _pendingFromNativeView;
+
     // Counts the matchings, so that a dispatch sees that a handler pressed a key or changed the rows under it.
     private int _matchGeneration;
 
@@ -57,7 +61,7 @@ internal sealed partial class WindowInput
             ClearPendingKeys();
         }
 
-        if (_pendingCount == 0 && (_window.Keymap.Rows.Length == 0 || TextTakesKey(input)))
+        if (_pendingCount == 0 && (_window.Keymap.Rows.Length == 0 || TextTakesKey(input) || (_fromNativeView && PrefersText(input))))
         {
             return false;
         }
@@ -106,6 +110,12 @@ internal sealed partial class WindowInput
                 return false;
             }
 
+            // A view's keys are not the window's input until one of them acts here: the rings of the window stay as they are.
+            if (_fromNativeView)
+            {
+                _window.Focus.SetLastInputWasKeyboard(true);
+            }
+
             if (_window.Actions.Dispatch(target, action))
             {
                 return true;
@@ -142,6 +152,12 @@ internal sealed partial class WindowInput
         {
             Keystroke[] steps = row.Steps;
             if (steps.Length <= before.Length || !steps[before.Length].Matches(input.Key, input.BindingChar, input.Modifiers))
+            {
+                continue;
+            }
+
+            // After the keys, which most rows do not have: no row without them is asked about the view.
+            if (_fromNativeView && row.IsLeftToNativeView)
             {
                 continue;
             }
@@ -264,8 +280,10 @@ internal sealed partial class WindowInput
             return true;
         }
 
-        return input.PrefersCharacter || TypesCharacter(input);
+        return PrefersText(input);
     }
+
+    private static bool PrefersText(in KeyInput input) => input.PrefersCharacter || TypesCharacter(input);
 
     private static bool TypesCharacter(in KeyInput input) =>
         input.KeyChar.Value != 0 && (input.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0;
@@ -283,6 +301,7 @@ internal sealed partial class WindowInput
 
         _pendingKeys[_pendingCount++] = input;
         _pendingTarget = _window.Focus.KeyTarget;
+        _pendingFromNativeView = _fromNativeView;
         _pendingUi = SynchronizationContext.Current;
         if (_pendingTimer is null)
         {
@@ -327,6 +346,7 @@ internal sealed partial class WindowInput
         if (_window.Focus.KeyTarget != _pendingTarget)
         {
             ClearPendingKeys();
+            _window.Focus.GiveKeyboardBack();
             return;
         }
 
@@ -337,6 +357,7 @@ internal sealed partial class WindowInput
         }
         finally
         {
+            _window.Focus.GiveKeyboardBack();
             ReactiveRuntime.ExitBatch();
         }
     }
@@ -351,6 +372,22 @@ internal sealed partial class WindowInput
             return;
         }
 
+        // A key a native view did not get goes to no handler of the window, as it does not when it is not kept.
+        bool fromView = _pendingFromNativeView;
+        bool before = _fromNativeView;
+        _fromNativeView = fromView;
+        try
+        {
+            DeliverKept(count, fromView);
+        }
+        finally
+        {
+            _fromNativeView = before;
+        }
+    }
+
+    private void DeliverKept(int count, bool fromView)
+    {
         // Copied out: delivering a key may keep keys again.
         KeyInput[] keys = _pendingKeys.AsSpan(0, count).ToArray();
         ClearPendingKeys();
@@ -376,7 +413,7 @@ internal sealed partial class WindowInput
             }
 
             KeyInput key = keys[at++];
-            if (!DeliverKey(key, altUpAlone: false) && TypesCharacter(key))
+            if (!fromView && !DeliverKey(key, altUpAlone: false) && TypesCharacter(key))
             {
                 _ = RouteText(_window.Focus.KeyTarget, new TextInput(key.KeyChar.ToString(), key.Timestamp));
             }

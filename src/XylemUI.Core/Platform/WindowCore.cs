@@ -249,6 +249,7 @@ internal sealed class WindowCore : IDisposable
         _target = window.Target;
         ExternalSurface.AddTarget(_target);
         Input = new WindowInput(UiWindow, Frames, window.Pointer);
+        window.Target.UseNativeCursor(() => UiWindow.NativeCursorChanged?.Invoke());
 
         // Until the window closes, a change of the OS's fonts builds its lists again, and waits for its frame before the fonts the
         // change retired are closed (design §4.5, "退いたフォント").
@@ -1049,6 +1050,9 @@ internal sealed class WindowCore : IDisposable
     private void Close()
     {
         _scheduler?.CancelFrame();
+
+        // Before the parts go and the OS's window is destroyed.
+        UiWindow.CloseNativeViews();
 
         // A dialog open over the window closes with it, and the ones waiting do not open (design §6.0.3, "持ち主の窓が閉じる時").
         _fileDialogs?.WindowClosed();

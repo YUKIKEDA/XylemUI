@@ -229,6 +229,12 @@ internal sealed class UiWindow
     internal int LayoutRequestsMade { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether requests were laid out outside a frame since the last one (<see
+    /// cref="LayoutEngine.RunLayoutPass(UiTree)"/>): the next frame does not find them, and goes on as if it had laid them out.
+    /// </summary>
+    internal bool LaidOutOutside { get; set; }
+
+    /// <summary>
     /// Gets the nodes whose change needs paint, hit testing, or semantics but no layout. A frame of <see cref="WindowFrames"/>
     /// takes them (<see cref="TakePaintUpdates"/>), clears their marks, and draws the tree again.
     /// </summary>
@@ -261,6 +267,18 @@ internal sealed class UiWindow
     /// at once while the pointer is over the view.
     /// </summary>
     internal Action? NativeCursorChanged { get; set; }
+
+    /// <summary>
+    /// Gets or sets what a native view asks about a key it got, before it uses the key, as WebView2 does in <c>AcceleratorKeyPressed</c>
+    /// (design §5.0.6, "フォーカスとキー"): the window's input, which returns whether the app took the key.
+    /// </summary>
+    internal Func<KeyInput, bool>? NativeViewKey { get; set; }
+
+    /// <summary>
+    /// Gets or sets what gives the OS's keyboard focus to the window itself, when the focus leaves a native view: the platform's window;
+    /// <see langword="null"/> without one.
+    /// </summary>
+    internal Action? TakeKeyboard { get; set; }
 
     /// <summary>
     /// Gets or sets what takes back the press on a node or one of its descendants, so that its release makes no click: the window's
@@ -726,6 +744,9 @@ internal sealed class UiWindow
 
         WindowButtons.Add(node);
     }
+
+    /// <inheritdoc cref="UiTree.CloseNativeViews"/>
+    internal void CloseNativeViews() => _tree.CloseNativeViews(this);
 
     private void DropDead(List<LayoutRequest> requests)
     {

@@ -723,6 +723,60 @@ public sealed class OwnedWindowTests
     }
 
     /// <summary>
+    /// Minimizing a window hides every window below it, and restoring it shows them, but not those of a window that is minimized itself,
+    /// as the windows of the OS do (<c>AppRunTests.OwnedWindow_OfAnOwnedOne_HidesWithTheFirst</c>).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window that owns an open one, which owns another.
+    ///
+    /// Steps:
+    /// - Minimize the first and set it normal, twice. Minimize the middle one, minimize the first, set it normal, and set the middle one
+    ///   normal. Change the last one's text at each step.
+    ///
+    /// Expected:
+    /// - Each time the first is minimized, the last draws no changed text; back, it does. The middle one minimized: it draws none, nor when
+    ///   the first is back, and does when the middle one is.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MinimizedOwner_HidesTheOwnedOfTheOwned()
+    {
+        Signal<string> text = Signal.Create("a");
+        Element Middle() => Window(Signal.Create(true), () => Elements.Text(text.Get));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Window(Signal.Create(true), Middle));
+        _ = app.PumpAndSettle();
+        WindowHandle first = app.Windows[0].Handle!;
+        WindowHandle middle = Assert.Single(first.Owns);
+        HeadlessWindow last = app.Windows.Single(window => window.Core.Handle == Assert.Single(middle.Owns));
+        var log = new List<bool>();
+
+        foreach (
+            (WindowHandle window, WindowState state) in new[]
+            {
+                (first, WindowState.Minimized),
+                (first, WindowState.Normal),
+                (first, WindowState.Minimized),
+                (first, WindowState.Normal),
+                (middle, WindowState.Minimized),
+                (first, WindowState.Minimized),
+                (first, WindowState.Normal),
+                (middle, WindowState.Normal),
+            }
+        )
+        {
+            int presents = last.PresentCount;
+            window.SetState(state);
+            text.Set($"{log.Count}");
+            _ = app.PumpAndSettle();
+            log.Add(last.PresentCount > presents);
+            Assert.Equal(!last.IsHidden, log[^1]);
+        }
+
+        Assert.Equal([false, true, false, true, false, false, false, true], log);
+    }
+
+    /// <summary>
     /// A window opened by an effect of another window's frame draws its first frame after that frame, and the options are checked when
     /// the element is made.
     /// </summary>

@@ -794,6 +794,15 @@ Rejected:
   - `XylemApp.OnAction` に `can` を持たせない（メニューとコマンドパレットが、アプリの段の動作を今受けられるかを問えず、受けられない動作の項目が Enabled に見える。行 B1 の `OnActionsOf<T>` は `can` を持つ。同じ PR）
   - 持ち主のある窓の閉じる問いを、窓のハンドルのイベントで受ける（MW1-i。同じ PR。持ち主のある窓は宣言する要素で開き、アプリは `WindowHandle` を持たないので、イベントを付ける相手が無い。`Window` の要素からハンドルを返すと、宣言の形と命令の形が混ざる）
 
+Decision（持ち主のある窓が持つ窓の最小化。[2027-01-02 にオーナーが推奨のとおりに決定](https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8305506418)。設計書 §6.0.1「Win32 の持ち主のある窓」、Issue #2537）:
+  窓 A が B を、B が C を持つ時、A を最小化すると C も一緒に隠し、戻すと一緒に出す。
+
+Reason:
+  利用者は A を片付けたので、A の中から開いた窓だけが画面に残るのは意外な動きになる。掛かりは、最小化と復元の時の OS の呼び出しだけで、フレームには無い。
+
+Rejected:
+  - Windows のまま、C を残す（読んだ 3 つは、どれも最小化を OS に任せ、持っている窓を自分では隠さない。WPF v10.0.0 の `Window.cs` 5008 行目の `WmShowWindow` は自分の `Visibility` を書き換えるだけ、Avalonia 12.1.4 の `src/Avalonia.Controls/Window.cs` 680 行目の `HandleWindowStateChanged` は描画を止めるだけ、Qt 6.10.0 の `qwindowswindow.cpp` 2602 行目も描画を止めるだけである。動かしては確かめていない）
+
 Decision（窓の大きさの範囲。2026-12-27 と 2027-01-02 にオーナーがすべて推奨のとおりに決定。[書き方と最大](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120140150)・[固定の窓](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120199010)・[開く大きさと最大化](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285030404)・[開いた後の変更](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285092860)。設計書 §6.0.1「窓の大きさの範囲」）:
   最小と最大を 1 つの値 `WindowSizeLimits` で渡し、開いた後も変えられる。最大化は最大の大きさで止まる。最小と最大が同じ窓は、最大化のボタンが灰色で押せない。
 
@@ -3604,7 +3613,7 @@ Rejected:
   - Web のページに特有の形: 目次の追従（Anchor）、固定（Affix）、浮くボタンと「先頭へ戻る」、サイト用のナビゲーションメニュー、読み込み続ける記事の列（Feed）、透かし
   - 用途の狭いもの: QR コード、LCD 風の数字、音量と錠のボタン、アプリの選択、レコードを送る帯（BindingNavigator）、元に戻す履歴の一覧、付箋、起動時の画面、「これは何？」のヘルプ、画像の置き場
   - MDI（窓の中の子窓。ドッキングの行 DK1 で置き換える）
-  - OS が持つ機能を包むもの: 印刷のダイアログ。WebView・動画・地図・インク・カメラ・音・OS の通知・JumpList・トレイのアイコンは、部品の範囲でなく、行 D11・D12 と、要るときの別の行で決める
+  - OS が持つ機能を包むもの: 印刷のダイアログ。WebView・動画・地図・インク・カメラ・音・OS の通知・JumpList・トレイのアイコンは、部品の範囲でなく、行 D11・D12 と、要るときの別の行で決める（JumpList は行 PL7、サムネイルツールバーは行 PL8、メディア制御は行 PL9、動画・音・カメラは行 MD1〜MD3、インクは行 IK1）
   - レイアウトの道具を部品に数える: 比率を保つ枠、高さが不揃いな格子、重ねる入れ物、幕（Dialog の一部）
   - 部品でない WinUI 3 Gallery のページ（Fundamentals・Design・Accessibility・Motion・Windowing・System・Shell）を部品の範囲に入れる（Gallery のページとしては G1 の設計で扱う）
 
@@ -5457,16 +5466,21 @@ Rejected:
 
 ---
 
-## 長さの限りが無い場所の一覧（Issue #1188 の項目 5a、PR #1724）
+## 長さの限りが無い場所の一覧（Issue #2400。Issue #1188 の項目 5a と PR #1724 の決定を置き換えた）
 
-Decision（2026-12-23 にオーナーが推奨の案を選んで決定。記録は [PR #1724](https://github.com/YUKIKEDA/XylemUI/pull/1724)）:
-  長さも上限も持たない一覧の箱を、長さの決まらない親（スクロールする列の中など）に置くと、箱は全部の行の長さになり、全部の行を作る。仮想化を効かせるには、箱に長さか上限を書く。
+Decision（2027-01-02 にオーナーが推奨の案を選んで決定。記録は [Issue #2400 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/2400#issuecomment-8297414414)）:
+  長さも上限も持たない一覧の箱を、長さの決まらない親（スクロールする列の中など）に置くと、周りの箱を通して見える行と、その前後の `CacheExtent` の行だけを作る。
 
 Reason:
-  箱の長さが、見積もりでなく測った行の長さになる。Flutter 3.47.8 の `shrinkWrap` の viewport も、長さに上限が無ければ全部の子を作り、その和を自分の長さにする（`rendering/viewport.dart` 2105・2117・2156・2185 行目）。
+  全部の行を作る形は、10 万行の一覧を何も知らせずに遅くする。Avalonia 12.1.4 の `VirtualizingStackPanel` と WinUI の ItemsRepeater（`ViewportManager.cpp`）も、外側も含めて見えている範囲の行だけを作る。
+
+  前の決定がこの形を退けた理由は、箱の長さが見積もりのままで、一覧の下の物の位置がスクロールのたびに動くことだった。今の形は、測って変わった分だけ周りの箱のスクロールの位置を動かすので、見えている物は動かない。
 
 Rejected:
-  - 実際に見える範囲の行だけを作り、箱の長さを、作った行の終わりに残りの数 × 見積もりを足した値にする（Avalonia 12.1.4 の `VirtualizingStackPanel.cs` 781 行目と 1389 行目）。行を作る数は抑えられるが、箱の長さが見積もりのままで、行の高さが見積もりと違うと、一覧の下の物の位置が、スクロールするたびに動く
+  - 全部の行を作る（2026-12-23 の決定、PR #1724。Flutter 3.47.8 の `shrinkWrap` の viewport の形、`rendering/viewport.dart` 2105・2117・2156・2185 行目）。行の数だけ時間とメモリがかかる
+  - 全部の行を作り、開発中に知らせるだけにする（Flutter は、長さの限りの無い viewport を開発中のエラーにする）。アプリが直すまで遅いままである
+  - 見える行だけを作り、開発中にも知らせる。速さの問題が残らないので、知らせる物が無い
+  - 一覧の周りの物がどう動いても補う（Avalonia の `ScrollContentPresenter.cs` 458〜530 行目の形）。アプリが上の部品を伸ばした時に、一覧のあるページだけが、ほかのページと違う動きになる（内部の選択）
 
 ---
 
@@ -5537,6 +5551,18 @@ Rejected:
   - 薄くなる箱の中で重なる 2 つの頁を、下の頁が透けないようにまとめて薄くする（同じ決定。箱ごとに visual をまとめ、出入りのたびに木を組み替えることになる。起きるのは、重なった頁が薄くなる間だけである）
   - 頁の中身を窓の UIA の木に入れるために、子の窓（HWND）に置く形へ戻す（2026-12-25 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557 。visual の形を選んだ時の「provider をノードの下に置けば頁が木に入る」という前提は、行 NV0 の測りで成り立たなかった。WinUI 3 の `WebView2` も、頁を窓の木に入れず、ブラウザーのプロセスの別の最上位の要素に出す。子の窓にすると、頁は窓の木の子として入るが、上の理由のとおり、メニューとポップアップを頁の上に開けず、角の丸みと不透明度も効かない。NVDA は visual の形でも頁を読んだ。ナレーターが読めない時は改めて伺う。設計書 §5.0.6 の 8 の「前提の訂正」と 12）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
+
+## ネイティブの部品の上に出すポップアップの層（行 NV1、Issue #1809）
+
+Decision:
+  部品の上のポップアップは、1 つずつ、描く範囲だけの大きさの `IDCompositionSurface` で見せる（§5.0.6「ポップアップの層の持ち方」）。層の絵、置く場所、大きさ、下の暗幕を、1 回の `Commit` で出す。
+Reason:
+  1 回の `Commit` の変更は、必ず同じ 1 フレームに出る（Microsoft Learn の「Basic concepts (DirectComposition)」）。ダイアログの暗幕は、層の絵と、その外側の 4 枚の visual に分かれるので、別のフレームに出ると境目に段差が見える。大きさを範囲だけにするのは、下の測った値による。Iris Plus のノート PC（60 Hz）の 3840×2160 の窓で、2027-01-02 に、3 つの形を同じ試作（NativeAOT）で測った。
+Rejected:
+  - 層を窓と同じ大きさにする（メニューを 1 つ開いている間の `Present` が、中央値 16.4 ms、最大 33.6 ms かかり、2,400 枚のうち 8 枚のフレームが落ちた。範囲だけの層では 0.5 ms と 0.9 ms で、落ちたフレームは無い。GPU のメモリは 66 MB から 195 MB になる。範囲だけの層では 74 MB）
+  - 層を、ポップアップごとの透明のスワップチェーンにする（`Present` には、`Commit` と同時に出る保証が無い。段差は、薄くなる暗幕を約 2,400 枚読んでも、どちらの形でも 1 枚も無かった。落ちたフレームも、どちらも 0 枚だった。だから、退ける理由は測った値ではなく仕様である。開くフレームの描く時間は、中央値で 1.6〜3.0 ms と、面の 0.7〜1.7 ms より長い。GPU のメモリは 69〜74 MB と、面の 74〜85 MB より少ない）
+
+---
 
 ## XylemUI Gallery の作り（行 G1、Issue #1795）
 
@@ -6624,6 +6650,17 @@ Rejected:
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
 
+## 予定表の標準の入力の画面の、リソースの欄（行 SC9、Issue #2294）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2294#issuecomment-8284630563)。設計書 §13.1「予定表のタイムライン」の「入力の画面」）:
+  開始と終了の下、分類の上に、ラベル「リソース」と、印の付く一覧（`Fluent.ListBox`、複数選択、高さは最大 160 でスクロール）を置く。
+
+Reason:
+  選べる行と選んだ行が、開かずに一度に見える。複数選ぶのに、開いて閉じる手間が無い。
+
+Rejected:
+  - 分類の欄と同じ、1 行の欄を開いて選ぶ形。画面は小さいが、選んだ行が 2 つ以上の時に 1 行に収まらず、選ぶたびに開く必要がある
+
 ## WebView の新しい窓、開発者ツール、データの置き場所、ランタイムが無い時（行 WV1、Issue #1810）
 
 Decision（[2027-01-02 にオーナーが 4 つとも決定](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)。設計書 §5.0.6「行 WV1 の作り」の決定 13〜16）:
@@ -6905,3 +6942,53 @@ Rejected:
   - 箱を今の List のままにする（見出しから行に入ると「リスト」と読み、表なのにリストと聞こえる）
   - 箱を GenericContainer にする（AccessKit が箱を木から外し、根の行の位置の「1の4」が読まれなくなる）
   - `RowGroup` を内部の値にとどめ、公開しない（NVDA に渡る内容は同じだが、アプリが自分の表の行の箱に使えない。オーナーが公開を選んだ）
+
+## 範囲のスライダーのつまみの名前の形（Issue #2534）
+
+Decision（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2534#issuecomment-8305940429)。設計書 §13.1「Slider」の「つまみの名前の形」）:
+  `SliderOptions.StartName`・`EndName` を `Func<string>?` にする。部品は effect の中で呼び、関数が読む signal が変わると、つまみの名前を書き直す。
+
+Reason:
+  前の `string?` は、つまみを作る時に 1 回だけ読んだので、アプリの言語を切り替えても前の言語の名前が残った。Core の `AppMenuItem.Title` がすでに同じ形（読む signal が変わると読み直す `Func<string>`）で、アプリは同じ書き方で済む。Primitives の内部の欄（`TextFieldOptions.PlaceholderSource`、`SliderOptions.DefaultName`）も同じ形である。固定の名前は `static () => "Low"` と書く。
+
+Rejected:
+  - `IReadOnlySignal<string>?` にする（アプリは `Computed.Create` で包んで渡すことになる。設定の文字に signal を取る前例が XylemUI に無い）
+  - `string?` を残し、`Func<string>?` の欄を別の名前で足す（同じ意味の欄が 2 つずつになる）
+  - `string?` のまま、アプリが言語の変化でスライダーを作り直す（Gallery の #2507 の回避。つまみのフォーカスとドラッグの途中が失われ、どのアプリも同じ回避を書くことになる）
+
+## アプリが部品に渡す文字の形（行 LC6、Issue #2547）
+
+Decision（[オーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2547#issuecomment-8307242740)。設計書 §4.11「アプリが部品に渡す文字」）:
+  部品が出ている間ずっと見せる、または読ませる文字の 15 行（16 欄）を `Func<string>`・`Func<string>?` にし、部品が effect の中で読む。開いている間だけ出る物（確かめ・入力・知らせ・進み具合のダイアログ、トースト、「バージョン情報」の著作権の行）の文字は `string` のまま残す。
+
+Reason:
+  `string` は部品を作る時に 1 回だけ読むので、アプリが言語を切り替えても前の言語の文字が残る。Core の `AppMenuItem.Title` と `SliderOptions.StartName`・`EndName`（Issue #2534）が同じ関数の形で、アプリは一つの書き方で済む。開いている間だけ出る物は、次に出す時にアプリがその時の文字を渡すので、開いたまま言語が切り替わった時だけ前の言語で残る。
+
+Rejected:
+  - 開いている間だけ出る物の文字も関数にする（開いたまま言語を切り替える時のためだけに、依頼のたびに関数を書かせることになる。オーナーが文字のままを選んだ）
+  - 欄を `string` のまま残し、言語の切り替えで部品を作り直すようアプリに求める（Gallery の #2507 の回避と同じで、フォーカスや入力の途中が失われ、どのアプリも同じ回避を書くことになる）
+  - `IReadOnlySignal<string>` で受け取る（Issue #2534 で却下した形。設定の文字に signal を取る前例が無く、関数の形と二通りになる）
+
+## OS の文字の大きさ（行 AX11、Issue #2592）
+
+Decision（オーナーが決定: [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310270769)、[Web ページ](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310298727)、[2 巡目の前半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310400272)、[2 巡目の後半](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310412380)、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310679462)、1 点ずつの問い（[MaxTextScale](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310842722)、[残る 4 点](https://github.com/YUKIKEDA/XylemUI/issues/2592#issuecomment-8310883625)）。設計書 §4.17）:
+  Windows の「テキストのサイズ」に合わせ、文字の葉の効く大きさを WinUI と同じ式で伸ばす。行の高さは同じ割合で伸ばし、文字の入る Fluent の部品の決まった高さは最低の高さにする。アイコンは既定で伸ばさず、`Icon` の `scalesWithText` で選べる。合わせない所と上限は、要素に付ける `TextScaling`・`MaxTextScale` で書く。アプリは `TextScale.Current` で倍率を読み、アプリ全体の倍率を自分の値に置き換えられる。Web ページは頁の描く倍率に掛ける。Linux は v1.0 で合わせ、macOS は 1 倍のまま。
+
+Reason:
+  小さい字ほど大きく伸ばす WinUI の式では、本文は読みやすく大きくなり、大きい見出しは窓に収まる。Windows の部品と並べても同じ大きさに見える。伸ばすのは葉の大きさを解く時の 1 回だけなので、layout と描画のフレームの経路は変わらず、100 % の間は何も払わない。
+
+Rejected:
+  - どの字も同じ割合で伸ばす（Flutter の Windows と GTK の形）。225 % で 68 の見出しが 153 になり、窓からあふれる。オーナーが WinUI の式を選んだ
+  - 行の高さを伸ばさない（WinUI も `LineHeight` の値は伸ばさない。`BlockLayoutHelpers.cpp` 607〜660 行目）。XylemUI の行の高さは決まった値なので、本文の 14/20 が 225 % で文字 27.5 に行の高さ 20 になり、行が重なる
+  - 決まった高さのまま文字だけを伸ばす（WinUI の `TitleBar` の形）。225 % で、32 の行に 35 ほどの高さの題が入らず、字が切れる
+  - 文字と余白と高さをまとめて大きくする（GPUI の `rem_size` の形）。画面の拡大率を上げた時と同じになり、設定の「文字だけを大きく」と違う動きになる
+  - アイコンも文字と同じだけ伸ばす。ボタンの中のアイコンと字形が、文字と一緒に大きくなる。WinUI も Flutter も既定では伸ばさない
+  - 合わせない所と上限を、ロケールと同じ `TextScale.Current.Provide` で包んで書く。本体を関数で包むことになり、今の文字のスタイル（`FontSize`・`LineHeight`）と書き方が分かれる。オーナーが要素に付ける形を選んだ
+  - 上限を OS の設定の値（150 % など）で止めてから式を掛ける。書いた 1.5 より小さい 1.39 倍（14 → 19.4）で止まり、書いた数と見える大きさが合わない
+  - 囲みに付けて、下のアイコンを全部伸ばす `IconTextScaling(true)`。オーナーが `Icon` の引数を選んだ
+  - 倍率を読む口を置かない。自分で文字を並べて描くアプリと HyperPlot が、部品の文字と同じ大きさにできない
+  - アプリの値を、窓の根を包む `WindowRoot.SetWrapper` で置く。包みはプロセスに 1 つで、Fluent を使うアプリではテーマが先に置くので（`WindowRoot.cs` 33〜62 行目）、書けない
+  - アプリの値を、アプリの根の関数の中で `TextScale.Current.Provide` で置き、文字の葉がロケールと同じく作る時に引く。窓ごとに書くことになり、文字の葉がそれぞれシグナルへの参照を持つ（ロケールの参照と同じ 8 バイト、§3.2「メモリ」）。オーナーが決めたのはアプリ全体の値なので、プロセスに 1 つの値で足りる
+  - アプリの倍率に 1 倍より小さい値も許す。Windows の設定は 1〜2.25 で、式は 1 より小さい倍率で小さい字を負の大きさにしうる（大きさ 1 で倍率 0.1 なら 1 + 18 × (−0.9)）。オーナーが Windows と同じ範囲を選んだ（3 巡目）
+  - アプリが数で決めた一覧の行の長さ（`FixedExtent`）も伸ばす。アプリが書いた数と並ぶ長さが合わなくなる。オーナーが書いた数のままを選んだ
+  - v1.0 は Windows だけにする。v1.0 は 3 つの OS が揃う版で（§10）、Linux の設定は GTK も Flutter も読む。オーナーが Linux も v1.0 で合わせることを選んだ

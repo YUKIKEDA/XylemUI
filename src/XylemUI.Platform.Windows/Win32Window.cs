@@ -33,6 +33,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     private const uint WmDwmColorizationColorChanged = WM.WM_DWMCOLORIZATIONCOLORCHANGED;
     private const uint WmDpiChanged = WM.WM_DPICHANGED;
     private const uint WmWindowPosChanged = WM.WM_WINDOWPOSCHANGED;
+    private const uint WmShowWindow = WM.WM_SHOWWINDOW;
     private const float BaseDpi = 96;
     private const nuint SizeMinimized = SIZE_MINIMIZED;
     private const nuint SizeMaximized = SIZE_MAXIMIZED;
@@ -55,6 +56,9 @@ public sealed unsafe partial class Win32Window : IDisposable
     // Hidden by a change of the window's position, and hidden or minimized (ReadVisibility).
     private bool _hidden;
     private bool _stopped;
+
+    // Hidden because its owner was minimized or hidden with its own owner (FollowOwner).
+    private bool _hiddenWithOwner;
     private int _pendingWidth;
     private int _pendingHeight;
     private Action? _raiseTextRenderingChanged;
@@ -471,7 +475,7 @@ public sealed unsafe partial class Win32Window : IDisposable
             return;
         }
 
-        _ = DestroyWindow(_hwnd);
+        Destroy();
         if (!_waitsForDialog || _owner is not { } owner)
         {
             return;
@@ -659,6 +663,22 @@ public sealed unsafe partial class Win32Window : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets or sets what runs before the window is destroyed, while its window handle still works: the core closes the native views then
+    /// (design §5.0.6, decision 12). It runs again for the <c>WM_DESTROY</c>, which a window Windows destroys with its owner gets alone;
+    /// <see langword="null"/> for nothing.
+    /// </summary>
+    internal Action? Destroying { get; set; }
+
+    private void Destroy()
+    {
+        Destroying?.Invoke();
+        if (IsAlive)
+        {
+            _ = DestroyWindow(_hwnd);
+        }
+    }
+
     private void RaiseClosed() => Closed?.Invoke(this, EventArgs.Empty);
 
     // WM_CLOSE for a window with an owner that decides. One that has none left by now closes as a plain window does.
@@ -666,7 +686,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     {
         if (IsAlive && CloseRequested?.Invoke() != true && !DeferDestroy())
         {
-            _ = DestroyWindow(_hwnd);
+            Destroy();
         }
     }
 
@@ -725,6 +745,49 @@ public sealed unsafe partial class Win32Window : IDisposable
             _stopped = stopped;
             VisibilityChanged?.Invoke(!stopped);
         }
+    }
+
+    // A minimized window hides only the windows it owns itself, so a window that is hidden with its owner hides its own, and shows them
+    // again when it is back (design §6.0.1, "Win32 の持ち主のある窓"). ShowOwnedPopups shows no window but those it or a minimized owner
+    // hid. A window that is minimized itself keeps its own hidden: restoring it shows them. It comes back minimized, where DefWindowProc
+    // would restore it (SW_SHOWNOACTIVATE), so DefWindowProc does not get that message. Returns whether the message was handled.
+    private bool FollowOwner(HWND hwnd, bool shown, int reason)
+    {
+        if (!shown)
+        {
+            if (reason == SW.SW_PARENTCLOSING)
+            {
+                _hiddenWithOwner |= IsWindowVisible(hwnd) != BOOL.FALSE;
+                _ = ShowOwnedPopups(hwnd, BOOL.FALSE);
+            }
+
+            return false;
+        }
+
+        bool wasHidden = _hiddenWithOwner;
+        _hiddenWithOwner = false;
+        if (reason == SW.SW_PARENTOPENING)
+        {
+            if (!wasHidden)
+            {
+                // Hidden or shown by something else meanwhile. Windows may still count it as hidden with its owner, as it does after the
+                // case below.
+                return true;
+            }
+
+            if (IsIconic(hwnd) != BOOL.FALSE)
+            {
+                _ = ShowWindow(hwnd, SW.SW_SHOWNA);
+                return true;
+            }
+        }
+
+        if (IsIconic(hwnd) == BOOL.FALSE)
+        {
+            _ = ShowOwnedPopups(hwnd, BOOL.TRUE);
+        }
+
+        return false;
     }
 
     // A monitor of the same scale sends no WM_DPICHANGED (design §5.0.3, "ClearType"), so a move reads the text rendering again
@@ -941,7 +1004,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 {
                     if (!DeferDestroy())
                     {
-                        _ = DestroyWindow(hwnd);
+                        Destroy();
                     }
                 }
                 else
@@ -988,7 +1051,10 @@ public sealed unsafe partial class Win32Window : IDisposable
                 ReadVisibility(hwnd, (WINDOWPOS*)lParam);
                 MoveMonitor(hwnd);
                 return false;
+            case WmShowWindow:
+                return FollowOwner(hwnd, wParam != 0, (int)lParam);
             case WmDestroy:
+                Destroying?.Invoke();
                 Win32SessionWindow.WindowDestroyed(hwnd);
                 KeepLastPlacement();
                 DestroyTouchpad();
