@@ -640,7 +640,7 @@ public sealed class PathShadowRenderTests(UiThreadFixture ui)
             renderer.CaptureInto(list, image, Black, atlas, cache);
             list.Reset(scale);
             list.DrawImage(0, 0, Width, Height, image, new Vector4(0, 0, Width, Height));
-            renderer.Draw(list, Black, atlas, cache);
+            renderer.Draw([list], Black, atlas, cache);
         }
         else
         {

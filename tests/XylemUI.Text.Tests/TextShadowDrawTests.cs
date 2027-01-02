@@ -903,13 +903,12 @@ public sealed class TextShadowDrawTests(UiThreadFixture ui) : IDisposable
                     items.Add(new Item(tag, path.Color, 0, path.Record.Offset.X, path.Record.Offset.Y));
                     break;
                 case CommandTag.PathShadow:
-                    PathShadowCommand shadow = reader.ReadPathShadow();
-                    ReadOnlySpan<PathRecord> paths = scene.Window.List.Paths;
-                    Assert.True(shadow.Shape.Path.Verbs.IsEmpty);
-                    Assert.Contains(paths.ToArray(), p =>
-                        !p.IsCast && p.Path == paths[shadow.Index + 1].Path && p.Stroke.Width == paths[shadow.Index + 1].Stroke.Width
-                    );
-                    items.Add(new Item(tag, shadow.Color, 0, shadow.Cast.Offset.X, shadow.Cast.Offset.Y));
+                    PathShadowCommand wave = reader.ReadPathShadow();
+                    PathRecord[] paths = scene.Window.List.Paths.ToArray();
+                    PathRecord cast = paths[wave.Index + 1];
+                    Assert.True(wave.Shape.Path.Verbs.IsEmpty);
+                    Assert.Contains(paths, p => !p.IsCast && p.Path == cast.Path && p.Stroke.Width == cast.Stroke.Width);
+                    items.Add(new Item(tag, wave.Color, 0, wave.Cast.Offset.X, wave.Cast.Offset.Y));
                     break;
                 case CommandTag.PushOpacity:
                     _ = reader.ReadGroup();
