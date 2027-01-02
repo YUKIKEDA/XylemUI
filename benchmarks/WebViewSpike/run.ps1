@@ -19,8 +19,8 @@ The published WebViewSpike.exe of the page variant (measure.ps1 publishes it und
 page (the default), control-frame, or control-late; with the part variant's exe (measure.ps1 publishes it under OutRoot/part), the
 mode is not read, and the report has the controller's states and page_shown; with pointer, the part variant's exe gives the page
 the OS's mouse, wheel, touch, and pen input and writes what the page saw of each (PointerCheck.cs). That run moves the mouse, clicks,
-and presses Escape on the screen. With keys, it gives the page Tab, letters, and the IME, and writes where the focus went and
-where the caret and the IME's windows are (KeysCheck.cs); that run presses keys on the screen.
+and presses Escape on the screen. With keys, it gives the page Tab, letters, and the IME, then Edge the IME, and writes where the
+focus went and where the IME's windows are (KeysCheck.cs); that run presses keys on the screen and opens Edge.
 #>
 param(
     [Parameter(Mandatory = $true)]
@@ -37,9 +37,9 @@ $arguments = @('--report', "`"$report`"", '--mode', $Mode)
 if ($Mode -eq 'pointer') { $arguments += '--pointer' }
 if ($Mode -eq 'keys') { $arguments += '--keys' }
 $process = Start-Process -FilePath $Exe -ArgumentList $arguments -PassThru
-if (-not $process.WaitForExit(60000)) {
+if (-not $process.WaitForExit(120000)) {
     $process.Kill()
-    throw 'WebViewSpike did not close in 60 s.'
+    throw 'WebViewSpike did not close in 120 s.'
 }
 
 if (-not (Test-Path $report)) { throw "WebViewSpike exited with $($process.ExitCode) and wrote no report." }
