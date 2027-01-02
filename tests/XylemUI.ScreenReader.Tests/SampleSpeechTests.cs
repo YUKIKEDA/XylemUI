@@ -27,6 +27,9 @@ public sealed class SampleSpeechTests
         "December",
     ];
 
+    // The blocks of samples/Documents, in order, for Documents_ShortDocument_ReadsEachBlock.
+    private static readonly string[] ShortDocumentBlocks = ["Notes", "Before the quote.", "Quoted words.", "After the quote."];
+
     /// <summary>
     /// Row B1's buttons (PR #1100's checklist) are read with their roles and states, and the split buttons open and close.
     /// </summary>
@@ -3452,6 +3455,96 @@ public sealed class SampleSpeechTests
         if (times != 1)
         {
             log.Fail($"NVDA said the quote's name \"{name}\" {times} times on reaching it, not once.");
+        }
+    }
+
+    /// <summary>
+    /// The control of <see cref="Documents_LongDocument_ReadsPastTheBlocksMade"/>: reading all from a short document, whose blocks
+    /// are all made, reads each of them, so that the steps of reading all are not what stops the long one (PR #2290's review). The
+    /// document's text reaches NVDA as text runs made from the document (PR #2290's prototype, Issue #1999's "文字だけ全部渡す").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Documents: the button "Start", and after it a document of the heading "Notes", the paragraph "Before the quote.", a
+    ///   quote of the paragraph "Quoted words.", and the paragraph "After the quote.", all made.
+    /// - The locale en, for the sample (--locale) and for NVDA, in NVDA's laptop layout.
+    ///
+    /// Steps:
+    /// - Tab, to Start; with NVDA's object navigation, the next object (the document); read all from the review cursor
+    ///   (NVDA+Shift+A); wait.
+    ///
+    /// Expected:
+    /// - Reading all says "Notes", "Before the quote.", "Quoted words.", and "After the quote.".
+    /// </remarks>
+    [Fact]
+    public void Documents_ShortDocument_ReadsEachBlock()
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("nvda+shift+right");
+        int all = keys.Add("nvda+shift+a");
+        int allEnd = keys.Add("wait:4000");
+
+        SpeechLog log = NvdaRun.Run("Documents", "en", keys.Text);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        string read = string.Join('\n', Enumerable.Range(all, allEnd - all + 1).SelectMany(step => log[step]));
+        string[] missing = [.. ShortDocumentBlocks.Where(part => !read.Contains(part, StringComparison.Ordinal))];
+        if (missing.Length > 0)
+        {
+            log.Fail($"Reading all did not say {string.Join(", ", missing.Select(part => $"\"{part}\""))}.");
+        }
+    }
+
+    /// <summary>
+    /// How far NVDA reads a long document of which the view makes only the first blocks (row DV4's question on "全文を読む", design
+    /// §13.1, "文書の表示", a11y): reading all from the review cursor, and the object navigation from block to block. This is the
+    /// check that the question waited for; it states what a reader needs, the whole document, and its log shows where NVDA stops.
+    /// With PR #2290's prototype, the document's text reaches NVDA as text runs made from the document, not from the blocks made.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Documents with "--long": the button "Start", and after it a view 240 high of the heading "Long" and the paragraphs
+    ///   "Paragraph 1." to "Paragraph 12.", one line each, 400 apart, so that the view makes only the first blocks.
+    /// - The locale en, for the sample (--locale) and for NVDA, in NVDA's laptop layout.
+    /// - NVDA's silent synthesizer never tells that a line was spoken (<c>synthDrivers/silence.py</c>), and reading all goes on past
+    ///   a line it spoke only when the synthesizer tells it (<c>sayAll.py</c>, <c>lineReached</c>): reading all stops after the first
+    ///   sentence, the heading and "Paragraph 1." (the third run of this check, #2290). The check of reading all waits for a
+    ///   synthesizer that tells its indices.
+    ///
+    /// Steps:
+    /// - Tab, to Start; with NVDA's object navigation, the next object (the document); read all from the review cursor
+    ///   (NVDA+Shift+A), which reads the document's text through its text pattern (AccessKit gives a Document with text runs one,
+    ///   <c>supports_text_ranges</c>); wait; then the first child (the heading) and the next object 12 times. Read all on the heading
+    ///   reads the heading's name alone, since the heading has no text pattern (the first run of this check, #2290).
+    ///
+    /// Expected:
+    /// - Reading all says "Paragraph 9.". The next object says "Paragraph 1." to "Paragraph 12." in turn.
+    /// </remarks>
+    [Fact]
+    public void Documents_LongDocument_ReadsPastTheBlocksMade()
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab");
+        _ = keys.Add("nvda+shift+right");
+        int all = keys.Add("nvda+shift+a");
+        int allEnd = keys.Add("wait:4000");
+        int heading = keys.Add("nvda+shift+down");
+        int[] next = [.. Enumerable.Range(0, 12).Select(_ => keys.Add("nvda+shift+right"))];
+
+        SpeechLog log = NvdaRun.Run("Documents", "en", keys.Text, ["--long"]);
+        TestContext.Current.TestOutputHelper?.WriteLine(log.ToString());
+
+        log.AssertSaid(heading, "Long level 1");
+        string read = string.Join('\n', Enumerable.Range(all, allEnd - all + 1).SelectMany(step => log[step]));
+        int lastRead = Enumerable.Range(1, 12).LastOrDefault(i => read.Contains($"Paragraph {i}.", StringComparison.Ordinal));
+        int lastReached = Enumerable
+            .Range(1, 12)
+            .TakeWhile(i => log[next[i - 1]].Any(said => said.Contains($"Paragraph {i}.", StringComparison.Ordinal)))
+            .LastOrDefault();
+        if (lastRead < 9 || lastReached < 12)
+        {
+            log.Fail($"Reading all read up to paragraph {lastRead} (of 12); the object navigation reached paragraph {lastReached} of 12.");
         }
     }
 

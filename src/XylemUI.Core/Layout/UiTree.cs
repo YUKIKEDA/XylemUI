@@ -201,6 +201,7 @@ internal sealed partial class UiTree
     // The signals of IsFocused, made the first time a node's is asked for (design §7, "Element.Focus() and IsFocused()"): few nodes
     // read theirs, so they are kept apart from UiNode, as the scroll states.
     private readonly Dictionary<NodeHandle, Signal<bool>> _focusSignals = [];
+    private readonly Dictionary<NodeHandle, ITextRunLines> _textRunLines = [];
     private readonly Dictionary<NodeHandle, bool> _keepAlive = [];
 
     /// <summary>
@@ -3313,6 +3314,26 @@ internal sealed partial class UiTree
     /// <returns>The client; <see langword="null"/> for none.</returns>
     internal ITextInputClient? TextInputClientOf(NodeHandle node) =>
         Nodes.IsAlive(node) && (Nodes.GetRef(node).Pseudo & PseudoState.Disabled) == 0 ? Nodes.GetRef(node).Input?.TextInputClient : null;
+
+    /// <summary>
+    /// Returns the lines of text runs a node that is no text field gives assistive technology (a document's view, whose text is read
+    /// whole; PR #2290's prototype, design §13.1, "文書の表示", a11y).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The lines; <see langword="null"/> for none.</returns>
+    internal ITextRunLines? TextRunLinesOf(NodeHandle node) =>
+        _textRunLines.Count > 0 && Nodes.IsAlive(node) && _textRunLines.TryGetValue(node, out ITextRunLines? lines) ? lines : null;
+
+    /// <summary>
+    /// Sets the lines of text runs a node gives assistive technology (<see cref="TextRunLinesOf"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="lines">The lines.</param>
+    internal void SetTextRunLines(NodeHandle node, ITextRunLines lines)
+    {
+        _textRunLines[node] = lines;
+        MarkAccessibilitySelf(node);
+    }
 
     /// <summary>
     /// Marks a node as a selection area (design §4.10), whose text leaves show the I-beam.

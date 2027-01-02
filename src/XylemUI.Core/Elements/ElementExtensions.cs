@@ -2724,6 +2724,18 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Gives a node's whole text to assistive technology as text runs, from lines that need no text leaf (PR #2290's prototype).
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="lines">The lines.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    internal static Element TextRunLines(this Element element, ITextRunLines lines)
+    {
+        element.TreeOrThrow().SetTextRunLines(element.Node, lines);
+        return element;
+    }
+
+    /// <summary>
     /// Sets what a node is to assistive technology (design §4.4.1, "The shape of P02g"): each value the information leaves
     /// <see langword="null"/> keeps the one the node's part gives. A node with a role is a node of the accessibility tree; a node
     /// with none is left out, and its children go to the nearest node above that has one.
