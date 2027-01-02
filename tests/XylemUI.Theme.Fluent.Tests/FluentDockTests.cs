@@ -23,7 +23,7 @@ public sealed class FluentDockTests
     );
 
     /// <summary>
-    /// The dock matches its goldens: at rest, with a tool slid out, and with the face of a drop.
+    /// The dock matches its goldens: at rest, with a tool slid out, with the face of a drop, and with a group that has the whole dock.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -33,7 +33,7 @@ public sealed class FluentDockTests
     ///
     /// Steps:
     /// - For "slide", press the folded name of "Properties" and let it slide out; for "drop", drag the tab of "Output" over the
-    ///   second group's right side.
+    ///   second group's right side; for "zoom", press Maximize of the first group.
     ///
     /// Expected:
     /// - The frame matches fluent-dock-{scene}-{variant}.png.
@@ -52,6 +52,9 @@ public sealed class FluentDockTests
     [InlineData("drop", ThemeVariant.Light, "light")]
     [InlineData("drop", ThemeVariant.Dark, "dark")]
     [InlineData("drop", ThemeVariant.HighContrast, "high-contrast")]
+    [InlineData("zoom", ThemeVariant.Light, "light")]
+    [InlineData("zoom", ThemeVariant.Dark, "dark")]
+    [InlineData("zoom", ThemeVariant.HighContrast, "high-contrast")]
     public async Task Dock_EachVariant_MatchesItsGolden(string scene, ThemeVariant variant, string name)
     {
         SystemAppearance os = variant switch
@@ -74,6 +77,9 @@ public sealed class FluentDockTests
                 _ = dock.App.PumpAndSettle();
                 dock.App.Pointer.Move(800, 250);
                 _ = dock.App.PumpAndSettle();
+                break;
+            case "zoom":
+                dock.PressAt(567, 20);
                 break;
             default:
                 break;

@@ -7893,7 +7893,7 @@ DockLayout back = DockLayout.FromJson(saved, version: 3, PanelOf) ?? DefaultLayo
 1. **配置のモデル（行 DK2）:** `DockLayout` と木の型、`DockTarget`、7 つのメソッド、`ToJson`・`FromJson` と 2 つの版、`DockPanel` と制限の型。窓も描く物も要らない。今すぐ始められる
 2. **1 つの窓の中のドック（行 DK3）:** `Dock` の要素、区画（Tabs）と SplitView の組み立て、4 つの端、端へ畳む、ドラッグと落とす先の面、キー、右クリックのメニュー、広げる区画、`Fluent.Dock`、読み上げ。1 つ目と、行 AX5（#2050）の後に始める。窓の中で動かす `MovableContent` は、もう main にある（#1945）
 3. **浮いた窓（行 DK4）:** `Float`、Ctrl+ダブルクリックと Ctrl+ドラッグ、窓の外へのドラッグ、浮いた窓の中の木、OS の閉じるボタン、位置の保存。2 つ目と、行 MW1 の持ち主のある窓（#1943）、行 RP1 の窓をまたぐつなぎ替え（設計の #1982、実装の #1960）の後に始める
-4. **見本と Gallery（行 DK4 の 2 つ目の PR）:** `samples/Docking`（文書 3 つ、道具 3 つ、保存と読み戻し）と、Gallery のページ。3 つ目の後
+4. **見本と Gallery（行 DK4 の 2 つ目の PR）:** `samples/Docking`（文書 3 つ、道具 3 つ、保存と読み戻し）と、Gallery のページ。3 つ目の後。`samples/Docking` の、1 つの窓の中の部分は、NVDA のテストが使うので、行 DK3 で先に作った
 
 **終わりの条件と確かめ方:** 上の文ごとに、次のテストを書く。どれも、書いた結果になることを条件とする。
 
