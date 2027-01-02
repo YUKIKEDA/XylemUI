@@ -35,8 +35,8 @@ public sealed class FluentIconsTests
     /// Expected:
     /// - The Regular font has the glyph of Add24Regular and not that of home_24_regular (U+F481); the Filled font has the glyph of
     ///   Delete24Filled; each font is less than a twentieth of the whole one. The whole ones are 2.8 and 2.5 MB, so a twentieth is
-    ///   room for about 800 glyphs of the 174 bytes a kept one takes, where this assembly reads 115 of the Regular font: the limit
-    ///   does not fall to a part that reads one more icon, and it does to a font that was not cut down.
+    ///   room for about 800 glyphs of the 174 bytes a kept one takes, where this assembly reads 115 of the Regular font: one more
+    ///   icon stays under the limit, and a font that was not cut down does not.
     /// </remarks>
     [UiFact]
     public void KeptFonts_HoldTheGlyphsThisAssemblyReads()
