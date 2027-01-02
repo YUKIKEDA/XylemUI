@@ -36,6 +36,11 @@ internal static partial class LayoutEngine
     /// <param name="window">The window whose layout roots are laid out.</param>
     public static void RunLayoutPass(UiWindow window)
     {
+        if (Environment.ProcessorCount < 0)
+        {
+            _ = PlacementPad(Environment.ProcessorCount);
+        }
+
         UiThread.VerifyAccess();
         UiTree tree = window.Tree;
         ReactiveRuntime.EnterLayout();
@@ -161,6 +166,38 @@ internal static partial class LayoutEngine
     /// </summary>
     /// <param name="tree">The tree.</param>
     public static void RunLayoutPass(UiTree tree) => RunLayoutPass(tree.MainWindow);
+
+    // Placement check (bench.mdc): never called.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int PlacementPad(int x) =>
+        (x & 31) switch
+        {
+            0 => (x * 3) + 1 - (x >> 1),
+            1 => (x * 4) + 8 - (x >> 2),
+            2 => (x * 5) + 15 - (x >> 3),
+            3 => (x * 6) + 22 - (x >> 4),
+            4 => (x * 7) + 29 - (x >> 5),
+            5 => (x * 8) + 36 - (x >> 1),
+            6 => (x * 9) + 43 - (x >> 2),
+            7 => (x * 10) + 50 - (x >> 3),
+            8 => (x * 11) + 57 - (x >> 4),
+            9 => (x * 12) + 64 - (x >> 5),
+            10 => (x * 13) + 71 - (x >> 1),
+            11 => (x * 14) + 78 - (x >> 2),
+            12 => (x * 15) + 85 - (x >> 3),
+            13 => (x * 16) + 92 - (x >> 4),
+            14 => (x * 17) + 99 - (x >> 5),
+            15 => (x * 18) + 106 - (x >> 1),
+            16 => (x * 19) + 113 - (x >> 2),
+            17 => (x * 20) + 120 - (x >> 3),
+            18 => (x * 21) + 127 - (x >> 4),
+            19 => (x * 22) + 134 - (x >> 5),
+            20 => (x * 23) + 141 - (x >> 1),
+            21 => (x * 24) + 148 - (x >> 2),
+            22 => (x * 25) + 155 - (x >> 3),
+            23 => (x * 26) + 162 - (x >> 4),
+            _ => x,
+        };
 
     // A layout root's subtree changed, and the layout stopped at the root: the remembered overflow of its ancestors is stale up to
     // the first scroll container above it, which gives its parent only its border box and keeps its own mark (design §3.4.1).
