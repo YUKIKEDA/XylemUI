@@ -159,7 +159,7 @@ public sealed partial class ElementsTests
                     scene.Tree.Nodes.GetRef(flex.Node).Versions.LayoutStyle,
                     scene.Tree.Nodes.GetRef(box.Node).Dirty.SelfDirty,
                     scene.Tree.Nodes.GetRef(flex.Node).Dirty.SelfDirty,
-                    scene.Tree.LayoutRoots.Count,
+                    scene.Tree.MainWindow.LayoutRoots.Count,
                     scene.Scheduler.Pending
                 )
             );

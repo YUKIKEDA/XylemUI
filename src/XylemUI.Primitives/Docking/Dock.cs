@@ -114,6 +114,9 @@ public static partial class Primitive
 
         public Element Element { get; }
 
+        // The window the dock is in. A dock an app still holds after it left the tree asks the main window, where nothing of it is.
+        private UiWindow Window => _tree.WindowOfElement(_root);
+
         // The left edge, the middle, and the right edge, each edge while it has a group. The documents take the room the edges leave, and
         // the edges keep their pixels when the window changes its size.
         private Element Across() =>

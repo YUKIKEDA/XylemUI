@@ -105,7 +105,7 @@ internal sealed class DockScene : IAsyncDisposable
     // Dispatches an action from the focused node, as a menu does.
     public void Do(IAction action)
     {
-        _ = App.Tree.Actions.Dispatch(App.Tree.Focus.Focused, action);
+        _ = App.Tree.MainWindow.Actions.Dispatch(App.Tree.MainWindow.Focus.Focused, action);
         _ = App.PumpAndSettle();
     }
 
@@ -248,7 +248,8 @@ internal sealed class DockScene : IAsyncDisposable
     public Rect SlidBox(string id) => App.Tree.WindowBoxOf(Assert.Single(App.FindByRole(SemanticsRole.Group, id)).Node);
 
     // Whether a panel's content can take the focus: it is made, placed, and not hidden.
-    public bool IsShown(string id) => X.TryGetValue(id, out Element x) && App.Tree.Nodes.IsAlive(x.Node) && App.Tree.Focus.CanFocus(x.Node);
+    public bool IsShown(string id) =>
+        X.TryGetValue(id, out Element x) && App.Tree.Nodes.IsAlive(x.Node) && App.Tree.MainWindow.Focus.CanFocus(x.Node);
 
     public bool? IsExpanded(Element look) => App.AccessibilityOf(new Element(App.Tree, App.Tree.Nodes.GetRef(look.Node).Parent)).IsExpanded;
 
@@ -257,7 +258,7 @@ internal sealed class DockScene : IAsyncDisposable
     // The focused node: "d1.x", "tab d1", or "fold t1", else "other".
     public string Focused()
     {
-        NodeHandle focused = App.Tree.Focus.Focused;
+        NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
         if (focused.IsNone)
         {
             return "none";

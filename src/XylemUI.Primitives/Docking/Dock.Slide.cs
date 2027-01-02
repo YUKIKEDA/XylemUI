@@ -73,7 +73,7 @@ public static partial class Primitive
             {
                 if (isLaid.Get())
                 {
-                    Element root = new(_tree, _tree.Root);
+                    Element root = new(_tree, Window.Root);
                     _ = root.OnPassive(PointerEventKind.Down, EventPhase.Capture, (in PointerEvent e) => PressAnywhere(e.TargetNode));
                 }
             });
@@ -120,7 +120,7 @@ public static partial class Primitive
         // in into the one that takes its place.
         private void Reveal(string id)
         {
-            if (IsSlid(_tree.Focus.Focused))
+            if (IsSlid(Window.Focus.Focused))
             {
                 SetSlide(id, open: true);
             }
@@ -162,9 +162,9 @@ public static partial class Primitive
             }
 
             NodeHandle last = panel.LastFocused;
-            return (!last.IsNone && _tree.Nodes.IsAlive(last) && _tree.IsInSubtree(last, slide) && _tree.Focus.Focus(last))
-                || (_tree.Nodes.IsAlive(panel.SlidContent) && _tree.Focus.FocusFirstIn(panel.SlidContent))
-                || _tree.Focus.FocusFirstIn(_tree.Nodes.GetRef(slide).FirstChild);
+            return (!last.IsNone && _tree.Nodes.IsAlive(last) && _tree.IsInSubtree(last, slide) && Window.Focus.Focus(last))
+                || (_tree.Nodes.IsAlive(panel.SlidContent) && Window.Focus.FocusFirstIn(panel.SlidContent))
+                || Window.Focus.FocusFirstIn(_tree.Nodes.GetRef(slide).FirstChild);
         }
 
         private void SlideIn()

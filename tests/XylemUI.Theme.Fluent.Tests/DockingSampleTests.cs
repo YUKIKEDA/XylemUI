@@ -54,7 +54,7 @@ public sealed class DockingSampleTests
         {
             _ = app.Keyboard.Press(key, modifiers);
             _ = app.PumpAndSettle();
-            AccessibilityNodeInfo focus = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused));
+            AccessibilityNodeInfo focus = app.AccessibilityOf(new Element(app.Tree, app.Tree.MainWindow.Focus.Focused));
             seen.Add($"{key}: {focus.Role} {focus.Name}");
         }
 

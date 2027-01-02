@@ -90,7 +90,7 @@ public sealed class FluentThemeSwitchTests
         _ = app.PumpAndSettle();
 
         window.Set(dark);
-        bool laidOut = app.Tree.LayoutRoots.Count > 0;
+        bool laidOut = app.Tree.MainWindow.LayoutRoots.Count > 0;
         _ = app.PumpAndSettle();
         window.Set(light);
         _ = app.PumpAndSettle();
@@ -187,7 +187,7 @@ public sealed class FluentThemeSwitchTests
         string chained = Sizes(app, part);
 
         window.Set(dark);
-        bool laidOut = app.Tree.LayoutRoots.Count > 0;
+        bool laidOut = app.Tree.MainWindow.LayoutRoots.Count > 0;
         _ = app.PumpAndSettle();
         string afterDark = Sizes(app, part);
         window.Set(contrast);

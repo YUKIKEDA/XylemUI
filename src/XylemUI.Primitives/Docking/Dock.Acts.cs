@@ -18,8 +18,8 @@ public static partial class Primitive
             // F6 goes into and out of a popup that takes no focus first: the core's row for it is asked next.
             bool done = e.Action.Verb switch
             {
-                DockVerb.NextPart => !_tree.Focus.CanToggleTransientFocus() && StepPart(e.TargetNode, 1),
-                DockVerb.PreviousPart => !_tree.Focus.CanToggleTransientFocus() && StepPart(e.TargetNode, -1),
+                DockVerb.NextPart => !Window.Focus.CanToggleTransientFocus() && StepPart(e.TargetNode, 1),
+                DockVerb.PreviousPart => !Window.Focus.CanToggleTransientFocus() && StepPart(e.TargetNode, -1),
                 _ => IsSlid(e.TargetNode) ? RunSlid(e.Action.Verb) : GroupAt(e.TargetNode) is { } group && Run(e.Action, group),
             };
             if (!done)
@@ -248,7 +248,7 @@ public static partial class Primitive
         // Gives a part the focus, where it was last; false when nothing of it takes the focus.
         private bool TakeFocus(DockNodeView view)
         {
-            FocusManager focus = _tree.Focus;
+            FocusManager focus = Window.Focus;
             if (view is not GroupView group)
             {
                 return view == _empty && _tree.Nodes.IsAlive(_empty.Node) && focus.FocusFirstIn(_empty.Node);
@@ -302,7 +302,7 @@ public static partial class Primitive
         private void FocusOut(in FocusEvent e) =>
             ReactiveRuntime.WhenSettled(() =>
             {
-                if (!IsWithin(_tree.Focus.Focused, _root))
+                if (!IsWithin(Window.Focus.Focused, _root))
                 {
                     _active.Set(null);
                 }
@@ -348,7 +348,7 @@ public static partial class Primitive
         // Keeps where the focus is before the first change of a flush, for RestoreFocus after the last one.
         private void KeepFocus()
         {
-            NodeHandle node = _tree.Focus.Focused;
+            NodeHandle node = Window.Focus.Focused;
             if (_held is null && IsWithin(node, _root))
             {
                 GroupView? group = GroupAt(node);
@@ -367,7 +367,7 @@ public static partial class Primitive
             }
 
             _held = null;
-            FocusManager focus = _tree.Focus;
+            FocusManager focus = Window.Focus;
             NodeHandle now = focus.Focused;
             if (_tree.Nodes.IsAlive(now) && (now != held.Node || (focus.CanFocus(now) && IsWithin(now, _root))))
             {

@@ -1,8 +1,8 @@
 name: Caches
 
-# Fills the caches that ci.yml restores (.github/actions/caches), from main only (Issue #1842). It is a workflow of its own because a
-# merge cancels main's CI run: 39 of its last 40 runs were cancelled on 2026-12-24, before they could save a cache. A run that finds
-# every cache looks the keys up and ends.
+# Fills the caches that ci.yml restores (.github/actions/caches), from main only (Issue #1842). It is a workflow of its own because
+# ci.yml does not run at a merge (Issue #2418), and while it did, the next merge cancelled it: 39 of its last 40 runs on 2026-12-24,
+# before they could save a cache. A run that finds every cache looks the keys up and ends.
 on:
   push:
     branches: [main]

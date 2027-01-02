@@ -52,7 +52,7 @@ public sealed class MenuItemKindsTests
         _ = app.PumpAndSettle();
         bool afterEnter = value.Get();
         int popups = app.Popups.Count;
-        NodeHandle focused = app.Tree.Focus.Focused;
+        NodeHandle focused = app.Tree.MainWindow.Focus.Focused;
         open.Set(true);
         _ = app.PumpAndSettle();
         seen.Add(Read(app, item));
@@ -187,18 +187,18 @@ public sealed class MenuItemKindsTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        var focused = new List<NodeHandle> { app.Tree.Focus.Focused };
+        var focused = new List<NodeHandle> { app.Tree.MainWindow.Focus.Focused };
         foreach (Key key in new[] { Key.Down, Key.Down, Key.Up })
         {
             _ = app.Keyboard.Press(key);
             _ = app.PumpAndSettle();
-            focused.Add(app.Tree.Focus.Focused);
+            focused.Add(app.Tree.MainWindow.Focus.Focused);
         }
 
         Assert.Equal([first.Node, second.Node, first.Node, second.Node], focused);
         Assert.Equal(SemanticsRole.Separator, app.AccessibilityOf(separator).Role);
-        Assert.False(app.Tree.Focus.CanFocus(separator.Node));
-        Assert.False(app.Tree.Focus.CanFocus(header.Node));
+        Assert.False(app.Tree.MainWindow.Focus.CanFocus(separator.Node));
+        Assert.False(app.Tree.MainWindow.Focus.CanFocus(header.Node));
         _ = Assert.Throws<InvalidOperationException>(() => app.AccessibilityOf(header));
     }
 
@@ -246,7 +246,7 @@ public sealed class MenuItemKindsTests
         _ = app.PumpAndSettle();
         bool afterEnter = isChecked.Get();
         int popups = app.Popups.Count;
-        NodeHandle focusedAfter = app.Tree.Focus.Focused;
+        NodeHandle focusedAfter = app.Tree.MainWindow.Focus.Focused;
         open.Set(true);
         _ = app.PumpAndSettle();
         (bool, SemanticsRole, SemanticsStates) second = Read(app, item);

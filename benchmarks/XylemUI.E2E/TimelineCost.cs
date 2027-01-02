@@ -263,9 +263,9 @@ internal static class TimelineCost
             }
 
             _tree.TellWatchersAfterLayout();
-            int requests = _tree.LayoutRequestsMade;
+            int requests = _tree.MainWindow.LayoutRequestsMade;
             _tree.PublishLayoutValues();
-            bool again = _tree.LayoutRequestsMade != requests;
+            bool again = _tree.MainWindow.LayoutRequestsMade != requests;
             long t2 = Stopwatch.GetTimestamp();
             long b2 = GC.GetAllocatedBytesForCurrentThread();
             _frames.RunFrame();

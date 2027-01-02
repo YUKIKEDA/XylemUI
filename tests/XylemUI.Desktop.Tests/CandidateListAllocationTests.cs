@@ -184,7 +184,7 @@ public sealed class CandidateListAllocationTests
         finally
         {
             // The field's loss of the focus closes the list, so that the app ends with no timer due.
-            app.Tree.Focus.Lose(field.Node);
+            app.Tree.MainWindow.Focus.Lose(field.Node);
             _ = app.PumpAndSettle();
         }
     }

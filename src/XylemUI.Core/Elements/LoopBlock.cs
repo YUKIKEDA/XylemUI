@@ -106,6 +106,9 @@ internal sealed class LoopBlock : IVirtualHost
     public bool Horizontal => _horizontal;
 
     /// <inheritdoc/>
+    public VirtualColumns? Columns => null;
+
+    /// <inheritdoc/>
     public int Count => _loop ? _count * Cycles : _count;
 
     /// <inheritdoc/>

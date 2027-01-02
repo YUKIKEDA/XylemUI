@@ -507,7 +507,7 @@ public sealed class FluentDockTests
         // Whether the content is in the window's tree, and not kept aside.
         public bool IsShown(string id) => App.Tree.IsInSubtree(_contents[id].Node, App.RootNode);
 
-        public bool IsFocused(string id) => App.Tree.IsInSubtree(App.Tree.Focus.Focused, _contents[id].Node);
+        public bool IsFocused(string id) => App.Tree.IsInSubtree(App.Tree.MainWindow.Focus.Focused, _contents[id].Node);
 
         // Whether a button is in the group of a tool slid out.
         public bool IsUnder(Element part, string id) =>

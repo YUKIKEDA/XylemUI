@@ -107,7 +107,7 @@ public sealed class AccordionTests
         scene.App.Pointer.Click(scene.Headers["a"]);
         _ = scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
-        (string? Key, bool Focused) stays = (scene.Expanded.Get(), scene.App.Tree.Focus.Focused == scene.Button("a").Node);
+        (string? Key, bool Focused) stays = (scene.Expanded.Get(), scene.App.Tree.MainWindow.Focus.Focused == scene.Button("a").Node);
         scene.App.Pointer.Click(scene.Headers["b"]);
         _ = scene.App.PumpAndSettle();
 
@@ -287,13 +287,13 @@ public sealed class AccordionTests
         (Element from, Element to) = (scene.Button(focused), scene.Button(other));
         _ = scene.App.Focus(from);
         UiTree tree = scene.App.Tree;
-        tree.AddFocusHandler(from.Node, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => tree.Focus.Focus(to.Node));
+        tree.AddFocusHandler(from.Node, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => tree.MainWindow.Focus.Focus(to.Node));
         tree.AddFocusHandler(to.Node, FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) => events++);
 
         scene.Items.Set([]);
         _ = scene.App.PumpAndSettle();
 
-        Assert.True(scene.App.Tree.Focus.Focused.IsNone);
+        Assert.True(scene.App.Tree.MainWindow.Focus.Focused.IsNone);
         Assert.Equal(0, events);
     }
 
@@ -380,7 +380,7 @@ public sealed class AccordionTests
             app.Pump(TimeSpan.FromSeconds(1.0 / 60));
             if (moving < 0)
             {
-                moving = app.Tree.Animations.Count;
+                moving = app.Tree.MainWindow.Animations.Count;
             }
 
             app.Pump(TimeSpan.FromSeconds(1.0 / 60));

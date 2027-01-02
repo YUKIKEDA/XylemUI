@@ -412,7 +412,7 @@ public static partial class Primitive
                 return false;
             }
 
-            if (_tabs.TryGetValue(k, out Tab? tab) && _tree.IsInSubtree(_tree.Focus.Focused, tab.Node))
+            if (_tabs.TryGetValue(k, out Tab? tab) && _tree.IsInSubtree(_tree.WindowOfPart(List).Focus.Focused, tab.Node))
             {
                 (_refocus, _hasRefocus) = (k, true);
             }
@@ -510,7 +510,7 @@ public static partial class Primitive
 
                 if (_revealOnChange && _selectedTab is { } shown)
                 {
-                    _tree.Focus.BringIntoView(shown.Node);
+                    _tree.WindowOfPart(List).Focus.BringIntoView(shown.Node);
                 }
 
                 (_hasRefocus, _revealOnChange) = (false, false);
@@ -665,7 +665,7 @@ public static partial class Primitive
                 if (next is not null)
                 {
                     next.Selected.Set(true);
-                    _tree.Focus.BringIntoView(next.Node);
+                    _tree.WindowOfPart(List).Focus.BringIntoView(next.Node);
                 }
             }
 
@@ -679,11 +679,11 @@ public static partial class Primitive
         // The tab selected after a close takes the focus, unless the focus went elsewhere meanwhile.
         private void FocusAfterClose(NodeHandle node)
         {
-            NodeHandle focused = _tree.Focus.Focused;
+            NodeHandle focused = _tree.WindowOfPart(List).Focus.Focused;
             bool lost = !_tree.Nodes.IsAlive(focused) || _tree.IsInSubtree(focused, List);
-            if (lost && focused != node && _tree.Focus.CanFocus(node))
+            if (lost && focused != node && _tree.WindowOfPart(List).Focus.CanFocus(node))
             {
-                _ = _tree.Focus.Focus(node);
+                _ = _tree.WindowOfPart(List).Focus.Focus(node);
             }
         }
 
@@ -762,7 +762,7 @@ public static partial class Primitive
             if (selectedNow.Peek())
             {
                 _selectedTab = tab;
-                _tree.Focus.BringIntoView(tab.Node);
+                _tree.WindowOfPart(List).Focus.BringIntoView(tab.Node);
             }
 
             UiTree tree = _tree;
@@ -799,9 +799,9 @@ public static partial class Primitive
         // A press: the tab takes the focus and is selected.
         private void Choose(Tab tab)
         {
-            if (_tree.Focus.Focused != tab.Node && _tree.Focus.CanFocus(tab.Node))
+            if (_tree.WindowOfPart(List).Focus.Focused != tab.Node && _tree.WindowOfPart(List).Focus.CanFocus(tab.Node))
             {
-                _ = _tree.Focus.Focus(tab.Node);
+                _ = _tree.WindowOfPart(List).Focus.Focus(tab.Node);
             }
 
             selected.Set(tab.Key);
@@ -845,9 +845,9 @@ public static partial class Primitive
                 return;
             }
 
-            if (_tree.Focus.Focused != to.Node)
+            if (_tree.WindowOfPart(List).Focus.Focused != to.Node)
             {
-                _ = _tree.Focus.Focus(to.Node);
+                _ = _tree.WindowOfPart(List).Focus.Focus(to.Node);
             }
 
             if (!Manual)

@@ -1058,7 +1058,7 @@ public sealed partial class ListBoxTests
 
         public string FocusedText()
         {
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return _names.TryGetValue(focused, out string? name) ? name
                 : focused == After.Node ? "after"
                 : focused == Before.Node ? "before"
