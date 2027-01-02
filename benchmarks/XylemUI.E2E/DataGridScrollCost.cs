@@ -11,6 +11,7 @@ namespace XylemUI.E2E;
 // 100,000 rows of two columns in a window of 800 x 600 with text and no GPU, en. The median microseconds of a frame that changes
 // nothing, of a frame that scrolls the rows by 40 px (two rows come into view), and of a frame that jumps a page of 600 px (a page of
 // rows comes into view), with the bytes each allocates on the thread; the figures the toggle of a grid with groups is compared with.
+// The same frames again over a list signal of the rows, as the grid with groups makes its lines from one.
 internal static class DataGridScrollCost
 {
     private const int Rows = 100_000;
@@ -22,17 +23,23 @@ internal static class DataGridScrollCost
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         using var report = new Report("datagrid-scroll");
-        using var scene = new PlainScene();
+        Frames(report, string.Empty, spliced: false);
+        Frames(report, "list_signal_", spliced: true);
+        return 0;
+    }
+
+    private static void Frames(Report report, string prefix, bool spliced)
+    {
+        using var scene = new PlainScene(spliced);
         (double idle, double idleBytes) = scene.Frames(31, 0);
         (double scroll, double scrollBytes) = scene.Frames(31, 40);
         (double page, double pageBytes) = scene.Frames(31, Height);
-        report.Number("idle_frame_us_p50", idle);
-        report.Number("idle_frame_bytes", idleBytes);
-        report.Number("scroll_frame_us_p50", scroll);
-        report.Number("scroll_frame_bytes", scrollBytes);
-        report.Number("page_frame_us_p50", page);
-        report.Number("page_frame_bytes", pageBytes);
-        return 0;
+        report.Number(prefix + "idle_frame_us_p50", idle);
+        report.Number(prefix + "idle_frame_bytes", idleBytes);
+        report.Number(prefix + "scroll_frame_us_p50", scroll);
+        report.Number(prefix + "scroll_frame_bytes", scrollBytes);
+        report.Number(prefix + "page_frame_us_p50", page);
+        report.Number(prefix + "page_frame_bytes", pageBytes);
     }
 
     private sealed class PlainScene : IDisposable
@@ -45,7 +52,7 @@ internal static class DataGridScrollCost
         private readonly ScopeHandle _scope;
         private readonly ScrollState _scroll;
 
-        public PlainScene()
+        public PlainScene(bool spliced)
         {
             var rows = new (int Key, int Group)[Rows];
             for (int i = 0; i < Rows; i++)
@@ -77,15 +84,25 @@ internal static class DataGridScrollCost
             {
                 _scope = Scope.Create(() =>
                 {
+                    var options = new DataGridOptions<(int Key, int Group), int, int> { Cell = static cell => Elements.Row(cell.Content).Height(20) };
+                    var shown = Signal.Create<IReadOnlyList<IDataGridColumn<(int Key, int Group), int>>>(columns);
                     Element Grid() =>
-                        Primitive
-                            .DataGrid(
-                                Signal.Create<IReadOnlyList<(int Key, int Group)>>(rows),
-                                static row => row.Key,
-                                Signal.Create<IReadOnlyList<IDataGridColumn<(int Key, int Group), int>>>(columns),
-                                new SelectionModel<int>(SelectionMode.Single),
-                                new DataGridOptions<(int Key, int Group), int, int> { Cell = static cell => Elements.Row(cell.Content).Height(20) }
-                            )
+                        (
+                            spliced
+                                ? Primitive.DataGrid(
+                                    Signal.CreateList<(int Key, int Group), int>(rows, static row => row.Key),
+                                    shown,
+                                    new SelectionModel<int>(SelectionMode.Single),
+                                    options
+                                )
+                                : Primitive.DataGrid(
+                                    Signal.Create<IReadOnlyList<(int Key, int Group)>>(rows),
+                                    static row => row.Key,
+                                    shown,
+                                    new SelectionModel<int>(SelectionMode.Single),
+                                    options
+                                )
+                        )
                             .Width(Width)
                             .Height(Height);
                     _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Grid).Node);

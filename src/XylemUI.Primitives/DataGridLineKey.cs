@@ -50,10 +50,12 @@ internal readonly struct DataGridLineKey<TKey, TGroupKey> : IEquatable<DataGridL
     public override bool Equals(object? obj) => obj is DataGridLineKey<TKey, TGroupKey> other && Equals(other);
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A row's line hashes as its key does, and a header as the complement of its group's hash; <see cref="Equals(DataGridLineKey{TKey, TGroupKey})"/>
+    /// tells a header from a row. The tree's row key does the same (Tree.cs, RowKey).
+    /// </remarks>
     public override int GetHashCode() =>
-        IsHeader
-            ? HashCode.Combine(true, EqualityComparer<TGroupKey>.Default.GetHashCode(Group))
-            : HashCode.Combine(false, EqualityComparer<TKey>.Default.GetHashCode(Row));
+        IsHeader ? ~EqualityComparer<TGroupKey>.Default.GetHashCode(Group) : EqualityComparer<TKey>.Default.GetHashCode(Row);
 
     /// <inheritdoc/>
     public override string ToString() => IsHeader ? $"header {Group}" : $"row {Row}";

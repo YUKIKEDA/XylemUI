@@ -42,6 +42,11 @@ internal static class DataGridGroupCost
 
         foreach (int groups in new[] { 10, 100, 10_000 })
         {
+            Splice(report, $"splice{groups}_", groups);
+        }
+
+        foreach (int groups in new[] { 10, 100, 10_000 })
+        {
             Toggle(report, $"toggle{groups}_", groups);
         }
 
@@ -79,6 +84,66 @@ internal static class DataGridGroupCost
         report.Number(prefix + "toggle_ms_p50", times[Samples / 2]);
         report.Number(prefix + "toggle_ms_max", times[^1]);
         report.Number(prefix + "bytes_per_toggle", (double)bytes / Samples);
+    }
+
+    // The splices of a toggle on the list signal of the lines' keys: the first group's rows taken out after its header, and put back,
+    // with the lines' key (a row's line hashes as the row's key) and with the same key hashed as HashCode.Combine of the pair.
+    private static void Splice(Report report, string prefix, int groups)
+    {
+        var rows = new (int Key, int Group)[Rows];
+        for (int i = 0; i < Rows; i++)
+        {
+            rows[i] = (i, (int)((i * 2654435761u) % (uint)groups));
+        }
+
+        var lines = new List<DataGridLineKey<int, int>>(Rows + groups);
+        int firstCount = 0;
+        foreach (IGrouping<int, (int Key, int Group)> group in rows.GroupBy(static r => r.Group))
+        {
+            lines.Add(DataGridLineKey<int, int>.OfHeader(group.Key));
+            int before = lines.Count;
+            lines.AddRange(group.Select(static r => DataGridLineKey<int, int>.OfRow(r.Key)));
+            firstCount = firstCount == 0 ? lines.Count - before : firstCount;
+        }
+
+        SpliceOf(report, prefix + "line_key_", [.. lines], firstCount);
+        SpliceOf(report, prefix + "mixed_key_", [.. lines.Select(static l => new MixedLineKey(l))], firstCount);
+    }
+
+    private static void SpliceOf<TLine>(Report report, string prefix, TLine[] lines, int count)
+        where TLine : notnull
+    {
+        ListSignal<TLine, TLine> list = Signal.CreateList<TLine, TLine>(lines, static l => l);
+        TLine[] group = lines[1..(1 + count)];
+        var outTimes = new double[Samples];
+        var inTimes = new double[Samples];
+        long outBytes = 0;
+        long inBytes = 0;
+        for (int s = -2; s < Samples; s++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            list.Splice(1, count, []);
+            double outMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            long middle = GC.GetAllocatedBytesForCurrentThread();
+            start = Stopwatch.GetTimestamp();
+            list.Splice(1, 0, group);
+            double inMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            if (s >= 0)
+            {
+                (outTimes[s], inTimes[s]) = (outMs, inMs);
+                (outBytes, inBytes) = (outBytes + middle - before, inBytes + after - middle);
+            }
+        }
+
+        Array.Sort(outTimes);
+        Array.Sort(inTimes);
+        report.Number(prefix + "rows", count);
+        report.Number(prefix + "out_ms_p50", outTimes[Samples / 2]);
+        report.Number(prefix + "out_bytes", (double)outBytes / Samples);
+        report.Number(prefix + "in_ms_p50", inTimes[Samples / 2]);
+        report.Number(prefix + "in_bytes", (double)inBytes / Samples);
     }
 
     private static void Measure(Report report, string prefix, (int Key, int Group)[] items, Func<int, bool> isExpanded)
@@ -276,5 +341,17 @@ internal static class DataGridGroupCost
         public void RequestFrame(Action callback) { }
 
         public void CancelFrame() { }
+    }
+
+    // The lines' key with the hash a pair of values has, for the splices to compare with.
+    private readonly struct MixedLineKey(DataGridLineKey<int, int> key) : IEquatable<MixedLineKey>
+    {
+        public DataGridLineKey<int, int> Key { get; } = key;
+
+        public bool Equals(MixedLineKey other) => Key.Equals(other.Key);
+
+        public override bool Equals(object? obj) => obj is MixedLineKey other && Equals(other);
+
+        public override int GetHashCode() => Key.IsHeader ? HashCode.Combine(true, Key.Group) : HashCode.Combine(false, Key.Row);
     }
 }
