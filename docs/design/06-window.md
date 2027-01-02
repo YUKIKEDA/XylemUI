@@ -260,7 +260,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow { }  // Win32Window�
 - **ポップアップと 2 つ目の窓:** 契約に入れない。ポップアップは窓の中に描く（§7.3）。別ウィンドウのポップアップは行 P04・P06・P10、2 つ目の窓を作る口は行 MW1 である（§6.0.1）
 - **ヘッドレス:** `HeadlessApp` は同じ窓の核を使う。ウィンドウの段は、ヘッドレスの部品（`HeadlessTarget`・`HeadlessScheduler`・`HeadlessPlatform`・`HeadlessIme`）を `IPlatformWindow` にまとめて渡す（Avalonia と GPUI の形の窓の半分）。`HeadlessOptions` から作る OS の設定（`IPlatformSettings`）とクリップボードと、起動の口（`HeadlessLauncher`。URI は行 PL2、ファイルと選んで示すのは行 PL3）は、`IPlatformWindow` でなく、窓の核のコンストラクタに渡す。ループはヘッドレスのままにし、`IPlatformApp` は実装しない。`PumpAndSettle` は仮想の時間を進めるので、待ち続ける本物のループと形が合わない（§12.2）
 
-**窓の核（`WindowCore`）が持つもの:** 木（`UiTree`）、根のノード、`WindowFrames`、`WindowInput`、窓のアトラス、ロケールの根の値（`WindowLocale`、行 LC1）と行 TH1 のテーマの根の値、根の関数を呼ぶ `Mount`、最初のフレーム、閉じた時の `DisposeRoot`（木の `FrameNeeded` を外し、`CancelFrame` を呼び、根の Scope を破棄し、画像のキャッシュを放す、§5.0.4）、OS の設定を木に渡すこと。行 PL1 の前は、`DesktopWindow` と `HeadlessApp` が `Mount` をほぼ同じコードで 2 つ持ち、根の値も 2 か所で置いていた（1 つ目の実装の PR で窓の核に移した）。窓の核は Core に置くので、`XylemUI.Testing` は `XylemUI.Desktop` を参照しなくてよい（Core の internal は IVT で見えている）。
+**窓の核（`WindowCore`）が持つもの:** 木（`UiTree`）、根のノード、`WindowFrames`、`WindowInput`、窓のアトラス、ロケールの根の値（`WindowLocale`、行 LC1）と行 TH1 のテーマの根の値、根の関数を呼ぶ `Mount`、最初のフレーム、閉じた時の `DisposeRoot`（木の `FrameNeeded` を外し、`CancelFrame` を呼び、根の Scope を破棄する。画像のキャッシュはアプリの物なので放さない、§5.0.4「窓を閉じたとき」）、OS の設定を木に渡すこと。行 PL1 の前は、`DesktopWindow` と `HeadlessApp` が `Mount` をほぼ同じコードで 2 つ持ち、根の値も 2 か所で置いていた（1 つ目の実装の PR で窓の核に移した）。窓の核は Core に置くので、`XylemUI.Testing` は `XylemUI.Desktop` を参照しなくてよい（Core の internal は IVT で見えている）。
 
 **ホストが持つもの:** OS の窓、レンダラとその時計、IME、a11y の adapter、クリップボード、OS の設定、フォントの提供者と、それぞれを作る順と壊す順である。URI を開くスレッド（行 PL2）と、ファイルを開くスレッドと選んで示すスレッド（行 PL3）は持ち続けず、呼ぶたびに作って、OS の呼び出しが戻ると終わる（下の「URI を開く口」と「ファイルを開く口と選んで示す口」）。壊す順は行 PL1 の前の `DesktopWindow.Dispose` のとおり（4a の `Win32PlatformWindow.Dispose`）で、TSF は窓を壊す前に放し、a11y の provider を先に外し、ループはレンダラが待機オブジェクトを閉じる前に時計を待たなくなる。
 
@@ -862,7 +862,7 @@ sequenceDiagram
     - 窓ごとに番号を進める形は採らない。2 つの窓が毎フレーム描き、字の合計が上限を超えると、互いの字を毎フレーム追い出し、ラスタライズし直す
   - **ポップアップの窓（行 P10）:** 別ウィンドウのポップアップも、同じアトラスを使う
 - **フォントと整形:** `TextContext` は UI スレッドに 1 つ（§3.2、行 PL1 の 6 つ目の PR）。窓が増えても 1 つのままである
-- **画像のキャッシュ:** 窓ごと（§5.0.4）のまま。上限は、その UI スレッドの開いている窓すべてに効く（同じ節）
+- **画像のキャッシュ:** アプリに 1 つ（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1897#issuecomment-8300755865)、§5.0.4「範囲と鍵」）。今のコードは窓ごとで、行 RP1 の 4 つ目の 1 つ目の PR で替える（§2.7「別の窓へ移す時」）
 - **OS の設定:** アプリの段の 1 つのオブジェクト（§6.0）。`WM_SETTINGCHANGE` はトップレベルの窓すべてに届くので、窓が N 個なら N 回読み直すが、値が変わったときだけ 1 回知らせる（§6.0「OS の設定」）。知らせは、開いている窓の核すべてに渡す
 
 #### キーとフォーカス
