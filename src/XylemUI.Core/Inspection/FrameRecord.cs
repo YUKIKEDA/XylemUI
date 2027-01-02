@@ -29,7 +29,7 @@ internal struct FrameRecord
     public StageTimes Stages;
 
     /// <summary>
-    /// The GPU's time; NaN when it was not measured.
+    /// The GPU's time from the frame's first command to its last, its waits in between included; NaN when it was not measured.
     /// </summary>
     public float Gpu;
 
