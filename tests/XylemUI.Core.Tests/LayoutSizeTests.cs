@@ -67,14 +67,15 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - A window 400 x 300 with a box 100 x 50 that scrolls, holding a box 20 high, and a layout size state and a watcher on the inner
-    ///   box; and a row 150 wide of 3 boxes of 50 and a button of 30, which hides what does not fit.
+    ///   box; a row 150 wide of 3 boxes of 50 and a button of 30, which hides what does not fit; and a second box that scrolls, 60 x 20,
+    ///   not shown.
     ///
     /// Steps:
-    /// - Mount. Make the inner box 80 high, the row 100 wide, and add a second box that scrolls, 60 x 20; lay the tree out, outside a
-    ///   frame. Read the values. Run the frame. Run a frame more.
+    /// - Mount. Make the inner box 80 high and the row 100 wide, and show the second box; lay the tree out, outside a frame. Read the
+    ///   values. Run the frame. Run a frame more.
     ///
     /// Expected:
-    /// - The layout alone writes nothing. The frame writes the height 80, the range 30, the new box's viewport 60 x 20, and 2 hidden
+    /// - The layout alone writes nothing. The frame writes the height 80, the range 30, the second box's viewport 60 x 20, and 2 hidden
     ///   boxes, tells the watcher, and presents once; the frame after it presents nothing.
     /// </remarks>
     [Fact]
@@ -87,6 +88,7 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
             var added = new ScrollState();
             var overflow = new OverflowState();
             var watcher = new CountingWatcher();
+            var shown = Signal.Create(false);
             Element inner = default;
             Element row = default;
             scene.Mount(() =>
@@ -95,7 +97,11 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
                 row = Row([.. Enumerable.Range(0, 3).Select(static _ => Box().Width(50).Height(20)), Box().Width(30).Height(20).OverflowButton()])
                     .Width(150)
                     .OverflowItems(overflow);
-                return Column(Box(inner).Width(100).Height(50).Overflow(Overflow.Scroll, Overflow.Scroll).ScrollState(range), row)
+                return Column(
+                        Box(inner).Width(100).Height(50).Overflow(Overflow.Scroll, Overflow.Scroll).ScrollState(range),
+                        row,
+                        Show(shown, () => Box().Width(60).Height(20).Overflow(Overflow.Scroll, Overflow.Scroll).ScrollState(added))
+                    )
                     .AlignItems(AlignItems.FlexStart);
             });
             scene.Tree.SetNodeWatcher(inner.Node, watcher);
@@ -103,17 +109,7 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
 
             _ = inner.Height(80);
             _ = row.Width(100);
-            UiTree.Current = scene.Tree;
-            try
-            {
-                Element box = Box().Width(60).Height(20).Overflow(Overflow.Scroll, Overflow.Scroll).ScrollState(added);
-                scene.Tree.AppendChild(scene.Root.Node, box.Node);
-            }
-            finally
-            {
-                UiTree.Current = null;
-            }
-
+            shown.Set(true);
             LayoutEngine.RunLayoutPass(scene.Tree);
             Assert.Equal((20, 0, default(Size), 0, 0), Values());
 
