@@ -1671,19 +1671,22 @@ public static partial class Primitive
             return kept;
         }
 
+        // The version of the items' signal, which a splice of a list signal moves while the list stays the same.
+        private ulong ItemsVersion() => _items is ReactiveNode node ? node.Version : 0;
+
         // The kinds of a column's cell texts for the items, made once and kept until the items, the column, the locale, the hours,
         // or a commit change (design §13.1, "絞り込みの形", 作り手の選択).
         private Kinds KindsOf(IDataGridColumn<T, TColumnKey> column, IReadOnlyList<T> items)
         {
             LocaleData locale = PeekOf(_locale);
             bool use24 = _use24 is { } hours && PeekOf(hours);
-            int commits = _commits.Peek();
-            if (_kinds.TryGetValue(column.Key, out Kinds? made) && made.Holds(items, column, locale, use24, commits))
+            (int commits, ulong version) = (_commits.Peek(), ItemsVersion());
+            if (_kinds.TryGetValue(column.Key, out Kinds? made) && made.Holds(items, version, column, locale, use24, commits))
             {
                 return made;
             }
 
-            Kinds kinds = new(items, column, locale, use24, commits);
+            Kinds kinds = new(items, version, column, locale, use24, commits);
             _kinds[column.Key] = kinds;
             return kinds;
         }
@@ -1695,6 +1698,7 @@ public static partial class Primitive
         private sealed class Kinds
         {
             private readonly IReadOnlyList<T> _items;
+            private readonly ulong _version;
             private readonly IDataGridColumn<T, TColumnKey> _column;
             private readonly LocaleData _locale;
             private readonly bool _use24;
@@ -1702,9 +1706,9 @@ public static partial class Primitive
             private readonly int[] _firsts;
             private int[]? _ranked;
 
-            public Kinds(IReadOnlyList<T> items, IDataGridColumn<T, TColumnKey> column, LocaleData locale, bool use24, int commits)
+            public Kinds(IReadOnlyList<T> items, ulong version, IDataGridColumn<T, TColumnKey> column, LocaleData locale, bool use24, int commits)
             {
-                (_items, _column, _locale, _use24, _commits) = (items, column, locale, use24, commits);
+                (_items, _version, _column, _locale, _use24, _commits) = (items, version, column, locale, use24, commits);
                 var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
                 var texts = new List<string>();
                 var firsts = new List<int>();
@@ -1737,10 +1741,17 @@ public static partial class Primitive
             // The kind of the empty text, or -1.
             public int Blank { get; }
 
-            public bool MadeOf(IReadOnlyList<T> items) => ReferenceEquals(items, _items);
+            public bool MadeOf(IReadOnlyList<T> items, ulong version) => ReferenceEquals(items, _items) && version == _version;
 
-            public bool Holds(IReadOnlyList<T> items, IDataGridColumn<T, TColumnKey> column, LocaleData locale, bool use24, int commits) =>
-                ReferenceEquals(items, _items)
+            public bool Holds(
+                IReadOnlyList<T> items,
+                ulong version,
+                IDataGridColumn<T, TColumnKey> column,
+                LocaleData locale,
+                bool use24,
+                int commits
+            ) =>
+                MadeOf(items, version)
                 && ReferenceEquals(column, _column)
                 && ReferenceEquals(locale, _locale)
                 && use24 == _use24
@@ -1813,7 +1824,7 @@ public static partial class Primitive
             // The kinds of other items go, so as not to keep them.
             foreach (Kinds kinds in _kinds.Values)
             {
-                if (!kinds.MadeOf(items))
+                if (!kinds.MadeOf(items, ItemsVersion()))
                 {
                     _kinds.Clear();
                     break;

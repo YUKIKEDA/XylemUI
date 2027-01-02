@@ -2456,7 +2456,7 @@ public sealed record CheckRowOptions
     - 決定（[口の名前と型](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8296982812)）: 見た目を組み替える口は次のとおりである
       - 見出しの見た目: `TableHeaderLook` に `Filter`（表が作ったボタン。絞れない列では節が無い）と `IsFiltered`（`IReadOnlySignal<bool>`）を足す。テーマは、ボタンを見出しのどこに置くかを決める。ボタンの中身は `DataGridOptions.FilterButtonContent`（`Func<IReadOnlySignal<bool>, Element>?`）で作り、テーマはそこにアイコンを入れる。引数は、その列で絞っているかどうかで、テーマはそれで形を替える。ボタンを押しても並べ替えない。WTV は、見出しのテンプレートの終わりにボタンを置く（`TableViewColumnHeader.xaml` 120〜126 行目）
       - 一覧の形: `FilterPanel` の型は `Func<DataGridFilterLook, Element>` とする。`DataGridFilterLook` は、探す文字の `Query`、欄の設定の `Search`、表が作った「(すべて選択)」の `SelectAll`、一覧の `List`、OK とキャンセルの `Buttons`（`DialogButton<bool>`）、押した時に呼ぶ `Choose` を持つ。テーマは部品を並べるだけである。WTV の一覧も、探す欄、すべて選択、一覧、OK とキャンセルのボタンを縦に並べる（`TableViewFilterItemsControl.xaml` 24〜84 行目）
-    - 提案（オーナーの確認待ち）: 決定の外の形は次のとおり
+    - 決定（[一覧の開き方、部品、英語の文言](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8297275043)）: 次のとおりである
       - 一覧の開き方: 見出しに付けたフライアウト（`Primitive.Flyout`）で、見出しの下に開く。閉じると、フォーカスは見出しへ戻る
       - 一覧の部品: 探す欄は、名前が「検索」の文字の欄（役は Edit）。一覧は、いくつも選べる一覧（`SelectionMode.Multiple`）で、選んだ項目に印が付き、支援技術には「選択」と伝わる。一覧と「(すべて選択)」の印は `CheckCell` で作る。WTV は、一覧の項目ごとにチェックボックスを置く（同じファイル）
       - 英語の文言: 「Filter」「Filtered」「Search」「(Blanks)」「No matching rows」「{shown} of {total} rows」。日本語の文言は、決定のとおりである

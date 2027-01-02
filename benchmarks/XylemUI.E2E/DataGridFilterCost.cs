@@ -29,6 +29,7 @@ internal static class DataGridFilterCost
         {
             using var scene = new FilterScene(rows);
             report.Number(name + "_idle_frame_us_p50", scene.Idle(31));
+
             // The heap the filter keeps: the view, and the kinds of the two filtered columns' texts, which the first samples make.
             long heap = GC.GetTotalMemory(forceFullCollection: true);
             Measure(report, name + "_filter_", scene.Filter, samples);
