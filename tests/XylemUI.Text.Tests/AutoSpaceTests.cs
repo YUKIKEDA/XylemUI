@@ -186,8 +186,9 @@ public sealed class AutoSpaceTests : IDisposable
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - "日\u05D0" and "\u05D0日", Hebrew letters, which are Latin letters by their class, and a run of their own from right to left;
-    ///   "日\uFFFCA" and "A\uFFFC日" with an inline object 300 px wide at 1.
+    /// - "日\u05D0" and "\u05D0日", Hebrew letters, which are Latin letters by their class, each character a font run of its own and
+    ///   the Hebrew one at level 1 (from right to left); "日\uFFFCA" and "A\uFFFC日", each character a run of its own, with an
+    ///   inline object 300 px wide at 1.
     ///
     /// Steps:
     /// - Shape each with the space on and off, lay each out on one line, and take the difference of the widths.
@@ -204,9 +205,9 @@ public sealed class AutoSpaceTests : IDisposable
     {
         int[] placeholders = placeholder < 0 ? [] : [placeholder];
         float[] widths = placeholder < 0 ? [] : [300f];
-        float off = WithObjects(text, space: false, placeholders, widths);
+        float off = ByCharacter(text, space: false, placeholders, widths);
 
-        Assert.Equal(off, WithObjects(text, space: true, placeholders, widths), 0.01f);
+        Assert.Equal(off, ByCharacter(text, space: true, placeholders, widths), 0.01f);
     }
 
     /// <summary>
@@ -250,10 +251,18 @@ public sealed class AutoSpaceTests : IDisposable
         return MathF.Round(OneLine(), 2);
     }
 
-    private float WithObjects(string text, bool space, int[] placeholders, float[] widths)
+    // Each character a font run of its own, at level 1 for a Hebrew one.
+    private float ByCharacter(string text, bool space, int[] placeholders, float[] widths)
     {
-        FontRun[] runs = [new FontRun(_font, 0, text.Length, 1)];
-        _shaped.Shape(text, runs, [new RunStyle(Size, TestFont.Japanese, 0, null, AutoSpace: space)], _shaper, _breaker, placeholders, widths);
+        var runs = new FontRun[text.Length];
+        var styles = new RunStyle[text.Length];
+        for (int i = 0; i < text.Length; i++)
+        {
+            runs[i] = new FontRun(_font, i, 1, 1) { Bidi = (byte)(text[i] is >= '\u0590' and <= '\u05FF' ? 1 : 0) };
+            styles[i] = new RunStyle(Size, TestFont.Japanese, 0, null, AutoSpace: space);
+        }
+
+        _shaped.Shape(text, runs, styles, _shaper, _breaker, placeholders, widths);
         return MathF.Round(OneLine(), 2);
     }
 
