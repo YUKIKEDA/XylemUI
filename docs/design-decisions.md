@@ -6712,10 +6712,11 @@ Rejected:
 
 ## 本格的なコードエディタの形（行 CE1、Issue #2494）
 
-Decision（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)と[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)で、オーナーがどれも推奨の案を決定。設計書 §13.1「本格的なコードエディタ」）:
+Decision（[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303482766)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8303578825)と[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/2494#issuecomment-8304132581)で、オーナーがどれも推奨の案を決定。設計書 §13.1「本格的なコードエディタ」）:
   カーソルを足す操作は VS Code と同じにする。カーソルと同じ行の数の文字を貼ると、1 行ずつ配る。読み上げには主のカーソルを渡し、数を知らせる。
   折りたたみの範囲は字下げから作り、アプリは `FoldRanges` で替えられる。畳んだ行の後ろに「⋯」を出す。検索が畳んだ所の中で見つけたら開く。
   検索の正規表現は、コードの欄を使うアプリにだけ入れる。置き換えの書き方は、.NET の `$1`・`${名前}`・`$&` に VS Code の `\n`・`\t`・`\u`・`\U`・`\l`・`\L` と形を保つ切り替えを足す。
+  時間の上限に着いた時は「検索に時間がかかりすぎました」と出し、途中までの件数は出さない。
   言語ごとの設定は、値の表 `CodeLanguage` で書く。tree-sitter の文法は、XylemUI が言語ごとのパッケージで出す。
   作りの選択: 正規表現は、`\n` も `\r` も無ければ 1 行ずつ掛ける。普通の .NET の正規表現を時間の上限付きで使う。文法の全体を読む口は、編集と写しを受けて変わった範囲を返す形にする。tree-sitter は自分でビルドして静的に結ぶ。
 
