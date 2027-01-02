@@ -1513,6 +1513,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         ID3D11Buffer* constants = _targetConstants;
         _context->IASetInputLayout(_inputLayout);
         _context->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        _context->RSSetState(_resources!.BothSides);
         _context->IASetVertexBuffers(0, 1, &instances, &stride, &offset);
         _context->VSSetShader(_vertexShader, null, 0);
         _context->VSSetConstantBuffers(0, 1, &constants);
