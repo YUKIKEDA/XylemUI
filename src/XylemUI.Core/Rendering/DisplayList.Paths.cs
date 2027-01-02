@@ -177,7 +177,7 @@ public sealed partial class DisplayList
         record.Box = Around(start, ((high + new Vector2(half)) * Scale) + _shift);
         GrowthCount += Room(ref _paths, _usedPaths, 1);
         _paths[_usedPaths++] = record;
-        if (_opacityDepth > 0)
+        if (Accumulates)
         {
             // With the pixel an edge is smoothed over.
             Vector2 from = (record.Low * Scale) + _shift - Vector2.One;

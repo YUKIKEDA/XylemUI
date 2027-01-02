@@ -41,6 +41,35 @@ public sealed class InkListTests
     }
 
     /// <summary>
+    /// A path is ink as far as it reaches, with half a line's width and the pixel its edge is smoothed over.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A display list at scale 2 that gathers its ink, and a path from (20, 30) to (60, 30) and (60, 50).
+    ///
+    /// Steps:
+    /// - Fill the path; in another list, draw a line of 4 along it, moved by (100, 0).
+    ///
+    /// Expected:
+    /// - The fill's ink is (39, 59) to (121, 101). The line's holds (236, 56) to (324, 104), and is within the window of 1,000 by 1,000.
+    /// </remarks>
+    [Fact]
+    public void Ink_HoldsAPath()
+    {
+        PathGeometry path = new PathBuilder().MoveTo(20, 30).LineTo(60, 30).LineTo(60, 50).Build();
+        DisplayList filled = Gathering(2);
+        filled.FillPath(path, Red);
+        DisplayList drawn = Gathering(2);
+        drawn.PushTransform(Matrix3x2.CreateTranslation(100, 0));
+        drawn.DrawPath(path, new Stroke(Red, 4));
+        drawn.Pop();
+
+        Assert.Equal(new Vector4(39, 59, 121, 101), filled.Ink(1000, 1000, out _));
+        Vector4 line = drawn.Ink(1000, 1000, out _);
+        Assert.True(line.X is > 0 and <= 236 && line.Y is > 0 and <= 56 && line.Z is >= 324 and < 1000 && line.W is >= 104 and < 1000, $"{line}");
+    }
+
+    /// <summary>
     /// A rectangle under everything else that covers the window is a backdrop and no ink, also in the group of its fade; one that does
     /// not cover the window, or that lies over something, is ink.
     /// </summary>

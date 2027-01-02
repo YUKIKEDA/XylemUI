@@ -344,6 +344,55 @@ public sealed unsafe partial class NativeViewTests
         });
 
     /// <summary>
+    /// A path of a popup over a native view is drawn at its place in the popup's picture, which starts at neither 0 nor the path: by
+    /// the paths' shaders, and painted on the CPU before they are ready.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An opaque window of 300 by 200 pixels with a red native view over all of it; the paths' shaders ready or not, as the case says.
+    ///
+    /// Steps:
+    /// - Draw a popup with a white triangle whose right angle is at (70, 70) and whose sides are 20 long, and the same moved 40 to the right
+    ///   by a transform. Read the window in both triangles and in the half of their boxes they leave.
+    ///
+    /// Expected:
+    /// - White in the triangles, red beside them. The picture holds both and starts right of and below (0, 0).
+    /// </remarks>
+    /// <param name="isReady">Whether the shaders draw the paths.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Path_ShowsInThePictureOfItsPopup(bool isReady) =>
+        ui.Invoke(() =>
+        {
+            using var shown = new ShownWindow(300, 200);
+            using var view = new ColorView(red: true);
+            TimeSpan wait = shown.Renderer.PathShaders.Wait;
+            shown.Renderer.PathShaders.Wait = isReady ? TimeSpan.Zero : Timeout.InfiniteTimeSpan;
+            try
+            {
+                PathGeometry triangle = new PathBuilder().MoveTo(70, 70).LineTo(90, 70).LineTo(70, 90).Close().Build();
+                DisplayList popup = Popup(list =>
+                {
+                    list.FillPath(triangle, Color.FromRgb(White));
+                    list.PushTransform(System.Numerics.Matrix3x2.CreateTranslation(40, 0));
+                    list.FillPath(triangle, Color.FromRgb(White));
+                    list.Pop();
+                });
+                Show(shown, Window(300, 200, list => list.NativeView(view, 0, 0, 300, 200)), popup);
+
+                Assert.True(shown.WaitFor((75, 75, White), (87, 87, Red), (115, 75, White), (127, 87, Red)));
+                System.Numerics.Vector4 region = Assert.Single(shown.Renderer.PictureRegions);
+                Assert.True(region.X is > 0 and <= 70 && region.Y is > 0 and <= 70, $"{region}");
+                Assert.True(region.X + region.Z >= 130 && region.Y + region.W >= 90, $"{region}");
+            }
+            finally
+            {
+                shown.Renderer.PathShaders.Wait = wait;
+            }
+        });
+
+    /// <summary>
     /// When no picture can be made over a native view, the popups are drawn into the window's, under the view, and the failure is
     /// reported once.
     /// </summary>
