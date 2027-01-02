@@ -101,10 +101,7 @@ internal sealed partial class VirtualBlock<T, TKey>
             return null;
         }
 
-        int index =
-            _list is not null ? _list.IndexOf(_pendingKey!)
-            : _indexOf.TryGetValue(_pendingKey!, out int at) ? at
-            : -1;
+        int index = IndexOfKey(_pendingKey!);
         if (index < 0)
         {
             return null;
