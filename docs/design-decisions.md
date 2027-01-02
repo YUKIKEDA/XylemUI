@@ -6418,6 +6418,17 @@ Rejected:
   - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
   - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る
 
+## 固定する列の数を後から変える（行 DG1d、Issue #2329）
+
+Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/1822#issuecomment-8285150033)。設計書 §13.1「編集できる表」の「列の固定」）:
+  `TableOptions` と `DataGridOptions` の `FrozenCount` を `IReadOnlySignal<int>?` にする。既定の null は何も固定しない。
+
+Reason:
+  アプリは「先頭の列を固定」のようなメニューを、表を作り直さずに作れる。Avalonia 12.1.2 の `FrozenColumnCount` も、表を出した後に変えられる（`DataGrid.cs` 305〜316 行目）。
+
+Rejected:
+  - 行 V2D の `int` のまま、表を作る時に 1 度だけ渡す。数を変えるには表を作り直すことになり、スクロールの位置と編集中の値を失う
+
 ## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
 
 Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:

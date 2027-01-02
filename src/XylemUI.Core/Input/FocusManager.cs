@@ -560,6 +560,7 @@ internal sealed class FocusManager
         var start = new Vector2(rect.X, rect.Y);
         var size = new Vector2(rect.Width, rect.Height);
         NodeHandle below = node;
+        bool frozen = false;
         for (NodeHandle parent = Tree.Nodes.GetRef(node).Parent; !parent.IsNone; below = parent, parent = Tree.Nodes.GetRef(parent).Parent)
         {
             // start is in the parent's border box, before the parent's own scroll position.
@@ -578,6 +579,9 @@ internal sealed class FocusManager
                 continue;
             }
 
+            // The node is in a frozen cell, which the list does not move across (design §3.4, "先頭の列の固定").
+            frozen |= layout.Style.Algorithm is LayoutAlgorithm.Cells { Host: { } cells } && cells.IsFrozen(below);
+
             // A pinned child does not move with its container's content: the container is not scrolled for it (design §13.1).
             if ((x >= Overflow.Hidden || y >= Overflow.Hidden) && !Tree.Nodes.GetRef(below).Layout.Style.Pinned)
             {
@@ -593,14 +597,31 @@ internal sealed class FocusManager
                     size *= zoomed.ZoomValue;
                 }
 
-                // A row wider than the viewport, a table's, shows a part of itself wherever the list is across: the focus that goes
-                // from row to row leaves that position (design §7, "Bring into view").
                 bool across = x >= Overflow.Hidden;
                 bool down = y >= Overflow.Hidden;
-                if (below == node && !center && Tree.VirtualHostOf(parent) is { } list)
+                if (Tree.VirtualHostOf(parent) is { } list)
                 {
-                    across &= list.Horizontal || size.X <= viewport.Width;
-                    down &= !list.Horizontal || size.Y <= viewport.Height;
+                    // A row wider than the viewport, a table's, shows a part of itself wherever the list is across: the focus that
+                    // goes from row to row leaves that position (design §7, "Bring into view").
+                    if (below == node && !center)
+                    {
+                        across &= list.Horizontal || size.X <= viewport.Width;
+                        down &= !list.Horizontal || size.Y <= viewport.Height;
+                    }
+
+                    // The frozen cells stay and cover the start of the viewport, past which any other node comes into view.
+                    if (frozen)
+                    {
+                        across = false;
+                        start.X += offset.X;
+                        frozen = false;
+                    }
+                    else if (list.Columns is { FrozenWidthValue: > 0 and var width })
+                    {
+                        width += Tree.ScrollStateFor(parent).RowsStartX;
+                        edge.X += width;
+                        viewport = viewport with { Width = viewport.Width - width };
+                    }
                 }
 
                 var next = new Vector2(
