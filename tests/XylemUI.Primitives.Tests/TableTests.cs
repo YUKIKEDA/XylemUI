@@ -243,7 +243,7 @@ public sealed partial class TableTests
 
         scene.Press(Key.Tab);
 
-        Assert.Equal(parts["r0"].Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(parts["r0"].Node, scene.App.Tree.MainWindow.Focus.Focused);
         Assert.Equal(200, scene.Scroll.OffsetValue.X);
     }
 
