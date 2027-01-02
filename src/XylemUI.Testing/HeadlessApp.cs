@@ -65,7 +65,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
         // The app's root scope, which the windows' belong to (design §6.0.1, "Scope の持ち主とアプリの根"); it goes with the app, so
         // it is no leak of a window either.
-        _app = new AppCore("HeadlessApp", this, options.QuitMode);
+        _app = new AppCore("HeadlessApp", this, options.QuitMode) { AppId = options.AppId };
 
         // Scopes made before the app are not its leaks (AssertNoLeakedScopes). The tracker keeps the scopes it recorded after it is
         // turned off, such as those of an app that was never disposed, so they are read with the tracker on or off (PR #1078).
@@ -569,6 +569,17 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
 
     /// <inheritdoc cref="HeadlessWindow.Tree"/>
     internal UiTree Tree => _main.Tree;
+
+    /// <summary>
+    /// Gets the app's one cache of decoded images.
+    /// </summary>
+    internal AppImageCache Images => _app.Images;
+
+    /// <summary>
+    /// Gets the renderer of the first window, whose device the later ones draw on; <see langword="null"/> while the first one opens, and
+    /// for an app that draws nothing.
+    /// </summary>
+    internal HeadlessRenderer? FirstRenderer => _made.Count > 0 ? _made[0].Renderer : null;
 
     /// <summary>
     /// Gets the main window's glyph atlas, whose counts the tests of text under a moving scale read (row R13).
@@ -1098,7 +1109,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <exception cref="InvalidOperationException">A decode did not end in <see cref="PictureTimeout"/>.</exception>
     internal void WaitForPictures()
     {
-        if (!AnyWaitsForPictures())
+        if (!Images.AnyWaiting)
         {
             return;
         }
@@ -1107,7 +1118,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             () =>
             {
                 _ = DrainQueue();
-                return !AnyWaitsForPictures();
+                return !Images.AnyWaiting;
             },
             PictureTimeout
         );
@@ -1145,9 +1156,6 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             (false, true) => "work on the UI queue",
             _ => "a timer",
         };
-
-    private bool AnyWaitsForPictures() =>
-        _windows.Exists(static window => window.WaitsForPictures) || _tools.Exists(static window => window.WaitsForPictures);
 
     private bool AnyFramePending()
     {

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using XylemUI.Platform.Windows;
 using XylemUI.Text;
+using XylemUI.Text.LineBreak;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
@@ -17,8 +18,12 @@ namespace XylemUI.E2E;
 // - reshape_ms: the text of every leaf replaced by another of the same kind (one character changed), then a layout pass: each
 //   leaf shaped and broken again, as the first layout does, but sampled many times in one process. The first layout is one
 //   sample a process, and its spread between processes (10 ms and more) hides a cost of that size.
+// - lines_per_leaf: the lines of a leaf after the first layout, on average; line_ends: where the lines of the first leaf end. The
+//   leaves shrink to their least width, which halving a close mark at a line end (design §4.14, "行の終わり") narrows, so a change
+//   of the reshape time comes with these two when the breaks change.
 //
-// "text-spacing <noto|meiryo> <plain|punct|sentence>" runs one case in a process of its own. Noto Sans JP has the halt feature;
+// "text-spacing <noto|meiryo> <plain|punct|sentence> [width]" runs one case in a process of its own. With a width, each leaf has
+// that width and does not shrink, so that two commits break at the same width, and line_ends shows whether into the same lines. Noto Sans JP has the halt feature;
 // Meiryo does not. "punct" is the worst case, a trimmed pair (」、) in every leaf; "sentence" has a comma and a full stop between
 // words, as most Japanese sentences, and no two marks next to each other, so it trims nothing.
 internal static class TextSpacingCost
@@ -32,8 +37,9 @@ internal static class TextSpacingCost
     private const int Samples = 51;
     private const int Warmup = 5;
 
-    public static int Run(string? font, string? text)
+    public static int Run(string? font, string? text, string? width)
     {
+        float fixedWidth = width is null ? float.NaN : float.Parse(width, System.Globalization.CultureInfo.InvariantCulture);
         string family = font == "meiryo" ? "Meiryo" : "Noto Sans JP";
         (string word, string other) = text switch
         {
@@ -58,7 +64,10 @@ internal static class TextSpacingCost
             tree.AppendChild(root, row);
             for (int c = 0; c < 100; c++)
             {
-                NodeHandle leaf = tree.CreateTextNode(new LayoutStyle { FlexShrink = 1 }, style);
+                LayoutStyle leafStyle = float.IsNaN(fixedWidth)
+                    ? new LayoutStyle { FlexShrink = 1 }
+                    : new LayoutStyle { Width = Length.Px(fixedWidth), FlexShrink = 0 };
+                NodeHandle leaf = tree.CreateTextNode(leafStyle, style);
                 tree.SetText(leaf, word);
                 tree.AppendChild(row, leaf);
                 leaves.Add(leaf);
@@ -69,16 +78,50 @@ internal static class TextSpacingCost
         Invalidation.NotifyWindowResized(tree, root, new Size(1_600, 2_000));
         LayoutEngine.RunLayoutPass(tree);
         report.Number("first_layout_ms", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        ReportLines(report, tree, leaves);
 
-        long bytes = 0;
-        report.Series("resize_hit_ms", Resize(tree, root, i => i % 2 == 0 ? 1_600 : 1_200, ref bytes));
-        report.Series("resize_miss_ms", Resize(tree, root, i => 1_700 - i, ref bytes));
-        report.Number("resize_bytes", bytes);
+        long hitBytes = 0;
+        long missBytes = 0;
+        long againBytes = 0;
+        string hitFirst = "none";
+        string missFirst = "none";
+        string againFirst = "none";
+        report.Series("resize_hit_ms", Resize(tree, root, i => i % 2 == 0 ? 1_600 : 1_200, ref hitBytes, ref hitFirst));
+        report.Series("resize_miss_ms", Resize(tree, root, i => 1_700 - i, ref missBytes, ref missFirst));
+        report.Number("resize_bytes", hitBytes + missBytes);
+        report.Number("resize_hit_bytes", hitBytes);
+        report.Number("resize_miss_bytes", missBytes);
+        report.Text("resize_hit_first_alloc", hitFirst);
+        report.Text("resize_miss_first_alloc", missFirst);
+
+        // The miss pass again, at the same widths: what a width laid out before allocates (a buffer grown once allocates nothing).
+        _ = Resize(tree, root, i => 1_700 - i, ref againBytes, ref againFirst);
+        report.Number("resize_miss_again_bytes", againBytes);
+        report.Text("resize_miss_again_first_alloc", againFirst);
         report.Series("reshape_ms", Reshape(tree, leaves, word, other));
         report.Text("family", family);
         report.Text("text", word);
+        report.Text("width", width ?? "least");
         GC.KeepAlive(tree);
         return 0;
+    }
+
+    private static void ReportLines(Report report, UiTree tree, List<NodeHandle> leaves)
+    {
+        long lines = 0;
+        foreach (NodeHandle leaf in leaves)
+        {
+            lines += TextCaret.CommittedLayout(tree.Nodes.GetRef(leaf).Text!)!.Lines.Length;
+        }
+
+        report.Number("lines_per_leaf", (double)lines / leaves.Count);
+        var ends = new System.Text.StringBuilder();
+        foreach (LaidLine line in TextCaret.CommittedLayout(tree.Nodes.GetRef(leaves[0]).Text!)!.Lines)
+        {
+            ends.Append(ends.Length > 0 ? " " : string.Empty).Append(line.Span.End);
+        }
+
+        report.Text("line_ends", ends.ToString());
     }
 
     private static List<double> Reshape(UiTree tree, List<NodeHandle> leaves, string word, string other)
@@ -104,7 +147,8 @@ internal static class TextSpacingCost
         return times;
     }
 
-    private static List<double> Resize(UiTree tree, NodeHandle root, Func<int, float> width, ref long bytes)
+    // The first sample that allocates is written as "sample:width:bytes".
+    private static List<double> Resize(UiTree tree, NodeHandle root, Func<int, float> width, ref long bytes, ref string first)
     {
         var times = new List<double>(Samples);
         for (int i = 0; i < Samples + Warmup; i++)
@@ -118,7 +162,13 @@ internal static class TextSpacingCost
             if (i >= Warmup)
             {
                 times.Add(ms);
-                bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                if (allocated > 0 && first == "none")
+                {
+                    first = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{i}:{size.Width}:{allocated}");
+                }
+
+                bytes += allocated;
             }
         }
 

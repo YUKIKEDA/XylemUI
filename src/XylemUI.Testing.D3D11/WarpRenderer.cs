@@ -22,7 +22,7 @@ public sealed class WarpRenderer : HeadlessRenderer
 
     /// <summary>
     /// Gets the device the frames are drawn on, which finds a loss and makes the device again (design §5.0.2); made with the first
-    /// <see cref="Resize"/>.
+    /// <see cref="Resize"/>, and shared by the app's windows.
     /// </summary>
     internal D3D11SharedDevice? Device => _device;
 
@@ -47,17 +47,23 @@ public sealed class WarpRenderer : HeadlessRenderer
     }
 
     /// <inheritdoc/>
+    internal override void ShareDeviceOf(HeadlessRenderer other)
+    {
+        if (_renderer is null && other is WarpRenderer warp)
+        {
+            _device = warp._device;
+        }
+    }
+
+    /// <inheritdoc/>
     internal override void Resize(int width, int height)
     {
         if (_renderer is null)
         {
-            _device = new D3D11SharedDevice(useWarp: true, _time)
-            {
-                // A picture in a test does not depend on the time: a stop is of no account there.
-                ShaderWait = TimeSpan.Zero,
-                RendererLost = _ => _lost?.Invoke(),
-                RendererRecreated = _ => _recreated?.Invoke(),
-            };
+            // A picture in a test does not depend on the time: a stop is of no account there.
+            _device ??= new D3D11SharedDevice(useWarp: true, _time) { ShaderWait = TimeSpan.Zero };
+            _device.RendererLost += OnLost;
+            _device.RendererRecreated += OnRecreated;
             _renderer = _device.CreateRenderer(0, width, height, composed: false);
         }
         else
@@ -82,10 +88,35 @@ public sealed class WarpRenderer : HeadlessRenderer
         {
             _renderer?.Dispose();
             _renderer = null;
-            _device?.Dispose();
-            _device = null;
+            if (_device is { } device)
+            {
+                _device = null;
+                device.RendererLost -= OnLost;
+                device.RendererRecreated -= OnRecreated;
+                if (device.Renderers.Count == 0)
+                {
+                    device.Dispose();
+                }
+            }
         }
 
         base.Dispose(disposing);
+    }
+
+    // The device tells of every renderer on it.
+    private void OnLost(D3D11Renderer renderer)
+    {
+        if (ReferenceEquals(renderer, _renderer))
+        {
+            _lost?.Invoke();
+        }
+    }
+
+    private void OnRecreated(D3D11Renderer renderer)
+    {
+        if (ReferenceEquals(renderer, _renderer))
+        {
+            _recreated?.Invoke();
+        }
     }
 }
