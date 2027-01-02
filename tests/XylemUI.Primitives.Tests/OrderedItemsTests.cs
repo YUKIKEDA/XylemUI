@@ -8,6 +8,8 @@ namespace XylemUI.Primitives.Tests;
 // The rows of a data grid as it orders them, which know their keys (design §13.1, "画面を止めない並べ替えと絞り込み").
 public sealed class OrderedItemsTests
 {
+    private static readonly string[] Asked = ["a", "b", "c", "d", "x"];
+
     /// <summary>
     /// The items in an order give the item, the key, and the index of each key, and none for an item left out.
     /// </summary>
@@ -39,7 +41,7 @@ public sealed class OrderedItemsTests
 
         static string[] Read(OrderedItems<string, string> list) =>
             [
-                .. new[] { "a", "b", "c", "d", "x" }.Select(key =>
+                .. Asked.Select(key =>
                 {
                     bool found = list.TryIndexOf(key, out int index);
                     Assert.Equal(index >= 0, found);
