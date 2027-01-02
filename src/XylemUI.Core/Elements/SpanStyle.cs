@@ -45,9 +45,9 @@ public readonly record struct SpanStyle(
     }
 
     /// <summary>
-    /// Gets whether the range is code, which takes no space between Japanese and Latin text inside it (design §4.14, "和文と欧文の
-    /// 間"; CSS Text 4 gives <c>code</c> <c>text-spacing: none</c>). Its edges still take the space of the text around it. The
-    /// document view sets it on its runs of code; an inner range keeps the outer's value.
+    /// Gets or initializes a value indicating whether the range is code, which takes no space between Japanese and Latin text
+    /// inside it (design §4.14, "和文と欧文の間"; CSS Text 4 gives <c>code</c> <c>text-spacing: none</c>). Its edges still take
+    /// the space of the text around it. The document view sets it on its runs of code; an inner range keeps the outer's value.
     /// </summary>
     internal bool Code { get; init; }
 

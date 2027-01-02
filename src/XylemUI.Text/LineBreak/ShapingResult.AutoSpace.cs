@@ -165,5 +165,6 @@ internal sealed partial class ShapingResult
 
     // East Asian width W or F: the table's bit is W, F, or H, and the half-width forms are H.
     private static bool IsWide(int codePoint) =>
-        UnicodeData.IsEastAsian(UnicodeData.Properties(codePoint)) && codePoint is not ((>= 0xFF61 and <= 0xFFDC) or (>= 0xFFE8 and <= 0xFFEE) or 0x20A9);
+        UnicodeData.IsEastAsian(UnicodeData.Properties(codePoint))
+        && codePoint is not ((>= 0xFF61 and <= 0xFFDC) or (>= 0xFFE8 and <= 0xFFEE) or 0x20A9);
 }

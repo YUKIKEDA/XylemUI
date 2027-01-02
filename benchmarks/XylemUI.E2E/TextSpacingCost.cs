@@ -79,9 +79,9 @@ internal static class TextSpacingCost
                 tree.SetText(leaf, word);
                 if (auto)
                 {
-                    TextLeaf text = tree.Nodes.GetRef(leaf).Text!;
-                    text.OwnSpacing = true;
-                    _ = text.SetSpacing((TextSpacing)3);
+                    TextLeaf own = tree.Nodes.GetRef(leaf).Text!;
+                    own.OwnSpacing = true;
+                    _ = own.SetSpacing((TextSpacing)3);
                 }
 
                 tree.AppendChild(row, leaf);
