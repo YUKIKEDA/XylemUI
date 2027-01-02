@@ -762,8 +762,9 @@ float4 PSPainted(VS_OUT input) : SV_Target
 }
 // A path (row R5): one quad for each of its cells of 16 by 16 units, or for a run of cells it covers whole. Three rows from the
 // instance's shape row, as D3D11Renderer.WritePath writes them: the origin of the grid, the size of a unit, and the fill rule
-// plus 2 for a fill without smooth edges; the gradient's row; the gradient's box. The instance has the cell's column, its row, the number of columns, and the turns around
-// the corner its sums start from; the first of its edges, and their number.
+// plus 2 for a fill without smooth edges; the gradient's row; the gradient's box. The instance has the cell's column; its row, with the
+// share of it left out above; the height of a cell with edges, or the number of columns of a run; the turns around the corner its sums
+// start from; the first of its edges, and their number.
 struct PathVertexOut
 {
     float4 position : SV_Position; nointerpolation float4 color : COLOR; float2 local : LOCAL; nointerpolation int4 cell : CELL;
@@ -779,8 +780,9 @@ PathVertexOut VSPath(VertexIn input)
 {
     float4 place = Shapes.Load(input.shape);
     float2 corner = float2(input.vertexId & 1, input.vertexId >> 1);
-    // A quad outside the path, for its shadow, may be more than a row high.
-    float2 cell = input.rect.xy + corner * float2(input.rect.z, input.page == 0xFFFFFFFF ? input.rect.w : 1);
+    // A quad outside the path, for its shadow, may be more than a row high; a cell with edges is a column wide and as high as they need.
+    float2 size = input.page == 0xFFFFFFFF ? input.rect.zw : (input.page > 0 ? float2(1, input.rect.z) : float2(input.rect.z, 1));
+    float2 cell = input.rect.xy + corner * size;
     PathVertexOut output;
     output.local = place.xy + cell * 16 * place.z;
 #ifdef STATED

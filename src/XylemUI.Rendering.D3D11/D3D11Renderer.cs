@@ -3990,7 +3990,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
                 if (cell.Count > 0)
                 {
                     Stated<ScopedList>(stream, i, state, 1);
-                    destination[i++] = CellQuad(cells, cell, color, row);
+                    destination[i++] = CellQuad(cells, cell, 0, PathCells.Size, color, row);
                 }
             }
 
@@ -4045,17 +4045,23 @@ public sealed unsafe partial class D3D11Renderer : IDisposable, IRenderTarget
         foreach (ref readonly PathCell cell in cells.Cells)
         {
             Stated<TMode>(stream, i, state, 1);
-            destination[i++] = CellQuad(cells, cell, color, row);
+            destination[i++] = CellQuad(cells, cell, cell.Top, cell.Bottom, color, row);
         }
 
         return i;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static QuadInstance CellQuad(PathCells cells, in PathCell cell, uint color, int row) =>
+    private static QuadInstance CellQuad(PathCells cells, in PathCell cell, int top, int bottom, uint color, int row) =>
         new()
         {
-            Rect = new Vector4(cell.Column, cell.Row, cell.Columns, cell.Backdrop),
+            // A cell with edges is a column wide, and has its height there instead. Sixteenths are exact, so a bottom of 16 is the next row's top.
+            Rect = new Vector4(
+                cell.Column,
+                cell.Row + ((float)top / PathCells.Size),
+                cell.Count > 0 ? (float)(bottom - top) / PathCells.Size : cell.Columns,
+                cell.Backdrop
+            ),
             Color = color,
             AtlasOrigin = (uint)(cells.UploadStart + cell.Start),
             Page = (uint)cell.Count,

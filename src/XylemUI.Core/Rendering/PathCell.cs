@@ -10,7 +10,9 @@ namespace XylemUI;
 /// <param name="start">The index of the first edge.</param>
 /// <param name="count">The number of edges, or 0 for a run that is covered whole.</param>
 /// <param name="backdrop">How often the path turns around the corner that the cell's sums start from.</param>
-internal readonly struct PathCell(int column, int columns, int row, int start, int count, int backdrop)
+/// <param name="top">The first unit of the row that the path may cover a part of.</param>
+/// <param name="bottom">The unit after the last one.</param>
+internal readonly struct PathCell(int column, int columns, int row, int start, int count, int backdrop, int top, int bottom)
 {
     /// <summary>The first column.</summary>
     public readonly int Column = column;
@@ -29,4 +31,10 @@ internal readonly struct PathCell(int column, int columns, int row, int start, i
 
     /// <summary>How often the path turns around the corner that the cell's sums start from.</summary>
     public readonly int Backdrop = backdrop;
+
+    /// <summary>The first unit of the row that the path may cover a part of, with its smoothed edges: the same in every cell of a row.</summary>
+    public readonly byte Top = (byte)top;
+
+    /// <summary>The unit after the last one.</summary>
+    public readonly byte Bottom = (byte)bottom;
 }

@@ -34,6 +34,7 @@ internal sealed class PathCells
     private Piece[] _pieces = [];
     private int[] _counts = [];
     private int[] _turns = [];
+    private Vector2[] _heights = [];
     private int _edgeCount;
     private int _cellCount;
     private int _pieceCount;
@@ -77,6 +78,7 @@ internal sealed class PathCells
         ((long)_edges.Length * Unsafe.SizeOf<Vector4>())
         + ((long)_cells.Length * Unsafe.SizeOf<PathCell>())
         + ((long)_pieces.Length * Unsafe.SizeOf<Piece>())
+        + ((long)_heights.Length * Unsafe.SizeOf<Vector2>())
         + (((long)_counts.Length + _turns.Length) * sizeof(int));
 
     /// <summary>
@@ -110,7 +112,9 @@ internal sealed class PathCells
         _columns = (int)((size.X + Margin) / Size) + 1;
         _rows = (int)((size.Y + Margin) / Size) + 1;
         Clear(ref _counts, _columns * _rows);
-        Clear(ref _turns, _columns * _rows);
+        Clear(ref _turns, _columns * (_rows + 1));
+        Reserve(ref _heights, _rows);
+        _heights.AsSpan(0, _rows).Fill(new Vector2(float.PositiveInfinity, float.NegativeInfinity));
         foreach (ref readonly Vector4 edge in edges)
         {
             // In double, so that a path far from its origin keeps its shape.
@@ -171,7 +175,7 @@ internal sealed class PathCells
     private void AddEdge(Vector4 edge)
     {
         int firstRow = Math.Max(RowOf(MathF.Min(edge.Y, edge.W) - Margin, _rows), 0);
-        int lastRow = Math.Min(RowOf(MathF.Max(edge.Y, edge.W) + Margin, _rows), _rows - 1);
+        int lastRow = RowOf(MathF.Max(edge.Y, edge.W) + Margin, _rows);
         for (int row = firstRow; row <= lastRow; row++)
         {
             float top = (row * Size) - Margin;
@@ -186,9 +190,18 @@ internal sealed class PathCells
                 }
             }
 
+            if (row == _rows)
+            {
+                // Only the corners under the last row, which say whether what is below its edges is inside.
+                break;
+            }
+
             Vector4 part = edge;
             if (TryCutRow(ref part, top, top + Size + (2 * Margin)))
             {
+                ref Vector2 heights = ref _heights[row];
+                heights.X = MathF.Min(heights.X, MathF.Min(part.Y, part.W));
+                heights.Y = MathF.Max(heights.Y, MathF.Max(part.Y, part.W));
                 AddToRow(part, row * _columns);
             }
         }
@@ -232,8 +245,16 @@ internal sealed class PathCells
     private void Finish(FillRule fillRule)
     {
         int start = 0;
+        bool isOutside = IsOutside(0, fillRule);
         for (int row = 0; row < _rows; row++)
         {
+            // Above the first edge and below the last one nothing of a row is inside when no corner there is, and the quads leave it out: a
+            // flat line is a few pixels of the 16. The cells of a row are as high as each other, so that they still share their corners.
+            bool isOutsideBelow = IsOutside(row + 1, fillRule);
+            Vector2 heights = _heights[row] - new Vector2(row * Size);
+            int top = isOutside ? (int)Math.Clamp(MathF.Floor(heights.X) - Margin, 0, Size) : 0;
+            int bottom = isOutsideBelow ? (int)Math.Clamp(MathF.Ceiling(heights.Y) + Margin, 0, Size) : Size;
+            isOutside = isOutsideBelow;
             int turns = 0;
             int whole = -1;
             for (int column = 0; column < _columns; column++)
@@ -241,8 +262,7 @@ internal sealed class PathCells
                 int cell = (row * _columns) + column;
                 turns += _turns[cell];
                 int count = _counts[cell];
-                bool isInside = fillRule == FillRule.EvenOdd ? (turns & 1) != 0 : turns != 0;
-                if (count > 0 || !isInside)
+                if (count > 0 || !IsInside(fillRule, turns))
                 {
                     AddWhole(row, ref whole, column);
                 }
@@ -253,7 +273,7 @@ internal sealed class PathCells
 
                 if (count > 0)
                 {
-                    AddCell(new PathCell(column, 1, row, start, count, turns));
+                    AddCell(new PathCell(column, 1, row, start, count, turns, top, bottom));
                     _counts[cell] = start;
                     start += count;
                 }
@@ -270,11 +290,29 @@ internal sealed class PathCells
         }
     }
 
+    // Whether the path turns around none of the corners that the sums of a row's cells start from.
+    private bool IsOutside(int row, FillRule fillRule)
+    {
+        int turns = 0;
+        foreach (int turn in _turns.AsSpan(row * _columns, _columns))
+        {
+            turns += turn;
+            if (IsInside(fillRule, turns))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsInside(FillRule fillRule, int turns) => fillRule == FillRule.EvenOdd ? (turns & 1) != 0 : turns != 0;
+
     private void AddWhole(int row, ref int whole, int end)
     {
         if (whole >= 0)
         {
-            AddCell(new PathCell(whole, end - whole, row, 0, 0, 0));
+            AddCell(new PathCell(whole, end - whole, row, 0, 0, 0, 0, Size));
             whole = -1;
         }
     }

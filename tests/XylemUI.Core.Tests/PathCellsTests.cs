@@ -104,6 +104,43 @@ public class PathCellsTests
         Assert.True(IsInside(cells, new Vector2(30, 50) - cells.Origin, Vector2.Zero, FillRule.NonZero));
         Assert.False(IsInside(cells, new Vector2(50, 50) - cells.Origin, Vector2.Zero, FillRule.NonZero));
         Assert.True(IsInside(cells, new Vector2(70, 50) - cells.Origin, Vector2.Zero, FillRule.NonZero));
+        Assert.True(IsInside(cells, new Vector2(50, 99) - cells.Origin, Vector2.Zero, FillRule.NonZero));
+
+        // The last row of the area holds the hole's lower side, with the shape under it.
+        cells.Set([.. around, .. hole], FillRule.NonZero, 1, Vector2.Zero, new Vector2(100, 61));
+        Assert.True(IsInside(cells, new Vector2(50, 62.5f) - cells.Origin, Vector2.Zero, FillRule.NonZero));
+    }
+
+    /// <summary>
+    /// The cells of a flat shape are only as high as it is, with a unit on each side for its smoothed edges, and those of a shape whose inside
+    /// goes on above or below its edges reach there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A band of 200 by 3 units at (0, 5), and a rectangle of 300 by 200 around it with the band cut out.
+    ///
+    /// Steps:
+    /// - Sort the edges of each.
+    ///
+    /// Expected:
+    /// - Each cell of the band starts and ends less than two units from it. Those of the rectangle in the row of the band are 16 units high.
+    /// </remarks>
+    [Fact]
+    public void Set_FlatShape_TakesTheUnitsItReaches()
+    {
+        Vector4[] band = [new(0, 5, 200, 5), new(200, 5, 200, 8), new(200, 8, 0, 8), new(0, 8, 0, 5)];
+        var cells = new PathCells();
+        cells.Set(band, FillRule.NonZero, 1, new Vector2(0, 5), new Vector2(200, 8));
+        Assert.All(cells.Cells.ToArray(), cell =>
+        {
+            Assert.InRange(cells.Origin.Y + (cell.Row * PathCells.Size) + cell.Top, 3, 4);
+            Assert.InRange(cells.Origin.Y + (cell.Row * PathCells.Size) + cell.Bottom, 9, 10);
+        });
+
+        Vector4[] around = [new(-50, -95, 250, -95), new(250, -95, 250, 105), new(250, 105, -50, 105), new(-50, 105, -50, -95)];
+        cells.Set([.. around, .. band], FillRule.EvenOdd, 1, new Vector2(-50, -95), new Vector2(250, 105));
+        int row = (int)((6 - cells.Origin.Y) / PathCells.Size);
+        Assert.All(cells.Cells.ToArray().Where(cell => cell.Row == row), cell => Assert.Equal((0, PathCells.Size), (cell.Top, cell.Bottom)));
     }
 
     /// <summary>
@@ -170,6 +207,12 @@ public class PathCellsTests
             if (cell.Row != row || column < cell.Column || column >= cell.Column + cell.Columns)
             {
                 continue;
+            }
+
+            float unit = (place.Y - row) * PathCells.Size;
+            if (unit < cell.Top || unit >= cell.Bottom)
+            {
+                return false;
             }
 
             int turns = cell.Backdrop;

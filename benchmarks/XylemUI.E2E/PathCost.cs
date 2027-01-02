@@ -30,6 +30,7 @@ namespace XylemUI.E2E;
 //   shade-10, -100           cards that are one ticket filled, over its shadow of a blur of 16 (three layers each)
 //   shade-wide               one ticket of 1,440 x 880 over its shadow of a blur of 64
 //   bare-10, -100, -wide     the cards of shade-N, without a shadow
+//   lines-1, -20             wavy lines under text, 600 long and 1.5 thick, as they are drawn in each frame (Issue #2560)
 //   curves, curves-turned    500 cells with a dashed line, an ellipse, an arc, and a sector, and no path; each cell turned
 //   boxes, boxes-turned      500 rounded boxes with a border and a shadow, and no path; each turned (Issue #1886)
 //   curves-uneven, boxes-uneven   the same, each turned after a scale of 1.2 across and 1/1.2 down, which keeps the area
@@ -548,6 +549,7 @@ internal static unsafe partial class PathCost
                 or "boxes-turned"
                 or "boxes-uneven"
                 or "boxes-mixed" => [],
+                "lines-1" or "lines-20" => [],
                 _ when _shaded > 0 => [Ticket()],
                 _ => throw new ArgumentException($"There is no scene {scene}.", nameof(scene)),
             };
@@ -601,6 +603,15 @@ internal static unsafe partial class PathCost
                     for (int i = 0; i < _shaded; i++)
                     {
                         Shaded(list, i);
+                    }
+
+                    break;
+                case "lines-1" or "lines-20":
+                    for (int i = 0; i < (_scene == "lines-1" ? 1 : 20); i++)
+                    {
+                        list.PushTransform(Matrix3x2.CreateTranslation(20.3f + ((i % 3) * 620), 40.6f + ((i / 3) * 30)));
+                        list.DrawPath(list.Waves.Get(1.5f, 0, 600), new Stroke(_ink, 1.5f));
+                        list.Pop();
                     }
 
                     break;
