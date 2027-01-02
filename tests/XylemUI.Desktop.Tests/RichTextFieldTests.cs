@@ -2,6 +2,7 @@ using System.Numerics;
 using XylemUI.Primitives;
 using XylemUI.Rendering;
 using XylemUI.Testing;
+using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
 using XylemUI.Text;
 using static XylemUI.Primitives.Primitive;
@@ -23,8 +24,8 @@ public sealed class RichTextFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A document of 10,000 paragraphs "p0" to "p9999"; its field 400 × 300, with the list's state, with the focus and the caret at
-    ///   the start of "p0".
+    /// - A document of 10,000 paragraphs "p0" to "p9999"; its field 400 × 300, with the list's state, with the focus and the caret
+    ///   moved to the start of "p0" with Control+Home.
     ///
     /// Steps:
     /// - Settle; read the blocks made. Scroll to 100,000; settle; read them again. Control+End; settle; read them again.
@@ -65,7 +66,7 @@ public sealed class RichTextFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A document of a paragraph "nn" and a heading of level 1 "nnn"; its field with the focus and the caret at the start.
+    /// - A document of a paragraph "nn" and a heading of level 1 "nnn"; its field with the focus and the caret moved to the start with Control+Home.
     ///
     /// Steps:
     /// - End, type "a"; Right, type "b"; Control+End, Enter, type "c"; a second later, Shift+Enter, type "d"; Control+Z.
@@ -111,7 +112,7 @@ public sealed class RichTextFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A document of three paragraphs "nn"; its field in red, so that the caret is red, with the focus and the caret at the start.
+    /// - A document of three paragraphs "nn"; its field in red, so that the caret is red, with the focus and the caret moved to the start with Control+Home.
     ///
     /// Steps:
     /// - Down, settle, read the red rectangles the frame filled and the second paragraph's box. Right, settle, read them again.
@@ -145,19 +146,23 @@ public sealed class RichTextFieldTests
     }
 
     /// <summary>
-    /// A selection across two blocks is drawn in both: the first from the anchor to its end, the second from its start to the
-    /// caret; a block outside the selection draws none, and none is drawn when the field loses the focus (design §4.9, "Drawing the
-    /// selection").
+    /// A selection across two blocks is drawn in both: the first from the anchor to its end, with a space's width in the
+    /// selection's color after its end, which the selection goes past (design §13.1, "選択の見た目"), the second from its start to
+    /// the caret, with none after it; a block outside the selection draws none, and none is drawn when the field loses the focus
+    /// (design §4.9, "Drawing the selection").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A document of three paragraphs "nnnn"; its field with the focus and the caret at the start, and a focusable box after it.
+    /// - A document of three paragraphs "nnnn"; its field with the focus and the caret moved to the start with Control+Home,
+    ///   and a focusable box after it.
     ///
     /// Steps:
-    /// - Right twice; Shift+Down; Shift+Right twice; settle; read each paragraph's selection. Tab to the box; settle; read them again.
+    /// - Right twice; Shift+Down, which keeps the column; Shift+Right twice; settle; read each paragraph's selection and the
+    ///   rectangles in the selection's color at the end of each paragraph. Tab to the box; settle; read them again.
     ///
     /// Expected:
-    /// - The first paragraph from 2 to 4, the second from 0 to 2, the third none; then none in any.
+    /// - The first paragraph from 2 to 4, the second from 0 to 4, the third none; one rectangle at the end of the first, from 2 to
+    ///   6 wide (a space of 14 px), as high as its line, and none at the end of the others. Then no selection and no such rectangle.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -174,12 +179,21 @@ public sealed class RichTextFieldTests
         _ = keys.Press(Key.Right, KeyModifiers.Shift);
         _ = field.App.PumpAndSettle();
         (int, int)?[] selected = [field.SelectionOf(0), field.SelectionOf(1), field.SelectionOf(2)];
+        List<FillRectCommand>[] ends = [field.EndFills(0), field.EndFills(1), field.EndFills(2)];
+        Rect first = field.App.Tree.WindowBoxOf(field.LeafOf(0));
         _ = keys.Press(Key.Tab);
         _ = field.App.PumpAndSettle();
         (int, int)?[] left = [field.SelectionOf(0), field.SelectionOf(1), field.SelectionOf(2)];
+        int after = field.EndFills(0).Count + field.EndFills(1).Count + field.EndFills(2).Count;
 
-        Assert.Equal([(2, 4), (0, 2), null], selected);
+        Assert.Equal([(2, 4), (0, 4), null], selected);
+        FillRectCommand space = Assert.Single(ends[0]);
+        Assert.InRange(space.Width, 2f, 6f);
+        Assert.Equal(first.Height, space.Height, 1f);
+        Assert.Empty(ends[1]);
+        Assert.Empty(ends[2]);
         Assert.Equal([null, null, null], left);
+        Assert.Equal(0, after);
     }
 
     /// <summary>
@@ -188,8 +202,8 @@ public sealed class RichTextFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A document of two paragraphs "nn"; its field with an OnSubmit that counts, with the focus and the caret at the start; a
-    ///   handler of Changed that counts.
+    /// - A document of two paragraphs "nn"; its field with an OnSubmit that counts, with the focus and the caret moved to the start with
+    ///   Control+Home; a handler of Changed that counts.
     ///
     /// Steps:
     /// - End; compose "か" with the caret after it; settle; read the document, the count of changes, and the first block's leaf.
@@ -236,7 +250,7 @@ public sealed class RichTextFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A document of the paragraphs "ab" and "cde"; its field with the focus and the caret at the start.
+    /// - A document of the paragraphs "ab" and "cde"; its field with the focus and the caret moved to the start with Control+Home.
     ///
     /// Steps:
     /// - Read the client's length. Down; read the client and its length. Compose "x"; press the middle of the first paragraph; settle.
@@ -270,9 +284,504 @@ public sealed class RichTextFieldTests
         Assert.Equal(2, tree.TextInputClientOf(field.Element.Node)!.Length);
     }
 
+    /// <summary>
+    /// The field is as high as its blocks, and no higher than the app's MaxHeight, above which the blocks scroll in it (design §13.1,
+    /// "欄の高さ").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of no height over three paragraphs "nn"; a field of MaxHeight 100 over 40 paragraphs "nn", with the list's state,
+    ///   the focus, and the caret at the end.
+    ///
+    /// Steps:
+    /// - Settle; read the heights of the two fields and the scroll's greatest offset of the second.
+    ///
+    /// Expected:
+    /// - The first is as high as its three paragraphs and the two gaps between them, the last paragraph's bottom less the first's
+    ///   top; the second is 100 high, and its blocks scroll by more than 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Field_GrowsWithItsBlocks_UpToItsMaxHeight()
+    {
+        var state = new VirtualListState();
+        var small = new Document(Paragraph("nn"), Paragraph("nn"), Paragraph("nn"));
+        var large = new Document([.. Enumerable.Range(0, 40).Select(_ => Paragraph("nn"))]);
+        Element grown = default;
+        Element capped = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Elements.Column(
+                grown = RichTextField(small, new RichTextFieldOptions(), null).Width(300),
+                capped = RichTextField(large, new RichTextFieldOptions(), state).Width(300).MaxHeight(100)
+            )
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(capped));
+        _ = app.PumpAndSettle();
+        Rect grownBox = app.Tree.WindowBoxOf(grown.Node);
+        Rect firstLeaf = app.Tree.WindowBoxOf(FirstLeafUnder(app, grown.Node, 0));
+        Rect lastLeaf = app.Tree.WindowBoxOf(FirstLeafUnder(app, grown.Node, 2));
+
+        Assert.Equal(lastLeaf.Y + lastLeaf.Height - firstLeaf.Y, grownBox.Height, 1f);
+        Assert.Equal(100f, app.Tree.WindowBoxOf(capped.Node).Height, 1f);
+        Assert.True(state.Scroll.MaxOffset.Get().Y > 0);
+    }
+
+    /// <summary>
+    /// A read-only field shows no caret, and takes no typing and no Enter (design §13.1, "読むだけの欄").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A read-only field in red over the paragraphs "nn" and "nn", with the focus and the caret moved to the start with
+    ///   Control+Home.
+    ///
+    /// Steps:
+    /// - Settle; read the red rectangles. Type "a"; Enter; settle.
+    ///
+    /// Expected:
+    /// - No red rectangle; the document's blocks "nn" and "nn".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ReadOnlyField_ShowsNoCaret()
+    {
+        var document = new Document(Paragraph("nn"), Paragraph("nn"));
+        await using Field field = await Field.StartAsync(document, new RichTextFieldOptions { ReadOnly = true }, red: true);
+
+        _ = field.App.PumpAndSettle();
+        int carets = field.Fills().Count(static fill => fill.Color == Red);
+        _ = field.App.Keyboard.Type("a");
+        _ = field.App.Keyboard.Press(Key.Enter);
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal(0, carets);
+        Assert.Equal(["nn", "nn"], Texts(document));
+    }
+
+    /// <summary>
+    /// Up and Down keep the caret's column across blocks, as within one, at the x of the first of them (design §13.1, "上下の矢印").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of the paragraphs "nnnnnn", "nn", and "nnnnnn"; its field with the focus and the caret moved to the start with
+    ///   Control+Home.
+    ///
+    /// Steps:
+    /// - Right four times; Down twice; type "a". Settle, as frames come between typing and the next key; Up twice; type "b".
+    ///
+    /// Expected:
+    /// - The blocks "nnnnnn", "nn", "nnnnann" after the first typing, past the short paragraph's end back at the fourth column; then
+    ///   "nnnnnbn", "nn", "nnnnann": Up goes back to the fifth column of the first, where "a" moved the column to.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task UpAndDown_KeepTheColumnAcrossBlocks()
+    {
+        var document = new Document(Paragraph("nnnnnn"), Paragraph("nn"), Paragraph("nnnnnn"));
+        await using Field field = await Field.StartAsync(document, new RichTextFieldOptions());
+        HeadlessKeyboard keys = field.App.Keyboard;
+
+        for (int i = 0; i < 4; i++)
+        {
+            _ = keys.Press(Key.Right);
+        }
+
+        _ = keys.Press(Key.Down);
+        _ = keys.Press(Key.Down);
+        _ = keys.Type("a");
+        string[] down = Texts(document);
+        _ = field.App.PumpAndSettle();
+        _ = keys.Press(Key.Up);
+        _ = keys.Press(Key.Up);
+        _ = keys.Type("b");
+
+        Assert.Equal(["nnnnnn", "nn", "nnnnann"], down);
+        Assert.Equal(["nnnnnbn", "nn", "nnnnann"], Texts(document));
+    }
+
+    /// <summary>
+    /// Right at a paragraph's end before a rule stops before the rule, after it, and at the start of the paragraph after; Left goes
+    /// back the same way (design §13.1, "区切りの線を越える矢印"). The caret shows at the rule's left for the position before it and at
+    /// its right for the one after.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of the paragraph "ab", a rule 10 high, and the paragraph "cd"; its field in red, with the focus and the caret
+    ///   moved to the start with Control+Home.
+    ///
+    /// Steps:
+    /// - End; Right; settle; read the red rectangle and the rule's box. Right; settle; read them. Right; type "x". Left three times;
+    ///   settle; read the red rectangle. Left; type "y".
+    ///
+    /// Expected:
+    /// - The red rectangle at the rule's left, then at its right, both as high as the rule, within the pixel its line is set on; "x"
+    ///   at the start of "cd"; after the three Lefts, the rectangle at the rule's left again; "y" at the end of "ab".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Arrows_StopBeforeAndAfterARule()
+    {
+        var document = new Document(Paragraph("ab"), new RuleBlock(), Paragraph("cd"));
+        DocumentLook look = DocumentLook.Plain with { Rule = static () => Elements.Box().Height(10) };
+        await using Field field = await Field.StartAsync(document, new RichTextFieldOptions(), red: true, look: look);
+        HeadlessKeyboard keys = field.App.Keyboard;
+
+        _ = keys.Press(Key.End);
+        _ = keys.Press(Key.Right);
+        _ = field.App.PumpAndSettle();
+        FillRectCommand before = Assert.Single(field.Fills().FindAll(static fill => fill.Color == Red));
+        Rect rule = field.App.Tree.WindowBoxOf(field.RowOf(1));
+        _ = keys.Press(Key.Right);
+        _ = field.App.PumpAndSettle();
+        FillRectCommand after = Assert.Single(field.Fills().FindAll(static fill => fill.Color == Red));
+        _ = keys.Press(Key.Right);
+        _ = keys.Type("x");
+        for (int i = 0; i < 3; i++)
+        {
+            _ = keys.Press(Key.Left);
+        }
+
+        _ = field.App.PumpAndSettle();
+        FillRectCommand back = Assert.Single(field.Fills().FindAll(static fill => fill.Color == Red));
+        _ = keys.Press(Key.Left);
+        _ = keys.Type("y");
+
+        // The caret's line is set on whole pixels.
+        Assert.Equal(rule.X, before.X, 0.5f);
+        Assert.Equal(rule.Y, before.Y, 0.5f);
+        Assert.Equal(10f, before.Height, 1f);
+        Assert.Equal(rule.X + rule.Width - 1, after.X, 0.5f);
+        Assert.Equal(rule.Y, after.Y, 0.5f);
+        Assert.Equal((before.X, before.Y), (back.X, back.Y));
+        Assert.Equal(["aby", string.Empty, "xcd"], Texts(document));
+    }
+
+    /// <summary>
+    /// Control+Up goes to the start of the caret's paragraph, and from there to the start of the one before; Control+Down goes to the
+    /// start of the next paragraph, and to the document's end from the last; Shift extends the selection (design §13.1, "段落の移動").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of the paragraphs "aa", "bb", and "cc"; its field with the focus and the caret moved to the start with
+    ///   Control+Home.
+    ///
+    /// Steps:
+    /// - Control+Down; type "1". Control+Up; type "2". Control+Up twice; type "3". Control+Down three times; type "4". Control+Home;
+    ///   Control+Shift+Down; settle; read the selections of the first two paragraphs.
+    ///
+    /// Expected:
+    /// - "1" at the start of "bb"; "2" at the start of that paragraph, before "1"; "3" at the start of "aa"; "4" at the end of "cc".
+    ///   The first paragraph's text selected whole, the second's none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ControlUpAndDown_MoveByParagraphs()
+    {
+        var document = new Document(Paragraph("aa"), Paragraph("bb"), Paragraph("cc"));
+        await using Field field = await Field.StartAsync(document, new RichTextFieldOptions());
+        HeadlessKeyboard keys = field.App.Keyboard;
+
+        _ = keys.Press(Key.Down, KeyModifiers.Control);
+        _ = keys.Type("1");
+        _ = keys.Press(Key.Up, KeyModifiers.Control);
+        _ = keys.Type("2");
+        _ = keys.Press(Key.Up, KeyModifiers.Control);
+        _ = keys.Press(Key.Up, KeyModifiers.Control);
+        _ = keys.Type("3");
+        for (int i = 0; i < 3; i++)
+        {
+            _ = keys.Press(Key.Down, KeyModifiers.Control);
+        }
+
+        _ = keys.Type("4");
+        _ = keys.Press(Key.Home, KeyModifiers.Control);
+        _ = keys.Press(Key.Down, KeyModifiers.Control | KeyModifiers.Shift);
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal(["3aa", "21bb", "cc4"], Texts(document));
+        Assert.Equal((0, 3), field.SelectionOf(0));
+        Assert.Null(field.SelectionOf(1));
+    }
+
+    /// <summary>
+    /// An empty paragraph in a selection shows a space's width in the selection's color, and so does the end of each paragraph the
+    /// selection goes past; the last paragraph's end shows none (design §13.1, "選択の見た目").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of the paragraphs "nn", "", and "nn"; its field with the focus.
+    ///
+    /// Steps:
+    /// - Control+A; settle; read the rectangles in the selection's color at the end of each paragraph.
+    ///
+    /// Expected:
+    /// - One at the end of the first, one at the start of the empty one, as high as its line, within the pixel its line is set on,
+    ///   each from 2 to 6 wide, and none at the end of the last.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EmptyParagraphInTheSelection_ShowsASpacesWidth()
+    {
+        var document = new Document(Paragraph("nn"), Paragraph(string.Empty), Paragraph("nn"));
+        await using Field field = await Field.StartAsync(document, new RichTextFieldOptions());
+
+        _ = field.App.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = field.App.PumpAndSettle();
+        FillRectCommand first = Assert.Single(field.EndFills(0));
+        FillRectCommand empty = Assert.Single(field.EndFills(1));
+        Rect emptyLeaf = field.App.Tree.WindowBoxOf(field.LeafOf(1));
+
+        Assert.InRange(first.Width, 2f, 6f);
+        Assert.InRange(empty.Width, 2f, 6f);
+        Assert.Equal(emptyLeaf.X, empty.X, 0.5f);
+        Assert.Equal(emptyLeaf.Y, empty.Y, 0.5f);
+        Assert.Equal(emptyLeaf.Height, empty.Height, 1f);
+        Assert.Empty(field.EndFills(2));
+    }
+
+    /// <summary>
+    /// The first focus puts the caret at the document's end; the focus that comes back finds it where it was (design §13.1,
+    /// "初めのキャレット").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of the paragraphs "ab" and "cd"; its field with the focus, the caret left where the focus put it, and a focusable
+    ///   box after it.
+    ///
+    /// Steps:
+    /// - Type "x". Control+Home; Tab to the box; Shift+Tab back to the field; type "y".
+    ///
+    /// Expected:
+    /// - "x" at the end of "cd"; "y" at the start of "ab".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FirstFocus_PutsTheCaretAtTheEnd_AndLaterOnesKeepIt()
+    {
+        var document = new Document(Paragraph("ab"), Paragraph("cd"));
+        await using Field field = await Field.StartAsync(document, new RichTextFieldOptions(), other: true, home: false);
+        HeadlessKeyboard keys = field.App.Keyboard;
+
+        _ = keys.Type("x");
+        string[] first = Texts(document);
+        _ = keys.Press(Key.Home, KeyModifiers.Control);
+        _ = keys.Press(Key.Tab);
+        _ = keys.Press(Key.Tab, KeyModifiers.Shift);
+        _ = keys.Type("y");
+
+        Assert.Equal(["ab", "cdx"], first);
+        Assert.Equal(["yab", "cdx"], Texts(document));
+    }
+
+    /// <summary>
+    /// In a field that sends with Enter, Enter and Control+Enter call OnSubmit and split nothing; with SubmitWithModifier, Enter splits
+    /// the block and only Control+Enter sends; with no OnSubmit, Enter splits and Control+Enter does nothing (design §13.1,
+    /// "チャットの送信").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three fields, each over the paragraph "ab" with the focus and the caret moved to the start with Control+Home and then one
+    ///   character right: with an OnSubmit that counts; with it and SubmitWithModifier; with no OnSubmit.
+    ///
+    /// Steps:
+    /// - In each, Enter, then Control+Enter; settle; read the count and the blocks.
+    ///
+    /// Expected:
+    /// - The first: 2 sent, the block "ab". The second: 1 sent, the blocks "a" and "b". The third: the blocks "a" and "b".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Enter_SendsOrSplits_AsTheFieldSends()
+    {
+        int sent = 0;
+        var sends = new Document(Paragraph("ab"));
+        (int Sent, string[] Blocks) withEnter = await PressEnters(sends, new RichTextFieldOptions { OnSubmit = () => sent++ }, () => sent);
+        sent = 0;
+        var splits = new Document(Paragraph("ab"));
+        (int Sent, string[] Blocks) withModifier = await PressEnters(
+            splits,
+            new RichTextFieldOptions { OnSubmit = () => sent++, SubmitWithModifier = true },
+            () => sent
+        );
+        var plain = new Document(Paragraph("ab"));
+        (int Sent, string[] Blocks) none = await PressEnters(plain, new RichTextFieldOptions(), () => 0);
+
+        Assert.Equal(2, withEnter.Sent);
+        Assert.Equal(["ab"], withEnter.Blocks);
+        Assert.Equal(1, withModifier.Sent);
+        Assert.Equal(["a", "b"], withModifier.Blocks);
+        Assert.Equal(["a", "b"], none.Blocks);
+
+        static async Task<(int, string[])> PressEnters(Document document, RichTextFieldOptions options, Func<int> count)
+        {
+            await using Field field = await Field.StartAsync(document, options);
+            _ = field.App.Keyboard.Press(Key.Right);
+            _ = field.App.Keyboard.Press(Key.Enter);
+            _ = field.App.Keyboard.Press(Key.Enter, KeyModifiers.Control);
+            _ = field.App.PumpAndSettle();
+            return (count(), Texts(document));
+        }
+    }
+
+    /// <summary>
+    /// The input method's commit sends nothing, nor a line break it commits alone (design §13.1, "チャットの送信").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with an OnSubmit that counts over the paragraph "ab", with the focus and the caret at the end.
+    ///
+    /// Steps:
+    /// - Compose "か"; commit "課". Commit a line break alone; settle.
+    ///
+    /// Expected:
+    /// - Nothing sent; one block, "ab課\n".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InputMethodsCommit_SendsNothing()
+    {
+        int sent = 0;
+        var document = new Document(Paragraph("ab"));
+        await using Field field = await Field.StartAsync(document, new RichTextFieldOptions { OnSubmit = () => sent++ }, home: false);
+
+        _ = field.App.Ime.Compose("か", 1);
+        _ = field.App.Ime.Commit("課");
+        _ = field.App.Ime.Commit("\n");
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal(0, sent);
+        Assert.Equal(["ab課\n"], Texts(document));
+    }
+
+    /// <summary>
+    /// The placeholder shows while the document is one empty paragraph, and not while text is composed in it, nor over two empty
+    /// paragraphs or one with text (design §13.1, "案内の文字").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with the placeholder "Hint" over one empty paragraph, with the focus; a second one over two empty paragraphs.
+    ///
+    /// Steps:
+    /// - Read whether the first's placeholder is hidden. Compose "か"; read it. Cancel; read it. Type "a"; read it. Read the
+    ///   second's.
+    ///
+    /// Expected:
+    /// - Shown, hidden, shown, hidden; the second's hidden.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Placeholder_ShowsOverOneEmptyParagraph()
+    {
+        var options = new RichTextFieldOptions { Placeholder = "Hint" };
+        bool[] hidden = new bool[4];
+        await using (Field field = await Field.StartAsync(new Document(Paragraph(string.Empty)), options))
+        {
+            hidden[0] = field.PlaceholderHidden();
+            _ = field.App.Ime.Compose("か", 1);
+            _ = field.App.PumpAndSettle();
+            hidden[1] = field.PlaceholderHidden();
+            _ = field.App.Ime.Cancel();
+            _ = field.App.PumpAndSettle();
+            hidden[2] = field.PlaceholderHidden();
+            _ = field.App.Keyboard.Type("a");
+            _ = field.App.PumpAndSettle();
+            hidden[3] = field.PlaceholderHidden();
+        }
+
+        await using Field two = await Field.StartAsync(new Document(Paragraph(string.Empty), Paragraph(string.Empty)), options);
+
+        Assert.Equal([false, true, false, true], hidden);
+        Assert.True(two.PlaceholderHidden());
+    }
+
+    /// <summary>
+    /// A selected rule beside selected text, in light and in dark: the rule's box in the selection's color at half its strength, the
+    /// look A of design §13.1's open question on the selected rule (提案（オーナーの確認待ち）).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field 300 wide over the paragraph "Selected text", a rule of a 1 px gray line in 8 px above and below, and the paragraph
+    ///   "More text", with the focus; in black on white, and in white on #202020.
+    ///
+    /// Steps:
+    /// - Control+A; settle.
+    ///
+    /// Expected:
+    /// - The pictures rich-text-field-rule-light.png and rich-text-field-rule-dark.png.
+    /// </remarks>
+    /// <param name="dark">Whether the field is in the dark colors.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pixels_SelectedRuleBesideSelectedText(bool dark)
+    {
+        var document = new Document(Paragraph("Selected text"), new RuleBlock(), Paragraph("More text"));
+        DocumentLook look = DocumentLook.Plain with
+        {
+            Rule = static () => Elements.Box(Elements.Box().Height(1).Background(Color.FromRgb(0x8A8A8A))).Padding(0, 8),
+        };
+        Element field = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Elements
+                    .Column(field = RichTextField(document, new RichTextFieldOptions(), null, look).Width(300))
+                    .Padding(10)
+                    .Background(dark ? Color.FromRgb(0x202020) : Color.FromRgb(0xFFFFFF))
+                    .Foreground(dark ? Color.FromRgb(0xFFFFFF) : Color.FromRgb(0x000000))
+                    .FontSize(14)
+                    .Width(320)
+                    .Height(120),
+            new HeadlessOptions
+            {
+                Width = 320,
+                Height = 120,
+                Renderer = static () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(field));
+        _ = app.Keyboard.Press(Key.A, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(dark ? "rich-text-field-rule-dark.png" : "rich-text-field-rule-light.png");
+    }
+
     private static ParagraphBlock Paragraph(string text) => new(new InlineText(text));
 
-    private static string[] Texts(Document document) => [.. document.Blocks.Select(static block => DocumentEditor.TextOf(block)!.Text)];
+    private static string[] Texts(Document document) =>
+        [.. document.Blocks.Select(static block => DocumentEditor.TextOf(block)?.Text ?? string.Empty)];
+
+    // The first text leaf of the row at an index of a field's list.
+    private static NodeHandle FirstLeafUnder(HeadlessApp app, NodeHandle field, int index)
+    {
+        UiTree tree = app.Tree;
+        NodeHandle row = tree.Nodes.GetRef(tree.Nodes.GetRef(field).FirstChild).FirstChild;
+        for (int i = 0; i < index; i++)
+        {
+            row = tree.Nodes.GetRef(row).NextSibling;
+        }
+
+        return LeafUnder(tree, row);
+    }
+
+    private static NodeHandle LeafUnder(UiTree tree, NodeHandle node)
+    {
+        if (tree.Nodes.GetRef(node).Text is not null)
+        {
+            return node;
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (LeafUnder(tree, child) is { IsNone: false } found)
+            {
+                return found;
+            }
+        }
+
+        return default;
+    }
 
     // A field in a headless app, with the focus.
     private sealed class Field(HeadlessApp app, Element element) : IAsyncDisposable
@@ -281,18 +790,22 @@ public sealed class RichTextFieldTests
 
         public Element Element { get; } = element;
 
+        // Starts the field with the focus, and moves the caret to the document's start with Control+Home unless told not to: the
+        // first focus puts it at the end.
         public static async Task<Field> StartAsync(
             Document document,
             RichTextFieldOptions options,
             VirtualListState? state = null,
             bool red = false,
-            bool other = false
+            bool other = false,
+            DocumentLook? look = null,
+            bool home = true
         )
         {
             Element field = default;
             HeadlessApp app = await HeadlessApp.StartAsync(() =>
             {
-                field = RichTextField(document, options, state).Width(400).Height(300);
+                field = RichTextField(document, options, state, look).Width(400).Height(300);
                 if (red)
                 {
                     field = field.Foreground(Red);
@@ -302,6 +815,11 @@ public sealed class RichTextFieldTests
             });
             _ = app.PumpAndSettle();
             Assert.True(app.Focus(field));
+            if (home)
+            {
+                _ = app.Keyboard.Press(Key.Home, KeyModifiers.Control);
+            }
+
             _ = app.PumpAndSettle();
             return new Field(app, field);
         }
@@ -313,7 +831,7 @@ public sealed class RichTextFieldTests
             var made = new List<string>();
             for (NodeHandle row = tree.Nodes.GetRef(Scroller).FirstChild; !row.IsNone; row = tree.Nodes.GetRef(row).NextSibling)
             {
-                if (LeafUnder(row) is { IsNone: false } leaf)
+                if (LeafUnder(tree, row) is { IsNone: false } leaf)
                 {
                     made.Add(tree.Nodes.GetRef(leaf).Text!.Text.ToString());
                 }
@@ -322,8 +840,8 @@ public sealed class RichTextFieldTests
             return [.. made];
         }
 
-        // The text leaf of the block made at an index of the list's rows.
-        public NodeHandle LeafOf(int index)
+        // The row at an index of the list's rows.
+        public NodeHandle RowOf(int index)
         {
             UiTree tree = App.Tree;
             NodeHandle row = tree.Nodes.GetRef(Scroller).FirstChild;
@@ -332,12 +850,31 @@ public sealed class RichTextFieldTests
                 row = tree.Nodes.GetRef(row).NextSibling;
             }
 
-            return LeafUnder(row);
+            return row;
         }
+
+        // The text leaf of the block made at an index of the list's rows.
+        public NodeHandle LeafOf(int index) => LeafUnder(App.Tree, RowOf(index));
 
         // The selection a block's leaf draws; null for none.
         public (int Start, int End)? SelectionOf(int index) =>
             App.Tree.Nodes.GetRef(LeafOf(index)).Text!.Selection is { IsEmpty: false } selection ? (selection.Start, selection.End) : null;
+
+        // The rectangles in the selection's color that start where a block's text ends, on its last line.
+        public List<FillRectCommand> EndFills(int index)
+        {
+            UiTree tree = App.Tree;
+            NodeHandle leaf = LeafOf(index);
+            Rect box = tree.WindowBoxOf(leaf);
+            TextLeaf text = tree.Nodes.GetRef(leaf).Text!;
+            float end = box.X + (text.Length > 0 ? TextCaret.CaretGeometry(text, text.Length, Affinity.Upstream).Rect.X : 0);
+            Color color = tree.TextEditing.SelectionBackground;
+            return Fills()
+                .FindAll(fill => fill.Color == color && Math.Abs(fill.X - end) < 0.5f && fill.Y >= box.Y - 0.5f && fill.Y < box.Y + box.Height);
+        }
+
+        // Whether the placeholder is hidden.
+        public bool PlaceholderHidden() => App.Tree.WrittenStyleOf(App.Find("Hint").Node).Hidden;
 
         // Presses and releases the left button at a point of the window.
         public void Click(float x, float y)
@@ -395,24 +932,5 @@ public sealed class RichTextFieldTests
 
         // The box the blocks scroll in, the field's first child.
         private NodeHandle Scroller => App.Tree.Nodes.GetRef(Element.Node).FirstChild;
-
-        private NodeHandle LeafUnder(NodeHandle node)
-        {
-            UiTree tree = App.Tree;
-            if (tree.Nodes.GetRef(node).Text is not null)
-            {
-                return node;
-            }
-
-            for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
-            {
-                if (LeafUnder(child) is { IsNone: false } found)
-                {
-                    return found;
-                }
-            }
-
-            return default;
-        }
     }
 }

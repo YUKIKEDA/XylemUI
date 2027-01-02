@@ -614,14 +614,28 @@ public static class PrimitiveKeyBindings
     }
 
     /// <summary>
-    /// The rows of a field that edits a document beyond the text field's (design §13.1, "書式のある文字を編集する欄"): Enter sends with
-    /// the field's <see cref="RichTextFieldOptions.OnSubmit"/> and makes a new paragraph without it, while Shift+Enter keeps the
-    /// multiline field's row, a line break in the block (design §13.1, "Shift+Enter"). The name of the action Enter runs is the text
-    /// field's until the field's own names are chosen (提案（オーナーの確認待ち）).
+    /// The rows of a field that edits a document beyond the text field's (design §13.1, "書式のある文字を編集する欄", "キーと動作"):
+    /// Enter sends with the field's <see cref="RichTextFieldOptions.OnSubmit"/>, and splits the block where the field does not send
+    /// with it; Control+Enter (Command+Enter on macOS) sends too; Shift+Enter keeps the multiline field's row, a line break in the
+    /// block. Control and the up and down arrows (Option on macOS) move by paragraphs, with Shift extending the selection.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
-    internal static void AddRichTextField(Keymap keymap) =>
-        _ = keymap.Bind("enter", new TextActions.Submit(), TextFieldContext + " && " + RichTextFieldContext);
+    internal static void AddRichTextField(Keymap keymap)
+    {
+        const string Rich = TextFieldContext + " && " + RichTextFieldContext;
+
+        // The split first: a Submit the field does not take, with no OnSubmit or with SubmitWithModifier, goes on to it.
+        _ = keymap.Bind("enter", new TextActions.SplitBlock(), Rich);
+        _ = keymap.Bind("enter", new TextActions.Submit(), Rich);
+        _ = keymap.Bind("secondary-enter", new TextActions.Submit { WithModifier = true }, Rich);
+
+        // Option and the arrows on macOS, whose Command and the arrows go to the ends of the text.
+        string paragraph = OperatingSystem.IsMacOS() ? "alt" : "ctrl";
+        _ = keymap.Bind(paragraph + "-up", new TextActions.MoveParagraphUp(), Rich);
+        _ = keymap.Bind(paragraph + "-down", new TextActions.MoveParagraphDown(), Rich);
+        _ = keymap.Bind(paragraph + "-shift-up", new TextActions.SelectParagraphUp(), Rich);
+        _ = keymap.Bind(paragraph + "-shift-down", new TextActions.SelectParagraphDown(), Rich);
+    }
 
     /// <summary>
     /// The pages of a flip view (design §13.1, "FlipView", "キー"): the left and the up arrows and Page Up show the page before, the

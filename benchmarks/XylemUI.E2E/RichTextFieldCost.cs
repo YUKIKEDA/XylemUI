@@ -5,14 +5,14 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
 
-// The cost of the field that edits a document (row RT1's second part, design §13.1, "書式のある文字を編集する欄"), over a
-// document of 10,000 paragraphs in a window of 640 x 720 with text and no GPU: the field as high as the window, which makes the
-// blocks that show and the caret's block (the maker's choice A of the design), against the field with no height, which is as high
-// as all its blocks and makes every one (Q2 of the part's brief). For each, the scene times the mount with its first frame, and a
-// character typed at the end of the first block through the field's client of the input method, as the input method types, per
-// sample, each more than 300 ms after the last: the change and the frame after it, which lays out and draws only what the change
-// marked, what a user typing pays, and the bytes of that frame. After each sample, the scene checks that the block holds the new
-// text, and stops when it does not.
+// The cost of the field that edits a document (row RT1's second part, design §13.1, "書式のある文字を編集する欄", "確かめ方"), over a
+// document of 10,000 paragraphs in a window of 640 x 720 with text and no GPU, the field as high as the window (Q2 of the part, the
+// owner's answer): the field as it is, which makes the blocks that show and the caret's block in its virtualized list, against the
+// same field making every block in a plain list. For each, the scene times the mount with its first frame, and a character typed
+// at the end of the first block through the field's client of the input method, as the input method types, per sample, each more
+// than 300 ms after the last: the change and the frame after it, which lays out and draws only what the change marked, what a user
+// typing pays, and the bytes of that frame. After each sample, the scene checks that the block holds the new text, and stops when it
+// does not.
 internal static class RichTextFieldCost
 {
     private const int Count = 10_000;
@@ -25,8 +25,8 @@ internal static class RichTextFieldCost
         _ = Stopwatch.Frequency;
         using var report = new Report("rich-text-field");
         report.Number("blocks", Count);
-        Measure(report, "bounded", bounded: true);
-        Measure(report, "unbounded", bounded: false);
+        Measure(report, "virtualized", everyBlock: false);
+        Measure(report, "every_block", everyBlock: true);
         return 0;
     }
 
@@ -41,11 +41,11 @@ internal static class RichTextFieldCost
         return new Document(blocks);
     }
 
-    private static void Measure(Report report, string name, bool bounded)
+    private static void Measure(Report report, string name, bool everyBlock)
     {
         Document document = ParagraphDocument();
         long mountStart = Stopwatch.GetTimestamp();
-        using var scene = new FieldScene(document, bounded);
+        using var scene = new FieldScene(document, everyBlock);
         report.Number($"{name}_mount_ms", Stopwatch.GetElapsedTime(mountStart).TotalMilliseconds);
         var typed = new double[Samples];
         var frame = new double[Samples];
@@ -91,7 +91,7 @@ internal static class RichTextFieldCost
         private readonly ScopeHandle _scope;
         private NodeHandle _field;
 
-        public FieldScene(Document document, bool bounded)
+        public FieldScene(Document document, bool everyBlock)
         {
             _tree = new UiTree(new TextContext(_fonts));
             _root = _tree.CreateNode(new LayoutStyle());
@@ -99,13 +99,12 @@ internal static class RichTextFieldCost
             UiTree.Current = _tree;
             try
             {
-                // The field reads the primitives' strings of the locale. With no height, the box takes the height of all its rows,
-                // the viewport covers the document, and every row is made and drawn.
+                // The field reads the primitives' strings of the locale.
                 Func<Element> view = () =>
                 {
-                    Element field = Primitive.RichTextField(document);
+                    Element field = Primitive.RichTextField(document, new RichTextFieldOptions(), null, everyBlock: everyBlock);
                     _field = field.Node;
-                    return bounded ? field.Height(720) : field;
+                    return field.Height(720);
                 };
                 _scope = Scope.Create(() => _tree.AppendChild(_root, Localization.Provide(Signal.Create(CldrLocales.En), view).Node));
             }

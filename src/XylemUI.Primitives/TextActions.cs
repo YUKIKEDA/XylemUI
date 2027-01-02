@@ -82,6 +82,12 @@ internal enum TextCommand
 
     /// <summary>Submits the text.</summary>
     Submit,
+
+    /// <summary>Moves to the start of a paragraph.</summary>
+    Paragraph,
+
+    /// <summary>Splits the block at the caret.</summary>
+    SplitBlock,
 }
 
 /// <summary>
@@ -525,5 +531,79 @@ public static class TextActions
     {
         /// <inheritdoc/>
         internal override TextCommand Command => TextCommand.Submit;
+
+        /// <summary>
+        /// Gets a value indicating whether the row's key holds Control (Command on macOS): the default of Control and Enter in a
+        /// field that edits a document, which sends there also when Enter splits the block
+        /// (<see cref="RichTextFieldOptions.SubmitWithModifier"/>).
+        /// </summary>
+        internal bool WithModifier { get; init; }
+    }
+
+    /// <summary>
+    /// Splits the block at the caret in a field that edits a document, as design §13.1's table of blocks has it; the default of Enter
+    /// there, after <see cref="Submit"/>, which sends when the field sends with Enter.
+    /// </summary>
+    [Action("text::SplitBlock")]
+    public sealed class SplitBlock : TextAction
+    {
+        /// <inheritdoc/>
+        internal override TextCommand Command => TextCommand.SplitBlock;
+    }
+
+    /// <summary>
+    /// Moves the caret to the start of its paragraph in a field that edits a document, and from there to the start of the paragraph
+    /// before; the default of Control and the up arrow there.
+    /// </summary>
+    [Action("text::MoveParagraphUp")]
+    public sealed class MoveParagraphUp : TextAction
+    {
+        /// <inheritdoc/>
+        internal override TextCommand Command => TextCommand.Paragraph;
+    }
+
+    /// <summary>
+    /// Moves the caret to the start of the next paragraph in a field that edits a document; the default of Control and the down
+    /// arrow there.
+    /// </summary>
+    [Action("text::MoveParagraphDown")]
+    public sealed class MoveParagraphDown : TextAction
+    {
+        /// <inheritdoc/>
+        internal override TextCommand Command => TextCommand.Paragraph;
+
+        /// <inheritdoc/>
+        internal override bool Forward => true;
+    }
+
+    /// <summary>
+    /// Extends the selection as <see cref="MoveParagraphUp"/> moves the caret; the default of Control, Shift, and the up arrow in a
+    /// field that edits a document.
+    /// </summary>
+    [Action("text::SelectParagraphUp")]
+    public sealed class SelectParagraphUp : TextAction
+    {
+        /// <inheritdoc/>
+        internal override TextCommand Command => TextCommand.Paragraph;
+
+        /// <inheritdoc/>
+        internal override bool Select => true;
+    }
+
+    /// <summary>
+    /// Extends the selection as <see cref="MoveParagraphDown"/> moves the caret; the default of Control, Shift, and the down arrow in
+    /// a field that edits a document.
+    /// </summary>
+    [Action("text::SelectParagraphDown")]
+    public sealed class SelectParagraphDown : TextAction
+    {
+        /// <inheritdoc/>
+        internal override TextCommand Command => TextCommand.Paragraph;
+
+        /// <inheritdoc/>
+        internal override bool Forward => true;
+
+        /// <inheritdoc/>
+        internal override bool Select => true;
     }
 }

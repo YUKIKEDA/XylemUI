@@ -530,4 +530,10 @@ ctrl-alt-left | Dock | dock::MoveLeft
 ctrl-alt-right | Dock | dock::MoveRight
 ctrl-alt-up | Dock | dock::MoveUp
 ctrl-alt-down | Dock | dock::MoveDown
+enter | TextField && RichTextField | text::SplitBlock
 enter | TextField && RichTextField | text::Submit
+secondary-enter | TextField && RichTextField | text::Submit
+ctrl-up | TextField && RichTextField | text::MoveParagraphUp
+ctrl-down | TextField && RichTextField | text::MoveParagraphDown
+ctrl-shift-up | TextField && RichTextField | text::SelectParagraphUp
+ctrl-shift-down | TextField && RichTextField | text::SelectParagraphDown

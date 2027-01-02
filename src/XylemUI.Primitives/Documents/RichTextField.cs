@@ -18,11 +18,12 @@ public static partial class Primitive
     /// headings take what is typed, the input method's text among it, which is not written to the document until it is committed;
     /// Enter splits the block, and calls <see cref="RichTextFieldOptions.OnSubmit"/> in its place when there is one; Shift+Enter breaks
     /// the line in the block. The caret and the selection are drawn over the blocks that are made. The field edits the document itself:
-    /// a change the app makes moves the selection to the block of the same identity and forgets the undo.
+    /// a change the app makes moves the selection to the block of the same identity and forgets the undo. The first time the field
+    /// takes the focus, the caret goes to the document's end; after that, it comes back where it was.
     /// </summary>
     /// <remarks>
-    /// The field has no background, border, or height of its own: give it a height, as to the document's view, or it is as high as
-    /// all its blocks, and makes every one.
+    /// The field has no background, border, or height of its own. It is as high as its blocks, up to the app's
+    /// <see cref="ElementExtensions.MaxHeight(Element, float)"/>, above which the blocks scroll in it.
     /// </remarks>
     /// <param name="document">The document.</param>
     /// <param name="options">What the field does beyond holding the document; <see langword="null"/> for the defaults.</param>
@@ -33,20 +34,29 @@ public static partial class Primitive
         RichTextField(document, options ?? new RichTextFieldOptions(), null);
 
     /// <summary>
-    /// Makes a field that edits a document, with the list's state, which the tests read.
+    /// Makes a field that edits a document, with the list's state, which the tests read, the look of its blocks, and whether it makes
+    /// every block, which the scene that measures the field compares with the virtualized list (design §13.1, "確かめ方").
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="options">What the field does beyond holding the document.</param>
     /// <param name="state">The list's state; <see langword="null"/> for a new one.</param>
+    /// <param name="look">The look of the blocks; <see langword="null"/> for <see cref="DocumentLook.Plain"/>.</param>
+    /// <param name="everyBlock">Whether every block is made, in a plain list in the place of the virtualized one.</param>
     /// <returns>The field.</returns>
     [UiThreadOnly]
-    internal static Element RichTextField(Document document, RichTextFieldOptions options, VirtualListState? state)
+    internal static Element RichTextField(
+        Document document,
+        RichTextFieldOptions options,
+        VirtualListState? state,
+        DocumentLook? look = null,
+        bool everyBlock = false
+    )
     {
         UiThread.VerifyAccess();
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(options);
         RequireScope(nameof(RichTextField));
-        return new RichTextFieldState(document, options, state ?? new VirtualListState()).Build();
+        return new RichTextFieldState(document, options, state ?? new VirtualListState(), look ?? DocumentLook.Plain, everyBlock).Build();
     }
 
     // One field that edits a document: its editor, the blocks it has made, and what the input method knows of the caret's block.
@@ -63,6 +73,7 @@ public static partial class Primitive
         private readonly VirtualListState _list;
         private readonly DocumentEditor _editor;
         private readonly DocumentParts _parts;
+        private readonly bool _everyBlock;
 
         // The made blocks that are rows, by their identity.
         private readonly Dictionary<BlockId, BlockRow> _rows = [];
@@ -103,16 +114,23 @@ public static partial class Primitive
         private DocumentPosition _dragAnchor;
         private Signal<int>? _canEpoch;
 
-        public RichTextFieldState(Document document, RichTextFieldOptions options, VirtualListState list)
+        // Whether the field has had the focus, after which the caret comes back where it was (design §13.1, "初めのキャレット").
+        private bool _entered;
+
+        // The width of a space at the end of a selected block, from the last block that had a shaped text (design §13.1, "選択の見た目").
+        private float _spaceWidth = float.NaN;
+
+        public RichTextFieldState(Document document, RichTextFieldOptions options, VirtualListState list, DocumentLook look, bool everyBlock)
         {
             _document = document;
             _options = options;
             _list = list;
+            _everyBlock = everyBlock;
 
             // Before the editor, so that a change of the app's asks the input method to commit its text before the editor writes it.
             document.AddEditor(this);
             _editor = new DocumentEditor(document);
-            _parts = new DocumentParts(DocumentLook.Plain, null);
+            _parts = new DocumentParts(look, null);
         }
 
         private bool Focused => _tree.Nodes.IsAlive(_field) && (_tree.Nodes.GetRef(_field).Pseudo & PseudoState.Focused) != 0;
@@ -122,10 +140,12 @@ public static partial class Primitive
         public Element Build()
         {
             // The blocks scroll in a box of their own, which takes no other child; the field around it takes the focus and the keys.
-            Element scroller = Box()
-                .Overflow(XylemUI.Overflow.Visible, XylemUI.Overflow.Scroll)
-                .VirtualFor(_document.TopBlocks, MakeRow, _list)
-                .Gap(DocumentLook.Plain.BlockGap);
+            // It grows with its blocks, and shrinks to the field's MaxHeight (design §13.1, "欄の高さ").
+            Element scroller = Box().Overflow(XylemUI.Overflow.Visible, XylemUI.Overflow.Scroll);
+            scroller = _everyBlock
+                ? scroller.For(_document.TopBlocks, MakeRow).ScrollState(_list.Scroll)
+                : scroller.VirtualFor(_document.TopBlocks, MakeRow, _list);
+            scroller = scroller.Gap(_parts.Look.BlockGap);
             _tree = scroller.Tree!;
             _scroller = scroller.Node;
             _tree.SetStyle(_scroller, _tree.WrittenStyleOf(_scroller) with { FlexGrow = 1, FlexShrink = 1, MinHeight = Length.Px(0) });
@@ -152,8 +172,9 @@ public static partial class Primitive
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
 
-            // The field is an edit of many lines to assistive technology; how its blocks are read is the seventh part's (提案（オーナー
-            // の確認待ち）: the blocks are its children, with the roles the document's view gives them).
+            // The field is an edit of many lines to assistive technology, with the blocks it made as its children in the roles the
+            // document's view gives them. The code field's rule of the text given whole up to 100,000 characters is the seventh part's,
+            // after the check with NVDA in CI (design §13.1, "a11y", "読み上げる範囲").
             AccessibilityInfo edit = Roles.MultilineEdit;
             if (_options.ReadOnly)
             {
@@ -177,8 +198,8 @@ public static partial class Primitive
             return field;
         }
 
-        // The placeholder: over the field's box at half the opacity, while the document holds no text (design §13.1,
-        // "書式のある文字を編集する欄"; when it hides is 提案（オーナーの確認待ち）: also while text is being composed, as a text field's).
+        // The placeholder: over the field's box at half the opacity, while the document is one empty paragraph and nothing is composed
+        // (design §13.1, "案内の文字").
         private Element PlaceholderOf(string text)
         {
             Element shown = Elements.Text(text).TextTrimming(TextTrimming.None).Opacity(0.5f).HitTestVisible(false);
@@ -200,11 +221,11 @@ public static partial class Primitive
                 ),
             };
 
-        // Whether the document holds no text: no block, or one empty paragraph, and nothing composed.
+        // Whether the document is one empty paragraph, with nothing composed in it.
         private bool IsEmpty()
         {
             ListSignal<Block, BlockId> blocks = _document.TopBlocks;
-            return _editor.Composition is null && (blocks.Count == 0 || (blocks.Count == 1 && blocks[0] is ParagraphBlock { Text.Text.Length: 0 }));
+            return _editor.Composition is null && blocks.Count == 1 && blocks[0] is ParagraphBlock { Text.Text.Length: 0 };
         }
 
         // A row of the list: the block, kept while it holds the caret, made again when its kind or its level changes; a paragraph or a
@@ -224,8 +245,12 @@ public static partial class Primitive
             });
             Element made = Column()
                 .For(Computed.Create<IReadOnlyList<Block>>(() => [item.Get()]), ShapeOf, block => MakeBlock(block, row))
-                .Accessible(DocumentBlocks.NoNode)
-                .KeepAlive(Computed.Create(() => _caretBlock.Get() == id));
+                .Accessible(DocumentBlocks.NoNode);
+            if (!_everyBlock)
+            {
+                made = made.KeepAlive(Computed.Create(() => _caretBlock.Get() == id));
+            }
+
             row.Node = made.Node;
             return made;
         }
@@ -238,11 +263,28 @@ public static partial class Primitive
                 _ => block,
             };
 
-        // A block's node: a paragraph or a heading as its text with the caret's layer over it, another kind as the document's view
-        // makes it, which the field does not edit in this part (design §13.1, "実装の分け方", the third part).
+        // A block's node: a paragraph or a heading as its text with the caret's layer over it, a rule as the look's with the layer
+        // over it, another kind as the document's view makes it, which the field does not edit in this part (design §13.1,
+        // "実装の分け方", the third part).
         private Element MakeBlock(IReadOnlySignal<Block> block, BlockRow row)
         {
             Block first = block.Get();
+            if (first is RuleBlock)
+            {
+                Element layer = Box().Draw((context, bounds) => DrawRule(context, bounds, row)).HitTestVisible(false);
+                _tree.SetStyle(layer.Node, Layer());
+                (row.Leaf, row.Caret, row.Text, row.IsRule) = (default, layer.Node, null, true);
+                NodeHandle made = layer.Node;
+                Scope.OnCleanup(() =>
+                {
+                    if (row.Caret == made)
+                    {
+                        (row.Caret, row.IsRule) = (default, false);
+                    }
+                });
+                return Column(DocumentBlocks.Make(first, _parts), layer).Accessible(DocumentBlocks.NoNode);
+            }
+
             if (first is not (ParagraphBlock or HeadingBlock))
             {
                 return DocumentBlocks.Make(first, _parts);
@@ -252,8 +294,7 @@ public static partial class Primitive
             Element text = Elements.Text((ref NodeTextWriter writer) => Write(ref writer, block, row, outer)).TextTrimming(TextTrimming.None);
             Element caret = Box().Draw((context, bounds) => DrawCaret(context, bounds, row)).HitTestVisible(false);
             _tree.SetStyle(caret.Node, Layer());
-            row.Leaf = text.Node;
-            row.Caret = caret.Node;
+            (row.Leaf, row.Caret, row.IsRule) = (text.Node, caret.Node, false);
             NodeHandle leaf = text.Node;
             Scope.OnCleanup(() =>
             {
@@ -407,10 +448,11 @@ public static partial class Primitive
         }
 
         // The selection a leaf draws: the part of the field's selection in its block while the field has the focus (design §4.9,
-        // "Drawing the selection"). A block inside the selection has all its text selected; an empty one shows nothing
-        // (提案（オーナーの確認待ち）: the look of a selection across blocks, at line ends and on empty paragraphs).
+        // "Drawing the selection"). A block inside the selection has all its text selected; the end of a block the selection goes
+        // past, an empty one's included, is drawn by the caret's layer (design §13.1, "選択の見た目"), which draws again.
         private void PaintSelection(BlockRow row)
         {
+            Invalidate(row.Caret);
             if (row.Leaf.IsNone || !_tree.Nodes.IsAlive(row.Leaf))
             {
                 return;
@@ -451,6 +493,22 @@ public static partial class Primitive
             return to > from ? (from, to) : (0, 0);
         }
 
+        // Whether the selection goes on past the end of a block at the top: the block is in it, and is not its last.
+        private bool SelectedPast(BlockId id)
+        {
+            DocumentSelection selection = _editor.Selection;
+            if (selection.Anchor == selection.Focus)
+            {
+                return false;
+            }
+
+            (DocumentPosition start, DocumentPosition end) = _editor.Ordered();
+            int index = TopIndex(id);
+            int first = TopIndex(start.Block);
+            int last = TopIndex(end.Block);
+            return index >= first && index < last;
+        }
+
         // The index of the block at the top that holds a block, or is it; -1 for a block the document does not hold.
         private int TopIndex(BlockId id) => _document.TryGetBlock(id, out _) ? _document.TopBlocks.IndexOf(_document.TopOf(id)) : -1;
 
@@ -463,8 +521,33 @@ public static partial class Primitive
                 TellLayout(row);
             }
 
+            if (row.Leaf.IsNone || !_tree.Nodes.IsAlive(row.Leaf))
+            {
+                return;
+            }
+
+            // The end of a block the selection goes past: a space's width, as an empty paragraph's too (design §13.1, "選択の見た目").
             DocumentSelection selection = _editor.Selection;
-            if (!Focused || selection.Anchor != selection.Focus || selection.Focus.Block != row.Id || !CaretRect(row, out Rect caret))
+            if (Focused && SelectedPast(row.Id) && EndRect(row, out Rect end))
+            {
+                Vector2 at = LeafOrigin(row);
+                context.FillRect(
+                    bounds.X + at.X + end.X,
+                    bounds.Y + at.Y + end.Y,
+                    SpaceWidth(row, end.Height),
+                    end.Height,
+                    _tree.TextEditing.SelectionBackground
+                );
+            }
+
+            // A read-only field shows no caret (design §13.1, "読むだけの欄").
+            if (
+                _options.ReadOnly
+                || !Focused
+                || selection.Anchor != selection.Focus
+                || selection.Focus.Block != row.Id
+                || !CaretRect(row, out Rect caret)
+            )
             {
                 return;
             }
@@ -509,6 +592,80 @@ public static partial class Primitive
             return true;
         }
 
+        // The box of the end of a block's text, where its last line ends; an empty text's line.
+        private bool EndRect(BlockRow row, out Rect end)
+        {
+            TextLeaf leaf = _tree.Nodes.GetRef(row.Leaf).Text!;
+            if (leaf.LineBreaks is { Committed: >= 0 })
+            {
+                end = TextCaret.CaretGeometry(leaf, leaf.Length, Affinity.Upstream).Rect;
+                return true;
+            }
+
+            if (leaf.Length > 0 || leaf.Shaped is not { Valid: true })
+            {
+                end = default;
+                return false;
+            }
+
+            end = new Rect(leaf.LineLeft(0), 0, 0, LayoutEngine.EmptyTextLine(leaf).Height);
+            return true;
+        }
+
+        // The width of a space in the font of the end of a block's text; of the last text measured for an empty one, or a quarter of
+        // its line before any.
+        private float SpaceWidth(BlockRow row, float line)
+        {
+            TextLeaf leaf = _tree.Nodes.GetRef(row.Leaf).Text!;
+            if (_tree.Text is { } text && leaf.Shaped?.Result is { Runs.Length: > 0 } result)
+            {
+                _spaceWidth = text.TrimGlyphs.Space(result, result.Runs.Length - 1).Advance;
+            }
+
+            return float.IsNaN(_spaceWidth) ? line / 4 : _spaceWidth;
+        }
+
+        // A rule's layer: its box in the selection's color at half its strength while the selection holds the rule (提案（オーナーの確認
+        // 待ち）: the look of a selected rule, A of the two shown), and the caret at its left for the position before it and at its right
+        // for the one after, as high as its box.
+        private void DrawRule(DrawingContext context, Rect bounds, BlockRow row)
+        {
+            if (!Focused)
+            {
+                return;
+            }
+
+            DocumentSelection selection = _editor.Selection;
+            if (selection.Anchor != selection.Focus)
+            {
+                (DocumentPosition start, DocumentPosition end) = _editor.Ordered();
+                int index = TopIndex(row.Id);
+                bool from = TopIndex(start.Block) < index || (start.Block == row.Id && start.Offset == 0);
+                bool to = TopIndex(end.Block) > index || (end.Block == row.Id && end.Offset == 1);
+                if (from && to)
+                {
+                    Color color = _tree.TextEditing.SelectionBackground;
+                    context.FillRect(bounds.X, bounds.Y, bounds.Width, bounds.Height, color with { A = (byte)(color.A / 2) });
+                }
+
+                return;
+            }
+
+            if (_options.ReadOnly || selection.Focus.Block != row.Id || row.Blink?.Shown == false)
+            {
+                return;
+            }
+
+            if (_revealOwed)
+            {
+                _revealOwed = false;
+                RevealBox(WindowOrigin(_tree, row.Caret), bounds.Height);
+            }
+
+            float x = selection.Focus.Offset == 0 ? bounds.X : bounds.X + bounds.Width - CaretWidth;
+            context.FillLine(x, bounds.Y, CaretWidth, bounds.Height, LineAxis.Width, ForegroundOf(_tree, _field));
+        }
+
         // Where the caret is in the text a row's leaf shows: in the text being composed, where the input method puts it.
         private int CaretShown(BlockRow row)
         {
@@ -525,12 +682,12 @@ public static partial class Primitive
             return new Vector2(leaf.X - layer.X + inner.Left, leaf.Y - layer.Y + inner.Top);
         }
 
-        // Whether a row is laid out: in the list's range, or kept there, and not only kept alive outside it.
+        // Whether a row of text is laid out: in the list's range, or kept there, and not only kept alive outside it; every row of a
+        // field that makes every block.
         private bool LaysOut(BlockRow row) =>
             !row.Leaf.IsNone
             && _tree.Nodes.IsAlive(row.Leaf)
-            && _list.Host is { } host
-            && host.LaysOut(row.Node, out _)
+            && (_everyBlock || (_list.Host is { } host && host.LaysOut(row.Node, out _)))
             && _tree.Nodes.GetRef(row.Leaf).Text is { Shaped.Valid: true };
 
         // Scrolls the blocks by the least that shows a box of the window's height at a point, as a text field shows its caret.
@@ -569,7 +726,7 @@ public static partial class Primitive
                 _revealOwed = false;
                 RevealBox(WindowOrigin(_tree, row.Caret) + LeafOrigin(row) + new Vector2(caret.X, caret.Y), caret.Height);
             }
-            else if (TopIndex(id) is int index and >= 0)
+            else if (!_everyBlock && TopIndex(id) is int index and >= 0)
             {
                 _list.ScrollToIndex(index);
             }
@@ -615,7 +772,7 @@ public static partial class Primitive
 
             if (_rows.TryGetValue(caret, out BlockRow? row) && !row.Caret.IsNone)
             {
-                (row.Blink ??= new CaretTimer(_tree, row.Caret)).Restart(Focused);
+                (row.Blink ??= new CaretTimer(_tree, row.Caret)).Restart(Focused && !_options.ReadOnly);
             }
 
             if (reveal)
@@ -699,8 +856,18 @@ public static partial class Primitive
                 return;
             }
 
-            // The caret stays where it was, at the document's start at first (提案（オーナーの確認待ち）: where the caret goes on the
-            // first focus). The window becoming active again is no entry: the field stays where the user left it.
+            // The first focus puts the caret at the document's end; after it, the caret stays where it was (design §13.1,
+            // "初めのキャレット"). A press that gave the focus has put the caret where it pressed. The window becoming active again is
+            // no entry: the field stays where the user left it.
+            if (!_entered)
+            {
+                _entered = true;
+                if (_document.TopBlocks.Count > 0)
+                {
+                    _ = _editor.Select(new DocumentSelection(_editor.End, _editor.End));
+                }
+            }
+
             Update(reveal: !e.IsWindowReturn && _tree.Focus.LastInputWasKeyboard);
         }
 
@@ -771,7 +938,8 @@ public static partial class Primitive
                 TextCommand.Cut or TextCommand.Copy or TextCommand.Paste or TextCommand.Page => false,
                 TextCommand.Undo => writable && _editor.CanUndo,
                 TextCommand.Redo => writable && _editor.CanRedo,
-                TextCommand.Delete or TextCommand.DeleteWord or TextCommand.Newline or TextCommand.Submit => writable,
+                TextCommand.Delete or TextCommand.DeleteWord or TextCommand.Newline or TextCommand.SplitBlock => writable,
+                TextCommand.Submit => writable && Sends(action),
                 _ => true,
             };
         }
@@ -801,6 +969,8 @@ public static partial class Primitive
                     return Move(forward ? _editor.End : _editor.Start, select);
                 case TextCommand.Vertical:
                     return Move(Vertical(selection.Focus, forward), select, keepX: true);
+                case TextCommand.Paragraph:
+                    return Move(Paragraph(selection.Focus, forward), select);
                 case TextCommand.Delete:
                     return writable && Edit(_editor.Delete(forward, now));
                 case TextCommand.DeleteWord:
@@ -821,22 +991,24 @@ public static partial class Primitive
                 case TextCommand.Newline:
                     return writable && Edit(_editor.InsertLineBreak(now));
                 case TextCommand.Submit:
-                    if (!writable)
+                    if (!writable || !Sends(action))
                     {
                         return false;
                     }
 
-                    if (_options.OnSubmit is { } submit)
-                    {
-                        submit();
-                        return true;
-                    }
-
-                    return Edit(_editor.Split(now));
+                    _options.OnSubmit!();
+                    return true;
+                case TextCommand.SplitBlock:
+                    return writable && Edit(_editor.Split(now));
                 default:
                     return false;
             }
         }
+
+        // Whether a Submit sends (design §13.1, "チャットの送信"): with an OnSubmit, from Control+Enter, and from Enter where the field
+        // does not split with it. A Submit the field does not take goes on to the split of the row before it.
+        private bool Sends(TextAction action) =>
+            _options.OnSubmit is not null && (!_options.SubmitWithModifier || action is TextActions.Submit { WithModifier: true });
 
         private bool Edit(bool changed)
         {
@@ -868,10 +1040,15 @@ public static partial class Primitive
         }
 
         // The position one character before or after another: in its block, by cluster; past its ends, the nearest end of the block
-        // of text at the top before or after it, over the blocks of other kinds (提案（オーナーの確認待ち）: the arrows across a rule,
-        // and into lists, quotes, code, and tables, which are the third part's).
+        // before or after it, a rule's two positions one at a time (design §13.1, "区切りの線を越える矢印"). Lists, quotes, code, and
+        // tables are passed over until the third part edits them.
         private DocumentPosition Character(DocumentPosition at, bool forward)
         {
+            if (InRule(at, forward) is { } inRule)
+            {
+                return inRule;
+            }
+
             if (TextAt(at.Block) is { } text)
             {
                 string chars = text.Text;
@@ -891,6 +1068,11 @@ public static partial class Primitive
 
         private DocumentPosition Word(DocumentPosition at, bool forward)
         {
+            if (InRule(at, forward) is { } inRule)
+            {
+                return inRule;
+            }
+
             if (TextAt(at.Block) is { } text)
             {
                 string chars = text.Text;
@@ -908,9 +1090,21 @@ public static partial class Primitive
             return Beside(at, forward);
         }
 
-        // The end of the block of text at the top before a position's block, or the start of the one after it; the position itself
-        // when there is none.
-        private DocumentPosition Beside(DocumentPosition at, bool forward)
+        // The position after a rule's first, or before its second; null for a position that is not in a rule or would leave it.
+        private DocumentPosition? InRule(DocumentPosition at, bool forward) =>
+            _document.TryGetBlock(at.Block, out Block? block) && block is RuleBlock && at.Offset == (forward ? 0 : 1)
+                ? at with
+                {
+                    Offset = forward ? 1 : 0,
+                }
+                : null;
+
+        // The end of the block at the top before a position's block, or the start of the one after it, of text or a rule; the
+        // position itself when there is none.
+        private DocumentPosition Beside(DocumentPosition at, bool forward) => Beside(at, forward, rules: true);
+
+        // The same, over the rules where they are not stops.
+        private DocumentPosition Beside(DocumentPosition at, bool forward, bool rules)
         {
             ListSignal<Block, BlockId> blocks = _document.TopBlocks;
             int index = TopIndex(at.Block);
@@ -925,9 +1119,36 @@ public static partial class Primitive
                 {
                     return new DocumentPosition(blocks[i].Id, forward ? 0 : text.Text.Length);
                 }
+
+                if (rules && blocks[i] is RuleBlock)
+                {
+                    return new DocumentPosition(blocks[i].Id, forward ? 0 : 1);
+                }
             }
 
             return at;
+        }
+
+        // The start of the paragraph that holds a position, or of the one before when the position is at its start; the start of the
+        // paragraph after, or the document's end after the last (design §13.1, "段落の移動"). Headings are paragraphs here; rules
+        // are passed over.
+        private DocumentPosition Paragraph(DocumentPosition at, bool forward)
+        {
+            if (!forward && TextAt(at.Block) is not null && at.Offset > 0)
+            {
+                return at with { Offset = 0 };
+            }
+
+            DocumentPosition next = Beside(at, forward, rules: false);
+            if (next == at || TextAt(next.Block) is null)
+            {
+                return forward ? _editor.End : at;
+            }
+
+            return next with
+            {
+                Offset = 0,
+            };
         }
 
         private InlineText? TextAt(BlockId id) => _document.TryGetBlock(id, out Block? block) ? DocumentEditor.TextOf(block) : null;
@@ -951,28 +1172,47 @@ public static partial class Primitive
             return at with { Offset = FromShown(row, shown) };
         }
 
-        // The position a line up or down at the x of the first such move: in the block's lines, and past its first or last line the
-        // end of the block before or the start of the block after (提案（オーナーの確認待ち）: whether the x is kept across blocks).
+        // The position a line up or down at the x of the first such move, in the window: in the block's lines, and past its first or
+        // last line in the last or the first line of the block of text before or after it at that x (design §13.1, "上下の矢印"), over
+        // the rules; at the nearest end of that block when it is not laid out.
         private DocumentPosition Vertical(DocumentPosition at, bool forward)
         {
-            if (TextAt(at.Block) is null || !_rows.TryGetValue(at.Block, out BlockRow? row) || !LaysOut(row) || !LaidOut(row, out TextLeaf leaf))
+            if (!_rows.TryGetValue(at.Block, out BlockRow? row) || !LaysOut(row) || !LaidOut(row, out TextLeaf leaf))
             {
-                return Beside(at, forward);
+                return Beside(at, forward, rules: false);
             }
 
             CaretPosition caret = TextCaret.CaretGeometry(leaf, Math.Min(ToShown(row, at.Offset), leaf.Length), Affinity.Downstream);
-            float x = _preferredX ??= caret.Rect.X;
+            Vector2 origin = ContentOrigin(row);
+            float x = _preferredX ??= origin.X + caret.Rect.X;
             int line = TextCaret.LineAt(leaf, caret.Rect.Y + (caret.Rect.Height / 2), out _, out _);
             int next = forward ? line + 1 : line - 1;
-            if (next < 0 || next >= TextCaret.CommittedLayout(leaf)!.Lines.Length)
+            if (next >= 0 && next < TextCaret.CommittedLayout(leaf)!.Lines.Length)
             {
-                return Beside(at, forward);
+                return at with { Offset = FromShown(row, TextCaret.HitTestText(leaf, next, x - origin.X).TextOffset) };
             }
 
-            return at with
+            DocumentPosition beside = Beside(at, forward, rules: false);
+            if (beside.Block == at.Block || !_rows.TryGetValue(beside.Block, out BlockRow? other) || !LaysOut(other))
             {
-                Offset = FromShown(row, TextCaret.HitTestText(leaf, next, x).TextOffset),
-            };
+                return beside;
+            }
+
+            if (!LaidOut(other, out TextLeaf otherLeaf))
+            {
+                return beside with { Offset = 0 };
+            }
+
+            int edge = forward ? 0 : TextCaret.CommittedLayout(otherLeaf)!.Lines.Length - 1;
+            int shown = TextCaret.HitTestText(otherLeaf, edge, x - ContentOrigin(other).X).TextOffset;
+            return beside with { Offset = FromShown(other, shown) };
+        }
+
+        // Where a row's text starts in the window.
+        private Vector2 ContentOrigin(BlockRow row)
+        {
+            Edges inner = _tree.Nodes.GetRef(row.Leaf).Text!.PaddingBorder;
+            return WindowOrigin(_tree, row.Leaf) + new Vector2(inner.Left, inner.Top);
         }
 
         // Whether a row's leaf has its lines, and the leaf.
@@ -1051,6 +1291,9 @@ public static partial class Primitive
                 return;
             }
 
+            // A press is an entry of its own: the caret goes where it pressed, not to the document's end.
+            _entered = true;
+
             // The press is the field's own: a drag source around it does not start a drag from it (design §4.9, "The pointer").
             e.StopPropagation();
             CommitComposition();
@@ -1128,6 +1371,9 @@ public static partial class Primitive
             public NodeHandle Leaf { get; set; }
 
             public NodeHandle Caret { get; set; }
+
+            // Whether the block is a rule, whose layer draws its caret and its selection.
+            public bool IsRule { get; set; }
 
             public InlineText? Text { get; set; }
 

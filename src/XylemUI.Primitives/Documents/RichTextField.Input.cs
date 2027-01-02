@@ -202,8 +202,8 @@ public static partial class Primitive
                 TimeSpan now = Now();
                 if (_editor.Composition is not null)
                 {
-                    // The text committed in the place of the text being composed; none drops it (提案（オーナーの確認待ち）: a line
-                    // break the input method commits alone stays in the block, as a line break does in the text).
+                    // The text committed in the place of the text being composed; none drops it. A commit sends nothing, and a line
+                    // break the input method commits alone stays in the block (design §13.1, "チャットの送信").
                     if (inserted.Length == 0)
                     {
                         _editor.CancelComposition();
