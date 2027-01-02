@@ -80,7 +80,7 @@ public static partial class Primitive
             return field.PartKeyContext(PrimitiveKeyBindings.PickerFieldContext).OnClick(Toggle).OnActionsOf<SelectAction>(FieldAction);
         }
 
-        protected override string DialogName(PrimitiveStrings strings) => strings.DatePickerHelpText;
+        protected override string OpeningName(PrimitiveStrings strings) => strings.DatePickerHelpText;
 
         // Opens the popup from the field: the field takes the focus first, so that the popup gives it back to the field when it
         // closes (design §13.1, "開閉").

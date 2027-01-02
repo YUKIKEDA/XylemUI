@@ -318,6 +318,7 @@ public sealed class PrimitiveStringsArbTests
         "navigationPaneClosedMessage",
         "textLimitReachedMessage",
         "columnWidthMessage",
+        "columnMovedMessage",
         "readOnlyCellMessage",
         "documentQuoteLabel",
         "dockDocumentsLabel",

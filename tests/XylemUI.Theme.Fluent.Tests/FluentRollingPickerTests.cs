@@ -304,7 +304,7 @@ public sealed class FluentRollingPickerTests
             _ = app.PumpAndSettle();
         }
 
-        bool Opened() => app.FindByRole(SemanticsRole.Dialog).Count > 0;
+        bool Opened() => app.FindByRole(SemanticsRole.ListBox).Count > 0;
 
         Press(box, 60);
         (NodeHandle focused, bool blank) = (app.Tree.MainWindow.Focus.Focused, Opened());
