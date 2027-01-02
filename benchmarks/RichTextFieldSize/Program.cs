@@ -6,13 +6,11 @@ namespace RichTextFieldSize;
 
 internal static class Program
 {
-    private static readonly Document Text = new(
-        [
-            new ParagraphBlock(new InlineText("The first paragraph.")),
-            new ParagraphBlock(new InlineText("The second paragraph.")),
-            new ParagraphBlock(new InlineText("The third paragraph.")),
-        ]
-    );
+    private static readonly Document Text = new([
+        new ParagraphBlock(new InlineText("The first paragraph.")),
+        new ParagraphBlock(new InlineText("The second paragraph.")),
+        new ParagraphBlock(new InlineText("The third paragraph.")),
+    ]);
 
     [STAThread]
     private static int Main() => XylemApp.Run(View, new WindowOptions("RichTextFieldSize", 640, 360));
