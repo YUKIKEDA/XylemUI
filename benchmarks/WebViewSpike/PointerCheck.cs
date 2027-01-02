@@ -74,6 +74,7 @@ internal static unsafe class PointerCheck
         {
             case 1:
                 Line("foreground", GetForegroundWindow() == window ? "yes" : "no");
+                Line("cursor_at_start", CursorName());
                 MoveTo(window, 6, 7);
                 Next(500);
                 break;
@@ -145,7 +146,9 @@ internal static unsafe class PointerCheck
         }
     }
 
-    // Whether the page said a message that starts with the text since the step before.
+    // Whether the page said a message that starts with the text since the step before gave its input (Next). The first run on a PC
+    // with a screen moved the mark at each look, so that a second look in the same step, for the click after a touch's down, found
+    // nothing where the page had said it.
     private static string Saw(string start)
     {
         string? found = null;
@@ -157,7 +160,6 @@ internal static unsafe class PointerCheck
             }
         }
 
-        _seen = Messages.Count;
         return found is null ? "no" : "yes (" + found + ")";
     }
 
@@ -170,8 +172,18 @@ internal static unsafe class PointerCheck
 
     private static void MoveTo(HWND window, int xAt, int yAt)
     {
+        // A move of the mouse as SendInput gives it, not SetCursorPos: after a touch or a pen, Windows hides the cursor until the mouse
+        // moves, and a cursor set in place does not show it again (the second run on a PC with a screen read no cursor).
         POINT point = Screen(window, xAt, yAt);
-        _ = SetCursorPos(point.x, point.y);
+        int left = GetSystemMetrics(SM.SM_XVIRTUALSCREEN);
+        int top = GetSystemMetrics(SM.SM_YVIRTUALSCREEN);
+        int width = Math.Max(2, GetSystemMetrics(SM.SM_CXVIRTUALSCREEN));
+        int height = Math.Max(2, GetSystemMetrics(SM.SM_CYVIRTUALSCREEN));
+        var input = new INPUT { type = INPUT.INPUT_MOUSE };
+        input.mi.dx = (int)Math.Round((point.x - left) * 65535.0 / (width - 1));
+        input.mi.dy = (int)Math.Round((point.y - top) * 65535.0 / (height - 1));
+        input.mi.dwFlags = MOUSEEVENTF.MOUSEEVENTF_MOVE | MOUSEEVENTF.MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF.MOUSEEVENTF_VIRTUALDESK;
+        _ = SendInput(1, &input, sizeof(INPUT));
     }
 
     private static void Click(uint down, uint up)
@@ -249,7 +261,7 @@ internal static unsafe class PointerCheck
         return info.hCursor == LoadCursorW(HINSTANCE.NULL, IDC.IDC_HAND) ? "hand"
             : info.hCursor == LoadCursorW(HINSTANCE.NULL, IDC.IDC_ARROW) ? "arrow"
             : info.hCursor == LoadCursorW(HINSTANCE.NULL, IDC.IDC_IBEAM) ? "ibeam"
-            : string.Create(CultureInfo.InvariantCulture, $"0x{(nint)info.hCursor:X}");
+            : string.Create(CultureInfo.InvariantCulture, $"0x{(nint)info.hCursor:X} flags {info.flags}");
     }
 
     // The visible windows of other processes: WebView2's menus and lists are windows of the browser's process.
@@ -278,7 +290,11 @@ internal static unsafe class PointerCheck
         return BOOL.TRUE;
     }
 
-    private static void Next(uint milliseconds) => _ = SetTimer(HWND.NULL, 0, milliseconds, &OnStep);
+    private static void Next(uint milliseconds)
+    {
+        _seen = Messages.Count;
+        _ = SetTimer(HWND.NULL, 0, milliseconds, &OnStep);
+    }
 
     [System.Runtime.InteropServices.UnmanagedCallersOnly]
     private static void OnStep(HWND window, uint message, nuint id, uint time)
