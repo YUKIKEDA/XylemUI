@@ -101,10 +101,13 @@ internal sealed partial class PathCombiner
 
     private static long Cross(long ax, long ay, long bx, long by) => (ax * by) - (ay * bx);
 
+    // The comparison is given, since under NativeAOT a Sort without one makes a delegate at each call (Issue #2152).
+    private static void Sort(List<long> keys) => keys.Sort(static (a, b) => a.CompareTo(b));
+
     // Sorts the keys and leaves one of each.
     private static void SortKeys(List<long> keys)
     {
-        keys.Sort();
+        Sort(keys);
         Span<long> all = CollectionsMarshal.AsSpan(keys);
         int count = 0;
         for (int i = 0; i < all.Length; i++)
@@ -289,10 +292,29 @@ internal sealed partial class PathCombiner
         return piece.IsPoint || _bends[piece.Curve] * part * part <= _tolerance;
     }
 
+    // Shapes of lines alone need none of the work of FindMeetingPieces.
+    private bool AreAllNearTheirCurves(ReadOnlySpan<Chord> pieces)
+    {
+        foreach (ref readonly Chord piece in pieces)
+        {
+            if (!IsNearItsCurve(piece))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // Marks the pieces to halve: those not near their chords whose box has a point inside another's. Returns whether there are any.
     private bool FindMeetingPieces()
     {
         Span<Chord> pieces = CollectionsMarshal.AsSpan(_pieces);
+        if (AreAllNearTheirCurves(pieces))
+        {
+            return false;
+        }
+
         CollectionsMarshal.SetCount(_meets, pieces.Length);
         Span<bool> meets = CollectionsMarshal.AsSpan(_meets);
         meets.Clear();
@@ -345,7 +367,7 @@ internal sealed partial class PathCombiner
             _keys.Add(((long)chords[i].Left << 32) | (uint)i);
         }
 
-        _keys.Sort();
+        Sort(_keys);
     }
 
     // A straight piece between two grid points, and the part of a curve it stands for.

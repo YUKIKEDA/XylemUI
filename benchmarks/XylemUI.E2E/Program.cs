@@ -241,6 +241,8 @@
 //   paths [scene] [frames] [--warp] [--adapter n]  no window: the paths of row R5, in one of the scenes of PathCost (line-1000, line-10000, area-10000,
 //                              links, icons, icons-moving, none, curves and boxes, both -turned; each with -gradient): the points, the list, the draw, the GPU, and the bytes; paths machine tells the
 //                              GPUs, screens, and processor
+//   combine [scene] [samples]  no window: one shape made of two (circles, outline-100, outline-1000, curves-100, or curves-1000), and a shape
+//                              moved: the time and the bytes (row R15, CombineCost.cs)
 //   device-recovery <jpeg>     the recovery from a lost device, offscreen on WARP and the hardware: its parts, its frames, the
 //                              memory after 31 recoveries, and the shaders' bytecode (row R1, DeviceRecoveryCost.cs)
 //   texts-marker [nolanguage] [--a11y none|tree|accesskit] [--texts none|all|one]
@@ -700,6 +702,7 @@ return SceneErrors.Finish(
             args.Contains("--small-first"),
             PathCost.Other(args)
         ),
+        "combine" => CombineCost.Run(args.Length > 1 ? args[1] : "circles", Number(2, 200)),
         "tile-clip" => TileClipCost.Run(args.Contains("--first-unclipped")),
         "box-frame" => BoxFrameCost.Run(),
         "pinch-cost" => PinchCost.Run(args.Length > 1 ? args[1] : "drift", Number(2, 1_200)),
