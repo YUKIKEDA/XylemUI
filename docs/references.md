@@ -60,6 +60,7 @@
 | macOS の Obj-C 呼び出し | [Avalonia `Avalonia.Native`](https://github.com/AvaloniaUI/Avalonia/tree/master/native/Avalonia.Native)（ネイティブ側の境界の切り方の参考） |
 | Fluent 2 のトークン（TH1） | [fluentui `packages/tokens/src`](https://github.com/microsoft/fluentui/tree/1f59fc2121f828b57713915f6aa035b4e77c7d47/packages/tokens/src)（コミット `1f59fc2`、2026-10-30。`global/`・`alias/`・`utils/`。設計書 §13.2「トークンの元」） |
 | Fluent v9 の部品の style（行 B3 のテーマ） | [fluentui `packages/react-components`](https://github.com/microsoft/fluentui/tree/f9720c35ba893c9630f4c0389d07dc6d6fd6068d/packages/react-components)（コミット `f9720c3`、2026-11-12。`react-tabs`・`react-accordion`・`react-card`・`react-label`・`react-divider`・`react-table` の `TableResizeHandle`・`react-motion-components-preview` の `Collapse`。トークンは上の `1f59fc2` で読む） |
+| OS の文字の大きさ（行 AX11） | [microsoft-ui-xaml `TextFormatting.cpp`](https://github.com/microsoft/microsoft-ui-xaml/blob/3f2cbed9f833c9ab660bb24172e98db9bf0f97d3/dxaml/xcp/core/text/common/TextFormatting.cpp)（181〜205 行目の式）と `JupiterWindow.cpp`（1578〜1590・1921〜1931 行目の読み方）、`WebView2.cpp`（コミット `5864dd487c` の 2011〜2017 行目）。[Flutter `settings_plugin.cc`](https://github.com/flutter/flutter/blob/737ba8f885dc774b53b442759999a312c9461e4e/engine/src/flutter/shell/platform/windows/settings_plugin.cc) と `fl_settings_portal.cc`（Linux）。設計書 §4.17 |
 
 ## ローカル clone（任意）
 
