@@ -23,13 +23,9 @@ namespace WebViewSpike;
 // page from a sharp one. The report has every frame after a change, the layout the page's script reads before and after, and the
 // phases that run.ps1 reads the GPU memory of the page's processes in. It writes a PNG of the stretched and the redrawn page side by
 // side.
-internal sealed unsafe class ZoomPage : INativeView
+internal sealed unsafe partial class ZoomPage : INativeView
 {
     public const string Title = "WebViewSpike";
-
-    // The box of the page, in logical pixels.
-    public const float Width = 240;
-    public const float Height = 150;
 
     private const nuint StepTimer = 1;
     private const nuint LimitTimer = 2;
@@ -74,8 +70,9 @@ internal sealed unsafe class ZoomPage : INativeView
     private bool _waitingFrame;
     private byte[]? _stretched;
 
-    public ZoomPage(string? report, string method, bool heavy)
+    public ZoomPage(string? report, string method, bool heavy, int repeat)
     {
+        _repeat = repeat;
         _report = report ?? Path.Combine(Path.GetTempPath(), "webviewspike-zoom.txt");
         _method = method;
         _heavy = heavy;
@@ -84,6 +81,11 @@ internal sealed unsafe class ZoomPage : INativeView
         Line("method", method + (heavy ? " heavy" : " plain"));
         Line("runtime", WebView2Loader.RuntimeVersion() ?? "none");
     }
+
+    // The box of the page, in logical pixels.
+    public static float Width { get; set; } = 240;
+
+    public static float Height { get; set; } = 150;
 
     public bool IsOpaque => true;
 
@@ -108,11 +110,19 @@ internal sealed unsafe class ZoomPage : INativeView
         + "return [innerWidth,innerHeight,devicePixelRatio,r.left,r.top,r.width,r.height,q.width,"
         + "matchMedia('(min-resolution: 2dppx)').matches?1:0].join(' ')}"
         + "function watch(){var m=matchMedia('(resolution: '+devicePixelRatio+'dppx)');m.addEventListener('change',function(){"
-        + "requestAnimationFrame(function(){requestAnimationFrame(function(){chrome.webview.postMessage('frame '+devicePixelRatio)})});"
+        + "chrome.webview.postMessage('event '+devicePixelRatio);"
+        + "requestAnimationFrame(function(){chrome.webview.postMessage('raf1 '+devicePixelRatio);requestAnimationFrame(function(){chrome.webview.postMessage('frame '+devicePixelRatio)})});"
         + "watch()},{once:true})}watch();"
         + "chrome.webview.postMessage('loaded')</script></body></html>";
 
-    public void Draw(DrawingContext context, Rect bounds) => context.NativeView(this, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+    public void Draw(DrawingContext context, Rect bounds)
+    {
+        context.NativeView(this, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        if (_repeat > 0)
+        {
+            context.NativeView(_cover, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        }
+    }
 
     public void Attached(nint layer, INativeViewSite site)
     {
@@ -169,7 +179,7 @@ internal sealed unsafe class ZoomPage : INativeView
 
         _dpiScale = GetDpiForWindow(_window) / 96f;
         Line("dpi_scale", _dpiScale.ToString(CultureInfo.InvariantCulture));
-        _ = SetTimer(_window, LimitTimer, 90_000, &OnTimer);
+        _ = SetTimer(_window, LimitTimer, _repeat > 0 ? 200_000u : 90_000u, &OnTimer);
         string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Title, "WebView2");
         ComHandler made = Keep(new ComHandler(IID_EnvironmentCompleted, (hr, environment) => Environmented((int)hr, (void*)environment)));
         fixed (char* path = folder)
@@ -216,7 +226,7 @@ internal sealed unsafe class ZoomPage : INativeView
         Com.Check(((delegate* unmanaged<void*, void**, int>)Com.Slot(controller, 25))(controller, &webView), "get_CoreWebView2");
         _webView = webView;
         Com.Check(((delegate* unmanaged<void*, BOOL, int>)Com.Slot(controller3, 31))(controller3, BOOL.FALSE), "put_ShouldDetectMonitorScaleChanges");
-        if (_method == "mode")
+        if (UsesMode)
         {
             Com.Check(((delegate* unmanaged<void*, int, int>)Com.Slot(controller3, 35))(controller3, 1), "put_BoundsMode");
         }
@@ -261,8 +271,26 @@ internal sealed unsafe class ZoomPage : INativeView
         if (message == "loaded" && !_loaded)
         {
             _loaded = true;
+            if (MenuScale > 0)
+            {
+                Line("loaded", Elapsed());
+                Next(1);
+                return;
+            }
+
+            if (_repeat > 0)
+            {
+                Line("loaded", Elapsed());
+                StartSwitches();
+                return;
+            }
+
             Line("loaded", Elapsed());
             Next(1500);
+        }
+        else if (_repeat > 0)
+        {
+            SwitchMessage(message);
         }
         else if (message.StartsWith("frame", StringComparison.Ordinal))
         {
@@ -402,7 +430,7 @@ internal sealed unsafe class ZoomPage : INativeView
     private void SetBounds(float scale)
     {
         RECT bounds = Bounds(scale);
-        if (_method == "mode")
+        if (UsesMode)
         {
             // In UseRasterizationScale, the bounds are in the units the scale multiplies.
             bounds.right = (int)MathF.Round(_width / _dpiScale);
@@ -550,13 +578,25 @@ internal sealed unsafe class ZoomPage : INativeView
 
         try
         {
-            if (id == StepTimer)
+            if (id == HoldTimer)
+            {
+                page.EndCover();
+            }
+            else if (id == StepTimer && page.MenuScale > 0)
+            {
+                page.MenuStep();
+            }
+            else if (id == StepTimer && page._repeat > 0)
+            {
+                page.SwitchStep();
+            }
+            else if (id == StepTimer)
             {
                 page.Step();
             }
             else
             {
-                page.Line("timeout", "90 s");
+                page.Line("timeout", "the limit");
                 page.Finish();
             }
         }

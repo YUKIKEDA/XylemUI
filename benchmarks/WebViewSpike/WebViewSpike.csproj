@@ -36,7 +36,7 @@
     <Compile Remove="PartPage.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(WebViewSpikeVariant)' != 'zoom'">
-    <Compile Remove="ZoomPage.cs" />
+    <Compile Remove="ZoomPage.cs;ZoomPage.Switch.cs;ZoomPage.Menu.cs;CoverView.cs" />
   </ItemGroup>
   <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
   <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />

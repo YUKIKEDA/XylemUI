@@ -18,9 +18,24 @@ internal static class Program
         string? report = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
 #if ZOOM
         int methodAt = Array.IndexOf(args, "--method");
-        var zoom = new ZoomPage(report, methodAt >= 0 && methodAt + 1 < args.Length ? args[methodAt + 1] : "raster", args.Contains("--heavy"));
+        var zoom = new ZoomPage(
+            report,
+            methodAt >= 0 && methodAt + 1 < args.Length ? args[methodAt + 1] : "raster",
+            args.Contains("--heavy"),
+            Number(args, "--repeat", 0)
+        )
+        {
+            MenuScale = Number(args, "--menu", 0),
+            MenuRedrawn = args.Contains("--redrawn"),
+        };
+        if (args.Contains("--large"))
+        {
+            ZoomPage.Width = Number(args, "--width", 800);
+            ZoomPage.Height = Number(args, "--height", 480);
+        }
+
         return XylemApp.Run(
-            () => Column(Box().Width(ZoomPage.Width).Height(ZoomPage.Height).Draw(zoom.Draw)),
+            () => Column(Box().Width(ZoomPage.Width).Height(ZoomPage.Height).FlexShrink(0).Draw(zoom.Draw)),
             new WindowOptions(ZoomPage.Title, 800, 600)
         );
 #elif PART
@@ -34,6 +49,14 @@ internal static class Program
         return XylemApp.Run(() => View(Box().FlexGrow(1).Background(Color.FromRgb(0x404040)), 480), new WindowOptions("WebViewSpike", 800, 600));
 #endif
     }
+
+#if ZOOM
+    private static int Number(string[] args, string name, int otherwise)
+    {
+        int at = Array.IndexOf(args, name);
+        return at >= 0 && at + 1 < args.Length ? int.Parse(args[at + 1], System.Globalization.CultureInfo.InvariantCulture) : otherwise;
+    }
+#endif
 
     // The lower part has a height of its own: the window's root does not stretch the column, so a part that only grew had a height of 0
     // (the first run on a PC with a screen reported "resized 1000x0").
