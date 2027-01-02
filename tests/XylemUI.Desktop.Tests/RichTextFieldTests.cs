@@ -778,6 +778,207 @@ public sealed class RichTextFieldTests
         await app.MatchesGoldenAsync($"rich-text-field-rule-{theme}.png");
     }
 
+    /// <summary>
+    /// A press on a rule selects the rule whole, from its offset 0 to its offset 1, and the rule's box shows in the selection's color
+    /// at half its strength (design §13.1, "区切り線を押した時" and "選んだ区切り線").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of the paragraph "ab", a rule 10 high, and the paragraph "cd"; its field in red, with the focus and the caret moved
+    ///   to the start with Control+Home.
+    ///
+    /// Steps:
+    /// - Press the rule's middle; settle; read the rectangles at half the selection's color, the red ones, and the paragraphs'
+    ///   selections. Shift+Left; settle; read the red rectangle.
+    ///
+    /// Expected:
+    /// - One rectangle at half the selection's color, the rule's box within the pixel it is set on; no red one; no selection in either paragraph. After Shift+Left,
+    ///   which moves the selection's moving end back from offset 1 to its anchor at offset 0, the red caret at the rule's left.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PressOnARule_SelectsItWhole()
+    {
+        await using Field field = await Field.StartAsync(RuleDocument(), new RichTextFieldOptions(), red: true, look: TenHighRule);
+        Rect rule = field.App.Tree.WindowBoxOf(field.RowOf(1));
+
+        field.Click(rule.X + (rule.Width / 2), rule.Y + (rule.Height / 2));
+        _ = field.App.PumpAndSettle();
+        List<FillRectCommand> selected = field.RuleFills();
+        int reds = field.Fills().FindAll(static fill => fill.Color == Red).Count;
+        (int, int)?[] texts = [field.SelectionOf(0), field.SelectionOf(2)];
+        _ = field.App.Keyboard.Press(Key.Left, KeyModifiers.Shift);
+        _ = field.App.PumpAndSettle();
+        FillRectCommand caret = Assert.Single(field.Fills().FindAll(static fill => fill.Color == Red));
+
+        FillRectCommand box = Assert.Single(selected);
+
+        // The layer's box is set on whole pixels.
+        Assert.Equal((rule.X, rule.Width, rule.Height), (box.X, box.Width, box.Height));
+        Assert.Equal(rule.Y, box.Y, 0.5f);
+        Assert.Equal(0, reds);
+        Assert.Equal([null, null], texts);
+        Assert.Equal(rule.X, caret.X, 0.5f);
+    }
+
+    /// <summary>
+    /// A selected rule goes with Delete, and with Backspace, and the paragraphs around it stay (design §13.1, "区切り線を押した時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of the paragraph "ab", a rule 10 high, and the paragraph "cd"; its field with the focus.
+    ///
+    /// Steps:
+    /// - Press the rule's middle; press Delete, or Backspace.
+    ///
+    /// Expected:
+    /// - The blocks "ab" and "cd", with no rule.
+    /// </remarks>
+    /// <param name="backspace">Whether the key is Backspace rather than Delete.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectedRule_GoesWithDeleteAndBackspace(bool backspace)
+    {
+        Document document = RuleDocument();
+        await using Field field = await Field.StartAsync(document, new RichTextFieldOptions(), look: TenHighRule);
+        Rect rule = field.App.Tree.WindowBoxOf(field.RowOf(1));
+
+        field.Click(rule.X + (rule.Width / 2), rule.Y + (rule.Height / 2));
+        _ = field.App.Keyboard.Press(backspace ? Key.Back : Key.Delete);
+
+        Assert.Equal(["ab", "cd"], Texts(document));
+        Assert.DoesNotContain(document.Blocks, static block => block is RuleBlock);
+    }
+
+    /// <summary>
+    /// Typing over a selected rule puts the text in its place, as typing over any selection does (design §13.1, "区切り線を押した時",
+    /// and the editor's "打った文字の書式").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of the paragraph "ab", a rule 10 high, and the paragraph "cd"; its field with the focus.
+    ///
+    /// Steps:
+    /// - Press the rule's middle; type "x".
+    ///
+    /// Expected:
+    /// - The blocks "ab", "x", and "cd": "x" in a paragraph of its own in the rule's place.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TypingOverASelectedRule_ReplacesIt()
+    {
+        Document document = RuleDocument();
+        await using Field field = await Field.StartAsync(document, new RichTextFieldOptions(), look: TenHighRule);
+        Rect rule = field.App.Tree.WindowBoxOf(field.RowOf(1));
+
+        field.Click(rule.X + (rule.Width / 2), rule.Y + (rule.Height / 2));
+        _ = field.App.Keyboard.Type("x");
+
+        Assert.Equal(["ab", "x", "cd"], Texts(document));
+        Assert.DoesNotContain(document.Blocks, static block => block is RuleBlock);
+    }
+
+    /// <summary>
+    /// Shift and a press on a rule take the selection from its anchor over the whole rule, from above and from below (design §13.1,
+    /// "区切り線を押した時").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of the paragraph "ab", a rule 10 high, and the paragraph "cd"; its field with the focus and the caret moved to
+    ///   the start with Control+Home.
+    ///
+    /// Steps:
+    /// - Right; Shift and a press on the rule's middle; settle; read the paragraphs' selections and the rectangles at half the
+    ///   selection's color. Control+End; Left; Shift and a press on the rule's middle; settle; read them again.
+    ///
+    /// Expected:
+    /// - From above: "ab" selected from 1 to 2, "cd" not, the rule's box filled. From below: "ab" not, "cd" from 0 to 1, the rule's box
+    ///   filled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ShiftPressOnARule_ExtendsTheSelectionOverIt()
+    {
+        await using Field field = await Field.StartAsync(RuleDocument(), new RichTextFieldOptions(), look: TenHighRule);
+        HeadlessKeyboard keys = field.App.Keyboard;
+        Rect rule = field.App.Tree.WindowBoxOf(field.RowOf(1));
+        var middle = new Vector2(rule.X + (rule.Width / 2), rule.Y + (rule.Height / 2));
+
+        _ = keys.Press(Key.Right);
+        field.Press(middle, KeyModifiers.Shift);
+        _ = field.App.PumpAndSettle();
+        (int, int)?[] above = [field.SelectionOf(0), field.SelectionOf(2)];
+        int aboveFills = field.RuleFills().Count;
+        _ = keys.Press(Key.End, KeyModifiers.Control);
+        _ = keys.Press(Key.Left);
+        field.Press(middle, KeyModifiers.Shift);
+        _ = field.App.PumpAndSettle();
+        (int, int)?[] below = [field.SelectionOf(0), field.SelectionOf(2)];
+        int belowFills = field.RuleFills().Count;
+
+        Assert.Equal([(1, 2), null], above);
+        Assert.Equal(1, aboveFills);
+        Assert.Equal([null, (0, 1)], below);
+        Assert.Equal(1, belowFills);
+    }
+
+    /// <summary>
+    /// A drag from a rule selects the rule whole and the text to where the pointer is, down and up (design §13.1, "区切り線を押した時");
+    /// back over the rule, the rule alone stays selected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A document of the paragraph "ab", a rule 10 high, and the paragraph "cd"; its field with the focus.
+    ///
+    /// Steps:
+    /// - Press the rule's middle; move to between "c" and "d"; settle; read the paragraphs' selections and the rectangles at half the
+    ///   selection's color. Move back to the rule's middle; settle; read them. Move to between "a" and "b"; release; settle; read them.
+    ///
+    /// Expected:
+    /// - Down: "ab" not selected, "cd" from 0 to 1, the rule's box filled. Back on the rule: neither paragraph, the rule's box filled.
+    ///   Up: "ab" from 1 to 2, "cd" not, the rule's box filled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DragFromARule_SelectsItAndTheTextToThePointer()
+    {
+        await using Field field = await Field.StartAsync(RuleDocument(), new RichTextFieldOptions(), look: TenHighRule);
+        HeadlessPointer pointer = field.App.Pointer;
+        Rect rule = field.App.Tree.WindowBoxOf(field.RowOf(1));
+        Vector2 middle = new(rule.X + (rule.Width / 2), rule.Y + (rule.Height / 2));
+
+        Move(pointer, middle);
+        pointer.Down();
+        Move(pointer, field.PointAt(2, 1));
+        _ = field.App.PumpAndSettle();
+        ((int, int)?[], int) down = ([field.SelectionOf(0), field.SelectionOf(2)], field.RuleFills().Count);
+        Move(pointer, middle);
+        _ = field.App.PumpAndSettle();
+        ((int, int)?[], int) back = ([field.SelectionOf(0), field.SelectionOf(2)], field.RuleFills().Count);
+        Move(pointer, field.PointAt(0, 1));
+        pointer.Up();
+        _ = field.App.PumpAndSettle();
+        ((int, int)?[], int) up = ([field.SelectionOf(0), field.SelectionOf(2)], field.RuleFills().Count);
+
+        Assert.Equal([null, (0, 1)], down.Item1);
+        Assert.Equal(1, down.Item2);
+        Assert.Equal([null, null], back.Item1);
+        Assert.Equal(1, back.Item2);
+        Assert.Equal([(1, 2), null], up.Item1);
+        Assert.Equal(1, up.Item2);
+    }
+
+    // The paragraph "ab", a rule, and the paragraph "cd".
+    private static Document RuleDocument() => new(Paragraph("ab"), new RuleBlock(), Paragraph("cd"));
+
+    // A look whose rule is an empty box 10 high.
+    private static readonly DocumentLook TenHighRule = DocumentLook.Plain with { Rule = static () => Elements.Box().Height(10) };
+
+    private static void Move(HeadlessPointer pointer, Vector2 point) => pointer.Move((int)MathF.Round(point.X), (int)MathF.Round(point.Y));
+
     private static ParagraphBlock Paragraph(string text) => new(new InlineText(text));
 
     private static string[] Texts(Document document) =>
@@ -906,6 +1107,31 @@ public sealed class RichTextFieldTests
 
         // Whether the placeholder is hidden.
         public bool PlaceholderHidden() => App.Tree.WrittenStyleOf(App.Find("Hint").Node).Hidden;
+
+        // The rectangles the last frame filled in the selection's color at half its strength, a selected rule's.
+        public List<FillRectCommand> RuleFills()
+        {
+            Color color = App.Tree.TextEditing.SelectionBackground;
+            Color half = color with { A = (byte)(color.A / 2) };
+            return Fills().FindAll(fill => fill.Color == half);
+        }
+
+        // The point in the middle of the line at an offset of the text of the block at an index.
+        public Vector2 PointAt(int index, int offset)
+        {
+            NodeHandle leaf = LeafOf(index);
+            Rect box = App.Tree.WindowBoxOf(leaf);
+            Rect caret = TextCaret.CaretGeometry(App.Tree.Nodes.GetRef(leaf).Text!, offset, Affinity.Downstream).Rect;
+            return new Vector2(box.X + caret.X, box.Y + caret.Y + (caret.Height / 2));
+        }
+
+        // Presses and releases the left button at a point of the window with modifiers.
+        public void Press(Vector2 point, KeyModifiers modifiers)
+        {
+            App.Pointer.Move((int)MathF.Round(point.X), (int)MathF.Round(point.Y), modifiers);
+            App.Pointer.Down(modifiers: modifiers);
+            App.Pointer.Up(modifiers: modifiers);
+        }
 
         // Presses and releases the left button at a point of the window.
         public void Click(float x, float y)

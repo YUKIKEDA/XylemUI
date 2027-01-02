@@ -112,6 +112,9 @@ public static partial class Primitive
 
         private bool _dragging;
         private DocumentPosition _dragAnchor;
+
+        // The rule a drag started on, which the selection keeps whole, from its side away from the pointer.
+        private BlockId? _dragRule;
         private Signal<int>? _canEpoch;
 
         // Whether the field has had the focus, after which the caret comes back where it was (design §13.1, "初めのキャレット").
@@ -1243,9 +1246,44 @@ public static partial class Primitive
             return _editor.Delete(forward, now);
         }
 
-        // The position under a point of the window: in the laid out block of text nearest it up or down, at the nearest character. A
-        // press on a rule puts the caret in the block of text nearest it, not at the rule's positions (提案（オーナーの確認待ち）,
-        // design §13.1, "区切り線を押した時").
+        // The rule whose box holds a point of the window up or down; null for none. A press on it selects it whole (decided by the
+        // owner, Issue #2026 comment 8301344776; design §13.1, "区切り線を押した時").
+        private BlockId? RuleAt(Vector2 point)
+        {
+            foreach (BlockRow row in _rows.Values)
+            {
+                if (
+                    !row.IsRule
+                    || row.Caret.IsNone
+                    || !_tree.Nodes.IsAlive(row.Caret)
+                    || !(_everyBlock || (_list.Host is { } host && host.LaysOut(row.Node, out _)))
+                )
+                {
+                    continue;
+                }
+
+                float top = WindowOrigin(_tree, row.Caret).Y;
+                if (point.Y >= top && point.Y < top + _tree.Nodes.GetRef(row.Caret).Layout.Rect.Height)
+                {
+                    return row.Id;
+                }
+            }
+
+            return null;
+        }
+
+        // The side of a rule away from another position, which a selection from that position to it takes so that it holds the rule
+        // whole (導いた: a selection that ends on a rule holds all of it, as the press on one selects it whole).
+        private DocumentPosition FarSide(BlockId rule, DocumentPosition from)
+        {
+            int index = TopIndex(rule);
+            int at = TopIndex(from.Block);
+            bool before = at < index || (from.Block == rule && from.Offset == 0);
+            return new DocumentPosition(rule, before ? 1 : 0);
+        }
+
+        // The position under a point of the window off the rules: in the laid out block of text nearest it up or down, at the nearest
+        // character.
         private DocumentPosition? PositionAt(Vector2 point)
         {
             BlockRow? nearest = null;
@@ -1300,16 +1338,38 @@ public static partial class Primitive
             e.StopPropagation();
             CommitComposition();
             LayoutEngine.RunLayoutPass(_tree);
-            if (PositionAt(WindowOrigin(_tree, _field) + e.LocalPosition) is not { } position)
+            Vector2 point = WindowOrigin(_tree, _field) + e.LocalPosition;
+            bool extend = (e.Modifiers & KeyModifiers.Shift) != 0;
+            DocumentSelection selection;
+            _dragRule = null;
+            if (RuleAt(point) is { } rule)
+            {
+                // A press selects the rule whole; with Shift, the selection goes from its anchor over the rule.
+                if (extend)
+                {
+                    _dragAnchor = _editor.Selection.Anchor;
+                    selection = new DocumentSelection(_dragAnchor, FarSide(rule, _dragAnchor));
+                }
+                else
+                {
+                    _dragRule = rule;
+                    _dragAnchor = new DocumentPosition(rule, 0);
+                    selection = new DocumentSelection(_dragAnchor, new DocumentPosition(rule, 1));
+                }
+            }
+            else if (PositionAt(point) is { } position)
+            {
+                _dragAnchor = extend ? _editor.Selection.Anchor : position;
+                selection = new DocumentSelection(_dragAnchor, position);
+            }
+            else
             {
                 return;
             }
 
-            bool extend = (e.Modifiers & KeyModifiers.Shift) != 0;
-            _dragAnchor = extend ? _editor.Selection.Anchor : position;
             _dragging = true;
             _preferredX = null;
-            _ = _editor.Select(new DocumentSelection(_dragAnchor, position));
+            _ = _editor.Select(selection);
             Update(reveal: true);
         }
 
@@ -1320,9 +1380,33 @@ public static partial class Primitive
                 return;
             }
 
-            if (PositionAt(WindowOrigin(_tree, _field) + e.LocalPosition) is { } position && position != _editor.Selection.Focus)
+            Vector2 point = WindowOrigin(_tree, _field) + e.LocalPosition;
+            BlockId? rule = RuleAt(point);
+            DocumentPosition focus;
+            if (rule is { } over)
             {
-                _ = _editor.Select(new DocumentSelection(_dragAnchor, position));
+                focus =
+                    _dragRule == over
+                        ? new DocumentPosition(over, 1)
+                        : FarSide(over, _dragRule is { } start ? new DocumentPosition(start, 0) : _dragAnchor);
+            }
+            else if (PositionAt(point) is { } position)
+            {
+                focus = position;
+            }
+            else
+            {
+                return;
+            }
+
+            // A drag from a rule holds the rule whole: from its side away from the pointer (導いた).
+            DocumentPosition anchor = _dragRule is { } from
+                ? new DocumentPosition(from, _dragRule == rule || TopIndex(focus.Block) > TopIndex(from) ? 0 : 1)
+                : _dragAnchor;
+            var selection = new DocumentSelection(anchor, focus);
+            if (selection != _editor.Selection)
+            {
+                _ = _editor.Select(selection);
                 Update(reveal: true);
             }
         }

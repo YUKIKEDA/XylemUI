@@ -216,7 +216,7 @@ internal sealed class DocumentEditor : IDocumentEditor, IDisposable
 
         // The rule is the character after its offset 0 and before its offset 1. At its other side, a block of text beside it takes the
         // caret, at its end before the rule or its start after it, and nothing is deleted (decided by the owner, Issue #2026); a rule
-        // beside it is deleted (提案（オーナーの確認待ち）).
+        // beside it is deleted (decided by the owner, Issue #2026 comment 8302058239).
         int index = TopIndex(block.Id);
         if (forward == (caret.Offset == 0))
         {

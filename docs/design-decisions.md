@@ -6343,7 +6343,7 @@ Rejected:
   - `Anchor` と `Active`。WinUI は、動く端を「active end」と呼ぶ（Microsoft Learn の `SelectionOptions` の頁、`StartActive`）。ただし同じ列挙の `Active` は「欄がフォーカスを持つ」の意味でもあり、読んだ編集器（Lexical、ProseMirror、super_editor）に、端の名前に `Active` を使う物は無い
 
 Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8285031252)。設計書 §13.1「区切りの線の位置」）:
-  区切りの線の前（`Offset` 0）で Backspace、後（`Offset` 1）で Delete を押し、その側の隣が文字のブロックの時は、キャレットをそのブロックの終わり（前の時）か始まり（後の時）へ動かし、何も消さない。隣も線の時の動きは決めていない（提案（オーナーの確認待ち）: その線を消す）。
+  区切りの線の前（`Offset` 0）で Backspace、後（`Offset` 1）で Delete を押し、その側の隣が文字のブロックの時は、キャレットをそのブロックの終わり（前の時）か始まり（後の時）へ動かし、何も消さない。隣も線の時は、その線を消す（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8302058239)）。
 
 Reason:
   線の上のキャレットが行き止まりにならず、隣の段落の文字を、線を越えて 1 字消すこともない。上流で線の前と後にキャレットを持つのは super_editor だけで、同じくキャレットを前か後のブロックへ動かす（`068a20d3` の `super_editor/lib/src/default_editor/common_editor_operations.dart` 1174 行目と 1258〜1298 行目の前へ、947〜953 行目の後へ）。ProseMirror・Tiptap・Lexical は、線を 1 つのノードの選択で持つので、この位置が無い。
@@ -6363,6 +6363,18 @@ Reason:
 Rejected:
   - 線だけを選択の色で描き直す（案 B）。線は 1 画素ほどの太さなので、選んだことが目に入りにくい。箱の面を塗る文字の選択と並ぶと、線の所だけ選択が切れて見える。読んだ 3 つの編集器に、この形は無い
   - 線の箱を枠で囲む（案 C）。ProseMirror は選んだノードに輪郭を描き（prosemirror-view `ca4c78e9` の `style/prosemirror.css` 29〜31 行目の `.ProseMirror-selectednode`）、Lexical の見本のテーマも選んだ線に輪郭を描く（`37b28658` の `packages/lexical-playground/src/themes/PlaygroundEditorTheme.css` 747〜750 行目）。どちらも、線だけを選ぶ別の選択（`NodeSelection`）の時の見た目で、文字と一緒に選んだ時の見た目ではない。XylemUI は別の選択の型を持たない（上の「区切りの線の位置」）ので、文字の選択と続く面の方が合う
+
+## 区切り線を押した時（行 RT1、Issue #2026）
+
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8301344776)。設計書 §13.1「区切り線を押した時」）:
+  書式のある文字を編集する欄で区切りの線を押すと、線の全体（`Offset` 0 から 1 まで）を選ぶ。Delete か Backspace で線が消える。
+
+Reason:
+  ProseMirror と Lexical は、押すと線そのものを選ぶ。ProseMirror は `selectClickedLeaf` が atom のノードを `NodeSelection` で選び（prosemirror-view `ca4c78e9` の `src/input.ts` 194〜202 行目）、Lexical は CLICK_COMMAND で線を `NodeSelection` に入れる（`37b28658` の `packages/lexical-extension/src/HorizontalRuleExtension.ts` 116〜135・180〜188 行目）。XylemUI は別の選択の型を持たないが、線の前と後の 2 つの位置があるので、0 から 1 までの選択で同じことができる。見た目は決定済みの「選んだ区切り線の見た目」のとおりで、新しい型も見た目も要らない。
+
+Rejected:
+  - 押した側の線の端にキャレットを置く。super_editor（`068a20d3`）は、押した点に近い位置に畳んだキャレットを置き（`super_editor/lib/src/default_editor/document_gestures_mouse.dart` の `_onTapUp`）、線の中では箱の左半分を upstream、右半分を downstream にする（`box_component.dart` 248〜256 行目の `getPositionAtOffset`）。読んだ 3 つの編集器のうち 1 つだけで、線を消すには、押した後にもう 1 回キーで選ぶ必要がある
+  - いちばん近い文字のブロックにキャレットを置く（2 本目の最初の実装）。読んだ 3 つのどれとも違い、押しても線を選ぶ方法が無い
 
 ## 伸ばした辺から絵の高さを決める（Issue #2270）
 

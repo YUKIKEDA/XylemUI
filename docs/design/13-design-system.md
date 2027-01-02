@@ -6675,7 +6675,11 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 - **段落の移動（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)）、名前は決定（[コメント 8297769512](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297769512)））:** Ctrl+↑ は今の段落の頭へ行き、頭にいればもう 1 回で前の段落の頭へ行く。Ctrl+↓ は次の段落の頭へ行き、最後の段落では文書の終わりへ行く（最後の段落での動きは作り手の選択）。Shift を足すと選択を広げる。見出しも段落として数え、区切りの線は飛ばす。動作は `text::MoveParagraphUp`・`MoveParagraphDown`・`SelectParagraphUp`・`SelectParagraphDown` である
 - **選択の見た目（決定（[コメント 8297358751](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297358751)））:** 段落をまたぐ選択では、選択の中の空の段落と、選択が越えていく段落の終わりに、空白 1 つ分の幅を選択の色で塗る。選択の最後の段落の終わりには塗らない
 - **選んだ区切り線（決定（[コメント 8300829775](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8300829775)））:** 選択が区切り線を含む時は、線の箱の全体に、選択の色を半分の強さで重ねる。super_editor の `SelectableBox` と同じ形である（`068a20d3` の `super_editor/lib/src/default_editor/box_component.dart` 309・316 行目）。退けた形は `docs/design-decisions.md` の「選んだ区切り線の見た目」にある
-- **区切り線を押した時（提案（オーナーの確認待ち））:** 今は、押した点にいちばん近い文字のブロックの、いちばん近い文字にキャレットを置く。線の位置（`Offset` 0 と 1）にはキャレットを置かない
+- **区切り線を押した時（決定（[コメント 8301344776](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8301344776)））:** 線の箱を押すと、線の全体を選ぶ（`Anchor` が `Offset` 0、`Focus` が `Offset` 1）。選んだ線は「選んだ区切り線」の見た目になり、Delete でも Backspace でも消える。上で文字を打つと、ほかの選択と同じく、線が打った文字に置き換わる。ProseMirror と Lexical も、押すと線そのものを選ぶ。退けた形は `docs/design-decisions.md` の「区切り線を押した時」にある
+  - Shift を押しながら線を押すと、選択の `Anchor` から線の全体までを選ぶ。`Focus` は、線の `Anchor` から遠い側（上からなら `Offset` 1、下からなら 0）に置く（導いた）
+  - 線から押してドラッグすると、線の全体と、ポインタのある所までを選ぶ。`Anchor` は線のポインタから遠い側に置く。ポインタが線の上に戻ると、線だけを選ぶ（導いた）
+  - 文字からドラッグして線に来た時も、`Focus` を線の遠い側に置き、線の全体を選ぶ（導いた）
+  - ブロックの間の隙間を押した時は、今までどおり、いちばん近い文字のブロックの、いちばん近い文字にキャレットを置く（導いた）
 - **初めのキャレット（決定（[コメント 8297398692](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297398692)））:** 欄に初めてフォーカスが来た時は、キャレットを文書の終わりに置く。2 回目からは、前にいた所へ戻す。押して来た時は、押した所に置く
 - **案内の文字（決定（[コメント 8297398692](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8297398692)））:** `Placeholder` は、文書が空の段落 1 つだけの時に出す。変換中は隠す。空の段落が 2 つある時や、ブロックが無い時は出さない
 
@@ -6766,7 +6770,7 @@ public sealed record ClipboardImage(ReadOnlyMemory<byte> Data, string MediaType)
 
 **区切りの線の位置（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8118368133)））:** `RuleBlock` の位置は、`Offset` が 0（線の前）と 1（線の後）の 2 つである。0 から 1 までの選択が、線の全体を選ぶ。選択の型は `DocumentSelection` の 1 つのままで、9 巡目の「区切りの線は、選んで消せる」をこの形で行う。super_editor も、線や画像のような箱を upstream と downstream の 2 つの位置で持つ（`default_editor/box_component.dart` 17・25・28 行目）
 
-- 線の横のキー（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8285031252)））: 線の 0 で Backspace、線の 1 で Delete を押し、その側の隣が文字のブロックの時は、キャレットをそのブロックの終わり（前）か始まり（後）へ動かし、何も消さない。super_editor も、キャレットを隣のブロックへ動かす（`default_editor/common_editor_operations.dart` 1174・947〜953 行目）。隣も線の時は、その線を消す（提案（オーナーの確認待ち））。線の 1 で Backspace、線の 0 で Delete、線の後ろの段落の先頭で Backspace、前の段落の終わりで Delete は、線を消す（導いた。線を 1 文字として扱う）
+- 線の横のキー（決定（[答え](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8285031252)））: 線の 0 で Backspace、線の 1 で Delete を押し、その側の隣が文字のブロックの時は、キャレットをそのブロックの終わり（前）か始まり（後）へ動かし、何も消さない。super_editor も、キャレットを隣のブロックへ動かす（`default_editor/common_editor_operations.dart` 1174・947〜953 行目）。隣も線の時は、その線を消す（決定（[コメント 8302058239](https://github.com/YUKIKEDA/XylemUI/issues/2026#issuecomment-8302058239)））。線の 1 で Backspace、線の 0 で Delete、線の後ろの段落の先頭で Backspace、前の段落の終わりで Delete は、線を消す（導いた。線を 1 文字として扱う）
 
 **編集の仕組み:**
 
