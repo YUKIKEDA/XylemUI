@@ -7,6 +7,10 @@ namespace XylemUI;
 
 internal static partial class LayoutEngine
 {
+    // The distance between two tab stops of a text, in its font sizes (design §4.12, "Tab stops"): WinUI's, four times the size of
+    // the paragraph's font (TextParagraphProperties.h lines 130 to 133).
+    private const float TabStops = 4;
+
     // A text leaf's content (design §3.2, "Text leaves"): its lines at the width the input gives, from the two caches. A known
     // width breaks the text there; otherwise a definite space does, a min-content space breaks it at its min-content width, and a
     // max-content space only at its hard line breaks. A commit marks the entry it used, which is then not overwritten.
@@ -86,6 +90,14 @@ internal static partial class LayoutEngine
             return;
         }
 
+        JustifyAgain(context, leaf, result, cache, justify);
+    }
+
+    // Lays the committed lines of a leaf that is or was justified out again when their width changed. Not inlined: every layout pass
+    // calls the method above for every text leaf, which would then save the registers and clear the stack this one needs.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void JustifyAgain(TextContext context, TextLeaf leaf, ShapingResult result, LineBreakCache cache, bool justify)
+    {
         LineBreakEntry entry = cache[cache.Committed];
         float width = justify ? cache.ContentWidth : float.NaN;
         if (width.Equals(entry.JustifiedWidth))
@@ -93,8 +105,9 @@ internal static partial class LayoutEngine
             return;
         }
 
-        // From the lines as laid out, not by taking the old room off again, which would leave a rounding error in the advances.
-        if (!float.IsNaN(entry.JustifiedWidth))
+        // From the lines as laid out, not by taking the old room off again, which would leave a rounding error in the advances. The
+        // gaps are between neighbors of the text, so lines put in the order they are drawn are laid out again too.
+        if (!float.IsNaN(entry.JustifiedWidth) || result.IsBidi)
         {
             if (leaf.Trimming == TextTrimming.None)
             {
@@ -102,7 +115,7 @@ internal static partial class LayoutEngine
             }
             else
             {
-                LayLines(context, leaf, result, entry);
+                LayInTextOrder(context, leaf, result, entry);
             }
         }
 
@@ -114,12 +127,20 @@ internal static partial class LayoutEngine
             cache.WasJustified = true;
         }
 
+        context.Order.Order(result, entry.Trim, entry.Layout);
+
         entry.JustifiedWidth = width;
     }
 
     // Breaks a leaf's text into lines at an entry's width and lays them out, cut with an ellipsis when the leaf is trimmed and none
-    // widened.
+    // widened, with the glyphs in the order they are drawn (design §4.2).
     private static void LayLines(TextContext context, TextLeaf leaf, ShapingResult result, LineBreakEntry entry)
+    {
+        LayInTextOrder(context, leaf, result, entry);
+        context.Order.Order(result, entry.Trim, entry.Layout);
+    }
+
+    private static void LayInTextOrder(TextContext context, TextLeaf leaf, ShapingResult result, LineBreakEntry entry)
     {
         if (leaf.Trimming == TextTrimming.None)
         {
@@ -294,10 +315,16 @@ internal static partial class LayoutEngine
             shaped.FontGeneration = generation;
         }
 
-        if (shaped.Valid)
-        {
-            return shaped;
-        }
+        return shaped.Valid ? shaped : ShapeText(context, leaf, shaped);
+    }
+
+    // Shapes the text of a leaf whose cache holds none. Not inlined: every measurement of every text leaf calls the method above,
+    // which would then clear the stack this one needs.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ShapedTextCache ShapeText(TextContext context, TextLeaf leaf, ShapedTextCache shaped)
+    {
+        // The lines of a text that only its direction changed are still there (TextLeaf.SetPlacement).
+        leaf.LineBreaks?.Drop();
 
         TextStyleKey style = leaf.Style;
         ReadOnlySpan<char> text = leaf.Text;
@@ -374,6 +401,8 @@ internal static partial class LayoutEngine
             FillRooms(context, ranges);
         }
 
+        context.Order.Cut(text, leaf.RightToLeft, fromContent: true, leaf.JoinsLines, context.Runs, context.RunStyles);
+
         // Not known while the result is written, which a font that cannot be shaped with stops.
         shaped.FontsKnown = false;
         result.Shape(
@@ -383,7 +412,8 @@ internal static partial class LayoutEngine
             context.Shaper,
             context.Breaker,
             CollectionsMarshal.AsSpan(context.Rooms),
-            CollectionsMarshal.AsSpan(context.RoomWidths)
+            CollectionsMarshal.AsSpan(context.RoomWidths),
+            TabStops * style.Size
         );
         shaped.FontsKnown = whole;
         (float min, float max) = result.IntrinsicWidths(context.Shaper);
@@ -520,7 +550,7 @@ internal static partial class LayoutEngine
     }
 
     // Lays a committed text leaf's inline objects out at the sizes they were measured to, each in its room: right of the glyphs
-    // before it on its line from the line's left edge (design §4.12), and up or down by its alignment (design §4.8).
+    // before it on its line from the first glyph's left (design §4.12), and up or down by its alignment (design §4.8).
     private static void PlaceInlines(UiTree tree, NodeHandle handle, TextLeaf leaf, TextRanges ranges, Edges paddingBorder)
     {
         if (leaf.Shaped?.Result is not { } result || leaf.LineBreaks is not { Committed: >= 0 } cache)
@@ -540,7 +570,7 @@ internal static partial class LayoutEngine
         {
             (float height, float baseline) = TextLine(leaf, result, line.Span);
             LineMetrics metrics = LineMetricsOf(result, line.Span);
-            float pen = leaf.LineLeft(line.Width);
+            float pen = leaf.FirstPen(line);
             if (trim.Trimmed)
             {
                 // A line that shows no glyph, narrower than the ellipsis, holds it as an empty box at its left edge.
@@ -555,6 +585,8 @@ internal static partial class LayoutEngine
                 }
                 else if (glyph.IsPlaceholder)
                 {
+                    // The rooms of a line in another order than the text's are not found in theirs.
+                    next = line.Span.Turned ? 0 : next;
                     while (next < inlines.Length && inlines[next].Position < glyph.Cluster)
                     {
                         next++;

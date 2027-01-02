@@ -699,6 +699,8 @@ Rejected:
   - 線の太さをそろえるために、レイアウトの全部の大きさを画素に合わせる（GPUI は書いた長さを、WinUI は測った大きさを丸める。すべての配置が倍率で変わる。線の部品で太さを丸めれば、線はそろう。行 W3、同じ決定）
   - 枠は描く太さだけを丸め、中身は丸めない太さの内側に置く（150 % では、枠に接して地を塗る子が、置く場所の半分で枠の 1 画素を隠す。WinUI・Avalonia・GPUI は中身も丸めた枠の内側に置く）、太さ 0.4 の枠や線を 0 画素にする（WinUI と Avalonia。線が消える）。行 W3、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7995337379)
   - 区切り線の太さだけを描く時に丸め、レイアウトでは論理座標のままの場所を取る（太さ 1 の線の箱は、150 % では置く場所の半分で 1 画素の場所しか持たない。2 画素の線は前か後の兄弟に重なり、切り抜きの端では 1 画素になる。どの辺にそろえても消えない。行 W3、2026-12-23 にオーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-7996809476)）
+  - 線の印を Core の内部に置き、`Theme.Fluent` に Core の内部を見せる（公開の API は増えないが、アプリや別のテーマが作る線は、125 % や 150 % で太さが場所によって変わったままになる。行 W3、オーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-8014176707)）
+  - 描く関数の中の線を、印を付けた要素に作り替える（公開の API は増えないが、`Slider` は目盛り 1 つごとに要素が 1 つ増え、レイアウトと描く段の費用が目盛りの数だけ増える）、描く関数の中の線をそろえない（`Slider` の目盛りや `Tabs` の選択の線の太さが、125 % や 150 % で場所によって変わったままになる）。行 W3、オーナーが決定、[Issue #1779 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1779#issuecomment-8014254492)
 
 ---
 
@@ -788,6 +790,20 @@ Rejected:
   - 開いた後の位置と状態を読む口を持たない（行 DK1 が浮いた窓の位置を次の起動で戻せない。同じ PR）、全画面を状態に入れない（GPUI の `WindowBounds::Fullscreen` と Avalonia の `WindowState.FullScreen` は持ち、持たないとアプリが Win32 を直に呼ぶ。同じ PR）
   - `XylemApp.OnAction` に `can` を持たせない（メニューとコマンドパレットが、アプリの段の動作を今受けられるかを問えず、受けられない動作の項目が Enabled に見える。行 B1 の `OnActionsOf<T>` は `can` を持つ。同じ PR）
   - 持ち主のある窓の閉じる問いを、窓のハンドルのイベントで受ける（MW1-i。同じ PR。持ち主のある窓は宣言する要素で開き、アプリは `WindowHandle` を持たないので、イベントを付ける相手が無い。`Window` の要素からハンドルを返すと、宣言の形と命令の形が混ざる）
+
+Decision（窓の大きさの範囲。2026-12-27 と 2027-01-02 にオーナーがすべて推奨のとおりに決定。[書き方と最大](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120140150)・[固定の窓](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8120199010)・[開く大きさと最大化](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285030404)・[開いた後の変更](https://github.com/YUKIKEDA/XylemUI/issues/1630#issuecomment-8285092860)。設計書 §6.0.1「窓の大きさの範囲」）:
+  最小と最大を 1 つの値 `WindowSizeLimits` で渡し、開いた後も変えられる。最大化は最大の大きさで止まる。最小と最大が同じ窓は、最大化のボタンが灰色で押せない。
+
+Reason:
+  1 つの値なら、最小と最大の食い違いを 1 か所で調べられる。範囲の外の大きさを残さなければ、利用者が端に触れた時に窓の大きさが急に変わらない。
+
+Rejected:
+  - 欄を 1 つずつ並べる（Avalonia の `MinWidth`・`MinHeight`・`MaxWidth`・`MaxHeight` の形）
+  - 最小だけを決められるようにする（GPUI の `window_min_size` の形）
+  - 窓の中身が収まる大きさから、最小を自動で決める（GTK の形）
+  - 固定の窓の最大化のボタンを、押せる見た目のまま残す（押しても何も起きないボタンになる）
+  - 開いた後に範囲を変えても今の大きさのまま残し、利用者が次に端を引いた時に合わせる（端に触れた時に、窓の大きさが急に変わる）
+  - 最大化している窓が固定になった時、元に戻すボタンもすぐ灰色にする（利用者が窓を元の大きさに戻せなくなる。上流の動きは調べていない）
 
 ---
 
@@ -4387,6 +4403,7 @@ Rejected:
   - フレームごとに新しい `GradientBrush` を作る（フレームの経路で確保する）
   - 塗りの命令を 2 回重ねて入れ替える（半透明の色で、途中の濃さがずれる）
   - 重ねる層の数に上限を置き、超えたら割合の小さい層を捨てる（捨てた時に色が飛ぶ。種類と色空間の組ごとに 1 つの層なら、多くても 6 つで、捨てる層が無い）
+  - グラデーションを重ねる所だけを別のシェーダに分け、最初に使う時に作る（NVIDIA で 1 回だけ増える約 1.8 MB を、使わないアプリから無くす見込みの形。変化が始まる最初のフレームにシェーダを作る時間が入り、変化の間は描く命令も分かれる。1 回だけで増え続けないので、残すことにした。2027-01-01 の[決定](https://github.com/YUKIKEDA/XylemUI/issues/2227#issuecomment-8282354297)。Flutter の Impeller は種類ごとにシェーダを分け、GPUI は 1 つのシェーダの中で描く）
 
 ---
 
@@ -5422,6 +5439,8 @@ Rejected:
   - WebView2 の COM を source-generated COM（`[GeneratedComInterface]`、`[GeneratedComClass]` と `StrategyBasedComWrappers`）で宣言する（行 F1 と同じ理由。インターフェイスの属性をリフレクションで読み、F1 では実行ファイルが 0.43 MB 増え、値を `object` に箱詰めした。上の「OS から呼ばれる COM を source-generated COM で書く」と「source-generated COM（Avalonia の形）」、`.cursor/rules/interop.mdc` 23 行目。設計書 §5.0.6 の 11）
   - NuGet の .NET の包み `Microsoft.Web.WebView2.Core` で COM を呼ぶ（2026-12-23 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/172#issuecomment-7999008541 。行 NV0 で、包みを使う exe は NativeAOT で発行できたが、ILC が包みの中に IL2104・IL3000・IL3002 を出し、走らせると環境を作る最初の呼び出しが「COM Interop requires ComWrapper instance registered for marshalling.」の `NotSupportedException` を投げた。動かすには `ComWrappers.RegisterForMarshalling` の COM ラッパーを書き、包みが型を変える先のインターフェイスをすべて実装し、handler ごとに vtable を作る。包み 1.0.3912.50 には `ICoreWebView2` で始まる名前が 443 個、うち handler が 89 個ある。試作は、関数ポインターと `[UnmanagedCallersOnly]` の handler で自分で宣言し、7 つのインターフェイス、429 行で足りた。Microsoft の公式の NativeAOT の対応は検索で見つからず、WebView2Feedback の issue の一覧は読んでいない。Avalonia も包みを使わず COM を直に呼ぶ。設計書 §5.0.6 の 11）
   - ローダーを C# で書き直す（公式のローダーのソースは無く、書き直した例の jchv/OpenWebView2Loader@fb3a1687 は文書に無い `EmbeddedBrowserWebView.dll` の出口を呼ぶ（`Source/WebView2Loader.cpp` 633〜665 行目）。ランタイムの更新で壊れうる）
+  - `ClipOut` の中の頁を出さない（2026-12-27 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1809#issuecomment-8115300356 。くり抜けないので全体を見せる。出さない形は、見た目の誤りは無いが、頁が使えなくなる）
+  - 薄くなる箱の中で重なる 2 つの頁を、下の頁が透けないようにまとめて薄くする（同じ決定。箱ごとに visual をまとめ、出入りのたびに木を組み替えることになる。起きるのは、重なった頁が薄くなる間だけである）
   - 頁の中身を窓の UIA の木に入れるために、子の窓（HWND）に置く形へ戻す（2026-12-25 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/issues/1808#issuecomment-8068834557 。visual の形を選んだ時の「provider をノードの下に置けば頁が木に入る」という前提は、行 NV0 の測りで成り立たなかった。WinUI 3 の `WebView2` も、頁を窓の木に入れず、ブラウザーのプロセスの別の最上位の要素に出す。子の窓にすると、頁は窓の木の子として入るが、上の理由のとおり、メニューとポップアップを頁の上に開けず、角の丸みと不透明度も効かない。NVDA は visual の形でも頁を読んだ。ナレーターが読めない時は改めて伺う。設計書 §5.0.6 の 8 の「前提の訂正」と 12）
   - XylemUI の中で AccessKit の根を包む provider を持つ（根の provider は外に出ない作りで、`accesskit_windows` 0.35.1 の `adapters/windows/src/adapter.rs` 618〜626 行目。`WM_GETOBJECT` の答え方から書き直し、AccessKit を上げるたびに確かめる。同じ問題は macOS にもある、AccessKit の issue #859）
 
@@ -5853,6 +5872,7 @@ Rejected:
   - 欄の誤りを、欄の中で見せるだけにする（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071201)）。欄を自分の画面に置いたアプリが、誤りのまま保存できる
   - `WeekOfMonth` と `MonthOfYear`（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090071593)）。`Week` の型が `RecurrenceWeek` なので、短い名前でも週の番号と読み違えない
   - 週の区切りを `FirstDayOfWeek` と呼ぶ（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072003)）。予定表の同じ名前の欄は、並べ方だけを変える
+  - 終日で、画面で表せない決まりの予定の始まりの日を、「終了」の欄で読まない（[問い](https://github.com/YUKIKEDA/XylemUI/issues/2259#issuecomment-8285031635)）。始まりの日は文字なので、Tab だけで進む人には聞く所が無い
   - 1 日より細かい決まりを、読む時に断る（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090072424)）。元の決まりを、そのまま書き戻せない
   - `excludedDates` や `convertUntil` のような長い名前（[問い](https://github.com/YUKIKEDA/XylemUI/pull/2051#issuecomment-8090073048)）。短い名前でも、呼ぶ所で意味が読める
 
@@ -6331,3 +6351,16 @@ Reason:
 Rejected:
   - 隣の段落の、線に近い 1 字を消す。キャレットの側と逆の線を越えて文字が消え、どこが消えたかが見えない
   - 何もしない（キャレットも動かさない）。Backspace を押し続けても、キャレットが線の前から先へ進まない
+
+## 伸ばした辺から絵の高さを決める（Issue #2270）
+
+Decision（[2026-12-27 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8120361434)。設計書 §5「大きさ」）:
+  大きさを指定しない `Image` は、容器が伸ばして決めた辺（Flex の交差軸の stretch、Block の auto の幅）を指定した辺と数え、もう一方を比から決める。幅 30 の Block の中の 40×20 の絵は 30×15、幅 60 の Block の中では 60×30 になる（広い Block で広がるのは、[2027-01-01 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2270#issuecomment-8283696513)）。広げたくない時は、`Width` か `MaxWidth` を指定する。絵の測る関数は、レイアウトの時にも決まった大きさを受け取る。ほかの測る関数と文字の葉は、今までどおり Taffy の形で、レイアウトの時は空きだけで測る（Taffy の fixture の、文字に似た測る関数が Chrome と合うため）。
+
+Reason:
+  伸ばした Flex の列の中の絵（CSS も 30×15）と、Block の中の絵が同じ大きさになる。Flutter の `Image`（きつい幅の制約で比を保つ）と Avalonia の `Image`（`Stretch.Uniform`）も比を保つ。今の 30×20 は、絵の上下に空きを作り、比とも CSS とも合わない。
+
+Rejected:
+  - Chromium の `img` の形（置き換え要素の auto の幅は、絵の幅のまま。40×20 で Block からはみ出す）。伸ばした Flex の列の中の絵（30×15）と値が変わる
+  - 絵より広い Block では広げない形（CSS のふつうの Block の `img` は、auto の幅が絵の幅のまま。CSS 2.1 §10.3.2。幅 60 の Block で 40×20）。伸ばした Flex の列の中の絵（CSS でも 60×30）と、Box と Column で大きさが変わる。WinUI と Avalonia の `Image` も、既定で広げる
+  - Taffy の形（葉はレイアウトの時に測る関数へ決まった大きさを渡さない、`leaf.rs` の `RunMode::PerformLayout`）。比による高さが「測った高さより低くならない」ので、30×20 が残る

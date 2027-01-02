@@ -85,6 +85,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
                 ResolveLocale = options.ResolveLocale,
                 TitleBar = options.TitleBar,
                 Backdrop = options.Backdrop,
+                SizeLimits = options.SizeLimits,
             };
             _app.Start(() => _ = _app.OpenWindow(root, window));
             _main = _made[0];
