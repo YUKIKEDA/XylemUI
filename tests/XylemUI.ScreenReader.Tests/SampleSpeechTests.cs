@@ -1793,11 +1793,11 @@ public sealed class SampleSpeechTests
     /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
     ///
     /// Steps:
-    /// - Tab to the header and Tab to the rows; Right; End; Down.
+    /// - Tab to the header and Tab to the rows; Right; End; Down; F2.
     ///
     /// Expected:
     /// - Tab into the rows reads the first row's first cell, notes.txt, as a data item of the data grid; Right reads Text, End
-    ///   4 KB, and Down 2 MB, each as a data item.
+    ///   4 KB, and Down 2 MB, each as a data item. F2, in a column that does not edit, reads that the cell is read-only.
     /// </remarks>
     [Theory]
     [InlineData("ja")]
@@ -1810,6 +1810,7 @@ public sealed class SampleSpeechTests
         int right = keys.Add("right");
         int end = keys.Add("end");
         int down = keys.Add("down");
+        int edit = keys.Add("f2");
 
         SpeechLog log = NvdaRun.Run("DataGrid", locale, keys.Text);
 
@@ -1818,6 +1819,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(right, "Text データ項目", "Text data item");
         log.AssertSaid(end, "4 KB データ項目", "4 KB data item");
         log.AssertSaid(down, "2 MB データ項目", "2 MB data item");
+        log.AssertSaid(edit, "読み取り専用", "Read-only");
     }
 
     /// <summary>

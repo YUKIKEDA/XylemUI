@@ -1,4 +1,5 @@
 using XylemUI.RecordTextSwitches.Core;
+using XylemUI.Text.Bidi;
 using XylemUI.Text.LineBreak;
 using XylemUI.Text.Unicode;
 
@@ -44,8 +45,8 @@ internal readonly record struct CaretPosition(int TextOffset, Affinity Affinity,
 
 /// <summary>
 /// The text a text leaf laid out, by position (design §4.3, row T12): the line at a height, the caret at a point, the point of a
-/// caret, and the cluster under a point, on the lines its last layout committed. The lines are left to right (bidirectional text
-/// is row P03), each from its left edge, which the leaf's alignment places (design §4.12). Positions are from the leaf's content
+/// caret, and the cluster under a point, on the lines its last layout committed. A line with a part that runs right to left is walked
+/// in the order it is drawn (design §4.2, "キャレット"), each line from its left edge, which the leaf's alignment places (design §4.12). Positions are from the leaf's content
 /// box, its border box less its padding and border.
 /// </summary>
 internal static class TextCaret
@@ -98,6 +99,11 @@ internal static class TextCaret
         ReadOnlySpan<LaidLine> lines = layout.Lines;
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)lineIndex, (uint)lines.Length, nameof(lineIndex));
         LaidLine line = lines[lineIndex];
+        if (line.Span.Turned || line.Span.RightToLeft)
+        {
+            return HitTestTurned(leaf, layout, line, x);
+        }
+
         float top = Top(leaf, lines, lineIndex, out float height);
         ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
         ShapingResult result = leaf.Shaped!.Result!;
@@ -158,7 +164,9 @@ internal static class TextCaret
     /// Returns where the caret of a position is drawn (design §4.3): on the line that holds it, at the left of the cluster it
     /// starts, from the line's left edge (design §4.12). On a line placed off the content box's left edge, a caret past the box's
     /// right edge (after trailing spaces) is drawn at that edge. A position where one line ends and the next starts is on the first with <see cref="Affinity.Upstream"/>, on the
-    /// second with <see cref="Affinity.Downstream"/>.
+    /// second with <see cref="Affinity.Downstream"/>. Where the direction changes, it is next to the character before the position
+    /// with <see cref="Affinity.Upstream"/> and next to the one after it with <see cref="Affinity.Downstream"/>, and at a line's end it
+    /// is where the reading of the line ends (design §4.2, "キャレット").
     /// </summary>
     /// <param name="leaf">The text leaf, laid out.</param>
     /// <param name="textOffset">The position, from 0 to the text's length.</param>
@@ -184,6 +192,11 @@ internal static class TextCaret
 
         LaidLine line = lines[index];
         float top = Top(leaf, lines, index, out float height);
+        if (line.Span.Turned || line.Span.RightToLeft)
+        {
+            return new CaretPosition(textOffset, affinity, new Rect(CaretXTurned(leaf, layout, line, textOffset, affinity), top, 0, height));
+        }
+
         float pen = leaf.LineLeft(line.Width);
         ShapingResult result = leaf.Shaped!.Result!;
         TrimmedText trim = CommittedTrim(leaf);
@@ -229,7 +242,7 @@ internal static class TextCaret
 
         LineLayoutResult layout = Committed(leaf)!;
         LaidLine line = layout.Lines[index];
-        float pen = leaf.LineLeft(line.Width);
+        float pen = leaf.FirstPen(line);
         if (x < pen)
         {
             return -1;
@@ -247,6 +260,91 @@ internal static class TextCaret
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// Returns the left and the right of a range of the text on the line that holds its start, over all the parts the line's order
+    /// cuts it into (design §4.2, "選択と、ほかの層").
+    /// </summary>
+    /// <param name="leaf">The text leaf, laid out.</param>
+    /// <param name="start">The range's start.</param>
+    /// <param name="end">Its end.</param>
+    /// <returns>The left and the right, from the content box's left; <see langword="null"/> when the line is in the text's order, where
+    /// the carets of the range's ends are its sides, or shows nothing of the range.</returns>
+    public static (float Left, float Right)? TurnedExtent(TextLeaf leaf, int start, int end)
+    {
+        if (Committed(leaf) is not { } layout)
+        {
+            return null;
+        }
+
+        foreach (LaidLine line in layout.Lines)
+        {
+            if (start >= line.Span.End)
+            {
+                continue;
+            }
+
+            if (!line.Span.Turned && !line.Span.RightToLeft)
+            {
+                return null;
+            }
+
+            ShapingResult result = leaf.Shaped!.Result!;
+            TrimmedText trim = CommittedTrim(leaf);
+            float left = float.PositiveInfinity;
+            float right = float.NegativeInfinity;
+            float pen = leaf.FirstPen(line);
+            foreach (LaidGlyph glyph in layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount))
+            {
+                bool inside = result.IsEllipsis(glyph)
+                    ? start < trim.HiddenEnd && end > trim.HiddenStart
+                    : glyph.Cluster >= start && glyph.Cluster < end;
+                if (inside)
+                {
+                    left = Math.Min(left, pen);
+                    right = Math.Max(right, pen + glyph.Advance);
+                }
+
+                pen += glyph.Advance;
+            }
+
+            return left <= right ? (left, right) : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Finds the next part of a line, from left to right, that a range of the text covers (design §4.2, "選択と、ほかの層"): more than one
+    /// where the direction changes.
+    /// </summary>
+    /// <param name="leaf">The text leaf, laid out.</param>
+    /// <param name="line">The line of its committed layout.</param>
+    /// <param name="start">The range's start.</param>
+    /// <param name="end">Its end.</param>
+    /// <param name="glyph">The first of the line's glyphs to look at, 0 at first; the one after the part found.</param>
+    /// <param name="right">The left of that glyph, <see cref="TextLeaf.FirstPen"/> at first; the right of the part found.</param>
+    /// <param name="left">The left of the part found.</param>
+    /// <returns><see langword="false"/> when there is no more part.</returns>
+    public static bool NextPart(TextLeaf leaf, in LaidLine line, int start, int end, ref int glyph, ref float right, out float left)
+    {
+        ReadOnlySpan<LaidGlyph> glyphs = Committed(leaf)!.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
+        for (; glyph < glyphs.Length && !Covers(glyphs[glyph]); glyph++)
+        {
+            right += glyphs[glyph].Advance;
+        }
+
+        left = right;
+        int first = glyph;
+        for (; glyph < glyphs.Length && Covers(glyphs[glyph]); glyph++)
+        {
+            right += glyphs[glyph].Advance;
+        }
+
+        return glyph > first;
+
+        bool Covers(in LaidGlyph one) => one.Cluster >= start && one.Cluster < end;
     }
 
     /// <summary>
@@ -284,6 +382,144 @@ internal static class TextCaret
         leaf.LeftAligned && (leaf.Alignment != TextAlignment.Justify || line.Span.Mandatory)
             ? x
             : Math.Min(x, Math.Max(leaf.ContentWidth, leaf.LineLeft(line.Width) + line.Width));
+
+    // The caret nearest a point of a line that is not drawn in the text's order (design §4.2, "ドラッグの位置"): next to the character
+    // under the point, on the side of the half the point is in. Left and right of the glyphs, the end of the line that reads there.
+    private static CaretPosition HitTestTurned(TextLeaf leaf, LineLayoutResult layout, in LaidLine line, float x)
+    {
+        ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
+        ShapingResult result = leaf.Shaped!.Result!;
+        TrimmedText trim = CommittedTrim(leaf);
+        var levels = new LineLevels(result, trim, line.Span, line.Span.RightToLeft ? (byte)1 : (byte)0);
+        int end = TurnedEnd(leaf, line, trim);
+        float pen = leaf.FirstPen(line);
+        if (x >= pen)
+        {
+            for (int g = 0; g < glyphs.Length; )
+            {
+                int position = PositionOf(result, trim, glyphs[g]);
+                bool rightToLeft = (levels.LevelOf(glyphs[g]) & 1) != 0;
+                float width = 0;
+                for (; g < glyphs.Length && PositionOf(result, trim, glyphs[g]) == position; g++)
+                {
+                    width += glyphs[g].Advance;
+                }
+
+                if (x < pen + width && position >= end)
+                {
+                    return CaretGeometry(leaf, end, Affinity.Upstream);
+                }
+
+                if (x < pen + width)
+                {
+                    return x < pen + (width / 2) != rightToLeft
+                        ? CaretGeometry(leaf, position, Affinity.Downstream)
+                        : CaretGeometry(leaf, After(glyphs, result, trim, position, end), Affinity.Upstream);
+                }
+
+                pen += width;
+            }
+
+            return line.Span.RightToLeft ? CaretGeometry(leaf, line.Span.Start, Affinity.Downstream) : CaretGeometry(leaf, end, Affinity.Upstream);
+        }
+
+        return line.Span.RightToLeft ? CaretGeometry(leaf, end, Affinity.Upstream) : CaretGeometry(leaf, line.Span.Start, Affinity.Downstream);
+    }
+
+    // A caret's x on a line that is not drawn in the text's order: at the near side of the character before the position or after it,
+    // and where the reading of the line ends at its end.
+    private static float CaretXTurned(TextLeaf leaf, LineLayoutResult layout, in LaidLine line, int offset, Affinity affinity)
+    {
+        ReadOnlySpan<LaidGlyph> glyphs = layout.Glyphs.Slice(line.GlyphStart, line.GlyphCount);
+        ShapingResult result = leaf.Shaped!.Result!;
+        TrimmedText trim = CommittedTrim(leaf);
+        float pen = leaf.FirstPen(line);
+        int end = TurnedEnd(leaf, line, trim);
+        if (offset < end)
+        {
+            // A position inside the text an ellipsis hid is at the ellipsis's start downstream and at its end upstream.
+            if (trim.Trimmed && offset > trim.HiddenStart && offset < trim.HiddenEnd)
+            {
+                offset = affinity == Affinity.Downstream ? trim.HiddenStart : trim.HiddenEnd;
+            }
+
+            var levels = new LineLevels(result, trim, line.Span, line.Span.RightToLeft ? (byte)1 : (byte)0);
+
+            // Before the line's first character there is none to be next to.
+            bool before = affinity == Affinity.Upstream && offset > line.Span.Start;
+            int found = -1;
+            float left = 0;
+            float right = 0;
+            bool rightToLeft = false;
+            float at = pen;
+            foreach (LaidGlyph glyph in glyphs)
+            {
+                int position = PositionOf(result, trim, glyph);
+                if (position == found)
+                {
+                    right = at + glyph.Advance;
+                }
+                else if (before ? position < offset && position > found : position >= offset && (found < 0 || position < found))
+                {
+                    found = position;
+                    left = at;
+                    right = at + glyph.Advance;
+                    rightToLeft = (levels.LevelOf(glyph) & 1) != 0;
+                }
+
+                at += glyph.Advance;
+            }
+
+            if (found >= 0 && (before || found < end))
+            {
+                return InsideTurned(leaf, line, before == rightToLeft ? left : right);
+            }
+        }
+
+        // The hard line break's own glyph, on the side the reading ends, is past the end.
+        foreach (LaidGlyph glyph in glyphs)
+        {
+            pen += PositionOf(result, trim, glyph) >= end == line.Span.RightToLeft ? glyph.Advance : 0;
+        }
+
+        return InsideTurned(leaf, line, pen);
+    }
+
+    // Where a glyph's cluster starts in the text; the ellipsis stands for the text it hid.
+    private static int PositionOf(ShapingResult result, in TrimmedText trim, in LaidGlyph glyph) =>
+        result.IsEllipsis(glyph) ? trim.HiddenStart : glyph.Cluster;
+
+    // The first position after a cluster's that the line shows, in any order; the line's end after the last.
+    private static int After(ReadOnlySpan<LaidGlyph> glyphs, ShapingResult result, in TrimmedText trim, int position, int end)
+    {
+        if (trim.Trimmed && position == trim.HiddenStart)
+        {
+            return trim.HiddenEnd;
+        }
+
+        int after = end;
+        foreach (LaidGlyph glyph in glyphs)
+        {
+            int other = PositionOf(result, trim, glyph);
+            after = other > position && other < after ? other : after;
+        }
+
+        return after;
+    }
+
+    // The end of a line before its hard line break; the ellipsis of the last line shown holds the lines after it too.
+    private static int TurnedEnd(TextLeaf leaf, in LaidLine line, in TrimmedText trim)
+    {
+        int end = VisibleEnd(leaf, line.Span);
+        return trim.Trimmed && trim.HiddenStart <= end && trim.HiddenEnd > end ? trim.HiddenEnd : end;
+    }
+
+    // A caret's x in a line that is not drawn in the text's order, as Inside: the spaces at the end of a paragraph that runs right to
+    // left hang on the left.
+    private static float InsideTurned(TextLeaf leaf, in LaidLine line, float x) =>
+        !line.Span.RightToLeft ? Inside(leaf, line, x)
+        : !leaf.LeftAligned && leaf.Alignment != TextAlignment.Center && (leaf.Alignment != TextAlignment.Justify || line.Span.Mandatory) ? x
+        : Math.Max(x, Math.Min(0, leaf.LineLeft(line.Width)));
 
     // The top and the height of a line, the lines above it stacked as the measurement stacks them.
     private static float Top(TextLeaf leaf, ReadOnlySpan<LaidLine> lines, int index, out float height)
