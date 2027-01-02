@@ -142,6 +142,9 @@ public sealed class OneTreeTests
         string toasts = Shown("toast");
         PointAtBoth(15);
         string tips = Shown("tip");
+
+        // Away first: the tooltip covers the box below it.
+        PointAtBoth(250);
         PointAtBoth(45);
         string cards = Shown("card");
         _ = app.PumpAndSettle();

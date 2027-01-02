@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -63,9 +64,22 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Gets the window whose parts are made now (<see cref="UiWindow.Current"/>), which new nodes belong to; in a tree that is not the
-    /// current one, <see cref="MainWindow"/>.
+    /// current one, <see cref="MainWindow"/>. An app's tree with no current window is a bug: another window than the right one would get
+    /// the node, and debug builds stop there.
     /// </summary>
-    internal UiWindow CurrentWindow => UiWindow.Current is { } window && window.Tree == this ? window : MainWindow;
+    internal UiWindow CurrentWindow
+    {
+        get
+        {
+            if (UiWindow.Current is { } window && window.Tree == this)
+            {
+                return window;
+            }
+
+            VerifyNoApp();
+            return MainWindow;
+        }
+    }
 
     /// <summary>
     /// Gets or sets what a window's access key, Alt and a letter or a digit that no handler stopped, does (design §13.1, "The
@@ -100,6 +114,15 @@ internal sealed partial class UiTree
     /// one, NativeAOT calls it instead of inlining it, once for each node a layout moves (PR 1 of row RP1, Issue #1897).
     /// </remarks>
     internal UiWindow WindowOf(NodeHandle node) => _windows[Nodes.GetRef(node).Dirty.Window]!;
+
+    [Conditional("DEBUG")]
+    private void VerifyNoApp()
+    {
+        if (Array.Exists(_windows, static window => window?.Core is not null))
+        {
+            Invariant.Fail("A node of an app was made, or its window asked for, while no window was current.");
+        }
+    }
 
     /// <summary>
     /// Returns the window of a control's part, as <see cref="WindowOf(NodeHandle)"/> does; for no node,

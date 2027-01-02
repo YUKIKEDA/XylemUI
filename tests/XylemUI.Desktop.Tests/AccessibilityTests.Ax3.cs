@@ -200,9 +200,9 @@ public sealed partial class AccessibilityTests
         UiTree ui = app.Tree;
 
         // Made and named before the tree is made, so that their marks, with no parent yet, do not reach the window's node.
-        NodeHandle child = ui.CreateNode(new LayoutStyle());
+        NodeHandle child = ui.CreateNode(app.Core.UiWindow, new LayoutStyle());
         ui.SetAccessibility(child, new AccessibilityInfo { Role = SemanticsRole.Button, Name = "child" });
-        NodeHandle other = ui.CreateNode(new LayoutStyle());
+        NodeHandle other = ui.CreateNode(app.Core.UiWindow, new LayoutStyle());
         ui.SetAccessibility(other, new AccessibilityInfo { Role = SemanticsRole.Button, Name = "other" });
         AccessibilityTree tree = app.AccessibilityTree();
         var read = new List<(int, string)>();
