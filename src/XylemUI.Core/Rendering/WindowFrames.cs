@@ -1590,11 +1590,11 @@ internal sealed partial class WindowFrames
                 box = drawn.Apply(box);
             }
 
-            // A child of a strip's item that stays at the visible start of its span is moved across with its subtree, drawn and hit
-            // there (design §3.4, "項目の中の子を、見えている始まりの端に留める"), with no layout.
+            // A child of a strip's item or of a cell that stays at the visible start of its span is moved across with its subtree,
+            // drawn and hit there (design §3.4, "項目の中の子を、見えている始まりの端に留める"), with no layout.
             if (_tree.SpanPins > 0 && _tree.SpanPinOf(handle) is not null)
             {
-                box = new Rect(box.X + SpansHost.PinShiftOf(_tree, handle), box.Y, box.Width, box.Height);
+                box = new Rect(box.X + SpanPin.ShiftOf(_tree, handle), box.Y, box.Width, box.Height);
             }
 
             PseudoStyles? styles = visual.States;

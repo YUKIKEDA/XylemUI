@@ -12,6 +12,53 @@ namespace XylemUI.Primitives.Tests;
 public sealed class FlyoutTests
 {
     /// <summary>
+    /// A flyout and a dialog that opened well and whose content throws the next time are reported and show the error node, as any popup
+    /// (design §2.2.2, "未処理の例外の行き先"); the app goes on.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The opener, focused, with a closed flyout or dialog whose content has nothing focusable and throws the second time it is made.
+    ///
+    /// Steps:
+    /// - Open it, close it, and open it again; settle after each. Read the reports and the popups; close it and settle.
+    ///
+    /// Expected:
+    /// - One report, of Build, with the content's exception; one popup, and none after the close; the opener focused.
+    /// </remarks>
+    /// <param name="modal">Whether it is a dialog.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ContentThatThrowsTheSecondTime_IsReported(bool modal)
+    {
+        var open = Signal.Create(false);
+        int made = 0;
+        var thrown = new InvalidOperationException("The content failed.");
+        Element Content() => ++made == 2 ? throw thrown : Box().Width(50).Height(20);
+        Element opener = default;
+        await using Scene scene = await Scene.StartAsync(open, box =>
+            modal ? Column(opener = box, Dialog(open, Content)) : opener = box.Flyout(open, Content)
+        );
+        HeadlessApp app = scene.App;
+        Assert.True(app.Focus(opener));
+        foreach (bool now in new[] { true, false, true })
+        {
+            open.Set(now);
+            _ = app.PumpAndSettle();
+        }
+
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        int popups = app.Popups.Count;
+        open.Set(false);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((thrown, ExceptionSource.Build), (report.Exception, report.Source));
+        Assert.Equal((1, 0), (popups, app.Popups.Count));
+        Assert.Equal(opener.Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
     /// A flyout focuses its first focusable node when it opens, keeps Tab in it, and gives the focus back on Esc; assistive
     /// technology reads a dialog that is not modal, named "Dialog" when neither a title nor its opener names it, and the opener
     /// expanded while it is open.
