@@ -126,7 +126,7 @@ public sealed class DataGridColumnMoveTests
     [UiFact]
     public async Task FrozenBorder_IsNotCrossed()
     {
-        await using Scene scene = await Scene.StartAsync(options: new() { FrozenCount = 2 });
+        await using Scene scene = await Scene.StartAsync(options: new() { FrozenCount = Signal.Create(2) });
         scene.FocusHeader(1);
 
         scene.Press(Key.Right, KeyModifiers.Control | KeyModifiers.Shift);

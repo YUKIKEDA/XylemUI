@@ -169,6 +169,9 @@ internal sealed partial class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceL
     public bool Horizontal => _horizontal;
 
     /// <inheritdoc/>
+    public VirtualColumns? Columns => _state.Columns;
+
+    /// <inheritdoc/>
     public TileLines? Tiles => _tiles;
 
     /// <summary>
