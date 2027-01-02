@@ -192,6 +192,12 @@ public static partial class Primitive
         // Tells a screen reader that the cell F2 was pressed on is read-only; null where nothing reads.
         private BurstAnnouncer? _readOnly;
 
+        // Tells a screen reader where a column the user moved went; null where nothing reads. The move the grid asked the app for, until
+        // the app's list changes: the column, the index it goes to, and its header's text; and the move the announcer tells of.
+        private BurstAnnouncer? _columnMoved;
+        private (TColumnKey Column, int To, string Name)? _moveAsked;
+        private (string Name, int Place, int Count) _moveTold;
+
         public DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
             Func<T, TKey> key,
@@ -285,7 +291,45 @@ public static partial class Primitive
                 return false;
             }
 
+            _moveAsked = _columnMoved is not null && _grid.HeaderTextOf(columnKey) is { } name ? (columnKey, index, name) : null;
             _options.MoveColumnRequested!(columnKey, index);
+            return true;
+        }
+
+        // Announces a move the user asked for once the app's list has it (design §13.1, "列の順"): the first change of the list after the
+        // request tells whether the app moved the column there, and a change the app makes of its own is not announced.
+        private void TellMove(IReadOnlyList<TableColumn<T, TColumnKey>> before, IReadOnlyList<TableColumn<T, TColumnKey>> now)
+        {
+            if (_moveAsked is not { } asked)
+            {
+                return;
+            }
+
+            _moveAsked = null;
+            int from = _grid.IndexOfColumn(asked.Column, before);
+            if (from != asked.To && IsMove(before, now, from, asked.To))
+            {
+                _moveTold = (asked.Name, asked.To + 1, now.Count);
+                _columnMoved!.Changed();
+            }
+        }
+
+        // Whether the columns differ only by the one at an index before, which stands at another index now.
+        private static bool IsMove(IReadOnlyList<TableColumn<T, TColumnKey>> before, IReadOnlyList<TableColumn<T, TColumnKey>> now, int from, int to)
+        {
+            if (from < 0 || to >= now.Count || before.Count != now.Count || !ColumnKeys.Equals(before[from].Key, now[to].Key))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < before.Count - 1; i++)
+            {
+                if (!ColumnKeys.Equals(before[i < from ? i : i + 1].Key, now[i < to ? i : i + 1].Key))
+                {
+                    return false;
+                }
+            }
+
             return true;
         }
 
@@ -296,6 +340,9 @@ public static partial class Primitive
             _ = Effect.Create(ColumnsChanged);
             _ = Effect.Create(Asked);
             _readOnly = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, static strings => strings.ReadOnlyCellMessage);
+            _columnMoved = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, strings =>
+                strings.ColumnMovedMessage(_moveTold.Name, _moveTold.Place, _moveTold.Count)
+            );
             return root;
         }
 
@@ -779,6 +826,7 @@ public static partial class Primitive
                 }
 
                 _order.Drop(key => _grid.IndexOfColumn(key, list) >= 0);
+                TellMove(before, list);
             }
             finally
             {

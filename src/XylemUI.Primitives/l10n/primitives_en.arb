@@ -525,6 +525,8 @@
   "@textLimitReachedMessage": {"description": "What a screen reader reads when a text field drops what was typed over its maximum length (design §4.4.1, \"命令で読ませる口\"), after the character it has read itself: \"k, not added because…\"; WinUI's UIA_TEXT_MAX_CHARACTER_COUNT_REACHED; English and Japanese only."},
   "columnWidthMessage": "Column {name} width: {width} pixels.",
   "@columnWidthMessage": {"description": "What a screen reader reads when a key changes the width of a table's column (design §4.4.1, \"命令で読ませる口\"): the header's text and the width; WinUI's TableViewColumnWidthChanged; English and Japanese only.", "placeholders": {"name": {"type": "String"}, "width": {"type": "int", "format": "decimalPattern"}}},
+  "columnMovedMessage": "Moved {name} to column {place} of {count}",
+  "@columnMovedMessage": {"description": "What a screen reader reads when a data grid's column the user moved is in its new place (design §13.1, \"列の順\"): the header's text, the column's place from 1, and the number of the columns; WinUI's TableViewColumnMoved; English and Japanese only.", "placeholders": {"name": {"type": "String"}, "place": {"type": "int", "format": "decimalPattern"}, "count": {"type": "int", "format": "decimalPattern"}}},
   "readOnlyCellMessage": "Read-only",
   "@readOnlyCellMessage": {"description": "What a screen reader reads when F2 is pressed on a data grid's cell that cannot be edited (design §13.1, \"読むだけのセル\"); English and Japanese only."},
   "recurrenceLabel": "Repeat",
