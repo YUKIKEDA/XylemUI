@@ -181,7 +181,7 @@ public sealed partial class DisplayList
 
     /// <summary>
     /// Appends the blurred shadow of a rectangle that is drawn without rounding, a piece of a decoration's line (design §4.8, "装飾の線"),
-    /// by the shader of <see cref="DrawShadow"/>.
+    /// by the shader of <see cref="DrawShadow(float, float, float, float, in CornerRadii, in BoxShadow)"/>.
     /// </summary>
     /// <param name="x">The left edge of the rectangle, in logical pixels, before the shadow's offset.</param>
     /// <param name="y">The top edge.</param>

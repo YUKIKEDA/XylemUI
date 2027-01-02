@@ -338,6 +338,16 @@ public delegate void ClipShape(PathBuilder path, Size size);           // size �
 - **指定できるのは、色・ずらし・ぼかしの 3 つ:** 広がりは持たない。`BlurRadius` は `BoxShadow` と同じく、標準偏差の 2 倍である（倍率は `BoxShadow` から導いた）
 - **形の内側には描かない（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8019227195)）:** 半透明の塗りの下に影が透けない。塗りの無い形でも、内側は空いたままである。今の矩形の影と同じで、Avalonia 12.1.4 も矩形の影の内側を切り抜く（`DrawingContextImpl.cs` 342・451〜452 行目）
 
+- **変換の中では、ずらしとぼかしも形と一緒に回り、伸びる（作り手の選択）:** `BoxShadow` と同じである
+- **描き方（作り手の選択）:** 形を白で層に描き、横と縦の 2 回に分けてガウスでぼかし、影の色を掛けて、形の外だけに描く。同じ計算を 1 枚の絵の中で済ませる式は、四角には有っても、自分と重なりうる形には無い
+  - **大きいぼかし:** 層の 1 画素を、画面の $k \times k$ 画素にする。$k$ は、層の中の標準偏差が 2 画素以上に残る、最も大きい 2 のべき乗である。形の升は $k$ 分の 1 の倍率で作るので、縮める手間は無い。伸ばす時は双線形で読む。縮めた画素の平均と双線形が持つ分散 $(k^2-1)/12 + k^2/6$ は、ぼかす前に引く
+  - **1 画素より小さいぼかし:** 層は画素ごとの平均しか持たないので、標準偏差が 1 画素より小さいと、まっすぐな縁でも正しい値と最大 11/255 ずれる（計算）。ガウスの値をそのまま重みにすると最大 31/255 ずれるので、少し広いガウスを使う。1 画素では約 4/255、2 画素以上では約 1/255 である。どれも、影の色のアルファが 1 の時の値で、薄い影ではその分小さい
+  - **回して伸ばした変換:** ぼかしは斜めの楕円になる。縦の 1 段ごとに、読む所を横へ一定の幅ずらすと、2 回のぼかしのままで楕円になる
+  - **形の外だけに描く:** 影の届く範囲から、形が全部を覆う升を除いて描く。縁の升では、影に「1 − 形の覆う割合」を掛ける。シェーダは、`PSPath` の層を読む側に分岐を 1 つ足し、ぼかしの種類を 1 つ増やす。普通のパスの画素の仕事は変わらない
+  - **層の大きさ:** 画面に見える影の範囲と、そこに届く形の範囲だけにする。影が見えない時は、層を作らない
+  - **層を作れない時（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8086979787)）:** その影だけを描かない。形そのものは普通に描く。Flutter の Impeller と同じである（`gaussian_blur_filter_contents.cc` 884〜885・913〜914 行目、`filter_contents.cc` 159〜162 行目）。Skia は CPU でぼかし直し、それも失敗したら何も描かない（`GrBlurUtils.cpp` 1449〜1477 行目）。Avalonia と WinUI のコードは、この点では見ていない
+  - **描き直すフレームごとにぼかす（作り手の選択）:** ぼかした絵は、まだフレームをまたいで持たない。何も変わらない間はフレームを描かないので、費用が掛かるのは、同じ窓のほかの所が動いている時である。持つ形は、#2018 の後に行 R5 の小さい PR で、時間とメモリを測ってから入れる（[条件](https://github.com/YUKIKEDA/XylemUI/issues/1736#issuecomment-8299625927)）
+
 **パス — 長さと位置:**
 
 - **`Length`（オーナーが決定、[記録](https://github.com/YUKIKEDA/XylemUI/pull/1849#issuecomment-8016660487)）:** 輪郭の長さの和である。閉じた輪郭は、閉じる線も数える
@@ -595,7 +605,8 @@ card.CombineInto(moved, PathOperation.Difference, cut);
 | 破線の並び | 奇数個、`Offset`、輪郭ごとの数え直し、角をまたぐ 1 本、全部 0 の例外 | Core・WARP |
 | 半径の違う楕円の破線 | 例外を投げず、描いた長さの和が合う | WARP |
 | 半透明の線が濃くならない | 自分と重なる線の画素が、重ならない所と同じ色 | WARP |
-| 影は内側に描かない、ずらしとぼかし | 形の内側の画素が背景のまま。ぼかしは、CPU で畳み込んだ値と比べる | WARP |
+| 影は内側に描かない、ずらしとぼかし | 半透明の塗りの下と、塗りの無い形の内側で、画素が影の無い時のまま。ぼかしは、CPU で畳み込んだ値との差が 3/255 まで（標準偏差が 1 画素の時は 5/255、それより小さい時は 12/255）。回した変換、伸ばした変換、切り抜きと不透明度の中でも比べる | WARP |
+| 影: 層 | 窓に届かない影は層を作らない。層を作れない時は影だけが消える。動かしても確保は 0 | WARP |
 | 長さと位置 | 直線・円・2 つの輪郭・両端・範囲の外・角の向き | Core |
 | 切り抜きは全体を 1 度だけ | 重なる 2 つの箱の縁の画素が、層で切った値と同じ | WARP |
 | 層を作れない時 | 上限 0 のプールで、外接の矩形の外に何も描かれない。当たりは元の形のまま | WARP・Core |
@@ -1697,7 +1708,7 @@ public readonly record struct GlyphBox(int Left, int Top, int Width, int Height,
 - **3a の実装（Issue #769、`docs/benchmarks/im1-cache.md`。キャッシュが窓ごとだった時の形で、行 RP1 の 4 つ目の 1 つ目の PR が、アプリに 1 つの形へ書き直す）:** キャッシュは、窓が 1 つ持つ `WindowImageCache` である。要素は鍵を求め（`Acquire`）、Scope が捨てられたときと読み込み元が変わったときに項目から外れる（`Leave`）。項目は、数える組の前後の参照のほかに、デコードを待つ要素の並びを持つ（要素の中の、次の要素への参照でつなぐ）。`ImageCache` は、UI スレッドごとに、上限の 1 組と、そのスレッドで作った木のキャッシュへの弱い参照の並びを持ち、上限の変更・`Evict`・`Clear` をそれぞれのキャッシュに当てる。弱い参照なので、閉じた窓のキャッシュを生かし続けない。「木を捨てたとき」は、ホストが窓の根の Scope を捨てるところ（デスクトップとヘッドレスのアプリが使う窓の核 `WindowCore`、§6.0。行 PL1 の前は `DesktopWindow` と `HeadlessApp`）で、キャッシュの `ReleaseAll` を呼ぶ。Scope を捨てて要素が外れても、数える組の画像は残るからである。2 回呼んでも結果は同じで、その後に鍵を求められたら新しくデコードする。待つ要素がいなくなってから済んだデコードは、数える組に入らないなら、`TextureCache.Add` をせずに画素を捨てる（入れても、その場で `Release` することになる）。キャッシュにある画像を出すときは、読み込み中の要素を出す関数を通らない。その関数は入口でクロージャを確保するので、子を外す処理だけを別の関数にした。キャッシュは、計測のために 4 つの数を持つ: デコードを頼んだ回数、求められた鍵が索引にあった回数、上限が数える組から外した項目の数、済んだ画像が数える組に入らなかった回数。§11.3 の 100 枚の画像の場面は 2 つ作った。ゲートのテスト（16 × 16 の画像 100 個を、200 × 150 のスクロールする箱に）と、NativeAOT の場面 `image-scroll`（512 × 512 にデコードした 100 枚で、既定のバイト数の上限と同じ 104,857,600 バイト。32 × 32 に描く）である。どちらも既定の上限のまま、スクロールの定常状態のアロケーションは 0 だった。`image-scroll` のフレームの CPU は p50 で 7.4〜8.0 µs（同じ格子の箱 100 個は 4.4〜4.7 µs）。1b-2 の場面 `image-tree` は、main が 6.9 µs、この実装が 7.0 µs の回が多く、時計の 1 目盛り（0.1 µs）の差である。要素を main の形に戻したビルドも 7.0 µs が多く、フレームの経路の命令は main と同じで、違うのはフィールドの位置（変位が 8 増えた）と機械語の置き場所だった。実行ファイルは 33,280 バイト増えた
 - **アイコン:** Fluent UI System Icons（MIT）のフォントの字形として描く（Flutter の `Icon` は字形を `RichText` で描く、`packages/flutter/lib/src/widgets/icon.dart` 328〜332 行目）。文字の経路（シェーピング、グリフアトラス、文字の色の継承）で描き、新しい依存は要らない。アイコンのフォントは、§4.5 の「アプリのフォント」の口で登録する。それまでの文字の経路は OS のフォントしか探さなかったので、IC1 の Grill の Q6（Issue #708）でこの口を足した。GPUI は SVG をアルファのマスクにし、Avalonia は図形のパスで描く。フォントは、microsoft/fluentui-system-icons のリリース 1.1.344（コミット `a347af9`、2026-10-09）の Regular（2,844,788 バイト）と Filled（2,509,328 バイト）で、そのままでは配布物の目標（§11.3）に合わないので、アプリが使う字形だけをビルドで残す（Flutter の `icon_tree_shaker.dart`）。削る仕組みは HarfBuzz の subset で、IC1 の spike（Issue #716）で確かめた。版は、出てから 2 週間の決まり（`.cursor/rules/dependencies.mdc`）で選び、IC1 の 1 回目の Grill のときの最新（2026-10-30、Regular 2,900,836 バイト）は使わない。どのフォントにも使える `Icon`（フォントと文字のコード）は Primitives に置き、Fluent のフォントと名前の一覧は Theme.Fluent が持つ（§2.9.1、Core は特定のデザインのアセットを持たない）
   - **フォント（IC1 の Grill でオーナーが決定、Issue #704）:** Regular と Filled を使う。どちらも、大きさごとに描き分けた字形を持つ（名前は `ic_fluent_add_16_regular`・`ic_fluent_add_24_regular` など）。Flutter の `fluentui_system_icons` パッケージも、この 2 つを使う。同じリポジトリの Resizable（1,621,748 バイト）は、1 つのアイコンに 20 px の字形を 1 つだけ持ち、どの大きさにも拡大して使う。小さい大きさで線が細る字形になるので使わない。使う字形だけを残すので、元のフォントの大きさは配布物に響かない
-  - **API（同じ Grill）:** Primitives に `IconGlyph`（フォントのファミリー、文字のコード、字形を描いた大きさ、を持つ readonly の値）と、要素 `Icon(IconGlyph glyph, float? size = null, Color? color = null, string? label = null)` を置く。Flutter の `IconData`（`codePoint`・`fontFamily`）と `Icon` の形である。大きさの既定は、`IconGlyph.Size` の字形を描いた大きさ（`add_24` なら 24 論理ピクセル）。Flutter の `IconData` は大きさを持たず、`Icon` の既定は 24 である。Fluent は大きさごとに字形を描き分けるので、`add_16` を 24 で描くと描き分けた意味がなくなる。そこで `IconGlyph` が大きさを持つ（IC1 の Grill の Q11、Issue #720）。色の既定は文字の色（`Foreground`）を受け継ぐ。`label` が無ければ飾りとして `AccessibilityInfo.Excluded` を付け、読み上げの木にも祖先の名前のたたみにも出さず（§4.4.1「外すノード」）、あれば画像の役（`SemanticsRole.Image`、UIA の `Image`、§4.4.1）でその名前を出す（`AccessibilityInfo`）。Flutter の `semanticLabel` は名前だけを出し、役を付けない（`icon.dart` 348〜350 行目の `Semantics(label: semanticLabel, ...)`）。UIA では、役の無い名前は何の要素か伝わらず、ナレーターは画像の役なら「イメージ」と読むので、役を付ける（IC1 の Grill の Q8、Issue #708）。描くのは、文字の経路で 1 つの字形を描くのと同じである。右から左の書字で左右を反転する欄（Flutter の `matchTextDirection`）は、まだ持たない。Core に書字の向きが無く、反転を決める元が無いためで（向きの値は行 LC1 で Core に入る、§4.11「ロケール」の「書字の向き」）、行 P03b（RTL のレイアウトの向き）で足す（IC1 の Grill の Q10、Issue #720）
+  - **API（同じ Grill）:** Primitives に `IconGlyph`（フォントのファミリー、文字のコード、字形を描いた大きさ、を持つ readonly の値）と、要素 `Icon(IconGlyph glyph, float? size = null, Color? color = null, string? label = null)` を置く。Flutter の `IconData`（`codePoint`・`fontFamily`）と `Icon` の形である。大きさの既定は、`IconGlyph.Size` の字形を描いた大きさ（`add_24` なら 24 論理ピクセル）。Flutter の `IconData` は大きさを持たず、`Icon` の既定は 24 である。Fluent は大きさごとに字形を描き分けるので、`add_16` を 24 で描くと描き分けた意味がなくなる。そこで `IconGlyph` が大きさを持つ（IC1 の Grill の Q11、Issue #720）。色の既定は文字の色（`Foreground`）を受け継ぐ。`label` が無ければ飾りとして `AccessibilityInfo.Excluded` を付け、読み上げの木にも祖先の名前のたたみにも出さず（§4.4.1「外すノード」）、あれば画像の役（`SemanticsRole.Image`、UIA の `Image`、§4.4.1）でその名前を出す（`AccessibilityInfo`）。Flutter の `semanticLabel` は名前だけを出し、役を付けない（`icon.dart` 348〜350 行目の `Semantics(label: semanticLabel, ...)`）。UIA では、役の無い名前は何の要素か伝わらず、ナレーターは画像の役なら「イメージ」と読むので、役を付ける（IC1 の Grill の Q8、Issue #708）。描くのは、文字の経路で 1 つの字形を描くのと同じである。右から左の書字で左右を反転する欄（Flutter の `matchTextDirection`）は、まだ持たない。Core に書字の向きが無く、反転を決める元が無いためで（向きの値は行 LC1 で Core に入る、§4.11「ロケール」の「書字の向き」）、行 P03b5 で足す（IC1 の Grill の Q10、Issue #720）。配布元が裏返すと印を付けた字形は自動で裏返す（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302371906)、§3.5「部品」の「アイコン」。欄の名前は `MatchDirection`（[決定](https://github.com/YUKIKEDA/XylemUI/issues/2467#issuecomment-8302635358)））
   - **名前の一覧（同じ Grill）:** Theme.Fluent に、`FluentIcons.Add24Regular` のような静的なプロパティ（`IconGlyph` を返す）を置く。フォントの版（リポジトリのコミット）を固定し、その版の JSON（`FluentSystemIcons-Regular.json` と `-Filled.json`、名前から文字のコードへの表）からスクリプトで生成して、生成したものをリポジトリに置く。文字のコードを `const int` で置かない。`const` の値は、使う側の IL に数として埋め込まれ、どのアイコンを使ったかを下の仕組みが見つけられない。静的なプロパティか `static readonly` のフィールドなら、使う側の IL に、そのプロパティを読む命令（`call`・`ldsfld`）が残る。プロパティは式の本体（`public static IconGlyph AccessTime24Regular => new(Regular, 61697);`）で書く。`{ get; } = new(...)` の初期化子で書くと、静的コンストラクタが 19,683 個（Regular 9,779 個と Filled 9,904 個）をすべて作るので、NativeAOT で使わないものを削れない。式の本体なら、使わないゲッターは削られる（spike #716 で、100 個を使うアプリと 1 個を使うアプリの実行ファイルの差が 26,624 バイトで、残したフォントの差とほぼ同じ）。同じ名前のアイコンでも、Regular と Filled で文字のコードは違うことが多い（両方にある 9,743 個のうち 7,580 個。`ic_fluent_home_24` は Regular が U+F481、Filled が U+F488）。文字のコードはどちらも U+E000〜U+F0DAF の範囲にある。そこで `IconGlyph` はフォントのファミリーと文字のコードの組で持ち、名前の一覧は各フォントの JSON から別々に生成する
   - **使う字形だけを残す（同じ Grill）:** Theme.Fluent が持つ MSBuild のタスクが、アプリのビルドの中で次を行う。アプリと参照するアセンブリの IL から `FluentIcons` のプロパティへの参照を集める。その文字のコードだけを、HarfBuzz の subset（`harfbuzz-subset`）でフォントから抜き出す。subset はビルドする機械で動かし、実行ファイルには入らない。実行時にリンクする HarfBuzz は subset を含まない（`-DHB_BUILD_SUBSET=OFF`、`vendor/build.ps1` 27 行目）ので、subset はビルドの機械の向けに `HB_BUILD_SUBSET=ON` で別に作り、Theme.Fluent のビルドの道具として持つ（§0 の表）。できたフォントをアプリに埋め込み、Theme.Fluent はそれを読む。Flutter の `icon_tree_shaker.dart` と同じく、使うものがビルドで分からない書き方（名前の文字列から探す、`IconGlyph` を実行時に作る）をするアプリのために、全部の字形を残す設定（Flutter の `--no-tree-shake-icons`）を用意する。IL から参照を読めることは、spike #716 で確かめた。`System.Reflection.Metadata` で、アプリと、Theme.Fluent を参照するか Theme.Fluent そのもののアセンブリの全メソッドの IL を読み、`FluentIcons` のゲッターを呼ぶ命令を集める。アプリの 100 個と、ライブラリの中の 1 個を、50〜56 ms ですべて見つけた。subset した字形は、輪郭も送り幅も元と同じで、ファミリー名も元のまま（fontTools で比べた）
   - **埋め込み方（IC1 の Grill の Q7、Issue #708）:** 使うアイコンが分かるのは、アプリをコンパイルした後である。そこで、コンパイルの後、NativeAOT のコンパイル（ILC）の前に、ビルドの道具が、残したフォントをアプリのアセンブリへ埋め込みのリソースとして書き足す。道具には Mono.Cecil（MIT）を使う。Mono.Cecil はビルドの機械で動くだけで、実行ファイルには入らない（§0 の表）。Theme.Fluent は、残したフォントのリソース（`XylemUI.Icons.Regular.ttf` と `XylemUI.Icons.Filled.ttf`）を持つアセンブリを探して読み、§4.5 の `AppFonts.Add` で登録する。探すのは、入口のアセンブリ（`Assembly.GetEntryAssembly()`）、無ければ読み込まれているアセンブリ（`AppDomain.CurrentDomain.GetAssemblies()`、NativeAOT でもコンパイルしたアセンブリが並ぶ）の順で、最初にリソースを持つもの。入口のアセンブリが別のホスト（テストのホスト、アプリを読み込む別のプログラム）でも、`.targets` を取り込んだアセンブリが読み込まれていれば見つかる（PR #721 のレビュー）。登録するのは、`FluentIcons` のゲッターが最初に呼ばれたときで、1 度だけである（IC1 の Grill の Q12、Issue #720）。アプリは何も呼ばずにアイコンを使え、アイコンを使わないアプリは何も登録しない。ゲッターが増やすのは真偽の値の比べ 1 つ。ゲッターは要素を作る UI スレッドで呼ばれる。ほかのスレッドで初めて呼ばれると、`AppFonts.Add` と同じく `InvalidOperationException` を投げる。リソースが無い（アプリが Theme.Fluent の `.targets` を取り込んでいない）ときも `InvalidOperationException` を投げ、取り込み方を言う。ILC は書き足した後のアセンブリを読むので、リソースは実行ファイルに入る。spike #716 で、JIT と NativeAOT の publish の両方で `GetManifestResourceStream` が書き足したリソースを読み、trim と AOT の警告が 0 だった。書き足すのは `AfterTargets="CoreCompile"` のターゲットで、2 回目のビルドでは `CoreCompile` が飛ばされ、道具は同じリソースがあれば書き直さない。publish は RID ごとの `obj` にコンパイルし直すので、そこでもう一度書き足す。道具の 1 回は 150〜230 ms
@@ -2039,6 +2050,15 @@ WebView のように、OS が自分で描く部品を UI の木の矩形に置�
 
 WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に置く。WebView2 の visual を、行 NV1 の内部の口（`INativeView`）で窓に置く。部品の型と名前は、下の決定 21 のとおりである。
 
+作りの細部（作り手の選択、または決定から導いた物）:
+
+- 窓の手（`HWND`）は、NV1 の口の窓の側（`INativeViewSite.Window`）から受ける。WebView2 の visual の形の controller は、親の窓の手を要る。
+- 部品が別の窓へ移った時（`MovableContent` で中身を別の窓へ移す時など）は、層を入れる前に `put_ParentWindow` で新しい窓を親にする。WebView2 は、親の窓を、入力とフォーカスと、ブラウザーが開く窓（ダイアログなど）の持ち主に使う。親が古い窓のままだと、それらが古い窓に付いたままになる。移す時、新しい窓の層が古い窓の手放しより先に来ることがあるので、どの窓も層を持たなくなった時だけブラウザーを隠す。
+- 部品は、`put_RootVisualTarget` で層に visual を入れた後、`INativeViewSite.ContentChanged` で窓に知らせる。controller はフレームの外でできるので、知らせないと頁が出ない（Issue #2436）。
+- ランタイムが無い時の文とリンク（決定 16）は `XylemUI.Primitives` の部品で出すので、パッケージは Primitives を 1 つ参照する。
+- ほかの理由で `Failed` になった時（環境や controller を作れなかった時、ブラウザーの主の処理が終わった時）も、決定 32 の文を出す（決定 32 から導いた）。
+- そのリンクは `https://developer.microsoft.com/microsoft-edge/webview2/consumer/` とする。Microsoft Learn の「Distribute your app and the WebView2 Runtime」が、ランタイムの無い利用者を送る先として挙げるページである（「Windows 11 devices and Windows 10 devices (details)」）。WinUI 3 は `https://aka.ms/winui3/webview2download/` に送る（MUX `WebView2.cpp` の `CreateMissingAnaheimWarning`）。
+
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8296346291)）:**
 
 13. **新しい窓の求め:** 頁が新しい窓を求めた時（`window.open`、`target="_blank"` のリンク）、XylemUI は窓を開かない。アプリに知らせ、開くかどうかはアプリが決める。WebView2 は、この知らせ（`add_NewWindowRequested`）を誰も扱わなければ、自分でポップアップの窓を開く（REF `icorewebview2.md` 421 行目）。そのため、アプリが何もしなくても、XylemUI が扱ったことにして窓を出さない。
@@ -2064,7 +2084,7 @@ WebView の部品を、別のパッケージ `XylemUI.WebView`（決定 9）に�
   | page | WebView2 の頁 | controller ができた 745 ms、フレームの外 | `#292929`（出ない） |
   | page-frame | 同じ頁。その後に部分を 1 画素低くして、層が変わるフレームを起こす | | `#404040`（頁の色。出る） |
 
-  controller の `IsVisible` は真、`Bounds` は 0,0,1000,600 で、読んだ点は窓の上、窓は前にあった。頁が出なかったのは、フレームの外で変えた層の中身を、窓が `Commit` しなかったためである。行 NV1 の口で直す（[Issue #2436](https://github.com/YUKIKEDA/XylemUI/issues/2436)、§5.0.6「部品の口」）。部品は、`put_RootVisualTarget` の後に窓へ知らせる。
+  controller の `IsVisible` は真、`Bounds` は 0,0,1000,600 で、読んだ点は窓の上、窓は前にあった。頁が出なかったのは、フレームの外で変えた層の中身を、窓が `Commit` しなかったためである。行 NV1 の口で直した（[Issue #2436](https://github.com/YUKIKEDA/XylemUI/issues/2436)、§5.0.6「部品の口」）。部品は、`put_RootVisualTarget` の後に窓へ知らせる（上の「作りの細部」）。直した後、Commit を起こすためだけの形 page-frame は spike から外した（PR #2449）。
 
 **決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 2 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8297744350)）:**
 
@@ -2172,6 +2192,13 @@ public sealed class WebViewOptions
     ```
 
 28. **引数の型と、部品を置く呼び出し:** 部品は `Web.WebView(controller, options)` で置く（パッケージ `XylemUI.Theme.Fluent` の `Fluent` と同じ、静的なクラスの形）。知らせの引数の型は、`WebNavigationStarting`、`WebNavigationCompleted`、`WebPermissionRequest`、`WebDownload`、`WebMessage`、`WebNewWindowRequest`、`WebProcessFailure` である。
+
+**決定（2027-01-02 にオーナーが決定、[Issue #1810 の第 6 回の記録](https://github.com/YUKIKEDA/XylemUI/issues/1810#issuecomment-8302500195)）:**
+
+29. **データのフォルダーの名前:** 決定 15 の「アプリの名前」は、`AppOptions.AppId` があればそれ、無ければ exe の名前（`Environment.ProcessPath` から拡張子を除いた物）とする。フォルダーの名前に使えない文字と、末尾の点と空白は `_` にし、Windows が装置に取っておく名前（`CON`、`COM1` など）には前に `_` を付ける。アプリは `DataFolder` で別の場所を指定できる。
+30. **準備の前の呼び出し:** 頁の準備ができる前の `Navigate` と `NavigateToString` は、最後の 1 つだけを覚え、準備ができた時に行う。ほかの呼び出し（`Reload`、`ExecuteScriptAsync` など）は、準備の前は `InvalidOperationException` を投げる。
+31. **2 か所に置いた時:** 1 つの controller を 2 つの要素に置くと、その更新の終わりに `InvalidOperationException` を `ErrorReporting` に渡す。頁を描くのは、木に残っている最初の要素だけで、ほかは空のまま残る。1 つの更新の中で移す時（新しい要素が、古い要素が外れる前にできる時）と、`MovableContent` で移す時は、終わりには 1 つなので何も渡さない。
+32. **層を作れなかった時:** 窓が WebView を出す層を作れなかった時（NV1 の `Refused`）、controller は `Failed` になり、箱に短い文「Web ページを表示できませんでした」（英語は「This web page couldn’t be displayed」）を出す。ランタイムが無い時の文（決定 16）とは分ける。
 
 **上流の比べ（WinUI 3 は MUX `316f5db7`、Avalonia は `Avalonia.Controls.WebView` 12.1.2、Flutter は flutter-webview-windows `ed81bbe`）:**
 

@@ -15,6 +15,12 @@ public sealed record ScheduleResourceColumn(string Header, Func<ScheduleResource
     /// </summary>
     public Signal<float> Width { get; init; } = Signal.Create(80f);
 
+    /// <summary>
+    /// Gets a value indicating whether the user can change the column's width, by a drag of its head's end or the keys; <see
+    /// langword="true"/> by default.
+    /// </summary>
+    public bool IsResizable { get; init; } = true;
+
     /// <inheritdoc/>
     public override string ToString()
     {

@@ -59,6 +59,9 @@ internal enum SchedulePart : byte
     /// <summary>The place of the head of a column beside the time, in a timeline's first row.</summary>
     TimelineColumnHeader,
 
+    /// <summary>The band at the end of such a head that a press drags the column's width from.</summary>
+    TimelineColumnGrip,
+
     /// <summary>The head of a day over a timeline, as wide as the day.</summary>
     TimelineDayHeader,
 

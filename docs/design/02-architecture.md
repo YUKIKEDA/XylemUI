@@ -2130,6 +2130,7 @@ public static class ElementExtensions
     public static Element Padding(this Element e, float all);
     public static Element Padding(this Element e, float horizontal, float vertical);
     public static Element Padding(this Element e, float left, float top, float right, float bottom);   // 行 B1（下の「辺ごとの枠と余白」）
+    // 始まりと終わりで書く PaddingDirectional・MarginDirectional・AbsoluteDirectional と、向きを付ける Direction は行 P03b（§3.5）
     public static Element Margin(this Element e, float all);                // 枠の箱の外の余白。負の値を許す（行 B11）
     public static Element Margin(this Element e, float horizontal, float vertical);
     public static Element Margin(this Element e, float left, float top, float right, float bottom);
@@ -2333,8 +2334,8 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
       - **片側だけの inset を持つ軸:** 揃えを読まないので、`Default` も `Safe` も効かない。その inset の側から置き、はみ出しは反対の側へ出る（736〜744 行目）
       - 流れの中の子では、`safe` でない時は CSS の `unsafe` と既定が同じ動きなので、`Default` と CSS の `unsafe` の違いは、絶対配置の子の両側の inset を持つ軸だけに出る
   - **1 行だけの Flex の `AlignContent`:** 折り返さない Flex では効かない（CSS Flexbox §9.4 の手順 8: 1 行だけの容器で交差軸の大きさが決まっていれば、行の交差軸の大きさは容器の内側の大きさになる。`LayoutEngine.Flex.cs` 1124 行目の注）。XylemUI のエンジンも同じで、1 行の大きさを容器の内側の大きさにするので（`LayoutEngine.Flex.cs` 1128〜1135 行目）、行を配る `AlignLines`（1333〜1341 行目）の空きは 0 になる。Taffy も同じ形である（`src/compute/flexbox.rs` 2128〜2140 行目）。Chrome の期待値の fixture `align_content_center_single_line`（`tests/XylemUI.Core.Tests/Fixtures/Taffy/flex.xml` 1801 行目）でも、子は上の端にある。メソッドは投げずに値を書く（後で折り返す形にすると効く）
-  - **Start と End（問い 6 で決定）:** `Start`・`End` は書字の向きの始めと終わりである。今は左か上で、行 P03b の後は、右から左の言語の横の向きで右が始めになる。Flex の `FlexStart`・`FlexEnd` も、行 P03b で主軸の向きと一緒に反転する（Flutter 3.47.8 の `rendering/flex.dart` 855 行目の `_flipMainAxis` と 868 行目の `_flipCrossAxis`、Taffy の `src/compute/flexbox.rs` 753〜760 行目）。WinUI と Avalonia は物理の左右で書き、描く時に左右を映す（`dxaml/xcp/core/core/elements/uielement.cpp` 2235〜2262 行目、Avalonia の `src/Avalonia.Base/Visual.cs` 797〜817 行目）。`AnnotatedScrollBar` が今は自分で左右を入れ替えている所（`src/XylemUI.Primitives/AnnotatedScrollBar.cs` 151〜163 行目）は、行 P03b で `Start` に替える
-  - **`Left`・`Right` の値（問い 7 で決定）:** 出さない。要る場面が出たら行 P03b で足す
+  - **Start と End（問い 6 で決定）:** `Start`・`End` は書字の向きの始めと終わりである。今は左か上で、行 P03b の後は、右から左の向きの横の並びで右が始めになる（§3.5）。Flex の `FlexStart`・`FlexEnd` も、行 P03b で主軸の向きと一緒に反転する（Flutter 3.47.8 の `rendering/flex.dart` 855 行目の `_flipMainAxis` と 868 行目の `_flipCrossAxis`、Taffy の `src/compute/flexbox.rs` 753〜760 行目）。WinUI と Avalonia は物理の左右で書き、描く時に左右を映す（`dxaml/xcp/core/core/elements/uielement.cpp` 2235〜2262 行目、Avalonia の `src/Avalonia.Base/Visual.cs` 797〜817 行目）。`AnnotatedScrollBar` が今は自分で左右を入れ替えている所（`src/XylemUI.Primitives/AnnotatedScrollBar.cs` 151〜163 行目）は、行 P03b で `Start` に替える
+  - **`Left`・`Right` の値（問い 7 で決定）:** 出さない。行 P03b でも足さない。余白と位置は、`left`・`right` がいつも画面の左右で、始まりと終わりは `PaddingDirectional` などで書く（§3.5「余白と位置」）
   - **縦横をまとめる口（問い 8 で決定）:** CSS の `place-items`・`place-self`・`place-content` に当たる口は足さない。GPUI も持たない
   - **既定:** CSS のままで、メソッドを呼ばない時の動きは変わらない。Flex の `AlignItems` と Block の `JustifyItems` の `Normal` は子を伸ばすので、子の見た目は WinUI と Avalonia の既定の `Stretch` と同じになる
   - **文字の揃えとの境（Issue #1527）:** `TextAlignment`（§4.12）は文字の葉の中で行を揃え、箱は動かさない。箱を置くのはこの欄だけである（CSS の `text-align` も、ブロックの子の箱は動かさない）。文字の葉に `.JustifySelf(AlignItems.Center)` を書くと、Block の中で箱が中身の幅に縮み、その箱が中央に来る（`LayoutEngine.Block.cs` 246〜247 行目）。箱の中の行の揃えは `TextAlignment` が決める

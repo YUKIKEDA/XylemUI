@@ -28,6 +28,7 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
     private readonly List<nint> _retired = [];
     private IDCompositionDesktopDevice* _device;
     private IDCompositionTarget* _target;
+    private HWND _window;
     private IDCompositionVisual* _root;
     private IDCompositionVisual* _frame;
     private IDCompositionVisual* _backing;
@@ -79,7 +80,7 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
             return null;
         }
 
-        var composition = new WindowComposition(device);
+        var composition = new WindowComposition(device) { _window = window };
         IDCompositionTarget* target;
         if (device->CreateTargetForHwnd(window, BOOL.TRUE, &target) >= 0)
         {
@@ -370,6 +371,9 @@ internal sealed unsafe class WindowComposition : IDisposable, INativeViewSite
             Commit(wait: false);
         }
     }
+
+    /// <inheritdoc/>
+    nint INativeViewSite.Window => _window;
 
     /// <inheritdoc/>
     void INativeViewSite.ContentChanged()
