@@ -783,7 +783,7 @@ public sealed class WebViewTests
     /// Expected:
     /// - The page gets the focus at its first element (1) and the element has the focus; the last box has it, with no call to the page;
     ///   the page gets it at its last element (2); the first box has it; the reason 0 is not taken and moves nothing; the element has
-    ///   the focus, and the page is given the keyboard where it is (0).
+    ///   the focus, and the page, which has the keyboard already, is given no call.
     /// </remarks>
     [UiFact]
     public async Task Tab_GoesIntoAndOutOfThePage()
@@ -820,7 +820,7 @@ public sealed class WebViewTests
         Step(web.PageTookKeyboard);
 
         Assert.Equal([page.Node, last.Node, page.Node, first.Node, first.Node, page.Node], focused);
-        Assert.Equal(["focus 1", "focus 2", "focus 0"], placement.Calls);
+        Assert.Equal(["focus 1", "focus 2"], placement.Calls);
     }
 
     /// <summary>
