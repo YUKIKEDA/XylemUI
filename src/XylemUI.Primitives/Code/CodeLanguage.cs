@@ -58,8 +58,8 @@ public sealed record CodeLanguage
             Surround = [new("{", "}"), new("[", "]"), new("(", ")"), new("<", ">"), new("'", "'"), new("\"", "\"")],
             Brackets = [new("{", "}"), new("[", "]"), new("(", ")")],
 
-            // The patterns take no RegexOptions: options that the compiler cannot see as constant keep the NonBacktracking engine in the
-            // binary, which Enter never runs (PR #2521).
+            // The patterns are made without RegexOptions: a constructor that takes options, even a literal one, keeps the NonBacktracking
+            // engine in the executable, which Enter never runs (PR #2521, .cursor/rules/aot.mdc).
             EnterRules =
             [
                 new(new Regex(@"^\s*///"), null, EnterAction.None, "/// "),
