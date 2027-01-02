@@ -92,6 +92,18 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     public Func<IReadOnlySignal<bool>, Element>? FilterButtonContent { get; init; }
 
     /// <summary>
+    /// Gets what moves a column, which the app does (design §13.1, "列の順"; the owner's answers on Issue #1822's comments 8088014485
+    /// and 8116220848): given the column's key and its new place in the app's list of columns, from 0, it moves the column there in
+    /// the list, as <c>(column, index) =&gt; columns.Move(column, index)</c>; the grid moves none itself, and shows the new order once
+    /// the list changes. The user asks for a move by dragging a header, which the grid asks for at the drop, or with Control, Shift,
+    /// and the left or the right arrow on a focused header, which moves the column one place before or after. A column whose
+    /// <c>CanMove</c> is false is not asked for, and no move takes a column across the border of the frozen columns
+    /// (<see cref="FrozenCount"/>). An editing cell commits before a move; a value the column refuses keeps the editing, and the
+    /// move is not asked for. <see langword="null"/>, the default, for a grid whose columns do not move.
+    /// </summary>
+    public Action<TColumnKey, int>? MoveColumnRequested { get; init; }
+
+    /// <summary>
     /// Gets the signal of the grid's current cell, which the app reads and writes (design §13.1, "編集できる表", "今のセルを読み書きする",
     /// as WCT's DataGrid's <c>CurrentColumn</c> and <c>CurrentCellChanged</c>): the grid writes it when the keys, a press, or the focus
     /// move the cell, and a cell the app writes becomes the current one, scrolled into view, its row taking the focus when the grid
@@ -108,10 +120,12 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
 
     /// <summary>
     /// Gets the number of columns from the first that stay at the start of the view while the rows scroll across (design §3.4, "先頭の列の
-    /// 固定"; <see cref="VirtualColumns.FrozenCount"/>); 0, the default, freezes none. While they are as wide as the view or wider, the
-    /// whole row scrolls.
+    /// 固定"; <see cref="VirtualColumns.FrozenCount"/>); <see langword="null"/>, the default, freezes none. While they are as wide as the
+    /// view or wider, the whole row scrolls. The app may write another number while the grid shows: the position across and the current
+    /// cell stay, and so does an editing. A negative number throws an <see cref="ArgumentOutOfRangeException"/>, and one past the
+    /// columns freezes them all.
     /// </summary>
-    public int FrozenCount { get; init; }
+    public IReadOnlySignal<int>? FrozenCount { get; init; }
 
     /// <summary>
     /// Gets how much a column's width changes at each key, in logical pixels, 10 by default (design §13.1, round 2's question 6): Alt
@@ -181,6 +195,37 @@ public sealed record DataGridOptions<T, TKey, TColumnKey>
     /// the cells itself. It runs once for each row the table makes.
     /// </summary>
     public Func<TableRowLook<T>, Element>? Row { get; init; }
+
+    /// <summary>
+    /// Gets what makes a row's details (design §13.1, "行の詳細"; the owner's answer on Issue #1822's comment 8116220848), from the row's
+    /// look, whose <see cref="TableRowLook{T}.Cells"/> the row holds itself: the grid puts them in the row below its cells, in the row's
+    /// height, while <see cref="RowDetailsVisibility"/> or <see cref="OpenRowDetails"/> shows them, and makes them again each time they
+    /// show. Tab goes from the row through the parts of its cells, then those of its details. Assistive technology reads them as a
+    /// group named by <see cref="PrimitiveStrings"/>' <c>RowDetailsLabel</c>, after the cells. <see langword="null"/>, the default,
+    /// for rows with no details.
+    /// </summary>
+    public Func<TableRowLook<T>, Element>? RowDetails { get; init; }
+
+    /// <summary>
+    /// Gets which rows show their <see cref="RowDetails"/>; <see cref="DataGridRowDetailsVisibility.WhenSelected"/> by default, as WCT's
+    /// and Avalonia's grids do. The grid has no key or button of its own that opens or closes details: an app that wants one puts it in a
+    /// cell and writes <see cref="OpenRowDetails"/>.
+    /// </summary>
+    public DataGridRowDetailsVisibility RowDetailsVisibility { get; init; }
+
+    /// <summary>
+    /// Gets the signal of the keys of the rows the app opens: they show their <see cref="RowDetails"/> besides the rows
+    /// <see cref="RowDetailsVisibility"/> shows. The grid keeps rows by their keys, so a sort does not move what is open.
+    /// <see langword="null"/>, the default, for none.
+    /// </summary>
+    public IReadOnlySignal<IReadOnlySet<TKey>>? OpenRowDetails { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a row's <see cref="RowDetails"/> stay where they are while the rows scroll across, as wide as
+    /// the view; <see langword="false"/>, the default, for details that scroll with the row, as wide as its cells (WCT's
+    /// <c>AreRowDetailsFrozen</c>, <c>DataGrid.cs</c> line 530).
+    /// </summary>
+    public bool RowDetailsFrozen { get; init; }
 
     /// <summary>
     /// Gets what makes a cell of a row around the content its column made (design §13.1, "編集できる表"): the element it returns holds

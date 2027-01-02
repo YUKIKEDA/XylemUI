@@ -600,7 +600,7 @@ public sealed class DataGridFilterTests
             _ = App.PumpAndSettle();
         }
 
-        public AccessibilityNodeInfo Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused));
+        public AccessibilityNodeInfo Focused() => App.AccessibilityOf(new Element(App.Tree, App.Tree.MainWindow.Focus.Focused));
 
         // The names of the values the open panel lists, from the top.
         public string[] Values() => [.. App.FindByRole(SemanticsRole.ListBoxItem).Select(item => App.AccessibilityOf(item).Name ?? string.Empty)];

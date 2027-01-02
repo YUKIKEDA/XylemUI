@@ -48,11 +48,11 @@ public sealed class ScrollBarTests
         float first = scene.ThumbAt();
 
         scene.State.ScrollTo(new Vector2(0, 300));
-        bool layoutAfterScroll = scene.App.Tree.LayoutRoots.Count > 0;
+        bool layoutAfterScroll = scene.App.Tree.MainWindow.LayoutRoots.Count > 0;
         float afterScroll = scene.ThumbAt();
         _ = scene.App.PumpAndSettle();
         scene.Wheel(100, 100, 100);
-        bool layoutAfterWheel = scene.App.Tree.LayoutRoots.Count > 0;
+        bool layoutAfterWheel = scene.App.Tree.MainWindow.LayoutRoots.Count > 0;
         float afterWheel = scene.ThumbAt();
         _ = scene.App.PumpAndSettle();
         _ = scene.Content.Height(1000);
@@ -715,14 +715,14 @@ public sealed class ScrollBarTests
             }
 
             _ = scene.App.PumpAndSettle();
-            NodeHandle before = scene.App.Tree.Focus.Focused;
+            NodeHandle before = scene.App.Tree.MainWindow.Focus.Focused;
             foreach (int y in new[] { 30, 150, 194 })
             {
                 scene.App.Pointer.Move(BarX, y);
                 scene.App.Pointer.Down();
                 scene.App.Pointer.Up();
                 _ = scene.App.PumpAndSettle();
-                kept.Add(scene.App.Tree.Focus.Focused == before);
+                kept.Add(scene.App.Tree.MainWindow.Focus.Focused == before);
             }
         }
 
@@ -732,7 +732,7 @@ public sealed class ScrollBarTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(Enumerable.Repeat(true, 9), kept);
-        Assert.Equal(scene.Outside.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Outside.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -1169,10 +1169,10 @@ public sealed class ScrollBarTests
         app.Pump(Frame);
         app.Pointer.Move(6, 150);
         app.Pointer.Down();
-        (int Listeners, bool Running, int Timers) during = (scrollable.Listeners, app.Tree.Animations.Count > 0, app.Time.PendingTimers);
+        (int Listeners, bool Running, int Timers) during = (scrollable.Listeners, app.Tree.MainWindow.Animations.Count > 0, app.Time.PendingTimers);
         shown.Set(false);
         _ = app.PumpAndSettle();
-        (int Listeners, bool Running, int Timers) after = (scrollable.Listeners, app.Tree.Animations.Count > 0, app.Time.PendingTimers);
+        (int Listeners, bool Running, int Timers) after = (scrollable.Listeners, app.Tree.MainWindow.Animations.Count > 0, app.Time.PendingTimers);
         app.Pump(TimeSpan.FromSeconds(3));
         app.Pointer.Up();
 

@@ -251,7 +251,7 @@ internal static class ImageDoubles
 
         public WindowInput Input { get; }
 
-        public WindowImageCache Cache => Tree.CachedImages;
+        public WindowImageCache Cache => Tree.MainWindow.CachedImages;
 
         public ScopeHandle RootScope { get; private set; }
 

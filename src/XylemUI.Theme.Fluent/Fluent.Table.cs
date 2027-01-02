@@ -204,7 +204,11 @@ public static partial class Fluent
             // WinUI draws the line over the whole row (BX lines 549 to 554) and insets the ground and the frame from the row's edges;
             // here the line is the row's border, inside which the absolute children are placed, so its pixel comes out of the inset.
             bool lines = HorizontalLines;
-            float bottom = lines ? GroundInsetY - 1 : GroundInsetY;
+            Element details = look.Details;
+
+            // A row with details holds the line below them: the ground and the frame of the selection are the cells' (design §13.1,
+            // "行の詳細"), and WCT's selection fills only the cells' band too (DataGrid.xaml line 658).
+            float bottom = lines && details.IsNone ? GroundInsetY - 1 : GroundInsetY;
             Element ground = Elements.Box().Absolute(GroundInsetX, GroundInsetY, GroundInsetX, bottom).CornerRadius(4).HitTestVisible(false);
             Element indicator = Elements
                 .Box()
@@ -213,7 +217,12 @@ public static partial class Fluent
                 .HitTestVisible(false)
                 .Opacity(0)
                 .Transition(NodeProperties.Opacity, IndicatorFade, Curve.Linear);
-            Element root = Elements.Column(ground, look.Cells, indicator).MinHeight(Metrics.Height).StateGroup(RowGroup);
+
+            // The cells' band keeps the height of a row without details, whose line is in it.
+            float least = lines && !details.IsNone ? Metrics.Height - 1 : Metrics.Height;
+            Element cells = Elements.Column(ground, look.Cells, indicator).MinHeight(least);
+            Element surface = details.IsNone ? default : Elements.Column(details);
+            Element root = details.IsNone ? cells.StateGroup(RowGroup) : Elements.Column(cells, surface).StateGroup(RowGroup);
             IReadOnlySignal<int>? index = _style.Banded ? look.RowIndex() : null;
             IReadOnlySignal<bool>? meets = lines && !_style.Borderless ? look.MeetsBottom : null;
             _ = Effect.Create(() =>
@@ -227,6 +236,11 @@ public static partial class Fluent
                     : looks.Ground;
                 Color line = meets is not null && meets.Get() ? default : looks.Line;
                 _ = root.Foreground(looks.Text).Border(new BorderWidths(0, 0, 0, lines ? 1 : 0), line);
+                if (!surface.IsNone)
+                {
+                    _ = surface.Background(looks.Details);
+                }
+
                 _ = ground
                     .Background(rest)
                     .GroupHovered(RowGroup, selected ? looks.SelectedHovered : looks.Hovered)

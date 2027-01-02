@@ -73,12 +73,19 @@ public static partial class Primitive
                 .OnAction<DataGridActions.OpenFilter>(OpenFilterOf)
                 .OnAction<DataGridActions.ClearFilter>(ClearFilterOf)
                 .OnAction<DataGridActions.ClearAllFilters>(ClearFiltersOf)
+                .OnAction<DataGridActions.MoveColumnPrevious>(MovePrevious)
+                .OnAction<DataGridActions.MoveColumnNext>(MoveNext)
+                .OnAction<DataGridActions.CancelColumnMove>(CancelMove)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, HeaderFocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, HeaderFocusOut)
                 .On(PointerEventKind.Down, EventPhase.Bubble, GripDown)
                 .On(PointerEventKind.Move, EventPhase.Bubble, GripMoved)
                 .On(PointerEventKind.Up, EventPhase.Bubble, GripUp)
-                .On(PointerEventKind.Cancel, EventPhase.Bubble, GripCancel);
+                .On(PointerEventKind.Cancel, EventPhase.Bubble, GripCancel)
+                .On(PointerEventKind.Down, EventPhase.Bubble, MoveDown)
+                .On(PointerEventKind.Move, EventPhase.Bubble, MoveMoved)
+                .On(PointerEventKind.Up, EventPhase.Bubble, MoveUp)
+                .On(PointerEventKind.Cancel, EventPhase.Bubble, MoveLost);
             _ = Effect.Create(() => Tree.SetTransform(_header, Matrix3x2.CreateTranslation(-List.Scroll.Offset.Get().X, 0)));
             _ = Effect.Create(ChooseHeaderStop);
             _widthAnnouncer = BurstAnnouncer.Use(Tree, AnnouncePriority.Normal, WidthText);
@@ -203,7 +210,13 @@ public static partial class Primitive
                 NodeHandle filterNode = filter.Node;
                 _ = cell.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
                 {
-                    if (e.ClickCount > 0 && !Within(e.TargetNode, gripNode) && (filterNode.IsNone || !Within(e.TargetNode, filterNode)))
+                    // The click that ends a drag of the header moved the column, and sorts nothing; nor does a press of the filter button.
+                    if (
+                        e.ClickCount > 0
+                        && !Within(e.TargetNode, gripNode)
+                        && (filterNode.IsNone || !Within(e.TargetNode, filterNode))
+                        && !TakeMovedClick()
+                    )
                     {
                         sorts(columnKey, (e.Modifiers & KeyModifiers.Shift) != 0);
                     }
@@ -236,6 +249,13 @@ public static partial class Primitive
                 {
                     EndResizing(keep: true);
                 }
+
+                if (_moved == header)
+                {
+                    EndMove(drop: false);
+                }
+
+                _ = _sliding.Remove(node);
 
                 ShowHeaderStop();
             });
@@ -383,7 +403,7 @@ public static partial class Primitive
             if (_headerOf.TryGetValue(list[index].Key, out HeaderCell? header))
             {
                 _hasFocusLater = false;
-                _ = Tree.Focus.Focus(header.Node);
+                _ = Tree.WindowOfPart(_header).Focus.Focus(header.Node);
             }
             else
             {
@@ -402,7 +422,7 @@ public static partial class Primitive
             _hasFocusLater = false;
             if (_headerOf.TryGetValue(_focusLater, out HeaderCell? header))
             {
-                _ = Tree.Focus.Focus(header.Node);
+                _ = Tree.WindowOfPart(_header).Focus.Focus(header.Node);
             }
 
             _focusLater = default!;
@@ -412,11 +432,16 @@ public static partial class Primitive
         // current cell scrolls its column into view too (DataGridState).
         public void RevealColumn(int index)
         {
-            if (index >= _cells.CountValue)
+            if (index < _cells.CountValue)
             {
-                return;
+                RevealSpan(index, _cells.PositionValue(index), _cells.WidthValue(index));
             }
+        }
 
+        // Scrolls so that the column at an index shows, at a position across the row and of a width: its own, or those it takes when
+        // it moves (MoveByKey), before the layout places it there.
+        private void RevealSpan(int index, float position, float size)
+        {
             // A frozen column stays where it is; another comes into the part of the viewport past the frozen ones (design §3.4, "先頭の列の
             // 固定", derived).
             int frozen = _cells.FrozenValue;
@@ -425,8 +450,8 @@ public static partial class Primitive
                 return;
             }
 
-            float start = RowsStart() + _cells.PositionValue(index);
-            float end = start + _cells.WidthValue(index);
+            float start = RowsStart() + position;
+            float end = start + size;
             Vector2 offset = List.Scroll.OffsetValue;
             float width = List.Scroll.ViewportValue.Width;
             float before = frozen == 0 ? 0 : _cells.PositionValue(frozen);
@@ -532,7 +557,7 @@ public static partial class Primitive
 
         // The header's name and the width in whole pixels, as WinUI's TableView reads them (TableView_Keyboard.cpp lines 179 to 204).
         private string WidthText(PrimitiveStrings strings) =>
-            strings.ColumnWidthMessage(Tree.AccessibleTextOf(_toldHeader!.Node), (int)MathF.Round(_toldWidth));
+            strings.ColumnWidthMessage(Tree.WindowOfPart(_header).AccessibleTextOf(_toldHeader!.Node), (int)MathF.Round(_toldWidth));
 
         // Starts changing a column's width from the keys: the header's row takes the keys of the change until Enter, Esc, or the
         // focus leaving the header.
@@ -552,9 +577,9 @@ public static partial class Primitive
             (_resizing, _beforeList) = (header, list);
             _widthBefore = _cells.WidthOf(IndexOfColumn(header.Key, list));
             Tree.SetKeyContext(_header, PrimitiveKeyBindings.TableHeaderContext + " " + PrimitiveKeyBindings.ResizingContext, part: true);
-            if (Tree.Focus.Focused != header.Node)
+            if (Tree.WindowOfPart(_header).Focus.Focused != header.Node)
             {
-                _ = Tree.Focus.Focus(header.Node);
+                _ = Tree.WindowOfPart(_header).Focus.Focus(header.Node);
             }
         }
 

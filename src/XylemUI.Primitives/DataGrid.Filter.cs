@@ -108,9 +108,9 @@ public static partial class Primitive
                 return false;
             }
 
-            if (_grid.HeaderNode(columnKey) is { IsNone: false } header && Tree.Focus.Focused != header)
+            if (_grid.HeaderNode(columnKey) is { IsNone: false } header && Tree.WindowOfPart(BoxNode).Focus.Focused != header)
             {
-                _ = Tree.Focus.Focus(header);
+                _ = Tree.WindowOfPart(BoxNode).Focus.Focus(header);
             }
 
             open.Set(true);

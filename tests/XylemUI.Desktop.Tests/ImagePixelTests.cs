@@ -109,7 +109,7 @@ public sealed class ImagePixelTests
         Assert.Equal(image.Node, app.Tree.Nodes.GetRef(error.Node).Parent);
         Rect part = app.Tree.GetRect(error.Node);
         Assert.Equal((20f, 10f, 10f), (part.Width, part.Height, app.Tree.GetRect(image.Node).Height));
-        Assert.Equal(0, app.Tree.Images.Count);
+        Assert.Equal(0, app.Tree.MainWindow.Images.Count);
     }
 
     /// <summary>
@@ -132,11 +132,11 @@ public sealed class ImagePixelTests
         byte[] bytes = File.ReadAllBytes(Path.Combine(Folder, "baseline.jpg"));
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Image(ImageSource.FromBytes(bytes)), Options());
         Settle(app);
-        Assert.Equal(1, app.Tree.Images.Count);
+        Assert.Equal(1, app.Tree.MainWindow.Images.Count);
 
         await app.DisposeAsync();
 
-        Assert.Equal(0, app.Tree.Images.Count);
+        Assert.Equal(0, app.Tree.MainWindow.Images.Count);
     }
 
     private static HeadlessOptions Options() =>

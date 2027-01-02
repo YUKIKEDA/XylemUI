@@ -101,7 +101,7 @@ public sealed class DataGridSortPlaceTests
             _ = scene.App.PumpAndSettle();
             scene.SortByReverse();
             unfocused = scene.Read("r74");
-            Assert.Equal(scene.Before.Node, scene.App.Tree.Focus.Focused);
+            Assert.Equal(scene.Before.Node, scene.App.Tree.MainWindow.Focus.Focused);
         }
 
         Assert.Equal(new DataGridSortPlace(new DataGridCellKey<string, int>("r74", 2), true, 400), inView);
@@ -251,7 +251,7 @@ public sealed class DataGridSortPlaceTests
         }
 
         // The current cell, whether the row's node holds the focus, and the offset.
-        public DataGridSortPlace Read(string focused) => new(Current.Get(), App.Tree.Focus.Focused == RowOf(focused), Offset);
+        public DataGridSortPlace Read(string focused) => new(Current.Get(), App.Tree.MainWindow.Focus.Focused == RowOf(focused), Offset);
 
         public void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
         {

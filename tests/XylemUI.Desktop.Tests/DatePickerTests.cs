@@ -78,7 +78,7 @@ public sealed class DatePickerTests
         scene.App.Pointer.Click(field);
         _ = scene.App.PumpAndSettle();
         (string? dialog, string?[] names, string?[] chosen) = (scene.DialogName(), scene.ColumnNames(), scene.Chosen());
-        bool focused = scene.App.Tree.Focus.Focused == scene.Columns()[0].Node;
+        bool focused = scene.App.Tree.MainWindow.Focus.Focused == scene.Columns()[0].Node;
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
         var toggles = new List<(bool Opened, bool Closed)>();
@@ -200,7 +200,7 @@ public sealed class DatePickerTests
         Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 1));
         await using Scene scene = await Scene.StartAsync(() => DatePicker(value));
         var seen = new List<(DateOnly?, bool, bool)>();
-        void Read(Element focus) => seen.Add((value.Peek(), scene.IsOpen(), scene.App.Tree.Focus.Focused == focus.Node));
+        void Read(Element focus) => seen.Add((value.Peek(), scene.IsOpen(), scene.App.Tree.MainWindow.Focus.Focused == focus.Node));
         void OpenAndDown()
         {
             scene.Open();
@@ -431,7 +431,7 @@ public sealed class DatePickerTests
             return (info?.Name, ((info?.States ?? default) & SemanticsStates.Selected) != 0);
         }
 
-        Element Focused() => new(scene.App.Tree, scene.App.Tree.Focus.Focused);
+        Element Focused() => new(scene.App.Tree, scene.App.Tree.MainWindow.Focus.Focused);
         var read = new List<(string?, bool)> { Active(Focused()) };
         void Press(Key key)
         {
@@ -489,9 +489,9 @@ public sealed class DatePickerTests
 
         for (int i = 0; i < 10; i++)
         {
-            scene.App.Tree.Focus.BringIntoView(Row());
+            scene.App.Tree.MainWindow.Focus.BringIntoView(Row());
             _ = scene.App.PumpAndSettle();
-            _ = scene.App.Tree.Focus.Focus(Row());
+            _ = scene.App.Tree.MainWindow.Focus.Focus(Row());
             _ = scene.App.PumpAndSettle();
         }
 
@@ -591,8 +591,8 @@ public sealed class DatePickerTests
                     Assert.Equal((key, row), (key, before.GetValueOrDefault(id, row)));
                 }
 
-                AccessibilityNode list = scene.App.Tree.Accessibility.Find(column.Node)!;
-                chosen.Add(scene.App.Tree.Accessibility.Find(list.ActiveDescendant)?.Name);
+                AccessibilityNode list = scene.App.Tree.MainWindow.Accessibility.Find(column.Node)!;
+                chosen.Add(scene.App.Tree.MainWindow.Accessibility.Find(list.ActiveDescendant)?.Name);
             }
         }
 
@@ -600,7 +600,7 @@ public sealed class DatePickerTests
 
         Dictionary<ulong, (string? Name, int Place)> Rows(Element column) =>
             scene
-                .App.Tree.Accessibility.Find(column.Node)!
+                .App.Tree.MainWindow.Accessibility.Find(column.Node)!
                 .Children.ToDictionary(static row => row.Id.Value, static row => (row.Name, row.PositionInSet));
     }
 
@@ -874,7 +874,7 @@ public sealed class DatePickerTests
 
         DateOnly first = new(2000, 1, 1);
         Assert.Equal([(false, first), (false, first), (false, first)], seen);
-        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.After.Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -962,7 +962,7 @@ public sealed class DatePickerTests
         }
 
         Assert.Equal("April", april);
-        Assert.False(scene.App.Tree.Accessibility.IsActive);
+        Assert.False(scene.App.Tree.MainWindow.Accessibility.IsActive);
         PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
@@ -1168,7 +1168,11 @@ public sealed class DatePickerTests
         // The chosen row's name in the focused column, read from the rows' parts: the accessibility tree is not made.
         public string? ChosenInFocused()
         {
-            for (NodeHandle row = App.Tree.Nodes.GetRef(App.Tree.Focus.Focused).FirstChild; !row.IsNone; row = App.Tree.Nodes.GetRef(row).NextSibling)
+            for (
+                NodeHandle row = App.Tree.Nodes.GetRef(App.Tree.MainWindow.Focus.Focused).FirstChild;
+                !row.IsNone;
+                row = App.Tree.Nodes.GetRef(row).NextSibling
+            )
             {
                 if (App.Tree.PartAccessibilityOf(row) is { } info && (info.States & SemanticsStates.Selected) != 0)
                 {
@@ -1226,7 +1230,7 @@ public sealed class DatePickerTests
             throw new InvalidOperationException($"No row {name}.");
         }
 
-        public string? FocusedName() => App.Tree.PartAccessibilityOf(App.Tree.Focus.Focused)?.Name;
+        public string? FocusedName() => App.Tree.PartAccessibilityOf(App.Tree.MainWindow.Focus.Focused)?.Name;
 
         public bool OkDisabled() => App.AccessibilityOf(App.FindByRole(SemanticsRole.Button, "OK")[0]).IsDisabled;
 

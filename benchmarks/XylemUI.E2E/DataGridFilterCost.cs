@@ -171,7 +171,7 @@ internal static class DataGridFilterCost
         // list of the texts of the column's cells.
         public void OpenValues()
         {
-            if (_tree.Popups.Count != 0)
+            if (_tree.MainWindow.Popups.Count != 0)
             {
                 throw new InvalidOperationException("The filter's panel is open already.");
             }
@@ -185,7 +185,7 @@ internal static class DataGridFilterCost
                     header = _tree.Nodes.GetRef(header).Parent;
                 }
 
-                _ = _tree.Focus.Focus(header);
+                _ = _tree.MainWindow.Focus.Focus(header);
                 _ = _core.Input.Handle(new KeyInput(KeyEventKind.Down, Key.Down, PhysicalKey.None, default, KeyModifiers.Alt, false, TimeSpan.Zero));
             }
             finally
@@ -194,7 +194,7 @@ internal static class DataGridFilterCost
             }
 
             Frame();
-            if (_tree.Popups.Count != 1)
+            if (_tree.MainWindow.Popups.Count != 1)
             {
                 throw new InvalidOperationException("The filter's panel did not open.");
             }
@@ -215,19 +215,19 @@ internal static class DataGridFilterCost
             }
 
             // The panel's closing motion takes frames; the clock steps 16 ms a frame.
-            for (int i = 0; i < 120 && _tree.Popups.Count != 0; i++)
+            for (int i = 0; i < 120 && _tree.MainWindow.Popups.Count != 0; i++)
             {
                 Frame();
             }
 
-            if (_tree.Popups.Count != 0)
+            if (_tree.MainWindow.Popups.Count != 0)
             {
-                string at = _tree.Popups.PopupContaining(_tree.Focus.Focused) is null ? "outside" : "inside";
+                string at = _tree.MainWindow.Popups.PopupContaining(_tree.MainWindow.Focus.Focused) is null ? "outside" : "inside";
                 throw new InvalidOperationException($"The filter's panel did not close; the focus is {at} it.");
             }
         }
 
-        public int Popups() => _tree.Popups.Count;
+        public int Popups() => _tree.MainWindow.Popups.Count;
 
         public void Dispose()
         {
