@@ -64,6 +64,40 @@ public sealed class PathTransformTests
     }
 
     /// <summary>
+    /// A transform keeps the number and the kinds of a shape's contours and commands, and moves only its points.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shape with lines, curves, and arcs, in a closed contour and an open one.
+    ///
+    /// Steps:
+    /// - Transform it with a move, a turn, a mirror with unequal scales, a skew, and a scale that flattens it.
+    ///
+    /// Expected:
+    /// - Each time the commands are the first shape's, in the same order, and each point is the first shape's, moved.
+    /// </remarks>
+    [Fact]
+    public void Transform_Any_KeepsTheCommandsAndMovesThePoints()
+    {
+        var path = PathGeometry.Parse(Mixed);
+        Matrix3x2[] matrices =
+        [
+            Matrix3x2.CreateTranslation(13, -7),
+            Matrix3x2.CreateRotation(1),
+            Matrix3x2.CreateScale(-3, 0.5f),
+            new Matrix3x2(1, 0.4f, -0.8f, 1, 20, 5),
+            Matrix3x2.CreateScale(1, 0),
+        ];
+        foreach (Matrix3x2 matrix in matrices)
+        {
+            PathGeometry moved = path.Transform(matrix);
+
+            Assert.Equal(path.Verbs.ToArray(), moved.Verbs.ToArray());
+            Assert.Equal(path.Points.ToArray().Select(point => Vector2.Transform(point, matrix)), moved.Points.ToArray());
+        }
+    }
+
+    /// <summary>
     /// A point is inside a transformed shape when the point it came from is inside the first one, by the same fill rule.
     /// </summary>
     /// <remarks>
