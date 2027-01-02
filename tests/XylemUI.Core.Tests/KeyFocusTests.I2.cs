@@ -32,7 +32,7 @@ public sealed partial class KeyFocusTests
             NodeHandle plainLeaf = scene.Focusable(plainContent, 0, 0, 20, 20);
             scene.Tree.SetZoom(zooms, 0.5f, 4);
             scene.Start();
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Draw();
             ScrollState state = scene.Tree.ScrollStateFor(zooms);
             var log = new List<string>();
@@ -59,7 +59,7 @@ public sealed partial class KeyFocusTests
             Step(Key.OemMinus, '_');
             Step(Key.Subtract, '\0');
             Step(Key.NumPad0, '\0');
-            Assert.True(scene.Tree.Focus.Focus(plainLeaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(plainLeaf));
             bool plain = Send(Key.OemPlus, '=');
 
             Assert.Equal("1.1 1.25 1.5 1 0.9 0.8 0.75 1 False", $"{string.Join(" ", log)} {plain}");
@@ -92,7 +92,7 @@ public sealed partial class KeyFocusTests
             scene.Tree.ScrollStateFor(zooms).ZoomTo(2, System.Numerics.Vector2.Zero);
             scene.Draw();
 
-            Assert.True(scene.Tree.Focus.Focus(leaf));
+            Assert.True(scene.Tree.MainWindow.Focus.Focus(leaf));
             scene.Draw();
 
             Rect box = scene.Tree.WindowBoxOf(leaf);

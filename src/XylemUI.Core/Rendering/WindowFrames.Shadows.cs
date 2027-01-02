@@ -44,7 +44,7 @@ internal sealed partial class WindowFrames
         if (highContrast != _highContrast)
         {
             _highContrast = highContrast;
-            _tree.MarkRootsToBuild();
+            _window.MarkRootsToBuild();
         }
     }
 

@@ -87,7 +87,8 @@ internal sealed class AppFinder(TimeProvider time, string prefix = AppFinder.Pip
     }
 
     /// <summary>
-    /// Connects to the one app a command is for.
+    /// Connects to the one app a command is for. An app given by its process number is connected to alone, so that no other app holds the
+    /// command up; the others are asked only when it does not answer, for the error that lists what there is to choose from.
     /// </summary>
     /// <param name="wanted">As <see cref="Choose"/> takes it.</param>
     /// <param name="cancellation">Stops the search.</param>
@@ -95,6 +96,11 @@ internal sealed class AppFinder(TimeProvider time, string prefix = AppFinder.Pip
     /// <exception cref="ToolException">None fits, or more than one.</exception>
     public async Task<AppConnection> ConnectAsync(string? wanted, CancellationToken cancellation)
     {
+        if (!string.IsNullOrEmpty(wanted) && wanted.All(char.IsAsciiDigit) && await ConnectToAsync(wanted, cancellation) is { } only)
+        {
+            return only;
+        }
+
         (List<AppConnection> open, List<string> refused) = await ConnectAllAsync(cancellation);
         AppConnection? chosen = null;
         try
@@ -115,6 +121,33 @@ internal sealed class AppFinder(TimeProvider time, string prefix = AppFinder.Pip
         {
             await connection.DisposeAsync();
         }
+    }
+
+    // The app of a process number; null when it has no pipe, refuses, or does not answer.
+    private async Task<AppConnection?> ConnectToAsync(string process, CancellationToken cancellation)
+    {
+        if (!PipeNames().Contains(prefix + process, StringComparer.Ordinal))
+        {
+            return null;
+        }
+
+        AppConnection? app;
+        try
+        {
+            app = await AppConnection.TryOpenAsync(prefix + process, time, cancellation);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        if (app is not null && app.Info.Process.ToString(CultureInfo.InvariantCulture) != process)
+        {
+            await app.DisposeAsync();
+            return null;
+        }
+
+        return app;
     }
 
     // At the same time: a pipe where nobody answers takes its whole limit.

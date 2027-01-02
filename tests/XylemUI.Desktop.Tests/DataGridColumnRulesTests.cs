@@ -330,7 +330,7 @@ public sealed class DataGridColumnRulesTests
         public bool EditorHasFocus(string row)
         {
             NodeHandle rowNode = RowOf(row);
-            NodeHandle focused = App.Tree.Focus.Focused;
+            NodeHandle focused = App.Tree.MainWindow.Focus.Focused;
             return focused != rowNode && Within(focused, rowNode);
         }
 

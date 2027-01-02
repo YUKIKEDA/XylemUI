@@ -151,7 +151,7 @@ public sealed partial class SentUpdateTests
     {
         await using HeadlessApp app = await HeadlessApp.StartAsync(static () => Elements.Text("text"));
         int updates = 0;
-        using var maker = new Win32Accessibility(app.Tree, _ => updates++);
+        using var maker = new Win32Accessibility(app.Tree.MainWindow, _ => updates++);
         maker.Announce("Saved", AnnouncePriority.Normal);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
@@ -163,7 +163,7 @@ public sealed partial class SentUpdateTests
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(0, allocated);
         Assert.Equal(0, updates);
-        Assert.False(app.Tree.HasAccessibilityTree);
+        Assert.False(app.Tree.MainWindow.HasAccessibilityTree);
     }
 
     /// <summary>
@@ -259,8 +259,8 @@ public sealed partial class SentUpdateTests
 
         public Sent(HeadlessApp app)
         {
-            _consumer = new AccessibilityConsumer(app.Tree.Accessibility);
-            _maker = new Win32Accessibility(app.Tree, Take);
+            _consumer = new AccessibilityConsumer(app.Tree.MainWindow.Accessibility);
+            _maker = new Win32Accessibility(app.Tree.MainWindow, Take);
             _maker.StartIfAsked();
         }
 

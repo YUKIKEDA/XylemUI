@@ -282,6 +282,9 @@
 //   datagrid-edit              no window: Primitive.DataGrid over the same rows and columns set 3 px a frame across, then down,
 //                              with read-only columns and, when built with them, editable ones, each with a cell look and with
 //                              none: the same figures (row DG1, Issue #1822, TableCost.cs)
+//   datagrid-copy              no window: text::Copy on a data grid of 100,000 rows and 10 columns with 1,000, 10,000, and 100,000
+//                              rows selected, with all, and with the last alone: the time, the bytes, and the characters of a copy
+//                              (row DG1f, Issue #2331, GridCopyCost.cs)
 //   datagrid-sort              no window: Primitive.DataGrid over 100,000 and 1,000,000 rows of five typed columns, sorted by one
 //                              column and by three, rising and falling in turn: the milliseconds and the bytes of a sort with its
 //                              frame, and the frame that changes nothing (row DG1b, DataGridSortCost.cs)
@@ -711,6 +714,7 @@ return SceneErrors.Finish(
         "datagrid-sort" => DataGridSortCost.Run(),
         "table-fluent" => TableCost.RunFluent(),
         "datagrid-edit" => TableCost.RunGrid(),
+        "datagrid-copy" => GridCopyCost.Run(),
         "propertygrid" => PropertyGridCost.Run(),
         "tree-table" => TreeTableCost.Run(Option("--roots", 100), Option("--children", 1_000)),
         "modal-a11y" => ModalA11yCost.Run(accessKit: args.Contains("--accesskit")),

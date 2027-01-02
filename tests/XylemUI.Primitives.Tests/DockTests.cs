@@ -354,7 +354,7 @@ public sealed partial class DockTests
         scene.FocusIn("d1");
 
         _ = scene.Press(Key.F6);
-        bool entered = scene.App.Tree.Focus.Focused == inside!.Value.Node;
+        bool entered = scene.App.Tree.MainWindow.Focus.Focused == inside!.Value.Node;
         open.Set(false);
         _ = scene.App.PumpAndSettle();
         scene.FocusIn("d1");
@@ -1048,10 +1048,10 @@ public sealed partial class DockTests
 
         zoomed.Set("d1");
         _ = scene.App.PumpAndSettle();
-        (Rect, bool, string) zoom = (scene.GroupBox("d1"), scene.App.Tree.Focus.CanFocus(scene.X["d2"].Node), scene.Focused());
+        (Rect, bool, string) zoom = (scene.GroupBox("d1"), scene.App.Tree.MainWindow.Focus.CanFocus(scene.X["d2"].Node), scene.Focused());
         zoomed.Set(null);
         _ = scene.App.PumpAndSettle();
-        (Rect, bool, string) back = (scene.GroupBox("d1"), scene.App.Tree.Focus.CanFocus(scene.X["d2"].Node), scene.Focused());
+        (Rect, bool, string) back = (scene.GroupBox("d1"), scene.App.Tree.MainWindow.Focus.CanFocus(scene.X["d2"].Node), scene.Focused());
         scene.Do(new DockActions.ToggleZoom());
         string? on = zoomed.Peek();
         scene.Do(new DockActions.ToggleZoom());

@@ -553,7 +553,7 @@ public static partial class Primitive
                 return box.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
                 {
                     e.StopPropagation();
-                    _ = _tree.Focus.Focus(node);
+                    _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                     _s._selected.Set(appointment.Get());
                     if (e.ClickCount == 2)
                     {
@@ -672,7 +672,7 @@ public static partial class Primitive
                 _ = button.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
                 {
                     e.StopPropagation();
-                    _ = _tree.Focus.Focus(node);
+                    _ = _tree.WindowOfPart(_s._root).Focus.Focus(node);
                     open.Set(true);
                 });
 

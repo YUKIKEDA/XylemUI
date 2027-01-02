@@ -184,7 +184,7 @@ public sealed class OtpFieldTests
         await using Scene scene = await Scene.StartAsync(() => OtpField(Signal.Create("123"), 6, new OtpFieldOptions { Slot = Scene.Slot }));
 
         scene.Press(1);
-        (bool, TextSelection) first = (scene.App.Tree.Focus.Focused == scene.Field().Node, scene.Selection());
+        (bool, TextSelection) first = (scene.App.Tree.MainWindow.Focus.Focused == scene.Field().Node, scene.Selection());
         scene.Press(5);
 
         Assert.Equal((true, new TextSelection(1, 2)), first);

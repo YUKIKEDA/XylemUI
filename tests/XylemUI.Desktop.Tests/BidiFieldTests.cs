@@ -159,7 +159,7 @@ public sealed class BidiFieldTests
     public async Task Password_FollowsTheLayout()
     {
         await using HeadlessApp app = await Start("ABG", new TextFieldOptions { Password = true, ReadingOrder = TextReadingOrder.Content });
-        NodeHandle content = app.Tree.Nodes.GetRef(app.Tree.Focus.Focused).FirstChild;
+        NodeHandle content = app.Tree.Nodes.GetRef(app.Tree.MainWindow.Focus.Focused).FirstChild;
 
         Assert.Equal(TextReadingOrder.Layout, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(content).FirstChild).Text!.ReadingOrder);
     }
@@ -371,7 +371,7 @@ public sealed class BidiFieldTests
     public async Task ALineReadRightToLeft_KeepsTheCaretInView()
     {
         await using HeadlessApp app = await Start(string.Empty, new TextFieldOptions());
-        NodeHandle field = app.Tree.Focus.Focused;
+        NodeHandle field = app.Tree.MainWindow.Focus.Focused;
         ITextInputClient client = app.Tree.TextInputClientOf(field)!;
         ScrollState scroll = app.Tree.ScrollStateOf(field)!;
         for (int i = 0; i < 60; i++)
