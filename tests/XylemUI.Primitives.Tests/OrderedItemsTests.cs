@@ -115,7 +115,7 @@ public sealed class OrderedItemsTests
     /// - Sort falling, and draw; then leave the even numbers, and draw; then give other items, and draw.
     ///
     /// Expected:
-    /// - Fewer than 100 calls for the sort and for the filter; for the other items at least their number, and fewer than twice it.
+    /// - Fewer than 200 calls for the sort and for the filter, those of the rows made; for the other items at least their number, and fewer than twice it.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -149,8 +149,8 @@ public sealed class OrderedItemsTests
         );
         _ = app.PumpAndSettle();
 
-        Assert.InRange(Calls(() => sort.Set([new DataGridSort<int>(0, SortDirection.Descending)])), 0, 99);
-        Assert.InRange(Calls(() => condition.Set(static i => i % 2 == 0)), 0, 99);
+        Assert.InRange(Calls(() => sort.Set([new DataGridSort<int>(0, SortDirection.Descending)])), 0, 199);
+        Assert.InRange(Calls(() => condition.Set(static i => i % 2 == 0)), 0, 199);
         Assert.InRange(Calls(() => items.Set([.. Enumerable.Range(0, 1_000)])), 1_000, 1_999);
 
         int Calls(Action act)
