@@ -1,0 +1,29 @@
+using System.Numerics;
+using XylemUI;
+
+var builder = new PathBuilder();
+PathGeometry card = builder.Build(), hole = builder.Build();
+PathGeometry ticket = card.Combine(hole, PathOperation.Difference);
+
+var moved = new PathGeometry();
+var cut = new PathGeometry();
+Vector2 drag = new(3, 4);
+hole.TransformInto(Matrix3x2.CreateTranslation(drag), moved);
+card.CombineInto(moved, PathOperation.Difference, cut);
+PathGeometry turned = ticket.Transform(Matrix3x2.CreateRotation(1));
+Console.WriteLine(turned.FillRule);
+
+namespace XylemUI
+{
+    public enum FillRule : byte { NonZero, EvenOdd }
+    public enum PathOperation : byte { Union, Intersect, Difference, Xor }
+    public sealed class PathBuilder { public PathGeometry Build(FillRule fillRule = FillRule.NonZero) => new() { FillRule = fillRule }; }
+    public sealed class PathGeometry
+    {
+        public FillRule FillRule { get; internal set; }
+        public PathGeometry Combine(PathGeometry other, PathOperation operation) => new();
+        public void CombineInto(PathGeometry other, PathOperation operation, PathGeometry result) { }
+        public PathGeometry Transform(Matrix3x2 matrix) => new();
+        public void TransformInto(Matrix3x2 matrix, PathGeometry result) { }
+    }
+}
