@@ -32,8 +32,9 @@ public sealed partial class UiaTests
         ui.Invoke(() =>
         {
             using var window = new Win32Window("UIA rating", 200, 200);
-            var tree = new UiTree { Title = "UIA rating" };
-            using var provider = new Win32Accessibility(window, tree);
+            var tree = new UiTree();
+            tree.MainWindow.Title = "UIA rating";
+            using var provider = new Win32Accessibility(window, tree.MainWindow);
             window.Accessibility = provider;
             Handle<UiNode> root = tree.CreateNode(new LayoutStyle());
             foreach (string name in RatingSliderNames)

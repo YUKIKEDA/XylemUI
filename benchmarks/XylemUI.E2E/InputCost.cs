@@ -719,7 +719,7 @@ internal static class InputCost
             frames.Resize(new Size(400, 300), 1);
             _input = new WindowInput(tree, frames, new NoPlatform());
             _input.SetActive(true);
-            if (!tree.Focus.Focus(node))
+            if (!tree.MainWindow.Focus.Focus(node))
             {
                 throw new InvalidOperationException("The leaf of the chain did not take the focus.");
             }
@@ -803,7 +803,7 @@ internal static class InputCost
                 }
 
                 frames.RunFrame();
-                if (_tree.Popups.TransientCount != 1)
+                if (_tree.MainWindow.Popups.TransientCount != 1)
                 {
                     throw new InvalidOperationException("The popup of Transient did not open.");
                 }
@@ -824,7 +824,7 @@ internal static class InputCost
         public double TimeDisabled()
         {
             const int Changes = 100;
-            NodeHandle root = _tree.Root;
+            NodeHandle root = _tree.MainWindow.Root;
             for (int i = 0; i < Changes; i++)
             {
                 _tree.SetDisabled(root, (i & 1) == 0);
@@ -859,13 +859,13 @@ internal static class InputCost
         {
             for (int i = 0; i < Tabs; i++)
             {
-                NodeHandle before = _tree.Focus.Focused;
+                NodeHandle before = _tree.MainWindow.Focus.Focused;
                 if (!_input.Handle(new KeyInput(KeyEventKind.Down, Key.Tab, PhysicalKey.Tab, default, KeyModifiers.None, false, TimeSpan.Zero)))
                 {
                     throw new InvalidOperationException("Tab moved no focus.");
                 }
 
-                if (_tree.Focus.Focused == before)
+                if (_tree.MainWindow.Focus.Focused == before)
                 {
                     throw new InvalidOperationException("Tab left the focus where it was.");
                 }
@@ -906,7 +906,7 @@ internal static class InputCost
             frames.Resize(new Size(400, 300), 1);
             _input = new WindowInput(_tree, frames, new NoPlatform());
             _input.SetActive(true);
-            if (!_tree.Focus.Focus(leaf))
+            if (!_tree.MainWindow.Focus.Focus(leaf))
             {
                 throw new InvalidOperationException("The leaf did not take the focus.");
             }

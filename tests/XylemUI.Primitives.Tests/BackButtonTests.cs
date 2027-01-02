@@ -48,7 +48,7 @@ public sealed class BackButtonTests
         );
         pages.Set(Ab);
         _ = app.PumpAndSettle();
-        _ = app.Tree.Focus.Focus(buttons["b"].Node);
+        _ = app.Tree.MainWindow.Focus.Focus(buttons["b"].Node);
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
 

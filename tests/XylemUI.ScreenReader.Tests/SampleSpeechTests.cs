@@ -1898,6 +1898,57 @@ public sealed class SampleSpeechTests
     }
 
     /// <summary>
+    /// Row SC8's timeline reads a row's name, how many appointments it has, and its columns as the focus comes to it, and not again
+    /// as the focus moves in it (design §13.1, "予定表のタイムライン", "キーと a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/Schedule: Design, on Tuesday, and Club, on Thursday, of no room; Review and Dentist, on Monday, of Room 1, which has 8
+    ///   seats; Lunch of Room 2, which has 20. The timeline of the week is chosen in the bar, and shows Monday from 6:00 on.
+    /// - The case's locale, ja or en, for the sample (--locale) and for NVDA.
+    ///
+    /// Steps:
+    /// - Tab to the choice of the view and Right to the timeline; Tab to the appointments; Right; Down; Tab to the slot.
+    ///
+    /// Expected:
+    /// - Room 1 with its two appointments and its seats, and Review, the first that shows; Dentist without the room; Room 2 and Lunch;
+    ///   the row of nobody's with its two appointments, and the slot at 6:00 of Sunday in it.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    public void ScheduleTimeline_WalkedWithTheKeys_ReadsTheRowOnce(string locale)
+    {
+        var keys = new KeySteps();
+        _ = keys.Add("tab", 4);
+        _ = keys.Add("right", 2);
+        _ = keys.Add("wait:400");
+        int review = keys.Add("tab");
+        int dentist = keys.Add("right");
+        int lunch = keys.Add("down");
+        int slot = keys.Add("tab");
+
+        SpeechLog log = NvdaRun.Run("Schedule", locale, keys.Text);
+
+        log.AssertSaid(review, "Room 1、予定 2 件、Seats 8 リスト 2の3", "Room 1, 2 appointments, Seats 8 list 2 of 3");
+        log.AssertSaid(
+            review,
+            "Review、9時00分～10時00分、2000年1月3日月曜日、Work、繰り返し 1の2",
+            "Review, 9:00\u2009–\u200910:00\u202fAM, Monday, January 3, 2000, Work, Repeats 1 of 2"
+        );
+        log.AssertSaid(
+            dentist,
+            "Dentist、14時00分～15時00分、2000年1月3日月曜日、Home 2の2",
+            "Dentist, 2:00\u2009–\u20093:00\u202fPM, Monday, January 3, 2000, Home 2 of 2"
+        );
+        log.AssertNotSaid(dentist, "Room 1");
+        log.AssertSaid(lunch, "Room 2、予定 1 件、Seats 20 リスト 3の3", "Room 2, 1 appointment, Seats 20 list 3 of 3");
+        log.AssertSaid(slot, "割り当てなし、予定 2 件 リスト 1の3", "Unassigned, 2 appointments list 1 of 3");
+        log.AssertSaid(slot, "6:00、2000年1月2日日曜日 データ項目", "6:00\u202fAM, Sunday, January 2, 2000 data item");
+    }
+
+    /// <summary>
     /// Row SC7's recurrence field reads its name and its rule when the focus comes into it, its weekdays by their full names, the
     /// error, and the start its rule moved (design §13.1, "予定表の繰り返し", "キーと a11y").
     /// </summary>

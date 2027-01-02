@@ -20,6 +20,27 @@ public sealed class ScheduleSeriesTests
     private static readonly DateOnly First = new(1999, 12, 27);
 
     /// <summary>
+    /// The view that the schedule shows.
+    /// </summary>
+    public enum Shown
+    {
+        /// <summary>
+        /// The days' grid.
+        /// </summary>
+        Days,
+
+        /// <summary>
+        /// The month.
+        /// </summary>
+        Month,
+
+        /// <summary>
+        /// The timeline of the week.
+        /// </summary>
+        Timeline,
+    }
+
+    /// <summary>
     /// How the question ends with no change.
     /// </summary>
     public enum End
@@ -171,7 +192,8 @@ public sealed class ScheduleSeriesTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The series a, and b on Monday, 12:00 to 13:00, in the days' grid or the month; the focus on Monday's a.
+    /// - The series a, and b on Monday, 12:00 to 13:00, in the days' grid, the month, or the timeline of the week; the focus on
+    ///   Monday's a.
     ///
     /// Steps:
     /// - Press Delete, Down for each case, and Enter.
@@ -182,25 +204,34 @@ public sealed class ScheduleSeriesTests
     /// - The focus goes to b.
     /// </remarks>
     /// <param name="downs">How often Down is pressed.</param>
-    /// <param name="month">Whether the schedule shows the month.</param>
+    /// <param name="shown">Which view the schedule shows.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(0, false)]
-    [InlineData(1, false)]
-    [InlineData(2, false)]
-    [InlineData(0, true)]
-    [InlineData(1, true)]
-    [InlineData(2, true)]
-    public async Task Delete_AsksWhichOccurrences(int downs, bool month)
+    [InlineData(0, Shown.Days)]
+    [InlineData(1, Shown.Days)]
+    [InlineData(2, Shown.Days)]
+    [InlineData(0, Shown.Month)]
+    [InlineData(1, Shown.Month)]
+    [InlineData(2, Shown.Month)]
+    [InlineData(0, Shown.Timeline)]
+    [InlineData(1, Shown.Timeline)]
+    [InlineData(2, Shown.Timeline)]
+    public async Task Delete_AsksWhichOccurrences(int downs, Shown shown)
     {
         await using var series = await SeriesScene.StartAsync(
             Rule,
-            options => month ? options with { View = Signal.Create(ScheduleView.Month) } : options,
+            options =>
+                shown == Shown.Days
+                    ? options
+                    : options with
+                    {
+                        View = Signal.Create(shown == Shown.Month ? ScheduleView.Month : ScheduleView.TimelineWeek),
+                    },
             [At("b", 12, 13)]
         );
         ScheduleScene scene = series.Scene;
         Appointment<string> before = scene.Data.Peek()[0];
-        _ = scene.App.Tree.Focus.Focus(scene.Box("a").Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Box("a").Node);
 
         scene.App.Keyboard.Press(Key.Delete);
         _ = scene.App.PumpAndSettle();
@@ -263,7 +294,7 @@ public sealed class ScheduleSeriesTests
         IReadOnlyList<Appointment<string>> data = scene.Data.Peek();
         if (deletes)
         {
-            _ = scene.App.Tree.Focus.Focus(scene.Box("a").Node);
+            _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Box("a").Node);
             scene.App.Keyboard.Press(Key.Delete);
             _ = scene.App.PumpAndSettle();
         }
@@ -411,7 +442,7 @@ public sealed class ScheduleSeriesTests
         Assert.Empty(scene.App.FindByRole(SemanticsRole.Dialog));
         Assert.Empty(scene.Targets());
         Assert.Equal(1f, scene.OpacityOf("a"));
-        Assert.Equal(scene.Box("a").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Box("a").Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -441,7 +472,7 @@ public sealed class ScheduleSeriesTests
         await using var series = await SeriesScene.StartAsync(Rule, options => options with { Change = null, OpenEditor = asked.Add });
         ScheduleScene scene = series.Scene;
         Appointment<string> monday = scene.Data.Peek()[0];
-        _ = scene.App.Tree.Focus.Focus(scene.Box("a").Node);
+        _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Box("a").Node);
         scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
         string title = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Dialog))).Name!;
@@ -626,7 +657,7 @@ public sealed class ScheduleSeriesTests
         (int x, int y) = scene.Middle("a");
         if (deletes)
         {
-            _ = scene.App.Tree.Focus.Focus(scene.Box("a").Node);
+            _ = scene.App.Tree.MainWindow.Focus.Focus(scene.Box("a").Node);
             scene.App.Keyboard.Press(Key.Delete);
             _ = scene.App.PumpAndSettle();
         }
@@ -639,7 +670,7 @@ public sealed class ScheduleSeriesTests
 
         _ = Assert.Single(scene.Find("Locked"));
         Assert.Equal((box, 1f), (scene.BoxOf("a"), scene.OpacityOf("a")));
-        Assert.Equal(scene.Box("a").Node, scene.App.Tree.Focus.Focused);
+        Assert.Equal(scene.Box("a").Node, scene.App.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -787,10 +818,10 @@ public sealed class ScheduleSeriesTests
 
         public List<string> Choices() => [.. Radios().Select(radio => Scene.App.AccessibilityOf(radio).Name!)];
 
-        public List<bool> Enabled() => [.. Radios().Select(radio => Scene.App.Tree.Focus.CanFocus(radio.Node))];
+        public List<bool> Enabled() => [.. Radios().Select(radio => Scene.App.Tree.MainWindow.Focus.CanFocus(radio.Node))];
 
         public AccessibilityNodeInfo FocusedChoice() =>
-            Scene.App.AccessibilityOf(Radios().Single(radio => radio.Node == Scene.App.Tree.Focus.Focused));
+            Scene.App.AccessibilityOf(Radios().Single(radio => radio.Node == Scene.App.Tree.MainWindow.Focus.Focused));
 
         // Moves down in the choices, and presses Enter.
         public void Answer(int downs)

@@ -47,7 +47,7 @@ public sealed partial class ListBoxTests
         selection.Toggle("i3");
         selection.Toggle("i5");
         selection.Toggle("i7");
-        Assert.True(app.Tree.Focus.Focus(rows["i5"]));
+        Assert.True(app.Tree.MainWindow.Focus.Focus(rows["i5"]));
         _ = app.PumpAndSettle();
         NodeHandle five = rows["i5"];
 
@@ -65,7 +65,7 @@ public sealed partial class ListBoxTests
         Assert.False(selection.TryGetAnchor(out _));
         Assert.Equal("i5", items[0]);
         Assert.Equal(five, rows["i5"]);
-        Assert.Equal(five, app.Tree.Focus.Focused);
+        Assert.Equal(five, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -285,7 +285,7 @@ public sealed partial class ListBoxTests
         );
         _ = app.PumpAndSettle();
         NodeHandle zero = rows["i0"];
-        Assert.True(app.Tree.Focus.Focus(zero));
+        Assert.True(app.Tree.MainWindow.Focus.Focus(zero));
         _ = app.PumpAndSettle();
 
         for (int i = 0; i < 3; i++)
@@ -295,7 +295,7 @@ public sealed partial class ListBoxTests
         }
 
         Assert.Equal("i1 i2 i3 i0", string.Join(' ', items.Take(4)));
-        Assert.Equal(zero, app.Tree.Focus.Focused);
+        Assert.Equal(zero, app.Tree.MainWindow.Focus.Focused);
     }
 
     /// <summary>
@@ -520,7 +520,7 @@ public sealed partial class ListBoxTests
             return box;
         });
         _ = app.PumpAndSettle();
-        Assert.True(app.Tree.Focus.Focus(rows["i0"]));
+        Assert.True(app.Tree.MainWindow.Focus.Focus(rows["i0"]));
         _ = app.PumpAndSettle();
         ScrollState scroll = app.Tree.ScrollStateOf(box.Node)!;
 
@@ -562,7 +562,7 @@ public sealed partial class ListBoxTests
 
         _ = PerformanceAssert.DoesNotAllocate(1_000, Keys);
         _ = PerformanceAssert.DoesNotAllocate(1_000, Scroll);
-        Assert.Equal(rows["i0"], app.Tree.Focus.Focused);
+        Assert.Equal(rows["i0"], app.Tree.MainWindow.Focus.Focused);
     }
 
     // What holds the items of a RemovingScene.

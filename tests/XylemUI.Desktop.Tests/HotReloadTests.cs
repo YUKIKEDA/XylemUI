@@ -1158,7 +1158,7 @@ public sealed class HotReloadTests
 
         Assert.Equal(2, runs);
         Assert.Equal(new TextSelection(1, 3), before);
-        Assert.Equal(app.Find("second").Node, app.Tree.Focus.Focused);
+        Assert.Equal(app.Find("second").Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal(new TextSelection(1, 3), SelectionOf(app));
         Assert.Equal(40, app.Tree.ScrollOffsetOf(app.Find("view").Node).Y);
         Assert.Empty(app.TakeExceptions());
@@ -1220,7 +1220,7 @@ public sealed class HotReloadTests
 
         Assert.Equal(new TextSelection(1, 2), before);
         Assert.Equal(1000, app.Tree.ScrollOffsetOf(app.Find("list").Node).Y);
-        Assert.Equal(app.Find("field52").Node, app.Tree.Focus.Focused);
+        Assert.Equal(app.Find("field52").Node, app.Tree.MainWindow.Focus.Focused);
         Assert.Equal(new TextSelection(1, 2), SelectionOf(app));
     }
 
@@ -1273,15 +1273,15 @@ public sealed class HotReloadTests
         });
         Assert.True(app.Focus(app.Find("b")));
         _ = app.PumpAndSettle();
-        Assert.Equal(app.Find("b").Node, app.Tree.Focus.Focused);
+        Assert.Equal(app.Find("b").Node, app.Tree.MainWindow.Focus.Focused);
 
         version = 1;
         HotReload.RebuildAll();
         _ = app.PumpAndSettle();
 
         Element b = app.Find("b");
-        NodeHandle focused = app.Tree.Focus.Focused;
-        HotReloadPlaces.Saved now = HotReloadPlaces.Save(app.Tree, app.Tree.Nodes.GetRef(app.Tree.WindowRoot).FirstChild);
+        NodeHandle focused = app.Tree.MainWindow.Focus.Focused;
+        HotReloadPlaces.Saved now = HotReloadPlaces.Save(app.Tree, app.Tree.Nodes.GetRef(app.Tree.MainWindow.WindowRoot).FirstChild);
         Assert.True(
             b.Node == focused,
             $"The focus is on {focused}, at [{string.Join(", ", now.Focus ?? [])}] from the window's root; the row of b is {b.Node}."
@@ -1380,7 +1380,7 @@ public sealed class HotReloadTests
         Assert.Same(owned, app.Windows[1]);
         Assert.Equal(2, runs);
         Assert.Equal(new TextSelection(1, 2), before);
-        Assert.Equal(owned.Find("field").Node, owned.Tree.Focus.Focused);
+        Assert.Equal(owned.Find("field").Node, owned.Tree.MainWindow.Focus.Focused);
         Assert.Equal(new TextSelection(1, 2), owned.Ime.Client!.Selection);
         Assert.Equal(10, owned.Tree.ScrollOffsetOf(owned.Find("view").Node).Y);
         Assert.Empty(app.TakeExceptions());

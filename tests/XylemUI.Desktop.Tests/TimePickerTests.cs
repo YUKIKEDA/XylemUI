@@ -42,7 +42,7 @@ public sealed class TimePickerTests
         _ = scene.App.PumpAndSettle();
         (TimeOnly? read, bool? open, string? name) = (value.Peek(), scene.Expanded(), scene.DialogName());
         (string?[] names, string?[] chosen) = (scene.ColumnNames(), scene.Chosen());
-        bool column = scene.App.Tree.Focus.Focused == scene.Columns()[0].Node;
+        bool column = scene.App.Tree.MainWindow.Focus.Focused == scene.Columns()[0].Node;
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
 
@@ -51,7 +51,7 @@ public sealed class TimePickerTests
         Assert.Equal(["Hour", "Minute", "AM/PM"], names);
         Assert.Equal(["3", "05", "PM"], chosen);
         Assert.True(column);
-        Assert.Equal((false, true), (scene.Expanded(), scene.App.Tree.Focus.Focused == hour.Node));
+        Assert.Equal((false, true), (scene.Expanded(), scene.App.Tree.MainWindow.Focus.Focused == hour.Node));
     }
 
     /// <summary>
@@ -220,7 +220,7 @@ public sealed class TimePickerTests
                 for (int i = 0; i < 10; i++)
                 {
                     NodeHandle row = last ? scene.App.Tree.Nodes.GetRef(column.Node).LastChild : scene.App.Tree.Nodes.GetRef(column.Node).FirstChild;
-                    scene.App.Tree.Focus.BringIntoView(row);
+                    scene.App.Tree.MainWindow.Focus.BringIntoView(row);
                     _ = scene.App.PumpAndSettle();
                 }
 
@@ -293,10 +293,10 @@ public sealed class TimePickerTests
         _ = scene.App.AccessibilityTree();
         Element group = scene.App.FindByRole(SemanticsRole.Group)[0];
 
-        scene.App.Tree.Accessibility.SetExpanded(scene.App.Tree.Accessibility.Find(group.Node)!, open: true);
+        scene.App.Tree.MainWindow.Accessibility.SetExpanded(scene.App.Tree.MainWindow.Accessibility.Find(group.Node)!, open: true);
         _ = scene.App.PumpAndSettle();
         (bool open, string?[] chosen) = (scene.IsOpen(), scene.Chosen());
-        scene.App.Tree.Accessibility.SetExpanded(scene.App.Tree.Accessibility.Find(group.Node)!, open: false);
+        scene.App.Tree.MainWindow.Accessibility.SetExpanded(scene.App.Tree.MainWindow.Accessibility.Find(group.Node)!, open: false);
         _ = scene.App.PumpAndSettle();
 
         Assert.True(open);
@@ -339,11 +339,11 @@ public sealed class TimePickerTests
             _ = scene.App.PumpAndSettle();
         }
 
-        (bool open, bool past) = (scene.IsOpen(), scene.App.Tree.Focus.Focused == after.Node);
+        (bool open, bool past) = (scene.IsOpen(), scene.App.Tree.MainWindow.Focus.Focused == after.Node);
         scene.Open(group);
         _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
         _ = scene.App.PumpAndSettle();
-        NodeHandle focused = scene.App.Tree.Focus.Focused;
+        NodeHandle focused = scene.App.Tree.MainWindow.Focus.Focused;
         bool inField = false;
         for (NodeHandle at = focused; !at.IsNone; at = scene.App.Tree.Nodes.GetRef(at).Parent)
         {
@@ -435,20 +435,20 @@ public sealed class TimePickerTests
         _ = scene.App.Keyboard.Type("7");
         Press(button);
         (bool open, TimeOnly? read, bool? expanded) = (scene.IsOpen(), value.Peek(), Expanded());
-        bool column = scene.App.Tree.Focus.Focused == scene.Columns()[0].Node;
+        bool column = scene.App.Tree.MainWindow.Focus.Focused == scene.Columns()[0].Node;
         Press(button);
-        (bool again, NodeHandle back) = (scene.IsOpen(), scene.App.Tree.Focus.Focused);
+        (bool again, NodeHandle back) = (scene.IsOpen(), scene.App.Tree.MainWindow.Focus.Focused);
         _ = scene.App.Keyboard.Press(Key.Tab);
-        NodeHandle tabbed = scene.App.Tree.Focus.Focused;
+        NodeHandle tabbed = scene.App.Tree.MainWindow.Focus.Focused;
         Press(button);
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
-        NodeHandle first = scene.App.Tree.Focus.Focused;
+        NodeHandle first = scene.App.Tree.MainWindow.Focus.Focused;
         _ = scene.App.AccessibilityTree();
-        scene.App.Tree.Accessibility.SetExpanded(scene.App.Tree.Accessibility.Find(button.Node)!, open: true);
+        scene.App.Tree.MainWindow.Accessibility.SetExpanded(scene.App.Tree.MainWindow.Accessibility.Find(button.Node)!, open: true);
         _ = scene.App.PumpAndSettle();
         bool expand = scene.IsOpen();
-        scene.App.Tree.Accessibility.SetExpanded(scene.App.Tree.Accessibility.Find(button.Node)!, open: false);
+        scene.App.Tree.MainWindow.Accessibility.SetExpanded(scene.App.Tree.MainWindow.Accessibility.Find(button.Node)!, open: false);
         _ = scene.App.PumpAndSettle();
         bool collapse = scene.IsOpen();
         Press(disabled);
@@ -588,7 +588,7 @@ public sealed class TimePickerTests
             _ = scene.App.PumpAndSettle();
         }
 
-        Assert.Equal((true, false, true), (opened, scene.IsOpen(), scene.App.Tree.Focus.Focused == after.Node));
+        Assert.Equal((true, false, true), (opened, scene.IsOpen(), scene.App.Tree.MainWindow.Focus.Focused == after.Node));
     }
 
     private sealed class Scene : IAsyncDisposable
@@ -640,7 +640,7 @@ public sealed class TimePickerTests
         // Opens the popup of a field from its first segment.
         public void Open(Element group)
         {
-            _ = App.Tree.Focus.FocusFirstIn(group.Node);
+            _ = App.Tree.MainWindow.Focus.FocusFirstIn(group.Node);
             _ = App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
             _ = App.PumpAndSettle();
         }

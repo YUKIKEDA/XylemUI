@@ -118,7 +118,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
             // The settings were read when the app was made; a message that came before the window existed reached no window.
             settings.ReadAgain();
-            _accessibility = new Win32Accessibility(Window, core.Tree);
+            _accessibility = new Win32Accessibility(Window, core.UiWindow);
             Window.Accessibility = _accessibility;
             (int pixelWidth, int pixelHeight) = Window.ClientSize;
             Renderer = graphics is null
@@ -435,7 +435,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             Detach();
 
             // TSF lets go of the window before it is destroyed: an AssociateFocus on a destroyed window fails (spike #510).
-            _core.Tree.SetTextInput(null);
+            _core.UiWindow.SetTextInput(null);
             _textInput?.Dispose();
             _textInput = null;
 

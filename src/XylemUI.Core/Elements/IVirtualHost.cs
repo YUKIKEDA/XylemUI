@@ -32,9 +32,19 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     void InvalidateExtents();
 
     /// <summary>
+    /// Keeps the place through the next change of the items (<see cref="VirtualListState.KeepPlace"/>).
+    /// </summary>
+    void KeepPlace();
+
+    /// <summary>
     /// Gets a value indicating whether the list's box scrolls along the horizontal axis; along the vertical one otherwise.
     /// </summary>
     bool Horizontal { get; }
+
+    /// <summary>
+    /// Gets the columns of the table whose rows the list makes (<see cref="VirtualListState.Columns"/>), or <see langword="null"/>.
+    /// </summary>
+    VirtualColumns? Columns { get; }
 
     /// <summary>
     /// Gets the lines of a list that lays its items out as tiles (<see cref="VirtualOptions.Tiles"/>, design §3.4, "タイルの格子"), or

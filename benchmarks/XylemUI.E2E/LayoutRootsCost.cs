@@ -54,7 +54,7 @@ internal static class LayoutRootsCost
             long start = Stopwatch.GetTimestamp();
             tree.SetTextStyleField(root, Size(15));
             long setEnd = Stopwatch.GetTimestamp();
-            roots = tree.LayoutRoots.Count;
+            roots = tree.MainWindow.LayoutRoots.Count;
             LayoutEngine.RunLayoutPass(tree);
             long layoutEnd = Stopwatch.GetTimestamp();
             tree.SetTextStyleField(root, Size(14));

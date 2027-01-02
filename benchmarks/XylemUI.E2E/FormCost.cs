@@ -643,7 +643,7 @@ internal static class FormCost
             if (treeOnly)
             {
                 // The tree alone, handed to no adapter, as A11yCost without --accesskit.
-                _tree.Accessibility.Start();
+                _tree.MainWindow.Accessibility.Start();
                 _a11y = true;
             }
             else if (accessKit)
@@ -653,16 +653,16 @@ internal static class FormCost
                 // A hidden window, never shown, whose UIA provider is AccessKit's adapter: the WM_GETOBJECT that UIA sends first makes the
                 // tree, as in A11yCost. No UIA client listens, so AccessKit raises no event.
                 _window = new Win32Window("form", 800, 600);
-                _provider = new Win32Accessibility(_window, _tree);
+                _provider = new Win32Accessibility(_window, _tree.MainWindow);
                 _window.Accessibility = _provider;
                 _ = TerraFX.Interop.Windows.Windows.SendMessageW(_window.Hwnd, TerraFX.Interop.Windows.WM.WM_GETOBJECT, 0, UiaRootObjectId);
-                if (!_tree.AccessibilityActive)
+                if (!_tree.MainWindow.AccessibilityActive)
                 {
                     throw new InvalidOperationException("The window's WM_GETOBJECT did not make the accessibility tree.");
                 }
             }
 
-            if (!_tree.Focus.Focus(_first))
+            if (!_tree.MainWindow.Focus.Focus(_first))
             {
                 throw new InvalidOperationException("The first text field did not take the focus.");
             }
@@ -690,7 +690,7 @@ internal static class FormCost
         public int LastHoldersWritten { get; private set; }
 
         // The maps of the targets below each node the accessibility tree made so far; 0 with no tree.
-        public int MapsMade => _a11y ? _tree.Accessibility.TargetMapsMade : 0;
+        public int MapsMade => _a11y ? _tree.MainWindow.Accessibility.TargetMapsMade : 0;
 
         // Delivers a character typed at the caret.
         public void Type(string text) => _ = _input.Handle(new TextInput(text, Next()));
@@ -725,9 +725,9 @@ internal static class FormCost
             long laidOut = Stopwatch.GetTimestamp();
             if (_a11y)
             {
-                _tree.Accessibility.Update();
-                LastRefreshed = _tree.Accessibility.LastRefreshed;
-                LastHoldersWritten = _tree.Accessibility.LastHoldersWritten;
+                _tree.MainWindow.Accessibility.Update();
+                LastRefreshed = _tree.MainWindow.Accessibility.LastRefreshed;
+                LastHoldersWritten = _tree.MainWindow.Accessibility.LastHoldersWritten;
             }
 
             long updated = Stopwatch.GetTimestamp();
@@ -747,7 +747,7 @@ internal static class FormCost
                 _ = State!.Validate();
                 LayoutEngine.RunLayoutPass(_tree);
                 long start = Stopwatch.GetTimestamp();
-                _tree.Accessibility.Update();
+                _tree.MainWindow.Accessibility.Update();
                 double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
                 State.ClearErrors();
                 _frames.RunFrame();
@@ -817,9 +817,9 @@ internal static class FormCost
                 }
 
                 long start = Stopwatch.GetTimestamp();
-                _tree.Accessibility.Update();
+                _tree.MainWindow.Accessibility.Update();
                 double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-                LastRefreshed = _tree.Accessibility.LastRefreshed;
+                LastRefreshed = _tree.MainWindow.Accessibility.LastRefreshed;
                 _frames.RunFrame();
                 if (i >= Warm)
                 {

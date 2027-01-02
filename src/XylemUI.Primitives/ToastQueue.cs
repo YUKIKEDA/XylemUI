@@ -284,7 +284,7 @@ internal sealed class Toast
         Scope.OnCleanup(Disposed);
         PopupBlock block = PopupBlock.Create(
             tree,
-            tree.Root,
+            tree.MainWindow.Root,
             _open,
             Render,
             new PopupOptions
@@ -312,8 +312,8 @@ internal sealed class Toast
 
         _ = Effect.Create(() =>
         {
-            tree.Actions.TrackPopups();
-            _behindModal = block.Popup is { } popup && tree.Popups.IsBehindModal(popup);
+            tree.MainWindow.Actions.TrackPopups();
+            _behindModal = block.Popup is { } popup && tree.MainWindow.Popups.IsBehindModal(popup);
             Update();
         });
         Update();
@@ -416,7 +416,7 @@ internal sealed class Toast
             _left = MinimumResume;
         }
 
-        TimeProvider time = Host.Tree.Time;
+        TimeProvider time = Host.Tree.MainWindow.Time;
         _since = time.GetTimestamp();
         _counting = true;
         if (_timer is null)
@@ -437,7 +437,7 @@ internal sealed class Toast
         }
 
         _counting = false;
-        _left -= Host.Tree.Time.GetElapsedTime(_since);
+        _left -= Host.Tree.MainWindow.Time.GetElapsedTime(_since);
         _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
@@ -464,7 +464,7 @@ internal sealed class Toast
             return;
         }
 
-        if (TimerWait.Left(left, Host.Tree.Time.GetElapsedTime(_since)) is not { } rest)
+        if (TimerWait.Left(left, Host.Tree.MainWindow.Time.GetElapsedTime(_since)) is not { } rest)
         {
             Close();
             return;

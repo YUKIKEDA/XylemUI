@@ -257,12 +257,12 @@ internal static class MentionTokenCost
             _frames.RunFrame();
 
             // The text is the last tab stop of each form: the token field's chips come before it.
-            if (!_tree.Focus.MoveToTabEnd(last: true))
+            if (!_tree.MainWindow.Focus.MoveToTabEnd(last: true))
             {
                 throw new InvalidOperationException("The field did not take the focus.");
             }
 
-            _field = _tree.Focus.Focused;
+            _field = _tree.MainWindow.Focus.Focused;
 
             _frames.RunFrame();
 
@@ -289,11 +289,12 @@ internal static class MentionTokenCost
 
         public int Chips => _values.Peek().Count;
 
-        public bool FieldFocused => _tree.Focus.Focused == _field;
+        public bool FieldFocused => _tree.MainWindow.Focus.Focused == _field;
 
         // Whether the list shows candidates: open and the content in its frame not hidden (a list with no candidate hides it).
         public bool Shown =>
-            _tree.Popups.Count > 0 && !_tree.Nodes.GetRef(_tree.Nodes.GetRef(_tree.Popups.Opened[0].Frame).FirstChild).Layout.Style.Hidden;
+            _tree.MainWindow.Popups.Count > 0
+            && !_tree.Nodes.GetRef(_tree.Nodes.GetRef(_tree.MainWindow.Popups.Opened[0].Frame).FirstChild).Layout.Style.Hidden;
 
         // The rows the open list shows.
         public int Rows

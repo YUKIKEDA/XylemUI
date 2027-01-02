@@ -121,7 +121,7 @@ internal static class SliderCost
             _input.SetActive(true);
             _frames.Resize(new Size(420, 360), 1);
             _frames.RunFrame();
-            _ = _tree.Focus.Focus(_thumb);
+            _ = _tree.MainWindow.Focus.Focus(_thumb);
             _frames.RunFrame();
             _tree.LayoutRunHook = _ => _layouts++;
         }
