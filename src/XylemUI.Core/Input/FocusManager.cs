@@ -600,9 +600,19 @@ internal sealed class FocusManager
                     size *= zoomed.ZoomValue;
                 }
 
+                // A row wider than the viewport, a table's, shows a part of itself wherever the list is across: the focus that goes
+                // from row to row leaves that position (design §7, "Bring into view").
+                bool across = x >= Overflow.Hidden;
+                bool down = y >= Overflow.Hidden;
+                if (below == node && !center && Tree.VirtualHostOf(parent) is { } list)
+                {
+                    across &= list.Horizontal || size.X <= viewport.Width;
+                    down &= !list.Horizontal || size.Y <= viewport.Height;
+                }
+
                 var next = new Vector2(
-                    x >= Overflow.Hidden ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width, center) : offset.X,
-                    y >= Overflow.Hidden ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height, center) : offset.Y
+                    across ? Reveal(start.X, size.X, offset.X, edge.X, viewport.Width, center) : offset.X,
+                    down ? Reveal(start.Y, size.Y, offset.Y, edge.Y, viewport.Height, center) : offset.Y
                 );
                 next = Vector2.Clamp(next, Vector2.Zero, Tree.ScrollRangeOf(parent));
                 if (next != offset)
