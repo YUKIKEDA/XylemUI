@@ -246,4 +246,58 @@ public sealed class LayoutEdgeCaseTests(UiThreadFixture ui)
             SizingMode.InherentSize,
             RequestedAxis.Both
         );
+
+    /// <summary>
+    /// A leaf that wraps, stretched in a container whose cross size is not definite, wraps as before stretching counted as a known
+    /// size only in a container of a definite cross size (CSS Flexbox §9.8; Issue #2270): in a column whose width its row gives,
+    /// alone and beside a box, and in a row of no height.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 x 100 whose root is a column aligning its items at the start; a leaf of text 300 wide on one line that wraps
+    ///   to the width it is given, 10 high a line, its words 50 wide.
+    ///
+    /// Steps:
+    /// - In a new tree for each, lay out: a row 200 wide of a column of the leaf; a row 200 wide of a column of the leaf and a box
+    ///   100 x 10; a row 200 wide, of no height, of the leaf. Read the leaf's box.
+    ///
+    /// Expected:
+    /// - 200 x 20 (two lines), 100 x 30 (three lines), and 200 x 20 (two lines).
+    /// </remarks>
+    [Fact]
+    public void WrappingLeaf_StretchedInAContainerOfNoDefiniteCrossSize_WrapsAtItsWidth() =>
+        ui.Invoke(() =>
+        {
+            (bool InColumn, bool Beside, float Width, float Height)[] runs = [(true, false, 200, 20), (true, true, 100, 30), (false, false, 200, 20)];
+            foreach ((bool inColumn, bool beside, float width, float height) in runs)
+            {
+                var tree = new UiTree();
+                NodeHandle root = tree.CreateNode(StartColumn);
+                NodeHandle row = Box(tree, root, Row() with { Width = Length.Px(200) });
+                NodeHandle parent = inColumn ? Box(tree, row, Column()) : row;
+                NodeHandle leaf = tree.CreateNode(new LayoutStyle(), static (known, available) => Wrapped(known, available));
+                tree.AppendChild(parent, leaf);
+                if (beside)
+                {
+                    _ = Leaf(tree, row, 100, 10, Fixed(100, 10));
+                }
+
+                LayOut(tree, root, 200, 100);
+
+                var box = tree.GetRect(leaf);
+                Assert.Equal((width, height), (box.Width, box.Height));
+            }
+        });
+
+    // Text 300 wide on one line, its words 50 wide, 10 high a line, wrapped to its known width or to the space for it.
+    private static MeasureResult Wrapped(OptionalSize known, AvailableSize available)
+    {
+        float width =
+            !float.IsNaN(known.Width) ? known.Width
+            : available.Width.IsDefinite ? Math.Min(300, available.Width.Value)
+            : available.Width.Kind == AvailableSpaceKind.MinContent ? 50
+            : 300;
+        float lines = MathF.Ceiling(300 / Math.Max(width, 50));
+        return MeasureResult.Of(Math.Min(width, 300), float.IsNaN(known.Height) ? lines * 10 : known.Height);
+    }
 }

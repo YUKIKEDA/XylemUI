@@ -522,7 +522,7 @@ public sealed class FluentTitleBarTests
 
     /// <summary>
     /// The bar matches its goldens in light, dark, and high contrast: a button hovered and pressed, the close button hovered and
-    /// pressed, and the window inactive and maximized (WARP).
+    /// pressed, the window inactive and maximized, and a window whose size the user cannot change (WARP).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -532,7 +532,8 @@ public sealed class FluentTitleBarTests
     /// Steps:
     /// - For the state: move the pointer over the minimize button (hover); press the left button over the maximize button
     ///   (press); move it over the close button (close-hover); press it over the close button (close-press); or SetMaximized(true)
-    ///   and SetActive(false) with the pointer off the bar (inactive). Pump; compare the frame with the golden; release a pressed
+    ///   and SetActive(false) with the pointer off the bar (inactive); or, in a window whose smallest size is its largest, press
+    ///   over the maximize button (fixed). Pump; compare the frame with the golden; release a pressed
     ///   button.
     ///
     /// Expected:
@@ -547,16 +548,19 @@ public sealed class FluentTitleBarTests
     [InlineData(ThemeVariant.Light, "close-hover")]
     [InlineData(ThemeVariant.Light, "close-press")]
     [InlineData(ThemeVariant.Light, "inactive")]
+    [InlineData(ThemeVariant.Light, "fixed")]
     [InlineData(ThemeVariant.Dark, "hover")]
     [InlineData(ThemeVariant.Dark, "press")]
     [InlineData(ThemeVariant.Dark, "close-hover")]
     [InlineData(ThemeVariant.Dark, "close-press")]
     [InlineData(ThemeVariant.Dark, "inactive")]
+    [InlineData(ThemeVariant.Dark, "fixed")]
     [InlineData(ThemeVariant.HighContrast, "hover")]
     [InlineData(ThemeVariant.HighContrast, "press")]
     [InlineData(ThemeVariant.HighContrast, "close-hover")]
     [InlineData(ThemeVariant.HighContrast, "close-press")]
     [InlineData(ThemeVariant.HighContrast, "inactive")]
+    [InlineData(ThemeVariant.HighContrast, "fixed")]
     public async Task Bar_EachVariantAndState_MatchesItsGolden(ThemeVariant variant, string state)
     {
         SystemAppearance os = variant switch
@@ -574,6 +578,7 @@ public sealed class FluentTitleBarTests
 
                 // A maximized window takes the screen: the size of the other states.
                 Screen = new Rect(0, 0, 300, 40),
+                SizeLimits = state == "fixed" ? new WindowSizeLimits(300, 40, 300, 40) : default,
                 TitleBar = TitleBarKind.Custom,
                 Renderer = () => new WarpRenderer(),
             }
@@ -587,7 +592,7 @@ public sealed class FluentTitleBarTests
             case "hover":
                 app.Pointer.Move(185, 16);
                 break;
-            case "press":
+            case "press" or "fixed":
                 app.Pointer.Move(231, 16);
                 app.Pointer.Down();
                 down = true;
