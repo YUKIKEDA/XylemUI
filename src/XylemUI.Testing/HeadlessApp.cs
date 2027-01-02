@@ -1109,7 +1109,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
     /// <exception cref="InvalidOperationException">A decode did not end in <see cref="PictureTimeout"/>.</exception>
     internal void WaitForPictures()
     {
-        if (!AnyWaitsForPictures())
+        if (!Images.AnyWaiting)
         {
             return;
         }
@@ -1118,7 +1118,7 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             () =>
             {
                 _ = DrainQueue();
-                return !AnyWaitsForPictures();
+                return !Images.AnyWaiting;
             },
             PictureTimeout
         );
@@ -1156,9 +1156,6 @@ public sealed class HeadlessApp : IAppHost, IAsyncDisposable
             (false, true) => "work on the UI queue",
             _ => "a timer",
         };
-
-    private bool AnyWaitsForPictures() =>
-        _windows.Exists(static window => window.WaitsForPictures) || _tools.Exists(static window => window.WaitsForPictures);
 
     private bool AnyFramePending()
     {
