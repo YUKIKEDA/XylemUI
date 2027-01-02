@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Primitives;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
@@ -117,7 +118,7 @@ public sealed class FluentTreeTests
         );
         Assert.Null(bar.States?.Group?.Pressed?.Transform);
         Assert.Null(bar.Transitions);
-        Assert.NotNull(a.Focus!.FocusVisible!.Value.InnerRing);
+        Assert.NotNull(Visual(app, RowOf(app, made["a"]).Root).States!.Focus!.FocusVisible!.Value.InnerRing);
     }
 
     /// <summary>
@@ -596,6 +597,110 @@ public sealed class FluentTreeTests
         );
     }
 
+    /// <summary>
+    /// The focus ring lies 1 in from the row's edges, outside the ground, so that a selected and focused row's bar stays seen
+    /// (Issue #1800: WinUI's FocusVisualMargin of 1, the ground 4 in, and the bar at 4 to 7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The light theme; "a1" selected.
+    ///
+    /// Steps:
+    /// - Read the row's corners, children, background, and focus-visible look, and the ground's; hit the middles of the row's left
+    ///   and right edges.
+    ///
+    /// Expected:
+    /// - The row draws the ring itself (Issue #1800, no node of its own): corners of 4 and a focus-visible inner ring of
+    ///   strokeWidthThick in colorStrokeFocus2 at an inset of 1, so at (1, 1) and (1, 33), 298 by 30 with the corners 3 (WinUI's FocusRectManager: the
+    ///   item's 4 less the margin); no background of the row, and the ground its only child; none on the ground; the ring's band
+    ///   ends at x 3, before the ground and the bar at x 4; the rows keep their height of 32; both hits find the row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusRing_LiesOutsideTheGround_LeavingTheBarSeen()
+    {
+        var made = new Dictionary<string, Element>();
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        selection.Select("a1");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Tree(selection, made), Options(Light) with { Width = 400, Height = 300 });
+        _ = app.PumpAndSettle();
+        FluentTheme t = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        RowParts first = RowOf(app, made["a"]);
+        RowParts second = RowOf(app, made["a1"]);
+        float thick = t.Sizes.StrokeWidths.StrokeWidthThick;
+
+        InnerRing ring = new(t.Colors.ColorStrokeFocus2, thick, Inset: 1);
+        Rect box = BoxOf(app, second.Root);
+        float middle = box.Y + (box.Height / 2);
+
+        Assert.Equal(
+            (new CornerRadii(4), (InnerRing?)ring),
+            (Visual(app, first.Root).Radii, Visual(app, second.Root).States!.Focus!.FocusVisible!.Value.InnerRing)
+        );
+        Assert.Equal(
+            (second.Ground, default(NodeHandle), (Paint?)null),
+            (FirstChild(app, second.Root), app.Tree.Nodes.GetRef(second.Ground).NextSibling, Visual(app, second.Root).Background)
+        );
+        Assert.Null(Visual(app, second.Ground).States?.Group?.Focus?.FocusVisible);
+        Assert.True(box.X + ring.Inset + thick < BoxOf(app, second.Bar).X);
+        Assert.Equal(32.0f, box.Height);
+        Assert.Equal(
+            (second.Root, second.Root),
+            (
+                Within(app, app.Frames.List.HitTestAt(new Vector2(box.X + 0.5f, middle)), second.Root),
+                Within(app, app.Frames.List.HitTestAt(new Vector2(box.X + box.Width - 0.5f, middle)), second.Root)
+            )
+        );
+    }
+
+    /// <summary>
+    /// A selected row that has the keyboard's focus shows its bar whole beside the focus ring, in each variant (Issue #1800).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree of 220 at the window's top left, "a1" selected, the window 4 times as large for the picture.
+    ///
+    /// Steps:
+    /// - Press Tab, which puts the focus on the selected row, and compare the window with the golden.
+    ///
+    /// Expected:
+    /// - The ring 1 in from the row's edges, around the ground, and the bar whole inside it.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-tree-focused-row-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-tree-focused-row-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-tree-focused-row-high-contrast.png")]
+    public async Task FocusedSelectedRow_EachVariant_MatchesItsGolden(ThemeVariant variant, string golden)
+    {
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        var made = new Dictionary<string, Element>();
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        selection.Select("a1");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Tree(selection, made).Width(220).Height(72),
+            Options(os) with
+            {
+                Width = 220,
+                Height = 72,
+                Scale = 4,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
     private static Element Tree(
         SelectionModel<string> selection,
         Dictionary<string, Element> made,
@@ -647,6 +752,20 @@ public sealed class FluentTreeTests
             app.Tree.Nodes.GetRef(closed).NextSibling,
             FirstChild(app, place)
         );
+    }
+
+    // The node, or row when the node lies in it.
+    private static NodeHandle Within(HeadlessApp app, NodeHandle node, NodeHandle row)
+    {
+        for (NodeHandle at = node; !at.IsNone; at = app.Tree.Nodes.GetRef(at).Parent)
+        {
+            if (at == row)
+            {
+                return row;
+            }
+        }
+
+        return node;
     }
 
     private static NodeHandle Parent(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Parent;
