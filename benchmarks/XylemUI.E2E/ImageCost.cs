@@ -196,7 +196,7 @@ internal static class ImageCost
             asNamed &= scrolled == frames && presents == frames;
             if (images)
             {
-                WindowImageCache cache = tree.MainWindow.CachedImages;
+                AppImageCache cache = tree.MainWindow.CachedImages;
                 report.Number("decodes", cache.Decodes);
                 report.Number("hits", cache.Hits);
                 report.Number("counted", cache.CountedCount);
