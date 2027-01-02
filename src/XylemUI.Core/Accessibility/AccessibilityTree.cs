@@ -4149,7 +4149,7 @@ internal sealed class AccessibilityTree(UiWindow window)
     // node above it. An update with a mark near one reads them all once, before its work (ReadHolders), so that all of it sees the same.
     private NodeHandle OwnerOf(NodeHandle node) => _owned.Count > 0 && _owned.TryGetValue(node, out Owned? owned) ? owned.Holder : default;
 
-    // Whether a node can be under the owner it names, but for where the owner is: no owner, an owner gone or of another tree, the node
+    // Whether a node can be under the owner it names, but for where the owner is: no owner, an owner gone or of another window, the node
     // itself, and one whose role is none or holds no children own nothing, and neither the node nor the owner may be hidden, left out,
     // or a row its list does not hold there.
     private bool MayHold(NodeHandle node, NodeHandle owner) =>

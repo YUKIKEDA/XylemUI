@@ -18,7 +18,7 @@ public static partial class Primitive
     /// <param name="content">The content: a node of the current tree with no parent.</param>
     /// <returns>The group box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The header or the content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The header or the content is no node, is of another window, or has a parent.</exception>
     public static Element GroupBox(Element header, Element content) => GroupBox(header, content, out _);
 
     /// <summary>

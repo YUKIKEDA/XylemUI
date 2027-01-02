@@ -17,11 +17,11 @@ public static partial class Primitive
     /// its own. It has no look.
     /// </summary>
     /// <param name="label">The label: a node of the current tree with no parent, usually a text.</param>
-    /// <param name="info">What the flyout shows: a node of the same tree with no parent, made each time it opens.</param>
+    /// <param name="info">What the flyout shows: a node of the same window with no parent, made each time it opens.</param>
     /// <param name="options">The button's look and the flyout's place; the defaults when <see langword="null"/>.</param>
     /// <returns>The row that holds the label and the button.</returns>
     /// <exception cref="ArgumentException">The options' flyout is not <see cref="FlyoutShowMode.Standard"/>; or the label is no node,
-    /// is of another tree, or has a parent.</exception>
+    /// is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element InfoLabel(Element label, Func<Element> info, InfoLabelOptions? options = null)
     {

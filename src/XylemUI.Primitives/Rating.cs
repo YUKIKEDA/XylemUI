@@ -26,7 +26,7 @@ public static partial class Primitive
     /// <returns>The rating.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or no tables of
     /// a locale are provided.</exception>
-    /// <exception cref="ArgumentException">An element is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">An element is no node, is of another window, or has a parent.</exception>
     public static Element Rating(Signal<double?> value, Func<IReadOnlySignal<RatingItem>, Element> item, RatingOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(value);

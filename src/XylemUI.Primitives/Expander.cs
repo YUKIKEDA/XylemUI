@@ -27,7 +27,7 @@ public static partial class Primitive
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The heading's level is below 1, or the direction is no value of
     /// <see cref="ExpandDirection"/>.</exception>
-    /// <exception cref="ArgumentException">The header is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The header is no node, is of another window, or has a parent.</exception>
     public static Element Expander(Signal<bool> isExpanded, Element header, Func<Element> content, ExpanderOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(isExpanded);

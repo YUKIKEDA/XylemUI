@@ -23,7 +23,7 @@ public static partial class Fluent
     /// <returns>The chip.</returns>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
     /// <exception cref="ArgumentException">Both an icon and a media node are given; or the content or the media node is no node,
-    /// is of another tree, or has a parent.</exception>
+    /// is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]

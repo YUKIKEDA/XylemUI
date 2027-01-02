@@ -30,7 +30,7 @@ public static partial class Primitive
     /// <returns>The segmented button.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException">There is no segment, two segments have the same value, or a content is no node, is of
-    /// another tree, or has a parent.</exception>
+    /// another window, or has a parent.</exception>
     public static Element SegmentedButton<T>(
         Signal<IReadOnlySet<T>> selected,
         IReadOnlyList<T> segments,

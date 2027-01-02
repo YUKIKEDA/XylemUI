@@ -24,7 +24,7 @@ public static partial class Primitive
     /// <see cref="MeterOptions.Minimum"/>.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or no tables of
     /// a locale are provided.</exception>
-    /// <exception cref="ArgumentException">The element of the look is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The element of the look is no node, is of another window, or has a parent.</exception>
     public static Element Meter(IReadOnlySignal<double> value, MeterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(value);

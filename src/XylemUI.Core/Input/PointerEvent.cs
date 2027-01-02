@@ -237,7 +237,7 @@ public readonly struct PointerEvent
     /// taken with no button down ends at the release of the next press, or when it is released here.
     /// </summary>
     /// <param name="element">A node of the same window, or <see langword="null"/>.</param>
-    /// <exception cref="ArgumentException"><paramref name="element"/> is of another tree.</exception>
+    /// <exception cref="ArgumentException"><paramref name="element"/> is of another window.</exception>
     [UiThreadOnly]
     public void Capture(Element? element)
     {

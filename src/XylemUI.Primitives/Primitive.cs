@@ -21,7 +21,7 @@ public static partial class Primitive
     /// <param name="onClick">What a click runs, in the scope current now (<see cref="ElementExtensions.OnClick"/>).</param>
     /// <returns>The button.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element Button(Element content, Action onClick)
     {
         ArgumentNullException.ThrowIfNull(onClick);

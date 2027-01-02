@@ -18,7 +18,7 @@ public static partial class Fluent
     /// <returns>The group box.</returns>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
-    /// <exception cref="ArgumentException">The header or the content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The header or the content is no node, is of another window, or has a parent.</exception>
     [UiThreadOnly]
     public static Element GroupBox(Element header, Element content)
     {

@@ -115,7 +115,7 @@ public sealed class FormState
         }
 
         UiTree tree = a.Tree;
-        if (tree != b.Tree || !tree.Nodes.IsAlive(a.Target) || !tree.Nodes.IsAlive(b.Target))
+        if (!tree.Nodes.IsAlive(a.Target) || !tree.Nodes.IsAlive(b.Target))
         {
             return a.Order.CompareTo(b.Order);
         }

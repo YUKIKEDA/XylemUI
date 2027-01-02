@@ -24,7 +24,7 @@ public static partial class Primitive
     /// <param name="options">The columns, which swatches can be chosen, and their names; the defaults when <see langword="null"/>.</param>
     /// <returns>The picker.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">There is no item, two items are the same value, or an element is no node, is of another tree,
+    /// <exception cref="ArgumentException">There is no item, two items are the same value, or an element is no node, is of another window,
     /// or has a parent.</exception>
     public static Element SwatchPicker<T>(
         Signal<T?> selected,
@@ -50,7 +50,7 @@ public static partial class Primitive
     /// <param name="options">The columns, which swatches can be chosen, and their names; the defaults when <see langword="null"/>.</param>
     /// <returns>The picker.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">There is no item, two items are the same value, or an element is no node, is of another tree,
+    /// <exception cref="ArgumentException">There is no item, two items are the same value, or an element is no node, is of another window,
     /// or has a parent.</exception>
     public static Element SwatchPicker<T>(
         Signal<T?> selected,

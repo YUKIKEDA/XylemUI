@@ -1750,7 +1750,7 @@ public static partial class ElementExtensions
     /// </summary>
     /// <param name="anchor">The node the popup is placed against.</param>
     /// <param name="isOpen">Whether the popup is open.</param>
-    /// <param name="render">What the popup shows: a node of the same tree with no parent. A render that throws, or that returns another
+    /// <param name="render">What the popup shows: a node of the same window with no parent. A render that throws, or that returns another
     /// node, is reported to <see cref="ErrorReporting"/>, and the popup shows the error node (design §2.2.2).</param>
     /// <param name="options">How it is placed and closed; the defaults when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
@@ -2425,7 +2425,7 @@ public static partial class ElementExtensions
     /// reported to <see cref="ErrorReporting"/>, and its cell is the error node, as a row of <c>For</c>.</param>
     /// <returns>The row, for the next call of the chain.</returns>
     /// <exception cref="ArgumentException">The row has children, or a <c>For</c> fills it already.</exception>
-    /// <exception cref="InvalidOperationException">There is no current scope, or the columns' cells are in another tree.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope, or the columns' cells are in another window.</exception>
     [UiThreadOnly]
     public static Element VirtualCells<TColumn, TColumnKey>(
         this Element row,

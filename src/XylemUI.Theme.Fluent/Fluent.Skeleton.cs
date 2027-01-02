@@ -17,7 +17,7 @@ public static partial class Fluent
     /// </summary>
     /// <param name="items">The items, made with <see cref="SkeletonItem"/> or laid out in rows of them.</param>
     /// <returns>The skeleton.</returns>
-    /// <exception cref="ArgumentException">An item is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">An item is no node, is of another window, or has a parent.</exception>
     [UiThreadOnly]
     public static Element Skeleton(params ReadOnlySpan<Element> items) =>
         Elements.Column(items).Accessible(new AccessibilityInfo { Role = SemanticsRole.ProgressBar, States = SemanticsStates.Busy });

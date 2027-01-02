@@ -34,7 +34,7 @@ public static partial class Primitive
     /// <param name="options">When the bar shows, its sizes, and its look; the defaults when <see langword="null"/>.</param>
     /// <returns>The scroll bar, <see cref="ScrollBarOptions.Thickness"/> across its axis.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="orientation"/> is neither vertical nor horizontal.</exception>
-    /// <exception cref="ArgumentException">An element the options made is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">An element the options made is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element ScrollBar(IScrollable scrollable, SemanticsOrientation orientation, ScrollBarOptions? options = null)
     {
@@ -66,7 +66,7 @@ public static partial class Primitive
     /// <param name="options">The options of both bars; the defaults when <see langword="null"/>.</param>
     /// <returns>The same container, for the next call of the chain.</returns>
     /// <exception cref="ArgumentException">Neither of the container's overflows is <see cref="Overflow.Scroll"/>, or an element the
-    /// options made is no node, is of another tree, or has a parent.</exception>
+    /// options made is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">The container is no node, no window's root function is running, or there is no
     /// current scope.</exception>
     public static Element ScrollBars(this Element container, ScrollBarOptions? options = null)

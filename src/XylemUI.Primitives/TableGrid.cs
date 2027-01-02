@@ -171,12 +171,12 @@ public static partial class Primitive
 
             var look = new TableRowLook<T>(item, isSelected, cells, MeetsBottom(k));
             Element below = details(look);
-            ErrorNode.Verify(Tree, below, "The details of a data grid's row must be a node of the same tree with no parent.");
+            ErrorNode.Verify(Tree, below, "The details of a data grid's row must be a node of the same window with no parent.");
             Element row;
             if (_options.Row is { } rowLook)
             {
                 row = rowLook(look with { Details = below });
-                ErrorNode.Verify(Tree, row, "The row a table's look makes must be a node of the same tree with no parent.");
+                ErrorNode.Verify(Tree, row, "The row a table's look makes must be a node of the same window with no parent.");
             }
             else
             {

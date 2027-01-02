@@ -114,7 +114,7 @@ public static partial class Primitive
     /// </summary>
     /// <param name="anchor">The node the flyout is placed against.</param>
     /// <param name="isOpen">Whether the flyout is open, written both ways.</param>
-    /// <param name="content">The flyout's content: a node of the same tree with no parent, made each time it opens.</param>
+    /// <param name="content">The flyout's content: a node of the same window with no parent, made each time it opens.</param>
     /// <param name="options">Where the flyout goes and how it moves; below the node, at once, when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
@@ -183,7 +183,7 @@ public static partial class Primitive
     /// </summary>
     /// <param name="anchor">The node the popconfirm is placed against.</param>
     /// <param name="isOpen">Whether the popconfirm is open, written both ways.</param>
-    /// <param name="content">The content above the buttons: a node of the same tree with no parent, made each time it opens.</param>
+    /// <param name="content">The content above the buttons: a node of the same window with no parent, made each time it opens.</param>
     /// <param name="buttons">The buttons: at least one, one of the kind <see cref="DialogButtonKind.Cancel"/> at most, and one
     /// default at most.</param>
     /// <param name="onChoose">What runs once the popconfirm has closed, with the chosen button's value, or <see langword="false"/>

@@ -21,7 +21,7 @@ public static partial class Primitive
     /// <param name="color">The color, written both ways.</param>
     /// <param name="options">The look; the defaults when <see langword="null"/>.</param>
     /// <returns>The area.</returns>
-    /// <exception cref="ArgumentException">An element made for the area is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">An element made for the area is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element ColorArea(Signal<HsvColor> color, ColorAreaOptions? options = null)
     {
@@ -41,7 +41,7 @@ public static partial class Primitive
     /// <param name="options">The orientation and the look; the defaults when <see langword="null"/>.</param>
     /// <returns>The slider.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="channel"/> is no value of <see cref="HsvChannel"/>.</exception>
-    /// <exception cref="ArgumentException">An element made for the slider is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">An element made for the slider is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element ColorSlider(Signal<HsvColor> color, HsvChannel channel, ColorSliderOptions? options = null)
     {

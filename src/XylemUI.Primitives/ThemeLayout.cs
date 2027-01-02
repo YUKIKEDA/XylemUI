@@ -261,7 +261,7 @@ internal static class ThemeLayout
     /// shows while it is dragged (<see cref="TableHeaderLook.Grip"/>), which the grip's pressed state shows.
     /// </summary>
     /// <param name="parent">The node the part made.</param>
-    /// <param name="child">The node to put in it, of the same tree with no parent.</param>
+    /// <param name="child">The node to put in it, of the same window with no parent.</param>
     /// <returns>The parent.</returns>
     public static Element Append(Element parent, Element child)
     {
@@ -277,7 +277,7 @@ internal static class ThemeLayout
     /// button's empty content.
     /// </summary>
     /// <param name="close">The button.</param>
-    /// <param name="face">The face, a node of the same tree with no parent.</param>
+    /// <param name="face">The face, a node of the same window with no parent.</param>
     /// <returns>The same close button.</returns>
     public static Element CloseFace(Element close, Element face)
     {

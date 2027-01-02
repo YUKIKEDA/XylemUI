@@ -21,7 +21,7 @@ public static partial class Fluent
     /// </summary>
     /// <param name="items">The items, each a node of the current tree with no parent; none to fill it with <c>For</c>.</param>
     /// <returns>The timeline.</returns>
-    /// <exception cref="ArgumentException">An item is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">An item is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]
@@ -58,7 +58,7 @@ public static partial class Fluent
     /// <returns>The item.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The severity or the time's position is not a value of its enum.</exception>
-    /// <exception cref="ArgumentException">The title is empty, or the content is no node, is of another tree, or has a
+    /// <exception cref="ArgumentException">The title is empty, or the content is no node, is of another window, or has a
     /// parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>

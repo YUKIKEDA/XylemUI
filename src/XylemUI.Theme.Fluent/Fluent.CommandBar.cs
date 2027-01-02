@@ -25,7 +25,7 @@ public static partial class Fluent
     /// <returns>The command bar.</returns>
     /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
     /// <exception cref="ArgumentException">An item is <see langword="null"/>, a secondary item is a <see cref="CommandBarContent"/>,
-    /// or a content is no node, is of another tree, or has a parent.</exception>
+    /// or a content is no node, is of another window, or has a parent.</exception>
     /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
     /// no current scope.</exception>
     [UiThreadOnly]

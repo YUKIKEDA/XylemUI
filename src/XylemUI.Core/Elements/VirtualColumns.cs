@@ -292,7 +292,7 @@ public sealed class VirtualColumns
     /// Takes in the cells of a row, whose layout reads the widths and whose cells' content the columns measure.
     /// </summary>
     /// <param name="host">The row's cells.</param>
-    /// <exception cref="InvalidOperationException">The columns' cells are in another tree.</exception>
+    /// <exception cref="InvalidOperationException">The columns' cells are in another window.</exception>
     internal void Add(CellsHost host)
     {
         if (_tree is null)

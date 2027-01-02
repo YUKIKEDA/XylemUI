@@ -23,7 +23,7 @@ public static partial class Primitive
     /// <param name="options">The delay and the interval; the OS's key repeat when <see langword="null"/>.</param>
     /// <returns>The repeat button.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element RepeatButton(Element content, Action onRepeat, RepeatButtonOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(onRepeat);

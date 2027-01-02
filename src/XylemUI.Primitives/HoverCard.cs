@@ -81,7 +81,7 @@ public static partial class Primitive
     /// another node's card closes it. Assistive technology reads a group. The content is made each time it opens, and is its look.
     /// </summary>
     /// <param name="anchor">The node the card is for.</param>
-    /// <param name="content">The card's content: a node of the same tree with no parent.</param>
+    /// <param name="content">The card's content: a node of the same window with no parent.</param>
     /// <param name="options">When it opens and closes, where it goes, and how it moves; the defaults when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>

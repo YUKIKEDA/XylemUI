@@ -114,6 +114,90 @@ public sealed class OneTreeTests
     }
 
     /// <summary>
+    /// A part of one window cannot relate a field to an element of another.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app with a box that its first window's root made.
+    ///
+    /// Steps:
+    /// - Open a second window whose root makes a field. The field's control attaches the box of the first window to the field.
+    ///
+    /// Expected:
+    /// - The root's exception is reported as an <see cref="ArgumentException"/>.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ElementOfAnotherWindow_IsRefusedByAField()
+    {
+        Element stray = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => stray = Box());
+
+        _ = app.OpenWindow(() => Primitive.Field(default, () =>
+            {
+                FieldContext.Current.Use()!.Attach(stray);
+                return Box();
+            }));
+
+        _ = Assert.IsType<ArgumentException>(Assert.Single(app.TakeExceptions()).Exception);
+    }
+
+    /// <summary>
+    /// A form whose fields are in two windows runs each window's fields in the order of its tree, the window whose fields registered
+    /// first before the other.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - One form state, given to a form in each of two windows. The first window's form holds the fields "a" and "b" in this order,
+    ///   made the other way round; the second one's the fields "c" and "d", made the other way round too. Every rule fails.
+    ///
+    /// Steps:
+    /// - Validate the form; read the order the rules ran in, and the focus of both windows.
+    ///
+    /// Expected:
+    /// - "a", "b", "c", "d"; the focus is on "a" in the first window, and on no node in the second.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OneFormInTwoWindows_RunsEachWindowsFieldsInTreeOrder()
+    {
+        var form = new FormState();
+        List<string> ran = [];
+        Element first = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Form(form, () =>
+            {
+                Element b = Checked("b");
+                return Column(first = Checked("a"), b);
+            }));
+        HeadlessWindow second = app.OpenWindow(() => Form(form, () =>
+            {
+                Element d = Checked("d");
+                return Column(Checked("c"), d);
+            }));
+
+        bool valid = form.Validate();
+        _ = app.PumpAndSettle();
+
+        Assert.False(valid);
+        Assert.Equal(["a", "b", "c", "d"], ran);
+        NodeHandle focused = app.Windows[0].Core.UiWindow.Focus.Focused;
+        Assert.True(!focused.IsNone && app.Tree.IsInSubtree(focused, first.Node));
+        Assert.True(second.Core.UiWindow.Focus.Focused.IsNone);
+
+        Element Checked(string name)
+        {
+            var validation = new FieldValidation<string>(Signal.Create(name), Fail);
+            return Field(default, static () => Box().Width(10).Height(10).Focusable(), new FieldOptions { Validation = validation });
+        }
+
+        string? Fail(string value)
+        {
+            ran.Add(value);
+            return "Bad";
+        }
+    }
+
+    /// <summary>
     /// Toasts, tooltips, and hover cards are each window's own: one of each shows in two windows at once.
     /// </summary>
     /// <remarks>

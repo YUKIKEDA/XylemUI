@@ -22,7 +22,7 @@ public static partial class Primitive
     /// </summary>
     /// <param name="button">The node that becomes the button.</param>
     /// <param name="isOpen">Whether the list is open, written both ways.</param>
-    /// <param name="items">Makes the list: a node of the same tree with no parent whose children are the items, made each time it
+    /// <param name="items">Makes the list: a node of the same window with no parent whose children are the items, made each time it
     /// opens.</param>
     /// <param name="options">The button's name, where the list goes, and how it moves; the defaults when
     /// <see langword="null"/>.</param>

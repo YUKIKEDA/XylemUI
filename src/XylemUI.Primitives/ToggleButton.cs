@@ -19,7 +19,7 @@ public static partial class Primitive
     /// <param name="onClick">What a click runs after the value turned, in the scope current now; none when <see langword="null"/>.</param>
     /// <returns>The toggle button.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element ToggleButton(Element content, Signal<bool> isChecked, Action? onClick = null)
     {
         ArgumentNullException.ThrowIfNull(isChecked);
@@ -51,7 +51,7 @@ public static partial class Primitive
     /// <param name="onClick">What a click runs after the value turned, in the scope current now; none when <see langword="null"/>.</param>
     /// <returns>The switch.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element Switch(Element content, Signal<bool> isOn, Action? onClick = null)
     {
         ArgumentNullException.ThrowIfNull(isOn);
@@ -84,7 +84,7 @@ public static partial class Primitive
     /// <param name="onClick">What a click runs, in the scope current now.</param>
     /// <returns>The hyperlink button.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element HyperlinkButton(Element content, Action onClick) => MakeHyperlink(content, onClick, Roles.Hyperlink);
 
     /// <summary>
@@ -103,7 +103,7 @@ public static partial class Primitive
     /// </remarks>
     /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or no window
     /// provides a launcher to it.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another window, or has a parent.</exception>
     public static Element HyperlinkButton(Element content, Uri navigateUri, Action? onClick = null)
     {
         ArgumentNullException.ThrowIfNull(navigateUri);

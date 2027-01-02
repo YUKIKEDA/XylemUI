@@ -174,7 +174,7 @@ public static partial class ElementExtensions
     /// <summary>
     /// Sets the signal of the node that is active inside this one while this one holds the focus (ARIA's
     /// <c>aria-activedescendant</c>): the option a field's list has chosen, also in a popup. Moving to another option writes the
-    /// signal; <c>default</c>, and an element of another tree, is none. It replaces what was set before.
+    /// signal; <c>default</c>, and an element of another window, is none. It replaces what was set before.
     /// </summary>
     /// <param name="element">The node that holds the focus.</param>
     /// <param name="descendant">The signal of the active node.</param>
@@ -206,7 +206,7 @@ public static partial class ElementExtensions
     /// this node's node, or, for a node with no role, the nodes of its subtree, go under the owner's node, after the owner's own
     /// children, in place of under the nearest node above this one (design §13.1, "列をまたぐ a11y の入れ子", question 46). A column
     /// view nests each column's items under the item chosen in the column before. The owner holds the count of the items of a
-    /// virtualized list it owns when it gives none of its own. <c>default</c>, an element of another tree, a node gone, a node inside
+    /// virtualized list it owns when it gives none of its own. <c>default</c>, an element of another window, a node gone, a node inside
     /// this one, and an owner that is not in the accessibility tree or whose role holds no children own nothing, and the nodes stay
     /// under the node above. A row of a virtualized list that nests its rows (<see cref="VirtualOptions.AccessibleParent"/>) goes with
     /// the rows of the items below its own, and one of those rows cannot own it. The nodes of one owner are in the order of the UI
