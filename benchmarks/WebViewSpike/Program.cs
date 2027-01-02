@@ -19,16 +19,7 @@ internal static class Program
 #if PAGE
         int modeAt = Array.IndexOf(args, "--mode");
         var page = new WebPage(report, modeAt >= 0 && modeAt + 1 < args.Length ? args[modeAt + 1] : "page");
-        return XylemApp.Run(
-            () =>
-            {
-                // page-frame: the part one pixel lower in a new frame, whose layer changes, so that the frame commits the tree.
-                Signal<bool> again = Signal.Create(false);
-                page.PlaceAgain = () => again.Set(true);
-                return Show(again, () => View(Box().FlexGrow(1).Draw(page.Draw), 479), () => View(Box().FlexGrow(1).Draw(page.Draw), 480));
-            },
-            new WindowOptions(WebPage.Title, 800, 600)
-        );
+        return XylemApp.Run(() => View(Box().FlexGrow(1).Draw(page.Draw), 480), new WindowOptions(WebPage.Title, 800, 600));
 #else
         _ = report;
         return XylemApp.Run(() => View(Box().FlexGrow(1).Background(Color.FromRgb(0x404040)), 480), new WindowOptions("WebViewSpike", 800, 600));

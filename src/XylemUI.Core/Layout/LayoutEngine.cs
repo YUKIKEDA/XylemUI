@@ -348,8 +348,17 @@ internal static partial class LayoutEngine
         // repeated queries of one key ran again at every level of a new subtree's first layout.
         if (!commit)
         {
-            LayoutCacheKey key = LayoutCacheKey.Of(in node, in input);
+            LayoutCacheKey key = LayoutCacheKey.Lookup(tree, handle, in node, in input, out bool exact);
             if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured, out _))
+            {
+                return measured;
+            }
+
+            if (
+                exact
+                && LayoutCacheKey.TryWithoutHeight(tree, handle, in node, in input, ref key)
+                && tree.MeasuresOf(handle).TryGet(in key, input.Axis, out measured, out _)
+            )
             {
                 return measured;
             }
@@ -406,8 +415,18 @@ internal static partial class LayoutEngine
             return laid;
         }
 
-        LayoutCacheKey key = LayoutCacheKey.Of(in node, in input);
+        LayoutCacheKey key = LayoutCacheKey.Lookup(tree, handle, in node, in input, out bool exact);
         if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured, out baseline) && baseline != BaselineNotMeasured)
+        {
+            return measured;
+        }
+
+        if (
+            exact
+            && LayoutCacheKey.TryWithoutHeight(tree, handle, in node, in input, ref key)
+            && tree.MeasuresOf(handle).TryGet(in key, input.Axis, out measured, out baseline)
+            && baseline != BaselineNotMeasured
+        )
         {
             return measured;
         }
@@ -670,7 +689,7 @@ internal static partial class LayoutEngine
                 measuredBaseline = Math.Max(Math.Min(Maybe.Or(measuredBaseline, size.Height), size.Height), 0);
             }
 
-            if (tree.MeasuresOf(handle).Store(LayoutCacheKey.Of(in n, in input), input.Axis, size, measuredBaseline))
+            if (tree.MeasuresOf(handle).Store(LayoutCacheKey.Of(tree, handle, in n, in input), input.Axis, size, measuredBaseline))
             {
                 NoteOverwrite(tree, handle);
             }
@@ -1414,6 +1433,54 @@ internal static partial class LayoutEngine
         bool blockLeaf = (n.FirstChild.IsNone || n.Text is not null) && n.Layout.Style.Algorithm is LayoutAlgorithm.Block;
         float basis = heightIsFlexMain ? float.NaN : Maybe.Or(known.Height, heightStretched && !blockLeaf ? stretch.Height : float.NaN);
         return MeasureChild(tree, node, known with { Height = basis }, parentSize, heightSpace, SizingMode.ContentHeight, horizontal: false);
+    }
+
+    // Whether a content keyword (min-content, max-content, fit-content) sets a minimum or a maximum height.
+    private static bool HasContentKeywordHeightLimit(KeywordLimits limits) =>
+        IsContentKeyword(limits.MinHeight) || IsContentKeyword(limits.MaxHeight);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsContentKeyword(Length length) => length.IsSizingKeyword && length.Kind != LengthKind.Stretch;
+
+    // Lays out a child its parent stretches, whose height a content keyword in its minimum or maximum moved from the stretched one:
+    // its children's percentages resolve against percentHeight, the stretched height within its fixed limits, and its height is
+    // its content's. Blink resolves the percentages before it knows the content (length_utils.cc,
+    // ComputeBlockSizeForFragmentInternal: a content keyword in a limit is indefinite until then), and Chrome gives a child of 50%
+    // under a stretched 100 and `max-height: min-content` 50, not 25 (Issue #1911). A content-height run does that for a block or
+    // a flex container; when the content's height is not the one the limits gave (a fixed limit on the other side won), or for another
+    // node, the child is laid out at its height as before. NaN percentHeight lays it out at its height.
+    private static Size LayoutWithPercentHeight(UiTree tree, NodeHandle node, in LayoutInput input, float percentHeight)
+    {
+        if (!float.IsNaN(percentHeight) && percentHeight != input.KnownDimensions.Height && ReadsPercentHeightInContentRun(tree, node))
+        {
+            LayoutInput content = input with
+            {
+                KnownDimensions = input.KnownDimensions with { Height = percentHeight },
+                KnownHeightIsDefinite = true,
+                KnownHeightIsContentSize = false,
+                SizingMode = SizingMode.ContentHeight,
+            };
+            Size size = LayoutChild(tree, node, in content, commit: true);
+            if (size.Height == input.KnownDimensions.Height)
+            {
+                return size;
+            }
+        }
+
+        return LayoutChild(tree, node, in input, commit: true);
+    }
+
+    // A block and a flex container resolve their children's percentages against a content-height run's known height (Dispatch);
+    // a leaf and another node do not.
+    private static bool ReadsPercentHeightInContentRun(UiTree tree, NodeHandle node)
+    {
+        ref readonly UiNode n = ref tree.Nodes.GetRef(node);
+        if (n.FirstChild.IsNone || n.Text is not null)
+        {
+            return false;
+        }
+
+        return n.Layout.Style.Algorithm is LayoutAlgorithm.Block or LayoutAlgorithm.Flex;
     }
 
     // The minimum and the maximum of a style, with its aspect ratio, copied out of it to be resolved as sizing keywords
