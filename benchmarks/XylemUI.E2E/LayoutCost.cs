@@ -8,8 +8,9 @@ namespace XylemUI.E2E;
 // with the four times S6b measured: the first layout, a relayout after one leaf changes, a change inside a row of fixed size,
 // and a window width change; and since row L5 a relayout after one leaf's content changes at the same size. Three scenes of that tree: S6b's meaning (no automatic minimum: every flex item has a minimum of
 // 0), CSS's defaults (the automatic minimum measures every item's min-content size), and one that also uses percentages and
-// padding. A fourth scene, wrap, is one row that wraps 10,000 leaves (row L1b). A fifth, contained, is auto_min whose fixed rows
-// have size and layout containment (row L11): its fixed_row_change is auto_min's with the rows as layout boundaries.
+// padding. The scene bordered is S6b's with a border of 1 around each leaf (row W3). Another, wrap, is one row that wraps 10,000
+// leaves (row L1b). Another, contained, is auto_min whose fixed rows have size and layout containment (row L11): its
+// fixed_row_change is auto_min's with the rows as layout boundaries.
 internal static class LayoutCost
 {
     private const int Rows = 100;
@@ -26,7 +27,7 @@ internal static class LayoutCost
         report.Number("measure_cache_bytes_per_node", Unsafe.SizeOf<MeasureCache>());
         (UiTree sized, _, _) = Build("s6b", fixedRows: false);
         report.Number("measure_cache_bytes", sized.MeasureCacheBytes);
-        foreach (string scene in new[] { "s6b", "auto_min", "percent", "wrap", "contained" })
+        foreach (string scene in new[] { "s6b", "bordered", "auto_min", "percent", "wrap", "contained" })
         {
             Measure(report, scene, samples);
         }
@@ -608,7 +609,10 @@ internal static class LayoutCost
         NodeHandle root = tree.CreateNode(new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Column });
         NodeHandle target = default;
         var noMinimum = Length.Px(0);
-        LayoutStyle rowStyle = new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Row } with { MinHeight = scene == "s6b" ? noMinimum : Length.Auto };
+        LayoutStyle rowStyle = new LayoutStyle { Algorithm = LayoutAlgorithm.Flex.Row } with
+        {
+            MinHeight = scene is "s6b" or "bordered" ? noMinimum : Length.Auto,
+        };
         if (fixedRows)
         {
             rowStyle = rowStyle with { Width = Length.Px(2_000), Height = Length.Px(10) };
@@ -621,6 +625,7 @@ internal static class LayoutCost
         LayoutStyle leafStyle = scene switch
         {
             "s6b" => new LayoutStyle { MinWidth = noMinimum },
+            "bordered" => new LayoutStyle { MinWidth = noMinimum, Border = EdgeInsets<LengthPercentage>.All(LengthPercentage.Px(1)) },
             "percent" => new LayoutStyle
             {
                 Width = Length.Percent(0.01f),

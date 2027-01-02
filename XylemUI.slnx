@@ -4,13 +4,16 @@
     <Project Path="benchmarks/XylemUI.E2E/XylemUI.E2E.csproj" />
     <Project Path="benchmarks/MessagesRegistration/MessagesRegistration.csproj" />
     <Project Path="benchmarks/PrimitiveTranslationsSize/PrimitiveTranslationsSize.csproj" />
+    <Project Path="benchmarks/DataGridSize/DataGridSize.csproj" />
     <Project Path="benchmarks/EmojiPickerSize/EmojiPickerSize.csproj" />
+    <Project Path="benchmarks/DevToolsWindow/DevToolsWindow.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Counter/Counter.csproj" />
     <Project Path="samples/Todo/Todo.csproj" />
     <Project Path="samples/HelloText/HelloText.csproj" />
     <Project Path="samples/HelloWindow/HelloWindow.csproj" />
+    <Project Path="samples/Inspected/Inspected.csproj" />
     <Project Path="samples/ThemeFollow/ThemeFollow.csproj" />
     <Project Path="samples/Buttons/Buttons.csproj" />
     <Project Path="samples/Selection/Selection.csproj" />
@@ -22,6 +25,7 @@
     <Project Path="samples/People/People.csproj" />
     <Project Path="samples/Commands/Commands.csproj" />
     <Project Path="samples/Columns/Columns.csproj" />
+    <Project Path="samples/Markdown/Markdown.csproj" />
     <Project Path="samples/FlipView/FlipView.csproj" />
     <Project Path="samples/Navigation/Navigation.csproj" />
     <Project Path="samples/TabOverview/TabOverview.csproj" />
@@ -32,10 +36,13 @@
     <Project Path="samples/DataGrid/DataGrid.csproj" />
     <Project Path="samples/Recurrence/Recurrence.csproj" />
     <Project Path="samples/Schedule/Schedule.csproj" />
+    <Project Path="samples/Chat/Chat.csproj" />
+    <Project Path="samples/Documents/Documents.csproj" />
     <Project Path="samples/Table/Table.csproj" />
     <Project Path="samples/ExternalPlot/ExternalPlot.csproj" />
     <Project Path="samples/PropertyGrid/PropertyGrid.csproj" />
     <Project Path="samples/TitleBar/TitleBar.csproj" />
+    <Project Path="samples/XylemUI.Gallery/XylemUI.Gallery.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/XylemUI.Analyzers.CodeFixes/XylemUI.Analyzers.CodeFixes.csproj" />
@@ -46,6 +53,7 @@
     <Project Path="src/XylemUI.DevTools/XylemUI.DevTools.csproj" />
     <Project Path="src/XylemUI.Generators/XylemUI.Generators.csproj" />
     <Project Path="src/XylemUI.Imaging/XylemUI.Imaging.csproj" />
+    <Project Path="src/XylemUI.Markdown/XylemUI.Markdown.csproj" />
     <Project Path="src/XylemUI.Platform.Windows/XylemUI.Platform.Windows.csproj" />
     <Project Path="src/XylemUI.Primitives/XylemUI.Primitives.csproj" />
     <Project Path="src/XylemUI.Primitives.Translations/XylemUI.Primitives.Translations.csproj" />
@@ -70,14 +78,17 @@
     <Project Path="tests/Fixtures/XylemUI.Fixtures.DevToolsPublish/XylemUI.Fixtures.DevToolsPublish.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.MessageTranslations/XylemUI.Fixtures.MessageTranslations.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.Messages/XylemUI.Fixtures.Messages.csproj" />
+    <Project Path="tests/Fixtures/XylemUI.Fixtures.Notifications/XylemUI.Fixtures.Notifications.csproj" />
     <Project Path="tests/Fixtures/XylemUI.Fixtures.PartGroups/XylemUI.Fixtures.PartGroups.csproj" />
     <Project Path="tests/XylemUI.Analyzers.Tests/XylemUI.Analyzers.Tests.csproj" />
     <Project Path="tests/XylemUI.Core.Tests/XylemUI.Core.Tests.csproj" />
     <Project Path="tests/XylemUI.Desktop.Tests/XylemUI.Desktop.Tests.csproj" />
+    <Project Path="tests/XylemUI.DevTools.Screen.Tests/XylemUI.DevTools.Screen.Tests.csproj" />
     <Project Path="tests/XylemUI.DevTools.Tests/XylemUI.DevTools.Tests.csproj" />
     <Project Path="tests/XylemUI.Generators.Tests/XylemUI.Generators.Tests.csproj" />
     <Project Path="tests/XylemUI.HotReload.Tests/XylemUI.HotReload.Tests.csproj" />
     <Project Path="tests/XylemUI.Imaging.Tests/XylemUI.Imaging.Tests.csproj" />
+    <Project Path="tests/XylemUI.Markdown.Tests/XylemUI.Markdown.Tests.csproj" />
     <Project Path="tests/XylemUI.Platform.Windows.Tests/XylemUI.Platform.Windows.Tests.csproj" />
     <Project Path="tests/XylemUI.Primitives.Tests/XylemUI.Primitives.Tests.csproj" />
     <Project Path="tests/XylemUI.Rendering.D3D11.Tests/XylemUI.Rendering.D3D11.Tests.csproj" />
@@ -85,5 +96,6 @@
     <Project Path="tests/XylemUI.Testing.Tests/XylemUI.Testing.Tests.csproj" />
     <Project Path="tests/XylemUI.Text.Tests/XylemUI.Text.Tests.csproj" />
     <Project Path="tests/XylemUI.Theme.Fluent.Tests/XylemUI.Theme.Fluent.Tests.csproj" />
+    <Project Path="tests/XylemUI.Gallery.Tests/XylemUI.Gallery.Tests.csproj" />
   </Folder>
 </Solution>

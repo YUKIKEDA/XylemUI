@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -32,6 +33,9 @@ internal sealed class PlacedLine
     /// <inheritdoc cref="OriginX"/>
     public float OriginY;
 
+    /// <summary>How far left of the line's left edge its first glyph starts (<c>LaidLine.HangsLeft</c>).</summary>
+    public float HangsLeft;
+
     /// <summary>The coverage the line was asked for, and the coverage its glyphs have (color for an emoji).</summary>
     public GlyphCoverage Asked;
 
@@ -64,6 +68,12 @@ internal sealed class PlacedLine
 
     /// <inheritdoc cref="OffsetX"/>
     public int Row;
+
+    /// <summary>Whether glyphs beside the clip were left out, so that the quads hold only under <see cref="Clip"/>.</summary>
+    public bool LeftOut;
+
+    /// <summary>The bounds of the clip the quads were written under, in the pixels of <see cref="OriginX"/>.</summary>
+    public Vector4 Clip;
 
     /// <summary>The number of quads; 0 for a line with no ink.</summary>
     public int Count;

@@ -65,6 +65,11 @@ internal interface IPlatformWindow : IDisposable
     bool IsMaximized { get; }
 
     /// <summary>
+    /// Gets the smallest and the largest size of the client area, as opened with or as <see cref="SetSizeLimits"/> last set them.
+    /// </summary>
+    WindowSizeLimits SizeLimits { get; }
+
+    /// <summary>
     /// Gets what shows the file dialogs this window owns (design §6.0.3, "ファイルのダイアログ"); the window core puts its queue in
     /// front of it.
     /// </summary>
@@ -130,11 +135,25 @@ internal interface IPlatformWindow : IDisposable
     void Activate();
 
     /// <summary>
+    /// Puts the window over the app's others and leaves the keyboard where it is; a minimized window is restored first. A platform that
+    /// cannot leaves it where it is.
+    /// </summary>
+    void BringToFront() { }
+
+    /// <summary>
     /// Changes how the window is shown, and activates it unless it is minimized. Before the window shows, it is the state it opens
     /// with. The OS tells the app's windows of the change inside the call, so it is not called in the reactive flow or in a frame.
     /// </summary>
     /// <param name="state">The state, another than the window has.</param>
     void SetState(WindowState state);
+
+    /// <summary>
+    /// Changes the smallest and the largest size of the client area, and gives the window the nearest size inside them: the one it has,
+    /// or the one it returns to when it is not normal (design §6.0.1, "窓の大きさの範囲"). As <see cref="SetState"/>, it is not
+    /// called in the reactive flow or in a frame.
+    /// </summary>
+    /// <param name="limits">The limits.</param>
+    void SetSizeLimits(WindowSizeLimits limits);
 
     /// <summary>
     /// Sets whether the window takes the pointer and the keyboard, which it does from the start: its owner does not while a modal

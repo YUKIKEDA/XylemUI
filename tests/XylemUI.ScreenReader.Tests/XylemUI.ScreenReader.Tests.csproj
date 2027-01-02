@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\samples\Buttons\Buttons.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Calendar\Calendar.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Chat\Chat.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Code\Code.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Selection\Selection.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Status\Status.csproj" ReferenceOutputAssembly="false" Private="false" />
@@ -28,9 +29,11 @@
     <ProjectReference Include="..\..\samples\Recurrence\Recurrence.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Schedule\Schedule.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\Table\Table.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Documents\Documents.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\PropertyGrid\PropertyGrid.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\TextInput\TextInput.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\samples\TitleBar\TitleBar.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\..\samples\Inspected\Inspected.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- NVDA's settings for a run: the silent synthesizer, no dialog, no update check; NvdaRun adds the language of the run. -->

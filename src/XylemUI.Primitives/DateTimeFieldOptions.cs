@@ -101,4 +101,29 @@ public sealed record DateTimeFieldOptions
     /// look reads; <see langword="null"/> for none.
     /// </summary>
     internal (Signal<bool> Start, Signal<bool> End)? Invalid { get; init; }
+
+    /// <summary>
+    /// Gets the signal the field writes the text of what it found wrong to, <see langword="null"/> when nothing: a data grid's editor,
+    /// which refuses to commit while there is one (design §13.1, "編集の公開の形"); <see langword="null"/> for none.
+    /// </summary>
+    internal Signal<string?>? InputError { get; init; }
+
+    /// <summary>
+    /// Gets what runs after Enter read the field's text: a data grid's editor, which commits on Enter (design §13.1, "列の型ごとの既定の
+    /// 編集の部品"); <see langword="null"/> for nothing.
+    /// </summary>
+    internal Action? Submitted { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a range's end moves along when its start is changed, so that the length stays: the standard
+    /// editor of a schedule (design §13.1, "予定表", "入力の画面").
+    /// </summary>
+    internal bool MovesEnd { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a range's start keeps its day: its field is then of the time alone, and the group of its
+    /// segments is described by the day, which the theme shows beside it. The standard editor of a schedule asks for it where a rule that
+    /// its fields cannot show holds the start (design §13.1, "予定表の繰り返し").
+    /// </summary>
+    internal bool KeepsStartDay { get; init; }
 }

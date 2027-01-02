@@ -17,7 +17,7 @@ internal static class DevToolsFrames
     private const int TopNodes = 20;
 
     // The names of the stages, in the order of FrameStage.
-    private static readonly string[] Stages = ["layout", "afterLayout", "accessibility", "displayList", "glyphs", "submit", "present"];
+    private static readonly string[] Stages = ["layout", "afterLayout", "accessibility", "displayList", "glyphs", "tools", "submit", "present"];
 
     /// <summary>
     /// Checks the fields of a request, which depend on each other.
@@ -121,6 +121,7 @@ internal static class DevToolsFrames
         json.WriteNumber("notDrawn", all.Count(static frame => (frame.Marks & FrameMarks.Drawn) == 0));
         json.WriteNumber("captured", all.Count(static frame => (frame.Marks & FrameMarks.Captured) != 0));
         json.WriteNumber("detailed", all.Count(static frame => (frame.Marks & FrameMarks.Detailed) != 0));
+        json.WriteNumber("toolsOnly", all.Count(static frame => (frame.Marks & FrameMarks.Tools) != 0));
         if (counted.Count == 0)
         {
             return;
@@ -186,6 +187,7 @@ internal static class DevToolsFrames
         Flag("notDrawn", (frame.Marks & FrameMarks.Drawn) == 0);
         Flag("captured", (frame.Marks & FrameMarks.Captured) != 0);
         Flag("detailed", (frame.Marks & FrameMarks.Detailed) != 0);
+        Flag("toolsOnly", (frame.Marks & FrameMarks.Tools) != 0);
         json.WriteEndObject();
 
         void Flag(string name, bool value)

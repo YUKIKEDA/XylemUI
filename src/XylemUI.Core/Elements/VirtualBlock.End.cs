@@ -396,7 +396,7 @@ internal sealed partial class VirtualBlock<T, TKey>
     // window is hidden or minimized is never read: the window would read all of them when it is back (the owner's decision, Issue #1864).
     private void ReadAfter(int stays)
     {
-        if (stays == _count - 1 || !_tree.IsWindowVisible || !IsHeard)
+        if (stays == _count - 1 || !_tree.WindowOf(_box).IsVisible || !IsHeard)
         {
             return;
         }
@@ -409,7 +409,7 @@ internal sealed partial class VirtualBlock<T, TKey>
 
         if (_growingChanges is null)
         {
-            _tree.NoteUnread(this);
+            _tree.WindowOf(_box).NoteUnread(this);
         }
     }
 
@@ -448,7 +448,7 @@ internal sealed partial class VirtualBlock<T, TKey>
             }
 
             _ = _growing.Remove(key);
-            if (index >= 0 && _tree.IsWindowVisible)
+            if (index >= 0 && _tree.WindowOf(_box).IsVisible)
             {
                 written |= (_unread ??= []).Add(key);
             }
@@ -456,7 +456,7 @@ internal sealed partial class VirtualBlock<T, TKey>
 
         if (written)
         {
-            _tree.NoteUnread(this);
+            _tree.WindowOf(_box).NoteUnread(this);
         }
     }
 
@@ -494,7 +494,7 @@ internal sealed partial class VirtualBlock<T, TKey>
         foreach (int index in reading)
         {
             NodeHandle row = RowOf(index);
-            string? name = row.IsNone ? null : _tree.AccessibleNameOf(row);
+            string? name = row.IsNone ? null : _tree.WindowOf(row).AccessibleNameOf(row);
             if (string.IsNullOrEmpty(name))
             {
                 name = OutlineItem(index)?.Name;

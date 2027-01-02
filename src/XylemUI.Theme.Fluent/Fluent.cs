@@ -217,6 +217,56 @@ public static partial class Fluent
     }
 
     /// <summary>
+    /// Makes a toggle button that holds an icon alone (design §13.1, "中身"): the square of <see cref="IconButton"/>, whose name for
+    /// assistive technology and whose tooltip are <paramref name="label"/>, which a press turns on and off as
+    /// <see cref="ToggleButton"/> does, with the checked look of Fluent v9's toggle button while it is on. Fluent v9's toggle button
+    /// is a square of icon alone when it is given an icon and no content (<c>useButton.ts</c>, line 48).
+    /// </summary>
+    /// <param name="icon">The icon, drawn at the size's icon size; while the button is on, <paramref name="checkedIcon"/> if there
+    /// is one.</param>
+    /// <param name="label">The button's name and its tooltip's text.</param>
+    /// <param name="isChecked">Whether the button is on, which a press turns.</param>
+    /// <param name="onClick">What a click runs after the value turns; <see langword="null"/> for nothing.</param>
+    /// <param name="appearance">The look among Fluent's buttons.</param>
+    /// <param name="style">The values of the look the app sets; <see langword="null"/> for the theme's alone.</param>
+    /// <param name="size">The size.</param>
+    /// <param name="shape">The shape of the corners.</param>
+    /// <param name="checkedIcon">The icon while the button is on, such as the filled form of <paramref name="icon"/>;
+    /// <see langword="null"/> for <paramref name="icon"/> at all times.</param>
+    /// <returns>The toggle button.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="label"/> or <paramref name="isChecked"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An enum's argument is not a value of its enum.</exception>
+    /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
+    /// no current scope.</exception>
+    [UiThreadOnly]
+    public static Element ToggleIconButton(
+        IconGlyph icon,
+        string label,
+        Signal<bool> isChecked,
+        Action? onClick = null,
+        ButtonAppearance appearance = ButtonAppearance.Standard,
+        ButtonStyle? style = null,
+        ButtonSize size = ButtonSize.Medium,
+        ButtonShape shape = ButtonShape.Rounded,
+        IconGlyph? checkedIcon = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(isChecked);
+        Check(appearance, size, shape);
+        IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
+        float iconSize = IconSizeOf(size);
+        Color? color = style?.IconColor;
+        Element glyph = checkedIcon is { } on
+            ? Elements.Show(isChecked, () => Primitive.Icon(on, iconSize, color), () => Primitive.Icon(icon, iconSize, color))
+            : Primitive.Icon(icon, iconSize, color);
+        Element button = Primitive.ToggleButton(Centered(glyph), isChecked, onClick).Accessible(new AccessibilityInfo { Name = label });
+        ButtonDress.Dress(theme, button, default, appearance, style, size, shape, ButtonKind.IconOnly, checks: true);
+        return Tooltip(button, label);
+    }
+
+    /// <summary>
     /// Makes a repeat button (<see cref="Primitive.RepeatButton(Element, Action, RepeatButtonOptions?)"/>) with the look of
     /// <see cref="Button"/>.
     /// </summary>
@@ -294,7 +344,10 @@ public static partial class Fluent
 
         // The bar reads the progress when the window draws. A node is drawn again when its draw function changes, so the effect
         // swaps between two functions made once: a frame of the hold allocates nothing.
+        // It is drawn by a box that fills the space inside the border, whose edges are where the border's whole pixels end.
         var bar = new HoldBar(theme, held, appearance, style, shape);
+        Element ground = Elements.Box().Absolute(0, 0, 0, 0).HitTestVisible(false);
+        _ = ThemeLayout.Append(button, ground);
         DrawFunc one = bar.Draw;
         DrawFunc other = bar.DrawAgain;
         bool flip = false;
@@ -302,7 +355,7 @@ public static partial class Fluent
         {
             _ = held.Get();
             flip = !flip;
-            _ = button.Draw(flip ? one : other);
+            _ = ground.Draw(flip ? one : other);
         });
         return button;
     }
@@ -601,7 +654,7 @@ public static partial class Fluent
                     if (ButtonLooks.Of(current, appearance).Divider is { } divider)
                     {
                         float stroke = current.Sizes.StrokeWidths.StrokeWidthThin;
-                        context.FillRect(box.X + box.Width - stroke, box.Y, stroke, box.Height, divider, default);
+                        context.FillLine(box.X + box.Width - stroke, box.Y, stroke, box.Height, LineAxis.Width, divider, fromEnd: true);
                     }
                 }
             );
@@ -705,12 +758,11 @@ public static partial class Fluent
 
             FluentTheme current = theme.Get();
             float stroke = current.Sizes.StrokeWidths.StrokeWidthThin;
-            float inner = Math.Max(0, box.Height - (2 * stroke));
             float radius = Math.Max(0, (style?.Radius ?? ButtonDress.RadiusOf(current, shape)) - stroke);
-            float inset = Math.Min(radius, inner / 2);
-            float track = Math.Max(0, box.Width - (2 * (stroke + inset)));
+            float inset = Math.Min(radius, box.Height / 2);
+            float track = Math.Max(0, box.Width - (2 * inset));
             float width = (float)(track * value);
-            float bottom = box.Y + box.Height - stroke - Thickness;
+            float top = box.Y + box.Height - Thickness;
 
             // In high contrast the brand's background is the OS's ButtonFace, the button's own face, so the bar takes Highlight
             // (colorBrandBackgroundHover there), as the bar of Fluent v9's progress bar does in forced colors
@@ -727,7 +779,7 @@ public static partial class Fluent
                     : highContrast
                         ? c.ColorBrandBackgroundHover
                         : c.ColorBrandBackground;
-            context.FillRect(box.X + stroke + inset, bottom, width, Thickness, fill, new CornerRadii(Thickness / 2));
+            context.FillLine(box.X + inset, top, width, Thickness, LineAxis.Height, fill, new CornerRadii(Thickness / 2), fromEnd: true);
         }
     }
 }

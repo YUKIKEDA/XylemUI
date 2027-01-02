@@ -89,6 +89,9 @@ public static partial class Primitive
         private DateFormatter? _fourDigits;
         private LocaleData? _fourDigitsLocale;
 
+        // The start the length of the range counts from, where the end moves along (DateTimeFieldOptions.MovesEnd).
+        private DateTime? _movedFrom;
+
         // Whether the values were written by a reading, whose report the reaction that shows them then keeps.
         private bool _keepReport;
 
@@ -136,7 +139,7 @@ public static partial class Primitive
                 _use24 = use24;
             }
 
-            _sides = second is null ? [new Side(first, time)] : [new Side(first, null), new Side(second, null)];
+            _sides = second is null ? [new Side(first, time)] : [new Side(first, null) { KeepsDay = _options.KeepsStartDay }, new Side(second, null)];
 
             // The segments are made again when the locale or the hours change, so that they follow the new pattern.
             IReadOnlySignal<IReadOnlyList<FormatKey>> key = Computed.Create<IReadOnlyList<FormatKey>>(() =>
@@ -173,7 +176,7 @@ public static partial class Primitive
             // The read is on the node the form field relates to, added before the form field's own handler of the focus leaving, also
             // when the app's look wraps the row: it reads the segments first, so that a validation that runs when the focus leaves
             // runs once, on the value read (design §13.1, "フォーカスが離れた時と Enter の順").
-            _ = row.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+            _ = row.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut).OnAction<EditorActions.ReadInput>(ReadNow);
 
             // A form field relates to the node that holds the segments, which stays when they are made again (design §13.1, "行 B9 の
             // `Field` との結び方"): the group of one field, or of a range's two when a form field names them (question 4 of the hookup).
@@ -212,7 +215,7 @@ public static partial class Primitive
             }
 
             SyncTabStops();
-
+            KeepStart();
             return fields.Length == 1 ? fields[0] : Row(fields);
         }
 
@@ -222,7 +225,7 @@ public static partial class Primitive
             LocaleData locale = key.Locale;
             string time = _options.ShowSeconds ? "jms" : "jm";
             DateFormatter format =
-                _mode == SegmentedFieldMode.Time
+                _mode == SegmentedFieldMode.Time || side.KeepsDay
                     ? DateFormatter.FromSkeleton(locale, time, key.Use24HourFormat)
                     : DateFormatter.FromSkeletons(locale, "yMd", time, key.Use24HourFormat);
             var segments = new DateTimeSegments(format, locale.Names);
@@ -240,7 +243,11 @@ public static partial class Primitive
                 int segment = segments.SegmentOfItem(i);
                 if (segment < 0)
                 {
-                    pieces[i] = Elements.Text(Unbroken(items[i].Literal));
+                    // Not read, as React Aria's literal segments (useDateSegment.ts): NVDA reads the texts of a dialog as it opens,
+                    // where each would be a "/" or a ":" alone.
+                    Element literal = Elements.Text(Unbroken(items[i].Literal));
+                    _tree.SetPartAccessibility(literal.Node, Roles.Excluded);
+                    pieces[i] = literal;
                     continue;
                 }
 
@@ -323,6 +330,7 @@ public static partial class Primitive
                 }
             }
 
+            KeepStart();
             if (_keepReport)
             {
                 _keepReport = false;
@@ -330,6 +338,34 @@ public static partial class Primitive
             }
 
             Report(null, false, false);
+        }
+
+        // Takes the start shown as the one the length counts from.
+        private void KeepStart() =>
+            _movedFrom =
+                _options.MovesEnd && _sides[0] is { Segments: not null } side && side.Read(out DateTime start) == SegmentsRead.Value ? start : null;
+
+        // Moves the end by as much as the start was changed since the last time, so that the length stays (design §13.1, "予定表",
+        // "入力の画面"). A side that is empty or incomplete moves nothing; the next start that is a time counts from the same one.
+        private void MoveEnd()
+        {
+            if (!_options.MovesEnd || !_sides[0].Edited || _sides[0].Read(out DateTime start) != SegmentsRead.Value)
+            {
+                return;
+            }
+
+            DateTime? from = _movedFrom;
+            _movedFrom = start;
+            Side side = _sides[1];
+            if (from is not { } before || start == before || side.Read(out DateTime end) != SegmentsRead.Value)
+            {
+                return;
+            }
+
+            long moved = Math.Clamp(end.Ticks + (start - before).Ticks, 0, DateTime.MaxValue.Ticks);
+            side.Segments!.Load(new DateTime(moved));
+            side.Edited = true;
+            Render(side);
         }
 
         // Writes each segment's text, or its hint while empty, and marks what assistive technology reads of it. The field's own
@@ -404,6 +440,10 @@ public static partial class Primitive
                 {
                     Role = SemanticsRole.Group,
                     Name = name,
+                    Description =
+                        side.KeepsDay && side.Peek() is { } kept
+                            ? DateFormatter.FromSkeleton(Untracked(_locale), "yMd", use24HourFormat: false).Format(kept)
+                            : null,
                     States = states,
                 }
             );
@@ -463,6 +503,7 @@ public static partial class Primitive
                     // The form field's validation runs after the reading, on the value read (question 5 of the hookup).
                     Read();
                     _field?.Submitted();
+                    _options.Submitted?.Invoke();
                     break;
                 default:
                     e.Propagate();
@@ -556,7 +597,7 @@ public static partial class Primitive
             }
 
             DateTime? read = null;
-            if (_mode == SegmentedFieldMode.Time)
+            if (_mode == SegmentedFieldMode.Time || side.KeepsDay)
             {
                 if (side.Format!.TryParse(text, out TimeOnly time))
                 {
@@ -583,12 +624,15 @@ public static partial class Primitive
         // nothing.
         private void Copy(Side side)
         {
-            if (side.Segments!.Read(out DateTime value) != SegmentsRead.Value)
+            if (side.Read(out DateTime value) != SegmentsRead.Value)
             {
                 return;
             }
 
-            string text = _mode == SegmentedFieldMode.Time ? side.Format!.Of(TimeOnly.FromDateTime(value)).ToString() : side.Format!.Format(value);
+            string text =
+                _mode == SegmentedFieldMode.Time || side.KeepsDay
+                    ? side.Format!.Of(TimeOnly.FromDateTime(value)).ToString()
+                    : side.Format!.Format(value);
             _ = _clipboard?.SetText(text);
         }
 
@@ -599,6 +643,7 @@ public static partial class Primitive
         /// </summary>
         internal void Read()
         {
+            MoveEnd();
             bool range = _sides.Length == 2;
             DateInputProblem? first = Check(_sides[0], out DateTime? start, out bool startEmpty);
             bool startWrong = first is not null;
@@ -654,7 +699,7 @@ public static partial class Primitive
         {
             value = null;
             empty = false;
-            switch (side.Segments!.Read(out DateTime read))
+            switch (side.Read(out DateTime read))
             {
                 case SegmentsRead.Empty:
                     empty = true;
@@ -689,6 +734,13 @@ public static partial class Primitive
         // The text of the problem found, which the form field shows: the app's, or the strings of the window's locale with the dates
         // in the locale's short date with a year of four digits (design §13.1, "誤り"). It is written when the problem or the locale
         // changes, not in a frame.
+        // A data grid reads the segments before it commits its editing, as the focus leaving would (design §13.1, "確定の前に読む").
+        private void ReadNow(in ActionEvent<EditorActions.ReadInput> e)
+        {
+            Read();
+            e.Propagate();
+        }
+
         private string? ProblemText()
         {
             if (_problem.Get() is not { } problem)
@@ -728,6 +780,10 @@ public static partial class Primitive
         private void Report(DateInputProblem? problem, bool start, bool end)
         {
             _problem.Set(problem);
+
+            // A data grid's editor refuses to commit with the reason, at once, before the grid's commit that follows the read in the
+            // same dispatch (design §13.1, "編集の公開の形").
+            _options.InputError?.Set(problem is null ? null : ProblemText());
             for (int i = 0; i < _sides.Length; i++)
             {
                 bool invalid = i == 0 ? start : end;
@@ -807,7 +863,13 @@ public static partial class Primitive
         // The focus leaving the fields for a node outside them reads them.
         private void FocusOut(in FocusEvent e)
         {
-            if (!Within(_tree.Focus.Focused, _root))
+            NodeHandle focused = _tree.Focus.Focused;
+            if (_options.MovesEnd && !Within(focused, _sides[0].Root))
+            {
+                MoveEnd();
+            }
+
+            if (!Within(focused, _root))
             {
                 Read();
                 foreach (Side side in _sides)
@@ -946,6 +1008,21 @@ public static partial class Primitive
             // Whether a segment was edited since the segments last showed the value: a reading writes only an edited field, so that
             // the focus passing through keeps the value the app wrote, though the segments show less of it.
             public bool Edited { get; set; }
+
+            // Whether the segments are of the time alone, and the day is the value's (DateTimeFieldOptions.KeepsStartDay).
+            public bool KeepsDay { get; init; }
+
+            // Reads the segments, with the day of the value where they have none.
+            public SegmentsRead Read(out DateTime value)
+            {
+                SegmentsRead read = Segments!.Read(out value);
+                if (KeepsDay && read == SegmentsRead.Value && Peek() is { } kept)
+                {
+                    value = kept.Date + value.TimeOfDay;
+                }
+
+                return read;
+            }
 
             public DateTime? Get() => dateTime is not null ? dateTime.Get() : ToClock(time!.Get());
 

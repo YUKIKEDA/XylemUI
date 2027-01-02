@@ -8,14 +8,15 @@ internal static partial class LayoutEngine
     // with it in the same pass. A comparison that throws counts as a difference.
     private static void CompareContentChange(UiTree tree, NodeHandle handle)
     {
-        int index = tree.FindContentSnapshot(handle);
+        UiWindow window = tree.WindowOf(handle);
+        int index = window.FindContentSnapshot(handle);
         if (index < 0)
         {
             return;
         }
 
-        ContentSnapshot snapshot = tree.ContentSnapshots[index];
-        tree.RemoveContentSnapshotAt(index);
+        ContentSnapshot snapshot = window.ContentSnapshots[index];
+        window.RemoveContentSnapshotAt(index);
         bool same = false;
         try
         {

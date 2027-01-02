@@ -37,12 +37,34 @@ internal sealed class UiWindow
     public UiWindow(UiTree tree)
     {
         _tree = tree;
-        Focus = new FocusManager(tree);
+        Number = tree.AddWindow(this);
+        Rows = new WindowRows(this);
+        Focus = new FocusManager(this);
         Actions = new ActionDispatch(tree);
-        Animations = new AnimationClock(tree);
-        Popups = new OverlayPopupHost(tree);
-        CachedImages = new WindowImageCache(Images, tree);
+        Animations = new AnimationClock(this);
+        Popups = new OverlayPopupHost(this);
+        CachedImages = new WindowImageCache(Images, this);
     }
+
+    /// <summary>
+    /// Gets the tree the window's nodes are in.
+    /// </summary>
+    public UiTree Tree => _tree;
+
+    /// <summary>
+    /// Gets the window's number in the tree, which its nodes keep (<see cref="DirtyState.Window"/>).
+    /// </summary>
+    public ushort Number { get; }
+
+    /// <summary>
+    /// Gets what a frame of the window goes through after its layout.
+    /// </summary>
+    internal WindowRows Rows { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window is neither hidden nor minimized (<see cref="SetVisible"/>).
+    /// </summary>
+    internal bool IsVisible { get; private set; } = true;
 
     /// <summary>
     /// Gets or sets the core of the window; <see langword="null"/> for a tree without one.
@@ -50,7 +72,7 @@ internal sealed class UiWindow
     internal WindowCore? Core { get; set; }
 
     /// <summary>
-    /// Gets or sets the root: the node the window's size is given to (<see cref="Invalidation.NotifyWindowResized"/>); none before.
+    /// Gets or sets the root: the node the window's size is given to (<see cref="Invalidation.NotifyWindowResized(UiWindow, NodeHandle, Size)"/>); none before.
     /// </summary>
     public NodeHandle Root { get; set; }
 
@@ -102,9 +124,37 @@ internal sealed class UiWindow
 
     /// <summary>
     /// Gets or sets the window's scale, from logical to physical pixels, which the window's frames set at each resize; 1 before. A
-    /// scroll bar's step on a snapping container reads it for the snap's slack of one physical pixel (design §3.4.1, "スナップ").
+    /// scroll bar's step on a snapping container reads it for the snap's slack of one physical pixel (design §3.4.1, "スナップ"), and
+    /// the layout gives borders and lines whole physical pixels by it (row W3, design §6.1.1): another scale marks each node that has
+    /// one for layout, since the logical size alone may stay the same on a move to another monitor.
     /// </summary>
-    internal float Scale { get; set; } = 1;
+    internal float Scale
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            for (int i = 0; i < _tree.Nodes.SlotCount; i++)
+            {
+                if (!_tree.Nodes.TryGetHandleAt(i, out NodeHandle node))
+                {
+                    continue;
+                }
+
+                // Written again as the app wrote it: the setter lays the values the developer tools try over it.
+                ref readonly LayoutStyle shown = ref _tree.Nodes.GetRef(node).Layout.Style;
+                if (shown.IsLine || shown.HasBorder)
+                {
+                    _tree.SetStyle(node, _tree.WrittenStyleOf(node));
+                }
+            }
+        }
+    } = 1;
 
     /// <summary>
     /// Gets or sets the clock of the tree's window, which its frames read and a text field's caret blinks by (design §4.9, "The
@@ -186,7 +236,7 @@ internal sealed class UiWindow
     internal List<NodeHandle> PaintUpdates => _paintUpdates;
 
     /// <summary>
-    /// Gets the requests whose layout threw, which <see cref="UiTree.RestoreDeferredRequests"/> puts back after the pass.
+    /// Gets the requests whose layout threw, which <see cref="RestoreDeferredRequests"/> puts back after the pass.
     /// </summary>
     internal List<LayoutRequest> DeferredRequests { get; } = [];
 
@@ -212,6 +262,12 @@ internal sealed class UiWindow
     /// input, which a row that takes another item asks (design §3.4, "行を使い回す列").
     /// </summary>
     internal Action<NodeHandle>? ForgetPress { get; set; }
+
+    /// <summary>
+    /// Gets or sets what takes the capture from the pointers captured by a node or one of its descendants: the window's input, which a
+    /// movable content that is shown nowhere asks (design §2.7, "移せる中身").
+    /// </summary>
+    internal Action<NodeHandle>? LosePointer { get; set; }
 
     /// <summary>
     /// Gets or sets the node a key holds pressed (<see cref="UiTree.PressByKey"/>), or none: the end of a pointer's press leaves it pressed (design
@@ -252,7 +308,7 @@ internal sealed class UiWindow
     /// <summary>
     /// Gets the accessibility tree, made when assistive technology first asks for it (design §4.4.1).
     /// </summary>
-    internal AccessibilityTree Accessibility => MadeAccessibility ??= new AccessibilityTree(_tree);
+    internal AccessibilityTree Accessibility => MadeAccessibility ??= new AccessibilityTree(this);
 
     /// <summary>
     /// Gets a value indicating whether the accessibility tree's object is made: <see cref="Accessibility"/> makes it when read.
@@ -281,7 +337,7 @@ internal sealed class UiWindow
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The text; empty for a node with none.</returns>
-    internal string AccessibleTextOf(NodeHandle node) => (MadeAccessibility ?? new AccessibilityTree(_tree)).TextOf(node);
+    internal string AccessibleTextOf(NodeHandle node) => (MadeAccessibility ?? new AccessibilityTree(this)).TextOf(node);
 
     /// <summary>
     /// Returns the name a node has in the accessibility tree, without making the tree for it: the name its information gives, or its
@@ -289,7 +345,7 @@ internal sealed class UiWindow
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The name; empty for a node with none.</returns>
-    internal string AccessibleNameOf(NodeHandle node) => (MadeAccessibility ?? new AccessibilityTree(_tree)).NameIn(node);
+    internal string AccessibleNameOf(NodeHandle node) => (MadeAccessibility ?? new AccessibilityTree(this)).NameIn(node);
 
     /// <summary>
     /// Notes a virtualized list whose new items assistive technology is to read after the next frame's layout
@@ -326,6 +382,19 @@ internal sealed class UiWindow
     internal void UpdateAccessibility() => MadeAccessibility?.Update();
 
     /// <summary>
+    /// Forgets the accessibility tree, so that a change marks nothing for it again; the next that asks makes a new one. The one that
+    /// made it for itself calls this once it has read it. A tree that a Platform has taken stays.
+    /// </summary>
+    internal void DropAccessibility()
+    {
+        if (MadeAccessibility is { Bridge: null } made)
+        {
+            made.Stop();
+            MadeAccessibility = null;
+        }
+    }
+
+    /// <summary>
     /// Calls <see cref="FrameNeeded"/> once since the last <see cref="ClearFrameRequest"/>: work was queued.
     /// </summary>
     internal void NoteWork()
@@ -355,10 +424,153 @@ internal sealed class UiWindow
     }
 
     /// <summary>
-    /// Keeps a request whose layout threw, to put back after the pass (<see cref="UiTree.RestoreDeferredRequests"/>).
+    /// Returns the index of the content snapshot of <paramref name="node"/> in <see cref="ContentSnapshots"/>, or -1.
+    /// </summary>
+    /// <param name="node">A live node of the window.</param>
+    /// <returns>The index, or -1.</returns>
+    internal int FindContentSnapshot(NodeHandle node) => _tree.Nodes.GetRef(node).Layout.ContentSnapshotSlot - 1;
+
+    /// <summary>
+    /// Records what the parent read from a leaf whose content changed.
+    /// </summary>
+    /// <param name="snapshot">The snapshot; its node has none yet.</param>
+    internal void AddContentSnapshot(in ContentSnapshot snapshot)
+    {
+        ContentSnapshots.Add(snapshot);
+        _tree.Nodes.GetRef(snapshot.Node).Layout.ContentSnapshotSlot = ContentSnapshots.Count;
+    }
+
+    /// <summary>
+    /// Removes a content snapshot; the last one takes its place.
+    /// </summary>
+    /// <param name="index">The index from <see cref="FindContentSnapshot"/>.</param>
+    internal void RemoveContentSnapshotAt(int index)
+    {
+        int last = ContentSnapshots.Count - 1;
+        _tree.Nodes.GetRef(ContentSnapshots[index].Node).Layout.ContentSnapshotSlot = 0;
+        if (index != last)
+        {
+            ContentSnapshots[index] = ContentSnapshots[last];
+            _tree.Nodes.GetRef(ContentSnapshots[index].Node).Layout.ContentSnapshotSlot = index + 1;
+        }
+
+        ContentSnapshots.RemoveAt(last);
+    }
+
+    /// <summary>
+    /// Drops what the queues hold for nodes that were freed.
+    /// </summary>
+    internal void DropDeadWork()
+    {
+        DropDead(_layoutRoots);
+        DropDead(DeferredRequests);
+        for (int i = ContentSnapshots.Count - 1; i >= 0; i--)
+        {
+            if (!_tree.Nodes.IsAlive(ContentSnapshots[i].Node))
+            {
+                int last = ContentSnapshots.Count - 1;
+                if (i != last)
+                {
+                    ContentSnapshots[i] = ContentSnapshots[last];
+                    _tree.Nodes.GetRef(ContentSnapshots[i].Node).Layout.ContentSnapshotSlot = i + 1;
+                }
+
+                ContentSnapshots.RemoveAt(last);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tells the surfaces the window shows whether it is neither hidden nor minimized (design §5.0.5, "窓が見えているか").
+    /// </summary>
+    /// <param name="visible">Whether it is.</param>
+    internal void SetVisible(bool visible)
+    {
+        if (visible == IsVisible)
+        {
+            return;
+        }
+
+        IsVisible = visible;
+        if (Rows.Surfaces.Count == 0)
+        {
+            return;
+        }
+
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            foreach (ExternalSurfaceBlock view in Rows.Surfaces)
+            {
+                view.Surface.PublishShown();
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
+    /// Takes a node of another window of the tree with the work that waits for it: its layout request, its paint update, and its content
+    /// snapshot wait for this window's next frame. What the other window's queues still hold for the node, its frame passes over.
+    /// </summary>
+    /// <param name="handle">The node.</param>
+    /// <param name="node">The same node.</param>
+    internal void TakeNode(NodeHandle handle, ref UiNode node)
+    {
+        UiWindow before = _tree.WindowOf(in node);
+        node.Dirty.Window = Number;
+        if (node.Dirty.HasWindowRows)
+        {
+            Rows.Take(before.Rows, handle, node.Text);
+        }
+
+        if (before.MadeAccessibility is { IsActive: true, HiddenCount: > 0 } hidden)
+        {
+            hidden.ForgetHidden(handle);
+        }
+
+        int snapshot = node.Layout.ContentSnapshotSlot - 1;
+        if (snapshot >= 0)
+        {
+            ContentSnapshot kept = before.ContentSnapshots[snapshot];
+            before.RemoveContentSnapshotAt(snapshot);
+            AddContentSnapshot(in kept);
+        }
+
+        if (node.Dirty.LayoutQueued)
+        {
+            // A window's size, the one constraint a request brings itself, is given to a root, which is not moved.
+            _layoutRoots.Add(new LayoutRequest { Node = handle, Reason = LayoutReason.IntrinsicSizeChanged });
+            NoteWork();
+        }
+
+        if ((node.Dirty.SelfDirty & ~DirtyFlags.Layout) != 0)
+        {
+            _paintUpdates.Add(handle);
+            NoteWork();
+        }
+    }
+
+    /// <summary>
+    /// Keeps a request whose layout threw, to put back after the pass (<see cref="RestoreDeferredRequests"/>).
     /// </summary>
     /// <param name="request">The request whose layout threw.</param>
     internal void DeferRequest(LayoutRequest request) => DeferredRequests.Add(request);
+
+    /// <summary>
+    /// Puts the requests whose layout threw back into the layout roots, for the next pass.
+    /// </summary>
+    internal void RestoreDeferredRequests()
+    {
+        foreach (LayoutRequest request in CollectionsMarshal.AsSpan(DeferredRequests))
+        {
+            Invalidation.RestoreRequest(_tree, request);
+        }
+
+        DeferredRequests.Clear();
+    }
 
     /// <summary>
     /// Takes the current layout roots for one cycle of the worklist and leaves an empty list in their place, so that requests
@@ -370,12 +582,34 @@ internal sealed class UiWindow
         (_layoutRoots, _layoutRootsSpare) = (_layoutRootsSpare, _layoutRoots);
 
         // The requests taken are no longer in the layout roots: a node marked during the cycle is requested again (Issue #1558).
-        foreach (LayoutRequest request in CollectionsMarshal.AsSpan(_layoutRootsSpare))
+        // One of a node that another window took since is that window's (TakeNode).
+        int kept = 0;
+        Span<LayoutRequest> taken = CollectionsMarshal.AsSpan(_layoutRootsSpare);
+        for (int i = 0; i < taken.Length; i++)
         {
-            if (_tree.Nodes.IsAlive(request.Node))
+            NodeHandle node = taken[i].Node;
+            if (_tree.Nodes.IsAlive(node))
             {
-                _tree.Nodes.GetRef(request.Node).Dirty.LayoutQueued = false;
+                ref DirtyState dirty = ref _tree.Nodes.GetRef(node).Dirty;
+                if (dirty.Window != Number)
+                {
+                    continue;
+                }
+
+                dirty.LayoutQueued = false;
             }
+
+            if (kept != i)
+            {
+                taken[kept] = taken[i];
+            }
+
+            kept++;
+        }
+
+        if (kept != taken.Length)
+        {
+            CollectionsMarshal.SetCount(_layoutRootsSpare, kept);
         }
 
         return _layoutRootsSpare;
@@ -485,5 +719,19 @@ internal sealed class UiWindow
         }
 
         WindowButtons.Add(node);
+    }
+
+    private void DropDead(List<LayoutRequest> requests)
+    {
+        int kept = 0;
+        for (int i = 0; i < requests.Count; i++)
+        {
+            if (_tree.Nodes.IsAlive(requests[i].Node))
+            {
+                requests[kept++] = requests[i];
+            }
+        }
+
+        requests.RemoveRange(kept, requests.Count - kept);
     }
 }

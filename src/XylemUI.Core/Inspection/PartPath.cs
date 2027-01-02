@@ -29,6 +29,12 @@ internal sealed class PartPath(NodeHandle root, PartPath.Step[] steps)
     internal bool IsInRow { get; } = Array.Exists(steps, step => step.Key is not null);
 
     /// <summary>
+    /// Gets a value indicating whether the part can be told from those of other popups: a popup none of whose nodes has a known call is
+    /// like any other.
+    /// </summary>
+    internal bool HasCall => IsInRow || Array.Exists(steps, step => step.Made is not null);
+
+    /// <summary>
     /// Returns whether another path leads to the same part.
     /// </summary>
     /// <param name="other">The other path.</param>

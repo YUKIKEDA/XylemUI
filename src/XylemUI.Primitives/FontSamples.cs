@@ -86,13 +86,7 @@ internal sealed class FontSamples(IFontProvider fonts, FontChanges? changes = nu
     /// family with none of the samples' characters, such as one the machine does not have.</returns>
     public Drawing Of(string family)
     {
-        // Read without following it: the rows that ask are made again by the list's own change.
-        if (changes?.Count is int seen && seen != _foundAfter)
-        {
-            _drawings.Clear();
-            _foundAfter = seen;
-        }
-
+        ForgetChanged();
         if (!_drawings.TryGetValue(family, out Drawing drawing))
         {
             drawing = Find(family);
@@ -100,6 +94,27 @@ internal sealed class FontSamples(IFontProvider fonts, FontChanges? changes = nu
         }
 
         return drawing;
+    }
+
+    /// <summary>
+    /// Returns whether it is known how the name of a family is drawn, so that <see cref="Of"/> opens no font.
+    /// </summary>
+    /// <param name="family">The family's English name.</param>
+    /// <returns>Whether <see cref="Of"/> was asked for it since the last change of the fonts.</returns>
+    public bool Has(string family)
+    {
+        ForgetChanged();
+        return _drawings.ContainsKey(family);
+    }
+
+    // Reads the count without following it: the rows that ask are made again by the list's own change.
+    private void ForgetChanged()
+    {
+        if (changes?.Count is int seen && seen != _foundAfter)
+        {
+            _drawings.Clear();
+            _foundAfter = seen;
+        }
     }
 
     private Drawing Find(string family)

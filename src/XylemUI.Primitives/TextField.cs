@@ -912,7 +912,7 @@ public static partial class Primitive
 
             if (_blink.Shown)
             {
-                context.FillRect(bounds.X + x, bounds.Y + y, width, caret.Height, options.CaretColor ?? ForegroundOf(_tree, _field));
+                context.FillLine(bounds.X + x, bounds.Y + y, width, caret.Height, LineAxis.Width, options.CaretColor ?? ForegroundOf(_tree, _field));
             }
         }
 
@@ -953,30 +953,25 @@ public static partial class Primitive
         {
             Size viewport = _scroll.ViewportValue;
             Vector2 offset = _scroll.OffsetValue;
-            Vector2 next = offset;
-            if (x < offset.X)
-            {
-                next.X = x;
-            }
-            else if (x + width > offset.X + viewport.Width)
-            {
-                next.X = x + width - viewport.Width;
-            }
+            var next = new Vector2(Show(x, width, offset.X, viewport.Width), Show(y, height, offset.Y, viewport.Height));
 
-            if (y < offset.Y)
-            {
-                next.Y = y;
-            }
-            else if (y + height > offset.Y + viewport.Height)
-            {
-                next.Y = y + height - viewport.Height;
-            }
-
-            // This runs at a display list, so it scrolls only when the offset changes: a caret in view marks nothing. A scroll draws at
-            // the next frame, one frame late.
+            // For the caret this runs at a display list, so it scrolls only when the offset changes: a caret in view marks nothing. A
+            // scroll draws at the next frame, one frame late.
             if (next != offset)
             {
                 _scroll.ScrollTo(next);
+            }
+
+            // The nearest offset that shows a length of an axis; for one longer than the viewport, its start, unless it fills the
+            // viewport already.
+            static float Show(float at, float length, float offset, float viewport)
+            {
+                if (length <= viewport)
+                {
+                    return at < offset ? at : Math.Max(offset, at + length - viewport);
+                }
+
+                return at <= offset && at + length >= offset + viewport ? offset : at;
             }
         }
 
@@ -1630,6 +1625,19 @@ public static partial class Primitive
             Changed(selectionOnly: true);
         }
 
+        void ITextInputClient.RevealShown(in Rect box)
+        {
+            // A password's runs give its bullets, with no places.
+            if (options.Password || Leaf.LineBreaks is not { Committed: >= 0 })
+            {
+                return;
+            }
+
+            Edges inner = Leaf.PaddingBorder;
+            Vector2 origin = LeafOrigin() - new Vector2(inner.Left, inner.Top);
+            Reveal(origin.X + box.X, origin.Y + box.Y, box.Width, box.Height);
+        }
+
         bool ITextInputClient.ReadOnly => options.ReadOnly;
 
         TextInputKind ITextInputClient.Kind => options.Password ? TextInputKind.Password : options.InputKind;
@@ -1661,6 +1669,14 @@ public static partial class Primitive
             float left = Math.Min(first.X, last.X);
             float top = Math.Min(first.Y, last.Y);
             float right = Math.Max(first.X + first.Width, last.X + last.Width);
+            if (
+                first.Y == last.Y
+                && TextCaret.TurnedExtent(leaf, ToShown(Math.Clamp(start, 0, length)), ToShown(Math.Clamp(end, 0, length))) is { } parts
+            )
+            {
+                (left, right) = parts;
+            }
+
             float bottom = Math.Max(first.Y + first.Height, last.Y + last.Height);
             bounds = new Rect(origin.X + (left * scale), origin.Y + (top * scale), Math.Max((right - left) * scale, 1), (bottom - top) * scale);
             return true;

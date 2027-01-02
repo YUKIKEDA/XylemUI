@@ -21,6 +21,11 @@ internal sealed class AppCore : IDisposable
 
     // The cores of the windows that closed inside a batch, an effect, or a frame: their OS windows go after it, or with the app.
     private readonly Queue<WindowCore> _toDestroy = new();
+
+    // The developer tools' windows, which no rule of the app counts (design §12.6, "画面").
+    private readonly List<WindowCore> _tools = [];
+
+    // What dispatches to the app's handlers alone, with no window open.
     private ActionDispatch? _appDispatch;
     private Signal<int>? _actionsEpoch;
     private int _actionsEpochValue;
@@ -242,6 +247,68 @@ internal sealed class AppCore : IDisposable
     }
 
     /// <summary>
+    /// Opens a window of the developer tools (design §12.6, "画面"). It is not in <see cref="Windows"/>, is asked nothing when the app
+    /// or the session ends, and closes when the last window of the app has closed.
+    /// </summary>
+    /// <param name="tool">The window.</param>
+    /// <returns>The window's core.</returns>
+    [UiThreadOnly]
+    public WindowCore OpenToolWindow(ToolWindow tool)
+    {
+        WindowCore core = null!;
+        Scope.RunOutside(() => core = _host!.OpenToolWindow(tool));
+        if (core.IsClosed)
+        {
+            DestroyLater(core);
+            return core;
+        }
+
+        _tools.Add(core);
+        core.Closed += (_, _) =>
+        {
+            // The OS destroyed the window itself.
+            if (_tools.Remove(core))
+            {
+                DestroyLater(core);
+            }
+        };
+        return core;
+    }
+
+    /// <summary>
+    /// Closes a window of the developer tools: tells it its last place, disposes its root, and destroys the OS's window, as
+    /// <see cref="Close"/> does the app's. Does nothing with one that has closed.
+    /// </summary>
+    /// <param name="core">The window's core.</param>
+    [UiThreadOnly]
+    public void CloseToolWindow(WindowCore core)
+    {
+        if (!_tools.Remove(core))
+        {
+            return;
+        }
+
+        bool inFlow = IsInFlow;
+        core.Tool!.Closing(core.Window.Placement);
+        _toDestroy.Enqueue(core);
+        try
+        {
+            core.WindowClosed();
+        }
+        finally
+        {
+            if (inFlow || _closing > 0)
+            {
+                _host!.Post(DestroyClosed);
+            }
+            else
+            {
+                DestroyClosed();
+            }
+        }
+    }
+
+    /// <summary>
     /// Opens a window that another one owns (<see cref="Elements.Window"/>): it is not among <see cref="Windows"/>.
     /// </summary>
     /// <param name="owned">What declared the window.</param>
@@ -308,15 +375,46 @@ internal sealed class AppCore : IDisposable
         ArgumentNullException.ThrowIfNull(options.Icon);
         ArgumentNullException.ThrowIfNull(options.ToolTip);
         UiThread.VerifyAccess();
-        if (_host is null || ExitCode is not null || _disposed)
-        {
-            throw new InvalidOperationException("The app has ended: it adds no tray icon.");
-        }
+        IAppHost host = Running("adds no tray icon");
 
         var icon = new TrayIcon(this, options);
-        icon.Attach(_host.AddTrayIcon(icon));
+        icon.Attach(host.AddTrayIcon(icon));
         _trayIcons.Add(icon);
         return icon;
+    }
+
+    /// <summary>
+    /// Shows a notification of the app (design §6.0.3, "通知").
+    /// </summary>
+    /// <param name="notification">The notification.</param>
+    /// <returns><see langword="false"/> when the OS shows none: on Windows, when the app runs elevated.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="notification"/>, its title, its body, or its arguments is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A text holds a character that XML 1.0 cannot hold.</exception>
+    /// <exception cref="InvalidOperationException">The app has ended, or it has no <see cref="AppOptions.AppId"/>.</exception>
+    [UiThreadOnly]
+    public bool ShowNotification(AppNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        ArgumentNullException.ThrowIfNull(notification.Title);
+        ArgumentNullException.ThrowIfNull(notification.Body);
+        ArgumentNullException.ThrowIfNull(notification.Arguments);
+        NotificationText.Verify(notification.Title, nameof(AppNotification.Title));
+        NotificationText.Verify(notification.Body, nameof(AppNotification.Body));
+        NotificationText.Verify(notification.Arguments, nameof(AppNotification.Arguments));
+        UiThread.VerifyAccess();
+        return Running("shows no notification").ShowNotification(notification);
+    }
+
+    /// <summary>
+    /// Removes the app's registration for notifications, and its notifications in the notification center (design §6.0.3, "消す口").
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The app has ended, or it has no <see cref="AppOptions.AppId"/>.</exception>
+    [UiThreadOnly]
+    public void RemoveNotificationRegistration()
+    {
+        UiThread.VerifyAccess();
+        Running("removes no registration").RemoveNotificationRegistration();
     }
 
     /// <summary>
@@ -354,6 +452,10 @@ internal sealed class AppCore : IDisposable
     /// </summary>
     /// <param name="icon">The icon.</param>
     internal void Forget(TrayIcon icon) => _trayIcons.Remove(icon);
+
+    // The host of an app that runs; one that has ended does nothing more that the OS shows.
+    private IAppHost Running(string what) =>
+        _host is not null && ExitCode is null && !_disposed ? _host : throw new InvalidOperationException($"The app has ended: it {what}.");
 
     /// <summary>
     /// Asks the windows that a window owns, and then the window itself, whether they may close, and closes them when none keeps one
@@ -558,6 +660,11 @@ internal sealed class AppCore : IDisposable
         // What a cleanup closes is destroyed below, after the root it belongs to (CloseNow).
         _closing++;
         List<Exception>? errors = null;
+        if (DevToolsSupport.IsSupported)
+        {
+            Try(CloseTools, ref errors);
+        }
+
         Try(() => Scope.Dispose(RootScope), ref errors);
 
         RemoveTrayIcons(ref errors);
@@ -752,6 +859,12 @@ internal sealed class AppCore : IDisposable
     // runs, any of which may open one, nor while Quit asks, which ends the app with its own code.
     private void EndWithLastWindow()
     {
+        // Also in an app that goes on without a window.
+        if (DevToolsSupport.IsSupported && _tools.Count > 0 && _windows.Count == 0 && _opening + _closing == 0)
+        {
+            CloseTools();
+        }
+
         if (
             _quitsWithLastWindow
             && _opened
@@ -765,6 +878,14 @@ internal sealed class AppCore : IDisposable
         {
             ExitCode = 0;
             EndLoop();
+        }
+    }
+
+    private void CloseTools()
+    {
+        while (_tools.Count > 0)
+        {
+            CloseToolWindow(_tools[^1]);
         }
     }
 

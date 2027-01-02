@@ -240,6 +240,28 @@ internal abstract record LayoutAlgorithm
     }
 
     /// <summary>
+    /// Places the items a strip of spans made each at its span (design §3.4, "列をまたぐ項目"): the k-th child at the start of the
+    /// item <see cref="SpansHost.IndexAt"/>(k) and as wide as its length, at the top of the content box, its height its own. The
+    /// strip is as wide as the items reach and as tall as its tallest item. An item kept outside the range is not laid out (design
+    /// §3.4, "2 軸の仮想化の残り").
+    /// </summary>
+    /// <param name="Host">The strip's items.</param>
+    public sealed record Spans(SpansHost Host) : LayoutAlgorithm
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Spans";
+            }
+
+            var text = RecordText.Begin("Spans");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
+
+    /// <summary>
     /// Fits its one child into its content box by a scale (design §13.1, "The container group", Viewbox): the child is laid out
     /// at its max-content size whatever the box's size, centered in the content box, and scaled about its center as the fit asks.
     /// The box sizes as a leaf whose content is the child's size times the scale that fits it into the space given (Avalonia's

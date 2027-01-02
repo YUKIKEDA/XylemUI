@@ -290,7 +290,10 @@ public static class Elements
     /// Makes an image element (design §5.0.4, "API"): the image of <paramref name="source"/>, read and decoded on a worker thread.
     /// While it is read, the element shows <see cref="ImageOptions.Loading"/>, and when it could not be read,
     /// <see cref="ImageOptions.Error"/>; each is a box of size 0 when not given. A box not given a size takes the image's pixels as
-    /// logical pixels; given one side, it takes the other from the image's ratio (design §5.0.4, "Size").
+    /// logical pixels; given one side, it takes the other from the image's ratio (design §5.0.4, "Size"). A side its container
+    /// stretches counts as given: in a block, or in a flex container that stretches it across, the box takes the container's width
+    /// and the ratio's height, smaller than the image in a narrow container and larger in a wide one (Issue #2270). Set
+    /// <c>Width</c> or <c>MaxWidth</c> on the element to keep it from growing past a width.
     /// </summary>
     /// <remarks>
     /// The decoded image belongs to the window's cache (design §5.0.4, "Cache"; <see cref="ImageCache"/>): the elements of a window
@@ -312,7 +315,8 @@ public static class Elements
     /// Makes an image element whose source <paramref name="source"/> reads again whenever a signal it read changes. A source equal to
     /// the one shown changes nothing; another lets the image shown go at once and shows the loading part until the new one is read
     /// (IM1's Grill, Q20). A source whose image the window's cache holds is shown at once, with no loading part in between
-    /// (design §5.0.4, "Cache").
+    /// (design §5.0.4, "Cache"). It is sized as <see cref="Image(ImageSource, ImageOptions?)"/> is: a wide block or a stretching flex
+    /// container grows a box given no size, which <c>Width</c> or <c>MaxWidth</c> stops.
     /// </summary>
     /// <param name="source">The source, read in an effect of the element's scope.</param>
     /// <param name="options">How the image is read, sized, and shown; the defaults when <see langword="null"/>.</param>
@@ -487,14 +491,15 @@ public static class Elements
         }
 
         // A move a focus handler asks for waits until the children kept are back in the tree.
-        tree.Focus.HoldMoves();
+        FocusManager focus = tree.WindowOf(node).Focus;
+        focus.HoldMoves();
         try
         {
             for (child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
             {
                 if (ranges?.HasInline(child) != true)
                 {
-                    tree.Focus.Lose(child);
+                    focus.Lose(child);
                 }
             }
 
@@ -508,7 +513,7 @@ public static class Elements
         }
         finally
         {
-            tree.Focus.ReleaseMoves();
+            focus.ReleaseMoves();
         }
     }
 

@@ -41,6 +41,29 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Marks the node as a straight line whose width or height, given in logical pixels, is its thickness (design §6.1.1): the line
+    /// takes and is drawn with the nearest whole number of physical pixels, a half going to the greater one, and at least one. A line
+    /// of 1 is then 1 pixel at 100 % and 125 %, and 2 pixels at 150 % and 175 %, at every place. Without the mark, only the edges of
+    /// a thin box go on pixels, and at 125 % or 150 % its thickness differs from place to place.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="axis">The side that is the thickness: <see cref="LineAxis.Height"/> for a horizontal line. A size other than a
+    /// number of logical pixels is left as it is.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="axis"/> is not a value of its enum.</exception>
+    [UiThreadOnly]
+    public static Element PixelThickness(this Element element, LineAxis axis)
+    {
+        if (axis > LineAxis.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(axis), axis, "The axis is not a value of LineAxis.");
+        }
+
+        ref readonly LayoutStyle style = ref StyleOf(element, out UiTree tree);
+        return style.Line == axis ? element : Write(element, tree, style with { Line = axis });
+    }
+
+    /// <summary>
     /// Sets the width of the node's border box as a fraction of the width of its parent's content box, as a CSS percentage
     /// width does (design §2.13, "The component API"): 1 is the parent's whole width, and the width follows when the parent's
     /// changes.
@@ -2363,6 +2386,88 @@ public static partial class ElementExtensions
         return row;
     }
 
+    /// <summary>
+    /// Fills an empty strip in a row of a vertical virtualized list with the items whose span across meets the list's visible part
+    /// and its <see cref="VirtualOptions.CacheExtent"/> before and after it, and keeps only those (design §3.4, "列をまたぐ項目"): the
+    /// events of a timeline, each from its start for its length. When the list's columns freeze their first ones (<see
+    /// cref="VirtualColumns.FrozenCount"/>), the visible part starts at the frozen columns' end. An item is found again by its key, as
+    /// <c>For</c> finds a row, and is made in a scope of its own, so that a scroll across keeps the items that stay; a scroll that
+    /// makes the same items writes nothing. An item whose span leaves the range stays while it holds the focus, the pointer's
+    /// capture, or a drag's source, or while its <see cref="KeepAlive"/> signal is true, as a row of a list does; it is neither laid
+    /// out nor drawn there, and keeps its state (design §3.4, "2 軸の仮想化の残り"). Each item stands at its start, from the strip's
+    /// content box, as wide as its length, its margins inside it, at the top of the content box, as tall as its own layout makes it;
+    /// the strip is as wide as the items reach and as tall as its tallest item made. The items made are the strip's children in the
+    /// items' order, which is the order of Tab and of a screen reader (design §3.4, "メイソンリー", the owner's decision of Issue
+    /// #1788): give the items in the order of their time, start first. The starts count from the strip's left also from right to
+    /// left; row P03b mirrors tables and timelines.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key; the keys of the items differ.</typeparam>
+    /// <param name="strip">The strip: a box with no child, in a row of the list.</param>
+    /// <param name="list">The state of the vertical list whose box scrolls across the rows (<see cref="VirtualOptions.Axis"/>).</param>
+    /// <param name="items">The items, in the order of their time.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <param name="place">The place of an item across, in logical pixels from the strip's content box: a finite start, and a finite
+    /// length at or above 0; an item of length 0 is made while its start is in the range, which holds its start and not its end. It
+    /// is read for every item when the items change or a signal it read does (a time scale's width), and not on a scroll. A start
+    /// that is not finite, or a length that is negative or not finite, throws <see cref="InvalidOperationException"/> there, which is
+    /// reported to <see cref="ErrorReporting"/>.</param>
+    /// <param name="render">Makes an item from its value: a node of the strip's tree with no parent. A render that throws is reported
+    /// to <see cref="ErrorReporting"/>, and its item is the error node, as a row of <c>For</c>.</param>
+    /// <returns>The strip, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentException">The strip has children, or a <c>For</c> fills it already.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    [UiThreadOnly]
+    public static Element VirtualSpans<T, TKey>(
+        this Element strip,
+        VirtualListState list,
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        Func<T, SpanPlace> place,
+        Func<IReadOnlySignal<T>, Element> render
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(place);
+        ArgumentNullException.ThrowIfNull(render);
+        StartFor(strip, items, key);
+        UiTree tree = strip.Tree!;
+        var host = new SpansHost(tree, strip.Node, list);
+        tree.AddSpans(host);
+        Scope.OnCleanup(() => tree.RemoveSpans(host));
+        tree.SetStyle(strip.Node, tree.WrittenStyleOf(strip.Node) with { Algorithm = new LayoutAlgorithm.Spans(host) });
+        Computed<int> places = Computed.Create(() => host.Place(items.Get(), place));
+        Computed<IReadOnlyList<T>> window = Computed.Create(() => host.Window(items.Get(), key, places.Get()));
+        ForBlock<T, TKey>.Create(tree, strip.Node, window, key, render, null);
+        _ = Effect.Create(host.MarkPins);
+        return strip;
+    }
+
+    /// <summary>
+    /// Marks a child of an item of a strip of spans (<see cref="VirtualSpans"/>) to stay at the visible start of the item's span
+    /// (design §3.4, "項目の中の子を、見えている始まりの端に留める", an internal way): while the item starts before the list's visible
+    /// part, or before the frozen columns' end, the draw stage and the hit test move the child across by min(that edge − the item's
+    /// start, the item's length − the child's length), and at least 0, with no layout; its box for assistive technology is where it
+    /// is drawn. A timeline keeps an event's title at the visible left.
+    /// </summary>
+    /// <param name="child">A child of the node an item's render returns.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    [UiThreadOnly]
+    internal static Element PinToSpanStart(this Element child)
+    {
+        UiTree tree = child.TreeOrThrow();
+        RequireScope();
+        if (tree.PinToSpanStart(child.Node))
+        {
+            NodeHandle node = child.Node;
+            Scope.OnCleanup(() => tree.UnpinFromSpanStart(node));
+        }
+
+        return child;
+    }
+
     // Checks the box of a virtualized list and makes it one: its layout, its gap, and its list state.
     private static UiTree StartVirtual<T, TKey>(
         Element container,
@@ -2519,7 +2624,7 @@ public static partial class ElementExtensions
             );
         }
 
-        if (state is { HasColumns: true })
+        if (state is { Columns: not null })
         {
             throw new ArgumentException("The rows of a grid of tiles take no VirtualColumns.", nameof(state));
         }
