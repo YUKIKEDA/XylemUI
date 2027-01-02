@@ -24,15 +24,15 @@ internal sealed unsafe class D3D11DeviceResources : IDisposable
     private readonly ID3D11InputLayout* _statedInputLayout;
     private readonly uint _lossCookie;
 
+    // The textures of each cache of images that the renderers on the device draw: one for an app.
+    private readonly List<ImageTextures> _imageTextures = [];
+
     // The GPU's completion marks (design §2.11, "GPU の完了を待つ形"): one fence of the device, whose value each mark advances, or
     // IDXGIDevice2::EnqueueSetEvent on a device with no fence. Both null on neither.
     private readonly ID3D11Fence* _fence;
     private readonly ID3D11DeviceContext4* _context4;
     private readonly IDXGIDevice2* _dxgiDevice;
     private ulong _fenceValue;
-
-    // The textures of each cache of images that the renderers on the device draw: one for an app.
-    private readonly List<ImageTextures> _imageTextures = [];
     private bool _disposed;
 
     private D3D11DeviceResources(ID3D11Device* device, ID3D11DeviceContext* context, bool isWarp)

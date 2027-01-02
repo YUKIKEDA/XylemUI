@@ -27,6 +27,10 @@ internal sealed class WindowCore : IDisposable
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
     private readonly ILauncher? _launcher;
     private readonly IClipboard? _clipboard;
+
+    // Whether the window's images are its tree's alone: the window is made in no app.
+    private readonly bool _ownsImages;
+
     private IPlatformWindow? _window;
     private IRenderTarget? _target;
     private FileDialogQueue? _fileDialogs;
@@ -47,9 +51,6 @@ internal sealed class WindowCore : IDisposable
     private bool _firstFrameWaits;
     private bool _shown;
     private bool _disposed;
-
-    // Whether the window's images are its tree's alone: the window is made in no app.
-    private readonly bool _ownsImages;
 
     // The windows this one owns that wait to open (WhenOwns), and what keeps it from taking input: its open modal windows and file
     // dialog.
