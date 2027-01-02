@@ -6387,7 +6387,7 @@ Rejected:
 
 ## グループの見出しの行が今の行の時の CurrentCell（行 DG1e、Issue #2361）
 
-Decision（[2026-12-26 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:
+Decision（[2027-01-02 にオーナーが決定](https://github.com/YUKIKEDA/XylemUI/issues/2361#issuecomment-8296828665)。設計書 §13.1「行のグループの形」）:
   見出しの行が今の行の間、`CurrentCell` は `null` である。覚えていた列は表の内に持ち、↓ でデータの行へ戻るとその列に戻る。今のグループをアプリが読む口は足さない。
 
 Reason:

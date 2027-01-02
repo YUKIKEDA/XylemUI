@@ -1075,7 +1075,7 @@ public static partial class Primitive
             switch (action.Step)
             {
                 case ListStep.SelectAll when _mode is SelectionMode.Multiple or SelectionMode.Extended:
-                    selection.SelectAll();
+                    SelectAll(selection);
                     break;
                 case ListStep.Invoke when _settings.OnInvoke is not null:
                     Invoke(row.Key);
@@ -1319,6 +1319,10 @@ public static partial class Primitive
 
         // Gives the focus to a header's row, when the headers take it.
         protected virtual void FocusHeader(int row) { }
+
+        // Selects all the items for Ctrl+A: by default the whole list, also the items that come later; a data grid with groups selects
+        // the rows that show.
+        protected virtual void SelectAll(SelectionModel<TKey> selection) => selection.SelectAll();
 
         // With headers that take the focus, the header a move reaches before an item: the row just before or just after the item's, or
         // the first or the last row; -1 when the move reaches an item.

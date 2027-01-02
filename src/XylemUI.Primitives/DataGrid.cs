@@ -98,7 +98,7 @@ public static partial class Primitive
 
     // One data grid: a table's list box and columns, with the current cell. The current row is the row focused last (the list's);
     // the grid keeps the current column, and writes the pair to the signal of the current cell, which the app may write too.
-    private sealed class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
+    private class DataGridState<T, TKey, TColumnKey> : ListBoxState<T, TKey>
         where TKey : notnull
         where TColumnKey : notnull
     {
@@ -187,7 +187,18 @@ public static partial class Primitive
             SelectionModel<TKey> selection,
             DataGridOptions<T, TKey, TColumnKey> options
         )
-            : this(items, key, columns, selection, options, RowOrder<T, TColumnKey>.Of(items, columns, options)) { }
+            : this(items, key, columns, selection, options, RowOrder<T, TColumnKey>.Of(items, columns, options), view: null) { }
+
+        // A grid whose list shows a view of the sorted rows: a grid with groups shows the rows of its open groups (GroupedDataGridState).
+        protected DataGridState(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            Func<T, TKey> key,
+            IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
+            SelectionModel<TKey> selection,
+            DataGridOptions<T, TKey, TColumnKey> options,
+            Func<IReadOnlySignal<IReadOnlyList<T>>, IReadOnlySignal<IReadOnlyList<T>>> view
+        )
+            : this(items, key, columns, selection, options, RowOrder<T, TColumnKey>.Of(items, columns, options), view) { }
 
         // A grid of a list signal's rows, which ShownRows keeps in the order that sorts them.
         public DataGridState(
@@ -206,9 +217,10 @@ public static partial class Primitive
             IReadOnlySignal<IReadOnlyList<IDataGridColumn<T, TColumnKey>>> columns,
             SelectionModel<TKey> selection,
             DataGridOptions<T, TKey, TColumnKey> options,
-            RowOrder<T, TColumnKey> order
+            RowOrder<T, TColumnKey> order,
+            Func<IReadOnlySignal<IReadOnlyList<T>>, IReadOnlySignal<IReadOnlyList<T>>>? view
         )
-            : this(order.Rows, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex), order) { }
+            : this(view?.Invoke(order.Rows) ?? order.Rows, key, columns, selection, options, new EditKeep(options.Virtual?.KeptIndex), order) { }
 
         private DataGridState(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -729,8 +741,8 @@ public static partial class Primitive
             return tables;
         }
 
-        // The index of the editing row, which the list keeps made out of view; -1 while no cell is in editing.
-        private int EditingIndex() => _edit is not null && TryIndexOf(_editAt.Row, out int index) ? index : -1;
+        // The virtualized row of the editing row, which the list keeps made out of view; -1 while no cell is in editing.
+        private int EditingIndex() => _edit is not null && TryIndexOf(_editAt.Row, out int index) ? RowIndex(index) : -1;
 
         // The list's keys pass by the editor to its own keys and its text input; the grid's moves along the row pass by it too.
         protected override bool PassesKeys(NodeHandle target) => _edit is not null && Within(target, _editor);

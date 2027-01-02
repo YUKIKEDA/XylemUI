@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using System.Numerics;
+using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
+using XylemUI.Text;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
 
@@ -27,7 +31,41 @@ internal static class DataGridGroupCost
             Measure(report, $"groups{groups}_half_", items, static g => (g & 1) == 0);
         }
 
+        foreach (int groups in new[] { 10, 100, 10_000 })
+        {
+            Toggle(report, $"toggle{groups}_", groups);
+        }
+
         return 0;
+    }
+
+    private static void Toggle(Report report, string prefix, int groups)
+    {
+        using var scene = new ToggleScene(groups);
+        (double idle, double scroll, double idleBytes, double scrollBytes) = scene.Frames(31);
+        report.Number(prefix + "idle_frame_us_p50", idle);
+        report.Number(prefix + "idle_frame_bytes", idleBytes);
+        report.Number(prefix + "scroll_frame_us_p50", scroll);
+        report.Number(prefix + "scroll_frame_bytes", scrollBytes);
+
+        // Two samples to warm the code: a close and an open.
+        scene.Toggle();
+        scene.Toggle();
+        var times = new double[Samples];
+        long bytes = 0;
+        for (int i = 0; i < Samples; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            scene.Toggle();
+            times[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        Array.Sort(times);
+        report.Number(prefix + "toggle_ms_p50", times[Samples / 2]);
+        report.Number(prefix + "toggle_ms_max", times[^1]);
+        report.Number(prefix + "bytes_per_toggle", (double)bytes / Samples);
     }
 
     private static void Measure(Report report, string prefix, (int Key, int Group)[] items, Func<int, bool> isExpanded)
@@ -65,4 +103,171 @@ internal static class DataGridGroupCost
 
     private static int Lines((int Key, int Group)[] items, Func<int, bool> isExpanded) =>
         DataGridGroupRows<(int Key, int Group), int>.Of(items, items, static i => i.Group, isExpanded).Count;
+
+    private sealed class ToggleScene : IDisposable
+    {
+        private readonly DirectWriteFontProvider _fonts = new();
+        private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
+        private readonly SceneTime _time = new();
+        private readonly Signal<Func<int, bool>> _open = Signal.Create<Func<int, bool>>(static _ => true);
+        private readonly Func<int, bool> _all = static _ => true;
+        private readonly Func<int, bool> _firstClosed;
+        private readonly UiTree _tree;
+        private readonly WindowFrames _frames;
+        private readonly ScopeHandle _scope;
+        private readonly ScrollState _scroll;
+
+        public ToggleScene(int groups)
+        {
+            var rows = new (int Key, int Group)[Rows];
+            for (int i = 0; i < Rows; i++)
+            {
+                rows[i] = (i, (int)((i * 2654435761u) % (uint)groups));
+            }
+
+            int first = rows[0].Group;
+            _firstClosed = g => g != first;
+            IDataGridColumn<(int Key, int Group), int>[] columns =
+            [
+                new DataGridColumn<(int Key, int Group), int, int>(
+                    0,
+                    () => Elements.Text("Key").Height(24),
+                    static r => r.Key,
+                    Signal.Create(ColumnWidth.Fixed(150))
+                ),
+                new DataGridColumn<(int Key, int Group), int, int>(
+                    1,
+                    () => Elements.Text("Group").Height(24),
+                    static r => r.Group,
+                    Signal.Create(ColumnWidth.Fixed(150))
+                ),
+            ];
+            _tree = new UiTree(new TextContext(_fonts));
+            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default, time: _time);
+            _frames.Resize(new Size(Width, Height), 1);
+            UiTree.Current = _tree;
+            try
+            {
+                _scope = Scope.Create(() =>
+                {
+                    Element Grid() =>
+                        Primitive
+                            .GroupedDataGrid(
+                                Signal.Create<IReadOnlyList<(int Key, int Group)>>(rows),
+                                static row => row.Key,
+                                Signal.Create<IReadOnlyList<IDataGridColumn<(int Key, int Group), int>>>(columns),
+                                new SelectionModel<int>(SelectionMode.Single),
+                                static row => row.Group,
+                                _open,
+                                new DataGridOptions<(int Key, int Group), int, int> { Cell = static cell => Elements.Row(cell.Content).Height(20) }
+                            )
+                            .Width(Width)
+                            .Height(Height);
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Grid).Node);
+                });
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            _frames.RunFrame();
+            _frames.RunFrame();
+            _scroll = ScrollOf(root) ?? throw new InvalidOperationException("The data grid's rows do not scroll.");
+        }
+
+        // Closes the first group, or opens it again, and runs the frame.
+        public void Toggle()
+        {
+            _open.Set(ReferenceEquals(_open.Peek(), _firstClosed) ? _all : _firstClosed);
+            _time.Advance(TimeSpan.FromMilliseconds(16));
+            _frames.RunFrame();
+        }
+
+        // The median microseconds of a frame that changes nothing and of a frame that scrolls the rows down by 40 px, and the bytes a
+        // frame of each allocates on the thread. The scroll goes back to the top after.
+        public (double Idle, double Scroll, double IdleBytes, double ScrollBytes) Frames(int samples)
+        {
+            var idle = new double[samples];
+            var scroll = new double[samples];
+            long idleBytes = 0;
+            long scrollBytes = 0;
+            for (int i = 0; i < samples; i++)
+            {
+                _time.Advance(TimeSpan.FromMilliseconds(16));
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                long start = Stopwatch.GetTimestamp();
+                _frames.RunFrame();
+                idle[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                idleBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+                _ = _scroll.SetOffset(new Vector2(0, (i + 1) * 40));
+                _time.Advance(TimeSpan.FromMilliseconds(16));
+                before = GC.GetAllocatedBytesForCurrentThread();
+                start = Stopwatch.GetTimestamp();
+                _frames.RunFrame();
+                scroll[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                scrollBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+
+            _ = _scroll.SetOffset(Vector2.Zero);
+            _time.Advance(TimeSpan.FromMilliseconds(16));
+            _frames.RunFrame();
+            Array.Sort(idle);
+            Array.Sort(scroll);
+            return (idle[samples / 2], scroll[samples / 2], (double)idleBytes / samples, (double)scrollBytes / samples);
+        }
+
+        public void Dispose()
+        {
+            Scope.Dispose(_scope);
+            _atlas.Dispose();
+            _fonts.Dispose();
+        }
+
+        // The first node under the root, depth first, that scrolls: the grid's rows.
+        private ScrollState? ScrollOf(NodeHandle node)
+        {
+            if (_tree.ScrollStateOf(node) is { } state)
+            {
+                return state;
+            }
+
+            for (NodeHandle child = _tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (ScrollOf(child) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    // The scene's clock, which moves only when told.
+    private sealed class SceneTime : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _ticks;
+
+        public void Advance(TimeSpan time) => _ticks += time.Ticks;
+    }
+
+    private sealed class NoTarget : IRenderTarget
+    {
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
+
+        public PresentResult Present() => PresentResult.Shown;
+    }
+
+    private sealed class NoScheduler : IFrameScheduler
+    {
+        public void RequestFrame(Action callback) { }
+
+        public void CancelFrame() { }
+    }
 }
