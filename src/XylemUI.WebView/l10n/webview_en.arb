@@ -3,6 +3,8 @@
   "@noRuntime": {"description": "The sentence a web view shows when no WebView2 runtime is installed (design §5.0.6, 16)."},
   "getRuntime": "Get the WebView2 Runtime",
   "@getRuntime": {"description": "The link under noRuntime, to Microsoft's page of the runtime (design §5.0.6, 16)."},
+  "failed": "This web page couldn’t be displayed",
+  "@failed": {"description": "The sentence a web view shows when the window could not make its layer or the browser failed (design §5.0.6, 32)."},
   "unsupported": "Web pages cannot be shown on this operating system yet.",
   "@unsupported": {"description": "The sentence a web view shows on an OS XylemUI's web view does not support yet (design §5.0.6, 25)."}
 }

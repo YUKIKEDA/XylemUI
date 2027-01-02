@@ -11,8 +11,47 @@ public sealed unsafe partial class WebViewController
     private Color _background = Color.FromRgb(0xFFFFFF);
     private void* _layer;
     private INativeViewSite? _site;
+    private IBrowserPlacement? _placement;
+    private nint _parent;
+    private int _attachments;
     private int _width;
     private int _height;
+
+    /// <summary>
+    /// What places the browser in a window: WebView2's composition controller, or a test's fake (<see cref="UsePlacement"/>).
+    /// </summary>
+    internal interface IBrowserPlacement
+    {
+        /// <summary>Makes the window the browser's parent, to which its input and its windows belong (<c>put_ParentWindow</c>).</summary>
+        /// <param name="window">The window's handle.</param>
+        void SetParent(nint window);
+
+        /// <summary>Puts the browser's visual in a layer, or takes it out with 0 (<c>put_RootVisualTarget</c>).</summary>
+        /// <param name="layer">The layer's <c>IDCompositionVisual</c>.</param>
+        void SetTarget(nint layer);
+
+        /// <summary>Shows or hides the browser (<c>put_IsVisible</c>).</summary>
+        /// <param name="visible">Whether it shows.</param>
+        void SetVisible(bool visible);
+
+        /// <summary>Sets the browser's size in the layer (<c>put_Bounds</c>).</summary>
+        /// <param name="width">The width in pixels.</param>
+        /// <param name="height">The height in pixels.</param>
+        void SetBounds(int width, int height);
+    }
+
+    /// <summary>
+    /// Places the browser through a test's fake, as if WebView2's controller had been made in <paramref name="window"/>: the
+    /// controller is Ready, with no page.
+    /// </summary>
+    /// <param name="placement">The fake.</param>
+    /// <param name="window">The window the browser was made in.</param>
+    internal void UsePlacement(IBrowserPlacement placement, nint window)
+    {
+        _started = true;
+        _parent = window;
+        Placed(placement);
+    }
 
     /// <summary>
     /// Gives the controller what the element reads from its tree, for the start of the browser: the app's language and the color of
@@ -24,18 +63,26 @@ public sealed unsafe partial class WebViewController
 
     private void Attach(void* layer, INativeViewSite site)
     {
+        _attachments++;
+        Show(layer, site);
+    }
+
+    private void Show(void* layer, INativeViewSite site)
+    {
         _layer = layer;
         _site = site;
-        if (_composition != null)
+        if (_placement is { } placement)
         {
-            Com.Check(
-                ((delegate* unmanaged<void*, void*, int>)Com.Slot(_composition, WebView2.CompositionController.PutRootVisualTarget))(
-                    _composition,
-                    layer
-                ),
-                "put_RootVisualTarget"
-            );
-            _ = Com.PutBool(_controller, WebView2.Controller.PutIsVisible, true);
+            // A part that moved to another window takes the browser along: its input, its focus, and the windows it opens belong to
+            // the parent, which is the window the browser was made in until it is told otherwise (design §5.0.6, "作りの細部").
+            if (site.Window != _parent)
+            {
+                _parent = site.Window;
+                placement.SetParent(site.Window);
+            }
+
+            placement.SetTarget((nint)layer);
+            placement.SetVisible(true);
 
             // The browser's visual is in the layer; the window shows it with the frame under way, or at once between frames (Issue
             // #2436: the first run on a PC with a screen showed no page when the controller came after the frame).
@@ -44,32 +91,33 @@ public sealed unsafe partial class WebViewController
         else if (!_started && !_disposed && _state.Peek() == WebViewState.Starting)
         {
             _started = true;
+            _parent = site.Window;
             StartEnvironment(site.Window);
         }
     }
 
+    // A part that moves from one window to another can be given the new window's layer before the old window lets it go: the browser
+    // is then in the new layer already, and the old window's detach leaves it there.
     private void Detach()
     {
+        if (--_attachments > 0)
+        {
+            return;
+        }
+
         _layer = null;
         _site = null;
-        if (_composition != null)
+        if (_placement is { } placement)
         {
-            _ = Com.PutBool(_controller, WebView2.Controller.PutIsVisible, false);
-            _ = ((delegate* unmanaged<void*, void*, int>)Com.Slot(_composition, WebView2.CompositionController.PutRootVisualTarget))(
-                _composition,
-                null
-            );
+            placement.SetVisible(false);
+            placement.SetTarget(0);
         }
     }
 
     private void Resize(int width, int height)
     {
         (_width, _height) = (width, height);
-        if (_controller != null)
-        {
-            var bounds = new Bounds(0, 0, width, height);
-            _ = ((delegate* unmanaged<void*, Bounds, int>)Com.Slot(_controller, WebView2.Controller.PutBounds))(_controller, bounds);
-        }
+        _placement?.SetBounds(width, height);
     }
 
     private void Fail()
@@ -80,14 +128,54 @@ public sealed unsafe partial class WebViewController
         _state.Set(WebViewState.Failed);
     }
 
+    /// <summary>
+    /// Gets the name of the app's folder under <c>%LOCALAPPDATA%</c> (design §5.0.6, 15 and 29): the app's ID when it has one, else the
+    /// executable's name without its extension. A character a file name cannot hold becomes <c>_</c>, as do the dots and spaces at
+    /// its end, which Windows drops; a name Windows keeps for a device (<c>CON</c>, <c>COM1</c>) gets a <c>_</c> before it.
+    /// </summary>
+    /// <param name="appId">The app's ID (<see cref="AppOptions.AppId"/>); <see langword="null"/> when it has none.</param>
+    /// <param name="processPath">The executable's path; <see langword="null"/> when it is not known.</param>
+    /// <returns>The folder's name.</returns>
+    internal static string AppFolder(string? appId, string? processPath)
+    {
+        string name = !string.IsNullOrWhiteSpace(appId) ? appId : Path.GetFileNameWithoutExtension(processPath) ?? string.Empty;
+        char[] invalid = Path.GetInvalidFileNameChars();
+        Span<char> safe = name.Length <= 256 ? stackalloc char[name.Length] : new char[name.Length];
+        for (int i = 0; i < name.Length; i++)
+        {
+            safe[i] = Array.IndexOf(invalid, name[i]) >= 0 ? '_' : name[i];
+        }
+
+        for (int i = safe.Length - 1; i >= 0 && safe[i] is '.' or ' '; i--)
+        {
+            safe[i] = '_';
+        }
+
+        string folder = safe.ToString();
+        if (folder.Length == 0)
+        {
+            return "XylemUI";
+        }
+
+        string stem = folder.Split('.')[0].TrimEnd();
+        bool device =
+            stem.ToUpperInvariant() is "CON" or "PRN" or "AUX" or "NUL"
+            || (
+                stem.Length == 4
+                && (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase) || stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase))
+                && stem[3] is >= '0' and <= '9'
+            );
+        return device ? "_" + folder : folder;
+    }
+
+    /// <summary>Gets the name of the running app's folder under <c>%LOCALAPPDATA%</c>.</summary>
+    /// <returns>The folder's name, from the ID of the app that runs on the UI thread or the executable's name.</returns>
+    internal static string AppFolder() => AppFolder(AppCore.Current?.AppId, Environment.ProcessPath);
+
     private void StartEnvironment(nint window)
     {
         string folder = _settings.DataFolder
-            ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                Path.GetFileNameWithoutExtension(Environment.ProcessPath) ?? "XylemUI",
-                "WebView2"
-            );
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppFolder(), "WebView2");
         void* options = EnvironmentOptions.Create(_settings.Language ?? _language);
         void* completed = ComHandler.Create(WebView2.Handlers.EnvironmentCompleted, (hr, environment) =>
             Environmented((int)hr, (void*)environment, window)
@@ -161,9 +249,16 @@ public sealed unsafe partial class WebViewController
         _webView = webView;
         Configure();
         Listen();
+        Placed(new ComPlacement(composition, controller));
+    }
+
+    // The browser is made: it goes in the layer the window gave meanwhile, and the navigation that waited starts.
+    private void Placed(IBrowserPlacement placement)
+    {
+        _placement = placement;
         if (_layer != null && _site != null)
         {
-            Attach(_layer, _site);
+            Show(_layer, _site);
         }
 
         Resize(_width, _height);
@@ -380,6 +475,37 @@ public sealed unsafe partial class WebViewController
         public readonly byte R = r;
         public readonly byte G = g;
         public readonly byte B = b;
+    }
+
+    // WebView2's composition controller, which the controller holds a reference of until Close.
+    private sealed class ComPlacement(void* composition, void* controller) : IBrowserPlacement
+    {
+        public void SetParent(nint window) =>
+            Com.Check(
+                ((delegate* unmanaged<void*, nint, int>)Com.Slot(controller, WebView2.Controller.PutParentWindow))(controller, window),
+                "put_ParentWindow"
+            );
+
+        // Taking the visual out goes on past a failure, as the window's detach does; putting it in reports one.
+        public void SetTarget(nint layer)
+        {
+            int hr = ((delegate* unmanaged<void*, void*, int>)Com.Slot(composition, WebView2.CompositionController.PutRootVisualTarget))(
+                composition,
+                (void*)layer
+            );
+            if (layer != 0)
+            {
+                Com.Check(hr, "put_RootVisualTarget");
+            }
+        }
+
+        public void SetVisible(bool visible) => _ = Com.PutBool(controller, WebView2.Controller.PutIsVisible, visible);
+
+        public void SetBounds(int width, int height) =>
+            _ = ((delegate* unmanaged<void*, Bounds, int>)Com.Slot(controller, WebView2.Controller.PutBounds))(
+                controller,
+                new Bounds(0, 0, width, height)
+            );
     }
 
     // The part the window places; it is internal, as the seam is (design §5.0.6, row NV1), so that the controller's API has none of it.

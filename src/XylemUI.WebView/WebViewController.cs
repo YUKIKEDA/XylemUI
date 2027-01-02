@@ -15,7 +15,9 @@ namespace XylemUI.WebView;
 /// throw before it.
 /// </para>
 /// <para>
-/// Show a controller in one element at a time. The app disposes the controller when it no longer needs the page: that closes the
+/// Show a controller in one element at a time: the page shows in one, and an update that ends with two elements sends an
+/// <see cref="InvalidOperationException"/> to <see cref="ErrorReporting"/>. A move to another element in one update, or in a
+/// <see cref="MovableContent"/>, is not two. The app disposes the controller when it no longer needs the page: that closes the
 /// browser of this controller. An element that leaves the tree does not.
 /// </para>
 /// </remarks>
@@ -30,7 +32,9 @@ public sealed unsafe partial class WebViewController : IDisposable
     private readonly Signal<bool> _canGoBack = Signal.Create(false);
     private readonly Signal<bool> _canGoForward = Signal.Create(false);
     private readonly Part _part;
+    private readonly List<object> _places = [];
     private Action? _pending;
+    private bool _checking;
     private void* _environment;
     private void* _composition;
     private void* _controller;
@@ -119,6 +123,50 @@ public sealed unsafe partial class WebViewController : IDisposable
 
     /// <summary>Gets the part the element places in the window (the seam of row NV1).</summary>
     internal INativeView View => _part;
+
+    /// <summary>Gets the number of the elements that show the controller now, for the tests of decision 31 (design §5.0.6).</summary>
+    internal int Places => _places.Count;
+
+    /// <summary>
+    /// Tells the controller that an element shows it (design §5.0.6, 31). The browser has one visual, so one element draws it: the
+    /// first of those still in the tree. When the update that placed an element ends with two in the tree, an
+    /// <see cref="InvalidOperationException"/> goes to <see cref="ErrorReporting"/> and the second stays empty. A move in one update,
+    /// the new element made before the old one is removed, ends with one and reports nothing.
+    /// </summary>
+    /// <param name="place">The element's own object, which it gives back to <see cref="Unplace"/>.</param>
+    internal void Place(object place)
+    {
+        _places.Add(place);
+        if (_places.Count > 1 && !_checking)
+        {
+            _checking = true;
+            ReactiveRuntime.WhenSettled(CheckPlaces);
+        }
+    }
+
+    /// <summary>Tells the controller that an element that showed it left the tree.</summary>
+    /// <param name="place">The object the element gave to <see cref="Place"/>.</param>
+    internal void Unplace(object place) => _places.Remove(place);
+
+    /// <summary>Gets a value indicating whether the given element draws the browser.</summary>
+    /// <param name="place">The element's object.</param>
+    /// <returns><see langword="true"/> for the first element in the tree that shows the controller.</returns>
+    internal bool IsShownBy(object place) => _places.Count > 0 && ReferenceEquals(_places[0], place);
+
+    private void CheckPlaces()
+    {
+        _checking = false;
+        if (_places.Count > 1)
+        {
+            ErrorReporting.Report(
+                new InvalidOperationException(
+                    $"A WebViewController is shown in {_places.Count} elements; its page shows in one, so the others stay empty. Give each place a controller of its own, or move the element (MovableContent) to show the page elsewhere."
+                ),
+                ExceptionSource.Build,
+                nameof(WebViewController)
+            );
+        }
+    }
 
     /// <summary>
     /// Loads a page.
@@ -334,5 +382,6 @@ public sealed unsafe partial class WebViewController : IDisposable
         Com.Release(_composition);
         Com.Release(_environment);
         _webView = _controller = _composition = _environment = null;
+        _placement = null;
     }
 }

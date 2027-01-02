@@ -118,6 +118,9 @@ internal static class WebView2
         /// <summary>The slot of <c>put_Bounds</c>.</summary>
         public const int PutBounds = 6;
 
+        /// <summary>The slot of <c>put_ParentWindow</c>, after the focus and key events' slots (13 to 20) and <c>get_ParentWindow</c>.</summary>
+        public const int PutParentWindow = 22;
+
         /// <summary>The slot of <c>get_ZoomFactor</c>.</summary>
         public const int GetZoomFactor = 7;
 
